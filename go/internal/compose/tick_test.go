@@ -336,16 +336,15 @@ func TestTheTickRunsTheNoticeSweepAsALevelOfPersistedState(t *testing.T) {
 	}
 }
 
-func TestTheStartRunsReconcileSettleStartWaitingReloadInThatOrder(t *testing.T) {
+func TestTheStartRunsReconcileSettleStartWaitingInThatOrder(t *testing.T) {
 	var calls []string
 	ports := startPorts{
 		Reconcile:    func() ([]string, error) { calls = append(calls, "reconcile"); return nil, nil },
 		Settle:       func() error { calls = append(calls, "settle"); return nil },
 		StartWaiting: func() []string { calls = append(calls, "start-waiting"); return nil },
-		Reload:       func() error { calls = append(calls, "reload"); return nil },
 	}
 	runStartup(func(string) {}, ports)
-	if got := strings.Join(calls, ","); got != "reconcile,settle,start-waiting,reload" {
+	if got := strings.Join(calls, ","); got != "reconcile,settle,start-waiting" {
 		t.Fatalf("%s", got)
 	}
 }
@@ -359,7 +358,6 @@ func TestAReconcileThatFailsEndsTheStartBeforeAnyAgentIsStarted(t *testing.T) {
 		},
 		Settle:       func() error { calls = append(calls, "settle"); return nil },
 		StartWaiting: func() []string { calls = append(calls, "start-waiting"); return nil },
-		Reload:       func() error { calls = append(calls, "reload"); return nil },
 	}
 	runStartup(func(s string) { logs = append(logs, s) }, ports)
 	if strings.Join(calls, ",") != "reconcile" {

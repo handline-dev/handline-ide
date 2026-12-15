@@ -296,9 +296,6 @@ func (e *commentRun) personTurn(tx *sql.Tx) (out map[string]any, err error) {
 	case actor.IsPerson(e.to):
 		return nil, refusal("a person's comment hands no turn to a person: name an agent")
 	}
-	if err := answerCommentAsks(tx, e.tid, e.me); err != nil {
-		return nil, err
-	}
 	if err := db.AnswerLater(tx, e.tid, e.me, e.added); err != nil {
 		return nil, err
 	}

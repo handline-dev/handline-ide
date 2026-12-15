@@ -15,8 +15,8 @@ export type Who = string;
 /** Ordered lowest to highest. A method's role is the lowest that may call it; every higher role may too. */
 export type Role = "anonymous" | "agent" | "member" | "owner";
 
-/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
-export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" | "nodes" | "inbox" | "tasks" | "notifications" | "operations" | "chat" | "devices" | "proposals" | "transcript" | "prefs" | "for_you" | "office";
+/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
+export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" | "nodes" | "inbox" | "tasks" | "notifications" | "operations" | "chat" | "devices" | "proposals" | "prefs" | "for_you" | "office";
 
 export type Caller = {
   kind: "person" | "device" | "agent" | "anonymous";
@@ -348,17 +348,10 @@ export type Cursor = {
 } | null;
 
 export type Capabilities = {
-  chat: boolean;
-  /** Worktree review beyond worktree.diff; false in v1, the UI hides the Review tab. */
-  review: boolean;
   /** Formats the daemon serves on at least one host. */
   terminal_format: ("text" | "bytes" | "styled")[];
   /** Each terminal host the daemon has and the formats it serves there, e.g. {tmux: [text, bytes]}. Absent: text on the one host it has. */
   terminal_hosts?: { [key: string]: string[] };
-  /** chat.send takes parent_item, a reply to one chat.transcript item. Absent means false. */
-  transcript?: boolean;
-  /** The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false. */
-  founder_typed?: boolean;
   /** agent.detail comes on the agents topic and the last for_you event of a change carries requests, so a client patches an open agent detail and requests.view and requests.pending from the stream. Absent means false: a client reads agent.get again on agent.changed, and requests.view and requests.pending on each for_you event. */
   patches?: boolean;
   /** This daemon is master: its node id and master number, raised by one each time the master moves (node.promote). Runners and apps obey only the highest number they have seen. Absent on a runner. */

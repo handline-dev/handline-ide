@@ -27,7 +27,7 @@ func TestStartForWorkHeldByNoMachineOnIsNoFailedStart(t *testing.T) {
 	m, _, _ := newManager(t)
 	m.Spawn.(*fakeSpawn).said = pause.MachineHeld("Mac mini is set to Off")
 	m.Agents = fakeAgents{repo: "/repo"}
-	_, _ = db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	for range states.MaxFailures + 1 {
 		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+pause.MachineHeld("Mac mini is set to Off")) {
 			t.Fatalf("%q %v", said, err)
@@ -41,7 +41,7 @@ func TestStartForWorkHeldByNoMachineOnIsNoFailedStart(t *testing.T) {
 func TestStartForWorkNeedsARepoARoomAndCountsFailuresUntilItStalls(t *testing.T) {
 	m, _, _ := newManager(t)
 	sp := m.Spawn.(*fakeSpawn)
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	if said, _ := m.StartForWork("a"); !strings.Contains(said, "give its workspace a folder") {
 		t.Fatal(said)
 	}
@@ -115,7 +115,7 @@ func TestStartForWorkHandsSpawnTheRepoExpandedAndResolved(t *testing.T) {
 	sp := m.Spawn.(*fakeSpawn)
 	home := t.TempDir()
 	t.Setenv("HANDLINE_TEST_ROOT", home)
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	m.Agents = fakeAgents{repo: "~/code/x"}
 	m.StartForWork("a")
 	want := realpath(filepath.Join(home, "code", "x"))
@@ -127,7 +127,7 @@ func TestStartForWorkHandsSpawnTheRepoExpandedAndResolved(t *testing.T) {
 func TestStartForWorkThatCannotTryTheStartIsNotCountedAgainstTheAgent(t *testing.T) {
 	m, _, _ := newManager(t)
 	m.Agents = fakeAgents{repo: "/repo"}
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	m.Spawn.(*fakeSpawn).err = syscall.EMFILE
 	for i := 0; i < states.MaxFailures+1; i++ {
 		if _, err := m.StartForWork("a"); !errors.Is(err, syscall.EMFILE) {
@@ -144,7 +144,7 @@ func TestAFreshStartLeavesTheStreakToItsTurn(t *testing.T) {
 	m, _, _ := newManager(t)
 	sp := m.Spawn.(*fakeSpawn)
 	m.Agents = fakeAgents{repo: "/repo"}
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	for i := 0; i < states.MaxFailures; i++ {
 		countFailures(t, m.Q, 1)
 	}
@@ -883,7 +883,7 @@ func TestASlowStartOpensOneTerminalWhoeverElseAsksMeanwhile(t *testing.T) {
 	m.Agents = fakeAgents{repo: "/repo"}
 	sp := &slowSpawn{q: m.Q, up: make(chan struct{})}
 	m.Spawn, m.Typing = sp, &tryTyping{}
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	db.SetAgentState(m.Q, "a", states.Idle, 0, "")
 	db.SetTerminal(m.Q, "a", "", "/wt-a")
 	first := make(chan string)
@@ -918,7 +918,7 @@ func TestAGoneWorktreeStartsInADeskFromThePool(t *testing.T) {
 	m, _, _ := newManager(t)
 	sp := m.Spawn.(*fakeSpawn)
 	m.Agents = fakeAgents{repo: "/repo"}
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	db.SetTerminal(m.Q, "a", "", "/wt-a")
 	sp.gone, sp.ok = map[string]bool{"/wt-a": true}, true
 	if said, _ := m.StartForWork("a"); !strings.HasPrefix(said, "a: started for work waiting") || len(sp.startedIn) != 0 || len(sp.spawned) != 1 {
@@ -931,14 +931,14 @@ func TestTheLoadHoldsTheDaemonsOwnStartsButNotAPersons(t *testing.T) {
 	m.LoadHeld = func(string) string { return "held: machine load - load 2.00 per core, limit 1.50" }
 	m.Agents = fakeAgents{repo: "/repo"}
 	sp := m.Spawn.(*fakeSpawn)
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	if said, _ := m.StartForWork("a"); !strings.Contains(said, "a: not started - held: machine load") || len(sp.spawned) != 0 {
 		t.Fatalf("a start for work went past the load: %q %v", said, sp.spawned)
 	}
 	db.SetTerminal(m.Q, "b", "t1", "/wt")
 	db.SetClosed(m.Q, "b", "sess-1")
 	db.SetAgentState(m.Q, "b", states.Idle, 0, "")
-	db.AddPending(m.Q, "b", "hi", 1)
+	sayTo(t, m.Q, "b", "hi")
 	if ok, said, _ := m.WakeAgent("b", WakeOpts{}); ok || !strings.Contains(said, "held: machine load") {
 		t.Fatalf("the daemon's wake went past the load: %v %q", ok, said)
 	}

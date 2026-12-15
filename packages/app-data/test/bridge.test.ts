@@ -98,10 +98,6 @@ describe('agents', () => {
     apply('access.changed', { agent: 'a', grants: [], rules: [{ rule: 'Bash(npm test)', at: 't' }] });
     expect(stale(keyOf(D, 'access.list', { agent: 'a' }))).toBe(true);
   });
-  it("agent.control reads that agent's detail again", () => {
-    apply('agent.control', {}, { agent: 'a' });
-    expect(stale(qk.agent(D, 'a'))).toBe(true);
-  });
 });
 
 describe('tasks and inbox', () => {

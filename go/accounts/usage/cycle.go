@@ -52,20 +52,5 @@ func (c Config) EndOf(acct string) (time.Time, bool) {
 	return DayEnd(day)
 }
 
-// DefaultWarnDays is how many days ahead the founder is told an account ends.
-const DefaultWarnDays = 3
-
-// WarnDays is how many days ahead an account's end is told: a whole number of days at or above zero, else the default.
-func (c Config) WarnDays() int {
-	switch n := c["cycle_warn_days"].(type) {
-	case int:
-		if n >= 0 {
-			return n
-		}
-	case int64:
-		if n >= 0 {
-			return int(n)
-		}
-	}
-	return DefaultWarnDays
-}
+// WarnDays is how many days ahead the founder is told an account ends.
+const WarnDays = 3

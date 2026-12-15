@@ -224,9 +224,6 @@ func (m *Manager) ClosedWakeCause(agent string, row *db.AgentState) (c *WakeCaus
 	if waiting > 0 {
 		return &WakeCause{"work", fmt.Sprintf("%d waiting request(s)", waiting)}, nil
 	}
-	if n := len(must(db.ListPending(m.Q, agent))); n > 0 {
-		return &WakeCause{"message", fmt.Sprintf("%d pending message(s)", n)}, nil
-	}
 	return nil, nil
 }
 
@@ -265,7 +262,7 @@ func (m *Manager) StartOrWakeNeeded(agent string, row *db.AgentState) (kind, wha
 		return "", "", nil
 	}
 	if !m.hasSession(row) && !m.ResumableWithoutTerminal(row) {
-		if len(must(db.QueuedFor(m.Q, agent))) > 0 || len(must(db.ListPending(m.Q, agent))) > 0 {
+		if len(must(db.QueuedFor(m.Q, agent))) > 0 {
 			return "start", "work waiting", nil
 		}
 		return "", "", nil
@@ -292,8 +289,8 @@ func (m *Manager) WouldWake(row *db.AgentState) (yes bool, err error) {
 	return c != nil, err
 }
 
-// WaitingFor: is anything waiting to be told to agent - its effective head, an answer to something it asked, a say (never a head, but
-// still owed a delivery with nothing else queued), or a pending message still unsent. A closed agent is woken for that and nothing else.
+// WaitingFor: is anything waiting to be told to agent - its effective head, an answer to something it asked, or a say (never a head, but
+// still owed a delivery with nothing else queued). A closed agent is woken for that and nothing else.
 func (m *Manager) WaitingFor(agent string) (yes bool, err error) {
 	defer catch(&err)
 	return m.waitingFor(agent), nil
@@ -322,7 +319,7 @@ func (m *Manager) wallCutDue(agent string) bool {
 func (m *Manager) waitingFor(agent string) bool {
 	return m.recordDue(agent) || m.wallCutDue(agent) ||
 		must(m.Delivery.EffectiveHead(m.Q, agent)) != nil ||
-		len(must(db.SendNowPending(m.Q, agent))) > 0 || len(must(db.ListPending(m.Q, agent))) > 0
+		len(must(db.SendNowPending(m.Q, agent))) > 0
 }
 
 // coldBeforeTyping closes an open session whose cache has expired instead of typing into it: a line typed into it makes the vendor

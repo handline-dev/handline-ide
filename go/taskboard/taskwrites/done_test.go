@@ -72,11 +72,9 @@ func TestDoneIsTheOwnersWithOneKindOfEvidenceAndTellsWhoWaited(t *testing.T) {
 	if r["error"] != nil || r["result"].(map[string]any)["said"] != "task T1 done (  all\n  done  )" {
 		t.Fatalf("done: %v", r)
 	}
-	var via string
-	db.QueryRow(keyed(db, "SELECT done_via FROM tasks WHERE id = 1")).Scan(&via)
 	count := func(q string) (n int) { db.QueryRow(keyed(db, q)).Scan(&n); return }
-	if via != "reason" || count("SELECT COUNT(*) FROM requests WHERE id = 10 AND state = 'withdrawn'") != 1 {
-		t.Fatalf("the evidence kind is kept and the leftover delivery is closed quietly: %q", via)
+	if count("SELECT COUNT(*) FROM requests WHERE id = 10 AND state = 'withdrawn'") != 1 {
+		t.Fatal("the leftover delivery is closed quietly")
 	}
 	if count("SELECT COUNT(*) FROM requests WHERE body LIKE 'T1 done%'") != 0 ||
 		count("SELECT COUNT(*) FROM events WHERE kind = 'mark_task_done'") != 1 || len(f.done) != 1 || f.done[0] != "T1 w w 0 true" {

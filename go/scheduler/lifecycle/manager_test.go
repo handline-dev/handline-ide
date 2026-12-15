@@ -55,7 +55,6 @@ func (f *fakeDelivery) SessionPresent(string) (bool, error)     { return f.sessi
 func (f *fakeDelivery) WaitSessionGone(string) bool             { return f.gone }
 func (f *fakeDelivery) SessionStillDrawn(string, bool) bool     { return false }
 func (f *fakeDelivery) PastDialog(db.Q, string) (string, error) { return "", nil }
-func (f *fakeDelivery) EnforceEdges(db.Q, string) (bool, error) { return true, nil }
 func (f *fakeDelivery) WaitingPrompt(db.Q, string) (string, supervisor.Owed, bool, error) {
 	told := func(s string, _ bool) error { f.told = append(f.told, s); return nil }
 	return f.waitingMsg, supervisor.Owed{Told: told, Back: func() error { f.givenBack++; return nil }}, f.waitingMsg != "", nil

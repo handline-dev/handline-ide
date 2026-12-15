@@ -121,10 +121,7 @@ type Server struct {
 // so a port that adds one merges with the others instead of conflicting on a shared line.
 func baseCapabilities() map[string]any {
 	return map[string]any{
-		"chat":            false,
-		"review":          false,
 		"terminal_format": []any{},
-		"transcript":      false,
 	}
 }
 

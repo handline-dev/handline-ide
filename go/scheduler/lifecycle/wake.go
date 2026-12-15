@@ -481,9 +481,6 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if err := m.Agents.ReadConfig(agent); err != nil {
 		panic(&ConfigError{err})
 	}
-	// Nothing ever delivers to a closed agent, so nothing has enforced its edges either - do it before waitingFor, which would otherwise
-	// not count a request still edge-unconfirmed.
-	must(m.Delivery.EnforceEdges(m.Q, agent))
 	// A handoff that asked for the agent's note and was closed before it went on goes on here, however late the wake: this wake is its
 	// new session, given the record with the note in it. It is taken at once, so the note wait ends now and nothing reads it as still
 	// writing while the wake waits.

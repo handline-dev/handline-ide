@@ -201,11 +201,6 @@ func TestNothingIsSaidOutsideTheWindowOrWithoutACycle(t *testing.T) {
 		t.Fatalf("raised %q", w.asker.raised)
 	}
 	w.now = time.Date(2026, 10, 18, 12, 0, 0, 0, time.Local) // 2 days and 12 hours before it is over
-	w.config("month_cycle_acme: true\nsub_end_acme: \"2026-10-20\"\ncycle_warn_days: 1\n")
-	w.sweep()
-	if len(w.asker.raised) != 0 {
-		t.Fatalf("a one-day window told at two days: %q", w.asker.raised)
-	}
 	// With no agent at all the notice is opened by the daemon.
 	w.config("month_cycle_acme: true\nsub_end_acme: \"2026-10-20\"\n")
 	w.sweep()

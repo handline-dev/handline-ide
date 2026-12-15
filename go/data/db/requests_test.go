@@ -183,7 +183,9 @@ func TestATaskDeliveryIsHeldUntilItsTaskEnds(t *testing.T) {
 	if task, _ := GetTask(q, tid); !task.DeliveredAt.Valid {
 		t.Fatal("landing stamps the task delivered")
 	}
-	MarkTaskDone(q, tid, "abc", "reason")
+	if _, err := MarkTaskDone(q, tid, "abc"); err != nil {
+		t.Fatal(err)
+	}
 	if rows, _ := QueuedFor(q, "b"); len(rows) != 0 {
 		t.Fatalf("an ended task stays in the queue: %d", len(rows))
 	}
@@ -212,22 +214,6 @@ func TestAStandingDenialIsTheSameMessageRefusedBefore(t *testing.T) {
 	d, _ := AddRequest(q, NewRequest{Requester: "a", Target: "b", Body: "dup", State: "denied"})
 	if id, _ := StandingDenial(q, "a", "b", "dup", 0); id != d {
 		t.Fatal(id)
-	}
-}
-
-func TestPendingMessagesAreOwedUntilDeleted(t *testing.T) {
-	q := open(t)
-	id, _ := AddPending(q, "a", "hello", 5)
-	AddPending(q, "b", "yo", 6)
-	if rows, _ := ListPending(q, "a"); len(rows) != 1 || rows[0].Text != "hello" {
-		t.Fatal(rows)
-	}
-	if rows, _ := ListPending(q, ""); len(rows) != 2 {
-		t.Fatal(rows)
-	}
-	DeletePending(q, id)
-	if p, _ := GetPending(q, id); p != nil {
-		t.Fatal("typed and gone")
 	}
 }
 
@@ -326,12 +312,6 @@ func TestAHeadWhoseTaskIsBlockedDoesNotHoldTheQueue(t *testing.T) {
 	}
 	if h, _ := EffectiveHead(q, "b"); h == nil || h.ID != 12 {
 		t.Fatalf("T2 is free again and comes first: %+v", h)
-	}
-	if _, err := q.Exec("UPDATE requests SET edge_ok = 0 WHERE id = 12"); err != nil {
-		t.Fatal(err)
-	}
-	if h, _ := EffectiveHead(q, "b"); h != nil {
-		t.Fatalf("a request whose route is not checked yet stops the walk, as for the plain head: %+v", h)
 	}
 }
 

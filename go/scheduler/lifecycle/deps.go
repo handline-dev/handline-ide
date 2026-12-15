@@ -45,7 +45,6 @@ type Delivery interface {
 	WaitSessionGone(agent string) bool
 	WaitForSession(agent string, timeoutS int, promptFile string) bool
 	WaitingPrompt(q db.Q, agent string) (text string, owed supervisor.Owed, ok bool, err error)
-	EnforceEdges(q db.Q, agent string) (bool, error)
 	SessionPresent(agent string) (bool, error)
 	PastDialog(q db.Q, agent string) (string, error) // gets past a dialog on screen: "", else why not
 }

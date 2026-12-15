@@ -129,13 +129,6 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
   "agent.removed": [
     "key"
   ],
-  "agent.control": [
-    "id",
-    "at",
-    "kind",
-    "actor",
-    "text"
-  ],
   "access.changed": [
     "agent",
     "grants",

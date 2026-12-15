@@ -113,7 +113,7 @@ func TestATaskBegunOnTheFoundersMessageIsReleasedByAnyone(t *testing.T) {
 	if e := errText(call(t, mk("gp", f), `{"jsonrpc":"2.0","id":2,"method":"task.release","params":{"task":7,"reason":"again","request_id":"b2"}}`)[0]); e != "task T7 is draft, not doing - nothing to release" {
 		t.Fatalf("released, it reads draft until it is started again: %q", e)
 	}
-	exec(t, db, "INSERT INTO events(ts, agent, kind, payload) VALUES(2, 'worker', 'task_self_start', '{\"task_id\": 7}')")
+	exec(t, db, "INSERT INTO events(ts, agent, kind, payload) VALUES(2, 'worker', 'task_begin', '{\"task_id\": 7}')")
 	if r := call(t, mk("gp", f), `{"jsonrpc":"2.0","id":2,"method":"task.release","params":{"task":7,"reason":"once more","request_id":"b3"}}`)[0]; r["error"] != nil {
 		t.Fatalf("a start after the release makes it doing again: %v", r)
 	}

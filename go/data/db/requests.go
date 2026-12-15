@@ -44,19 +44,19 @@ type Request struct {
 	Requester, Target, Body, State, Ref               string
 	Kind, ChainID, TypedSess, Quote                   sql.NullString
 	ParentID, DeliveredAt, TypedAt, LandedAt, SendNow sql.NullInt64
-	Notice, ReadAt, StateAt, MootBy, EdgeOK           sql.NullInt64
+	Notice, ReadAt, StateAt, EdgeOK                   sql.NullInt64
 	QueueOrder                                        sql.NullFloat64
 
 	Reason sql.NullString
 }
 
 const requestCols = "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, " +
-	"delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, moot_by, edge_ok, ref, quote"
+	"delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, quote"
 
 func (r *Request) dest() []any {
 	return []any{&r.ID, &r.TS, &r.Requester, &r.Target, &r.Body, &r.Kind, &r.ChainDepth, &r.ParentID,
 		&r.ChainID, &r.State, &r.QueueOrder, &r.DeliveredAt, &r.TypedAt, &r.TypedSess, &r.LandedAt, &r.SendNow, &r.Notice, &r.ReadAt,
-		&r.StateAt, &r.MootBy, &r.EdgeOK, &r.Ref, &r.Quote}
+		&r.StateAt, &r.EdgeOK, &r.Ref, &r.Quote}
 }
 
 func requestRows(q Q, query string, args ...any) ([]*Request, error) {
@@ -122,8 +122,6 @@ type NewRequest struct {
 	State                   string // "": queued
 	Verdict                 string
 	Notice                  bool
-	// Comment makes it a notice that is a comment's tell (notice 2): its writer is told when it goes unread an hour (UnreadCommentsBefore).
-	Comment bool
 	// Asks makes it a notice that asks its target to act (notice 3): its digest is typed at an idle target's prompt too.
 	Asks bool
 }
@@ -131,9 +129,8 @@ type NewRequest struct {
 // NoticeAsks is the notice level of a notice that asks its target to act.
 const NoticeAsks = 3
 
-// AddRequest writes a request and answers its id. A notice, or a say to the founder, is born landed. The edge of a request written here is
-// checked (edge_ok 1): a request made inside an agent's session, which waits for the daemon's check, is written by the hl
-// command, not here.
+// AddRequest writes a request and answers its id. A notice, or a say to the founder, is born landed. Its edge_ok is 1: the writers
+// check who may ask whom.
 func AddRequest(q Q, n NewRequest) (int64, error) {
 	state := n.State
 	if state == "" {
@@ -142,8 +139,6 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	now := Now()
 	var landedAt, notice, parent any
 	switch {
-	case n.Comment:
-		notice = 2
 	case n.Asks:
 		notice = NoticeAsks
 	case n.Notice:
@@ -238,7 +233,7 @@ func firstOf(rows []*Request, err error, keep func(*Request) bool) (*Request, er
 			live = append(live, r)
 		}
 	}
-	if len(live) == 0 || live[0].EdgeOK.Int64 == 0 {
+	if len(live) == 0 {
 		return nil, nil
 	}
 	return live[0], nil
@@ -249,12 +244,6 @@ func firstOf(rows []*Request, err error, keep func(*Request) bool) (*Request, er
 func HeadOfQueue(q Q, target string, skip int64) (*Request, error) {
 	rows, err := QueuedFor(q, target)
 	return firstOf(rows, err, func(r *Request) bool { return r.Kind.String != "say" && r.ID != skip })
-}
-
-// ClearEdge marks request rid's edge checked (edge_ok 1).
-func ClearEdge(q Q, rid int64) error {
-	_, err := q.Exec("UPDATE requests SET edge_ok = 1 WHERE id = ?", rid)
-	return err
 }
 
 // PromoteToFront moves a queued request ahead of the other undelivered requests queued for its target, never ahead of one delivered.
@@ -282,14 +271,7 @@ func PromoteToFront(q Q, rid int64) error {
 // UnreachedCount is how much is still owed the agent because it has not reached it.
 func UnreachedCount(q Q, agent string) (int, error) {
 	u, err := UndeliveredFor(q, agent)
-	if err != nil {
-		return 0, err
-	}
-	p, err := ListPending(q, agent)
-	if err != nil {
-		return 0, err
-	}
-	return len(u) + len(p), nil
+	return len(u), err
 }
 
 // QueueDepth is how many requests target has in line (QueuedFor).
@@ -366,11 +348,6 @@ func AgentsWithNotices(q Q) ([]NoticeWaiting, error) {
 		out = append(out, n)
 	}
 	return out, rows.Err()
-}
-
-// UnreadCommentsBefore is every comment's tell that landed at or before `before` and has been neither shown nor read, oldest first.
-func UnreadCommentsBefore(q Q, before int64) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE "+Held("")+" AND state = 'landed' AND landed_at <= ? ORDER BY id", before)
 }
 
 // MarkNoticesDigested marks these landed notices delivered, once.
@@ -666,18 +643,6 @@ func ReopenLanded(q Q, rid int64) (bool, error) {
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
-}
-
-// CloseCommentAsks closes the open asks that task comments raised (requests.comment_id) and that match where, with args: state "landed" is
-// answered (read as well), "withdrawn" is taken back. It answers how many it closed.
-func CloseCommentAsks(q Q, state, where string, args ...any) (int64, error) {
-	res, err := q.Exec("UPDATE requests SET state = ?1, state_at = ?2, landed_at = CASE WHEN ?1 = 'landed' THEN ?2 END, "+
-		"read_at = CASE WHEN ?1 = 'landed' THEN COALESCE(read_at, ?2) ELSE read_at END, queue_order = NULL "+
-		"WHERE comment_id IS NOT NULL AND state = 'queued' AND "+where, append([]any{state, Now()}, args...)...)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
 }
 
 // TakeBackSay takes back say rid while it is queued and undelivered: withdrawn, or, when a notice digest was folded into it

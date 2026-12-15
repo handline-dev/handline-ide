@@ -17,10 +17,9 @@ const maxIDs = 200
 
 // mailRow is one row of the person's mailbox as the writes need it: who it is from and whether it is a decision.
 type mailRow struct {
-	id      int64
-	from    string
-	gate    bool
-	comment bool // an ask a task comment raised (requests.comment_id): read away only by naming it
+	id   int64
+	from string
+	gate bool
 }
 
 func mailbox(q db.Q, person string) ([]mailRow, error) {
@@ -32,7 +31,7 @@ func mailbox(q db.Q, person string) ([]mailRow, error) {
 	for _, g := range gates {
 		isGate[g] = true
 	}
-	rows, err := q.Query("SELECT id, requester, comment_id IS NOT NULL FROM requests WHERE target = ? AND "+db.FounderOpen("")+" ORDER BY id", person)
+	rows, err := q.Query("SELECT id, requester FROM requests WHERE target = ? AND "+db.FounderOpen("")+" ORDER BY id", person)
 	if err != nil {
 		return nil, err
 	}
@@ -41,11 +40,10 @@ func mailbox(q db.Q, person string) ([]mailRow, error) {
 	for rows.Next() {
 		var id int64
 		var requester string
-		var comment bool
-		if err := rows.Scan(&id, &requester, &comment); err != nil {
+		if err := rows.Scan(&id, &requester); err != nil {
 			return nil, err
 		}
-		out = append(out, mailRow{id: id, from: requester, gate: isGate[id], comment: comment})
+		out = append(out, mailRow{id: id, from: requester, gate: isGate[id]})
 	}
 	return out, rows.Err()
 }
@@ -154,14 +152,8 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 			named := map[string]bool{}
 			var inBox []int64
-			closed := 0
 			for _, i := range ids {
-				if m, in := box[i]; in && m.comment {
-					if err := closeCommentAsk(tx, i); err != nil {
-						return nil, err
-					}
-					closed++
-				} else if in {
+				if m, in := box[i]; in {
 					inBox = append(inBox, i)
 					named[m.from] = true
 				}
@@ -181,14 +173,14 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 				}
 				owed := int64(0)
 				for _, m := range byAgent[a] {
-					if m.gate && (owed == 0 || m.id < owed) { // a comment ask is not owed: reading past it leaves it open
+					if m.gate && (owed == 0 || m.id < owed) {
 						owed = m.id
 					}
 				}
 				var top int64
 				n := 0
 				for _, m := range byAgent[a] {
-					if m.id <= upto && !m.gate && !m.comment && (owed == 0 || m.id < owed) {
+					if m.id <= upto && !m.gate && (owed == 0 || m.id < owed) {
 						n++
 						if m.id > top {
 							top = m.id
@@ -200,14 +192,14 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 					read += n
 				}
 			}
-			if read == 0 && closed == 0 {
+			if read == 0 {
 				for _, i := range inBox {
 					if _, in := unseen[i]; in {
 						return nil, rpc.Refused("a decision is closed with task.done, never read away", "state", "")
 					}
 				}
 			}
-			said = fmt.Sprintf("%d read", read+closed)
+			said = fmt.Sprintf("%d read", read)
 		}
 		if agent {
 			if _, err := db.MarkDelivered(tx, ids[0]); err != nil {
@@ -224,35 +216,4 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		return map[string]any{"accepted": true, "said": said}, nil
 	})
-}
-
-// answerAsk is the founder's reply to rid, once sent: when rid is an ask a task comment raised, the reply is the founder's comment on that task
-// (a reply to the comment) and closes the ask. Any other request is left as it is.
-func (w *writes) answerAsk(tx *sql.Tx, res *Result, me string, rid int64, body string) (*Result, error) {
-	var tid, comment sql.NullInt64
-	if err := tx.QueryRow("SELECT comment_id, (SELECT MIN(task_id) FROM task_requests WHERE request_id = id) FROM requests WHERE id = ?", rid).Scan(&comment, &tid); err != nil {
-		return nil, err
-	}
-	if !comment.Valid || !tid.Valid {
-		return res, nil
-	}
-	mid, err := db.AddComment(tx, tid.Int64, me, body)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec("UPDATE task_comments SET reply_to = ? WHERE id = ?", comment.Int64, mid); err != nil {
-		return nil, err
-	}
-	if err := closeCommentAsk(tx, rid); err != nil {
-		return nil, err
-	}
-	tell := res.Tell
-	res.Tell = func() string {
-		out := tell()
-		if w.tell != nil && w.e.Wired() {
-			w.tell.CommentChanged(tid.Int64, mid, me, "added", body, true, nil)
-		}
-		return out
-	}
-	return res, nil
 }

@@ -49,14 +49,14 @@ func (s *Store) Remove(q db.Q, id, by string, dry bool) (n int, already bool, er
 	return n, false, nil
 }
 
-// naming is every message (a chat message or a task's brief), comment and handoff or send-back note that names an image or carries it,
+// naming is every message (a chat message or a task's brief), comment and handoff note that names an image or carries it,
 // each once: ?1 is the reference's LIKE pattern, ?2 the carried id's.
 const naming = `SELECT count(*) FROM (
 	SELECT 'r' || id FROM requests WHERE body LIKE ?1
 	UNION SELECT 'r' || substr(name, 13) FROM meta WHERE name LIKE 'attachments:%' AND value LIKE ?2
 	UNION SELECT 'm' || id FROM task_comments WHERE body LIKE ?1
 	UNION SELECT 'm' || substr(name, 15) FROM meta WHERE name LIKE 'comment-files:%' AND value LIKE ?2
-	UNION SELECT 'e' || rowid FROM events WHERE kind IN ('reject_task', 'task_handoff') AND json_valid(payload)
+	UNION SELECT 'e' || rowid FROM events WHERE kind = 'task_handoff' AND json_valid(payload)
 		AND json_extract(payload, '$.note') LIKE ?1)`
 
 // Naming is how many places name image id or carry it: attachment.remove's removed_from.

@@ -132,10 +132,8 @@ func (t reconTerm) IdleNow(string) bool                { return t.idle }
 
 func TestReconcileWakesDueClosedAgentsAndKeepsAFailedWakeDue(t *testing.T) {
 	r, _ := newRec(t, nil)
-	var enforced []string
 	woke, wakeOK := 0, false
 	r.Ports.Agents = func() []string { return []string{"a", "b", "new"} }
-	r.Ports.EnforceEdges = func(_ db.Q, a string) error { enforced = append(enforced, a); return nil }
 	r.Ports.WaitingFor = func(db.Q, string) (bool, error) { return true, nil }
 	r.Ports.WakeAgent = func(db.Q, string) (bool, string, error) { woke++; return wakeOK, "no room", nil }
 	r.Ports.QueuedOrIdle = func(q db.Q, a, why string) (string, error) {
@@ -147,7 +145,7 @@ func TestReconcileWakesDueClosedAgentsAndKeepsAFailedWakeDue(t *testing.T) {
 		db.SetClosed(r.Q, a, "s1")
 	}
 	acts, err := r.Reconcile()
-	if err != nil || woke != 2 || len(enforced) != 2 {
+	if err != nil || woke != 2 {
 		t.Fatalf("%v %v %d", acts, err, woke)
 	}
 	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Parked || row.WakeAt.Int64 != 4000 {
@@ -300,7 +298,6 @@ func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 	db.SetAgentState(r.Q, "w", states.Parked, 4000, "")
 	db.SetTerminal(r.Q, "w", "t", "/wt")
 	db.SetClosed(r.Q, "w", "s")
-	r.Ports.EnforceEdges = func(db.Q, string) error { return nil }
 	r.Ports.WaitingFor = func(db.Q, string) (bool, error) { return true, nil }
 	r.Ports.QueuedOrIdle = func(db.Q, string, string) (string, error) { return states.Idle, nil }
 	r.Ports.WakeAgent = func(db.Q, string) (bool, string, error) { return false, "", &ConfigError{errors.New("bad yaml")} }

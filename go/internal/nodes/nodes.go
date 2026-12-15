@@ -43,7 +43,7 @@ type Registry struct {
 	// turns of a runner's agents are forgotten when its link ends.
 	Turns *turns.Tracker
 	// Transcript, when set, stores the chat transcript rows a runner read from one of its sessions' transcripts (node.transcript).
-	Transcript func(agent, session string, at int64, rows []transcript.Row)
+	Transcript func(agent string, at int64, rows []transcript.Row)
 	// Tokens, when set, counts the calls runner node read from one of its accounts' transcripts (node.tokens), as usage.Call in JSON.
 	Tokens func(node, account string, calls json.RawMessage) error
 	// Copy, when set, is the board's copy the owner's runners mirror (node.copy.pull).
@@ -787,7 +787,6 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		}
 		defer leave()
 		agent, _ := p["agent"].(string)
-		session, _ := p["session"].(string)
 		at, _ := rpc.AsInt(p["at"])
 		b, err := json.Marshal(p["rows"])
 		var rows []transcript.Row
@@ -798,7 +797,7 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 			return nil, err
 		}
 		if r.Transcript != nil && len(rows) > 0 {
-			r.Transcript(local().AgentCaller(agent).Key, session, at, rows)
+			r.Transcript(local().AgentCaller(agent).Key, at, rows)
 		}
 		return map[string]any{}, nil
 	}})

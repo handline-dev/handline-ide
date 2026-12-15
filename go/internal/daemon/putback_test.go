@@ -32,7 +32,7 @@ func TestTheMasterPutsASetAsideBoardBackByItself(t *testing.T) {
 	if _, err := db.AddComment(aside, task, "a3", "on it"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.MarkTaskDone(aside, task, "abc123", "sha"); err != nil {
+	if _, err := db.MarkTaskDone(aside, task, "abc123"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.AddRequest(aside, db.NewRequest{Requester: "p1", Target: "a2", Body: "said there", Kind: "say"}); err != nil {

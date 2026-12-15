@@ -50,7 +50,6 @@ type Usage interface {
 
 // Delivery is the delivery layer as supervise calls it.
 type Delivery interface {
-	EnforceEdges(q db.Q, agent string) error
 	NoteFailure(agent, why string) // why "" clears
 	TrackBackgroundWork(q db.Q, agent string, row *db.AgentState)
 	DeliverQueued(q db.Q, agent string) bool
@@ -66,7 +65,6 @@ type Delivery interface {
 type Messaging interface {
 	LandingSweep(q db.Q, agent string)
 	TellUndelivered(q db.Q, agent string)
-	DeliverPending(q db.Q, agent string)
 }
 
 // Lifecycle is the session lifecycle as the tick calls it.

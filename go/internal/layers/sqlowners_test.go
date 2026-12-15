@@ -30,7 +30,7 @@ var sharedTables = map[string]struct {
 	"requests":           {"data/db", []string{"taskboard/supervisor", "taskboard/taskwrites"}},
 	"session_starts":     {"data/db", []string{"internal/hooks"}},
 	"task_blocks":        {"data/db", []string{"taskboard/taskwrites"}},
-	"task_comments":      {"data/db", []string{"internal/chatwrites", "taskboard/taskwrites"}},
+	"task_comments":      {"data/db", []string{"taskboard/taskwrites"}},
 	"task_requests":      {"data/db", []string{"taskboard/taskwrites"}},
 	"tasks":              {"data/db", []string{"taskboard/taskwrites"}},
 	"workspace_settings": {"data/team", []string{"scheduler/runs"}},

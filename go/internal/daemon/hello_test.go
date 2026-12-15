@@ -49,8 +49,8 @@ func TestHelloReportsTheDeclaredCapabilitiesAndTheMethodsByName(t *testing.T) {
 		}
 	}
 	json.Unmarshal(line, &r)
-	want := map[string]any{"chat": false, "review": false, "terminal_format": []any{"text", "bytes", "styled"},
-		"terminal_hosts": map[string]any{"tmux": []any{"text", "bytes", "styled"}}, "transcript": false, "founder_typed": false, "patches": true,
+	want := map[string]any{"terminal_format": []any{"text", "bytes", "styled"},
+		"terminal_hosts": map[string]any{"tmux": []any{"text", "bytes", "styled"}}, "patches": true,
 		"master":  map[string]any{"node": d.nodes.Self, "number": float64(1)},
 		"cluster": map[string]any{"name": reads.ClusterName(d.db), "machines": float64(1)}}
 	if !reflect.DeepEqual(r.Result.Capabilities, want) {

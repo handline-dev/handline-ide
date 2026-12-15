@@ -40,8 +40,6 @@ type Env struct {
 	Changed func(account string)
 	// NodesChanged tells the nodes topic that a setting node.status shows was written (node_build_auto, cluster_name); nil tells no one.
 	NodesChanged func()
-	// LabelKey is the meta name of the status label of the worktree at path, and whether an agent works there (reads.Env.LabelKey).
-	LabelKey func(path string) (key string, ok bool, err error)
 	// Network is the network listener network_addresses moves; nil takes any hosts and moves nothing.
 	Network Network
 	// Machine is another machine of the cluster as its projects are made there, or why it cannot be reached; nil reaches none.

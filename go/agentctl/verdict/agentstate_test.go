@@ -9,8 +9,6 @@ func TestAgentStateFromStatusWaitingForAndTurn(t *testing.T) {
 		want State
 	}{
 		{"no session", Input{}, Closed},
-		{"launching", Input{Launching: true}, Starting},
-		{"launching with a file is its status", Input{Launching: true, Status: "idle"}, Idle},
 		{"busy", Input{Status: "busy"}, Working},
 		{"idle", Input{Status: "idle"}, Idle},
 		{"idle with background work", Input{Status: "idle", Screen: ScreenBackground}, IdleWithBackground},
@@ -22,7 +20,6 @@ func TestAgentStateFromStatusWaitingForAndTurn(t *testing.T) {
 		{"waiting for nothing named", Input{Status: "waiting"}, Dialog},
 		{"unreadable file", Input{Status: "unknown"}, Unknown},
 		{"a status it does not know", Input{Status: "compacting"}, Unknown},
-		{"shell left", Input{Screen: ScreenShell}, ShellLeft},
 		{"turn working beats an idle file", Input{Status: "idle", Turn: TurnWorking}, Working},
 		{"turn working beats no file", Input{Turn: TurnWorking}, Working},
 		{"turn idle beats a busy file", Input{Status: "busy", Turn: TurnIdle}, Idle},
@@ -37,7 +34,7 @@ func TestAgentStateFromStatusWaitingForAndTurn(t *testing.T) {
 
 // Each narrower question is a method on the one state: the answers over every state.
 func TestFoldsOverEveryState(t *testing.T) {
-	all := []State{Unknown, Starting, Working, IdleWithBackground, Idle, WaitingPermission, Dialog, ShellLeft, Closed}
+	all := []State{Unknown, Working, IdleWithBackground, Idle, WaitingPermission, Dialog, Closed}
 	busy := map[State]bool{Working: true}
 	blocked := map[State]bool{WaitingPermission: true, Dialog: true}
 	safe := map[State]bool{Idle: true}

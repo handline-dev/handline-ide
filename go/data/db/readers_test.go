@@ -153,7 +153,6 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	if r, _ := GetRequest(q, rid); r.DeliveredAt.Valid {
 		t.Fatal("still delivered")
 	}
-	ClearEdge(q, rid)
 	if ok, _ := RetireIfUndelivered(q, rid, "withdrawn", "taken back"); !ok {
 		t.Fatal("not retired")
 	}
@@ -222,7 +221,9 @@ func TestSingleValueReads(t *testing.T) {
 	if tk.Ended() {
 		t.Fatal("open task ended")
 	}
-	MarkTaskDone(q, tk.ID, "ok", "reason")
+	if _, err := MarkTaskDone(q, tk.ID, "ok"); err != nil {
+		t.Fatal(err)
+	}
 	if tk, _ = GetTask(q, tk.ID); !tk.Ended() {
 		t.Fatal("done task not ended")
 	}

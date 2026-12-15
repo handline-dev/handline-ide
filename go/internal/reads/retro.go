@@ -12,7 +12,7 @@ import (
 
 // doingStarts begin a window; doingEnds close it. A delivery that landed with the holder counts as a start, as in task.time.
 var doingStarts = map[string]bool{"task_begin": true, "task_start": true, "delivered": true}
-var doingEnds = map[string]bool{"release_task": true, "queue_task": true, "draft_task": true, "reopen_task": true, "reject_task": true,
+var doingEnds = map[string]bool{"release_task": true, "queue_task": true, "draft_task": true, "reopen_task": true,
 	"task_report": true, "mark_task_done": true, "discard_task": true, "close_task": true, "edit_task": true, "task_handoff": true}
 
 // doingWindows is the spans in which agents worked task tid in doing, from the events: a window opens at a begin or a landed delivery and
@@ -20,7 +20,7 @@ var doingEnds = map[string]bool{"release_task": true, "queue_task": true, "draft
 // A turn moves the work to the agent it is on while it lasts; a turn on the founder is no one's work.
 func (e *Env) doingWindows(tid, ended, now int64) ([]usage.DoingWindow, error) {
 	evs, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE "+eventTask+" = ? AND kind IN "+
-		"('task_begin', 'task_start', 'release_task', 'queue_task', 'draft_task', 'reopen_task', 'reject_task', 'task_report', 'mark_task_done', "+
+		"('task_begin', 'task_start', 'release_task', 'queue_task', 'draft_task', 'reopen_task', 'task_report', 'mark_task_done', "+
 		"'discard_task', 'close_task', 'edit_task', 'task_handoff', 'task_turn_push', 'task_turn_pop') ORDER BY id", tid)
 	if err != nil {
 		return nil, err

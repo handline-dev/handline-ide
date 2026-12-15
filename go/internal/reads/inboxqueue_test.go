@@ -113,10 +113,10 @@ func TestInboxQueueOfAnAgentPrintsAsHlInboxDid(t *testing.T) {
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, chain_depth) VALUES"+
 		"(1, 1, 'amy', 'bob', 'old news', 'landed', 'ask', 1, 0), (2, 2, 'amy', 'bob', 'fyi', 'queued', 'say', 1, 0), "+
 		"(3, 3, 'amy', 'bob', ?, 'queued', 'ask', 1, 2), (4, 4, 'cy', 'bob', 'T1 handed to you', 'queued', 'task', 1, 0), "+
-		"(5, 5, 'cy', 'bob', 'not routed yet', 'queued', 'ask', 0, 0), (6, 6, 'cy', 'bob', 'taken back', 'withdrawn', 'ask', 1, 0)", long+"\nsecond line")
+		"(5, 5, 'cy', 'bob', 'refused', 'denied', 'ask', 0, 0), (6, 6, 'cy', 'bob', 'taken back', 'withdrawn', 'ask', 1, 0)", long+"\nsecond line")
 	printsAs(t, e, "bob", "agent-ask-at-head") // an ask at the head, a say and a task behind it
 	got := queueOf(t, e, asBob, nil)
-	if head := got["head"].(map[string]any); head["id"] != int64(3) || head["more_waiting"] != 3 || got["newest"] != int64(4) {
+	if head := got["head"].(map[string]any); head["id"] != int64(3) || head["more_waiting"] != 2 || got["newest"] != int64(4) {
 		t.Fatalf("the head is the oldest queued request that is not a say, and newest the newest still open: %v", got)
 	}
 	run(t, e, "UPDATE requests SET state = 'landed' WHERE id = 3")
@@ -172,12 +172,12 @@ func TestInboxQueueOfTheFounderPrintsAsHlInboxDid(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	printsAs(t, e, actor.OwnerKey, "founder-empty") // nothing waiting
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, response, landed_at) VALUES"+
-		"(1, 10, 'amy', 'p1', 'seen before', 'landed', 'say', 1, NULL, 10), (2, 20, 'amy', 'p1', 'report one', 'landed', 'say', 1, NULL, 20), "+
-		"(3, 30, 'amy', 'p1', 'report two\nmore', 'landed', 'say', 1, NULL, 30), (4, 40, 'bob', 'p1', 'which one?', 'queued', 'ask', 1, 'async', NULL), "+
-		"(5, 50, 'bob', 'p1', 'approve the plan', 'queued', 'task', 1, NULL, NULL), (6, 60, 'p1', 'cy', 'do it', 'landed', 'ask', 1, NULL, 60), "+
-		"(7, 70, 'cy', 'p1', 'done as asked', 'landed', 'say', 1, NULL, 70), (8, 80, 'p1', 'cy', 'and this', 'withdrawn', 'ask', 1, NULL, NULL), "+
-		"(9, 90, 'bob', 'p1', 'old question', 'landed', 'ask', 1, NULL, 90), (10, 95, 'dee', 'p1', 'no kind', 'queued', NULL, 1, NULL, NULL)")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES"+
+		"(1, 10, 'amy', 'p1', 'seen before', 'landed', 'say', 1, 10), (2, 20, 'amy', 'p1', 'report one', 'landed', 'say', 1, 20), "+
+		"(3, 30, 'amy', 'p1', 'report two\nmore', 'landed', 'say', 1, 30), (4, 40, 'bob', 'p1', 'which one?', 'queued', 'ask', 1, NULL), "+
+		"(5, 50, 'bob', 'p1', 'approve the plan', 'queued', 'task', 1, NULL), (6, 60, 'p1', 'cy', 'do it', 'landed', 'ask', 1, 60), "+
+		"(7, 70, 'cy', 'p1', 'done as asked', 'landed', 'say', 1, 70), (8, 80, 'p1', 'cy', 'and this', 'withdrawn', 'ask', 1, NULL), "+
+		"(9, 90, 'bob', 'p1', 'old question', 'landed', 'ask', 1, 90), (10, 95, 'dee', 'p1', 'no kind', 'queued', NULL, 1, NULL)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'decide', 'p1', 'bob', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 5)")
 	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:amy', 1, 1)")

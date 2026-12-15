@@ -27,12 +27,10 @@ export interface CoreHost {
   readonly script: Script;
   readonly accounts: FakeAccounts;
   readonly spaces: { folderFor(key: string): string | null; modeOf(key: string): 'terminal' | 'chat'; machineOf(key: string): string };
-  readonly replyItems: boolean;
   readonly pairing: FakePairing;
   readonly people: FakePeople;
   readonly log: EventLog;
   readonly unservedTopics: Set<Topic>;
-  readonly serveChat: boolean;
   readonly serveBytes: boolean;
   /** hello's capabilities.master: this daemon is master, with this node id and number; null for none named. */
   readonly master: { node: string; number: number } | null;
@@ -66,9 +64,6 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
     role: c.role,
     caller: c.caller,
     capabilities: {
-      chat: d.serveChat,
-      transcript: d.replyItems,
-      review: false,
       patches: true,
       ...(d.serveBytes ? TERMINAL_CAPS : TEXT_CAPS),
       // Its cluster's name, as the Go daemon's hello gives it (a runner, which the fake never is, gives none).

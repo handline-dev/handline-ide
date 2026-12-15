@@ -21,7 +21,9 @@ func TestForceStartPassesOnlyWorkACPULimitHolds(t *testing.T) {
 	c := controls{p: p, lc: lc}
 	machine := ""
 	lc.Gate.Paused = func(string) string { return machine }
-	db.AddPending(p.db, "bob", "job", 1)
+	if _, err := db.AddRequest(p.db, db.NewRequest{Requester: "x", Target: "bob", Body: "job", Kind: "say"}); err != nil {
+		t.Fatal(err)
+	}
 	if ok, said, _ := c.ForceStart("bob"); ok || said != "Nothing holds bob back: it starts by itself." {
 		t.Fatalf("nothing holds: %v %q", ok, said)
 	}
@@ -56,7 +58,9 @@ func TestThePauseHoldsThroughTheGateAndAForceStartDoesNotPassIt(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
 	c := controls{p: p, lc: lc}
-	db.AddPending(p.db, "bob", "job", 1)
+	if _, err := db.AddRequest(p.db, db.NewRequest{Requester: "x", Target: "bob", Body: "job", Kind: "say"}); err != nil {
+		t.Fatal(err)
+	}
 	if lc.Gate.Held("bob") != "" || lc.Env.Paused() != "" {
 		t.Fatal("held with no pause")
 	}

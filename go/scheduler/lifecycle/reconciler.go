@@ -36,7 +36,6 @@ type ReconcilerPorts struct {
 	Registered       func() ([]string, error)                                                       // the registered agents, an error where the listing cannot be read
 	Observe          func(agents []string, terminals map[string]string) map[string]session.Observed // what the process table shows of each agent's session
 	ResumeHandoff    func(q db.Q, h db.HandoffRow) error                                            // finishes a handoff from the step it reached
-	EnforceEdges     func(q db.Q, agent string) error                                               // denies waiting requests the routing table does not allow
 	WaitingFor       func(q db.Q, agent string) (bool, error)                                       // whether anything waits to be told to the agent
 	WakeAgent        func(q db.Q, agent string) (bool, string, error)                               // wakes the agent: whether it started, and what was said
 	QueuedOrIdle     func(q db.Q, agent, why string) (string, error)                                // sets the agent queued or idle: the state it chose
@@ -201,11 +200,6 @@ func (r *Reconciler) Reconcile() ([]string, error) {
 		closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
 		// A closed agent has no session left to notice its own wake_at, so it is woken here, before the deadline is cleared: a wake that
 		// failed - the dead terminal a reboot leaves is the ordinary way - has to stay due, or the agent sleeps until a human looks.
-		if closed {
-			if err := r.Ports.EnforceEdges(r.Q, agent); err != nil {
-				return actions, err
-			}
-		}
 		waiting := false
 		if closed && row.Terminal.String != "" {
 			if waiting, err = r.Ports.WaitingFor(r.Q, agent); err != nil {

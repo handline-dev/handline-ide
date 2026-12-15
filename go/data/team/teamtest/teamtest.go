@@ -157,6 +157,16 @@ func Key(t testing.TB, home, name string) string {
 	return paths.WhoKey(home, name)
 }
 
+// WorkspaceKey is the key of the workspace named name in home.
+func WorkspaceKey(t testing.TB, home, name string) string {
+	t.Helper()
+	k, err := paths.WorkspaceKeyIn(DB(t, home), name)
+	if err != nil || k == "" {
+		t.Fatalf("no workspace %s: %v", name, err)
+	}
+	return k
+}
+
 // Names is each agent's key in home by the name Seed takes for it: ws for a workspace's lead, ws/agent for any other. Empty when home
 // has no database.
 func Names(home string) map[string]string {

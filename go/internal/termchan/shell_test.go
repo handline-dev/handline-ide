@@ -252,11 +252,11 @@ func TestShellOpenRunsABlockOfTheAgentsOwnReplyItem(t *testing.T) {
 	for _, row := range []struct {
 		agent, values string
 	}{
-		{r.ann, `1, 's', NULL, 100, 'text', 1000, '{"text":"run it"}'`},
-		{"bob", `1, 's', NULL, 100, 'text', 2000, '{"text":"for bob"}'`},
-		{r.ann, `2, 's', NULL, 100, 'tool_use', 3000, '{}'`},
+		{r.ann, `1, 100, 'text', 1000, '{"text":"run it"}'`},
+		{"bob", `1, 100, 'text', 2000, '{"text":"for bob"}'`},
+		{r.ann, `2, 100, 'tool_use', 3000, '{}'`},
 	} {
-		if _, err := r.e.DB.Exec(`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES(?, `+row.values+`)`, row.agent); err != nil {
+		if _, err := r.e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, `+row.values+`)`, row.agent); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -323,7 +323,7 @@ func TestAFinishedRunsWindowIsNotAShellInUseAndARerunClosesItsOld(t *testing.T) 
 		t.Fatalf("a rerun of a block closes the window it had: %v", h.closed)
 	}
 	// A reply's block the same: its runs are read under the reply, not message 5000's.
-	if _, err := r.e.DB.Exec(`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES(?, 1, 's', NULL, 100, 'text', 5000, '{"text":"x"}')`, r.ann); err != nil {
+	if _, err := r.e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, 1, 100, 'text', 5000, '{"text":"x"}')`, r.ann); err != nil {
 		t.Fatal(err)
 	}
 	reply := open("r5000:0")

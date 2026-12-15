@@ -38,7 +38,7 @@ func idleSays(r *rig, to string) []string {
 
 func TestADoneThatLeavesItsAssigneeIdleIsToldToTheReporterAtOnce(t *testing.T) {
 	r, child := idleRig(t)
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	r.term.typed = nil
 	r.Done(child, r.k(("bob")), r.k(("bob")), nil, true)
 	want := "T2 done by bob: built it - bob has nothing it can start now."
@@ -53,7 +53,7 @@ func TestADoneThatLeavesItsAssigneeIdleIsToldToTheReporterAtOnce(t *testing.T) {
 func TestADoneWithMoreWorkQueuedForTheAssigneeStaysOutOfTheReportersWay(t *testing.T) {
 	r, child := idleRig(t)
 	r.newTask(r.k("bob"), r.k(("alice")), "next")
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	r.Done(child, r.k(("bob")), r.k(("bob")), nil, true)
 	if says := idleSays(r, r.k(("alice"))); len(says) != 0 {
 		t.Fatalf("bob still has work: %q", says)
@@ -65,7 +65,7 @@ func TestAQueuedTaskBlockedByAnOpenTaskIsNothingToStart(t *testing.T) {
 	next := r.newTask(r.k("bob"), r.k(("alice")), "next")
 	other := r.newTask(r.k("alice"), r.k(("alice")), "other")
 	r.must(db.AddBlock(r.DB, next, other))
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	r.Done(child, r.k(("bob")), r.k(("bob")), nil, true)
 	if says := idleSays(r, r.k(("alice"))); len(says) != 1 {
 		t.Fatalf("bob's only next task waits on someone else, so alice is woken: %q", says)
@@ -76,7 +76,7 @@ func TestATaskThisDoneFreesIsSomethingToStart(t *testing.T) {
 	r, child := idleRig(t)
 	next := r.newTask(r.k("bob"), r.k(("alice")), "next")
 	r.must(db.AddBlock(r.DB, next, child))
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	r.Done(child, r.k(("bob")), r.k(("bob")), nil, true)
 	if says := idleSays(r, r.k(("alice"))); len(says) != 0 {
 		t.Fatalf("the done freed bob's next task: %q", says)
@@ -88,14 +88,14 @@ func TestATaskThisDoneFreesIsSomethingToStart(t *testing.T) {
 
 func TestNoIdleSayWhenTheReporterClosedItOrWasToldTheDone(t *testing.T) {
 	r, child := idleRig(t)
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	r.Done(child, r.k(("alice")), r.k(("bob")), nil, true)
 	if says := idleSays(r, r.k(("alice"))); len(says) != 0 {
 		t.Fatalf("the reporter closed it itself: %q", says)
 	}
 
 	r, child = idleRig(t)
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("alice")), Body: "T2 done by bob: built it", Kind: "say", Notice: true})
 	r.must(err)
 	r.Done(child, r.k(("bob")), r.k(("bob")), []db.Notice{{RID: rid, To: r.k(("alice")), Text: "T2 done by bob: built it"}}, true)
@@ -106,7 +106,7 @@ func TestNoIdleSayWhenTheReporterClosedItOrWasToldTheDone(t *testing.T) {
 
 func TestALeftoverSettledOnADoneTaskSaysNothingAboutIdleness(t *testing.T) {
 	r, child := idleRig(t)
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	r.Done(child, r.k(("bob")), r.k(("bob")), nil, false)
 	if says := idleSays(r, r.k(("alice"))); len(says) != 0 {
 		t.Fatalf("not a finish: %q", says)
@@ -120,7 +120,7 @@ func TestNoIdleSayToTheFounderOrToAnAssigneeAboutItself(t *testing.T) {
 		r.agentUp(r.k("bob"))
 		tid, err := db.NewTask(r.DB, "job", r.k(("bob")), reporter, 0, db.DefaultPriority, "", 0, "")
 		r.must(err)
-		db.MarkTaskDone(r.DB, tid, "built it", "reason")
+		r.done(tid, "built it")
 		r.Done(tid, r.k(("alice")), r.k(("bob")), nil, true)
 		if says := idleSays(r, reporter); len(says) != 0 {
 			t.Fatalf("%s: %q", reporter, says)
@@ -135,7 +135,7 @@ func TestNoIdleSayAboutTheFounderOrAnAgentNotOnTheTeam(t *testing.T) {
 		r.agentUp(r.k("alice"))
 		tid, err := db.NewTask(r.DB, "job", assignee, r.k(("alice")), 0, db.DefaultPriority, "", 0, "")
 		r.must(err)
-		db.MarkTaskDone(r.DB, tid, "built it", "reason")
+		r.done(tid, "built it")
 		r.Done(tid, assignee, assignee, nil, true)
 		if says := idleSays(r, r.k(("alice"))); len(says) != 0 {
 			t.Fatalf("%s: %q", assignee, says)

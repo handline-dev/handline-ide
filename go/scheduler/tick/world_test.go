@@ -107,7 +107,6 @@ type wDelivery struct {
 	w *world
 }
 
-func (d wDelivery) EnforceEdges(db.Q, string) error                           { d.w.call("edges"); return nil }
 func (d wDelivery) NoteFailure(a, why string)                                 { d.w.call("failure %q", why) }
 func (d wDelivery) TrackBackgroundWork(db.Q, string, *db.AgentState)          {}
 func (d wDelivery) DeliverQueued(db.Q, string) bool                           { d.w.call("queued"); return d.w.delivered }
@@ -123,7 +122,6 @@ type wMessaging struct {
 
 func (m wMessaging) LandingSweep(db.Q, string)    {}
 func (m wMessaging) TellUndelivered(db.Q, string) {}
-func (m wMessaging) DeliverPending(db.Q, string)  {}
 
 type wLifecycle struct {
 	Lifecycle

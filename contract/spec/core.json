@@ -186,7 +186,6 @@
     "agent.changed": "AgentView",
     "agent.detail": "AgentDetailChanged",
     "agent.removed": "{key}",
-    "agent.control": "TimelineEntry",
     "access.changed": "AccessChanged"
    }
   },
@@ -1153,12 +1152,11 @@
      "chat",
      "devices",
      "proposals",
-     "transcript",
      "prefs",
      "for_you",
      "office"
     ],
-    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get."
+    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get."
    },
    "Caller": {
     "type": "object",
@@ -2352,13 +2350,6 @@
    "Capabilities": {
     "type": "object",
     "properties": {
-     "chat": {
-      "type": "boolean"
-     },
-     "review": {
-      "type": "boolean",
-      "description": "Worktree review beyond worktree.diff; false in v1, the UI hides the Review tab."
-     },
      "terminal_format": {
       "type": "array",
       "items": {
@@ -2380,14 +2371,6 @@
        }
       },
       "description": "Each terminal host the daemon has and the formats it serves there, e.g. {tmux: [text, bytes]}. Absent: text on the one host it has."
-     },
-     "transcript": {
-      "type": "boolean",
-      "description": "chat.send takes parent_item, a reply to one chat.transcript item. Absent means false."
-     },
-     "founder_typed": {
-      "type": "boolean",
-      "description": "The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false."
      },
      "patches": {
       "type": "boolean",

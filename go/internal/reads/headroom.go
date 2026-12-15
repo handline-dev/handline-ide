@@ -20,8 +20,8 @@ func optTime(params map[string]any, key string) (*int64, error) {
 	return &u, nil
 }
 
-// headroomWindows is each point's windows left, at two places, and with line its pace line's.
-func headroomWindows(ps []usage.HeadroomPoint, line bool) []any {
+// headroomWindows is each point's windows left, at two places.
+func headroomWindows(ps []usage.HeadroomPoint) []any {
 	left := func(v *float64) any {
 		if v == nil {
 			return nil
@@ -30,11 +30,7 @@ func headroomWindows(ps []usage.HeadroomPoint, line bool) []any {
 	}
 	out := make([]any, 0, len(ps))
 	for _, p := range ps {
-		m := map[string]any{"at": ts(p.At), "five_left": left(p.Five), "week_left": left(p.Week)}
-		if line {
-			m["line_left"] = left(p.Line)
-		}
-		out = append(out, m)
+		out = append(out, map[string]any{"at": ts(p.At), "five_left": left(p.Five), "week_left": left(p.Week)})
 	}
 	return out
 }

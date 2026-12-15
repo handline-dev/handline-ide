@@ -163,7 +163,7 @@ func TestAWakeAtItsWorkspacesCapWaitsEvenForAPersonAndMovesNowhere(t *testing.T)
 	}
 	db.SetTerminal(m.Q, "a", "", "")
 	m.Agents = fakeAgents{repo: "/repo"}
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: not started - waiting for a slot in workspace shop") {
 		t.Fatalf("nor does a start for waiting work: %q %v", said, err)
 	}

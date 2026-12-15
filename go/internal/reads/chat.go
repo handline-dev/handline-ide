@@ -485,10 +485,10 @@ func (e *Env) chatMessages(c *rpc.Conn, params map[string]any) (any, error) {
 }
 
 // What a task event moves a task to; doing is not stored, so the two events that put a task in its owner's hands stand for it. accept_task
-// and reject_task are from when a done waited on an accept: they read as the done and the requeue they were.
+// is from when a done waited on an accept: it reads as the done it was.
 var stateAfter = map[string]string{"draft_task": "draft", "queue_task": "queued", "task_begin": "doing", "task_start": "doing",
 	"mark_task_done": "done", "close_task": "closed", "discard_task": "discarded", "reopen_task": "queued",
-	"accept_task": "done", "reject_task": "queued"}
+	"accept_task": "done"}
 
 // stateAfterEvent is stateAfter for one event: a reopened discarded task is a draft until it is queued again; an accept that waited on a
 // PR's merge ended nothing.

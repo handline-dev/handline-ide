@@ -110,19 +110,19 @@ func (r *landRig) pass(now int64) {
 	}
 }
 
-// task is how a task ended and by whom: its done evidence, how it was given, who marked it, and its open blockers.
-func (r *landRig) task(id int64) (evidence, via, by string, blockers int) {
+// task is how a task ended and by whom: its done evidence, who marked it, and its open blockers.
+func (r *landRig) task(id int64) (evidence, by string, blockers int) {
 	r.t.Helper()
-	var e, v, who sql.NullString
-	if err := r.d.QueryRow("SELECT done_evidence, done_via, (SELECT agent FROM events WHERE kind = 'mark_task_done' AND "+
-		"json_extract(payload, '$.task_id') = tasks.id ORDER BY id DESC LIMIT 1) FROM tasks WHERE id = ?", id).Scan(&e, &v, &who); err != nil {
+	var e, who sql.NullString
+	if err := r.d.QueryRow("SELECT done_evidence, (SELECT agent FROM events WHERE kind = 'mark_task_done' AND "+
+		"json_extract(payload, '$.task_id') = tasks.id ORDER BY id DESC LIMIT 1) FROM tasks WHERE id = ?", id).Scan(&e, &who); err != nil {
 		r.t.Fatal(err)
 	}
 	bs, err := db.TaskBlockers(r.d, id)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return e.String, v.String, who.String, len(bs)
+	return e.String, who.String, len(bs)
 }
 
 func (r *landRig) comments() string {
@@ -157,15 +157,15 @@ func TestAGateThatPassesClosesItsTaskWithTheMergeCommit(t *testing.T) {
 	for _, branch := range []string{"main", "master"} {
 		r := newLandRig(t, branch)
 		r.pass(1000)
-		if e, _, _, b := r.task(2); e != "" || b != 1 {
+		if e, _, b := r.task(2); e != "" || b != 1 {
 			t.Fatalf("%s: closed while the pull request is open: %q %d", branch, e, b)
 		}
 		sha := r.merge(branch)
 		r.pass(1060)
-		if e, via, by, _ := r.task(2); e != sha || via != "sha" || by != r.bob {
-			t.Fatalf("%s: T2 done %q via %q by %q, want the merge commit %s by its holder", branch, e, via, by, sha)
+		if e, by, _ := r.task(2); e != sha || by != r.bob {
+			t.Fatalf("%s: T2 done %q by %q, want the merge commit %s by its holder", branch, e, by, sha)
 		}
-		if e, _, by, _ := r.task(1); e != "merged "+sha || by != db.Gate {
+		if e, by, _ := r.task(1); e != "merged "+sha || by != db.Gate {
 			t.Fatalf("%s: the gate: %q by %q", branch, e, by)
 		}
 		if res, err := taskresult.Get(r.d, 2); err != nil || res.Commit != sha || !res.Landed || res.Branch != branch {
@@ -185,19 +185,19 @@ func TestAGateThatDoesNotPassClosesNothing(t *testing.T) {
 	r := newLandRig(t, "main")
 	r.verdict, r.evidence = watch.Failed, "ci failed: build, lint"
 	r.pass(1000)
-	if e, _, _, b := r.task(2); e != "" || b != 0 {
+	if e, _, b := r.task(2); e != "" || b != 0 {
 		t.Fatalf("T2: %q, %d blockers", e, b)
 	}
-	if e, _, _, _ := r.task(1); e != "ci failed: build, lint" {
+	if e, _, _ := r.task(1); e != "ci failed: build, lint" {
 		t.Fatalf("the gate: %q", e)
 	}
 	r = newLandRig(t, "main")
 	r.merge("main")
 	r.pass(5000) // past its deadline: not read, so the merge is not seen
-	if e, _, _, b := r.task(2); e != "" || b != 0 {
+	if e, _, b := r.task(2); e != "" || b != 0 {
 		t.Fatalf("T2 past the deadline: %q, %d blockers", e, b)
 	}
-	if e, _, _, _ := r.task(1); e != "timed out" {
+	if e, _, _ := r.task(1); e != "timed out" {
 		t.Fatalf("the gate: %q", e)
 	}
 }
@@ -213,8 +213,8 @@ func TestTheReviewRuleHoldsAGatesCloseAsItHoldsAnyDone(t *testing.T) {
 	}
 	sha := r.merge("main")
 	r.pass(1000)
-	e, _, _, blockers := r.task(2)
-	gate, _, _, _ := r.task(1)
+	e, _, blockers := r.task(2)
+	gate, _, _ := r.task(1)
 	if e != "" || blockers != 0 || !strings.HasPrefix(gate, "merged "+sha+"; T2 not closed: task T2 has commits, and its workspace's rule review_required") {
 		t.Fatalf("T2 %q (%d blockers), the gate %q", e, blockers, gate)
 	}
@@ -241,8 +241,8 @@ func TestTheReviewRuleHoldsAGatesCloseAsItHoldsAnyDone(t *testing.T) {
 	}
 	sha = r.merge("main")
 	r.pass(1000)
-	if e, via, by, _ := r.task(2); e != sha || via != "sha" || by != r.bob {
-		t.Fatalf("reviewed: T2 done %q via %q by %q", e, via, by)
+	if e, by, _ := r.task(2); e != sha || by != r.bob {
+		t.Fatalf("reviewed: T2 done %q by %q", e, by)
 	}
 }
 
@@ -253,8 +253,8 @@ func TestARefusedCloseGivesTheTaskBackWithTheRefusal(t *testing.T) {
 	r.exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, parent_task) VALUES(3, 'a part of it', ?, ?, 1, ?, 2)", r.rev, r.bob, r.bob)
 	sha := r.merge("main")
 	r.pass(1000)
-	e, _, _, blockers := r.task(2)
-	gate, _, _, _ := r.task(1)
+	e, _, blockers := r.task(2)
+	gate, _, _ := r.task(1)
 	if e != "" || blockers != 0 || gate != "merged "+sha+"; T2 not closed: task T2 still has open child tasks - it is done once they are closed:" {
 		t.Fatalf("an open sub-task: T2 %q (%d blockers), the gate %q", e, blockers, gate)
 	}
@@ -267,8 +267,8 @@ func TestARefusedCloseGivesTheTaskBackWithTheRefusal(t *testing.T) {
 	r.exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 4, 1)")
 	sha = r.merge("main")
 	r.pass(1000)
-	e, _, _, blockers = r.task(2)
-	gate, _, _, _ = r.task(1)
+	e, _, blockers = r.task(2)
+	gate, _, _ = r.task(1)
 	if e != "" || blockers != 1 || gate != "merged "+sha+"; T2 not closed: task T2 is waiting on T4 - it is done only once they are" {
 		t.Fatalf("another blocker: T2 %q (%d blockers), the gate %q", e, blockers, gate)
 	}
@@ -283,10 +283,10 @@ func TestAMergeThatCannotBeCheckedYetIsTriedAgainNotClosedInWords(t *testing.T) 
 	r.fetchErr = errors.New("git fetch: fatal: unable to access the remote: Could not resolve host")
 	for _, now := range []int64{1000, 1060, 1120, 1180} {
 		r.pass(now)
-		if e, _, _, b := r.task(2); e != "" || b != 1 {
+		if e, _, b := r.task(2); e != "" || b != 1 {
 			t.Fatalf("at %d: T2 %q, %d blockers", now, e, b)
 		}
-		if e, _, _, _ := r.task(1); e != "" {
+		if e, _, _ := r.task(1); e != "" {
 			t.Fatalf("at %d: the gate opened: %q", now, e)
 		}
 	}
@@ -299,10 +299,10 @@ func TestAMergeThatCannotBeCheckedYetIsTriedAgainNotClosedInWords(t *testing.T) 
 	r.fetchErr = nil
 	r.s = r.sweep() // the daemon died and started again
 	r.pass(1240)
-	if e, via, by, _ := r.task(2); e != sha || via != "sha" || by != r.bob {
-		t.Fatalf("after the fetch works: T2 done %q via %q by %q", e, via, by)
+	if e, by, _ := r.task(2); e != sha || by != r.bob {
+		t.Fatalf("after the fetch works: T2 done %q by %q", e, by)
 	}
-	if e, _, _, _ := r.task(1); e != "merged "+sha || r.watchError() != "" {
+	if e, _, _ := r.task(1); e != "merged "+sha || r.watchError() != "" {
 		t.Fatalf("the gate: %q, still saying %q", e, r.watchError())
 	}
 }
@@ -314,13 +314,13 @@ func TestAMergeIntoAnotherBranchGivesTheTaskBack(t *testing.T) {
 	sha := r.merge("release")
 	for i := range UnlandedReads - 1 {
 		r.pass(int64(1000 + 60*i))
-		if e, _, _, _ := r.task(1); e != "" || r.watchError() != "passed, merged "+sha+"; not closing T2 yet: "+sha[:7]+" is not on origin/main here" {
+		if e, _, _ := r.task(1); e != "" || r.watchError() != "passed, merged "+sha+"; not closing T2 yet: "+sha[:7]+" is not on origin/main here" {
 			t.Fatalf("look %d: the gate %q saying %q", i+1, e, r.watchError())
 		}
 	}
 	r.pass(2000)
-	e, _, _, blockers := r.task(2)
-	gate, _, _, _ := r.task(1)
+	e, _, blockers := r.task(2)
+	gate, _, _ := r.task(1)
 	if e != "" || blockers != 0 || !strings.HasPrefix(gate, "merged "+sha+"; T2 not closed: its merge commit "+sha[:7]+" is not on origin/main of ") {
 		t.Fatalf("T2 %q (%d blockers), the gate %q", e, blockers, gate)
 	}
@@ -333,10 +333,10 @@ func TestAGateClosesOnlyATaskThatStillWaitsOnItAndIsAnAgents(t *testing.T) {
 	r.exec("DELETE FROM task_blocks WHERE task_id = 2")
 	sha := r.merge("main")
 	r.pass(1000)
-	if e, _, _, _ := r.task(2); e != "" || r.comments() != "" {
+	if e, _, _ := r.task(2); e != "" || r.comments() != "" {
 		t.Fatalf("taken off the gate: T2 %q, comments %q", e, r.comments())
 	}
-	if e, _, _, _ := r.task(1); e != "merged "+sha {
+	if e, _, _ := r.task(1); e != "merged "+sha {
 		t.Fatalf("the gate: %q", e)
 	}
 
@@ -344,10 +344,10 @@ func TestAGateClosesOnlyATaskThatStillWaitsOnItAndIsAnAgents(t *testing.T) {
 	r.exec("INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(2, 1, ?, ?, 1)", actor.OwnerKey, r.bob)
 	sha = r.merge("main")
 	r.pass(1000)
-	if e, _, _, _ := r.task(2); e != "" {
+	if e, _, _ := r.task(2); e != "" {
 		t.Fatalf("the founder's turn: T2 closed %q", e)
 	}
-	if e, _, _, _ := r.task(1); e != "merged "+sha+"; T2 not closed: it is not an agent's to close now" {
+	if e, _, _ := r.task(1); e != "merged "+sha+"; T2 not closed: it is not an agent's to close now" {
 		t.Fatalf("the gate: %q", e)
 	}
 
@@ -355,10 +355,10 @@ func TestAGateClosesOnlyATaskThatStillWaitsOnItAndIsAnAgents(t *testing.T) {
 	r.merge("main")
 	r.evidence = "merged"
 	r.pass(1000)
-	if e, _, _, _ := r.task(2); e != "" {
+	if e, _, _ := r.task(2); e != "" {
 		t.Fatalf("no commit named: T2 closed %q", e)
 	}
-	if e, _, _, _ := r.task(1); e != "merged; T2 not closed: the merge names no commit to close it with" {
+	if e, _, _ := r.task(1); e != "merged; T2 not closed: the merge names no commit to close it with" {
 		t.Fatalf("the gate: %q", e)
 	}
 }

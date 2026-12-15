@@ -16,7 +16,7 @@ import (
 
 // The one send path to a structured session, for a person's message, another agent's, the daemon's notices and a task. A message goes
 // out once under an operation id; a retry that finds it out writes nothing; one written and not confirmed when its session ended is
-// marked unknown, never written again, and each request's sender is told (a pending message or a batch of answers: delivery_unknown).
+// marked unknown, never written again, and each request's sender is told (a batch of answers: delivery_unknown).
 // The ledger is the cursors table, one row per operation: `send:<agent>:<op>` holds the state. An error from Send means nothing was
 // written; a message written and never echoed stays Written until the session layer ends it.
 

@@ -375,7 +375,7 @@ test('reconnect replays what the outage missed, each event once and in order, an
     [...new Set(seen)].sort((a, b) => a - b),
     'each once, in cursor order',
   );
-  daemon.emit('agents', 'agent.control', { agent: A });
+  daemon.emit('agents', 'agent.detail', { agent: A });
   await until(() => seen.at(-1) === daemon.log.head, 'the stream continues');
   assert.deepEqual(view.text(), daemon.sessions.get(A)!.lines.slice(-view.text().length));
   client.close();
@@ -409,7 +409,7 @@ test('a reconnect after more events than retention keeps gets a gap instead of a
   await until(() => client.state === 'open' && gaps.length === 1, 'reconnect');
   assert.deepEqual(got, [], 'nothing replayed');
   assert.deepEqual(gaps, [{ reason: 'retention', cursor: daemon.log.head }]);
-  daemon.emit('agents', 'agent.control', { agent: A });
+  daemon.emit('agents', 'agent.detail', { agent: A });
   await until(() => got.length === 1, 'the stream continues');
   client.close();
 });
@@ -427,7 +427,7 @@ test('a reconnect to a log behind the last cursor seen replays nothing, reads ag
   });
   await client.start();
   await client.subscribe(['agents']);
-  for (let i = 0; i < 5; i++) daemon.emit('agents', 'agent.control', { agent: A });
+  for (let i = 0; i < 5; i++) daemon.emit('agents', 'agent.detail', { agent: A });
   const resumed: { replayed: boolean }[] = [];
   const got: number[] = [];
   client.onResume((r) => resumed.push(r));
@@ -439,7 +439,7 @@ test('a reconnect to a log behind the last cursor seen replays nothing, reads ag
   await until(() => resumed.length === 1 && client.state === 'open', 'reconnect');
   assert.equal(resumed[0].replayed, false);
   assert.ok(daemon.log.head < old.log.head);
-  daemon.emit('agents', 'agent.control', { agent: A });
+  daemon.emit('agents', 'agent.detail', { agent: A });
   await until(() => got.at(-1) === daemon.log.head, 'the new log is followed');
   client.close();
 });

@@ -1,17 +1,13 @@
 package supervisor
 
 import (
-	"fmt"
-
-	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 )
 
-// A message told to an agent's session at once: the socket's `message` verb and TellNow for a request, and the pending row that survives
-// a restart. Nothing here waits for idle: the session queues a line sent mid-turn and reads it once the turn ends.
-// Only a closed or missing session holds a message, and a closed session is woken first. What is held stays owed - on its row (a request) or in pending_messages (a bare line) - and the tick tries again. Tasks are not messages: they keep
-// DeliverQueued's one-at-a-time rule.
+// A message told to an agent's session at once (TellNow). Nothing here waits for idle: the session queues a line sent mid-turn and reads it
+// once the turn ends. Only a closed or missing session holds a message, and a closed session is woken first. What is held stays owed on its
+// row, and the tick tries again. Tasks are not messages: they keep DeliverQueued's one-at-a-time rule.
 
 // FinishSay: a say is finished once it is typed. Nothing is owed on it, so it is settled quietly with no verdict (a verdict is drawn as the
 // target's reply, and nobody replied). Anything else typed for a request stays open until it is answered.
@@ -23,26 +19,7 @@ func (e *Env) FinishSay(q db.Q, row *db.Request) {
 	}
 }
 
-// deliverRow tries to type text (pending row rowID) at the agent right now; true only once it is sent, with the row deleted in the same lock
-// hold that sent it, so a message typed here and a concurrent DeliverPending never type the row twice.
-func (e *Env) deliverRow(q db.Q, agent string, rowID int64, text string) (bool, string) {
-	op := fmt.Sprintf("pending:%d", rowID)
-	if why := e.handingOff(q, agent, op); why != "" {
-		return false, why
-	}
-	text = e.arrivalLine(q, agent, text, op)
-	if e.structuredAgent(agent) {
-		// Joins the running turn; the ledger holds the operation, so two callers never write the row twice.
-		if state, why := e.sendOnce(q, agent, fmt.Sprintf("pending:%d", rowID), text, delivery.Now); state == NotSent {
-			return false, why
-		}
-		check(db.DeletePending(q, rowID))
-		return true, "sent"
-	}
-	return false, agent + " has no live session"
-}
-
-// TellNow tells an agent about request rid at once, the way SendMessage types a line: the notice goes out even mid-turn, and only a screen
+// TellNow tells an agent about request rid at once: the notice goes out even mid-turn, and only a screen
 // blocker, the wall or a closed session holds it. What is held stays on its row, undelivered, and the tick tries again (TellUndelivered); the
 // row is marked delivered only once it is typed, so it can be withdrawn until then and counts as owed until then. The founder's pause holds
 // one an agent or the daemon sends to an agent not mid-turn. Tasks do not come here, except one marked send-now. Returns what happened.
@@ -56,14 +33,8 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 	if actor.IsPerson(agent) || !e.registered(agent) {
 		return "not an agent", nil
 	}
-	if ok, err := e.EnforceEdges(q, agent); err != nil {
-		return "", err
-	} else if !ok {
+	if !e.teamRead(q, agent) {
 		return "held: the team cannot be read", nil
-	}
-	row = must(db.GetRequest(q, rid))
-	if row.State != "queued" {
-		return "refused at delivery", nil
 	}
 	// A structured agent has no terminal to look for: starting it opens its session. A closed one of either kind is woken here, not left
 	// to the next tick.
@@ -100,8 +71,8 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 	return "queued - no live session; told when it is up", nil
 }
 
-// TellUndelivered tells, each tick, the messages nobody has told the agent yet: one that reached it while it had no session, or whose edge
-// was still to be checked. Tasks are not these, unless marked send-now: they keep their own turn.
+// TellUndelivered tells, each tick, the messages nobody has told the agent yet: one that reached it while it had no session.
+// Tasks are not these, unless marked send-now: they keep their own turn.
 func (e *Env) TellUndelivered(q db.Q, agent string) (err error) {
 	defer Catch(&err)
 	state := stateOf(q, agent)
@@ -116,22 +87,6 @@ func (e *Env) TellUndelivered(q db.Q, agent string) (err error) {
 		}
 	}
 	return nil
-}
-
-// DeliverPending is one tick's worth of what SendMessage could not type at once: the oldest pending row, if the agent's terminal will take it
-// now. One per tick, so a session that just cleared a dialog hears the oldest thing waiting first, not everything piled up as one block.
-func (e *Env) DeliverPending(q db.Q, agent string) (sent bool, err error) {
-	defer Catch(&err)
-	rows := must(db.ListPending(q, agent))
-	if len(rows) == 0 {
-		return false, nil
-	}
-	row := rows[0]
-	ok, _ := e.deliverRow(q, agent, row.ID, row.Text)
-	if ok {
-		e.log("  %s: typed a pending message (request %d)", agent, row.ID)
-	}
-	return ok, nil
 }
 
 // SettleInterruptedSends runs at daemon start, for what a daemon that stopped mid-send left: a say marked delivered whose send has no
@@ -151,24 +106,4 @@ func (e *Env) SettleInterruptedSends(q db.Q) (err error) {
 	}
 	_, err = q.Exec("UPDATE requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached(""))
 	return err
-}
-
-// ReloadPending runs once at daemon start: try every pending row at once, for whatever agent is already running and free to hear it.
-func (e *Env) ReloadPending(q db.Q) (err error) {
-	defer Catch(&err)
-	seen := map[string]bool{}
-	var agents []string
-	for _, r := range must(db.ListPending(q, "")) {
-		if !seen[r.Agent] {
-			seen[r.Agent] = true
-			agents = append(agents, r.Agent)
-		}
-	}
-	sortStrings(agents)
-	for _, a := range agents {
-		if _, err := e.DeliverPending(q, a); err != nil {
-			return err
-		}
-	}
-	return nil
 }

@@ -48,7 +48,7 @@ func (e *Env) delivered(row *Block, c Choice, said string) (bool, string) {
 	} else if c.Yes {
 		label, note = "Allowed", ""
 	}
-	_, _ = e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET answered_at = ?, answer_ok = 1, answer_said = ?, "+
-		"answer_label = ?, answer_note = ?, answer_by = ? WHERE id = ?", e.now().Unix(), said, label, note, c.By, row.ID)
+	_, _ = e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET answered_at = ?, answer_ok = 1, "+
+		"answer_label = ?, answer_note = ?, answer_by = ? WHERE id = ?", e.now().Unix(), label, note, c.By, row.ID)
 	return true, said
 }

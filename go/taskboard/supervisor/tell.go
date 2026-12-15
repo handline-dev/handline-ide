@@ -128,8 +128,8 @@ type Owed struct {
 // reason tellBatch is.
 func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, owed Owed, ok bool, err error) {
 	defer Catch(&err)
-	if edges, err := e.EnforceEdges(q, agent); !edges || err != nil {
-		return "", Owed{}, false, err
+	if !e.teamRead(q, agent) {
+		return "", Owed{}, false, nil
 	}
 	if head := e.untoldHead(q, agent); head != nil {
 		depth := must(db.QueueDepth(q, agent))
@@ -159,12 +159,6 @@ func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, owed Owed, ok bo
 			return db.ClearDelivered(q, head.ID)
 		}
 		return e.arrivalLine(q, agent, text, requestOp(head.ID)), Owed{Told: told, Back: back}, true, nil
-	}
-	// A pending message is the same kind of "owed" as a head. Typed as-is, not wrapped like a request's tell.
-	if pending := must(db.ListPending(q, agent)); len(pending) > 0 {
-		row := pending[0]
-		told := func(string, bool) (err error) { defer Catch(&err); return db.DeletePending(q, row.ID) }
-		return e.arrivalLine(q, agent, row.Text, fmt.Sprintf("pending:%d", row.ID)), Owed{Told: told, Back: func() error { return nil }}, true, nil
 	}
 	return "", Owed{}, false, nil
 }

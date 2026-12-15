@@ -100,18 +100,14 @@ func TestNamingCountsEachPlaceOnce(t *testing.T) {
 			}
 			return LinkComment(q, 20, carried)
 		}, 4},
-		{"a send-back note names it", func() error {
-			_, err := q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'reject_task', json_object('task_id', 1, 'note', ?))", ref(id))
-			return err
-		}, 5},
 		{"a handoff note names it", func() error {
 			_, err := q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'task_handoff', json_object('task_id', 1, 'note', ?))", ref(id))
 			return err
-		}, 6},
+		}, 5},
 		{"another event naming it is no place", func() error {
 			_, err := q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'rpc_write', json_object('note', ?))", ref(id))
 			return err
-		}, 6},
+		}, 5},
 	} {
 		if err := c.write(); err != nil {
 			t.Fatalf("%s: %v", c.about, err)

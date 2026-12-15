@@ -24,14 +24,14 @@ type Task struct {
 	ParentTask, DoneAt, EditedAt, ClosedAt, DiscardedAt    sql.NullInt64
 	MergedInto, QueuedAt, TimeoutS, TimeoutAt, DeliveredAt sql.NullInt64
 	SentAt                                                 sql.NullInt64
-	DoneEvidence, DoneVia, EditedBy, ClosedBy, DiscardedBy sql.NullString
+	DoneEvidence, EditedBy, DiscardedBy                    sql.NullString
 	DiscardReason, QueuedBy, Expects                       sql.NullString
 	Reporter                                               sql.NullString
 	// Acting is who acts on the task now: its top turn's agent, else Owner (ActingSQL).
 	Acting string
 }
 
-var taskCols = "id, title, owner, parent_task, opened_by, done_evidence, done_at, done_via, edited_by, edited_at, created_at, closed_by, closed_at, " +
+var taskCols = "id, title, owner, parent_task, opened_by, done_evidence, done_at, edited_by, edited_at, created_at, closed_at, " +
 	"discarded_by, discard_reason, discarded_at, priority, merged_into, queued_by, queued_at, timeout_s, timeout_at, delivered_at, sent_at, expects, " +
 	"reporter, " + actingCol
 
@@ -39,8 +39,8 @@ var taskCols = "id, title, owner, parent_task, opened_by, done_evidence, done_at
 var actingCol = ActingSQL("tasks")
 
 func (t *Task) dest() []any {
-	return []any{&t.ID, &t.Title, &t.Owner, &t.ParentTask, &t.OpenedBy, &t.DoneEvidence, &t.DoneAt, &t.DoneVia, &t.EditedBy, &t.EditedAt, &t.CreatedAt,
-		&t.ClosedBy, &t.ClosedAt, &t.DiscardedBy, &t.DiscardReason, &t.DiscardedAt, &t.Priority, &t.MergedInto, &t.QueuedBy, &t.QueuedAt,
+	return []any{&t.ID, &t.Title, &t.Owner, &t.ParentTask, &t.OpenedBy, &t.DoneEvidence, &t.DoneAt, &t.EditedBy, &t.EditedAt, &t.CreatedAt,
+		&t.ClosedAt, &t.DiscardedBy, &t.DiscardReason, &t.DiscardedAt, &t.Priority, &t.MergedInto, &t.QueuedBy, &t.QueuedAt,
 		&t.TimeoutS, &t.TimeoutAt, &t.DeliveredAt, &t.SentAt, &t.Expects, &t.Reporter, &t.Acting}
 }
 
@@ -214,10 +214,10 @@ func unsend(q Q, tid int64) error {
 	return err
 }
 
-// MarkTaskDone marks an open task done with evidence; true only if this call wrote the first evidence. via is 'sha', 'request' or 'reason'.
-func MarkTaskDone(q Q, tid int64, evidence, via string) (bool, error) {
-	res, err := q.Exec("UPDATE tasks SET done_evidence = ?, done_at = ?, done_via = ? "+
-		"WHERE id = ? AND done_evidence IS NULL AND discarded_by IS NULL", evidence, Now(), via, tid)
+// MarkTaskDone marks an open task done with evidence; true only if this call wrote the first evidence.
+func MarkTaskDone(q Q, tid int64, evidence string) (bool, error) {
+	res, err := q.Exec("UPDATE tasks SET done_evidence = ?, done_at = ? "+
+		"WHERE id = ? AND done_evidence IS NULL AND discarded_by IS NULL", evidence, Now(), tid)
 	if err != nil {
 		return false, err
 	}

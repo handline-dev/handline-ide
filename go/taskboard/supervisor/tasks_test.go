@@ -130,7 +130,7 @@ func TestAdvanceClearsACurrentTaskThatHasNothingLeft(t *testing.T) {
 	r := newRig(t)
 	tid := r.newTask(r.k("bob"), r.k(("alice")), "done soon")
 	db.SetCurrentTask(r.DB, r.k(("bob")), tid, true)
-	db.MarkTaskDone(r.DB, tid, "ok", "reason")
+	r.done(tid, "ok")
 	if changed, _, _ := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); !changed {
 		t.Fatal("not cleared")
 	}
@@ -187,7 +187,7 @@ func TestADiscardedBlockerReleasesWhatItBlockedOnce(t *testing.T) {
 	blocker := r.newTask(r.k("alice"), r.k(("alice")), "first")
 	waiting := r.newTask(r.k("bob"), r.k(("alice")), "second")
 	db.AddBlock(r.DB, waiting, blocker)
-	r.discard(blocker, r.k(("alice")), "not needed")
+	r.must(r.discard(blocker, r.k(("alice"))))
 	freed, err := r.ReleaseEndedBlockers()
 	r.must(err)
 	if len(freed) != 1 || freed[0] != waiting {
@@ -219,7 +219,7 @@ func TestADoneBlockerReleasesOncePerFinishAndAChildsResultIsNotTold(t *testing.T
 	parent := r.newTask(r.k("bob"), r.k(("alice")), "parent")
 	child, _ := db.NewTask(r.DB, "child", r.k(("alice")), r.k(("bob")), parent, db.DefaultPriority, "", 0, "")
 	db.AddBlock(r.DB, parent, child)
-	db.MarkTaskDone(r.DB, child, "built it", "reason")
+	r.done(child, "built it")
 	freed, err := r.ReleaseEndedBlockers()
 	r.must(err)
 	if len(freed) != 1 || freed[0] != parent {
@@ -262,7 +262,7 @@ func TestTheOwnerOfAHeldTaskIsToldItsUnblock(t *testing.T) {
 	if cur, ok, _ := db.CurrentTask(r.DB, r.k("bob")); ok && cur == held {
 		t.Fatal("a blocked task stayed current")
 	}
-	r.discard(blocker, r.k(("carol")), "not needed")
+	r.must(r.discard(blocker, r.k(("carol"))))
 	r.term.typed = nil
 	if _, err := r.ReleaseEndedBlockers(); err != nil {
 		t.Fatal(err)
@@ -285,7 +285,7 @@ func TestAnOwnerBusyWithItsCurrentTaskIsStillToldTheUnblock(t *testing.T) {
 	blocker := r.newTask(r.k("alice"), r.k(("alice")), "blocker")
 	waiting := r.newTask(r.k("bob"), r.k(("alice")), "second")
 	db.AddBlock(r.DB, waiting, blocker)
-	r.discard(blocker, r.k(("carol")), "not needed") // not the blocker's owner, so the event's agent is the closer
+	r.must(r.discard(blocker, r.k(("carol")))) // not the blocker's owner, so the event's agent is the closer
 	r.term.typed = nil
 	if _, err := r.ReleaseEndedBlockers(); err != nil {
 		t.Fatal(err)
@@ -328,7 +328,7 @@ func TestTheUnblockIsTypedWhenTheAdvanceSendsSomethingElseAndADraftHearsNothing(
 			}
 			db.AddBlock(r.DB, waiting, blocker)
 			other := c.setup(r)
-			r.discard(blocker, r.k(("alice")), "not needed")
+			r.must(r.discard(blocker, r.k(("alice"))))
 			if _, err := r.ReleaseEndedBlockers(); err != nil {
 				t.Fatal(err)
 			}
@@ -359,13 +359,13 @@ func TestACommentWithNoAtTellsTheAssigneeWhateverTheTaskState(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	tid := r.newTask(r.k("bob"), r.k(("alice")), "job")
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "check the cache", "", false))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "check the cache", "", later))
 	if says := r.saysTo(r.k("bob")); len(says) != 1 || !strings.Contains(says[0], "T1 comment by alice/lead: check the cache") {
 		t.Fatalf("the assignee of a task not yet doing was not told of a comment with no @: %q", says)
 	}
 	r.AdvanceCurrentTask(r.DB, r.k(("bob")))
 	r.term.typed = nil
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "check it twice", "", false))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "check it twice", "", later))
 	if says := r.saysTo(r.k("bob")); len(says) != 2 {
 		t.Fatalf("a comment with no @ did not reach the doing assignee: %q", says)
 	}
@@ -379,7 +379,7 @@ func TestACommentWithNoAtTellsTheAssigneeWhateverTheTaskState(t *testing.T) {
 func TestTheFoundersCommentOnATaskItHoldsReachesTheReporter(t *testing.T) {
 	r := newRig(t)
 	tid := r.newTask(actor.OwnerKey, r.k(("alice")), "decide")
-	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "go with the reassign model", "", false))
+	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "go with the reassign model", "", later))
 	if says := r.saysTo(r.k("alice")); len(says) != 1 || says[0] != "T1 comment by human: go with the reassign model" {
 		t.Fatalf("the reporter was not told: %q", says)
 	}
@@ -437,12 +437,12 @@ func TestABegunTaskWaitingOnATaskOfItsOwnStepsAsideUntilTheBlockerIsDone(t *test
 	}
 	r.must(r.SweepTaskQueue(r.clock))
 	next(other, "the waiting task steps aside for the next in the queue")
-	_, err = db.MarkTaskDone(r.DB, other, "done", "test")
+	_, err = db.MarkTaskDone(r.DB, other, "done")
 	r.must(err)
 	_, _, err = r.AdvanceCurrentTask(r.DB, r.k(("bob")))
 	r.must(err)
 	next(blocker, "the waiting task is skipped while its blocker is open")
-	_, err = db.MarkTaskDone(r.DB, blocker, "framed", "test")
+	_, err = db.MarkTaskDone(r.DB, blocker, "framed")
 	r.must(err)
 	_, _, err = r.AdvanceCurrentTask(r.DB, r.k(("bob")))
 	r.must(err)
@@ -474,7 +474,7 @@ func TestACommentReachesTheAgentsItNamesWhateverTheTaskState(t *testing.T) {
 	r.register("carol", "dave")
 	r.agentUp(r.k("bob"))
 	tid := r.newTask(r.k("bob"), r.k(("alice")), "job")
-	r.must(r.tellComment(r.DB, tid, r.k(("bob")), "added", "@carol please discard T2, it duplicates this; mail x@dave.example and @nobody", "", false)) // local-ref-ok: an address names nobody
+	r.must(r.tellComment(r.DB, tid, r.k(("bob")), "added", "@carol please discard T2, it duplicates this; mail x@dave.example and @nobody", "", later)) // local-ref-ok: an address names nobody
 	if says := r.saysTo(r.k("carol")); len(says) != 1 || !strings.Contains(says[0], "T1 comment by bob/lead: @carol please discard T2") {
 		t.Fatalf("the agent named was not told: %q", says)
 	}
@@ -483,7 +483,7 @@ func TestACommentReachesTheAgentsItNamesWhateverTheTaskState(t *testing.T) {
 			t.Fatalf("%s was told: %q", a, says)
 		}
 	}
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "edited", "@alice @carol mind the cache", "", false))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "edited", "@alice @carol mind the cache", "", later))
 	if len(r.saysTo(r.k("alice"))) != 0 || len(r.saysTo(r.k("carol"))) != 2 || len(r.saysTo(r.k("bob"))) != 0 {
 		t.Fatalf("the writer or the assignee was told, or the agent named was not: %q %q %q", r.saysTo(r.k("alice")), r.saysTo(r.k("carol")), r.saysTo(r.k("bob")))
 	}
@@ -500,22 +500,22 @@ func TestACommentIsToldAtOnceOnlyToWhomItIsAimedAt(t *testing.T) {
 	tid := r.newTask(r.k("bob"), r.k(("carol")), "job")
 	r.AdvanceCurrentTask(r.DB, r.k(("bob")))
 	r.term.typed = nil
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "plain", "", false))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "plain", "", later))
 	if len(r.saysTo(r.k("carol"))) != 0 || len(r.saysTo(r.k("bob"))) != 1 {
 		t.Fatalf("a comment with no @ is told to the holder only: carol %q, bob %q", r.saysTo(r.k("carol")), r.saysTo(r.k("bob")))
 	}
 	r.term.typed = nil
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "@carol look", "", false))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "@carol look", "", later))
 	if len(r.term.typed) != 1 || len(r.saysTo(r.k("carol"))) != 1 || !strings.Contains(r.term.last(), "T1 comment by alice/lead: @carol look") {
 		t.Fatalf("the reader named with @ was not told at once, or not alone: %q", r.term.typed)
 	}
 	r.term.typed = nil
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "said", r.k(("bob")), false))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "said", r.k(("bob")), later))
 	if len(r.term.typed) != 1 || !strings.Contains(r.term.last(), "T1 comment by alice/lead: said") {
 		t.Fatalf("the reader a say named was not told at once: %q", r.term.typed)
 	}
 	r.term.typed = nil
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "urgent", "", true))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "urgent", "", atOnce))
 	if len(r.term.typed) != 2 {
 		t.Fatalf("a comment sent now was not told at once to both readers: %q", r.term.typed)
 	}
@@ -666,7 +666,7 @@ func TestABlockedTaskFreesItsOwnerAndComesBackWithoutPreempting(t *testing.T) {
 	if changed, _, _ := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); changed {
 		t.Fatal("an unblocked task took bob off the one it is on")
 	}
-	must(db.MarkTaskDone(r.DB, next, "ok", "reason"))
+	must(db.MarkTaskDone(r.DB, next, "ok"))
 	_, _, err := r.AdvanceCurrentTask(r.DB, r.k(("bob")))
 	r.must(err)
 	if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != held {
@@ -683,7 +683,7 @@ func TestACommentNoticeToTheNewOwnerDoesNotCountAsTheTaskDelivered(t *testing.T)
 	tid := r.newTask(r.k("human"), r.k(("bob")), "decide")
 	bob := r.k(("bob"))
 	r.must(db.EditTask(r.DB, tid, r.k(("human")), db.TaskEdit{Owner: &bob}))
-	r.must(r.tellComment(r.DB, tid, r.k(("human")), "added", "go ahead", "", false)) // held for bob's digest, linked to the task
+	r.must(r.tellComment(r.DB, tid, r.k(("human")), "added", "go ahead", "", later)) // held for bob's digest, linked to the task
 	r.must(r.SweepTaskQueue(r.clock))
 	if cur, ok, _ := db.CurrentTask(r.DB, r.k(("bob"))); !ok || cur != tid {
 		t.Fatalf("the task was not delivered: current %d %v", cur, ok)
@@ -699,7 +699,7 @@ func TestTheFoundersCommentOnATaskAnAgentHoldsReachesOnlyTheHolder(t *testing.T)
 	tid := r.newTask(r.k("alice"), r.k(("bob")), "decide") // held by alice, opened by bob
 	r.AdvanceCurrentTask(r.DB, r.k(("alice")))
 	r.term.typed = nil
-	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "go with the first", "", false))
+	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "go with the first", "", later))
 	if got := r.saysTo(r.k("alice")); len(got) != 1 {
 		t.Fatalf("the holder was not told: %v", got)
 	}
@@ -714,7 +714,7 @@ func TestTheFoundersCommentOnARetiredHoldersTaskReachesTheOwner(t *testing.T) {
 	r.agentUp(r.k("bob"))
 	tid := r.newTask("gone", r.k(("bob")), "decide")
 	r.term.typed = nil
-	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "who picks this up?", "", false))
+	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "who picks this up?", "", later))
 	if got := r.saysTo(r.k("bob")); len(got) != 1 {
 		t.Fatalf("the owner was not told: %v", got)
 	}
@@ -727,7 +727,7 @@ func TestTheFoundersCommentReachesTheTaskOwnerAtOnceWhileAnAgentsCommentWithNoAt
 	r.agentUp(r.k("bob"))
 	r.agentUp(r.k("alice"))
 	tid := r.newTask(actor.OwnerKey, r.k(("bob")), "decide") // assigned to the founder, answered to bob
-	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "go with the first", "", false))
+	r.must(r.tellComment(r.DB, tid, actor.OwnerKey, "added", "go with the first", "", later))
 	if got := r.saysTo(r.k("bob")); len(got) != 1 || got[0] != "T1 comment by human: go with the first" {
 		t.Fatalf("the founder's comment did not reach its owner: %v", got)
 	}
@@ -735,7 +735,7 @@ func TestTheFoundersCommentReachesTheTaskOwnerAtOnceWhileAnAgentsCommentWithNoAt
 		t.Fatalf("it also waits in the digest: %v", left)
 	}
 	typed := len(r.term.typed)
-	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "fyi", "", false))
+	r.must(r.tellComment(r.DB, tid, r.k(("alice")), "added", "fyi", "", later))
 	if len(r.term.typed) != typed {
 		t.Fatalf("an agent's comment was typed at once: %q", r.term.typed)
 	}
@@ -752,7 +752,7 @@ func TestACommentKeepsTheTellItSentToEachReader(t *testing.T) {
 	r.agentUp(r.k("bob"))
 	tid := r.newTask(r.k("bob"), r.k(("carol")), "job")
 	r.AdvanceCurrentTask(r.DB, r.k(("bob")))
-	r.must(r.TellCommentSkipping(r.DB, tid, 8, r.k(("dave")), "added", "@bob look", "", false, nil))
+	r.must(r.TellCommentSkipping(r.DB, tid, 8, r.k(("dave")), "added", "@bob look", "", later, nil))
 	count := func(mid int64) int {
 		var n int
 		r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM comment_tells WHERE comment_id = ?"), mid).Scan(&n))
@@ -761,7 +761,7 @@ func TestACommentKeepsTheTellItSentToEachReader(t *testing.T) {
 	if count(8) == 0 {
 		t.Fatalf("a typed tell is kept: %d", count(8))
 	}
-	r.must(r.TellCommentSkipping(r.DB, tid, 0, r.k(("dave")), "added", "unlinked", "", false, nil))
+	r.must(r.TellCommentSkipping(r.DB, tid, 0, r.k(("dave")), "added", "unlinked", "", later, nil))
 	var n int
 	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM comment_tells WHERE comment_id = 0")).Scan(&n))
 	if n != 0 {
@@ -800,7 +800,7 @@ func TestAStoryWaitingOnItsOwnChildGivesItsAgentTheChild(t *testing.T) {
 	if cur, ok, _ := db.CurrentTask(r.DB, r.k("bob")); !ok || cur != child {
 		t.Fatalf("bob holds T%d, not the child T%d", cur, child)
 	}
-	_, err = db.MarkTaskDone(r.DB, child, "sha", "done")
+	_, err = db.MarkTaskDone(r.DB, child, "sha")
 	r.must(err)
 	_, _, err = r.AdvanceCurrentTask(r.DB, r.k("bob"))
 	r.must(err)
@@ -816,7 +816,7 @@ func TestADraftWhoseBlockerIsDoneStaysADraft(t *testing.T) {
 	blocker := r.newTask(r.k("alice"), r.k("alice"), "blocker")
 	waiting, _ := db.NewTask(r.DB, "second", r.k("bob"), r.k("alice"), 0, db.DefaultPriority, "", 0, "")
 	db.AddBlock(r.DB, waiting, blocker)
-	db.MarkTaskDone(r.DB, blocker, "built", "")
+	r.done(blocker, "built")
 	if _, err := r.ReleaseEndedBlockers(); err != nil {
 		t.Fatal(err)
 	}

@@ -208,7 +208,6 @@ func main() {
 		parts.HoldAwake()
 		releaseAwake, handOverAwake = parts.ReleaseAwake, parts.HandOverAwake
 		fromParts(&cfg, parts, &ccfg)
-		cfg.Transcripts = true
 		cfg.OnOpen = func(db *sql.DB, env *supervisor.Env, runners *nodes.Registry) {
 			parts.Bind(db, env)
 			if err := compose.RetryStartStalls(db, log.Printf); err != nil {

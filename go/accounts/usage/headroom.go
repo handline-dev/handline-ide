@@ -11,11 +11,10 @@ const (
 	headroomPaceS = 86400
 )
 
-// HeadroomPoint is what an account had left at a moment, in percent; nil where it had no reading. Line is what its pace line leaves of
-// the week (Paced only).
+// HeadroomPoint is what an account had left at a moment, in percent; nil where it had no reading.
 type HeadroomPoint struct {
-	At               int64
-	Five, Week, Line *float64
+	At         int64
+	Five, Week *float64
 }
 
 // Left is the headroom that binds: the smaller of the two windows, the week alone for an account with no 5-hour window.

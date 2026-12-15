@@ -90,15 +90,9 @@ func TestCancelOfAnotherPersonsUndeliveredRequestIsTheirWithdrawal(t *testing.T)
 	}
 }
 
-// A link only allows a message: the founder's request carries no response kind, and its close wakes nobody.
-func TestTheFoundersRequestCarriesNoResponseAndItsCloseWakesNobody(t *testing.T) {
+func TestTheCloseOfTheFoundersRequestWakesNobody(t *testing.T) {
 	r := newRig(t)
 	rid := r.ask("human", r.k("bob"), "do x", "")
-	var unset bool
-	r.DB.QueryRow("SELECT relation IS NULL AND response IS NULL FROM requests WHERE id = ?", rid).Scan(&unset)
-	if !unset {
-		t.Fatal("relation and response are written NULL")
-	}
 	if ok, msg, err := r.Resolve(r.DB, ResolveIn{RID: rid, Verdict: "done"}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, msg, err)
 	}

@@ -110,8 +110,7 @@ export class ScriptCore {
     this.pushTerminal(s, 'holder', (seq) => ({ terminal: tid(s), seq, holders: [s.holder] }));
   }
   control({ s, actor, kind, text }: { s: Session; actor: Actor; kind: string; text: string }) {
-    const entry = this.timeline.record(s.fx.name, { at: this.host.iso(), kind, actor, text });
-    this.host.emit('agents', 'agent.control', { agent: s.fx.name, actor, data: { ...entry } });
+    this.timeline.record(s.fx.name, { at: this.host.iso(), kind, actor, text });
   }
 
   write(s: Session, line: string) {

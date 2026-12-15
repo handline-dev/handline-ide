@@ -107,8 +107,6 @@ type Config struct {
 	// to the home's tokens: the store is outside the home, so a test leaves it nil).
 	EnsureFounderKey func() bool
 
-	// Transcripts has hello say transcript, which clients read as chat.send taking parent_item (a reply to a chat.transcript item).
-	Transcripts bool
 	// Watch runs the detectors that turn the board's changes into rows of the stream.
 	Watch bool
 	// HealthEvery is how often DaemonStatus.health is looked at for a change to tell; 0 is healthEvery.
@@ -276,7 +274,7 @@ func (d *Daemon) teller() taskwrites.Teller {
 // adminEnv is what the founder's configuration writes run on.
 func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
-		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
+		NodesChanged: d.nodesChanged, Network: d.networkSetting()}
 	if d.nodes != nil {
 		env.Machine, env.GitHubOn = d.nodes.Project, d.nodes.GitHub
 		logins := nodes.Logins{R: d.nodes}
@@ -610,10 +608,6 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 		LogOut: d.personLogsOut})
 	d.registerJoin(s)
 	stream.Register(s, d.hub)
-	if d.cfg.Transcripts {
-		s.DeclareCapabilities(func() map[string]any { return map[string]any{"transcript": true} })
-	}
-	s.DeclareCapabilities(func() map[string]any { return map[string]any{"founder_typed": d.env().FounderTyped != nil} })
 	s.DeclareCapabilities(func() map[string]any { return map[string]any{"patches": true} })
 	reads.Register(s, d.readsEnv())
 	leases.Register(s, d.leases)

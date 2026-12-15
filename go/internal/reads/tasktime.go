@@ -168,7 +168,7 @@ func (e *Env) segments(t row, now int64) (start, end int64, segs []stretch, err 
 func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 	tid := t.i("id")
 	events, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE "+eventTask+" = ? AND kind IN "+
-		"('queue_task', 'draft_task', 'task_begin', 'task_start', 'task_report', 'accept_task', 'reject_task', 'reopen_task', 'release_task', "+
+		"('queue_task', 'draft_task', 'task_begin', 'task_start', 'task_report', 'accept_task', 'reopen_task', 'release_task', "+
 		"'task_handoff', 'edit_task', 'block_task', 'unblock_task', 'task_turn_push', 'task_turn_pop') ORDER BY id", tid)
 	if err != nil {
 		return nil, err
@@ -223,7 +223,7 @@ func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 			}
 		}
 		switch ev.str("kind") {
-		case "queue_task", "draft_task", "reopen_task", "reject_task", "release_task":
+		case "queue_task", "draft_task", "reopen_task", "release_task":
 			cut()
 			state = open(at, segQueued, waitQueued, 0, "")
 		case "delivered":

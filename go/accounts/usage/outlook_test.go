@@ -76,7 +76,7 @@ func TestSamplesFromKeepsTheRowsAtAndAfterSince(t *testing.T) {
 
 func TestARowsWindowsAreDecodedOnceWhenRead(t *testing.T) {
 	q := openDB(t)
-	if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, exists_, collected_at, windows) VALUES('a', 5, 1, 5, '[{"minutes":10080,"used_percent":40}]')`); err != nil {
+	if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, collected_at, windows) VALUES('a', 5, 5, '[{"minutes":10080,"used_percent":40}]')`); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := SamplesSince(q, 0)

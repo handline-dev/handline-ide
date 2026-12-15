@@ -28,7 +28,6 @@ func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
 		{20, "amy", "edit_task", `"body": {"old": "the brief", "new": "a new brief"}`},
 		{30, "amy", "task_handoff", `"from": "bob", "to": "cy", "note": "yours", "request_id": 2, "at": 30.2`},
 		{40, "cy", "mark_task_done", `"from": "doing"`},
-		{50, "amy", "reject_task", `"note": "not yet"`},
 	} {
 		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ev.ts, ev.who, ev.kind, `{"task_id": 1, `+ev.at+`}`)
 	}
@@ -45,7 +44,7 @@ func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
 		rows = append(rows, fmt.Sprintf("%v|%v|%v", m["kind"], m["who"], m["text"]))
 	}
 	want := []string{"request|amy → bob|landed  the brief", "edit|amy|a new brief", "comment|amy|a comment", "handoff|bob → cy|yours",
-		"state|cy|doing -> done", "reject|amy|not yet", "lesson|bob|say what is left out"}
+		"state|cy|doing -> done", "lesson|bob|say what is left out"}
 	if fmt.Sprint(rows) != fmt.Sprint(want) {
 		t.Fatalf("got  %q\nwant %q", rows, want)
 	}
@@ -183,7 +182,7 @@ func TestThePauseHoldsNeitherASelfStartedTaskNorTheFoundersNorAGatesOnTheirPages
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'a', 'bob', 'amy', 1, 'amy', 2), "+
 		"(2, 'b', 'p1', 'amy', 1, 'amy', 2), (3, 'c', 'gate', 'amy', 1, 'amy', 2)")
 	run(t, e, "INSERT INTO agent_state(agent, state, current_task, updated) VALUES('bob', 'IDLE', 1, 1)")
-	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'bob', 'task_self_start', '{"task_id": 1}')`)
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'bob', 'task_begin', '{"task_id": 1}')`)
 	state := func(id int) any {
 		got, err := e.taskGet(nil, map[string]any{"task": json.Number(fmt.Sprint(id))})
 		if err != nil {

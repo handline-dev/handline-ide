@@ -327,16 +327,6 @@ func (t *Tick) Run() (Result, error) {
 	// A handoff past its deadline must fail here, not only at startup.
 	actions = append(actions, t.Reconcile.ExpireHandoffs(q)...)
 
-	// A person is no agent, so no per-agent delivery checks the edges of what agents wrote to them.
-	for _, person := range must(db.People(q)) {
-		t.guarded(person, func() error {
-			if err := t.Delivery.EnforceEdges(q, person); err != nil {
-				return fmt.Errorf("edge check failed: %w", err)
-			}
-			return nil
-		})
-	}
-
 	for _, agent := range t.Host.Agents() {
 		var err error
 		t.timed("supervise", func() { err = guard(func() { t.Supervise(agent, now, &actions) }) })

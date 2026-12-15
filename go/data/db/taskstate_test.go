@@ -54,7 +54,9 @@ func TestTaskStateLadder(t *testing.T) {
 	if yes, _ := IsDoing(q, tid); !yes {
 		t.Fatal("the current task is doing")
 	}
-	MarkTaskDone(q, tid, "ok", "reason")
+	if _, err := MarkTaskDone(q, tid, "ok"); err != nil {
+		t.Fatal(err)
+	}
 	if got := state(); got != "done" {
 		t.Fatal(got)
 	}
@@ -242,7 +244,9 @@ func TestAnAgentHasAtMostOneDoing(t *testing.T) {
 	if n := doing(); n != 1 {
 		t.Fatalf("%d doing", n)
 	}
-	MarkTaskDone(q, tids[1], "ok", "reason")
+	if _, err := MarkTaskDone(q, tids[1], "ok"); err != nil {
+		t.Fatal(err)
+	}
 	if n := doing(); n != 0 {
 		t.Fatalf("with its current task done, %d read doing", n)
 	}
@@ -321,7 +325,7 @@ func TestThePauseHoldsNeitherASelfStartedTaskNorTheFoundersNorAGates(t *testing.
 	}
 	self := sent("b") // begun by its agent, never delivered
 	SetCurrentTask(q, "b", self, true)
-	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'b', 'task_self_start', json_object('task_id', ?))`, self); err != nil {
+	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'b', 'task_begin', json_object('task_id', ?))`, self); err != nil {
 		t.Fatal(err)
 	}
 	tasks := map[string]int64{"self-started": self, "the founder's": sent(actor.OwnerKey), "a gate's": sent(Gate)}

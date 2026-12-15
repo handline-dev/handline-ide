@@ -1,5 +1,5 @@
 // Package subscriptions is two upkeep sweeps over the accounts, each read from state every tick. A
-// month-cycle account whose end date is within `cycle_warn_days` tells the founder once, as a founder task on the board, remembered by account
+// month-cycle account whose end date is within usage.WarnDays tells the founder once, as a founder task on the board, remembered by account
 // and end date (a later end date is a new subscription). Each account's plan is asked of its vendor again once an hour, one account at a
 // time and off the tick, since `claude auth status` takes up to ten seconds; the plan is recorded on disk for readers that must not run
 // one. A plan that differs from last tick's (Pro to Max) is an event, and reaches the pick and the recovery estimates on the next read.
@@ -84,7 +84,7 @@ func (e *Env) SweepEndings() error {
 		return nil
 	}
 	now := e.now()
-	ahead := time.Duration(cfg.WarnDays()) * 24 * time.Hour
+	ahead := time.Duration(usage.WarnDays) * 24 * time.Hour
 	for _, acct := range paths.ListAccounts(e.Home) {
 		toldDay, _, err := db.Meta(e.DB, told(acct))
 		if err != nil {

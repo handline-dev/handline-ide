@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"strings"
@@ -23,12 +24,12 @@ type Row struct {
 // reply item), thinking and tool calls (tool_use), and a user entry's tool results (tool_result, their output cut to ResultMax). A
 // subagent's line is stored only from its own transcript, under parent, the tool call that started it; its text is no reply. parent ""
 // is the session's own line.
-func RecordUnder(q *sql.DB, agent, session, parent string, line []byte) error {
+func RecordUnder(q *sql.DB, agent, parent string, line []byte) error {
 	at, rows := RowsUnder(line, parent)
 	if len(rows) == 0 {
 		return nil
 	}
-	return Write(q, agent, session, at, rows)
+	return Write(q, agent, at, rows)
 }
 
 // Rows is what Record stores of line, and when the line was written; none for a line that holds nothing for chat. A runner reads its
@@ -154,7 +155,7 @@ func resultText(raw json.RawMessage) string {
 }
 
 // Write numbers rows after the agent's newest and stores them in one transaction; a text row carries its reply item id.
-func Write(q *sql.DB, agent, session string, at int64, rows []Row) (err error) {
+func Write(q *sql.DB, agent string, at int64, rows []Row) (err error) {
 	tx, err := q.Begin()
 	if err != nil {
 		return err
@@ -178,8 +179,8 @@ func Write(q *sql.DB, agent, session string, at int64, rows []Row) (err error) {
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec("INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES(?,?,?,NULL,?,?,?,?)",
-			agent, seq, session, at, r.Kind, item, string(body)); err != nil {
+		if _, err = tx.ExecContext(context.Background(), "INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?)",
+			agent, seq, at, r.Kind, item, string(body)); err != nil {
 			return err
 		}
 		if seq%500 == 0 {
