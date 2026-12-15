@@ -128,6 +128,9 @@ func TestAWorkspaceSetsTheModeAndOpenTerminalHoldsOneSession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if kept, err := db.RunsChat(r.l.Q, "ann"); err != nil || kept != (got.Hold != nil) {
+			t.Fatalf("kept as a Chat session: %v %v, launched as one: %v", kept, err, got.Hold != nil)
+		}
 		return got.Hold != nil
 	}
 	if _, err := r.l.Q.Exec("UPDATE workspaces SET session_mode = 'chat'"); err != nil {

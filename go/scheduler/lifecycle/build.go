@@ -531,6 +531,10 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	if err != nil {
 		return nil, err
 	}
+	runsChat := hold != nil
+	if err := db.SetRunsChat(l.Q, agent, runsChat); err != nil {
+		return nil, err
+	}
 	if hold != nil {
 		argv = l.chatArgv(agent, argv)
 		l.chatEnv(agent, env)
