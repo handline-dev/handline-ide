@@ -20,6 +20,14 @@ function siteOn(d: FakeDaemon, node: string, agents: string[]) {
   d.spaces.putOn('site', node);
 }
 
+/** What stops agents on a machine where the one account logged in, beta, is left out by their workspace's rule. */
+const NOT_IN_RULE = {
+  kind: 'account',
+  text: 'None of their accounts can start here',
+  detail: "Not in the workspace's accounts rule: review",
+  account: 'beta',
+} as const;
+
 export const DEVICE_SEEDS: Record<string, Seed> = {
   /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
   'machine-hold': (d) => {
@@ -56,7 +64,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: true,
       lent: {
         battery: false,
-        blockers: [{ kind: 'account', text: 'None of their accounts can start here', agents: ['site.docs'] }],
+        blockers: [{ ...NOT_IN_RULE, agents: ['site.docs'] }],
         app: { version: '0.44.0', ready: '' },
       },
     });
@@ -91,7 +99,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: true,
       lent: {
         blockers: [
-          { kind: 'account', text: 'None of their accounts can start here', agents: site.slice(0, 5) },
+          { ...NOT_IN_RULE, agents: site.slice(0, 5) },
           { kind: 'push', text: "Can't push to handline-ide", detail: 'Permission denied (publickey)' },
           { kind: 'load', text: 'At its CPU limit', agents: site.slice(5) },
         ],
@@ -105,7 +113,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: {
         blockers: [
           { kind: 'login', text: 'No Claude login', vendor: 'claude', all: true, agents: AGENTS.slice(0, 2).map((a) => a.name) },
-          { kind: 'cli', text: 'codex not installed', agents: AGENTS.slice(2).map((a) => a.name) },
+          { kind: 'cli', text: 'codex not installed', vendor: 'codex', agents: AGENTS.slice(2).map((a) => a.name) },
         ],
       },
     });

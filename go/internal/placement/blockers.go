@@ -15,8 +15,10 @@ type Blocker struct {
 	Kind   string `json:"kind"`
 	Text   string `json:"text"`
 	Detail string `json:"detail,omitempty"`
-	// Vendor is the vendor whose login is missing, on a login only.
+	// Vendor is the vendor whose login or CLI is missing, on a login or a cli only.
 	Vendor string `json:"vendor,omitempty"`
+	// Account is the account Detail is about, on an account only.
+	Account string `json:"account,omitempty"`
 	// Agents is each agent whose workspace is on the machine that it stops, by key; one with a session open is not stopped.
 	Agents []string `json:"agents"`
 	// All is that no agent of the team could start there if it were On: only then is turning it On of no use.
@@ -81,12 +83,12 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 	return rows.list
 }
 
-// markAll marks one row when none of needs could start on node: the one that stops the most of the agents whose workspace is there, else,
-// with none of them stopped, the one that would stop the most of the team, which is then added. whys is what was read already, by agent, and lacking
+// markAll marks one row when none of needs could start on node: of the rows that stop an agent there now, the one whose reason holds the
+// most of the team, else the same of the agents whose workspace is there, else of them all, which is then added. whys is what was read already, by agent, and lacking
 // reads the rest.
 func (p *Placer) markAll(rows *blockers, node string, needs []need, whys map[string]nodes.Why, lacking func(need) nodes.Why) {
 	counts := map[nodes.Why]int{}
-	var all, here []nodes.Why
+	var all, here, stopped []nodes.Why
 	for _, n := range needs {
 		why, read := whys[n.agent]
 		if !read {
@@ -100,8 +102,14 @@ func (p *Placer) markAll(rows *blockers, node string, needs []need, whys map[str
 		if n.machine == node {
 			here = append(here, why)
 		}
+		if read {
+			stopped = append(stopped, why)
+		}
 	}
-	if len(here) > 0 {
+	switch {
+	case len(stopped) > 0:
+		all = stopped
+	case len(here) > 0:
 		all = here
 	}
 	if len(all) == 0 {
@@ -137,13 +145,13 @@ func (r *blockers) row(why nodes.Why) *Blocker {
 	case nodes.WhyVersion:
 		b.Text, b.Detail = "Other version", sentence(why.Text)
 	case nodes.WhyAccount:
-		b.Text = "None of their accounts can start here"
+		b.Text, b.Detail, b.Account = "None of their accounts can start here", sentence(why.Detail), why.Account
 	default:
 		b.Text = sentence(why.Text)
 	}
 	for i := range r.list {
-		if r.list[i].Kind == b.Kind && r.list[i].Text == b.Text {
-			return &r.list[i]
+		if o := &r.list[i]; o.Kind == b.Kind && o.Text == b.Text && o.Detail == b.Detail && o.Account == b.Account {
+			return o
 		}
 	}
 	r.list = append(r.list, b)

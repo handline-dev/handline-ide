@@ -47,16 +47,18 @@ export type Node = {
   online: boolean;
   /** Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included. */
   on: boolean;
-  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason, with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from. */
+  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from. */
   blockers: {
     /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed, until one there goes through; account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
     kind: "login" | "cli" | "version" | "push" | "account" | "load" | "moving";
     /** The reason in a few words. */
     text: string;
-    /** More of the reason when there is any: git's words of a failed push, the versions of another build. */
+    /** More of the reason when there is any: git's words of a failed push, the versions of another build, what keeps the agents off `account`. */
     detail?: string;
-    /** The vendor whose login is missing or refused; on a login row only. */
+    /** The vendor whose login is missing or refused, or whose CLI is not installed; on a login or a cli row only. */
     vendor?: string;
+    /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there. */
+    account?: string;
     /** The keys of the agents it stops; empty for push, which is told by repo. */
     agents?: string[];
     /** No agent of the team can start there. At most one row has it, the first. */

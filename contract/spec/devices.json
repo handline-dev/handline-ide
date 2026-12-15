@@ -184,11 +184,15 @@
         },
         "detail": {
          "type": "string",
-         "description": "More of the reason when there is any: git's words of a failed push, the versions of another build."
+         "description": "More of the reason when there is any: git's words of a failed push, the versions of another build, what keeps the agents off `account`."
         },
         "vendor": {
          "type": "string",
-         "description": "The vendor whose login is missing or refused; on a login row only."
+         "description": "The vendor whose login is missing or refused, or whose CLI is not installed; on a login or a cli row only."
+        },
+        "account": {
+         "type": "string",
+         "description": "The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there."
         },
         "agents": {
          "type": "array",
@@ -208,7 +212,7 @@
        ],
        "additionalProperties": false
       },
-      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason, with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from."
+      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from."
      },
      "device": {
       "oneOf": [
