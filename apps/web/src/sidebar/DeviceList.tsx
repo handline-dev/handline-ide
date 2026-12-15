@@ -2,8 +2,8 @@
 import { useServes } from '@handline/app-data';
 import { Layers, MoreHorizontal, Plus, Server, TriangleAlert } from 'lucide-react';
 import { KIND_ICON, OnSwitch, refused } from '#src/settings/DeviceControls.tsx';
-import { useDevices, useHold, useStartsHeld, toFix, type CpuLimit, type DeviceRow } from '#src/settings/data/devices.ts';
-import { Menu, MenuItem, MenuLabel } from '#src/ui/Menu.tsx';
+import { useDevices, useHold, useStartsHeld, toFix, type DeviceRow } from '#src/settings/data/devices.ts';
+import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -82,7 +82,6 @@ type MachineProps = { r: DeviceRow; q: ReturnType<typeof useDevices>; dim: boole
 
 function Machine({ r, q, dim, alone, open }: MachineProps) {
   const Icon = KIND_ICON[r.kind ?? 'mac'];
-  const limit = r.node?.cpu_limit_pct ?? null;
   const fix = toFix(r);
   const busy = r.node?.cpu_hour_pct ?? null;
   return (
@@ -111,35 +110,18 @@ function Machine({ r, q, dim, alone, open }: MachineProps) {
         ) : (
           <OnSwitch row={r} busy={q.pending !== null} last={r.on === true && q.onCount === 1} setOn={(on) => q.setOn(r, { on })} />
         )}
-        {!alone && <CpuMenu r={r} limit={limit} set={(pct) => void q.setCpuLimit(r, pct).catch(refused)} />}
+        {!alone && (
+          <CpuMenu
+            row={r}
+            q={q}
+            trigger={
+              <button type="button" aria-label={`${r.name}: more`} className="shrink-0 rounded text-muted hover:text-fg">
+                <MoreHorizontal size={14} />
+              </button>
+            }
+          />
+        )}
       </div>
     </div>
-  );
-}
-
-const LIMITS: { pct: CpuLimit; label: string }[] = [
-  { pct: 25, label: '25%' },
-  { pct: 50, label: '50%' },
-  { pct: 75, label: '75%' },
-  { pct: null, label: 'No limit' },
-];
-
-function CpuMenu({ r, limit, set }: { r: DeviceRow; limit: CpuLimit; set: (pct: CpuLimit) => void }) {
-  return (
-    <Menu
-      align="end"
-      trigger={
-        <button type="button" aria-label={`${r.name}: more`} className="shrink-0 rounded text-muted hover:text-fg">
-          <MoreHorizontal size={14} />
-        </button>
-      }
-    >
-      <MenuLabel>{r.name} · CPU limit</MenuLabel>
-      {LIMITS.map((l) => (
-        <MenuItem key={l.label} checked={l.pct === limit} disabled={!r.mine} onClick={() => set(l.pct)}>
-          {l.label}
-        </MenuItem>
-      ))}
-    </Menu>
   );
 }

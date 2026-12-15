@@ -1,39 +1,125 @@
-// What stops agents on a device, on its page: one row a reason, with the agents it stops.
+// What stops agents on a device, on its page: one row a reason, with the agents it stops and the button that clears it.
 import { passesByItself } from '@handline/app-core/devices';
 import { useNameOf } from '@handline/app-data';
-import { Clock, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
+import { useCluster } from '#src/connection/clusters.tsx';
+import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
+import { CpuMenu } from '#src/settings/CpuMenu.tsx';
+import { refused } from '#src/settings/DeviceControls.tsx';
+import { openSettings } from '#src/settings/open.ts';
+import { Button } from '#src/ui/Button.tsx';
 import { MachineLogin } from '#src/usage/MachineLogin.tsx';
-import type { DeviceRow } from '#src/settings/data/devices.ts';
+import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
+
+type Devices = ReturnType<typeof useDevices>;
+type Blocker = DeviceRow['blockers'][number];
 
 /** The agents a row names before the rest are a count. */
 const NAMED = 3;
 
-export function Blockers({ row }: { row: DeviceRow }) {
+export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
   if (row.blockers.length === 0) return null;
   return (
     <div className="@container flex flex-col border-t border-border">
       {row.blockers.map((b) => {
         const Icon = passesByItself(b) ? Clock : TriangleAlert;
+        const tool = toolToInstall(b, row);
         return (
           <div
-            key={`${b.kind}:${b.text}`}
+            key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}`}
             data-blocker={b.kind}
-            className="flex min-h-10 items-center gap-3 border-b border-border py-1.5 text-sm"
+            className="flex flex-col border-b border-border py-1.5 text-sm"
           >
-            <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning'}`} />
-            <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span>{b.text}</span>
-                {b.detail && <span className="text-xs text-muted">{b.detail}</span>}
-              </span>
-              {b.all ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={b.agents ?? []} />}
+            <div className="flex min-h-7 items-center gap-3">
+              <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning'}`} />
+              <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span>{b.text}</span>
+                  {b.detail && <span className="text-xs text-muted">{b.detail}</span>}
+                </span>
+                {stopsAll(b, row) ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={b.agents ?? []} />}
+              </div>
+              <Fix b={b} row={row} q={q} />
             </div>
-            {b.kind === 'login' && row.mine && <MachineLogin node={row.node?.id} here={row.master} vendor={b.vendor} />}
+            {tool && (
+              <div className="pl-6.5">
+                <Installing tool={tool} />
+              </div>
+            )}
           </div>
         );
       })}
     </div>
   );
+}
+
+/** Whether clearing it frees every agent: `all` is also on a reason of some agents when other reasons stop the rest. */
+const stopsAll = (b: Blocker, row: DeviceRow): boolean => !!b.all && !row.blockers.some((o) => o !== b && o.agents?.length);
+
+/** The missing CLI an Install here puts in: tools.install runs on the master only, so only for the person at it. */
+function toolToInstall(b: Blocker, row: DeviceRow): string | null {
+  const atMaster = row.master && row.here;
+  if (b.kind !== 'cli' || !atMaster) return null;
+  return b.vendor && canInstall(b.vendor) ? b.vendor : null;
+}
+
+/** What clears a reason from here; nothing for one that is cleared on the machine itself or passes by itself. */
+function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
+  const tool = toolToInstall(b, row);
+  const cluster = useCluster();
+  switch (b.kind) {
+    case 'login':
+      return row.mine && <MachineLogin node={row.node?.id} here={row.master} vendor={b.vendor} />;
+    case 'account':
+      return (
+        <button
+          type="button"
+          onClick={() => openSettings({ section: 'accounts', account: b.account, cluster })}
+          className="flex shrink-0 items-center gap-1 rounded-sm text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          Accounts
+          <ChevronRight size={14} />
+        </button>
+      );
+    case 'version':
+      return (
+        canUpdate(row) && (
+          <Button
+            icon={<RefreshCw />}
+            busy={q.pending === `update:${row.id}`}
+            disabled={q.pending !== null}
+            onClick={() => void q.update(row).catch(refused)}
+          >
+            Update
+          </Button>
+        )
+      );
+    case 'cli':
+      return (
+        tool && (
+          <InstallButton tool={tool} icon={<Download />}>
+            Install
+          </InstallButton>
+        )
+      );
+    case 'load':
+      return (
+        row.mine && (
+          <CpuMenu
+            row={row}
+            q={q}
+            trigger={
+              <Button busy={q.pending === `cpu_limit_pct:${row.id}`}>
+                {row.node?.cpu_limit_pct ? `Limit ${row.node.cpu_limit_pct}%` : 'No limit'}
+                <ChevronDown size={14} />
+              </Button>
+            }
+          />
+        )
+      );
+    default:
+      return null;
+  }
 }
 
 function Stopped({ agents }: { agents: string[] }) {
