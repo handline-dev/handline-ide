@@ -1,7 +1,7 @@
 // A person's own GitHub (github.list, github.connect, github.connect_cancel): the device login ends by itself, connected as the caller.
 import type { Topic } from '@handline/contract';
 import { DEVICE_CODE } from '#src/accounts.ts';
-import { Failure } from '#src/errors.ts';
+import { Failure, refused } from '#src/errors.ts';
 import { SELF_NODE } from '#src/usage.ts';
 
 type Login = { login_id: string; state: 'waiting' | 'done' | 'failed' | 'cancelled'; machine: string; account?: string };
@@ -10,7 +10,8 @@ type Host = { emit(topic: Topic, type: string, f?: { data?: Record<string, unkno
 export class FakeGithub {
   connections: { person: string; login: string; name: string; machine: string }[] = [];
   private logins = new Map<string, Login>();
-  private seq = 0;
+  /** Who started each login, the ended ones too. */
+  private startedBy = new Map<string, string>();
   loginMs = 3000;
 
   private readonly host: Host;
@@ -29,8 +30,12 @@ export class FakeGithub {
       case 'github.connect':
         return this.connect({ caller, machine: typeof p.machine === 'string' ? p.machine : SELF_NODE, ok });
       case 'github.connect_cancel': {
+        const id = String(p.login_id);
+        const person = this.startedBy.get(id);
+        if (!person) throw new Failure('not_found', `no such login: ${id}`, { what: 'login', name: id });
+        if (person !== caller) throw refused({ gate: 'role', reason: "this GitHub login is another person's" });
         const l = this.logins.get(caller);
-        if (l && l.login_id === p.login_id && l.state === 'waiting') this.move(caller, { ...l, state: 'cancelled' });
+        if (l?.login_id === id && l.state === 'waiting') this.move(caller, { ...l, state: 'cancelled' });
         return ok('Cancelled.');
       }
       default:
@@ -41,7 +46,8 @@ export class FakeGithub {
   private connect({ caller, machine, ok }: { caller: string; machine: string; ok: (said: string, extra?: object) => object }): object {
     if (this.logins.get(caller)?.state === 'waiting')
       throw new Failure('refused', 'a GitHub login of yours is already waiting', { reason: 'logging_in', gate: 'state' });
-    const login_id = `gh-${++this.seq}`;
+    const login_id = `gh-${this.startedBy.size + 1}`;
+    this.startedBy.set(login_id, caller);
     this.move(caller, { login_id, state: 'waiting', machine });
     const end = () => {
       if (this.logins.get(caller)?.login_id !== login_id || this.logins.get(caller)?.state !== 'waiting') return;
