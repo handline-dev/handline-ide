@@ -106,7 +106,7 @@ type Registry struct {
 	handed  map[string][]chan struct{} // by node, the Updates waiting for a heartbeat answer to hand them over
 	updMu   sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started time.Time
-	logins  map[string]bool                  // node + "/" + account, for each login Logins.Start began on a runner since this master started
+	logins  map[string]bool                  // node + "/" + account folder, for each login Logins.Start began on a runner since this master started
 	lost    map[string]time.Time             // by node, when its link last ended
 	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock   atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now

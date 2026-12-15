@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -31,11 +32,20 @@ func (l Logins) Start(node, account, vendor string) (weblogin.Login, error) {
 	if !kept && l.R.Version != "" && b.Version != l.R.Version {
 		return weblogin.Login{}, &weblogin.Refusal{Reason: name + " runs another Handline than this one, so it cannot log in another person's account: update it first"}
 	}
-	key := node + "/" + account
+	folder := account
+	if vendor != team.DefaultVendor {
+		if folder, err = team.NewLoginFolder(l.R.DB, node, account); err != nil {
+			return weblogin.Login{}, err
+		}
+		if folder == "" {
+			return weblogin.Login{}, &weblogin.Refusal{Reason: "there is no account " + account}
+		}
+	}
+	key := node + "/" + folder
 	l.R.mu.Lock()
 	l.R.logins[key] = true // before the call: the login's end sends a heartbeat at once
 	l.R.mu.Unlock()
-	got, err := l.R.Call(node, "runner.login.start", map[string]any{"account": account, "vendor": vendor, "foreign": !kept})
+	got, err := l.R.Call(node, "runner.login.start", map[string]any{"account": folder, "vendor": vendor, "foreign": !kept})
 	if err != nil {
 		l.R.mu.Lock()
 		delete(l.R.logins, key)
@@ -99,6 +109,12 @@ func (r *Registry) logOutPlan(acct string) (map[string][]string, []error) {
 	there := map[string][]string{}
 	var errs []error
 	for _, node := range cluster {
+		own, err := team.LoginFolder(r.DB, node, acct)
+		if err != nil {
+			return nil, []error{err}
+		}
+		began := own != "" // kept on the board, so also a login begun before this master started
+		own = cmp.Or(own, acct)
 		r.mu.Lock()
 		h := r.beats[node]
 		heard := h.accounts != nil // a hello alone, before its first heartbeat, names none
@@ -108,8 +124,8 @@ func (r *Registry) logOutPlan(acct string) (map[string][]string, []error) {
 				folders = append(folders, folder)
 			}
 		}
-		if r.logins[node+"/"+acct] && !slices.Contains(folders, acct) { // a login begun there holds a folder no heartbeat names (codex, or not ended)
-			folders = append(folders, acct)
+		if (began || r.logins[node+"/"+own]) && !slices.Contains(folders, own) { // a login begun there holds a folder no heartbeat names (not ended)
+			folders = append(folders, own)
 		}
 		r.mu.Unlock()
 		switch name := r.nodeName(node); {

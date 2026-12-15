@@ -395,9 +395,9 @@ func (r *Runner) snapshot(folder string) (string, error) {
 	return r.gitEnv(env, "-C", folder, "commit-tree", tree, "-p", "HEAD", "-m", "Left in its worktree when its session was taken back")
 }
 
-// accounts is this machine's Claude account folders (AccountsHome's) with the email each is logged in as, its config dir and its reading: a
-// runner keeps no accounts table, so a folder under accounts/ or accounts/.unregistered/ (a name) is an account when its .claude.json
-// names one.
+// accounts is this machine's account folders (AccountsHome's) with the email each Claude one is logged in as, its config dir and its
+// reading: a runner keeps no accounts table, so a folder under accounts/ or accounts/.unregistered/ (a name) is an account when its
+// .claude.json names one, or, another vendor's, when it holds a credential.
 func (r *Runner) accounts() []BeatAccount {
 	out := loggedInAccounts(r.cfg.AccountsHome)
 	for i := range out {
@@ -409,16 +409,29 @@ func (r *Runner) accounts() []BeatAccount {
 func loggedInAccounts(home string) []BeatAccount {
 	out := []BeatAccount{}
 	for _, name := range AccountFolders(home) {
-		email := (team.Accounts{Home: home}).Email(name)
-		dir, err := team.AccountConfigDir(home, name)
-		if email == "" || err != nil {
-			continue
-		}
-		if rel, err := filepath.Rel(home, dir); err == nil && filepath.IsLocal(rel) {
-			out = append(out, BeatAccount{Name: name, Email: email, Dir: rel, MasterLogin: (team.Accounts{Home: home}).MadeByMasterLogin(name)})
+		if a, ok := loggedInAccount(home, name); ok {
+			out = append(out, a)
 		}
 	}
 	return out
+}
+
+// loggedInAccount is account folder name of home, ok false when it holds no login.
+func loggedInAccount(home, name string) (a BeatAccount, ok bool) {
+	accts := team.Accounts{Home: home}
+	dir, err := team.AccountConfigDir(home, name)
+	if err != nil {
+		return a, false
+	}
+	a = BeatAccount{Name: name, MasterLogin: accts.MadeByMasterLogin(name)}
+	if v := team.AccountVendor(home, name); v != team.DefaultVendor {
+		a.Vendor, ok = v, accts.HasCredential(name)
+	} else {
+		a.Email = accts.Email(name)
+		ok = a.Email != ""
+	}
+	a.Dir, err = filepath.Rel(home, dir)
+	return a, ok && err == nil && filepath.IsLocal(a.Dir)
 }
 
 // AccountFolders is the names of the account folders in home: each under accounts/ and accounts/.unregistered/.

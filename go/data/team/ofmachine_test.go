@@ -30,6 +30,8 @@ func TestAFolderALoginMadeStaysTheAccountOfWhoAddedIt(t *testing.T) {
 	must(t, err)
 	_, err = Accounts{Home: home}.Add("spare", "")
 	must(t, err)
+	_, err = Accounts{Home: home, Owner: "p2"}.Add("cx", "codex")
+	must(t, err)
 	a := Accounts{Home: home}
 	for _, c := range []struct {
 		f    MachineFolder
@@ -40,6 +42,9 @@ func TestAFolderALoginMadeStaysTheAccountOfWhoAddedIt(t *testing.T) {
 		{MachineFolder{Email: "kim@example.com", Folder: "kims", Person: ""}, "kims"},                      // her email is on the board now
 		{MachineFolder{Email: "own@example.com", Folder: "kims", Person: "p1", LoginOf: "kims"}, "ours"},   // an email on the board keeps its account
 		{MachineFolder{Email: "two@example.com", Folder: "kims", Person: "p1", LoginOf: "kims"}, "kims-2"}, // kims has an email now
+		{MachineFolder{Vendor: "codex", Folder: "cx", Person: "p1", LoginOf: "cx"}, "cx"},                  // another vendor's login, with no email
+		{MachineFolder{Vendor: "codex", Folder: "cx", Person: "p1"}, ""},                                   // no login made it
+		{MachineFolder{Vendor: "codex", Folder: "kims", Person: "p1", LoginOf: "kims"}, ""},                // an account of another vendor
 	} {
 		got, err := a.OfMachine(c.f)
 		if err != nil || got != c.want {
@@ -58,7 +63,7 @@ func TestAFolderALoginMadeStaysTheAccountOfWhoAddedIt(t *testing.T) {
 		t.Fatal("a login on another machine logged kims in here")
 	}
 	key := func(n string) string { return paths.AgentKey(home, n) }
-	for agent, want := range map[string]map[string]bool{"ui": {"kims": true}, "kimbot": {"ours": true, "kims-2": true, "spare": true}} {
+	for agent, want := range map[string]map[string]bool{"ui": {"cx": true, "kims": true}, "kimbot": {"ours": true, "kims-2": true, "spare": true}} {
 		got, err := OthersAccounts(d, key(agent))
 		must(t, err)
 		if !maps.Equal(got, want) {

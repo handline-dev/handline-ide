@@ -1085,8 +1085,13 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 // opens without the folder-trust dialog on whichever it starts on.
 func (r *Runner) trust(agent, folder string) {
 	var dirs []string
-	for _, a := range loggedInAccounts(r.cfg.AccountsHome) {
-		dirs = append(dirs, filepath.Join(r.cfg.AccountsHome, a.Dir))
+	for _, name := range AccountFolders(r.cfg.AccountsHome) {
+		if team.AccountVendor(r.cfg.AccountsHome, name) != team.DefaultVendor {
+			continue
+		}
+		if a, ok := loggedInAccount(r.cfg.AccountsHome, name); ok {
+			dirs = append(dirs, filepath.Join(r.cfg.AccountsHome, a.Dir))
+		}
 	}
 	claudetrust.Prepare(folder, dirs, func(f string, a ...any) { r.cfg.Log("  %s: "+f, append([]any{agent}, a...)...) })
 }
@@ -1327,7 +1332,11 @@ func accountOf(home, path string) string {
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return ""
 	}
-	folder := strings.Split(rel, string(filepath.Separator))[0]
+	parts := strings.Split(rel, string(filepath.Separator))
+	folder := parts[0]
+	if folder == paths.Unregistered && len(parts) > 1 { // a folder a login its master started made
+		folder = parts[1]
+	}
 	return cmp.Or(paths.AccountOfFolder(home, folder), folder)
 }
 

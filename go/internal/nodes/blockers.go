@@ -1,6 +1,10 @@
 package nodes
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/handline/handline/go/internal/runner"
+)
 
 // Blocker is one thing that stops a machine taking work, beyond its switch and its link: Kind is login, cli, version or push,
 // which the app pairs with its fix; Text is the words it shows under the machine's row.
@@ -17,6 +21,11 @@ const (
 	BlockPush    = "push"
 )
 
+// claudeLogin is whether b names a Claude login.
+func claudeLogin(b runner.Beat) bool {
+	return slices.ContainsFunc(b.Accounts, func(a runner.BeatAccount) bool { return a.Vendor == "" })
+}
+
 // Blockers is what stops node taking work, from its newest heartbeat: no Claude login, an agent CLI of clis missing, another Handline
 // version than the master's, a repo its last push to failed. None for this machine, or for a runner not heard from yet.
 func (r *Registry) Blockers(node string, clis []string) []Blocker {
@@ -25,7 +34,7 @@ func (r *Registry) Blockers(node string, clis []string) []Blocker {
 	if node == r.Self || !heard {
 		return out
 	}
-	if len(b.Accounts) == 0 {
+	if !claudeLogin(b) {
 		out = append(out, Blocker{BlockLogin, "No Claude login"})
 	}
 	for _, cli := range clis {

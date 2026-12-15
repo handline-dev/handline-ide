@@ -213,6 +213,8 @@ next:
 // MachineFolder is an account folder another machine's heartbeat names, as the master reads it.
 type MachineFolder struct {
 	Email, Folder string
+	// Vendor is whose CLI it is logged in to, "" for Claude; another's has no email.
+	Vendor string
 	// Person is whose machine it is, "" for nobody the board knows.
 	Person string
 	// LoginOf is the account a login the master started there made the folder for, "" for none.
@@ -222,8 +224,15 @@ type MachineFolder struct {
 // OfMachine is the board's account for a folder of another machine, "" for none. The account of its email keeps it, and its owner.
 // Else the account a login the master started made it for is it, when that is a claude account with no email yet: it stays kept for
 // whoever its add recorded, and the email is recorded on it. Else, with the machine's person, an account kept for them is made
-// (ByEmail); with none, there is no account.
+// (ByEmail); with none, there is no account. A folder of another vendor than Claude is the account of that vendor a login made it for,
+// else none.
 func (a Accounts) OfMachine(f MachineFolder) (string, error) {
+	if f.Vendor != "" {
+		if f.LoginOf == "" || !slices.Contains(paths.ListAccounts(a.Home), f.LoginOf) || AccountVendor(a.Home, f.LoginOf) != f.Vendor {
+			return "", nil
+		}
+		return f.LoginOf, nil
+	}
 	if f.Email == "" {
 		return "", nil
 	}

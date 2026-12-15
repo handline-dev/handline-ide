@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -90,7 +92,7 @@ func TestAnAccountIsLoggedOutWhereAHeartbeatNamedIt(t *testing.T) {
 	if there, errs := r.logOutPlan("other"); len(there) != 0 || len(errs) != 1 {
 		t.Fatalf("an account no machine named: %v %v", there, errs)
 	}
-	r.logins["n1/cx"] = true // a codex login begun there, which no heartbeat names
+	r.logins["n1/cx"] = true // a login begun there, which no heartbeat names yet
 	if there, _ := r.logOutPlan("cx"); !slices.Equal(there["n1"], []string{"cx"}) {
 		t.Fatalf("a login begun there: %v", there)
 	}
@@ -120,6 +122,50 @@ func TestAFolderIsALoginsOnlyWhenTheMasterKnowsIt(t *testing.T) {
 			t.Errorf("%s of %s, %+v: %q, want %q", c.node, c.person, c.a, got, c.want)
 		}
 	}
+}
+
+// A folder of another vendor than Claude is an account only when it is that account's login folder on that machine: not one of the
+// account's own name, another machine's, nor one left by an account removed whose name another took.
+func TestACodexFolderIsTheAccountWhoseLoginFolderItIs(t *testing.T) {
+	r := registry(t)
+	add := func(folder string) {
+		storetest.Exec(t, r.DB, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('my-cx', 'p1', 0, '"+folder+"')")
+	}
+	begun := func(node string) string {
+		t.Helper()
+		got, err := team.NewLoginFolder(r.DB, node, "my-cx")
+		if err != nil || got == "" {
+			t.Fatalf("%q, %v", got, err)
+		}
+		return got
+	}
+	says := func(when, node, folder, want string) {
+		t.Helper()
+		if got := r.loginOf(node, "p1", runner.BeatAccount{Name: folder, Vendor: "codex", MasterLogin: true}); got != want {
+			t.Errorf("%s: %q, want %q", when, got, want)
+		}
+	}
+	add("f1")
+	says("no login begun", "n1", "my-cx", "")
+	first := begun("n1")
+	if begun("n1") != first {
+		t.Fatal("a login again goes in another folder")
+	}
+	says("its login", "n1", first, "my-cx")
+	says("a folder of its name", "n1", "my-cx", "")
+	begun("n2")
+	says("another machine's", "n2", first, "")
+	storetest.Exec(t, r.DB, "DELETE FROM accounts WHERE name = 'my-cx'")
+	says("its account is gone", "n1", first, "")
+	add("f2")
+	says("left by the account before", "n1", first, "")
+	own := begun("n1")
+	says("its own", "n1", own, "my-cx")
+	r.Hear("n1", runner.Beat{Version: "v1"}, time.Now()) // names none: the login waits, begun before the master started
+	if there, _ := r.logOutPlan("my-cx"); !slices.Equal(there["n1"], []string{own}) {
+		t.Errorf("logged out of %v", there)
+	}
+	says("left by the account before, its own begun", "n1", first, "")
 }
 
 // Which accounts are logged in on a runner is not known (nil) until its first heartbeat, its hello included; one naming none says none.
