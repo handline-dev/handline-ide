@@ -89,7 +89,7 @@ func TestWaitingPromptsToldStepReturnsItsFailure(t *testing.T) {
 		t.Fatal("nothing waits")
 	}
 	r.breakDB()
-	if err := told("s1", false); err == nil {
+	if err := told.Told("s1", SayLeftForSweep); err == nil {
 		t.Fatal("a failed record was swallowed")
 	}
 }

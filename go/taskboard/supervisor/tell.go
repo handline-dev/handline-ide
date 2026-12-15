@@ -108,13 +108,28 @@ func (e *Env) tellBatch(q db.Q, agent string, batch []*db.Request, depth int, ah
 	return true
 }
 
+// SayFinishedNow and SayLeftForSweep are Owed.Told's settled: whether nothing will show a say in a transcript (its launch held at a
+// screen), so it is finished now, or the landing sweep finishes it once the session shows it.
+const (
+	SayFinishedNow  = true
+	SayLeftForSweep = false
+)
+
+// Owed is what a start owes the message WaitingPrompt gave it: Told once a session took it, Back when none did, so the message is owed
+// again and the next start is given it.
+type Owed struct {
+	Told func(session string, settled bool) error
+	Back func() error
+}
+
 // WaitingPrompt is the message waiting for a parked agent, as the first prompt of the session that resumes or restarts it, and what to record
-// once that session is up (told, called with the session id, "" for a fresh one; q must stay usable until then); ok false when nothing waits.
-// It is the tell DeliverQueued would type on the next tick. Marked delivered here, before the launch, for the reason tellBatch is.
-func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, told func(session string, settled bool) error, ok bool, err error) {
+// once that session is up (Told, called with the session id, "" for a fresh one; q must stay usable until then) or once none took it (Back);
+// ok false when nothing waits. It is the tell DeliverQueued would type on the next tick. Marked delivered here, before the launch, for the
+// reason tellBatch is.
+func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, owed Owed, ok bool, err error) {
 	defer Catch(&err)
 	if edges, err := e.EnforceEdges(q, agent); !edges || err != nil {
-		return "", nil, false, err
+		return "", Owed{}, false, err
 	}
 	if head := e.untoldHead(q, agent); head != nil {
 		depth := must(db.QueueDepth(q, agent))
@@ -124,7 +139,7 @@ func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, told func(sessio
 		if typed { // the founder's words as his prompt, as the landing sweep looks for them
 			folded, text = nil, founderText(q, head, e.imageLines(q, head), e.carried(q, head))
 		}
-		return e.arrivalLine(q, agent, text, requestOp(head.ID)), func(session string, settled bool) (err error) {
+		told := func(session string, settled bool) (err error) {
 			defer Catch(&err)
 			if session == "" { // a fresh start: its id is the live session's
 				session = e.liveSession(q, agent)
@@ -136,14 +151,22 @@ func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, told func(sessio
 			}
 			check(db.MarkNoticesShown(q, requestIDs(folded), session))
 			return nil
-		}, true, nil
+		}
+		back := func() error {
+			if head.DeliveredAt.Valid { // shown before this start, to a session that read it: that stands
+				return nil
+			}
+			return db.ClearDelivered(q, head.ID)
+		}
+		return e.arrivalLine(q, agent, text, requestOp(head.ID)), Owed{Told: told, Back: back}, true, nil
 	}
 	// A pending message is the same kind of "owed" as a head. Typed as-is, not wrapped like a request's tell.
 	if pending := must(db.ListPending(q, agent)); len(pending) > 0 {
 		row := pending[0]
-		return e.arrivalLine(q, agent, row.Text, fmt.Sprintf("pending:%d", row.ID)), func(string, bool) (err error) { defer Catch(&err); return db.DeletePending(q, row.ID) }, true, nil
+		told := func(string, bool) (err error) { defer Catch(&err); return db.DeletePending(q, row.ID) }
+		return e.arrivalLine(q, agent, row.Text, fmt.Sprintf("pending:%d", row.ID)), Owed{Told: told, Back: func() error { return nil }}, true, nil
 	}
-	return "", nil, false, nil
+	return "", Owed{}, false, nil
 }
 
 // untoldHead is the effective head, or with none the oldest send_now_pending row, marked delivered; nil when nothing is left to mark.

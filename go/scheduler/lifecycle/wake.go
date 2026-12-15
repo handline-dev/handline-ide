@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
@@ -201,7 +202,9 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		}
 		return fmt.Sprintf("%s: %s waiting and it has no terminal - give its workspace a folder, or start it by hand (t)", addr.Ref(agent), w), nil
 	}
-	if why := m.loadHeld(agent); why != "" {
+	why, passed := m.loadHeld(agent)
+	defer passed()
+	if why != "" {
 		return fmt.Sprintf("%s: not started - %s", addr.Ref(agent), why), nil
 	}
 	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil {
@@ -368,12 +371,6 @@ func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
 	return false, "its session is still running; a handoff closes it and the wake starts a new one"
 }
 
-// PersonWaits is whether a person's message waits for agent: it passes its machine's CPU limit (Holds).
-func (m *Manager) PersonWaits(agent string) (waits bool, err error) {
-	defer catch(&err)
-	return m.personHead(agent) != nil, nil
-}
-
 // personHead is the person's message the agent would wake for, else nil: the head of its queue when it passes the pause (the founder's, or
 // a task task.send_now let go), or else the founder's oldest message not yet shown to it (a say is never a head, so it is looked for on
 // its own).
@@ -457,12 +454,16 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	// The load holds the daemon's own wakes; one a person asked for, a restart, or one that continues work already begun goes.
 	// Only these go past the machine's CPU limit at the launch too: an agent's forced wake the limit refuses there waits.
 	goesPast := o.Person || m.continuesWork(agent, row)
+	var why string
+	var passed func()
 	if goesPast {
-		m.passLoad(agent)
-	} else if !force {
-		if why := m.loadHeld(agent); why != "" {
-			return false, why
-		}
+		passed = m.passLoad(agent)
+	} else {
+		why, passed = m.loadHeld(agent)
+	}
+	defer passed()
+	if why != "" && !force {
+		return false, why
 	}
 	restartFresh := false
 	if owed := m.restartOwed(agent, row); owed != nil {
@@ -763,9 +764,18 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 	}
 	var waiting struct {
 		text string
-		told func(string, bool) error
-		ok   bool
+		supervisor.Owed
+		ok    bool
+		given bool // marked delivered for this wake, and neither taken by a session nor given back yet
 	}
+	// A message no session took is owed again however the wake ends, so the next tick wakes for it and a later session is told it.
+	defer func() {
+		if waiting.given {
+			if err := waiting.Back(); err != nil {
+				m.Log("  %s: the waiting message was not given back: %v", agent, err)
+			}
+		}
+	}()
 	ok, paneGone := false, false
 	for i := 0; i < len(attempts); i++ {
 		resume := attempts[i]
@@ -777,12 +787,19 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		if f, w, found := runningElsewhere(); found {
 			if f {
 				foreign, why = true, w
+			} else {
+				waiting.given = false // the last attempt's own session, up late, has it
 			}
 			break
 		}
+		// A session that took the last attempt's prompt and died never answered it: given back, this attempt is handed it again.
+		if waiting.given {
+			waiting.given = false
+			check(waiting.Back())
+		}
 		// A fresh start is handed it too: told the ordinary way, it would wait behind a first turn spent on the handoff.
-		t, told, got := must3(m.Delivery.WaitingPrompt(m.Q, agent))
-		waiting.text, waiting.told, waiting.ok = t, told, got
+		t, owed, got := must3(m.Delivery.WaitingPrompt(m.Q, agent))
+		waiting.text, waiting.Owed, waiting.ok, waiting.given = t, owed, got, got
 		// A task the agent holds has landed in the session that closed: nothing is left to type, and the resume is what brings the agent
 		// back to it. Giving up on it left the wake reserved, silent and the same on every tick.
 		if resume && !got && !c.force && !m.waitingFor(agent) {
@@ -815,13 +832,17 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		var launched bool
 		launched, why = m.launchInPane(agent, handle, wt, cmd, func() bool { return m.tookPrompt(agent, pf) })
 		if launched {
-			resumed, ok = resume, true
+			resumed, ok, waiting.given = resume, true, false
 			break
 		}
 		m.Log("  %s: wake attempt (%s) did not take: %s", agent, ifTrue(resume, "resume")+ifTrue(!resume, "fresh"), clip(why, 160))
 		_, statErr := os.Stat(pf)
 		taken = os.IsNotExist(statErr)
 		_ = os.Remove(pf)
+		if waiting.given && !taken { // given back before the next attempt, which marks it again; a session up late is told it the usual way
+			waiting.given, waiting.ok = false, false
+			check(waiting.Back())
+		}
 		if pause.Waits(why) { // no terminal opened: the next try resumes as this one would have
 			break
 		}
@@ -829,7 +850,8 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		// nobody. Only that screen is read here: a shell's leftover numbered lines can read as another dialog.
 		if h := must(db.Terminal(m.Q, agent)); h != "" && m.Term.TrustPromptShowing(h) {
 			if taken && waiting.ok {
-				check(waiting.told(ifTrue(resume, session), true)) // no transcript shows it until the screen is passed
+				waiting.given = false
+				check(waiting.Told(ifTrue(resume, session), supervisor.SayFinishedNow)) // no transcript shows it until the screen is passed
 			}
 			_, w := m.raiseTrustPrompt(agent, m.Term.TrustPromptFolder(h), wt)
 			return false, w
@@ -838,7 +860,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		// and a fresh start over it would make a second one.
 		if late, pid := m.ownLateSession(agent); late {
 			m.Log("  %s: the %s launch's session (pid %d) came up after the wait; no second launch", agent, ifTrue(resume, "resume")+ifTrue(!resume, "fresh"), pid)
-			resumed, ok = resume, true
+			resumed, ok, waiting.given = resume, true, false
 			break
 		}
 		// A session owns the terminal now, and the next attempt's command would be typed into it as a prompt. It is this launch's own,
@@ -846,6 +868,8 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		if f, w, found := runningElsewhere(); found {
 			if f {
 				foreign, why = true, w
+			} else {
+				waiting.given = false // the last attempt's own session, up late, has it
 			}
 			break
 		}
@@ -884,7 +908,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		if waiting.ok {
 			// The session took the message as its first prompt and reads it once past the screen. Recorded now, after the closed mark came
 			// off, so nothing later voids it and has it told twice. Left to the landing sweep: the screen stalls the agent, which skips the sweep.
-			check(waiting.told(ifTrue(resumed, session), false))
+			check(waiting.Told(ifTrue(resumed, session), supervisor.SayLeftForSweep))
 		}
 		return false, w
 	}
@@ -893,7 +917,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 	}
 	if waiting.ok {
 		// After clear_closed, which voids what a session was told. A fresh session's id is the live one's.
-		check(waiting.told(ifTrue(resumed, session), false))
+		check(waiting.Told(ifTrue(resumed, session), supervisor.SayLeftForSweep))
 	}
 	payload := []db.KV{{K: "resumed_session", V: nilIfEmpty(ifTrue(resumed, session))}}
 	if cold {

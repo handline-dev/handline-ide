@@ -571,7 +571,7 @@ func TestASayTheWakePromptCarriesLandsOnceItsTranscriptShowsIt(t *testing.T) {
 	if !ok {
 		t.Fatal("nothing waits")
 	}
-	r.must(told("", false)) // a fresh start
+	r.must(told.Told("", SayLeftForSweep)) // a fresh start
 	if row, _ := db.GetRequest(r.DB, rid); row.State != "queued" || !row.TypedAt.Valid || row.LandedAt.Valid {
 		t.Fatalf("closed before its transcript showed it: %+v", row)
 	}

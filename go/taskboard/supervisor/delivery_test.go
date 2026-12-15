@@ -200,6 +200,23 @@ func TestResolvingAnAskTypesNothingAtItsAsker(t *testing.T) {
 	}
 }
 
+// A wake whose launch took no session gives its first prompt back: the message is owed again, and the next start is handed it.
+func TestAWaitingPromptGivenBackIsOwedAgain(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	rid := r.ask(r.k("alice"), r.k("bob"), "wake up", "ask")
+	text, owed, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+	r.must(err)
+	r.must(owed.Back())
+	if row, _ := db.GetRequest(r.DB, rid); !ok || row.DeliveredAt.Valid {
+		t.Fatal("still marked delivered after it was given back")
+	}
+	again, _, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+	if err != nil || !ok || again != text {
+		t.Fatalf("the next start: %v %v %q", ok, err, again)
+	}
+}
+
 func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
@@ -212,7 +229,7 @@ func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	if row, _ := db.GetRequest(r.DB, rid); !row.DeliveredAt.Valid {
 		t.Fatal("not marked delivered before the launch")
 	}
-	told("s7", false)
+	r.must(told.Told("s7", SayLeftForSweep))
 	if n, _ := db.Cursor(r.DB, "notify:"+r.k("bob")); n != rid {
 		t.Fatal(n)
 	}
@@ -222,7 +239,7 @@ func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	r.must(db.MarkLanded(r.DB, rid)) // the resumed session read it: it leaves the line
 	rid = r.ask(r.k("alice"), r.k(("bob")), "start fresh", "ask")
 	_, told, _, _ = r.WaitingPrompt(r.DB, r.k(("bob")))
-	told("", false) // a fresh start: recorded as told to the session now live, so it is not told again
+	r.must(told.Told("", SayLeftForSweep)) // a fresh start: recorded as told to the session now live, so it is not told again
 	if s, _ := db.NotifiedSession(r.DB, r.k(("bob"))); s != "s1" {
 		t.Fatal(s)
 	}
@@ -232,7 +249,7 @@ func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	if !ok || text != "a bare line" {
 		t.Fatal(text)
 	}
-	told("s7", false)
+	r.must(told.Told("s7", SayLeftForSweep))
 	if rows, _ := db.ListPending(r.DB, r.k(("bob"))); len(rows) != 0 {
 		t.Fatal("pending row kept")
 	}
