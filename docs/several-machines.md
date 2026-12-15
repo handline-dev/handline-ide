@@ -77,8 +77,9 @@ master.
    on it; the Mac app of a lent Mac then installs the master's release, never its own channel's newest and never an older
    one, as its engine does; only the master's Mac picks an update channel. Any Update a person presses on any Mac (the
    status bar's, the tray's, Settings', Devices') starts one cluster update (`devices.update_all`): the master keeps it
-   through its own restart (`node.status` update) and every Mac shows it under way until it runs that version, or for
-   15 minutes, when the ones that did not get there are named.
+   through its own restart (`node.status` update) and every Mac shows it under way until it runs that version. A machine
+   that cannot take it (another platform with no Mac app, or a build it refused) is not waited for; it is named with why
+   once the others are there, as is any that did not get there in 15 minutes.
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
    made on the master's own unless the person picks another (`workspace.create` and `folder.clone` take `machine`; the folder
    check, the new folder, git init and the clone run there, over `runner.project`). Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and
