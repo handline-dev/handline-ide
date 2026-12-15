@@ -95,8 +95,6 @@ export type Node = {
   cpu_limit_pct?: (25 | 50 | 75) | null;
   /** A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release. */
   updating?: boolean;
-  /** While a cluster update waits for this machine (updating): how much of its update download is done, in percent, as its Mac app tells it (the master's own through app.state, a lent machine's through its heartbeat). It stays 100 once downloaded, through the install and restart, until the machine runs the new version. null when not updating, or when its app told no download (no Mac app, or not started yet). */
-  update_pct?: number | null;
   /** The Move offer is on (the move_offer setting) and this machine was at or over its CPU limit for 30 of the last 60 minutes while another machine, On and online, was not: its projects' rows offer a move. Nothing moves by itself. */
   move_offer?: boolean;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
@@ -237,7 +235,7 @@ export interface DevicesMethods {
   channel?: string;
   /** Its build's own update channel, the one it uses with none picked; '' or absent as channel. */
   own?: string;
-  /** How much of its update download is done, in percent, while it downloads or holds a downloaded update (node.status update_pct); absent otherwise. */
+  /** How much of its update download is done, in percent, while it downloads or holds a downloaded update; absent otherwise. */
   progress?: number;
 }; result: { [key: string]: unknown } };
   "device.make_master": { params: {

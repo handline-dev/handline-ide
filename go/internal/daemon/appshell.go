@@ -119,7 +119,7 @@ func pctOf(f float64) *int {
 	return &p
 }
 
-// updatePct is node.status's update_pct of node: how much of its update download is done, as its Mac app tells it, the master's own
+// updatePct is how much of node's update download is done, as its Mac app tells it, the master's own
 // through app.state, a lent one's through its newest heartbeat; nil when its app told none.
 func (d *Daemon) updatePct(node string) *int {
 	if node == d.nodes.Self {

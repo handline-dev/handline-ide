@@ -55,8 +55,7 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self || e.NodeOnline != nil && e.NodeOnline(id),
 			"on": on, "blockers": []any{}, "device": nil, "cpu_limit_pct": nil, "battery": nil, "version": nil, "door": nil,
-			"app": nil, "cpu_hour_pct": nil, "mem_pct": nil, "updating": e.NodeUpdating != nil && e.NodeUpdating(id), "update_pct": nil}
-		e.setUpdatePct(row, id)
+			"app": nil, "cpu_hour_pct": nil, "mem_pct": nil, "updating": e.NodeUpdating != nil && e.NodeUpdating(id)}
 		if id == self {
 			row["version"] = version.Sha
 		}
@@ -191,14 +190,4 @@ func moveOffers(ms []offerMachine) map[string]bool {
 		}
 	}
 	return out
-}
-
-// setUpdatePct gives a row its update download progress, only while a cluster update waits for that machine.
-func (e *Env) setUpdatePct(row map[string]any, id string) {
-	if row["updating"] != true || e.NodeUpdatePct == nil {
-		return
-	}
-	if pct := e.NodeUpdatePct(id); pct != nil {
-		row["update_pct"] = *pct
-	}
 }

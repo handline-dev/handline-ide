@@ -31,9 +31,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"app":null,"updating":false,"update_pct":null,"move_offer":false`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"app":null,"updating":false,"move_offer":false`
 	}
-	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":"` + version.Sha + `","app":null,"updating":false,"update_pct":null,"move_offer":false`
+	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":"` + version.Sha + `","app":null,"updating":false,"move_offer":false`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","update":null,"master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
@@ -67,15 +67,6 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	if !strings.Contains(string(b), `"app":{"ready":"0.1.17","version":"0.1.16"}`) {
 		t.Fatalf("a runner's Mac app is its heartbeat's: %s", b)
 	}
-	pct := 40
-	e.NodeUpdatePct = func(string) *int { return &pct }
-	e.NodeUpdating = func(node string) bool { return node == "bbbb" }
-	v, _ = e.nodeStatus(nil, nil)
-	b, _ = json.Marshal(v)
-	if strings.Count(string(b), `"update_pct":40`) != 1 || strings.Count(string(b), `"update_pct":null`) != 3 {
-		t.Fatalf("only a machine a cluster update waits for says its download: %s", b)
-	}
-	e.NodeUpdatePct, e.NodeUpdating = nil, nil
 	e.NodeMem = func(node string) *int {
 		if node != "bbbb" {
 			return nil
