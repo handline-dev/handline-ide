@@ -156,6 +156,13 @@ describe('tasks and inbox', () => {
     expect(stale(qk.taskHistory(D, 7))).toBe(true);
     expect(stale(qk.taskHistory(D, 8))).toBe(false);
   });
+  it('task.changed reads again who a comment on that task reaches, and only that task', () => {
+    const mine = keyOf(D, 'task.comment.recipients', { task: 7, text: '' });
+    const other = keyOf(D, 'task.comment.recipients', { task: 8, text: '' });
+    for (const k of [mine, other]) qc.setQueryData(k, { recipients: [] });
+    apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
+    expect([mine, other].map(stale)).toEqual([true, false]);
+  });
   it("task.changed reads that task's code again, all of it and each commit read, and only that task's", () => {
     const all = keyOf(D, 'task.changes', { task: 7 });
     const one = keyOf(D, 'task.changes', { task: 7, commit: 'abc1' });
