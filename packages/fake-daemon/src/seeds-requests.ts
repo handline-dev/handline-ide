@@ -92,6 +92,38 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
     };
   },
 
+  /** Two prompts past their hour, which only their agents' terminals can answer: one with a command, one of another tool with only lines. */
+  'prompt-past-hour': (d) => {
+    const since = new Date(Date.now() - 2 * 3600e3).toISOString();
+    const [BUILD, AUD] = ['handline.term-build', 'handline.auditor']; // local-ref-ok
+    const build = d.sessions.get(BUILD);
+    if (build)
+      build.prompt = {
+        id: 'past-hour-cmd',
+        agent: BUILD,
+        kind: 'permission',
+        tool: 'Bash',
+        command: 'sudo xcodebuild -runFirstLaunch',
+        reason: 'Installs the simulator runtimes the tests need.',
+        lines: ['Use Bash: sudo xcodebuild -runFirstLaunch', 'Installs the simulator runtimes the tests need.'],
+        options: [],
+        since,
+      };
+    const aud = d.sessions.get(AUD);
+    if (aud)
+      aud.prompt = {
+        id: 'past-hour-lines',
+        agent: AUD,
+        kind: 'permission',
+        tool: 'WebFetch',
+        command: null,
+        reason: null,
+        lines: ['Fetch https://example.com/release-notes', 'Reads the release notes to check the version.'],
+        options: [],
+        since,
+      };
+  },
+
   /** Three comments to the founder that ask nothing, on the founder's own tasks, one seen in its author's chat: Requests lists the other two as notes. */
   'founder-notes': (d) => {
     const titles = [
