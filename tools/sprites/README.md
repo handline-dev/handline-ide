@@ -30,14 +30,16 @@ person's head with any of these colours; the daemon reads the names from the con
 - `body-<kind>.png`: the same body in another kind of top (hoodie, shirt, jacket over a white tee, t-shirt), drawn over `body.png`
   pixel for pixel in the same outline, ramps and cells, so each person's colours and placing apply to it unchanged (`people.py`
   refuses one placed otherwise). A t-shirt's bare arms are in `SKIN`, so they take the face's skin as the hands do. What a kind
-  carries (a bag, a camera, an apron) keeps its own fixed colours, and what of it hangs below the waist lies over the legs on a chair.
-- `worn-<kind>.png`: what that kind wears over the head (headphones, a headset, a visor, a beret), in a head's three cells, to
-  be drawn over any head on the same row. What is in `SWEATER` takes the top's colour (the turtleneck's collar).
+  carries (a bag, a camera, an apron) keeps its own fixed colours, none of them a ramp's, and what hangs below the waist (that, or the
+  mug) lies over the legs on a chair.
+- `worn-<kind>.png`: what that kind wears over the head, in a head's three cells, to be drawn over any head on the same row:
+  `headphones`, `polo` and `vest` (a headset), `waistcoat` (a visor), `turtleneck` (a pencil, and its collar in `SWEATER`, which takes
+  the top's colour), `apron` (a beret), `hivis` (a hard hat).
 - The kinds not in `kinds` yet are drawn and not built: `headphones`, `blazer`, `tie`, `polo`, `waistcoat`, `turtleneck`,
   `satchel`, `camera`, `megaphone`, `apron`, `labcoat`, `vest`, `hivis`.
 - `<name>-head.png`: a person's head, 48x56 cells: toward the viewer, away, to the left, each placed where the others are
   (the face's skin over the same pixels, the chin on row 43). Its skin is drawn in `FACE` and its features in `FEATURES`
-  (`people.py`), so a head takes any skin. A head goes on the neck, its chin 4 rows down over it; what
+  (`people.py`), so a head takes any skin; on a dark one the features are one near-black instead of the person's own. A head goes on the neck, its chin 4 rows down over it; what
   hangs below the chin (a scarf, braids) draws over the body.
 
 A new person: generate the three views of the head with an image model beside existing heads enlarged on the same grid,
