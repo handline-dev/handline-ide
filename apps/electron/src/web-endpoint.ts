@@ -247,6 +247,7 @@ export class PageEndpoints {
   /** A socket the app dialled to its master for this page (webtab_dial), taken as a connection to its endpoint is: one at a time, that
    * page alone, under the same refusals. False, the socket closed, when the page is not served or has its connection already. */
   join(page: EndpointPage, ws: WebSocket): boolean {
+    ws.resume(); // openDoor's socket comes paused; the listeners below are added before it reads again, and a refusal's close completes
     const s = this.served.get(page);
     if (!s || s.socket || page.isDestroyed()) {
       ws.close(1013, 'the page is taken');

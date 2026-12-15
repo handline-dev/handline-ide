@@ -32,8 +32,8 @@ func (b *Browser) Page() (*Page, error) {
 	c.within = answerWithin
 	if _, err := c.call("Page.enable", nil); err != nil {
 		c.close()
-		return nil, fmt.Errorf("the page does not answer (%v); a dialog it opened while no command ran may hold it: hl browser tab close, "+
-			"or close, then open it again", err)
+		return nil, fmt.Errorf("the page does not answer (%v); a dialog it opened while no command ran may hold it: hl browser tab close <n> "+
+			"(its number in hl browser list), or hl browser close, then open it again", err)
 	}
 	c.within = callWithin
 	scripts := []string{dialogScript(b.Accept, b.Reply)}

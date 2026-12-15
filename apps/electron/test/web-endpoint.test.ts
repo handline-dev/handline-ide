@@ -361,7 +361,10 @@ test("a socket dialled back to the master is the page's one connection, under th
     wss.close();
   });
   const took: boolean[] = [];
-  wss.on('connection', (ws) => void took.push(endpoints.join(f.page, ws)));
+  wss.on('connection', (ws) => {
+    ws.pause(); // as openDoor hands it over
+    took.push(endpoints.join(f.page, ws));
+  });
   await new Promise((r) => wss.once('listening', r));
   const url = `ws://127.0.0.1:${(wss.address() as { port: number }).port}`;
   const a = await connect(url);

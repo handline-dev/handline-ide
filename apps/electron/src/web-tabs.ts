@@ -201,7 +201,7 @@ export class WebTabs {
     } catch {
       return; // the agent's own connection fails at the master, which says why
     }
-    if (this.tabs.get(tab) !== h) return ws.close(1001, 'the page went away');
+    if (this.tabs.get(tab) !== h) return ws.terminate(); // paused (openDoor): a close would wait out its timeout
     this.d.endpoints.join(h.page, ws);
   }
 

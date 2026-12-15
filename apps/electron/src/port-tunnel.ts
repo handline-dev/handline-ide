@@ -45,7 +45,8 @@ function pinned(host: string, fp: string): Promise<tls.TLSSocket> {
 }
 
 /** Opens a WebSocket to `path` (with its query) on `door`, the token in Authorization; rejects with the door's one-line reason when
- * it refuses. */
+ * it refuses. It comes paused: a message the door sends with its handshake answer, as a master on another Mac does, would otherwise
+ * be emitted before the caller listens, so the caller resumes it once it does. */
 export async function openDoor(door: PortDoor, path: string): Promise<WebSocket> {
   if (!door.fp && !loopback(door.host) && !isTailscaleHost(door.host)) throw new Error(`${door.host} has no pinned certificate`);
   const url = `${door.fp ? 'wss' : 'ws'}://${door.host}${path}`;
@@ -57,7 +58,10 @@ export async function openDoor(door: PortDoor, path: string): Promise<WebSocket>
     ...(sock ? { createConnection: () => sock } : {}),
   });
   await new Promise<void>((resolve, reject) => {
-    ws.once('open', resolve);
+    ws.once('open', () => {
+      ws.pause();
+      resolve();
+    });
     ws.once('error', reject);
     ws.once('unexpected-response', (_req, res) => {
       let body = '';
