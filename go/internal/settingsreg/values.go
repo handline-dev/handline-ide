@@ -610,12 +610,12 @@ func changes(q db.Q) (map[[3]string]change, error) {
 	return out, rows.Err()
 }
 
-// changeTarget is the target key's last change is recorded at: a variable's is where its value is kept.
+// changeTarget is the target key's last change is recorded at: where its value is kept.
 func changeTarget(q db.Q, scope, target, key string) (string, error) {
-	if team.EnvName(key) == "" {
-		return target, nil
+	if team.EnvName(key) != "" {
+		return team.EnvTarget(q, scope, target)
 	}
-	return team.EnvTarget(q, scope, target)
+	return team.SettingTarget(q, scope, target, key)
 }
 
 // Record keeps who changed key at scope and target, and when.

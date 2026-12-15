@@ -374,6 +374,29 @@ func toolOwnOf(q db.Q, id int64, key string) (bool, error) {
 	return true, err
 }
 
+// SettingTarget is the target whose row keeps key at scope and target: a seat's setting is its agent's but seatOwn, and toolOwn while
+// the temp holds them of its own; a seat's repo is its own folder (setFolder).
+func SettingTarget(q db.Q, scope, target, key string) (string, error) {
+	if scope != envAgent || key == "repo" || slices.Contains(seatOwn, key) {
+		return target, nil
+	}
+	if slices.Contains(toolOwn, key) {
+		kind, id, ok := actor.Parse(target)
+		if !ok || kind != actor.Agent {
+			return target, nil
+		}
+		var own bool
+		err := q.QueryRow("SELECT vendor IS NOT NULL FROM agents a WHERE id = ? AND "+TempSQL("a"), id).Scan(&own)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		if own {
+			return target, nil
+		}
+	}
+	return paths.KnowsAs(q, target)
+}
+
 // isTemp is whether agent is a temp (a helper of an agent), whose tool, model and effort may be its own.
 func (r *Roster) isTemp(agent string) (bool, error) {
 	at, err := find(r.DB, agent)
