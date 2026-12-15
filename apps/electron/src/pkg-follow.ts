@@ -63,9 +63,11 @@ export class Follow {
       setTimeout(() => o.flow.updated(''), SAID_MS).unref?.();
     }
     o.flow.onChange(() => {
-      if (o.flow.view.phase !== 'failed')
-        this.failed = ''; // tried again, or put aside: a beat may install it again
-      else if (this.installing) {
+      if (o.flow.view.phase !== 'failed') {
+        const { phase, version } = o.flow.view;
+        if (phase === 'preparing' && version === this.failed) this.installing = version; // the updater's timer or Try again
+        this.failed = ''; // put aside: a beat may install it again
+      } else if (this.installing) {
         this.failed = this.installing; // failed after it began: the updater's timer tries it again
         this.installing = '';
       }
@@ -112,7 +114,8 @@ export class Follow {
     const current = this.o.current;
     if (!above(ask.newer, current) && !above(ask.version, current)) return 'none';
     this.pressing = true;
-    this.setGoal(above(ask.newer, current) ? ask.newer : ask.version, { told: false });
+    const version = above(ask.newer, current) ? ask.newer : ask.version;
+    this.setGoal(version, { told: false });
     this.showGoal();
     try {
       await this.o.askMaster();
@@ -122,6 +125,8 @@ export class Follow {
         reason: e instanceof Error ? e.message : String(e),
         retry: () => void this.press(),
         again: () => this.o.flow.idle(),
+        version,
+        page: this.o.page(version),
       });
       return 'failed';
     } finally {
@@ -150,6 +155,8 @@ export class Follow {
           reason: 'Master update incomplete',
           retry: () => void this.press(),
           again: () => this.o.flow.idle(),
+          version: this.dropped,
+          page: this.o.page(this.dropped),
         });
     }
   }
@@ -178,7 +185,10 @@ export class Follow {
   }
 
   private installMaster(version: string): void {
-    if (this.installing === version || this.failed === version) return;
+    // One at a time: a version asked for while another installs goes in at a beat after that one failed, or the restart on it.
+    const { phase, step } = this.o.flow.view;
+    const busy = !!this.installing || (phase === 'preparing' && step !== MASTER_STEP); // its own channel's, begun before the master asked
+    if (busy || this.failed === version) return;
     this.installing = version;
     this.o.kept?.write(version);
     if (this.goal) this.o.flow.chained('mac');
@@ -194,7 +204,7 @@ export class Follow {
         if (this.ask?.version === version) this.installMaster(version);
         else this.o.flow.idle();
       };
-      this.o.flow.failed({ reason: `Release ${version} unreadable`, retry: again, again });
+      this.o.flow.failed({ reason: `Release ${version} unreadable`, retry: again, again, version, page: this.o.page(version) });
     });
   }
 

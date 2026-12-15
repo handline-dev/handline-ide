@@ -24,7 +24,10 @@ function rig(o: { on?: boolean; idle?: boolean; held?: boolean; misplaced?: bool
   const ports: PkgPorts = {
     current: () => '0.1.41',
     arch: () => 'arm64',
-    text: async () => `version: ${s.v}\npath: ${s.v}.zip\nsha512: sum\n`,
+    text: async (url) => {
+      const v = /\/v(?<v>[\d.]+)\//.exec(url)?.groups?.v ?? s.v;
+      return `version: ${v}\npath: ${v}.zip\nsha512: sum\n`;
+    },
     download: async (url, progress) => {
       calls.push(`download ${url}`);
       progress(0.5);
@@ -54,6 +57,7 @@ function rig(o: { on?: boolean; idle?: boolean; held?: boolean; misplaced?: bool
     flow,
     where: () => ({ channel: s.base, switched: false }),
     find: async (base) => ({ base, file: 'latest-mac.yml' }),
+    findVersion: async (v) => ({ base: `https://e.org/v${v}`, file: 'latest-mac.yml' }),
     aheadOn: () => s.on,
   });
   return { s, calls, flow, u, open: () => opens.splice(0).forEach((f) => f()) };
@@ -244,4 +248,48 @@ test('turning it off mid-download removes what comes and stages nothing', async 
   assert.equal(count(r.calls, 'stage'), 0);
   assert.equal(count(r.calls, 'discard /tmp/0.1.42.zip'), 1);
   assert.equal(r.flow.view.downloaded, false);
+});
+
+/** The channel moves on from 0.1.42 to 0.1.43: its zip of 0.1.42 answers 404, once `gone` is called when `held`. */
+function movedOn({ held = false } = {}) {
+  const r = rig();
+  const ports = (r.u as unknown as { ports: PkgPorts }).ports;
+  const download = ports.download;
+  let gone = () => undefined as void;
+  ports.download = async (url, p) => {
+    if (url !== 'https://e.org/a/0.1.42.zip') return download(url, p);
+    if (held) await new Promise<void>((res) => (gone = res));
+    r.s.v = '0.1.43';
+    throw new Error('HTTP 404');
+  };
+  return { ...r, gone: () => gone() };
+}
+
+test('a version asked for by its number never takes a newer one the download in advance got instead, done or under way', async () => {
+  for (const held of [false, true]) {
+    const r = movedOn({ held });
+    await r.u.check();
+    await tick();
+    const shown = new Set<string>();
+    r.flow.onChange(() => r.flow.view.phase === 'preparing' && shown.add(r.flow.view.version));
+    assert.equal(await r.u.installVersion('0.1.42'), 'installing');
+    r.gone();
+    await tick();
+    assert.equal(r.calls.at(-1), 'swap staged /tmp/0.1.42.zip', `held ${held}`);
+    assert.equal(count(r.calls, 'discard /tmp/0.1.43.zip'), 1, 'what it got is removed');
+    assert.deepEqual([...shown], ['0.1.42']);
+  }
+});
+
+test('a press that takes the newer release the download in advance got names that one', async () => {
+  for (const held of [false, true]) {
+    const r = movedOn({ held });
+    await r.u.check();
+    await tick();
+    r.flow.act('restart');
+    r.gone();
+    await tick();
+    assert.deepEqual([r.flow.view.phase, r.flow.view.version], ['preparing', '0.1.43'], `held ${held}`);
+    assert.equal(await r.u.installVersion('0.1.43'), 'installing');
+  }
 });

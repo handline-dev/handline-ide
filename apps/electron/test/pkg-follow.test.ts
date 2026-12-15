@@ -5,23 +5,27 @@ import type { UpdateLooked } from '@handline/app-core/shared';
 import { Follow, masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { clusterPress } from '#src/cluster-press.ts';
-import { UpdateFlow } from '#src/update-flow.ts';
+import { RETRY_MS, UpdateFlow } from '#src/update-flow.ts';
 
 const yml = (v: string) => `version: ${v}\npath: Handline-${v}-mac.zip\nsha512: S${v}\n`;
 const tick = () => new Promise((res) => setTimeout(res, 5));
 
 /** A release source with the channel's newest at 0.1.50 and each version's own release; `calls` records what it read and did. */
-function updater(o: { idle?: boolean; following?: () => boolean; press?: () => Promise<boolean> } = {}) {
+function updater(
+  o: { idle?: boolean; following?: () => boolean; press?: () => Promise<boolean>; offline?: () => boolean; flow?: UpdateFlow } = {},
+) {
   const calls: string[] = [];
   const ports: PkgPorts = {
     current: () => '0.1.40',
     arch: () => 'arm64',
     text: async (url) => {
       calls.push(`text ${url}`);
+      if (o.offline?.()) throw new Error('ENOTFOUND');
       return yml(/\/v(?<v>[\d.]+)\//.exec(url)?.groups?.v ?? '0.1.50');
     },
     download: async (url) => {
       calls.push(`download ${url}`);
+      if (o.offline?.()) throw new Error('ENOTFOUND');
       return `/tmp/${/Handline-(?<v>[\d.]+)-mac/.exec(url)?.groups?.v}.zip`;
     },
     discard: () => undefined,
@@ -32,7 +36,7 @@ function updater(o: { idle?: boolean; following?: () => boolean; press?: () => P
     misplaced: () => false,
     move: () => true,
   };
-  const flow = new UpdateFlow();
+  const flow = o.flow ?? new UpdateFlow();
   const u = new SelfUpdater({
     ports,
     flow,
@@ -121,6 +125,9 @@ test("a lent Mac's app offers the master's release, never its channel's newest, 
   const away = follower({ windowOpen: false });
   away.f.take(ask('0.1.46', 'idle'));
   away.f.take(ask('0.1.47', 'idle')); // the master moved on
+  assert.deepEqual(away.installs, ['0.1.46'], 'one at a time');
+  away.flow.failed({ reason: 'the download does not match its checksum', retry: () => undefined });
+  away.f.take(ask('0.1.47', 'idle'));
   assert.deepEqual(away.installs, ['0.1.46', '0.1.47']);
   const same = follower();
   same.f.take(ask('0.1.40'));
@@ -363,4 +370,174 @@ test('a Mac behind a master that has an update of its own is offered the version
   assert.deepEqual([flow.view.version, flow.view.page], ['0.1.48', 'page of 0.1.48']);
   await f.press();
   assert.deepEqual([flow.view.phase, flow.view.version], ['preparing', '0.1.48']);
+});
+
+test("the master's release that went offline mid-install is tried again until it installs, each wait longer", async () => {
+  const timers: { fn: () => void; ms: number; live: boolean }[] = [];
+  const flow = new UpdateFlow(Date.now, (fn, ms) => {
+    const t = { fn, ms, live: true };
+    timers.push(t);
+    return () => (t.live = false);
+  });
+  const fire = async () => {
+    const t = timers.at(-1)!;
+    assert.ok(t.live, 'a retry is set');
+    t.live = false;
+    t.fn();
+    await tick();
+  };
+  let offline = false;
+  const { u, calls } = updater({ flow, offline: () => offline });
+  const f = new Follow({
+    current: '0.1.40',
+    flow,
+    install: (v) => u.installVersion(v),
+    askMaster: async () => undefined,
+    windowOpen: () => true,
+    page: (v) => `page of ${v}`,
+  });
+  const ports = (u as unknown as { ports: PkgPorts }).ports;
+  const text = ports.text;
+  ports.text = async (url) => {
+    const got = await text(url);
+    if (calls.length === 1) offline = true; // the release was read, then the Mac went offline
+    return got;
+  };
+  f.take(ask('0.1.45', 'now'));
+  await tick();
+  assert.deepEqual([flow.view.phase, flow.view.version], ['failed', '0.1.45']);
+  await fire();
+  f.take(ask('0.1.45', 'now'));
+  await fire();
+  assert.deepEqual([flow.view.phase, flow.view.version], ['failed', '0.1.45']);
+  flow.act('retry'); // by hand, offline too
+  await tick();
+  assert.deepEqual(
+    timers.map((t) => t.ms / RETRY_MS),
+    [1, 2, 4, 6],
+  );
+  offline = false;
+  await fire();
+  assert.equal(calls.at(-1), 'swap /stage/Handline.app');
+});
+
+test('a retry that installs is the install under way: another version waits for it, and follows when it fails', async () => {
+  const { f, flow, installs } = follower();
+  f.take(ask('0.1.45', 'now'));
+  const retry = () => flow.preparing('Downloading', 0, { version: '0.1.45' });
+  flow.failed({ reason: 'no', retry });
+  flow.act('retry');
+  f.take(ask('0.1.46', 'now'));
+  assert.deepEqual([flow.view.phase, flow.view.version, installs], ['preparing', '0.1.45', ['0.1.45']]);
+  flow.failed({ reason: 'no', retry });
+  f.take(ask('0.1.46', 'now'));
+  assert.deepEqual(installs, ['0.1.45', '0.1.46']);
+});
+
+test('a retry still reading when its failure was put aside neither installs nor brings the failure back', async () => {
+  let offline = false;
+  const { u, flow, calls } = updater({ offline: () => offline });
+  const ports = (u as unknown as { ports: PkgPorts }).ports;
+  ports.swapAndRestart = async () => {
+    throw new Error('no');
+  };
+  await u.installVersion('0.1.44');
+  await tick();
+  assert.equal(flow.view.phase, 'failed');
+  for (offline of [true, false]) {
+    flow.failed({ reason: 'no', retry: () => undefined, version: '0.1.44' });
+    const retry = u as unknown as { installAgain: (version: string) => Promise<void> };
+    const before = calls.length;
+    const read = retry.installAgain('0.1.44');
+    flow.idle(); // the master moved on
+    await read;
+    await tick();
+    assert.deepEqual([calls.length - before, flow.view.phase], [1, 'idle'], 'only the release was read');
+  }
+});
+
+test('a failure names the version that failed, not the one shown before it', async () => {
+  const unreadable = follower({ answer: 'failed' });
+  unreadable.f.take(ask('0.1.45'));
+  unreadable.f.take(ask('0.1.46', 'now'));
+  await tick();
+  const shown = ({ flow }: { flow: UpdateFlow }) => [flow.view.phase, flow.view.version, flow.view.page];
+  assert.deepEqual(shown(unreadable), ['failed', '0.1.46', 'page of 0.1.46']);
+
+  const flow = new UpdateFlow();
+  const refused = new Follow({
+    current: '0.1.40',
+    flow,
+    install: async () => 'installing',
+    askMaster: async () => Promise.reject(new Error('ECONNREFUSED')),
+    windowOpen: () => true,
+    page: (v) => `page of ${v}`,
+  });
+  refused.take(before48);
+  await refused.press();
+  refused.take(ask('0.1.40', '', '0.1.49'));
+  flow.act('retry');
+  await tick();
+  assert.deepEqual(shown({ flow }), ['failed', '0.1.49', 'page of 0.1.49']);
+
+  const late = follower();
+  late.f.take(toward48);
+  late.clock.now = 16 * 60_000;
+  late.f.take(toward48);
+  assert.deepEqual(shown(late), ['failed', '0.1.48', 'page of 0.1.48'], 'given up by the clock');
+});
+
+test("the channel's own install under way when the first ask comes is left to end; when it fails the master's version goes in", async () => {
+  for (const asked of ['0.1.45', '0.1.50']) {
+    const flow = new UpdateFlow();
+    let following = false;
+    const { u, calls } = updater({ flow, following: () => following });
+    const ports = (u as unknown as { ports: PkgPorts }).ports;
+    const download = ports.download;
+    let fail = () => undefined as void;
+    ports.download = (_, progress) =>
+      new Promise((_res, rej) => {
+        fail = () => {
+          progress(0.5);
+          rej(new Error('ENOTFOUND'));
+        };
+      });
+    const f = new Follow({
+      current: '0.1.40',
+      flow,
+      install: (v) => u.installVersion(v),
+      askMaster: async () => undefined,
+      windowOpen: () => true,
+      page: (v) => `page of ${v}`,
+    });
+    await u.lookNow();
+    await tick();
+    following = true;
+    f.take(ask(asked, 'now'));
+    await tick();
+    assert.deepEqual([flow.view.phase, flow.view.version], ['preparing', '0.1.50'], 'no failure shown over it');
+    ports.download = download;
+    fail();
+    await tick();
+    f.take(ask(asked, 'now'));
+    await tick();
+    assert.ok(calls.includes(`download https://dl/v${asked}/Handline-${asked}-mac.zip`), calls.join('\n'));
+  }
+});
+
+test("a channel failure's timer puts it aside once this Mac follows a master", async () => {
+  const timers: (() => void)[] = [];
+  const flow = new UpdateFlow(Date.now, (fn) => {
+    timers.push(fn);
+    return () => undefined;
+  });
+  let following = false;
+  const { u } = updater({ flow, following: () => following });
+  (u as unknown as { ports: PkgPorts }).ports.swapAndRestart = () => Promise.reject(new Error('no'));
+  await u.lookNow();
+  await tick();
+  assert.equal(flow.view.phase, 'failed');
+  following = true;
+  timers.at(-1)!();
+  assert.equal(flow.view.phase, 'idle');
 });

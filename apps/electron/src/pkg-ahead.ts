@@ -2,12 +2,16 @@
 // A failure is silent: the next check tries again, and a press downloads as if there had been none.
 import type { Latest } from '#src/pkg-update.ts';
 
-export interface Prepared {
+/** The release being taken, which a reread can make a newer one than was asked for, and its page. */
+export interface Taken {
   version: string;
+  page: string;
+}
+export interface Prepared extends Taken {
   staged: string;
   zip: string;
 }
-type Say = (step: string, fraction: number) => void;
+export type Say = (step: string, fraction: number, taken: Taken) => void;
 
 export interface AheadDeps {
   on(): boolean;
@@ -26,16 +30,16 @@ interface Job {
   asked: string;
   version: string;
   going: boolean;
-  step: string;
-  fraction: number;
+  /** How far along it is, as last said. */
+  last: Parameters<Say> | null;
   /** Where a press that waits on this job is told how far along it is. */
   say: Say | null;
   done: Promise<Prepared | null>;
 }
 
 // `asked`: after a 404 the job may have prepared a newer release than the one offered; the press then installs that newer one, whose
-// checksum it checked, and the restart shows its version.
-const serves = (job: Job, latest: Latest) => job.asked === latest.version || job.version === latest.version;
+// checksum it checked, and the restart shows its version. A version asked for by its number (`base`) is only ever that one.
+const serves = (job: Job, latest: Latest) => job.version === latest.version || (!latest.base && job.asked === latest.version);
 
 export class Ahead {
   private job: Job | null = null;
@@ -73,8 +77,7 @@ export class Ahead {
       asked: latest.version,
       version: latest.version,
       going: true,
-      step: 'Downloading',
-      fraction: 0,
+      last: null,
       say: null,
       done: Promise.resolve(null),
     };
@@ -84,10 +87,10 @@ export class Ahead {
 
   private async run(job: Job, latest: Latest): Promise<Prepared | null> {
     const live = () => this.job === job && job.base === this.d.base();
-    const say: Say = (step, fraction) => {
-      job.step = step;
-      job.fraction = fraction;
-      job.say?.(step, fraction);
+    const say: Say = (...now) => {
+      job.version = now[2].version;
+      job.last = now;
+      job.say?.(...now);
     };
     try {
       const got = await this.d.prepare(latest, say, live);
@@ -96,7 +99,6 @@ export class Ahead {
         if (this.job === job) this.drop();
         return null;
       }
-      job.version = got.version;
       this.d.downloaded(got.version);
       return got;
     } catch {
@@ -117,14 +119,20 @@ export class Ahead {
       this.drop();
       return null;
     }
+    let movedOn: (none: null) => void = () => undefined;
+    const moved = new Promise<null>((res) => (movedOn = res));
     if (job.going) {
-      say(job.step, job.fraction);
-      job.say = say;
+      if (job.last) say(...job.last);
+      job.say = (...now) => (serves(job, offered) ? say(...now) : movedOn(null));
     }
-    const got = await job.done;
+    const got = await Promise.race([job.done, moved]);
+    if (!serves(job, offered)) {
+      if (this.job === job) this.drop();
+      return null;
+    }
     if (this.job === job) {
       this.job = null; // taken: its files are the install's now
-      if (got) say('Checking', 1); // still downloaded while it is let go, so the progress told stays 100
+      if (got) say('Checking', 1, got); // still downloaded while it is let go, so the progress told stays 100
       this.d.downloaded('');
     }
     return got;
