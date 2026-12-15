@@ -182,8 +182,6 @@ func stallNeed(q db.Q, row *db.AgentState) *agentview.NeedsYou {
 			ask = "a question"
 		}
 		return need("dialog", "Stuck at a start-up dialog", "Claude Code is asking "+ask+". Only you can answer it, in the terminal.")
-	case verdict.StuckSendDialog:
-		return need("dialog", "Stuck at a dialog", "A dialog came up while it was working, so messages can't reach it: "+stallWhy(facts)+".")
 	case verdict.StuckStart:
 		return failed("start_failed", "Won't start")
 	case verdict.StuckWake:
@@ -223,12 +221,4 @@ func startFailedText(q db.Q, why string) string {
 		return "Could not start."
 	}
 	return "Could not start: " + strings.TrimSuffix(why, ".") + "."
-}
-
-// stallWhy is the reason the stall was raised with, "an unknown reason" when it was raised without one.
-func stallWhy(facts map[string]string) string {
-	if w := facts["why"]; w != "" {
-		return w
-	}
-	return "an unknown reason"
 }
