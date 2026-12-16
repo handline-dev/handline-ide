@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { focusActs } from '#src/web-act-focus.ts';
 import { followHost } from '#src/web-hold.ts';
 import { USED_MS } from '#src/web-tabs.ts';
 import { caller, host, ORIGIN, setup } from '#test/web-tabs.ts';
@@ -155,6 +156,24 @@ test("a watch's hold is not ended by the app window's own input", async () => {
   assert.equal(t.calls.filter(([m]) => m === 'webtab.continue').length, 0);
 });
 
+test('a page an agent acts on takes its blur as the person uses the window or another tab, and not by what the agent does there', async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  const said: boolean[] = [];
+  const sendCommand = async (_m: string, p?: object) => void said.push((p as { enabled: boolean }).enabled);
+  const acts = focusActs({ id: 4, isDestroyed: () => false, debugger: { sendCommand } }, { held: () => true });
+  await acts.run('input', async () => undefined);
+  t.agentActs.on = true;
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  assert.deepEqual(said, [true]);
+  t.agentActs.on = false;
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  assert.deepEqual(said, [true, false]);
+  await acts.run('input', async () => undefined);
+  t.tabs.windowUsed('press');
+  assert.deepEqual(said, [true, false, true, false]);
+});
+
 test("the app window's press or key, or its losing focus, counts as going elsewhere", () => {
   const on = new Map<string, (e: unknown, i: { type: string }) => void>();
   const host = { on: (ev: string, f: never) => void on.set(ev, f), removeListener: (ev: string) => void on.delete(ev) };
@@ -242,6 +261,29 @@ test("a watched tab is pictured until the watch ends; a watch's take pauses it a
   assert.equal(t.scripts.length, 2, 'the pasted text and the key mark the password field they land in');
   assert.ok(!t.forwarded.includes('webtab_watch') && !t.forwarded.includes('webtab_input'), 'the window is not told');
   assert.equal(t.forwarded.filter((k) => k === 'webtab_holder').length, 3, 'who holds it is shown in the window');
+});
+
+test("a watched page acts focused only from its holder's input, and takes its blur as the person here presses elsewhere", async () => {
+  const t = setup();
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  const { debugger: d } = t.tabs['tabs'].get('w1')!.page;
+  const said: unknown[] = [];
+  const send = d.sendCommand;
+  d.sendCommand = async (method, params) => {
+    if (method !== 'Emulation.setFocusEmulationEnabled') return send(method, params);
+    said.push((params as { enabled: boolean }).enabled);
+  };
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  t.tabs.notice({ kind: 'webtab_watch', tab: 'w1', on: true });
+  await tick();
+  assert.deepEqual(said, [], 'a watch alone leaves the page its own focus');
+  t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'mouse', action: 'down', x: 5, y: 6, button: 'left', clicks: 1 } });
+  await tick();
+  assert.deepEqual(said, [true]);
+  t.tabs.windowUsed('press');
+  assert.deepEqual(said, [true, false]);
+  t.tabs.notice({ kind: 'webtab_watch', tab: 'w1', on: false });
 });
 
 test("a watch's drag carries its pressed button, and its shortcuts run the page's own editing commands, never a paste of this machine", async () => {

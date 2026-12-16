@@ -35,7 +35,7 @@ export interface HoldDeps {
   /** The person's key landed in a password field of the tab. */
   typed(tab: string): void;
   /** The person's press or key on this page: the agent's input on it waits for quiet, and their holds on every other page end. */
-  pressed(page: { id: number }): void;
+  pressed(page: { id: number }, by: 'press' | 'key'): void;
 }
 
 /** Follows the person's presses and keys on tab's page; answers what stops following. A key of theirs marks the password field it
@@ -43,7 +43,7 @@ export interface HoldDeps {
 export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => void {
   const person = (key: boolean) => {
     if (d.acting(page)) return;
-    d.pressed(page);
+    d.pressed(page, key ? 'key' : 'press');
     if (d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
     if (key)
       void page.executeJavaScript(MARK_TYPED).then(
@@ -75,16 +75,19 @@ export interface HostWindow {
   removeListener(event: 'blur', listener: () => void): unknown;
 }
 
+/** How the person went outside: a press or a key in the app window itself, or out of it. */
+export type Outside = 'press' | 'key' | 'away';
 /** Calls outside on the person's press or key in the app window itself, and when the window loses focus: a hold ends as soon as the
  * person leaves the app, coming back to it holding nothing. */
-export function followHost(host: HostPage, win: HostWindow | null, outside: () => void): () => void {
-  const onKey: InputListener = (_e, input) => input.type === 'keyDown' && outside();
-  const onMouse: InputListener = (_e, input) => input.type === 'mouseDown' && outside();
+export function followHost(host: HostPage, win: HostWindow | null, outside: (by: Outside) => void): () => void {
+  const onKey: InputListener = (_e, input) => input.type === 'keyDown' && outside('key');
+  const onMouse: InputListener = (_e, input) => input.type === 'mouseDown' && outside('press');
+  const onBlur = () => outside('away');
   host.on('before-input-event', onKey);
   host.on('before-mouse-event', onMouse);
-  win?.on('blur', outside);
+  win?.on('blur', onBlur);
   return () => {
-    win?.removeListener('blur', outside);
+    win?.removeListener('blur', onBlur);
     host.removeListener('before-input-event', onKey);
     host.removeListener('before-mouse-event', onMouse);
   };

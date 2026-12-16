@@ -1,16 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  actFocused,
-  givingBack,
-  handsFree,
-  hostComposes,
-  hostPointer,
-  keepFocus,
-  keepTyping,
-  type FocusHost,
-  type FocusPage,
-} from '#src/web-focus.ts';
+import { givingBack, handsFree, hostComposes, hostPointer, keepFocus, keepTyping, type FocusHost, type FocusPage } from '#src/web-focus.ts';
 
 /** An app window and its web tabs: a press on a page or on the window moves the focus there, as Chromium does. */
 function fakeWindow() {
@@ -188,15 +178,6 @@ test('a window that never answers does not keep the person’s keys', async () =
   );
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual([w.keys.size, givingBack()], [0, false]);
-});
-
-test('a page acts focused until the last who drives it leaves', () => {
-  const said: unknown[] = [];
-  const sendCommand = async (_m: string, p?: object) => void said.push((p as { enabled: boolean }).enabled);
-  const page = { isDestroyed: () => false, debugger: { sendCommand } };
-  const ends = [actFocused(page, { held: () => true }), actFocused(page, { held: () => true })];
-  ends.forEach((end) => end());
-  assert.deepEqual(said, [true, true, false]);
 });
 
 /** The window as its preload has it: one field, and events sent by hand. */

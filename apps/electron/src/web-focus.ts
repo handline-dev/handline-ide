@@ -31,11 +31,6 @@ export interface FocusPage extends KeyPage {
   removeListener(event: 'input-event', listener: InputListener): unknown;
 }
 
-interface DrivenPage {
-  isDestroyed(): boolean;
-  debugger: { sendCommand(method: string, params?: object): Promise<unknown> };
-}
-
 /** The press that takes the focus back: at the window's very corner with three keys held, which no hand does. */
 const BACK = { x: 0, y: 0, button: 'left', clickCount: 1, modifiers: ['alt', 'meta', 'shift'] } satisfies Omit<Press, 'type'>;
 const isBack = (e: MouseEvent) => {
@@ -145,22 +140,6 @@ async function backInto(host: FocusHost, page: FocusPage): Promise<void> {
     returning--;
     if (!host.isDestroyed()) host.removeListener('before-input-event', onKey);
   }
-}
-
-/** How many drive each page now: an agent, a watch. */
-const drivers = new WeakMap<object, number>();
-/** Has the page act as if it had the focus while it is driven: a field or menu that closes as the focus leaves stays open. Answers what
- * ends it. */
-export function actFocused(page: DrivenPage, lease: { held(): boolean }): () => void {
-  const focus = (enabled: boolean) =>
-    void page.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled }).catch(() => undefined);
-  drivers.set(page, (drivers.get(page) ?? 0) + 1);
-  focus(true);
-  return () => {
-    const left = (drivers.get(page) ?? 1) - 1;
-    drivers.set(page, left);
-    if (!left && lease.held() && !page.isDestroyed()) focus(false);
-  };
 }
 
 /** Whether a DevTools input command may move the focus into the page. */

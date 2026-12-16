@@ -6,7 +6,8 @@ import type { Fail } from '@handline/app-core/shared';
 import { isLoopbackUrl, type WebTabNotice } from '@handline/client';
 import type { WebSocket } from 'ws';
 import { fromWindow, type Sender } from '#src/bridge.ts';
-import { followPerson } from '#src/web-hold.ts';
+import { followPerson, type Outside } from '#src/web-hold.ts';
+import { personIn } from '#src/web-act-focus.ts';
 import { pageComposes } from '#src/web-focus.ts';
 import { carried } from '#src/web-own.ts';
 import { Remakes, type Go } from '#src/web-remake.ts';
@@ -136,7 +137,8 @@ export class WebTabs {
   }
 
   /** The person pressed or typed in the app window itself, or left it. */
-  windowUsed(): void {
+  windowUsed(by: Outside): void {
+    personIn(null, by);
     this.outside(null);
     this.used();
   }
@@ -341,8 +343,11 @@ export class WebTabs {
       remote: (p) => this.watches.remote(p),
       driven: (t) => this.users.has(t),
       isHeld: (t) => this.holds.has(t),
-      pressed: (p) => {
-        if (!this.watches.remote(p)) this.used();
+      pressed: (p, by) => {
+        if (!this.watches.remote(p)) {
+          personIn(p, by);
+          this.used();
+        }
         this.d.endpoints.personActed(p);
         if (this.users.has(tab)) this.d.forward({ kind: 'webtab_person', tab });
         this.outside(p);

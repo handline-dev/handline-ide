@@ -224,6 +224,8 @@ test('the debugger is leased: the endpoint and the pick share one attach, and th
   const { endpoints, leases, f, ws } = await served();
   t.after(() => endpoints.stop());
   const a = await connect(ws);
+  assert.deepEqual(f.asFocused, [], 'a connection alone leaves the page its own focus');
+  await a.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 2 });
   const pick = leases.take(f.page);
   assert.deepEqual([f.s.attaches, leases.count(f.page)], [1, 2]);
   await assert.rejects(connect(ws), /409/, 'one connection per page');
@@ -231,7 +233,7 @@ test('the debugger is leased: the endpoint and the pick share one attach, and th
   await a.closed;
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual([f.s.attached, f.s.detaches, leases.count(f.page)], [true, 0, 1]);
-  assert.deepEqual(f.asFocused, [true, false], 'the page acts as if it had the focus only while the agent has it');
+  assert.deepEqual(f.asFocused, [true, false], 'the page acts as if it had the focus only while the agent acts on it');
   pick.give();
   pick.give();
   assert.deepEqual([f.s.attached, f.s.detaches, f.listeners('message'), f.listeners('detach')], [false, 1, 0, 1]);

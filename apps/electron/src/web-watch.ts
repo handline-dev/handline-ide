@@ -9,7 +9,8 @@ import { movePage, sendScreenInput, type KeyPage, type NavPage, type ScreenInput
 import { leases as appLeases, type DebugLeases, type Lease } from '#src/debug-lease.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
 import { devtoolsInput, InputMarks, type Clip, type InputPage } from '#src/devtools-input.ts';
-import { actFocused, handsFree, type FocusPage } from '#src/web-focus.ts';
+import { focusActs, type FocusActs } from '#src/web-act-focus.ts';
+import { handsFree, type FocusPage } from '#src/web-focus.ts';
 
 export type WatchPage = CastPage &
   KeyPage &
@@ -29,13 +30,14 @@ export interface WatchDeps {
   clip: Clip;
   leases?: DebugLeases;
 }
+type ActingLease = Lease & { acts: FocusActs };
 /** How long one input may wait on its page (a dialog open on it never answers) before the next goes on. */
 const INPUT_MS = 2000;
 
 export class TabWatches {
   private watched = new Set<string>();
   /** Each watched tab's page, with a lease on its debugger to give its input through, unless its developer tools have it. */
-  private casts = new Map<string, { page: WatchPage; cast: PageCast; passkeys: () => void; lease: Lease | null }>();
+  private casts = new Map<string, { page: WatchPage; cast: PageCast; passkeys: () => void; lease: ActingLease | null }>();
   /** The pages whose input is a watch's right now: set around the page's own input calls, whose events fire inside the call. */
   private input = new Set<number>();
   /** Input given through the debugger, marked until its page fires its event. */
@@ -71,14 +73,18 @@ export class TabWatches {
     if (!page || page.isDestroyed()) return;
     const ev = n.event as ScreenInput;
     const at = { over: false };
-    const given = (p: Promise<unknown>) => within(p, INPUT_MS).finally(() => (at.over = true));
+    const given = (send: () => Promise<unknown>) => {
+      const acts = [...this.casts.values()].find((c) => c.page === page)?.lease?.acts;
+      const sent = () => within(send(), INPUT_MS).finally(() => (at.over = true));
+      return acts ? acts.run('input', sent) : sent();
+    };
     try {
       if (ev.kind === 'nav') return movePage(page, ev);
       // pasted text fires no input event, which marks the password field a key lands in (web-hold.ts)
       const keys = this.keys(page, at);
       if (ev.kind === 'text') {
         await within(page.executeJavaScript(MARK_TYPED), INPUT_MS).catch(() => undefined);
-        await given(sendScreenInput(keys, ev));
+        await given(() => sendScreenInput(keys, ev));
         return;
       }
       if (ev.kind === 'mouse' && ev.action === 'down') {
@@ -91,7 +97,7 @@ export class TabWatches {
       if (ev.kind === 'mouse' && ev.action === 'up') this.pressed.delete(page.id);
       this.input.add(page.id);
       try {
-        await given(sendScreenInput(keys, ev, held));
+        await given(() => sendScreenInput(keys, ev, held));
       } finally {
         this.input.delete(page.id);
       }
@@ -133,15 +139,15 @@ export class TabWatches {
     cast.start();
   }
 
-  private lease(page: WatchPage): Lease | null {
+  private lease(page: WatchPage): ActingLease | null {
     try {
       const lease = (this.d.leases ?? appLeases).take(page);
-      const unfocus = actFocused(page, lease);
+      const acts = focusActs(page, lease);
       const give = () => {
-        unfocus();
+        acts.end();
         lease.give();
       };
-      return { held: lease.held, give };
+      return { held: lease.held, give, acts };
     } catch {
       return null; // the page's developer tools have it: input goes the page's own way, to its top frame
     }

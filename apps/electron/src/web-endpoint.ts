@@ -8,7 +8,8 @@ import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '#src/debug-lease.ts';
 import { sendKey, sendPress } from '#src/web-input.ts';
 import { devtoolsInput, InputMarks, type Clip, type InputPage } from '#src/devtools-input.ts';
-import { actFocused, handsFree, keepFocus, movesFocus } from '#src/web-focus.ts';
+import { focusActs, type FocusActs } from '#src/web-act-focus.ts';
+import { handsFree, keepFocus, movesFocus } from '#src/web-focus.ts';
 import { attachable } from '#src/web-address.ts';
 import { sizeOf, type Size } from '#src/web-size.ts';
 
@@ -109,6 +110,9 @@ type Served = {
   onDetach: () => void;
   quieting?: boolean;
 };
+
+/** One message of a page's connection, with what it came over. */
+type Command = { s: Served; ws: WebSocket; lease: Lease; acts: FocusActs; data: RawData };
 
 const isInput = (data: RawData) => /"method"\s*:\s*"Input\./.test(data.toString());
 
@@ -312,23 +316,23 @@ export class PageEndpoints {
         ws.send(JSON.stringify({ method, params }));
     };
     page.debugger.on('message', onEvent);
-    const unfocus = actFocused(page, lease);
+    const acts = focusActs(page, lease);
     // Commands are carried out in the order they came: a key sent the page's own way would otherwise pass a command still running.
     // An input waiting for the person's quiet holds the queue; a read meanwhile goes past it.
     let queue = Promise.resolve();
     ws.on('message', (data: RawData) => {
-      if (s.quieting && !isInput(data)) return void this.command({ s, ws, lease, data });
-      queue = queue.then(() => this.command({ s, ws, lease, data }));
+      if (s.quieting && !isInput(data)) return void this.command({ s, ws, lease, acts, data });
+      queue = queue.then(() => this.command({ s, ws, lease, acts, data }));
     });
     ws.once('close', () => {
       if (s.socket === ws) s.socket = null;
       if (!page.isDestroyed()) page.debugger.removeListener('message', onEvent);
-      unfocus();
+      acts.end();
       lease.give();
     });
   }
 
-  private async command({ s, ws, lease, data }: { s: Served; ws: WebSocket; lease: Lease; data: RawData }): Promise<void> {
+  private async command({ s, ws, lease, acts, data }: Command): Promise<void> {
     let m: { id?: unknown; method?: unknown; params?: unknown; sessionId?: unknown };
     try {
       m = JSON.parse(data.toString()) as typeof m;
@@ -348,7 +352,9 @@ export class PageEndpoints {
       if (m.method.startsWith('Input.')) await this.waitQuiet(s, check, { press: movesFocus(m.method, params) });
       await this.keepOn(s.page, m.method, params);
       check(); // a person may have taken the page in either wait
-      reply = { id: m.id, result: (await this.run(s.page, m.method, params)) ?? {} };
+      const method = m.method;
+      const did = await acts.run(method.startsWith('Input.') ? 'input' : 'other', () => this.run(s.page, method, params));
+      reply = { id: m.id, result: did ?? {} };
       if (m.method === 'Log.enable') this.logRefused(s.page, ws); // before the reply, as the page's own kept entries come
     } catch (e) {
       reply = { id: m.id, error: { code: -32000, message: e instanceof Error ? e.message : String(e) } };

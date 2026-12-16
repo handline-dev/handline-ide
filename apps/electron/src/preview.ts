@@ -22,7 +22,7 @@ import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
-import { followHost } from '#src/web-hold.ts';
+import { followHost, type Outside } from '#src/web-hold.ts';
 import { COMPOSING, givingBack, givingPress, hostComposes, hostPointer } from '#src/web-focus.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, saveInto } from '#src/web-download.ts';
@@ -192,8 +192,8 @@ const masterSide = (client: DaemonClient, doors: DoorDeps) => ({
 const clip = () => ({ text: clipboard.readText(), html: clipboard.readHTML() });
 
 /** Follows the app window: `left` as the person presses or types in it or goes to another app, `press` each of its input events. */
-function followWindow(w: WebContents, { left, press }: { left: () => void; press: (p: Electron.InputEvent) => void }): void {
-  followHost(w, BrowserWindow.fromWebContents(w), () => !givingBack() && left());
+function followWindow(w: WebContents, { left, press }: { left: (by: Outside) => void; press: (p: Electron.InputEvent) => void }): void {
+  followHost(w, BrowserWindow.fromWebContents(w), (by) => !givingBack() && left(by));
   w.on('input-event', (_e, p) => {
     if (givingPress()) return;
     hostPointer(w, p);
@@ -289,7 +289,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     if (said.ok && window !== e.sender) {
       window = e.sender;
       const w = e.sender;
-      followWindow(w, { left: () => tabs.windowUsed(), press: (p) => chrome.press(w, p, { agent: false }) });
+      followWindow(w, { left: (by) => tabs.windowUsed(by), press: (p) => chrome.press(w, p, { agent: false }) });
       w.once('destroyed', () => {
         if (window !== w) return;
         window = null;
