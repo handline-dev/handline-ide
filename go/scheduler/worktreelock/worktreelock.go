@@ -163,16 +163,6 @@ func Release(on On, repo, path string) (bool, error) {
 	return true, nil
 }
 
-// Held is the agent whose live session holds repo's worktree at path on on, "" for none.
-func Held(on On, repo, path string) string {
-	if _, locked, why, err := entry(on, repo, path); err == nil && locked {
-		if agent, n, at, ok := holder(why); ok && on.Running(n, at) {
-			return agent
-		}
-	}
-	return ""
-}
-
 // Sweep lets go of every lock in repo's linked worktrees that a session that is gone left, from one listing, and answers every worktree
 // listed, the main one too: a caller walking several folders of one repository lists it once.
 func Sweep(on On, repo string) (listed []string) {

@@ -1,9 +1,6 @@
 package usage
 
-import (
-	"sort"
-	"strings"
-)
+import "strings"
 
 // What a token costs, by model and by kind. Only ratios enter a share, so these are list prices in USD per million
 // input tokens; output is 5x the input price, a cache write 1.25x and a cache read 0.1x except where CacheReadMult says otherwise.
@@ -115,15 +112,6 @@ func lookupPrice(table []priceEntry, pat string) (float64, bool) {
 }
 
 func priceOf(table []priceEntry, pat string) float64 { p, _ := lookupPrice(table, pat); return p }
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
 
 // Cost is the sum of ClassCosts.
 func Cost(model string, t Tokens, table []priceEntry) float64 {
