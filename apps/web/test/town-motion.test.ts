@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentView, Workspace } from '@handline/client';
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 import { townOf } from '#src/town/model.ts';
 import { motionOf } from '#src/town/motion.ts';
 import { frameAt, framesOf, screenKind } from '#src/town/monitors.tsx';

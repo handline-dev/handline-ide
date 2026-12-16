@@ -1,6 +1,6 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
-import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView } from '@handline/app-core/shared';
+import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView, activityOf } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
@@ -23,7 +23,7 @@ import { ClusterWord } from '#src/connection/ClusterWord.tsx';
 import { useRef, useState, type ComponentProps, type ReactNode, type DragEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { spring } from '#src/motion.ts';
-import { activityOf, holdLine, markActOf, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
+import { holdLine, markActOf, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
 import { useRest } from '#src/layout/useRest.ts';
 import { WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { chatOf, footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';

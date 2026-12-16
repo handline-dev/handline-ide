@@ -3,7 +3,7 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
 import { knownUpTo, lastSaidBy, screenToOpen } from '@handline/app-core/chat';
-import { turnMinutes } from '@handline/app-core/shared';
+import { turnMinutes, restartingLine } from '@handline/app-core/shared';
 import {
   useAgents,
   useChat,
@@ -16,7 +16,6 @@ import {
   useDraft,
 } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
-import { restartingLine } from '@handline/app-core/shared';
 import { useNearEnd } from '@handline/app-react/near-end';
 import { useFilled } from '#src/chat/useFilled.ts';
 import { LAST_CHAT } from '#src/chat/toChat.ts';

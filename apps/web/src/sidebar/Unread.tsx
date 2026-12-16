@@ -2,12 +2,21 @@
 // sections for a flat list of those agents (NavPrefs.unread_only, kept by the daemon across the founder's devices); and a folded
 // workspace's marks, so what waits inside shows without unfolding it.
 import { Linked } from '#src/ui/Markdown.tsx';
-import { byWorkspace, foldMarks, unreadAgents, unreadCount, previewText, type Directory } from '@handline/app-core/shared';
+import {
+  byWorkspace,
+  foldMarks,
+  unreadAgents,
+  unreadCount,
+  previewText,
+  type Directory,
+  activityOf,
+  type Activity,
+} from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { MessageSquareDot } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { activityOf, holdLine, type Activity } from '#src/layout/agentList.ts';
+import { holdLine } from '#src/layout/agentList.ts';
 import { inTown } from '#src/layout/appMode.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';

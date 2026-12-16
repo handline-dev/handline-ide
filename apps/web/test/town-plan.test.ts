@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 import type { House, Person } from '#src/town/model.ts';
 import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
 import { hasMeeting, planOf } from '#src/town/plan.ts';

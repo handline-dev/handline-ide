@@ -1,4 +1,4 @@
-import { ACTIVITY_WORD, type Activity } from '#src/layout/agentList.ts';
+import { ACTIVITY_WORD, type Activity } from '@handline/app-core/shared';
 import { useRest } from '#src/layout/useRest.ts';
 import { useEffect, useRef, useState } from 'react';
 

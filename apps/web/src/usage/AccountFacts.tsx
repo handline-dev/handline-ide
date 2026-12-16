@@ -1,8 +1,7 @@
 import { Mark } from '#src/ui/Face.tsx';
-import { APP_LOCALE, foldSeats, type FoldedAgent } from '@handline/app-core/shared';
+import { APP_LOCALE, foldSeats, type FoldedAgent, activityOf } from '@handline/app-core/shared';
 import { creditsLine, unusedLine } from '@handline/app-core/usage';
 import { useAccountUsage, useNameOf, useOutlook, useRead, useSettings } from '@handline/app-data';
-import { activityOf } from '#src/layout/agentList.ts';
 import type { Account } from '@handline/client';
 import type { ReactNode, MouseEvent } from 'react';
 import { Pencil } from 'lucide-react';

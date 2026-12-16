@@ -1,7 +1,7 @@
 // The city's layout, in tiles (street.ts builds it in metres): a grid of block strips and roads. By the HQ stands the town hall
 // (Settings); then a building per workspace, a window per agent, lead first; then the building site. The rest is park.
 import type { House } from '#src/town/model.ts';
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 
 export const HQ = 'hq';
 /** The building site's key among the buildings: no workspace has it. */

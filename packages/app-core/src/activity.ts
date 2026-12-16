@@ -1,0 +1,37 @@
+// What an agent does now, as one state with one word, whichever app names it.
+import { dotOf } from '#src/model.ts';
+
+export type DotFacts = Parameters<typeof dotOf>[0];
+export type AgentLike = { key: string; name: string; state: string } & Partial<Omit<DotFacts, 'state'>>;
+
+/** Which mark the agent shows, from the daemon's status: working, waking (starting or restarting), asleep, you (a person must answer),
+ * held (a wait by design), error (a real fault), or resting. */
+export type Activity = 'working' | 'waking' | 'asleep' | 'you' | 'held' | 'error' | 'resting';
+/** Each state's one word, wherever the IDE or Town names it. */
+// @sort-keys
+export const ACTIVITY_WORD: Record<Activity, string> = {
+  asleep: 'Asleep',
+  error: 'Stopped',
+  held: 'Paused',
+  resting: 'Idle',
+  waking: 'Starting',
+  working: 'Working',
+  you: 'Your turn',
+};
+export function activityOf(a: Pick<AgentLike, keyof DotFacts>): Activity {
+  // From the rail dot, which reads AgentView.status first: background work at the prompt is working only while the agent owes something.
+  const dot = dotOf({ ...a, has_dialog: a.has_dialog ?? false });
+  if (dot === 'running') return 'working';
+  if (dot === 'waking') return 'waking';
+  if (dot === 'parked' || dot === 'none') return 'asleep';
+  if (dot === 'waiting') return 'you';
+  // A usage wall, a full workspace or a paused account is a wait, not an error.
+  if (dot === 'blocked') return a.status?.state === 'waiting' || ['wall', 'full'].includes(a.status?.reason ?? '') ? 'held' : 'error';
+  return 'resting';
+}
+
+/** What an agent at rest shows: idle while its prompt cache is `warm`, asleep once it ends, whether its session is closed or not. */
+export function restOf(act: Activity, { warm }: { warm: boolean }): Activity {
+  if (act !== 'resting' && act !== 'asleep') return act;
+  return warm ? 'resting' : 'asleep';
+}

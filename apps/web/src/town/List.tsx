@@ -9,7 +9,7 @@ import { Row } from '#src/sidebar/Row.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { type House, type Person } from '#src/town/model.ts';
-import { ACTIVITY_WORD } from '#src/layout/agentList.ts';
+import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { teamLine } from '#src/town/rollcall.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { InHouse } from '#src/town/joined.tsx';

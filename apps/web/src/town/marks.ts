@@ -1,9 +1,8 @@
 // What an office says about its people beyond where they sit (Marks.tsx draws it): the mark over one on hold or stopped, the
 // steps done of a task, and which tasks the papers on a desk are. Plain sums over what the town already holds, with no drawing in them.
-import { effortWord, modelWord } from '@handline/app-core/shared';
+import { effortWord, modelWord, ACTIVITY_WORD, type Activity } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { type Person } from '#src/town/model.ts';
-import { ACTIVITY_WORD, type Activity } from '#src/layout/agentList.ts';
 
 /** The mark over a person: a pause sign on hold, a warning when stopped on a fault, an hourglass at rest waiting on another's task. */
 export type Mark = 'held' | 'error' | 'waits';
