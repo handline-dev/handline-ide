@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { panes, stepRatio, type Node } from '#src/layout/tree.ts';
 import { columnsOf } from '#src/town/columns.ts';
 import {
+  EDGE,
   GAP,
   NONE,
   STRIP,
@@ -403,5 +404,53 @@ describe('reopening a close', () => {
     expect(run(three, shut).left).toBeNull();
     const back = run(three, shut, { type: 'reopen', closed: gone });
     expect(opens(back.left?.root)).toEqual([['chat:a', 'chat:b', 'chat:c']]);
+  });
+});
+
+describe('a hidden window', () => {
+  const two = run(NONE, show('chat:api', 'left'), show('task:7', 'right'), { type: 'width', side: 'left', w: 520 });
+  const hid = run(two, { type: 'hide', side: 'left' });
+
+  it('keeps its width out of sight, the other drawn beside its edge, and comes back at that width', () => {
+    expect(wide(1200, hid)).toEqual({ left: 520, right: WIN_W });
+    expect(wide(1200, run(hid, { type: 'width', side: 'right', w: 1200 })).right).toBe(1200 - 2 * GAP - EDGE);
+    expect(focusIn(hid, first(hid.left!.root).id)).toBe(first(hid.right!.root).id);
+    expect(wide(1200, run(hid, { type: 'unhide', side: 'left' }))).toEqual({ left: 520, right: WIN_W });
+  });
+
+  it('comes out for what it holds, and for a new thing only when no window is in view', () => {
+    expect(run(hid, show('chat:api')).left?.hidden).toBe(false);
+    const added = run(hid, show('task:9', 'left'));
+    expect([added.left?.hidden, opens(added.right?.root)]).toEqual([true, [['task:7', 'task:9']]]);
+    const both = run(hid, { type: 'hide', side: 'right' }, show('task:9', 'left'));
+    expect([both.left?.hidden, both.right?.hidden, opens(both.left?.root)]).toEqual([false, true, [['chat:api', 'task:9']]]);
+    expect(run(hid, put('task:9', 'left')).left?.hidden).toBe(false);
+    const p = first(added.right!.root);
+    const closing: WindowAction = { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.active } };
+    const gone = { ...closedIn(added, closing)!, side: 'left' as const };
+    expect(run(added, closing, { type: 'reopen', closed: gone }).left?.hidden).toBe(false);
+  });
+
+  it('stays hidden beside a window that fills, which leaves its edge', () => {
+    const full = run(hid, { type: 'fill', side: 'right' });
+    expect(full).toMatchObject({ fill: 'right', folded: null });
+    expect(wide(1200, full).right).toBe(1200 - 2 * GAP - EDGE);
+    expect(run(two, { type: 'fill', side: 'left' }, { type: 'hide', side: 'left' })).toMatchObject({ fill: null, folded: null });
+  });
+
+  it('is not hidden on a phone', () => {
+    const hid = run(NONE, show('a'), { type: 'hide', side: 'right' });
+    expect(sheetOf(hid).right?.hidden).toBe(false);
+  });
+});
+
+describe('swapping the windows', () => {
+  it('trades their places, each keeping its width, a fill and a hidden one going along', () => {
+    const two = run(NONE, show('chat:api', 'left'), show('task:7', 'right'), { type: 'width', side: 'left', w: 520 });
+    const swapped = run(two, { type: 'fill', side: 'left' }, { type: 'swap' });
+    expect([opens(swapped.left?.root), opens(swapped.right?.root)]).toEqual([[['task:7']], [['chat:api']]]);
+    expect(swapped).toMatchObject({ fill: 'right', folded: 'left' });
+    expect(wide(1200, run(two, { type: 'swap' }))).toEqual({ left: WIN_W, right: 520 });
+    expect(run(two, { type: 'hide', side: 'right' }, { type: 'swap' }).left?.hidden).toBe(true);
   });
 });

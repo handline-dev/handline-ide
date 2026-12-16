@@ -1,16 +1,20 @@
 // A window floating over the town (Windows.tsx) in its place at the left or the right, the town's height less a gap above and below:
-// its inner edge drags its width, and folded it is a strip of its tabs' icons that opens it again.
-import { animate, motion, useMotionValue, type MotionValue } from 'framer-motion';
-import { useLayoutEffect, useRef, type PointerEvent } from 'react';
+// its inner edge drags its width, folded it is a strip of its tabs' icons that opens it again, and hidden it is slid out past its side
+// with its edge in view, one button that brings it back. Swapped to the other side, it slides across.
+import { animate, motion, useMotionValue, useReducedMotion, type MotionValue } from 'framer-motion';
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { Workspace, type Grip, type Dispatch, type IconFor } from '#src/Workspace.tsx';
 import { iconOf } from '#src/layout/kinds.tsx';
 import { holds, panes, type Tab } from '#src/layout/tree.ts';
 import { isWebTab, WebTabIcon } from '#src/layout/webTabsHere.tsx';
-import { GAP, type Side, type Win } from '#src/town/windows.ts';
+import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
 
 export function FloatWindow({
   win,
   side,
+  town,
+  lifted,
+  carried,
   wide,
   least,
   most,
@@ -22,10 +26,17 @@ export function FloatWindow({
   iconFor,
   grip,
   onUnfold,
+  onUnhide,
   onWidth,
 }: {
   win: Win;
   side: Side;
+  /** The town's width, in px. */
+  town: number;
+  /** The window carried in the last swap: it slides over the other. */
+  lifted: boolean;
+  /** Its grip carries it now: it is drawn at half. */
+  carried: boolean;
   /** Its width as drawn, in px, and the least and most its edge is dragged to. */
   wide: number;
   least: number;
@@ -40,6 +51,7 @@ export function FloatWindow({
   iconFor: IconFor;
   grip: Grip;
   onUnfold: () => void;
+  onUnhide: () => void;
   onWidth: (w: number) => void;
 }) {
   // While its edge is dragged it follows the pointer by this, which draws without rendering the tabs again.
@@ -48,6 +60,8 @@ export function FloatWindow({
     const glide = animate(width, wide, { duration: 0.2, ease: 'easeOut' });
     return () => glide.stop();
   }, [wide, width]);
+  const hidden = !!win.hidden;
+  const { offset, veiled } = useSlide({ side, town, wide, width, hidden });
   const mine = holds(win.root, focus);
   // The other window has the keys: this one draws in the unfocused colours, as a pane beside the focused one does.
   const away = !!focus && !mine;
@@ -55,17 +69,31 @@ export function FloatWindow({
     <motion.div
       data-no-walk
       initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
+      animate={{ opacity: carried ? 0.5 : 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.14, ease: 'easeOut' }}
       onPointerDownCapture={() => onFocus(focus && mine ? focus : panes(win.root)[0].id)}
       // A layer of its own, which the town moving under it does not paint again. By opacity, not transform: a fixed child (the Quote button)
       // stays placed by the viewport.
-      style={{ [side]: GAP, width, top: GAP, bottom: GAP, willChange: 'opacity' }}
-      className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl z-20 ${away ? 'unfocused' : ''}`}
+      // Both sides named: swapped, it is placed from the other one, and a side left out would keep its old value.
+      style={{
+        left: side === 'left' ? offset : 'auto',
+        right: side === 'right' ? offset : 'auto',
+        width,
+        top: GAP,
+        bottom: GAP,
+        willChange: 'opacity',
+      }}
+      className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}
     >
       <div
-        className={folded ? `invisible absolute inset-y-0 flex ${side === 'left' ? 'left-0' : 'right-0'}` : 'flex min-w-0 flex-1'}
+        inert={hidden}
+        className={
+          folded
+            ? `invisible absolute inset-y-0 flex ${side === 'left' ? 'left-0' : 'right-0'}`
+            : // A web page is laid over the app, not cut by the town's edge: out of sight, it is hidden and goes on working.
+              `flex min-w-0 flex-1 ${veiled ? '[&_[data-web-slot]]:invisible' : ''}`
+        }
         style={folded ? { width: win.w } : undefined}
       >
         <Workspace
@@ -80,13 +108,54 @@ export function FloatWindow({
           grip={grip}
         />
       </div>
-      {folded ? (
+      {hidden ? (
+        <button
+          type="button"
+          aria-label={`Show the ${side} window`}
+          title={panes(win.root)
+            .flatMap((p) => p.tabs.map((t) => t.title))
+            .join('\n')}
+          onClick={onUnhide}
+          className="absolute inset-0 z-30 cursor-pointer outline-none hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+        />
+      ) : folded ? (
         <Strip tabs={panes(win.root).flatMap((p) => p.tabs)} side={side} iconFor={iconFor} onOpen={onUnfold} />
       ) : (
         <Edge side={side} width={width} least={least} most={most} onDone={onWidth} />
       )}
     </motion.div>
   );
+}
+
+/** How far the window is from its side of the town `town` px wide: GAP, or with EDGE px in view when it is hidden. Moved to the other side,
+ *  it starts where it was (`width`: as wide as it is drawn now) and slides there; with reduced motion it is there at once. `veiled`: it is
+ *  hidden or still sliding back, so its web pages, laid over the app and not cut by the town's edge, stay hidden. */
+function useSlide({
+  side,
+  town,
+  wide,
+  width,
+  hidden,
+}: {
+  side: Side;
+  town: number;
+  wide: number;
+  width: MotionValue<number>;
+  hidden: boolean;
+}) {
+  const to = hidden ? EDGE - wide : GAP;
+  const offset = useMotionValue(to);
+  const [out, setOut] = useState(hidden);
+  const was = useRef(side);
+  const still = useReducedMotion();
+  useLayoutEffect(() => {
+    if (was.current !== side) offset.set(town - width.get() - offset.get());
+    was.current = side;
+    const glide = animate(offset, to, still ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' });
+    void glide.then(() => setOut(hidden));
+    return () => glide.stop();
+  }, [side, to, town, width, hidden, still, offset]);
+  return { offset, veiled: hidden || out };
 }
 
 /** A folded window: its tabs' icons down a strip, one button that opens it again. */

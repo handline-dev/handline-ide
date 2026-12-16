@@ -17,7 +17,7 @@ import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
 import { agentOf, askedIn, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
 import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
-import { PANE_BODY, PaneGrip, paneZone, showPaneZone, type GripProps } from '#src/layout/paneGrip.tsx';
+import { PANE_BAR, PANE_BODY, PaneGrip, paneZone, showPaneZone, type GripProps } from '#src/layout/paneGrip.tsx';
 import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import { askedOf, isTab } from '#src/layout/webFrom.ts';
@@ -191,7 +191,7 @@ function PaneView({
       tabIndex={-1}
       className={`flex outline-none min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg ${focused || root.kind === 'pane' ? '' : 'unfocused'}`}
     >
-      <div className="app-drag relative flex items-center border-b border-border bg-surface pr-2">
+      <div {...{ [PANE_BAR]: pane.id }} className="app-drag relative flex items-center border-b border-border bg-surface pr-2">
         <PaneGrip
           label={labelOf(current?.opens ?? '', nameOf) || 'Tab bar'}
           carries={{ pane: pane.id, tab: pane.active, tabs: pane.tabs.map((t) => t.id) }}
