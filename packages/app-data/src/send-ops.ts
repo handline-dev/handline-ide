@@ -10,7 +10,7 @@ export type Delivery = 'now' | 'queue';
 export type SendTask = { title: string };
 
 /** A send's operation: a retry repeats its params, delivery included; `message` is the row it shows, failed once it did not go. */
-interface Operation {
+export interface Operation {
   daemon: string;
   op: string;
   message: ChatMessage;
@@ -19,15 +19,31 @@ interface Operation {
 }
 /** The operation of each row a send put in the cache, by the row's provisional id. */
 const ops = new Map<number, Operation>();
-export const rememberOperation = (o: Operation) => void ops.set(o.message.id, o);
+const heard = new Set<(o: Operation, now: 'kept' | 'gone') => void>();
+/** Hears each operation as it is remembered or changed, and once more when it is gone; returns the way to stop. */
+export function onOperation(f: (o: Operation, now: 'kept' | 'gone') => void): () => void {
+  heard.add(f);
+  return () => void heard.delete(f);
+}
+/** A retry's row takes the operation over from the row that failed. */
+export function rememberOperation(o: Operation): void {
+  for (const [row, x] of ops) if (x.op === o.op) ops.delete(row);
+  ops.set(o.message.id, o);
+  for (const f of heard) f(o, 'kept');
+}
 /** The messages to an agent that did not go and were neither sent again nor discarded: the daemon has none of them, so a read adds them. */
 export const failedTo = (daemon: string, agent: string): ChatMessage[] =>
   [...ops.values()].filter((o) => o.daemon === daemon && o.message.to === agent && o.message.state === 'failed').map((o) => o.message);
 export const operationOf = (row: number) => ops.get(row);
 export const forgetOperation = (op: string) => {
-  for (const [row, x] of ops) if (x.op === op) ops.delete(row);
+  for (const [row, x] of ops) if (x.op === op) forgetRow(row);
 };
-export const forgetRow = (row: number) => void ops.delete(row);
+export function forgetRow(row: number): void {
+  const o = ops.get(row);
+  if (!o) return;
+  ops.delete(row);
+  for (const f of heard) f(o, 'gone');
+}
 
 const RANK: Record<Receipt['state'], number> = { queued: 0, sent: 1, confirmed: 2, unknown: 2 };
 

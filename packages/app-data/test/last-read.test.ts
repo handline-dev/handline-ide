@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Store } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
-import { keepData, makeQueryClient, qk, restoreKept } from '#src/index.ts';
+import { forgetKept, keepData, makeQueryClient, qk, restoreKept } from '#src/index.ts';
+import { waitingMessage } from '#src/chat-writes.ts';
+import { forgetOperation, forgetRow, operationOf, rememberOperation } from '#src/send-ops.ts';
 
 const kv = () => {
   const m = new Map<string, string>();
@@ -30,6 +32,55 @@ describe('last read', () => {
     expect(qc2.getQueryData(['ws://m', 'agents'])).toEqual([{ name: 'lead' }]);
     expect(restoreKept({ kv: k, daemon: 'ws://other', store: store(), qc: makeQueryClient() })).toBe(false);
     vi.useRealTimers();
+  });
+
+  it('a kept chat opens with the failed messages still unsent, and without one sent or discarded since', () => {
+    vi.useFakeTimers();
+    const k = kv();
+    const s = store();
+    s.restore({ me: 'human', author: 'human', device: 'd1', name: 'Mac', served: ['chat.page'] });
+    s.conn = 'open';
+    const qc = makeQueryClient();
+    const off = keepData({ kv: k, daemon: 'ws://m', store: s, qc });
+    const failed = (id: number) => ({
+      ...waitingMessage({ id, me: 'human', agent: 'lead', body: `m${id}`, now: '2026-01-01T00:00:00Z' }),
+      state: 'failed',
+    });
+    const numbered = { ...failed(5), state: 'delivered' };
+    for (const id of [-1, -2]) rememberOperation({ daemon: 'ws://m', op: `op${id}`, message: failed(id) });
+    const page = { messages: [numbered, failed(-1)], items: [], tasks: [] };
+    qc.setQueryData(qk.chatPage('ws://m', 'lead'), { pages: [page], pageParams: [undefined] });
+    vi.advanceTimersByTime(31_000);
+    forgetRow(-1);
+    off();
+    forgetRow(-2); // the memory a restart loses
+    vi.useRealTimers();
+
+    const qc2 = makeQueryClient();
+    restoreKept({ kv: k, daemon: 'ws://m', store: store(), qc: qc2 });
+    const chat = qc2.getQueryData<{ pages: { messages: { id: number }[] }[] }>(qk.chatPage('ws://m', 'lead'));
+    expect(chat?.pages[0].messages.map((m) => m.id)).toEqual([5, -2]);
+    forgetRow(-2);
+  });
+
+  it('a retry still out is kept as not sent until it is answered, and a message fails and is kept after the device was forgotten', () => {
+    const k = kv();
+    const off = keepData({ kv: k, daemon: 'ws://m', store: store(), qc: makeQueryClient() });
+    const kept = () => JSON.parse(k.m.get('kept:unsent:ws://m') || '[]') as { op: string; message: { id: number; state: string } }[];
+    const row = (id: number, state: string) => ({
+      ...waitingMessage({ id, me: 'human', agent: 'lead', body: 'hi', now: '2026-01-01T00:00:00Z' }),
+      state,
+    });
+    forgetKept(k, 'ws://m');
+    rememberOperation({ daemon: 'ws://m', op: 'a', message: row(-1, 'queued') });
+    expect(kept()).toHaveLength(0);
+    rememberOperation({ daemon: 'ws://m', op: 'a', message: row(-1, 'failed') });
+    rememberOperation({ daemon: 'ws://m', op: 'a', message: row(-2, 'queued') });
+    expect(kept().map((o) => [o.op, o.message.id, o.message.state])).toEqual([['a', -2, 'failed']]);
+    expect(operationOf(-1)).toBeUndefined();
+    forgetOperation('a');
+    expect(kept()).toEqual([]);
+    off();
   });
 
   it('keeps nothing while the daemon is not answering', () => {

@@ -6,7 +6,7 @@ import { isCommandLine } from '@handline/app-core/shared';
 import { classify, sentence } from '#src/errors.ts';
 import { edit, type Ctx } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
-import { forgetOperation, forgetRow, laterReceipt, newOperationId, operationOf, rememberOperation, type SendTask } from '#src/send-ops.ts';
+import { forgetOperation, laterReceipt, newOperationId, operationOf, rememberOperation, type SendTask } from '#src/send-ops.ts';
 import { mapChat, patchMessage, type ChatPages } from '#src/chat-events.ts';
 import type { Patch } from '#src/write-spec.ts';
 
@@ -137,7 +137,6 @@ export const chatWrites: Record<string, Patch> = {
       if (!was) return null;
       was.message.attachments?.forEach(rememberAttachment);
       editChat(c, sendParams(p).agent, (d) => mapChat(d, (page) => ({ ...page, messages: page.messages.filter((m) => m.id !== c.row) })));
-      forgetRow(c.row);
       return { ...sendParams(p), request_id: was.op };
     },
     // The daemon's number replaces the row's, unless its event already put the real message in. A send that gave a task leaves the

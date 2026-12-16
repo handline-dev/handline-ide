@@ -232,7 +232,6 @@ export function useChatActions(agent: string) {
       const was = operationOf(id);
       m.attachments?.forEach(rememberAttachment); // the new row shows them, and keeps them for another retry
       rows((x) => x.id !== id);
-      forgetRow(id);
       post({
         to: m.to,
         body: m.body,
