@@ -565,7 +565,7 @@ func Register(srv *rpc.Server, h *Hub) {
 }
 
 // Stamped are the reads that the events of a stream_log topic keep current (app-data's reads with a feed).
-var Stamped = []string{"accounts.list", "agent.get", "agent.strip", "agents.list", "chat.messages", "chat.page", "chat.transcript",
+var Stamped = []string{"accounts.list", "agent.get", "agent.strip", "agents.list", "chat.page", "chat.transcript",
 	"daemon.status", "proposal.list", "inbox.list", "operation.get", "prefs.get", "prompt.list", "requests.view", "task.get",
 	"task.time", "tasks.list"}
 

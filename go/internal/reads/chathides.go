@@ -9,19 +9,20 @@ import (
 	"github.com/handline/handline/go/taskboard/requestref"
 )
 
-// EventHidden is whether person is kept from an event, as the chat and inbox reads keep them (stream Hub.Hides): a chat message that is
-// another person's chat with an agent (requestref.OthersChat), a transcript item of an agent whose session is not theirs
-// (requestref.SessionRefusal), a chat line that is either, and an inbox item of a request to another person or of another person's chat with an agent. Every other
-// event is not hidden.
+// EventHidden is whether person is kept from an event, as the chat and inbox reads keep them (stream Hub.Hides): a chat line of an agent
+// whose session is not theirs (requestref.SessionRefusal) or of another person's chat with an agent (requestref.OthersChat), an agent row
+// of another person's seat, an inbox item of a request to another person or of another person's chat with an agent, and a chat event of a
+// type it does not know. Every other event is not hidden.
 func (e *Env) EventHidden(person string, ev *stream.Event) bool {
 	switch {
-	case ev.Topic == "chat" && ev.Type == "chat.transcript":
-		return ev.Agent == nil || requestref.SessionRefusal(e.DB, person, *ev.Agent) != nil
-	case ev.Topic == "chat" && (ev.Type == "chat.message" || ev.Type == "chat.message_removed"):
-		id, ok := eventID(ev)
-		return !ok || requestref.OthersChat(e.DB, person, id)
-	case ev.Topic == "chat" && (ev.Type == "chat.line" || ev.Type == "chat.line_removed"):
-		return e.lineHidden(person, ev)
+	case ev.Topic == "chat":
+		switch ev.Type {
+		case "chat.line", "chat.line_removed":
+			return e.lineHidden(person, ev)
+		case "chat.working", "attachment.removed":
+			return false
+		}
+		return true // the log keeps the events of an older daemon, whose rule for them is not here
 	case ev.Topic == "agents" && ev.Agent != nil:
 		return e.seatRowHidden(person, *ev.Agent)
 	case ev.Topic == "inbox":

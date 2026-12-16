@@ -200,7 +200,7 @@ func (l *LiveChat) Messages(ids []int64) (lines []ChatLine, reads map[int64]stri
 		ps := l.of(agent)
 		for _, i := range in[agent] {
 			r := rows[i]
-			line := ChatLine{Agent: agent, ID: r.i("id"), Taken: NeverReached(r.str("state"))}
+			line := ChatLine{Agent: agent, ID: r.i("id"), Taken: isNeverReached(r.str("state"))}
 			if slices.Contains(listed, line.ID) {
 				line.Line = maps.Clone(messages[i].(map[string]any))
 				line.Line["part"] = ps.at[ps.ofMessage(r.i("ts"), line.ID)].id
@@ -250,7 +250,7 @@ func (l *LiveChat) Transcript(agent string, seqs []int64) (lines []ChatLine, ope
 	if err != nil {
 		return nil, nil, err
 	}
-	items, err := l.e.toolItems(agent, tools, &turn)
+	items, err := l.e.toolItems(agent, tools, turn)
 	if err != nil {
 		return nil, nil, err
 	}

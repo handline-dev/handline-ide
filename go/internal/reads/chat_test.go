@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -16,6 +15,26 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
+
+// chatOf is agent's whole chat as the owner reads it: chat.page's messages and items, oldest first.
+func chatOf(t *testing.T, e *Env, agent string) (messages, items []map[string]any) {
+	t.Helper()
+	got, err := e.chatPage(asFounder, map[string]any{"agent": agent, "limit": json.Number("200")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := got.(map[string]any)
+	if page["more"] != false {
+		t.Fatal("not the whole chat")
+	}
+	for _, m := range page["messages"].([]any) {
+		messages = append(messages, m.(map[string]any))
+	}
+	for _, i := range page["items"].([]any) {
+		items = append(items, i.(map[string]any))
+	}
+	return messages, items
+}
 
 func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.T) {
 	t.Parallel()
@@ -39,11 +58,8 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(got)
+	got, _ := chatOf(t, e, bob)
+	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct {
 		Messages []struct {
 			ID            int64
@@ -70,7 +86,7 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 	}
 }
 
-func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
+func TestAChatServesAToolCallWithItsOutput(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
@@ -84,13 +100,10 @@ func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatTranscript(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, items := chatOf(t, e, bob)
 	var tools []map[string]any
-	for _, it := range got.(map[string]any)["items"].([]any) {
-		if m := it.(map[string]any); m["kind"] == "tool" {
+	for _, m := range items {
+		if m["kind"] == "tool" {
 			tools = append(tools, m)
 		}
 	}
@@ -118,7 +131,7 @@ func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
 	}
 }
 
-func TestChatTranscriptListsTheConversationsAnAgentBeganAmongItsItems(t *testing.T) {
+func TestAChatListsTheConversationsAnAgentBeganAmongItsItems(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
@@ -140,14 +153,10 @@ func TestChatTranscriptListsTheConversationsAnAgentBeganAmongItsItems(t *testing
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatTranscript(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, items := chatOf(t, e, bob)
 	var kinds []string
 	var sessions []map[string]any
-	for _, it := range got.(map[string]any)["items"].([]any) {
-		m := it.(map[string]any)
+	for _, m := range items {
 		kinds = append(kinds, m["kind"].(string))
 		if m["kind"] == "session" {
 			sessions = append(sessions, m)
@@ -185,68 +194,6 @@ func TestChatTranscriptListsTheConversationsAnAgentBeganAmongItsItems(t *testing
 	if sessions[1]["id"] != int64(1003_400_003) || second["cause"] != "context_full" || second["handoff"] != "the handoff" {
 		t.Fatalf("%v", sessions[1])
 	}
-	before, err := e.chatTranscript(nil, map[string]any{"agent": bob, "before": json.Number(strconv.FormatInt(sessions[1]["id"].(int64), 10))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := len(before.(map[string]any)["items"].([]any)); n != 2 {
-		t.Fatalf("the page before a session item holds what is older: %d", n)
-	}
-}
-
-func TestPagingBackThroughToolCallsThatShareASecondServesEachOnce(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	addAgent(t, e, "bob", "")
-	bob := teamtest.Key(t, e.Home, "bob")
-	for i, at := range []int{101, 102, 103, 104, 105, 105} { // parallel calls share a second
-		body := fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":"Bash","input":{"command":"c%d"}}}`, i, i)
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, ?, 'tool_use', NULL, ?)`, i+1, at, body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var seen []string
-	params := map[string]any{"agent": bob, "limit": json.Number("2")}
-	for pages := 0; pages < 5; pages++ {
-		got, err := e.chatTranscript(nil, params)
-		if err != nil {
-			t.Fatal(err)
-		}
-		page := got.(map[string]any)
-		items := page["items"].([]any)
-		var texts []string
-		for _, it := range items {
-			texts = append(texts, it.(map[string]any)["text"].(string))
-		}
-		seen = append(texts, seen...)
-		if page["more"] != true {
-			break
-		}
-		params = map[string]any{"agent": bob, "limit": json.Number("2"), "before": json.Number(strconv.FormatInt(items[0].(map[string]any)["id"].(int64), 10))}
-	}
-	if strings.Join(seen, " ") != "c0 c1 c2 c3 c4 c5" {
-		t.Fatalf("%v", seen)
-	}
-}
-
-func TestSinceServesEveryToolCallFromItsSecondUpToWhatAPageKeeps(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	addAgent(t, e, "bob", "")
-	bob := teamtest.Key(t, e.Home, "bob")
-	for i := 0; i < 60; i++ { // more than a default page of 50 calls in one second
-		body := fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":"Bash","input":{"command":"c%d"}}}`, i, i)
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, 500, 'tool_use', NULL, ?)`, i+1, body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := e.chatTranscript(nil, map[string]any{"agent": bob, "since": json.Number("500000000")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := len(got.(map[string]any)["items"].([]any)); n != 60 {
-		t.Fatalf("%d of 60 calls", n)
-	}
 }
 
 func TestAMessageCarriesItsImages(t *testing.T) {
@@ -266,11 +213,8 @@ func TestAMessageCarriesItsImages(t *testing.T) {
 	if err := attachments.Record(e.DB, 1, []attachments.Info{img}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(got)
+	got, _ := chatOf(t, e, bob)
+	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct {
 		Messages []struct {
 			ID          int64
@@ -302,11 +246,8 @@ func TestAProposalsOutcomeMessageIsNotListedInTheChat(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(got)
+	got, _ := chatOf(t, e, bob)
+	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct{ Messages []struct{ ID int64 } }
 	json.Unmarshal(b, &out)
 	if len(out.Messages) != 1 || out.Messages[0].ID != 2 {
@@ -317,7 +258,7 @@ func TestAProposalsOutcomeMessageIsNotListedInTheChat(t *testing.T) {
 func TestATaskEventSaysWhatAnEditAndAHandoffChanged(t *testing.T) {
 	t.Parallel()
 	ev := func(kind, payload string) map[string]any {
-		item, _, ok := taskItemOf(row{"id": int64(1), "ts": int64(5), "kind": kind, "payload": payload})
+		item, ok := taskItemOf(row{"id": int64(1), "ts": int64(5), "kind": kind, "payload": payload})
 		if !ok {
 			t.Fatalf("%s is not shown", kind)
 		}
@@ -345,27 +286,6 @@ func TestATaskEventSaysWhatAnEditAndAHandoffChanged(t *testing.T) {
 	}
 }
 
-func TestAPassOverManyTaskDeliveriesLoadsTheBoardOnce(t *testing.T) {
-	e := testEnv(t)
-	addAgent(t, e, "bob", "")
-	const n = 5
-	for i := 1; i <= n; i++ {
-		run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 't%d', 'bob', 'p1', 1)", i, i))
-		run(t, e, fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(%d, %d, 'p1', 'bob', 'do it', 'queued', 'task')", i, i))
-		run(t, e, fmt.Sprintf("INSERT INTO task_requests(task_id, request_id) VALUES(%d, %d)", i, i))
-	}
-	pass := e.ChatRequests()
-	for i := int64(1); i <= n; i++ {
-		req, err := pass.Get(i)
-		if err != nil || req == nil || req.Message["kind"] != "task" {
-			t.Fatalf("%d: %v %v", i, req, err)
-		}
-	}
-	if pass.ch.loads != 1 {
-		t.Fatalf("the board was loaded %d times for %d task deliveries", pass.ch.loads, n)
-	}
-}
-
 func TestANoticeTheDigestListedIsNotDrawnAgainBesideTheDigest(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -380,11 +300,8 @@ func TestANoticeTheDigestListedIsNotDrawnAgainBesideTheDigest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(got)
+	got, _ := chatOf(t, e, bob)
+	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct{ Messages []struct{ ID int64 } }
 	json.Unmarshal(b, &out)
 	if len(out.Messages) != 1 || out.Messages[0].ID != 1 {
@@ -396,7 +313,7 @@ func TestEveryTaskEventNamesWhoDidIt(t *testing.T) {
 	t.Parallel()
 	for kind := range transcriptEvents {
 		who := "by." + kind // the writer records the actor as the event's agent
-		item, _, ok := taskItemOf(row{"id": int64(1), "ts": int64(5), "agent": who, "kind": kind, "payload": `{"task_id": 7}`})
+		item, ok := taskItemOf(row{"id": int64(1), "ts": int64(5), "agent": who, "kind": kind, "payload": `{"task_id": 7}`})
 		if !ok || item["task_event"].(map[string]any)["who"] != who {
 			t.Errorf("%s: %v", kind, item)
 		}
@@ -420,11 +337,8 @@ func TestAMessageToTheFounderCarriesTheButtonsItsTaskStateAsksFor(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(got)
+	got, _ := chatOf(t, e, bob)
+	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct{ Messages []map[string]any }
 	json.Unmarshal(b, &out)
 	keys := map[float64][]string{}
@@ -443,7 +357,7 @@ func TestAMessageToTheFounderCarriesTheButtonsItsTaskStateAsksFor(t *testing.T) 
 	if _, err := e.DB.Exec("UPDATE tasks SET done_evidence = 'ok' WHERE id = 2"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = e.chatMessages(nil, map[string]any{"agent": bob})
+	got, _ = chatOf(t, e, bob)
 	if b, _ = json.Marshal(got); strings.Contains(string(b), `"actions"`) {
 		t.Fatalf("a closed task keeps its buttons: %s", b)
 	}
@@ -487,7 +401,7 @@ func TestChatLocateTakesAMessageNameAndReturnsTheTranscriptOfItsWindow(t *testin
 		if m["message"].(map[string]any)["id"] != int64(2) || len(m["messages"].([]any)) != 3 {
 			t.Fatalf("%s locates message 2: %v", name, m)
 		}
-		if strings.Join(tools(got), ",") != "at 500,at 1500,at 2000,at 2500,at 3500" || m["transcript_more_older"] != false || m["transcript_more_newer"] != false {
+		if strings.Join(tools(got), ",") != "at 500,at 1500,at 2000,at 2500,at 3500" {
 			t.Fatalf("%s: %v", name, tools(got))
 		}
 	}
@@ -527,8 +441,29 @@ func TestChatLocateFindsAScheduledMessageInItsAgentsChat(t *testing.T) {
 	}
 }
 
+// A closed prompt says how it ended: what prompt.answer kept on the block, or the label the daemon wrote, at its close.
+func TestAClosedPromptCarriesItsAnswer(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "INSERT INTO prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at, answered_at, answer_label, answer_note, answer_by) VALUES"+
+		"(1, ?1, 'question', 'a', 't', '[]', '{}', 1, 1, 9, 7, 'Other', 'main', 'casey'), (2, ?1, 'question', 'b', 't', '[]', '{}', 2, 2, 9, NULL, 'Withdrawn', NULL, NULL), "+
+		"(3, ?1, 'question', 'c', 't', '[]', '{}', 3, 3, 9, NULL, NULL, NULL, NULL)", bob)
+	_, items := chatOf(t, e, bob)
+	want := []string{`{"at":"1970-01-01T00:00:07Z","by":"casey","label":"Other","note":"main"}`, `{"at":"1970-01-01T00:00:09Z","by":"","label":"Withdrawn"}`, "null"}
+	if len(items) != len(want) {
+		t.Fatalf("%v", items)
+	}
+	for i, w := range want {
+		if got, _ := json.Marshal(items[i]["answer"]); string(got) != w || items[i]["open"] != false {
+			t.Errorf("prompt %d: %s, want %s", i+1, got, w)
+		}
+	}
+}
+
 // A reply item carries the runs of its command blocks; one with none has no runs, and a message's runs of the same id are not its.
-func TestChatTranscriptServesAReplysRuns(t *testing.T) {
+func TestAChatServesAReplysRuns(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
@@ -544,13 +479,10 @@ func TestChatTranscriptServesAReplysRuns(t *testing.T) {
 	if _, err := cmdruns.Start(e.DB, cmdruns.Block{Message: 1002, N: 0}, "%5", "", "", 1000); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.chatTranscript(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, items := chatOf(t, e, bob)
 	replies := map[int64]map[string]any{}
-	for _, it := range got.(map[string]any)["items"].([]any) {
-		if m := it.(map[string]any); m["kind"] == "reply" {
+	for _, m := range items {
+		if m["kind"] == "reply" {
 			replies[m["id"].(int64)] = m
 		}
 	}
@@ -577,64 +509,19 @@ func TestTheChatLeavesOutAReturnThatToldAComment(t *testing.T) {
 		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'p1', 'now', 1), (9, 1, 'p1', 'also', 5)",
 		// 8 is a comment since deleted: its return shows again
 		"INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(7, '"+bob+"', 1), (8, '"+bob+"', 4), (9, '"+bob+"', 5)")
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
+	messages, _ := chatOf(t, e, bob)
 	ids := map[string]bool{}
-	for _, m := range got.(map[string]any)["messages"].([]any) {
-		ids[fmt.Sprint(m.(map[string]any)["id"])] = true
+	for _, m := range messages {
+		ids[fmt.Sprint(m["id"])] = true
 	}
 	if len(ids) != 3 || ids["1"] || ids["5"] {
 		t.Fatalf("%v", ids)
 	}
 }
 
-func TestAnUnblockedTaskIsACardInTheChatOfTheAgentItStartsFor(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	addAgent(t, e, "bob", "")
-	addAgent(t, e, "ann", "")
-	addAgent(t, e, "cid", "")
-	bob, ann, cid := teamtest.Key(t, e.Home, "bob"), teamtest.Key(t, e.Home, "ann"), teamtest.Key(t, e.Home, "cid")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'freed', '"+bob+"', 'lead', 1), (8, 'blocker', '"+ann+"', 'lead', 1), (9, 'turned', '"+bob+"', 'lead', 1)")
-	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(9, 1, '"+cid+"', 'look', '"+bob+"', 1)")
-	// As notifyUnblocked writes it: the closer is the event's agent.
-	run(t, e, `INSERT INTO events(id, ts, agent, kind, payload) VALUES(1, 5, '`+ann+`', 'task_unblocked', '{"task_id": 7, "request_id": 3, "closed_task": 8, "after_request": 3}'),
-		(2, 6, '`+ann+`', 'task_unblocked', '{"task_id": 9, "request_id": 4, "closed_task": 8, "after_request": 4}')`)
-	cards := func(agent string) []map[string]any {
-		got, err := e.chatTranscript(nil, map[string]any{"agent": agent})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []map[string]any
-		for _, it := range got.(map[string]any)["items"].([]any) {
-			if ev, ok := it.(map[string]any)["task_event"].(map[string]any); ok {
-				out = append(out, ev)
-			}
-		}
-		return out
-	}
-	got := cards(bob)
-	if len(got) != 1 || got[0]["event"] != "unblocked" || got[0]["task"] != int64(7) || got[0]["closed_task"] != int64(8) || got[0]["who"] != ann {
-		t.Fatalf("bob: %v", got)
-	}
-	if c := cards(cid); len(c) != 1 || c[0]["task"] != int64(9) {
-		t.Fatalf("a turn moves the card to the agent acting: %v", c)
-	}
-	if a := cards(ann); len(a) != 0 {
-		t.Fatalf("the closer's chat has no card: %v", a)
-	}
-	for id, want := range map[int64]string{1: bob, 2: cid} {
-		if _, agent, ok, err := e.TaskEventItem(id); err != nil || !ok || agent != want {
-			t.Errorf("event %d is pushed to %q, not %q (%v)", id, agent, want, err)
-		}
-	}
-}
-
 // A move that landed, a person's move that could not run and a new conversation on another tool are one line each in the agent's own
-// chat, and the live event is the same item.
-func TestChatTranscriptShowsAnAccountMoveAndAFailedOne(t *testing.T) {
+// chat.
+func TestAChatShowsAnAccountMoveAndAFailedOne(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
@@ -650,11 +537,7 @@ func TestChatTranscriptShowsAnAccountMoveAndAFailedOne(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatTranscript(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := got.(map[string]any)["items"].([]any)
+	_, items := chatOf(t, e, bob)
 	want := []map[string]any{
 		{"kind": "account_moved", "account_moved": map[string]any{"from": "alpha", "to": "beta", "cause": "manual", "note_written": true, "resumed": true, "reason": "You moved it to beta."}},
 		{"kind": "account_moved", "account_moved": map[string]any{"from": "beta", "to": "alpha", "cause": "policy", "note_written": false, "resumed": false,
@@ -666,14 +549,10 @@ func TestChatTranscriptShowsAnAccountMoveAndAFailedOne(t *testing.T) {
 		t.Fatalf("%d items: %v", len(items), items)
 	}
 	for i, w := range want {
-		m := items[i].(map[string]any)
+		m := items[i]
 		k := w["kind"].(string)
 		if m["kind"] != k || !reflect.DeepEqual(m[k], w[k]) {
 			t.Fatalf("item %d: %v, want %v", i, m, w)
-		}
-		live, agent, ok, err := e.TaskEventItem(int64(i + 1))
-		if err != nil || !ok || agent != bob || !reflect.DeepEqual(live, m) {
-			t.Fatalf("live item %d: %v %q %v %v", i, live, agent, ok, err)
 		}
 	}
 }
@@ -727,21 +606,18 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 't', ?, ?, 1), (3, 't', ?, ?, 1), (4, 't', 'a9', ?, 1)", amy, bob, bob, amy, bob)
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 3), (1, 7), (1, 12), (2, 13), (3, 14), (4, 17), (4, 18)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload, dedup_key) VALUES(4, 'p1', 'proposal_outcome', '{"proposal": 1, "request": 4}', 'proposal_outcome:4')`)
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
+	messages, _ := chatOf(t, e, bob)
 	var ids []int64
-	for _, m := range got.(map[string]any)["messages"].([]any) {
-		ids = append(ids, m.(map[string]any)["id"].(int64))
+	for _, m := range messages {
+		ids = append(ids, m["id"].(int64))
 	}
-	if fmt.Sprint(ids) != "[18 13 9 7 5 2 1]" {
+	if slices.Sort(ids); fmt.Sprint(ids) != "[1 2 5 7 9 13 18]" {
 		t.Fatalf("bob's chat lists %v", ids)
 	}
 	for id := int64(1); id <= 18; id++ {
-		listed, err := e.ChatLists(id, bob, actor.OwnerKey)
+		listed, err := e.chatListed(id, bob, actor.OwnerKey)
 		if err != nil || listed != slices.Contains(ids, id) {
-			t.Errorf("ChatLists(%d) = %v (%v), the page says %v", id, listed, err, slices.Contains(ids, id))
+			t.Errorf("chatListed(%d) = %v (%v), the page says %v", id, listed, err, slices.Contains(ids, id))
 		}
 	}
 	if found, err := e.locateMessage(6, bob, actor.OwnerKey); err != nil || found.kind != "chat" || found.agent != amy {
@@ -760,7 +636,7 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 		t.Fatal("only an agent has a chat")
 	}
 	// bob's own search finds what its chat lists, amy's word to it and its temp's, each in the chat that lists it; never the board's
-	got, err = e.chatSearch(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: bob}}, map[string]any{"query": "x"})
+	got, err := e.chatSearch(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: bob}}, map[string]any{"query": "x"})
 	if err != nil {
 		t.Fatal(err)
 	}

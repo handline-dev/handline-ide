@@ -95,7 +95,7 @@ func parity(t *testing.T, detector func(*sql.DB) Detector, setup, change func(ru
 	if err := det.Scan(d, emit); err != nil {
 		t.Fatal(err)
 	}
-	goRows, err = log.Since(0, []string{"agents", "tasks", "inbox", "proposals", "chat"}, "", 100)
+	goRows, err = log.Since(0, []string{"agents", "tasks", "inbox", "proposals"}, "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,36 +200,6 @@ func TestATaskChangeWritesTheRecordedRows(t *testing.T) {
 			if _, has := pyTask[k]; !has && !sinceRecorded[k] {
 				t.Errorf("row %d: the Task has %s, the recorded one does not", i, k)
 			}
-		}
-	}
-}
-
-func TestChatChangesWriteTheRecordedRows(t *testing.T) {
-	ins := "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(?, ?, ?, ?, ?, ?, 'say')"
-	pb := "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) VALUES(?, 'question', 'f', 't', '[]', '{}', 1, ?, ?)"
-	py, events := parity(t, func(d *sql.DB) Detector { return &Chat{Reads: &reads.Env{DB: d}} },
-		func(run func(string, ...any)) {
-			run("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'bob', 'p1', 1)")
-			run("INSERT INTO agent_view(agent, view, updated) VALUES('bob', ?, 0), ('amy', ?, 0)", `{"name":"bob","state":"idle"}`, `{"name":"amy","state":"idle"}`)
-			run(pb, "amy", 1, 1)
-		},
-		func(run func(string, ...any)) {
-			run(ins, 1, 100, "p1", "bob", "question", "landed")
-			run(ins, 2, 150, "bob", "p1", "the answer", "landed")
-			run(ins, 3, 200, "amy", "bob", "hello", "landed")
-			run("INSERT INTO events(ts, agent, kind, payload) VALUES(5, 'bob', 'task_begin', '{\"task_id\":1}')")
-			run(pb, "bob", 6, 6)
-			run("UPDATE prompt_blocks SET gone_at = 9 WHERE id = 1")
-			run("UPDATE agent_view SET view = ? WHERE agent = 'bob'", `{"name":"bob","state":"running","state_since":"x","state_detail":"b"}`)
-		})
-	py = append(py[:2:2], py[3:]...) // amy's hello to bob, recorded in bob's chat too: a chat now lists no plain word from another agent
-	if len(py) != len(events) || len(py) < 7 {
-		t.Fatalf("recorded %d rows, go wrote %d", len(py), len(events))
-	}
-	for i, e := range events {
-		sameRow(t, i, py[i], e)
-		if !same(py[i]["data"], e.Data) {
-			t.Errorf("row %d data: want %v, got %s", i, py[i]["data"], e.Data)
 		}
 	}
 }

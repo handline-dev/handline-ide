@@ -3,6 +3,7 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -65,11 +66,15 @@ func (r *bashRig) sent(id, typed, landed int64) {
 
 func (r *bashRig) items() []map[string]any {
 	r.t.Helper()
-	items, _, err := r.e.BashItems("bob", 0, 0)
+	ran, err := r.e.bashByLine("bob", 0, math.MaxInt64)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return items
+	var out []map[string]any
+	for _, b := range ran {
+		out = append(out, bashItemOf(b.ran, b.line.i("id")))
+	}
+	return out
 }
 
 // A line takes the command recorded between its typing and landing; each command goes to one line; a command outside any is its own row.
@@ -111,51 +116,20 @@ func TestABashLineWithNoTypedSessionIsFoundByTheSessionItWasIn(t *testing.T) {
 	}
 }
 
-// A span with no founder's ! line has no items, and a command is only in the span it ran in.
-func TestBashItemsAreOnlyOfASpanHoldingABashLine(t *testing.T) {
-	r := newBashRig(t)
-	r.sent(1, 200, 201)
-	r.ran("a", 200, "old", "x")
-	for _, c := range []struct {
-		from, to int64
-		want     int
-	}{{300, 0, 0}, {0, 199, 0}, {0, 0, 1}, {200, 201, 1}} {
-		items, _, err := r.e.BashItems("bob", c.from, c.to)
-		if err != nil || len(items) != c.want {
-			t.Fatalf("%d to %d: %v %v", c.from, c.to, items, err)
-		}
-	}
-	if items, waiting, err := r.e.BashItems("carol", 0, 0); err != nil || waiting != nil || items != nil {
-		t.Fatalf("%v %v %v", items, waiting, err)
-	}
-}
-
 func TestABashLineWaitingForItsOutputIsOpen(t *testing.T) {
 	r := newBashRig(t)
 	r.sent(1, 200, 201)
 	r.line("a", "", 200, "<bash-input>sleep 100</bash-input>")
-	items, waiting, err := r.e.BashItems("bob", 0, 0)
-	if err != nil || len(waiting) != 1 || waiting[0] != 1 || len(items) != 1 || items[0]["done"] != false {
-		t.Fatalf("%v %v %v", items, waiting, err)
+	items := r.items()
+	if len(items) != 1 || items[0]["done"] != false {
+		t.Fatalf("%v", items)
 	}
 	if _, has := items[0]["stdout"]; has {
 		t.Fatalf("output before it is done: %v", items[0])
 	}
 	r.line("b", "a", 201, "<bash-stdout>woke</bash-stdout><bash-stderr>e</bash-stderr>")
-	items, waiting, err = r.e.BashItems("bob", 0, 0)
-	if err != nil || waiting != nil || items[0]["done"] != true || items[0]["stdout"] != "woke" || items[0]["stderr"] != "e" {
-		t.Fatalf("%v %v %v", items, waiting, err)
-	}
-}
-
-// A terminal command waiting for output does not keep anyone polling: nothing of the founder's waits on it.
-func TestACommandNoMessageSentIsNotOpen(t *testing.T) {
-	r := newBashRig(t)
-	r.sent(1, 200, 201)
-	r.ran("a", 200, "mine", "x")
-	r.line("t", "", 300, "<bash-input>sleep 100</bash-input>")
-	if _, waiting, err := r.e.BashItems("bob", 0, 0); err != nil || waiting != nil {
-		t.Fatalf("%v %v", waiting, err)
+	if items = r.items(); items[0]["done"] != true || items[0]["stdout"] != "woke" || items[0]["stderr"] != "e" {
+		t.Fatalf("%v", items)
 	}
 }
 
@@ -172,34 +146,6 @@ func TestLongBashOutputSaysWhatWasDropped(t *testing.T) {
 	}
 }
 
-// The page: a bash item sits in its span, in id order, and before holds for it as for any item.
-func TestAChatPageCarriesTheBashItemsInItsSpan(t *testing.T) {
-	r := newBashRig(t)
-	r.sent(1, 200, 201)
-	r.ran("a", 200, "in", "x")
-	id := func(at int64) map[string]any { return map[string]any{"id": at * 1_000_000} }
-	page := []map[string]any{id(150), id(250)}
-	got, err := r.e.withBashItems("bob", page, nil, nil, false)
-	if err != nil || len(got) != 3 || got[1]["command"] != "in" {
-		t.Fatalf("%v %v", got, err)
-	}
-	before := int64(190 * 1_000_000)
-	if got, err = r.e.withBashItems("bob", []map[string]any{id(150)}, &before, nil, false); err != nil || len(got) != 1 {
-		t.Fatalf("before it: %v %v", got, err)
-	}
-	if got, err = r.e.withBashItems("bob", []map[string]any{id(250)}, nil, nil, true); err != nil || len(got) != 1 {
-		t.Fatalf("older than a page with more: %v %v", got, err)
-	}
-	since := int64(250 * 1_000_000)
-	if got, err = r.e.withBashItems("bob", nil, nil, &since, false); err != nil || len(got) != 0 {
-		t.Fatalf("since after it: %v %v", got, err)
-	}
-	since = 199 * 1_000_000
-	if got, err = r.e.withBashItems("bob", nil, nil, &since, false); err != nil || len(got) != 1 {
-		t.Fatalf("since before it: %v %v", got, err)
-	}
-}
-
 // A command run after a line landed is not that line's, though nothing else claims it.
 func TestACommandAfterALineLandedIsNotItsPair(t *testing.T) {
 	r := newBashRig(t)
@@ -207,57 +153,5 @@ func TestACommandAfterALineLandedIsNotItsPair(t *testing.T) {
 	r.ran("later", 250, "typed at the terminal", "x")
 	if got := r.items(); len(got) != 1 || got[0]["request"] != nil {
 		t.Fatalf("%v", got)
-	}
-}
-
-// A span's ! line opens the transcript, which holds commands of other spans too: only the span's are items.
-func TestOnlyTheCommandsInTheSpanAreItems(t *testing.T) {
-	r := newBashRig(t)
-	r.ran("old", 100, "before", "x")
-	r.sent(1, 200, 201)
-	r.ran("a", 200, "in", "x")
-	r.ran("new", 300, "after", "x")
-	items, _, err := r.e.BashItems("bob", 150, 250)
-	if err != nil || len(items) != 1 || items[0]["command"] != "in" {
-		t.Fatalf("%v %v", items, err)
-	}
-}
-
-// A ! line outside the span does not bring it in: its command waiting says nothing of this span.
-func TestALineOutsideTheSpanIsNotReadFor(t *testing.T) {
-	r := newBashRig(t)
-	r.sent(1, 200, 201)
-	r.line("a", "", 200, "<bash-input>sleep 100</bash-input>")
-	for _, c := range [][2]int64{{300, 0}, {0, 199}} {
-		if items, waiting, err := r.e.BashItems("bob", c[0], c[1]); err != nil || waiting != nil || len(items) != 0 {
-			t.Fatalf("%v: %v %v %v", c, items, waiting, err)
-		}
-	}
-	if _, waiting, err := r.e.BashItems("bob", 0, 0); err != nil || waiting == nil {
-		t.Fatalf("in the span: %v %v", waiting, err)
-	}
-}
-
-// before leaves out the item it names, as for every source.
-func TestBeforeABashItemLeavesItOut(t *testing.T) {
-	r := newBashRig(t)
-	r.sent(1, 200, 201)
-	r.ran("a", 200, "in", "x")
-	before := r.items()[0]["id"].(int64)
-	if got, err := r.e.withBashItems("bob", nil, &before, nil, false); err != nil || len(got) != 0 {
-		t.Fatalf("%v %v", got, err)
-	}
-}
-
-// A line just outside the span keeps its own command: the next line, whose typing reaches back over it, does not take it.
-func TestALineAtTheSpansEdgeKeepsItsCommand(t *testing.T) {
-	r := newBashRig(t)
-	r.sent(1, 105, 105)
-	r.ran("a", 105, "first", "x")
-	r.sent(2, 101, 106)
-	r.ran("b", 106, "second", "y")
-	items, _, err := r.e.BashItems("bob", 106, 0)
-	if err != nil || len(items) != 1 || items[0]["command"] != "second" || items[0]["request"] != int64(2) {
-		t.Fatalf("%v %v", items, err)
 	}
 }

@@ -3,7 +3,7 @@
   {
    "name": "chat.send.an_idle_structured_agent_is_sent",
    "spec": "chat.send",
-   "about": "A message to a structured agent with no turn running is written at once: receipt sent (or confirmed if the echo is already in), and chat.messages shows it with the same receipt.",
+   "about": "A message to a structured agent with no turn running is written at once: receipt sent (or confirmed if the echo is already in), and chat.page shows it with the same receipt.",
    "as": "founder",
    "steps": [
     {
@@ -53,7 +53,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 3,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{transcript_agent}}"
       }
@@ -157,7 +157,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{transcript_agent}}"
       }
@@ -310,7 +310,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{working_agent}}"
       }
@@ -495,7 +495,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{working_agent}}"
       }
@@ -673,7 +673,7 @@
   {
    "name": "chat.send.an_unknown_operation_stays_unknown",
    "spec": "chat.send",
-   "about": "An operation the daemon or the CLI lost after writing is unknown, in chat.messages and in a repeat of its request_id (replayed true, nothing written). Under a new request_id the same text is a new operation, the person's call. The daemon under test holds the operation `crashed-op` for crashed_agent, body `in flight when it died`.",
+   "about": "An operation the daemon or the CLI lost after writing is unknown, in chat.page and in a repeat of its request_id (replayed true, nothing written). Under a new request_id the same text is a new operation, the person's call. The daemon under test holds the operation `crashed-op` for crashed_agent, body `in flight when it died`.",
    "as": "founder",
    "steps": [
     {
@@ -693,7 +693,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{crashed_agent}}"
       }
@@ -768,7 +768,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 5,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{crashed_agent}}"
       }

@@ -12,7 +12,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// steps writes agent's transcript rows at second 1000, seq from 1, and reads chat.transcript's tool and thinking items.
+// steps writes agent's transcript rows at second 1000, seq from 1, and reads its chat's tool and thinking items.
 func steps(t *testing.T, e *Env, agent string, rows ...[2]string) []map[string]any {
 	t.Helper()
 	for i, r := range rows {
@@ -26,13 +26,10 @@ func steps(t *testing.T, e *Env, agent string, rows ...[2]string) []map[string]a
 
 func readSteps(t *testing.T, e *Env, agent string) []map[string]any {
 	t.Helper()
-	got, err := e.chatTranscript(nil, map[string]any{"agent": agent})
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, items := chatOf(t, e, agent)
 	var out []map[string]any
-	for _, it := range got.(map[string]any)["items"].([]any) {
-		if m := it.(map[string]any); m["kind"] == "tool" || m["kind"] == "thinking" {
+	for _, m := range items {
+		if m["kind"] == "tool" || m["kind"] == "thinking" {
 			out = append(out, m)
 		}
 	}

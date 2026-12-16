@@ -15,7 +15,7 @@ test("an agent's chat lists by sender kind, not by whether the sender has a sess
   daemon.chat.seed(agent, { body: 'person say', from: 'human', to: agent });
   daemon.chat.seed(agent, { body: 'person task', from: 'human', to: agent, ...task });
   daemon.chat.seed(agent, { body: 'board', from: 'sys', to: agent });
-  const got = (await client.call('chat.messages', { agent })).messages
+  const got = (await client.call('chat.page', { agent })).messages
     .map((m) => m.body)
     .filter((b) => seeded.includes(b))
     .sort();
@@ -35,8 +35,9 @@ test("an agent's chat and a person's view of a task leave out the talk between t
   daemon.chat.seed(agent, { body: 'to another', from: agent, to: 'handline.auditor' });
   daemon.chat.seed('handline.auditor', { body: 'temp gives another a task', from: 'a7', to: 'handline.auditor', ...task });
   const bodies = (ms: { body: string }[]) => ms.map((m) => m.body).filter((b) => b.includes('temp') || b === 'to another');
-  assert.deepEqual(bodies((await client.call('chat.messages', { agent })).messages), ['to another']);
-  assert.deepEqual(bodies((await client.call('chat.messages', { agent: 'handline.auditor' })).messages), ['temp gives another a task']);
+  assert.deepEqual(bodies((await client.call('chat.page', { agent })).messages), ['to another']);
+  const another = await client.call('chat.page', { agent: 'handline.auditor' }); // local-ref-ok: a fake agent
+  assert.deepEqual(bodies(another.messages), ['temp gives another a task']);
   assert.deepEqual(bodies((await client.call('chat.search', { query: 'temp' })).messages), ['temp gives another a task']);
 
   const at = new Date().toISOString();

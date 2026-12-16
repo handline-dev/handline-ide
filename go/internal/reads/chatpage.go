@@ -80,9 +80,6 @@ func (c *chat) lines(ps *parts, lo, hi int) (messages, items []any, working map[
 			rs = append(rs, r)
 		}
 	}
-	if rs, err = c.withTaskState(rs); err != nil {
-		return nil, nil, nil, err
-	}
 	if messages, err = c.messagesOf(rs); err != nil {
 		return nil, nil, nil, err
 	}
@@ -133,10 +130,10 @@ func (c *chat) lines(ps *parts, lo, hi int) (messages, items []any, working map[
 	return messages, items, working, nil
 }
 
-// itemsIn are agent's transcript items from second from up to, not in, second to, of every source but its ! lines' output. turn is whether
-// its turn runs.
-func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any, error) {
-	texts, err := transcript.RepliesIn(e.DB, agent, from, to)
+// stepsIn are agent's replies, tool calls, thinking, prompt cards and session starts from second from up to, not in, second to. turn is
+// whether its turn runs. limit keeps the newest replies and the newest calls, 0 all.
+func (e *Env) stepsIn(agent string, from, to int64, turn bool, limit int) ([]map[string]any, error) {
+	texts, err := transcript.RepliesIn(e.DB, agent, from, to, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -148,11 +145,11 @@ func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any
 	for _, t := range texts {
 		items = append(items, replyItemOf(t, runs[t.ID]))
 	}
-	tools, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{From: from, To: to})
+	tools, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{From: from, To: to, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
-	steps, err := e.toolItems(agent, tools, &turn)
+	steps, err := e.toolItems(agent, tools, turn)
 	if err != nil {
 		return nil, err
 	}
@@ -176,6 +173,17 @@ func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any
 		if item, ok := sessionItemOf(s); ok {
 			items = append(items, item)
 		}
+	}
+	return items, nil
+}
+
+// itemsIn are agent's transcript items of that span, of every source but its ! lines' output: its steps (stepsIn) and the events that are
+// lines of its chat.
+func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any, error) {
+	const all = 0
+	items, err := e.stepsIn(agent, from, to, turn, all)
+	if err != nil {
+		return nil, err
 	}
 	const span = " AND ts >= ? AND ts < ?"
 	kinds := lineKinds()
@@ -227,7 +235,7 @@ func eventLineOf(ev row) (item map[string]any, agent string, ok bool) {
 	}
 	kind, who, p := ev.str("kind"), ev.str("agent"), decodeObject(ev.str("payload"))
 	if kind == "task_unblocked" {
-		item, _, ok := taskItemOf(ev)
+		item, ok := taskItemOf(ev)
 		if ok {
 			item["task_event"].(map[string]any)["title"] = ev.str("task_title")
 		}
@@ -239,7 +247,7 @@ func eventLineOf(ev row) (item map[string]any, agent string, ok bool) {
 	tid, isInt := rpc.AsInt(p["task_id"])
 	switch kind {
 	case batchKind:
-		item, _, ok := taskItemOf(ev)
+		item, ok := taskItemOf(ev)
 		return item, who, ok
 	case "comment_add":
 		comment, _ := rpc.AsInt(p["comment"])

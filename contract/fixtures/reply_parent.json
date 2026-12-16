@@ -191,7 +191,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.transcript",
+      "method": "chat.page",
       "params": {
        "agent": "{{reply_agent}}"
       }
@@ -253,7 +253,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.transcript",
+      "method": "chat.page",
       "params": {
        "agent": "{{other_reply_agent}}"
       }
@@ -295,7 +295,7 @@
   {
    "name": "chat.send.parent_item_is_kept_with_the_message",
    "spec": "chat.send",
-   "about": "A reply item is accepted, and chat.messages then shows the message with parent_item {id, text}.",
+   "about": "A reply item is accepted, and chat.page then shows the message with parent_item {id, text}.",
    "as": "founder",
    "steps": [
     {
@@ -315,7 +315,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.transcript",
+      "method": "chat.page",
       "params": {
        "agent": "{{reply_agent}}"
       }
@@ -356,10 +356,9 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
-       "agent": "{{reply_agent}}",
-       "limit": 1
+       "agent": "{{reply_agent}}"
       }
      },
      "result": {

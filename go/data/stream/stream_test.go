@@ -114,7 +114,7 @@ func TestASlowClientGetsAGapAndIsHungUp(t *testing.T) {
 	s := &sub{send: w.send, hangUp: w.hangUp, topics: map[string]bool{"chat": true}}
 	s.cond = sync.NewCond(&s.mu)
 	for i := int64(1); i <= MaxQueue+1; i++ {
-		ev := &Event{Cursor: i, Topic: "chat", Type: "chat.message", Data: json.RawMessage(`{}`)}
+		ev := &Event{Cursor: i, Topic: "chat", Type: "chat.line", Data: json.RawMessage(`{}`)}
 		s.offer(ev, msgOf(ev))
 	}
 	done := make(chan struct{})
@@ -132,7 +132,7 @@ func TestAppendedRowsAreServedInCursorOrderToWhoWantsThem(t *testing.T) {
 	if top != 0 {
 		t.Fatalf("top %d", top)
 	}
-	a := add(t, h, "chat", "chat.message", "bob")
+	a := add(t, h, "chat", "chat.line", "bob")
 	add(t, h, "proposals", "proposal.raised", "")
 	c := add(t, h, "tasks", "task.changed", "bob")
 	if err := h.poll(); err != nil {
@@ -160,13 +160,13 @@ func TestARowAnotherWriterAppendedIsServedToo(t *testing.T) {
 
 func TestAResumeReplaysWhatItMissedOnceAndThenGoesLive(t *testing.T) {
 	h, _ := rig(t)
-	a := add(t, h, "chat", "chat.message", "bob")
-	b := add(t, h, "chat", "chat.message", "bob")
+	a := add(t, h, "chat", "chat.line", "bob")
+	b := add(t, h, "chat", "chat.line", "bob")
 	w, top := subscribe(t, h, []string{"chat"}, "", &a.Cursor, nil)
 	if top != b.Cursor {
 		t.Fatalf("top %d", top)
 	}
-	c := add(t, h, "chat", "chat.message", "bob")
+	c := add(t, h, "chat", "chat.line", "bob")
 	if err := h.poll(); err != nil {
 		t.Fatal(err)
 	}
@@ -178,8 +178,8 @@ func TestAResumeReplaysWhatItMissedOnceAndThenGoesLive(t *testing.T) {
 
 func TestAResumeFromBeforeRetentionIsAGapAndTheConnectionStays(t *testing.T) {
 	h, d := rig(t)
-	a := add(t, h, "chat", "chat.message", "bob")
-	b := add(t, h, "chat", "chat.message", "bob")
+	a := add(t, h, "chat", "chat.line", "bob")
+	b := add(t, h, "chat", "chat.line", "bob")
 	if err := db.SetCursor(d, PrunedCursor, a.Cursor); err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestAResumeFromBeforeRetentionIsAGapAndTheConnectionStays(t *testing.T) {
 	if got := w.waitFor(t, 1); got[0] != "gap:retention" {
 		t.Fatalf("%v", got)
 	}
-	c := add(t, h, "chat", "chat.message", "bob")
+	c := add(t, h, "chat", "chat.line", "bob")
 	if err := h.poll(); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestAResumeMoreThanReplayMaxBehindIsAGap(t *testing.T) {
 	h, d := rig(t)
 	tx, _ := d.Begin()
 	for i := 0; i < ReplayMax+1; i++ {
-		if _, err := tx.Exec("INSERT INTO stream_log(ts, topic, type, data) VALUES(1, 'chat', 'chat.message', '{}')"); err != nil {
+		if _, err := tx.Exec("INSERT INTO stream_log(ts, topic, type, data) VALUES(1, 'chat', 'chat.line', '{}')"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -221,9 +221,9 @@ func TestAResumeMoreThanReplayMaxBehindIsAGap(t *testing.T) {
 func TestAnAgentFilterKeepsItsEventsAndThoseOfNoAgent(t *testing.T) {
 	h, _ := rig(t)
 	w, _ := subscribe(t, h, []string{"chat"}, "bob", nil, nil)
-	add(t, h, "chat", "chat.message", "alice")
-	b := add(t, h, "chat", "chat.message", "bob")
-	n := add(t, h, "chat", "chat.message", "")
+	add(t, h, "chat", "chat.line", "alice")
+	b := add(t, h, "chat", "chat.line", "bob")
+	n := add(t, h, "chat", "chat.line", "")
 	if err := h.poll(); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestAnAgentSessionIsSentWhatItsRoleMayRead(t *testing.T) {
 	i := add(t, h, "inbox", "inbox.added", "bob")
 	add(t, h, "tasks", "task.changed", "dave") // another's task
 	k := add(t, h, "tasks", "task.changed", "bob")
-	add(t, h, "chat", "chat.message", "bob") // a member's topic
+	add(t, h, "chat", "chat.line", "bob") // a member's topic
 	n := add(t, h, "agents", "agent.changed", "carol")
 	if err := h.poll(); err != nil {
 		t.Fatal(err)
@@ -272,8 +272,8 @@ func TestPruneDropsWhatIsPastRetentionAndRemembersHowFar(t *testing.T) {
 	h, d := rig(t)
 	now := time.Now()
 	l := &Log{DB: d, Now: func() time.Time { return now.Add(-policy.StreamKeep - time.Hour) }}
-	old, _ := l.Append(Entry{Topic: "chat", Type: "chat.message", Data: map[string]any{}})
-	fresh := add(t, h, "chat", "chat.message", "")
+	old, _ := l.Append(Entry{Topic: "chat", Type: "chat.line", Data: map[string]any{}})
+	fresh := add(t, h, "chat", "chat.line", "")
 	if err := h.Log.Prune(); err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestASubscriberThatOverflowedAndThenDiedStillGetsItsGap(t *testing.T) {
 	s := &sub{send: w.send, hangUp: w.hangUp, topics: map[string]bool{"chat": true}}
 	s.cond = sync.NewCond(&s.mu)
 	for i := int64(1); i <= MaxQueue+1; i++ {
-		ev := &Event{Cursor: i, Topic: "chat", Type: "chat.message", Data: json.RawMessage(`{}`)}
+		ev := &Event{Cursor: i, Topic: "chat", Type: "chat.line", Data: json.RawMessage(`{}`)}
 		s.offer(ev, msgOf(ev))
 	}
 	s.end()
@@ -331,7 +331,7 @@ func TestAPruneByAnotherWriterInBetweenNeverMovesTheMarkBack(t *testing.T) {
 	old := &Log{DB: d, Now: func() time.Time { return time.Now().Add(-policy.StreamKeep - time.Hour) }}
 	var last *Event
 	for i := 0; i < 3; i++ {
-		last, _ = old.Append(Entry{Topic: "chat", Type: "chat.message", Data: map[string]any{}})
+		last, _ = old.Append(Entry{Topic: "chat", Type: "chat.line", Data: map[string]any{}})
 	}
 	l := &Log{DB: d}
 	l.beforeTx = func() {

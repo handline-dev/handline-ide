@@ -167,7 +167,7 @@ func TestSayCarriesTheImageFilesItNamesAndRefusesAnythingElse(t *testing.T) {
 		t.Fatalf("the say carries %v %v", got, err)
 	}
 	if maps := attachments.New(r.home).MapsWith(got, "look"); len(maps) != 1 {
-		t.Fatalf("chat.messages shows %v", maps)
+		t.Fatalf("the chat shows %v", maps)
 	}
 	for i, f := range []string{dir + "/notes.md", dir + "/fake.png"} {
 		d := r.errData(r.one(s, "say", fmt.Sprintf(`{"target":"alice","body":"x","files":[%q],"request_id":"s%d"}`, f, i+2)))

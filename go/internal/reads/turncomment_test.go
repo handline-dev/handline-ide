@@ -3,7 +3,10 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/data/team/teamtest"
 )
 
 // A turn handed over with a comment reads as that comment: its ask is the comment's text as it reads now, comment names it, and the
@@ -41,21 +44,21 @@ func TestATurnReadsTheCommentItWasHandedOverWith(t *testing.T) {
 func TestTheFoundersTurnTheirAnswerAndANoteAreCardsInTheAgentsChat(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'amy', 'amy', 1, 'amy')")
+	addAgent(t, e, "amy", "")
+	addAgent(t, e, "bob", "")
+	amy := teamtest.Key(t, e.Home, "amy")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', '"+amy+"', '"+amy+"', 1, '"+amy+"')")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES"+
-		"(7, 1, 'amy', 'A or B?', 10), (8, 1, 'p1', 'A', 20), (9, 1, 'amy', '<@p1> A is in', 30), (10, 1, 'amy', 'plain', 40), (11, 1, 'amy', '<@p1> C or D?', 50)")
+		"(7, 1, '"+amy+"', 'A or B?', 10), (8, 1, 'p1', 'A', 20), (9, 1, '"+amy+"', '<@p1> A is in', 30), (10, 1, '"+amy+"', 'plain', 40), (11, 1, '"+amy+"', '<@p1> C or D?', 50)")
 	run(t, e, `INSERT INTO events(id, ts, agent, kind, payload) VALUES`+
-		`(1, 10, 'amy', 'task_turn_push', '{"task_id":1,"to":"p1","ask":"","comment":7}'), `+
-		`(2, 20, 'p1', 'task_turn_pop', '{"task_id":1,"agent":"p1","outcome":"pass","note":"A","to":"amy","comment":8}'), `+
-		`(3, 30, 'amy', 'comment_add', '{"task_id":1,"comment":9,"now":"<@p1> A is in"}'), `+
-		`(4, 40, 'amy', 'comment_add', '{"task_id":1,"comment":10,"now":"plain"}'), `+
-		`(5, 50, 'amy', 'comment_add', '{"task_id":1,"comment":11,"now":"<@p1> C or D?"}'), `+
-		`(6, 50, 'amy', 'task_turn_ask', '{"task_id":1,"agent":"p1","from":"A or B?","ask":"<@p1> C or D?","comment":11}')`)
+		`(1, 10, '`+amy+`', 'task_turn_push', '{"task_id":1,"to":"p1","ask":"","comment":7}'), `+
+		`(2, 20, 'p1', 'task_turn_pop', '{"task_id":1,"agent":"p1","outcome":"pass","note":"A","to":"`+amy+`","comment":8}'), `+
+		`(3, 30, '`+amy+`', 'comment_add', '{"task_id":1,"comment":9,"now":"<@p1> A is in"}'), `+
+		`(4, 40, '`+amy+`', 'comment_add', '{"task_id":1,"comment":10,"now":"plain"}'), `+
+		`(5, 50, '`+amy+`', 'comment_add', '{"task_id":1,"comment":11,"now":"<@p1> C or D?"}'), `+
+		`(6, 50, '`+amy+`', 'task_turn_ask', '{"task_id":1,"agent":"p1","from":"A or B?","ask":"<@p1> C or D?","comment":11}')`)
 	run(t, e, "UPDATE task_comments SET body = 'A or B? I recommend A' WHERE id = 7")
-	items, err := e.transcriptItems("amy", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, items := chatOf(t, e, amy)
 	var got []string
 	for _, it := range items {
 		if it["kind"] == "task_comment" {
@@ -63,22 +66,11 @@ func TestTheFoundersTurnTheirAnswerAndANoteAreCardsInTheAgentsChat(t *testing.T)
 			got = append(got, fmt.Sprintf("%s %v %s %q", c["kind"], c["comment"], c["who"], c["text"]))
 		}
 	}
-	want := `[turn 7 amy "A or B? I recommend A" answer 8 p1 "A" note 9 amy "<@p1> A is in" note 11 amy "<@p1> C or D?"]`
+	want := strings.ReplaceAll(`[turn 7 amy "A or B? I recommend A" answer 8 p1 "A" note 9 amy "<@p1> A is in" comment 10 amy "plain" note 11 amy "<@p1> C or D?"]`, "amy", amy)
 	if fmt.Sprint(got) != want {
 		t.Fatalf("got  %v\nwant %v", got, want)
 	}
-	for id := int64(1); id <= 3; id++ {
-		if _, agent, ok, err := e.TaskEventItem(id); err != nil || !ok || agent != "amy" {
-			t.Fatalf("event %d goes live to %q %v %v", id, agent, ok, err)
-		}
-	}
-	if _, _, ok, _ := e.TaskEventItem(5); !ok {
-		t.Fatal("a comment to the founder goes live as its line")
-	}
-	if _, _, ok, _ := e.TaskEventItem(6); ok {
-		t.Fatal("the turn put with that comment does not draw it again")
-	}
-	if items, _ := e.transcriptItems("bob", nil); len(items) != 0 {
+	if _, items := chatOf(t, e, teamtest.Key(t, e.Home, "bob")); len(items) != 0 {
 		t.Fatalf("not bob's: %v", items)
 	}
 }

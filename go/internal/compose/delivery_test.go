@@ -19,13 +19,13 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// sendingReasons is the sending_reason of each message chat.messages shows for alice, through the real composition.
+// sendingReasons is the sending_reason of each message chat.page shows for alice, through the real composition.
 func sendingReasons(t *testing.T, p *Parts, home string) []any {
 	t.Helper()
 	srv := rpc.NewServer(founder{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	srv.DB, srv.Names = p.db, teamtest.DB(t, home)
 	reads.Register(srv, reads.Env{DB: p.db, Home: home, Delivery: p.Delivery()})
-	r := call(t, srv, `{"jsonrpc":"2.0","id":2,"method":"chat.messages","params":{"agent":"alice","scope":"all"}}`)[0]
+	r := call(t, srv, `{"jsonrpc":"2.0","id":2,"method":"chat.page","params":{"agent":"alice"}}`)[0]
 	b, _ := json.Marshal(r)
 	if r["result"] != nil {
 		b, _ = json.Marshal(r["result"])

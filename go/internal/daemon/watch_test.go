@@ -16,9 +16,9 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 )
 
-// watchedTypes are the event types the test counts, one source change each: a task, an agent view, a task-done event (the founder's done notice), a request and a
-// proposal file.
-var watchedTypes = []string{"task.changed", "agent.changed", "for_you.notice", "chat.message", "proposal.raised"}
+// watchedTypes are the event types the test counts and how many of each its changes make: a task, an agent view, a task-done event (the
+// founder's done notice and a line of the chat), a request (a line too) and a proposal file.
+var watchedTypes = map[string]int{"task.changed": 1, "agent.changed": 1, "for_you.notice": 1, "chat.line": 2, "proposal.raised": 1}
 
 // watchedRows is how many rows of each type the daemon's stream holds once the watch has had its first look and the changes are made.
 func watchedRows(t *testing.T, watch bool) map[string]int {
@@ -42,8 +42,8 @@ func watchedRows(t *testing.T, watch bool) map[string]int {
 	if watch { // the last detector's first look sets its cursors
 		waitTrue(t, "the watch never had its first look", 20*time.Second, func() bool {
 			var n int
-			d.db.QueryRow("SELECT COUNT(*) FROM cursors WHERE name = 'stream:chat_prompts'").Scan(&n)
-			return n > 0
+			err := d.db.QueryRow("SELECT COUNT(*) FROM cursors WHERE name = 'stream:line_rows'").Scan(&n)
+			return err == nil && n > 0
 		})
 	} else {
 		time.Sleep(3 * watcher.Every)
@@ -74,7 +74,7 @@ func watchedRows(t *testing.T, watch bool) map[string]int {
 	}
 	count := func() map[string]int {
 		out := map[string]int{}
-		for _, typ := range watchedTypes {
+		for typ := range watchedTypes {
 			var n int
 			if err := d.db.QueryRow("SELECT COUNT(*) FROM stream_log WHERE type = ?", typ).Scan(&n); err != nil && err != sql.ErrNoRows {
 				t.Fatal(err)
@@ -105,8 +105,8 @@ func TestTheWatcherIsOffUnlessAskedForAndThenOneChangeIsOneRow(t *testing.T) {
 		}
 	}
 	for typ, n := range watchedRows(t, true) {
-		if n != 1 {
-			t.Errorf("one change wrote %d %s rows", n, typ)
+		if n != watchedTypes[typ] {
+			t.Errorf("one change wrote %d %s rows, want %d", n, typ, watchedTypes[typ])
 		}
 	}
 }

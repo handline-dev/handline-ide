@@ -3,11 +3,9 @@ package reads
 import (
 	"context"
 	"database/sql"
-	"sort"
 
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 var bashRowsSQL = actor.PersonSQL("requester") + " AND kind = 'say' AND body LIKE '!%' AND typed_at IS NOT NULL"
@@ -35,53 +33,6 @@ func BashLines(q *sql.DB, since int64) ([]BashLine, error) {
 		out = append(out, l)
 	}
 	return out, rows.Err()
-}
-
-// BashItems are the bash items of agent's sessions from second from up to second to (0 for no end), oldest first, read from the transcripts of
-// the sessions the founder's ! lines in that span went to; with no such line no transcript is read. Lines outside the span pair too, so that
-// one at its edge does not take another's command. waiting are the lines whose output is not recorded yet.
-func (e *Env) BashItems(agent string, from, to int64) (items []map[string]any, waiting []int64, err error) {
-	sent, err := query(e.DB, "SELECT id, ts, typed_at, landed_at, typed_session FROM requests WHERE target = ? AND "+bashRowsSQL+" ORDER BY id", agent)
-	if err != nil {
-		return nil, nil, err
-	}
-	var commands []transcript.Bash
-	read := map[string]bool{}
-	for _, r := range sent {
-		at := when(r)
-		if at < from || (to != 0 && at > to) {
-			continue
-		}
-		session, err := e.sessionTypedInto(agent, r)
-		if err != nil {
-			return nil, nil, err
-		}
-		if session == "" || read[session] {
-			continue
-		}
-		read[session] = true
-		path := (&handoff.Env{Home: e.Home}).FindTranscript(session, "")
-		if path == "" {
-			continue
-		}
-		found, err := transcript.BashCommands(path)
-		if err != nil {
-			continue // the transcript went between finding it and opening it: as if not found
-		}
-		commands = append(commands, found...)
-	}
-	sort.SliceStable(commands, func(i, j int) bool { return commands[i].ID < commands[j].ID })
-	pairs := pairBash(sent, commands)
-	for i, c := range commands {
-		if pairs[i] != 0 && !c.Done {
-			waiting = append(waiting, pairs[i])
-		}
-		if c.At < from || (to != 0 && c.At > to) {
-			continue
-		}
-		items = append(items, bashItemOf(c, pairs[i]))
-	}
-	return items, waiting, nil
 }
 
 // sessionTypedInto is the session a ! line was typed into: as it recorded, else the one the agent had started by then.
@@ -126,30 +77,4 @@ func bashItemOf(c transcript.Bash, request int64) map[string]any {
 		item["request"] = request
 	}
 	return item
-}
-
-// withBashItems adds to a chat.transcript page the bash items in its span: from the oldest item when older ones remain, else from the start,
-// up to before. A since page spans from since's second.
-func (e *Env) withBashItems(agent string, items []map[string]any, before, since *int64, more bool) ([]map[string]any, error) {
-	var from, to int64
-	switch {
-	case since != nil:
-		from = *since / 1_000_000
-	case more && len(items) > 0:
-		from = items[0]["id"].(int64) / 1_000_000
-	}
-	if before != nil {
-		to = *before / 1_000_000
-	}
-	bash, _, err := e.BashItems(agent, from, to)
-	if err != nil {
-		return nil, err
-	}
-	for _, it := range bash {
-		if before == nil || it["id"].(int64) < *before {
-			items = append(items, it)
-		}
-	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i]["id"].(int64) < items[j]["id"].(int64) })
-	return items, nil
 }

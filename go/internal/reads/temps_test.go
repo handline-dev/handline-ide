@@ -11,7 +11,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// A seat's hire and its leave are lines in the chat of the agent it is of, naming the task and how it ended; the live event is the same item.
+// A seat's hire and its leave are lines in the chat of the agent it is of, naming the task and how it ended.
 func TestASeatsHireAndLeaveAreLinesInItsAgentsChat(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -23,11 +23,7 @@ func TestASeatsHireAndLeaveAreLinesInItsAgentsChat(t *testing.T) {
 	} {
 		run(t, e, q)
 	}
-	got, err := e.chatTranscript(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := got.(map[string]any)["items"].([]any)
+	_, items := chatOf(t, e, bob)
 	want := []map[string]any{
 		{"task_id": int64(7), "seat": "a9", "phase": "started"},
 		{"task_id": int64(7), "seat": "a9", "phase": "ended", "ended": "handed_off"},
@@ -36,13 +32,9 @@ func TestASeatsHireAndLeaveAreLinesInItsAgentsChat(t *testing.T) {
 		t.Fatalf("%d items: %v", len(items), items)
 	}
 	for i, w := range want {
-		m := items[i].(map[string]any)
+		m := items[i]
 		if m["kind"] != "concurrent_work" || !reflect.DeepEqual(m["concurrent_work"], w) {
 			t.Fatalf("item %d: %v, want %v", i, m, w)
-		}
-		live, agent, ok, err := e.TaskEventItem(int64(i + 1))
-		if err != nil || !ok || agent != bob || !reflect.DeepEqual(live, m) {
-			t.Fatalf("live item %d: %v %q %v %v", i, live, agent, ok, err)
 		}
 	}
 }
@@ -79,10 +71,9 @@ func TestASeatsTranscriptForATaskIsBoundedByThatHire(t *testing.T) {
 		params map[string]any
 		want   []int64
 	}{
-		{map[string]any{"agent": seat}, []int64{1500, 2500, 3000, 3500, 4500}},
 		{map[string]any{"agent": seat, "task": json.Number(fmt.Sprint(7))}, []int64{2500, 3000}},
 		{map[string]any{"agent": seat, "task": json.Number(fmt.Sprint(8))}, []int64{4500}},
-		{map[string]any{"agent": seat, "task": json.Number(fmt.Sprint(7)), "before": json.Number(fmt.Sprint(2600 * 1_000_000))}, []int64{2500}},
+		{map[string]any{"agent": seat, "task": json.Number("7"), "limit": json.Number("1")}, []int64{3000}},
 	} {
 		if got := seen(c.params); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%v: %v, want %v", c.params, got, c.want)
@@ -91,5 +82,8 @@ func TestASeatsTranscriptForATaskIsBoundedByThatHire(t *testing.T) {
 	_, err = e.chatTranscript(nil, map[string]any{"agent": seat, "task": json.Number(fmt.Sprint(9))})
 	if re, ok := err.(*rpc.Error); !ok || re.Data["what"] != "task" {
 		t.Fatalf("a task the seat was never hired for: %v", err)
+	}
+	if _, err = e.chatTranscript(nil, map[string]any{"agent": seat}); err == nil {
+		t.Fatal("a read with no task")
 	}
 }

@@ -1,4 +1,4 @@
-// A transcript item as chat.transcript, chat.locate and the live event carry it: only what a folded step shows; chat.step gives it whole.
+// A transcript item as chat.page, chat.transcript, chat.locate and the live event carry it: only what a folded step shows; chat.step gives it whole.
 import type { TranscriptItem } from '@handline/contract';
 
 const ROW_MAX = 200;

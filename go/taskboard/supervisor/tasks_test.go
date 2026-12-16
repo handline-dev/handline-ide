@@ -293,7 +293,7 @@ func TestAnOwnerBusyWithItsCurrentTaskIsStillToldTheUnblock(t *testing.T) {
 	if !strings.Contains(strings.Join(r.term.typed, "\n"), "task T3 is unblocked - T2, its last open blocker, discarded") {
 		t.Fatalf("%q", r.term.typed)
 	}
-	// chat.transcript draws this event as the freed task's card: the closer is its agent and closed_task the blocker.
+	// The chat draws this event as the freed task's card: the closer is its agent and closed_task the blocker.
 	var events int
 	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM events WHERE kind = 'task_unblocked' AND agent = 'carol' AND json_extract(payload, '$.task_id') = ? AND json_extract(payload, '$.closed_task') = ?"),
 		waiting, blocker).Scan(&events)

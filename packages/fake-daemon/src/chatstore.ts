@@ -1,4 +1,4 @@
-// The fake daemon's chat messages and transcripts: what chat.messages, chat.transcript and the finders answer, and the one place a message changes.
+// The fake daemon's chat messages and transcripts: what chat.page, chat.transcript and the finders answer, and the one place a message changes.
 import type { ChatLine, ChatLineRemoved, ChatMessage, ImagePart, Task, TextPart, TranscriptItem, Working } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { aroundOf, pageOf, partsOf, tasksNamed } from '#src/chat-page.ts';
@@ -22,9 +22,9 @@ function chatPerson(m: ChatMessage): string {
 }
 
 export type Emit = (
-  type: 'chat.message' | 'chat.message_removed' | 'chat.transcript' | 'chat.working' | 'chat.line' | 'chat.line_removed',
+  type: 'chat.working' | 'chat.line' | 'chat.line_removed',
   agent: string,
-  data: ChatMessage | TranscriptItem | Working | { id: number } | ChatLine | ChatLineRemoved,
+  data: Working | ChatLine | ChatLineRemoved,
 ) => void;
 
 /** The rows of tasks by number, as tasks.list gives them. */
@@ -59,14 +59,7 @@ export class ChatStore {
   protected sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>;
 
   constructor(emit: Emit, now: () => string, sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>) {
-    // Each line is told twice, as the daemon tells it: by the older event and as chat.page's line.
-    this.emit = (type, agent, data) => {
-      const sent = type === 'chat.transcript' ? lean(data as TranscriptItem) : data;
-      emit(type, agent, sent);
-      if (type === 'chat.message') emit('chat.line', agent, { message: data as ChatMessage });
-      else if (type === 'chat.transcript') emit('chat.line', agent, { item: sent as TranscriptItem });
-      else if (type === 'chat.message_removed') emit('chat.line_removed', agent, { message: (data as { id: number }).id });
-    };
+    this.emit = emit;
     this.now = now;
     this.sessions = sessions;
   }
@@ -105,15 +98,15 @@ export class ChatStore {
     }
     return undefined;
   }
-  /** Changes a transcript item and sends it again as chat.transcript. */
+  /** Changes a transcript item and tells it again. */
   changeItem(agent: string, item: TranscriptItem, patch: Partial<TranscriptItem>) {
     Object.assign(item, patch);
-    this.emit('chat.transcript', agent, item);
+    this.tellItem(agent, item);
   }
   change(m: ChatMessage & { agent: string }, patch: Partial<ChatMessage>) {
     const was = this.listed(m);
     Object.assign(m, patch, { state_at: this.now() });
-    if (was && !this.listed(m)) this.emit('chat.message_removed', m.agent, { id: m.id });
+    if (was && !this.listed(m)) this.emit('chat.line_removed', m.agent, { message: m.id });
     else this.tell(m);
   }
   /** How many messages name image id or were sent with it: attachment.remove's count. */
@@ -172,11 +165,10 @@ export class ChatStore {
     t.items.push({ id, at: item.at ?? this.now(), ...item });
     return id;
   }
-  /** A transcript item the daemon writes now, sent as chat.transcript. */
+  /** A transcript item the daemon writes now, told as a line. */
   addItem(agent: string, item: Omit<TranscriptItem, 'id' | 'at'>): void {
     const id = this.seedItem(agent, item);
-    this.emit(
-      'chat.transcript',
+    this.tellItem(
       agent,
       this.thread(agent).items.find((i) => i.id === id)!,
     );
@@ -203,25 +195,10 @@ export class ChatStore {
 
   // ---- methods ----
 
-  messagesOf(p: Record<string, unknown>) {
-    const agent = String(p.agent);
-    const limit = typeof p.limit === 'number' ? p.limit : 50;
-    let list = this.messages.filter((m) => m.agent === agent && this.listed(m));
-    if (typeof p.before === 'number') list = list.filter((m) => m.id < (p.before as number));
-    if (typeof p.since === 'number') list = list.filter((m) => m.id > (p.since as number));
-    // since pages forward from the id (the oldest after it first), before pages back from the newest.
-    list = list.sort((a, b) => (typeof p.since === 'number' ? a.id - b.id : b.id - a.id));
-    const page = list.slice(0, limit).sort((a, b) => b.id - a.id);
-    return { messages: page.map((m) => this.view(m)), more: list.length > limit };
-  }
-
+  /** The newest `limit` of the seat's items, whichever task they were for: the fake keeps no hires. */
   transcriptOf(p: Record<string, unknown>) {
     const t = this.thread(String(p.agent));
-    const limit = typeof p.limit === 'number' ? p.limit : 50;
-    let items = t.items;
-    if (typeof p.before === 'number') items = items.filter((i) => i.id < (p.before as number));
-    if (typeof p.since === 'number') items = items.filter((i) => i.id > (p.since as number));
-    return { items: items.slice(-limit).map(lean), more: items.length > limit, working: t.working };
+    return { items: t.items.slice(-((p.limit as number | undefined) ?? 50)).map(lean), working: t.working };
   }
 
   /** One tool or thinking item of the agent whole. */
@@ -275,8 +252,6 @@ export class ChatStore {
       more_older: older,
       more_newer: newer,
       transcript: items,
-      transcript_more_older: false,
-      transcript_more_newer: false,
       tasks: tasks(tasksNamed({ messages, items })),
     };
   }
@@ -303,6 +278,9 @@ export class ChatStore {
   }
   /** A message to its chat, when the chat lists it. */
   protected tell(m: ChatMessage & { agent: string }): void {
-    if (this.listed(m)) this.emit('chat.message', m.agent, this.view(m));
+    if (this.listed(m)) this.emit('chat.line', m.agent, { message: this.view(m) });
+  }
+  protected tellItem(agent: string, item: TranscriptItem): void {
+    this.emit('chat.line', agent, { item: lean(item) });
   }
 }

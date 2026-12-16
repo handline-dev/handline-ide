@@ -34,11 +34,11 @@ func TestAPersonsEventGoesToThatPersonOnly(t *testing.T) {
 func TestAnEventHiddenFromAPersonIsNotSentToThem(t *testing.T) {
 	bob := "a3"
 	s := &sub{topics: map[string]bool{"chat": true}, person: "p2"}
-	s.hides = func(ev *Event) bool { return ev.Type == "chat.transcript" }
-	if s.wants(&Event{Topic: "chat", Type: "chat.transcript", Agent: &bob}) {
+	s.hides = func(ev *Event) bool { return ev.Type == "chat.line_removed" }
+	if s.wants(&Event{Topic: "chat", Type: "chat.line_removed", Agent: &bob}) {
 		t.Error("a hidden event was sent")
 	}
-	if !s.wants(&Event{Topic: "chat", Type: "chat.message", Agent: &bob}) {
+	if !s.wants(&Event{Topic: "chat", Type: "chat.line", Agent: &bob}) {
 		t.Error("an event not hidden was kept back")
 	}
 }
@@ -54,7 +54,7 @@ func TestASubscriptionToAnAgentTakesThePersonsSeatOfIt(t *testing.T) {
 		return agent
 	}
 	for agent, want := range map[string]bool{bob: true, kims: true, cat: false} {
-		if got := s.wants(&Event{Topic: "chat", Type: "chat.message", Agent: &agent}); got != want {
+		if got := s.wants(&Event{Topic: "chat", Type: "chat.line", Agent: &agent}); got != want {
 			t.Errorf("an event of %s: %v", agent, got)
 		}
 	}

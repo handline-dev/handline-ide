@@ -201,7 +201,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 6,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{ask_agent}}"
       }

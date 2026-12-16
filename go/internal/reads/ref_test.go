@@ -33,16 +33,13 @@ func TestEachReadOfARequestCarriesItsRef(t *testing.T) {
 		t.Errorf("task.get requests: %v", r)
 	}
 
-	msgs, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	refs := map[float64]any{}
-	for _, m := range asJSON(msgs)["messages"].([]any) {
-		refs[m.(map[string]any)["id"].(float64)] = m.(map[string]any)["ref"]
+	msgs, _ := chatOf(t, e, bob)
+	refs := map[int64]any{}
+	for _, m := range msgs {
+		refs[m["id"].(int64)] = m["ref"]
 	}
 	if refs[2] != "aaaaaaaaaaa2" { // 1, the founder's task delivery, is drawn as its task card
-		t.Errorf("chat.messages: %v", refs)
+		t.Errorf("chat.page: %v", refs)
 	}
 
 	inbox, err := e.FounderItems(0)

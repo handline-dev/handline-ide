@@ -23,9 +23,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
-       "agent": "{{ask_agent}}"
+       "agent": "{{ask_agent}}",
+       "limit": 200
       }
      },
      "result": {
@@ -64,7 +65,7 @@
   {
    "name": "chat.send.a_quote_is_kept_with_the_message",
    "spec": "chat.send",
-   "about": "A quote of the parent's words, whitespace aside, is kept with the message, collapsed, and chat.messages shows it (needs --var ask_agent: an agent with one open question to the person, which reads `which one?`).",
+   "about": "A quote of the parent's words, whitespace aside, is kept with the message, collapsed, and chat.page shows it (needs --var ask_agent: an agent with one open question to the person, which reads `which one?`).",
    "as": "founder",
    "steps": [
     {
@@ -84,9 +85,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
-       "agent": "{{ask_agent}}"
+       "agent": "{{ask_agent}}",
+       "limit": 200
       }
      },
      "result": {
@@ -126,7 +128,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{ask_agent}}"
       }
@@ -166,9 +168,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
-       "agent": "{{ask_agent}}"
+       "agent": "{{ask_agent}}",
+       "limit": 200
       }
      },
      "result": {
@@ -229,9 +232,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
-       "agent": "{{ask_agent}}"
+       "agent": "{{ask_agent}}",
+       "limit": 200
       }
      },
      "result": {

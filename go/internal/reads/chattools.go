@@ -12,10 +12,10 @@ import (
 	"github.com/handline/handline/go/scheduler/session"
 )
 
-// toolItems are agent's tool calls and thinking blocks as chat.transcript items: only what a folded row shows (a call's first line, its
+// toolItems are agent's tool calls and thinking blocks as chat items: only what a folded row shows (a call's first line, its
 // line count and the size of its file change, whether it still runs); chat.step reads the rest. A step a subagent made names the item of
-// the call that ran it. turn is whether the agent's turn runs, nil to read it.
-func (e *Env) toolItems(agent string, tools []transcript.Tool, turn *bool) ([]map[string]any, error) {
+// the call that ran it. turn is whether the agent's turn runs.
+func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map[string]any, error) {
 	run, err := e.runningOf(agent, tools, turn)
 	if err != nil {
 		return nil, err
@@ -150,17 +150,8 @@ func (r running) running(t transcript.Tool) bool {
 // turnBeganSQL is when agent's turn began: its newest prompt or turn end (an interrupt writes no Stop), read back from its newest event.
 const turnBeganSQL = "SELECT ts FROM events WHERE agent = ? AND kind IN ('UserPromptSubmit', 'Stop') ORDER BY id DESC LIMIT 1"
 
-func (e *Env) runningOf(agent string, tools []transcript.Tool, turn *bool) (running, error) {
-	r := running{background: map[string]bool{}}
-	if turn == nil {
-		w, err := e.working(agent)
-		if err != nil {
-			return running{}, err
-		}
-		r.turn = w["turn_running"] == true
-	} else {
-		r.turn = *turn
-	}
+func (e *Env) runningOf(agent string, tools []transcript.Tool, turn bool) (running, error) {
+	r := running{background: map[string]bool{}, turn: turn}
 	if r.turn && slices.ContainsFunc(tools, func(t transcript.Tool) bool { return !t.Thinking && t.Output == nil }) {
 		if err := e.DB.QueryRow(turnBeganSQL, agent).Scan(&r.began); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return running{}, err
@@ -183,33 +174,4 @@ func (e *Env) runningOf(agent string, tools []transcript.Tool, turn *bool) (runn
 		}
 	}
 	return r, nil
-}
-
-// RecentToolsKept is how many of an agent's newest tool and thinking items RecentTools reads.
-const RecentToolsKept = 50
-
-// RecentTools are agent's newest tool and thinking items, oldest first, as chat.transcript gives them, for the live event that tells a
-// call that stopped running; with from above 0, also every item from that id's second on, up to a page, so an older call still told
-// running is read again. turn is whether the agent's turn runs.
-func (e *Env) RecentTools(agent string, turn bool, from int64) ([]map[string]any, error) {
-	tools, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{Limit: RecentToolsKept})
-	if err != nil {
-		return nil, err
-	}
-	if from > 0 && (len(tools) == 0 || tools[0].ID > from) {
-		older, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{Since: from, Limit: maxLimit})
-		if err != nil {
-			return nil, err
-		}
-		have := map[int64]bool{}
-		for _, t := range tools {
-			have[t.ID] = true
-		}
-		for _, t := range older {
-			if !have[t.ID] {
-				tools = append(tools, t)
-			}
-		}
-	}
-	return e.toolItems(agent, tools, &turn)
 }

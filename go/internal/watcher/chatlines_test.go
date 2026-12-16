@@ -55,7 +55,7 @@ func newLineRig(t *testing.T) *lineRig {
 		t.Fatal(err)
 	}
 	env := reads.Env{DB: d, Home: home}
-	r := &lineRig{bashRig: &bashRig{chat, nil, dir}, srv: rpc.NewServer(nil, "", 0, "local", func(string, ...any) {}),
+	r := &lineRig{bashRig: &bashRig{chat, dir}, srv: rpc.NewServer(nil, "", 0, "local", func(string, ...any) {}),
 		lines: &ChatLines{Reads: &env}, open: map[string]*openChat{}}
 	reads.Register(r.srv, env)
 	teamtest.Seed(t, home, "bob")
@@ -375,6 +375,9 @@ func (w *lineWrites) items() []lineWrite {
 		{"a run of a reply's", func() {
 			_, err := cmdruns.Start(w.d, cmdruns.Block{Message: w.reply, N: 1, Owner: cmdruns.ByReply}, "%8", w.bob, "make", w.now)
 			w.must(err)
+		}},
+		{"the end of both runs", func() {
+			w.must(cmdruns.Settle(w.d, func() (map[string]term.PaneRun, func(string) bool) { return map[string]term.PaneRun{}, nil }, w.now+5, nil))
 		}},
 	}
 }

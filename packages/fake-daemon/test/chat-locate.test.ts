@@ -18,8 +18,6 @@ test('chat.locate takes a msg_ name or a bare hash and returns the transcript of
       got.transcript.map((i) => i.text),
       ['before', 'after'],
     );
-    assert.equal(got.transcript_more_older, false);
-    assert.equal(got.transcript_more_newer, false);
   }
 });
 

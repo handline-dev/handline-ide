@@ -158,9 +158,18 @@ def agent_changed(agent: str, state: str):
     return lambda ev: ev["type"] == "agent.changed" and ev.get("agent") == agent and ev["data"].get("state") == state
 
 
+def message(ev: dict) -> dict:
+    """The message a chat.line event tells; {} for any other event."""
+    return (ev["data"].get("message") if ev["type"] == "chat.line" else None) or {}
+
+
 def landed(req: int | None):
     """A founder message the daemon delivered into the agent's session (chat.send is how a structured session takes input)."""
-    return lambda ev: ev["type"] == "chat.message" and ev["data"].get("id") == req and bool(ev["data"].get("landed_at"))
+    return lambda ev: message(ev).get("id") == req and bool(message(ev).get("landed_at"))
+
+
+def said(a: str, word: str):
+    return lambda ev: message(ev).get("from") == a and word in (message(ev).get("body") or "")
 
 
 def yes(prompt: dict) -> str:
@@ -279,8 +288,7 @@ def hook_permission(r: Run, work: Path, allow: bool) -> None:
         else:
             d.write("prompt.answer", {"agent": a, "prompt": prompt["id"], "choice": "deny", "note": f"e2e {nonce}: reply NOTED"})
         if not allow:
-            r.step("deny: the agent read the note", t, lambda ev: ev["type"] == "chat.message" and ev["data"].get("from") == a
-                   and "NOTED" in (ev["data"].get("body") or ""), model=True)
+            r.step("deny: the agent read the note", t, said(a, "NOTED"), model=True)
         r.step(f"{word}: the agent went on to idle", t, agent_changed(a, "idle"), model=True)
         if (work / f"e2e-{word}-{nonce}.txt").exists() != allow:
             r.fail(f"{word}: the answer took effect", f"e2e-{word}-{nonce}.txt {'missing' if allow else 'made'} in {work}")
@@ -308,10 +316,9 @@ def terminal_turns(r: Run, sock: str, config_dir: str, root: Path, group: int) -
     r.step("working after the message was sent", t, agent_changed(a, "running"))
     # The founder's message is typed as the person's prompt (-founder-typed), so its reply is the turn's text, read from the transcript.
     reply = r.step("typed message's reply reached the founder chat", t,
-                   lambda ev: ev["type"] == "chat.message" and ev["data"].get("from") == a and "PONG" in (ev["data"].get("body") or ""),
-                   model=True)
+                   said(a, "PONG"), model=True)
     if reply:
-        print(f"live-e2e: founder request {req}, reply {reply['data'].get('id')}: {reply['data'].get('body')!r}", flush=True)
+        print(f"live-e2e: founder request {req}, reply {message(reply).get('id')}: {message(reply).get('body')!r}", flush=True)
     idle = r.s.wait(t, agent_changed(a, "idle"), time.time() + MODEL_S)
     replied = None
     for _ in range(25):  # Claude Code writes the hook's summary line after the hook ran, so it can land after the idle it caused
@@ -398,8 +405,7 @@ def pong(r: Run, agent: str, body: str, word: str, name: str) -> float | None:
     typed = r.s.wait(t, landed(req), t + MODEL_S + SLOW_S)
     r.record({"step": f"{name}: send to typed", "paced_by": "daemon+model", "result": "pass" if typed else "missing",
               "seconds": round(typed[0] - t, 2) if typed else None})
-    reply = r.s.wait(t, lambda ev: ev["type"] == "chat.message" and ev["data"].get("from") == agent and word in (ev["data"].get("body") or ""),
-                     t + MODEL_S + SLOW_S)
+    reply = r.s.wait(t, said(agent, word), t + MODEL_S + SLOW_S)
     r.record({"step": f"{name}: reply", "paced_by": "model", "result": "pass" if reply else "missing",
               "seconds": round(reply[0] - t, 2) if reply else None})
     return round(typed[0] - t, 2) if typed else None
@@ -427,10 +433,6 @@ def chat_socket(home: Path, agent: str) -> Path:
     """Where the agent's Chat holder serves (paths.ChatSocket)."""
     import hashlib
     return home / "chat" / (hashlib.sha256(agent.encode()).hexdigest()[:12] + ".sock")
-
-
-def said(a: str, word: str):
-    return lambda ev: ev["type"] == "chat.message" and ev["data"].get("from") == a and word in (ev["data"].get("body") or "")
 
 
 def chat_turns(r: Run, home: Path, root: Path, binary: str, account: dict, tmux: str, group: int, key: str) -> tuple[Run, int]:

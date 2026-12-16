@@ -110,7 +110,7 @@ export class FakeChat extends ChatStore {
     const t = this.thread(agent);
     const full: TranscriptItem = { id: this.nextItem++, at: this.now(), ...item };
     t.items.push(full);
-    this.emit('chat.transcript', agent, full);
+    this.tellItem(agent, full);
   }
 
   /** Types a queued message now, ahead of the scripted order. */

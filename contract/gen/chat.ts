@@ -60,7 +60,7 @@ export type ChatMessage = {
   /** `body` cut at the images it names, in order, then one part per image sent with it in `attachments` that the body does not name (an empty caption); present only when the message has an image. The text parts joined give `body` with each reference left out. */
   parts?: (TextPart | ImagePart)[];
   parent_item?: {
-    /** The transcript item id. chat.transcript with since=id reads the page that shows it. */
+    /** The transcript item id. */
     id: number;
     /** The reply's first 300 characters (Unicode code points, no ellipsis) when the message was sent. */
     text: string;
@@ -92,11 +92,11 @@ export type ChatLineRemoved = {
 };
 
 export type TranscriptItem = {
-  /** Its time and its source's row, so it never changes. An item that arrives in a second a client has read up to can sort before the last one it has: `since` reads from that second and a client drops the ids it already holds. For kind reply it is also what chat.send takes as parent_item. A reply has one of two sources, told apart by the last digit of its number within the second: a structured session's text block (even; the same id on every read and in the live event's `item`) and the answer to a request (odd); each is the same on every read, and chat.transcript lists both. Source numbers within the second: 0 reply, 1 prompt, 2 task event, 3 tool call or thinking block (its number is its place in the agent's transcript rows), 4 session start (its number is the session_starts row), 5 bash command (its number is its place in the session's transcript). */
+  /** Its time and its source's row, so it never changes. For kind reply it is also what chat.send takes as parent_item. A reply has one of two sources, told apart by the last digit of its number within the second: a structured session's text block (even; the same id on every read and in the live event's `item`) and the answer to a request (odd); each is the same on every read, and chat.page lists both. Source numbers within the second: 0 reply, 1 prompt, 2 task event, 3 tool call or thinking block (its number is its place in the agent's transcript rows), 4 session start (its number is the session_starts row), 5 bash command (its number is its place in the session's transcript). */
   id: number;
   at: Timestamp;
   kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work";
-  /** For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.transcript, chat.locate and the live event only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer. */
+  /** For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.page, chat.transcript, chat.locate and chat.line only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer. */
   text?: string;
   tool?: string;
   /** For kind tool: the one-line description the agent gave the call (a Bash call's `description` input), when it gave one; `text` stays what it was asked. */
@@ -126,9 +126,9 @@ export type TranscriptItem = {
   added?: number;
   /** For kind tool, when its result made a file change (chat.step's `diff`): the lines the whole change removed, the cut ones included. */
   removed?: number;
-  /** For kind tool: true while the call runs: it has no result and the agent's turn is still going, or it was started in the background and its job is in the agent's background list (AgentView.background). Absent once it stops; a live chat.transcript event sends the item again then. */
+  /** For kind tool: true while the call runs: it has no result and the agent's turn is still going, or it was started in the background and its job is in the agent's background list (AgentView.background). Absent once it stops; a chat.line sends the item again then. */
   running?: boolean;
-  /** Kind reply only: the runs of this reply's command blocks (shell.open block "r<id>:<n>"), one per block, oldest start first, as ChatMessage.runs. Absent when none was started. A start and an end send the item again as a chat.transcript event. */
+  /** Kind reply only: the runs of this reply's command blocks (shell.open block "r<id>:<n>"), one per block, oldest start first, as ChatMessage.runs. Absent when none was started. A start and an end send the item again as a chat.line. */
   runs?: CommandRun[];
   /** Prompt card; `open` says whether it can still be answered. */
   prompt?: Prompt;
@@ -165,7 +165,7 @@ export type TranscriptItem = {
       now: string;
     }[];
   };
-  /** For kind session: a conversation of this agent began here, or it was restarted into the same one. Listed for every session start that did not resume the old conversation, and for a resume whose cause is `restart`, `settings_applied` or `move` or that changed a setting, once its session id is known (a fresh launch has none for its first seconds). When one begins the daemon publishes the item as chat.transcript, as it does a reply. */
+  /** For kind session: a conversation of this agent began here, or it was restarted into the same one. Listed for every session start that did not resume the old conversation, and for a resume whose cause is `restart`, `settings_applied` or `move` or that changed a setting, once its session id is known (a fresh launch has none for its first seconds). When one begins the daemon publishes the item as a chat.line, as it does a reply. */
   session?: {
     id: string;
     started: Timestamp;
@@ -326,24 +326,13 @@ export type LineChange = {
 };
 
 export interface ChatMethods {
-  "chat.messages": { params: {
-  agent: Who;
-  before?: number;
-  since?: number;
-  limit?: number;
-}; result: {
-    messages: ChatMessage[];
-    more: boolean;
-  } & ReadCursor };
   "chat.transcript": { params: {
   agent: Who;
-  before?: number;
-  since?: number;
+  /** The most items, the newest of them, default 50. */
   limit?: number;
-  task?: number;
+  task: number;
 }; result: {
     items: TranscriptItem[];
-    more: boolean;
     working: Working;
   } & ReadCursor };
   "chat.page": { params: {
@@ -351,9 +340,9 @@ export interface ChatMethods {
   before?: string;
   limit?: number;
 }; result: {
-    /** The messages chat.messages lists, oldest first, each with its `part`. */
+    /** The lines of the chat, oldest first, each with its `part`: a person's words with the agent either way (not a person's task delivery or a proposal's outcome, drawn as their cards), what it says to another agent, what another agent sends it with a task or as a temp of it, and what it was sent on a schedule; never the task board's own. A message never delivered (taken back, refused) is not listed, save the task an agent opened, in its own chat. */
     messages: ChatMessage[];
-    /** The agent's transcript, oldest first in each part, each with its `part`: chat.transcript's items, but the task events are the changes the agent made itself and those that freed a task for it, and its own comments are items too. */
+    /** The agent's transcript, oldest first in each part, each with its `part`: its replies, tool calls, thinking, prompt cards and session starts, the task changes it made itself and those that freed a task for it, and its own comments. */
     items: TranscriptItem[];
     /** The tasks the lines name, as tasks.list gives them. */
     tasks: Task[];
@@ -385,10 +374,6 @@ export interface ChatMethods {
     more_newer: boolean;
     /** The items of the window's parts, oldest first, as chat.page gives them. */
     transcript: TranscriptItem[];
-    /** Always false: transcript holds every item of the window's parts. */
-    transcript_more_older: boolean;
-    /** Always false, as transcript_more_older. */
-    transcript_more_newer: boolean;
     /** The tasks the lines name, as tasks.list gives them. */
     tasks: Task[];
   } };
@@ -423,7 +408,7 @@ export interface ChatMethods {
   attachments?: AttachmentId[];
   /** Files and folders on the daemon's machine named by absolute path, not copied (x-attachments, refs). Founder only: another caller is refused, gate role. Counted with attachments, at most 6 in all (bad_request, field refs). Then body may be empty. Not with task (bad_request, field refs). */
   refs?: string[];
-  /** A reply of the agent's own that this message answers: the `id` of an item of kind reply that chat.transcript lists for this agent (a structured session's text block, whose live event carries the same id as `item`, or the answer to a request). The agent's turn text has no message number, so it cannot be `parent`; the two do not go together, nor does this with task (bad_request, field parent_item). It may go with attachments. An id that is no item of this agent's transcript, or one of another agent's, is not_found (what: item); one that is not a reply (a tool call, a prompt, a task event, a session) is bad_request. */
+  /** A reply of the agent's own that this message answers: the `id` of an item of kind reply that chat.page lists for this agent (a structured session's text block, whose live event carries the same id as `item`, or the answer to a request). The agent's turn text has no message number, so it cannot be `parent`; the two do not go together, nor does this with task (bad_request, field parent_item). It may go with attachments. An id that is no item of this agent's transcript, or one of another agent's, is not_found (what: item); one that is not a reply (a tool call, a prompt, a task event, a session) is bad_request. */
   parent_item?: number;
   /** For a structured agent whose turn is running: now joins the running turn, queue (the default) is held by the daemon and written when the turn ends, one message per turn. With no turn running they are the same. A terminal agent accepts the field and ignores it. Another word is bad_request. */
   delivery?: "now" | "queue";
@@ -682,7 +667,6 @@ export interface ChatMethods {
 }
 
 export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
-  "chat.messages": { role: "member", callers: null, write: false, since: 1 },
   "chat.transcript": { role: "member", callers: null, write: false, since: 1 },
   "chat.page": { role: "member", callers: null, write: false, since: 1 },
   "chat.locate": { role: "member", callers: null, write: false, since: 1 },
@@ -707,8 +691,7 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.page" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "attachment.files" | "inbox.list" | "inbox.queue" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
-  "chat.messages": {"resource": "chat-messages", "feed": "chat"},
+export const CHAT_APP_CACHE: { [K in "chat.transcript" | "chat.page" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "attachment.files" | "inbox.list" | "inbox.queue" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "chat.transcript": {"resource": "chat-transcript", "id": "agent", "feed": "chat"},
   "chat.page": {"resource": "chat-page", "id": "agent", "feed": "chat"},
   "chat.locate": {"resource": "chat-locate", "feed": null},

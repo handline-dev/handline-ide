@@ -66,7 +66,7 @@ func TestAlwaysIsOfferedOnlyToAnOwner(t *testing.T) {
 						t.Errorf("%s: the first choice says %v to %s", from, label, who)
 					}
 				}
-				for _, method := range []string{"agent.get", "prompt.list", "chat.transcript", "chat.page", "chat.locate"} {
+				for _, method := range []string{"agent.get", "prompt.list", "chat.page", "chat.locate"} {
 					params := map[string]any{"agent": bob}
 					if method == "chat.locate" {
 						params = map[string]any{"request": fmt.Sprintf("aaaaaaa%d", c.block)}
@@ -77,12 +77,12 @@ func TestAlwaysIsOfferedOnlyToAnOwner(t *testing.T) {
 					}
 					check(method, promptIn(t, got))
 				}
-				for typ, data := range map[string]any{"agent.detail": detailed, "chat.transcript": item, "chat.line": map[string]any{"item": item}} {
+				for typ, data := range map[string]any{"agent.detail": detailed, "chat.line": map[string]any{"item": item}} {
 					b, err := json.Marshal(data)
 					if err != nil {
 						t.Fatal(err)
 					}
-					ev := &stream.Event{Topic: map[string]string{"agent.detail": "agents", "chat.transcript": "chat", "chat.line": "chat"}[typ], Type: typ, Agent: &c.agent, Data: b}
+					ev := &stream.Event{Topic: map[string]string{"agent.detail": "agents", "chat.line": "chat"}[typ], Type: typ, Agent: &c.agent, Data: b}
 					if mine := e.EventFor(who, ev); mine != nil {
 						ev = mine
 					}

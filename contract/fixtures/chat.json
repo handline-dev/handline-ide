@@ -42,45 +42,8 @@
    ]
   },
   {
-   "name": "chat.messages.no_such_agent",
-   "spec": "chat.messages",
-   "about": "An agent that is not registered is not_found.",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "chat.messages",
-      "params": {
-       "agent": "no.such.agent"
-      }
-     },
-     "error": {
-      "code": -32001,
-      "data": {
-       "code": "not_found"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "chat.messages.an_agent_session_is_refused",
-   "spec": "chat.messages",
+   "name": "chat.page.an_agent_session_is_refused",
+   "spec": "chat.page",
    "about": "An agent session may not read a chat: refused, gate role.",
    "as": "agent",
    "steps": [
@@ -100,7 +63,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "x"
       }
@@ -146,7 +109,8 @@
       "id": 2,
       "method": "chat.transcript",
       "params": {
-       "agent": "no.such.agent"
+       "agent": "no.such.agent",
+       "task": 1
       }
      },
      "error": {
@@ -289,12 +253,6 @@
       },
       "transcript": {
        "$type": "array"
-      },
-      "transcript_more_older": {
-       "$type": "boolean"
-      },
-      "transcript_more_newer": {
-       "$type": "boolean"
       }
      }
     },
@@ -743,6 +701,7 @@
       "method": "chat.transcript",
       "params": {
        "agent": "x",
+       "task": 1,
        "limit": 201
       }
      },

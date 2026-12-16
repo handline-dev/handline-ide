@@ -330,7 +330,7 @@ func TestChatLocateAnswersWholeParts(t *testing.T) {
 				wantLines[name] = part
 			}
 		}
-		if !reflect.DeepEqual(lines, wantLines) || m["more_older"] != (limit != "200") || m["more_newer"] != (limit != "200") || m["transcript_more_older"] != false || m["tasks"] == nil {
+		if !reflect.DeepEqual(lines, wantLines) || m["more_older"] != (limit != "200") || m["more_newer"] != (limit != "200") || m["tasks"] == nil {
 			t.Errorf("limit %s: %v, want %v (older %v, newer %v)", limit, lines, wantLines, m["more_older"], m["more_newer"])
 		}
 	}
