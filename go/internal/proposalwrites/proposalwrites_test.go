@@ -998,8 +998,8 @@ func TestProposeRenameTeamAndBundleAreDraftedAsTheOldCLIDraftsThem(t *testing.T)
 	if tm.str("members") != "zed/sea,zed/air" || tm.str("repo.zed/sea") != rr || tm.str("repo.zed/air") != rr {
 		t.Fatalf("%+v", tm)
 	}
-	b := loaded(call("b1", `"kind":"bundle","args":{"name":"2 changes","changes":[{"kind":"rename","name":"alice","to":"cy"},{"kind":"add","name":"carol/lead","repo":"/r"}]},"why":"w"`))
-	if b.kind() != "bundle" || b.str("agent") != "2 changes" || len(b.items()) != 2 {
+	b := loaded(call("b1", `"kind":"bundle","args":{"name":"3 changes","changes":[{"kind":"rename","name":"alice","to":"cy"},{"kind":"add","name":"carol/lead","repo":"/r"},{"kind":"context","name":"carol/lead","sets":{"role":"r"}}]},"why":"w"`))
+	if b.kind() != "bundle" || b.str("agent") != "3 changes" || len(b.items()) != 3 {
 		t.Fatalf("%+v", b)
 	}
 	// ordered: the add comes before the rename in the apply order, so carol exists when the rename is judged

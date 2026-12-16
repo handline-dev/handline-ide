@@ -33,6 +33,11 @@ func (e *Env) draftSettings(by string, args map[string]any, why string) (*Prop, 
 	if n := argStr(args, "name"); n != "" && scope == settingsreg.Cluster { // the agent, as a team diff's step names it
 		scope, name = settingsreg.Agent, n
 	}
+	if scope == settingsreg.Agent {
+		if ws, agent, _ := paths.AgentNamed(e.DB, e.agentOf(by, name, nil)); agent != "" {
+			name = ws + "/" + agent // setting.set takes a name, never a key
+		}
+	}
 	sets, problem := textSets(args)
 	if problem != "" {
 		return nil, problem, nil

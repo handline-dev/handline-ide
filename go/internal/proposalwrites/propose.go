@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
@@ -56,13 +59,30 @@ func argList(v any) []string {
 	return out
 }
 
-// badName is whether name cannot be the agent a proposal of kind names: a new one (add) is workspace/name, any other one word.
+// badName is whether name cannot be the agent a proposal of kind names: a new one (add) is workspace/name, a team one word, any other
+// either.
 func badName(kind, name string) bool {
-	if kind == "add" {
-		ws, agent, ok := strings.Cut(name, "/")
-		return !ok || ws == "" || agent == "" || strings.ContainsAny(agent, "/.")
+	ws, agent, inWorkspace := strings.Cut(name, "/")
+	if kind == "add" || inWorkspace && kind != "team" {
+		return !inWorkspace || ws == "" || agent == "" || strings.ContainsAny(agent, "/.")
 	}
 	return strings.ContainsAny(name, "/.")
+}
+
+// agentOf is what word names for the proposer by, a bare name looked for in by's own workspace first, as an address is: the
+// workspace/name of an agent registered holds that is not made yet (a bundle's add), else an agent's key, else word itself.
+func (e *Env) agentOf(by, word string, registered []string) string {
+	w, err := addr.Of(e.DB, paths.WhoKey(e.Home, by), "")
+	if err != nil {
+		return word
+	}
+	if ws, _, _ := paths.AgentNamed(e.DB, w.Key); ws != "" && !strings.Contains(word, "/") && slices.Contains(registered, ws+"/"+word) {
+		return ws + "/" + word
+	}
+	if k, err := addr.Resolve(e.DB, w, word); err == nil && actor.KindOf(k) == actor.Agent {
+		return k
+	}
+	return word
 }
 
 // teamNames are a team's members' full names, or why not: nothing may exist yet in the roster.
@@ -148,7 +168,7 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 	// registered is keys: a name is an agent when it resolves to one of them
 	exists := func(n string) bool { return slices.Contains(registered, paths.WhoKey(e.Home, n)) }
 	if kind != "add" && kind != "team" { // these name an agent there is; add and team name one to make
-		name = paths.WhoKey(e.Home, name)
+		name = e.agentOf(actor, name, registered)
 	}
 	if t := argStr(args, "team"); kind == "add" && t != "" && !strings.Contains(name, "/") {
 		name = t + "/" + name // a new agent is named in its workspace
@@ -194,6 +214,9 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 		}
 	}
 	if kind == "rename" {
+		if strings.Contains(name, "/") { // not a key: agentOf found it among the adds
+			return nil, fmt.Sprintf("%s is added by this bundle: give it the new name in its add", name)
+		}
 		if to == "" || strings.ContainsAny(to, "/.") {
 			return nil, "a rename needs a new name (--to)"
 		}
@@ -502,10 +525,19 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 	now := paths.ListAgents(e.Home)
 	registered := now
 	var flat []yamlcompat.Pair
+	unroled := map[string]int{} // an add's own role is a context step: the bundle's why is said of all its changes
 	for n, s := range steps {
 		d, msg := e.draft(c.Caller.Actor(), s.kind, s.args, why, registered)
 		if msg != "" {
 			return refuse("change %d (%s %s): %s", s.n, s.kind, argStr(s.args, "name"), msg)
+		}
+		switch s.kind {
+		case "add":
+			unroled[d.str("agent")] = s.n
+		case "context":
+			if d.has("set.role") {
+				delete(unroled, d.str("agent"))
+			}
 		}
 		for _, kv := range d.pairs {
 			switch kv.Key {
@@ -515,6 +547,10 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 			}
 		}
 		registered = rosterAfter(registered, d)
+	}
+	if len(unroled) > 0 {
+		name := slices.Min(slices.Collect(maps.Keys(unroled)))
+		return refuse(`change %d (add %s): give its role in the same bundle: {"kind":"context","name":%q,"sets":{"role":"..."}}`, unroled[name], name, name)
 	}
 	out, err := newProp(bundle, fmt.Sprintf("%d changes", len(steps)), c.Caller.Actor(), why)
 	if err != nil {
