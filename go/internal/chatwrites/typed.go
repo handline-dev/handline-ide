@@ -1,10 +1,12 @@
 package chatwrites
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
@@ -21,7 +23,8 @@ var typesNow = func(e *supervisor.Env) bool { return e.Wired() }
 
 // awaitTyped holds a person's chat.send or chat.send_now to a terminal agent, which takes the person's words mid-turn too,
 // until the delivery has typed the message (delivered_at), and answers out once it has. Past the limit, or when the caller hangs up, a
-// message still untyped is taken back (withdrawn) and the call is refused, so nothing is typed later that the caller did not hear of.
+// message still untyped is taken back (withdrawn) and the call is refused, so nothing is typed later that the caller did not hear of. A
+// retry of that call under its own request_id, all a caller that hung up can make, is judged anew: a chat.send sends the message again.
 // Not held: an agent's call (its message is queued until the target takes it), and a message to a structured agent, whose receipt is
 // already the outcome: written, or queued behind the turn running there (a queued bubble that send_now and chat.cancel act on).
 func (w *writes) awaitTyped(c *rpc.Conn, out any, err error) (any, error) {
@@ -50,7 +53,7 @@ func (w *writes) awaitTyped(c *rpc.Conn, out any, err error) (any, error) {
 		if err := w.withdrawHeld(rid, c.Caller.Actor()); err != nil {
 			return nil, err
 		}
-		took, err := db.RetireIfUndelivered(w.e.DB, rid, "withdrawn", "withdrawn: not typed while the sender waited")
+		took, err := w.takeBack(c, rid)
 		if err != nil {
 			return nil, err
 		}
@@ -68,4 +71,25 @@ func (w *writes) awaitTyped(c *rpc.Conn, out any, err error) (any, error) {
 		return nil, rpc.Refused(fmt.Sprintf("message %d was closed (%s) before it was typed", rid, row.State), "state", "")
 	}
 	return m, nil
+}
+
+// takeBack withdraws rid while it is untyped, and with it the record of the call in hand and its hold on the command runs it carried, which
+// go with the next message; false when it was typed or closed first.
+func (w *writes) takeBack(c *rpc.Conn, rid int64) (bool, error) {
+	tx, err := w.e.DB.BeginTx(context.Background(), nil) // the caller may have hung up: the take-back runs all the same
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	took, err := db.RetireIfUndelivered(tx, rid, "withdrawn", "withdrawn: not typed while the sender waited")
+	if err != nil || !took {
+		return false, err
+	}
+	if err := cmdruns.Uncarry(tx, rid); err != nil {
+		return false, err
+	}
+	if err := c.Unrecord(tx); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
 }

@@ -85,6 +85,25 @@ func Carry(q db.Q, agent string, rid int64) error {
 	return nil
 }
 
+// Uncarry gives back the runs message rid carried, for the next message: rid never reached the agent.
+func Uncarry(q db.Q, rid int64) error {
+	all, err := All(q)
+	if err != nil {
+		return err
+	}
+	for _, r := range all {
+		if r.Carried != rid {
+			continue
+		}
+		r.Carried = 0
+		enc, _ := json.Marshal(r)
+		if _, err := db.ReplaceMetaIf(q, prefix+r.Block, string(enc), db.KV{K: "started", V: r.Started}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Carried is what message rid carries above its words: a paragraph for each run Carry gave it, oldest start first; "" for none.
 func Carried(q db.Q, rid int64) (string, error) {
 	all, err := All(q)
