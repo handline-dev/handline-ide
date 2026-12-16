@@ -2,7 +2,7 @@
 // again for a second) would turn a chair or get someone up and back down. A move to another place waits until the new state has lasted
 // SETTLE_MS; a change that keeps the place shows at once.
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 import type { House, Person } from '#src/town/model.ts';
 
 /** Who sits at its desk: at work, starting, waiting for the founder, on hold or stopped. */

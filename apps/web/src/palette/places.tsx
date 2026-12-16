@@ -1,11 +1,11 @@
 // The places the palette goes to, from what the app's navigation already knows: the pages, the settings' sections and rows, the agents
 // and the workspaces of this Mac.
-import { byWorkspace } from '@handline/app-core/shared';
+import { byWorkspace, activityOf } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav, useRead } from '@handline/app-data';
 import { Building2, CodeXml, Settings2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { setAppMode, useInTown } from '#src/layout/appMode.ts';
-import { activityOf, ordered } from '#src/layout/agentList.ts';
+import { ordered } from '#src/layout/agentList.ts';
 import { chatOf, iconOf, labelOf, workspaceOf } from '#src/layout/kinds.tsx';
 import { goAgent, goPage } from '#src/layout/openTab.tsx';
 import { openSettings, SECTIONS } from '#src/settings/open.ts';

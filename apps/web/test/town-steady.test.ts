@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 import type { Person } from '#src/town/model.ts';
 import { placeOf, SETTLE_MS, steadied, steadyOf, type Held } from '#src/town/steady.ts';
 

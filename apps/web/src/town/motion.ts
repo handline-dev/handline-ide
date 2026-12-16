@@ -1,7 +1,7 @@
 // What a working person's screen shows (monitors.tsx), from what the agents list already says: the tool of its newest call (the first
 // word of AgentView.doing's text) while it works, and its state otherwise: reading, writing, running something, or waiting for the
 // founder.
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 
 /** At work, or its session starting: it will be in a moment, so an office shows it at its desk working already. */
 export const atWork = (activity: Activity) => activity === 'working' || activity === 'waking';

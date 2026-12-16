@@ -1,6 +1,6 @@
 // An office as a 3D room in metres (scene3d.ts draws it, people.ts adds people): parts every office uses, and the one-box room of the HQ
 // and compact offices: people left; right, the rest room behind the way in with the founder's desk. Roomy offices are plan.ts.
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 import * as F from '#src/town/furniture.ts';
 import type { House, Person } from '#src/town/model.ts';
 import * as D from '#src/town/desks.ts';

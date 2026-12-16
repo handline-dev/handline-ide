@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Activity } from '#src/layout/agentList.ts';
+import type { Activity } from '@handline/app-core/shared';
 import type { House, Person } from '#src/town/model.ts';
 import { countsOf, groupWords, rollCallOf, teamLine } from '#src/town/rollcall.ts';
 
