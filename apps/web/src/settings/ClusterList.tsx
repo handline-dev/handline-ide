@@ -5,9 +5,10 @@ import { type MouseEvent, useState } from 'react';
 import { hasUpdate, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { MachineMarks } from '#src/settings/MachineItem.tsx';
 import { shell } from '#src/shell.ts';
-import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { furthest, ownShare, updateReady, updatingLabel, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
 const HOT = 80;
 const GRID = 'flex items-center gap-2';
@@ -19,7 +20,7 @@ export function ClusterHead() {
       <span className="w-28 shrink-0">Agents</span>
       <span className="w-20 shrink-0">CPU</span>
       <span className="w-20 shrink-0">Memory</span>
-      <span className="w-28 shrink-0" />
+      <span className="w-42 shrink-0" />
     </div>
   );
 }
@@ -57,14 +58,12 @@ export function ClusterRow({
     void (shell()?.updateAct?.('restart') ?? Promise.resolve()).catch(refused).finally(() => setRestarting(false));
   };
   const behind = hasUpdate(r);
-  const moving = n?.updating === true; // a cluster update waits for it: loading until it gets there
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
-  const downloading = r.here && shellUpdate?.phase === 'preparing' && shellUpdate.step === 'Downloading' ? shellUpdate.fraction : undefined;
-  // The shell's own count is ahead of what it has told the daemon.
-  const progress = share === undefined || downloading === undefined ? (share ?? downloading) : Math.max(share, downloading);
-  const percent = moving && progress !== undefined ? `${Math.round(progress * 100)}%` : null;
+  // A cluster update waits for it, or this Mac's app is at its own update, which the daemon may not count.
+  const moving = n?.updating === true || (r.here && shellUpdate?.phase === 'preparing');
+  const done = furthest(share, r.here ? ownShare(shellUpdate) : undefined);
   return (
     <div
       data-device={r.id}
@@ -94,16 +93,14 @@ export function ClusterRow({
       </span>
       <span className="w-20 shrink-0">{on && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
       <span className="w-20 shrink-0">{on && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
-      <span className="flex w-28 shrink-0 items-center justify-end gap-2">
-        {behind || restart || moving ? (
-          <Button
-            icon={restart && !percent ? <RefreshCw /> : <Download />}
-            disabled={busy}
-            busy={updating || restarting || moving}
-            progress={progress}
-            onClick={press}
-          >
-            {percent ? <span className="min-w-11 text-center tabular-nums">{percent}</span> : restart ? 'Restart' : 'Update'}
+      <span className="flex w-42 shrink-0 items-center justify-end gap-2">
+        {moving ? (
+          <Button icon={<Spinner />} progress={done ?? 0}>
+            <span className="min-w-24 text-center tabular-nums">{updatingLabel('Updating', done)}</span>
+          </Button>
+        ) : behind || restart ? (
+          <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={updating || restarting} onClick={press}>
+            {restart ? 'Restart' : 'Update'}
           </Button>
         ) : null}
         <ChevronRight size={14} className="shrink-0 text-muted" />

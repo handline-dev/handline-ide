@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Node } from '@handline/client';
-import { canUpdate, deviceRows, hasUpdate, isStale, updateSaid } from '#src/settings/data/devices.ts';
+import { canUpdate, deviceRows, hasUpdate, isStale, updateMachines, updateSaid } from '#src/settings/data/devices.ts';
 import { failedLine } from '#src/ui/toastFailed.ts';
 import { pairingFrom } from '#src/settings/data/pair.ts';
 
@@ -47,6 +47,19 @@ const node = (id: string, o: Partial<Node> = {}): Node => ({
 });
 const master = node('n-master', { name: 'ron-mbp', master: true, self: true });
 const opts = { me: 'p1', here: null, now };
+
+describe('updateMachines', () => {
+  it('tells a machine that got there from one downloaded but not started again, and from one that cannot take the version', () => {
+    const at = ({ updating, pct }: { updating: boolean; pct: number }) =>
+      updateMachines(deviceRows({ devices: [], nodes: [{ ...master, updating }], opts }), [{ node: master.id, pct }])[0]?.state;
+    expect([
+      at({ updating: false, pct: 100 }),
+      at({ updating: true, pct: 100 }),
+      at({ updating: true, pct: 0 }),
+      at({ updating: false, pct: 0 }),
+    ]).toEqual(['arrived', 'moving', 'moving', 'stuck']);
+  });
+});
 
 describe('deviceRows', () => {
   it("puts the master's own Mac first with its own switch and blockers, and marks it here when the app is no paired device", () => {
