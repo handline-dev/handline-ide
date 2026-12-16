@@ -319,12 +319,18 @@ type reply struct {
 }
 
 // own reads what Go itself waits for in a message of the master, and is whether the message was for Go alone. After hello it keeps the
-// cluster's name and asks for the phone's place on the relay.
+// cluster's name, asks for the phone's place on the relay and gives the push address.
 func (c *Client) own(l *link, b []byte) bool {
 	if bytes.Contains(b, []byte(relayID)) {
 		var r reply
 		if json.Unmarshal(b, &r) == nil && string(r.ID) == `"`+relayID+`"` {
 			c.keepPlace(l, r.Result.Relay)
+			return true
+		}
+	}
+	if bytes.Contains(b, []byte(pushID)) {
+		var r reply
+		if json.Unmarshal(b, &r) == nil && string(r.ID) == `"`+pushID+`"` {
 			return true
 		}
 	}
@@ -337,6 +343,7 @@ func (c *Client) own(l *link, b []byte) bool {
 				c.named(l.cluster, r.Result.Capabilities.Cluster.Name)
 				_, has := accountsrv.Load(l.cluster)
 				l.askPlace(!has)
+				l.givePush(c.pushParams())
 			}
 		}
 	}

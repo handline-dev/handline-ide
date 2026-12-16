@@ -36,11 +36,11 @@ func TestForYouNoteOfEachEvent(t *testing.T) {
 		ok   bool
 	}{
 		"opened": {opened("task", "7", "decide", "bob", "Ship the build?", 3),
-			Note{Title: "Decide · harbor", Body: "bob: Ship the build?", Data: map[string]string{"kind": "task", "id": "7"}, ID: "task:7", Badge: 3}, true},
+			Note{Title: "Decide · harbor", Body: "bob: Ship the build?", Data: map[string]string{"kind": "task", "id": "7", "ask": "decide"}, ID: "task:7", Badge: 3}, true},
 		"switched off": {off, Note{Badge: 3, Silent: true}, true},
 		"closed":       {closed("task", "7", 2), Note{Badge: 2, Silent: true}, true},
 		"withdrawn":    {withdrawn, Note{Badge: 2, Silent: true, Withdraw: "task:7"}, true},
-		"done": {done, Note{Title: "Done · handline", Body: "ui: One board", Data: map[string]string{"kind": "task", "id": "9"}, ID: "task:9",
+		"done": {done, Note{Title: "Done · handline", Body: "ui: One board", Data: map[string]string{"kind": "task", "id": "9", "ask": "done"}, ID: "task:9",
 			Badge: 2, Quiet: true, Person: "p1"}, true},
 		"other": {stream.Entry{Topic: "tasks", Type: "task.created", Data: map[string]any{"count": 1}}, Note{}, false},
 	} {

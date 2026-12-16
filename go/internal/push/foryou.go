@@ -38,6 +38,7 @@ func ForYouNote(e stream.Entry) (Note, bool) {
 
 func shown(notice map[string]any, tap map[string]string, count int, person string) Note {
 	quiet, _ := notice["silent"].(bool)
+	tap["ask"] = fmt.Sprint(notice["kind"])
 	return Note{Title: fmt.Sprint(notice["title"]), Body: fmt.Sprint(notice["body"]), Data: tap, ID: fmt.Sprint(notice["id"]), Badge: count,
 		Quiet: quiet, Person: person}
 }

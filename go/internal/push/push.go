@@ -19,7 +19,7 @@ const APNs = "apns"
 // Note is one notification. Silent shows nothing: it moves the icon's number, and with Withdraw takes a notice down.
 type Note struct {
 	Title, Body string
-	Data        map[string]string // what a tap opens: its kind and id
+	Data        map[string]string // what a tap opens, its kind and id, and ask, the Notice.kind it is
 	ID          string            // the notice's id: a later note with the same id takes this one's place
 	Withdraw    string            // the id of the notice a silent note takes down
 	Badge       int

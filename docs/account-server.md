@@ -193,7 +193,8 @@ token, so it cannot make up a notice that opens. The master seals only for the k
 
 Inside is JSON, one of two shapes:
 
-- A notice: `{"title", "body", "kind", "id", "quiet"?}`. `kind` and `id` are what a tap opens: `task`, `comment`,
+- A notice: `{"title", "body", "kind", "id", "ask"?, "quiet"?}`. `ask` is what the person is asked, the Notice kind (`allow` takes
+  Allow and Deny on the notice). `kind` and `id` are what a tap opens: `task`, `comment`,
   `prompt`, `proposal`, `machine`, or `chat` with the agent's key. `quiet` is `true` for one that makes no sound, which the
   extension takes off.
 - One to take down: `{"withdraw": "<collapse>"}`, the `collapse` the notice was sent with, which iOS keeps as the

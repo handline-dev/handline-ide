@@ -51,6 +51,7 @@ type Client struct {
 	changed chan struct{} // closed at each network change, and made anew
 	dialing chan struct{} // ends the Connect still dialling when closed; nil when none is
 	back    string        // the cluster whose direct door just answered beside a relayed link: its next dial waits for that door
+	push    *pushToken    // the push address iOS gave, nil before it did
 
 	entryMu sync.Mutex // a cluster's entries, kept from a master's answer or forgotten
 }
