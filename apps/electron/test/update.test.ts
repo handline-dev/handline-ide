@@ -19,22 +19,21 @@ test('a restart waits for an open box, text in a field or a send in flight', () 
   assert.equal(unsent(page({ fields: ['', '  '] })), false);
   assert.equal(unsent(page({ fields: ['half a message'] })), true);
   assert.equal(unsent(page({ matches: { 'dialog[open]': 1 } })), true);
-  assert.equal(unsent(page({ matches: { '[data-id^="-"]': 1 } })), true);
+  assert.equal(unsent(page({ matches: { '[data-id^="message:-"]:not([data-failed])': 1 } })), true);
 });
 
-// U8's message row, as ChatTab renders it: data-id is negative until the daemon numbers the message.
-const row = (id: number, landing: string) =>
-  `<div class="msg person" data-landing="${landing}" data-id="${id}"><div class="msg-body">hi</div></div>`;
+// A chat row as ChatLine draws it: its data-id is its kind and id, a message's negative until the daemon numbers it.
+const row = (id: string) => `<div data-id="${id}">hi</div>`;
 const dom = (html: string) => {
   const w = new Window();
   w.document.body.innerHTML = html;
   return w.document as unknown as Parameters<typeof unsent>[0];
 };
 
-test("against U8's markup: only a row the daemon has not numbered, a marked element or typed text counts; a queued message does not", () => {
-  assert.equal(unsent(dom(row(41, 'queued') + row(42, 'typed') + '<textarea class="compose"></textarea>')), false);
-  assert.equal(unsent(dom(row(41, 'queued') + row(-1790000000000, 'queued'))), true);
-  assert.equal(unsent(dom('<div data-pending="send"></div>')), true);
+test("against the chat's markup: only a message the daemon has not numbered, typed text or an open box counts; a numbered one does not, nor a step of a run asked", () => {
+  assert.equal(unsent(dom(row('message:41') + row('step:-9') + '<textarea class="compose"></textarea>')), false);
+  assert.equal(unsent(dom(row('message:41') + row('message:-1790000000000'))), true);
+  assert.equal(unsent(dom('<div data-id="message:-1790000000000" data-failed="true">hi</div>')), false);
   assert.equal(unsent(dom('<textarea class="compose">half</textarea>')), true);
   assert.equal(unsent(dom('<dialog open></dialog>')), true);
 });
