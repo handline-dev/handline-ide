@@ -60,11 +60,13 @@ func taskCardKinds() []string {
 }
 
 // ownKinds are the events the agent's own chat shows of itself: an account move that landed, a person's that could not run, a new
-// conversation on another tool, and a seat of it hired for a task (concurrent work started) or let go once it is over (ended).
-var ownKinds = []string{"moved_account", db.MoveFailedKind, team.ToolMovedKind, temps.HiredEvent, temps.LeftEvent}
+// conversation on another tool, a seat of it hired for a task (concurrent work started) or let go once it is over (ended), and a macOS
+// permission window its command raised that is no longer up.
+var ownKinds = []string{"moved_account", db.MoveFailedKind, team.ToolMovedKind, temps.HiredEvent, temps.LeftEvent, db.MacAskAnswered}
 
 // ownItemOf is an ownKinds event as a transcript item: account_moved (cause manual for a person's move, policy for the daemon's; an
-// event written before moves kept a reason reads one from its trigger), move_failed, tool_moved, or concurrent_work; false for any other event.
+// event written before moves kept a reason reads one from its trigger), move_failed, tool_moved, concurrent_work or macos_answered; false
+// for any other event.
 func ownItemOf(ev row) (map[string]any, bool) {
 	p := decodeObject(ev.str("payload"))
 	id, at := itemID(ev.i("ts"), itemTask, ev.i("id")), ts(ev["ts"])
@@ -98,6 +100,8 @@ func ownItemOf(ev row) (map[string]any, bool) {
 			work["phase"], work["ended"] = "ended", text(p["ended"])
 		}
 		return map[string]any{"id": id, "at": at, "kind": "concurrent_work", "concurrent_work": work}, true
+	case db.MacAskAnswered:
+		return map[string]any{"id": id, "at": at, "kind": "macos_answered", "macos_answered": map[string]any{"name": text(p["name"]), "state": text(p["state"])}}, true
 	}
 	return nil, false
 }

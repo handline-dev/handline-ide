@@ -32,7 +32,7 @@ func (*AgentDetails) Name() string { return "agent_details" }
 // Tables are the keyed tables and the rest of what the detail reads, the workspaces (an agent's mode and session mode fall back on its
 // workspace's).
 func (*AgentDetails) Tables() []string {
-	return []string{"agent_state", "agent_view", "agents", "input_holders", "prompt_blocks", "workspaces"}
+	return []string{"agent_state", "agent_view", "agents", "input_holders", "macos_ask_items", "macos_asks", "prompt_blocks", "workspaces"}
 }
 
 // Pending is whether an open prompt or input hold has run out its time since the last look.

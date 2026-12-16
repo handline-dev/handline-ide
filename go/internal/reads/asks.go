@@ -94,7 +94,7 @@ func TurnCount(items []map[string]any) int {
 			continue
 		}
 		key := it["kind"].(string) + ":" + it["id"].(string)
-		if t, _ := it["task"].(int64); t != 0 {
+		if t, _ := it["task"].(int64); t != 0 && it["kind"] != KindMacAsk { // a macOS window is a row of its own (turnRows)
 			key = "task:" + strconv.FormatInt(t, 10)
 		}
 		need := it["need"].(string)

@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/filerw"
 	"github.com/handline/handline/go/internal/hooks"
+	"github.com/handline/handline/go/internal/macask"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/proposalwrites"
@@ -245,6 +246,7 @@ func (d *Daemon) wireNodeReports() {
 		}
 		return (&usage.Env{Home: cfg.Home}).SaveCalls(db, account, node, calls)
 	}
+	d.nodes.MacAsk = func(node string, row macask.Row) error { return dbpkg.KeepMacAsk(db, row.Kept(node)) }
 	// Only a Chat agent's rows are kept, as of the sessions here. Its launch says so: its holder is served here (package chatrelay) only a
 	// while after this daemon starts, and no longer once its session ends.
 	d.nodes.Transcript = func(agent string, at int64, rows []transcript.Row) {

@@ -23,6 +23,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,6 +78,8 @@ type Config struct {
 	Master            joined.Master
 	Term              Terminals
 	Control           func() (termchan.Proc, error)
+	// MacAsks follows the macOS permission windows its agents' programs raise (package macask) and tells the master each.
+	MacAsks bool
 	// Screens is this machine's agents' screen sources; nil is their browsers and devices under Home.
 	Screens screenpipe.Opener
 	Auth    authority.Authority
@@ -302,6 +305,10 @@ func Start(cfg Config) (*Runner, error) {
 	go r.drainSpool()
 	go r.sendTokens()
 	go r.sendTurns()
+	if cfg.MacAsks && runtime.GOOS == "darwin" {
+		r.wg.Add(1)
+		go r.macAsks()
+	}
 	return r, nil
 }
 

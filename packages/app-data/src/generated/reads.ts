@@ -65,7 +65,7 @@ export const reads = {
 } as const satisfies Record<string, { resource: string; id?: string; feed?: Topic }>;
 
 /** The reads the app does not cache (x-app-cache false). */
-export const NOT_CACHED = ["hello", "whoami", "subscribe", "unsubscribe", "lease.take", "lease.release", "lease.extend", "screen.list", "screen.shot", "screen.picture", "land.check", "screen.policy", "accounts.discover", "session.launch_prepare", "session.adopt", "permission.ask", "progress.get", "agent.context", "agent.memory", "attachment.get", "inbox.queue", "request.read", "app.state", "node.forward", "node.turn", "node.transcript", "node.heartbeat", "node.tokens", "node.copy.pull", "node.build.read", "node.promote", "node.handover", "node.launch", "node.agent_files", "traffic.get", "desks.list", "file.get", "doc.open", "doc.pull", "doc.close", "screen.attach", "screen.detach", "screen.act", "screen.status", "lessons.list", "workspace.rules", "terminal.attach", "terminal.history", "terminal.open", "terminal.detach", "webtab.mine", "webtab.list"] as const;
+export const NOT_CACHED = ["hello", "whoami", "subscribe", "unsubscribe", "lease.take", "lease.release", "lease.extend", "screen.list", "screen.shot", "screen.picture", "land.check", "screen.policy", "accounts.discover", "session.launch_prepare", "session.adopt", "permission.ask", "progress.get", "agent.context", "agent.memory", "attachment.get", "inbox.queue", "request.read", "app.state", "node.forward", "node.turn", "node.macos_ask", "node.transcript", "node.heartbeat", "node.tokens", "node.copy.pull", "node.build.read", "node.promote", "node.handover", "node.launch", "node.agent_files", "traffic.get", "desks.list", "file.get", "doc.open", "doc.pull", "doc.close", "screen.attach", "screen.detach", "screen.act", "screen.status", "lessons.list", "workspace.rules", "terminal.attach", "terminal.history", "terminal.open", "terminal.detach", "webtab.mine", "webtab.list"] as const;
 
 /** The writes the app does not make from a screen (x-app-write false). */
 export const NOT_WRITTEN = ["hook.record", "subagent.start", "say", "request.withdraw", "device.redeem", "device.relay", "device.push_token", "task.handoff", "task.progress", "task.begin", "task.start", "task.wait", "lesson.add", "lesson.merge", "proposal.propose", "person.join", "webtab.set", "webtab.drop", "webtab.serve", "webtab.open", "webtab.use", "webtab.release", "webtab.close", "webtab.frame", "webtab.passkey", "webtab.held", "webtab.continue", "webtab.here"] as const;
@@ -120,7 +120,8 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "input_holders",
     "account_pick",
     "prompt",
-    "cwd"
+    "cwd",
+    "macos_ask"
   ],
   "agent.removed": [
     "key"

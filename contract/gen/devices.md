@@ -23,6 +23,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.status` | agent |  | none | `{master, nodes, cluster, newest, update}` |  |  | `nodes`, fed by nodes |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
+| `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.heartbeat` | member |  | `version`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
@@ -105,6 +106,10 @@ A runner's call for one of its agents, run on the master as that agent. Only on 
 ### `node.turn`
 
 A runner's tracker tells the master one of its agents' turns. Only on a runner's link (gate `node`), for an agent whose session is on that runner (gate `not_on_node`). Sent on each change of the turn and for every session when the link starts. The master's readers (the agent's view, an idle wait) see that agent as one of its own; when its session there stops or the link ends, its turn goes back to unknown.
+
+### `node.macos_ask`
+
+A runner tells the master the macOS permission windows one command raised there, as they stand now. Only on a runner's link (gate `node`); a row of an agent only for one whose session is on that runner (gate `not_on_node`). Sent on each change of a row until none of its windows is up; one the master did not take is sent again. The master keeps it as it keeps its own machine's (MacAsk).
 
 ### `node.transcript`
 

@@ -125,32 +125,13 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		return nil, 0, err
 	}
 
-	// The prompts agents wait on, while they stand, each for the person whose turn it is.
-	prompts, err := query(e.DB, "SELECT * FROM prompt_blocks WHERE gone_at IS NULL AND last_seen >= ? ORDER BY id", time.Now().Unix()-promptStaleS)
+	waits, err := e.waitItems(owner)
 	if err != nil {
 		return nil, 0, err
 	}
-	for _, r := range prompts {
-		whose, err := requestref.PromptPerson(e.DB, r.str("agent"))
-		if err != nil {
-			return nil, 0, err
-		}
-		if whose != e.person() {
-			continue
-		}
-		p := promptOf(r.str("agent"), r)
-		title := "needs your answer"
-		for _, k := range []string{"command", "tool", "reason"} {
-			if s, _ := p[k].(string); s != "" {
-				title = s
-				break
-			}
-		}
-		need := NeedDecision
-		if p["kind"] == "permission" {
-			need = NeedPermission
-		}
-		if err := add(forYouItem("prompt", p["id"].(string), 0, p["agent"], title, need, p["since"]), 0); err != nil {
+	for _, it := range waits {
+		task, _ := it["task"].(int64)
+		if err := add(it, task); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -199,6 +180,50 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		return a["id"].(string) > b["id"].(string)
 	})
 	return items, TurnCount(items), nil
+}
+
+// waitItems are what agents wait on that the person the reads are for answers, or sees answered elsewhere: the macOS permission windows
+// an agent's command raised, while one is up (macOS alone answers them, so they are news of what waits), and the prompts that stand, each
+// for the person whose turn it is.
+func (e *Env) waitItems(owner bool) ([]map[string]any, error) {
+	var out []map[string]any
+	macs, err := e.macAsksFor(owner)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range macs {
+		task, _ := r["task"].(int64)
+		it := forYouItem(KindMacAsk, r["id"].(string), task, r["agent"], macAskTitle(r), NeedPermission, r["since"])
+		it["macos"] = r
+		out = append(out, it)
+	}
+	prompts, err := query(e.DB, "SELECT * FROM prompt_blocks WHERE gone_at IS NULL AND last_seen >= ? ORDER BY id", time.Now().Unix()-promptStaleS)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range prompts {
+		whose, err := requestref.PromptPerson(e.DB, r.str("agent"))
+		if err != nil {
+			return nil, err
+		}
+		if whose != e.person() {
+			continue
+		}
+		p := promptOf(r.str("agent"), r)
+		title := "needs your answer"
+		for _, k := range []string{"command", "tool", "reason"} {
+			if s, _ := p[k].(string); s != "" {
+				title = s
+				break
+			}
+		}
+		need := NeedDecision
+		if p["kind"] == "permission" {
+			need = NeedPermission
+		}
+		out = append(out, forYouItem("prompt", p["id"].(string), 0, p["agent"], title, need, p["since"]))
+	}
+	return out, nil
 }
 
 // laterView is a deferral as the contract's Later.

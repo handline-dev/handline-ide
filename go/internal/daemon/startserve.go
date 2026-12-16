@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
@@ -344,6 +345,10 @@ func (d *Daemon) runLoops() {
 	}()
 	d.wg.Add(1)
 	go d.usageLoop()
+	if cfg.MacAsks && runtime.GOOS == "darwin" {
+		d.wg.Add(1)
+		go d.macAsks()
+	}
 }
 
 // runWatch starts the watcher and its push notes, the process tracker, and the check that frees the leases of gone processes.

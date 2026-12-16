@@ -1,6 +1,9 @@
 package turns
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A tool call reads as its first non-empty field in ToolText's order.
 func TestToolTextTakesTheFirstFieldInItsOrder(t *testing.T) {
@@ -25,9 +28,12 @@ func TestToolTextTakesTheFirstFieldInItsOrder(t *testing.T) {
 // The doing line reads a call's description first, as Bash's says what the command does; without one it reads as ToolText.
 func TestTheDoingLineReadsTheDescriptionFirst(t *testing.T) {
 	line := func(input string) string {
-		d := toolCall([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":` + input + `}]}}`))
+		d, call := toolCall([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":` + input + `}]}}`))
 		if d == nil {
 			t.Fatalf("no call in %s", input)
+		}
+		if want := "cd /x && go test ./..."; strings.Contains(input, want) && call.Text != want {
+			t.Errorf("the call is not kept whole: %q", call.Text)
 		}
 		return d.Text
 	}

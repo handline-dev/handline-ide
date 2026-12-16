@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, InputHolder, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, InputHolder, MacAsk, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 
 /** The stored per-agent view; the daemon decided every field. */
@@ -460,6 +460,8 @@ export type AgentDetailExtra = {
     path: string;
     lines: number;
   }[];
+  /** The agent's newest row of macOS permission windows with one still up, or null. */
+  macos_ask: MacAsk | null;
 };
 
 /** The data of an agent.detail event: what agent.get adds to the agent's row changed, and here it is whole, as agent.get reads now. A client puts it, with the rows agent.changed brings, in place of its cached agent.get and does not read that again. Fields read from disk (worktree.branch, project_rules) change with the agent's next event. */

@@ -2263,7 +2263,8 @@
        "comment",
        "prompt",
        "proposal",
-       "machine"
+       "machine",
+       "macos"
       ],
       "description": "What the row was made from, as ForYouItem.kind: with id it names the item for NavPrefs.later. A row of a task that holds several takes the one kind says. Absent from a daemon that does not send it."
      },
@@ -2326,6 +2327,14 @@
        "source"
       ],
       "description": "The page the comment asking the founder's turn carries (Comment.page), so the row can show Open page, whatever item names the row; absent when the row has no turn or its comment carries no page."
+     },
+     "macos": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/MacAsk"
+       }
+      ],
+      "description": "Source macos only: the windows the row is, as ForYouItem.macos. Such a row is its own, on its task or not: title the names asked for."
      }
     },
     "required": [

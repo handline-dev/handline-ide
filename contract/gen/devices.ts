@@ -318,6 +318,10 @@ export interface DevicesMethods {
   /** The turn as the runner's tracker holds it: state (0 unknown, 1 working, 2 idle), at, doing, background, bg_known, settled, live (its session process is watched there), ended. */
   view: { [key: string]: unknown };
 }; result: { [key: string]: unknown } };
+  "node.macos_ask": { params: {
+  /** The row as the runner's watcher holds it: ref (its id there), agent (empty when the asking process leads to no agent), command, since, ended, and asks, each with msg, service, name, state (waiting, allowed, denied, answered) and at. */
+  row: { [key: string]: unknown };
+}; result: { [key: string]: unknown } };
   "node.transcript": { params: {
   /** The agent whose session is on that runner. */
   agent: string;
@@ -473,6 +477,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
   "node.forward": { role: "member", callers: null, write: false, since: 1 },
   "node.turn": { role: "member", callers: null, write: false, since: 1 },
+  "node.macos_ask": { role: "member", callers: null, write: false, since: 1 },
   "node.transcript": { role: "member", callers: null, write: false, since: 1 },
   "node.heartbeat": { role: "member", callers: null, write: false, since: 1 },
   "node.tokens": { role: "member", callers: null, write: false, since: 1 },
@@ -486,13 +491,14 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
   "app.state": false,
   "node.status": {"resource": "nodes", "feed": "nodes"},
   "node.forward": false,
   "node.turn": false,
+  "node.macos_ask": false,
   "node.transcript": false,
   "node.heartbeat": false,
   "node.tokens": false,
