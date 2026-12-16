@@ -77,7 +77,7 @@ async function ownWorn(look: AgentLook): Promise<HTMLCanvasElement> {
 const nameOf = (url: string) => url.slice(DIR.length).replace(/\.png$/, '');
 
 /** The body of DIR's pose sheet at `url` (as walk-front.png) in look `look`'s kind of top and colours, without a head. */
-export async function clothed(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
+async function clothed(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
   const kind = look.kind && KINDS.includes(look.kind) ? `${look.kind}/` : '';
   const body = await imageOf(`${DIR}body/${kind}${nameOf(url)}.png`);
   const [own, o] = canvasOf(body.naturalWidth, body.naturalHeight, { read: true });
@@ -96,7 +96,7 @@ async function painted(url: string, colours: Swaps): Promise<[HTMLCanvasElement,
 }
 
 /** Look `look`'s head toward us, away and to the left, in its skin, with what its kind of top wears on it. */
-export async function headed(look: AgentLook): Promise<HTMLCanvasElement> {
+async function headed(look: AgentLook): Promise<HTMLCanvasElement> {
   const worn = look.kind ? WORN[look.kind] : undefined;
   const [[head, h], on] = await Promise.all([
     painted(`${DIR}heads/${PEOPLE[headOf(look)].head}.png`, skinOf(look)),

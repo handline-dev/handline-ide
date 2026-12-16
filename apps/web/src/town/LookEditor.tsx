@@ -1,27 +1,28 @@
-// The look editor: one window to put a person's look together from its parts, a head, the kind of top and its colour, and the colour of
-// its trousers, beside the person as Town draws it. Nothing is kept until Done. An agent's opens from its right-click menu (AgentMenu.tsx), the founder's from a
-// click on it (MyLook.tsx).
+// The look editor: one window to put a person's look together from its parts, a head and its skin, the kind of top and its colour, and
+// the colour of its trousers, beside the person as Town draws it. Nothing is kept until Done. An agent's opens from its right-click menu (AgentMenu.tsx), the founder's from a click on it (MyLook.tsx).
 import type { AgentLook } from '@handline/client';
 import { Check, Dices } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { clothed, headed, OWN_URL, worn } from '#src/town/dress.ts';
-import { BOTTOMS, OWN, PEOPLE, TOPS, lookKey } from '@handline/app-core/look';
+import { useState } from 'react';
+import { BOTTOMS, KINDS, OWN, PEOPLE, SKINS, TOPS, lookKey } from '@handline/app-core/look';
 import { dressedIn } from '#src/town/look.ts';
+import { Bust, Head, Preview } from '#src/town/LookPictures.tsx';
 import { LOOK_BACK } from '#src/town/palette.ts';
-import { founderPose, type Facing } from '#src/town/poses.ts';
+import type { Facing } from '#src/town/poses.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { guarded } from '#src/ui/guard.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
-import { useNarrow } from '#src/ui/narrow.ts';
 import { Segmented } from '#src/ui/Segmented.tsx';
 
 type Part = 'head' | 'top' | 'bottom';
 const PARTS: readonly Part[] = ['head', 'top', 'bottom'];
-/** The kinds of top offered, the sweater every person wears first; a job's outfit an agent wears already is kept till another is picked. */
+/** The title over a part's last row, where rows over it need one told apart from it. */
+const PART_TITLE: Record<Part, string | undefined> = { head: 'Head', top: 'Colour', bottom: undefined };
+/** The kinds of top anyone wears, the sweater first, which the dice pick from; every other kind is a job's. */
 const SWEATER = 'sweater';
-const TOP_KINDS = [SWEATER, 'hoodie', 'shirt', 'jacket', 'tee'];
-const KIND_WORD: Record<string, string> = { tee: 'T-shirt' };
+const EVERYDAY = [SWEATER, 'hoodie', 'shirt', 'jacket', 'tee'];
+const TOP_KINDS = [...EVERYDAY, ...KINDS.filter((k) => !EVERYDAY.includes(k))];
+const KIND_WORD: Record<string, string> = { tee: 'T-shirt', hivis: 'Safety vest', labcoat: 'Lab coat' };
 type Side = 'front' | 'side' | 'back';
 const SIDES: readonly Side[] = ['front', 'side', 'back'];
 const FACING: Record<Side, Facing> = { front: 'down', side: 'right', back: 'up' };
@@ -33,6 +34,9 @@ const css = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`;
 /** The colours a part can be, by name, each as it is drawn where it is lightest. */
 const swatches = (colours: typeof TOPS) => Object.entries(colours).map(([name, swaps]) => [name, css(swaps[0]?.[1] ?? PLAIN)] as const);
 const COLOURS = { top: swatches(TOPS), bottom: swatches(BOTTOMS) };
+/** The skins, the head's own first. */
+const OWN_SKIN = 'own';
+const SKIN_SWATCHES = [[OWN_SKIN, ''] as const, ...swatches(SKINS)];
 
 /** Opens the editor on `look`; `founder`: with the founder's own head to pick too. `save` keeps what Done picked; the window waits for it. */
 export function editLook({
@@ -48,7 +52,7 @@ export function editLook({
 }) {
   const g = guarded(save);
   const heads = [...(founder ? [OWN.head] : []), ...PEOPLE.map((p) => p.head)];
-  return openModal<void>((close) => <LookEditor {...{ title, heads, save }} was={look} save={g.run!} close={close} />, g.options);
+  return openModal<void>((close) => <LookEditor {...{ title, heads }} was={look} save={g.run!} close={close} />, g.options);
 }
 
 const anyOf = <T,>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)];
@@ -70,17 +74,19 @@ function LookEditor({
   const [part, setPart] = useState<Part>('head');
   const [side, setSide] = useState<Side>('front');
   const call = useAction();
+  const own = look.head === OWN.head;
   const roll = () => {
-    const [head, top, bottom, kind] = [anyOf(heads), anyOf(COLOURS.top)[0], anyOf(COLOURS.bottom)[0], anyOf(TOP_KINDS)];
+    const [head, top, bottom, kind] = [anyOf(heads), anyOf(COLOURS.top)[0], anyOf(COLOURS.bottom)[0], anyOf(EVERYDAY)];
     setLook(dressedIn({ head, top, bottom }, { kind, skin: look.skin }));
   };
   const pick = (value: string) => setLook(dressedIn({ ...look, [part]: value }, look));
   const wear = (kind: string) => setLook(dressedIn(look, { kind, skin: look.skin }));
+  const paint = (skin: string) => setLook(dressedIn(look, { kind: look.kind, skin: skin === OWN_SKIN ? undefined : skin }));
   const done = () => (lookKey(look) === lookKey(was) ? close() : void call.go(() => save(look)).then((ok) => ok && close()));
   return (
     <ModalFrame
       title={title}
-      size="xl"
+      size="wide"
       onClose={close}
       footer={
         <Button variant="primary" icon={<Check />} autoFocus busy={call.busy} onClick={done}>
@@ -88,44 +94,74 @@ function LookEditor({
         </Button>
       }
     >
-      <div className="flex flex-wrap gap-4" inert={call.busy}>
-        <div className="flex grow basis-56 flex-col items-center gap-3">
-          <div className="flex w-full flex-1 items-center justify-center rounded-md" style={{ background: LOOK_BACK }}>
-            <Preview look={look} facing={FACING[side]} />
-          </div>
-          <div className="flex items-center gap-2">
-            <Segmented label="Side" value={side} options={SIDES} word={word} onChange={setSide} />
-            <IconButton label="Random look" onClick={roll}>
-              <Dices size={16} />
-            </IconButton>
-          </div>
-        </div>
-        <div className="flex min-w-0 basis-94 flex-col gap-3">
-          <Segmented label="Part" value={part} options={PARTS} word={word} onChange={setPart} />
-          {part === 'top' && look.head !== OWN.head && (
-            <div role="group" aria-label="Kind" className="flex flex-wrap gap-1 border-b border-border pb-3">
-              {TOP_KINDS.map((k) => (
-                <Choice
-                  key={k}
-                  name={k}
-                  label={KIND_WORD[k]}
-                  on={k === (look.kind ?? SWEATER)}
-                  onPick={wear}
-                  picture={<Torso look={dressedIn(look, { kind: k, skin: look.skin })} />}
-                />
-              ))}
+      <div className="@container">
+        <div className="flex flex-wrap gap-4" inert={call.busy}>
+          <div className="flex w-full flex-col items-center gap-3 @lg:w-56 @4xl:w-80">
+            <div className="flex w-full flex-1 items-center justify-center rounded-md py-4" style={{ background: LOOK_BACK }}>
+              <Preview look={look} facing={FACING[side]} />
             </div>
-          )}
-          <div role="group" aria-label={word(part)} className="flex min-h-96 flex-wrap content-start gap-1">
-            {part === 'head'
-              ? heads.map((h) => <Choice key={h} name={h} on={h === look.head} onPick={pick} picture={<Head head={h} />} />)
-              : COLOURS[part].map(([name, colour]) => (
-                  <Choice key={name} name={name} on={name === look[part]} onPick={pick} picture={<Swatch colour={colour} />} />
+            <div className="flex items-center gap-2">
+              <Segmented label="Side" value={side} options={SIDES} word={word} onChange={setSide} />
+              <IconButton label="Random look" onClick={roll}>
+                <Dices size={16} />
+              </IconButton>
+            </div>
+          </div>
+          <div className="flex min-h-96 min-w-0 flex-1 basis-80 flex-col gap-3">
+            <Segmented label="Part" value={part} options={PARTS} word={word} onChange={setPart} />
+            {part === 'head' && !own && (
+              <div className="border-b border-border pb-3">
+                <Group title="Skin">
+                  {SKIN_SWATCHES.map(([name, colour]) => (
+                    <Choice
+                      key={name}
+                      name={name}
+                      on={name === (look.skin ?? OWN_SKIN)}
+                      onPick={paint}
+                      picture={<Swatch colour={colour} />}
+                      round
+                    />
+                  ))}
+                </Group>
+              </div>
+            )}
+            {part === 'top' && !own && (
+              <div role="group" aria-label="Kind" className="flex flex-wrap gap-1 border-b border-border pb-3">
+                {TOP_KINDS.map((k) => (
+                  <Choice
+                    key={k}
+                    name={k}
+                    label={KIND_WORD[k]}
+                    on={k === (look.kind ?? SWEATER)}
+                    onPick={wear}
+                    picture={<Bust look={dressedIn(look, { kind: k, skin: look.skin })} />}
+                  />
                 ))}
+              </div>
+            )}
+            <Group label={word(part)} title={own ? undefined : PART_TITLE[part]}>
+              {part === 'head'
+                ? heads.map((h) => (
+                    <Choice key={h} name={h} on={h === look.head} onPick={pick} picture={<Head look={{ ...look, head: h }} />} />
+                  ))
+                : COLOURS[part].map(([name, colour]) => (
+                    <Choice key={name} name={name} on={name === look[part]} onPick={pick} picture={<Swatch colour={colour} />} round />
+                  ))}
+            </Group>
           </div>
         </div>
       </div>
     </ModalFrame>
+  );
+}
+
+/** A row of choices under its small title, if it shows one. */
+function Group({ title, label = title, children }: { title?: string; label?: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-col gap-1">
+      {title && <span className="text-xs text-muted">{title}</span>}
+      <div className="flex flex-wrap content-start gap-1">{children}</div>
+    </div>
   );
 }
 
@@ -135,12 +171,14 @@ function Choice({
   on,
   onPick,
   picture,
+  round = false,
 }: {
   name: string;
   label?: string;
   on: boolean;
   onPick: (name: string) => void;
   picture: React.ReactNode;
+  round?: boolean;
 }) {
   return (
     <button
@@ -149,116 +187,16 @@ function Choice({
       title={label}
       aria-pressed={on}
       onClick={() => onPick(name)}
-      className="flex w-18 items-center justify-center rounded-md p-1 outline-accent hover:bg-hover focus-visible:bg-hover focus-visible:outline aria-pressed:outline-2"
+      className={`flex items-center justify-center p-1 outline-accent hover:bg-hover focus-visible:bg-hover focus-visible:outline aria-pressed:outline-2 ${round ? 'rounded-full' : 'w-15 rounded-md'}`}
     >
       {picture}
     </button>
   );
 }
 
-const Swatch = ({ colour }: { colour: string }) => (
-  <span className="my-2 size-12 rounded-full border border-border" style={{ background: colour }} />
-);
-
-/** The part of a head's 48x56 cell any head is in, in its pixels; and the founder's own head in its figure's cell. */
-const HEAD = { x: 8, y: 12, w: 32, h: 42 };
-const OWN_HEAD = { x: 8, y: 14, w: 32, h: 32 };
-/** Round its chin, its collar left out. */
-const CHIN = 'polygon(0 0, 100% 0, 100% 93.75%, 71.875% 93.75%, 71.875% 100%, 37.5% 100%, 37.5% 93.75%, 0 93.75%)';
-const HEAD_ZOOM = 2;
-
-/** A head toward the viewer, in its own skin. */
-function Head({ head }: { head: string }) {
-  const own = head === OWN.head;
-  const { x, y, w, h } = own ? OWN_HEAD : HEAD;
-  return (
-    <Crop
-      make={own ? worn : headAlone}
-      url={OWN_URL}
-      look={{ ...OWN, head }}
-      box={[x, y, w, h]}
-      zoom={HEAD_ZOOM}
-      className="self-start"
-      clip={own ? CHIN : undefined}
-    />
+const Swatch = ({ colour }: { colour: string }) =>
+  colour ? (
+    <span className="size-10 rounded-full border border-border" style={{ background: colour }} />
+  ) : (
+    <span className="flex size-10 items-center justify-center rounded-full border border-border text-xs">Own</span>
   );
-}
-const headAlone: typeof worn = (_url, look) => headed(look);
-
-/** The rows over any standing head, left out of the preview. */
-const ABOVE = 10;
-const ZOOM = { wide: 5, narrow: 3 };
-
-/** `look` standing, seen from its `facing`. */
-function Preview({ look, facing }: { look: AgentLook; facing: Facing }) {
-  const [cw, ch] = founderPose(look, facing, 0).sheet.cell;
-  return <Figure look={look} facing={facing} box={[0, ABOVE, cw, ch - ABOVE]} zoom={useNarrow() ? ZOOM.narrow : ZOOM.wide} />;
-}
-
-/** The part of a standing person's cell its top is in, as [x, y, w, h]. */
-const TORSO = [8, 41, 32, 22] as const;
-const TORSO_ZOOM = 2;
-
-/** `look`'s top, toward the viewer. */
-const Torso = ({ look }: { look: AgentLook }) => <Figure look={look} facing="down" box={TORSO} zoom={TORSO_ZOOM} headless />;
-
-/** The part `box` of `look`'s standing cell, seen from its `facing`, `headless` its body alone. */
-function Figure({
-  look,
-  facing,
-  box: [x, y, w, h],
-  zoom,
-  headless = false,
-}: {
-  look: AgentLook;
-  facing: Facing;
-  box: readonly number[];
-  zoom: number;
-  headless?: boolean;
-}) {
-  const { sheet, col, flip } = founderPose(look, facing, 0);
-  return (
-    <Crop make={headless ? clothed : worn} url={sheet.url} look={look} box={[col * sheet.cell[0] + x, y, w, h]} flip={flip} zoom={zoom} />
-  );
-}
-
-/** The part `box` of the picture `make` (one of dress.ts) makes of the sheet at `url` for `look`; the last one drawn shows until it is. */
-function Crop({
-  make,
-  url,
-  look,
-  box: [x, y, w, h],
-  zoom,
-  flip = false,
-  clip,
-  className,
-}: {
-  make: typeof worn;
-  url: string;
-  look: AgentLook;
-  box: readonly number[];
-  zoom: number;
-  flip?: boolean;
-  clip?: string;
-  className?: string;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let live = true;
-    make(url, look).then(
-      (img) => {
-        const g = ref.current?.getContext('2d');
-        if (!live || !g) return;
-        g.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? w : 0, 0);
-        g.clearRect(0, 0, w, h);
-        g.drawImage(img, x, y, w, h, 0, 0, w, h);
-      },
-      (e: unknown) => console.error('look preview', e),
-    );
-    return () => {
-      live = false;
-    };
-  }, [make, url, look, flip, x, y, w, h]);
-  const style = { width: w * zoom, height: h * zoom, imageRendering: 'pixelated', clipPath: clip } as const;
-  return <canvas ref={ref} width={w} height={h} aria-hidden className={className} style={style} />;
-}
