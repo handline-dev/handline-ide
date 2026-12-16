@@ -68,11 +68,14 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 	}
 }
 
-// lookView is l as the wire's AgentLook: head, top, bottom, and kind when it is not the sweater.
+// lookView is l as the wire's AgentLook: head, top, bottom, kind when it is not the sweater, and skin when it is not the head's own.
 func lookView(l team.Look) map[string]any {
 	look := map[string]any{"head": l.Head, "top": l.Top, "bottom": l.Bottom}
 	if l.Kind != "" {
 		look["kind"] = l.Kind
+	}
+	if l.Skin != "" {
+		look["skin"] = l.Skin
 	}
 	return look
 }

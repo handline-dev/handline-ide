@@ -3,9 +3,9 @@
     uv run -q --with pillow --with numpy python tools/sprites/people.py
 
 Writes apps/web/public/town/agents/body/<pose>-<view>.png, the body every person shares, headless, one 48x80 cell a frame, left to
-right, in its sweater, and body/<kind>/<pose>-<view>.png the same in each other kind of top; apps/web/public/town/agents/heads/<name>.png, each person's head; and packages/app-core/src/figures.gen.ts: where each frame's head
-goes, the people's heads, the colours they can wear, and where each person's figure is. The app puts a person's head on the body, in
-their colours, when it loads them (dress.ts)."""
+right, in its sweater, and body/<kind>/<pose>-<view>.png the same in each other kind of top; apps/web/public/town/agents/heads/<name>.png, each person's head, in the key colours of any skin; agents/worn/<kind>.png, what a kind of top wears on the head; and
+packages/app-core/src/figures.gen.ts: where each frame's head goes, the people's heads, the colours and skins they can have, and where
+each person's figure is. The app puts a person's head on the body, in their colours, when it loads them (dress.ts)."""
 import json
 import os
 import shutil
@@ -168,16 +168,19 @@ def skinned(colour):
     return [tuple(int(round(v * s / l)) for v, s, l in zip(colour, shade, FACE[0])) for shade in FACE]
 
 
-def faced(head, colour, features):
-    """`head` in skin `colour`, its eyes and lines in `features`' colours."""
+def skin_swaps(colour):
+    """What the key colours become in skin `colour`, on a dark one the eyes and lines too, as figures.gen.ts writes it."""
     tones = skinned(colour)
-    if luma(colour) < DIM:
-        tones[2] = tuple(int(v * DEEPER) for v in tones[2])
-        features = [INK] * len(features)
-    out = head.copy()
-    for own, theirs in [*zip(FACE, tones), *zip(FEATURES, features)]:
-        out[(head[:, :, :3] == own).all(axis=2) & (head[:, :, 3] > 0), :3] = theirs
-    return out
+    if luma(colour) >= DIM:
+        return swaps(FACE, tones)
+    tones[2] = tuple(int(v * DEEPER) for v in tones[2])
+    return swaps([*FACE, *FEATURES], [*tones, *[INK] * len(FEATURES)])
+
+
+def box(cell):
+    """Where `cell` is drawn, as figures.gen.ts writes it: [top row, first column, column past the last]."""
+    ys, xs = np.nonzero(cell[:, :, 3])
+    return f'[{ys.min()}, {xs.min()}, {xs.max() + 1}]'
 
 
 def swaps(body, theirs):
@@ -198,18 +201,21 @@ def hexed(c):
 def main():
     meta = json.load(open(os.path.join(HERE, 'people.json')))
     body = np.array(Image.open(os.path.join(HERE, 'body.png')).convert('RGBA'))
-    heads = {k: faced(np.array(Image.open(os.path.join(HERE, f'{k}-head.png')).convert('RGBA')), who['skin'], who['features'])
-             for k, who in meta['people'].items()}
+    heads = {k: np.array(Image.open(os.path.join(HERE, f'{k}-head.png')).convert('RGBA')) for k in meta['people']}
     out = os.path.join(WEB, 'public', 'town', 'agents')
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, 'body'))
     os.makedirs(os.path.join(out, 'heads'))
+    os.makedirs(os.path.join(out, 'worn'))
     kinds = {k: np.array(Image.open(os.path.join(HERE, f'body-{k}.png')).convert('RGBA')) for k in meta['kinds']}
     for k in kinds:
         os.makedirs(os.path.join(out, 'body', k))
     for k in meta['order']:
         Image.fromarray(heads[k]).save(os.path.join(out, 'heads', f'{k}.png'), optimize=True)
-    placing, figures = [], {name: [] for name in SHEETS}
+    on_head = {k: np.array(Image.open(os.path.join(HERE, f'worn-{k}.png')).convert('RGBA')) for k in [*meta['worn'], *meta['hats']]}
+    for k, layer in on_head.items():
+        Image.fromarray(layer).save(os.path.join(out, 'worn', f'{k}.png'), optimize=True)
+    placing, figures, kind_figures = [], {name: [] for name in SHEETS}, {name: [] for name in SHEETS}
     for name, (cells, right) in SHEETS.items():
         frames = [(col, face, *frame(body, meta['tops'], col, chair=name == 'chair-front')) for col, face in cells]
         sheet = np.concatenate([f[2][:, ::-1] if right else f[2] for f in frames], axis=1)
@@ -219,33 +225,42 @@ def main():
             assert [t[1:] for t in theirs] == [f[3:] for f in frames], f'{k} is not placed as the sweater is in {name}'
             Image.fromarray(np.concatenate([t[0][:, ::-1] if right else t[0] for t in theirs], axis=1)).save(
                 os.path.join(out, 'body', k, f'{name}.png'), optimize=True)
+            first = over(theirs[0][0], placed(on_head[k][:, HW * cells[0][1]:HW * cells[0][1] + HW], theirs[0][1])) if k in on_head else theirs[0][0]
+            kind_figures[name].append(f'{k}: {box(first[:, ::-1] if right else first)}')
         placing.append(f"  '{name}': {{ right: {'true' if right else 'false'}, frames: [{', '.join(f'[{face}, {hy}, {cover}]' for _, face, _, hy, cover in frames)}] }},")
         for k in meta['order']:
             _, face, cell, hy, cover = frames[0]
             first = worn(cell, hy, cover, heads[k], face)
-            ys, xs = np.nonzero((first[:, ::-1] if right else first)[:, :, 3])
-            figures[name].append(f'[{ys.min()}, {xs.min()}, {xs.max() + 1}]')
+            figures[name].append(box(first[:, ::-1] if right else first))
     hy = frame(body, meta['tops'], 2, chair=False)[1]
     boxes, people = [], []
     for k in meta['order']:
         ys, xs = np.nonzero(placed(heads[k][:, :HW], hy)[:, :, 3])
         boxes.append(f'[{xs.min()}, {ys.min()}, {xs.max() + 1}, {ys.max() + 1}]')
         who = meta['people'][k]
-        people.append(f"  {{ head: '{k}', top: '{who['sweater']}', bottom: '{who['trousers']}', skin: {swaps(SKIN, skinned(who['skin']))} }},")
+        people.append(f"  {{ head: '{k}', top: '{who['sweater']}', bottom: '{who['trousers']}', features: {swaps(FEATURES, who['features'])}, ownSkin: {skin_swaps(who['skin'])} }},")
     rows = '\n'.join(f"  '{name}': [{', '.join(f)}]," for name, f in figures.items())
+    kind_rows = '\n'.join(f"  '{name}': {{ {', '.join(f)} }}," for name, f in kind_figures.items())
+    worn_boxes = []
+    for k, layer in on_head.items():
+        ys, xs = np.nonzero(placed(layer[:, :HW], hy)[:, :, 3])
+        worn_boxes.append(f"  {k}: {{ hat: {'true' if k in meta['hats'] else 'false'}, box: [{xs.min()}, {ys.min()}, {xs.max() + 1}, {ys.max() + 1}] }},")
     with open(os.path.join(CORE, 'src', 'figures.gen.ts'), 'w') as gen:
         gen.write(
             '// Made by tools/sprites/people.py from the people\'s layers: never edit by hand.\n'
             '/** What colours of the shared body become, as [the body\'s, theirs], 0xRRGGBB. */\n'
             'export type Swaps = readonly (readonly [number, number])[];\n'
             '/** The people, in look order: their head\'s sheet (public/town/agents/heads/<head>.png), the colours of their own sweater (of\n'
-            ' *  TOPS) and trousers (of BOTTOMS), and what the skin of the body\'s hands becomes on them. */\n'
-            'export const PEOPLE: readonly { head: string; top: string; bottom: string; skin: Swaps }[] = [\n'
+            ' *  TOPS) and trousers (of BOTTOMS), and what the key colours of a head and of the body\'s hands become on them: their `features`\n'
+            ' *  (eyes, brows and mouth lines) in any skin that does not darken them itself, and their `ownSkin`. */\n'
+            'export const PEOPLE: readonly { head: string; top: string; bottom: string; features: Swaps; ownSkin: Swaps }[] = [\n'
             + '\n'.join(people) + '\n];\n'
             '/** The colours a sweater can be, by name. */\n'
             + palette('TOPS', SWEATER, meta['sweaters'])
             + '/** The colours trousers can be, by name. */\n'
-            + palette('BOTTOMS', TROUSERS, meta['trousers']) +
+            + palette('BOTTOMS', TROUSERS, meta['trousers'])
+            + '/** The skins a face and hands can have besides the person\'s own, by name. */\n'
+            + 'export const SKINS: Record<string, Swaps> = {\n' + '\n'.join(f'  {k}: {skin_swaps(c)},' for k, c in meta['skins'].items()) + '\n};\n' +
             '/** The kinds of top a body can wear besides the sweater, each its own sheets (public/town/agents/body/<kind>/). */\n'
             'export const KINDS: readonly string[] = [' + ', '.join(f"'{k}'" for k in meta['kinds']) + '];\n' +
             '/** Each agents\' sheet, by name: whether it faces right (its heads mirrored), and per frame the head drawn (0 toward us, 1 away,\n'
@@ -255,6 +270,12 @@ def main():
             '/** Each agents\' sheet, by name: for each person, its first frame\'s figure as [top row, first column, column past the last], in\n'
             ' *  sheet pixels. */\n'
             f'export const FIGURES: Record<string, readonly (readonly [number, number, number])[]> = {{\n{rows}\n}};\n'
+            '/** The same for each kind of top alone, with what it carries and wears on the head. */\n'
+            f'export const KIND_FIGURES: Record<string, Readonly<Record<string, readonly [number, number, number]>>> = {{\n{kind_rows}\n}};\n'
+            '/** What a kind of top wears on the head (public/town/agents/worn/<kind>.png, in a head\'s three cells): whether it is a `hat`,\n'
+            ' *  which hides the hair above it, and its box toward the viewer in walk-front\'s first frame, as HEADS gives a head\'s. */\n'
+            'export const WORN: Record<string, { hat: boolean; box: readonly [number, number, number, number] }> = {\n'
+            + '\n'.join(worn_boxes) + '\n};\n'
             '/** Each person\'s head alone, toward the viewer in walk-front\'s first frame, as [left, top, right, bottom] (right and bottom past\n'
             ' *  its last), in sheet pixels. */\n'
             f'export const HEADS: readonly (readonly [number, number, number, number])[] = [{", ".join(boxes)}];\n')

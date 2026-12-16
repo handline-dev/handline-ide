@@ -1,5 +1,6 @@
 // Every write method of the contract, once, with its kind and what it does to the cache.
 // A method in none of the four lists fails the guard test, so a new write is decided by a person before it ships.
+import { lookFrom } from '@handline/app-core/look';
 import { navOf } from '@handline/app-core/shared';
 import { taskAfter, type TaskEdit, type TaskVerb } from '@handline/app-core/tasks';
 import type {
@@ -245,8 +246,7 @@ const settings: Record<string, Patch> = {
         });
       // An agent's look shows at once wherever it, or a seat of its, is drawn.
       if (key === 'look') {
-        const [head, top, bottom, kind] = String(value).split('/');
-        const look = kind ? { head, top, bottom, kind } : { head, top, bottom };
+        const look = lookFrom(String(value));
         const worn = (a: AgentView) => (a.key === scope.agent || a.hired_from === scope.agent ? { ...a, look } : a);
         edit<List<'agents', AgentView>>({ qc: c.qc, key: qk.agents(c.d), fn: listOf('agents', (l) => l.map(worn)) });
       }

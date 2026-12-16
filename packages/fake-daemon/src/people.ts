@@ -2,11 +2,10 @@
 // name, handle and look, and removing one, as the daemon answers people.list and person.*.
 import type { Person } from '@handline/contract';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
-import { lookIn } from '#src/looks.ts';
+import { LOOK_RULE, lookIn } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
 
 const INVITE_DAYS = 7;
-const LOOK_RULE = 'look must be <head>/<top>/<bottom>[/<kind>]';
 
 /** The handle a name makes: its ASCII letters and digits, else person; a number on a clash. */
 function handleOf(name: string, taken: Set<string>): string {

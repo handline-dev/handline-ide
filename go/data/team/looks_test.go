@@ -174,14 +174,21 @@ func TestALookIsSetOfKnownPartsOnlyAndClearedForANewOne(t *testing.T) {
 	d := boardOf(t, home)
 	given := looksOf(t, d)["shop/lead"]
 	for _, bad := range []any{int64(3), true, "", "x", given.Head, "x/green/navy", given.Head + "/x/navy", given.Head + "/green/x", given.Text() + "/", given.Text() + "/x", given.Text() + "/sweater",
-		given.Text() + "/" + rpc.LookKinds[0] + "/"} {
+		given.Text() + "/" + rpc.LookKinds[0] + "/", given.Text() + "/" + rpc.LookSkins[0] + "/" + rpc.LookKinds[0]} {
 		if why, _ := r.SetField("shop/lead", "look", bad); !strings.Contains(why, "look must be") {
 			t.Fatalf("look %v: %q", bad, why)
+		}
+	}
+	for _, skin := range rpc.LookSkins {
+		if slices.Contains(rpc.LookKinds, skin) {
+			t.Fatalf("%s is a skin and a kind of top: a look names either without saying which", skin)
 		}
 	}
 	for _, other := range []Look{
 		{Head: given.Head, Top: rpc.LookPeople[0].Top, Bottom: rpc.LookPeople[1].Bottom},
 		{Head: given.Head, Top: rpc.LookPeople[0].Top, Bottom: rpc.LookPeople[1].Bottom, Kind: rpc.LookKinds[0]},
+		{Head: given.Head, Top: rpc.LookTops[0], Bottom: rpc.LookPeople[1].Bottom, Skin: rpc.LookSkins[0]},
+		{Head: given.Head, Top: rpc.LookTops[0], Bottom: rpc.LookPeople[1].Bottom, Kind: rpc.LookKinds[0], Skin: rpc.LookSkins[0]},
 	} {
 		save(t, r, other.Text())
 		if got := looksOf(t, d)["shop/lead"]; got != other {

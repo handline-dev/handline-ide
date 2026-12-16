@@ -283,4 +283,10 @@ var LookPeople = []struct{ Head, Top, Bottom string }{
 }
 
 // LookKinds are the kinds of top a look may wear besides the sweater (x-looks.kinds).
-var LookKinds = []string{"hoodie", "shirt", "jacket", "tee"}
+var LookKinds = []string{"hoodie", "shirt", "jacket", "tee", "headphones", "blazer", "tie", "polo", "waistcoat", "trench", "quill", "satchel", "camera", "megaphone", "apron", "labcoat", "vest", "hivis"}
+
+// LookTops are the colours a top may be besides those the people wear (x-looks.tops).
+var LookTops = []string{"sun", "charcoal", "sand", "forest"}
+
+// LookSkins are the skins a look may have besides its head's own (x-looks.skins), none named as a kind is.
+var LookSkins = []string{"fair", "light", "tan", "brown", "deep", "dark"}

@@ -33,5 +33,7 @@ test('agents.list gives each agent its own look and a seat the look of its agent
   await client.call('setting.set', { key: 'look', agent: AUD, value: 'hood/red/tan/hoodie', request_id: 'l6' });
   assert.deepEqual((await looks()).get(AUD), { head: 'hood', top: 'red', bottom: 'tan', kind: 'hoodie' });
   await assert.rejects(client.call('setting.set', { key: 'look', agent: AUD, value: 'hood/red/tan/sweater', request_id: 'l7' }));
+  await client.call('setting.set', { key: 'look', agent: AUD, value: 'hood/sun/tan/vest/fair', request_id: 'l8' });
+  assert.deepEqual((await looks()).get(AUD), { head: 'hood', top: 'sun', bottom: 'tan', kind: 'vest', skin: 'fair' });
   client.close();
 });
