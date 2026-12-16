@@ -80,3 +80,4 @@ export { type TextLine, textDiff } from '#src/text-diff.ts';
 export { APP_LOCALE, ago, agoOrDate, clockOrDay, clockTime, countdown, dateTime, day, span } from '#src/time.ts';
 export { type GroupView, foldMarks, pressChevron, pressMark, unreadAgents, unreadCount } from '#src/unread.ts';
 export { type HeldWorktree, type WorktreeAnswer, deleteSaid, heldFromData, heldWords } from '#src/worktrees.ts';
+export { tintOf } from '#src/workspace-tint.ts';
