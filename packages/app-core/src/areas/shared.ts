@@ -36,7 +36,7 @@ export {
   seedMarks,
   withoutMarks,
 } from '#src/marks.ts';
-export { type KV, checkedKeys, dotOf, promptChoices, queuedBehind, splitCancel, whyOf, withSeats } from '#src/model.ts';
+export { type KV, checkedKeys, promptChoices, questionText, queuedBehind, splitCancel, whyOf, withSeats } from '#src/model.ts';
 export {
   type Directory,
   EMPTY_DIRECTORY,

@@ -1,7 +1,7 @@
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { toolVerb } from '@handline/app-core/chat';
-import { checkedKeys } from '@handline/app-core/shared';
+import { checkedKeys, questionText } from '@handline/app-core/shared';
 import { useAgentDetail, useNameOf, usePromptAnswer } from '@handline/app-data';
 import { ruleText } from '#src/settings/AllowRules.tsx';
 import type { Prompt } from '@handline/client';
@@ -61,12 +61,6 @@ function NoChoices({ agent, p, title }: { agent: string; p: Prompt; title: strin
     </div>
   );
 }
-
-/** A question's own words: its panel's lines that are not one of its choices. */
-export const questionText = (p: Prompt) => {
-  const labels = new Set(p.options.map((o) => o.label.trim()));
-  return p.lines.map((l) => l.trim()).find((l) => l && !labels.has(l) && !/^\d+\.\s/.test(l)) ?? null;
-};
 
 function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWhole: boolean }) {
   const a = usePromptAnswer(agent, p);
