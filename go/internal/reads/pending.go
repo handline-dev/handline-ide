@@ -101,9 +101,6 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 		if kind == KindMacAsk { // a row of its own: what macOS asks for, not the task's title
 			out := pendingRow(it["task"], it["title"].(string), ask, []int64{}, unread{}, it["since"])
 			out["need"], out["source"], out["id"], out["agent"], out["macos"] = need, kind, id, agent, it["macos"]
-			if l, put := it["later"]; put {
-				out["later"] = l
-			}
 			answer = append(answer, out)
 			continue
 		}

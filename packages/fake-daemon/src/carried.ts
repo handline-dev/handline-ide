@@ -6,7 +6,8 @@ import { detail, view } from '#src/session.ts';
 
 type Row = { task: number | null; source?: string; id?: string };
 
-const keyOf = (r: Row) => (r.task != null ? `t${r.task}` : `${r.source ?? ''}:${r.id ?? ''}`);
+/** A Requests row's key, as the daemon keys it: a macOS ask is a row of its own beside its task's. */
+const keyOf = (r: Row) => (r.task != null && r.source !== 'macos' ? `t${r.task}` : `${r.source ?? ''}:${r.id ?? ''}`);
 
 function sections(answer: Record<string, unknown>, names: string[]) {
   const order: Record<string, string[]> = {};

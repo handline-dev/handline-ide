@@ -57,6 +57,13 @@ it('a change builds each section from its order, a row from the change or else t
   expect(stale(viewKey())).toBe(false);
 });
 
+it('a macOS ask on a task is a row of its own beside the task row', () => {
+  const ask = { task: 1, title: 'Screen Recording', source: 'macos', id: '4' };
+  qc.setQueryData(viewKey(), view());
+  apply(change({ order: { turn: ['t1', 'macos:4'], alerts: [], later: [] }, rows: { turn: { 'macos:4': ask }, alerts: {}, later: {} } }));
+  expect(titles(qc.getQueryData<ReturnType<typeof view>>(viewKey())!.turn)).toEqual(['one', 'Screen Recording']);
+});
+
 it('a row kept that the cached answer does not hold reads that answer again', async () => {
   qc.setQueryData(viewKey(), view({ turn: [row(1, 'one')] }));
   apply(change());

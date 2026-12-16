@@ -587,7 +587,7 @@ export type NavPrefsChanges = {
   order?: Who[];
   /** The workspaces whose section the list shows folded, by key (Workspace.key). No key twice. */
   folded?: string[];
-  /** Entries to set or clear in NavPrefs.later: an entry sets or replaces one item's deferral, null clears it; the other items stay. A key is `kind:id` of a For you item (kind task, comment or machine: a prompt or a proposal cannot be put off); an entry has exactly one of until and after_task. */
+  /** Entries to set or clear in NavPrefs.later: an entry sets or replaces one item's deferral, null clears it; the other items stay. A key is `kind:id` of a For you item (kind task, comment or machine: a prompt, a proposal or a macOS ask cannot be put off); an entry has exactly one of until and after_task. */
   later?: { [key: string]: Later | null };
 };
 

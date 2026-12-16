@@ -1,6 +1,10 @@
 package watcher
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/handline/handline/go/internal/reads"
+)
 
 // requestsChange is RequestsChange: what turns the answer of requests.view in before (reads.Env.RequestsNow; nil: none) into the one in
 // now. Each section is its rows' keys in order and the rows new to it or changed, with the counts, and the decided page when that changed.
@@ -36,9 +40,10 @@ func sectionsChange(before, now map[string]any, names ...string) (order, rows ma
 	return order, rows
 }
 
-// rowKey is a Requests row's key: t and its task, or for a row with no task its source and id.
+// rowKey is a Requests row's key: t and its task, or its source and id for a row with no task or a macOS ask, which is a row of
+// its own beside its task's.
 func rowKey(r map[string]any) string {
-	if t, ok := r["task"].(int64); ok {
+	if t, ok := r["task"].(int64); ok && r["source"] != reads.KindMacAsk {
 		return fmt.Sprint("t", t)
 	}
 	return fmt.Sprint(r["source"], ":", r["id"])

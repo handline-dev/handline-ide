@@ -4,6 +4,8 @@ import { invalidParams } from '#src/errors.ts';
 
 const LAYOUTS: NavPrefs['layout'][] = ['tree', 'flat'];
 const GROUPS: NavPrefs['hidden'] = ['needs', 'working', 'waking', 'idle', 'sleeping'];
+/** The kinds of For you item that can wait, as the daemon takes them. */
+const LATER_KINDS = ['task', 'comment', 'machine'];
 
 export interface PrefsHost {
   sessions: ReadonlyMap<string, unknown>;
@@ -61,6 +63,11 @@ export class FakePrefs {
     if (folded !== undefined && (!Array.isArray(folded) || folded.some((k) => typeof k !== 'string' || !k)))
       throw invalidParams('folded is a list of workspace keys', 'changes.nav.folded');
     if (folded && new Set(folded).size !== folded.length) throw invalidParams('folded names a workspace twice', 'changes.nav.folded');
+    for (const key of Object.keys(nav.later ?? {})) {
+      const i = key.indexOf(':');
+      if (i < 0 || !LATER_KINDS.includes(key.slice(0, i)) || i === key.length - 1)
+        throw invalidParams(`later key ${key} is not kind:id of a For you item`, 'changes.nav.later');
+    }
     this.store(nav);
   }
 

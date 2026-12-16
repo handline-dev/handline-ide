@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { laterChoices, laterWords } from '#src/later.ts';
+import { laterChoices, laterKey, laterWords } from '#src/later.ts';
 
 test('the menu offers the afternoon only before 15:00, then tomorrow and next Monday at 09:00', () => {
   const morning = new Date(2026, 9, 30, 10).getTime(); // a Friday
@@ -20,4 +20,10 @@ test('the menu offers the afternoon only before 15:00, then tomorrow and next Mo
 test('a task deferral reads as "when T9 is done"', () => {
   assert.equal(laterWords({ after_task: 9 }), 'when T9 is done');
   assert.match(laterWords({ until: '2026-10-30T15:00:00' }), /\d/);
+});
+
+test('a task, comment or machine row can be put off; a prompt, a proposal or a macOS ask cannot', () => {
+  const row = (source: string) => ({ source, id: '7' }) as Parameters<typeof laterKey>[0];
+  assert.equal(laterKey(row('comment')), 'comment:7');
+  for (const source of ['macos', 'prompt', 'proposal']) assert.equal(laterKey(row(source)), null);
 });
