@@ -23,8 +23,8 @@ const modulePrefix = "github.com/handline/handline/go/internal/"
 
 // layered are the modules and folders beside internal/ whose packages keep their place in the layers, as <module>/<name>: the daemon's
 // records, accounts, task board and scheduler sit among its own packages, the base modules (kit, protocol, agentctl) below them all, and
-// the binaries (cmd) on top.
-var layered = []string{"data/", "accounts/", "taskboard/", "scheduler/", "kit/", "protocol/", "agentctl/", "cmd/"}
+// the binaries (cmd, and mobile's frameworks) on top.
+var layered = []string{"data/", "accounts/", "taskboard/", "scheduler/", "kit/", "protocol/", "agentctl/", "cmd/", "mobile/"}
 
 const goPrefix = "github.com/handline/handline/go/"
 
@@ -209,6 +209,7 @@ var layer = map[string]int{
 	"cmd/handlined":       8,
 	"cmd/hl":              8,
 	"cmd/prune-worktrees": 8,
+	"mobile/phone":        8, // the iPhone app's framework
 }
 
 // packages is every package with Go files under internal/, by its path there, and in each layered module, as <module>/<path>.

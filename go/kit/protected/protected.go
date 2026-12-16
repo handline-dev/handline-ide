@@ -3,7 +3,7 @@
 // open, but for the folders of keys, tokens and secrets (sessiontoken HiddenFolders). It holds decisions and the founder's secrets for
 // agents' sessions; no account credential belongs here.
 // Put and Delete also refuse when $HANDLINE_AGENT names an agent, so where the sandbox is off the answer is still no from here:
-// a convenience, not the lock; the lock is the location.
+// a convenience, not the lock; the lock is the location. The iPhone app's stores are entries of the system's own keeper (Keep).
 package protected
 
 import (
@@ -29,7 +29,25 @@ var ErrNotTheFounder = errors.New("this is the owner's to set, from a terminal o
 const Human = "human"
 
 // Store is the protected store kept for one home.
-type Store struct{ Root string }
+type Store struct {
+	Root string
+	kept Keeper // nil: files under Root
+}
+
+// Keeper keeps entries somewhere other than files: the iOS Keychain. root is the store's home name, as New was given it.
+type Keeper interface {
+	// Get is the entry, "" for none; an error when it cannot be read.
+	Get(root, namespace, name string) (string, error)
+	Put(root, namespace, name, value string) error
+	// Delete removes the entry; none is no error.
+	Delete(root, namespace, name string) error
+}
+
+var keeper Keeper
+
+// Keep has every store New makes from here on keep its entries in k, under the home's name as it is given. It is called once, before
+// any store is made.
+func Keep(k Keeper) { keeper = k }
 
 // RootFor is the store kept for home: ~/.config/handline/protected/<the resolved home with every other character a dash>.
 func RootFor(home string) string { return RootUnder(paths.UserHome(), home) }
@@ -46,7 +64,12 @@ func RootUnder(userHome, home string) string {
 }
 
 // New is the store for home.
-func New(home string) *Store { return &Store{Root: RootFor(home)} }
+func New(home string) *Store {
+	if keeper != nil {
+		return &Store{Root: home, kept: keeper}
+	}
+	return &Store{Root: RootFor(home)}
+}
 
 func (s *Store) entry(namespace, name string) (string, error) {
 	for _, part := range []string{namespace, name} {
@@ -63,6 +86,10 @@ func (s *Store) Get(namespace, name string) (string, bool) {
 	p, err := s.entry(namespace, name)
 	if err != nil {
 		return "", false
+	}
+	if s.kept != nil {
+		v, err := s.kept.Get(s.Root, namespace, name)
+		return v, err == nil && v != ""
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -89,6 +116,9 @@ func (s *Store) Ensure(namespace string) error {
 	if err := founderOnly(); err != nil {
 		return err
 	}
+	if s.kept != nil {
+		return nil // it has no folders
+	}
 	folder := filepath.Join(s.Root, namespace)
 	if _, err := os.Stat(folder); err == nil {
 		return nil
@@ -112,6 +142,9 @@ func (s *Store) Put(namespace, name, value string) error {
 	p, err := s.entry(namespace, name)
 	if err != nil {
 		return err
+	}
+	if s.kept != nil {
+		return s.kept.Put(s.Root, namespace, name, value)
 	}
 	if err := s.Ensure(namespace); err != nil {
 		return err
@@ -142,6 +175,9 @@ func (s *Store) Delete(namespace, name string) error {
 	p, err := s.entry(namespace, name)
 	if err != nil {
 		return err
+	}
+	if s.kept != nil {
+		return s.kept.Delete(s.Root, namespace, name)
 	}
 	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
