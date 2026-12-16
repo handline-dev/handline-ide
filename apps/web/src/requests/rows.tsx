@@ -1,6 +1,7 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
+import { TURN_ASKS } from '@handline/app-ui';
 import { pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core/requests';
 import type { HardDrive } from 'lucide-react';
 import {
@@ -58,14 +59,6 @@ function subjectIcon(p: PendingRequest): ReactNode {
   if (p.warning?.kind === 'login') return <UserRound size={16} className="text-warning" />;
   return turnIcon(p);
 }
-
-// @sort-keys
-const ASK: Record<PendingRequest['kind'], string> = {
-  allow: 'Allow?',
-  ask: 'Question',
-  decide: 'Decide',
-  warning: 'Warning',
-};
 
 // The box sits at the row's left: over the icon on hover, and while rows are picked in a gap that opens beside it.
 const BOX = 'absolute top-2 left-2 z-10';
@@ -321,7 +314,7 @@ export function TurnLine({
     if (proposal?.run?.state === 'running') return '';
     if (p.ask) return preview(p.ask);
     // the icon and its word already say what it is
-    return p.warning ? '' : ASK[p.kind];
+    return p.warning ? '' : TURN_ASKS[p.kind];
   };
   const openLine = () => {
     if (notice) dismiss.mutate({ id: notice });
@@ -352,7 +345,7 @@ export function TurnLine({
           : peek && p.warning
             ? ago(p.last_at)
             : [
-                until ? `back ${until}` : ASK[p.kind],
+                until ? `back ${until}` : TURN_ASKS[p.kind],
                 daemon ? 'Handline' : nameOf(p.agent!),
                 p.task !== null && `T${p.task}`,
                 p.ask && preview(p.ask),

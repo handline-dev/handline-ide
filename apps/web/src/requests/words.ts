@@ -4,8 +4,6 @@ import type { RequestsViewRow } from '@handline/client';
 export type Need = Exclude<RequestsViewRow['need'], 'alert'>;
 export type ByNeed = Record<Need, number>;
 
-export const YOUR_TURN = 'Your turn';
-
 const WORDS: [Need, string, string][] = [
   ['approval', 'approval', 'approvals'],
   ['decision', 'decision', 'decisions'],

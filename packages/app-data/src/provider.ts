@@ -41,9 +41,10 @@ export const makeQueryClient = () =>
     },
   });
 
-/** React Query hears only a page becoming visible; a desktop window switched back to stays visible, so its focus counts too. */
+/** React Query hears only a page becoming visible; a desktop window switched back to stays visible, so its focus counts too. React
+ *  Native has a `window` without events. */
 function focusOnWindow(): () => void {
-  if (typeof window === 'undefined') return () => {};
+  if (typeof window === 'undefined' || !window.addEventListener) return () => {};
   const onFocus = () => focusManager.setFocused(true);
   const onBlur = () => focusManager.setFocused(false);
   window.addEventListener('focus', onFocus);

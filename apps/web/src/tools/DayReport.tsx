@@ -10,7 +10,8 @@ import { Button } from '#src/ui/Button.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
 import { DayNumbers } from '#src/report/DayNumbers.tsx';
 import { useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
-import { needParts, YOUR_TURN } from '#src/requests/words.ts';
+import { YOUR_TURN } from '@handline/app-ui';
+import { needParts } from '#src/requests/words.ts';
 
 const dayWord = (day: string) => new Date(`${day} 12:00`).toLocaleDateString(APP_LOCALE, { day: 'numeric', month: 'short' });
 

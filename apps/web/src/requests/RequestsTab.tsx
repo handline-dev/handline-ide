@@ -27,7 +27,7 @@ import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
-import { YOUR_TURN } from '#src/requests/words.ts';
+import { YOUR_TURN } from '@handline/app-ui';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;

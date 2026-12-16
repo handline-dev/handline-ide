@@ -29,6 +29,15 @@ export const toneOf = (state: string): Tone => STATE_TONE[state] ?? 'idle';
 export const WAIT_WORDS = {
   you: 'your turn',
 } as const;
+/** The section of what waits on the person, and what each row asks by its kind. */
+export const YOUR_TURN = 'Your turn';
+// @sort-keys
+export const TURN_ASKS = {
+  allow: 'Allow?',
+  ask: 'Question',
+  decide: 'Decide',
+  warning: 'Warning',
+} as const;
 export const waitingOn = (ids: readonly number[]): string => `waiting on ${ids.map((n) => `T${n}`).join(', ')}`;
 export * from '#src/icons.ts';
 
