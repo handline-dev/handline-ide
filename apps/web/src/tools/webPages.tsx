@@ -202,11 +202,14 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
   };
   // What it holds shows only where its page is hidden (a load that failed).
   return (
-    <div ref={ref} className="min-h-0 flex-1 bg-bg">
+    <div ref={ref} {...{ [WEB_SLOT]: '' }} className="min-h-0 flex-1 bg-bg">
       {children}
     </div>
   );
 }
+
+/** On the place a web tab's page is laid over: a page whose place is hidden is hidden too. */
+export const WEB_SLOT = 'data-web-slot';
 
 /** While a tab is dragged, the pages let it through to the drop places under them. */
 let dragging = false;

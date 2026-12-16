@@ -24,6 +24,7 @@ import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
 import {
   closedIn,
   columnIn,
+  EDGE,
   GAP,
   WIN_W,
   focusIn,
@@ -142,7 +143,13 @@ export function TownWindows({
   const pressed = useRef<Side>('left');
   // What closed lately, newest last, for Cmd+Shift+T: not a place, so Back and Forward leave it as it is.
   const [closed, setClosed] = useState<ClosedWin[]>([]);
+  // Each window keeps its key as the two swap, so it slides across with what it shows; the one carried slides over the other.
+  const [keys, setKeys] = useState<Record<Side, string>>({ left: 'left', right: 'right' });
+  const [lifted, setLifted] = useState<string | null>(null);
+  // The window whose grip carries it fades, so what is under it shows.
+  const [carried, setCarried] = useState<Side | null>(null);
   const act = (a: WindowAction) => {
+    if (a.type === 'swap') setKeys((k) => ({ left: k.right, right: k.left }));
     const asked = a.type === 'tree' ? a.action : a;
     // Bringing something up is a step Back returns from, as on the main screen; moving and resizing windows is not.
     if (a.type === 'show' || a.type === 'reopen' || STEPS.has(asked.type as Action['type'])) stepTown();
@@ -168,7 +175,7 @@ export function TownWindows({
   const wides = widthsIn(width, w, min);
   // What floats over the town keeps clear of the windows at their own widths while one fills the room.
   const clearOf = w.fill ? widthsIn(width, unfilled(w), min) : wides;
-  const coverOf = (side: Side) => (w[side] ? clearOf[side] + GAP : 0);
+  const coverOf = (side: Side) => (w[side]?.hidden ? EDGE : w[side] ? clearOf[side] + GAP : 0);
   /** The box on screen of the window at `side` once what is carried is let go there. */
   const boxOf = (side: Side) => {
     const r = rect();
@@ -176,6 +183,13 @@ export function TownWindows({
     const what: Moving = tabs ? { from: tabs.pane, tabs: tabs.tabs ?? [tabs.tab], shown: tabs.tab } : { opens: 'new', title: '' };
     const wide = placedWidth({ width, w, min, side, what });
     return { left: side === 'left' ? r.left + GAP : r.right - GAP - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
+  };
+  /** The box on screen of the window at `side` as `state` draws it: a hidden one's edge in view. */
+  const boxIn = (state: Windows, side: Side) => {
+    const r = rect();
+    const wide = state[side]?.hidden ? EDGE : widthsIn(width, state, min)[side];
+    const gap = state[side]?.hidden ? 0 : GAP;
+    return { left: side === 'left' ? r.left + gap : r.right - gap - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
   };
   const [nearUp, setNearUp] = useState(false);
   const near = nearIn({ width, w, min });
@@ -232,6 +246,10 @@ export function TownWindows({
     act,
     place,
     boxOf,
+    boxIn,
+    town: rect,
+    lift: (side) => setLifted(keys[side]),
+    carry: setCarried,
     widen,
     halfOf: (x) => (x < rect().left + rect().width / 2 ? 'left' : 'right'),
   });
@@ -285,7 +303,7 @@ export function TownWindows({
         ref={area}
         {...{ [DROP_AREA]: '' }}
         onPointerDownCapture={notePress}
-        className={`relative flex min-h-0 min-w-0 flex-1 ${narrow ? 'flex-col' : ''}`}
+        className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${narrow ? 'flex-col' : ''}`}
       >
         <div {...{ [PANE_PLACE]: SCENE }} className="relative flex min-h-0 min-w-0 flex-1" {...sceneDrop.handlers}>
           {children}
@@ -295,29 +313,36 @@ export function TownWindows({
         )}
         <AnimatePresence>
           {!narrow &&
-            SIDES.map((side) => {
-              const win = w[side];
-              if (!win) return null;
-              return (
-                <FloatWindow
-                  key={side}
-                  win={win}
-                  side={side}
-                  wide={wides[side]}
-                  least={leastOf(win, min)}
-                  most={mostIn({ width, w, side, min })}
-                  folded={w.folded === side}
-                  focus={focus}
-                  onFocus={setFocus}
-                  dispatch={tree}
-                  reopen={reopen}
-                  iconFor={iconFor}
-                  grip={grip}
-                  onUnfold={() => act({ type: 'fill', side: null })}
-                  onWidth={(px) => act({ type: 'width', side, w: px })}
-                />
-              );
-            })}
+            // In the order of their keys, which a swap leaves as it is: a window moved in the page would lose its focus and scroll.
+            [...SIDES]
+              .sort((a, b) => keys[a].localeCompare(keys[b]))
+              .map((side) => {
+                const win = w[side];
+                if (!win) return null;
+                return (
+                  <FloatWindow
+                    key={keys[side]}
+                    win={win}
+                    side={side}
+                    town={width}
+                    lifted={lifted === keys[side]}
+                    carried={carried === side}
+                    wide={wides[side]}
+                    least={leastOf(win, min)}
+                    most={mostIn({ width, w, side, min })}
+                    folded={w.folded === side}
+                    focus={focus}
+                    onFocus={setFocus}
+                    dispatch={tree}
+                    reopen={reopen}
+                    iconFor={iconFor}
+                    grip={grip}
+                    onUnfold={() => act({ type: 'fill', side: null })}
+                    onUnhide={() => act({ type: 'unhide', side })}
+                    onWidth={(px) => act({ type: 'width', side, w: px })}
+                  />
+                );
+              })}
         </AnimatePresence>
       </div>
     </TownShown.Provider>

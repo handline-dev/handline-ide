@@ -1,13 +1,15 @@
 // What a town window's tab bar does (Windows.tsx): its handle carries it to the place on the half it is let go on, or onto another tab
-// bar; its menu closes it, moves it to the other place or gives it all the room (Fill); its first tab bar has the Fill button.
-import { ArrowLeftRight, Maximize2, Minimize2, X } from 'lucide-react';
+// bar; let go by a side of the town it hides its window there, and on the other window it swaps the two. Its menu closes it, moves it to
+// the other place or swaps the two, hides it or gives it all the room (Fill); its first tab bar has the Fill button.
+import { ArrowLeftRight, Maximize2, Minimize2, PanelLeftClose, PanelRightClose, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from 'react';
 import { Workspace, type Dispatch, type Grip, type IconFor } from '#src/Workspace.tsx';
-import type { At, Widen } from '#src/layout/paneGrip.tsx';
+import type { At, PaneDrop, Widen } from '#src/layout/paneGrip.tsx';
+import { showBox, showSwap } from '#src/ui/dnd.tsx';
 import { holds, panes, type Pane } from '#src/layout/tree.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
-import { other, sideOf, type Moving, type Side, type Win, type WindowAction, type Windows } from '#src/town/windows.ts';
+import { other, reduceWindows, sideOf, type Moving, type Side, type Win, type WindowAction, type Windows } from '#src/town/windows.ts';
 
 /** Narrower than this, the town is a phone's: the right window is a sheet under the picture. */
 const PHONE = 640;
@@ -33,17 +35,51 @@ export function useWidth(area: RefObject<HTMLDivElement | null>, onNarrow: () =>
 
 const HINT = 'Move the tab bar (← →)';
 const all = (p: Pane): Moving => ({ from: p.id, tabs: p.tabs.map((t) => t.id), shown: p.active });
+/** How near the town's side, in px, the grip let go hides its window there. */
+const HIDE_ZONE = 48;
+const SWAP: WindowAction = { type: 'swap' };
 
 type Box = { left: number; top: number; width: number; height: number };
+/** What the grip of a window at `side` does let go: hides the window at a side, or swaps the two; null: as a tab bar's grip does. */
+type Aim = { hide: Side } | { swap: true } | null;
 
-/** The grip of each tab bar in the town's windows. `place` sends tabs to a side's place; `boxOf` is a place's box on screen and
- *  `halfOf` the half of the town a screen x is on. */
+function aimOf({
+  w,
+  side,
+  at,
+  drop,
+  town,
+  halfOf,
+}: {
+  w: Windows;
+  side: Side;
+  at: At;
+  drop: PaneDrop | null;
+  town: DOMRect;
+  halfOf: (x: number) => Side;
+}): Aim {
+  if (at.y >= town.top && at.y <= town.bottom) {
+    if (at.x < town.left + HIDE_ZONE) return { hide: 'left' };
+    if (at.x > town.right - HIDE_ZONE) return { hide: 'right' };
+  }
+  const there = other(side);
+  if (!w[there]) return null;
+  if (drop && 'pane' in drop) return !drop.bar && drop.zone === 'center' && sideOf(w, drop.pane) === there ? { swap: true } : null;
+  return drop && halfOf(at.x) === there ? { swap: true } : null;
+}
+
+/** The grip of each tab bar in the town's windows. `place` sends tabs to a side's place; `boxOf` is a place's box on screen, `boxIn` the
+ *  box of the window at a side as `w` draws it, `town` the town's box and `halfOf` the half of the town a screen x is on. */
 export function useWindowGrip({
   w,
   narrow,
   act,
   place,
   boxOf,
+  boxIn,
+  town,
+  lift,
+  carry,
   halfOf,
   widen,
 }: {
@@ -52,6 +88,12 @@ export function useWindowGrip({
   act: (a: WindowAction) => void;
   place: (what: Moving, side: Side) => void;
   boxOf: (side: Side) => Box;
+  boxIn: (w: Windows, side: Side) => Box;
+  town: () => DOMRect;
+  /** The window at a side is the one carried: it slides over the other. */
+  lift: (side: Side) => void;
+  /** The window at a side is being carried by its grip, or none is. */
+  carry: (side: Side | null) => void;
   halfOf: (x: number) => Side;
   widen: Widen;
 }): Grip {
@@ -59,9 +101,37 @@ export function useWindowGrip({
     const side = sideOf(w, pane.id) ?? 'right';
     const full = w.fill === side;
     const first = w[side] && panes(w[side].root)[0].id === pane.id;
+    const both = !!w[other(side)];
     const close = () => act({ type: 'closeTabs', pane: pane.id, tabs: pane.tabs.map((t) => t.id) });
     const sizeIt = () => act({ type: 'fill', side: full ? null : side });
-    const onDrop = (drop: Parameters<ReturnType<Grip>['onDrop']>[0], at: At) => {
+    const swap = () => {
+      lift(side);
+      act(SWAP);
+    };
+    const moveTo = (to: Side) => (to !== side && both ? swap() : place(all(pane), to));
+    // The window hides at the side it is let go by: carried to the other side first, as a swap carries it.
+    const hideAt = (to: Side) => {
+      if (to !== side) swap();
+      act({ type: 'hide', side: to });
+    };
+    const hiddenAt = (to: Side): WindowAction[] => [...(to === side ? [] : [SWAP]), { type: 'hide', side: to }];
+    const aim = (at: At, drop: PaneDrop | null) => (narrow ? null : aimOf({ w, side, at, drop, town: town(), halfOf }));
+    const showAim = (at: At, drop: PaneDrop | null) => {
+      const a = aim(at, drop);
+      if (a && 'hide' in a) {
+        const hid = hiddenAt(a.hide).reduce(reduceWindows, w);
+        showBox(boxIn(hid, a.hide));
+      }
+      if (a && 'swap' in a) {
+        const swapped = reduceWindows(w, SWAP);
+        const [to, from] = [boxIn(swapped, other(side)), boxIn(swapped, side)];
+        showSwap(to, from);
+      }
+      return !!a;
+    };
+    const onDrop = (drop: PaneDrop | null, at: At) => {
+      const a = aim(at, drop);
+      if (a) return 'hide' in a ? hideAt(a.hide) : swap();
       if (!drop) return;
       if ('place' in drop) return place(all(pane), halfOf(at.x));
       if (drop.pane === pane.id) return;
@@ -76,8 +146,14 @@ export function useWindowGrip({
         {!narrow && (
           <>
             <MenuSeparator />
-            <MenuItem icon={<ArrowLeftRight size={14} />} onClick={() => place(all(pane), other(side))}>
-              {side === 'left' ? 'Move right' : 'Move left'}
+            <MenuItem icon={<ArrowLeftRight size={14} />} onClick={() => moveTo(other(side))}>
+              {both ? 'Swap sides' : side === 'left' ? 'Move right' : 'Move left'}
+            </MenuItem>
+            <MenuItem
+              icon={side === 'left' ? <PanelLeftClose size={14} /> : <PanelRightClose size={14} />}
+              onClick={() => act({ type: 'hide', side })}
+            >
+              Hide
             </MenuItem>
             <MenuItem icon={full ? <Minimize2 size={14} /> : <Maximize2 size={14} />} onClick={sizeIt}>
               {full ? 'Restore' : 'Fill'}
@@ -88,9 +164,11 @@ export function useWindowGrip({
     );
     return {
       onDrop,
-      onKey: (k) => k !== 'ArrowUp' && place(all(pane), k === 'ArrowLeft' ? 'left' : 'right'),
+      onKey: (k) => k !== 'ArrowUp' && moveTo(k === 'ArrowLeft' ? 'left' : 'right'),
       hint: HINT,
       floatBox: (at: At) => boxOf(narrow ? 'right' : halfOf(at.x)),
+      aim: showAim,
+      onCarry: (carried) => carry(carried && !narrow ? side : null),
       menu,
       splits: false,
       widen,

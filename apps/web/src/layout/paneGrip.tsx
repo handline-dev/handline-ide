@@ -21,10 +21,13 @@ import type { Edge } from '#src/layout/tree.ts';
 
 /** On a pane's body: its id. */
 export const PANE_BODY = 'data-pane-body';
+/** On a pane's tab bar: its id. */
+export const PANE_BAR = 'data-pane-bar';
 /** On another place that takes a tab bar: its name. A drop there goes to the half it is let go on. */
 export const PANE_PLACE = 'data-pane-place';
 
-export type PaneDrop = { pane: string; zone: Zone } | { place: string; half: 'left' | 'right' };
+/** `bar`: let go on the pane's tab bar, which joins the tabs as its middle does. */
+export type PaneDrop = { pane: string; zone: Zone; bar: boolean } | { place: string; half: 'left' | 'right' };
 export type At = { x: number; y: number };
 
 /** What a window that can widen (the town's) would look like with a new column at this side of a pane with no room there; null: it cannot. */
@@ -43,10 +46,12 @@ export function showPaneZone(el: HTMLElement, zone: Zone, { pane, widen }: { pan
 
 /** What takes a tab bar let go at (x, y). */
 export function dropAt({ x, y }: At, widen?: Widen): { el: HTMLElement; drop: PaneDrop } | null {
-  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[${PANE_BODY}],[${PANE_PLACE}]`);
+  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[${PANE_BODY}],[${PANE_PLACE}],[${PANE_BAR}]`);
   if (!el) return null;
+  const bar = el.getAttribute(PANE_BAR);
+  if (bar) return { el, drop: { pane: bar, zone: 'center', bar: true } };
   const pane = el.getAttribute(PANE_BODY);
-  if (pane) return { el, drop: { pane, zone: paneZone({ clientX: x, clientY: y }, el, { pane, widen }) } };
+  if (pane) return { el, drop: { pane, zone: paneZone({ clientX: x, clientY: y }, el, { pane, widen }), bar: false } };
   return { el, drop: { place: el.getAttribute(PANE_PLACE) ?? '', half: halfAt({ clientX: x }, el) } };
 }
 
@@ -68,6 +73,10 @@ export type GripProps = {
   splits?: boolean;
   /** In a window that widens for a new column (the town's): the window with it. */
   widen?: Widen;
+  /** Shows where a drop at `at` lands when the place it is let go in takes it otherwise (the town's hide and swap); false: as a pane would. */
+  aim?: (at: At, drop: PaneDrop | null) => boolean;
+  /** Told as the tab bar starts to be carried and as it is let go. */
+  onCarry?: (carried: boolean) => void;
 };
 
 /** The shown tab's title under the pointer while a docked tab bar is carried: a plain element, as the tab drag's own picture is. */
@@ -91,6 +100,8 @@ export function PaneGrip({
   floatBox,
   menu,
   widen,
+  aim,
+  onCarry,
   carries,
 }: GripProps & { carries: TabMove }) {
   const start = useRef<At | null>(null);
@@ -107,12 +118,17 @@ export function PaneGrip({
       chip.current.remove();
       carryTabs(null);
       hideZone();
+      onCarry?.(false);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the cleanup of the last render's carry, once
     [],
   );
   const over = (p: At) => {
     const hit = dropAt(p, widen);
-    if (hit && 'zone' in hit.drop) showPaneZone(hit.el, hit.drop.zone, { pane: hit.drop.pane, widen });
+    if (aim?.(p, hit?.drop ?? null)) return;
+    // Its own tab bar takes nothing.
+    if (hit && 'zone' in hit.drop && hit.drop.bar) return hit.drop.pane === carries.pane ? hideZone() : showZone(hit.el, 'center');
+    else if (hit && 'zone' in hit.drop) showPaneZone(hit.el, hit.drop.zone, { pane: hit.drop.pane, widen });
     else if (hit && floatBox) showBox(floatBox(p));
     else hideZone();
   };
@@ -125,6 +141,7 @@ export function PaneGrip({
     chip.current = null;
     carryTabs(null);
     hideZone();
+    if (dragged) onCarry?.(false);
     if (dragged && p) onDrop(drop, p);
     clicked.current = !dragged && !!p;
   };
@@ -139,6 +156,7 @@ export function PaneGrip({
     if (!s) return;
     const p = { x: e.clientX, y: e.clientY };
     if (!moved.current && Math.hypot(p.x - s.x, p.y - s.y) < DRAG_SLOP) return;
+    if (!moved.current) onCarry?.(true);
     moved.current = true;
     carryTabs(carries);
     chip.current = chipAt(chip.current, label, p);

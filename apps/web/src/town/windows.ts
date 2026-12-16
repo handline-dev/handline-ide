@@ -26,8 +26,9 @@ import { columnsOf, dividedAs, leftOf, sized, widthOf, without } from '#src/town
 
 export type Side = 'left' | 'right';
 export const SIDES: Side[] = ['left', 'right'];
-/** A window: its tab bars, and its width in px; `grown`: the panes it widened for, whose width it gives back as they close. */
-export type Win = { root: Node; w: number; grown?: string[] };
+/** A window: its tab bars, and its width in px; `grown`: the panes it widened for, whose width it gives back as they close; `hidden`:
+ *  slid out past its side of the town, EDGE px of it in view. */
+export type Win = { root: Node; w: number; grown?: string[]; hidden?: boolean };
 /** `fill`: the window drawn over all the room there is, its `w` kept for after. `folded`: the window drawn as a strip. */
 export type Windows = { left: Win | null; right: Win | null; fill: Side | null; folded: Side | null };
 
@@ -40,6 +41,8 @@ export const WIN_MOST = 2 / 3;
 export const STRIP = 48;
 /** The space a window keeps from the town's edges and from the other window, in px. */
 export const GAP = 16;
+/** How much of a hidden window stays in view, in px. */
+export const EDGE = 40;
 
 /** What goes somewhere: tabs taken from a pane, or a thing to open (a link dragged in, a person clicked). */
 export type Moving = { from: string; tabs: string[]; shown: string } | (Asked & { title: string });
@@ -54,8 +57,13 @@ export type WindowAction =
   /** Into the place at `side`: a window of its own there, or tabs joining the one there. */
   | { type: 'place'; what: Moving; side: Side }
   | { type: 'width'; side: Side; w: number }
-  /** Gives the window at `side` all the room, the other folded; none: both are back at their widths. */
+  /** Gives the window at `side` all the room, the other folded unless it is hidden; none: both are back at their widths. */
   | { type: 'fill'; side: Side | null }
+  /** Slides the window at `side` out past that side, or back in at its width. */
+  | { type: 'hide'; side: Side }
+  | { type: 'unhide'; side: Side }
+  /** The two windows trade places, each keeping its width. */
+  | { type: 'swap' }
   /** Closes these tabs of a pane at once (a window's Close), so they open again together. */
   | { type: 'closeTabs'; pane: string; tabs: string[] }
   /** Opens a close again (closedIn): in its window while it is there, else in a window of its own at its side. */
@@ -72,8 +80,10 @@ export const NONE: Windows = { left: null, right: null, fill: null, folded: null
 
 const wins = (w: Windows): Win[] => SIDES.flatMap((s) => w[s] ?? []);
 const allPanes = (w: Windows): Pane[] => wins(w).flatMap((x) => panes(x.root));
-/** The panes on screen: not a folded window's. */
-const drawnPanes = (w: Windows): Pane[] => SIDES.flatMap((s) => (w[s] && w.folded !== s ? panes(w[s].root) : []));
+/** Whether the window at `side` is on screen: there, neither folded nor hidden. */
+const inSight = (w: Windows, s: Side) => !!w[s] && w.folded !== s && !w[s].hidden;
+/** The panes on screen. */
+const drawnPanes = (w: Windows): Pane[] => SIDES.flatMap((s) => (inSight(w, s) ? panes(w[s]!.root) : []));
 const opened = (n: Node) => panes(n).some((p) => p.tabs.some((t) => t.opens));
 const sideHolding = (w: Windows, id: string) => SIDES.find((s) => w[s] && holds(w[s].root, id));
 
@@ -86,8 +96,12 @@ function onTree(w: Windows, id: string, f: (n: Node) => Node): Windows {
 /** Both windows drawn at their own widths. */
 export const unfilled = (w: Windows): Windows => (w.fill || w.folded ? { ...w, fill: null, folded: null } : w);
 
-/** `w` with the window at `side` on screen: neither folded nor beside one that fills the room. */
-const inView = (w: Windows, side: Side): Windows => (w.folded === side || w.fill === other(side) ? unfilled(w) : w);
+/** `w` with the window at `side` on screen: neither hidden, folded nor beside one that fills the room. */
+function inView(w: Windows, side: Side): Windows {
+  const v = w.folded === side || w.fill === other(side) ? unfilled(w) : w;
+  const win = v[side];
+  return win?.hidden ? { ...v, [side]: { ...win, hidden: false } } : v;
+}
 
 /** A window with nothing open left goes; a `fill` that names nothing goes too, and a lone window is never folded. */
 function prune(w: Windows): Windows {
@@ -132,8 +146,8 @@ const last = (n: Node) => panes(n)[panes(n).length - 1];
 
 /** `pane` into the place at `side`: a window of its own `wide` px when the place is free, else its tabs join the window there. */
 function into(w: Windows, { pane, side, wide = WIN_W }: { pane: Pane; side: Side; wide?: number }): Windows {
-  const there = w[side];
   const v = inView(w, side);
+  const there = v[side];
   if (!there) return { ...v, [side]: { root: pane, w: wide } };
   const root = placeTabs({ root: there.root, group: pane.tabs, active: pane.active, to: { pane: last(there.root).id } });
   return { ...v, [side]: { ...there, root } };
@@ -238,8 +252,10 @@ function change(w: Windows, a: WindowAction): Windows {
       if (at) return onTree(inView(w, sideHolding(w, at.id)!), at.id, (n) => reduce(n, { type: 'show', ...asked, title: a.title }));
       if (a.pane && allPanes(w).some((p) => p.id === a.pane))
         return onTree(w, a.pane, (n) => reduce(n, { type: 'open', ...asked, title: a.title, to: { pane: a.pane! } }));
+      // A new thing goes to the free place or the window in view; only with neither does a hidden window come out with it.
       const side = a.side ?? 'right';
-      return into(w, { pane: paneOn(asked, a.title), side: freeOf(w, side) ?? side });
+      const to = freeOf(w, side) ?? [side, other(side)].find((s) => !w[s]?.hidden) ?? side;
+      return into(w, { pane: paneOn(asked, a.title), side: to });
     }
     case 'place': {
       const from = 'tabs' in a.what ? sideHolding(w, a.what.from) : undefined;
@@ -257,8 +273,24 @@ function change(w: Windows, a: WindowAction): Windows {
       const there = w[a.side];
       return there ? { ...w, [a.side]: { ...there, w: a.w }, fill: w.fill === a.side ? null : w.fill } : w;
     }
-    case 'fill':
-      return a.side && w[a.side] ? { ...w, fill: a.side, folded: w[other(a.side)] ? other(a.side) : null } : unfilled(w);
+    case 'fill': {
+      if (!a.side || !w[a.side]) return unfilled(w);
+      const beside = w[other(a.side)];
+      return { ...inView(w, a.side), fill: a.side, folded: beside && !beside.hidden ? other(a.side) : null };
+    }
+    case 'hide': {
+      const win = w[a.side];
+      return win ? { ...w, [a.side]: { ...win, hidden: true }, fill: w.fill === a.side ? null : w.fill, folded: null } : w;
+    }
+    case 'unhide':
+      return inView(w, a.side);
+    case 'swap':
+      return {
+        left: w.right,
+        right: w.left,
+        fill: w.fill && other(w.fill),
+        folded: w.folded && other(w.folded),
+      };
     case 'closeTabs':
       return onTree(w, a.pane, (n) => dropTabs(n, new Set(a.tabs)));
     case 'reopen':
@@ -295,9 +327,9 @@ function reopenIn(w: Windows, c: ClosedWin): Windows {
   const shown = open.reduce((v, { tab }) => change(v, { type: 'show', opens: tab.opens!, from: tab.from, title: tab.title }), w);
   const tabs = c.closed.tabs.filter((t) => !open.includes(t));
   if (!tabs.length) return shown;
-  const there = shown[c.side];
-  if (there)
-    return { ...inView(shown, c.side), [c.side]: { ...there, root: reopen(there.root, { ...c.closed, tabs }, last(there.root).id) } };
+  const v = inView(shown, c.side);
+  const there = v[c.side];
+  if (there) return { ...v, [c.side]: { ...there, root: reopen(there.root, { ...c.closed, tabs }, last(there.root).id) } };
   const pane: Pane = { kind: 'pane', id: newId(), tabs: tabs.map((t) => t.tab), active: tabs[0].tab.id };
   return into(shown, { pane, side: c.side, wide: c.w });
 }
@@ -316,12 +348,14 @@ function across({ w, from, tabs, shown, to }: { w: Windows; from: string; tabs: 
  *  the picture), so nothing covers the picture and the sheet is never split into slivers. */
 export function sheetOf(w: Windows): Windows {
   const left = w.left ? panes(w.left.root) : [];
+  // A phone hides no window.
+  const shown = w.right?.hidden ? { ...w.right, hidden: false } : w.right;
   const right = left.reduce<Win | null>((r, p) => {
     if (!r) return { root: p, w: WIN_W };
     const first = panes(r.root)[0].id;
     return { ...r, root: placeTabs({ root: r.root, group: p.tabs, active: p.active, to: { pane: first } }) };
-  }, w.right);
-  return !w.left && !w.fill ? w : { left: null, right, fill: null, folded: null };
+  }, shown);
+  return !w.left && !w.fill && shown === w.right ? w : { left: null, right, fill: null, folded: null };
 }
 
 /** The least the window is drawn at: with several columns, each at `min`. */
@@ -331,24 +365,30 @@ export const leastOf = ({ root }: Win, min: Size) => Math.max(WIN_MIN, root.kind
  *  together when they would meet. */
 export function widthsIn(width: number, w: Windows, min: Size): Record<Side, number> {
   const own = (win: Win | null) => (win ? Math.max(win.w, leastOf(win, min)) : 0);
-  const room = width - (w.left && w.right ? 3 : 2) * GAP;
+  // A hidden window keeps its width out of sight, taking EDGE px of the room where the other would keep a gap.
+  const hid = SIDES.filter((s) => w[s]?.hidden);
+  const out = Object.fromEntries(hid.map((s) => [s, Math.min(own(w[s]), width - 2 * GAP)]));
+  const room = width - (w.left && w.right ? 3 : 2) * GAP - hid.length * (EDGE - GAP);
   if (w.fill || w.folded) {
     const open = w.fill ?? other(w.folded!);
     const rest = Math.max(0, room - (w.folded ? STRIP : 0));
     const wide = w.fill ? rest : Math.min(rest, own(w[open]));
-    return { left: 0, right: 0, ...(w.folded && { [w.folded]: STRIP }), [open]: wide };
+    return { left: 0, right: 0, ...out, ...(w.folded && { [w.folded]: STRIP }), [open]: wide };
   }
-  const [l, r] = SIDES.map((s) => own(w[s]));
+  const [l, r] = SIDES.map((s) => (w[s]?.hidden ? 0 : own(w[s])));
   const k = l + r > room && room > 0 ? room / (l + r) : 1;
-  return { left: l * k, right: r * k };
+  return { left: l * k, right: r * k, ...out };
 }
+
+/** What a window `drawn` px wide takes of the other's room besides the gap between them: a hidden one its EDGE, less that gap. */
+const takenBy = (win: Win, drawn: number) => (win.hidden ? EDGE - GAP : drawn);
 
 /** The most the edge of the window at `side` is dragged to, and a new window there is wide: WIN_MOST of the town, or as wide as it is drawn
  *  already, and never onto the other window. */
 export function mostIn({ width, w, side, min }: { width: number; w: Windows; side: Side; min: Size }): number {
   const wides = widthsIn(width, w, min);
   const there = w[other(side)];
-  const room = width - (there ? 3 : 2) * GAP - (there ? wides[other(side)] : 0);
+  const room = width - (there ? 3 : 2) * GAP - (there ? takenBy(there, wides[other(side)]) : 0);
   return Math.min(Math.max(WIN_MIN, width * WIN_MOST, w[side] ? wides[side] : 0), room);
 }
 
@@ -375,7 +415,7 @@ export function columnIn({
   const across = w[other(side)];
   // A window whose only tab bar is the one carried goes as it lands here.
   const stays = across && across.root.id !== leaving;
-  const taken = stays ? wides[other(side)] : beside;
+  const taken = stays ? takenBy(across, wides[other(side)]) : beside;
   const drawn = wides[side];
   const inWindow = leaving && win.root.id !== leaving && holds(win.root, leaving) ? leaving : undefined;
   const base = baseOf(win.root, { drawn, min, leaving: inWindow }).w;
@@ -392,7 +432,7 @@ export function nearIn({ width, w, min }: { width: number; w: Windows; min: Size
   const free = freeOf(w, 'right');
   const room = free ? mostIn({ width, w: own, side: free, min }) : 0;
   if (free && (!w[other(free)] || room >= Math.min(WIN_W, min.w))) return { side: free, width: Math.min(WIN_W, room), over: false };
-  const side = free ? other(free) : own.folded ? other(own.folded) : 'right';
+  const side = free ? other(free) : own.folded ? other(own.folded) : own.right?.hidden && !own.left?.hidden ? 'left' : 'right';
   return { side, width: widthsIn(width, own, min)[side], over: true };
 }
 

@@ -110,10 +110,10 @@ function zoneRect(pane: DOMRect, zone: Zone) {
 }
 
 type Box = { left: number; top: number; width: number; height: number };
-/** `window`: the window as it would be, when it widens for what is dropped. */
-type Drop = { box: Box; window: Box | null; on: boolean; glide: boolean };
+/** `window`: the window as it would be, when it widens for what is dropped; `other`: where another window goes, when the two trade places. */
+type Drop = { box: Box; window: Box | null; other: Box | null; on: boolean; glide: boolean };
 /** One highlight for the whole screen, so it glides from zone to zone and pane to pane instead of jumping. */
-let dropBox: Drop = { box: { left: 0, top: 0, width: 0, height: 0 }, window: null, on: false, glide: false };
+let dropBox: Drop = { box: { left: 0, top: 0, width: 0, height: 0 }, window: null, other: null, on: false, glide: false };
 const dropMoved = listeners();
 /** Shows where a dragged tab would land on `pane` (its body element). Leaving a place keeps the highlight where it is: crossing the
  *  gap between two panes or bars it waits there and glides on; it goes when the drag leaves the drop area or ends (ZoneHighlight). */
@@ -129,10 +129,12 @@ export function showSlot(bar: HTMLElement, x: number) {
 export const showBox = (box: Box) => place(box);
 /** A drop a window widens for: the new column's box on screen, and the window's as it would be. */
 export type Widened = { column: Box; window: Box };
-export const showWidened = ({ column, window }: Widened) => place(column, window);
-function place(box: Box, window: Box | null = null) {
+export const showWidened = ({ column, window }: Widened) => place(column, { window });
+/** Two windows trading places: where the carried one goes, and where the other does. */
+export const showSwap = (to: Box, other: Box) => place(to, { other });
+function place(box: Box, { window = null, other = null }: { window?: Box | null; other?: Box | null } = {}) {
   // Shown again, it appears where it is; only a move while shown glides.
-  dropBox = { box, window, on: true, glide: dropBox.on };
+  dropBox = { box, window, other, on: true, glide: dropBox.on };
   dropMoved.emit();
 }
 /** Takes the highlight away; a drag that is not the browser's (a tab bar's handle) calls it when let go. */
@@ -146,7 +148,8 @@ export const DROP_AREA = 'data-drop-area';
 
 /** The highlight of where a dragged tab would land; mounted once by the app. */
 export function ZoneHighlight() {
-  const { box, window: wide, on, glide } = useSyncExternalStore(dropMoved.subscribe, () => dropBox);
+  const { box, window: wide, other, on, glide } = useSyncExternalStore(dropMoved.subscribe, () => dropBox);
+  const second = wide ?? other;
   useEffect(() => {
     const over = (e: globalThis.DragEvent) => {
       if (!(e.target instanceof Element && e.target.closest(`[${DROP_AREA}]`))) hideZone();
@@ -173,10 +176,10 @@ export function ZoneHighlight() {
         transition={{ ...(glide ? spring : { duration: 0 }), opacity: { duration: 0.1 } }}
         className={`pointer-events-none fixed z-40 rounded-md ${wide ? 'bg-accent/30' : 'border-2 border-accent bg-accent/10'}`}
       />
-      {on && wide && (
+      {on && second && (
         <div
           aria-hidden
-          style={wide}
+          style={second}
           className="pointer-events-none fixed z-40 rounded-md border-2 border-dashed border-accent bg-accent/10"
         />
       )}
