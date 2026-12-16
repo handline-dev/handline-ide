@@ -55,7 +55,8 @@ func RelayDialer(home string) (*relay.Dialer, error) {
 	return d, nil
 }
 
-// LetRelayGo closes home's link to the relay, once its master's door answers again.
+// LetRelayGo ends home's link to the relay, once its master's door answers again; the next dial over the relay makes a new one. The link
+// closes on its own time: one still being made waits on a network that may be gone.
 func LetRelayGo(home string) {
 	dialersMu.Lock()
 	var gone []*relay.Dialer
@@ -67,7 +68,7 @@ func LetRelayGo(home string) {
 	}
 	dialersMu.Unlock()
 	for _, d := range gone {
-		d.Close()
+		go d.Close()
 	}
 }
 
