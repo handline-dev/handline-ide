@@ -139,7 +139,13 @@ export function ChatLine({
         : null;
   return (
     // The hover row keeps its height when hidden: that row is the space between lines. Mine sit on the right, on the selection colour.
-    <motion.div data-id={key} {...fade} className={`group flex flex-col ${mine && !bang ? 'items-end' : 'items-start'}`}>
+    // data-failed: the desktop shell's look for a send under way (update.ts) leaves a failed one out.
+    <motion.div
+      data-id={key}
+      data-failed={m?.state === 'failed' || undefined}
+      {...fade}
+      className={`group flex flex-col ${mine && !bang ? 'items-end' : 'items-start'}`}
+    >
       <MessageImages images={images} />
       {m?.parent != null && <Reference text={m.parent_text} onClick={() => jumpTo(m.parent!)} />}
       {m?.parent_item && <Reference text={m.parent_item.text} />}

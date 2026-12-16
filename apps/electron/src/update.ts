@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
-/** Whether a restart would lose something: an open box, a field with text, or a send in flight (the chat's optimistic row, with a
- *  negative `data-id` until the daemon numbers it, or any element marked `data-pending`). Runs in the page. */
+/** Whether an update's offer must wait: an open box, a field with text, or a send in flight (the chat's optimistic row, whose
+ *  message has a negative id until the daemon numbers it; a failed one stays, marked, and holds nothing). Runs in the page. */
 export function unsent(doc: { querySelectorAll(s: string): ArrayLike<{ value?: string }> }): boolean {
   if (doc.querySelectorAll('dialog[open], [aria-modal="true"]').length) return true;
   for (const f of Array.from(doc.querySelectorAll('textarea, input[type="text"], input:not([type])')))
     if ((f.value ?? '').trim()) return true;
-  return doc.querySelectorAll('[data-id^="-"], [data-pending]').length > 0;
+  return doc.querySelectorAll('[data-id^="message:-"]:not([data-failed])').length > 0;
 }
 export const UNSENT_PROBE = `(${unsent.toString()})(document)`;
 
