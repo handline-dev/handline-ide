@@ -36,9 +36,10 @@ export function JoinedClusters({ children }: { children: ReactNode }) {
   const list = useShellClusters();
   const [made, setMade] = useState<{ from: ShellCluster[] | null; joined: Joined[] }>({ from: null, joined: [] });
   const had = useRef(new Map<string, Joined>());
-  // One store per cluster, kept while it is joined: its master's address or token changing makes a new one.
+  // One store per cluster, kept while it is joined: its master's address or token changing makes a new one. The shell sends the list
+  // again at each state change of this Mac's daemon: one equal to the list in use changes nothing.
   useEffect(() => {
-    if (!list) return;
+    if (!list || (made.from && replaceEqualDeep(made.from, list) === made.from)) return;
     const next = list.flatMap((c): Joined[] => {
       if (c.id === '') return []; // the page's own board
       const h = had.current.get(c.id);
@@ -53,10 +54,10 @@ export function JoinedClusters({ children }: { children: ReactNode }) {
     });
     had.current = new Map(next.map((j) => [j.id, j]));
     setMade({ from: list, joined: next });
-  }, [list]);
+  }, [list, made.from]);
   const joined = made.joined;
-  // Outside the shell nothing is joined; in it, the tree waits for the first list's stores.
-  const ready = !shell()?.onClusters || (list !== null && made.from === list);
+  // Outside the shell nothing is joined; in it, the tree waits for the first list's stores, and stays mounted through every later list.
+  const ready = !shell()?.onClusters || made.from !== null;
   const ownJoined = list?.some((c) => c.id === '') ?? false;
   const here: Home = { store: useStore(), queries: useQueries(), daemon: useData().daemon };
   return (
