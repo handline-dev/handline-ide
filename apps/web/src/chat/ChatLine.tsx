@@ -4,7 +4,7 @@ import { AnsweredLine } from '#src/chat/AnsweredLine.tsx';
 import { isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry, clockTime } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
-import { CornerDownRight } from 'lucide-react';
+import { CircleAlert, CornerDownRight } from 'lucide-react';
 import { BangCard } from '#src/chat/BangCard.tsx';
 import { AgentNote } from '#src/chat/AgentNote.tsx';
 import { CompactionLine } from '#src/chat/CompactionLine.tsx';
@@ -12,6 +12,7 @@ import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
 import { ToolMoveLine } from '#src/chat/agent/ToolMoveLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
+import { NotSent } from '#src/chat/NotSent.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Quotable } from '#src/ui/Quotable.tsx';
@@ -129,6 +130,8 @@ export function ChatLine({
       ? onReply?.({ kind: e.kind, id: e.kind === 'item' ? e.item.id : e.message.id, text, quote })
       : undefined;
   const m = e.kind === 'message' ? e.message : null;
+  const failed = mine && m?.state === 'failed';
+  const side = mine && !bang ? 'items-end' : 'items-start';
   // Its command fences run in the agent's terminal: an agent's reply item, or a message in this chat.
   const commands =
     e.kind === 'item' && e.item.kind === 'reply'
@@ -139,59 +142,63 @@ export function ChatLine({
   return (
     // The hover row keeps its height when hidden: that row is the space between lines. Mine sit on the right, on the selection colour.
     // data-failed: the desktop shell's look for a send under way (update.ts) leaves a failed one out.
-    <motion.div
-      data-id={key}
-      data-failed={m?.state === 'failed' || undefined}
-      {...fade}
-      className={`group flex flex-col ${mine && !bang ? 'items-end' : 'items-start'}`}
-    >
-      <MessageImages images={images} />
-      {m?.parent != null && <Reference text={m.parent_text} onClick={() => jumpTo(m.parent!)} />}
-      {m?.parent_item && <Reference text={m.parent_item.text} />}
-      {text && (
-        <Quotable on={!mine && !!onReply} accept={(p) => inText(text, p)} onQuote={(p) => reply(flat(p))}>
-          {bang ? (
-            <BangCard
-              command={bash?.command ?? text.slice(1).trim()}
-              run={m?.runs?.find((r) => r.block === `${m.id}:${BANG_BLOCK}`)}
-              output={bash && outputOf(bash)}
-              dropped={bash?.dropped_lines}
-            />
-          ) : (
-            <div
-              className={`max-w-150 min-w-0 text-base text-fg ${images.length ? 'mt-2' : ''} ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}
-            >
-              <CommandsOf.Provider value={commands}>
-                <Markdown text={text} />
-              </CommandsOf.Provider>
-            </div>
+    <motion.div data-id={key} data-failed={m?.state === 'failed' || undefined} {...fade} className={`group flex flex-col ${side}`}>
+      <div className={failed ? `flex max-w-full min-w-0 items-center gap-2 ${bang ? 'w-full' : ''}` : 'contents'}>
+        {failed && <CircleAlert size={18} aria-hidden className="shrink-0 text-danger" />}
+        <div className={failed ? `flex min-w-0 flex-col opacity-60 ${side} ${bang ? 'flex-1' : ''}` : 'contents'}>
+          <MessageImages images={images} />
+          {m?.parent != null && <Reference text={m.parent_text} onClick={() => jumpTo(m.parent!)} />}
+          {m?.parent_item && <Reference text={m.parent_item.text} />}
+          {text && (
+            <Quotable on={!mine && !!onReply} accept={(p) => inText(text, p)} onQuote={(p) => reply(flat(p))}>
+              {bang ? (
+                <BangCard
+                  command={bash?.command ?? text.slice(1).trim()}
+                  run={m?.runs?.find((r) => r.block === `${m.id}:${BANG_BLOCK}`)}
+                  output={bash && outputOf(bash)}
+                  dropped={bash?.dropped_lines}
+                />
+              ) : (
+                <div
+                  className={`max-w-150 min-w-0 text-base text-fg ${images.length ? 'mt-2' : ''} ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}
+                >
+                  <CommandsOf.Provider value={commands}>
+                    <Markdown text={text} />
+                  </CommandsOf.Provider>
+                </div>
+              )}
+            </Quotable>
           )}
-        </Quotable>
-      )}
+        </div>
+      </div>
       {mine && m?.receipt?.state === 'unknown' && (
         <p role="note" className="mt-1 max-w-150 text-xs text-danger">
           {maybeRanNote(text)}
         </p>
       )}
-      {/* On hover: the agent's [buttons] time; mine: read or not, time, [buttons]. */}
-      <div className="flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-        {mine && e.kind === 'message' ? (
-          <>
-            <Ticks level={tickLevel(e.message)} />
-            <time dateTime={e.at} title={clockTime(e.at)}>
-              <Ago at={e.at} />
-            </time>
-            {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
-          </>
-        ) : (
-          <>
-            {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
-            <time dateTime={e.at} title={clockTime(e.at)}>
-              <Ago at={e.at} />
-            </time>
-          </>
-        )}
-      </div>
+      {failed ? (
+        <NotSent agent={agent} id={m.id} reason={m.sending_reason} />
+      ) : (
+        // On hover: the agent's [buttons] time; mine: read or not, time, [buttons].
+        <div className="flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          {mine && e.kind === 'message' ? (
+            <>
+              <Ticks level={tickLevel(e.message)} />
+              <time dateTime={e.at} title={clockTime(e.at)}>
+                <Ago at={e.at} />
+              </time>
+              {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
+            </>
+          ) : (
+            <>
+              {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
+              <time dateTime={e.at} title={clockTime(e.at)}>
+                <Ago at={e.at} />
+              </time>
+            </>
+          )}
+        </div>
+      )}
     </motion.div>
   );
 }

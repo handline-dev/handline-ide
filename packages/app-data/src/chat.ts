@@ -18,7 +18,8 @@ import { mapChat, NOT_WORKING, withTasks, type ChatPage, type ChatPages } from '
 import { edit } from '#src/cache.ts';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { qk } from '#src/reads.ts';
-import { forgetRow, newOperationId, operationOf, type Delivery, type SendTask } from '#src/send-ops.ts';
+import { rememberAttachment } from '#src/attachments.ts';
+import { failedTo, forgetRow, newOperationId, operationOf, type Delivery, type SendTask } from '#src/send-ops.ts';
 import { useDirectory } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
@@ -72,7 +73,10 @@ function chatQuery(store: ReturnType<typeof useStore>, daemon: string, agent: st
     staleTime: Infinity,
     initialPageParam: undefined as string | undefined,
     structuralSharing: sharedLines,
-    queryFn: ({ pageParam }) => store.client.call('chat.page', { agent, before: pageParam, limit: PAGE }),
+    queryFn: async ({ pageParam }) => {
+      const page = await store.client.call('chat.page', { agent, before: pageParam, limit: PAGE });
+      return pageParam ? page : { ...page, messages: [...page.messages, ...failedTo(daemon, agent)] };
+    },
     getNextPageParam: (last: ChatPage) => (last.more && last.before ? last.before : undefined),
   });
 }
@@ -163,7 +167,7 @@ export function useChatActions(agent: string) {
       .getQueriesData<ChatPages>({ queryKey: qk.chatPage(daemon, agent) })
       .flatMap(([, d]) => d?.pages.flatMap((p) => p.messages) ?? [])
       .find((m) => m.id === id && m.state === 'failed');
-  /** One operation id per message; a retry of a failed row sends the row's own. */
+  /** One operation id per message; a retry of a failed row sends the one its failure left it. */
   const post = ({
     to,
     body,
@@ -226,6 +230,7 @@ export function useChatActions(agent: string) {
       const m = failed(id);
       if (!m) return;
       const was = operationOf(id);
+      m.attachments?.forEach(rememberAttachment); // the new row shows them, and keeps them for another retry
       rows((x) => x.id !== id);
       forgetRow(id);
       post({

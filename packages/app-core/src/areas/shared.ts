@@ -70,7 +70,7 @@ export {
   type UpdateLooked,
   type WebSize,
 } from '#src/shell.ts';
-export { type KeptCaller, Store, type StoreNotice } from '#src/store.ts';
+export { isCommandLine, type KeptCaller, Store, type StoreNotice } from '#src/store.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';
 export { APP_LOCALE, ago, agoOrDate, clockOrDay, clockTime, countdown, dateTime, day, span } from '#src/time.ts';

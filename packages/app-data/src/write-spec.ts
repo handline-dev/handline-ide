@@ -25,10 +25,12 @@ export interface Patch {
   /** The answer is kept as long as the app runs (`useAnswered`), where the screen that asked may be left and come back to. */
   kept?: boolean;
   /** A refusal the screen itself handles, not a failure to try again: a question it asks the person (a worktree that holds work), or an
-   *  ask that has ended already. It raises no error line. */
-  asks?: (e: unknown) => boolean;
+   *  ask that has ended already, or a failure the screen shows in its own place. It raises no error line. */
+  asks?: (e: unknown, c: WriteCtx) => boolean;
   /** After a refusal: true if this write handled its own failure (and the snapshot is not put back). */
   fail?: (c: WriteCtx, p: never, e: unknown) => boolean;
+  /** What the error line's Try again sends in place of the refused params; null when there is nothing left to send. */
+  again?: (c: WriteCtx, p: never) => object | null;
 }
 
 /** A write as the hooks use it: its kind and label (x-app-write) and patch. authored: the person's own data, edited at once and put

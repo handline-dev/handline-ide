@@ -225,7 +225,8 @@ describe('every authored write: the change is on screen before the daemon answer
       const after = seed.map(([key]) => qc.getQueryData(key));
       if (method === 'chat.send') expect(JSON.stringify(after)).toContain('"state":"failed"');
       else expect(after, 'the snapshot is back, deep equal').toEqual(before);
-      expect(store.error).toMatch(new RegExp(`${writes[method].label}: the daemon said no \\(try later\\)`));
+      if (method === 'chat.send') expect(store.error, 'its row says it').toBeNull();
+      else expect(store.error).toMatch(new RegExp(`${writes[method].label}: the daemon said no \\(try later\\)`));
     });
   }
 });
