@@ -104,6 +104,8 @@ func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 		verb, where, body, err = e.proposalNotice(fmt.Sprint(it["id"]))
 	case "machine":
 		where, body = sysres.MachineName(), addr.RenderFor(e.DB, e.person(), fmt.Sprint(it["title"]))
+	case KindMacAsk:
+		verb, body, err = e.macAskNotice(fmt.Sprint(it["id"]))
 	}
 	if err != nil {
 		return nil, err

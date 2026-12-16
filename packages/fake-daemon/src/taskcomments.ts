@@ -1,5 +1,5 @@
 // The fake daemon's task comments: the comments on a row, the asks to the founder they raise, and who was told.
-import type { Comment, CommentFile, CommentReader, WarningAnswer } from '@handline/contract';
+import type { Comment, CommentFile, CommentReader, MacAsk, WarningAnswer } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { TaskFailure, TaskStore, type Row } from '#src/taskstore.ts';
 import { FOUNDER } from '#src/founder.ts';
@@ -20,7 +20,7 @@ export interface Pending {
   task: number | null;
   title: string;
   kind: 'allow' | 'decide' | 'ask' | 'warning';
-  source?: 'task' | 'comment' | 'prompt' | 'proposal' | 'machine';
+  source?: 'task' | 'comment' | 'prompt' | 'proposal' | 'machine' | 'macos';
   id?: string;
   agent?: string | null;
   ask?: string | null;
@@ -36,6 +36,7 @@ export interface Pending {
   unread: number;
   first_unread: number | null;
   last_at: string;
+  macos?: MacAsk;
 }
 
 export class TaskComments extends TaskStore {

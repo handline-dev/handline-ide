@@ -1,5 +1,16 @@
 import { PROTOCOL } from '@handline/contract';
-import type { AgentDetail, AgentView, InputHolder, MachineNeed, Methods, Notifications, Prompt, Row, Timestamp } from '@handline/contract';
+import type {
+  AgentDetail,
+  AgentView,
+  InputHolder,
+  MacAsk,
+  MachineNeed,
+  Methods,
+  Notifications,
+  Prompt,
+  Row,
+  Timestamp,
+} from '@handline/contract';
 import { BANNER, type AgentFixture } from '#src/fixtures.ts';
 import { identOf } from '#src/names.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
@@ -52,6 +63,8 @@ export interface Session {
   holder: InputHolder;
   unheld?: [number, number]; // the size before the viewers' first resize while nobody held the input
   prompt: Prompt | null;
+  /** Its newest row of macOS permission windows with one still up (AgentDetail.macos_ask). */
+  macosAsk?: MacAsk;
   /** How each prompt that closed ended, by its id: what prompt.answer's prompt_settled refusal carries. */
   ended?: Record<string, { answer_label: string; answer_by: string | null }>;
   structured?: boolean; // played as a structured session by the transcript
@@ -178,6 +191,7 @@ export function detail(
     input_holders: s.structured ? [] : [s.holder],
     account_pick: { account: s.fx.account, reason: 'fixture' },
     prompt: s.prompt,
+    macos_ask: s.macosAsk ?? null,
     settings: {
       ...settings,
       mode: rules.capMode(row.workspace, settings.mode || String(regDefault('mode'))),

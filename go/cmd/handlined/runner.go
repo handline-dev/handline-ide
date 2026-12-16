@@ -107,7 +107,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 		log.Fatalf("handlined: the terminal host %s cannot run a runner's sessions", agenthost.TerminalName(home))
 	}
 	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: runnerMeter(cmp.Or(accounts, home), claude),
-		DBFile: dbFile, Door: door, Listen: listen})
+		DBFile: dbFile, Door: door, Listen: listen, MacAsks: true})
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)
 	}

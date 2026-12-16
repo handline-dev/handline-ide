@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/macask"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -46,6 +47,8 @@ type Registry struct {
 	Transcript func(agent string, at int64, rows []transcript.Row)
 	// Tokens, when set, counts the calls runner node read from one of its accounts' transcripts (node.tokens), as usage.Call in JSON.
 	Tokens func(node, account string, calls json.RawMessage) error
+	// MacAsk, when set, keeps a row of the macOS permission windows a runner's command raised (node.macos_ask).
+	MacAsk func(node string, row macask.Row) error
 	// Copy, when set, is the board's copy the owner's runners mirror (node.copy.pull).
 	Copy *Copy
 	// AccountFor, when set, is the board's account for a runner's account folder, "" for none (team.Accounts.OfMachine). A runner's
@@ -783,6 +786,7 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		}
 		return map[string]any{}, nil
 	}})
+	s.Register("node.macos_ask", rpc.Method{Handler: r.macosAsk})
 	s.Register("node.transcript", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		node := r.NodeOf(c.Root())
 		if node == "" {

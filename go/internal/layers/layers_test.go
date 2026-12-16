@@ -175,6 +175,7 @@ var layer = map[string]int{
 	"worktreeprune":           3,
 	"temps":                   3,
 	"screen":                  3,
+	"macask":                  3,
 	// L4 domain writes and reads
 	"adminwrites":          4,
 	"nodes":                4,

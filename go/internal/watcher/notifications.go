@@ -24,7 +24,7 @@ func (*Notifications) Name() string { return "notifications" }
 
 func (*Notifications) Tables() []string {
 	// the rest: a done notice's workspace and the count it carries
-	return []string{"agent_state", "agents", "cursors", "events", "meta", "people", "prefs", "prompt_blocks", "requests", "task_blocks",
+	return []string{"agent_state", "agents", "cursors", "events", "macos_ask_items", "macos_asks", "meta", "people", "prefs", "prompt_blocks", "requests", "task_blocks",
 		"task_comments", "task_requests", "task_tags", "task_turns", "tasks", "workspaces"}
 }
 

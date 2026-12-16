@@ -18,8 +18,11 @@ const doingCap = 60
 // doingEvery bounds how often a new call alone changes what Doing says, so a turn that calls tools fast pushes its view at most this often.
 const doingEvery = 5 * time.Second
 
-// toolCall is the last tool call of an assistant entry, nil for an entry with none.
-func toolCall(line []byte) *Doing {
+// callCap is how much of a call's command Call keeps.
+const callCap = 2000
+
+// toolCall is the last tool call of an assistant entry as Doing shows it, and as Call keeps it (its ToolText); nil for an entry with none.
+func toolCall(line []byte) (shown, call *Doing) {
 	var e struct {
 		Type      string `json:"type"`
 		Timestamp string `json:"timestamp"`
@@ -28,7 +31,7 @@ func toolCall(line []byte) *Doing {
 		} `json:"message"`
 	}
 	if json.Unmarshal(line, &e) != nil || e.Type != "assistant" {
-		return nil
+		return nil, nil
 	}
 	var parts []struct {
 		Type  string         `json:"type"`
@@ -49,10 +52,14 @@ func toolCall(line []byte) *Doing {
 			if ts, err := time.Parse(time.RFC3339Nano, e.Timestamp); err == nil {
 				at = ts.Unix()
 			}
-			return &Doing{Text: text, At: at}
+			full := ToolText(p.Input)
+			if r := []rune(full); len(r) > callCap {
+				full = string(r[:callCap])
+			}
+			return &Doing{Text: text, At: at}, &Doing{Text: full, At: at}
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // Doing is the agent's running turn's newest tool call as last released, nil when no turn runs or it has called no tool yet.
@@ -65,14 +72,27 @@ func (t *Tracker) Doing(agent string) *Doing {
 	return nil
 }
 
+// Call is the newest tool call of the agent's running turn on this machine, as it was asked (ToolText), at once; nil when no turn runs
+// here or it has called no tool yet.
+func (t *Tracker) Call(agent string) *Doing {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if tr := t.agents[agent]; tr != nil && tr.state == Working && tr.call != nil {
+		c := *tr.call
+		return &c
+	}
+	return nil
+}
+
 // called takes a tool call seen in the running turn: it shows at once when the last one shown is doingEvery old, else when it is.
-func (t *Tracker) called(agent string, d *Doing) {
+func (t *Tracker) called(agent string, d, call *Doing) {
 	t.mu.Lock()
 	tr := t.get(agent)
 	if tr.state != Working {
 		t.mu.Unlock()
 		return
 	}
+	tr.call = call
 	tr.nextDoing = d
 	if tr.release != nil {
 		t.mu.Unlock()
@@ -118,7 +138,7 @@ func (t *Tracker) clock() time.Time {
 
 // clearDoing forgets the calls of a turn that ended or was replaced.
 func (tr *turn) clearDoing() {
-	tr.doing, tr.nextDoing = nil, nil
+	tr.doing, tr.nextDoing, tr.call = nil, nil, nil
 	tr.gen++
 	if tr.release != nil {
 		tr.release()

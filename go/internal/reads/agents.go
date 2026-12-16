@@ -318,6 +318,9 @@ func (e *Env) AgentDetailExtra(name string, origin func(recorded string) string)
 	if out["prompt"], err = e.openPrompt(name); err != nil {
 		return nil, err
 	}
+	if out["macos_ask"], err = e.openMacAsk(name); err != nil {
+		return nil, err
+	}
 	if vals, err := e.agentSettings(name); err == nil { // unreadable settings are doctor's to report; the detail still answers
 		out["settings"] = vals
 	}

@@ -95,7 +95,7 @@ export type TranscriptItem = {
   /** Its time and its source's row, so it never changes. For kind reply it is also what chat.send takes as parent_item. A reply has one of two sources, told apart by the last digit of its number within the second: a structured session's text block (even; the same id on every read and in the live event's `item`) and the answer to a request (odd); each is the same on every read, and chat.page lists both. Source numbers within the second: 0 reply, 1 prompt, 2 task event, 3 tool call or thinking block (its number is its place in the agent's transcript rows), 4 session start (its number is the session_starts row), 5 bash command (its number is its place in the session's transcript). */
   id: number;
   at: Timestamp;
-  kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work";
+  kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work" | "macos_answered";
   /** For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.page, chat.transcript, chat.locate and chat.line only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer. */
   text?: string;
   tool?: string;
@@ -247,6 +247,13 @@ export type TranscriptItem = {
     phase: "started" | "ended";
     /** Phase ended only: how the task ended for the seat: done, handed on (to another, or back to the agent), or discarded. */
     ended?: "done" | "handed_off" | "discarded";
+  };
+  /** Kind macos_answered: a line in an agent's own chat for a macOS permission window its command raised that is no longer up (MacAsk), one for each window. */
+  macos_answered?: {
+    /** MacAsk.asks name: what macOS asked for. */
+    name: string;
+    /** How it went, as MacAsk.asks state. */
+    state: "allowed" | "denied" | "answered";
   };
   /** Only in chat.page, chat.locate and chat.line: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
   part?: number;

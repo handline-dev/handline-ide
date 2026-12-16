@@ -193,6 +193,7 @@ func main() {
 	if *claude != "" {
 		missingTools(*claude)
 		cfg.Claude = *claude
+		cfg.MacAsks = true
 		if *founderTyped && !*turnsFromHooks {
 			log.Printf("handlined: founder chat goes through the inbox: -founder-typed takes effect only with -turns-from-hooks")
 		}
@@ -239,6 +240,7 @@ func main() {
 			if err != nil {
 				log.Fatalf("handlined: -%s: %q is not a descriptor", flagName, f)
 			}
+			syscall.CloseOnExec(n) // a program the daemon starts before it serves the descriptor must not hold the connection open
 			fds = append(fds, n)
 		}
 		return fds

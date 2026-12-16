@@ -548,8 +548,8 @@ func TestTheRunningTurnsNewestToolCallIsShownAtMostSoOftenAndGoneWhenItEnds(t *t
 		t.Fatalf("the first line, cut to 60 code points: %+v", d)
 	}
 
-	tr.called("amy", &Doing{Text: "Grep x"})
-	tr.called("amy", &Doing{Text: "Read y"})
+	tr.called("amy", &Doing{Text: "Grep x"}, &Doing{Text: "Grep x"})
+	tr.called("amy", &Doing{Text: "Read y"}, &Doing{Text: "Read y"})
 	if d := tr.Doing("amy"); len(held) != 1 || !strings.HasPrefix(d.Text, "Bash ") {
 		t.Fatalf("shown again before doingEvery passed: %+v, %d held", d, len(held))
 	}
@@ -559,7 +559,7 @@ func TestTheRunningTurnsNewestToolCallIsShownAtMostSoOftenAndGoneWhenItEnds(t *t
 		t.Fatalf("not the newest: %+v", d)
 	}
 
-	tr.called("amy", &Doing{Text: "Edit z"})
+	tr.called("amy", &Doing{Text: "Edit z"}, &Doing{Text: "Edit z"})
 	tr.Hook("amy", "Stop", map[string]any{}, 20)
 	<-told
 	if d := tr.Doing("amy"); d != nil {
@@ -570,7 +570,7 @@ func TestTheRunningTurnsNewestToolCallIsShownAtMostSoOftenAndGoneWhenItEnds(t *t
 	if d := tr.Doing("amy"); d != nil {
 		t.Fatalf("the next turn shows the last one's call: %+v", d)
 	}
-	tr.called("amy", &Doing{Text: "Write w"})
+	tr.called("amy", &Doing{Text: "Write w"}, &Doing{Text: "Write w"})
 	held[1]()
 	if d := tr.Doing("amy"); d != nil {
 		t.Fatalf("the last turn's release showed: %+v", d)

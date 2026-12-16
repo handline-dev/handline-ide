@@ -618,10 +618,10 @@ export type AttachmentRemoved = {
 /** Why a For you item is out of its group and when it returns: at the time `until`, or when the task `after_task` is done or discarded; exactly one is present. The founder's choice, kept in NavPrefs.later under the item's `kind:id`; the daemon reads it in the for_you count and the apps hide and return the item on their clock and on task.changed. */
 export type Later = unknown | unknown;
 
-/** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, and something the machine needs is `machine`. A plain say is not an item: nothing is asked. */
+/** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, need permission, counted in Your turn as a row of their own). A plain say is not an item: nothing is asked. */
 export type ForYouItem = {
-  kind: "task" | "comment" | "prompt" | "proposal" | "machine";
-  /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
+  kind: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos";
+  /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
   id: string;
   /** Who asks; null for the machine. */
   agent: Who | null;
@@ -635,6 +635,8 @@ export type ForYouItem = {
   since: Timestamp;
   /** Only while the founder has the item deferred and the deferral is not over (NavPrefs.later). */
   later?: Later;
+  /** Kind macos only: the windows and what raised them. */
+  macos?: MacAsk;
 };
 
 /** The data of a for_you.opened event: an item joined the count (it opened, or came back from Later). */
@@ -803,6 +805,35 @@ export type RequestsChange = {
     decided?: RequestsDecision[];
     decided_more?: boolean;
   };
+};
+
+/** The macOS permission windows one command of an agent raised on a machine, while one is up and after. macOS alone answers such a window, on the machine it is on; the daemon reads that a window was asked for, by which process, and how it went from that machine's tccd log and window list, and says which agent's command it was. It is not a Prompt: it has no choices, and prompt.answer never reaches it. */
+export type MacAsk = {
+  /** Its id: ForYouItem.id of its macos item. */
+  id: string;
+  /** The node id of the machine the windows are on (Machine.id). */
+  node: string;
+  /** That machine's name. */
+  machine: string;
+  /** The agent whose program asked; null for a program under Handline's name that leads to no agent. */
+  agent: Who | null;
+  /** The task the agent held when the first window was asked; null for none. */
+  task: number | null;
+  /** The command that asked, as the agent's running call says it (the chat keeps it so), else the process's own command line; empty when neither was read. */
+  command: string;
+  /** When its first window was asked for. */
+  since: Timestamp;
+  /** The command is over while a window may still be up: a window outlives what raised it. */
+  ended: boolean;
+  /** Each window, in the order asked. */
+  asks: {
+    /** What macOS asks for, as System Settings names it: Desktop folder, Downloads folder, Screen Recording, Accessibility, Automation, Camera. */
+    name: string;
+    /** waiting: its window is up. allowed, denied: as the person answered it. answered: its window went and the log does not say how. */
+    state: "waiting" | "allowed" | "denied" | "answered";
+    /** When it was asked for, or when it left waiting. */
+    at: Timestamp;
+  }[];
 };
 
 export interface CoreMethods {
