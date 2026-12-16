@@ -1,6 +1,6 @@
 // The values the desktop shell pushes (its daemon, update and clusters) or answers when asked (its build, its update channel): one
 // store each, so a screen reads them through a hook and the shell is listened to or asked once, however many screens read it.
-import type { ShellApi, ShellCluster, ShellDaemon, ShellUpdate, UpdateChannel } from '@handline/app-core/shared';
+import type { InstalledApp, ShellApi, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { useSyncExternalStore } from 'react';
 import { shell } from '#src/shell.ts';
 
@@ -83,19 +83,8 @@ const clusters = pushed<ShellCluster[]>((s) => s.onClusters);
 export type ShellBuild = { sha: string | null; canRestart: boolean };
 const build = answered<ShellBuild>((s) => s.build?.().then((r) => (r.ok ? { sha: r.sha, canRestart: r.canRestart } : null)));
 
-export type ShellInstalled = {
-  channel: UpdateChannel | null;
-  version: string | null;
-  source: string | null;
-  ahead: boolean;
-  following: boolean;
-};
-export const installed = answered<ShellInstalled>((s) =>
-  s
-    .updateChannel?.()
-    .then((r) =>
-      r.ok ? { channel: r.channel, version: r.version, source: r.source, ahead: r.ahead, following: r.following === true } : null,
-    ),
+export const installed = answered<InstalledApp>((s) =>
+  s.updateChannel?.().then((r) => (r.ok ? { ...r, following: r.following === true } : null)),
 );
 
 /** This Mac's daemon as the shell says it; null outside the shell or until it says. */

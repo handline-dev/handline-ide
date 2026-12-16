@@ -48,6 +48,36 @@ export type PageSettings = Pick<SettingsChanges, (typeof PAGE_SETTINGS)[number]>
 export const UPDATE_CHANNELS = ['stable', 'nightly', 'canary'] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
+/** The installed app and where its updates come from. */
+export type InstalledApp = {
+  /** The release channel it reads updates from; null for a build that reads none. */
+  channel: UpdateChannel | null;
+  /** The running version; null for a checkout. */
+  version: string | null;
+  /** The address updates are read from on that channel; null for a build that reads none. */
+  source: string | null;
+  /** Whether a found update is downloaded before Update is pressed. */
+  ahead: boolean;
+  /** It runs its master's version instead: there is no channel of its own to pick. */
+  following: boolean;
+  /** The GitHub repository its releases are in (owner/name); null for a checkout, absent in an older app. */
+  repo?: string | null;
+};
+
+/** What finds a channel's releases on GitHub: nightly and canary releases carry the channel's name in their title. The search reads the notes
+ * too, so a stable release that names the nightly it was built from is kept out, and a pre-release that names the other channel is not. */
+const CHANNEL_QUERY: Record<UpdateChannel, string> = {
+  stable: 'prerelease:false',
+  nightly: 'prerelease:true Nightly',
+  canary: 'prerelease:true Canary',
+};
+
+/** The page of a channel's releases with their notes open; every release for null, a Mac that does not know its channel. */
+export function releasesPage(repo: string, channel: UpdateChannel | null): string {
+  const query = channel ? `q=${encodeURIComponent(CHANNEL_QUERY[channel])}&` : '';
+  return `https://github.com/${repo}/releases?${query}expanded=true`;
+}
+
 /** What every call returns when it does not succeed: calls never throw across the window's edge. */
 export type Fail<C extends string> = { ok: false; code: C; message: string };
 
@@ -230,12 +260,8 @@ export interface ShellApi {
   update?(): Promise<({ ok: true } & ShellUpdate) | Fail<'bad_request'>>;
   updateAct?(what: 'restart' | 'later' | 'retry' | 'skip' | 'details'): Promise<{ ok: true } | Fail<'bad_request'>>;
   onUpdate?(cb: (v: ShellUpdate) => void): () => void;
-  /** The release channel the app reads updates from and the address on it (null for a build that reads none), the running version (null for a checkout),
-   * whether it follows its master's version instead (no channel of its own to pick), and picking another channel; it looks there at once. */
-  updateChannel?(): Promise<
-    | { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null; ahead: boolean; following: boolean }
-    | Fail<'bad_request'>
-  >;
+  /** The installed app as Settings' Updates shows it. Picking another channel looks there at once. */
+  updateChannel?(): Promise<({ ok: true } & InstalledApp) | Fail<'bad_request'>>;
   /** Downloads a found update before Update is pressed, or not; on, it looks at once. */
   setDownloadAhead?(on: boolean): Promise<{ ok: true } | Fail<'bad_request'>>;
   setUpdateChannel?(channel: UpdateChannel): Promise<{ ok: true } | Fail<'bad_request'>>;

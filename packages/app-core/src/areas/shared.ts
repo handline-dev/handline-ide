@@ -63,6 +63,8 @@ export {
   type ShellDaemon,
   type ShellUpdate,
   type ShellWebTabNotice,
+  type InstalledApp,
+  releasesPage,
   UPDATE_CHANNELS,
   type UpdateChannel,
   type UpdateLooked,

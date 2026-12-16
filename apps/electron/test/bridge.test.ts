@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { NavigateTo } from '@handline/app-core/shared';
 import { makeApi, type Ipc } from '#src/api.ts';
-import { Cli, CHANNELS, ClusterCalls, Connection, fromWindow, Settings, Update, UpdateChannelCalls, type Sender } from '#src/bridge.ts';
+import { Cli, CHANNELS, ClusterCalls, Connection, fromWindow, Settings, Update, type Sender } from '#src/bridge.ts';
+import { UpdateChannelCalls } from '#src/update-calls.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
 const top: Sender = { senderFrame: { url: `${ORIGIN}/#/agents/x`, parent: null } };
@@ -212,12 +213,13 @@ test("update channel: read and picked only from the window, one of the three, on
     ahead: () => false,
     setAhead: (on) => void aheads.push(on),
     following: () => following,
+    repo: 'o/r',
   });
   const aheads: boolean[] = [];
   const [on, off] = [true, false]; // the IPC argument as the page sends it
   const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
-  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: false });
+  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: false, repo: 'o/r' });
   assert.deepEqual(u.setAhead(top, on), { ok: true });
   assert.equal(u.setAhead(top, 'yes').ok, false);
   assert.equal(u.setAhead(evil, off).ok, false);
@@ -227,7 +229,7 @@ test("update channel: read and picked only from the window, one of the three, on
   assert.equal(u.set(top, 'edge').ok, false);
   assert.equal(u.set(evil, 'stable').ok, false);
   following = true;
-  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: true });
+  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: true, repo: 'o/r' });
   assert.equal(u.set(top, 'stable').ok, false);
   following = false;
   now = null;

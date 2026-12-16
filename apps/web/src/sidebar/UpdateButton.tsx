@@ -1,9 +1,10 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with what changed, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core/shared';
-import { ArrowUpRight, Check, Circle, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, Circle, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
+import { OutLink } from '#src/ui/OutLink.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { shell } from '#src/shell.ts';
 import { UpdateMark } from '#src/ui/UpdateMark.tsx';
@@ -124,12 +125,7 @@ export function UpdateRow({ u, share }: { u: ShellUpdate; share: number | undefi
 /** The update's changes on GitHub; nothing when its source has no page. */
 function WhatChanged({ page }: { page: string | undefined }) {
   if (!page) return null;
-  return (
-    <a href={page} target="_blank" rel="noreferrer" className="flex w-fit shrink-0 items-center gap-1 text-sm text-accent hover:underline">
-      What changed
-      <ArrowUpRight size={14} />
-    </a>
-  );
+  return <OutLink href={page}>What changed</OutLink>;
 }
 
 /** How far the whole update is, 0 to 1: the cluster update's, else this Mac's own download; undefined while nothing says. */
