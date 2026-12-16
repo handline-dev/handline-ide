@@ -5,7 +5,7 @@ import (
 	"sort"
 
 	"github.com/handline/handline/go/accounts/subscriptions"
-	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrows"
@@ -16,7 +16,6 @@ import (
 	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/cronspec"
-	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/schedules"
 	"github.com/handline/handline/go/scheduler/tick"
@@ -78,7 +77,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	desks := &deskSweep{lc: lc, home: cfg.Home, log: cfg.Log}
 	return []tick.NamedSweep{
 		{Name: "keep-awake", Run: func(q db.Q, now int64) error {
-			p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(cfg.Home)), lc.Active() > 0)
+			p.awake.Sync(config.KeepAwake.Of(cfg.Home), lc.Active() > 0)
 			return nil
 		}},
 		{Name: "timebox", Run: func(q db.Q, now int64) error { return timebox.Sweep(tk, now) }},

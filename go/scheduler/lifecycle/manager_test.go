@@ -13,7 +13,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/scheduler/settings"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -225,7 +225,7 @@ func newManager(t *testing.T) (*Manager, *fakeDelivery, *fakeTerm) {
 	d := &fakeDelivery{idle: 1}
 	tm := &fakeTerm{}
 	m := &Manager{
-		Q: openDB(t), Home: home, Log: func(string, ...any) {}, Settings: &settings.Settings{Home: home},
+		Q: openDB(t), Home: home, Log: func(string, ...any) {}, Roster: team.NewRoster(home),
 		Delivery: d, Handoff: fakeHandoff{}, Term: tm, Launch: fakeLaunch{}, Spawn: &fakeSpawn{}, Agents: fakeAgents{},
 		Status: fakeStatus{}, Observe: fakeObserve{sessions: map[string]int{}}, Typing: fakeTyping{},
 		Now: func() int64 { return int64(time.Now().Unix()) }, Sleep: func(time.Duration) {},

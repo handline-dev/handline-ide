@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 )
 
@@ -93,8 +94,10 @@ func (u *UsageAdapter) Standing(acct, agent string) usage.Standing {
 // Label is the account's name as a person sees it.
 func (u *UsageAdapter) Label(acct string) string { return u.Env.LabelOf(acct) }
 
-// ManualSplit is usage.ManualSplit of the config now.
-func (u *UsageAdapter) ManualSplit() bool { return usage.ManualSplit(u.Env.CurrentConfig()) }
+// ManualSplit is whether config.yaml says account_split manual now.
+func (u *UsageAdapter) ManualSplit() bool {
+	return config.AccountSplit.In(u.Env.CurrentConfig()) == config.SplitManual
+}
 
 // Headroom is what the account's weekly bucket still holds.
 func (u *UsageAdapter) Headroom(acct string) (float64, bool) { return u.Env.Headroom(acct) }

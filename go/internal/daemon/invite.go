@@ -12,7 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/peoplewrites"
-	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -33,7 +33,7 @@ func (d *Daemon) invitePerson(person, inviter, role string) (string, time.Time, 
 	if err != nil {
 		return "", time.Time{}, rpc.Refused("the account server made no invite: "+err.Error(), "signin", "")
 	}
-	q := url.Values{"from": {inviter}, "cluster": {reads.ClusterName(d.db)}, "role": {role}}
+	q := url.Values{"from": {inviter}, "cluster": {settingsreg.ClusterName(d.db)}, "role": {role}}
 	if k.Server != accountsrv.Production {
 		q.Set("as", k.Server)
 	}

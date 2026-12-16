@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -213,21 +213,7 @@ func readTailscale() tailscaleSelf {
 }
 
 // chosenHosts is the network_addresses setting: nil when unset, the hosts in their order otherwise (an empty list serves none).
-func chosenHosts(home string) []string {
-	v, set := usage.LoadConfig(home)[usage.NetworkAddressesKey]
-	if !set || v == nil {
-		return nil
-	}
-	hosts := []string{}
-	if l, ok := v.([]any); ok {
-		for _, h := range l {
-			if s, ok := h.(string); ok && s != "" {
-				hosts = append(hosts, s)
-			}
-		}
-	}
-	return hosts
-}
+func chosenHosts(home string) []string { return config.NetworkAddresses.Of(home) }
 
 // connectionAddresses is connection.addresses: every host this machine can be reached on, read now (interfaces come and go with Wi-Fi),
 // whether a listener serves it and how.

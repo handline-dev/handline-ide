@@ -142,18 +142,18 @@ func wrote(c *rpc.Conn, said string, more map[string]any) (any, error) {
 	})
 }
 
-// config is config.yaml as a write keeps it: every other setting stays. A missing or empty file is empty; one that is not a mapping is not
+// configFile is config.yaml as a write keeps it: every other setting stays. A missing or empty file is empty; one that is not a mapping is not
 // overwritten.
-type config struct {
+type configFile struct {
 	path  string
 	pairs []yamlcompat.Pair
 }
 
-func (e *Env) readConfig() (*config, error) {
+func (e *Env) readConfig() (*configFile, error) {
 	path := paths.ConfigFile(e.Home)
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) || (err == nil && strings.TrimSpace(string(b)) == "") {
-		return &config{path: path}, nil
+		return &configFile{path: path}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -165,10 +165,10 @@ func (e *Env) readConfig() (*config, error) {
 	if !isMap {
 		return nil, &yamlcompat.ConfigError{Msg: path + " is not a mapping; not overwriting it"}
 	}
-	return &config{path, pairs}, nil
+	return &configFile{path, pairs}, nil
 }
 
-func (c *config) get(k string) any {
+func (c *configFile) get(k string) any {
 	for _, p := range c.pairs {
 		if p.Key == k {
 			return p.Val
@@ -177,7 +177,7 @@ func (c *config) get(k string) any {
 	return nil
 }
 
-func (c *config) set(k string, v any) {
+func (c *configFile) set(k string, v any) {
 	if v == nil {
 		for i, p := range c.pairs {
 			if p.Key == k {
@@ -197,7 +197,7 @@ func (c *config) set(k string, v any) {
 }
 
 // save replaces config.yaml in one step, so a reader sees the old file or the new.
-func (c *config) save() error {
+func (c *configFile) save() error {
 	out, err := yamlcompat.Dump(c.pairs)
 	if err != nil {
 		return err

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
@@ -31,7 +32,7 @@ const workspaceCreateKind = "workspace.create"
 // workspaceCreate is workspace.create: a workspace on a folder (the top of its git checkout, or a plain folder made one) and its lead, started there, as one
 // operation like agent.create's. What can be told at once (the name, the folder, a workspace of that name) is refused before any
 // operation starts; the rest is the operation's. A name not given comes from the folder's (else "workspace"), the first one free, and so does a
-// name a workspace on another folder has; a folder not given is made under team.Projects, named as the workspace.
+// name a workspace on another folder has; a folder not given is made under config.ProjectsFolder, named as the workspace.
 func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	name, err := createText(params, "name", false)
 	if err != nil {
@@ -250,7 +251,7 @@ func checkFolder(on projectdir.Remote, folder string) (top string, git bool, err
 
 func (e *Env) madeFolder(on projectdir.Remote, name string) (top string, made bool, err error) {
 	if on == nil {
-		top, made, err = projectdir.Make(team.Projects(e.Home), name, sysres.OwnName(e.DB, e.Home), e.folderTaken)
+		top, made, err = projectdir.Make(config.ProjectsFolder.Of(e.Home), name, sysres.OwnName(e.DB, e.Home), e.folderTaken)
 		if err != nil {
 			return "", false, adminwrites.Refusal(err)
 		}

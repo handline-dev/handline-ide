@@ -7,25 +7,21 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// The notice kinds: what the founder is asked to do. Each has its setting, push_<kind>, on unless set off.
+// The notice kinds: what the founder is asked to do. Each has its switch (noticeSwitch).
 const (
 	NoticeAllow  = "allow"
 	NoticeDecide = "decide"
 	NoticeReview = "review"
 	NoticeDone   = "done"
 	NoticeByHand = "by_hand"
-	// NoticeSoundKey is whether a notice that is not silent by its kind plays a sound.
-	NoticeSoundKey = "push_sound"
-	noticeMost     = 180
-	// noticeOnByDefault: each notice switch, and the sound, is on until set off.
-	noticeOnByDefault = true
+	noticeMost   = 180
 )
 
 // NoticeKinds is every notice kind, in the order the settings list them.
@@ -53,8 +49,9 @@ var (
 	noticeTrim  = "()[]{}<>,.;:!?\"'"
 )
 
-// NoticeSetting is the setting that switches notices of kind on and off.
-func NoticeSetting(kind string) string { return "push_" + kind }
+// noticeSwitch is the setting that switches notices of each kind on and off.
+var noticeSwitch = map[string]config.Flag{NoticeAllow: config.PushAllow, NoticeDecide: config.PushDecide, NoticeReview: config.PushReview,
+	NoticeDone: config.PushDone, NoticeByHand: config.PushByHand}
 
 // NoticeID is the id of the notice of For you item it: one per task, so a newer notice of a task takes the older one's place.
 func (e *Env) NoticeID(it map[string]any) (string, error) {
@@ -167,12 +164,12 @@ func (e *Env) notice(id, kind, verb, where, body string) map[string]any {
 	if where != "" {
 		title += " · " + where
 	}
-	silent := kind == NoticeDone || !(&settings.Settings{Home: e.Home}).Flag(NoticeSoundKey, noticeOnByDefault)
+	silent := kind == NoticeDone || !config.PushSound.Of(e.Home)
 	return map[string]any{"id": id, "kind": kind, "title": title, "body": noticeLine(body), "silent": silent}
 }
 
 func (e *Env) noticeOn(kind string) bool {
-	return e.Home == "" || (&settings.Settings{Home: e.Home}).Flag(NoticeSetting(kind), noticeOnByDefault)
+	return e.Home == "" || noticeSwitch[kind].Of(e.Home)
 }
 
 // taskNotice is where task tid is (its agent's workspace, by name) and "<agent>: <title>", the agent being agent or else the task's owner.

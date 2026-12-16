@@ -201,7 +201,7 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 		return e.workspaceRuleSet(c, params)
 	case d.Store() == "field" && scope == settingsreg.Agent:
 		next := value
-		if value == nil {
+		if value == nil && d.Key != "mode" { // a mode's default written as its own would meet the workspace's mode_max
 			next = cur.Default
 		}
 		return e.agentWrite(c, target, d.Key, next)

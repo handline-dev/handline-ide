@@ -3,14 +3,13 @@
 package agenthost
 
 import (
-	"os"
 	"strings"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/term/hosts"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/kit/yamlcompat"
 )
 
 func init() {
@@ -41,17 +40,11 @@ func TerminalName(home string) string {
 	if env, _ := paths.Getenv("TERMINAL"); strings.TrimSpace(env) != "" {
 		return strings.ToLower(strings.TrimSpace(env))
 	}
-	text, err := os.ReadFile(paths.ConfigFile(home))
-	if err != nil {
-		return hosts.Default
+	cfg, _ := config.Load(home)
+	if v, _ := cfg["terminal"].(string); v != "" {
+		return strings.ToLower(strings.TrimSpace(v))
 	}
-	data, err := yamlcompat.Parse(string(text))
-	m, _ := data.(map[string]any)
-	v, _ := m["terminal"].(string)
-	if err != nil || v == "" {
-		return hosts.Default
-	}
-	return strings.ToLower(strings.TrimSpace(v))
+	return hosts.Default
 }
 
 // Current is the terminal host in force for home.

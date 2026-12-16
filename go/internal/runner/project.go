@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -52,7 +53,7 @@ func (r *Runner) project(p map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		top, made, err := projectdir.Make(team.Projects(r.cfg.Home), str("name"), machine, func(dir string) (bool, error) {
+		top, made, err := projectdir.Make(config.ProjectsFolder.Of(r.cfg.Home), str("name"), machine, func(dir string) (bool, error) {
 			return slices.Contains(taken, dir), nil
 		})
 		if err != nil {
@@ -76,7 +77,7 @@ func (r *Runner) project(p map[string]any) (any, error) {
 		}
 		if path == "" {
 			var err error
-			if path, err = projectdir.CloneDest(src, team.Projects(r.cfg.Home), machine); err != nil {
+			if path, err = projectdir.CloneDest(src, config.ProjectsFolder.Of(r.cfg.Home), machine); err != nil {
 				return nil, projectRefusal(err)
 			}
 		}

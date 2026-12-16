@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
@@ -30,11 +31,11 @@ func TestTheUsagePolicyRefusesASubagentOnlyOverPaceAndNeverADefinedType(t *testi
 		refused bool
 	}{
 		{"behind", 40, "", false, false},
-		{"ahead", 55, PolicyPace, false, false},
+		{"ahead", 55, config.PolicyPace, false, false},
 		{"over", 70, "", false, true},
-		{"over, a defined type", 70, PolicyPace, true, false},
-		{"over, fast", 70, PolicyFast, false, false},
-		{"unknown pace", -1, PolicyPace, false, false},
+		{"over, a defined type", 70, config.PolicyPace, true, false},
+		{"over, fast", 70, config.PolicyFast, false, false},
+		{"unknown pace", -1, config.PolicyPace, false, false},
 	} {
 		if c.used < 0 {
 			writeStatus(t, home, "a", map[string]any{"collected_at": clock - 5, "windows": []any{}})
@@ -43,7 +44,7 @@ func TestTheUsagePolicyRefusesASubagentOnlyOverPaceAndNeverADefinedType(t *testi
 		}
 		cfg = Config{}
 		if c.policy != "" {
-			cfg[PolicyKey] = c.policy
+			cfg[config.UsagePolicy.Name] = c.policy
 		}
 		why, err := e.StartSubagent(q, "x", "s", clock, db.SubagentMeta{Type: "general-purpose"}, c.defined)
 		if err != nil {
@@ -86,16 +87,8 @@ func TestOverPaceHoldsOnlyWhenEveryAccountIsOverUnderThePacePolicy(t *testing.T)
 	if why := e.OverPace(nil); why != "" {
 		t.Errorf("no account: %q", why)
 	}
-	cfg[PolicyKey] = PolicyFast
+	cfg[config.UsagePolicy.Name] = config.PolicyFast
 	if why := e.OverPace([]string{"a", "b"}); why != "" {
 		t.Errorf("fast: %q", why)
-	}
-}
-
-func TestTheUsagePolicyIsPaceUnlessSetToFast(t *testing.T) {
-	for v, want := range map[any]string{nil: PolicyPace, "pace": PolicyPace, "fast": PolicyFast, "slow": PolicyPace, true: PolicyPace} {
-		if got := PolicyOf(Config{PolicyKey: v}); got != want {
-			t.Errorf("%v: %s, want %s", v, got, want)
-		}
 	}
 }

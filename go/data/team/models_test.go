@@ -1,12 +1,14 @@
 package team
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	_ "github.com/handline/handline/go/agentctl/agent/codex"
+	"github.com/handline/handline/go/kit/yamlcompat"
 )
 
 // toolsHome is a home with a claude account holding claude's model list and a codex account holding codex's.
@@ -72,6 +74,22 @@ func TestEffortIsKeptWhenTheModelTakesItElseTheToolsDefault(t *testing.T) {
 		{agent.Model{Efforts: []string{"low", "medium"}, DefaultEffort: "low"}, "max", "medium"}} {
 		if got := EffortFor(home, "codex", c.m, c.effort); got != c.at {
 			t.Errorf("%v with %s: %s, want %s", c.m.Efforts, c.effort, got, c.at)
+		}
+	}
+}
+
+// An effort the model does not take is kept as it is, beside the one a session starts with.
+func TestAnAgentsEffortIsTheOneItLaunchesWith(t *testing.T) {
+	home := toolsHome(t)
+	r := NewRoster(home)
+	if _, err := r.Register("worker/lead", RegisterOpts{Vendor: strp("codex"), Model: strp("gpt-6-luna"), Effort: strp("high")}); err != nil {
+		t.Fatal(err)
+	}
+	for kept, want := range map[string]string{"high": "high", "max": "medium"} {
+		must(t, r.SetKeys("worker", []yamlcompat.Pair{{Key: "effort", Val: kept}}))
+		form, err := r.SettingsOf(r.DB.(*sql.DB), "worker", "")
+		if err != nil || form["effort_in_force"] != want || form["effort"] != kept {
+			t.Errorf("kept %s: %s, want %s (%v)", kept, form["effort_in_force"], want, err)
 		}
 	}
 }

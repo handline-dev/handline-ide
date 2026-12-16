@@ -10,14 +10,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
 
 const (
-	DefaultModel = "sonnet"
+	DefaultModel = config.BuiltinModel
 	// DefaultEffort is a cost lever as real as the model: each agent declares its own.
-	DefaultEffort = "medium"
+	DefaultEffort = config.BuiltinEffort
 	// ContextTokens is the default context-handoff threshold: an absolute figure, so it means the same on every model.
 	ContextTokens = 300_000
 
@@ -26,7 +27,7 @@ const (
 )
 
 var (
-	ValidEffort = []string{"low", "medium", "high", "xhigh", "max"}
+	ValidEffort = config.Efforts
 	// EffortShort are the effort names short enough for a column; an unknown value is shown whole.
 	EffortShort = map[string]string{"low": "low", "medium": "mid", "high": "high", "xhigh": "xhi", "max": "max"}
 	// Modes are Claude's permission modes.
@@ -242,7 +243,7 @@ func Kind(cfg Config) string {
 	return strings.Join(append(parts, short), " ")
 }
 
-// ModeOf is the permission mode a launch will use: its row's mode when it names one, else auto. Anything else reads as the
+// ModeOf is the agent's permission mode, before its workspace's mode_max (Held.CapMode): its row's mode when it names one, else auto. Anything else reads as the
 // default, never as more than was asked.
 func (r *Roster) ModeOf(agent string, cfg Config) string {
 	if v, ok := cfg["mode"].(string); ok && contains(Modes, v) {

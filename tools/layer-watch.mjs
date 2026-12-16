@@ -98,16 +98,24 @@ async function fakeRefuses(methods) {
   return refused;
 }
 
-/** The registry's keys that no code names: a key is read when, outside its declaration (settingsreg/defs.go), the generated contract,
+/** The registry's keys that no code names: a key is read when, outside its declaration (settingsreg/defs.go, data/config/keys.go), the generated contract,
  * the fake daemon and tests, some Go or app file quotes it whole; or quotes a prefix of it ending in `_` or `.` and quotes the rest
- * (a key built as "push_" + kind); or names the Go constant defs.go declares it by. */
+ * (a key built as "push_" + kind); or names the Go constant defs.go declares it by, or config.<the name keys.go declares it by>. */
 function unreadKeys() {
   const defs = join(root, 'go', 'internal', 'settingsreg', 'defs.go');
   const gen = readFileSync(join(root, 'contract', 'settings.gen.ts'), 'utf8');
   const keys = [...gen.matchAll(/^ {2}"([^"]+)": \{/gm)].map((m) => m[1]);
   const consts = new Map([...readFileSync(defs, 'utf8').matchAll(/\b([A-Z]\w*)\s*=\s*"([^"]+)"/g)].map((m) => [m[2], m[1]]));
+  const confKeys = join(root, 'go', 'data', 'config', 'keys.go');
+  const conf = new Map();
+  let name = '';
+  for (const line of readFileSync(confKeys, 'utf8').split('\n')) {
+    name = line.match(/^\t([A-Z]\w*)\s*=/)?.[1] ?? name;
+    const key = line.match(/[({](?:Name: )?"([^"]+)"/)?.[1];
+    if (key) conf.set(key, name);
+  }
   const files = [
-    ...walk(join(root, 'go'), (n) => n.endsWith('.go') && !n.endsWith('_test.go')).filter((f) => f !== defs),
+    ...walk(join(root, 'go'), (n) => n.endsWith('.go') && !n.endsWith('_test.go')).filter((f) => f !== defs && f !== confKeys),
     ...srcDirs('apps', () => true).flatMap((d) => walk(d, tsSource)),
     ...srcDirs('packages', (n) => n !== 'fake-daemon').flatMap((d) => walk(d, tsSource)),
   ];
@@ -116,10 +124,10 @@ function unreadKeys() {
   for (const f of files) {
     const text = readFileSync(f, 'utf8');
     for (const m of text.matchAll(/["'`]([\w.]+)["'`]/g)) quoted.add(m[1]);
-    if (f.endsWith('.go')) for (const m of text.matchAll(/\b[A-Z]\w*\b/g)) words.add(m[0]);
+    if (f.endsWith('.go')) for (const m of text.matchAll(/\b(?:config\.)?[A-Z]\w*\b/g)) words.add(m[0]);
   }
   const built = (k) => [...k.matchAll(/[_.]/g)].some((m) => quoted.has(k.slice(0, m.index + 1)) && quoted.has(k.slice(m.index + 1)));
-  return keys.filter((k) => !quoted.has(k) && !built(k) && !(consts.has(k) && words.has(consts.get(k))));
+  return keys.filter((k) => !quoted.has(k) && !built(k) && !(consts.has(k) && words.has(consts.get(k))) && !words.has(`config.${conf.get(k)}`));
 }
 
 const base = JSON.parse(readFileSync(baseFile, 'utf8'));

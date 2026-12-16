@@ -227,10 +227,7 @@ func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase
 	if !slices.Contains(team.ValidEffort, b.effort) {
 		return b, refuse("agent '%s' has effort=%s; must be one of %s", agent, quote(b.effort), strings.Join(team.ValidEffort, ", "))
 	}
-	// A model whose efforts the tool lists starts on one it takes: an effort kept from before the list was held, or a default, may not be.
-	if v, m, ok := team.ModelTool(team.ToolModels(l.Home), drv.Name(), modelOf(cfg)); ok && v == drv.Name() {
-		b.effort = team.EffortFor(l.Home, v, m, b.effort)
-	}
+	b.effort = l.Roster.LaunchEffort(drv.Name(), cfg)
 
 	mcpArg, mcpErr := l.mcpConfigArg()
 	if mcpErr != "" {

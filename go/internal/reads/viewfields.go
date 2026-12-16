@@ -5,8 +5,10 @@ import (
 	"errors"
 	"maps"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 )
@@ -152,7 +154,9 @@ func (e *Env) viewCtx() (*viewCtx, error) {
 	f, err := e.viewFields()
 	t, _ := team.LoadTeam(e.Home)
 	ids, idErr := Idents(e.DB)
-	x := &viewCtx{viewFields: f, roster: team.NewRoster(e.Home).Remembering(), team: t, ids: ids, states: map[string]*db.AgentState{},
+	roster := team.NewRoster(e.Home).Remembering()
+	roster.Models = sync.OnceValue(func() map[string][]agent.Model { return team.ToolModels(e.Home) })
+	x := &viewCtx{viewFields: f, roster: roster, team: t, ids: ids, states: map[string]*db.AgentState{},
 		nodes: map[string]string{}}
 	states, stErr := db.AllAgentStates(e.DB)
 	for _, s := range states {
@@ -173,6 +177,10 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 		view["config_error"] = oneline(cfgErr.Error())
 	} else {
 		view["kind"] = team.Kind(cfg)
+		if effort, ok := view["effort"].(string); ok { // as its settings show it: the one its model takes
+			vendor, _, _ := team.Parts(cfg)
+			view["effort"] = x.roster.LaunchEffort(vendor, team.Config{"model": cfg["model"], "effort": effort})
+		}
 	}
 	view["task_role"] = x.team.TaskRole(name)
 	view["task_count"] = x.taskCount[name]

@@ -3,20 +3,7 @@ package keepawake
 import (
 	"testing"
 	"time"
-
-	"github.com/handline/handline/go/accounts/usage"
 )
-
-func TestModeOfReadsOffForAnythingUnknown(t *testing.T) {
-	for cfg, want := range map[string]string{"on": On, "working": Working, "off": Off, "always": Off, "": Off} {
-		if got := ModeOf(usage.Config{Key: cfg}); got != want {
-			t.Errorf("%q: %s, want %s", cfg, got, want)
-		}
-	}
-	if ModeOf(usage.Config{}) != Off || ModeOf(usage.Config{Key: true}) != Off {
-		t.Error("unset or not text is off")
-	}
-}
 
 func TestTheLockIsHeldPerModeAndReleasedWhenNoLongerWanted(t *testing.T) {
 	held, released := 0, 0
