@@ -1,0 +1,55 @@
+// The screens of the app and what each takes, with the links that open one from outside.
+import { createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native';
+import { Linking } from 'react-native';
+import { isPairingLink } from '#src/pairingLink.ts';
+
+// A type, as React Navigation asks: an interface is not a param list to it.
+export type Screens = {
+  /** No cluster joined yet. */
+  First: undefined;
+  Tabs: undefined;
+  /** One thing that waits on the person, by its row's key (app-core's turnKey). */
+  Item: { row: string };
+  /** A chat, by its agent's key. */
+  Chat: { agent: string };
+  Task: { task: number };
+  /** A file's change in `task`, or the file itself as `agent` has it. */
+  File: { path: string; task?: number; agent?: string };
+  Pictures: { ids: string[]; at: number };
+  Settings: undefined;
+  Scan: undefined;
+  Paste: { link?: string } | undefined;
+};
+
+declare global {
+  // React Navigation reads the app's screens here.
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace ReactNavigation {
+    interface RootParamList extends Screens {} // eslint-disable-line @typescript-eslint/no-empty-object-type -- how it asks for them
+  }
+}
+
+export const nav = createNavigationContainerRef<Screens>();
+
+// The link that started the app opens its screen once: the screens are made again for another cluster.
+let started = false;
+const ours = (url: string | null | undefined): url is string => !!url && !isPairingLink(url);
+
+/** handline://task/<number> and handline://chat/<agent's key>; a pairing link is the app's own (App.tsx). */
+export const linking: LinkingOptions<Screens> = {
+  prefixes: ['handline://'],
+  config: {
+    initialRouteName: 'Tabs',
+    screens: { Task: { path: 'task/:task', parse: { task: Number } }, Chat: 'chat/:agent' },
+  },
+  getInitialURL: async () => {
+    if (started) return null;
+    started = true;
+    const url = await Linking.getInitialURL();
+    return ours(url) ? url : null;
+  },
+  subscribe: (listener) => {
+    const sub = Linking.addEventListener('url', ({ url }) => ours(url) && listener(url));
+    return () => sub.remove();
+  },
+};

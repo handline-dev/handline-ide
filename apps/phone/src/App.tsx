@@ -1,82 +1,83 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Link } from '#link';
-import { Board } from '#src/Board.tsx';
-import { TextButton } from '#src/Button.tsx';
-import { Clusters } from '#src/clusters.ts';
-import { Join } from '#src/Join.tsx';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, Linking, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { givePort } from '@handline/app-data';
+import { Board } from '#src/shell/Board.tsx';
+import { Navigator } from '#src/shell/Navigator.tsx';
+import { nav } from '#src/shell/nav.ts';
+import { clusters } from '#src/shell/session.ts';
 import { isPairingLink } from '#src/pairingLink.ts';
-import { s } from '#src/styles.ts';
-import { transportOver } from '#src/transport.ts';
+import { phonePort } from '#src/port.ts';
+import { TextButton } from '#src/ui/Button.tsx';
+import { useTheme } from '#src/ui/theme.ts';
 
-const clusters = new Clusters(Link);
-const connect = transportOver(Link);
+givePort(phonePort);
 
-/** The pairing link the app was opened with, newest last; `n` tells the same link opened twice apart. */
-function useOpenedLink(): { link: string; n: number } {
-  const [opened, setOpened] = useState({ link: '', n: 0 });
+/** Opens the paste sheet with the pairing link the app was opened with; returns what to run once the screens are up. */
+function useOpenedLink(): () => void {
+  const waiting = useRef<string | null>(null);
+  const open = () => {
+    if (!waiting.current || !nav.isReady()) return;
+    nav.navigate('Paste', { link: waiting.current });
+    waiting.current = null;
+  };
   useEffect(() => {
     const take = (url: string | null | undefined) => {
-      if (url && isPairingLink(url)) setOpened((was) => ({ link: url, n: was.n + 1 }));
+      if (!url || !isPairingLink(url)) return;
+      waiting.current = url;
+      open();
     };
     void Linking.getInitialURL().then(take);
     const sub = Linking.addEventListener('url', (e) => take(e.url));
     return () => sub.remove();
+    // once: `open` reads only the refs
   }, []);
-  return opened;
+  return open;
+}
+
+/** Says once that a computer removed this phone. */
+function useRemoved(): void {
+  const { removed } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
+  useEffect(() => {
+    if (!removed) return;
+    Alert.alert(`Removed from ${removed.name || 'the cluster'}`);
+    clusters.dismissRemoved();
+  }, [removed]);
 }
 
 export function App() {
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={s.root}>
-        <Root />
-      </SafeAreaView>
+      <Root />
     </SafeAreaProvider>
   );
 }
 
 function Root() {
-  const { list, unreadable, removed } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
-  const opened = useOpenedLink();
-  const [joining, setJoining] = useState(false);
-  const [seen, setSeen] = useState(0); // the opened link that was joined or cancelled
+  const theme = useTheme();
+  const { list, unreadable } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
+  const [reading, setReading] = useState(false);
+  const ready = useOpenedLink();
+  useRemoved();
   useEffect(() => void clusters.read(), []);
-
-  if (!list)
+  if (!list) {
+    const again = () => {
+      setReading(true);
+      void clusters.read().finally(() => setReading(false));
+    };
     return (
-      <View style={s.middle}>{unreadable ? <TextButton label="Retry" onPress={() => void clusters.read()} /> : <ActivityIndicator />}</View>
+      <View style={[s.middle, { backgroundColor: theme.bg }]}>
+        {unreadable && !reading ? <TextButton label="Retry" onPress={again} /> : <ActivityIndicator />}
+      </View>
     );
+  }
   const picked = list.find((c) => c.picked);
-  const asked = opened.n > seen;
-  const join = !picked || joining || asked;
-  const done = () => {
-    setSeen(opened.n);
-    setJoining(false);
-  };
-  const gone = removed && (
-    <View style={s.strip}>
-      <Text style={s.fail}>{removed.name ? `Removed from ${removed.name}` : 'Removed from the cluster'}</Text>
-      <TextButton label="Dismiss" onPress={() => clusters.dismissRemoved()} />
-    </View>
-  );
+  if (!picked) return <Navigator key="none" joined={false} ready={ready} />;
   return (
-    <View style={s.fill}>
-      {gone}
-      {join && (
-        <Join
-          key={asked ? opened.n : 0}
-          link={asked ? opened.link : ''}
-          join={(link) => clusters.join(link).then(done)}
-          cancel={picked ? done : undefined}
-        />
-      )}
-      {picked && ( // kept under a join: a message still to be sent goes with its board
-        <View style={[s.fill, join && s.hidden]}>
-          <Board key={picked.id} cluster={picked} connect={connect} join={() => setJoining(true)} />
-        </View>
-      )}
-    </View>
+    <Board key={picked.id} cluster={picked}>
+      <Navigator joined ready={ready} />
+    </Board>
   );
 }
+
+const s = StyleSheet.create({ middle: { flex: 1, alignItems: 'center', justifyContent: 'center' } });
