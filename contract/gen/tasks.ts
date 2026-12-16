@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, Actor, AttachmentId, Duration, ImagePart, Later, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, Actor, AttachmentId, Duration, ImagePart, Later, MacAsk, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
 
@@ -578,7 +578,7 @@ export type PendingRequest = {
   /** When the row's newest item began to wait on the founder: the row's age and its place, newest first. */
   last_at: Timestamp;
   /** What the row was made from, as ForYouItem.kind: with id it names the item for NavPrefs.later. A row of a task that holds several takes the one kind says. Absent from a daemon that does not send it. */
-  source?: "task" | "comment" | "prompt" | "proposal" | "machine";
+  source?: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos";
   /** ForYouItem.id of that item. Absent from a daemon that does not send it. */
   id?: string;
   /** Who asks; null for the daemon's own warnings. Absent from a daemon that does not send it. */
@@ -594,6 +594,8 @@ export type PendingRequest = {
     agent: Who;
     source: ScreenSource;
   };
+  /** Source macos only: the windows the row is, as ForYouItem.macos. Such a row is its own, on its task or not: title the names asked for. */
+  macos?: MacAsk;
 };
 
 /** One turn on a task (docs/design/turns.md): the agent or person who acts on the task while it is on top. */

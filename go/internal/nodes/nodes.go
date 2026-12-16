@@ -786,28 +786,7 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		}
 		return map[string]any{}, nil
 	}})
-	s.Register("node.macos_ask", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
-		node := r.NodeOf(c.Root())
-		if node == "" {
-			return nil, rpc.Refused("node.macos_ask is a runner's own call, on its link", "node", "")
-		}
-		b, err := json.Marshal(p["row"])
-		var row macask.Row
-		if err != nil || json.Unmarshal(b, &row) != nil || row.Ref == "" {
-			return nil, rpc.BadRequestError("row is the runner's row of macOS permission windows", "row", rpc.InvalidParams)
-		}
-		if row.Agent != "" {
-			if err := r.onNode(row.Agent, node); err != nil {
-				return nil, err
-			}
-		}
-		if r.MacAsk != nil {
-			if err := r.MacAsk(node, row); err != nil {
-				return nil, err
-			}
-		}
-		return map[string]any{}, nil
-	}})
+	s.Register("node.macos_ask", rpc.Method{Handler: r.macosAsk})
 	s.Register("node.transcript", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		node := r.NodeOf(c.Root())
 		if node == "" {

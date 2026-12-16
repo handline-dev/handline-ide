@@ -1651,6 +1651,17 @@
        ]
       },
       "description": "The project rules files the agent's CLI reads from cwd, each with its line count; one that links to another is listed once. The role is agent.context's."
+     },
+     "macos_ask": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/MacAsk"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The agent's newest row of macOS permission windows with one still up, or null."
      }
     },
     "required": [
@@ -1661,7 +1672,8 @@
      "input_holders",
      "account_pick",
      "prompt",
-     "cwd"
+     "cwd",
+     "macos_ask"
     ],
     "description": "What agent.get adds to an agent's row (AgentView): its worktree, session, terminal, open prompt and settings."
    },

@@ -378,7 +378,8 @@
        "account_moved",
        "move_failed",
        "tool_moved",
-       "concurrent_work"
+       "concurrent_work",
+       "macos_answered"
       ]
      },
      "text": {
@@ -869,6 +870,29 @@
        "task_id",
        "seat",
        "phase"
+      ]
+     },
+     "macos_answered": {
+      "type": "object",
+      "description": "Kind macos_answered: a line in an agent's own chat for a macOS permission window its command raised that is no longer up (MacAsk), one for each window.",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "MacAsk.asks name: what macOS asked for."
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "allowed",
+         "denied",
+         "answered"
+        ],
+        "description": "How it went, as MacAsk.asks state."
+       }
+      },
+      "required": [
+       "name",
+       "state"
       ]
      },
      "part": {

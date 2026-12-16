@@ -120,7 +120,8 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "input_holders",
     "account_pick",
     "prompt",
-    "cwd"
+    "cwd",
+    "macos_ask"
   ],
   "agent.removed": [
     "key"

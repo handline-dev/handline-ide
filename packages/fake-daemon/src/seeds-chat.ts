@@ -7,6 +7,7 @@ import { task } from '#src/seedkit.ts';
 import { newSession } from '#src/session.ts';
 import { STEP_SEEDS } from '#src/seeds-steps.ts';
 import { SEAT_SEEDS } from '#src/seeds-seats.ts';
+import { MACOS_SEEDS } from '#src/seeds-macos.ts';
 export { SEAT_BY_NAME } from '#src/seeds-seats.ts';
 
 type Seed = (d: FakeDaemon) => void;
@@ -105,6 +106,7 @@ function alongside(d: FakeDaemon, { waiting }: { waiting: boolean }): void {
 export const CHAT_SEEDS: Record<string, Seed> = {
   ...STEP_SEEDS,
   ...SEAT_SEEDS,
+  ...MACOS_SEEDS,
   /** handline.architect works with two tasks beside its own, done by its seats a7 (T9460, running) and a8 (T9458, done). */
   alongside: (d) => alongside(d, { waiting: false }),
   /** The same, with T9457 still beside it and waiting on the founder: its row shows the hand, not a turning mark. */
