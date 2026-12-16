@@ -3,7 +3,7 @@
 import { DaemonClient } from '#src/client.ts';
 import type { ClientOptions, HelloResult } from '#src/client-options.ts';
 import { RpcError } from '#src/errors.ts';
-import type { Transport } from '#src/transport.ts';
+import { onGiveUp, type Open } from '#src/transport.ts';
 
 export type MasterSays = { node: string; number: number };
 
@@ -32,14 +32,15 @@ export const ASK_MS = 10_000;
 export const DIRECT_MS = 3_000;
 
 /** Says hello at each url at once with token, and answers the one whose master outranks the others and is not below `floor`; null when
- * none answers so. */
+ * none answers so. `signal` gives up on every hello still on its way. */
 export type MasterAsk = {
   urls: string[];
-  open: (url: string) => Promise<Transport>;
+  open: Open;
   token: string | undefined;
   client: string;
   floor?: MasterSays | null;
   askMs?: number;
+  signal?: AbortSignal;
 };
 
 export async function highestMaster({
@@ -49,9 +50,11 @@ export async function highestMaster({
   client,
   floor = null,
   askMs = ASK_MS,
+  signal,
 }: MasterAsk): Promise<{ url: string; master: MasterSays } | null> {
   const ask = async (url: string) => {
-    const c = new DaemonClient({ client, token, connect: () => open(url), reconnect: false });
+    const c = new DaemonClient({ client, token, connect: (s) => open(url, s), reconnect: false });
+    const off = onGiveUp(signal, () => c.close());
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const hello = await Promise.race([
@@ -64,6 +67,7 @@ export async function highestMaster({
       return null;
     } finally {
       clearTimeout(timer);
+      off();
       c.close();
     }
   };

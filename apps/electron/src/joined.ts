@@ -105,33 +105,44 @@ export function ownOf(userHome: string, home: string): { token: string; device: 
   return { token: o.token, device: o.device };
 }
 
-const open = (url: string, fp: string): Promise<Transport> => (fp ? pinnedWebSocketTransport(url, fp) : webSocketTransport(url));
+const open = (url: string, fp: string, signal?: AbortSignal): Promise<Transport> =>
+  fp ? pinnedWebSocketTransport(url, fp, signal) : webSocketTransport(url, signal);
 
 /** Says hello at the master it obeys and at each of the owner's machines at once, each certificate pinned, and answers the one that
  * is master with the highest number, not below the one obeyed; when none answers so, the one behind `relay`, the home's relay door
  * (its daemon's loopback port, docs/relay.md); null when that is not one either. */
 export async function findMaster(
   j: Joined,
-  { relay = () => null, ask = highestMaster }: { relay?: () => string | null; ask?: typeof highestMaster } = {},
+  {
+    relay = () => null,
+    ask = highestMaster,
+    signal,
+  }: { relay?: () => string | null; ask?: typeof highestMaster; signal?: AbortSignal } = {},
 ): Promise<Master | null> {
   const direct = await askAt(j, [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors], {
     ask,
-    askMs: relay() ? DIRECT_MS : ASK_MS,
+    askMs: relay() ? DIRECT_MS : ASK_MS - DIRECT_MS, // the look and the open after it fit in one try of the connection (TRY_MS)
+    signal,
   });
   const door = direct ? null : relay(); // asked now: the direct doors took a while
-  return direct ?? (door ? askAt(j, [{ addr: door, fp: '' }], { ask, askMs: DIRECT_MS }) : null);
+  return direct ?? (door ? askAt(j, [{ addr: door, fp: '' }], { ask, askMs: DIRECT_MS, signal }) : null);
 }
 
-async function askAt(j: Joined, doors: Door[], { ask, askMs }: { ask: typeof highestMaster; askMs: number }): Promise<Master | null> {
+async function askAt(
+  j: Joined,
+  doors: Door[],
+  { ask, askMs, signal }: { ask: typeof highestMaster; askMs: number; signal?: AbortSignal },
+): Promise<Master | null> {
   const fps = new Map<string, string>();
   for (const d of doors) fps.set(listenerUrl(d.addr, { pinned: d.fp !== '' }), d.fp);
   const best = await ask({
     urls: [...fps.keys()],
-    open: (url) => open(url, fps.get(url) ?? ''),
+    open: (url, s) => open(url, fps.get(url) ?? '', s),
     token: j.master.token,
     client: 'electron',
     floor: j.floor,
     askMs,
+    signal,
   });
   if (!best) return null;
   const fp = fps.get(best.url) ?? '';
@@ -140,7 +151,11 @@ async function askAt(j: Joined, doors: Door[], { ask, askMs }: { ask: typeof hig
 
 /** The node of the master at `host` (a join link's), as its hello names it; '' when it does not answer in time or names none. */
 export async function masterNodeAt(host: string, fp: string, askMs = ASK_MS): Promise<string> {
-  const c = new DaemonClient({ client: 'electron', connect: () => open(listenerUrl(host, { pinned: fp !== '' }), fp), reconnect: false });
+  const c = new DaemonClient({
+    client: 'electron',
+    connect: (s) => open(listenerUrl(host, { pinned: fp !== '' }), fp, s),
+    reconnect: false,
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const hello = await Promise.race([
@@ -158,11 +173,13 @@ export async function masterNodeAt(host: string, fp: string, askMs = ASK_MS): Pr
 
 /** The shell's own connection to the master: each connect looks for it again, so it follows the master when it moves. `relay`
  * is the home's relay door then, null while its daemon does not run. */
-export const masterTransport = (j: Joined, relay: () => string | null) => async (): Promise<Transport> => {
-  const m = await findMaster(j, { relay });
-  if (!m) throw new Error('no master answers');
-  return open(listenerUrl(m.host, { pinned: m.fingerprint !== null }), m.fingerprint ?? '');
-};
+export const masterTransport =
+  (j: Joined, relay: () => string | null) =>
+  async (signal?: AbortSignal): Promise<Transport> => {
+    const m = await findMaster(j, { relay, signal });
+    if (!m) throw new Error('no master answers');
+    return open(listenerUrl(m.host, { pinned: m.fingerprint !== null }), m.fingerprint ?? '', signal);
+  };
 
 /** The shell's connection for this Mac's own home: its daemon on `local` as the founder (its key), or, once that daemon is a runner (its
  * cluster's master moved to another Mac), the master it obeys with this Mac's device token there. Each connect looks again, and its
@@ -170,7 +187,7 @@ export const masterTransport = (j: Joined, relay: () => string | null) => async 
 export function ownConnection(o: {
   userHome: string;
   home: string;
-  local: () => Promise<Transport>;
+  local: (signal?: AbortSignal) => Promise<Transport>;
   key: () => string | null;
   founder: boolean;
   /** The home's relay door (masterTransport). */
@@ -180,9 +197,9 @@ export function ownConnection(o: {
   const remote = o.remote ?? masterTransport;
   let chosen: Joined | null = null;
   return {
-    connect: (): Promise<Transport> => {
+    connect: (signal?: AbortSignal): Promise<Transport> => {
       chosen = joinedOf(o.userHome, o.home);
-      return chosen ? remote(chosen, o.relay)() : o.local();
+      return chosen ? remote(chosen, o.relay)(signal) : o.local(signal);
     },
     key: () => (chosen ? null : o.key()),
     token: () => chosen?.master.token,

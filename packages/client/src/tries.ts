@@ -18,7 +18,7 @@ export class Tries {
     this.takeWake();
     while (!s.stopped()) {
       try {
-        return await this.run(s.open, s.drop, r.tryMs ?? TRY_MS);
+        return await this.once(s.open, s.drop, r.tryMs ?? TRY_MS);
       } catch (e) {
         if (s.stopped()) return;
         if (!this.woke) s.failed(e);
@@ -30,24 +30,30 @@ export class Tries {
   }
 
   /** Runs `attempt`; past `ms`, or when woken, calls `drop` to end it and rejects. */
-  private async run(attempt: () => Promise<void>, drop: () => void, ms: number): Promise<void> {
+  async once(attempt: () => Promise<void>, drop: () => void, ms: number): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let cut: (() => void) | null = null;
     const stop = new Promise<never>((_, no) => {
       const end = (why: string) => {
         clearTimeout(timer);
-        this.cut = null;
+        this.uncut(cut);
         drop();
         no(new Error(why));
       };
       timer = setTimeout(() => end(`no answer in ${ms / 1000} s`), ms);
-      this.cut = () => end('woke');
+      this.cut = cut = () => end('woke');
     });
     try {
       await Promise.race([attempt(), stop]);
     } finally {
       clearTimeout(timer);
-      this.cut = null;
+      this.uncut(cut);
     }
+  }
+
+  /** Lets go of `cut` only while it is still the one to call: a start and a reconnect may overlap. */
+  private uncut(cut: (() => void) | null): void {
+    if (this.cut === cut) this.cut = null;
   }
 
   /** Waits `ms`, or until woken. */
@@ -55,7 +61,7 @@ export class Tries {
     return new Promise((ok) => {
       const done = () => {
         clearTimeout(timer);
-        this.cut = null;
+        this.uncut(done);
         ok();
       };
       const timer = setTimeout(done, ms);

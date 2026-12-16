@@ -1,4 +1,5 @@
-// Why a screen cannot reconnect: each new reason is logged, and one failure that lasts past a normal restart is told once.
+// Why a screen cannot connect: each new reason, a first connect's too, is logged, and a reconnect failing past a normal restart is told
+// once (a first connect has its own screen for that).
 import type { DaemonClient } from '@handline/client';
 
 /** A daemon restart is usually back within this; a reason still failing past it is told. */
@@ -12,8 +13,10 @@ export function noteRetries(
   let since = 0;
   let logged = '';
   let told = false;
+  let opened = false;
   client.onState((st) => {
     if (st === 'open') {
+      opened = true;
       since = 0;
       told = false;
     }
@@ -25,7 +28,7 @@ export function noteRetries(
       logged = reason;
       log(reason);
     }
-    if (now - since > QUIET_MS && !told) {
+    if (opened && now - since > QUIET_MS && !told) {
       told = true;
       tell();
     }

@@ -1,4 +1,4 @@
-import { DaemonClient, RpcError, redeemPairing, webSocketTransport, type Transport } from '@handline/client';
+import { DaemonClient, RpcError, redeemPairing, webSocketTransport, type Open, type Transport } from '@handline/client';
 import { codeFrom, type Invite } from '@handline/app-core/devices';
 import type { KV } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
@@ -144,8 +144,8 @@ export function forgetToken(store: KV | null, url: string): void {
 }
 
 /** Whether the listener still knows this token: only its fixed `unpaired` refusal says no; a listener that cannot be reached says nothing. */
-export async function tokenRefused(url: string, token: string, open: (url: string) => Promise<Transport>): Promise<boolean> {
-  const c = new DaemonClient({ client: 'web-pc', token, connect: () => open(url) });
+export async function tokenRefused(url: string, token: string, open: Open): Promise<boolean> {
+  const c = new DaemonClient({ client: 'web-pc', token, connect: (s) => open(url, s) });
   try {
     await c.start();
     return false;

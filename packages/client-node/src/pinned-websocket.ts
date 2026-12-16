@@ -2,7 +2,7 @@
 // The certificate is trusted by one thing only: its SHA-256 fingerprint, the one pairing handed over.
 import crypto from 'node:crypto';
 import tls from 'node:tls';
-import type { Transport } from '@handline/client';
+import { onGiveUp, type Transport } from '@handline/client';
 import { readFrame } from '#src/ws-frame.ts';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -23,9 +23,11 @@ function maskedFrame(op: number, payload: Buffer): Buffer {
   return Buffer.concat([head, mask, body]);
 }
 
-export function pinnedWebSocketTransport(url: string, fingerprint: string): Promise<Transport> {
+/** `signal` gives it up until the upgrade is answered. */
+export function pinnedWebSocketTransport(url: string, fingerprint: string, signal?: AbortSignal): Promise<Transport> {
   const u = new URL(url);
   if (u.protocol !== 'wss:') return Promise.reject(new Error('a pinned connection is wss'));
+  if (signal?.aborted) return Promise.reject(new Error(`gave up on ${url}`));
   return new Promise((resolve, reject) => {
     const sock = tls.connect({
       host: u.hostname,
@@ -35,9 +37,11 @@ export function pinnedWebSocketTransport(url: string, fingerprint: string): Prom
       minVersion: 'TLSv1.3',
     });
     const fail = (why: string) => {
+      off();
       sock.destroy();
       reject(new Error(why));
     };
+    const off = onGiveUp(signal, () => fail(`gave up on ${url}`));
     sock.once('error', (e) => fail(`cannot connect to ${url}: ${e.message}`));
     sock.once('secureConnect', () => {
       const cert = sock.getPeerCertificate();
@@ -84,6 +88,7 @@ export function pinnedWebSocketTransport(url: string, fingerprint: string): Prom
             return;
           }
           upgraded = true;
+          off();
           buf = buf.subarray(end + 4);
           resolve(t);
         }

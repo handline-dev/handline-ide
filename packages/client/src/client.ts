@@ -17,11 +17,14 @@ import { emitKinded } from '#src/kinded.ts';
 import { attachLater, prependRows, snapshotOf } from '#src/text-attach.ts';
 import { belowFloor } from '#src/master.ts';
 import { SessionControl } from '#src/session-control.ts';
-import { Tries, type Backoff } from '#src/tries.ts';
+import { Tries, TRY_MS, type Backoff } from '#src/tries.ts';
 import type { CallParams, ClientOptions, ConnectionState, DocNotice, Handler, HelloResult, Pending } from '#src/client-options.ts';
 import type { ScreenNotice, WebTabNotice } from '#src/client-options.ts';
 
 export type { CallParams, ClientOptions, ConnectionState, HelloResult } from '#src/client-options.ts';
+
+/** Neither changes on a retry: a daemon this client cannot speak to, and a device it no longer knows. */
+const final = (e: unknown): e is RpcError => e instanceof RpcError && (e.code === 'protocol' || e.gate === 'unpaired');
 
 export class DaemonClient extends SessionControl {
   state: ConnectionState = 'connecting';
@@ -67,6 +70,7 @@ export class DaemonClient extends SessionControl {
   private tries = 0; // each open counts one
   private dropped = 0; // the newest try given up on
   private opening = 0; // the try shaking hands, 0 when none
+  private giveUp: AbortController | null = null; // the connect in flight's
   private readonly retry = new Tries();
 
   private opts: ClientOptions;
@@ -77,15 +81,27 @@ export class DaemonClient extends SessionControl {
 
   // ---- connection ----
 
-  /** Connects and says hello. Rejects when the daemon speaks a protocol this client does not know. */
+  /** Connects and says hello, within the deadline a reconnect try has; a failure is told on `onRetry` as a reconnect's is, and retrying it
+   *  is the caller's. Rejects when the daemon speaks a protocol this client does not know. */
   async start(): Promise<HelloResult> {
-    await this.open();
+    try {
+      await this.retry.once(
+        () => this.open(),
+        () => this.dropTry(),
+        (this.opts.reconnect || undefined)?.tryMs ?? TRY_MS,
+      );
+    } catch (e) {
+      if (this.closing && !final(e)) throw new RpcError('transport', 'client closed');
+      if (!final(e)) this.retryHandlers.emit((this.retryReason = e instanceof Error ? e.message : String(e)));
+      throw e;
+    }
     return this.hello!;
   }
 
   close(): void {
     this.closing = true;
     this.retry.wake(); // a try or a wait in flight ends now, not at its deadline
+    this.giveUp?.abort();
     this.setState('closed');
     this.transport?.close();
     this.failPending(new RpcError('transport', 'client closed'));
@@ -113,8 +129,16 @@ export class DaemonClient extends SessionControl {
 
   /** Connects and shakes hands. A connection that fails part way is closed here, and its retry is the caller's. */
   private async open(): Promise<void> {
+    if (this.closing) throw new RpcError('transport', 'client closed');
     const n = ++this.tries;
-    const t = await this.opts.connect();
+    const giveUp = new AbortController();
+    this.giveUp = giveUp;
+    let t: Transport;
+    try {
+      t = await this.opts.connect(giveUp.signal);
+    } finally {
+      if (this.giveUp === giveUp) this.giveUp = null;
+    }
     if (this.closing || this.dropped >= n) {
       t.close(); // closed, or given up on, while the connect was on its way
       throw new RpcError('transport', this.closing ? 'client closed' : 'try given up');
@@ -145,6 +169,7 @@ export class DaemonClient extends SessionControl {
   /** Ends the try in flight: its transport closed and its handshake calls failed. */
   private dropTry(): void {
     this.dropped = this.tries;
+    this.giveUp?.abort();
     const t = this.transport;
     if (this.opening !== this.tries || !t) return;
     t.onclose = null;
@@ -234,9 +259,7 @@ export class DaemonClient extends SessionControl {
       open: () => this.open(),
       drop: () => this.dropTry(),
       failed: (e) => {
-        // Neither changes on a retry: a daemon this client cannot speak to, and a device it no longer knows.
-        if (!(e instanceof RpcError && (e.code === 'protocol' || e.gate === 'unpaired')))
-          return void this.retryHandlers.emit((this.retryReason = e instanceof Error ? e.message : String(e)));
+        if (!final(e)) return void this.retryHandlers.emit((this.retryReason = e instanceof Error ? e.message : String(e)));
         this.refusal = e;
         this.closing = true;
         this.setState('closed');

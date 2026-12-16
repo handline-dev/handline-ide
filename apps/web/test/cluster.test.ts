@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DaemonClient, memoryPair, PROTOCOL, type MasterSays, type Node, type Transport } from '@handline/client';
 import type { KV } from '@handline/app-core/shared';
 import { doorUrl, higher, keep, keptFor, Machines, masterConnect, withNodes, type Kept } from '#src/connection/cluster.ts';
@@ -7,7 +7,7 @@ import { daemonUrl } from '#src/connection/daemon.ts';
 // Machines by url, each answering hello as the master it names (null: a daemon that names none); a url left out does not answer.
 function machines(at: Record<string, MasterSays | null>) {
   const opened: string[] = [];
-  const open = async (url: string): Promise<Transport> => {
+  const open = async (url: string, _signal?: AbortSignal): Promise<Transport> => {
     opened.push(url);
     if (!(url in at)) throw new Error(`${url} does not answer`);
     const [client, server] = memoryPair();
@@ -195,6 +195,63 @@ describe('the page connect', () => {
     await back;
     expect(m.at()).toBeNull();
     client.close();
+  });
+
+  it('closes a door that never opens when its try is given up on, at a first connect and at a reconnect', async () => {
+    let hang = true;
+    const hung: AbortSignal[] = [];
+    const net = machines({ a: M });
+    const m = masterConnect({
+      url: 'a',
+      kept: () => ({ urls: ['a'], last: null, master: null }),
+      open: (u, signal) => (hang ? new Promise(() => void hung.push(signal!)) : net.open(u)),
+      token: 't',
+    });
+    let cut: Transport | undefined;
+    const connect = async (signal: AbortSignal) => (cut = await m.connect(signal));
+    const client = new DaemonClient({ client: 'web-pc', connect, reconnect: { minMs: 1, maxMs: 1, tryMs: 30 } });
+    await expect(client.start()).rejects.toThrow('no answer in 0.03 s');
+    expect(hung.map((s) => s.aborted)).toEqual([true]);
+    hang = false;
+    await client.start();
+    hang = true;
+    cut!.close();
+    await vi.waitUntil(() => hung.length > 1 && hung[1].aborted);
+    hang = false;
+    await vi.waitUntil(() => client.state === 'open');
+    expect(hung.every((s) => s.aborted)).toBe(true);
+    client.close();
+  });
+
+  it('finds the moved master within a first connect while the old one never opens, with no relay', async () => {
+    const net = machines({ b: M });
+    const m = masterConnect({
+      url: 'a',
+      kept: () => ({ urls: ['a', 'b'], last: 'a', master: null }),
+      open: (u, signal) => (u === 'a' ? new Promise(() => {}) : net.open(u, signal)),
+      token: 't',
+      directMs: 10,
+    });
+    const client = new DaemonClient({ client: 'web-pc', connect: (s) => m.connect(s), reconnect: { minMs: 1, maxMs: 1, tryMs: 100 } });
+    await client.start();
+    expect(m.at()).toBe('b');
+    client.close();
+  });
+
+  it('gives up a direct door that never opens at directMs, before the relay is tried', async () => {
+    const { open } = machines({ relay: M });
+    const hung: AbortSignal[] = [];
+    const m = masterConnect({
+      url: 'a',
+      kept: () => ({ urls: ['a'], last: null, master: null }),
+      open: (u, signal) => (u === 'a' ? new Promise(() => void hung.push(signal!)) : open(u)),
+      token: 't',
+      relay: () => 'relay',
+      directMs: 5,
+    });
+    await m.connect();
+    expect(m.at()).toBeNull();
+    expect(hung.map((s) => s.aborted)).toEqual([true]);
   });
 
   it('does not take the relay door, kept from when this Mac was the master, for a master door', async () => {

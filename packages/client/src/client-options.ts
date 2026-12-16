@@ -10,7 +10,8 @@ export type HelloResult = Methods['hello']['result'];
 export type ConnectionState = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 export interface ClientOptions {
-  connect: () => Promise<Transport>;
+  /** Opens a connection; `signal` is aborted when the try is given up on (its deadline, a wake, close), and a connection still opening then closes. */
+  connect: (signal: AbortSignal) => Promise<Transport>;
   client: string; // who is calling; the daemon names this actor on what it does
   token?: string | (() => string | undefined); // the device token from pairing, or read at each hello; the network listener admits no one without it
   key?: () => string | null; // the founder key, read at each hello: the person's own app proves itself on the Unix socket with it

@@ -2,7 +2,17 @@
 // node.status, the master last joined and the highest master number seen. The device token stays the one this browser paired with:
 // the board's copy carries it to the new master.
 import type { KV } from '@handline/app-core/shared';
-import { above, DIRECT_MS, highestMaster, isPrivateLinkHost, type MasterSays, type Node, type Transport } from '@handline/client';
+import {
+  above,
+  DIRECT_MS,
+  highestMaster,
+  isPrivateLinkHost,
+  onGiveUp,
+  type MasterSays,
+  type Node,
+  type Open,
+  type Transport,
+} from '@handline/client';
 
 export type Kept = {
   /** Each machine's door, as a WebSocket url. */
@@ -65,17 +75,23 @@ export function higher(seen: Kept['master'], said: MasterSays, name?: string): N
   return { ...said, name: name ?? (seen?.node === said.node ? seen.name : '') };
 }
 
-type Open = (url: string) => Promise<Transport>;
-
-/** `t`, given up on after `ms`; one that opens later is closed. */
-export function within(t: Promise<Transport>, ms: number): Promise<Transport> {
+/** `open`, given up on after `ms` or when `signal` is: its signal is aborted, so a socket still opening closes, and one that opens later
+ * is closed. */
+export function within(open: (signal: AbortSignal) => Promise<Transport>, ms: number, signal?: AbortSignal): Promise<Transport> {
   return new Promise((resolve, reject) => {
-    let over = false;
-    const timer = setTimeout(() => {
-      over = true;
+    const giveUp = new AbortController();
+    const end = () => {
+      giveUp.abort();
       reject(new Error('no answer'));
-    }, ms);
-    t.then((got) => (over ? got.close() : resolve(got)), reject).finally(() => clearTimeout(timer));
+    };
+    const timer = setTimeout(end, ms);
+    const off = onGiveUp(signal, end);
+    open(giveUp.signal)
+      .then((got) => (giveUp.signal.aborted ? got.close() : resolve(got)), reject)
+      .finally(() => {
+        clearTimeout(timer);
+        off();
+      });
   });
 }
 
@@ -84,7 +100,7 @@ export function within(t: Promise<Transport>, ms: number): Promise<Transport> {
 export async function orRelay(o: {
   direct: () => Promise<Transport>;
   relay: () => string | null;
-  open: Open;
+  open: (url: string) => Promise<Transport>;
 }): Promise<{ transport: Transport; relayed: boolean }> {
   try {
     return { transport: await o.direct(), relayed: false };
@@ -112,41 +128,43 @@ export function masterConnect(o: {
   let refused: string | null = null;
   let relayed = false;
   const relay = () => o.relay?.() ?? null;
-  // A door off this network may never answer: where the relay is tried next, it is given up on.
-  const open: Open = o.relay ? (u) => within(o.open(u), o.directMs ?? DIRECT_MS) : o.open;
+  // A door off this network may never answer: where the relay or a look at the other machines is tried next, it is given up on, so
+  // both fit in one try.
+  const directMs = o.directMs ?? DIRECT_MS;
+  const bounded: Open = (u, signal) => within((s) => o.open(u, s), directMs, signal);
+  const others = (past: string) => o.kept().urls.filter((u) => u !== past && u !== relay());
+  const open: Open = o.relay ? bounded : o.open;
   return {
     at: () => (relayed ? null : at),
     below: () => {
       if (!relayed) refused = at;
     },
-    connect: async (): Promise<Transport> => {
-      const got = await orRelay({ direct, relay, open: o.open });
+    connect: async (signal?: AbortSignal): Promise<Transport> => {
+      const got = await orRelay({ direct: () => direct(signal), relay, open: (u) => o.open(u, signal) });
       relayed = got.relayed;
       return got.transport;
     },
   };
-  async function direct(): Promise<Transport> {
+  async function direct(signal?: AbortSignal): Promise<Transport> {
     const skip = refused;
     refused = null;
     // The relay door was this Mac's own door while it was the master, so the page may have kept it.
     if (at === relay()) {
-      if (!(await look(at))) throw new Error('no device answers as master');
+      if (!(await look(at, signal))) throw new Error('no device answers as master');
     } else if (skip !== at) {
       try {
-        return await open(at);
+        return await (others(at).length ? bounded : open)(at, signal);
       } catch (e) {
-        const found = await look(at);
+        const found = await look(at, signal);
         if (!found) throw e;
       }
-    } else if (!(await look(skip))) throw new Error('no device answers as master');
-    return open(at);
+    } else if (!(await look(skip, signal))) throw new Error('no device answers as master');
+    return open(at, signal);
   }
-  async function look(past: string): Promise<boolean> {
-    const door = relay();
-    const others = o.kept().urls.filter((u) => u !== past && u !== door);
-    const askMs = o.relay ? (o.directMs ?? DIRECT_MS) : undefined;
-    const best = others.length
-      ? await highestMaster({ urls: others, open: o.open, token: o.token, client: 'web-pc', floor: o.kept().master, askMs })
+  async function look(past: string, signal?: AbortSignal): Promise<boolean> {
+    const urls = others(past);
+    const best = urls.length
+      ? await highestMaster({ urls, open: o.open, token: o.token, client: 'web-pc', floor: o.kept().master, askMs: directMs, signal })
       : null;
     if (best) at = best.url;
     return !!best;

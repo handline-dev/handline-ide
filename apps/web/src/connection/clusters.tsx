@@ -43,10 +43,10 @@ export function JoinedClusters({ children }: { children: ReactNode }) {
       if (c.id === '') return []; // the page's own board
       const h = had.current.get(c.id);
       if (h && h.daemon === c.daemon && h.token === c.token) return [{ ...h, name: c.name, relay: c.relay, reachable: c.reachable }];
-      const connect = async () => {
-        const direct = () => within(webSocketTransport(c.daemon), DIRECT_MS);
+      const connect = async (signal: AbortSignal) => {
+        const direct = () => within((s) => webSocketTransport(c.daemon, s), DIRECT_MS, signal);
         const relay = () => had.current.get(c.id)?.relay ?? null; // as the shell says it then
-        return (await orRelay({ direct, relay, open: webSocketTransport })).transport;
+        return (await orRelay({ direct, relay, open: (u) => webSocketTransport(u, signal) })).transport;
       };
       const client = new DaemonClient({ client: 'web-pc', token: c.token, connect });
       return [{ ...c, store: new Store(client), queries: makeQueryClient() }];

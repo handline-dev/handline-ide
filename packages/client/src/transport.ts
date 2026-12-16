@@ -66,22 +66,48 @@ export function memoryPair(): [Transport, Transport] {
   return [a, b];
 }
 
-/** Browser, Electron renderer and React Native all have a global WebSocket. */
-export function webSocketTransport(url: string): Promise<Transport> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
-    const t: Transport = {
-      onmessage: null,
-      onclose: null,
-      send: (m) => ws.send(m),
-      close: () => ws.close(),
-    };
-    ws.onopen = () => resolve(t);
-    ws.onmessage = (e) => t.onmessage?.(String(e.data));
-    ws.onclose = () => t.onclose?.();
-    ws.onerror = () => reject(new Error(`cannot connect to ${url}`));
-  });
+/** Opens a connection; `signal` gives it up while it is still opening. */
+export type Open = (url: string, signal?: AbortSignal) => Promise<Transport>;
+
+/** Calls `onAbort` once `signal` is aborted, at once when it already is; the returned function stops listening. */
+export function onGiveUp(signal: AbortSignal | undefined, onAbort: () => void): () => void {
+  if (!signal) return () => {};
+  if (signal.aborted) {
+    onAbort();
+    return () => {};
+  }
+  signal.addEventListener('abort', onAbort, { once: true });
+  return () => signal.removeEventListener('abort', onAbort);
 }
+
+/** Browser, Electron renderer and React Native all have a global WebSocket. A browser opens one WebSocket at a time per address, so a
+ * socket given up on while it opens is closed here: left opening, it would hold every later one to that address. */
+export const webSocketTransport: Open = (url, signal) =>
+  signal?.aborted
+    ? Promise.reject(new Error(`gave up on ${url}`))
+    : new Promise((resolve, reject) => {
+        const ws = new WebSocket(url);
+        const t: Transport = {
+          onmessage: null,
+          onclose: null,
+          send: (m) => ws.send(m),
+          close: () => ws.close(),
+        };
+        const off = onGiveUp(signal, () => {
+          ws.close();
+          reject(new Error(`gave up on ${url}`));
+        });
+        ws.onopen = () => {
+          off();
+          resolve(t);
+        };
+        ws.onmessage = (e) => t.onmessage?.(String(e.data));
+        ws.onclose = () => t.onclose?.();
+        ws.onerror = () => {
+          off();
+          reject(new Error(`cannot connect to ${url}`));
+        };
+      });
 
 /** A reconnect: `from` is the last event seen before the connection was lost, if any. */
 export interface Resumed {

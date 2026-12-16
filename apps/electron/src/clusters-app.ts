@@ -64,7 +64,7 @@ const hlJoins = (hl: string) => ({
 async function promoteEngine(home: string): Promise<{ number: number; handed_over: boolean }> {
   const c = new DaemonClient({
     client: 'electron',
-    connect: () => unixSocketTransport(path.join(home, 'daemon.sock')),
+    connect: (s) => unixSocketTransport(path.join(home, 'daemon.sock'), s),
     key: () => readFounderKey(home),
     reconnect: false,
   });
@@ -133,7 +133,7 @@ export function serveClusters(o: {
       }),
     // The token stays the same as the master moves: the engine made the master keeps the one it joined with as its own device's.
     link: (current, relay) =>
-      new DaemonClient({ client: 'electron', connect: () => masterTransport(current(), relay)(), token: current().master.token }),
+      new DaemonClient({ client: 'electron', connect: (s) => masterTransport(current(), relay)(s), token: current().master.token }),
     port: freePort,
     promote: promoteEngine,
     changed: () => {

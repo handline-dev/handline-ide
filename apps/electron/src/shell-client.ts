@@ -16,7 +16,7 @@ export const shellClient = (o: {
 }): DaemonClient =>
   new DaemonClient({
     client: 'electron',
-    ...ownConnection({ ...o, userHome: os.homedir(), local: () => unixSocketTransport(o.socket) }),
+    ...ownConnection({ ...o, userHome: os.homedir(), local: (signal) => unixSocketTransport(o.socket, signal) }),
   });
 
 /** The own home's relay door at its daemon's listen port: null until `follow` is given the daemon, and while that does not run. */
