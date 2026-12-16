@@ -163,3 +163,9 @@ const flat = (c: Colors): Palette => ({
 });
 
 export const colors: Record<Scheme, Palette> = { light: flat(light), dark: flat(dark) };
+
+/** The six colours a workspace's mark is drawn in, by its tint: the Mac app's --series-1 to -6 (apps/web/src/styles.css) in hex. */
+export const series: Record<Scheme, readonly string[]> = {
+  light: ['#3a81d7', '#009c96', '#8b5dce', '#d15d9a', '#6f8d2a', '#bb6546'],
+  dark: ['#5fa1f3', '#39bab4', '#ad87ed', '#e57db1', '#93b25a', '#d88669'],
+};
