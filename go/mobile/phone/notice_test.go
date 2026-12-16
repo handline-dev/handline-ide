@@ -1,0 +1,100 @@
+package phone
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+)
+
+const (
+	sandbox = true
+	allow   = true
+	deny    = false
+)
+
+// pushOf is whether m lists the phone with a push address.
+func (m *master) pushOf() bool {
+	m.t.Helper()
+	list, _ := m.ask("devices.list", map[string]any{})["devices"].([]any)
+	for _, v := range list {
+		if d, _ := v.(map[string]any); d["kind"] == "ios" {
+			return d["push"] == true
+		}
+	}
+	return false
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatal("never came: " + what)
+}
+
+// The push address reaches the master of every joined cluster: the picked one's after the hello of its connection, another's on a
+// connection of its own.
+func TestThePushAddressReachesEveryJoinedCluster(t *testing.T) {
+	a, b := startMaster(t), startMaster(t)
+	c, n := newPhone()
+	join(t, c, a)
+	join(t, c, b) // picked
+	c.SetPushToken("ab12", sandbox)
+	waitFor(t, "the address at the cluster not shown", a.pushOf)
+	if b.pushOf() {
+		t.Fatal("the picked cluster got the address before its connection said hello")
+	}
+	hello(t, c, n)
+	waitFor(t, "the address at the picked cluster", b.pushOf)
+	select {
+	case m := <-n.messages:
+		t.Fatalf("Go's own answer reached JavaScript: %s", m)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// An answer to an item that no longer waits says so, on a connection of its own to a cluster that is not picked.
+func TestAnAnswerToWhatNoLongerWaitsSaysSo(t *testing.T) {
+	a, b := startMaster(t), startMaster(t)
+	c, _ := newPhone()
+	first := join(t, c, a)
+	join(t, c, b)
+	if err := c.Answer(first, "proposal", "41", allow); !errors.Is(err, errGone) {
+		t.Fatalf("answer: %v", err)
+	}
+}
+
+func TestAnAnswerIsThePlainYesOrNo(t *testing.T) {
+	agent := "a7"
+	prompts := func(string) ([]promptRead, error) {
+		p := promptRead{ID: "p1", Kind: "permission", Options: []promptOption{{"always", "yes", "Bash(ls)"}, {"allow", "yes", ""}, {"deny", "no", ""}}}
+		q := promptRead{ID: "q1", Kind: "question"}
+		return []promptRead{p, q}, nil
+	}
+	row := requestRow{Source: "prompt", ID: "p1", Agent: &agent}
+	for yes, key := range map[bool]string{allow: "allow", deny: "deny"} {
+		method, params, err := answerOf(row, yes, prompts)
+		if want := map[string]any{"agent": agent, "prompt": "p1", "choice": key}; err != nil || method != "prompt.answer" || !reflect.DeepEqual(params, want) {
+			t.Errorf("allow %v: %s %v %v", yes, method, params, err)
+		}
+	}
+	if _, _, err := answerOf(requestRow{Source: "prompt", ID: "q1", Agent: &agent}, allow, prompts); err == nil {
+		t.Error("a question took Allow")
+	}
+	if _, _, err := answerOf(requestRow{Source: "prompt", ID: "gone", Agent: &agent}, allow, prompts); !errors.Is(err, errGone) {
+		t.Errorf("a prompt gone: %v", err)
+	}
+	prop := requestRow{Source: "proposal", ID: "5", Proposal: &proposalRead{5, "s1"}}
+	if _, params, _ := answerOf(prop, allow, prompts); !reflect.DeepEqual(params, map[string]any{"proposal": int64(5), "decision": "approve", "subject": "s1"}) {
+		t.Errorf("approve: %v", params)
+	}
+	if _, params, _ := answerOf(prop, deny, prompts); !reflect.DeepEqual(params, map[string]any{"proposal": int64(5), "decision": "reject"}) {
+		t.Errorf("reject: %v", params)
+	}
+	if _, _, err := answerOf(requestRow{Source: "task", ID: "3"}, allow, prompts); err == nil {
+		t.Error("a task took an answer from a notice")
+	}
+}

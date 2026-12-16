@@ -93,7 +93,7 @@ func (r *rig) notify(t *testing.T, n Note) []map[string]any {
 	return r.srv.Pushes()
 }
 
-var open = Note{Title: "Decide · harbor", Body: "bob: Ship the build?", Data: map[string]string{"kind": "task", "id": "7"}, ID: "task:7", Badge: 3}
+var open = Note{Title: "Decide · harbor", Body: "bob: Ship the build?", Data: map[string]string{"kind": "task", "id": "7", "ask": "decide"}, ID: "task:7", Badge: 3}
 
 // What leaves for the account server names nothing of the notice: the address, the icon's number, an opaque id and the sealed rest, which
 // the phone's own key opens, and only with the token hash the account server does not have. A later notice of the same id has the same
@@ -117,7 +117,7 @@ func TestANoticeIsSealedForThePhoneAlone(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 	in, err := r.open(t, "handline notice v1 hash-a", p)
-	if want := (map[string]any{"title": "Decide · harbor", "body": "bob: Ship the build?", "kind": "task", "id": "7"}); err != nil || !reflect.DeepEqual(in, want) {
+	if want := (map[string]any{"title": "Decide · harbor", "body": "bob: Ship the build?", "kind": "task", "id": "7", "ask": "decide"}); err != nil || !reflect.DeepEqual(in, want) {
 		t.Fatalf("%v %v", in, err)
 	}
 	if _, err := r.open(t, "handline notice v1 ", p); err == nil {
