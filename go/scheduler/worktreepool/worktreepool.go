@@ -47,10 +47,7 @@ type Pool struct {
 	Making func(agent string)
 	// Setup runs the project's setup in a desk just made on d, and is what to tell of it ("" for nothing). nil runs none.
 	Setup func(agent, repo, desk string, d Disk) string
-	// Running is whether a session still runs in desk: no take touches it then. nil reads git's worktree lock there
-	// (worktreelock.Held).
-	Running func(repo, desk string) bool
-	Now     func() time.Time
+	Now   func() time.Time
 
 	mu    sync.Mutex
 	locks map[Disk]*sync.Mutex // by machine: two calls on one machine's projects never run at once, and a slow machine holds no other
@@ -70,13 +67,6 @@ func (p *Pool) lock(d Disk) func() {
 	p.mu.Unlock()
 	l.Lock()
 	return l.Unlock
-}
-
-func (p *Pool) running(w at, repo, desk string) bool {
-	if p.Running != nil {
-		return p.Running(repo, desk)
-	}
-	return worktreelock.Held(w.d, repo, desk) != ""
 }
 
 // disk is the machine agent's project is on, or why it cannot be reached.

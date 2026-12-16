@@ -479,13 +479,6 @@ func WaitersOn(q Q, tid int64) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// ClearCursorsOfEndedTasks drops the cursors named prefix<task id> of tasks that are done or discarded.
-func ClearCursorsOfEndedTasks(q Q, prefix string) error {
-	_, err := q.Exec("DELETE FROM cursors WHERE substr(name, 1, length(?1)) = ?1 AND CAST(substr(name, length(?1) + 1) AS INTEGER) IN "+
-		"(SELECT id FROM tasks WHERE done_evidence IS NOT NULL OR discarded_by IS NOT NULL)", prefix)
-	return err
-}
-
 // TaskWaits is whether a task waits on something open: a task it is blocked by, or a child of its own.
 func TaskWaits(q Q, tid int64) (bool, error) {
 	on, err := TaskWaitsOn(q, tid)

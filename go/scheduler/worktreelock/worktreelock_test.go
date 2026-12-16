@@ -106,8 +106,8 @@ func TestALockOnADeletedWorktreeIsLetGoFromTheRepository(t *testing.T) {
 	if err := os.RemoveAll(wt); err != nil {
 		t.Fatal(err)
 	}
-	if who := Held(here{alive}, main, wt); who != "shop.sea" {
-		t.Fatalf("held by %q", who)
+	if done, err := Release(here{alive}, main, wt); done || err != nil {
+		t.Fatalf("let go while its session runs: %v %v", done, err)
 	}
 	running[100] = false
 	if done, err := Release(here{alive}, main, wt); !done || err != nil {
