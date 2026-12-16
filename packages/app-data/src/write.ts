@@ -103,7 +103,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
       const key = `${daemon}\n${method}\n${JSON.stringify(p)}`;
       const first = method === 'chat.send' ? undefined : flights.current.get(key);
       if (first) return first as Promise<Methods[M]['result']>;
-      const call = run(p, o);
+      const call = run(store.client.pressed?.(method, p) ?? p, o);
       if (method !== 'chat.send') {
         flights.current.set(key, call);
         const done = () => flights.current.delete(key);
@@ -111,7 +111,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
       }
       return call;
     },
-    [daemon, method, run],
+    [daemon, method, run, store],
   );
   const mutate = useCallback((p: CallParams<M>, o?: Parameters<typeof run>[1]) => void mutateAsync(p, o).catch(() => {}), [mutateAsync]);
   again.current = mutate;
