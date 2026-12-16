@@ -277,9 +277,39 @@ export function useUpdateFailures(u: { started: string; ended: boolean; failed: 
   }, [u]);
 }
 
-/** How far the cluster update under way is, as the daemon counts it: the machines it got to, the machines it waits for, and the fill
- * (0-1). undefined with none under way. The Cluster page's Update all and the status bar's update read it. */
-export function useClusterUpdateStep(): { done: number; total: number; fraction: number } | undefined {
-  const u = useDevices().clusterUpdate;
-  return u && !u.ended ? { done: u.done, total: u.total, fraction: u.pct / 100 } : undefined;
+/** One machine of the cluster update under way: how much of it is done (0-1), and whether it got there, is on its way, or cannot
+ * take the version (stuck). */
+export interface UpdateMachine {
+  id: string;
+  name: string;
+  here: boolean;
+  share: number;
+  state: 'arrived' | 'moving' | 'stuck';
+}
+
+/** How far a cluster update is: the machines it got to, all it takes, the whole's fill (0-1), and each machine (none from a daemon that
+ * does not say). */
+export interface ClusterUpdateStep {
+  done: number;
+  total: number;
+  fraction: number;
+  machines: UpdateMachine[];
+}
+
+/** Each device the update takes, in the rows' order. One no longer waited for got there only with its whole share. */
+export function updateMachines(rows: DeviceRow[], told: { node: string; pct: number }[]): UpdateMachine[] {
+  return rows.flatMap((r) => {
+    const m = told.find((x) => x.node === r.node?.id);
+    if (!m) return [];
+    const state = r.node?.updating ? 'moving' : m.pct === 100 ? 'arrived' : 'stuck';
+    return [{ id: m.node, name: r.name, here: r.here, share: m.pct / 100, state }];
+  });
+}
+
+/** The cluster update under way as the daemon counts it, undefined for none. The Cluster page's Update all and the status bar's update
+ * read it. */
+export function useClusterUpdateStep(): ClusterUpdateStep | undefined {
+  const { clusterUpdate: u, rows } = useDevices();
+  if (!u || u.ended) return undefined;
+  return { done: u.done, total: u.total, fraction: u.pct / 100, machines: updateMachines(rows, u.machines ?? []) };
 }

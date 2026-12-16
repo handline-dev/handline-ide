@@ -9,7 +9,7 @@ import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ListLoading } from '#src/ui/Loading.tsx';
+import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -141,7 +141,13 @@ export function DevicesTab({ open: start }: { open?: string }) {
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
         {q.newest || behind || moving ? (
-          <Button variant="primary" icon={<Download />} busy={all.isPending || !!moving} progress={step?.fraction} onClick={updateAll}>
+          <Button
+            variant="primary"
+            icon={step ? <Spinner /> : <Download />}
+            busy={all.isPending || !!moving}
+            progress={step?.fraction}
+            onClick={updateAll}
+          >
             {step ? (
               <span className="tabular-nums">{`Updating ${step.done}/${step.total}`}</span>
             ) : moving || q.newest ? (
