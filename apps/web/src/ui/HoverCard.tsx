@@ -1,10 +1,21 @@
 import { useEscape } from '#src/ui/useEscape.ts';
 import { PreviewCard as P } from '@base-ui/react/preview-card';
-import { cloneElement, useEffect, useId, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import {
+  cloneElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 
 /** A panel open while the pointer rests on `trigger` or the panel, usable like a menu. A trigger's click is its own; with `pin`, a click
- *  keeps the panel open until a click outside or Escape; without, a click closes it. With `off` it never opens, so the trigger keeps its place in the tree. */
+ *  keeps the panel open until a click outside or Escape; without, a click closes it. With `off` it never opens, so the trigger keeps its place in the tree.
+ *  With `over` it stands over that bar, as wide as it, its content reaching the edges. */
 export function HoverCard({
   trigger,
   children,
@@ -12,6 +23,7 @@ export function HoverCard({
   pin = false,
   off = false,
   side = 'top',
+  over,
 }: {
   trigger: ReactElement<{ onClick?: (e: MouseEvent) => void; 'data-pin'?: string }>;
   children: ReactNode;
@@ -19,10 +31,13 @@ export function HoverCard({
   pin?: boolean;
   off?: boolean;
   side?: 'top' | 'right';
+  over?: RefObject<HTMLElement | null>;
 }) {
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
   const popup = useRef<HTMLDivElement>(null);
+  // A row folding in a card over a bar can take the card from under the pointer, so a press in it pins it.
+  const pinInside = pin && over ? () => setPinned(true) : undefined;
   const id = useId();
   useEffect(() => {
     if (!pinned) return;
@@ -58,8 +73,12 @@ export function HoverCard({
     <P.Root open={!off && (hovered || pinned)} onOpenChange={setHovered}>
       <P.Trigger render={shown} delay={300} closeDelay={150} />
       <P.Portal>
-        <P.Positioner side={side} align={align} sideOffset={6} collisionPadding={8} className="z-50">
-          <P.Popup ref={popup} className={`${floatingSurface} min-w-48 p-1`}>
+        <P.Positioner anchor={over} side={side} align={align} sideOffset={6} collisionPadding={8} className="z-50">
+          <P.Popup
+            ref={popup}
+            onClick={pinInside}
+            className={`${floatingSurface} ${over ? 'w-(--anchor-width) overflow-hidden' : 'min-w-48 p-1'}`}
+          >
             {children}
           </P.Popup>
         </P.Positioner>

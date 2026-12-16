@@ -9,6 +9,8 @@ const jobs: Job[] = [
   { kind: 'subagent', label: 'Review the diff', since, foreground: false },
 ];
 
+const over = { current: null };
+
 const render = async (node: React.ReactNode) => {
   const el = document.createElement('div');
   await act(async () => createRoot(el).render(node));
@@ -23,6 +25,6 @@ it('lists each job with its kind, label and how long it has run', async () => {
 });
 
 it('the status line counts the jobs, and says nothing when none run', async () => {
-  expect((await render(<BackgroundItem agent="a" jobs={jobs} />)).textContent).toBe('2 running');
-  expect((await render(<BackgroundItem agent="a" jobs={[]} />)).textContent).toBe('');
+  expect((await render(<BackgroundItem agent="a" jobs={jobs} over={over} />)).textContent).toBe('2 running');
+  expect((await render(<BackgroundItem agent="a" jobs={[]} over={over} />)).textContent).toBe('');
 });

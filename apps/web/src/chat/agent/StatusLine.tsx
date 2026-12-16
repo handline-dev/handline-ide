@@ -6,6 +6,7 @@ import { BranchItem } from '#src/chat/agent/BranchItem.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { SquareTerminal } from 'lucide-react';
+import { useRef } from 'react';
 import { ScreenJump } from '#src/chat/agent/ScreenJump.tsx';
 
 /** Under the message box, quiet: the branch the agent works on, the account it runs on, and what runs behind its prompt. Resting on
@@ -14,11 +15,12 @@ export function StatusLine({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
   // From the list, which the agents feed keeps current.
   const jobs = useAgents().data?.agents.find((a) => a.key === agent)?.background ?? [];
+  const bar = useRef<HTMLDivElement>(null);
   return (
-    <div className="flex h-8 items-center gap-3 overflow-hidden pb-2 pl-2 text-xs text-muted @lg:gap-5">
+    <div ref={bar} className="flex h-8 items-center gap-3 overflow-hidden pb-2 pl-2 text-xs text-muted @lg:gap-5">
       {detail?.worktree && <BranchItem agent={agent} branch={detail.worktree.branch} path={detail.worktree.path} />}
       {detail?.account && <AccountItem agent={agent} account={detail.account} fire={detail.fire ?? null} />}
-      <BackgroundItem agent={agent} jobs={jobs} />
+      <BackgroundItem agent={agent} jobs={jobs} over={bar} />
       <ScreenJump agent={agent} />
       <span className="ml-auto flex">{agentTerminal.on && detail?.terminal && <TerminalButton />}</span>
     </div>
