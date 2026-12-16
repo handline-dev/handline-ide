@@ -1,7 +1,7 @@
 // A question the agent asked, once answered: one quiet line where it was asked, its words and the answer.
 import type { TranscriptItem } from '@handline/client';
 import { MessageCircleQuestion } from 'lucide-react';
-import { questionText } from '#src/chat/PromptCard.tsx';
+import { questionText } from '@handline/app-core/shared';
 import { clockTime } from '@handline/app-core/shared';
 import { Ago } from '#src/ui/Ago.tsx';
 
