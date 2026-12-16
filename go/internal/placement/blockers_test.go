@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/storetest"
@@ -16,18 +17,18 @@ func mixed(t *testing.T, p *Placer) []string {
 	t.Helper()
 	storetest.Exec(t, p.DB, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(2, 'plans', '/plans', 1, 'm0')")
 	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at, vendor) VALUES(2, 2, 'codie', 'p1', 1, 'codex')")
-	p.Reg.StartsOn = func(agent, node string) (bool, string, string) {
+	p.Reg.StartsOn = func(agent, node string) (bool, team.AccountOff) {
 		if node == "" {
-			return true, "", ""
+			return true, team.AccountOff{}
 		}
 		want := map[string]string{"a1": "", "a2": "codex"}[agent]
 		b, _, _ := p.Reg.Heard(node)
 		for _, a := range b.Accounts {
 			if a.Vendor == want && !a.LoginFailed {
-				return true, "", ""
+				return true, team.AccountOff{}
 			}
 		}
-		return false, "", ""
+		return false, team.AccountOff{}
 	}
 	return []string{"a1", "a2"}
 }
@@ -97,22 +98,30 @@ func TestBlockersSayVersionAccountLoadMoveAndPush(t *testing.T) {
 		Blocker{Kind: BlockPush, Text: "Can't push to shop", Detail: "[rejected] (fetch first)", ConnectGitHub: "p2", Agents: []string{}})
 
 	beat(p, both, claude, codex)
-	stops := map[string][2]string{"a1": {"Paused: Work", "k1"}}
-	p.Reg.StartsOn = func(agent, _ string) (bool, string, string) {
-		s, stopped := stops[agent]
-		return !stopped, s[0], s[1]
+	stops := map[string]team.AccountOff{"a1": {Cause: team.OffPaused, Why: "Paused: Work", Account: "k1"}}
+	p.Reg.StartsOn = func(agent, _ string) (bool, team.AccountOff) {
+		off, stopped := stops[agent]
+		return !stopped, off
 	}
 	none := "None of their accounts can start here"
-	paused := Blocker{Kind: nodes.WhyAccount, Text: none, Detail: "Paused: Work", Account: "k1", Agents: []string{"a1"}}
+	paused := Blocker{Kind: nodes.WhyAccount, Text: none, Detail: "Paused: Work", Account: "k1", Cause: "paused", Agents: []string{"a1"}}
 	blocks(t, "logged in, but on no account of the agent's", p.Blockers("r1", all), paused)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
-	stops["a2"] = [2]string{"it is pinned to Own, which is paused", "c1"}
+	stops["a2"] = team.AccountOff{Cause: team.OffPinnedPaused, Why: "it is pinned to Own, which is paused", Account: "c1"}
 	paused.All = true
 	blocks(t, "a row for each account", p.Blockers("r1", all), paused,
-		Blocker{Kind: nodes.WhyAccount, Text: none, Detail: "Pinned to Own, which is paused", Account: "c1", Agents: []string{"a2"}})
+		Blocker{Kind: nodes.WhyAccount, Text: none, Detail: "Pinned to Own, which is paused", Account: "c1", Cause: "pinned_paused", Agents: []string{"a2"}})
 	stops["a2"] = stops["a1"]
 	paused.Agents = []string{"a1", "a2"}
 	blocks(t, "one row for one account", p.Blockers("r1", all), paused)
+	stops["a1"] = team.AccountOff{Cause: team.OffRule, Why: "Not in the workspace's accounts rule: Work", Account: "k1"}
+	stops["a2"] = stops["a1"]
+	ruled := func(ws, agent string) Blocker {
+		return Blocker{Kind: nodes.WhyAccount, Text: none, Detail: stops["a1"].Why, Account: "k1", Cause: "rule", Workspace: ws, Agents: []string{agent}}
+	}
+	first := ruled("w1", "a1")
+	first.All = true
+	blocks(t, "a row for each workspace whose rule it is", p.Blockers("r1", all), first, ruled("w2", "a2"))
 
 	p.Reg.StartsOn = nil
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")

@@ -19,6 +19,9 @@ type Blocker struct {
 	Vendor string `json:"vendor,omitempty"`
 	// Account is the account Detail is about, on an account only.
 	Account string `json:"account,omitempty"`
+	// Cause is what keeps the agents off Account (team.AccountOff), and Workspace the key of the one whose rule does, on an account only.
+	Cause     string `json:"cause,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
 	// ConnectGitHub is the person, by key, whose GitHub connected on the machine would clear it, on a push only; "" when that changes nothing.
 	ConnectGitHub string `json:"connect_github,omitempty"`
 	// Agents is each agent whose workspace is on the machine that it stops, by key; one with a session open is not stopped.
@@ -147,12 +150,13 @@ func (r *blockers) row(why nodes.Why) *Blocker {
 	case nodes.WhyVersion:
 		b.Text, b.Detail = "Other version", sentence(why.Text)
 	case nodes.WhyAccount:
-		b.Text, b.Detail, b.Account = "None of their accounts can start here", sentence(why.Detail), why.Account
+		b.Text, b.Detail = "None of their accounts can start here", sentence(why.Detail)
+		b.Account, b.Cause, b.Workspace = why.Account, why.Cause, why.Workspace
 	default:
 		b.Text = sentence(why.Text)
 	}
 	for i := range r.list {
-		if o := &r.list[i]; o.Kind == b.Kind && o.Text == b.Text && o.Detail == b.Detail && o.Account == b.Account {
+		if o := &r.list[i]; o.Kind == b.Kind && o.Text == b.Text && o.Detail == b.Detail && o.Account == b.Account && o.Cause == b.Cause && o.Workspace == b.Workspace {
 			return o
 		}
 	}
