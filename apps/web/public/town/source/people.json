@@ -92,7 +92,8 @@
       "skin": [253, 210, 163],
       "features": [
         [59, 36, 27],
-        [93, 59, 44]
+        [93, 59, 44],
+        [139, 82, 58]
       ]
     },
     "hood": { "sweater": "teal", "trousers": "navy", "skin": [157, 100, 75], "features": [[59, 36, 27]] },
@@ -120,7 +121,8 @@
       "skin": [253, 210, 163],
       "features": [
         [59, 36, 27],
-        [93, 59, 44]
+        [93, 59, 44],
+        [139, 82, 58]
       ]
     },
     "pony": {
@@ -150,7 +152,8 @@
       "skin": [253, 210, 163],
       "features": [
         [59, 36, 27],
-        [93, 59, 44]
+        [93, 59, 44],
+        [139, 82, 58]
       ]
     },
     "bun": {
@@ -182,7 +185,15 @@
       ]
     },
     "bucket": { "sweater": "red", "trousers": "charcoal", "skin": [139, 82, 58], "features": [[59, 36, 27]] },
-    "flatcap": { "sweater": "brown", "trousers": "brown", "skin": [253, 210, 163], "features": [[93, 59, 44]] },
+    "flatcap": {
+      "sweater": "brown",
+      "trousers": "brown",
+      "skin": [253, 210, 163],
+      "features": [
+        [93, 59, 44],
+        [139, 82, 58]
+      ]
+    },
     "long": {
       "sweater": "lilac",
       "trousers": "charcoal",
