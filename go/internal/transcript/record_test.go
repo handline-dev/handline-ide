@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestATranscriptsRepliesToolCallsAndResultsAreStoredAsChatReadsThem(t *testi
 			t.Fatal(err)
 		}
 	}
-	replies, err := Replies(r.DB, "bob", 10)
+	replies, err := RepliesIn(r.DB, "bob", 0, math.MaxInt64, 0)
 	if err != nil || len(replies) != 1 || replies[0].Text != "Looking." || replies[0].At != 1793840400 || replies[0].ID != ItemID(1793840400, ItemReply, 2) {
 		t.Fatalf("only the assistant's own text is a reply: %+v %v", replies, err)
 	}
@@ -54,7 +55,7 @@ func TestASubagentsLinesAreStoredUnderTheCallThatStartedItAndItsTextIsNoReply(t 
 	if err := RecordUnder(r.DB, "bob", "tuTask", []byte(replyLine)); err != nil { // the session's own line is not the subagent's
 		t.Fatal(err)
 	}
-	if replies, _ := Replies(r.DB, "bob", 10); len(replies) != 0 {
+	if replies, _ := RepliesIn(r.DB, "bob", 0, math.MaxInt64, 0); len(replies) != 0 {
 		t.Fatalf("a subagent's text is not a reply: %+v", replies)
 	}
 	var n int

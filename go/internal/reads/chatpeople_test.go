@@ -55,13 +55,9 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		return fmt.Sprint(out)
 	}
 	for c, w := range want {
-		got, err := e.chatMessages(c, map[string]any{"agent": bob})
+		got, err := e.chatPage(c, map[string]any{"agent": bob})
 		if err != nil || ids(got) != w {
 			t.Errorf("%s's page of bob's chat: %v %v, want %s", name[c], ids(got), err, w)
-		}
-		got, err = e.chatMessages(c, map[string]any{"agent": bob, "since": json.Number("0")})
-		if err != nil || ids(got) != w {
-			t.Errorf("%s's page after: %v %v, want %s", name[c], ids(got), err, w)
 		}
 		got, err = e.chatSearch(c, map[string]any{"agent": bob, "query": "x"})
 		if err != nil || ids(got) != w {
@@ -98,13 +94,9 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		t.Error("the owner located Kim's word")
 	}
 
-	event := func(typ string, id int) *stream.Event {
-		return &stream.Event{Topic: "chat", Type: typ, Agent: &bob, Data: json.RawMessage(fmt.Sprintf(`{"id": %d}`, id))}
-	}
 	line := func(agent, typ, data string) *stream.Event {
 		return &stream.Event{Topic: "chat", Type: typ, Agent: &agent, Data: json.RawMessage(data)}
 	}
-	seatEvent := &stream.Event{Topic: "chat", Type: "chat.transcript", Agent: &kims, Data: json.RawMessage(`{"id": 0}`)}
 	inbox := func(id int) *stream.Event {
 		return &stream.Event{Topic: "inbox", Type: "inbox.added", Agent: &bob, Data: json.RawMessage(fmt.Sprintf(`{"id": %d}`, id))}
 	}
@@ -113,12 +105,6 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		ev     *stream.Event
 		hidden bool
 	}{
-		{"p1", event("chat.message", 2), true}, {"p2", event("chat.message", 2), false},
-		{"p1", event("chat.message", 1), false}, {"p2", event("chat.message", 1), true},
-		{"p1", event("chat.message_removed", 3), true}, {"p2", event("chat.message", 4), false},
-		{"p1", event("chat.message", 4), false}, {"p2", event("chat.message", 6), false},
-		{"p1", event("chat.transcript", 0), false}, {"p2", event("chat.transcript", 0), true},
-		{"p1", seatEvent, true}, {"p2", seatEvent, false},
 		{"p1", line(kims, "chat.line", `{"message": {"id": 2}}`), true}, {"p2", line(kims, "chat.line", `{"message": {"id": 2}}`), false},
 		{"p1", line(kims, "chat.line_removed", `{"message": 3}`), true}, {"p2", line(kims, "chat.line_removed", `{"message": 3}`), false},
 		{"p1", line(kims, "chat.line", `{"message": {"id": 7}}`), true}, {"p2", line(kims, "chat.line", `{"message": {"id": 7}}`), false},
@@ -126,7 +112,8 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		{"p1", line(bob, "chat.line_removed", `{"message": 6}`), false}, {"p2", line(bob, "chat.line_removed", `{"message": 6}`), true},
 		{"p1", line(bob, "chat.line", `{"item": {"id": 0}}`), false}, {"p2", line(bob, "chat.line", `{"item": {"id": 0}}`), true},
 		{"p1", line(bob, "chat.line_removed", `{"item": 0}`), false}, {"p2", line(bob, "chat.line_removed", `{"item": 0}`), true},
-		{"p2", event("chat.working", 0), false},
+		{"p2", line(bob, "chat.working", `{}`), false},
+		{"p2", line(bob, "chat.message", `{"id": 1}`), true}, {"p2", line(bob, "chat.transcript", `{"id": 0}`), true}, // an older daemon's
 		{"p1", inbox(2), true}, {"p2", inbox(2), false}, // Kim's word in bob's inbox
 		{"p1", inbox(3), true}, {"p2", inbox(3), false}, // an item of Kim's own inbox
 		{"p1", inbox(5), false}, {"p2", inbox(5), true}, // an item of the owner's
@@ -137,13 +124,14 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		}
 	}
 
-	if _, err := e.chatTranscript(owner, map[string]any{"agent": bob}); err != nil {
-		t.Errorf("the owner reads bob's transcript: %v", err)
-	}
-	if _, err := e.chatTranscript(kim, map[string]any{"agent": bob}); err != nil {
-		t.Errorf("Kim reads her seat's transcript: %v", err)
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?1, 'agent.hired', json_object('seat', ?1, 'task_id', 1))`, bob)
+	if _, err := e.chatTranscript(owner, map[string]any{"agent": bob, "task": json.Number("1")}); err != nil {
+		t.Errorf("the owner reads what bob did: %v", err)
 	}
 	var missing *rpc.Error
+	if _, err := e.chatTranscript(kim, map[string]any{"agent": bob, "task": json.Number("1")}); !errors.As(err, &missing) || !strings.Contains(missing.Message, kims) {
+		t.Errorf("Kim's is read of her seat: %v", err)
+	}
 	if _, err := e.chatStep(kim, map[string]any{"agent": bob, "item": json.Number("1")}); !errors.As(err, &missing) || missing.Data["gate"] == "owner" ||
 		!strings.Contains(missing.Message, kims) {
 		t.Errorf("Kim's step is read of her seat: %v", err)

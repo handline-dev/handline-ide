@@ -1,4 +1,4 @@
-// Package transcript reads an agent's stored transcript rows for chat: reply, tool and session items of chat.transcript.
+// Package transcript reads an agent's stored transcript rows for chat: its replies and tool calls.
 // RecordUnder writes a Chat agent's rows from its session's transcript.
 package transcript
 
@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -13,7 +14,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 )
 
-// Item sources of chat.transcript's ids, and the id itself: the time in seconds, a source, and a number within it.
+// Item sources of a chat item's id, and the id itself: the time in seconds, a source, and a number within it.
 const (
 	ItemReply   = 0
 	ItemTool    = 3 // 1 is the prompts', 2 the task events'; a tool item takes its tool_use event's seq
@@ -23,14 +24,19 @@ const (
 
 func ItemID(at, source, n int64) int64 { return at*1_000_000 + source*100_000 + n%100_000 }
 
-// Replies are agent's text events as chat.transcript's reply items, newest first up to limit: id, time and text.
-func Replies(db *sql.DB, agent string, limit int) ([]Reply, error) {
-	return replies(db, "agent = ? ORDER BY seq DESC LIMIT ?", agent, limit)
+// RepliesIn are agent's reply items from second from up to, not in, second to: the newest limit of them, all for 0.
+func RepliesIn(db *sql.DB, agent string, from, to int64, limit int) ([]Reply, error) {
+	out, err := replies(db, "agent = ? AND at >= ? AND at < ? ORDER BY seq DESC LIMIT ?", agent, from, to, orAll(limit))
+	slices.Reverse(out)
+	return out, err
 }
 
-// RepliesIn are agent's reply items from second from up to, not in, second to.
-func RepliesIn(db *sql.DB, agent string, from, to int64) ([]Reply, error) {
-	return replies(db, "agent = ? AND at >= ? AND at < ? ORDER BY seq", agent, from, to)
+// orAll is limit as SQL's LIMIT, where 0 is none.
+func orAll(limit int) int {
+	if limit == 0 {
+		return -1
+	}
+	return limit
 }
 
 // RepliesAt are agent's reply items among its rows seqs.
@@ -97,7 +103,7 @@ type Reply struct {
 	Text   string
 }
 
-// Tool is a tool call as chat.transcript's tool item, the call with its result when one came, or a thinking block (Thinking, its text in
+// Tool is a tool call as the chat's tool item, the call with its result when one came, or a thinking block (Thinking, its text in
 // Text). Output is nil with no result; Dropped is the lines the store cut from the end of the output. Parent is the item id of the call
 // that started the subagent that made it, 0 for the session's own. Diff, Added and Removed are the file change its result made.
 type Tool struct {
@@ -117,15 +123,13 @@ type Tool struct {
 	Removed    int64
 }
 
-// ToolWindow is which of an agent's tool calls a page needs: at most Limit of them, the newest with an item id below Before, or with
-// Since the oldest from that second on. A zero is no bound. Calls share a second, so Before is held to the id itself: a call the page
-// would drop must not use up a slot. With ID, only the item of that id. With To, every call from second From up to, not in, second To,
-// whatever Limit says; with Seqs, every one among the agent's rows of those numbers.
+// ToolWindow is which of an agent's tool calls are read: those from second From up to, not in, second To, those among the agent's rows
+// numbered Seqs, or the one item ID. Limit keeps the newest of them, 0 all.
 type ToolWindow struct {
-	Before, Since, ID int64
-	From, To          int64
-	Seqs              []int64
-	Limit             int
+	ID       int64
+	From, To int64
+	Seqs     []int64
+	Limit    int
 }
 
 // toolItemSQL is a tool_use row's item id (ItemID of its second, ItemTool and seq), as SQL.
@@ -136,19 +140,14 @@ var toolItemSQL = "(at * 1000000 + " + strconv.Itoa(ItemTool*100000) + " + seq %
 // numbers: its seq is its own.
 func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 	query, args := "SELECT seq, at, kind, body FROM transcript_events WHERE agent = ? AND kind IN ('tool_use', 'thinking')", []any{agent}
-	order := "DESC"
 	if len(w.Seqs) > 0 {
-		query, args, w.Limit = query+" AND seq IN (SELECT value FROM json_each(?))", append(args, jsonList(w.Seqs)), -1
+		query, args = query+" AND seq IN (SELECT value FROM json_each(?))", append(args, jsonList(w.Seqs))
 	} else if w.To > 0 {
-		query, args, w.Limit = query+" AND at >= ? AND at < ?", append(args, w.From, w.To), -1
+		query, args = query+" AND at >= ? AND at < ?", append(args, w.From, w.To)
 	} else if w.ID > 0 {
 		query, args = query+" AND at = ? AND "+toolItemSQL+" = ?", append(args, w.ID/1_000_000, w.ID)
-	} else if w.Since > 0 {
-		query, args, order = query+" AND at >= ?", append(args, w.Since/1_000_000), "ASC"
-	} else if w.Before > 0 {
-		query, args = query+" AND "+toolItemSQL+" < ?", append(args, w.Before)
 	}
-	rows, err := db.Query(query+" ORDER BY seq "+order+" LIMIT ?", append(args, w.Limit)...)
+	rows, err := db.QueryContext(context.Background(), query+" ORDER BY seq DESC LIMIT ?", append(args, orAll(w.Limit))...)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +196,8 @@ func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 		return nil, err
 	}
 	if len(ids) == 0 {
-		return ordered(out, w), nil
+		slices.Reverse(out)
+		return out, nil
 	}
 	res, err := db.Query("SELECT body FROM transcript_events WHERE agent = ? AND kind = 'tool_result' AND seq > ? AND json_extract(body, '$.tool_result.tool_use_id') IN ("+
 		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+") ORDER BY seq", append([]any{agent, oldest}, ids...)...)
@@ -234,17 +234,8 @@ func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 	if err := res.Err(); err != nil {
 		return nil, err
 	}
-	return ordered(out, w), nil
-}
-
-// ordered is out oldest first, as every other source: a page that is not a since page was read newest first.
-func ordered(out []Tool, w ToolWindow) []Tool {
-	if w.Since == 0 {
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
-	return out
+	slices.Reverse(out)
+	return out, nil
 }
 
 // child is an item a subagent made: its place in the items read and its row's seq.

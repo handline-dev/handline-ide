@@ -181,7 +181,6 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("report.day", rpc.Method{Handler: e.reportDay, Read: true})
 	s.Register("report.numbers", rpc.Method{Handler: e.reportNumbers, Read: true})
 	s.Register("request.read", rpc.Method{Handler: e.requestRead, Waits: true})
-	s.Register("chat.messages", rpc.Method{Handler: e.chatMessages, Read: true})
 	s.Register("chat.transcript", rpc.Method{Verbatim: true, Handler: e.asCaller((*Env).chatTranscript), Read: true})
 	s.Register("chat.page", rpc.Method{Verbatim: true, Handler: e.asCaller((*Env).chatPage), Read: true})
 	s.Register("chat.locate", rpc.Method{Handler: e.asCaller((*Env).chatLocate), Read: true})

@@ -1,8 +1,8 @@
 {
  "fixtures": [
   {
-   "name": "chat.transcript.a_session_start_is_an_item_with_its_cause",
-   "spec": "chat.transcript",
+   "name": "chat.page.a_session_start_is_an_item_with_its_cause",
+   "spec": "chat.page",
    "about": "A session that began a conversation is a kind session item with cause and handoff (needs --var session_agent: an agent that has been started at least once with no resume).",
    "as": "founder",
    "steps": [
@@ -23,7 +23,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.transcript",
+      "method": "chat.page",
       "params": {
        "agent": "{{session_agent}}"
       }

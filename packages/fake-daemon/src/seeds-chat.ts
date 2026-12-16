@@ -50,7 +50,7 @@ const sampleHandoff = [
   'Slowed: lint max-lines on rows.tsx cost 3 rounds.',
 ].join('\n');
 
-/** A line at each start and end in its chat; a7's record of T9460 reads as chat.transcript with agent a7. */
+/** A line at each start and end in its chat; the seat's record reads as chat.transcript with agent a7 and the task. */
 function alongside(d: FakeDaemon, { waiting }: { waiting: boolean }): void {
   const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
   for (const [seat, id, title] of [

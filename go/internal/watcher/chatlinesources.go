@@ -198,7 +198,7 @@ func (c *ChatLines) blocks(q *sql.DB, emit Emit) error {
 	return db.SetCursor(q, reads.LinesPrompts, seen)
 }
 
-// starts tells each session start once its session id is known (Chat.sessions).
+// starts tells each session start once its session id is known.
 func (c *ChatLines) starts(q *sql.DB, emit Emit) error {
 	seen, err := db.Cursor(q, reads.LinesStarts)
 	if err != nil {
@@ -232,7 +232,10 @@ func (c *ChatLines) starts(q *sql.DB, emit Emit) error {
 	return db.SetCursor(q, reads.LinesStarts, max(seen, ids[len(ids)-1]))
 }
 
-// bash tells what each ! line sent in the last bashWatch seconds ran, when it appears and when its output comes (Chat.bash).
+// bashWatch is how long after a ! line was sent its bash item is watched for; a read finds a later output.
+const bashWatch = 15 * 60
+
+// bash tells what each ! line sent in the last bashWatch seconds ran, when it appears and when its output comes.
 func (c *ChatLines) bash(q *sql.DB, emit Emit) error {
 	since := db.Now() - bashWatch
 	sent, err := reads.BashLines(q, since)

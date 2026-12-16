@@ -3,7 +3,7 @@ package watcher
 import "database/sql"
 
 // ChatTouchedSQL reads the requests that changed since :last (state_at, else their own ts), by requests_touched_at, so a pass reads the
-// rows since :last and no more. It is the chat and the inbox detectors' alike.
+// rows since :last and no more. It is the chat lines' and the inbox detectors' alike.
 const ChatTouchedSQL = "SELECT id, COALESCE(state_at, ts) AS touched FROM requests WHERE COALESCE(state_at, ts) >= :last ORDER BY touched, id"
 
 type touched struct {

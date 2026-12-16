@@ -31,7 +31,7 @@ for (const [role, want] of offered)
     const inChat = (items: { prompt?: unknown }[]) => items.filter((i) => i.prompt).map((i) => labels(i.prompt));
     assert.deepEqual((await client.call('prompt.list', { agent })).prompts.map(labels), [want]);
     assert.deepEqual(labels((await client.call('agent.get', { agent })).prompt), want);
-    assert.deepEqual(inChat((await client.call('chat.transcript', { agent })).items), [want]);
+    assert.deepEqual(inChat((await client.call('chat.transcript', { agent, task: 1 })).items), [want]);
     assert.deepEqual(inChat((await client.call('chat.page', { agent })).items), [want]);
     assert.deepEqual(inChat((await client.call('chat.locate', { request })).transcript), [want]);
 
@@ -40,9 +40,12 @@ for (const [role, want] of offered)
     await client.subscribe(['agents', 'chat']);
     daemon.chat.addItem(agent, { kind: 'prompt', open: true, prompt });
     daemon.emit('agents', 'agent.changed', { agent });
-    const promptIn = (type: string) => seen.find((e) => e.type === type)?.data?.prompt;
-    await until(() => !!promptIn('chat.transcript') && !!promptIn('agent.detail'), 'both events');
-    assert.deepEqual(labels(promptIn('chat.transcript')), want);
+    const promptIn = (type: string) => {
+      const data = seen.find((e) => e.type === type)?.data as { prompt?: unknown; item?: { prompt?: unknown } } | undefined;
+      return data?.item?.prompt ?? data?.prompt;
+    };
+    await until(() => !!promptIn('chat.line') && !!promptIn('agent.detail'), 'both events');
+    assert.deepEqual(labels(promptIn('chat.line')), want);
     assert.deepEqual(labels(promptIn('agent.detail')), want);
     client.close();
   });

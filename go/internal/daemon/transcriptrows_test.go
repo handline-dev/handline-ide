@@ -32,7 +32,7 @@ func chatRunning(t *testing.T, home, agent string) {
 	}
 }
 
-// What a Chat agent's running turn writes to its transcript reaches chat.transcript as reply and tool items; a terminal agent's, none.
+// What a Chat agent's running turn writes to its transcript reaches chat.page as reply and tool items; a terminal agent's, none.
 func TestARunningTurnsTranscriptFillsOnlyAChatAgentsChat(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		dir, err := os.MkdirTemp("", "hl")
@@ -65,10 +65,10 @@ func TestARunningTurnsTranscriptFillsOnlyAChatAgentsChat(t *testing.T) {
 		c := dial(t, d)
 		c.raw(t, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"key":"k"}}`)
 		kinds := func() map[string]map[string]any {
-			r := c.raw(t, `{"jsonrpc":"2.0","id":2,"method":"chat.transcript","params":{"agent":"bob"}}`)
+			r := c.raw(t, `{"jsonrpc":"2.0","id":2,"method":"chat.page","params":{"agent":"bob"}}`)
 			res, ok := r["result"].(map[string]any)
 			if !ok {
-				t.Fatalf("chat.transcript: %v", r)
+				t.Fatalf("chat.page: %v", r)
 			}
 			items, _ := res["items"].([]any)
 			out := map[string]map[string]any{}

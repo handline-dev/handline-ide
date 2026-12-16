@@ -92,7 +92,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [core](gen/core.md): 35 methods
 - [accounts](gen/accounts.md): 14 methods
 - [agents](gen/agents.md): 41 methods
-- [chat](gen/chat.md): 22 methods
+- [chat](gen/chat.md): 21 methods
 - [devices](gen/devices.md): 28 methods
 - [office](gen/office.md): 6 methods
 - [repos](gen/repos.md): 17 methods
@@ -182,7 +182,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 | `nodes` | `nodes.changed` ({}) | `node.status` |
 | `inbox` | `inbox.added` (InboxItem), `inbox.changed` (InboxItem) | `inbox.list` |
 | `tasks` | `task.changed` (Task), `attachment.removed` (AttachmentRemoved) | `tasks.list` |
-| `chat` | `chat.message` (ChatMessage), `chat.message_removed` ({id}), `chat.line` (ChatLine), `chat.line_removed` (ChatLineRemoved), `chat.transcript` (TranscriptItem), `chat.working` (Working), `attachment.removed` (AttachmentRemoved) | `chat.transcript` |
+| `chat` | `chat.line` (ChatLine), `chat.line_removed` (ChatLineRemoved), `chat.working` (Working), `attachment.removed` (AttachmentRemoved) | `chat.page` |
 | `operations` | `operation.progress` (Operation) | `operation.get` |
 | `devices` | `device.paired` (Device), `device.changed` (Device), `device.revoked` ({device}) | `devices.list` |
 | `proposals` | `proposal.raised` ({proposal}), `proposal.settled` ({proposal}) | `proposal.list` |
@@ -321,14 +321,14 @@ Format `text` sends plain text rows (frame notices). Format `styled` sends the s
 - **Delivery.** chat.send `delivery`: queue (default) or now. Queue while a turn runs is held by the daemon, which persists it, and is written when the CLI reports the turn over. Now is written at once and joins the running turn. With nothing running both are written at once and the receipt is sent.
 - **Crash.** If the daemon or the CLI ends with an operation sent and not confirmed, the daemon does not write it again: the operation is unknown, the sender is told (the chat event), and it stays unknown. A queued operation survives and is written after the restart. A person who sees unknown may chat.send the text again under a NEW request_id (their call: the CLI may have run it); chat.cancel keeps its meaning for a delivered message. Nothing else changes an unknown operation.
 - **Queued.** chat.send_now writes a queued operation now, with priority now (receipt sent). chat.cancel withdraws it without confirm. Both are refused (gate state) for any other receipt; there is no chat.withdraw.
-- **View.** ChatMessage.receipt carries the receipt, and landing follows it: queued is queued, sent and unknown are typed (sending_reason says unknown), confirmed is delivered. Each change sends the usual chat.message event. A terminal agent's message has no receipt.
+- **View.** ChatMessage.receipt carries the receipt, and landing follows it: queued is queued, sent and unknown are typed (sending_reason says unknown), confirmed is delivered. Each change sends the usual chat.line. A terminal agent's message has no receipt.
 - **Restart.** From the moment a handoff, move or restart of an agent is decided (a trigger deferred behind a running turn included) until its session is closed (a clear owed included), no message is typed at the old session, a person's included: it is held (queued, sending_reason "held while it restarts; the new session gets it") and told to the new session first, headed by the line "(This arrived while you were restarting for a handoff.)". A handoff left open holds for 10 minutes at most. interrupt and the start verbs are not messages and act at once.
 - **Terminal.** An agent whose AgentView.structured is not true accepts `delivery` and ignores it, and its result and messages have no receipt.
 
 ## Driving a structured agent
 
 - **What.** How the apps drive and watch an agent that AgentView.structured marks. It has no terminal: everything below is a chat, session or prompt call.
-- **Watch.** chat.transcript and chat.messages draw the conversation and each message's receipt. Both stay readable while its session is closed.
+- **Watch.** chat.page draws the conversation and each message's receipt, and stays readable while its session is closed.
 - **Detail.** agent.get: terminal null, session_open true while its session is live, input_holders [].
 - **Controls.** session.start, restart, park, stop (exit and close are the same; kill is for a person) and interrupt (refused, gate state, when no turn runs); prompt.answer takes allow or deny (or always, where offered); chat.send, chat.send_now and chat.cancel as in Delivery.
 - **Never.** A client does not send input.take, input.release or terminal.attach for a structured agent, and shows no terminal tab, holder, key strip or Take control. terminal.attach with agent is not_found (terminal): it has no terminal.

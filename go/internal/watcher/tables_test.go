@@ -148,7 +148,7 @@ func detectorsOver(t *testing.T) []struct {
 		func(e *reads.Env) Detector { return &Proposals{Reads: e} }, func(*reads.Env) Detector { return &Office{} },
 		func(e *reads.Env) Detector { return &ChatLines{Reads: e} },
 		func(e *reads.Env) Detector { return &Replies{Reads: e, Put: func(push.Note) {}} },
-		func(e *reads.Env) Detector { return &Chat{Reads: e} }, // last: the chat pass test takes it from the end
+		func(*reads.Env) Detector { return &Chat{} }, // last: TestAMoveOfOneTable takes it from the end
 	} {
 		path := filepath.Join(t.TempDir(), "db.sqlite")
 		seed, err := store.Open(path)
@@ -324,33 +324,6 @@ func TestTheTokenLogsOffsetsLeaveMetasCountAlone(t *testing.T) {
 	}
 	if count() != before+1 {
 		t.Fatal("a run did not move meta's count")
-	}
-}
-
-// onePass is one of Chat's passes alone, as a detector.
-type onePass struct {
-	c *Chat
-	i int
-}
-
-func (o onePass) Name() string                    { return fmt.Sprintf("chat pass %d", o.i) }
-func (o onePass) Scan(q *sql.DB, emit Emit) error { return o.c.passes()[o.i].run(q, emit) }
-func (o onePass) Tables() []string                { return o.c.passes()[o.i].tables }
-
-// A pass that reads a table it does not name would not run when only that table changes.
-func TestEachChatPassTouchesOnlyTheTablesItNames(t *testing.T) {
-	for i, p := range (&Chat{}).passes() {
-		if p.tables == nil {
-			continue // runs on any of Chat's
-		}
-		all := detectorsOver(t)
-		x := all[len(all)-1]
-		c := x.det.(*Chat)
-		for _, tb := range countedTables(t, x.db, touchedBy(t, onePass{c, i}, x.db).queries) {
-			if !slices.Contains(p.tables, tb) {
-				t.Errorf("chat pass %d reads %s and does not name it (names %v)", i, tb, p.tables)
-			}
-		}
 	}
 }
 

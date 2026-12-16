@@ -193,7 +193,7 @@ func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
 	}
 	log := &stream.Log{DB: f.cur}
 	env := &reads.Env{DB: f.cur}
-	chat, inbox := &watcher.Chat{Reads: env}, &watcher.Inbox{Reads: env}
+	chat, inbox := &watcher.ChatLines{Reads: env}, &watcher.Inbox{Reads: env}
 	look := func() {
 		t.Helper()
 		for _, scan := range []func(*sql.DB, watcher.Emit) error{chat.Scan, inbox.Scan} {
@@ -213,13 +213,24 @@ func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
 	at := time.Unix(written, 0).UTC()
 	told := map[string]int{}
 	for _, e := range must[[]*stream.Event](t)(log.Since(0, []string{"chat", "inbox"}, "", 100))[len(before):] {
-		var m struct {
+		type message struct {
 			Body        string
 			At, Created time.Time
 			Read        bool
 		}
-		if err := json.Unmarshal(e.Data, &m); err != nil {
+		if e.Type == "chat.line_removed" {
+			continue
+		}
+		var data struct {
+			message
+			Message *message // a chat.line's
+		}
+		if err := json.Unmarshal(e.Data, &data); err != nil {
 			t.Fatal(err)
+		}
+		m := data.message
+		if data.Message != nil {
+			m = *data.Message
 		}
 		if m.Body != "said after" {
 			continue

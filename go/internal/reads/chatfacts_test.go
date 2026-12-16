@@ -38,21 +38,21 @@ func TestAChatPageRunsAsManyStatementsHoweverManyMessagesItHas(t *testing.T) {
 	}
 	d, n := counted(t, e)
 	e.DB = d
-	page := func(limit int) (int64, []any) {
+	page := func(parts int) (int64, []any) {
 		n.Store(0)
-		got, err := e.chatMessages(nil, map[string]any{"agent": bob, "limit": json.Number(strconv.Itoa(limit))})
+		got, err := e.chatPage(asFounder, map[string]any{"agent": bob, "limit": json.Number(strconv.Itoa(parts))})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return n.Load(), got.(map[string]any)["messages"].([]any)
 	}
-	short, few := page(3)
-	long, many := page(90)
+	short, few := page(2)
+	long, many := page(60)
 	if len(few) != 3 || len(many) != 90 {
 		t.Fatalf("pages of %d and %d messages", len(few), len(many))
 	}
 	if short == 0 || short != long {
-		t.Fatalf("a page of 3 ran %d statements, a page of 90 ran %d", short, long)
+		t.Fatalf("a page of 3 messages ran %d statements, one of 90 ran %d", short, long)
 	}
 	var reasons, runs, refs, pictures, asked int
 	for _, m := range many {

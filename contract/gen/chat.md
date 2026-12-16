@@ -5,10 +5,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
-| `chat.messages` | member |  | `agent`, `before?`, `since?`, `limit?` | `{messages, more} & ReadCursor` | `not_found`, `bad_request` |  | `chat-messages`, fed by chat |
-| `chat.transcript` | member |  | `agent`, `before?`, `since?`, `limit?`, `task?` | `{items, more, working} & ReadCursor` | `not_found`, `bad_request`, `refused` |  | `chat-transcript` by agent, fed by chat |
+| `chat.transcript` | member |  | `agent`, `limit?`, `task` | `{items, working} & ReadCursor` | `not_found`, `bad_request`, `refused` |  | `chat-transcript` by agent, fed by chat |
 | `chat.page` | member |  | `agent`, `before?`, `limit?` | `{messages, items, tasks, from, before, more, working, wrote_at} & ReadCursor` | `not_found`, `bad_request` |  | `chat-page` by agent, fed by chat |
-| `chat.locate` | member |  | `request`, `agent?`, `limit?` | `{agent, message, messages, more_older, more_newer, transcript, transcript_more_older, transcript_more_newer, tasks}` | `not_found`, `bad_request` |  | `chat-locate`, snapshot |
+| `chat.locate` | member |  | `request`, `agent?`, `limit?` | `{agent, message, messages, more_older, more_newer, transcript, tasks}` | `not_found`, `bad_request` |  | `chat-locate`, snapshot |
 | `chat.step` | member |  | `agent`, `item` | `TranscriptItem` | `not_found`, `bad_request`, `refused` |  | `chat-step` by item, snapshot |
 | `chat.search` | agent |  | `agent?`, `query`, `with?`, `since?`, `limit?` | `{messages}` | `bad_request`, `not_found`, `refused` | role | `chat-search`, snapshot |
 | `chat.send` | member | yes | `agent`, `body`, `task?`, `parent?`, `quote?`, `attachments?`, `refs?`, `parent_item?`, `delivery?`, `request_id` | `Accepted & {request, receipt, terminal}` | `refused`, `not_found`, `bad_request` | role, state | authored: send |
@@ -28,13 +27,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `inbox.mark_read` | agent | yes | `ids`, `request_id` | `Accepted` | `not_found`, `refused`, `bad_request` |  | authored: mark read |
 | `answer.add` | owner | yes | `folder?`, `vendor?`, `title?`, `label?`, `request_id` | `Accepted` | `refused`, `bad_request` | unsupported | decided: add standing answer |
 
-### `chat.messages`
-
-The lines of an agent's chat, newest first: a person's words with it either way (not a person's task delivery or a proposal's outcome, drawn as their cards), what it says to another agent, what another agent sends it with a task or as a temp of it, and what it was sent on a schedule; never the task board's own. A message never delivered (taken back, refused) is not listed, save the task an agent opened, in its own chat. The chat.message event follows the same rule, and chat.message_removed {id} tells a chat that it does not list a message taken back; a chat that never held it ignores it. Page with before (older) or since (newer).
-
 ### `chat.transcript`
 
-The agent's replies, tool activity, prompt cards and task events as ordered items, plus its working state. Oldest first, in pages: `before` reads the page just older than an item id, `since` reads the items from the second that id is in. Items are the agent's replies, its tool calls, the prompts it opened and the events of the tasks it acts on (the agent the top turn is on, else the owner). A tool item's id is the second of the call and its `lines`, `added` and `removed` are what the store held when the page was read: a result that lands in a later second than its call is not sent again by `since`, so a client that needs it reads the page again (without `since`). A tool or thinking item carries only what its folded row shows: no `output`, `diff` or thinking text, and a tool's `text` cut to its first line; `lines`, `added` and `removed` say there is output or a file change, and chat.step reads the item whole. Session items (kind session) are part of the list: each carries session.cause and session.handoff, and sorts among the others by its second. With `task` and a seat as agent, the pages are bounded by the seat's hire for that task: a task's concurrent work, read the same during it and after it ends.
+What a seat of an agent did for one task: its replies, tool calls, thinking, prompt cards and session starts, oldest first, with its working state. A task's concurrent work, read the same during it and after it ends. A tool or thinking item carries only what its folded row shows: no `output`, `diff` or thinking text, and a tool's `text` cut to its first line; `lines`, `added` and `removed` say there is output or a file change, and chat.step reads the item whole.
 
 ### `chat.page`
 
@@ -46,7 +41,7 @@ Where a message sits (its msg_ name, a bare hash or its number): its conversatio
 
 ### `chat.step`
 
-One tool or thinking item of an agent's transcript whole: its output, file change, thinking text and full text. The item as chat.transcript gives it, with what that leaves out: a tool item's `output` and `diff` and its whole `text`, a thinking item's `text`. `running` is not said: the transcript's item and its live event say it. An item id that is not one of this agent's tool or thinking items is not_found (what: item).
+One tool or thinking item of an agent's transcript whole: its output, file change, thinking text and full text. The item as chat.page gives it, with what that leaves out: a tool item's `output` and `diff` and its whole `text`, a thinking item's `text`. `running` is not said: the transcript's item and its live event say it. An item id that is not one of this agent's tool or thinking items is not_found (what: item).
 
 ### `chat.search`
 
@@ -62,7 +57,7 @@ Write a queued message now, ahead of the daemon's delivery order; the request ke
 
 ### `chat.cancel`
 
-Take back a message the person sent, delivered or not. The person's own undo. A message not yet delivered is taken back and nobody is told. To a structured agent a message whose receipt is queued is withdrawn the same way, with no confirm: it was never written to the CLI. A delivered one (receipt sent, confirmed or unknown, or a terminal agent's delivered message) is closed as rejected after confirm, its agent is told to stop and whatever queued behind it moves up. A withdrawn operation is dropped from chat.messages and a chat.send of its request_id is refused (gate state). A message the person did not send, or one already closed, is refused (gate state).
+Take back a message the person sent, delivered or not. The person's own undo. A message not yet delivered is taken back and nobody is told. To a structured agent a message whose receipt is queued is withdrawn the same way, with no confirm: it was never written to the CLI. A delivered one (receipt sent, confirmed or unknown, or a terminal agent's delivered message) is closed as rejected after confirm, its agent is told to stop and whatever queued behind it moves up. A withdrawn operation is dropped from chat.page and a chat.send of its request_id is refused (gate state). A message the person did not send, or one already closed, is refused (gate state).
 
 ### `chat.seen`
 

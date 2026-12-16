@@ -54,16 +54,16 @@ test('refuse with a count lets the next call through, and only the named method 
   client.close();
 });
 
-test('chat: messages come back newest first with a flag for more, and the transcript with the working line', async () => {
+test('chat: a page gives messages oldest first with a flag for more, the items and the working line', async () => {
   const { client } = setup();
   await client.start();
-  const m = await client.call('chat.messages', { agent: ARCH, limit: 2 });
-  assert.equal(m.messages.length, 2);
-  assert.equal(m.more, true);
-  assert.ok(m.messages[0].id > m.messages[1].id);
-  const t = await client.call('chat.transcript', { agent: ARCH });
-  assert.ok(t.items.length >= 3);
-  assert.equal(t.working.turn_running, false);
+  const m = await client.call('chat.page', { agent: ARCH });
+  const times = m.messages.map((x) => x.at);
+  assert.ok(times.length >= 2);
+  assert.deepEqual(times, [...times].sort());
+  assert.equal((await client.call('chat.page', { agent: ARCH, limit: 1 })).more, true);
+  assert.ok(m.items.length >= 3);
+  assert.equal(m.working.turn_running, false);
   client.close();
 });
 
@@ -73,7 +73,8 @@ test('chat: a send lands one step at a time on the chat topic', async () => {
   await client.subscribe(['chat']);
   const seen: string[] = [];
   client.onEvent((e: Event) => {
-    if (e.type === 'chat.message') seen.push((e.data as unknown as ChatMessage).landing);
+    const { message } = e.data as { message?: ChatMessage };
+    if (e.type === 'chat.line' && message) seen.push(message.landing);
   });
   const { request } = await client.call('chat.send', { agent: ARCH, body: 'hi' });
   daemon.settle();
@@ -87,6 +88,6 @@ test('a daemon started without chat does not list or serve the chat methods', as
   const { client } = setup({ daemon: { chat: false } });
   const h = await client.start();
   assert.ok(!h.methods.some((m) => m.name.startsWith('chat.')));
-  await assert.rejects(client.call('chat.messages', { agent: ARCH }), (e: RpcError) => e.gate === 'unsupported');
+  await assert.rejects(client.call('chat.page', { agent: ARCH }), (e: RpcError) => e.gate === 'unsupported');
   client.close();
 });

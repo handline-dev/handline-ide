@@ -1,12 +1,13 @@
 package reads
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -22,12 +23,11 @@ import (
 	"github.com/handline/handline/go/taskboard/requestref"
 )
 
-// chat.messages, chat.transcript, chat.locate and chat.search: the requests between the founder and an agent (or all of an agent's), as pages.
+// chat.transcript, chat.locate and chat.search, and the messages and items they and chat.page are made of.
 
 const (
 	searchDefault = 20
 	searchMax     = 100
-	perSource     = 500
 	itemPrompt    = 1
 	itemTask      = 2
 )
@@ -37,8 +37,8 @@ const neverReached = "('denied', 'withdrawn', 'replaced')"
 
 const reachedSQL = "state NOT IN " + neverReached
 
-// NeverReached is whether a request in state was never delivered (neverReached).
-func NeverReached(state any) bool {
+// isNeverReached is whether a request in state was never delivered (neverReached).
+func isNeverReached(state any) bool {
 	return state == "denied" || state == "withdrawn" || state == "replaced"
 }
 
@@ -57,12 +57,9 @@ const requestSelect = "SELECT id, ref, ts, state_at, requester, target, state, b
 	"(SELECT t.title FROM tasks t JOIN task_requests q ON q.task_id = t.id WHERE q.request_id = requests.id ORDER BY t.id LIMIT 1) AS task_title, " +
 	"(SELECT MIN(task_id) FROM task_requests WHERE request_id = requests.id) AS task_id FROM requests"
 
-// chat is what one call reads with: the database and the task board, loaded when a task delivery needs it.
+// chat is what one call reads with.
 type chat struct {
 	e      *Env
-	b      *board
-	loads  int    // how many times a board was loaded
-	pass   bool   // b is the whole board, loaded once and kept for a pass of the chat watcher; else each page loads its own tasks' part
 	agent  bool   // the caller is an agent: an image part carries its path
 	viewer string // who reads (chatLists)
 }
@@ -100,114 +97,16 @@ func HasChat(n string) bool {
 	return n != "" && !actor.IsPerson(n) && n != actor.Sys && n != actor.Schedule && n != actor.Gate
 }
 
-// ChatLists is whether agent's chat lists request id for viewer (chatLists): a live event goes to the chats that list it.
-func (e *Env) ChatLists(id int64, agent, viewer string) (bool, error) {
+// chatListed is whether agent's chat lists request id for viewer (chatLists).
+func (e *Env) chatListed(id int64, agent, viewer string) (bool, error) {
 	where, args := chatLists(agent, viewer)
 	var n int
 	err := e.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE id = ? AND "+where, append([]any{id}, args...)...).Scan(&n)
 	return n > 0, err
 }
 
-// withTaskState adds the live state of the task a task delivery carries (the only row drawn as a card), read for all rows at once.
-func (c *chat) withTaskState(rs []row) ([]row, error) {
-	var ids []int64
-	for _, r := range rs {
-		r["task_state"] = nil
-		if r["task_id"] != nil && r.str("kind") == "task" {
-			ids = append(ids, r.i("task_id"))
-		}
-	}
-	if len(ids) == 0 {
-		return rs, nil
-	}
-	ts, err := query(c.e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id IN ("+placeholders(len(ids))+")", anySlice(ids)...)
-	if err != nil {
-		return nil, err
-	}
-	b := c.b
-	if b == nil {
-		c.loads++
-		scope := ids
-		if c.pass {
-			scope = nil
-		}
-		if b, err = c.e.loadBoardOf(scope); err != nil {
-			return nil, err
-		}
-		if c.pass {
-			c.b = b
-		}
-	}
-	state := map[int64]any{}
-	for _, t := range ts {
-		state[t.i("id")] = b.state(t)
-	}
-	for _, r := range rs {
-		if r["task_id"] != nil && r.str("kind") == "task" {
-			r["task_state"] = state[r.i("task_id")]
-		}
-	}
-	return rs, nil
-}
-
-func (c *chat) requestRow(id int64) (row, error) {
-	rs, err := query(c.e.DB, requestSelect+" WHERE id = ?", id)
-	if err != nil || len(rs) == 0 {
-		return nil, err
-	}
-	out, err := c.withTaskState(rs)
-	return out[0], err
-}
-
-// page is a chat's requests, oldest first, and whether older ones remain; since reads from that id on.
-func (c *chat) page(agent string, before, since *int64, limit int) ([]row, bool, error) {
-	where, args := chatLists(agent, c.viewer)
-	q := requestSelect + " WHERE " + where
-	if since != nil {
-		rs, err := query(c.e.DB, q+" AND id >= ? ORDER BY id", append(args, *since)...)
-		if err != nil {
-			return nil, false, err
-		}
-		rs, err = c.withTaskState(rs)
-		return rs, false, err
-	}
-	if before != nil {
-		q += " AND id < ?"
-		args = append(args, *before)
-	}
-	rs, err := query(c.e.DB, q+" ORDER BY id DESC LIMIT ?", append(args, limit+1)...)
-	if err != nil {
-		return nil, false, err
-	}
-	more := len(rs) > limit
-	if more {
-		rs = rs[:limit]
-	}
-	for i, j := 0, len(rs)-1; i < j; i, j = i+1, j-1 {
-		rs[i], rs[j] = rs[j], rs[i]
-	}
-	rs, err = c.withTaskState(rs)
-	return rs, more, err
-}
-
-// after is the limit requests just newer than id, oldest first, and whether newer ones remain.
-func (c *chat) after(agent string, id int64, limit int) ([]row, bool, error) {
-	where, args := chatLists(agent, c.viewer)
-	rs, err := query(c.e.DB, requestSelect+" WHERE "+where+
-		" AND id > ? ORDER BY id LIMIT ?", append(args, id, limit+1)...)
-	if err != nil {
-		return nil, false, err
-	}
-	more := len(rs) > limit
-	if more {
-		rs = rs[:limit]
-	}
-	rs, err = c.withTaskState(rs)
-	return rs, more, err
-}
-
 func landingOf(r row) string {
-	if NeverReached(r.str("state")) {
+	if isNeverReached(r.str("state")) {
 		return "withdrawn"
 	}
 	state := "queued"
@@ -432,62 +331,6 @@ func limitOr(params map[string]any, hi int64, def int) (int, error) {
 	return int(*n), nil
 }
 
-type chatQuery struct {
-	before, since *int64
-	limit         int
-}
-
-func readChatQuery(params map[string]any, def int) (chatQuery, error) {
-	var q chatQuery
-	var err error
-	if q.before, err = rangedInt(params, "before", 0, 0); err != nil {
-		return q, err
-	}
-	if q.since, err = rangedInt(params, "since", 0, 0); err != nil {
-		return q, err
-	}
-	if q.limit, err = limitOr(params, maxLimit, def); err != nil {
-		return q, err
-	}
-	if q.before != nil && q.since != nil {
-		return q, badParam("before and since are one or the other", "since")
-	}
-	return q, nil
-}
-
-func (e *Env) chatMessages(c *rpc.Conn, params map[string]any) (any, error) {
-	q, err := readChatQuery(params, defaultLimit)
-	if err != nil {
-		return nil, err
-	}
-	agent, err := e.chatAgent(params, true)
-	if err != nil {
-		return nil, err
-	}
-	if agent, err = e.viewSeat(c, agent); err != nil {
-		return nil, err
-	}
-	ch := &chat{e: e, agent: isAgent(c), viewer: requestref.Viewer(c)}
-	var rs []row
-	var more bool
-	if q.since != nil {
-		rs, more, err = ch.after(agent, *q.since, q.limit)
-	} else {
-		rs, more, err = ch.page(agent, q.before, nil, q.limit)
-	}
-	if err != nil {
-		return nil, err
-	}
-	for i, j := 0, len(rs)-1; i < j; i, j = i+1, j-1 {
-		rs[i], rs[j] = rs[j], rs[i]
-	}
-	msgs, err := ch.messagesOf(rs)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"messages": msgs, "more": more}, nil
-}
-
 // What a task event moves a task to; doing is not stored, so the two events that put a task in its owner's hands stand for it. accept_task
 // is from when a done waited on an accept: it reads as the done it was.
 var stateAfter = map[string]string{"draft_task": "draft", "queue_task": "queued", "task_begin": "doing", "task_start": "doing",
@@ -515,14 +358,6 @@ func anySlice[T any](xs []T) []any {
 		out[i] = x
 	}
 	return out
-}
-
-// when is where a request sits in the chat: where its agent read it, else when it was made.
-func when(r row) int64 {
-	if n := r.i("landed_at"); n != 0 {
-		return n
-	}
-	return r.i("ts")
 }
 
 func jsonStr(v any) string {
@@ -621,7 +456,7 @@ func (e *Env) locateMessage(mid int64, agent, viewer string) (located, error) {
 			continue
 		}
 		seen[n] = true
-		listed, err := e.ChatLists(req, n, viewer)
+		listed, err := e.chatListed(req, n, viewer)
 		if err != nil {
 			return located{}, err
 		}
@@ -703,7 +538,7 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	return map[string]any{"agent": chatAgent, "message": message, "messages": page, "more_older": lo > 0, "more_newer": hi < len(ps.at)-1,
-		"transcript": items, "transcript_more_older": false, "transcript_more_newer": false, "tasks": tasks}, nil
+		"transcript": items, "tasks": tasks}, nil
 }
 
 func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
@@ -807,9 +642,6 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 		rows = append(rows, full)
 		agents = append(agents, found.agent)
 	}
-	if rows, err = ch.withTaskState(rows); err != nil {
-		return nil, err
-	}
 	out, err := ch.messagesOf(rows)
 	if err != nil {
 		return nil, err
@@ -849,10 +681,6 @@ func promptItemOf(agent string, b row) map[string]any {
 	}
 	return item
 }
-
-// commentCardKinds are the events a task_comment item is read from: a turn put on the founder or asked again, the founder's comment that
-// gave it back, a comment to the founder.
-var commentCardKinds = []string{"comment_add", "task_turn_ask", "task_turn_pop", "task_turn_push"}
 
 // commentBodySQL is, on an events row, the text of the comment its payload names (comment_body).
 const commentBodySQL = "(SELECT body FROM task_comments WHERE id = json_extract(payload, '$.comment')) AS comment_body"
@@ -907,9 +735,9 @@ func commentItem(ev row, tid, comment int64, kind, words string) map[string]any 
 		"task_comment": map[string]any{"task": tid, "comment": commentID, "kind": kind, "who": ev.str("agent"), "text": textsafe.Text(words)}}
 }
 
-// taskItemOf is one task event of the events table as a transcript item and the task it names; false when the chat does not show it. A
+// taskItemOf is one task event of the events table as a transcript item; false when the chat does not show it. A
 // batch discard is one task_batch item naming no one task, shown in its author's chat.
-func taskItemOf(ev row) (item map[string]any, task int64, ok bool) {
+func taskItemOf(ev row) (item map[string]any, ok bool) {
 	event, known := transcriptEvents[ev.str("kind")]
 	p := decodeObject(ev.str("payload"))
 	if ev.str("kind") == batchKind {
@@ -921,13 +749,13 @@ func taskItemOf(ev row) (item map[string]any, task int64, ok bool) {
 			tasks = append(tasks, map[string]any{"task": tid, "title": text(t["title"]), "reason": text(t["reason"])})
 		}
 		return map[string]any{"id": itemID(ev.i("ts"), itemTask, ev.i("id")), "at": ts(ev["ts"]), "kind": "task_batch",
-			"task_batch": map[string]any{"batch": text(p["batch"]), "who": ev.str("agent"), "tasks": tasks}}, 0, true
+			"task_batch": map[string]any{"batch": text(p["batch"]), "who": ev.str("agent"), "tasks": tasks}}, true
 	}
 	tid, isInt := rpc.AsInt(p["task_id"])
 	if !known || !isInt {
-		return nil, 0, false
+		return nil, false
 	}
-	return taskEventItem(ev, event, tid, p), tid, true
+	return taskEventItem(ev, event, tid, p), true
 }
 
 // taskEventItem is the task_event item of event ev, with payload p, on task tid.
@@ -965,192 +793,49 @@ func changeOf(kind string, p map[string]any) string {
 	return ""
 }
 
-// transcriptItems are agent's transcript items, oldest first: its replies, the tool calls given, its prompt cards, its session starts
-// and its tasks' events, each source up to perSource of its newest.
-func (e *Env) transcriptItems(agent string, tools []transcript.Tool) ([]map[string]any, error) {
-	var items []map[string]any
-	// A structured session's text blocks are its replies: each is a transcript event, and the event holds this item's id.
-	texts, err := transcript.Replies(e.DB, agent, perSource)
-	if err != nil {
-		return nil, err
-	}
-	runs, err := cmdruns.Replies(e.DB)
-	if err != nil {
-		return nil, err
-	}
-	for _, t := range texts {
-		items = append(items, replyItemOf(t, runs[t.ID]))
-	}
-	steps, err := e.toolItems(agent, tools, nil)
-	if err != nil {
-		return nil, err
-	}
-	items = append(items, steps...)
-	blocks, err := query(e.DB, "SELECT * FROM prompt_blocks WHERE agent = ? ORDER BY id DESC LIMIT ?", agent, perSource)
-	if err != nil {
-		return nil, err
-	}
-	for _, b := range blocks {
-		item, err := e.promptItemFor(agent, b)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	starts, err := chatStarts(e.DB, "agent = ?", agent)
-	if err != nil {
-		return nil, err
-	}
-	for _, s := range starts {
-		if item, ok := sessionItemOf(s); ok {
-			items = append(items, item)
-		}
-	}
-	kinds := taskCardKinds()
-	// Parts joined by UNION, not one OR, so each is read from an index instead of every task event's payload: the task cards, the batch
-	// cards, the comment cards this agent wrote and the founder's answers that return a turn to it.
-	evs, err := query(e.DB, "SELECT id, ts, agent, kind, payload, "+commentBodySQL+" FROM events WHERE id IN (SELECT id FROM events WHERE kind IN ("+
-		placeholders(len(kinds))+") AND "+eventTask+" IN (SELECT id FROM tasks WHERE "+db.ActingSQL("tasks")+" = ?) UNION ALL SELECT id FROM events WHERE kind = '"+
-		batchKind+"' AND agent = ? UNION ALL SELECT id FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask', 'comment_add') AND agent = ? "+
-		"AND (kind != 'comment_add' OR json_extract(payload, '$.now') LIKE '%<@p%') UNION ALL SELECT id FROM events WHERE kind = 'task_turn_pop' "+
-		"AND "+actor.PersonSQL("agent")+" AND json_extract(payload, '$.to') = ? UNION ALL SELECT id FROM events WHERE kind IN ("+
-		placeholders(len(ownKinds))+") AND agent = ?)"+
-		" ORDER BY id DESC LIMIT ?", append(append(append(anySlice(kinds), agent, agent, agent, agent), anySlice(ownKinds)...), agent, perSource)...)
-	if err != nil {
-		return nil, err
-	}
-	for _, ev := range evs {
-		if item, ok := ownItemOf(ev); ok {
-			items = append(items, item)
-			continue
-		}
-		if item, of, ok := commentCardOf(ev); ok {
-			if of == agent {
-				items = append(items, item)
-			}
-			continue
-		}
-		if inBatchCard(ev, agent) {
-			continue
-		}
-		if item, _, ok := taskItemOf(ev); ok {
-			items = append(items, item)
-		}
-	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i]["id"].(int64) < items[j]["id"].(int64) })
-	return items, nil
-}
-
+// chatTranscript is chat.transcript: what seat did for one task, the newest limit items of its latest hire for it.
 func (e *Env) chatTranscript(c *rpc.Conn, params map[string]any) (any, error) {
-	before, err := rangedInt(params, "before", 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	since, err := rangedInt(params, "since", 0, 0)
-	if err != nil {
-		return nil, err
-	}
 	limit, err := limitOr(params, maxLimit, defaultLimit)
 	if err != nil {
 		return nil, err
 	}
-	if before != nil && since != nil {
-		return nil, badParam("before and since are one or the other", "since")
-	}
-	agent, err := e.chatAgent(params, true)
+	const agentRequired = true
+	seat, err := e.chatAgent(params, agentRequired)
 	if err != nil {
 		return nil, err
 	}
-	if agent, err = e.viewSeat(c, agent); err != nil {
+	if seat, err = e.viewSeat(c, seat); err != nil {
 		return nil, err
 	}
 	task, err := rangedInt(params, "task", 1, 0)
 	if err != nil {
 		return nil, err
 	}
-	var lo, hi int64 // with task: the ids of the seat's hire for it, from its start to its end (hi 0 while it runs)
-	if task != nil {
-		if lo, hi, err = e.hireSpan(agent, *task); err != nil {
-			return nil, err
-		}
-		if hi != 0 && (before == nil && since == nil || before != nil && *before > hi) {
-			before = &hi
-		}
-		if since != nil && *since < lo {
-			since = &lo
-		}
+	if task == nil {
+		return nil, badParam("task is required", "task")
 	}
-	window := transcript.ToolWindow{Limit: limit + 1} // what a before page keeps, and one more to say there is more
-	if since != nil {
-		window.Since, window.Limit = *since, maxLimit+1 // a since page keeps up to maxLimit of every source, whatever limit says
-	} else if before != nil {
-		window.Before = *before
-	}
-	tools, err := transcript.Tools(e.DB, agent, window)
+	from, to, err := e.hireSpan(seat, *task)
 	if err != nil {
 		return nil, err
 	}
-	items, err := e.transcriptItems(agent, tools)
+	working, err := e.working(seat)
 	if err != nil {
 		return nil, err
 	}
-	more := false
-	if since != nil { // from the second since is in: a source that wrote later in it has an id below it
-		floor := *since / 1_000_000 * 1_000_000
-		var kept []map[string]any
-		for _, it := range items {
-			if it["id"].(int64) >= floor {
-				kept = append(kept, it)
-			}
-		}
-		if len(kept) > maxLimit {
-			kept = kept[:maxLimit]
-		}
-		items = kept
-	} else {
-		var kept []map[string]any
-		for _, it := range items {
-			if before == nil || it["id"].(int64) < *before {
-				kept = append(kept, it)
-			}
-		}
-		if more = len(kept) > limit; more {
-			kept = kept[len(kept)-limit:]
-		}
-		items = kept
-	}
-	if items, err = e.withBashItems(agent, items, before, since, more); err != nil {
-		return nil, err
-	}
-	if task != nil {
-		var kept []map[string]any
-		for _, it := range items {
-			switch id := it["id"].(int64); {
-			case id < lo:
-				more = false // the page reached the hire's start
-			case hi == 0 || id < hi:
-				kept = append(kept, it)
-			}
-		}
-		items = kept
-	}
-	working, err := e.working(agent)
+	items, err := e.stepsIn(seat, from, to, working["turn_running"] == true, limit)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]any, len(items))
-	for i, it := range items {
-		out[i] = it
-	}
-	return map[string]any{"items": out, "more": more, "working": working}, nil
+	slices.SortStableFunc(items, func(a, b map[string]any) int { return cmp.Compare(a["id"].(int64), b["id"].(int64)) })
+	return map[string]any{"items": anySlice(items[max(0, len(items)-limit):]), "working": working}, nil
 }
 
-// hireSpan is the item ids of seat's latest hire for task tid: from the second it was hired to the end of the second it left, hi 0
-// while it is at work. A seat never hired for it is not_found (what: task).
-func (e *Env) hireSpan(seat string, tid int64) (lo, hi int64, err error) {
-	var id, at int64
+// hireSpan is seat's latest hire for task tid, from its second up to, not in, the one after it left, or no end while it is at work. A seat
+// never hired for it is not_found (what: task).
+func (e *Env) hireSpan(seat string, tid int64) (from, to int64, err error) {
+	var id int64
 	err = e.DB.QueryRow("SELECT id, ts FROM events WHERE kind = ? AND "+eventTask+" = ? AND json_extract(payload, '$.seat') = ? ORDER BY id DESC LIMIT 1",
-		temps.HiredEvent, tid, seat).Scan(&id, &at)
+		temps.HiredEvent, tid, seat).Scan(&id, &from)
 	if errors.Is(err, sql.ErrNoRows) {
 		nf := rpc.NotFoundError(fmt.Sprintf("%s was never hired for T%d", seat, tid))
 		nf.Data = map[string]any{"what": "task", "name": fmt.Sprint(tid)}
@@ -1164,11 +849,10 @@ func (e *Env) hireSpan(seat string, tid int64) (lo, hi int64, err error) {
 		temps.LeftEvent, tid, seat, id).Scan(&left); err != nil {
 		return 0, 0, err
 	}
-	lo = at * 1_000_000
 	if left.Valid {
-		hi = (left.Int64 + 1) * 1_000_000
+		return from, left.Int64 + 1, nil
 	}
-	return lo, hi, nil
+	return from, math.MaxInt64, nil
 }
 
 // working is the spec's Working: whether the agent's turn is running, and the line that says why it is held up.

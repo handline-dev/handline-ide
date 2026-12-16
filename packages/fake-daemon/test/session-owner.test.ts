@@ -15,8 +15,8 @@ test("a member reads another person's agent's transcript, steps and terminal thr
   const item = daemon.chat.seedItem(agent, { kind: 'tool', tool: 'Bash', text: 'make' });
   await assert.rejects(member.call('chat.step', { agent: 'no.such', item }), code('not_found'));
   assert.equal((await member.call('chat.step', { agent, item })).id, item);
-  await assert.rejects(member.call('chat.transcript', { agent, before: 1, since: 1 }), code('bad_request'));
-  assert.ok((await member.call('chat.transcript', { agent })).items.length > 0);
+  await assert.rejects(member.call('chat.transcript', { agent, task: 1, limit: 201 }), code('bad_request'));
+  assert.ok((await member.call('chat.transcript', { agent, task: 1 })).items.length > 0);
   await assert.rejects(member.call('terminal.attach', { agent, format: 'nope' as 'text' }), code('bad_request'));
   await assert.rejects(member.call('terminal.history', { terminal: 'no-such', before: 10, limit: 5 }), code('not_found'));
   await member.call('terminal.history', { terminal: tid(s), before: 10, limit: 5 });
@@ -37,6 +37,6 @@ test("a member's chat.locate carries the transcript, and the transcript events r
   member.onEvent((e) => seen.push(e));
   await member.subscribe(['chat']);
   daemon.chat.addItem(agent, { kind: 'reply', text: 'live' });
-  await until(() => seen.some((e) => e.type === 'chat.transcript'), 'the member gets the item');
+  await until(() => seen.some((e) => e.type === 'chat.line'), 'the member gets the item');
   member.close();
 });

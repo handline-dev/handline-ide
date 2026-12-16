@@ -1,9 +1,9 @@
 {
  "fixtures": [
   {
-   "name": "chat.transcript.a_tool_item_carries_its_line_count_and_chat_step_its_output",
-   "spec": "chat.transcript",
-   "about": "a tool item of chat.transcript carries no output: lines counts what the tool printed and dropped_lines what the store cut (0 or absent when none were); chat.step gives the item with its output. An item with no output has neither.",
+   "name": "chat.page.a_tool_item_carries_its_line_count_and_chat_step_its_output",
+   "spec": "chat.page",
+   "about": "a tool item of chat.page carries no output: lines counts what the tool printed and dropped_lines what the store cut (0 or absent when none were); chat.step gives the item with its output. An item with no output has neither.",
    "as": "founder",
    "steps": [
     {
@@ -23,7 +23,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.transcript",
+      "method": "chat.page",
       "params": {
        "agent": "{{output_agent}}"
       }
@@ -58,7 +58,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 3,
-      "method": "chat.transcript",
+      "method": "chat.page",
       "params": {
        "agent": "{{output_agent}}"
       }
@@ -86,7 +86,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.transcript",
+      "method": "chat.page",
       "params": {
        "agent": "{{output_agent}}"
       }

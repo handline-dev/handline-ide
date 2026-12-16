@@ -8,7 +8,6 @@ const STAMPED = new Set([
   'agent.get',
   'agent.strip',
   'agents.list',
-  'chat.messages',
   'chat.page',
   'chat.transcript',
   'daemon.status',

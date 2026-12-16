@@ -128,7 +128,7 @@ export const qk = {
   prompts: (d: string, agent: string) => keyOf(d, 'prompt.list', { agent }),
   operation: (d: string, operation: string) => keyOf(d, 'operation.get', { operation }),
   chatPage: (d: string, agent: string) => [...resourceKey(d, 'chat.page'), agent] as const,
-  /** A seat's conversation for one task (chat.transcript with task), apart from its agent-wide transcript. */
+  /** A seat's conversation for one task (chat.transcript). */
   workOf: (d: string, seat: string) => [...resourceKey(d, 'chat.transcript'), 'work', seat] as const,
   work: (d: string, seat: string, task: number) => [...qk.workOf(d, seat), task] as const,
   /** Every agent's lessons, and one agent's. */

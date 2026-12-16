@@ -29,7 +29,6 @@ export const reads = {
   "agent.strip": { resource: "strip", id: "agent", feed: "agents" },
   "access.list": { resource: "access", id: "agent", feed: "agents" },
   "schedules.list": { resource: "schedules" },
-  "chat.messages": { resource: "chat-messages", feed: "chat" },
   "chat.transcript": { resource: "chat-transcript", id: "agent", feed: "chat" },
   "chat.page": { resource: "chat-page", id: "agent", feed: "chat" },
   "chat.locate": { resource: "chat-locate" },
@@ -172,31 +171,6 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
   ],
   "attachment.removed": [
     "id"
-  ],
-  "chat.message": [
-    "id",
-    "at",
-    "state_at",
-    "from",
-    "to",
-    "state",
-    "landing",
-    "sending_reason",
-    "body",
-    "delivered_at",
-    "typed_at",
-    "landed_at",
-    "parent",
-    "kind",
-    "tasks"
-  ],
-  "chat.message_removed": [
-    "id"
-  ],
-  "chat.transcript": [
-    "id",
-    "at",
-    "kind"
   ],
   "chat.working": [
     "turn_running",

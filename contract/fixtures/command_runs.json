@@ -62,7 +62,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{runs_agent}}"
       }
@@ -167,7 +167,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{runs_agent}}"
       }
@@ -276,7 +276,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{runs_agent}}"
       }
@@ -400,7 +400,7 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 5,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
        "agent": "{{runs_agent}}"
       }

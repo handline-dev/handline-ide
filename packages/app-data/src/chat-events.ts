@@ -63,8 +63,9 @@ function dropLine(pages: ChatPages, { message, item }: ChatLineRemoved): ChatPag
 export function chatEvent({ qc, d, me }: Ctx, e: WireEvent): void {
   const agent = e.agent;
   if (!agent) return;
-  // A seat's record of a task is read again whole: its pages hold only that hire, which the event does not say.
-  if (e.type === 'chat.transcript' || e.type === 'chat.working') reread(qc, { queryKey: qk.workOf(d, agent) });
+  // A seat's record of a task is read again whole: it holds only that hire, which the event does not say.
+  const step = e.type === 'chat.line' && (e.data as unknown as ChatLine).item;
+  if (step || e.type === 'chat.working') reread(qc, { queryKey: qk.workOf(d, agent) });
   const key = qk.chatPage(d, agent);
   if (e.type === 'chat.line') {
     const line = e.data as unknown as ChatLine;

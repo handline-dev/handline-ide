@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
 import { Store } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
-import { useAgentDetail, useAgents, useChat, useRead, useServes, useTasks } from '#src/index.ts';
+import { useAgentDetail, useAgents, useChat, useRead, useServes, useTasks, useWorkTranscript } from '#src/index.ts';
 import { openStore, mount, probe, sleep, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -138,6 +138,16 @@ describe('a read', () => {
     await until(() => p.get().items.length === before, 'the removed line');
     daemon.emit('chat', 'chat.working', { agent: ARCH, data: { turn_running: true, line: 'Thinking', since: 't' } });
     await until(() => p.get().working.turn_running, 'the working line');
+  });
+
+  it("reads a seat's work again when a step of it is told", async () => {
+    const { store, daemon } = await connected();
+    const p = probe(() => useWorkTranscript(ARCH, 1));
+    await mount(store, p.node);
+    await until(() => p.get().isSuccess, 'the work');
+    const before = p.get().data!.items.length;
+    daemon.chat.addItem(ARCH, { kind: 'reply', text: 'next step' });
+    await until(() => p.get().data!.items.length === before + 1, 'the step');
   });
 });
 

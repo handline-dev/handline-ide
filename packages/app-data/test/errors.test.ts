@@ -21,7 +21,7 @@ describe('how an error is sorted for a view', () => {
   });
   it('gate unsupported and an unknown method are the not-served state', () => {
     expect(classify(rpc('refused', 'refused', { reason: 'r', gate: 'unsupported' })).kind).toBe('not_served');
-    expect(classify(rpc('bad_request', 'unknown method', { method: 'chat.messages' })).kind).toBe('not_served');
+    expect(classify(rpc('bad_request', 'unknown method', { method: 'no.such' })).kind).toBe('not_served');
     expect(classify(rpc('bad_request', 'bad field', { field: 'agent' })).kind).toBe('other');
   });
   it('a busy daemon is asked again after the wait it named, a few times', () => {

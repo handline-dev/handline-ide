@@ -220,7 +220,7 @@ func TestChatIsPendingWhileACommandRunIsOpen(t *testing.T) {
 	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'bob', 'p1', 'run it', 'landed', 'say')")
 	started := cmdruns.Now() - 10
 	panes := map[string]term.PaneRun{}
-	c := r.chat()
+	c := &Chat{}
 	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
 	r.scan(c)
 	if c.Pending() {

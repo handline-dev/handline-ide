@@ -95,13 +95,12 @@ func TestToolsReadOnlyTheCallsTheWindowNeedsAndFitOutputSaysWhatItCut(t *testing
 	if len(newest) != 2 || newest[0].Text != "c" || newest[1].Text != "d" || *newest[1].Output != "out-d" {
 		t.Fatalf("the newest two, oldest first: %+v", newest)
 	}
-	from, _ := Tools(r.DB, "bob", ToolWindow{Since: ItemID(newest[0].At, 0, 0), Limit: 10})
-	if len(from) != 2 || from[0].Text != "c" {
-		t.Fatalf("from the second of c: %+v", from)
+	span, _ := Tools(r.DB, "bob", ToolWindow{From: newest[0].At, To: newest[1].At})
+	if len(span) != 1 || span[0].Text != "c" {
+		t.Fatalf("from the second of c up to d's: %+v", span)
 	}
-	upTo, _ := Tools(r.DB, "bob", ToolWindow{Before: newest[0].ID, Limit: 10})
-	if len(upTo) != 2 || upTo[1].Text != "b" {
-		t.Fatalf("below the id of c: %+v", upTo)
+	if last, _ := Tools(r.DB, "bob", ToolWindow{To: newest[1].At, Limit: 1}); len(last) != 1 || last[0].Text != "c" {
+		t.Fatalf("the newest one before d: %+v", last)
 	}
 	if kept, dropped := FitOutput("1\n2\n3\n", 4); kept != "1\n2\n" || dropped != 1 {
 		t.Errorf("%q %d", kept, dropped)

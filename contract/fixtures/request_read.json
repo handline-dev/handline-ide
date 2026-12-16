@@ -23,9 +23,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "chat.messages",
+      "method": "chat.page",
       "params": {
-       "agent": "{{ask_agent}}"
+       "agent": "{{ask_agent}}",
+       "limit": 200
       }
      },
      "result": {

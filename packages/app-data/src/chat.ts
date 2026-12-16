@@ -252,7 +252,7 @@ export function useChatActions(agent: string) {
   };
 }
 
-/** What a seat did for one task, from its hire to its leave (or to now): chat.transcript with task, kept current by the chat feed. */
+/** What a seat did for one task, from its hire to its leave (or to now): chat.transcript, kept current by the chat feed. */
 export function useWorkTranscript(seat: string, task: number) {
   const { store, daemon, served } = useChatBase(seat);
   return useQuery({

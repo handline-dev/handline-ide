@@ -8,7 +8,7 @@ test("a person's ! message runs in a window of its own: rows stream into it, the
   await client.start();
   const agent = [...daemon.sessions.keys()][0];
   const sent = await client.call('chat.send', { agent, body: '!make test', request_id: 'b1' });
-  const run = async () => (await client.call('chat.messages', { agent })).messages.find((m) => m.id === sent.request)?.runs?.[0];
+  const run = async () => (await client.call('chat.page', { agent })).messages.find((m) => m.id === sent.request)?.runs?.[0];
   assert.equal((await run())?.state, 'running');
   assert.equal((await run())?.terminal, sent.terminal);
   daemon.settle();

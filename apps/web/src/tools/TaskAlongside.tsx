@@ -1,5 +1,5 @@
 // A task a seat of an agent holds or held is that agent's work beside its main task: the task page marks its assignee Sub and folds what
-// the seat did (chat.transcript with task) into one Work row, its current step live under it while the seat works.
+// the seat did (chat.transcript) into one Work row, its current step live under it while the seat works.
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useRead, useWorkTranscript } from '@handline/app-data';

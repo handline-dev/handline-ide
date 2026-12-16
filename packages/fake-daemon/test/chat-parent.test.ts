@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { ChatMessage } from '@handline/contract';
 import { setup } from '#src/helpers.ts';
 
-test("chat.messages and the live event carry the first words of a message's parent", async () => {
+test("chat.page and the live event carry the first words of a message's parent", async () => {
   const { daemon, client } = setup();
   await client.start();
   const agent = [...daemon.sessions.keys()][0];
@@ -11,17 +11,17 @@ test("chat.messages and the live event carry the first words of a message's pare
   const empty = daemon.chat.seed(agent, { body: '', from: 'human', to: agent });
   const answer = daemon.chat.seed(agent, { body: 'answer', from: agent, to: 'human', parent });
   const bare = daemon.chat.seed(agent, { body: 'bare', from: agent, to: 'human', parent: empty });
-  const { messages } = await client.call('chat.messages', { agent });
+  const { messages } = await client.call('chat.page', { agent });
   const of = (id: number) => messages.find((m) => m.id === id)!;
   assert.equal(of(answer).parent_text, '가😀'.repeat(150));
   assert.equal('parent_text' in of(bare), false);
   assert.equal('parent_text' in of(parent), false);
 
   const seen: ChatMessage[] = [];
-  client.onEvent((e) => e.type === 'chat.message' && seen.push(e.data as ChatMessage));
+  client.onEvent((e) => e.type === 'chat.line' && seen.push((e.data as { message: ChatMessage }).message));
   await client.subscribe(['chat']);
   daemon.chat.change(daemon.chat.find(answer), { state: 'landed' });
-  await client.call('chat.messages', { agent }); // the event goes out before this reply
+  await client.call('chat.page', { agent }); // the event goes out before this reply
   assert.equal(seen.at(-1)?.parent_text, '가😀'.repeat(150));
 });
 
@@ -38,7 +38,7 @@ test("another person's words to an agent are not given as a parent's outside the
     chat.seed(agent, { body: 'in their chat', from: agent, to: 'p2', parent: theirs }),
     chat.seed(agent, { body: 'of a task', from: agent, to: 'human', parent: given }),
   ];
-  const { messages } = await client.call('chat.messages', { agent });
+  const { messages } = await client.call('chat.page', { agent });
   assert.deepEqual(
     ids.map((id) => messages.find((m) => m.id === id)?.parent_text),
     [undefined, undefined, 'private', 'a task'],
