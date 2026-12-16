@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Handline",
+    "slug": "handline-phone",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "handline",
+    "ios": {
+      "bundleIdentifier": "dev.handline.phone",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Handline reaches your computer directly when both are on the same network."
+      }
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Handline scans the QR code your computer shows.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}

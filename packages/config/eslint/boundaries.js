@@ -7,7 +7,7 @@ const REACT = ['react', 'react-dom', 'react-native'].map((name) => ({ name, mess
 const RELATIVE = { regex: '^\\.', message: 'Import by package name, or by #path inside this package.' };
 const DEEP = { group: ['@handline/*/src/*'], message: 'Import the package entry, not its src.' };
 const QUERY = { group: ['@tanstack/react-query'], message: 'React Query lives in packages/app-data.' };
-const NO_APPS = { group: ['@handline/web', '@handline/mobile', '@handline/electron'], message: 'An app is never imported.' };
+const NO_APPS = { group: ['@handline/web', '@handline/phone', '@handline/electron'], message: 'An app is never imported.' };
 const NO_APP_PKGS = { group: ['@handline/app-*'], message: 'This package sits below the app packages.' };
 const NO_FAKE = {
   group: ['@handline/fake-daemon', '@handline/fake-daemon/*'],

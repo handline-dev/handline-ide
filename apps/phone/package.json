@@ -1,0 +1,42 @@
+{
+  "name": "@handline/phone",
+  "private": true,
+  "type": "module",
+  "description": "The iPhone app: React Native on the shared packages, with the Go client in a native module (its README)",
+  "main": "index.ts",
+  "imports": {
+    "#src/*": "./src/*",
+    "#test/*": "./test/*",
+    "#link": "./modules/handline-link/index.ts"
+  },
+  "scripts": {
+    "start": "expo start",
+    "go": "bash build-go.sh",
+    "prebuild": "expo prebuild --platform ios --no-install && cd ios && pod install",
+    "ios": "expo run:ios",
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@handline/app-core": "workspace:*",
+    "@handline/app-data": "workspace:*",
+    "@handline/app-react": "workspace:*",
+    "@handline/app-ui": "workspace:*",
+    "@handline/client": "workspace:*",
+    "@shopify/flash-list": "~2.3.2",
+    "expo": "~58.1.3",
+    "expo-camera": "~58.0.15",
+    "expo-image": "~58.0.19",
+    "marked": "15.0.12",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "devDependencies": {
+    "@handline/config": "workspace:*",
+    "@types/react": "~19.2.0",
+    "typescript": "~5.9.0",
+    "vitest": "^3"
+  }
+}
