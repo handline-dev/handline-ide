@@ -4,8 +4,9 @@ import { useOpensHere } from '#src/connection/clusters.tsx';
 import { Menu as M } from '@base-ui/react/menu';
 import { Copy, ExternalLink, Globe, PanelBottom, PanelRight, SquareArrowOutUpRight } from 'lucide-react';
 import { useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { howOf, PaneAgent, useOpenTab, type Gesture } from '#src/layout/openTab.tsx';
+import { FilesOf, howOf, PaneAgent, useOpenTab, type Gesture } from '#src/layout/openTab.tsx';
 import { askedIn } from '#src/layout/screenLayout.ts';
+import { carry, opened } from '#src/layout/kinds.tsx';
 import { openItems, type OpenItem } from '#src/layout/openItems.ts';
 import { copy } from '#src/ui/copy.ts';
 import { startTabDrag } from '#src/ui/dnd.tsx';
@@ -44,7 +45,8 @@ export function useNewTab(opens: string | null, options: Options = {}) {
 /** The props that make an element open `opens` (null: it opens no tab, only `here`). Plain Enter on a button or a link with an href
  * is left to its own click, so it does not open twice. */
 export function useOpenable(what: string | null, options: Options = {}) {
-  const opens = useOpensHere(what);
+  const files = useContext(FilesOf);
+  const opens = useOpensHere(what && opened(what, 'file') ? carry(what, files) : what);
   const go = useGo(opens, options);
   const agent = useContext(PaneAgent);
   return {

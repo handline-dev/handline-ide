@@ -15,6 +15,24 @@ export const isMarkdownPath = (path: string) => /\.(md|markdown)$/i.test(path);
 /** A path with a root of its own, which needs no agent's worktree to be in. */
 export const isRooted = (path: string) => /^~?\//.test(path);
 
+/** Where a path with no root may be: in `agent`'s worktree, then its workspace's folders; with no agent, in every workspace's, in order. */
+export function placesOf(
+  path: string,
+  {
+    agent,
+    agents,
+    workspaces,
+  }: {
+    agent: string | null;
+    agents: { key: string; workspace?: string | null }[];
+    workspaces: { key: string; folders: { path: string }[] }[];
+  },
+): { agent: string | null; path: string }[] {
+  const ws = agents.find((a) => a.key === agent)?.workspace;
+  const folders = workspaces.filter((w) => !agent || w.key === ws).flatMap((w) => w.folders);
+  return [...(agent ? [{ agent, path }] : []), ...folders.map((f) => ({ agent: null, path: `${f.path}/${path}` }))];
+}
+
 /** Whether the daemon turned down the path itself: what is there is not text (file.read), or no file it opens. */
 export const badPath = (e: unknown) => e instanceof RpcError && e.code === 'bad_request' && e.data?.field === 'path';
 

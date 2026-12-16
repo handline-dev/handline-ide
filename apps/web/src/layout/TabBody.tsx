@@ -61,7 +61,7 @@ export function TabBody({
             <PageTab opens={current?.opens} />
           </TabRoute.Provider>
           {current?.opens?.startsWith('code:') && <CodeTab key={current.opens} id={Number(current.opens.slice(5))} />}
-          {shown?.startsWith('file:') && <FileTab key={current!.id} agent={who ?? null} tab={current!.id} link={shown.slice(5)} />}
+          {shown?.startsWith('file:') && <FileTab key={current!.id} agent={own ? who : null} tab={current!.id} link={shown.slice(5)} />}
           {current?.opens?.startsWith('text:') && <TextTab key={current.opens} id={current.opens.slice(5)} />}
           {current?.opens?.startsWith('proposal:') && <ProposalView key={current.opens} id={Number(current.opens.slice(9))} />}
           {current?.opens?.startsWith('doc:') && <DocTab key={current.opens} at={current.opens.slice(4)} />}

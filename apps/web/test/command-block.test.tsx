@@ -13,6 +13,7 @@ vi.mock('#src/layout/openTab.tsx', async () => ({
   ShownTabs: (await import('react')).createContext(new Set<string>()),
   useOpenTab: () => openTab,
   PaneAgent: (await import('react')).createContext(undefined),
+  FilesOf: (await import('react')).createContext(null),
   howOf: () => 'here',
   inPane: (g: string) => (g === 'tab' ? 'here' : g),
   SHORTCUT: {},

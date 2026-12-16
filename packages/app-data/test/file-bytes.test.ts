@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DaemonClient } from '@handline/client';
-import { readFile } from '#src/file-bytes.ts';
+import { RpcError, type DaemonClient } from '@handline/client';
+import { firstFile, readFile } from '#src/file-bytes.ts';
 import type { FileData } from '#src/port.ts';
 
 /** A daemon that holds one file and answers `chunk` bytes a call. */
@@ -52,5 +52,38 @@ describe('readFile', () => {
     const read = readFile(d.client, { agent: null, path: '/w/x.mp4' }, { signal: stop.signal, onProgress: () => stop.abort() });
     await expect(read).rejects.toThrow();
     expect(d.asked).toHaveLength(2);
+  });
+});
+
+describe('firstFile', () => {
+  const asked = (says: Record<string, 'here' | RpcError>) => {
+    const call = async (_m: string, p: { path: string; agent?: string }) => {
+      const r = says[`${p.agent ?? ''}:${p.path}`] ?? new RpcError('not_found', 'not there', { what: 'file' });
+      if (r !== 'here') throw r;
+      return {};
+    };
+    return { call } as unknown as Pick<DaemonClient, 'call'>;
+  };
+  const [own, one, two] = [
+    { agent: 'a1', path: 'x.png' },
+    { agent: null, path: '/a/x.png' },
+    { agent: null, path: '/b/x.png' },
+  ];
+  const refused = new RpcError('refused', 'no', { gate: 'machine', reason: 'the machine does not answer' });
+
+  it('is the first place a file is at, past one without it or not read', async () => {
+    expect(await firstFile(asked({ 'a1:x.png': 'here', ':/a/x.png': 'here' }), [own, one, two])).toEqual(own);
+    expect(await firstFile(asked({ ':/b/x.png': 'here' }), [own, one, two])).toEqual(two);
+    expect(await firstFile(asked({ ':/a/x.png': refused, ':/b/x.png': 'here' }), [one, two])).toEqual(two);
+  });
+
+  it('is the one not read when no other has it, and null for none', async () => {
+    expect(await firstFile(asked({ ':/b/x.png': refused }), [own, one, two])).toEqual(two);
+    expect(await firstFile(asked({}), [own, one])).toBeNull();
+  });
+
+  it('settles on none while the daemon is busy', async () => {
+    const busy = new RpcError('daemon_busy', 'busy', { retry_after_ms: 1 });
+    await expect(firstFile(asked({ 'a1:x.png': busy, ':/b/x.png': 'here' }), [own, two])).rejects.toBe(busy);
   });
 });

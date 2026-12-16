@@ -1,5 +1,6 @@
 // What a right-click on anything that opens a tab offers, from what it opens. Pure.
-import { opened } from '#src/layout/kinds.tsx';
+import { splitSpace } from '#src/connection/clusters.tsx';
+import { opened, ownedBy } from '#src/layout/kinds.tsx';
 import { parseFileLink } from '#src/viewer/fileTarget.ts';
 import { SHORTCUT } from '#src/layout/openTab.tsx';
 
@@ -25,7 +26,8 @@ export function openItems(opens: string): OpenItem[] {
   ];
   const task = opened(opens, 'task');
   if (task) items.push({ id: 'copy', label: `Copy T${task}`, text: `T${task}`, name: 'the task number' });
-  const file = opened(opens, 'file');
+  const inner = splitSpace(opens).agent;
+  const file = opened(ownedBy(inner)?.kind ?? inner, 'file');
   if (file) items.push({ id: 'copy', label: 'Copy path', text: parseFileLink(file).path, name: 'the path' });
   return items;
 }

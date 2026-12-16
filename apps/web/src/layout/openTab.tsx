@@ -24,6 +24,8 @@ export const SHORTCUT: Partial<Record<Gesture, string>> = { tab: MAC ? '⌘ clic
 export const PaneOpen = createContext<Open | null>(null);
 /** The agent the pane a view sits in shows, its key with its cluster: what is dragged out of it is opened from that agent. */
 export const PaneAgent = createContext<string | null | undefined>(undefined);
+/** The agent whose worktree the files a view names are in, where that is not the pane's own agent (a task's). */
+export const FilesOf = createContext<string | null>(null);
 /** Whether the pane a view is drawn in has the keys; true outside a pane. */
 export const PaneFocused = createContext(true);
 /** What every pane of the workspace shows now (its active tab's `opens`); empty outside a workspace. */
