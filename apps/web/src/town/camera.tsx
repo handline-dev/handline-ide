@@ -7,6 +7,7 @@ import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, typ
 import { aimOf, type Middle } from '#src/town/aim.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import { leanBy } from '#src/town/pan.ts';
+import { whereabouts } from '#src/town/whereabouts.ts';
 
 /** How the picture changes as the camera moves across (aim.ts): where its middle-depth points are, the camera's `span` (metres), and
  *  for a camera at an x the founder's spot, if it is there, and what of the picture is drawn on. */
@@ -15,13 +16,12 @@ export type Aim = { middle: Middle; span: Pair; at: (eye: number) => { spot: Pai
 /** What the view is of: the picture's size, the pane's, the camera's aim, and the close-up's scale. */
 type Scene = { size: Pair; pane: Pair; aim: Aim; close: number };
 
-let kept: { level: number; o: Pair; eye: number | null } = { level: 1, o: [0, 0], eye: null };
 /** How long a step by a button or a key takes to ease to its level. */
 const EASE_MS = 150;
 
 function cameraOf() {
   const all = new Set<() => void>();
-  const s = { ...kept, scene: null as Scene | null, at: '' };
+  const s = { ...whereabouts.get().sight, scene: null as Scene | null, at: '' };
   /** Rests the picture where it belongs now, the camera across from the pane's middle; tells whoever follows it when it moved, or when
    *  `changed` already. */
   const rest = (changed = false) => {
@@ -36,10 +36,10 @@ function cameraOf() {
     const from = s.eye ?? (v.aim.span[0] + v.aim.span[1]) / 2;
     const aimed = aimOf({ place, middle: v.aim.middle, pane: v.pane[0], scale, span: v.aim.span, from });
     [s.o, s.eye] = [aimed.o, aimed.eye];
-    kept = { level: s.level, o: s.o, eye: s.eye };
     const at = `${Math.round(s.o[0])},${Math.round(s.o[1])},${s.eye}`;
     if (at === s.at && !changed) return;
     s.at = at;
+    whereabouts.looked({ level, o: s.o, eye: s.eye });
     all.forEach((l) => l());
   };
   /** To `level`, about the founder (settle); before it is out, the pane's middle kept still. */

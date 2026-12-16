@@ -1,6 +1,6 @@
 // The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
 // per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents.
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAgents, useNav, useRead, useRequests } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -14,7 +14,8 @@ import { useGoesOver } from '#src/layout/openTab.tsx';
 import { takeCarried } from '#src/layout/carry.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
-import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
+import { stepTown, useTownHistory } from '#src/town/history.ts';
+import { whereabouts } from '#src/town/whereabouts.ts';
 import { NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
 import { looksOf } from '@handline/app-core/look';
@@ -37,13 +38,17 @@ const COVER_MS = 2000;
 /** Whose another cluster's building is: its name, as the sidebar says it. */
 const placeOf = (a: Away) => (a.online ? a.name : `${a.name} · offline`);
 const statusOf = (h: House) => (h.working ? `${h.working} of ${h.people.length} at work` : 'Lights off');
-/** The pane's width over its height, kept as it resizes; a callback ref, so it follows the pane back from an office. */
-function useAspect(): [(el: HTMLDivElement | null) => void, number] {
+/** The pane's width over its height, kept as it resizes, null till it is first measured; a callback ref, so it follows the pane back from an
+ *  office. */
+function useAspect(): [(el: HTMLDivElement | null) => void, number | null] {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const [aspect, setAspect] = useState(16 / 9);
-  useEffect(() => {
+  const [aspect, setAspect] = useState<number | null>(null);
+  useLayoutEffect(() => {
     if (!el) return;
-    const seen = new ResizeObserver(([e]) => e.contentRect.height > 0 && setAspect(e.contentRect.width / e.contentRect.height));
+    const measure = () => el.clientHeight > 0 && setAspect(el.clientWidth / el.clientHeight);
+    // Before the first paint: the observer answers a frame later.
+    measure();
+    const seen = new ResizeObserver(measure);
     seen.observe(el);
     return () => seen.disconnect();
   }, [el]);
@@ -73,10 +78,10 @@ export function TownTab() {
   const away = useMemo(() => joined ?? [], [joined]);
   const houses = useMemo(() => [...town.houses, ...away.flatMap((a) => a.houses)], [town.houses, away]);
   const [pane, aspect] = useAspect();
-  const city = useMemo(() => cityOf(houses, aspect), [houses, aspect]);
-  const [picked, setPicked] = useState<string | null>(() => lastPlace()?.house ?? null);
+  const city = useMemo(() => cityOf(houses, aspect ?? 16 / 9), [houses, aspect]);
+  const [picked, setPicked] = useState<string | null>(() => whereabouts.get().house);
   // The office the one shown is visited from, so it only shows.
-  const [from, setFrom] = useState<string | null>(() => lastPlace()?.from ?? null);
+  const [from, setFrom] = useState<string | null>(() => whereabouts.get().from);
   // A joined building gone back to waits for its cluster's read, rather than show the city first.
   const pending = !joined || joined.some((a) => a.pending);
   const read = mine && !!joined && !(pending && picked && splitSpace(picked).cluster);
@@ -196,6 +201,11 @@ export function TownTab() {
     },
     back: from ? () => enter(from) : undefined,
   });
+  // An office gone, or not answering yet, shows the city. Once the founder walks there it is in the city, not called back in later.
+  const letGo = () => {
+    setPicked(null);
+    setFrom(null);
+  };
   const backToTown = () => {
     stepTown();
     setTouring(false);
@@ -239,14 +249,18 @@ export function TownTab() {
                       </InBar>
                     )}
                     <div ref={pane} className="relative flex min-h-0 flex-1">
-                      <CityView
-                        city={city}
-                        cars={Math.min(working, MAX_CARS)}
-                        signs={signs}
-                        left={left}
-                        onEnter={enter}
-                        onMade={(name) => setMade({ name })}
-                      />
+                      {/* Not in another shape first, where the founder would stand elsewhere. */}
+                      {aspect !== null && (
+                        <CityView
+                          city={city}
+                          cars={Math.min(working, MAX_CARS)}
+                          signs={signs}
+                          left={left}
+                          onWalk={picked && !house ? letGo : undefined}
+                          onEnter={enter}
+                          onMade={(name) => setMade({ name })}
+                        />
+                      )}
                       {!covered && !toured && town.houses.length > 0 && (
                         <TourNote teams={town.houses.length} onLook={lookAround} onClose={() => setToured(true)} />
                       )}
