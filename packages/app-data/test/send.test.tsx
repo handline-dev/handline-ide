@@ -4,8 +4,9 @@ import { setup } from '@handline/fake-daemon/helpers';
 import { RpcError } from '@handline/client';
 import { Store } from '@handline/app-core/shared';
 import { rememberAttachment } from '#src/attachments.ts';
-import { useChat, useChatActions } from '#src/index.ts';
-import { mount, probe, unmount, until } from '#test/harness.tsx';
+import { keepData, makeQueryClient, restoreKept, useChat, useChatActions } from '#src/index.ts';
+import { forgetRow } from '#src/send-ops.ts';
+import { DAEMON, mount, probe, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
 const AUD = 'handline.auditor'; // a structured session in the fake daemon
@@ -99,6 +100,39 @@ describe('send as one operation with a receipt', () => {
     act(() => v.get().chat.refetch());
     await act(() => new Promise((r) => setTimeout(r, 100)));
     expect(rows('kept')).toHaveLength(0);
+  });
+
+  it('a failed message is there after a restart, and its Retry sends the same operation with its task', async () => {
+    const { store, v, rows } = await connected();
+    const m = new Map<string, string>();
+    const kv = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, x: string) => void m.set(k, x) };
+    const call = store.client.call.bind(store.client);
+    let lost = true;
+    const spy = vi
+      .spyOn(store.client, 'call')
+      .mockImplementation(((method: never, p: never) =>
+        method === 'chat.send' && lost ? Promise.reject(new RpcError('transport', 'closed')) : call(method, p)) as never);
+    const stop = keepData({ kv, daemon: DAEMON, store, qc: makeQueryClient() });
+    act(() => v.get().act.send('brief', { task: { title: 'Fix' } }));
+    act(() => v.get().act.send('dropped'));
+    await until(() => rows('brief')[0]?.state === 'failed' && rows('dropped')[0]?.state === 'failed', 'the failed rows');
+    act(() => v.get().act.discard(rows('dropped')[0].id));
+    stop();
+    forgetRow(rows('brief')[0].id); // the memory a restart loses
+    await unmount();
+
+    const qc = makeQueryClient();
+    restoreKept({ kv, daemon: DAEMON, store, qc });
+    await mount(store, v.node, qc);
+    await until(() => v.get().chat.status === 'ready' && rows('brief').length === 1, 'the failed row again');
+    expect(rows('dropped')).toHaveLength(0);
+    lost = false;
+    act(() => v.get().act.retry(rows('brief')[0].id));
+    const sent = () =>
+      spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { body: string; request_id: string; task?: { title: string } });
+    await until(() => sent().length === 3, 'the retry');
+    expect(sent()[2]).toEqual(sent()[0]);
+    expect(sent()[2].task).toEqual({ title: 'Fix' });
   });
 
   it('a message keeps its picture through one failed retry after another', async () => {
