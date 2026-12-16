@@ -1,0 +1,136 @@
+import { ArrowUp, Plus, RotateCw, Square, X } from 'lucide-react-native';
+import { useEffect, type ReactNode } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useDraft } from '@handline/app-data';
+import { useBox, usePictures } from '#src/chat/pictures.ts';
+import { RoundButton } from '#src/ui/Button.tsx';
+import { notice } from '#src/ui/toasts.ts';
+import { useTheme } from '#src/ui/theme.ts';
+
+interface Props {
+  /** Whose unsent words and pictures it holds: an agent's key, or `task:<id>`. */
+  box: string;
+  placeholder: string;
+  onSend: (text: string, pictures: string[]) => void;
+  /** Shows Stop in place of Send while nothing is written. */
+  stop?: () => void;
+  above?: ReactNode;
+  /** In place of the round Send: a button with its word. */
+  sendAs?: (send: { press: () => void; disabled: boolean }) => ReactNode;
+  autoFocus?: boolean;
+  /** False where an answer takes words alone. */
+  withPictures?: boolean;
+}
+
+/** The box a person writes in: + for pictures, the words, and one round button. */
+export function Composer({ box: name, placeholder, onSend, stop, above, sendAs, autoFocus = false, withPictures = true }: Props) {
+  const theme = useTheme();
+  const box = useBox(name);
+  const [text, setText] = useDraft(box);
+  const pictures = usePictures(box);
+  const empty = !text.trim() && !pictures.drafts.length;
+  const disabled = empty || pictures.busy;
+  const { problem } = pictures;
+  useEffect(() => {
+    if (problem) notice(problem);
+  }, [problem]);
+  const press = () => {
+    onSend(text.trim(), pictures.ids);
+    setText('');
+    pictures.clear();
+  };
+  return (
+    <View style={[s.bar, { borderColor: theme.line, backgroundColor: theme.bg }]}>
+      {above}
+      {pictures.drafts.length > 0 && (
+        <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={s.pictures}>
+          {pictures.drafts.map((d) => (
+            <Picture key={d.key} draft={d} retry={() => pictures.retry(d.key)} remove={() => pictures.remove(d.key)} />
+          ))}
+        </ScrollView>
+      )}
+      <View style={s.line}>
+        {withPictures && <RoundButton label="Add a picture" icon={Plus} size={40} onPress={() => void pictures.pick()} />}
+        <TextInput
+          accessibilityLabel={placeholder}
+          style={[s.box, { borderColor: theme.lineStrong, color: theme.ink }]}
+          value={text}
+          onChangeText={setText}
+          placeholder={placeholder}
+          placeholderTextColor={theme.hint}
+          multiline
+          autoFocus={autoFocus}
+        />
+        {sendAs ? (
+          sendAs({ press, disabled })
+        ) : stop && empty ? (
+          <RoundButton label="Stop" icon={Square} solid size={40} ground={theme.ink} ink={theme.bg} onPress={stop} />
+        ) : (
+          <RoundButton
+            label="Send"
+            icon={ArrowUp}
+            size={40}
+            ground={theme.accent}
+            ink={theme.accentInk}
+            disabled={disabled}
+            onPress={press}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+type Draft = ReturnType<typeof usePictures>['drafts'][number];
+
+function Picture({ draft, retry, remove }: { draft: Draft; retry: () => void; remove: () => void }) {
+  return (
+    <View>
+      <Image source={{ uri: draft.preview }} style={[s.picture, !draft.attachment && s.going]} accessibilityLabel={draft.name} />
+      {!draft.attachment && (
+        <View style={s.over} pointerEvents="box-none">
+          {draft.error ? (
+            <RoundButton label="Retry" icon={RotateCw} size={32} ground="#000000a6" ink="#ffffff" onPress={retry} />
+          ) : (
+            <ActivityIndicator />
+          )}
+        </View>
+      )}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${draft.name}`} hitSlop={10} onPress={remove} style={s.remove}>
+        <X size={14} color="#ffffff" />
+      </Pressable>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
+  line: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  box: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 140,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingTop: 9,
+    paddingBottom: 9,
+    fontSize: 17,
+    lineHeight: 21,
+  },
+  pictures: { gap: 10, paddingTop: 6, paddingRight: 8 },
+  picture: { width: 64, height: 64, borderRadius: 10 },
+  going: { opacity: 0.5 },
+  over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  remove: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1f2126',
+  },
+});

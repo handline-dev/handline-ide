@@ -13,6 +13,15 @@ the messages.
   relay is left once the door answers again. A change of the phone's network, or the app coming back to the front, asks the
   computer at once and takes no answer within 2 seconds as gone.
 
+- **The screens.** `src/shell` has the stack, the tabs and the links; `src/requests`, `src/chat`, `src/task`, `src/settings` and
+  `src/join` one part each, on `src/ui`. They are drawn here, in React Native: what they show, in which order and words, and
+  every read and write comes from `packages/app-core` and `packages/app-data`, colours and type from `packages/tokens`.
+- **An answer given with no connection** is kept in the app's storage with its `request_id` until the computer answers it
+  (`src/keptAnswers.ts`), so it goes at the next start too. One still in its Undo time goes when the app leaves the front.
+- **Links.** `handline://task/<number>` and `handline://chat/<agent's key>` open a task and a chat; `handline://pair?...` fills in
+  the paste sheet.
+- **The agents' pictures** are the Mac app's, copied into `assets/` by `pictures.mjs` before each start, prebuild and build.
+
 ## Build it
 
 By hand, on a Mac with Xcode and CocoaPods; no CI job builds it.

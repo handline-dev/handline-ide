@@ -1,0 +1,72 @@
+// The app's screens under one stack, so the back swipe works from every one of them.
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { linking, nav, type Screens } from '#src/shell/nav.ts';
+import { Tabs } from '#src/shell/Tabs.tsx';
+import { Conversation } from '#src/chat/Conversation.tsx';
+import { First } from '#src/join/First.tsx';
+import { Paste } from '#src/join/Paste.tsx';
+import { Scan } from '#src/join/Scan.tsx';
+import { Item } from '#src/requests/Item.tsx';
+import { Settings } from '#src/settings/Settings.tsx';
+import { FileScreen } from '#src/task/FileScreen.tsx';
+import { Task } from '#src/task/Task.tsx';
+import { useTheme } from '#src/ui/theme.ts';
+import { Viewer } from '#src/ui/Viewer.tsx';
+
+const Stack = createNativeStackNavigator<Screens>();
+
+/** `joined`: a cluster is shown; without one there are only the ways to join. `ready` runs once a screen can be opened. */
+export function Navigator({ joined, ready }: { joined: boolean; ready: () => void }) {
+  const theme = useTheme();
+  const base = theme.dark ? DarkTheme : DefaultTheme;
+  const colors = { ...base.colors, primary: theme.link, background: theme.bg, card: theme.bg, text: theme.ink, border: theme.line };
+  return (
+    <NavigationContainer ref={nav} linking={joined ? linking : undefined} theme={{ ...base, colors }} onReady={ready}>
+      <Stack.Navigator
+        screenOptions={{
+          headerBackButtonDisplayMode: 'minimal',
+          headerShadowVisible: false,
+          headerTintColor: theme.ink,
+          headerTitleAlign: 'center',
+        }}
+      >
+        {/* getId: a link from one task, chat or file to another opens a screen of its own over it. */}
+        {joined ? (
+          <>
+            <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+            <Stack.Screen name="Item" component={Item} options={{ title: '', animationTypeForReplace: 'push' }} />
+            <Stack.Screen name="Chat" getId={({ params }) => params.agent} component={Conversation} options={{ title: '' }} />
+            <Stack.Screen name="Task" getId={({ params }) => String(params.task)} component={Task} options={{ title: '' }} />
+            <Stack.Screen
+              name="File"
+              getId={({ params: p }) => `${p.task ?? p.agent}:${p.path}`}
+              component={FileScreen}
+              options={{ title: '' }}
+            />
+            <Stack.Screen
+              name="Pictures"
+              component={Viewer}
+              options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', statusBarStyle: 'light' }}
+            />
+            <Stack.Screen name="Settings" component={Settings} options={{ headerShown: false, presentation: 'modal' }} />
+          </>
+        ) : (
+          <Stack.Screen name="First" component={First} options={{ headerShown: false, statusBarStyle: 'dark' }} />
+        )}
+        <Stack.Screen name="Scan" component={Scan} options={{ headerShown: false, presentation: 'card', statusBarStyle: 'light' }} />
+        <Stack.Screen
+          name="Paste"
+          component={Paste}
+          options={{
+            headerShown: false,
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.28],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 28,
+          }}
+        />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}

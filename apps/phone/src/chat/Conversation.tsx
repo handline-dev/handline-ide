@@ -1,0 +1,161 @@
+import { useIsFocused, useNavigation, type StaticScreenProps } from '@react-navigation/native';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { ActivityIndicator, Keyboard, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
+import {
+  useAgentDetail,
+  useChat,
+  useChatActions,
+  useChatReadMarks,
+  useChatRows,
+  useNameOf,
+  usePromptAnswer,
+  useVerbRun,
+} from '@handline/app-data';
+import type { Prompt } from '@handline/client';
+import { Composer } from '#src/chat/Composer.tsx';
+import { Row, rowKey } from '#src/chat/Row.tsx';
+import { LiveLine } from '#src/chat/Steps.tsx';
+import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
+import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
+import { FilesOf } from '#src/ui/Markdown.tsx';
+import { Screen, Waiting } from '#src/ui/Screen.tsx';
+import { SIDE } from '#src/ui/theme.ts';
+import { useLost } from '#src/ui/Toast.tsx';
+import { Txt } from '#src/ui/Txt.tsx';
+
+const shown = (r: ChatRow) => 'events' in r || r.kind === 'record' || !drawsNothing(r);
+/** The answers of an agent that asks nothing. */
+const NONE: Prompt = { id: '', agent: '', kind: 'permission', tool: null, command: null, reason: null, lines: [], options: [], since: '' };
+/** How far from the newest line, in points, still counts as reading it. */
+const NEAR = 120;
+
+export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
+  const { agent } = route.params;
+  const nav = useNavigation();
+  useLayoutEffect(() => {
+    nav.setOptions({ headerTitle: () => <HeaderAgent who={agent} /> }); // the stack's options, which the app's list of screens does not type
+  }, [nav, agent]);
+  const prompt = useAgentDetail(agent).data?.prompt;
+  const a = usePromptAnswer(agent, prompt ?? NONE);
+  const name = useNameOf()(agent);
+  // One chat whether a prompt stands or not, so its list keeps its place and its box the keyboard.
+  if (!prompt) return <Talk agent={agent} />;
+  const ask = (
+    <View style={s.row}>
+      <PromptAsk p={prompt} a={a} />
+    </View>
+  );
+  return (
+    <Talk
+      agent={agent}
+      foot={ask}
+      answer={<PromptBar p={prompt} a={a} name={name} />}
+      writes={prompt.kind !== 'question' || !!prompt.multi || !prompt.options.length}
+    />
+  );
+}
+
+/** `answer` stands above the box, or in its place when `writes` is false. */
+function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: ReactNode; answer?: ReactNode; writes?: boolean }) {
+  const chat = useChat(agent);
+  const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
+  const { send, retry, discard } = useChatActions(agent);
+  const run = useVerbRun(agent);
+  const name = useNameOf()(agent);
+  const lost = useLost();
+  useChatReadMarks(agent, chat, { focused: useIsFocused() });
+  const list = useRef<FlashListRef<ChatRow>>(null);
+  const near = useRef(true);
+  const toEnd = () => void list.current?.scrollToEnd({ animated: true });
+  // Only the person's own scrolling moves their place: the keyboard makes the list shorter, and one read at its end stays there.
+  const byHand = useRef(false);
+  useEffect(() => {
+    const on = [
+      Keyboard.addListener('keyboardWillShow', () => (byHand.current = false)),
+      Keyboard.addListener('keyboardDidShow', () => near.current && toEnd()),
+    ];
+    return () => on.forEach((x) => x.remove());
+  }, []);
+  const rows = lines.rows.filter(shown);
+  const live = chat.working.turn_running ? chat.working : undefined;
+  const last = rows.at(-1);
+  const liveRow = live && last && 'kind' in last && last.kind === 'record' ? last : null;
+  const files = useMemo(() => ({ agent }), [agent]);
+  const post = (text: string, attachments: string[]) => {
+    send(text, { attachments });
+    near.current = true;
+    requestAnimationFrame(toEnd);
+  };
+  const scrolled = ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!byHand.current) return;
+    near.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR;
+    chat.holdPlace(!near.current);
+  };
+  const box = <Composer box={agent} placeholder={`Message ${name}`} stop={live && (() => run(VERBS.interrupt))} onSend={post} />;
+  return (
+    <Screen
+      bar={
+        <>
+          {answer}
+          {(writes || !answer) && box}
+        </>
+      }
+    >
+      <FilesOf.Provider value={files}>
+        {chat.status === 'ready' ? (
+          <FlashList
+            ref={list}
+            data={rows}
+            extraData={live}
+            style={lost && s.dim}
+            contentContainerStyle={s.content}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+            keyExtractor={rowKey}
+            getItemType={(r) => ('events' in r ? 'card' : r.kind)}
+            renderItem={({ item }) => (
+              <View style={s.row}>
+                <Row r={item} lines={lines} live={item === liveRow ? live : undefined} resend={{ retry, discard }} />
+              </View>
+            )}
+            onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
+            onScrollBeginDrag={() => (byHand.current = true)}
+            scrollEventThrottle={64}
+            onScroll={scrolled}
+            ListHeaderComponent={chat.loadingOlder ? <ActivityIndicator style={s.older} /> : null}
+            ListEmptyComponent={
+              !live && !foot ? (
+                <Txt tone="muted" style={s.none}>
+                  No messages yet
+                </Txt>
+              ) : null
+            }
+            ListFooterComponent={
+              <>
+                {live && !liveRow && !foot && (
+                  <View style={s.row}>
+                    <LiveLine live={live} />
+                  </View>
+                )}
+                {foot}
+              </>
+            }
+          />
+        ) : (
+          <Waiting failed={chat.status === 'error'} retry={chat.refetch} />
+        )}
+      </FilesOf.Provider>
+    </Screen>
+  );
+}
+
+const s = StyleSheet.create({
+  dim: { opacity: 0.45 },
+  content: { paddingVertical: 12 },
+  row: { paddingHorizontal: SIDE, paddingVertical: 8 },
+  older: { paddingVertical: 12 },
+  none: { textAlign: 'center', paddingVertical: 64 },
+});

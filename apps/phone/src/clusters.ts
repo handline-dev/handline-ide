@@ -22,14 +22,24 @@ export const saidBy = (e: unknown): string => {
   return text.split('Caused by: ').at(-1)!.trim();
 };
 
+interface Told {
+  /** Another cluster is about to be shown. */
+  switching?: () => void;
+  /** This phone left the cluster. */
+  left?: (id: string) => void;
+}
+
 export class Clusters {
   state: ClustersState = { list: null, unreadable: false, removed: null };
   private listeners = new Set<() => void>();
   private reads = 0;
   private readonly link: NativeLink;
 
-  constructor(link: NativeLink) {
+  private readonly told: Told;
+
+  constructor(link: NativeLink, told: Told = {}) {
     this.link = link;
+    this.told = told;
     link.addListener('removed', ({ name }) => {
       this.set({ removed: { name } });
       void this.read();
@@ -59,12 +69,14 @@ export class Clusters {
   }
 
   async join(link: string): Promise<void> {
+    this.told.switching?.();
     await this.link.join(link.trim());
     this.set({ removed: null });
     await this.read();
   }
 
   async pick(id: string): Promise<void> {
+    this.told.switching?.();
     await this.link.pick(id);
     await this.read();
   }
@@ -72,7 +84,9 @@ export class Clusters {
   /** False when the cluster's master was not reached and still lists this phone. */
   async leave(id: string): Promise<boolean> {
     try {
-      return await this.link.leave(id);
+      const reached = await this.link.leave(id);
+      this.told.left?.(id);
+      return reached;
     } finally {
       await this.read();
     }

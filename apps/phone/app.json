@@ -4,24 +4,36 @@
     "slug": "handline-phone",
     "version": "0.0.1",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "scheme": "handline",
     "ios": {
       "bundleIdentifier": "dev.handline.phone",
       "supportsTablet": false,
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Handline reaches your computer directly when both are on the same network."
+        "NSLocalNetworkUsageDescription": "Handline reaches your computer directly when both are on the same network.",
+        "NSPhotoLibraryAddUsageDescription": "Handline saves the pictures you pick to your photos."
       }
     },
     "plugins": [
       [
         "expo-camera",
         {
-          "cameraPermission": "Handline scans the QR code your computer shows.",
+          "cameraPermission": "Handline scans the code your Mac shows and sends the pictures you take.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Handline sends the pictures you pick to an agent.",
+          "cameraPermission": "Handline scans the code your Mac shows and sends the pictures you take.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-sqlite",
+      "expo-asset",
+      "expo-sharing"
     ]
   }
 }

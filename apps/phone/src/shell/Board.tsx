@@ -1,0 +1,59 @@
+// One cluster: its own store and connection, for as long as it is the one shown.
+import { useEffect, useState, type ReactNode } from 'react';
+import { Store } from '@handline/app-core/shared';
+import { DataProvider, isSettled, why } from '@handline/app-data';
+import { DaemonProvider } from '@handline/app-react';
+import { DaemonClient, type CallParams, type MethodName, type Methods } from '@handline/client';
+import { Link } from '#link';
+import { answersOf, connect } from '#src/shell/session.ts';
+import type { Cluster } from '#src/clusters.ts';
+import { KeptAnswers, type AnswerStore, type KeptAnswer } from '#src/keptAnswers.ts';
+import { phonePort } from '#src/port.ts';
+import { WithToast } from '#src/ui/Toast.tsx';
+import { notice } from '#src/ui/toasts.ts';
+
+const storeOf = (cluster: string): AnswerStore => ({
+  read: () => phonePort.kept.read<KeptAnswer[]>(answersOf(cluster), []),
+  write: (list) => phonePort.kept.write(answersOf(cluster), list.length ? list : undefined),
+});
+
+let ids = 0;
+const newId = () => `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${++ids}`;
+
+/** The client, with each answer of the person's kept on the phone until the computer answered it. */
+class PhoneClient extends DaemonClient {
+  private readonly kept: KeptAnswers;
+
+  constructor(cluster: string) {
+    super({ client: 'ios', connect: () => connect(cluster), newRequestId: newId });
+    this.kept = new KeptAnswers(storeOf(cluster), newId);
+    this.pressed = (m, p) => this.kept.pressed(m, p);
+    void this.kept.resend(
+      (m, p) => super.call(m, p),
+      (e) => !isSettled(e) && notice(why(e)),
+    );
+  }
+
+  override call<M extends MethodName>(method: M, params: CallParams<M>): Promise<Methods[M]['result']> {
+    return this.kept.call((m, p) => super.call(m, p), method, params);
+  }
+}
+
+export function Board({ cluster, children }: { cluster: Cluster; children: ReactNode }) {
+  const [store] = useState(() => new Store(new PhoneClient(cluster.id)));
+  useEffect(() => {
+    const path = Link.addListener('path', () => store.client.retryNow());
+    const told = store.onNotice((n) => n.level === 'fail' && notice(n.text));
+    return () => {
+      path.remove();
+      told();
+    };
+  }, [store]);
+  return (
+    <DaemonProvider store={store} notify={false}>
+      <DataProvider daemonId={cluster.id}>
+        <WithToast>{children}</WithToast>
+      </DataProvider>
+    </DaemonProvider>
+  );
+}
