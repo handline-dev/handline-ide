@@ -33,6 +33,8 @@ const bad: [string, string, string][] = [
   ['a relative import()', 'apps/web/src/zz.ts', "void import('./zz.ts');\n"],
   ['a relative vi.mock', 'apps/web/test/zz.ts', "vi.mock('../src/zz.ts');\n"],
   ['the electron app from a package', 'packages/app-data/src/zz.ts', "import '@handline/electron';\n"],
+  ['the phone app from a package', 'packages/app-data/src/zz.ts', "import '@handline/phone';\n"],
+  ['React Query in the phone app', 'apps/phone/src/zz.ts', "import '@tanstack/react-query';\n"],
   ['React Query outside app-data', 'packages/app-react/src/zz.ts', "import '@tanstack/react-query';\n"],
   ['React Query in an app', 'apps/web/src/zz.ts', "import '@tanstack/react-query';\n"],
   ['the fake daemon in app source', 'apps/web/src/zz.ts', "import '@handline/fake-daemon/daemon';\n"],

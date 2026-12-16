@@ -1,0 +1,119 @@
+import ExpoModulesCore
+import Network
+import Phone
+import UIKit
+
+// The Go client for JavaScript: the clusters this phone joined, and the messages of the connection to the one it shows. No credential
+// passes here: Go keeps them in the Keychain (Keychain.swift).
+public class HandlineLinkModule: Module {
+  // One Go client for the app's life: a JavaScript reload makes the module anew, not the client.
+  private static let receiver = Receiver()
+  private static let client = PhoneClient(Keychain(), recv: receiver)!
+  private static let network = NetworkWatch(client: client) { receiver.module?.sendEvent("path", [:]) }
+
+  private let calls = DispatchQueue(label: "dev.handline.phone.calls", attributes: .concurrent)
+  private let sends = DispatchQueue(label: "dev.handline.phone.sends") // messages leave in the order they were sent
+
+  public func definition() -> ModuleDefinition {
+    Name("HandlineLink")
+    Events("message", "closed", "removed", "path")
+
+    OnCreate {
+      Self.receiver.module = self
+      Self.network.start()
+    }
+
+    AsyncFunction("clusters") { () throws -> String in
+      var err: NSError?
+      let list = Self.client.clusters(&err)
+      if let err { throw Refused(err) }
+      return list
+    }.runOnQueue(calls)
+
+    AsyncFunction("join") { (link: String) throws -> String in
+      let name = DispatchQueue.main.sync { UIDevice.current.name }
+      var err: NSError?
+      let id = Self.client.join(link, name: name, error: &err)
+      if let err { throw Refused(err) }
+      return id
+    }.runOnQueue(calls)
+
+    AsyncFunction("pick") { (cluster: String) throws in
+      do { try Self.client.pick(cluster) } catch { throw Refused(error) }
+    }.runOnQueue(calls)
+
+    AsyncFunction("leave") { (cluster: String) throws -> Bool in
+      var told: ObjCBool = false
+      do { try Self.client.leave(cluster, ret0_: &told) } catch { throw Refused(error) }
+      return told.boolValue
+    }.runOnQueue(calls)
+
+    AsyncFunction("connect") { (cluster: String) throws -> Int64 in
+      var conn: Int64 = 0
+      do { try Self.client.connect(cluster, ret0_: &conn) } catch { throw Refused(error) }
+      return conn
+    }.runOnQueue(calls)
+
+    AsyncFunction("send") { (conn: Int64, data: String) throws in
+      do { try Self.client.send(conn, data: data) } catch { throw Refused(error) }
+    }.runOnQueue(sends)
+
+    Function("close") { (conn: Int64) in Self.client.close(conn) }
+  }
+}
+
+// What Go answered a call with, in its own words.
+final class Refused: Exception, @unchecked Sendable {
+  private let said: String
+  init(_ error: Error) {
+    said = error.localizedDescription
+    super.init()
+  }
+  override var reason: String { said }
+}
+
+final class Receiver: NSObject, PhoneReceiverProtocol {
+  weak var module: HandlineLinkModule?
+  func message(_ conn: Int64, data: String?) { module?.sendEvent("message", ["conn": conn, "data": data ?? ""]) }
+  func closed(_ conn: Int64, why: String?) { module?.sendEvent("closed", ["conn": conn, "why": why ?? ""]) }
+  func removed(_ cluster: String?, name: String?) {
+    module?.sendEvent("removed", ["cluster": cluster ?? "", "name": name ?? ""])
+  }
+}
+
+// Tells Go when the way to the network changed, and when the app is back in front, as iOS stops its timers and may drop its connections
+// while it is away.
+final class NetworkWatch {
+  private let client: PhoneClient
+  private let told: () -> Void
+  private let monitor = NWPathMonitor()
+  private let queue = DispatchQueue(label: "dev.handline.phone.path")
+  private var path: NWPath?
+  private var started = false
+
+  init(client: PhoneClient, told: @escaping () -> Void) {
+    self.client = client
+    self.told = told
+  }
+
+  func start() {
+    if started { return }
+    started = true
+    monitor.pathUpdateHandler = { [weak self] new in
+      guard let self else { return }
+      let was = self.path
+      self.path = new
+      if let was, was != new { self.changed() } // the first is the path as it is
+    }
+    monitor.start(queue: queue)
+    NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in
+      guard let self else { return }
+      self.queue.async { self.changed() }
+    }
+  }
+
+  private func changed() {
+    client.networkChanged()
+    told()
+  }
+}

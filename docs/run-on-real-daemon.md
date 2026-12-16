@@ -43,7 +43,10 @@ on the other device (a browser, or the phone app's scanner). Without the app, `h
 and `link:`. A code works once and expires in a few minutes. Listing and revoking devices are in Settings > Devices.
 
 - **Browser:** open the link, or `http://<name>:7443` and paste the code. The agent list appears.
-- **Phone:** the phone app, with Tailscale on and signed in to the same tailnet, scans the QR or takes the link.
+- **iPhone:** the app ([how to build it](../apps/phone/README.md)) scans the QR, takes the link pasted, or opens a
+  `handline://` link. It joins on the network the link names: the Mac's Tailscale address, with Tailscale on and signed in to
+  the same tailnet on the phone, or its Wi-Fi address (below). When the Mac is signed in to the account server, the app
+  goes on through [the relay](relay.md) wherever that address does not answer, and returns to it when it does.
 
 **Common failures:**
 
