@@ -76,7 +76,7 @@ const joinRecords = (a: TurnRecord, b: TurnRecord, between: ChatRow[]): TurnReco
 function block(rows: ChatRow[]): ChatRow[] {
   const quiets = rows.filter(quiet);
   const cards = rows.filter(isCard);
-  const card = cards.length ? [{ id: cards[0].id, key: cards.at(-1)!.key, events: cards.flatMap((c) => c.events) } satisfies TaskCard] : [];
+  const card = cards.length ? [{ id: cards[0].id, events: cards.flatMap((c) => c.events) } satisfies TaskCard] : [];
   const head: ChatRow[] = [];
   let rec: TurnRecord | null = null;
   let held: ChatRow[] = [];
