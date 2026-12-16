@@ -7,7 +7,7 @@ import type { TaskEvent } from '@handline/app-core/chat';
 import { usePreview } from '#src/ui/refs.tsx';
 import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
-import { clock } from '#src/format/time.ts';
+import { clockTime } from '@handline/app-core/shared';
 import { Ago } from '#src/ui/Ago.tsx';
 import { taskOfId } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -112,7 +112,7 @@ function Row({ t, task, ruled, opens }: { t: Touched; task?: Task; ruled: boolea
         {ats.length > 0 && (
           <time
             dateTime={ats.at(-1)}
-            title={ats.map(clock).join(', ')}
+            title={ats.map(clockTime).join(', ')}
             className="shrink-0 self-start text-xs leading-5 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           >
             <Ago at={ats.at(-1)!} />

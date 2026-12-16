@@ -3,8 +3,7 @@
 import type { AgentLook } from '@handline/client';
 import type { Sheet } from '#src/town/look.ts';
 import { OWN_URL } from '#src/town/dress.ts';
-import { FIGURES } from '#src/town/figures.gen.ts';
-import { headOf, OWN } from '#src/town/sheet.ts';
+import { FIGURES, OWN, headOf } from '@handline/app-core/look';
 
 export type PoseName = 'walk' | 'sit' | 'type' | 'sip' | 'chair' | 'sofa';
 export type View = 'front' | 'side' | 'back';

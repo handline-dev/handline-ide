@@ -1,4 +1,4 @@
-import { count } from '#src/format/count.ts';
+import { count } from '@handline/app-core/shared';
 // Settings > Onboarding: the three setup items, done or not by what is true on this machine, each leading to its own Settings page, and Continue,
 // which opens the setup where it was left.
 import { useAgents, useRead, useRepos } from '@handline/app-data';

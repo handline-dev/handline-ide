@@ -2,7 +2,7 @@ import type { Methods } from '@handline/client';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { FileDiff } from 'lucide-react';
-import { count } from '#src/format/count.ts';
+import { count } from '@handline/app-core/shared';
 // A task's code: All changes or one commit, every file in one view (DiffView), each diff read as it nears the screen; in its own tab
 // (CodeTab) and a story sub-task's Code tab. Line and file comments wait as the task's drafts and go out once (CommentBar).
 import { useRead } from '@handline/app-data';

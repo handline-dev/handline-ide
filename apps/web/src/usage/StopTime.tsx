@@ -4,7 +4,7 @@ import { stopTime, windowRead } from '@handline/app-core/usage';
 import { useAccountUsage, useAccounts, useOutlook } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { clockOf } from '#src/usage/clock.ts';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 
 /** The clock is read this often here, so the last minute says so and the line goes soon after the stop, not up to a minute late. */
 const TICK_MS = 10_000;

@@ -2,7 +2,7 @@
 // every surface shows).
 import { CircleCheck, CircleDollarSign, Hand, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { APP_LOCALE } from '@handline/app-core/shared';
+import { APP_LOCALE, YOUR_TURN, needParts } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -10,7 +10,6 @@ import { Button } from '#src/ui/Button.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
 import { DayNumbers } from '#src/report/DayNumbers.tsx';
 import { useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
-import { needParts, YOUR_TURN } from '#src/requests/words.ts';
 
 const dayWord = (day: string) => new Date(`${day} 12:00`).toLocaleDateString(APP_LOCALE, { day: 'numeric', month: 'short' });
 

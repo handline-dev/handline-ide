@@ -1,3 +1,4 @@
+import { folds, stepLine } from '@handline/app-core/chat';
 import type { TranscriptItem } from '@handline/client';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
@@ -5,10 +6,10 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { fileOf } from '#src/layout/kinds.tsx';
 import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { count } from '#src/format/count.ts';
-import { ago, useNow } from '#src/format/time.ts';
+import { agoOrDate, count } from '@handline/app-core/shared';
+import { useNow } from '@handline/app-react';
 import { Step } from '#src/chat/TurnRecord.tsx';
-import { LiveLine, StepGroup, folds, stepLine } from '#src/chat/StepGroup.tsx';
+import { LiveLine, StepGroup } from '#src/chat/StepGroup.tsx';
 import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
 import { ReadImageRow } from '#src/chat/ReadImage.tsx';
 import { isPicturePath } from '#src/viewer/fileTarget.ts';
@@ -139,7 +140,11 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
         <Rows items={kids} under={under} />
       </div>
     ) : null;
-  const meta = i.running ? `running ${ago(i.at, now)}` : kids.length ? count(kids.filter((k) => k.kind !== 'reply').length, 'step') : '';
+  const meta = i.running
+    ? `running ${agoOrDate(i.at, now)}`
+    : kids.length
+      ? count(kids.filter((k) => k.kind !== 'reply').length, 'step')
+      : '';
   return (
     <Disclosure
       disabled={!has}

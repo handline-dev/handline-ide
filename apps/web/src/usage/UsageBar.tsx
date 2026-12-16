@@ -1,7 +1,7 @@
 import { windowRead } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Clock } from 'lucide-react';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { toneFill, type Tone } from '#src/ui/Meter.tsx';
 
 /** How long until `iso`, short: 45m, 3h 10m, 2d 4h. */

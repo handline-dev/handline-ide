@@ -2,13 +2,13 @@ import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Ring } from '#src/ui/Ring.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { VERBS } from '@handline/app-core/chat';
-import { clockTime } from '@handline/app-core/shared';
+import { clockTime, clockOrDay } from '@handline/app-core/shared';
 import { labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, type RoomRow } from '@handline/app-core/usage';
 import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Clock, TriangleAlert } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { clock, useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { useRef } from 'react';
 import { Facts, HandoffLines } from '#src/chat/CompactionLine.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
@@ -16,7 +16,6 @@ import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { AccountName, useAccountLabel } from '#src/usage/AccountName.tsx';
-import { clockOrDay } from '#src/format/time.ts';
 
 const useSwitch = (agent: string) => useAgents().data?.agents.find((a) => a.key === agent);
 
@@ -274,7 +273,7 @@ function MoveFailed({ agent, at, failed }: { agent: string; at: string; failed?:
   const rows = roomRows(tool ? accounts.filter((x) => x.vendor === tool) : accounts, a?.account ?? '');
   const go = (account: string) => run(VERBS.move, account);
   return (
-    <div role="status" title={clock(at)} className="my-3 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
+    <div role="status" title={clockTime(at)} className="my-3 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
       <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div>

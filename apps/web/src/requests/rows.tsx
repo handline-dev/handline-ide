@@ -1,7 +1,7 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
-import { pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core/requests';
+import { askerName, pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core/requests';
 import type { HardDrive } from 'lucide-react';
 import {
   ListChecks,
@@ -19,7 +19,7 @@ import { RowMenu, usePick, useRowBusy } from '#src/requests/RowMenu.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { ago } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { focusIn } from '#src/layout/focus.ts';
 import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
@@ -312,10 +312,7 @@ export function TurnLine({
   // A notice asks nothing: opening it is reading it, so it goes, as a note does once read.
   const dismiss = useWrite('warning.dismiss');
   const notice = p.warning?.kind === 'notice' && p.id ? p.id : null;
-  const whoOf = () => {
-    if (proposal) return proposal.requested_by ? nameOf(proposal.requested_by) : 'Handline';
-    return daemon ? 'Handline' : nameOf(p.agent!);
-  };
+  const who = askerName(p, { proposal, nameOf });
   const fullMeta = () => {
     if (proposal?.reason) return preview(proposal.reason);
     if (proposal?.run?.state === 'running') return '';
@@ -341,8 +338,8 @@ export function TurnLine({
       icon={full ? subjectIcon(p) : turnIcon(p)}
       {...(full && {
         lead: leadOf(p),
-        who: whoOf(),
-        wait: until ? `back ${until}` : ago(p.last_at),
+        who,
+        wait: until ? `back ${until}` : agoOrDate(p.last_at),
         answers: answersShown(p) ? <TurnQuick p={p} /> : p.page ? <OpenPage agent={p.page.agent} /> : undefined,
         below: <Holds p={p} />,
       })}
@@ -350,13 +347,13 @@ export function TurnLine({
         full
           ? fullMeta()
           : peek && p.warning
-            ? ago(p.last_at)
+            ? agoOrDate(p.last_at)
             : [
                 until ? `back ${until}` : ASK[p.kind],
                 daemon ? 'Handline' : nameOf(p.agent!),
                 p.task !== null && `T${p.task}`,
                 p.ask && preview(p.ask),
-                ago(p.last_at),
+                agoOrDate(p.last_at),
               ]
                 .filter(Boolean)
                 .join(' · ')

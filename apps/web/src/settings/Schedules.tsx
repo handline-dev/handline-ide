@@ -1,10 +1,11 @@
 // The schedules: the messages Handline sends an agent at set times, each with when it is sent next and when it was last sent, which
 // opens that message with the chat's lines around it (chat/Located, as a message search finds does). Read-only: an agent asks for a schedule and the founder allows it. Settings › Schedules
 // lists every agent's; an agent's settings tab lists its own.
+import { useNow } from '@handline/app-react';
 import { useNameOf, useRead } from '@handline/app-data';
 import type { Methods } from '@handline/client';
 import { ArrowUpRight } from 'lucide-react';
-import { clockOrDay, useNow } from '#src/format/time.ts';
+import { clockOrDay } from '@handline/app-core/shared';
 import { messageOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { nextWord, zoneNote } from '#src/settings/data/schedules.ts';

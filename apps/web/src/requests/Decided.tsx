@@ -1,13 +1,12 @@
 // Requests' Decided: the founder's decisions, newest first.
 import type { ReactNode } from 'react';
 import type { RequestsDecision } from '@handline/client';
-import { useNameOf } from '@handline/app-data';
+import { useNameOf, showMoreDecided } from '@handline/app-data';
 import { ChevronRight } from 'lucide-react';
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { showMoreDecided } from '#src/requests/data.ts';
 import { DecidedLine, DecidedProposal, DecidedWarningLine } from '#src/requests/DecidedRows.tsx';
 import { Rows, Section } from '#src/requests/Sections.tsx';
 

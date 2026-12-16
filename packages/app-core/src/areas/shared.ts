@@ -18,6 +18,7 @@ export {
   turnMinutes,
 } from '#src/chat.ts';
 export { BANG_FROM, type RunOutcome, bangOf, commandOf, commandRisk, commandSteps, runCommand, runLine, runOutcome } from '#src/command.ts';
+export { count } from '#src/count.ts';
 export { attachmentOf, withImages } from '#src/images.ts';
 export { chorded, letterOf, onlyMods } from '#src/keys.ts';
 export {
@@ -48,6 +49,7 @@ export {
   renderRefs,
   toRefs,
 } from '#src/names.ts';
+export { type ByNeed, YOUR_TURN, needParts, noNeeds, sumNeeds } from '#src/needs.ts';
 export { DEFAULT_NAV, addPin, movePin, navOf, toggleIn, togglePin } from '#src/nav.ts';
 export { OPEN_IN_APPS, type OpenInApp, folderIsHere } from '#src/open-in.ts';
 export { goMatches, hitGroups, isPaletteChord, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
@@ -71,6 +73,6 @@ export {
 export { type KeptCaller, Store, type StoreNotice } from '#src/store.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';
-export { APP_LOCALE, ago, clockTime, dateTime, span } from '#src/time.ts';
+export { APP_LOCALE, ago, agoOrDate, clockOrDay, clockTime, countdown, dateTime, day, span } from '#src/time.ts';
 export { type GroupView, foldMarks, pressChevron, pressMark, unreadAgents, unreadCount } from '#src/unread.ts';
 export { type HeldWorktree, type WorktreeAnswer, deleteSaid, heldFromData, heldWords } from '#src/worktrees.ts';

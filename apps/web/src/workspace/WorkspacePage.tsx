@@ -1,12 +1,11 @@
 // A workspace at a glance: its name (renamed in place) and actions, its team with what each works on, and what waits on you; its folders
 // and rules are in Settings > Workspaces.
-import { useAgents, useRead } from '@handline/app-data';
+import { useAgents, useRead, useRequests } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { newAgent } from '#src/NewAgent.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { useRequests } from '#src/requests/data.ts';
 import { PickProvider } from '#src/requests/RowMenu.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';

@@ -1,13 +1,13 @@
 // The app's one way to a chat message from outside its chat: a search hit and a schedule's last run both open this tab. It draws
 // chat.locate's window (the whole parts of the chat around the message, as many as the daemon gives) as the chat draws them, so the message
 // shows however far back it is, with no paging to it. It is a still window on the past, not the live chat: Open chat goes there.
-import { useFeed, useNameOf, useRead, why } from '@handline/app-data';
+import { useFeed, useNameOf, useRead, why, useChatRows } from '@handline/app-data';
 import type { Methods } from '@handline/client';
 import { MessageSquare } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
-import { ChatRows, useChatRows } from '#src/chat/Rows.tsx';
-import { clock, day } from '#src/format/time.ts';
+import { ChatRows } from '#src/chat/Rows.tsx';
+import { clockTime, day } from '@handline/app-core/shared';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -77,7 +77,7 @@ function Window({ at, request }: { at: Located; request: number }) {
           {/* Each is cut on its own where the bar runs out, so neither runs under the button. */}
           <span className="min-w-0 truncate font-medium text-fg">{nameOf(at.agent)} chat</span>
           <span className="min-w-0 flex-1 truncate text-muted">
-            · around {day(at.message.at)}, {clock(at.message.at)}
+            · around {day(at.message.at)}, {clockTime(at.message.at)}
           </span>
           <Button {...open}>Open chat</Button>
         </Page>

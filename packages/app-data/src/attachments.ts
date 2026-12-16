@@ -1,9 +1,10 @@
 // Images on a message: the upload in chunks (attachment.put) and the read back (attachment.get). The functions take the client's `call`
-// so they run in a test with no React; the hook draws the result as an object URL kept per image.
+// so they run in a test with no React; the hook gives an address to draw it from (the app's: port.ts), kept per image.
 import { useRead } from '#src/read.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { RpcError, type Attachment } from '@handline/client';
 import { useStore } from '@handline/app-react';
+import { port, type FileData, type Picture } from '#src/port.ts';
 import { newOperationId } from '#src/send-ops.ts';
 import { useWrite } from '#src/write.ts';
 
@@ -168,11 +169,7 @@ const splitId = (id: string) => {
 };
 
 /** The bytes of an image: its small copy in one reply, or the original read to its end. */
-export async function readImage(
-  call: Call,
-  id: string,
-  { thumb }: { thumb: boolean },
-): Promise<{ mime: ReadMime; bytes: Uint8Array; size: number }> {
+export async function readImage(call: Call, id: string, { thumb }: { thumb: boolean }): Promise<FileData & { size: number }> {
   const parts: Uint8Array[] = [];
   let offset = 0;
   for (;;) {
@@ -186,33 +183,26 @@ export async function readImage(
     const chunk = unbase64(r.data);
     parts.push(chunk);
     offset += chunk.length;
-    if (r.done || thumb || !chunk.length) {
-      const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-      parts.reduce((at, p) => {
-        all.set(p, at);
-        return at + p.length;
-      }, 0);
-      return { mime: r.mime, bytes: all, size: r.bytes };
-    }
+    if (r.done || thumb || !chunk.length) return { mime: r.mime, parts, size: r.bytes };
   }
 }
 
-/** An attachment read back: an object URL of its bytes, its type and the whole file's size. */
-export type ReadAttachment = { url: string; mime: string; size: number };
+/** An attachment read back: an address to draw it from, its type and the whole file's size. */
+export type ReadAttachment = Picture & { mime: string; size: number };
 const urls = new Map<string, Promise<ReadAttachment | null>>();
 /** What has been read, by key, so a picture already here draws on the first frame. */
 const ready = new Map<string, ReadAttachment>();
-/** An object URL for the attachment, read once per attachment and size; null when the daemon no longer has it. */
+/** The attachment to draw, read once per attachment and size; null when the daemon no longer has it. */
 export const urlOf = (call: Call, id: string, { thumb }: { thumb: boolean }): Promise<ReadAttachment | null> => {
   const key = `${id}:${thumb ? 't' : 'o'}`;
   let p = urls.get(key);
   if (!p) {
     const made: Promise<ReadAttachment | null> = readImage(call, id, { thumb }).then(
-      ({ mime, bytes, size }) => {
-        const read = { url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })), mime, size };
-        if (urls.get(key) === made) ready.set(key, read);
-        else URL.revokeObjectURL(read.url); // dropped or deleted while it was read
-        return urls.get(key) === made ? read : null;
+      ({ mime, parts, size }) => {
+        if (urls.get(key) !== made) return null; // dropped or deleted while it was read
+        const read = { ...port().picture({ mime, parts }), mime, size };
+        ready.set(key, read);
+        return read;
       },
       (e) => {
         if (urls.get(key) === made) urls.delete(key); // a lost connection is tried again next time; a gone image stays null
@@ -240,7 +230,7 @@ const dropOriginal = (key: string) => {
   const read = ready.get(key);
   ready.delete(key);
   urls.delete(key);
-  if (read) URL.revokeObjectURL(read.url);
+  read?.free();
 };
 const keepOriginal = (key: string, size: number) => {
   unkeep(key);
@@ -262,7 +252,7 @@ export function markRemoved(id: string): void {
     unkeep(key);
     const read = ready.get(key);
     ready.delete(key);
-    if (read) URL.revokeObjectURL(read.url);
+    read?.free();
     urls.set(key, Promise.resolve(null));
   }
   onRemoved.forEach((f) => f(id));
@@ -272,7 +262,7 @@ export function markRemoved(id: string): void {
 export const readyOf = (id: string, { thumb }: { thumb: boolean }): ReadAttachment | undefined => ready.get(`${id}:${thumb ? 't' : 'o'}`);
 
 const holders = new Map<string, number>();
-/** Holds an original's object URL; the returned call lets go of it. Once nobody holds it, it is kept among the recent originals, and the
+/** Holds an original; the returned call lets go of it. Once nobody holds it, it is kept among the recent originals, and the
  * oldest of those is dropped past `KEPT_ORIGINALS_BYTES`; a dropped one is read again on its next use. */
 export const holdOriginal = (id: string): (() => void) => {
   const key = `${id}:o`;
@@ -346,13 +336,13 @@ export function useAttachmentUrl(
   return { url: read?.url ?? null, mime: read?.mime ?? null, size: read?.size ?? null, gone, failed, removed: removed && gone };
 }
 
-/** Reads an attachment's whole file, for saving it: its bytes as a Blob of its type. */
-export function useReadAttachment(): (id: string) => Promise<Blob> {
+/** Reads an attachment's whole file, for saving it. */
+export function useReadAttachment(): (id: string) => Promise<FileData> {
   const store = useStore();
   return useCallback(
     async (id: string) => {
-      const { mime, bytes } = await readImage((m, p) => store.client.call(m as never, p as never), id, { thumb: false });
-      return new Blob([bytes as BlobPart], { type: mime });
+      const { mime, parts } = await readImage((m, p) => store.client.call(m as never, p as never), id, { thumb: false });
+      return { mime, parts };
     },
     [store],
   );

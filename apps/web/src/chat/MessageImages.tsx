@@ -1,7 +1,8 @@
-import { folderFileId, useAttachmentUrl, useFolderFiles, useReadAttachment } from '@handline/app-data';
+import { folderFileId, useAttachmentUrl, useFolderFiles, useReadAttachment, type FileData } from '@handline/app-data';
 import { File as FileIcon, FileArchive, FileAudio, FileCode, FileSpreadsheet, FileText, FileVideo, Folder, Play } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
 import { InCluster, useCluster } from '#src/connection/clusters.tsx';
+import { blobOf } from '#src/ui/blob.ts';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import type { Marked } from '#src/chat/marked.tsx';
 import { docOf } from '#src/layout/kinds.tsx';
@@ -115,10 +116,10 @@ export const missingWord = ({ failed, removed, gone }: { failed?: boolean; remov
   failed ? 'Did not load' : removed ? 'Deleted' : gone ? 'Not kept' : '';
 
 /** Saves an attachment as a file in the browser's downloads. */
-export const saveAttachment = (read: (id: string) => Promise<Blob>) => async (id: string, name: string) => {
-  const blob = await read(id).catch((e: unknown) => void toastFailed(`${name} did not save`, e));
-  if (!blob) return;
-  const url = URL.createObjectURL(blob);
+export const saveAttachment = (read: (id: string) => Promise<FileData>) => async (id: string, name: string) => {
+  const file = await read(id).catch((e: unknown) => void toastFailed(`${name} did not save`, e));
+  if (!file) return;
+  const url = URL.createObjectURL(blobOf(file));
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000); // a browser may still be starting the download
 };

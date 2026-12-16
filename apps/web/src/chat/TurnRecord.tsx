@@ -1,21 +1,18 @@
-import { count } from '#src/format/count.ts';
 import { Disclosure, STUCK, useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
-import { askedOf } from '@handline/app-core/chat';
-import { toolVerb } from '#src/chat/tool-words.ts';
+import { askedOf, recordLine, runningWords, toolVerb } from '@handline/app-core/chat';
 import { RunRows } from '#src/chat/RunRows.tsx';
-import { commandGist } from '@handline/app-core/shared';
+import { commandGist, clockTime } from '@handline/app-core/shared';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { clock } from '#src/format/time.ts';
 import { Ago } from '#src/ui/Ago.tsx';
 import { fade as fadeIn } from '#src/motion.ts';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { LiveLine, running, stepLine } from '#src/chat/StepGroup.tsx';
+import { LiveLine } from '#src/chat/StepGroup.tsx';
 
 /** A turn's tool calls and the agent's own text, folded into one muted line ("Read docs/plan.md ›", "Ran 3 steps ›"), as Claude Code
  *  folds them: no card; a click opens them in order under it. */
@@ -25,11 +22,8 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
   // A permission ask still open is the prompt card at the chat's foot; it joins the record once answered.
   const items = all.items.filter((i) => !(i.kind === 'prompt' && i.open));
   const r = { ...all, items };
-  const notes = items.filter((i) => i.kind === 'reply').length;
-  const steps = items.length - notes; // a permission ask is a step as a tool call is
-  const only = steps === 1 ? items.find((i) => i.kind !== 'reply') : undefined;
   if (!items.length) return live ? <LiveLine words="Working" minutes={live} /> : null;
-  const what = only ? oneLine(only) : steps ? `Ran ${count(steps, 'step')}` : count(notes, 'note');
+  const what = recordLine(items);
   return (
     <motion.div
       data-id={`record:${r.id}`}
@@ -48,12 +42,12 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
           className={`flex max-w-full items-center gap-1 py-0.5 text-left text-muted hover:text-fg ${open ? `w-full ${STUCK}` : ''}`}
         >
           {live && <Spinner />}
-          <span className="min-w-0 truncate">{live ? running(what) : what}</span>
+          <span className="min-w-0 truncate">{live ? runningWords(what) : what}</span>
           {live && <span className="shrink-0 tabular-nums">· {live}</span>}
           <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
           <time
             dateTime={r.until}
-            title={clock(r.at) === clock(r.until) ? clock(r.at) : `${clock(r.at)} ~ ${clock(r.until)}`}
+            title={clockTime(r.at) === clockTime(r.until) ? clockTime(r.at) : `${clockTime(r.at)} ~ ${clockTime(r.until)}`}
             className="ml-1 shrink-0 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
           >
             <Ago at={r.until} />
@@ -71,14 +65,6 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
       </div>
     </motion.div>
   );
-}
-
-/** One step as the folded line says it: the tool and what it touched, a permission ask as what it asked. */
-function oneLine(i: TranscriptItem): string {
-  if (i.kind === 'prompt') return `Asked to ${toolVerb(i.prompt?.tool)}${i.prompt?.command ? `: ${i.prompt.command}` : ''}`;
-  if (askedOf(i)) return stepLine(i);
-  if (i.kind === 'thinking') return 'Thought';
-  return [i.tool, i.text].filter(Boolean).join(' ');
 }
 
 /** A tool call: its tool, then what it ran in mono, wrapped, never cut mid-path. A permission ask: who it waits on or how it ended, and

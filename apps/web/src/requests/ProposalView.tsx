@@ -1,11 +1,10 @@
 // An HR proposal read whole: what it does, who asked and why, each change, and Allow or Deny while it waits on the founder.
-import { useRequests } from '#src/requests/data.ts';
 import { Refs } from '#src/ui/refs.tsx';
 import { proposalTitle } from '@handline/app-core/requests';
-import { useNameOf, useProposals } from '@handline/app-data';
+import { useNameOf, useProposals, useRequests } from '@handline/app-data';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
-import { ago } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 
 export function ProposalView({ id }: { id: number }) {
   const nameOf = useNameOf();
@@ -23,7 +22,11 @@ export function ProposalView({ id }: { id: number }) {
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-semibold text-fg">{proposalTitle(p, nameOf)}</h1>
             <p className="text-xs text-muted">
-              {[p.requested_by && `Asked by ${nameOf(p.requested_by)}`, ago(p.created), p.state !== 'open' && p.kind !== 'run' && p.state]
+              {[
+                p.requested_by && `Asked by ${nameOf(p.requested_by)}`,
+                agoOrDate(p.created),
+                p.state !== 'open' && p.kind !== 'run' && p.state,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>

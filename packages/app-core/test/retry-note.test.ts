@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
+import { noteRetries } from '#src/retry-note.ts';
+
+test('each new reason is logged once, and a connection down past the quiet time is told once until it is back', () => {
+  mock.timers.enable({ apis: ['Date'], now: 1_000 });
+  let state = (_: string) => {};
+  let retry = (_: string) => {};
+  const logged: string[] = [];
+  let told = 0;
+  const client = { onState: (f: typeof state) => void (state = f), onRetry: (f: typeof retry) => void (retry = f) };
+  noteRetries(client as never, { log: (r) => logged.push(r), tell: () => told++ });
+  retry('closed');
+  retry('closed');
+  assert.deepEqual([logged, told], [['closed'], 0]);
+  mock.timers.tick(10_001);
+  retry('refused');
+  retry('refused');
+  assert.deepEqual([logged, told], [['closed', 'refused'], 1]);
+  state('open');
+  retry('refused');
+  assert.equal(told, 1);
+  mock.timers.reset();
+});

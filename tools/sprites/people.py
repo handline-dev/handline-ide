@@ -3,7 +3,7 @@
     uv run -q --with pillow --with numpy python tools/sprites/people.py
 
 Writes apps/web/public/town/agents/body/<pose>-<view>.png, the body every person shares, headless, one 48x80 cell a frame, left to
-right, in its sweater, and body/<kind>/<pose>-<view>.png the same in each other kind of top; apps/web/public/town/agents/heads/<name>.png, each person's head; and apps/web/src/town/figures.gen.ts: where each frame's head
+right, in its sweater, and body/<kind>/<pose>-<view>.png the same in each other kind of top; apps/web/public/town/agents/heads/<name>.png, each person's head; and packages/app-core/src/figures.gen.ts: where each frame's head
 goes, the people's heads, the colours they can wear, and where each person's figure is. The app puts a person's head on the body, in
 their colours, when it loads them (dress.ts)."""
 import json
@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'apps', 'web')
+CORE = os.path.join(WEB, '..', '..', 'packages', 'app-core')
 HERE = os.path.join(WEB, 'public', 'town', 'source')
 CW, CH, BW, HW, HH = 48, 80, 48, 48, 44
 # How many rows a head's chin reaches down over its body's neck.
@@ -190,11 +191,11 @@ def main():
         who = meta['people'][k]
         people.append(f"  {{ head: '{k}', top: '{who['sweater']}', bottom: '{who['trousers']}', skin: {swaps(SKIN, skin(heads[k]))} }},")
     rows = '\n'.join(f"  '{name}': [{', '.join(f)}]," for name, f in figures.items())
-    with open(os.path.join(WEB, 'src', 'town', 'figures.gen.ts'), 'w') as gen:
+    with open(os.path.join(CORE, 'src', 'figures.gen.ts'), 'w') as gen:
         gen.write(
             '// Made by tools/sprites/people.py from the people\'s layers: never edit by hand.\n'
             '/** What colours of the shared body become, as [the body\'s, theirs], 0xRRGGBB. */\n'
-            'type Swaps = readonly (readonly [number, number])[];\n'
+            'export type Swaps = readonly (readonly [number, number])[];\n'
             '/** The people, in look order: their head\'s sheet (public/town/agents/heads/<head>.png), the colours of their own sweater (of\n'
             ' *  TOPS) and trousers (of BOTTOMS), and what the skin of the body\'s hands becomes on them. */\n'
             'export const PEOPLE: readonly { head: string; top: string; bottom: string; skin: Swaps }[] = [\n'

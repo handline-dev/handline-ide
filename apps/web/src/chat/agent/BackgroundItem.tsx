@@ -1,10 +1,11 @@
+import { useNow } from '@handline/app-react';
 import { useRead, useWrite } from '@handline/app-data';
 import type { AgentJob, AgentView } from '@handline/client';
 import { Bot, Eye, CircleStop, Layers, Terminal } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
 import type { ReactNode } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
-import { ago, useNow } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
@@ -26,7 +27,7 @@ export function JobList({ jobs }: { jobs: Job[] }) {
         <li key={i} title={j.label} className="flex h-6 items-center gap-2 px-2 text-xs">
           <span className="shrink-0 text-muted">{kindIcon[j.kind]}</span>
           <span className="min-w-0 flex-1 truncate text-fg">{j.label}</span>
-          <span className="ml-4 shrink-0 text-muted tabular-nums">{ago(j.since, now)}</span>
+          <span className="ml-4 shrink-0 text-muted tabular-nums">{agoOrDate(j.since, now)}</span>
         </li>
       ))}
     </ul>
@@ -77,7 +78,7 @@ function JobRow({ agent, job, now }: { agent: string; job: AgentJob; now: number
         <span className="shrink-0 text-muted">{kindIcon[job.type] ?? <Layers size={13} aria-label={job.type} />}</span>
         <span className="min-w-0 flex-1 truncate text-fg">{job.name}</span>
         {job.started != null && (
-          <span className="shrink-0 text-muted tabular-nums">{ago(new Date(job.started * 1000).toISOString(), now)}</span>
+          <span className="shrink-0 text-muted tabular-nums">{agoOrDate(new Date(job.started * 1000).toISOString(), now)}</span>
         )}
         {shell && (
           <button

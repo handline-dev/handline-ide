@@ -9,7 +9,7 @@ import { dressed, UP } from '#src/town/dress.ts';
 import { bindOn, cornersOf, programOf, readyOf, unpack, type LeanBy } from '#src/town/gl.ts';
 import { SEE_THROUGH } from '#src/town/palette.ts';
 import { WALK_URLS } from '#src/town/poses.ts';
-import { lookKey, OWN } from '#src/town/sheet.ts';
+import { OWN, lookKey } from '@handline/app-core/look';
 
 /** The depth taken where nothing is drawn, in metres. */
 const FARTHEST = 16_777_215 / 1024;

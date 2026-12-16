@@ -1,7 +1,7 @@
 // Settings > Agents > an agent: the exact commands the founder always allows it, each with Remove (from its next fresh session).
 import { useRead, useWrite } from '@handline/app-data';
 import { X } from 'lucide-react';
-import { day } from '#src/format/time.ts';
+import { day } from '@handline/app-core/shared';
 import { Block } from '#src/settings/Meter.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { uuid } from '#src/ui/uuid.ts';

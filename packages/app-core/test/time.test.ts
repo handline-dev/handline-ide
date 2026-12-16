@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { ago, clockTime, dateTime, shortSpan, span } from '#src/time.ts';
+import { ago, agoOrDate, clockTime, dateTime, shortSpan, span } from '#src/time.ts';
 
 test('a span uses its two biggest units, and says so under half a minute', () => {
   assert.deepEqual([20_000, 45 * 60_000, 130 * 60_000, 3 * 86_400_000 + 4 * 3_600_000].map(span), [
@@ -32,4 +32,18 @@ test('a date reads in English on a Mac set to Korean', () => {
   const env = { ...process.env, LANG: 'ko_KR.UTF-8', LC_ALL: 'ko_KR.UTF-8' };
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env, encoding: 'utf8' });
   assert.match(out, /^Dec [34], \d\d:00\n$/);
+});
+
+test('an age on a tight row steps from now to minutes, hours, days, then a date', () => {
+  const now = Date.parse('2026-11-04T12:00:00Z');
+  const before = (s: number) => new Date(now - s * 1000).toISOString();
+  assert.deepEqual(
+    [30, 5 * 60, 3 * 3600, 2 * 86400].map((s) => agoOrDate(before(s), now)),
+    ['now', '5m', '3h', '2d'],
+  );
+  const d = new Date(now - 10 * 86400 * 1000);
+  assert.equal(agoOrDate(d.toISOString(), now), `${d.getMonth() + 1}/${d.getDate()}`);
+  assert.match(agoOrDate('2025-03-01T12:00:00Z', now), /^2025\/3\/\d$/);
+  assert.equal(agoOrDate(before(-120), now), 'now');
+  assert.equal(agoOrDate('nope', now), '');
 });

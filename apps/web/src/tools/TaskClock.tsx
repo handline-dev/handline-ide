@@ -5,7 +5,7 @@ import { span } from '@handline/app-core/shared';
 import { timeView, type TimeLabel } from '@handline/app-core/tasks';
 import type { TaskDetail, TimeSegment } from '@handline/client';
 import { useNameOf, useTaskTime } from '@handline/app-data';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useState } from 'react';
 

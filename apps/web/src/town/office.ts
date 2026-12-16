@@ -8,7 +8,7 @@ import type { House } from '#src/town/model.ts';
 import { loadOf } from '#src/town/marks.ts';
 import type { Box, Cast } from '#src/town/people.ts';
 import { SQUARE } from '#src/town/room.ts';
-import { lookKey, lookOf } from '#src/town/sheet.ts';
+import { lookKey, lookOf } from '@handline/app-core/look';
 import { nearestTile } from '#src/town/walk.ts';
 import type { Density } from '#src/town/fit.ts';
 import { viewAt } from '#src/town/view.ts';

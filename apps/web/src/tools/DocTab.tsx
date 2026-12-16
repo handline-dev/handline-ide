@@ -2,6 +2,7 @@ import { useReadAttachment } from '@handline/app-data';
 import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { saveAttachment } from '#src/chat/MessageImages.tsx';
+import { blobOf } from '#src/ui/blob.ts';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -18,7 +19,7 @@ export function DocTab({ at }: { at: string }) {
   useEffect(() => {
     let live = true;
     read(id)
-      .then((b) => b.text())
+      .then((b) => blobOf(b).text())
       .then(
         (text) => live && setDoc({ text }),
         (e: unknown) => live && setDoc({ failed: e }),

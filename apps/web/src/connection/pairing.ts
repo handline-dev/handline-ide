@@ -1,4 +1,5 @@
 import { DaemonClient, RpcError, redeemPairing, webSocketTransport, type Transport } from '@handline/client';
+import { codeFrom, type Invite } from '@handline/app-core/devices';
 import type { KV } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
 
@@ -74,37 +75,6 @@ export function loadToken(store: KV | null, url: string): string | null {
   const held = shell()?.token;
   if (held) return held();
   return read(store, key(url)) ?? (clusterOf(store, url)?.token || null);
-}
-
-/** The code out of what the person pasted: the code `hl device pair` prints, or the link that holds it. */
-export function codeFrom(text: string): string {
-  const t = text.trim();
-  const linked = invite(t.replace(/^[^#]*/, ''));
-  if (linked) return linked.code;
-  try {
-    const c = new URL(t).searchParams.get('code');
-    if (c) return c;
-  } catch {
-    /* a bare code */
-  }
-  return t;
-}
-
-export interface Invite {
-  code: string;
-  /** The listener's certificate fingerprint, for a door on a certificate of its own: the Mac app pins it. */
-  fp: string | null;
-}
-
-/** What an invite link carries: the page opened as `/#pair=<code>`, `&fp=<fingerprint>` after it for a self-made certificate. Null for
- * any other hash. */
-export function invite(hash: string): Invite | null {
-  const m = /^#pair=(?<code>[^&]+)(?:&fp=(?<fp>[0-9a-fA-F]{64}))?/.exec(hash)?.groups;
-  try {
-    return m ? { code: decodeURIComponent(m.code), fp: m.fp?.toLowerCase() ?? null } : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The link Open in the Handline app opens: the same listener (`host` is host:port) and code, for the Mac app. */

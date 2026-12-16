@@ -2,7 +2,8 @@
 // its own chunk on first use, and the light pieces other screens draw: an agent's face, the look editor and the help page's marks.
 // The re-exports come first and reach no screen, so a screen in an import cycle through here still finds them set.
 export { Face } from '#src/town/face.tsx';
-export { lookKey, lookOf, looksOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
+export { lookKey, lookOf, looksOf } from '@handline/app-core/look';
+export { MAIL_BUBBLE } from '#src/town/sheet.ts';
 export { SWATCH } from '#src/town/palette.ts';
 export { editLook } from '#src/town/LookEditor.tsx';
 // Town's place in the browser's history keeps step from the start, Town shown or not: a reload's entry forgets it, Back finds it.

@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { clock } from '#src/format/time.ts';
+import { clockTime } from '@handline/app-core/shared';
 
 /** A thin wave across the row, drawn by one repeating SVG tile so it fills any width. */
 function Wave() {
@@ -18,7 +18,7 @@ function Wave() {
 
 /** Where the agent started a new session or moved, a mark of its own between the steps: `icon` and `why` said, the time on hover; a click opens the details when there are any. */
 export function SessionLine({ at, icon, why, onOpen }: { at: string; icon: ReactNode; why: string; onOpen?: () => void }) {
-  const hint = `${why} · ${clock(at)}`;
+  const hint = `${why} · ${clockTime(at)}`;
   const words = 'flex shrink-0 items-center gap-1.5 px-2 text-xs text-fg';
   const label = (
     <>

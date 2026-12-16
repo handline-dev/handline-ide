@@ -4,7 +4,7 @@ import { usePending, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { Play, RotateCw, Square, SquareTerminal } from 'lucide-react';
 import { createContext, useContext } from 'react';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { shellOf } from '#src/layout/kinds.tsx';
 import { ShownTabs, useOpenTab } from '#src/layout/openTab.tsx';
 import { useOpensHere } from '#src/connection/clusters.tsx';

@@ -4,7 +4,7 @@ import { classify, sentence, useWrite } from '@handline/app-data';
 import { RpcError, type Repo } from '@handline/client';
 import { Check, TriangleAlert } from 'lucide-react';
 import { useState, type KeyboardEvent, type SubmitEvent, type ChangeEvent } from 'react';
-import { ago } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { Button } from '#src/ui/Button.tsx';
 import { Field } from '#src/ui/Field.tsx';
 
@@ -75,7 +75,7 @@ function LastRun({ last }: { last: NonNullable<Repo['setup']['last']> }) {
     <div className="flex flex-col gap-1 text-xs">
       <span className={`flex items-center gap-1.5 ${last.ok ? 'text-muted' : 'text-danger'}`}>
         {last.ok ? <Check size={12} /> : <TriangleAlert size={12} />}
-        Last run {ago(last.at)} in {where}: {last.ok ? 'done' : last.error}
+        Last run {agoOrDate(last.at)} in {where}: {last.ok ? 'done' : last.error}
         {last.missing.length > 0 && <span className="text-muted"> · not in the workspace folder: {last.missing.join(', ')}</span>}
       </span>
       {last.output && (

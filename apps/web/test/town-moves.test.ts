@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PEOPLE } from '#src/town/figures.gen.ts';
+import { PEOPLE } from '@handline/app-core/look';
 import type { Activity } from '#src/layout/agentList.ts';
 import { crowdOf, SPEED, stepped, toDesks, type Mover, type Stage } from '#src/town/crowd.ts';
 import type { House, Person } from '#src/town/model.ts';

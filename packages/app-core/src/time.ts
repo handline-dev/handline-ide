@@ -42,3 +42,28 @@ export function dateTime(iso: string): string {
     valid(iso)?.toLocaleString(APP_LOCALE, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? ''
   );
 }
+
+/** A short time since `iso`, for tight spots like a sidebar row: now, 5m, 3h, 2d, then the date (11/2,
+ * with the year once it is not this year's). A time in the future reads now. */
+export function agoOrDate(iso: string, now: number = Date.now()): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const s = Math.max(0, (now - t) / 1000);
+  if (s < 60) return 'now';
+  if (s < 7 * 86400) return shortSpan(Math.floor(s));
+  const d = new Date(t);
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === new Date(now).getFullYear() ? md : `${d.getFullYear()}/${md}`;
+}
+
+/** A date as month and day: Nov 2. */
+export const day = (iso: string) => new Date(iso).toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' });
+
+/** A time today as its clock (14:02), an older one with its day first (Nov 2 14:02). */
+export function clockOrDay(iso: string): string {
+  const hm = clockTime(iso);
+  return new Date(iso).toDateString() === new Date().toDateString() ? hm : `${day(iso)} ${hm}`;
+}
+
+/** Milliseconds left as a countdown: 4:05. */
+export const countdown = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;

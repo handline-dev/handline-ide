@@ -1,4 +1,4 @@
-import { chorded, letterOf } from '@handline/app-core/shared';
+import { chorded, letterOf, YOUR_TURN } from '@handline/app-core/shared';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
@@ -10,9 +10,8 @@ import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { PromptView } from '#src/requests/PromptView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
-import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } from '@handline/app-core/requests';
+import { isPainted, laterWords, requestClick, turnKey, turnRow, waitingOrder, type RowAim } from '@handline/app-core/requests';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
-import type { useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { DetailOpens, PaneFocused } from '#src/layout/openTab.tsx';
 import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/shared.tsx';
@@ -27,7 +26,6 @@ import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
-import { YOUR_TURN } from '#src/requests/words.ts';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
@@ -57,15 +55,11 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const town = useInTown();
   const own = all.find((a) => a.cluster === '')?.data;
   const several = all.length > 1;
-  const merged = (of: (d: ReturnType<typeof useRequests>) => PendingRequest[]): At[] => {
-    const xs = all.flatMap((a) => of(a.data).map((p) => ({ p, cluster: a.cluster })));
-    return several ? xs.sort((a, b) => b.p.last_at.localeCompare(a.p.last_at)) : xs;
-  };
   const r = {
     loaded: !!own?.loaded,
     failed: !!own?.failed,
     retry: () => own?.retry(),
-    turn: merged((d) => d.turn),
+    turn: waitingOrder(all.map((a) => a.data.turn.map((p): At => ({ p, cluster: a.cluster })))),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
   // The task view shows beside the list only from 48rem; narrower, a chosen row takes the list's place, with a way back. This one

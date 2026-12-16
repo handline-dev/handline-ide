@@ -9,7 +9,7 @@ The web page (`apps/web`) and the desktop shell (`apps/electron`) share these. P
 | `client-node` | the Unix socket transport (Node only: tests, the shell's main process, tools)            |
 | `fake-daemon` | a daemon that speaks the contract with scripted agents, for UI work and tests            |
 | `app-core`    | the store and pure screen decisions; no React, no DOM                                    |
-| `app-react`   | the store's provider and hooks                                                           |
+| `app-react`   | the store's provider and hooks; `near-end` is for an app with a page                     |
 | `app-data`    | server state: React Query reads, the event bridge, the write table (its README)          |
 | `app-ui`      | words and state names every app draws from; no React, no DOM                             |
 | `tokens`      | colours, spacing, type scale and breakpoints as constants                                |

@@ -1,10 +1,9 @@
 // The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
 // per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useAgents, useNav, useRead } from '@handline/app-data';
-import { useNow } from '#src/format/time.ts';
+import { useAgents, useNav, useRead, useRequests } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
-import { useRequests } from '#src/requests/data.ts';
 import { useTurnCount } from '#src/requests/shared.tsx';
 import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
@@ -18,7 +17,7 @@ import { askFocus } from '#src/chat/focusAsked.ts';
 import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
 import { NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
-import { looksOf } from '#src/town/sheet.ts';
+import { looksOf } from '@handline/app-core/look';
 import { Inside } from '#src/town/Inside.tsx';
 import type { Visits } from '#src/town/Visit.tsx';
 import { InBar, TownBar } from '#src/town/TownBar.tsx';

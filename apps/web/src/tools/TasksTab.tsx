@@ -1,5 +1,4 @@
 import { TaskRefs } from '#src/ui/TaskRefs.tsx';
-import { count } from '#src/format/count.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
@@ -8,11 +7,10 @@ import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { Task } from '@handline/client';
-import { isPerson } from '@handline/app-core/shared';
+import { isPerson, agoOrDate, count } from '@handline/app-core/shared';
 import { askedByViewer, foundersTurn, turnChain } from '@handline/app-core/tasks';
 import { useGiveBack, useNameOf, useRead, useTasks } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
-import { ago, useNow } from '#src/format/time.ts';
+import { useMe, useNow } from '@handline/app-react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { Across, InCluster, type Of } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
@@ -306,7 +304,7 @@ function Row({
         t.priority && `P${t.priority}`,
         held,
         failedLine(t.evidence, t.title),
-        t.done ? `Closed ${ago(t.done)}` : `Created ${ago(t.created)}`,
+        t.done ? `Closed ${agoOrDate(t.done)}` : `Created ${agoOrDate(t.created)}`,
         t.spent_usd != null && usd(t.spent_usd),
       ];
   return (

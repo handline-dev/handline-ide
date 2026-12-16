@@ -3,7 +3,7 @@ import { useRead, useWrite } from '@handline/app-data';
 import { Check, KeyRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
-import { day } from '#src/format/time.ts';
+import { day } from '@handline/app-core/shared';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
 

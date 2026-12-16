@@ -1,5 +1,6 @@
 // Picking rows of Requests, and what can be done to all the picked rows at once. Pure.
 import type { PendingRequest } from '@handline/client';
+import { count } from '#src/count.ts';
 import { laterKey } from '#src/later.ts';
 
 /** A row the person picked: one of their turn. */
@@ -16,12 +17,11 @@ const NOUN: Record<PendingRequest['kind'], string> = {
   decide: 'decision',
   warning: 'warning',
 };
-const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 /** Turns counted by their kind, "3 questions"; turns of several kinds are "items". */
 export function turnsCounted(ps: PendingRequest[]): string {
   const kinds = new Set(ps.map((p) => NOUN[p.kind]));
   const [only] = kinds;
-  return counted(ps.length, kinds.size === 1 && only ? only : 'item');
+  return count(ps.length, kinds.size === 1 && only ? only : 'item');
 }
 
 /** Several rows can stand for one task: a task takes each write once, or the second would fail on what the first did. The write
@@ -54,7 +54,7 @@ export function bulkOf(rows: Picked[], mine: ReadonlySet<number>) {
 export function bulkNames(b: ReturnType<typeof bulkOf>) {
   return {
     later: `Put ${turnsCounted(b.later.map((x) => x.p))} off`,
-    giveBack: `Give ${counted(rowsIn(b.giveBack), 'turn')} back`,
+    giveBack: `Give ${count(rowsIn(b.giveBack), 'turn')} back`,
     allow: `Allow ${b.answer.length}`,
     deny: `Deny ${b.answer.length}`,
   };

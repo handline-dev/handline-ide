@@ -7,6 +7,7 @@
     "./agents": "./src/areas/agents.ts",
     "./chat": "./src/areas/chat.ts",
     "./devices": "./src/areas/devices.ts",
+    "./look": "./src/areas/look.ts",
     "./requests": "./src/areas/requests.ts",
     "./shared": "./src/areas/shared.ts",
     "./tasks": "./src/areas/tasks.ts",

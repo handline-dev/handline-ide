@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { figureOf, posed, walking } from '#src/town/poses.ts';
-import { FIGURES, PEOPLE } from '#src/town/figures.gen.ts';
+import { FIGURES, PEOPLE } from '@handline/app-core/look';
 import { frameAt } from '#src/town/spritePass.ts';
 
 describe('the walk', () => {

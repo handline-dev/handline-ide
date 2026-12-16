@@ -10,9 +10,16 @@ and never calls the client for data itself.
 | Daemon answers: agents, tasks, inbox, chat, accounts, team, settings, worktrees and the rest | the React Query cache                 |
 | Connection, who I am, `hello` methods, the error toast                                       | the `app-core` store                  |
 | The terminal stream (snapshot, frames, resize)                                               | the store's terminal view, not cached |
-| Layout, drafts, filters, scroll                                                              | `app-core` and the app's own storage  |
+| An unsent message's draft and files                                                          | the app's storage, through the port   |
+| Layout, filters, scroll                                                                      | `app-core` and the app's own storage  |
 
 Every key carries the daemon's id (`qk`, `src/reads.ts`), so two daemons never share an entry.
+
+## The port
+
+This package runs without a browser. What an app has in its own way (storage, files, an address to draw a picture from, opening a
+web page, the app about to go, Undo's button) comes in through one `Port` (`src/port.ts`), which the app gives once with `givePort`
+before anything is drawn. A read of a file hands out its bytes and type; the app makes the address, and gives the call that frees it.
 
 ## Reads
 
