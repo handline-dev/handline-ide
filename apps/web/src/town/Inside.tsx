@@ -107,7 +107,7 @@ export function Inside(props: Props) {
   const [layout, reroll] = useLayout(room, density === 'roomy' && hasMeeting(house.people.length));
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);
-  const desks = useToDesks(crowd);
+  const desks = useToDesks(crowd, steady);
   // The HQ and an example office are drawn as the town fits them; a team's office as the daemon keeps it.
   const kept = !demo && !house.hq;
   const { arranged, held } = useKeptOffice(house.key, kept);

@@ -3,12 +3,12 @@
 // puts everyone where they are with no walk. Lives outside React, as the founder's walk does: only what draws a mover follows it.
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { AgentLook } from '@handline/client';
-import type { Person } from '#src/town/model.ts';
+import type { House, Person } from '#src/town/model.ts';
 import { visitTag } from '#src/town/visitors.ts';
 import { type Facing } from '#src/town/poses.ts';
 import { lookOf, looksOf } from '@handline/app-core/look';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
-import { LIT } from '#src/town/room.ts';
+import { crew, LIT } from '#src/town/room.ts';
 import type { Floor, Spot } from '#src/town/walk.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
@@ -161,23 +161,20 @@ export function useWalking(c: Crowd): ReadonlySet<string> {
   return useMemo(() => new Set(keys ? keys.split('\n') : []), [keys]);
 }
 
-/** Who is walking to its desk on `stage` with a screen to light there, comma-joined by key: it lights once it sits. */
-export const toDesks = (movers: Movers, stage: Stage | null): string =>
-  [...movers]
-    .filter(([key, m]) => !m.leaving && stage?.seats.get(key)?.id.startsWith('desk:'))
-    .filter(([key]) => LIT.some((a) => stage?.people.find((p) => p.key === key)?.activity === a))
-    .map(([key]) => key)
+/** Who of `people`, an office's in the order of its desks, has a screen to light at its desk and does not sit at it yet on `stage`,
+ *  comma-joined by key: walking to it, not at a desk, or at the one it had before someone ahead of it left. Nobody before the office is
+ *  first drawn. */
+export const toDesks = (people: readonly Person[], movers: Movers, stage: Stage | null): string => {
+  const sits = (key: string, i: number) =>
+    !movers.has(key) && stage?.people[i]?.key === key && !!stage.seats.get(key)?.id.startsWith('desk:');
+  return people
+    .filter((p, i) => stage && LIT.includes(p.activity) && !sits(p.key, i))
+    .map((p) => p.key)
     .sort()
     .join(',');
+};
 
-/** The keys walking to their desks in `crowd`, as toDesks says, kept as it changes; read before the drawing it darkens, so it lags the
- *  crowd by the one render the drawing takes. */
-export function useToDesks(crowd: Crowd): string {
-  const [keys, setKeys] = useState('');
-  useLayoutEffect(() => {
-    const read = () => setKeys(toDesks(crowd.get(), crowd.stage()));
-    read();
-    return crowd.subscribe(read);
-  }, [crowd]);
-  return keys;
-}
+/** toDesks of `house` in `crowd`, kept as it changes: one about to get up for its desk is in it before the office is laid out with it
+ *  there, so its screen stays dark till it sits. The HQ has no desks but the founder's. */
+export const useToDesks = (crowd: Crowd, house: House): string =>
+  useSyncExternalStore(crowd.subscribe, () => (house.hq ? '' : toDesks(crew(house), crowd.get(), crowd.stage())));

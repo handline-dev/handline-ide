@@ -165,11 +165,15 @@ describe('a person whose place changes', () => {
     const crowd = crowdOf();
     const before = laid([person('a', 'resting'), person('b', 'working'), person('c', 'working')]);
     crowd.place(stageOf(before));
-    const now = stageOf(laid([person('a', 'working'), person('b', 'resting'), person('c', 'working')]));
+    const people = [person('a', 'working'), person('b', 'resting'), person('c', 'working')];
+    // Before the office is laid out with a at its desk, so it is never drawn with a's screen lit and a still on its sofa.
+    expect([toDesks(people, crowd.get(), null), toDesks(people, crowd.get(), crowd.stage())]).toEqual(['', 'a']);
+    const now = stageOf(laid(people));
     crowd.place(now);
     // a gets up from a sofa for its desk; b leaves its desk for a sofa.
     expect([...crowd.get().keys()].sort()).toEqual(['a', 'b']);
-    expect(toDesks(crowd.get(), now)).toBe('a');
+    expect(toDesks(people, crowd.get(), now)).toBe('a');
+    expect(toDesks(people, new Map(), now)).toBe('');
     // Drawn again with a's screen dark, every seat where it was: both walk on as they were.
     const was = crowd.get();
     crowd.place({ ...now, people: [...now.people] });
@@ -179,10 +183,23 @@ describe('a person whose place changes', () => {
     const cached = crowdOf();
     const resting = laid([person('a', 'resting'), person('b', 'working')]);
     cached.place(stageOf(resting));
-    const back = stageOf(laid([person('a', 'resting', { cached: true }), person('b', 'working')]));
+    const rested = [person('a', 'resting', { cached: true }), person('b', 'working')];
+    const back = stageOf(laid(rested));
     cached.place(back);
-    expect([[...cached.get().keys()], toDesks(cached.get(), back)]).toEqual([['a'], '']);
+    expect([[...cached.get().keys()], toDesks(rested, cached.get(), back)]).toEqual([['a'], '']);
     cached.place(null);
+  });
+
+  it('says who moves up a desk as a teammate ahead of it leaves, before the office is laid out so', () => {
+    const crowd = crowdOf();
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((k) => person(k, 'working'));
+    const [four, three] = [laid([a, b, c, d]), laid([a, c, d])];
+    const said = (people: Person[]) => toDesks(people, crowd.get(), crowd.stage());
+    crowd.place(stageOf(four));
+    expect([said([a, b, c, d]), said([a, c, d])]).toEqual(['', 'c,d']);
+    crowd.place(stageOf(three));
+    expect(said([a, c, d])).toBe('c,d');
+    crowd.place(null);
   });
 
   it('goes out of the door looking as it did, though gone from the team', () => {
