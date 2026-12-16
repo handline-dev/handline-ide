@@ -20,7 +20,7 @@ export {
 } from '#src/chat.ts';
 export { BANG_FROM, type RunOutcome, bangOf, commandOf, commandRisk, commandSteps, runCommand, runLine, runOutcome } from '#src/command.ts';
 export { count } from '#src/count.ts';
-export { attachmentOf, withImages } from '#src/images.ts';
+export { attachmentOf, findImageRefs, withImages } from '#src/images.ts';
 export { chorded, letterOf, onlyMods } from '#src/keys.ts';
 export {
   type Mark,
@@ -75,6 +75,7 @@ export {
 } from '#src/shell.ts';
 export { isCommandLine, type KeptCaller, Store, type StoreNotice } from '#src/store.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
+export { linkIn, linkParts } from '#src/text-links.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';
 export { APP_LOCALE, ago, agoOrDate, clockOrDay, clockTime, countdown, dateTime, day, span } from '#src/time.ts';
 export { type GroupView, foldMarks, pressChevron, pressMark, unreadAgents, unreadCount } from '#src/unread.ts';
