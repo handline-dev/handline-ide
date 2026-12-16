@@ -1,11 +1,12 @@
 // The chat writes as cache edits. A send shows its row at once and, if refused, keeps it as `failed` with its text, so nothing typed is lost;
 // a refused one is put back.
 import type { ChatMessage, Receipt } from '@handline/client';
-import { knownAttachments } from '#src/attachments.ts';
-import { why } from '#src/errors.ts';
+import { knownAttachments, rememberAttachment } from '#src/attachments.ts';
+import { isCommandLine } from '@handline/app-core/shared';
+import { classify, sentence } from '#src/errors.ts';
 import { edit, type Ctx } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
-import { forgetOperation, laterReceipt, rememberOperation, type SendTask } from '#src/send-ops.ts';
+import { forgetOperation, forgetRow, laterReceipt, newOperationId, operationOf, rememberOperation, type SendTask } from '#src/send-ops.ts';
 import { mapChat, patchMessage, type ChatPages } from '#src/chat-events.ts';
 import type { Patch } from '#src/write-spec.ts';
 
@@ -84,6 +85,12 @@ const setReceipt = (c: Ctx, id: number, receipt: Receipt | undefined) =>
     return row && next && next !== row.receipt ? patchMessage(d, id, { receipt: next }) : d;
   });
 
+/** Why a message did not go, for a person: a hint that is a terminal command is left out; '' for a lost connection. */
+function notSentReason(e: unknown): string {
+  const f = classify(e);
+  return f.kind === 'refused' && f.hint && isCommandLine(f.hint) ? f.reason : sentence(f);
+}
+
 export const chatWrites: Record<string, Patch> = {
   // One chunk of an image; the chunks are the caller's loop (attachments.ts), and nothing in the cache changes until chat.send names the image.
   'attachment.put': {},
@@ -104,14 +111,34 @@ export const chatWrites: Record<string, Patch> = {
         parentItem: text == null ? null : { id: parent_item!, text: [...text].slice(0, 300).join('') },
         quote,
       });
-      if (request_id) rememberOperation({ row: c.row, op: request_id, delivery, task });
+      if (request_id) rememberOperation({ daemon: c.d, op: request_id, message: row, delivery, task });
       // Only the chat of the agent it is said to: another agent's chat must not show it.
       editChat(c, agent, (d) => mapChat(d, (page, i) => (i === 0 ? { ...page, messages: [...page.messages, row] } : page)));
     },
-    // The row stays, said to have failed, with the daemon's sentence; Retry and Discard act on it.
+    // Its row says it, with Retry and Discard; with no row (its chat was not read) the error line does.
+    asks: (_, c) => c.qc.getQueriesData<ChatPages>({ queryKey: qk.resource(c.d, 'chat.page') }).some(([, d]) => d && findRow(d, c.row)),
+    // The row stays, said to have failed, with the daemon's sentence; Retry and Discard act on it. A refused message was not kept, or
+    // was taken back, and the daemon never sends its operation again: a retry is a new one. One whose answer was lost may have gone: it keeps its own.
     fail: (c, p, e) => {
-      editChat(c, sendParams(p).agent, (d) => patchMessage(d, c.row, { state: 'failed', sending_reason: why(e) }));
+      const was = operationOf(c.row);
+      const failed = { state: 'failed', sending_reason: notSentReason(e) };
+      const refused = classify(e).kind === 'refused';
+      if (was) rememberOperation({ ...was, op: refused ? newOperationId() : was.op, message: { ...was.message, ...failed } });
+      editChat(c, sendParams(p).agent, (d) => {
+        if (findRow(d, c.row) || !was || !refused) return patchMessage(d, c.row, failed);
+        // The daemon had numbered it, then took it back: that line leaves by its event, and the person's comes back as failed.
+        return mapChat(d, (page, i) => (i === 0 ? { ...page, messages: [...page.messages, { ...was.message, ...failed }] } : page));
+      });
       return true;
+    },
+    // The failed row goes, if its chat was opened since, and its operation is sent as Retry sends it.
+    again: (c, p) => {
+      const was = operationOf(c.row);
+      if (!was) return null;
+      was.message.attachments?.forEach(rememberAttachment);
+      editChat(c, sendParams(p).agent, (d) => mapChat(d, (page) => ({ ...page, messages: page.messages.filter((m) => m.id !== c.row) })));
+      forgetRow(c.row);
+      return { ...sendParams(p), request_id: was.op };
     },
     // The daemon's number replaces the row's, unless its event already put the real message in. A send that gave a task leaves the
     // chat: the daemon lists no task delivery, which draws as its task card.

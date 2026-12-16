@@ -44,8 +44,8 @@ describe('chat send, against the fake daemon', () => {
     act(() => v.get().act.send('keep me'));
     await until(() => mine(v.get().chat, 'keep me')[0]?.state === 'failed', 'the failed row');
     const row = mine(v.get().chat, 'keep me')[0];
-    expect(row.sending_reason).toBe('the agent is parked (hl wake)');
-    expect(store.error).toBe("Couldn't send: the agent is parked");
+    expect(row.sending_reason).toBe('the agent is parked');
+    expect(store.error).toBeNull();
     daemon.knobs.clear();
     act(() => v.get().act.retry(row.id));
     await until(() => mine(v.get().chat, 'keep me').length === 1 && mine(v.get().chat, 'keep me')[0].id > 0, 'the retried row, numbered');

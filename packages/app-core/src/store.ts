@@ -13,6 +13,7 @@ export interface Page {
 
 /** What is a command for a terminal, not words for a person: a flag, a backtick or an `hl` command. */
 const COMMAND_LINE = /--\w|`|\bhl [a-z]/;
+export const isCommandLine = (s: string): boolean => COMMAND_LINE.test(s);
 const firstSentence = (s: string) => s.split(/(?<=[.!?])\s/, 1)[0] ?? s;
 
 export interface KeptCaller {
@@ -141,7 +142,7 @@ export class Store {
     if (e instanceof RpcError && e.code === 'transport') return;
     const rpc = e instanceof RpcError ? e : null;
     const reason = rpc ? (rpc.reason ?? rpc.message) : (e as Error).message;
-    const hint = rpc?.hint && !COMMAND_LINE.test(rpc.hint) ? ` (${rpc.hint})` : '';
+    const hint = rpc?.hint && !isCommandLine(rpc.hint) ? ` (${rpc.hint})` : '';
     const said = `${firstSentence(reason)}${hint}`;
     this.tell({ level: 'fail', text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`, retry });
   }

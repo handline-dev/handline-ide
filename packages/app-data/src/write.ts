@@ -74,7 +74,12 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
       if (!handled) restore(qc, mine?.snapshot ?? []);
       const side = olderCall(e, store.client.hello);
       if (side) tellOlder({ side, client: store.client, what: spec.label });
-      else if (!spec.asks?.(e)) store.reportError(spec.label, e, () => again.current(p));
+      else if (!spec.asks?.(e, ctx(mine?.row))) {
+        store.reportError(spec.label, e, () => {
+          const next = spec.again ? spec.again(ctx(mine?.row), p as never) : p;
+          if (next) again.current(next as CallParams<M>);
+        });
+      }
     },
     onSuccess: async (r, p, mine) => {
       spec.reconcile?.(ctx(mine?.row), p as never, r as never);

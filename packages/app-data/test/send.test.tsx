@@ -1,7 +1,9 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
+import { RpcError } from '@handline/client';
 import { Store } from '@handline/app-core/shared';
+import { rememberAttachment } from '#src/attachments.ts';
 import { useChat, useChatActions } from '#src/index.ts';
 import { mount, probe, unmount, until } from '#test/harness.tsx';
 
@@ -23,7 +25,7 @@ async function connected(seed?: (s: ReturnType<typeof setup>) => void) {
 }
 
 describe('send as one operation with a receipt', () => {
-  it('a refused send is retried under the same operation id; the next message gets another', async () => {
+  it('a refused send is retried as a new operation, since the daemon never sends a refused one again', async () => {
     const { store, daemon, v, rows, sends } = await connected();
     const spy = vi.spyOn(store.client, 'call');
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no' });
@@ -32,11 +34,103 @@ describe('send as one operation with a receipt', () => {
     daemon.knobs.clear();
     act(() => v.get().act.retry(rows('again')[0].id));
     await until(() => rows('again').length === 1 && rows('again')[0].id > 0, 'the numbered row');
-    act(() => v.get().act.send('another'));
-    await until(() => (rows('another')[0]?.id ?? 0) > 0, 'the second message');
-    const [first, retry, other] = sends(spy);
+    const [first, retry] = sends(spy);
+    expect(retry).not.toBe(first);
+  });
+
+  it('a message the daemon numbered and then took back is there again as failed', async () => {
+    const { store, daemon, v, rows } = await connected();
+    const call = store.client.call.bind(store.client);
+    let refuse = () => {};
+    const held = new Promise<never>((_, reject) => {
+      refuse = () => reject(new RpcError('refused', 'not typed in time', { gate: 'state', reason: 'not typed in time' }));
+    });
+    vi.spyOn(store.client, 'call').mockImplementation(((method: never, p: never) =>
+      method === 'chat.send' ? call(method, p).then(() => held) : call(method, p)) as never);
+    act(() => v.get().act.send('late'));
+    await until(() => (rows('late')[0]?.id ?? 0) > 0, 'its number, by the event');
+    const m = daemon.chat.find(rows('late')[0].id);
+    act(() => daemon.chat.change(m, { landing: 'withdrawn', state: 'withdrawn' }));
+    await until(() => rows('late').length === 0, 'the line taken back');
+    act(() => refuse());
+    await until(() => rows('late')[0]?.state === 'failed', 'the failed row');
+    expect(rows('late')).toHaveLength(1);
+    expect(rows('late')[0].sending_reason).toBe('not typed in time');
+    expect(store.error).toBeNull();
+  });
+
+  it('a send refused to a chat that was not read says so in the error line', async () => {
+    const { store, daemon } = await connected();
+    const other = probe(() => useChatActions('handline.architect')); // local-ref-ok: a fake agent
+    await mount(store, other.node);
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no' });
+    act(() => other.get().send('unseen'));
+    await until(() => store.error !== null, 'the error line');
+    expect(store.error).toBe("Couldn't send: no");
+  });
+
+  it('Try again on the error line sends it as a new operation', async () => {
+    const { store, daemon, sends } = await connected();
+    const other = probe(() => useChatActions('handline.architect')); // local-ref-ok: a fake agent
+    await mount(store, other.node);
+    const spy = vi.spyOn(store.client, 'call');
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
+    let again: (() => void) | undefined;
+    store.onNotice((n) => (again = n.retry));
+    act(() => other.get().send('once more'));
+    await until(() => store.error !== null, 'the error line');
+    act(() => again?.());
+    await until(() => sends(spy).length === 2, 'the second send');
+    const [first, second] = sends(spy);
+    expect(second).not.toBe(first);
+  });
+
+  it('a failed message stays through a new read of the chat, until it is discarded', async () => {
+    const { daemon, v, rows } = await connected();
+    daemon.knobs.latency(100);
+    act(() => v.get().chat.refetch());
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
+    act(() => v.get().act.send('kept'));
+    await until(() => rows('kept')[0]?.state === 'failed', 'the failed row');
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(rows('kept')).toHaveLength(1);
+    daemon.knobs.latency(0);
+    act(() => v.get().act.discard(rows('kept')[0].id));
+    act(() => v.get().chat.refetch());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(rows('kept')).toHaveLength(0);
+  });
+
+  it('a message keeps its picture through one failed retry after another', async () => {
+    const { daemon, v, rows } = await connected();
+    rememberAttachment({ id: 'a1', name: 'a.png', mime: 'image/png', bytes: 3 });
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no' });
+    act(() => v.get().act.send('look', { attachments: ['a1'] }));
+    for (let n = 0; n < 2; n++) {
+      await until(() => rows('look')[0]?.state === 'failed', 'the failed row');
+      expect(rows('look')[0].attachments?.map((a) => a.id)).toEqual(['a1']);
+      const id = rows('look')[0].id;
+      act(() => v.get().act.retry(id));
+      await until(() => rows('look').length === 1 && rows('look')[0].id !== id, 'its new row');
+    }
+  });
+
+  it('a send whose answer was lost is retried under the same operation id, so it cannot go twice', async () => {
+    const { store, v, rows, sends } = await connected();
+    const call = store.client.call.bind(store.client);
+    let lost = false;
+    const spy = vi.spyOn(store.client, 'call').mockImplementation(((method: never, p: never) => {
+      if (method !== 'chat.send' || lost) return call(method, p);
+      lost = true;
+      return Promise.reject(new RpcError('transport', 'closed'));
+    }) as never);
+    act(() => v.get().act.send('again'));
+    await until(() => rows('again')[0]?.state === 'failed', 'the failed row');
+    expect(rows('again')[0].sending_reason).toBe('');
+    act(() => v.get().act.retry(rows('again')[0].id));
+    await until(() => rows('again').length === 1 && rows('again')[0].id > 0, 'the numbered row');
+    const [first, retry] = sends(spy);
     expect(retry).toBe(first);
-    expect(other).not.toBe(first);
   });
 
   it("a send's waiting row goes only in the chat of the agent it is said to", async () => {
@@ -69,7 +163,7 @@ describe('send as one operation with a receipt', () => {
     expect(rows('why')[0].parent_item?.text).toBe(item.text);
   });
 
-  it('delivery goes into chat.send, and a retry repeats it under the same id', async () => {
+  it('delivery goes into chat.send, and a retry repeats it', async () => {
     const { store, daemon, v, rows } = await connected();
     const spy = vi.spyOn(store.client, 'call');
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
@@ -77,12 +171,11 @@ describe('send as one operation with a receipt', () => {
     await until(() => rows('now please')[0]?.state === 'failed', 'the failed row');
     act(() => v.get().act.retry(rows('now please')[0].id));
     await until(() => (rows('now please')[0]?.id ?? 0) > 0, 'sent');
-    const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { delivery?: string; request_id: string });
+    const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { delivery?: string });
     expect(calls.map((c) => c.delivery)).toEqual(['now', 'now']);
-    expect(calls[1].request_id).toBe(calls[0].request_id);
   });
 
-  it('a task goes into chat.send, a retry repeats it under the same id, and the sent task leaves the chat for its card', async () => {
+  it('a task goes into chat.send, a retry repeats it, and the sent task leaves the chat for its card', async () => {
     const { store, daemon, v, rows } = await connected();
     const spy = vi.spyOn(store.client, 'call');
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
@@ -93,9 +186,8 @@ describe('send as one operation with a receipt', () => {
       () => spy.mock.calls.filter((c) => c[0] === 'chat.send').length === 2 && rows('Fix the gap\nthe brief').length === 0,
       'sent',
     );
-    const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { task?: { title: string }; request_id: string });
+    const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { task?: { title: string } });
     expect(calls.map((c) => c.task)).toEqual([{ title: 'Fix the gap' }, { title: 'Fix the gap' }]);
-    expect(calls[1].request_id).toBe(calls[0].request_id);
   });
 
   it('the row is queued at once and follows the receipt to sent, then confirmed', async () => {

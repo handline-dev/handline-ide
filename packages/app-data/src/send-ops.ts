@@ -1,6 +1,6 @@
 // The operation id of a message belongs to the message, not its text: each send makes one, and a retry of a failed row sends the
-// row's own. Two messages with the same text are two operations.
-import type { Receipt } from '@handline/client';
+// row's own, which a refusal made anew (chat-writes). Two messages with the same text are two operations.
+import type { ChatMessage, Receipt } from '@handline/client';
 
 export const newOperationId = () => `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
@@ -9,10 +9,20 @@ export type Delivery = 'now' | 'queue';
 /** A message that opens a task for the agent: the message is its brief. */
 export type SendTask = { title: string };
 
-/** The operation of each row a send put in the cache, by the row's provisional id. A retry repeats its params, delivery included. */
-const ops = new Map<number, { op: string; delivery?: Delivery; task?: SendTask }>();
-export const rememberOperation = ({ row, op, delivery, task }: { row: number; op: string; delivery?: Delivery; task?: SendTask }) =>
-  void ops.set(row, { op, delivery, task });
+/** A send's operation: a retry repeats its params, delivery included; `message` is the row it shows, failed once it did not go. */
+interface Operation {
+  daemon: string;
+  op: string;
+  message: ChatMessage;
+  delivery?: Delivery;
+  task?: SendTask;
+}
+/** The operation of each row a send put in the cache, by the row's provisional id. */
+const ops = new Map<number, Operation>();
+export const rememberOperation = (o: Operation) => void ops.set(o.message.id, o);
+/** The messages to an agent that did not go and were neither sent again nor discarded: the daemon has none of them, so a read adds them. */
+export const failedTo = (daemon: string, agent: string): ChatMessage[] =>
+  [...ops.values()].filter((o) => o.daemon === daemon && o.message.to === agent && o.message.state === 'failed').map((o) => o.message);
 export const operationOf = (row: number) => ops.get(row);
 export const forgetOperation = (op: string) => {
   for (const [row, x] of ops) if (x.op === op) ops.delete(row);
