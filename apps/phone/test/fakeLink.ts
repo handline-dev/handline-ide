@@ -23,6 +23,9 @@ export function fakeLink() {
     connect: () => Promise.resolve(++conns),
     send: () => Promise.resolve(),
     close: () => undefined,
+    askNotices: () => Promise.resolve('granted' as const),
+    noticeLeave: () => Promise.resolve('granted' as const),
+    openedNotice: () => null,
     addListener(event: string, fn: Listener) {
       on.set(event, (on.get(event) ?? new Set()).add(fn));
       return { remove: () => void on.get(event)?.delete(fn) };

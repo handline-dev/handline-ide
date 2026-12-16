@@ -7,8 +7,12 @@ import UIKit
 // passes here: Go keeps them in the Keychain (Keychain.swift).
 public class HandlineLinkModule: Module {
   // One Go client for the app's life: a JavaScript reload makes the module anew, not the client.
-  private static let receiver = Receiver()
-  private static let client = PhoneClient(Keychain(), recv: receiver)!
+  static let receiver = Receiver()
+  static let client: PhoneClient = {
+    let keys = Keychain()
+    keys.share()
+    return PhoneClient(keys, recv: receiver)!
+  }()
   private static let network = NetworkWatch(client: client) { receiver.module?.sendEvent("path", [:]) }
 
   private let calls = DispatchQueue(label: "dev.handline.phone.calls", attributes: .concurrent)
@@ -16,7 +20,7 @@ public class HandlineLinkModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("HandlineLink")
-    Events("message", "closed", "removed", "path")
+    Events("message", "closed", "removed", "path", "notice")
 
     OnCreate {
       Self.receiver.module = self
@@ -59,6 +63,10 @@ public class HandlineLinkModule: Module {
     }.runOnQueue(sends)
 
     Function("close") { (conn: Int64) in Self.client.close(conn) }
+
+    AsyncFunction("askNotices") { () async -> String in await Notices.shared.ask() }
+    AsyncFunction("noticeLeave") { () async -> String in await Notices.shared.leave() }
+    Function("openedNotice") { () -> [String: String]? in Notices.shared.takeOpened() }
   }
 }
 
@@ -73,7 +81,9 @@ final class Refused: Exception, @unchecked Sendable {
 }
 
 final class Receiver: NSObject, PhoneReceiverProtocol {
-  weak var module: HandlineLinkModule?
+  weak var module: HandlineLinkModule? {
+    didSet { Notices.shared.ready = { [weak module] tap in module?.sendEvent("notice", tap) } }
+  }
   func message(_ conn: Int64, data: String?) { module?.sendEvent("message", ["conn": conn, "data": data ?? ""]) }
   func closed(_ conn: Int64, why: String?) { module?.sendEvent("closed", ["conn": conn, "why": why ?? ""]) }
   func removed(_ cluster: String?, name: String?) {

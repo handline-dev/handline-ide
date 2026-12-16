@@ -21,6 +21,7 @@
     "pictures": "node pictures.mjs"
   },
   "dependencies": {
+    "@bacons/apple-targets": "^5.0.0",
     "@handline/app-core": "workspace:*",
     "@handline/app-data": "workspace:*",
     "@handline/app-react": "workspace:*",

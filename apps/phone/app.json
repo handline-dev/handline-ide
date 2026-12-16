@@ -11,7 +11,13 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Handline reaches your computer directly when both are on the same network.",
-        "NSPhotoLibraryAddUsageDescription": "Handline saves the pictures you pick to your photos."
+        "NSPhotoLibraryAddUsageDescription": "Handline saves the pictures you pick to your photos.",
+        "HandlineKeychainGroup": "$(AppIdentifierPrefix)dev.handline.shared",
+        "UIBackgroundModes": ["remote-notification"]
+      },
+      "entitlements": {
+        "aps-environment": "development",
+        "keychain-access-groups": ["$(AppIdentifierPrefix)dev.handline.shared"]
       }
     },
     "plugins": [
@@ -33,7 +39,8 @@
       ],
       "expo-sqlite",
       "expo-asset",
-      "expo-sharing"
+      "expo-sharing",
+      "@bacons/apple-targets"
     ]
   }
 }

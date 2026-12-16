@@ -9,6 +9,6 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.vendored_frameworks = 'Phone.xcframework'
-  s.frameworks = 'Security', 'Network'
+  s.frameworks = 'Security', 'Network', 'UserNotifications', 'CryptoKit'
   s.source_files = '*.swift'
 end

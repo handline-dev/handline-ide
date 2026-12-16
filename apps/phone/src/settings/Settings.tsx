@@ -1,7 +1,10 @@
 import { useNavigation } from '@react-navigation/native';
 import { Check } from 'lucide-react-native';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useRead, useWrite } from '@handline/app-data';
+import { Link } from '#link';
+import type { NoticeLeave } from '#src/native.ts';
 import { clusters } from '#src/shell/session.ts';
 import { saidBy, type Cluster } from '#src/clusters.ts';
 import { withCamera } from '#src/join/joining.ts';
@@ -52,6 +55,7 @@ export function Settings() {
             <Line label="Join a cluster" tone="link" onPress={() => void withCamera(() => nav.navigate('Scan'))} last />
           </Group>
         </View>
+        {picked && <Notices />}
         {picked && (
           <Group>
             <Line
@@ -66,6 +70,51 @@ export function Settings() {
       </ScrollView>
     </View>
   );
+}
+
+/** This phone's two notice switches, kept by the daemon; when iOS was told no, the way to its settings in their place. */
+function Notices() {
+  const theme = useTheme();
+  const mine = useRead('devices.list', {}).data?.devices.find((d) => d.current)?.notices;
+  const save = useWrite('device.notices');
+  const leave = useLeave();
+  const flip = (k: 'waiting' | 'replies') => mine && save.mutate({ [k]: !mine[k] });
+  return (
+    <View>
+      <Txt kind="meta" tone="muted" style={s.label}>
+        NOTIFICATIONS
+      </Txt>
+      <Group>
+        {leave === 'denied' ? (
+          <Line label="Off in iOS Settings" tone="link" onPress={() => void Linking.openSettings()} last />
+        ) : (
+          <>
+            {(['waiting', 'replies'] as const).map((k) => (
+              <Line
+                key={k}
+                label={k === 'waiting' ? 'Your turn' : 'Chat replies'}
+                end={<Switch value={mine?.[k] ?? true} disabled={!mine} onValueChange={() => flip(k)} trackColor={{ true: theme.ok }} />}
+                onPress={() => flip(k)}
+                last={k === 'replies'}
+              />
+            ))}
+          </>
+        )}
+      </Group>
+    </View>
+  );
+}
+
+/** What iOS says of notices now, read again when the app comes back from its settings. */
+function useLeave(): NoticeLeave | undefined {
+  const [leave, setLeave] = useState<NoticeLeave>();
+  useEffect(() => {
+    const read = () => void Link.noticeLeave().then(setLeave);
+    read();
+    const sub = AppState.addEventListener('change', (a) => a === 'active' && read());
+    return () => sub.remove();
+  }, []);
+  return leave;
 }
 
 const nameOf = (c: Cluster) => c.name || 'Cluster';
