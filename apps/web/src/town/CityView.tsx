@@ -46,6 +46,7 @@ export function CityView({
   cars,
   signs,
   left,
+  onWalk,
   onEnter,
   onMade,
 }: {
@@ -54,6 +55,8 @@ export function CityView({
   signs: Record<string, Sign>;
   /** The building the founder last came out of: it steps out of that door. None when the city is first shown. */
   left: string | null;
+  /** The founder walks. */
+  onWalk?: () => void;
   /** The founder goes into a building. */
   onEnter: (key: string) => void;
   /** A new team was made at the building site: its name. */
@@ -70,7 +73,7 @@ export function CityView({
   const walk = useMemo(() => {
     const door = drawn.doors.find((d) => d.key === left);
     // Out of a building, the founder steps out of its door, wherever it stood in the city before it went in.
-    return door ? { ...drawn.ground, entry: door.inside, outOfDoor: true } : drawn.ground;
+    return door ? { ...drawn.ground, outOf: door.inside } : drawn.ground;
   }, [drawn, left]);
   // The door swinging, if any: one the founder came out of starts open. `live` is the latest, for walks that end after a render.
   const [swing, setSwing] = useState<Swinging | null>(() => (left ? { key: left, way: 'held' } : null));
@@ -123,6 +126,8 @@ export function CityView({
     const stop = drawn.stops.find((d) => d.key !== SITE && atDoor(d, at));
     if (stop) openOnce(stop.key);
   });
+  const walked = useEffectEvent(() => onWalk?.());
+  useEffect(() => founder.subscribe(() => founder.get()?.moving && walked()), [founder]);
   // Away from the place it used, the founder may use it again.
   useEffect(
     () =>

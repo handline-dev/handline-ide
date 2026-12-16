@@ -14,7 +14,7 @@ Town is a unit of its own inside the web app, so it can grow without touching th
   A new need is a new line in that list, so the review sees it. Packages (`@handline/*`) are open to Town as to any app file.
 
 - **Loading:** `mode.tsx` loads the rest of Town (`Town.tsx` and all it imports, `three` among them) as its own chunk the first time
-  Town mode shows, so the IDE never fetches it. Only `history.ts` loads with the app, so Town's place in the browser's history keeps
+  Town mode shows, so the IDE never fetches it. Only `history.ts` and `whereabouts.ts`, which it writes, load with the app, so Town's place in the browser's history keeps
   step while Town is not shown.
 - **A folder, not a package:** Town draws the app's tab bars, panels and layout, and a package may not import an app. A package
   would first need those moved into packages of their own, which is more than the seam saves.

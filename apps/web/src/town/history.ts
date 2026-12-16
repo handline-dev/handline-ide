@@ -4,15 +4,13 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { nav, useTownCanGo } from '#src/layout/nav.ts';
 import type { Windows } from '#src/town/windows.ts';
+import { whereabouts } from '#src/town/whereabouts.ts';
 
 /** `from`: the office `house` is visited from, null when it is not visited. */
 export type Place = { house: string | null; from: string | null; windows: Windows };
 
 /** The next town change is a step of its own, not a rewrite of the step it is on. */
 const next = { push: false };
-/** Where the town last was, so the town drawn again starts there. */
-let seen: Place | null = null;
-export const lastPlace = () => seen;
 
 export const useCanGo = useTownCanGo;
 /** The town's next change is a step Back returns from. */
@@ -33,7 +31,7 @@ export function useTownHistory(place: Place, restore: (p: Place) => void) {
     () =>
       nav.enterTown(JSON.parse(opened.current) as Place, (p) => {
         last.current = JSON.stringify(p);
-        seen = p;
+        whereabouts.went(p.house, p.from);
         draw.current(p);
       }),
     [],
@@ -44,7 +42,8 @@ export function useTownHistory(place: Place, restore: (p: Place) => void) {
     next.push = false;
     if (json === last.current) return;
     last.current = json;
-    seen = JSON.parse(json) as Place;
-    nav.town(seen, { push });
+    const at = JSON.parse(json) as Place;
+    whereabouts.went(at.house, at.from);
+    nav.town(at, { push });
   });
 }

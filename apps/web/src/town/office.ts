@@ -2,7 +2,8 @@
 // on the page (officeGL.ts) from geometry a worker (office.worker.ts) lays out when what it shows changes; the worker also says where the
 // people and tagged things fall as the camera passes each place, so a change never stalls a walk.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { keptAt, type Ground } from '#src/town/founder.tsx';
+import type { Ground } from '#src/town/founder.tsx';
+import { whereabouts } from '#src/town/whereabouts.ts';
 import { groundOf, PACE } from '#src/town/ground.ts';
 import type { House } from '#src/town/model.ts';
 import { loadOf } from '#src/town/marks.ts';
@@ -210,8 +211,8 @@ export function useOffice({
 }): { office: Office; drawn: Drawn | null } {
   const [office] = useState(() => {
     // The founder back where it stood before, the camera across from it.
-    const at = keptAt(where);
-    return officeStore(workerPort(), { stop: at && Math.round(at[0] / STOP) });
+    const was = whereabouts.get().stood[where];
+    return officeStore(workerPort(), { stop: was ? Math.round(was.at[0] / STOP) : null });
   });
   useEffect(() => office.open(), [office]);
   // Not till what the daemon keeps is known (undefined): an arranged office is not drawn fitted first.

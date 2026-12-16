@@ -1,7 +1,7 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
 // A click on a person, a desk or its papers opens its chat or tasks; on the floor it walks there. Standing beside one opens the same in the
 // nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
@@ -222,7 +222,8 @@ function InRoom({
   );
   const cluster = useCluster();
   const kept = spaceOf(cluster, house.key);
-  const founder = useWalker(drawn.ground, kept, (at, dir, me) => {
+  const walk = useMemo(() => ({ ...drawn.ground, seat: drawn.cast.mine?.seat }), [drawn]);
+  const founder = useWalker(walk, kept, (at, dir, me) => {
     // A key pushing into the founder's own chair sits it down there, in from the square it stands on.
     const { mine } = drawn.cast;
     const tile = drawn.ground.tile;

@@ -12,6 +12,7 @@ import { standOf } from '#src/town/squares.ts';
 import { layersOpen } from '#src/layout/windowLayer.tsx';
 import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
+import { whereabouts } from '#src/town/whereabouts.ts';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
 /** By physical key, so Shift or Caps Lock never strands one held. */
@@ -27,9 +28,9 @@ const KEYS: Record<string, Spot> = {
 };
 
 /** Where the founder walks: the grid, where it comes in, how fast it walks and how far between its two feet frames, in the ground's own
- *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. `outOfDoor`: it comes in out of
- *  a door at `entry`, never where it last stood. */
-export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number; outOfDoor?: boolean };
+ *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. `outOf`: the doorway it comes in
+ *  out of, whatever `entry` is and wherever it last stood. `seat`: where it sits in its own chair. */
+export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number; outOf?: Spot; seat?: Spot };
 /** An office's ground: its walk, and where a floor spot or a point lands in the picture. */
 export type Ground = Walk & {
   toPixel: (x: number, y: number, z: number) => [number, number];
@@ -82,12 +83,19 @@ function squaresTo({ floor, tile, from, to }: { floor: Floor; tile: number; from
 }
 /** The free spot nearest `at`; on a floor with walls on its edges, on the same side of them. */
 const freeNear = (floor: Floor, at: Spot) => (floor.shut ? standOf(floor, at) : nearestFree(floor, at));
+/** `at`, or the spot nearest it on the floor's far edges when the place has become smaller than that: freeAt would read past an edge what
+ *  is at it. */
+const within = (f: Floor, [x, z]: Spot): Spot => [Math.min(x, f.cols * f.cell), Math.min(z, f.rows * f.cell)];
 const standing = (at: Spot): Walker => ({ at, facing: 'down', walked: 0, moving: false });
 
-/** Where the founder last stood in each place, so a view drawn again keeps it there; another entry (another door) starts it there. */
-const kept = new Map<string, { entry: string; me: Walker }>();
-/** Where the founder last stood in `where`, if it was there before. */
-export const keptAt = (where: string): Spot | null => kept.get(where)?.me.at ?? null;
+const sameSpot = (a: Spot | undefined, b: Spot) => a?.[0] === b[0] && a[1] === b[1];
+/** Where the founder starts in `where`: out of the door it comes out of, or where it last stood; null for neither, as when the entry has
+ *  moved since. */
+function startIn(where: string, { entry, outOf }: Walk): Walker | null {
+  if (outOf) return standing(outOf);
+  const was = whereabouts.get().stood[where];
+  return was && sameSpot(was.entry, entry) ? { ...standing(was.at), facing: was.facing, seated: was.seated } : null;
+}
 
 /** The founder's state and its frame loop, which runs only while the founder moves. */
 function walkerOf() {
@@ -95,6 +103,8 @@ function walkerOf() {
   const bump: { current?: Bump } = {};
   const s = {
     me: null as Walker | null,
+    /** `me` as it was put in the place, till it first moves. */
+    put: null as Walker | null,
     ground: null as Walk | null,
     /** `speed`: a rush's own, in place of the walk's; `through`: a walk through a doorway, which nothing cuts short. */
     plan: null as { path: Spot[]; then?: () => void; speed?: number; through?: boolean } | null,
@@ -109,7 +119,14 @@ function walkerOf() {
     frame: 0,
     last: 0,
   };
-  const emit = () => all.forEach((l) => l());
+  const emit = () => {
+    // On its way through a doorway it stands nowhere, and put in the place it has not moved from where it last stood.
+    if (s.me && s.ground && s.me !== s.put && !s.plan?.through) {
+      const { at, facing, seated = false } = s.me;
+      whereabouts.stood(s.where, { entry: s.ground.entry, at, facing, seated });
+    }
+    all.forEach((l) => l());
+  };
   /** Where one off free floor (in a chair, or half out of it) gets out to: beside the chair it sat down from, when that is the one it is
    *  in, else the nearest free spot. */
   const outOf = (floor: Floor, at: Spot): Spot =>
@@ -285,8 +302,8 @@ function walkerOf() {
       return () => void all.delete(l);
     },
   };
-  /** Puts the founder on `ground` in `where`: it stays where it stood when the place is only laid out again or the entry is the same (and it
-   *  does not come out of a door there), else starts at the entry; a click's walk goes on only over the same floor. Returns what keeps its place when it leaves. */
+  /** Puts the founder on `ground` in `where`: it stays where it stands when the place is only laid out again, else starts in it (startIn, or at the entry);
+   *  a click's walk goes on only over the same floor. Returns what to do when it leaves. */
   const place = (ground: Walk | null, where: string) => {
     const was = s.ground && s.where === where ? s.ground : null;
     s.ground = ground;
@@ -301,24 +318,30 @@ function walkerOf() {
     // A walk through a doorway goes on over the place laid out again: it never was on its floor.
     const through = !!was && !!s.plan?.through;
     if (!was || (!sameFloor(was.floor, ground.floor) && !through)) s.plan = null;
-    const entry = ground.entry.join(',');
-    const k = kept.get(where);
-    let me = was && s.me ? s.me : k?.entry === entry && !ground.outOfDoor ? k.me : standing(ground.entry);
     // The room laid out again (another team size) may have put furniture where the founder stood; on the same floor it stays, seated or
     // on its way into or out of a chair.
     const same = through || (was && sameFloor(was.floor, ground.floor));
-    if (me.seated && !same) me = { ...me, seated: false };
-    // Its entry may be off free floor (in a doorway), where it walks out from.
-    const atEntry = me.at[0] === ground.entry[0] && me.at[1] === ground.entry[1];
-    if (!same && !atEntry && !freeAt(ground.floor, me.at)) me = { ...me, at: freeNear(ground.floor, me.at) ?? ground.entry };
+    // One that has not moved yet starts again: a city still missing a cluster's buildings may have had no such spot.
+    const start = was && (same || s.me !== s.put) ? null : startIn(where, ground);
+    const stays = !start && was ? s.me : null;
+    let me = start ?? stays ?? standing(ground.entry);
+    const inChair = me.seated && sameSpot(ground.seat, me.at);
+    if (me.seated && !same && !inChair) me = { ...me, seated: false };
+    // Its start may be off free floor (in a doorway), where it walks out from.
+    const atStart = sameSpot(ground.outOf ?? ground.entry, me.at);
+    if (!same && !inChair && !atStart) {
+      const at = within(ground.floor, me.at);
+      me = { ...me, at: freeAt(ground.floor, at) ? at : (freeNear(ground.floor, at) ?? ground.entry) };
+    }
     if (!same) s.side = null;
     s.me = me;
-    kept.set(where, { entry, me });
+    if (!stays) s.put = me;
+    // Staying in a place laid out anew is standing there.
+    else if (!same) s.put = null;
     emit();
-    // Gone out through the doorway, it stands past the front wall, not in the place: back in, it starts at the entry.
+    // Gone out through the doorway, it stands past the front wall, not in the place.
     return () => {
-      if (s.out) kept.delete(where);
-      else if (s.me) kept.set(where, { entry, me: s.me });
+      if (s.out) whereabouts.left(where);
     };
   };
   /** Walks the founder by the keys while on, at a run while Shift is down. A key held from before (it walked the founder into this place)
