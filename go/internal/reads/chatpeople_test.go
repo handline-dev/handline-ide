@@ -112,7 +112,8 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		{"p1", line(bob, "chat.line_removed", `{"message": 6}`), false}, {"p2", line(bob, "chat.line_removed", `{"message": 6}`), true},
 		{"p1", line(bob, "chat.line", `{"item": {"id": 0}}`), false}, {"p2", line(bob, "chat.line", `{"item": {"id": 0}}`), true},
 		{"p1", line(bob, "chat.line_removed", `{"item": 0}`), false}, {"p2", line(bob, "chat.line_removed", `{"item": 0}`), true},
-		{"p2", line(bob, "chat.working", `{}`), false},
+		{"p1", line(kims, "chat.working", `{}`), true}, {"p2", line(kims, "chat.working", `{}`), false},
+		{"p1", line(bob, "chat.working", `{}`), false}, {"p2", line(bob, "chat.working", `{}`), true},
 		{"p2", line(bob, "chat.message", `{"id": 1}`), true}, {"p2", line(bob, "chat.transcript", `{"id": 0}`), true}, // an older daemon's
 		{"p1", inbox(2), true}, {"p2", inbox(2), false}, // Kim's word in bob's inbox
 		{"p1", inbox(3), true}, {"p2", inbox(3), false}, // an item of Kim's own inbox
