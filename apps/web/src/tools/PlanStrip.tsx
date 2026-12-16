@@ -17,7 +17,6 @@ import { Covers } from '#src/tools/coversWord.tsx';
 import { wordOf, type Word } from '#src/tools/storyWords.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Face, FaceName } from '#src/ui/Face.tsx';
-import { useNarrow } from '#src/ui/narrow.ts';
 import { look } from '#src/ui/taskLook.tsx';
 
 const TONE = { merged: 'text-muted', you: 'text-warning', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
@@ -55,7 +54,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
     setShown(true);
   };
   return (
-    <section className="flex flex-col border-t border-border">
+    <section className="@container flex flex-col border-t border-border">
       <div className="flex h-11 items-center gap-2 text-sm">
         <button
           type="button"
@@ -126,7 +125,11 @@ function Rows({ rows, coversOf }: { rows: PlanRow[]; coversOf: CoversOf }) {
     <div role="list" onKeyDown={step} className="max-h-150 overflow-y-auto">
       {rows.map((r) =>
         r.kind === 'merged' ? (
-          <div key="merged" role="listitem" className="flex h-10 items-center gap-2 border-t border-border pl-6 text-sm text-muted">
+          <div
+            key="merged"
+            role="listitem"
+            className="flex h-10 items-center gap-2 border-t border-border text-sm text-muted @[40rem]:pl-6"
+          >
             <Check size={14} />
             {r.n} merged
           </div>
@@ -139,12 +142,11 @@ function Rows({ rows, coversOf }: { rows: PlanRow[]; coversOf: CoversOf }) {
 }
 
 function Row({ t, word, tone, covers }: { t: Task; word: Word; tone: string; covers?: number[] }) {
-  const narrow = useNarrow();
   const me = useMe();
   const s = look(t, me);
   const mark = t.state === 'done' ? <Check size={14} /> : <s.icon size={14} />;
   const state = (
-    <span className={`flex shrink-0 items-center gap-1.5 text-sm ${tone} ${narrow ? 'text-xs' : 'w-52'}`}>
+    <span className={`flex shrink-0 items-center gap-1.5 text-xs @[40rem]:w-52 @[40rem]:text-sm ${tone}`}>
       {mark}
       <span className="truncate">
         {t.state === 'done' ? 'Merged' : word.after ? <TaskRefs lead="Waiting on" ids={word.after} plain /> : word.text}
@@ -157,16 +159,21 @@ function Row({ t, word, tone, covers }: { t: Task; word: Word; tone: string; cov
       role="listitem"
       data-plan-row
       {...useOpenable(taskOf(t.id))}
-      className={`group flex w-full items-center gap-2 border-t border-border text-left hover:bg-hover/30 ${narrow ? 'flex-col items-start py-2' : 'h-10'}`}
+      className="group flex w-full flex-col items-start gap-2 border-t border-border py-2 text-left hover:bg-hover/30 @[40rem]:h-10 @[40rem]:flex-row @[40rem]:items-center @[40rem]:py-0"
     >
-      {!narrow && <GripVertical size={14} className="shrink-0 cursor-grab text-muted" aria-hidden />}
+      <GripVertical size={14} className="hidden shrink-0 cursor-grab text-muted @[40rem]:block" aria-hidden />
       {state}
       <span className="flex min-w-0 flex-1 items-center gap-2 self-stretch">
         <span className="min-w-0 flex-1 truncate text-sm">
           <span className="text-muted">T{t.id}</span> {t.title}
         </span>
         <Covers covers={covers} />
-        {narrow ? <Face who={t.to} /> : <FaceName who={t.to} className="shrink-0 text-sm text-muted" />}
+        <span className="flex shrink-0 @[40rem]:hidden">
+          <Face who={t.to} />
+        </span>
+        <span className="hidden shrink-0 text-sm text-muted @[40rem]:flex">
+          <FaceName who={t.to} />
+        </span>
       </span>
     </button>
   );

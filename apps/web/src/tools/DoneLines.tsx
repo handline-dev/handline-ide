@@ -24,6 +24,7 @@ export const markOf = (l: Line) => MARK[l.covered_by.length === 0 ? 'uncovered' 
 export const openLines = (t: TaskDetail) =>
   t.subtasks.some((s) => s.state !== 'done' && s.state !== 'discarded') ? 0 : (t.lines ?? []).filter((l) => l.state === 'open').length;
 
+/** Laid out by the width of the caller's @container: one row from 40rem, the sub-tasks and what showed it under the text below that. */
 export function DoneLines({
   lines,
   titles,
@@ -63,20 +64,26 @@ function LineRow({
 }) {
   const m = markOf(l);
   return (
-    <div role="listitem" className="flex min-h-10 items-center gap-2 border-t border-border py-1.5 text-sm">
-      <m.icon size={14} className={`shrink-0 ${m.tone}`} aria-label={m.word}>
+    <div role="listitem" className="flex min-h-10 gap-2 border-t border-border py-2 text-sm @[40rem]:items-center @[40rem]:py-1.5">
+      <m.icon size={14} className={`mt-0.75 shrink-0 @[40rem]:mt-0 ${m.tone}`} aria-label={m.word}>
         <title>{m.word}</title>
       </m.icon>
       <span className="w-5 shrink-0 text-muted tabular-nums">{l.n}</span>
-      <span className="min-w-0 flex-1">{l.text}</span>
-      <span className="flex w-52 shrink-0 flex-col items-start">
-        {l.covered_by.length === 0 ? (
-          <span className={`text-xs ${m.tone}`}>{m.word}</span>
-        ) : (
-          l.covered_by.map((id) => <SubRef key={id} id={id} title={titles.get(id)} />)
+      <div className="flex min-w-0 flex-1 flex-col gap-1 @[40rem]:flex-row @[40rem]:items-center @[40rem]:gap-2">
+        <span className="min-w-0 wrap-break-word @[40rem]:flex-1">{l.text}</span>
+        <span className="flex shrink-0 flex-col items-start @[40rem]:w-52">
+          {l.covered_by.length === 0 ? (
+            <span className={`text-xs ${m.tone}`}>{m.word}</span>
+          ) : (
+            l.covered_by.map((id) => <SubRef key={id} id={id} title={titles.get(id)} />)
+          )}
+        </span>
+        {evidence && (
+          <span className="flex shrink-0 @max-[40rem]:empty:hidden @[40rem]:w-40">
+            {l.answer && <Evidence a={l.answer} onPicture={onPicture} />}
+          </span>
         )}
-      </span>
-      {evidence && <span className="flex w-40 shrink-0">{l.answer && <Evidence a={l.answer} onPicture={onPicture} />}</span>}
+      </div>
     </div>
   );
 }
