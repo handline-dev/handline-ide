@@ -13,8 +13,9 @@ type Row = { task: number | null; source?: string; id?: string };
 type Answer = Record<string, unknown>;
 type Change = { order: Record<string, string[]>; rows: Record<string, Record<string, Row>> };
 
-/** A Requests row's key, as the daemon keys it: t and its task, or for a row with no task its source and id. */
-export const rowKey = (r: Row) => (r.task != null ? `t${r.task}` : `${r.source ?? ''}:${r.id ?? ''}`);
+/** A Requests row's key, as the daemon keys it: t and its task, or its source and id for a row with no task or a macOS ask,
+ * which is a row of its own beside its task's. */
+export const rowKey = (r: Row) => (r.task != null && r.source !== 'macos' ? `t${r.task}` : `${r.source ?? ''}:${r.id ?? ''}`);
 
 /** `old` with each section of `c` rebuilt from its order, or null when a row it keeps is not in `old`. */
 function rebuilt<T extends Answer>(old: T, c: Change): T | null {

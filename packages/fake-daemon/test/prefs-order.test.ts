@@ -35,3 +35,15 @@ test('nav.folded is stored whole and refuses a workspace key twice', async () =>
   assert.deepEqual(await folded(), ['w2', 'w1']);
   client.close();
 });
+
+test('nav.later takes a task, comment or machine item and refuses a prompt, a proposal or a macOS ask, as the daemon does', async () => {
+  const { client } = setup();
+  await client.start();
+  const later = (key: string, id: string) =>
+    client.call('prefs.set', { changes: { nav: { later: { [key]: { until: '2026-11-02T09:00:00Z' } } } }, request_id: id });
+  await later('comment:9', 'lat-1');
+  assert.deepEqual(Object.keys((await client.call('prefs.get', {})).nav.later ?? {}), ['comment:9']);
+  for (const [i, key] of ['macos:1', 'prompt:p1', 'proposal:2', 'task:'].entries())
+    await assert.rejects(later(key, `lat-bad-${i}`), (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'changes.nav.later');
+  client.close();
+});

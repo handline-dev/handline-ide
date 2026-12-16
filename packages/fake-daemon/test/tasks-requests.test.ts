@@ -88,7 +88,7 @@ test('requests.view answers the turn, the alerts, the rows put off and the count
   assert.ok(view.turn.every((r) => r.workspace === handline));
   assert.ok(view.alerts.every((r) => r.need === 'alert') && view.turn.every((r) => r.need !== 'alert'));
   assert.deepEqual([view.later, typeof view.decided_more], [[], 'boolean']);
-  const first = view.turn.find((r) => r.source && r.source !== 'proposal' && r.source !== 'prompt' && r.id);
+  const first = view.turn.find((r) => ['task', 'comment', 'machine'].includes(r.source ?? '') && r.id);
   assert.ok(first, 'the fixtures hold a row that can be put off');
   const key = `${first.source}:${first.id}`;
   const until = new Date(Date.now() + 3_600_000).toISOString();
