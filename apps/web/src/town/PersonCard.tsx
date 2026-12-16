@@ -16,7 +16,7 @@ import { Face } from '#src/town/face.tsx';
 import { kindOf, markOf, stepsOf, waitingOf } from '#src/town/marks.ts';
 import { WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { type Person } from '#src/town/model.ts';
-import { ACTIVITY_WORD } from '#src/layout/agentList.ts';
+import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { useTownShown } from '#src/town/Windows.tsx';
 
 /** How far along the person's task is, as the office bar counts it, and what waits behind it, in one quiet line; nothing when there is neither. */

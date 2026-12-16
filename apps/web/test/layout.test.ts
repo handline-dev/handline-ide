@@ -248,7 +248,7 @@ describe('show', () => {
 describe('activityOf', () => {
   const of = (state: string) => ({ state, has_dialog: false });
   it('sorts the state words, unknown as resting', async () => {
-    const { activityOf } = await import('#src/layout/agentList.ts');
+    const { activityOf } = await import('@handline/app-core/shared');
     const words = (l: string[]) => l.map((w) => activityOf(of(w)));
     expect(words(['running', 'starting', 'queued'])).toEqual(['working', 'waking', 'waking']);
     expect(words(['parked', 'no_terminal'])).toEqual(['asleep', 'asleep']);
@@ -257,13 +257,13 @@ describe('activityOf', () => {
   });
 
   it('reads AgentView.status: idle state with background work running is working', async () => {
-    const { activityOf } = await import('#src/layout/agentList.ts');
+    const { activityOf } = await import('@handline/app-core/shared');
     const status = { state: 'running', reason: 'background', text: '', until: null, since: null, tasks: [] };
     expect(activityOf({ ...of('idle'), status })).toBe('working');
   });
 
   it('restOf: the prompt cache, not the session, says whether an agent at rest is idle or asleep', async () => {
-    const { restOf } = await import('#src/layout/agentList.ts');
+    const { restOf } = await import('@handline/app-core/shared');
     const acts = ['asleep', 'resting', 'you', 'working', 'held'] as const;
     expect(acts.map((a) => restOf(a, { warm: true }))).toEqual(['resting', 'resting', 'you', 'working', 'held']);
     expect(acts.map((a) => restOf(a, { warm: false }))).toEqual(['asleep', 'asleep', 'you', 'working', 'held']);
@@ -304,7 +304,8 @@ describe('holdLine', () => {
     tasks,
   });
   it('names the tasks a held agent waits on, calm, not as a fault', async () => {
-    const { activityOf, holdLine } = await import('#src/layout/agentList.ts');
+    const { activityOf } = await import('@handline/app-core/shared');
+    const { holdLine } = await import('#src/layout/agentList.ts');
     const a = {
       state: 'idle',
       has_dialog: false,
@@ -314,7 +315,8 @@ describe('holdLine', () => {
     expect(holdLine(a)).toBe('Waiting on T8771, T8772');
   });
   it('a stop is a fault and says its own line; a working agent has none', async () => {
-    const { activityOf, holdLine } = await import('#src/layout/agentList.ts');
+    const { activityOf } = await import('@handline/app-core/shared');
+    const { holdLine } = await import('#src/layout/agentList.ts');
     const a = {
       state: 'stalled',
       has_dialog: false,
@@ -325,7 +327,8 @@ describe('holdLine', () => {
     expect(holdLine({ state: 'running', has_dialog: false })).toBeNull();
   });
   it('a restart for a changed model says so while the agent still works, then while it starts', async () => {
-    const { activityOf, holdLine } = await import('#src/layout/agentList.ts');
+    const { activityOf } = await import('@handline/app-core/shared');
+    const { holdLine } = await import('#src/layout/agentList.ts');
     const h = { cause: 'settings_applied', settings: ['model'], since: '2026-11-08T12:00:00Z' };
     const waiting = { state: 'running', has_dialog: false, handoff: { ...h, phase: 'waiting' as const } };
     expect(activityOf(waiting)).toBe('working');
@@ -335,7 +338,8 @@ describe('holdLine', () => {
     expect(holdLine({ ...starting, handoff: { ...starting.handoff, cause: 'context_full' } })).toBeNull();
   });
   it("a starting agent shows the daemon's own words with the waking mark", async () => {
-    const { activityOf, holdLine } = await import('#src/layout/agentList.ts');
+    const { activityOf } = await import('@handline/app-core/shared');
+    const { holdLine } = await import('#src/layout/agentList.ts');
     const a = { state: 'idle', has_dialog: false, status: status({ state: 'preparing', reason: 'work', text: 'Starting in a moment' }) };
     expect(activityOf(a)).toBe('waking');
     expect(holdLine(a)).toBe('Starting in a moment');

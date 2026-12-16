@@ -1,10 +1,10 @@
 // What the town draws, from what the app already reads: a house per workspace with its lead and its people, and how many of the founder's
 // turn the daemon counts in it.
 import type { AgentLook, AgentView, PendingRequest, Workspace } from '@handline/client';
-import { activityOf, holdLine, waitsOf, type Activity } from '#src/layout/agentList.ts';
+import { activityOf, type Activity, withSeats } from '@handline/app-core/shared';
+import { holdLine, waitsOf } from '#src/layout/agentList.ts';
 import type { Waited } from '#src/ui/waitWords.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
-import { withSeats } from '@handline/app-core/shared';
 import { lookOf } from '@handline/app-core/look';
 import { withVisitors } from '#src/town/visitors.ts';
 

@@ -4,7 +4,7 @@ import { roomRows } from '@handline/app-core/usage';
 import { useAccounts, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
 import { AlarmClock, ArrowRightLeft, RotateCw } from 'lucide-react';
 import type { ComponentProps } from 'react';
-import { activityOf } from '#src/layout/agentList.ts';
+import { activityOf } from '@handline/app-core/shared';
 import { openSettings } from '#src/settings/open.ts';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { Button } from '#src/ui/Button.tsx';

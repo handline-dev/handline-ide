@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { restOf, type Activity } from '#src/layout/agentList.ts';
+import { restOf, type Activity } from '@handline/app-core/shared';
 
 /** Whether `until` is still ahead, turning false by itself when it passes. */
 function useAhead(until: string | null | undefined) {
