@@ -1,6 +1,7 @@
 import { Ago } from '#src/ui/Ago.tsx';
 import { answeredQuestion, drawsNothing } from '@handline/app-core/chat';
 import { AnsweredLine } from '#src/chat/AnsweredLine.tsx';
+import { MacAnsweredLine } from '#src/chat/MacAskLine.tsx';
 import { isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry, clockTime } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
@@ -75,6 +76,12 @@ export function ChatLine({
     return (
       <motion.div data-id={key} {...fade}>
         <ToolMoveLine at={e.at} moved={e.item.tool_moved} />
+      </motion.div>
+    );
+  if (e.kind === 'item' && e.item.macos_answered)
+    return (
+      <motion.div data-id={key} {...fade}>
+        <MacAnsweredLine at={e.at} answered={e.item.macos_answered} />
       </motion.div>
     );
   if (e.kind === 'item' && answeredQuestion(e.item))

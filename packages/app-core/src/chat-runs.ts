@@ -40,7 +40,7 @@ const moved = (i: Pick<TranscriptItem, 'account_moved' | 'move_failed' | 'tool_m
 /** A question the agent asked and got its answer to: one quiet line where it was asked. */
 export const answeredQuestion = (i: { kind: string; open?: boolean; prompt?: { kind: string } }) =>
   i.kind === 'prompt' && !i.open && i.prompt?.kind === 'question';
-const said = (i: TranscriptItem) => i.kind === 'bash' || moved(i) || answeredQuestion(i);
+const said = (i: TranscriptItem) => i.kind === 'bash' || moved(i) || answeredQuestion(i) || !!i.macos_answered;
 
 export function drawsNothing(e: TimelineEntry): boolean {
   if (e.kind === 'item' && (e.item.task_event || e.item.task_batch)) return false; // rows of a task card
