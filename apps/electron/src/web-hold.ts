@@ -92,3 +92,15 @@ export function followHost(host: HostPage, win: HostWindow | null, outside: (by:
     host.removeListener('before-mouse-event', onMouse);
   };
 }
+
+export interface FocusWindow {
+  isFocused(): boolean;
+  on(event: 'focus' | 'blur', listener: () => void): unknown;
+}
+
+/** Tells as the app window gains and loses the system's focus; answers what tells its focus now. */
+export function followFocus(win: FocusWindow, tell: (said: { focused: boolean }) => void): () => void {
+  win.on('focus', () => tell({ focused: true }));
+  win.on('blur', () => tell({ focused: false }));
+  return () => tell({ focused: win.isFocused() });
+}

@@ -347,6 +347,7 @@ export class WebTabs {
         if (!this.watches.remote(p)) {
           personIn(p, by);
           this.used();
+          this.d.forward({ kind: 'webtab_pressed', tab });
         }
         this.d.endpoints.personActed(p);
         if (this.users.has(tab)) this.d.forward({ kind: 'webtab_person', tab });

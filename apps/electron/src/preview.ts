@@ -22,7 +22,7 @@ import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
-import { followHost, type Outside } from '#src/web-hold.ts';
+import { followFocus, followHost, type Outside } from '#src/web-hold.ts';
 import { COMPOSING, givingBack, givingPress, hostComposes, hostPointer } from '#src/web-focus.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, saveInto } from '#src/web-download.ts';
@@ -202,6 +202,13 @@ function followWindow(w: WebContents, { left, press }: { left: (by: Outside) => 
   w.ipc.on(COMPOSING, (_e, said) => hostComposes(w, { on: (said as { on?: unknown } | null)?.on === true }));
 }
 
+/** Tells the app window itself of its focus, as followFocus does. */
+function followWindowFocus(w: WebContents): () => void {
+  const win = BrowserWindow.fromWebContents(w);
+  const tell = (n: ShellWebTabNotice) => void (w.isDestroyed() || w.send(CHANNELS.webTabNotice, n));
+  return win ? followFocus(win, ({ focused }) => tell({ kind: 'window_focus', focused })) : () => undefined;
+}
+
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
  * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
 export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
@@ -210,6 +217,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
   ipcMain.handle(CHANNELS.cancelPick, (e, id) => picker.cancel(e, id));
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
+  let tellFocus = () => {}; // tells that window whether it has the system's focus now
   const forward = (n: ShellWebTabNotice) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n));
   const sizes = new TabSizes();
   const endpoints: PageEndpoints = new PageEndpoints({
@@ -289,6 +297,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     if (said.ok && window !== e.sender) {
       window = e.sender;
       const w = e.sender;
+      tellFocus = followWindowFocus(w);
       followWindow(w, { left: (by) => tabs.windowUsed(by), press: (p) => chrome.press(w, p, { agent: false }) });
       w.once('destroyed', () => {
         if (window !== w) return;
@@ -296,6 +305,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
         tabs.unready();
       });
     }
+    if (said.ok) tellFocus();
     return said;
   });
   client.webTab.add((n) => tabs.notice(n));

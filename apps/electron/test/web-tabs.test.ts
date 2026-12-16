@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { focusActs } from '#src/web-act-focus.ts';
-import { followHost } from '#src/web-hold.ts';
+import { followFocus, followHost } from '#src/web-hold.ts';
 import { USED_MS } from '#src/web-tabs.ts';
 import { caller, host, ORIGIN, setup } from '#test/web-tabs.ts';
 
@@ -190,6 +190,46 @@ test("the app window's press or key, or its losing focus, counts as going elsewh
   assert.equal(n, 3);
   off();
   assert.equal(on.size, 0);
+});
+
+test("the person's press or key in a tab's page here is told to the window, driven or not; an agent's input and a watch's are not", async () => {
+  const t = setup();
+  const tick = () => new Promise((r) => setImmediate(r));
+  const pressed = () => t.forwarded.filter((k) => k === 'webtab_pressed').length;
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  t.emit('before-input-event', { type: 'keyDown' });
+  assert.equal(pressed(), 2, 'a page no agent drives');
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  await tick();
+  t.agentActs.on = true;
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  t.agentActs.on = false;
+  assert.equal(pressed(), 2, "the agent's own press");
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  assert.equal(pressed(), 3, 'a page an agent drives');
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ann' });
+  await tick();
+  const persons = t.forwarded.filter((k) => k === 'webtab_person').length;
+  t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'mouse', action: 'down', x: 5, y: 6, button: 'left', clicks: 1 } });
+  await tick();
+  assert.equal(t.forwarded.filter((k) => k === 'webtab_person').length, persons + 1, "the watch's press reached the page");
+  assert.equal(pressed(), 3, 'a person at a watch is on another device');
+});
+
+test('the app window is told as it gains and loses the focus, and what it has now when asked', () => {
+  const on = new Map<string, () => void>();
+  const said: boolean[] = [];
+  let focused = true;
+  const win = { isFocused: () => focused, on: (ev: string, f: () => void) => void on.set(ev, f) };
+  const now = followFocus(win, (s) => said.push(s.focused));
+  assert.deepEqual(said, []);
+  now();
+  focused = false;
+  now();
+  on.get('focus')!();
+  on.get('blur')!();
+  assert.deepEqual(said, [true, false, true, false]);
 });
 
 test('the app window is heard only from itself', () => {

@@ -4,9 +4,9 @@
 import type { Methods, RegistryKey, SettingsChanges, WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 
-/** A daemon notice to the app that serves web tabs, or the shell's own word on one: the person took it from an agent, gave it back
- * or could not, its size changed, a download in it ended, a link in its menu was opened in a new tab, or a key in its page asked for
- * the find bar or the address bar. */
+/** A daemon notice to the app that serves web tabs, or the shell's own word. webtab_person is anyone's use of a tab an agent drives, from
+ * a watch too; webtab_pressed only the person's on this Mac, on any tab. window_focus is the system's: the window cannot tell a press in a
+ * web tab's page from another app coming to the front. */
 export type ShellWebTabNotice =
   | Exclude<WebTabNotice, { kind: 'webtab_open' | 'webtab_go' | 'webtab_dial' }>
   | WebTabOpen
@@ -15,6 +15,8 @@ export type ShellWebTabNotice =
   | { kind: 'webtab_held'; tab: string }
   | { kind: 'webtab_resumed'; tab: string }
   | { kind: 'webtab_person'; tab: string }
+  | { kind: 'webtab_pressed'; tab: string }
+  | { kind: 'window_focus'; focused: boolean }
   | { kind: 'webtab_resume_failed'; tab: string; message: string }
   | { kind: 'webtab_here_failed'; tab: string; message: string }
   | { kind: 'webtab_size'; tab: string; size: WebSize | null }
