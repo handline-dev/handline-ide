@@ -102,6 +102,8 @@ type Config struct {
 	ChatPort func() *chatport.Port
 	// BoardCopy keeps a copy of the board for the owner's runners (boardcopy): a master's daemon runs with it.
 	BoardCopy bool
+	// MacAsks follows the macOS permission windows the agents' programs here raise (package macask): a daemon that runs agents on macOS.
+	MacAsks bool
 
 	// EnsureFounderKey makes the founder key when there is none and reports whether the store could be written (the daemon main sets it
 	// to the home's tokens: the store is outside the home, so a test leaves it nil).

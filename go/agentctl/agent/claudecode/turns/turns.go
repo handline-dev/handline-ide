@@ -100,6 +100,7 @@ type turn struct {
 	// doing is the running turn's newest tool call shown, nextDoing one seen and not shown yet (release shows it); gen counts the turns
 	// whose calls were forgotten, so a release of an earlier turn shows nothing.
 	doing, nextDoing *Doing
+	call             *Doing // the newest call, whole and at once (Call)
 	shownAt          time.Time
 	release          func() bool // stops the pending release
 	gen              int
@@ -333,8 +334,8 @@ func (t *Tracker) watchMain(agent, session, path string) func() {
 			}
 			if interruptEntry(line) {
 				t.interrupt(agent)
-			} else if d := toolCall(line); d != nil {
-				t.called(agent, d)
+			} else if d, call := toolCall(line); d != nil {
+				t.called(agent, d, call)
 			}
 		})
 	}

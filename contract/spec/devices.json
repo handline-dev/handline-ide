@@ -1832,6 +1832,44 @@
    "x-app-cache": false
   },
   {
+   "name": "node.macos_ask",
+   "summary": "A runner tells the master the macOS permission windows one command raised there, as they stand now.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "row",
+     "required": true,
+     "schema": {
+      "type": "object",
+      "description": "The row as the runner's watcher holds it: ref (its id there), agent (empty when the asking process leads to no agent), command, since, ended, and asks, each with msg, service, name, state (waiting, allowed, denied, answered) and at."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object"
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "node",
+    "not_on_node"
+   ],
+   "description": "Only on a runner's link (gate `node`); a row of an agent only for one whose session is on that runner (gate `not_on_node`). Sent on each change of a row until none of its windows is up; one the master did not take is sent again. The master keeps it as it keeps its own machine's (MacAsk).",
+   "x-app-cache": false
+  },
+  {
    "name": "node.transcript",
    "summary": "A runner sends the chat rows one line of an agent's session transcript holds.",
    "paramStructure": "by-name",
