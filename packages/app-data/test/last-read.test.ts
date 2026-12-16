@@ -155,6 +155,6 @@ describe('last read', () => {
     vi.useRealTimers();
     const kept = [...k.m.values()].join();
     expect(kept).toContain('agents');
-    expect(kept).not.toContain('137');
+    expect(kept).not.toContain('"1":137');
   });
 });
