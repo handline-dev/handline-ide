@@ -5,13 +5,11 @@ export {
   type TaskCard,
   answeredQuestion,
   type TaskEvent,
-  commentLine,
   drawsNothing,
   dropFirstSession,
   knownUpTo,
   noMessageYet,
   scheduledText,
-  taskRuns,
 } from '#src/chat-runs.ts';
 export { type ChatEntry, type Geometry, START, type ScrollEvent, type ScrollState, chatScroll } from '#src/chatScroll.ts';
 export { type ChatSource, chatView } from '#src/chatView.ts';

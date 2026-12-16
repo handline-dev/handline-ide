@@ -7,12 +7,9 @@ export {
   type TurnRecord,
   commandGist,
   foldBash,
-  foldTurns,
   isPerson,
   isPersonKey,
   maybeRanNote,
-  mergeRestarts,
-  plainLine,
   restartingLine,
   sideOf,
   tickLevel,
@@ -73,7 +70,7 @@ export {
   type UpdateLooked,
   type WebSize,
 } from '#src/shell.ts';
-export { isCommandLine, type KeptCaller, Store, type StoreNotice } from '#src/store.ts';
+export { isCommandLine, type KeptCaller, Store } from '#src/store.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
 export { linkIn, linkParts } from '#src/text-links.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';
