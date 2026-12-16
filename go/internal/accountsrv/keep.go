@@ -57,6 +57,9 @@ func Save(home string, k Kept) error {
 // Forget drops home's grant; its static key stays, so the devices that know it still reach this machine.
 func Forget(home string) error { return protected.New(home).Delete(NS, grantName) }
 
+// ForgetKey drops home's static key, for a home that is not used again.
+func ForgetKey(home string) error { return protected.New(home).Delete(NS, staticName) }
+
 var staticMu sync.Mutex
 
 // StaticKey is home's static X25519 key, made the first time it is asked for.
