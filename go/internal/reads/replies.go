@@ -1,10 +1,10 @@
 package reads
 
 import (
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 // Reply is an agent's chat message to the person that they have not read.
@@ -40,5 +40,5 @@ func (e *Env) ReplyNotice(r Reply) (title, body string, silent bool) {
 		body = "New message"
 	}
 	return addr.For(e.DB, e.person(), r.Agent), body,
-		!(&settings.Settings{Home: e.Home}).Flag(NoticeSoundKey, noticeOnByDefault)
+		!config.PushSound.Of(e.Home)
 }

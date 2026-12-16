@@ -28,8 +28,8 @@ const Nothing = "nothing to change"
 // Settings is one agent's configuration as the settings tab shows it.
 type Settings map[string]string
 
-// SettingsOf is what the agent file says and the account the session is on. modelID is the model the account's status
-// reports ("" when none).
+// SettingsOf is what the agent file says, the session mode, mode and effort a session starts with (<key>_in_force), and the account the
+// session is on. modelID is the model the account's status reports ("" when none).
 func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string) (Settings, error) {
 	cfg, err := r.Read(agent)
 	if err != nil {
@@ -54,8 +54,13 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string) (Settings, error)
 	if err != nil {
 		return nil, err
 	}
+	held, err := r.HeldOf(agent)
+	if err != nil {
+		return nil, err
+	}
 	return Settings{"model_id": modelID, "session_account": account,
 		"vendor": vendor, "enabled": strconv.FormatBool(enabled), "model": model, "effort": effort,
+		"effort_in_force": r.LaunchEffort(vendor, cfg), "mode_in_force": held.CapMode(r.ModeOf(agent, cfg)),
 		"repo":    orDefault(cfg, "repo", ""),
 		"sandbox": onOff(r.SandboxOn(agent, cfg)), "sandbox_allow": SandboxAllowText(SandboxEntries(cfg)),
 		"session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
@@ -69,7 +74,7 @@ func lookText(cfg Config) string {
 }
 
 // SetField writes one of the agent's own fields (the registry's field settings) through Register, which keeps every other field as
-// it is: value is the field's value as setting.set takes it (text, a bool, a whole number), nil for look to have
+// it is: value is the field's value as setting.set takes it (text, a bool, a whole number), nil for look and mode to have
 // none of its own. why is a value refused, so nothing is written that the agent file would refuse to load again. A running session
 // is not restarted. A model sets the agent's tool with it (ModelTool), and its effort when the model does not take the one it has.
 func (r *Roster) SetField(agent, key string, value any) (why string, err error) {
@@ -111,6 +116,9 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 		}
 		o.Effort = strp(text)
 	case "mode":
+		if value == nil { // none of its own, under any mode_max
+			return "", r.SetKeys(agent, []yamlcompat.Pair{{Key: key, Val: nil}})
+		}
 		o.Mode = strp(text)
 	case "repo":
 		o.Repo = strings.TrimSpace(text)
@@ -163,6 +171,9 @@ var fieldChoices = map[string][]string{"effort": ValidEffort, "mode": Modes, "br
 // FieldProblem is why value is no value of the agent field key, or "".
 func FieldProblem(key string, value any) string {
 	text, _ := value.(string)
+	if key == "mode" && value == nil {
+		return ""
+	}
 	_, isBool := value.(bool)
 	n, isInt := wholeNumber(value)
 	if choices, ok := fieldChoices[key]; ok || key == "session_mode" && text != "" {

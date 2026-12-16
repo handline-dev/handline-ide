@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	cli "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
@@ -439,8 +440,8 @@ func (l *Launcher) ManualSplit(agent string) bool {
 		return true
 	}
 	if cfg, err := l.Roster.Read(agent); err == nil {
-		if v, ok := cfg[usage.SplitKey].(string); ok && (v == usage.SplitManual || v == usage.SplitAuto) {
-			return v == usage.SplitManual
+		if v, ok := config.AccountSplit.Own(cfg); ok {
+			return v == config.SplitManual
 		}
 	}
 	return l.Ports.Usage.ManualSplit()

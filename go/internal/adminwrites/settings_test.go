@@ -4,20 +4,19 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/contracttest"
 	"github.com/handline/handline/go/internal/settingsreg"
 )
 
 func TestAccountSplitTakesAutoOrManual(t *testing.T) {
-	for _, m := range []string{usage.SplitAuto, usage.SplitManual} {
-		if v, err := settingValue(usage.SplitKey, m); err != nil || v != m {
+	for _, m := range []string{config.SplitAuto, config.SplitManual} {
+		if v, err := settingValue(config.AccountSplit.Name, m); err != nil || v != m {
 			t.Fatalf("%s: %v %v", m, v, err)
 		}
 	}
 	for _, bad := range []any{"Manual", "", true} {
-		if _, err := settingValue(usage.SplitKey, bad); err == nil {
+		if _, err := settingValue(config.AccountSplit.Name, bad); err == nil {
 			t.Fatalf("%v was taken", bad)
 		}
 	}
@@ -52,11 +51,11 @@ func TestSettingsChangesNamesEverySettingSettingsSetTakes(t *testing.T) {
 }
 
 func TestProjectsFolderTakesOnlyAnAbsolutePath(t *testing.T) {
-	if v, err := settingValue(team.ProjectsKey, "/Volumes/Work/code/"); err != nil || v != "/Volumes/Work/code" {
+	if v, err := settingValue(config.ProjectsFolder.Name, "/Volumes/Work/code/"); err != nil || v != "/Volumes/Work/code" {
 		t.Errorf("an absolute path is kept, cleaned: %v %v", v, err)
 	}
 	for _, bad := range []any{"code", "", "/a\nb", 3} {
-		if _, err := settingValue(team.ProjectsKey, bad); err == nil {
+		if _, err := settingValue(config.ProjectsFolder.Name, bad); err == nil {
 			t.Errorf("%q is refused", bad)
 		}
 	}

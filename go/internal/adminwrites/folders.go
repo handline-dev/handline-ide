@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
@@ -71,7 +71,7 @@ func (e *Env) folderClone(c *rpc.Conn, p map[string]any) (any, error) {
 		return e.cloneOn(c, machine, src, path)
 	}
 	if !given {
-		if path, err = projectdir.CloneDest(src, team.Projects(e.Home), sysres.OwnName(e.DB, e.Home)); err != nil {
+		if path, err = projectdir.CloneDest(src, config.ProjectsFolder.Of(e.Home), sysres.OwnName(e.DB, e.Home)); err != nil {
 			return nil, Refusal(err)
 		}
 	}

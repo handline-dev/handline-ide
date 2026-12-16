@@ -1,9 +1,12 @@
 package reads
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
@@ -71,5 +74,39 @@ func TestAgentGetCarriesTheSettingsOfItsAgentFile(t *testing.T) {
 	}
 	if _, has := s["session_account"]; has {
 		t.Fatalf("a key outside the contract: %v", s)
+	}
+}
+
+// An effort kept from before its model's list named it: the row says the one a session starts with, as the settings do. A client marks a
+// change as waiting for the next start while the two differ.
+func TestAnAgentsRowAndItsSettingsGiveOneEffort(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	dir, err := (team.Accounts{Home: e.Home}).Add("main", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := filepath.Join(dir, "cache", "model-catalog", "x-cc.json")
+	if err := os.MkdirAll(filepath.Dir(list), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(list, []byte(`{"fetchedAt":1,"catalog":{"config":{"models":[
+	{"id":"claude-opus-4-6","section":"main","runtime":{"family":"opus","effort_levels":["low","medium","high","max"],"default_effort":"high"}}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	addAgent(t, e, "w", "")
+	teamtest.Set(t, e.Home, "w", "model", "claude-opus-4-6", "effort", "xhigh")
+	w := teamtest.Key(t, e.Home, "w")
+	if _, err := e.DB.Exec(`INSERT INTO agent_view(agent, view, updated) VALUES(?, '{"model":"claude-opus-4-6","effort":"xhigh"}', 1)
+		ON CONFLICT(agent) DO UPDATE SET view = excluded.view`, w); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.agentGet(nil, map[string]any{"agent": w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := got.(map[string]any)
+	if s := d["settings"].(map[string]string); d["effort"] != "medium" || s["effort"] != "medium" {
+		t.Fatalf("row %v, settings %v, want medium", d["effort"], s["effort"])
 	}
 }

@@ -269,7 +269,7 @@ export type OperationStarted = Accepted & {
   operation: string;
 };
 
-/** An agent's own fields as text, as its detail shows them. setting.set writes each (by its registry key); an agent changes any of them except a change that widens an agent's power (settings.list's widens), which is the founder's: an agent asks for it with `hl propose settings <key>=<value> --agent <name>` (proposal.propose kind settings). */
+/** An agent's own fields as text, as its detail shows them; mode and effort are the ones a session starts with: the mode held down to its workspace's mode_max, the effort one its model takes. setting.set writes each (by its registry key); an agent changes any of them except a change that widens an agent's power (settings.list's widens), which is the founder's: an agent asks for it with `hl propose settings <key>=<value> --agent <name>` (proposal.propose kind settings). */
 export type AgentSettingValues = {
   model?: string;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";

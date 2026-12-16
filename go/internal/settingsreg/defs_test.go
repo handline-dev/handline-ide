@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/screen"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
@@ -136,7 +134,7 @@ func TestSurfaceSettings(t *testing.T) {
 		}
 	}
 	want := []string{"model", "effort", team.RuleReviewRequired, team.RuleSummaryRequired,
-		screen.BlockKey, screen.ViaKey, settings.CompactAtTaskEndKey}
+		"block_screen_capture", "screencapture_via_handline", "compact_at_task_end"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("surface = %v, want %v", got, want)
 	}

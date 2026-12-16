@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/timefmt"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/staymove"
 )
 
@@ -393,7 +393,9 @@ func (v *Mover) PerformHandoff(agent string, t HandoffTrigger, dest string) (ok 
 }
 
 func (v *Mover) compactAtTaskEnd(agent string) bool {
-	return v.M.Settings.AgentFlag(agent, settings.CompactAtTaskEndKey, false)
+	row, _ := v.M.Roster.Read(agent) // one that cannot be read says nothing: a close must not stall on it
+	cfg, _ := config.Load(v.M.Home)
+	return config.CompactAtTaskEnd.For(row, cfg) == true
 }
 
 // CompactWaits is whether a context compact that is due waits for the agent's task in progress to close (compact_at_task_end). While

@@ -1,32 +1,9 @@
 package team
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
-	"unicode/utf8"
-
-	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/kit/yamlcompat"
+	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/data/config"
 )
-
-// DefaultsVendors are the vendors whose new agents take a model and effort from config.yaml (DefaultModelKey, DefaultEffortKey).
-var DefaultsVendors = []string{"claude", "codex"}
-
-// DefaultModelKey and DefaultEffortKey are config.yaml's names for the model and effort a new agent of vendor gets when it is registered
-// with none: default_model_claude, default_effort_codex and so on.
-func DefaultModelKey(vendor string) string  { return "default_model_" + vendor }
-func DefaultEffortKey(vendor string) string { return "default_effort_" + vendor }
-
-// ModelMax is how long a model name may be, in characters.
-const ModelMax = 100
-
-// ValidModelName is whether s can be handed to a vendor's CLI as its model: one word, not an option.
-func ValidModelName(s string) bool {
-	return s != "" && !strings.HasPrefix(s, "-") && !textsafe.HasUnsafe(s) && !strings.ContainsAny(s, " '\"") &&
-		utf8.RuneCountInString(s) <= ModelMax
-}
 
 // builtinModel is vendor's model when nothing sets one: sonnet for claude; "" for any other, which its CLI reads as its own default.
 func builtinModel(vendor string) string {
@@ -36,48 +13,40 @@ func builtinModel(vendor string) string {
 	return ""
 }
 
-// NewAgentDefaultsOf is the model and effort a new agent of vendor gets under cfg, config.yaml as read: its default_model_<vendor> and
-// default_effort_<vendor>, else the built-in ones.
-func NewAgentDefaultsOf(cfg map[string]any, vendor string) (model, effort string) {
-	model, effort = builtinModel(vendor), DefaultEffort
-	if m, ok := cfg[DefaultModelKey(vendor)].(string); ok && ValidModelName(m) {
-		model = m
-	}
-	if e, ok := cfg[DefaultEffortKey(vendor)].(string); ok && contains(ValidEffort, e) {
-		effort = e
-	}
-	return model, effort
-}
-
-// NewAgentDefaults is NewAgentDefaultsOf home's config.yaml; one that cannot be read sets nothing.
+// NewAgentDefaults is the model and effort a new agent of vendor gets when it is registered with none: home's config.yaml's, else the
+// built-in ones.
 func NewAgentDefaults(home, vendor string) (model, effort string) {
-	return NewAgentDefaultsOf(config(home), vendor)
+	m, ok := config.NewModel[vendor]
+	if !ok {
+		return builtinModel(vendor), DefaultEffort
+	}
+	cfg, _ := config.Load(home)
+	return m.In(cfg), config.NewEffort[vendor].In(cfg)
 }
 
-// config is home's config.yaml, nil when it cannot be read.
-func config(home string) map[string]any {
-	b, err := os.ReadFile(paths.ConfigFile(home))
-	if err != nil {
-		return nil
+// LaunchEffort is the effort a session of an agent with settings cfg, of tool vendor, starts with: its own, or EffortFor's when its model
+// does not take that one (kept from before the tool's list was held, or a default).
+func (r *Roster) LaunchEffort(vendor string, cfg Config) string {
+	_, _, effort := Parts(cfg)
+	model, _ := cfg["model"].(string)
+	models := r.Models
+	if models == nil {
+		models = func() map[string][]agent.Model { return ToolModels(r.Home) }
 	}
-	v, err := yamlcompat.Parse(string(b))
-	if err != nil {
-		return nil
+	if v, m, ok := ModelTool(models(), vendor, model); ok && v == vendor {
+		return EffortFor(r.Home, v, m, effort)
 	}
-	m, _ := v.(map[string]any)
-	return m
+	return effort
 }
 
-// ProjectsKey is config.yaml's name for the folder a new workspace's or a clone's folder is made in when none is given.
-const ProjectsKey = "projects_folder"
-
-// ProjectsOf is that folder under cfg: projects_folder when it is an absolute path on one line, else paths.Projects.
-func ProjectsOf(cfg map[string]any) string {
-	if s, ok := cfg[ProjectsKey].(string); ok && filepath.IsAbs(s) && !textsafe.HasUnsafe(s) {
-		return filepath.Clean(s)
+// HeldOf is the kept rules agent's sessions start under (HeldFor), none for an agent that is not registered.
+func (r *Roster) HeldOf(agent string) (Held, error) {
+	if r.err != nil {
+		return Held{}, r.err
 	}
-	return paths.Projects()
+	at, err := find(r.DB, agent)
+	if err != nil || at.ws == 0 {
+		return Held{}, err
+	}
+	return HeldFor(r.DB, at.ws)
 }
-
-// Projects is ProjectsOf home's config.yaml.
-func Projects(home string) string { return ProjectsOf(config(home)) }

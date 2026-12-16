@@ -165,6 +165,36 @@ func TestSettingSetRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 	}
 }
 
+// An agent's mode is shown as its sessions start with it: held down to its workspace's mode_max, set after the agent was made.
+func TestAnAgentsModeIsShownUnderItsWorkspacesCap(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	accepted(t, r.settingSet("", `"key":"mode_max","value":"default"`, "c1"))
+	if it := r.item("mode", settingsreg.Agent, "bob"); it.Value != "default" || it.Default != "default" || it.Differs {
+		t.Fatalf("no mode of its own: %+v", it)
+	}
+	accepted(t, r.settingSet("", `"key":"mode","agent":"bob","value":"plan"`, "c2"))
+	if it := r.item("mode", settingsreg.Agent, "bob"); it.Value != "plan" || !it.Differs {
+		t.Fatalf("under the cap: %+v", it)
+	}
+	// A reset leaves the row no mode of its own: not the cap, which would outlast it.
+	accepted(t, r.settingSet("", `"key":"mode","agent":"bob","reset":true`, "c3"))
+	accepted(t, r.settingSet("", `"key":"mode_max","reset":true`, "c4"))
+	if it := r.item("mode", settingsreg.Agent, "bob"); it.Value != team.DefaultMode || it.Differs {
+		t.Fatalf("reset, then the cap gone: %+v", it)
+	}
+	// A mode the cap hides is still its own, so it can be reset.
+	accepted(t, r.settingSet("", `"key":"mode","agent":"bob","value":"acceptEdits"`, "c5"))
+	accepted(t, r.settingSet("", `"key":"mode_max","value":"default"`, "c6"))
+	if it := r.item("mode", settingsreg.Agent, "bob"); it.Value != "default" || !it.Differs {
+		t.Fatalf("over the cap: %+v", it)
+	}
+	accepted(t, r.settingSet("", `"key":"mode","agent":"bob","reset":true`, "c7"))
+	if it := r.item("mode", settingsreg.Agent, "bob"); it.Differs {
+		t.Fatalf("reset under the cap: %+v", it)
+	}
+}
+
 // Each change that widens an agent's power, and the same setting moved the other way, which an agent makes on its own.
 func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
 	t.Parallel()

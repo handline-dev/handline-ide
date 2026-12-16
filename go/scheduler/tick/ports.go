@@ -137,10 +137,8 @@ type Observe interface {
 	RefreshFactors(q db.Q) error
 }
 
-// Config is the agent's own settings as the policies read them (its own row and the daemon's config.yaml).
+// Config is the agent's own settings as the policies read them.
 type Config interface {
 	// AgentConfig is the agent's settings, empty when unreadable.
 	AgentConfig(agent string) map[string]any
-	// Flag is a config.yaml switch, def when it is not set.
-	Flag(key string, def bool) bool
 }

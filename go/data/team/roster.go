@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
@@ -27,6 +28,8 @@ type Roster struct {
 	DB    db.Q
 	Home  string
 	Store *protected.Store
+	// Models is the tools' model lists (ToolModels), for a read of many agents to hold them once; nil reads them each time.
+	Models func() map[string][]agent.Model
 	err   error // why the database could not be opened: every read and write says it
 	memo  map[string]readResult
 }
