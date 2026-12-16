@@ -108,6 +108,15 @@ test('a session a move started draws nothing: its move line says it', () => {
   assert.equal(drawsNothing(item(1, { text: '', session: { cause: 'context_full' } } as Partial<TranscriptItem>)), false);
 });
 
+test('an answered macOS window is drawn though it has no text', () => {
+  const answered = {
+    kind: 'macos_answered',
+    text: undefined,
+    macos_answered: { name: 'Camera', state: 'denied' },
+  } as Partial<TranscriptItem>;
+  assert.equal(drawsNothing(item(1, answered)), false);
+});
+
 test('a thought draws though a page carries its line count, not its text', () => {
   assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined, lines: 2 })), false);
   assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined })), true);

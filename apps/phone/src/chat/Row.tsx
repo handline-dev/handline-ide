@@ -1,6 +1,7 @@
 // One row of a chat, as app-core groups them.
 import { useNavigation } from '@react-navigation/native';
 import {
+  AppWindowMac,
   ArrowLeftRight,
   Check,
   CircleAlert,
@@ -43,6 +44,13 @@ export function Row({ r, lines, live, resend }: Props) {
   return <Message m={r.message} mine={mine} resend={resend} ran={lines.bash.get(r.message.id)} />;
 }
 
+// @sort-keys
+const MAC_STATE: Record<NonNullable<TranscriptItem['macos_answered']>['state'], string> = {
+  allowed: 'Allowed',
+  answered: 'Answered',
+  denied: 'Denied',
+};
+
 function Item({ i }: { i: TranscriptItem }) {
   const nameOf = useNameOf();
   if (i.session) return <Quiet icon={i.session.resumed ? RotateCw : FoldVertical} text={compactionLabel(i.session)} />;
@@ -51,6 +59,10 @@ function Item({ i }: { i: TranscriptItem }) {
   if (i.tool_moved) {
     const { to, by } = i.tool_moved;
     return <Quiet icon={ArrowLeftRight} text={[`Moved to ${to}`, by && nameOf(by)].filter(Boolean).join(' · ')} />;
+  }
+  if (i.macos_answered) {
+    const { name, state } = i.macos_answered;
+    return <Quiet icon={AppWindowMac} text={`${name} · ${MAC_STATE[state]}`} />;
   }
   if (answeredQuestion(i)) {
     const question = i.prompt ? questionText(i.prompt) : null;

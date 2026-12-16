@@ -3,6 +3,7 @@ import { InCluster } from '#src/connection/clusters.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useState, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { MacAlertRow } from '#src/requests/MacAlertRow.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
 import { useAllRequests } from '#src/requests/shared.tsx';
@@ -48,7 +49,11 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
               transition={{ duration: 0.18, ease: 'easeOut' }}
             >
               <InCluster id={cluster}>
-                <TurnLine peek p={p} onOpened={() => setShown(false)} />
+                {p.macos ? (
+                  <MacAlertRow m={p.macos} onOpened={() => setShown(false)} />
+                ) : (
+                  <TurnLine peek p={p} onOpened={() => setShown(false)} />
+                )}
               </InCluster>
             </motion.div>
           ))}
