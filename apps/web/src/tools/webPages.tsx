@@ -2,8 +2,10 @@
 // box each frame, hides while no slot shows it, and goes once no layout has the tab (sweepTabState). An agent's tab opens at once.
 import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
+import { windowFocus } from '#src/theme.ts';
+import { PaneTakes } from '#src/layout/openTab.tsx';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
 import { askedOn, awayEnded, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
@@ -13,7 +15,7 @@ import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
 import { followLive } from '#src/tools/webLive.ts';
 import { layerZ, MARKS, sized, STYLE, UNLAID } from '#src/tools/webBox.ts';
-import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
+import { barKeys, linkOpens, pagePresses } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { settingsOpen } from '#src/settings/open.ts';
 
@@ -171,6 +173,13 @@ export function webPage(tab: string) {
   };
 }
 
+/** The slot the tab's page is laid over: the newest on screen. */
+const slotOf = (tab: string) =>
+  slots
+    .get(tab)
+    ?.filter((b) => b.isConnected)
+    .at(-1);
+
 /** Where the tab's page shows: an empty box its page is laid over. */
 export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null | undefined; children?: ReactNode }) {
   const node = on?.node ?? '';
@@ -191,7 +200,15 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
       if (moved) webPage(tab).load(url); // its src names the address already
     }
   }, [tab, url, cluster, node, unknown]);
+  // A press in the page is not one in this pane's own elements: the shell tells it (webtab_pressed).
+  const mine = useRef<HTMLDivElement>(null);
+  const takeKeys = useContext(PaneTakes);
+  const onPress = useEffectEvent(() => {
+    if (slotOf(tab) === mine.current) takeKeys();
+  });
+  useEffect(() => pagePresses.on(tab, onPress), [tab]);
   const ref = (box: HTMLDivElement | null) => {
+    mine.current = box;
     if (!box) return;
     slots.set(tab, [...(slots.get(tab) ?? []), box]);
     return () =>
@@ -218,10 +235,7 @@ let dragging = false;
 const last = new Map<string, string>();
 function place() {
   for (const [tab, el] of els) {
-    const slot = slots
-      .get(tab)
-      ?.filter((b) => b.isConnected)
-      .at(-1);
+    const slot = slotOf(tab);
     const r = slot?.getBoundingClientRect();
     // A page whose load failed is hidden, so its slot shows why in place of the webview's blank page.
     const failed = !!webTitles.peek(tab)?.failed;
@@ -233,8 +247,10 @@ function place() {
     const s = webAgents.get();
     const driven = !!s.tabs[tab]?.agent || s.kept.some((k) => k.tab === tab);
     const size = webSizes.get(tab);
+    // The marks are drawn outside their pane, so they take its quiet colours from here.
+    const quiet = !!slot?.closest('.unfocused');
     const key = shown
-      ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height},${failed},${z}`
+      ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height},${failed},${z},${quiet}`
       : `off,${driven}`;
     if (last.get(tab) === key) continue;
     last.set(tab, key);
@@ -254,7 +270,9 @@ function place() {
     if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
     else if (b && WEBVIEW) webSizes.pane(tab, b.width, b.height);
     const m = marks.get(tab);
-    if (m) Object.assign(m.style, { display: seen ? 'block' : 'none', ...box, zIndex: String(z + 1) });
+    if (!m) continue;
+    Object.assign(m.style, { display: seen ? 'block' : 'none', ...box, zIndex: String(z + 1) });
+    m.classList.toggle('unfocused', quiet);
   }
 }
 
@@ -450,6 +468,8 @@ function serveAgents() {
     else if (n.kind === 'webtab_here_failed') hereFailed.add(n.tab, n.message);
     else if (n.kind === 'webtab_open_link') linkOpens.emit(n.tab, n.url);
     else if (n.kind === 'webtab_key') barKeys.emit(n.tab, n.act);
+    else if (n.kind === 'webtab_pressed') pagePresses.emit(n.tab);
+    else if (n.kind === 'window_focus') windowFocus(n);
     else webAgents.apply(n);
   });
   void sh.webTabsReady().catch(() => undefined); // background bookkeeping the person did not ask for: no toast

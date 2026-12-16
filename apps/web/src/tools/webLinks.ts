@@ -1,5 +1,5 @@
 // What the shell sees in a web tab's page and the tab carries out: a link the person opens in a new tab from the page's right-click
-// menu, and a browser key the page left alone that asks for the tab's find bar or address bar.
+// menu, a browser key the page left alone that asks for the tab's find bar or address bar, and the person's press or key in it.
 type Listener<T> = (tab: string, v: T) => void;
 
 function perTab<T>() {
@@ -19,3 +19,4 @@ function perTab<T>() {
 
 export const linkOpens = perTab<string>();
 export const barKeys = perTab<'find' | 'address'>();
+export const pagePresses = perTab<void>();

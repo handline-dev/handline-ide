@@ -1,7 +1,7 @@
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
 import { isCloseChord, isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
-import { PaneAgent, PaneFocused, setShownWorkspace, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
@@ -236,17 +236,19 @@ function PaneView({
       </div>
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="@container relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
         <PaneFocused.Provider value={!quiet && (focused || root.kind === 'pane')}>
-          <PaneAgent.Provider value={whoKey}>
-            <TabBody
-              tab={current}
-              cluster={there}
-              who={who}
-              onOpen={(opens, how, made) =>
-                openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
-              }
-              onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
-            />
-          </PaneAgent.Provider>
+          <PaneTakes.Provider value={() => onFocus(pane.id)}>
+            <PaneAgent.Provider value={whoKey}>
+              <TabBody
+                tab={current}
+                cluster={there}
+                who={who}
+                onOpen={(opens, how, made) =>
+                  openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
+                }
+                onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
+              />
+            </PaneAgent.Provider>
+          </PaneTakes.Provider>
         </PaneFocused.Provider>
         {current && !current.opens && (
           <EmptyTab
