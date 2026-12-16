@@ -17,7 +17,7 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   context_k: '300',
   sandbox: 'on',
   sandbox_allow: '',
-  mode: 'default',
+  mode: '', // none of its own: the registry's default
   session_mode: '',
   look: '', // the daemon gives one (looks.ts)
 });
@@ -85,7 +85,7 @@ export function setAgentField(h: {
   const v = h.value === null ? (regDefault(key) ?? defaultSettings('', '')[key]) : h.value; // a reset: the registry's default
   let text = String(v);
   if (typeof v === 'boolean') text = v ? 'on' : 'off';
-  const checked = check(key, text);
+  const checked = key === 'mode' && h.value === null ? '' : check(key, text); // a mode's reset leaves none of its own
   if (key === 'model') {
     const own = s.settings.vendor ?? 'claude';
     const move = toolMove(text, own, h.tools ?? [own]);

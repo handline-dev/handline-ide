@@ -1,5 +1,6 @@
 // The fake daemon's own methods: the handshake, who is calling, the subscription, the status and the agents, pairing, pull requests.
 import { METHODS, PROTOCOL, ROLE_ORDER, type MethodName, type Role, type Timestamp, type Topic } from '@handline/contract';
+import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import { weekShort } from '#src/pace-outlook.ts';
@@ -27,6 +28,7 @@ export interface CoreHost {
   readonly script: Script;
   readonly accounts: FakeAccounts;
   readonly spaces: { folderFor(key: string): string | null; modeOf(key: string): 'terminal' | 'chat'; machineOf(key: string): string };
+  readonly rules: FakeRules;
   readonly replyItems: boolean;
   readonly pairing: FakePairing;
   readonly people: FakePeople;

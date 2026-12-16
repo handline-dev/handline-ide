@@ -18,6 +18,7 @@ interface Host {
 }
 type Ok = (said: string, extra?: object) => object;
 
+/** The permission modes, weakest first. */
 const MODES = ['plan', 'default', 'acceptEdits', 'auto'];
 const names = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x !== '');
 const whole = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
@@ -66,6 +67,13 @@ export class FakeRules {
     const ws = this.host.spaces.list().find((w) => w.key === ref || w.name === ref);
     if (!ws) throw new Failure('not_found', `no workspace ${String(ref)}`, { what: 'workspace' });
     return ws.key;
+  }
+
+  /** mode as an agent of workspace ws starts with it: held down to the mode_max in force there; as it is for an agent of none (""). */
+  capMode(ws: string, mode: string): string {
+    if (!ws) return mode;
+    const max = this.inForce(ws).find((r) => r.key === 'mode_max' && r.on)?.value as string | undefined;
+    return max && MODES.indexOf(mode) > MODES.indexOf(max) ? max : mode;
   }
 
   private inForce(ws: string): WorkspaceRule[] {
