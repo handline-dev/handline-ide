@@ -1,6 +1,6 @@
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
-import { attachmentOf, BANG_FROM, bangOf, commandOf, renderRefs } from '@handline/app-core/shared';
+import { attachmentOf, BANG_FROM, bangOf, commandOf, linkIn, linkParts, renderRefs } from '@handline/app-core/shared';
 import { useDirectory } from '@handline/app-data';
 import { CommandRunBar, CommandsOf, type CommandsOfValue } from '#src/chat/CommandBlock.tsx';
 import { marked, type Token, type Tokens } from 'marked';
@@ -265,19 +265,10 @@ function span(t: Token): ReactNode {
   }
 }
 
-// A task (T1234), a web address, or a path with a / and an extension, from its root (/, ~/) and with an @ in a folder name
-// (/home/me/work/@old/notes.md); a :line after it is kept on the link.
-const PATH = String.raw`(?:~?\/)?(?:[\w.@-]+\/)+[\w.@-]+\.[A-Za-z]\w{0,7}(?::\d+)?`;
-const LINKS = new RegExp(
-  String.raw`((?<![\w@/.-])@[\w.-]*\w|\bT\d{2,}\b|https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]|(?<![\w/.@~-])${PATH})`,
-  'g',
-);
-
 function linkOf(s: string): string | null {
-  if (/^T\d{2,}$/.test(s)) return taskOfId(s);
-  if (/^https?:\/\//i.test(s)) return webOf(s);
-  if (new RegExp(`^${PATH}$`).test(s)) return fileOf(s);
-  return null;
+  const link = linkIn(s);
+  if (!link) return null;
+  return link.kind === 'task' ? taskOfId(link.id) : link.kind === 'web' ? webOf(link.url) : fileOf(link.path);
 }
 
 export function Linked({ text }: { text: string }) {
@@ -287,7 +278,7 @@ export function Linked({ text }: { text: string }) {
   // One span, so it is one item in a flex row.
   return (
     <span>
-      {shown.split(LINKS).map((p, i) => {
+      {linkParts(shown).map((p, i) => {
         // An @name of an agent, written out in the text, is its mention; any other @word stays as written.
         const agent = i % 2 && p.startsWith('@') ? agentOf(p.slice(1)) : null;
         if (agent) return <Mention key={i} who={agent} />;
