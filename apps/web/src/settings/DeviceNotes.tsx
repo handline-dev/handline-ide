@@ -28,7 +28,7 @@ export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
         const tool = toolToInstall(b, row);
         return (
           <div
-            key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}`}
+            key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`}
             data-blocker={b.kind}
             className="flex flex-col border-b border-border py-1.5 text-sm"
           >
@@ -74,16 +74,7 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
     case 'login':
       return row.mine && <MachineLogin node={row.node?.id} here={row.master} vendor={b.vendor} />;
     case 'account':
-      return (
-        <button
-          type="button"
-          onClick={() => openSettings({ section: 'accounts', account: b.account, cluster })}
-          className="flex shrink-0 items-center gap-1 rounded-sm text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          Accounts
-          <ChevronRight size={14} />
-        </button>
-      );
+      return <AccountLink b={b} cluster={cluster} />;
     case 'version':
       return (
         canUpdate(row) && (
@@ -125,6 +116,28 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
     default:
       return null;
   }
+}
+
+/** Where an account row's cause is cleared: the account itself, or the workspace whose rule leaves it out; none for another person's
+ * account (their own is what is missing) or a cause the daemon does not say. */
+function AccountLink({ b, cluster }: { b: Blocker; cluster: string }) {
+  const to =
+    b.cause === 'rule' && b.workspace
+      ? { label: 'Workspace', go: { section: 'workspace' as const, workspace: b.workspace, cluster } }
+      : b.cause === 'paused' || b.cause === 'pinned_paused' || b.cause === 'no_credits'
+        ? { label: 'Accounts', go: { section: 'accounts' as const, account: b.account, cluster } }
+        : null;
+  if (!to) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => openSettings(to.go)}
+      className="flex shrink-0 items-center gap-1 rounded-sm text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {to.label}
+      <ChevronRight size={14} />
+    </button>
+  );
 }
 
 function Stopped({ agents }: { agents: string[] }) {
