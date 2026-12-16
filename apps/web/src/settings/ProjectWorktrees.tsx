@@ -1,11 +1,10 @@
-import { count } from '#src/format/count.ts';
+import { agoOrDate, count } from '@handline/app-core/shared';
 // A folder's worktrees: each worktree, its agent, its size and its pin.
 import { bytesText } from '@handline/app-core/devices';
 import { useDesks, useNameOf, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Methods, Repo } from '@handline/client';
 import { Pin } from 'lucide-react';
-import { ago } from '#src/format/time.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
 type Desk = Methods['desks.list']['result']['desks'][number];
@@ -34,7 +33,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
         </span>
       );
     const last = d.last_agent
-      ? `last ${d.last_agent === 'founder' ? 'you' : nameOf(d.last_agent)}, ${ago(new Date(d.last_used * 1000).toISOString())}`
+      ? `last ${d.last_agent === 'founder' ? 'you' : nameOf(d.last_agent)}, ${agoOrDate(new Date(d.last_used * 1000).toISOString())}`
       : null;
     return <span className="text-muted">Free{last && ` · ${last}`}</span>;
   };

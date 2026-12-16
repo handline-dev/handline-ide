@@ -1,8 +1,7 @@
-import { textDiff, type TextLine } from '@handline/app-core/shared';
+import { textDiff, type TextLine, agoOrDate } from '@handline/app-core/shared';
 import { useNameOf } from '@handline/app-data';
 import { useState } from 'react';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
-import { ago } from '#src/format/time.ts';
 
 /** One version of a text: its words in full, when it was written and by whom. */
 export interface Version {
@@ -49,7 +48,7 @@ export function DiffLines({ lines }: { lines: TextLine[] }) {
   ));
 }
 
-const labelOf = (v: Version, nameOf: (key: string) => string) => `${ago(v.at)} · ${nameOf(v.by)}`;
+const labelOf = (v: Version, nameOf: (key: string) => string) => `${agoOrDate(v.at)} · ${nameOf(v.by)}`;
 
 /** A change as text to read: added lines tinted with a bar, removed ones struck through. */
 function ProseDiff({ lines }: { lines: TextLine[] }) {

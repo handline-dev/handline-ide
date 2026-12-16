@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DaemonClient } from '@handline/client';
 import { readFile } from '#src/file-bytes.ts';
+import type { FileData } from '#src/port.ts';
 
 /** A daemon that holds one file and answers `chunk` bytes a call. */
 const holds = (mime: string, bytes: string, chunk: number) => {
@@ -14,14 +15,16 @@ const holds = (mime: string, bytes: string, chunk: number) => {
   return { asked, client: { call } as unknown as Pick<DaemonClient, 'call'> };
 };
 
+const text = (f: FileData | null) => f?.parts.map((p) => String.fromCharCode(...p)).join('');
+
 describe('readFile', () => {
   it('reads a picture to its end, a chunk at a time, and says how far it is', async () => {
     const d = holds('image/png', 'abcde', 2);
     const seen: number[] = [];
     const got = await readFile(d.client, { agent: 'a1', path: 'x.png' }, { drawnOnly: true, onProgress: (n) => seen.push(n) });
     expect(got).toMatchObject({ mime: 'image/png', size: 5 });
-    expect(got.blob?.size).toBe(5);
-    expect(got.blob?.type).toBe('image/png');
+    expect(got.file?.mime).toBe('image/png');
+    expect(text(got.file)).toBe('abcde');
     expect(seen).toEqual([2, 4, 5]);
     expect(d.asked).toEqual([0, 2, 4].map((offset) => ({ agent: 'a1', path: 'x.png', offset })));
   });
@@ -37,10 +40,10 @@ describe('readFile', () => {
     expect(await readFile(d.client, { agent: null, path: '/w/x.zip' }, { drawnOnly: true })).toEqual({
       mime: 'application/zip',
       size: 5,
-      blob: null,
+      file: null,
     });
     expect(d.asked).toHaveLength(1);
-    expect((await readFile(d.client, { agent: null, path: '/w/x.zip' })).blob?.size).toBe(5);
+    expect(text((await readFile(d.client, { agent: null, path: '/w/x.zip' })).file)).toBe('abcde');
   });
 
   it('stops between chunks once nobody waits', async () => {

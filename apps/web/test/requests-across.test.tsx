@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
 // A hook that gives a new object on every render, as a query hook does, with the same content.
-vi.mock('#src/requests/data.ts', () => ({
+vi.mock('@handline/app-data', async (real) => ({
+  ...(await real<object>()),
   useRequests: () => ({ loaded: true, failed: false, turn: [], notes: [], later: [], unseen: [] }),
 }));
 vi.mock('#src/requests/ServiceRow.tsx', () => ({ useServiceDown: () => false }));

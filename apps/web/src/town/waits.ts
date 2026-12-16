@@ -1,7 +1,7 @@
 // What waits for the founder, as the HQ's screen says it (WaitsBoard.tsx): the daemon's count and its needs, in the words every surface
 // uses, with the first few of the Requests tab's Your turn rows by title.
 import type { PendingRequest } from '@handline/client';
-import { needParts, type ByNeed } from '#src/requests/words.ts';
+import { type ByNeed, needParts } from '@handline/app-core/shared';
 
 type Row = Pick<PendingRequest, 'title' | 'task' | 'last_at'>;
 

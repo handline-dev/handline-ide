@@ -23,8 +23,7 @@ import {
 import { atWork } from '#src/town/motion.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
-import { PEOPLE } from '#src/town/figures.gen.ts';
-import { lookOf, looksOf } from '#src/town/sheet.ts';
+import { PEOPLE, lookOf, looksOf } from '@handline/app-core/look';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';

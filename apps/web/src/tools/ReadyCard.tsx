@@ -5,7 +5,7 @@ import { PicturesViewer } from '#src/chat/MessageImages.tsx';
 import { PictureThumb } from '#src/tools/Review.tsx';
 import { ChangesButton } from '#src/tools/TaskCode.tsx';
 import { Verdict } from '#src/tools/Verdict.tsx';
-import { openSendBack } from '#src/tools/sendBackBox.ts';
+import { openSendBack } from '@handline/app-data';
 
 /** `pictures` is false when the ask's row is the comment itself, which draws them. */
 export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonNullable<TaskDetail['review']>; pictures: boolean }) {

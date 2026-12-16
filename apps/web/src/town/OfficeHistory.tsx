@@ -3,7 +3,7 @@
 import { useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { History, Undo2, X } from 'lucide-react';
-import { ago } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { rowsOf, whatOf, type Row } from '#src/town/changes.ts';
 import { useUndo } from '#src/town/useUndo.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
@@ -109,7 +109,7 @@ function ChangeRow({
       <Mark who={by} mine={by === me} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="break-words">
-          <span className="font-medium">{called(by)}</span> {what} <span className="whitespace-nowrap text-muted">· {ago(at)}</span>
+          <span className="font-medium">{called(by)}</span> {what} <span className="whitespace-nowrap text-muted">· {agoOrDate(at)}</span>
         </span>
         {said && <span className="break-words text-muted">“{said}”</span>}
         {'undoneBy' in row && (

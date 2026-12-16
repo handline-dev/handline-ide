@@ -1,6 +1,7 @@
+import { useNow } from '@handline/app-react';
 import type { KeyboardEvent } from 'react';
 import { Hourglass, Play, Plug } from 'lucide-react';
-import { ago, useNow } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import type { LeaseWait } from '#src/tools/leaseWait.ts';
 
@@ -43,7 +44,7 @@ export function LeaseChip({ wait, task }: { wait: LeaseWait; task: number }) {
           <span key={h.key} className="flex items-center gap-2">
             <Play size={12} className="w-4 shrink-0 text-success" />
             {h.name}
-            <span className="ml-auto pl-4 text-muted">In use · {h.since ? ago(h.since, now) : 'now'}</span>
+            <span className="ml-auto pl-4 text-muted">In use · {h.since ? agoOrDate(h.since, now) : 'now'}</span>
           </span>
         ))}
         {wait.waiting.map((w) => (

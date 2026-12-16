@@ -1,6 +1,6 @@
 // Made by tools/sprites/people.py from the people's layers: never edit by hand.
 /** What colours of the shared body become, as [the body's, theirs], 0xRRGGBB. */
-type Swaps = readonly (readonly [number, number])[];
+export type Swaps = readonly (readonly [number, number])[];
 /** The people, in look order: their head's sheet (public/town/agents/heads/<head>.png), the colours of their own sweater (of
  *  TOPS) and trousers (of BOTTOMS), and what the skin of the body's hands becomes on them. */
 export const PEOPLE: readonly { head: string; top: string; bottom: string; skin: Swaps }[] = [

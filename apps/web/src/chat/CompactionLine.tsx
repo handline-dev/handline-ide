@@ -11,7 +11,7 @@ import { textOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { names, write } from '#src/persist/kv.ts';
 import { textKey } from '#src/tools/TextTab.tsx';
-import { clockOrDay } from '#src/format/time.ts';
+import { clockOrDay } from '@handline/app-core/shared';
 
 /** Why a conversation began or restarted, as the line says it; a word the daemon adds later shows as it is. */
 // @sort-keys

@@ -4,7 +4,8 @@
   "type": "module",
   "description": "The apps' shared server state: React Query over the daemon client, the event bridge, and optimistic writes with rollback",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./port": "./src/port.ts"
   },
   "imports": {
     "#src/*": "./src/*",

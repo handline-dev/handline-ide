@@ -1,10 +1,12 @@
 // Settings > Captures: the windows agents captured with hl screen, newest first; a row with its picture opens it.
+import { useNow } from '@handline/app-react';
 import { useNameOf, useRead, useReadScreenPicture, type ReadResult } from '@handline/app-data';
 import { Camera, ImageOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ago, useNow } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
+import { blobOf } from '#src/ui/blob.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ImageViewer } from '#src/viewer/ImageViewer.tsx';
@@ -18,7 +20,7 @@ function useShown() {
   useEffect(() => () => void (shown && URL.revokeObjectURL(shown.url)), [shown]);
   const open = async (r: Row) => {
     try {
-      const url = URL.createObjectURL(await read(r.id));
+      const url = URL.createObjectURL(blobOf(await read(r.id)));
       setShown({ url, name: `${r.app} by ${nameOf(r.agent)}` });
     } catch (e) {
       toastFailed('The picture did not open', e);
@@ -69,7 +71,7 @@ export function CapturesTab() {
                 {r.ok && !r.has_picture && ' · file gone'}
               </div>
             </div>
-            <span className="shrink-0 text-xs tabular-nums text-muted">{ago(r.at, now)}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted">{agoOrDate(r.at, now)}</span>
           </button>
         ))}
       </div>

@@ -1,5 +1,15 @@
 // React bindings for the shared store. No JSX, so the package is plain .ts that Vite and Metro compile as it is.
-import { createContext, createElement, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import type { Store } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
 
@@ -91,56 +101,13 @@ export const useMe = () => useSelected((s) => s.me);
 export const useThisDevice = () => useSelected((s) => s.device);
 export const useHello = () => useSelector((s) => s.client.hello);
 
-/** Calls `more` when the sentinel (the returned ref, on an empty element at that end) comes within `margin` px of `root` (null: the
- *  window); without IntersectionObserver the box's scroll is watched. Again only after it left and came back, or `enabled` toggled.
- *  With `dwell` ms it must stay that long first, so a scroll passing by loads nothing. */
-export function useNearEnd<R extends HTMLElement, S extends HTMLElement>({
-  root,
-  more,
-  enabled,
-  margin = 200,
-  atTop = false,
-  dwell = 0,
-}: {
-  root: { current: R | null } | null;
-  more: () => void;
-  enabled: boolean;
-  margin?: number;
-  atTop?: boolean;
-  dwell?: number;
-}): { current: S | null } {
-  const sentinel = useRef<S | null>(null);
-  const call = useRef(more);
-  call.current = more;
+/** The current time, updated every `ms` (a minute by default; null: not updated), so relative times stay true. */
+export function useNow(ms: number | null = 60_000): number {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const box = root?.current ?? null; // none: the window scrolls
-    const el = sentinel.current;
-    if (!enabled || !el || (root && !box)) return;
-    if (typeof IntersectionObserver === 'function') {
-      let wait: ReturnType<typeof setTimeout> | undefined;
-      const io = new IntersectionObserver(
-        (e) => {
-          clearTimeout(wait);
-          if (!e.at(-1)?.isIntersecting) return;
-          if (dwell) wait = setTimeout(() => call.current(), dwell);
-          else call.current();
-        },
-        { root: box, rootMargin: `${margin}px` },
-      );
-      io.observe(el);
-      return () => {
-        clearTimeout(wait);
-        io.disconnect();
-      };
-    }
-    const target: HTMLElement | Window = box ?? window;
-    const onScroll = () => {
-      const d = box ?? document.documentElement;
-      const top = box ? box.scrollTop : window.scrollY;
-      if (atTop ? top < margin : d.scrollHeight - top - d.clientHeight < margin) call.current();
-    };
-    target.addEventListener('scroll', onScroll);
-    return () => target.removeEventListener('scroll', onScroll);
-  }, [root, enabled, margin, atTop, dwell]);
-  return sentinel;
+    if (ms === null) return;
+    const id = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
 }

@@ -3,8 +3,7 @@
 import type { AgentLook } from '@handline/client';
 import { useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { BOTTOMS, KINDS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
-import { lookKey, OWN } from '#src/town/sheet.ts';
+import { BOTTOMS, KINDS, OWN, PEOPLE, TOPS, lookKey } from '@handline/app-core/look';
 import { uuid } from '#src/ui/uuid.ts';
 
 /** A sheet of frames: its image, one cell's size and the whole size, in sheet pixels; `tall`, its figure's standing height there, when not

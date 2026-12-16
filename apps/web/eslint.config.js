@@ -58,10 +58,8 @@ const town = unit(import.meta.dirname, {
     'AgentMenu.tsx',
     'newTeam.ts',
     'chat/agent/SetGoing.tsx',
-    'requests/data.ts',
     'requests/rows.tsx',
     'requests/shared.tsx',
-    'requests/words.ts',
     'palette/Palette.tsx',
     'palette/store.ts',
     'settings/open.ts',
@@ -99,10 +97,10 @@ const rules = (part) => ({
         selector: "ConditionalExpression[test.property.name='isPending'] > Literal.consequent[value=/…$/]",
         message: 'Show a pending call with the button busy (Button busy), not "…ing" words.',
       },
-      // A moment is written short (format/time.ts: ago, clock, day, clockOrDay), never as a long locale date and time.
+      // A moment is written short (app-core's agoOrDate, clockTime, day, clockOrDay), never as a long locale date and time.
       {
         selector: 'Property[key.name=/^(dateStyle|timeStyle)$/]',
-        message: 'Write a moment short with format/time.ts (ago, clock, day, clockOrDay), not dateStyle or timeStyle.',
+        message: 'Write a moment short with @handline/app-core/shared (agoOrDate, clockTime, day, clockOrDay), not dateStyle or timeStyle.',
       },
       // An expand button keeps its place when what it opens grows: it spreads useKeepPlace's keep (src/ui/Disclosure.tsx). A role (a
       // combobox's list) is not content opened in place.
@@ -146,6 +144,7 @@ const area = areas(import.meta.dirname, {
     usage: 'usage',
     settings: 'devices',
     connection: 'devices',
+    town: 'look',
   },
   spans: {
     'AgentOpenIn.tsx': ['agents'],
@@ -162,6 +161,7 @@ const area = areas(import.meta.dirname, {
     'onboarding/LoginCode.tsx': ['usage'],
     'sidebar/LoadButton.tsx': ['devices'],
     'sidebar/StatusRow.tsx': ['usage'],
+    'tools/TaskAlongside.tsx': ['chat'],
     'town/WaitsBoard.tsx': ['requests'],
   },
 });

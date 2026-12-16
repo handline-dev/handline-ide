@@ -1,11 +1,10 @@
 // A command an agent asked the founder to run, drawn like a comment where it was asked: the agent, the whole command, Run and Deny
 // under it; once answered, one line saying how it ended. The task page and the agent's chat draw it the same.
-import { commandSteps, runCommand, runOutcome } from '@handline/app-core/shared';
+import { commandSteps, runCommand, runOutcome, clockTime } from '@handline/app-core/shared';
 import type { Proposal } from '@handline/client';
 import { useRead } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
-import { clock } from '#src/format/time.ts';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { RunCard } from '#src/chat/RunCard.tsx';
@@ -23,7 +22,7 @@ export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }
           {who && <Name who={who} className="font-medium" />}
           <span className="text-xs text-muted">
             {end ? 'Asked you to run' : 'Asks you to run'} ·{' '}
-            <time dateTime={at} title={clock(at)}>
+            <time dateTime={at} title={clockTime(at)}>
               <Ago at={at} />
             </time>
           </span>

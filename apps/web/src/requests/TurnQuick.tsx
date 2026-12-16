@@ -1,10 +1,9 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
-import { classify, isSettled, sentence, usePending, useProposals, useWrite } from '@handline/app-data';
+import { usePending, useProposalAnswer, useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core/requests';
 import { Check, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
-import { useState } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -67,33 +66,15 @@ export function ProposalAnswers({
   worktrees?: Record<string, 'save' | 'force'>;
   refusalOnRow?: boolean;
 }) {
-  const decide = useWrite('proposal.decide');
-  const listed = useProposals().data?.proposals.find((x) => x.id === id);
-  const [changed, setChanged] = useState(false);
-  // An answer given anywhere, until the list shows it: the card turns on the daemon's result, never before it.
-  const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
+  const { listed, asked, changed, answer: press } = useProposalAnswer(id);
   const busy = !!asked;
-  const answer = (decision: 'approve' | 'reject') => {
+  const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
-    // A promise, not mutate's callbacks: the refusal is said even once the row is gone.
-    decide
-      .mutateAsync({
-        proposal: id,
-        decision,
-        ...(decision === 'approve' && listed ? { subject: listed.subject } : {}),
-        ...(decision === 'approve' && worktrees && Object.keys(worktrees).length ? { worktrees } : {}),
-      })
-      .catch((e: unknown) => {
-        forgetAllowed(id);
-        if (isSettled(e)) return; // the card shows how it ended
-        const f = classify(e);
-        if (f.kind === 'refused' && f.gate === 'proposal_changed') {
-          setChanged(true);
-          toast('Proposal changed · open it first', { tone: 'warning' });
-        } else if (refusalOnRow && f.kind === 'refused' && !f.gate) {
-          // An apply that failed: the proposal is open again with the sentence as its error, drawn on the step it names.
-        } else if (sentence(f)) toast(`Did not answer: ${sentence(f)}`, { tone: 'warning' });
-      });
+    const r = await press(decision, worktrees);
+    if (r.end === 'taken') return;
+    forgetAllowed(id);
+    if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
+    else if (r.said && !(refusalOnRow && r.onStep)) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
   };
   // A run he started stays on his turn while it runs: how far it is, and its Stop.
   if (listed?.run?.state === 'running')
@@ -105,7 +86,7 @@ export function ProposalAnswers({
       </span>
     );
   const deny = (
-    <Button disabled={busy} busy={asked === 'reject'} onClick={() => answer('reject')}>
+    <Button disabled={busy} busy={asked === 'reject'} onClick={() => void answer('reject')}>
       Deny
     </Button>
   );
@@ -114,7 +95,7 @@ export function ProposalAnswers({
       disabled={busy || !listed || changed}
       busy={asked === 'approve'}
       title={changed ? 'Changed · open it first' : listed ? undefined : 'Reading the proposal'}
-      onClick={() => answer('approve')}
+      onClick={() => void answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}
     >
       Allow

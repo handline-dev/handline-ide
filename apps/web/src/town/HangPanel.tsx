@@ -7,7 +7,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } fr
 import { docOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { PicturesViewer, saveAttachment } from '#src/chat/MessageImages.tsx';
-import { ago } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { labelOf } from '#src/town/arrange.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
 import { holdsOf, mostOf, pageOf, titleOf, whyNotRef, type Pin, type PinKind } from '#src/town/pins.ts';
@@ -194,7 +194,7 @@ function PinRow({ pin, viewer, onDown }: { pin: Pin; viewer: Viewer; onDown: () 
       <Icon size={14} className="shrink-0 text-muted" />
       <button type="button" {...opens} className="group flex min-w-0 flex-1 cursor-pointer flex-col items-start text-left outline-none">
         <span className="w-full truncate group-hover:underline group-focus-visible:underline">{title}</span>
-        <span className="text-xs text-muted">{`${who} · ${ago(pin.at)}`}</span>
+        <span className="text-xs text-muted">{`${who} · ${agoOrDate(pin.at)}`}</span>
       </button>
       {viewer.hangs && (viewer.owner || pin.by === viewer.me) && (
         <IconButton label="Take down" onClick={onDown}>

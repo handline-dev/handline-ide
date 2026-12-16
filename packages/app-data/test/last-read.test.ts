@@ -87,4 +87,23 @@ describe('last read', () => {
     expect(kept).toContain('lead');
     expect(kept).not.toMatch(/example|sk-1/);
   });
+
+  it('keeps no bytes of an open picture, and the other reads beside it', () => {
+    vi.useFakeTimers();
+    const k = kv();
+    const s = store();
+    s.restore({ me: 'human', author: 'human', device: 'd1', name: 'Mac', served: ['file.get'] });
+    s.conn = 'open';
+    const qc = makeQueryClient();
+    const off = keepData({ kv: k, daemon: 'ws://m', store: s, qc });
+    const file = { mime: 'image/png', parts: [new Uint8Array(400_000).fill(137)] };
+    qc.setQueryData(['file.get', 'ws://m', 'lead', 'a.png', false], { mime: 'image/png', size: 400_000, file });
+    qc.setQueryData(qk.agents('ws://m'), { agents: [{ key: 'lead' }] });
+    vi.advanceTimersByTime(31_000);
+    off();
+    vi.useRealTimers();
+    const kept = [...k.m.values()].join();
+    expect(kept).toContain('agents');
+    expect(kept).not.toContain('137');
+  });
 });

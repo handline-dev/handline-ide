@@ -5,7 +5,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { CardAction, MenuFact } from '#src/chat/agent/menuParts.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { Ring } from '#src/ui/Ring.tsx';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { COMPACTING_WORDS, useCompactNow, useCompacting } from '#src/chat/agent/compaction.ts';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 

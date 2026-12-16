@@ -5,7 +5,7 @@ import { activityOf, holdLine, waitsOf, type Activity } from '#src/layout/agentL
 import type { Waited } from '#src/ui/waitWords.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
 import { withSeats } from '@handline/app-core/shared';
-import { lookOf } from '#src/town/sheet.ts';
+import { lookOf } from '@handline/app-core/look';
 import { withVisitors } from '#src/town/visitors.ts';
 
 /** The kinds of a turn row that ask the founder for an answer. */

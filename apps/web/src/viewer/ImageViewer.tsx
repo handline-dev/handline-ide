@@ -9,13 +9,13 @@ import {
   type Mark,
   type MarksAction,
   type MarksState,
+  count,
 } from '@handline/app-core/shared';
 import { useAttachmentUrl, usePreloadOriginal } from '@handline/app-data';
 import { ChevronLeft, ChevronRight, Copy, Download, PenLine, SendHorizontal, Undo2, X } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { count } from '#src/format/count.ts';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { copy } from '#src/ui/copy.ts';
 import { toast } from '#src/ui/toast.tsx';

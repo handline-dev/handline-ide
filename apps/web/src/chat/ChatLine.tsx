@@ -1,7 +1,7 @@
 import { Ago } from '#src/ui/Ago.tsx';
 import { answeredQuestion, drawsNothing } from '@handline/app-core/chat';
 import { AnsweredLine } from '#src/chat/AnsweredLine.tsx';
-import { isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core/shared';
+import { isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry, clockTime } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
 import { CornerDownRight } from 'lucide-react';
@@ -16,7 +16,6 @@ import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Quotable } from '#src/ui/Quotable.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
-import { clock } from '#src/format/time.ts';
 import { fade as fadeIn } from '#src/motion.ts';
 import { CommandsOf } from '#src/chat/CommandBlock.tsx';
 
@@ -90,7 +89,7 @@ export function ChatLine({
       <motion.div data-id={key} {...fade} className="group flex flex-col items-start">
         <BangCard command={command} output={outputOf(e.item)} dropped={e.item.dropped_lines} />
         <div className="mb-2 flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          <time dateTime={e.at} title={clock(e.at)}>
+          <time dateTime={e.at} title={clockTime(e.at)}>
             <Ago at={e.at} />
           </time>
           <CopyButton text={command} />
@@ -179,7 +178,7 @@ export function ChatLine({
         {mine && e.kind === 'message' ? (
           <>
             <Ticks level={tickLevel(e.message)} />
-            <time dateTime={e.at} title={clock(e.at)}>
+            <time dateTime={e.at} title={clockTime(e.at)}>
               <Ago at={e.at} />
             </time>
             {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
@@ -187,7 +186,7 @@ export function ChatLine({
         ) : (
           <>
             {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
-            <time dateTime={e.at} title={clock(e.at)}>
+            <time dateTime={e.at} title={clockTime(e.at)}>
               <Ago at={e.at} />
             </time>
           </>

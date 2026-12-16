@@ -1,7 +1,7 @@
 // Settings › Agents › one agent: its sandbox switch and what the sandbox lets it do, one removable row per sandbox_allow entry.
 import { useAgentDetail } from '@handline/app-data';
 import { FolderPen, Globe, ShieldCheck, SquareTerminal, X, type LucideIcon } from 'lucide-react';
-import { day } from '#src/format/time.ts';
+import { day } from '@handline/app-core/shared';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';

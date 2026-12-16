@@ -17,5 +17,7 @@ export { type ChatEntry, type Geometry, START, type ScrollEvent, type ScrollStat
 export { type ChatSource, chatView } from '#src/chatView.ts';
 export { chatRows } from '#src/chat-blocks.ts';
 export { byCreated, groupSameChange } from '#src/proposal-groups.ts';
+export { folds, recordLine, runningWords, stepLine, stepsLine } from '#src/step-words.ts';
+export { toolVerb } from '#src/tool-words.ts';
 export { screenToOpen } from '#src/screen-open.ts';
 export { VERBS, type Verb, callOf } from '#src/verbs.ts';

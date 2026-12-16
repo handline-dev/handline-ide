@@ -4,7 +4,7 @@ import type { TranscriptItem } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Ban, CircleCheck, CircleX, LoaderCircle, SquareTerminal } from 'lucide-react';
 import { OpenTerminal, StopRun, useTerminalShown } from '#src/chat/CommandBlock.tsx';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
 import { InlinePane } from '#src/tools/TerminalTab.tsx';
 import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';

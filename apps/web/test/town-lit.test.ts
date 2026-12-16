@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { litOf, SPOT_PAD } from '#src/town/lit.ts';
 import { figureSpan, type Box, type Cast } from '#src/town/people.ts';
-import { PEOPLE } from '#src/town/figures.gen.ts';
+import { PEOPLE } from '@handline/app-core/look';
 import type { Person } from '#src/town/model.ts';
 import { STANDING } from '#src/town/poses.ts';
 
