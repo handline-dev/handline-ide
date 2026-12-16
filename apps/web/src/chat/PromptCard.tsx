@@ -2,8 +2,7 @@ import { CommandText } from '#src/ui/CommandText.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { toolVerb } from '@handline/app-core/chat';
 import { checkedKeys, questionText } from '@handline/app-core/shared';
-import { useAgentDetail, useNameOf, usePromptAnswer } from '@handline/app-data';
-import { ruleText } from '#src/settings/AllowRules.tsx';
+import { useAgentDetail, usePromptAnswer } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert, SquareTerminal } from 'lucide-react';
@@ -71,21 +70,12 @@ function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWho
     title = verb.charAt(0).toUpperCase() + verb.slice(1);
   } else if (a.question) title = questionText(p) ?? 'Question';
   else title = 'The agent asks';
-  const nameOf = useNameOf();
   const [whole, setWhole] = useState(commandWhole);
   const keep = useKeepPlace(whole);
   const long = !!p.command && (p.command.split('\n').length > 3 || p.command.length > 240);
   const { send, sending } = a;
   const busy = (key: string) => sending === key;
   const locked = sending !== undefined;
-  // The terminal's own answers: Yes, Yes and not again for what the rule names, No.
-  const label = (o: (typeof a.opts)[number]) => {
-    if (!permission) return o.label;
-    if (o.rule) return `Yes, and don't ask ${nameOf(agent)} again for ${ruleText(o.rule)}`; // copy-ok: Claude Code's own prompt words
-    if (o.answer === 'yes') return 'Yes';
-    if (o.answer === 'no') return 'No';
-    return o.label;
-  };
   const shown =
     a.opts.length === 0 ? (
       <NoChoices agent={agent} p={p} title={title} />
@@ -115,7 +105,7 @@ function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWho
         </div>
       </div>
     ) : permission ? (
-      <PermissionChoices choices={a.opts.map((o) => ({ key: o.key, label: label(o) }))} busy={busy} locked={locked} pick={send} />
+      <PermissionChoices choices={a.opts.map((o) => ({ key: o.key, label: a.label(o) }))} busy={busy} locked={locked} pick={send} />
     ) : (
       <div className="flex flex-wrap gap-2 pl-6">
         {a.opts.map((o) => (
@@ -128,7 +118,7 @@ function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWho
             disabled={locked}
             onClick={() => send(o.key)}
           >
-            {label(o)}
+            {a.label(o)}
           </Button>
         ))}
         {a.question && !a.typing && (
