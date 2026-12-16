@@ -18,7 +18,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { AccountActions, Login, ResumeButton } from '#src/usage/AccountsTab.tsx';
 import { renameAccount } from '#src/usage/AccountParts.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { uuid } from '#src/ui/uuid.ts';
 import { Outlook } from '#src/usage/Outlook.tsx';
 import {

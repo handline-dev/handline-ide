@@ -1,9 +1,8 @@
 import { LOOKS } from '@handline/client';
 import { describe, expect, it } from 'vitest';
 import { stageLooks } from '#src/town/crowd.ts';
-import { BOTTOMS, KINDS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
+import { BOTTOMS, KINDS, PEOPLE, TOPS, lookOf, looksOf } from '@handline/app-core/look';
 import type { Person } from '#src/town/model.ts';
-import { lookOf, looksOf } from '#src/town/sheet.ts';
 
 describe('what an agent is drawn as', () => {
   it("is its daemon's look, whoever else is there, and nothing for an unknown key, so it falls back to its letter", () => {

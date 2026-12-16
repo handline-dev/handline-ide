@@ -5,7 +5,7 @@ import { McpServers, ProjectRules } from '#src/settings/AgentLists.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { MacAccessRows } from '#src/settings/MacAccessRows.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
-import { count } from '#src/format/count.ts';
+import { count } from '@handline/app-core/shared';
 
 const AFTER: Record<string, string> = { context_k: 'k tokens' };
 

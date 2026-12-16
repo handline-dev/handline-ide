@@ -2,7 +2,7 @@
 import type { TranscriptItem } from '@handline/client';
 import { MessageCircleQuestion } from 'lucide-react';
 import { questionText } from '#src/chat/PromptCard.tsx';
-import { clock } from '#src/format/time.ts';
+import { clockTime } from '@handline/app-core/shared';
 import { Ago } from '#src/ui/Ago.tsx';
 
 // A row closed before the daemon wrote how prompts end has no answer: where it was answered is not known.
@@ -26,7 +26,7 @@ export function AnsweredLine({ i }: { i: TranscriptItem }) {
       <span className="max-w-1/2 shrink-0 truncate" title={answer}>
         · {answer}
       </span>
-      <time dateTime={i.at} title={clock(i.at)} className="shrink-0">
+      <time dateTime={i.at} title={clockTime(i.at)} className="shrink-0">
         <Ago at={i.at} />
       </time>
     </div>

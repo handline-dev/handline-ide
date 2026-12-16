@@ -4,9 +4,19 @@ import { ResultCommit } from '#src/tools/ResultCommit.tsx';
 import { outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
-import { isPerson } from '@handline/app-core/shared';
-import { activityOf, askRowOf, foundersTurn, pendingVerdictRow, taskOutcome, turnChain, type ActivityItem } from '@handline/app-core/tasks';
-import { useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
+import { isPerson, agoOrDate } from '@handline/app-core/shared';
+import {
+  activityOf,
+  askRowOf,
+  foundersTurn,
+  pendingVerdictRow,
+  taskOutcome,
+  turnChain,
+  type ActivityItem,
+  type TaskReply,
+  withOpenTurn,
+} from '@handline/app-core/tasks';
+import { useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen, useDraft } from '@handline/app-data';
 import { CommentRow, EventRow, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
 import { ChevronRight, Play } from 'lucide-react';
@@ -15,20 +25,18 @@ import { Verbs } from '#src/tools/TaskVerbs.tsx';
 import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
-import { ago } from '#src/format/time.ts';
 import { TaskAlongside, useSeat } from '#src/tools/TaskAlongside.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Linked, Markdown } from '#src/ui/Markdown.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
-import { useDraft } from '#src/chat/drafts.ts';
 import { FieldList, Fields, WaitingOn } from '#src/tools/TaskFields.tsx';
 import { waitReason } from '#src/tools/waitReason.ts';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
-import { toBottom, withOpenTurn } from '#src/tools/TaskTurn.ts';
+import { toBottom } from '#src/tools/TaskTurn.ts';
 import { useTurnJumps } from '#src/tools/turnJumps.ts';
 import { showHistory, type Version } from '#src/tools/TaskDiff.tsx';
-import { CommentBox, type Reply } from '#src/tools/TaskComment.tsx';
+import { CommentBox } from '#src/tools/TaskComment.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
 import { CoversOfParent } from '#src/tools/coversWord.tsx';
@@ -70,7 +78,7 @@ export function TaskTab({
   useTaskSeen(id);
   const scroller = useRef<HTMLDivElement>(null);
   // The comment the box below answers, picked by Reply or a comment's Reference.
-  const [replyTo, setReplyTo] = useTabState<Reply | null>('reply', null);
+  const [replyTo, setReplyTo] = useTabState<TaskReply | null>('reply', null);
   // Files dropped anywhere on the task go with the next comment, as in the chat.
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);
@@ -197,12 +205,13 @@ export function TaskTab({
                   {request?.ask && <Markdown text={request.ask} />}
                   {!request && (
                     <p className="text-xs text-muted">
-                      Reports to {isPerson(t.asker, me) ? 'you' : nameOf(t.asker)} · <span title={t.created}>created {ago(t.created)}</span>
+                      Reports to {isPerson(t.asker, me) ? 'you' : nameOf(t.asker)} ·{' '}
+                      <span title={t.created}>created {agoOrDate(t.created)}</span>
                       {open && chain && <> · {chain}</>}
                       {t.done && (
                         <>
                           {' '}
-                          · <span title={t.done}>closed {ago(t.done)}</span>
+                          · <span title={t.done}>closed {agoOrDate(t.done)}</span>
                         </>
                       )}
                       {t.parent && (

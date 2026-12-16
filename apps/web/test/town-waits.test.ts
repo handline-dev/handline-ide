@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { waitsOf } from '#src/town/waits.ts';
-import { noNeeds } from '#src/requests/words.ts';
+import { noNeeds } from '@handline/app-core/shared';
 
 const names = {
   titleOf: (r: { title: string }) => r.title,

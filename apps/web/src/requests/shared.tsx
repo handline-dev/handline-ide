@@ -5,8 +5,8 @@ import { toast } from '#src/ui/toast.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Across, type Of } from '#src/connection/clusters.tsx';
-import { useRequests } from '#src/requests/data.ts';
-import { sumNeeds } from '#src/requests/words.ts';
+import { useRequests } from '@handline/app-data';
+import { sumNeeds } from '@handline/app-core/shared';
 
 export type AllRequests = Of<ReturnType<typeof useRequests>>[];
 

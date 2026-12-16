@@ -1,31 +1,23 @@
+// What waits on the person and what they decided, in one read.
+import { noNeeds, type ByNeed } from '@handline/app-core/shared';
+import { verdictWord } from '@handline/app-core/tasks';
 import type { LaterAt } from '@handline/app-core/requests';
-import { useFeed, usePendingVerdicts, useRead, type PendingVerdict } from '@handline/app-data';
 import type { RequestsDecision, RequestsViewRow } from '@handline/client';
-import { noNeeds, type ByNeed } from '#src/requests/words.ts';
-import { useSyncExternalStore } from 'react';
+import { useFeed } from '#src/provider.ts';
+import { useRead } from '#src/read.ts';
+import { sharedValue } from '#src/shared-value.ts';
+import { usePendingVerdicts, type PendingVerdict } from '#src/verdict.ts';
 
 /** How many decisions the Decided section reads; Show more asks for ten more, for every cluster at once. */
-let decidedLimit = 10;
-const subs = new Set<() => void>();
-export const showMoreDecided = () => {
-  decidedLimit = Math.min(200, decidedLimit + 10);
-  for (const f of subs) f();
-};
-const useDecidedLimit = () =>
-  useSyncExternalStore(
-    (f) => {
-      subs.add(f);
-      return () => subs.delete(f);
-    },
-    () => decidedLimit,
-  );
+const decidedLimit = sharedValue(10);
+export const showMoreDecided = () => decidedLimit.set(Math.min(200, decidedLimit.get() + 10));
 
 /** The founder's requests as the daemon lays them out, in one read: their turn, the machine's alerts, rows put off, and what they
  * decided. `count`, `by` and `workspaces` are the daemon's counts of the turn, less a verdict on its way. */
 export function useRequests() {
   // The daemon's notices and the founder's turns arrive as for_you events, which keep this read current.
   useFeed('for_you');
-  const view = useRead('requests.view', { decided_limit: useDecidedLimit() }, { keepRows: true });
+  const view = useRead('requests.view', { decided_limit: decidedLimit.useValue() }, { keepRows: true });
   const v = view.data;
   // A verdict on its way (held for Undo, then sent): its row shows as decided now, as the task's card does.
   const pending = usePendingVerdicts();
@@ -68,11 +60,9 @@ const decision = (p: RequestsViewRow, h: PendingVerdict): RequestsDecision => ({
     title: p.title,
     to: p.agent ?? '',
     state: p.state ?? 'doing',
-    decided: { at: h.at, ask: p.ask ?? '', answer: h.ok ? 'Approved' : 'Sent back' },
+    decided: { at: h.at, ask: p.ask ?? '', answer: verdictWord(h.ok) },
   },
   proposal: null,
   warning: null,
   new: false,
 });
-
-export type ViewRow = RequestsViewRow;

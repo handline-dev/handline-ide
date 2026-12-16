@@ -23,3 +23,13 @@ export function pendingVerdictRow(
     ? { ...row, kind: 'event', line: `You handed it to ${nameOf(t.review.land_by)}`, note: 'Approved' }
     : { ...row, kind: 'comment', line: '', note: given.said };
 }
+
+/** An answer to a Ready as every screen says it. */
+export const verdictWord = (ok: boolean) => (ok ? 'Approved' : 'Sent back');
+
+/** A Send back being written in a comment box: its button, what the empty box asks for, and who it goes to. */
+export const SEND_BACK = {
+  label: 'Send back',
+  hint: 'What to change',
+  to: (name: string) => `Send back to ${name}`,
+} as const;

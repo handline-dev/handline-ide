@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { afterEach, expect, it } from 'vitest';
 import { useSignIn, type Provider } from '#src/index.ts';
+import { opened } from '#test/port.ts';
 import { mount, openStore, probe, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -47,4 +48,20 @@ it('a browser sign-in the person did not finish says why and starts nothing at t
   await act(() => v.get().signIn('google'));
   await until(() => v.get().error === 'Not signed in', 'the reason');
   expect(c.calls.some((x) => x.method === 'signin.start')).toBe(false);
+});
+
+it("with no browser sign-in of the app's own, the code's page opens outside the app", async () => {
+  const verify_url = 'https://example.com/device';
+  let asked = 0;
+  const c = stubClient((m) => {
+    if (m === 'signin.start')
+      return { ...status(false), pending: { user_code: 'AB-12', verify_url, expires_at: new Date(Date.now() + 60_000).toISOString() } };
+    return m === 'signin.status' ? status(asked++ > 0) : {};
+  });
+  const v = probe(() => useSignIn());
+  await mount(openStore(c), v.node);
+  await until(() => v.get().state === 'out', 'signed out');
+  await act(() => v.get().signIn());
+  expect(opened).toEqual([verify_url]);
+  expect(v.get().state).toBe('in');
 });

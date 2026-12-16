@@ -13,7 +13,7 @@ import { Pair } from '#src/connection/Pair.tsx';
 import { Stopped, useShellDaemon } from '#src/connection/Stopped.tsx';
 import { doorUrl, Machines, masterConnect } from '#src/connection/cluster.ts';
 import { JoinedClusters } from '#src/connection/clusters.tsx';
-import { noteRetries, retryOnWake } from '#src/connection/retryNote.ts';
+import { tellRetries, retryOnWake } from '#src/connection/retryNote.ts';
 import { KeepMachines, MasterName } from '#src/connection/master.tsx';
 
 export function Connect({ children }: { children: ReactNode }) {
@@ -103,7 +103,7 @@ export function Connect({ children }: { children: ReactNode }) {
       const said = st === 'open' ? masterOf(client.hello) : null;
       if (said) machines.joined(m.at(), said);
     });
-    noteRetries(client);
+    tellRetries(client);
     const s = new Store(client);
     if (insecure) s.fail(`${url} needs wss://`);
     // What the app last read opens it at once, and while the master cannot be reached, instead of an empty frame.

@@ -4,7 +4,7 @@ import { useAgentContext, useRead } from '@handline/app-data';
 import { FileText, Plug } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
-import { count } from '#src/format/count.ts';
+import { count } from '@handline/app-core/shared';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 
 const named = (icon: ReactNode, name: ReactNode) => (

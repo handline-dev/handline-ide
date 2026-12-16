@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHEER_MS, cheersOf, finishedWork } from '#src/town/cheers.ts';
 import { lookIn } from '#src/town/look.ts';
 import { founderPose } from '#src/town/poses.ts';
-import { OWN } from '#src/town/sheet.ts';
+import { OWN } from '@handline/app-core/look';
 
 describe('a finished task', () => {
   const now = Date.parse('2030-05-06T15:00:00Z');

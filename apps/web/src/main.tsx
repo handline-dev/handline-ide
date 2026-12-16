@@ -38,7 +38,8 @@ import { trackShellInsets } from '#src/shellInsets.ts';
 import { MainSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { installDragSlop } from '#src/ui/dragSlop.ts';
 import { ShellNotes } from '#src/connection/ShellNotes.tsx';
-import { useDirectory, useDirectoryReady } from '@handline/app-data';
+import { givePort, useDirectory, useDirectoryReady } from '@handline/app-data';
+import { webPort } from '#src/port.ts';
 
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
 
@@ -186,6 +187,7 @@ function App() {
 for (const type of ['dragover', 'drop'] as const)
   window.addEventListener(type, (e) => e.dataTransfer?.types.includes('Files') && e.preventDefault());
 
+givePort(webPort);
 installDragSlop();
 trackShellInsets();
 createRoot(document.getElementById('root')!).render(

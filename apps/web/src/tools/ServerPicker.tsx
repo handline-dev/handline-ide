@@ -1,7 +1,8 @@
+import { useNow } from '@handline/app-react';
 import { useAgents, useNameOf } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Server } from 'lucide-react';
-import { ago, useNow } from '#src/format/time.ts';
+import { agoOrDate } from '@handline/app-core/shared';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 
@@ -48,7 +49,7 @@ export function ServerPicker({ agent, current, onPick }: { agent: string; curren
             <span className="max-w-72 truncate text-xs text-muted" title={s.command}>
               {s.command}
             </span>
-            <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">{ago(s.since, now)}</span>
+            <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">{agoOrDate(s.since, now)}</span>
           </span>
         </MenuItem>
       ))}

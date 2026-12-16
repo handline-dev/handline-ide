@@ -13,6 +13,7 @@ import { useWebTabsHere } from '#src/tools/webHere.ts';
 import { webAsked } from '#src/tools/webPages.tsx';
 import { WORD } from '#src/tools/ScreenTab.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { blobOf } from '#src/ui/blob.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { uuid } from '#src/ui/uuid.ts';
@@ -179,7 +180,7 @@ function LastCapture({ agent, name, onClose }: { agent: string; name: string; on
     read(id)
       .then((b) => {
         if (gone) return;
-        made = URL.createObjectURL(b);
+        made = URL.createObjectURL(blobOf(b));
         setUrl(made);
       })
       .catch((e: unknown) => {

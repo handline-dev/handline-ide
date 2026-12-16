@@ -1,4 +1,4 @@
-import { countdown } from '#src/format/time.ts';
+import { countdown } from '@handline/app-core/shared';
 // Connect a device: one link (the code is in it) on the address the daemon picks (Tailscale first), its QR and expiry. A Wi-Fi link gets
 // no QR: only another Mac's app, which pins the certificate, can open it. Once the device appears the sheet closes, says so and lights its row.
 import qrcode from 'qrcode-generator';

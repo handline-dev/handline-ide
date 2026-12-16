@@ -4,10 +4,20 @@ import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
 import { knownUpTo, lastSaidBy, screenToOpen } from '@handline/app-core/chat';
 import { turnMinutes } from '@handline/app-core/shared';
-import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
+import {
+  useAgents,
+  useChat,
+  useChatActions,
+  useChatReadMarks,
+  useChatServed,
+  useChatSuspense,
+  useVerbRun,
+  useChatRows,
+  useDraft,
+} from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
 import { restartingLine } from '@handline/app-core/shared';
-import { useNearEnd } from '@handline/app-react';
+import { useNearEnd } from '@handline/app-react/near-end';
 import { useFilled } from '#src/chat/useFilled.ts';
 import { LAST_CHAT } from '#src/chat/toChat.ts';
 import { write } from '#src/persist/kv.ts';
@@ -30,7 +40,7 @@ import { useProposalCards } from '#src/chat/ProposalCard.tsx';
 import { takeToChat } from '#src/chat/toChat.ts';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import type { Reply } from '#src/chat/ChatLine.tsx';
-import { ChatRows, useChatRows } from '#src/chat/Rows.tsx';
+import { ChatRows } from '#src/chat/Rows.tsx';
 import { CornerDownRight, FoldVertical, Monitor, Square, SquareTerminal, X } from 'lucide-react';
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
 import { Opening } from '#src/chat/Opening.tsx';
@@ -38,7 +48,6 @@ import { Composer } from '#src/chat/Composer.tsx';
 import { SeatWait } from '#src/chat/agent/SeatWait.tsx';
 import { AlongsideStrip, useAlongside } from '#src/chat/agent/AlongsideStrip.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
-import { useDraft } from '#src/chat/drafts.ts';
 import { useChatScroll } from '#src/chat/useChatScroll.ts';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
@@ -49,7 +58,7 @@ import { Page } from '#src/ui/Page.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
-import { useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { useTabState } from '#src/persist/tabState.ts';
 
 /** The send fields that put a message under the one it answers: a message, or an item of the agent's. */

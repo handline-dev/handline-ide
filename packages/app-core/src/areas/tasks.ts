@@ -25,6 +25,7 @@ export { type TimeLabel, timeView } from '#src/task-time.ts';
 export { type RowVerb } from '#src/task-verbs.ts';
 export { type TaskEdit, type TaskVerb, taskAfter, taskText } from '#src/tasks.ts';
 export { RESIZE_MS } from '#src/terminal.ts';
+export { type TaskReply, othersTurn, turnReply, withOpenTurn } from '#src/turn-answer.ts';
 export { askedByViewer, foundersTurn, turnChain } from '#src/turns.ts';
-export { pendingVerdictRow, verdictOf } from '#src/verdict.ts';
+export { SEND_BACK, pendingVerdictRow, verdictOf, verdictWord } from '#src/verdict.ts';
 export { escapeHtml, markHtml, wordSpans } from '#src/word-marks.ts';

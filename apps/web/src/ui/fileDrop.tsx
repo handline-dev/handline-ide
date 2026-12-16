@@ -1,3 +1,4 @@
+import type { Dropped } from '@handline/app-data';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ImagePlus } from 'lucide-react';
 import { createContext, type DragEvent, type ReactNode } from 'react';
@@ -5,9 +6,6 @@ import { useDropTarget } from '#src/ui/dropTarget.tsx';
 
 /** Whether a drag carries files from outside the app (not a tab or a row dragged within it). */
 export const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
-
-/** One thing dropped: a file, or a folder with every file under it at its path inside the folder. */
-export type Dropped = { kind: 'file' | 'folder'; name: string; files: { path: string; file: File }[] };
 
 /** Every file under a dropped entry, read through the folder tree (`webkitGetAsEntry`, the one way a browser reads a dropped folder). */
 async function filesOf(entry: FileSystemEntry, at = ''): Promise<{ path: string; file: File }[]> {

@@ -1,54 +1,19 @@
 // The founder's verdict on a Ready task: Send back or Approve, held a few seconds so it can be undone, then what they answered.
-import { isPerson } from '@handline/app-core/shared';
-import { lineCommentsText, redoLabel, verdictOf } from '@handline/app-core/tasks';
+import { isPerson, clockTime } from '@handline/app-core/shared';
+import { SEND_BACK, lineCommentsText, redoLabel, verdictOf, verdictWord } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { isRefused, useData, useNameOf, usePendingVerdicts, useVerdict } from '@handline/app-data';
+import { useNameOf, usePendingVerdicts, useVerdictPress } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { Check, Undo2 } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
-import { clock } from '#src/format/time.ts';
 import { note } from '#src/tools/Review.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { undoable } from '#src/ui/held.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
-/** A Send back's words by what they answer, until it is sent. */
-const notes = new Map<string, string>();
-
-/** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `note` read as it goes), `approve`. */
-export function useVerdictPress(t: TaskDetail) {
-  const { daemon } = useData();
-  const { answer } = useVerdict(t.id);
-  const key = `${daemon}:${t.id}`;
-  const press = (p: { ok: boolean; said?: string; note?: () => string; then?: () => void }) => {
-    answer({
-      ok: p.ok,
-      ready: t.review?.comment ?? 0,
-      said: p.said ?? '',
-      note: p.note,
-      confirm: () => undoable(`${p.ok ? 'Approved' : 'Sent back'} T${t.id} ${t.title}`),
-    }).then(
-      (sent) => sent && p.then?.(),
-      (e) => isRefused(e) && sayRefusal(e),
-    );
-    toBottom(t.id);
-  };
-  const sendBack = (words: string, note = () => words, then = () => {}) => {
-    notes.set(key, words); // until it is sent: an Undo or a refusal gives the words back
-    press({
-      ok: false,
-      said: note(),
-      note,
-      then: () => {
-        notes.delete(key);
-        then();
-      },
-    });
-  };
-  return { key, sendBack, approve: () => press({ ok: true }) };
-}
+/** The task's answers (app-data's useVerdictPress) on its page: a press takes the page to its end, a refusal is said in a toast. */
+export const useAnswer = (t: TaskDetail) => useVerdictPress(t, { pressed: () => toBottom(t.id), refused: sayRefusal });
 
 /** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
  * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. `onSendBack`
@@ -67,7 +32,7 @@ export function Verdict({
   approveLook?: 'primary' | 'secondary';
   /** Beside a title: never wraps, the title does. */ oneLine?: boolean;
 }) {
-  const { key, sendBack, approve } = useVerdictPress(t);
+  const { keptNote, sendBack, approve } = useAnswer(t);
   const drafts = useLineDrafts(taskPlace(t.id));
   const pending = usePendingVerdicts().get(t.id);
   const n = drafts.list.length;
@@ -79,10 +44,10 @@ export function Verdict({
     void note({
       title: redoLabel(n),
       hint: 'Anything to add',
-      go: 'Send back',
+      go: SEND_BACK.label,
       icon: <Undo2 />,
       required: false,
-      initial: notes.get(key),
+      initial: keptNote(),
     }).then((lead) => {
       if (lead === undefined) return;
       const sent = drafts.now();
@@ -100,12 +65,12 @@ export function Verdict({
     });
   const sendBackWithNote = () =>
     void note({
-      title: 'Send back',
-      hint: 'What to change',
-      go: 'Send back',
+      title: SEND_BACK.label,
+      hint: SEND_BACK.hint,
+      go: SEND_BACK.label,
       icon: <Undo2 />,
       required: true,
-      initial: notes.get(key),
+      initial: keptNote(),
     }).then((words) => words && sendBack(words));
   // In a title line, small, so the title keeps its room.
   const size = bare ? 'sm' : 'md';
@@ -120,7 +85,7 @@ export function Verdict({
         </Button>
       )}
       <Button size={size} icon={<Undo2 />} onClick={onSendBack ?? sendBackWithNote}>
-        Send back
+        {SEND_BACK.label}
       </Button>
       <Button size={size} variant={approveLook} icon={<Check />} onClick={approve}>
         Approve
@@ -137,9 +102,9 @@ function Given({ ok, at, by }: { ok: boolean; at: string; by?: string }) {
   return (
     <span className="flex min-h-7 shrink-0 items-center justify-end gap-1 text-xs whitespace-nowrap text-muted">
       <Icon size={12} />
-      {ok ? 'Approved' : 'Sent back'}
+      {verdictWord(ok)}
       {by && !isPerson(by, me) && ` by ${nameOf(by)}`} ·{' '}
-      <time dateTime={at} title={clock(at)}>
+      <time dateTime={at} title={clockTime(at)}>
         <Ago at={at} />
       </time>
     </span>

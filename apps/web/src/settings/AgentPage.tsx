@@ -1,7 +1,6 @@
 // One agent's settings, the same page from its tab and from Settings: its spend and own values, what it learned (each lesson removable),
 // its schedules, what its sandbox allows and what it reaches.
-import { day } from '#src/format/time.ts';
-import { count } from '#src/format/count.ts';
+import { count, day } from '@handline/app-core/shared';
 import type { ReactNode } from 'react';
 import { useLessons, useWrite } from '@handline/app-data';
 import { ChevronDown, Trash2 } from 'lucide-react';

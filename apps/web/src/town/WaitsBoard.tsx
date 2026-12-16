@@ -6,7 +6,7 @@ import { useNameOf } from '@handline/app-data';
 import type { ReactNode } from 'react';
 import { useAllRequests, useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
 import { leadOf } from '#src/requests/rows.tsx';
-import { YOUR_TURN } from '#src/requests/words.ts';
+import { YOUR_TURN } from '@handline/app-core/shared';
 import { useRefs } from '#src/ui/refs.tsx';
 import { DragSpot } from '#src/town/DragSpot.tsx';
 import { widthOf } from '#src/town/Marks.tsx';

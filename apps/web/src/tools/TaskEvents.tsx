@@ -4,7 +4,7 @@ import { Face, Name } from '#src/ui/Face.tsx';
 // An Activity line's parts: its round mark, its hover row, a comment (the founder's open turn among them), and a change in words.
 import type { ActivityItem } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { isPerson, ownerOf } from '@handline/app-core/shared';
+import { isPerson, ownerOf, clockTime } from '@handline/app-core/shared';
 import { addressText, toldOf } from '@handline/app-core/tasks';
 import { useMe } from '@handline/app-react';
 import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
@@ -19,7 +19,6 @@ import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { ReadBy } from '#src/tools/ReadBy.tsx';
 import { showComment } from '#src/tools/TaskTurn.ts';
 import { OpenPage } from '#src/tools/OpenPage.tsx';
-import { clock } from '#src/format/time.ts';
 import { showHistory } from '#src/tools/TaskDiff.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { TaskQuotable } from '#src/tools/taskQuote.tsx';
@@ -53,7 +52,7 @@ export function HoverRow({
   return (
     <div className="mb-0.5 flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
       {children}
-      <time dateTime={at} title={clock(at)}>
+      <time dateTime={at} title={clockTime(at)}>
         <Ago at={at} />
         {edited && !onEdited && ' · edited'}
       </time>
@@ -248,7 +247,7 @@ export function CommentRow({
         <div className="flex flex-col rounded-md">
           <span className="flex items-baseline gap-2 text-sm">
             <Name who={i.who} mine={mine} className="font-medium" />
-            <time dateTime={i.at} title={clock(i.at)} className="text-xs text-muted">
+            <time dateTime={i.at} title={clockTime(i.at)} className="text-xs text-muted">
               <Ago at={i.at} />
             </time>
             {i.edited &&

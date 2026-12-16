@@ -1,13 +1,23 @@
 // What a message carries besides its text: files go up as added (attachment.put; 10 MB each, 6 a message), kept per browser until sent
-// so a reload brings them back (keptFiles.ts). A folder is one attachment; a daemon without folders holds it as a chip and `sendable`
+// so a reload brings them back (app-data's kept-files.ts). A folder is one attachment; a daemon without folders holds it as a chip and `sendable`
 // stays false meanwhile, so nothing is dropped unseen.
-import { keptState, uploadFolder, useImageDrafts, useServes, useWrite, type ImageDraft } from '@handline/app-data';
+import {
+  dropAllKept,
+  dropKept,
+  keepAdded,
+  keptState,
+  takeKept,
+  uploadFolder,
+  useImageDrafts,
+  useServes,
+  useWrite,
+  type Dropped,
+  type ImageDraft,
+} from '@handline/app-data';
 import { FileKindIcon, formatSize } from '#src/chat/MessageImages.tsx';
 import { Folder, RotateCw, X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
-import { dropAll, dropEntry, keepEntry, takeKept } from '#src/chat/keptFiles.ts';
 import { useMarked } from '#src/chat/marked.tsx';
-import type { Dropped } from '#src/ui/fileDrop.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
@@ -22,7 +32,7 @@ export type FolderDraft = Dropped & {
 };
 
 let nextKey = 1;
-/** Per agent: the kept entry (keptFiles.ts) of each chip, by `u<key>` for a file and `f<key>` for a folder. */
+/** Per agent: the kept entry (app-data's kept-files.ts) of each chip, by `u<key>` for a file and `f<key>` for a folder. */
 const entries = new Map<string, Map<string, string>>();
 const restored = new Set<string>();
 const useHeld = keptState<{ folders: FolderDraft[] }>(() => ({ folders: [] }));
@@ -57,7 +67,7 @@ export function useAttachments(agent: string) {
   entries.set(agent, kept);
   const forget = (chip: string) => {
     const id = kept.get(chip);
-    if (id) dropEntry(agent, id);
+    if (id) dropKept(agent, id);
     kept.delete(chip);
   };
   const add = (dropped: Dropped[]) => {
@@ -73,13 +83,13 @@ export function useAttachments(agent: string) {
       })),
     );
     keys.forEach((k, i) =>
-      kept.set(`u${k}`, keepEntry(agent, { kind: 'file', name: files[i].name, files: [{ path: files[i].name, file: files[i] }] })),
+      kept.set(`u${k}`, keepAdded(agent, { kind: 'file', name: files[i].name, files: [{ path: files[i].name, file: files[i] }] })),
     );
     const more = dropped
       .filter((d) => d.kind === 'folder')
       .map((d): FolderDraft => ({ ...d, key: nextKey++, state: takes ? 'uploading' : 'unsupported', progress: 0 }));
     if (!more.length) return;
-    for (const d of more) kept.set(`f${d.key}`, keepEntry(agent, d));
+    for (const d of more) kept.set(`f${d.key}`, keepAdded(agent, d));
     held.set((s) => ({ folders: [...s.folders, ...more] }));
     if (takes) more.forEach(send);
   };
@@ -113,7 +123,7 @@ export function useAttachments(agent: string) {
     },
     clear: () => {
       kept.clear();
-      void dropAll(agent);
+      void dropAllKept(agent);
       uploads.clear();
       marked.clear();
       held.set({ folders: [] });

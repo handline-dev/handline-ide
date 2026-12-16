@@ -5,6 +5,7 @@ import { useSelected, useStore } from '@handline/app-react';
 import type { Topic } from '@handline/client';
 import { createBridge, resume, resync } from '#src/bridge.ts';
 import { placesHeld } from '#src/chat.ts';
+import { port } from '#src/port.ts';
 import { retryDelay, retryRead } from '#src/errors.ts';
 
 interface Data {
@@ -42,15 +43,10 @@ export const makeQueryClient = () =>
   });
 
 /** React Query hears only a page becoming visible; a desktop window switched back to stays visible, so its focus counts too. */
-function focusOnWindow(): () => void {
-  if (typeof window === 'undefined') return () => {};
-  const onFocus = () => focusManager.setFocused(true);
-  const onBlur = () => focusManager.setFocused(false);
-  window.addEventListener('focus', onFocus);
-  window.addEventListener('blur', onBlur);
+function focusOnFront(): () => void {
+  const off = port().onFront((front) => focusManager.setFocused(front));
   return () => {
-    window.removeEventListener('focus', onFocus);
-    window.removeEventListener('blur', onBlur);
+    off();
     focusManager.setFocused(undefined);
   };
 }
@@ -73,7 +69,7 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
         resume(queries, daemonId, { held: placesHeld(queries), replayed: r.replayed });
         retryMoment(queries);
       }),
-      focusOnWindow(),
+      focusOnFront(),
       focusManager.subscribe((focused) => {
         if (focused) for (const run of retryHere) run();
       }),

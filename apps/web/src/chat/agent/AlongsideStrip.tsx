@@ -1,11 +1,11 @@
 // The work an agent runs beside its own right now, held at the top of its chat box while it runs: one row per task, which opens the
 // task's page. It leaves when the work ends; the chat keeps the task's card as the record.
-import { effortLabel, listedModel, modelWord, saysTool, toolOfModel, type ToolModel } from '@handline/app-core/shared';
+import { effortLabel, listedModel, modelWord, saysTool, toolOfModel, type ToolModel, agoOrDate } from '@handline/app-core/shared';
 import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useRead, useTask } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import { ago, useNow } from '#src/format/time.ts';
+import { useNow } from '@handline/app-react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
@@ -40,7 +40,7 @@ function Row({ task, at, who, runs, doing, now, onWorking }: Running & { now: nu
         {who === 'sub' && <SubTag />}
         <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
         <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
-        {working && <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>}
+        {working && <span className="shrink-0 text-xs text-muted tabular-nums">{agoOrDate(at, now)}</span>}
         <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
       </span>
       {(runs || (working && doing)) && (

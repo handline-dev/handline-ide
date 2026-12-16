@@ -1,34 +1,20 @@
 // The agents' people (tools/sprites/people.py): one body every person shares, a sheet a pose, and a look's head and colours, put
 // together here when it is first drawn.
 import type { AgentLook } from '@handline/client';
-import { BOTTOMS, KINDS, PEOPLE, POSES, TOPS } from '#src/town/figures.gen.ts';
-import { headOf, OWN } from '#src/town/sheet.ts';
+import { coloursOf, headOf, KINDS, LEGS, ownColoursOf, PEOPLE, POSES, swapColours, type Swaps } from '@handline/app-core/look';
 
 /** Where the pictures are: body/<pose>.png, the shared body in its sweater, body/<kind>/<pose>.png the same in another kind of top, and
  *  heads/<name>.png, a person's head toward us, away and to the left. */
 export const DIR = `${import.meta.env.BASE_URL}town/agents/`;
 
-/** The founder's own figure (sheet.ts OWN), each pixel drawn OWN_UP times as big: standing, left foot, right foot, for down, up and left. */
+/** The founder's own figure (app-core's OWN), each pixel drawn OWN_UP times as big: standing, left foot, right foot, for down, up and left. */
 export const OWN_URL = `${import.meta.env.BASE_URL}town/founder.png`;
 const OWN_UP = 3;
-/** Its jacket's shades and its trousers', lightest first, as TOPS and BOTTOMS list theirs. */
-const JACKET = [[0x224372, 0x204271], [0x162a4b, 0x172b4c, 0x1e365a], [0x101d32, 0x0f1c31], [0x09111f, 0x09101d]]; // prettier-ignore
-const TROUSERS = [
-  [0x474746, 0x474747],
-  [0x333333, 0x383939],
-  [0x1a1919, 0x282828],
-];
-/** The rows of its cell its trousers are in: its hair and its shoes are of the same shades. */
-const LEGS = [56, 74] as const;
-
 /** How many times a sheet is enlarged, square pixels kept, before the graphics card scales it smoothly: a whole number, so its lines
  *  keep one width. */
 export const UP = 4;
 
 const CELL_W = 48;
-
-/** What each of the body's colours becomes in `look`; a colour not known here leaves the body's own. */
-export const coloursOf = (look: AgentLook) => [...(TOPS[look.top] ?? []), ...(BOTTOMS[look.bottom] ?? []), ...PEOPLE[headOf(look)].skin];
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 
@@ -54,25 +40,13 @@ function canvasOf(w: number, h: number, { read }: { read: boolean }): [HTMLCanva
   return [c, g];
 }
 
-type Swaps = readonly (readonly [number, number])[];
-
-/** Colours swapped for others in rows `from` to before `to` of `g`'s canvas. */
+/** `colours` swapped in rows `from` to before `to` of `g`'s canvas. */
 function recolour(g: CanvasRenderingContext2D, colours: Swaps, [from, to]: readonly [number, number]) {
+  if (!colours.length) return;
   const px = g.getImageData(0, from, g.canvas.width, to - from);
-  const swap = new Map(colours);
-  const d = px.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (!d[i + 3]) continue;
-    const to = swap.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
-    if (to === undefined) continue;
-    [d[i], d[i + 1], d[i + 2]] = [to >> 16, (to >> 8) & 0xff, to & 0xff];
-  }
+  swapColours(px.data, colours);
   g.putImageData(px, 0, from);
 }
-
-/** Each of `shades` as `colours` has it, the same place along. */
-const shaded = (shades: readonly (readonly number[])[], colours: Swaps): Swaps =>
-  colours.flatMap(([, to], i) => shades[i].map((from) => [from, to] as const));
 
 /** The founder's own figure in look `look`'s colours, its own ones left as drawn. */
 async function ownWorn(look: AgentLook): Promise<HTMLCanvasElement> {
@@ -80,8 +54,9 @@ async function ownWorn(look: AgentLook): Promise<HTMLCanvasElement> {
   const [c, g] = canvasOf(img.naturalWidth / OWN_UP, img.naturalHeight / OWN_UP, { read: true });
   g.imageSmoothingEnabled = false;
   g.drawImage(img, 0, 0, c.width, c.height);
-  if (look.top !== OWN.top) recolour(g, shaded(JACKET, TOPS[look.top] ?? []), [0, c.height]);
-  if (look.bottom !== OWN.bottom) recolour(g, shaded(TROUSERS, BOTTOMS[look.bottom] ?? []), LEGS);
+  const { jacket, trousers } = ownColoursOf(look);
+  recolour(g, jacket, [0, c.height]);
+  recolour(g, trousers, LEGS);
   return c;
 }
 

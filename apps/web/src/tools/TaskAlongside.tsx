@@ -5,10 +5,10 @@ import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useRead, useWorkTranscript } from '@handline/app-data';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { count } from '#src/format/count.ts';
-import { ago, useNow } from '#src/format/time.ts';
+import { agoOrDate, count } from '@handline/app-core/shared';
+import { useNow } from '@handline/app-react';
 import { activityOf } from '#src/layout/agentList.ts';
-import { running, stepLine } from '#src/chat/StepGroup.tsx';
+import { runningWords, stepLine } from '@handline/app-core/chat';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 
@@ -45,9 +45,9 @@ export function TaskAlongside({ task, seat, open }: { task: number; seat: Seat; 
   const first = items[0]?.at;
   const last = items.at(-1);
   const step = last?.kind === 'reply' ? undefined : last;
-  const took = first && (open ? ago(first, now) : last && ago(first, Date.parse(last.at)));
+  const took = first && (open ? agoOrDate(first, now) : last && agoOrDate(first, Date.parse(last.at)));
   // What it does now in the agent's own words, or its status while no step of this task is read yet.
-  const stepWords = step && (step.kind === 'thinking' ? 'Thinking' : step.description || running(stepLine(step)));
+  const stepWords = step && (step.kind === 'thinking' ? 'Thinking' : step.description || runningWords(stepLine(step)));
   const doing = seat.doing === undefined || !open ? '' : (stepWords ?? (steps.length ? '' : seat.doing));
   return (
     <div className="flex flex-col gap-0.5 text-sm text-muted empty:hidden">

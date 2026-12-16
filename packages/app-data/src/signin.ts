@@ -6,6 +6,7 @@ import type { Methods } from '@handline/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { why } from '#src/errors.ts';
+import { port } from '#src/port.ts';
 import { useData } from '#src/provider.ts';
 import { useRead } from '#src/read.ts';
 import { keyOf } from '#src/reads.ts';
@@ -78,7 +79,7 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<string> } 
       if (!alive.current) return;
       setStatus(s);
       if (s.pending) {
-        window.open(s.pending.verify_url, '_blank', 'noopener,noreferrer');
+        port().openUrl(s.pending.verify_url);
         await follow(Date.parse(s.pending.expires_at) || Date.now() + 15 * 60_000);
       }
     } catch (e) {

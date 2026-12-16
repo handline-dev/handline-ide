@@ -1,6 +1,6 @@
 // The town's look around: a tour of a demo office, made of example people that are never a real team.
 import type { Activity } from '#src/layout/agentList.ts';
-import { PEOPLE } from '#src/town/figures.gen.ts';
+import { PEOPLE } from '@handline/app-core/look';
 import type { House, Person } from '#src/town/model.ts';
 import { motionOf } from '#src/town/motion.ts';
 

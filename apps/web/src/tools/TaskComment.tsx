@@ -1,12 +1,22 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
 import { ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core/shared';
-import { foundersTurn } from '@handline/app-core/tasks';
+import { SEND_BACK, foundersTurn, othersTurn, turnReply, type TaskReply } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite } from '@handline/app-data';
+import {
+  closeSendBack,
+  knownAttachments,
+  useAgents,
+  useDirectory,
+  useGiveBack,
+  useNameOf,
+  useRead,
+  useSendBackOpen,
+  useServes,
+  useWrite,
+} from '@handline/app-data';
 import { Who } from '#src/ui/Who.tsx';
 import { Check, CornerDownRight, Eye, Flag, MoreHorizontal, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
-import { useVerdictPress } from '#src/tools/Verdict.tsx';
-import { closeSendBack, useSendBackOpen } from '#src/tools/sendBackBox.ts';
+import { useAnswer } from '#src/tools/Verdict.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useState } from 'react';
 import type { Attachments } from '#src/chat/attachments.tsx';
@@ -15,7 +25,6 @@ import { WakeLine } from '#src/chat/agent/HoldBar.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { AssignPicker } from '#src/tools/TaskFields.tsx';
 import { openAsks } from '#src/tools/TaskWaiting.tsx';
-import { othersTurn, turnReply } from '#src/tools/TaskTurn.ts';
 import { confirm } from '#src/ui/modal.tsx';
 import { useMe } from '@handline/app-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -23,9 +32,6 @@ import { Page } from '#src/ui/Page.tsx';
 
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { toast } from '#src/ui/toast.tsx';
-
-/** What the box answers: a comment, or the founder's turn (tied to the comment that asked). */
-export type Reply = { id?: number; author: string; text: string; turn?: boolean };
 
 /** Who a comment reaches by its own words, as the daemon tells it: the agents it names, or the assignee when it names none; `text` as it
  * is sent (toRefs). The daemon's own answer (task.comment.recipients) comes first where it is served. */
@@ -90,7 +96,7 @@ export function CommentBox({
   onSent,
 }: {
   t: TaskDetail;
-  reply: Reply | null;
+  reply: TaskReply | null;
   /** Changed when the box is to take the keys (Answer in task). */
   typing?: number;
   /** Counts quotes put in the draft: the box takes the keys after each. */
@@ -112,7 +118,7 @@ export function CommentBox({
   const picked = asked?.turn ? null : asked;
   const reply = picked ?? (turn ? turnReply(t) : null);
   const back = useGiveBack();
-  const verdict = useVerdictPress(t);
+  const verdict = useAnswer(t);
   const backing = useSendBackOpen(t.id) && !!t.review?.ready;
   const giveBack = () =>
     confirm({
@@ -220,7 +226,7 @@ export function CommentBox({
   const backingRow = (
     <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
       <Undo2 size={14} className="ml-1 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{`Send back to ${nameOf(t.to ?? '')}`}</span>
+      <span className="min-w-0 flex-1 truncate">{SEND_BACK.to(nameOf(t.to ?? ''))}</span>
       <IconButton className="size-6!" label="Cancel send back" onClick={closeSendBack}>
         <X size={14} />
       </IconButton>
@@ -232,7 +238,7 @@ export function CommentBox({
         agent={box}
         commands={commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
-        sendLabel={backing ? 'Send back' : answering ? 'Answer' : undefined}
+        sendLabel={backing ? SEND_BACK.label : answering ? 'Answer' : undefined}
         onEmpty={passable && !backing ? { label: 'Give back', icon: Undo2, run: () => void giveBack() } : undefined}
         locked={back.pending}
         focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
@@ -255,7 +261,7 @@ export function CommentBox({
         }
         placeholder={
           backing
-            ? 'What to change'
+            ? SEND_BACK.hint
             : to
               ? `Comment and assign to ${nameOf(to)}`
               : answering

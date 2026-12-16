@@ -6,7 +6,7 @@ import type { AgentLook } from '@handline/client';
 import type { Person } from '#src/town/model.ts';
 import { visitTag } from '#src/town/visitors.ts';
 import { type Facing } from '#src/town/poses.ts';
-import { lookOf, looksOf } from '#src/town/sheet.ts';
+import { lookOf, looksOf } from '@handline/app-core/look';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { LIT } from '#src/town/room.ts';
 import type { Floor, Spot } from '#src/town/walk.ts';
