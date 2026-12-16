@@ -28,7 +28,7 @@
     "@handline/fake-daemon": "workspace:*",
     "@handline/web": "workspace:*",
     "@types/ws": "^8.18.2",
-    "electron": "^38",
+    "electron": "^39.8.4",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.25",
     "happy-dom": "^18"
