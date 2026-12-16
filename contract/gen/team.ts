@@ -242,7 +242,7 @@ export interface TeamMethods {
     handle: string;
   } };
   "person.set_look": { params: {
-  /** `<head>/<top>/<bottom>`, or `<head>/<top>/<bottom>/<kind>` for a top other than the sweater, as an agent's look setting takes it; empty clears it. Anything else is refused, gate bad_request, with what a look is. */
+  /** `<head>/<top>/<bottom>`, then `/<kind>` for a top other than the sweater, then `/<skin>` for a skin other than the head's own, as an agent's look setting takes it; empty clears it. Anything else is refused, gate bad_request, with what a look is. */
   look: string;
   request_id: RequestId;
 }; result: {

@@ -4,8 +4,9 @@
 import type { AgentLook } from '@handline/client';
 import { Check, Dices } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { clothed, DIR, OWN_URL, worn } from '#src/town/dress.ts';
-import { BOTTOMS, KINDS, OWN, PEOPLE, TOPS, lookKey } from '@handline/app-core/look';
+import { clothed, headed, OWN_URL, worn } from '#src/town/dress.ts';
+import { BOTTOMS, OWN, PEOPLE, TOPS, lookKey } from '@handline/app-core/look';
+import { dressedIn } from '#src/town/look.ts';
 import { LOOK_BACK } from '#src/town/palette.ts';
 import { founderPose, type Facing } from '#src/town/poses.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
@@ -17,9 +18,9 @@ import { Segmented } from '#src/ui/Segmented.tsx';
 
 type Part = 'head' | 'top' | 'bottom';
 const PARTS: readonly Part[] = ['head', 'top', 'bottom'];
-/** The kinds of top, the sweater every person wears first. */
+/** The kinds of top offered, the sweater every person wears first; a job's outfit an agent wears already is kept till another is picked. */
 const SWEATER = 'sweater';
-const TOP_KINDS = [SWEATER, ...KINDS];
+const TOP_KINDS = [SWEATER, 'hoodie', 'shirt', 'jacket', 'tee'];
 const KIND_WORD: Record<string, string> = { tee: 'T-shirt' };
 type Side = 'front' | 'side' | 'back';
 const SIDES: readonly Side[] = ['front', 'side', 'back'];
@@ -52,11 +53,6 @@ export function editLook({
 
 const anyOf = <T,>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)];
 
-/** `look` in top `kind`: the sweater, a kind not known here and the founder's own figure, which wears its own clothes, carry none. */
-function inKind({ head, top, bottom }: AgentLook, kind: string | undefined): AgentLook {
-  return kind && KINDS.includes(kind) && head !== OWN.head ? { head, top, bottom, kind } : { head, top, bottom };
-}
-
 function LookEditor({
   title,
   heads,
@@ -76,10 +72,10 @@ function LookEditor({
   const call = useAction();
   const roll = () => {
     const [head, top, bottom, kind] = [anyOf(heads), anyOf(COLOURS.top)[0], anyOf(COLOURS.bottom)[0], anyOf(TOP_KINDS)];
-    setLook(inKind({ head, top, bottom }, kind));
+    setLook(dressedIn({ head, top, bottom }, { kind, skin: look.skin }));
   };
-  const pick = (value: string) => setLook(inKind({ ...look, [part]: value }, look.kind));
-  const wear = (kind: string) => setLook(inKind(look, kind));
+  const pick = (value: string) => setLook(dressedIn({ ...look, [part]: value }, look));
+  const wear = (kind: string) => setLook(dressedIn(look, { kind, skin: look.skin }));
   const done = () => (lookKey(look) === lookKey(was) ? close() : void call.go(() => save(look)).then((ok) => ok && close()));
   return (
     <ModalFrame
@@ -115,7 +111,7 @@ function LookEditor({
                   label={KIND_WORD[k]}
                   on={k === (look.kind ?? SWEATER)}
                   onPick={wear}
-                  picture={<Torso look={inKind(look, k)} />}
+                  picture={<Torso look={dressedIn(look, { kind: k, skin: look.skin })} />}
                 />
               ))}
             </div>
@@ -171,24 +167,23 @@ const OWN_HEAD = { x: 8, y: 14, w: 32, h: 32 };
 const CHIN = 'polygon(0 0, 100% 0, 100% 93.75%, 71.875% 93.75%, 71.875% 100%, 37.5% 100%, 37.5% 93.75%, 0 93.75%)';
 const HEAD_ZOOM = 2;
 
-/** A head toward the viewer. */
+/** A head toward the viewer, in its own skin. */
 function Head({ head }: { head: string }) {
   const own = head === OWN.head;
   const { x, y, w, h } = own ? OWN_HEAD : HEAD;
-  const [url, sw, sh] = own ? [OWN_URL, 432, 80] : [`${DIR}heads/${head}.png`, 144, 56];
   return (
-    <svg
-      width={w * HEAD_ZOOM}
-      height={h * HEAD_ZOOM}
-      viewBox={`${x} ${y} ${w} ${h}`}
-      aria-hidden
+    <Crop
+      make={own ? worn : headAlone}
+      url={OWN_URL}
+      look={{ ...OWN, head }}
+      box={[x, y, w, h]}
+      zoom={HEAD_ZOOM}
       className="self-start"
-      style={{ imageRendering: 'pixelated', clipPath: own ? CHIN : undefined }}
-    >
-      <image href={url} width={sw} height={sh} />
-    </svg>
+      clip={own ? CHIN : undefined}
+    />
   );
 }
+const headAlone: typeof worn = (_url, look) => headed(look);
 
 /** The rows over any standing head, left out of the preview. */
 const ABOVE = 10;
@@ -207,7 +202,7 @@ const TORSO_ZOOM = 2;
 /** `look`'s top, toward the viewer. */
 const Torso = ({ look }: { look: AgentLook }) => <Figure look={look} facing="down" box={TORSO} zoom={TORSO_ZOOM} headless />;
 
-/** The part `box` of `look`'s standing cell, seen from its `facing`, `headless` its body alone; the last one drawn shows until it is. */
+/** The part `box` of `look`'s standing cell, seen from its `facing`, `headless` its body alone. */
 function Figure({
   look,
   facing,
@@ -221,24 +216,49 @@ function Figure({
   zoom: number;
   headless?: boolean;
 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
   const { sheet, col, flip } = founderPose(look, facing, 0);
-  const cw = sheet.cell[0];
+  return (
+    <Crop make={headless ? clothed : worn} url={sheet.url} look={look} box={[col * sheet.cell[0] + x, y, w, h]} flip={flip} zoom={zoom} />
+  );
+}
+
+/** The part `box` of the picture `make` (one of dress.ts) makes of the sheet at `url` for `look`; the last one drawn shows until it is. */
+function Crop({
+  make,
+  url,
+  look,
+  box: [x, y, w, h],
+  zoom,
+  flip = false,
+  clip,
+  className,
+}: {
+  make: typeof worn;
+  url: string;
+  look: AgentLook;
+  box: readonly number[];
+  zoom: number;
+  flip?: boolean;
+  clip?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let live = true;
-    (headless ? clothed : worn)(sheet.url, look).then(
+    make(url, look).then(
       (img) => {
         const g = ref.current?.getContext('2d');
         if (!live || !g) return;
         g.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? w : 0, 0);
         g.clearRect(0, 0, w, h);
-        g.drawImage(img, col * cw + x, y, w, h, 0, 0, w, h);
+        g.drawImage(img, x, y, w, h, 0, 0, w, h);
       },
       (e: unknown) => console.error('look preview', e),
     );
     return () => {
       live = false;
     };
-  }, [sheet.url, col, flip, look, cw, x, y, w, h, headless]);
-  return <canvas ref={ref} width={w} height={h} style={{ width: w * zoom, height: h * zoom, imageRendering: 'pixelated' }} aria-hidden />;
+  }, [make, url, look, flip, x, y, w, h]);
+  const style = { width: w * zoom, height: h * zoom, imageRendering: 'pixelated', clipPath: clip } as const;
+  return <canvas ref={ref} width={w} height={h} aria-hidden className={className} style={style} />;
 }

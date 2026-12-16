@@ -3,7 +3,7 @@
 import type { AgentLook } from '@handline/client';
 import type { Sheet } from '#src/town/look.ts';
 import { OWN_URL } from '#src/town/dress.ts';
-import { FIGURES, OWN, headOf } from '@handline/app-core/look';
+import { FIGURES, KIND_FIGURES, OWN, headOf } from '@handline/app-core/look';
 
 export type PoseName = 'walk' | 'sit' | 'type' | 'sip' | 'chair' | 'sofa';
 export type View = 'front' | 'side' | 'back';
@@ -73,17 +73,19 @@ export function founderPose(look: AgentLook, facing: Facing, step: number): Pick
   return { sheet: sheetOf(`walk-${VIEW[facing]}`, FRAMES.walk), col: step % FRAMES.walk, flip: facing === 'left' };
 }
 
-/** How far down its cell the head of the founder in look `look` starts, facing away, as a part of the cell. */
+/** How far down its cell the head of the founder in look `look` starts, facing away, whatever it wears on it, as a part of the cell. */
 export const founderHead = (look: AgentLook): number =>
-  (look.head === OWN.head ? OWN_TOP : figureOf({ name: 'walk-back', flip: false }, look).top) / CELL[1];
+  (look.head === OWN.head ? OWN_TOP : figureOf({ name: 'walk-back', flip: false }, { ...look, kind: undefined }).top) / CELL[1];
 
 /** Where look `look`'s figure is in `pose`'s first frame, in sheet pixels: its top row and its columns from `left` to before `right`, as
  *  drawn (mirrored when the pose is). Without a look, the middle look's top: where any look's body is placed from. */
 export function figureOf({ name, flip }: Pick<Posed, 'name' | 'flip'>, look?: AgentLook): { top: number; left: number; right: number } {
   const all = FIGURES[name];
   if (!all?.length) throw new Error(`no agents' sheet ${name}`);
-  const [top, l, r] =
-    look === undefined ? [[...all.map((f) => f[0])].sort((a, b) => a - b)[all.length >> 1], 0, CELL[0]] : all[headOf(look)];
+  const own =
+    look === undefined ? ([[...all.map((f) => f[0])].sort((a, b) => a - b)[all.length >> 1], 0, CELL[0]] as const) : all[headOf(look)];
+  const worn = KIND_FIGURES[name]?.[look?.kind ?? ''] ?? own;
+  const [top, l, r] = [Math.min(own[0], worn[0]), Math.min(own[1], worn[1]), Math.max(own[2], worn[2])];
   return flip ? { top, left: CELL[0] - r, right: CELL[0] - l } : { top, left: l, right: r };
 }
 

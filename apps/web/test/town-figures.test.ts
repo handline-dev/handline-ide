@@ -1,7 +1,7 @@
 import { LOOKS } from '@handline/client';
 import { describe, expect, it } from 'vitest';
 import { stageLooks } from '#src/town/crowd.ts';
-import { BOTTOMS, KINDS, PEOPLE, TOPS, lookOf, looksOf } from '@handline/app-core/look';
+import { BOTTOMS, KINDS, PEOPLE, SKINS, TOPS, lookOf, looksOf } from '@handline/app-core/look';
 import type { Person } from '#src/town/model.ts';
 
 describe('what an agent is drawn as', () => {
@@ -37,6 +37,7 @@ describe('what an agent is drawn as', () => {
   it("has a picture for every look the daemon gives: the same people in the same clothes, in the contract's order", () => {
     expect(PEOPLE.map(({ head, top, bottom }) => ({ head, top, bottom }))).toEqual(LOOKS.people);
     expect(LOOKS.people.every((p) => p.top in TOPS && p.bottom in BOTTOMS)).toBe(true);
-    expect(KINDS).toEqual(LOOKS.kinds);
+    expect(new Set(Object.keys(TOPS))).toEqual(new Set([...LOOKS.people.map((p) => p.top), ...LOOKS.tops]));
+    expect([KINDS, Object.keys(SKINS)]).toEqual([LOOKS.kinds, LOOKS.skins]);
   });
 });

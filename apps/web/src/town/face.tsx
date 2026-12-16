@@ -1,6 +1,6 @@
 // A person's face for a tab or a card: the head of their figure walking toward the viewer, dressed as their office draws them (dress.ts),
 // so a face and a figure are one picture.
-import { faceSquare, lookKey } from '@handline/app-core/look';
+import { faceSquare, lookFrom, lookKey } from '@handline/app-core/look';
 import type { AgentLook } from '@handline/client';
 import { useEffect, useState } from 'react';
 import { DIR, dressed, UP } from '#src/town/dress.ts';
@@ -10,12 +10,11 @@ const heads = new Map<string, Promise<string>>();
 /** The heads made so far, so a face mounted after its look is made draws at once. */
 const made = new Map<string, string>();
 
-/** Look `look`'s first cell walking toward the viewer, as an image url. */
-function pictureOf(look: AgentLook): Promise<string> {
-  const key = lookKey(look);
+/** The first cell walking toward the viewer of the look `key` is of (lookKey), as an image url. */
+function pictureOf(key: string): Promise<string> {
   let head = heads.get(key);
   if (!head) {
-    head = dressed(SHEET, look).then((sheet) => {
+    head = dressed(SHEET, lookFrom(key)).then((sheet) => {
       const [w, h] = [48 * UP, 80 * UP];
       const cell = document.createElement('canvas');
       [cell.width, cell.height] = [w, h];
@@ -33,24 +32,24 @@ function pictureOf(look: AgentLook): Promise<string> {
 }
 
 /** `whole`: the whole head, not only the face a tab's small mark has room for. */
-export function Face({ look: { head, top, bottom, kind }, size = 16, whole = false }: { look: AgentLook; size?: number; whole?: boolean }) {
-  const key = lookKey({ head, top, bottom, kind });
+export function Face({ look, size = 16, whole = false }: { look: AgentLook; size?: number; whole?: boolean }) {
+  const key = lookKey(look);
   const [drawn, setDrawn] = useState<{ key: string; url: string } | null>(() => {
     const url = made.get(key);
     return url ? { key, url } : null;
   });
   useEffect(() => {
     let live = true;
-    pictureOf({ head, top, bottom, kind }).then(
+    pictureOf(key).then(
       (url) => live && setDrawn({ key, url }),
       (e: unknown) => console.error('town face', e),
     );
     return () => {
       live = false;
     };
-  }, [key, head, top, bottom, kind]);
+  }, [key]);
   const shown = drawn?.key === key ? drawn.url : (made.get(key) ?? null);
-  const [x, y, side] = faceSquare({ head, top, bottom }, { whole });
+  const [x, y, side] = faceSquare(look, { whole });
   return (
     <svg width={size} height={size} viewBox={`${x * UP} ${y * UP} ${side * UP} ${side * UP}`} className="shrink-0 rounded-sm" aria-hidden>
       {shown && <image href={shown} width={48 * UP} height={80 * UP} />}

@@ -2,7 +2,7 @@
 // workspace or a device, setting.set at each (Accepted), and spend.week; enough for the settings screens and Cmd-K.
 import { SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@handline/contract';
 import { badRequest, invalidParams, refused, unknownSetting } from '#src/errors.ts';
-import { lookIn, lookOf } from '#src/looks.ts';
+import { LOOK_RULE, lookIn, lookOf } from '#src/looks.ts';
 import type { Session } from '#src/session.ts';
 import { agentOf, hiredFrom, keeperOf } from '#src/tempview.ts';
 import { identOf } from '#src/names.ts';
@@ -182,7 +182,7 @@ function set(k: Kept, p: Record<string, unknown>): string {
   if (!reset && !kindOK(r, p.value)) throw invalidParams(`${r.key} takes a ${r.kind} value`, 'value');
   if (scope === 'device') throw refused({ gate: 'app', reason: 'no Mac app that reads updates is open on this machine' });
   const at = k.rows.indexOf(r);
-  if (r.key === 'look' && !reset && !lookIn(String(p.value))) throw badRequest('look must be <head>/<top>/<bottom>', 'value');
+  if (r.key === 'look' && !reset && !lookIn(String(p.value))) throw badRequest(LOOK_RULE, 'value');
   const s = r.key === 'look' ? k.sessions.get(target) : undefined;
   if (s)
     s.settings.look = reset ? '' : String(p.value); // reset: the daemon gives one again

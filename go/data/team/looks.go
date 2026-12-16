@@ -12,16 +12,21 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// Look is what an agent is drawn as: the head of one of rpc.LookPeople, the colours of their tops and bottoms it wears, and the kind
-// of top, one of rpc.LookKinds or empty for the sweater. The daemon gives each agent one once, a person's whole on the sweater, and
-// never moves it; the founder or the agent changes it as a setting.
-type Look struct{ Head, Top, Bottom, Kind string }
+// Look is what an agent is drawn as: the head of one of rpc.LookPeople, the colours of their tops (or of rpc.LookTops) and bottoms it
+// wears, the kind of top, one of rpc.LookKinds or empty for the sweater, and the skin, one of rpc.LookSkins or empty for the head's own.
+// The daemon gives each agent one once, a person's whole on the sweater, and never moves it; the founder or the agent changes it as a
+// setting.
+type Look struct{ Head, Top, Bottom, Kind, Skin string }
 
-// Text is l as the look setting holds it, head/top/bottom, then /kind when it is not the sweater, which ParseLook reads.
+// Text is l as the look setting holds it, head/top/bottom, then /kind when it is not the sweater and /skin when it is not the head's
+// own, which ParseLook reads.
 func (l Look) Text() string {
 	text := l.Head + "/" + l.Top + "/" + l.Bottom
 	if l.Kind != "" {
 		text += "/" + l.Kind
+	}
+	if l.Skin != "" {
+		text += "/" + l.Skin
 	}
 	return text
 }
@@ -36,29 +41,29 @@ var lookHeads, lookTops, lookBottoms = func() (heads, tops, bottoms []string) {
 	for _, p := range rpc.LookPeople {
 		heads, tops, bottoms = add(heads, p.Head), add(tops, p.Top), add(bottoms, p.Bottom)
 	}
-	return heads, tops, bottoms
+	return heads, append(tops, rpc.LookTops...), bottoms
 }()
 
 // ParseLook is text as a look; false when it is none.
 func ParseLook(text string) (Look, bool) {
 	parts := strings.Split(text, "/")
-	if len(parts) != 3 && len(parts) != 4 {
+	if len(parts) < 3 {
 		return Look{}, false
 	}
-	l := Look{Head: parts[0], Top: parts[1], Bottom: parts[2]}
-	if len(parts) == 4 {
-		l.Kind = parts[3]
-		if !slices.Contains(rpc.LookKinds, l.Kind) {
-			return Look{}, false
-		}
+	l, rest := Look{Head: parts[0], Top: parts[1], Bottom: parts[2]}, parts[3:]
+	if len(rest) > 0 && slices.Contains(rpc.LookKinds, rest[0]) {
+		l.Kind, rest = rest[0], rest[1:]
 	}
-	return l, slices.Contains(lookHeads, l.Head) && slices.Contains(lookTops, l.Top) && slices.Contains(lookBottoms, l.Bottom)
+	if len(rest) > 0 && slices.Contains(rpc.LookSkins, rest[0]) {
+		l.Skin, rest = rest[0], rest[1:]
+	}
+	return l, len(rest) == 0 && slices.Contains(lookHeads, l.Head) && slices.Contains(lookTops, l.Top) && slices.Contains(lookBottoms, l.Bottom)
 }
 
 // LookRule says what a look is, to one who gave a value that is none.
 func LookRule() string {
-	return fmt.Sprintf("look must be <head>/<top>/<bottom>, or <head>/<top>/<bottom>/<kind> for a top other than the sweater: head one of %s; top one of %s; bottom one of %s; kind one of %s",
-		strings.Join(lookHeads, ", "), strings.Join(lookTops, ", "), strings.Join(lookBottoms, ", "), strings.Join(rpc.LookKinds, ", "))
+	return fmt.Sprintf("look must be <head>/<top>/<bottom>, then /<kind> for a top other than the sweater, then /<skin> for a skin other than the head's own: head one of %s; top one of %s; bottom one of %s; kind one of %s; skin one of %s",
+		strings.Join(lookHeads, ", "), strings.Join(lookTops, ", "), strings.Join(lookBottoms, ", "), strings.Join(rpc.LookKinds, ", "), strings.Join(rpc.LookSkins, ", "))
 }
 
 // lookOrder is the people an agent of key takes its look from, best first: all of them, from the one its key's hash picks.

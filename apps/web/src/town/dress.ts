@@ -1,10 +1,24 @@
 // The agents' people (tools/sprites/people.py): one body every person shares, a sheet a pose, and a look's head and colours, put
 // together here when it is first drawn.
 import type { AgentLook } from '@handline/client';
-import { coloursOf, headOf, KINDS, LEGS, ownColoursOf, PEOPLE, POSES, swapColours, type Swaps } from '@handline/app-core/look';
+import {
+  coloursOf,
+  headOf,
+  KINDS,
+  LEGS,
+  ownColoursOf,
+  PEOPLE,
+  POSES,
+  skinOf,
+  swapColours,
+  underHat,
+  WORN,
+  type Swaps,
+} from '@handline/app-core/look';
 
-/** Where the pictures are: body/<pose>.png, the shared body in its sweater, body/<kind>/<pose>.png the same in another kind of top, and
- *  heads/<name>.png, a person's head toward us, away and to the left. */
+/** Where the pictures are: body/<pose>.png, the shared body in its sweater, body/<kind>/<pose>.png the same in another kind of top,
+ *  heads/<name>.png, a person's head toward us, away and to the left, in the key colours of any skin, and worn/<kind>.png, what a kind of
+ *  top wears on it, in the same three cells. */
 export const DIR = `${import.meta.env.BASE_URL}town/agents/`;
 
 /** The founder's own figure (app-core's OWN), each pixel drawn OWN_UP times as big: standing, left foot, right foot, for down, up and left. */
@@ -72,16 +86,43 @@ export async function clothed(url: string, look: AgentLook): Promise<HTMLCanvasE
   return own;
 }
 
+/** The picture at `url` with `colours` swapped in it. */
+async function painted(url: string, colours: Swaps): Promise<[HTMLCanvasElement, CanvasRenderingContext2D]> {
+  const img = await imageOf(url);
+  const [c, g] = canvasOf(img.naturalWidth, img.naturalHeight, { read: true });
+  g.drawImage(img, 0, 0);
+  recolour(g, colours, [0, c.height]);
+  return [c, g];
+}
+
+/** Look `look`'s head toward us, away and to the left, in its skin, with what its kind of top wears on it. */
+export async function headed(look: AgentLook): Promise<HTMLCanvasElement> {
+  const worn = look.kind ? WORN[look.kind] : undefined;
+  const [[head, h], on] = await Promise.all([
+    painted(`${DIR}heads/${PEOPLE[headOf(look)].head}.png`, skinOf(look)),
+    worn && painted(`${DIR}worn/${look.kind}.png`, []),
+  ]);
+  if (!on) return head;
+  const [layer, l] = on;
+  if (worn?.hat) {
+    const px = h.getImageData(0, 0, head.width, head.height);
+    underHat(px.data, l.getImageData(0, 0, layer.width, layer.height).data, { width: head.width, cell: CELL_W });
+    h.putImageData(px, 0, 0);
+  }
+  h.drawImage(layer, 0, 0);
+  return head;
+}
+
 /** The pose sheet at `url` (DIR's, as walk-front.png, or the founder's own) as look `look` wears it, at the sheet's own size: the body in their colours, their
- *  head on its neck in each frame, and what the body holds over its head (a mug lifted to the mouth) drawn over it again. */
+ *  head and what it wears on its neck in each frame, and what the body holds over its head (a mug lifted to the mouth) drawn over it again. */
 export async function worn(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
   if (url === OWN_URL) return ownWorn(look);
   const pose = POSES[nameOf(url)];
   if (!pose) throw new Error(`no agents' sheet ${nameOf(url)}`);
-  const [own, head] = await Promise.all([clothed(url, look), imageOf(`${DIR}heads/${PEOPLE[headOf(look)].head}.png`)]);
+  const [own, head] = await Promise.all([clothed(url, look), headed(look)]);
   const [sheet, g] = canvasOf(own.width, own.height, { read: false });
   g.drawImage(own, 0, 0);
-  const hh = head.naturalHeight;
+  const hh = head.height;
   pose.frames.forEach(([face, top, cover], i) => {
     const x = i * CELL_W;
     g.save();

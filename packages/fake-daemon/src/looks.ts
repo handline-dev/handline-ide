@@ -1,16 +1,21 @@
-// Each agent's look, kept as its look setting (head/top/bottom, then /kind for a top other than the sweater; "" none yet), as the live daemon's AssignLooks gives it.
+// Each agent's look, kept as its look setting (head/top/bottom, then /kind for a top other than the sweater, then /skin for a skin other than the head's own; "" none yet), as the live daemon's AssignLooks gives it.
 import { LOOKS, type AgentLook } from '@handline/contract';
 import type { Session } from '#src/session.ts';
 
 const textOf = ({ head, top, bottom }: AgentLook) => `${head}/${top}/${bottom}`;
 
+/** What a look that is not one is refused with. */
+export const LOOK_RULE = 'look must be <head>/<top>/<bottom>[/<kind>][/<skin>]';
+
 /** A look from its setting's text; null for none. */
 export function lookIn(text: string): AgentLook | null {
-  const [head, top, bottom, kind, ...more] = text.split('/');
+  const [head, top, bottom, ...rest] = text.split('/');
   const known = (part: 'head' | 'top' | 'bottom', v: string) => LOOKS.people.some((p) => p[part] === v);
-  if (more.length || !known('head', head) || !known('top', top) || !known('bottom', bottom)) return null;
-  if (kind === undefined) return { head, top, bottom };
-  return (LOOKS.kinds as readonly string[]).includes(kind) ? { head, top, bottom, kind } : null;
+  const oneOf = (names: readonly string[]) => (names.includes(rest[0]) ? rest.shift() : undefined);
+  const [kind, skin] = [oneOf(LOOKS.kinds), oneOf(LOOKS.skins)];
+  if (rest.length || !known('head', head) || !known('bottom', bottom)) return null;
+  if (!known('top', top) && !(LOOKS.tops as readonly string[]).includes(top)) return null;
+  return { head, top, bottom, ...(kind && { kind }), ...(skin && { skin }) };
 }
 
 export const lookOf = (s: Session): AgentLook | null => lookIn(s.settings.look);

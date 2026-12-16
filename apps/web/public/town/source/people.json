@@ -1,6 +1,35 @@
 {
   "tops": [17, 21, 17, 17, 17, 17, 17, 16, 16, 21, 21, 21, 16, 20, 19],
-  "kinds": ["hoodie", "shirt", "jacket", "tee"],
+  "kinds": [
+    "hoodie",
+    "shirt",
+    "jacket",
+    "tee",
+    "headphones",
+    "blazer",
+    "tie",
+    "polo",
+    "waistcoat",
+    "trench",
+    "quill",
+    "satchel",
+    "camera",
+    "megaphone",
+    "apron",
+    "labcoat",
+    "vest",
+    "hivis"
+  ],
+  "worn": ["headphones", "polo", "vest", "waistcoat"],
+  "hats": ["apron", "hivis", "trench", "quill"],
+  "skins": {
+    "fair": [255, 230, 214],
+    "light": [253, 210, 163],
+    "tan": [222, 164, 112],
+    "brown": [186, 124, 78],
+    "deep": [157, 94, 62],
+    "dark": [121, 80, 53]
+  },
   "order": [
     "beanie",
     "hood",
@@ -39,7 +68,11 @@
     "brown": [140, 104, 74],
     "lilac": [176, 150, 206],
     "olive": [112, 132, 64],
-    "slate": [96, 108, 130]
+    "slate": [96, 108, 130],
+    "sun": [254, 207, 0],
+    "charcoal": [72, 72, 72],
+    "sand": [213, 194, 137],
+    "forest": [32, 73, 44]
   },
   "trousers": {
     "charcoal": [72, 72, 72],

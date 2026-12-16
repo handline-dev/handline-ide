@@ -232,15 +232,15 @@ describe('every authored write: the change is on screen before the daemon answer
 });
 
 describe('writes', () => {
-  it('a look set shows at once on the agent and its seat, with its kind of top', async () => {
+  it('a look set shows at once on the agent and its seat, with its kind of top and its skin', async () => {
     const wait = deferred();
     const stub = stubClient(() => wait.promise);
     const w = probe(() => useWrite('setting.set', 'a'));
     const { qc } = await mount(openStore(stub), w.node);
     qc.setQueryData(qk.agents(D), { agents: [{ key: 'a' }, { key: 'a-2', hired_from: 'a' }, { key: 'b' }] });
-    act(() => w.get().mutate({ key: 'look', agent: 'a', value: 'hood/red/tan/hoodie' } as never));
+    act(() => w.get().mutate({ key: 'look', agent: 'a', value: 'hood/red/tan/hoodie/fair' } as never));
     await until(() => stub.count('setting.set') === 1, 'the call');
-    const look = { head: 'hood', top: 'red', bottom: 'tan', kind: 'hoodie' };
+    const look = { head: 'hood', top: 'red', bottom: 'tan', kind: 'hoodie', skin: 'fair' };
     expect(qc.getQueryData(qk.agents(D))).toEqual({ agents: [{ key: 'a', look }, { key: 'a-2', hired_from: 'a', look }, { key: 'b' }] });
     wait.resolve({});
   });

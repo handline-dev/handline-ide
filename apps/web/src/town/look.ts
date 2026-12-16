@@ -3,7 +3,7 @@
 import type { AgentLook } from '@handline/client';
 import { useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { BOTTOMS, KINDS, OWN, PEOPLE, TOPS, lookKey } from '@handline/app-core/look';
+import { BOTTOMS, KINDS, OWN, PEOPLE, SKINS, TOPS, lookKey } from '@handline/app-core/look';
 import { uuid } from '#src/ui/uuid.ts';
 
 /** A sheet of frames: its image, one cell's size and the whole size, in sheet pixels; `tall`, its figure's standing height there, when not
@@ -17,9 +17,16 @@ const HEADS = new Set([OWN.head, ...PEOPLE.map((p) => p.head)]);
 /** What a person is drawn as: the look they keep, or their own figure while they keep none, or one this app does not draw. */
 export function lookIn(kept: AgentLook | undefined): AgentLook {
   if (!kept) return OWN;
-  const { head, top, bottom, kind } = kept;
+  const { head, top, bottom, kind, skin } = kept;
   if (!HEADS.has(head) || !Object.hasOwn(TOPS, top) || !Object.hasOwn(BOTTOMS, bottom)) return OWN;
-  return kind && KINDS.includes(kind) && head !== OWN.head ? { head, top, bottom, kind } : { head, top, bottom };
+  return dressedIn({ head, top, bottom }, { kind, skin });
+}
+
+/** `look` in top `kind` and skin `skin`: the sweater, the head's own skin, one not known here and the founder's own figure, which wears
+ *  its own clothes, carry none. */
+export function dressedIn({ head, top, bottom }: AgentLook, { kind, skin }: Pick<AgentLook, 'kind' | 'skin'>): AgentLook {
+  if (head === OWN.head) return { head, top, bottom };
+  return { head, top, bottom, ...(kind && KINDS.includes(kind) && { kind }), ...(skin && Object.hasOwn(SKINS, skin) && { skin }) };
 }
 
 /** My look, drawn again when I pick another. */

@@ -133,13 +133,15 @@ func TestAViewCarriesItsLook(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO workspaces(id, name, folder, added_folders, created_at) VALUES(5, 'shop', '/p', '[]', 0)")
-	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, look) VALUES(7, 5, 'ui', 'p1', 0, 'hood/teal/navy'), (8, 5, 'api', 'p1', 0, NULL), (9, 5, 'web', 'p1', 0, 'hood/teal/navy/hoodie')")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, look) VALUES(7, 5, 'ui', 'p1', 0, 'hood/teal/navy'), (8, 5, 'api', 'p1', 0, NULL), (9, 5, 'web', 'p1', 0, 'hood/teal/navy/hoodie'), (10, 5, 'ops', 'p1', 0, 'hood/sun/navy/vest/fair'), (11, 5, 'qa', 'p1', 0, 'hood/teal/navy/fair')")
 	ids, err := Idents(e.DB)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for key, want := range map[string]any{"a7": map[string]any{"head": "hood", "top": "teal", "bottom": "navy"}, "a8": nil,
-		"a9": map[string]any{"head": "hood", "top": "teal", "bottom": "navy", "kind": "hoodie"}} {
+		"a9":  map[string]any{"head": "hood", "top": "teal", "bottom": "navy", "kind": "hoodie"},
+		"a10": map[string]any{"head": "hood", "top": "sun", "bottom": "navy", "kind": "vest", "skin": "fair"},
+		"a11": map[string]any{"head": "hood", "top": "teal", "bottom": "navy", "skin": "fair"}} {
 		view := map[string]any{}
 		WithIdent(view, key, ids)
 		if !reflect.DeepEqual(view["look"], want) {

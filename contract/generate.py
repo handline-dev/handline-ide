@@ -234,7 +234,7 @@ def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> s
         lk = part["x-looks"]
         out += [f"/** {lk['description']} */", "export const LOOKS = {", "  people: ["]
         out += ["    { " + ", ".join(f"{k}: '{who[k]}'" for k in ("head", "top", "bottom")) + " }," for who in lk["people"]]
-        out += ["  ],", "  kinds: [" + ", ".join(f"'{k}'" for k in lk["kinds"]) + "],", "} as const;", ""]
+        out += ["  ],"] + [f"  {part}: [" + ", ".join(f"'{k}'" for k in lk[part]) + "]," for part in ("kinds", "tops", "skins")] + ["} as const;", ""]
     if "x-office-catalog" in part:
         oc = part["x-office-catalog"]
         out += [f"/** {oc['description']} */", f"export const OFFICE_SQUARE = {oc['square']};",
@@ -441,7 +441,11 @@ def gen_go(spec: dict) -> str:
     o += ["\t{" + ", ".join(q(who[k]) for k in ("head", "top", "bottom")) + "}," for who in spec["x-looks"]["people"]]
     o += ["}", ""]
     o += ["// LookKinds are the kinds of top a look may wear besides the sweater (x-looks.kinds).",
-          "var LookKinds = []string{" + ", ".join(q(k) for k in spec["x-looks"]["kinds"]) + "}", ""]
+          "var LookKinds = []string{" + ", ".join(q(k) for k in spec["x-looks"]["kinds"]) + "}", "",
+          "// LookTops are the colours a top may be besides those the people wear (x-looks.tops).",
+          "var LookTops = []string{" + ", ".join(q(k) for k in spec["x-looks"]["tops"]) + "}", "",
+          "// LookSkins are the skins a look may have besides its head's own (x-looks.skins), none named as a kind is.",
+          "var LookSkins = []string{" + ", ".join(q(k) for k in spec["x-looks"]["skins"]) + "}", ""]
     return "\n".join(o)
 
 
