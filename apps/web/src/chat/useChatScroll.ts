@@ -2,66 +2,30 @@
 // place that sets the stream's scroll position, and the PC enters a chat at the bottom and never pins a sent message to the top.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { placeFor } from '#src/ui/Disclosure.tsx';
-import { keptScroll } from '#src/ui/keptScroll.ts';
+import { keptScroll, type KeptLine } from '#src/ui/keptScroll.ts';
 import { START, chatScroll, type ChatEntry, type Geometry, type ScrollEvent, type ScrollState } from '@handline/app-core/chat';
 
 export const NEAR = 40; // px from the end that still counts as the bottom
 const GLIDE_MS = 600;
 const PRESS_MS = 1500; // how long after a press the pressed control is held in place while the lines grow
 
-type Line = { id: string; off: number };
-/** What holds a reader above the bottom: the first line in view, and the first whole one for when an older page lands (`top`, what the chat
- * began with, differs then), since the page can join the first line and grow it upward (a run of steps, a task card). */
-type Place = Line & { whole: Line | null; top: string };
-
-const beginsWith = (box: HTMLElement): string => {
-  const el = box.querySelector<HTMLElement>('[data-id]');
-  return el ? `${el.dataset.id} ${el.dataset.top ?? ''}` : '';
-};
-
-/** The first line in view and how far below the top of `box` it sits: what a reader is looking at. */
-function lineInView(box: HTMLElement): Place | null {
-  const { top, bottom } = box.getBoundingClientRect();
-  let first: Line | null = null;
-  let whole: Line | null = null;
-  for (const [n, el] of [...box.querySelectorAll('[data-id]')].entries()) {
+/** The row at the top of the view, by its id, and how far below the top of `box` it sits: what a reader is looking at. */
+function rowInView(box: HTMLElement): KeptLine | null {
+  const { top } = box.getBoundingClientRect();
+  for (const el of box.querySelectorAll<HTMLElement>('[data-id]')) {
     const at = el.getBoundingClientRect();
-    const id = el.getAttribute('data-id');
-    if (!id || at.bottom <= top) continue;
-    if (first && at.top >= bottom) break;
-    const line = { id, off: at.top - top };
-    first ??= line;
-    if (n === 0 || at.top < top) continue;
-    whole = line;
-    break;
-  }
-  return first && { ...first, whole, top: beginsWith(box) };
-}
-
-/** The line named `id`, found again by its name: a page landing can re-create the element. A group of steps is found by any step in it,
- * since it gains steps at both ends. */
-function lineNamed(box: HTMLElement, id: string): HTMLElement | undefined {
-  const all = [...box.querySelectorAll<HTMLElement>('[data-id]')];
-  const step = id.startsWith('step:') ? Number(id.slice(5)) : null;
-  return (
-    all.find((n) => n.dataset.id === id) ??
-    (step === null
-      ? undefined
-      : all.find((n) => n.dataset.lastStep && Number(n.dataset.id!.slice(5)) <= step && step <= Number(n.dataset.lastStep)))
-  );
-}
-
-/** Scrolls `box` so the line `a` remembered is back where it was. The place to hold from then on, or null when its lines are gone. */
-function putBack(box: HTMLElement, a: Place): Place | null {
-  const landed = beginsWith(box) !== a.top;
-  for (const line of landed ? [a.whole, a] : [a, a.whole]) {
-    const el = line && lineNamed(box, line.id);
-    if (!el) continue;
-    const drift = el.getBoundingClientRect().top - box.getBoundingClientRect().top - line.off;
-    if (drift) box.scrollTop += drift;
-    return landed ? lineInView(box) : a;
+    if (at.bottom > top) return { id: el.dataset.id!, off: at.top - top };
   }
   return null;
+}
+
+/** Scrolls `box` so the row `a` is back where it was, found by its id since a page landing can re-create the element; false when it is gone. */
+function putBack(box: HTMLElement, a: KeptLine): boolean {
+  const el = [...box.querySelectorAll<HTMLElement>('[data-id]')].find((n) => n.dataset.id === a.id);
+  if (!el) return false;
+  const drift = el.getBoundingClientRect().top - box.getBoundingClientRect().top - a.off;
+  if (drift) box.scrollTop += drift;
+  return true;
 }
 
 /** Moves `box` to `top`; the DOM write lives here, outside the hook, so the compiler sees no mutation of the ref's element. */
@@ -94,7 +58,7 @@ export function useChatScroll({
   const entered = useRef<string | null>(null);
   const glide = useRef(0); // until when our own smooth scroll is under way
   const intent = useRef(false); // the person is driving the scroll (wheel, touch, key, scrollbar)
-  const place = useRef<Place | null>(null); // the line a reader above the bottom is on
+  const place = useRef<KeptLine | null>(null); // the row a reader above the bottom is on
   const pressed = useRef<{ el: Element; top: number; at: number } | null>(null); // a control just pressed in the lines
 
   const geometry = (box: HTMLElement): Geometry => ({ lines: box.scrollHeight, view: box.clientHeight, sent: null });
@@ -132,10 +96,9 @@ export function useChatScroll({
     // window (over the app's layer) is opened to talk to its agent now: always at the bottom.
     const box = stream.current;
     const left = box?.closest('[data-layer-z]') ? undefined : keptScroll.get(`chat:${agent}`);
-    const held = box && left && typeof left === 'object' ? putBack(box, { ...left, whole: null, top: beginsWith(box) }) : null;
-    if (held) {
+    if (box && left && typeof left === 'object' && putBack(box, left)) {
       state.current = { mode: 'free', newer: 0 };
-      place.current = held;
+      place.current = left;
       return;
     }
     dispatch({ type: 'enter' });
@@ -144,7 +107,7 @@ export function useChatScroll({
   // A commit that changes the lines above the reader (a step folding, a page landing, a card coming) leaves them on the line they were on.
   useLayoutEffect(() => {
     const box = stream.current;
-    if (box && state.current.mode === 'free' && place.current) place.current = putBack(box, place.current) ?? place.current;
+    if (box && state.current.mode === 'free' && place.current && !putBack(box, place.current)) place.current = rowInView(box);
   });
 
   // Whatever grows the lines moves nothing the reader is looking at: the bottom stays the bottom, a line above it stays under the reader.
@@ -162,7 +125,7 @@ export function useChatScroll({
         return;
       }
       if (state.current.mode === 'free') {
-        if (place.current) place.current = putBack(box, place.current) ?? place.current;
+        if (place.current && !putBack(box, place.current)) place.current = rowInView(box);
       } else dispatch({ type: 'grew' });
     });
     watch.observe(box);
@@ -186,7 +149,7 @@ export function useChatScroll({
       // Only the person leaves the bottom: a scroll with no input of theirs is our own glide or jump, read after the lines grew again.
       if (!atBottom && !intent.current) return;
       dispatch({ type: 'scrolled', atBottom });
-      place.current = atBottom ? null : lineInView(box);
+      place.current = atBottom ? null : rowInView(box);
       keptScroll.set(`chat:${agent}`, place.current ?? 'end');
       reading?.(!atBottom);
     },

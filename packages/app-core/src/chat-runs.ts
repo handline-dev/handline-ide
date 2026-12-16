@@ -24,8 +24,8 @@ export type TaskEvent = {
 };
 
 /** A run of task rows as one card. `id`, its React key, names the line before it, so the card changes in place as rows join or give way to
-    their notice; with none, its first event, so an older page's top card is another card; `key` names its newest notice, so the reader's line is found again when an older page lands. */
-export type TaskCard = { id: string; key: string; events: TaskEvent[] };
+    their notice; with none, its first event, so an older page's top card is another card. */
+export type TaskCard = { id: string; events: TaskEvent[] };
 export type ChatRow = TimelineEntry | TurnRecord | TaskCard;
 
 /** Who a message the daemon typed on a schedule is from. */
@@ -91,18 +91,16 @@ export function taskRuns({
   const out: ChatRow[] = [];
   // A task the agent opened and gave is its notice message and its own change too, the change naming the message: the message draws it.
   const messages = new Set(entries.flatMap((e) => (e.kind === 'message' ? [e.message.id] : [])));
-  const add = (rows: TaskEvent[], key: string) => {
+  const add = (rows: TaskEvent[]) => {
     const last = out.at(-1);
-    if (last && 'events' in last) {
-      last.events.push(...rows);
-      last.key = key;
-    } else out.push({ id: last ? `tasks:after:${last.kind}:${last.id}` : `tasks:from:${rows[0].key}`, key, events: rows });
+    if (last && 'events' in last) last.events.push(...rows);
+    else out.push({ id: last ? `tasks:after:${last.kind}:${last.id}` : `tasks:from:${rows[0].key}`, events: rows });
   };
   for (const e of entries) {
     const change = e.kind === 'item' ? taskEventOf(e.item, nameOf) : null;
     if (change) {
       const request = e.kind === 'item' ? e.item.task_event?.request : null;
-      if (request == null || !messages.has(request)) add([change], `tasks:${change.key}`);
+      if (request == null || !messages.has(request)) add([change]);
       continue;
     }
     const batch = e.kind === 'item' ? e.item.task_batch : undefined;
@@ -117,54 +115,44 @@ export function taskRuns({
           at: e.at,
           line: `item:${e.id}`,
         })),
-        `tasks:b${e.id}`,
       );
       continue;
     }
     const freed = e.kind === 'item' ? unblockedStart(e.item) : null;
     if (freed) {
       // The title is read with the task's state (TaskActivity).
-      add(
-        [{ key: `u${e.id}`, kind: 'start', id: `T${freed.task}`, title: '', detail: freed.detail, at: e.at, line: `item:${e.id}` }],
-        `tasks:u${e.id}`,
-      );
+      add([{ key: `u${e.id}`, kind: 'start', id: `T${freed.task}`, title: '', detail: freed.detail, at: e.at, line: `item:${e.id}` }]);
       continue;
     }
     const c = e.kind === 'item' ? e.item.task_comment : undefined;
     if (c && c.text.trim()) {
-      add(
-        [
-          {
-            key: `c${e.id}`,
-            kind: 'comment',
-            id: `T${c.task}`,
-            title: '',
-            detail: commentLine(c.text),
-            at: e.at,
-            line: `item:${e.id}`,
-          },
-        ],
-        `tasks:c${e.id}`,
-      );
+      add([
+        {
+          key: `c${e.id}`,
+          kind: 'comment',
+          id: `T${c.task}`,
+          title: '',
+          detail: commentLine(c.text),
+          at: e.at,
+          line: `item:${e.id}`,
+        },
+      ]);
       continue;
     }
     if (e.kind === 'message' && cardSay(e, agent, me)) {
       const m = e.message;
       const t = m.tasks[0];
-      add(
-        [
-          {
-            key: `${m.id}:${t.id}`,
-            kind: 'comment',
-            id: `T${t.id}`,
-            title: t.title,
-            detail: '',
-            said: m.body,
-            at: m.at,
-          },
-        ],
-        `tasks:${m.id}`,
-      );
+      add([
+        {
+          key: `${m.id}:${t.id}`,
+          kind: 'comment',
+          id: `T${t.id}`,
+          title: t.title,
+          detail: '',
+          said: m.body,
+          at: m.at,
+        },
+      ]);
       continue;
     }
     if (!taskNotice(e, agent, me) || e.kind !== 'message') {
@@ -191,7 +179,7 @@ export function taskRuns({
           : `Opened and assigned to ${nameOf(m.to)}`,
       at: m.at,
     }));
-    add(rows, `tasks:${m.id}`);
+    add(rows);
   }
   return out;
 }

@@ -98,8 +98,7 @@ export function ChatRows({
         'events' in r ? (
           <motion.div
             key={r.id}
-            data-id={r.key}
-            data-top={r.events[0]?.key}
+            data-id={r.id}
             initial={i <= known ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={fade}
