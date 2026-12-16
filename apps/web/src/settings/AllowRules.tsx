@@ -1,13 +1,10 @@
 // Settings > Agents > an agent: the exact commands the founder always allows it, each with Remove (from its next fresh session).
-import { useRead, useWrite } from '@handline/app-data';
+import { ruleText, useRead, useWrite } from '@handline/app-data';
 import { X } from 'lucide-react';
 import { day } from '@handline/app-core/shared';
 import { Block } from '#src/settings/Meter.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { uuid } from '#src/ui/uuid.ts';
-
-/** A rule as the founder reads it: Claude Code's Bash(npm test) is the command, npm test. */
-export const ruleText = (rule: string) => /^Bash\((?<cmd>.*)\)$/s.exec(rule)?.groups?.cmd ?? rule;
 
 /** Nothing until the agent has one; then the list, each row's x removing it. */
 export function AllowRules({ agent }: { agent: string }) {
