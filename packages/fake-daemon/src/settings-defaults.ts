@@ -18,7 +18,6 @@ export const DEFAULTS: Settings['values'] = {
   cluster_name: 'Blue Harbor',
   network_addresses: null,
   keep_awake: 'off',
-  reap_orphans: 'dry',
   default_model_claude: 'sonnet',
   default_effort_claude: 'medium',
   default_model_codex: '',

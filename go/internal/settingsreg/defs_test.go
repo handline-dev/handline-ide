@@ -122,8 +122,8 @@ func TestAClusterValueIsConfigsElseTheDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := ClusterValues(home, nil)
-	if v["compact_at_task_end"] != true || v["usage_policy"] != "fast" || v["keep_awake"] != "off" || v["account_split"] != "auto" || v["reap_orphans"] != "dry" {
-		t.Fatalf("%v %v %v %v %v", v["compact_at_task_end"], v["usage_policy"], v["keep_awake"], v["account_split"], v["reap_orphans"])
+	if v["compact_at_task_end"] != true || v["usage_policy"] != "fast" || v["keep_awake"] != "off" || v["account_split"] != "auto" {
+		t.Fatalf("%v %v %v %v", v["compact_at_task_end"], v["usage_policy"], v["keep_awake"], v["account_split"])
 	}
 }
 

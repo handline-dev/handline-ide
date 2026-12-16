@@ -47,7 +47,6 @@ export const SETTINGS = {
   "cluster_name": { label: "Name", group: "Cluster", scopes: ["cluster"], kind: "text", default: null },
   "network_addresses": { label: "Network addresses", group: "Cluster", scopes: ["cluster"], kind: "list", default: null },
   "keep_awake": { label: "Keep awake", group: "Cluster", scopes: ["cluster"], kind: "choice", choices: ["off","on","working"], default: "off" },
-  "reap_orphans": { label: "Reap orphans", group: "Cluster", scopes: ["cluster"], kind: "choice", choices: ["dry","on","off"], default: "dry" },
   "dev_mode": { label: "Dev mode", group: "Cluster", scopes: ["cluster"], kind: "bool", default: false },
   "push_allow": { label: "Allow", group: "Notifications", scopes: ["cluster"], kind: "bool", default: true, widens: "any" },
   "push_decide": { label: "Decide", group: "Notifications", scopes: ["cluster"], kind: "bool", default: true, widens: "any" },

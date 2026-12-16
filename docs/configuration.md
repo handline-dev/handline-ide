@@ -84,7 +84,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `screencapture_via_handline` | off | On: an agent's shell `screencapture` is refused and the way through Handline named: `hl screen` for a window, the browser commands for a web page, the simulator commands for a phone app. |
 | `usage_policy` | pace | Whether extra hands (a subagent, a temp) start while an account is over its pace for the week: more than 10 points ahead of a line that ends at 98%. `pace`: they do not, and the agent does the work itself. `fast`: they start until the account's limit. An agent's own work and a subagent with a definition file always go. |
 | `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
-| `reap_orphans` | dry | Processes of ours left behind by a dead session: `dry` only logs what it would stop, `on` stops them, `off` does nothing. |
 | `dev_mode` | off | Developer switches in the app. |
 | `push_allow`, `push_decide`, `push_review`, `push_done`, `push_by_hand` | on | Whether the founder gets a notification of each kind (see Notifications below). |
 | `push_sound` | on | Whether a notification plays a sound; off, every one is silent. |

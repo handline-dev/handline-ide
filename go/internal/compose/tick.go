@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/dangling"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
@@ -178,8 +179,6 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			Floor: func() int64 { return housekeeping.DiskLow }}).Check},
 		{Name: "login watch", Run: loginWatch(cfg).Check},
 		{Name: "worktree sizes", Run: (&housekeeping.WorktreeSizes{Log: logLine}).Check},
-		{Name: "orphans", Run: (&housekeeping.Orphans{Log: logLine, Scratch: paths.ScratchRoot(),
-			Mode: func() string { return housekeeping.OrphansModeOf(usage.LoadConfig(home)) }}).Check},
 	}, Signalled: func() bool {
 		select {
 		case <-tc.Stop:
@@ -188,6 +187,13 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			return false
 		}
 	}}
+	if paths.IsLive(home) { // a test daemon on a copy of the board knows the folders, not the sessions at work in them
+		jobs := sessiontoken.New(home)
+		orphans := &housekeeping.Orphans{Home: home, Log: logLine,
+			Running: func() ([]housekeeping.Running, error) { return runningSessions(home) },
+			JobOf:   func(pid int) (string, error) { return jobs.AgentOf(pid), jobs.SessionsReadable() }}
+		loop.Housekeeping = append(loop.Housekeeping, tick.NamedSweep{Name: "orphans", Run: orphans.Check})
+	}
 	startup := func() {
 		runStartup(logLine, startPorts{Reconcile: reconciler.Reconcile, StartWaiting: t.StartWaiting,
 			Settle: func() error { return env.SettleInterruptedSends(q) },

@@ -1,7 +1,10 @@
 package housekeeping
 
 import (
+	"database/sql"
+	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,20 +12,19 @@ import (
 	"github.com/handline/handline/go/kit/storetest"
 )
 
-const (
-	wt      = "/work/app.worktrees.noindex/dev"
-	scratch = "/private/tmp/claude-501"
-)
+const desk = "/work/app.worktrees.noindex/dev"
 
-// world is a sweep over a fake process list; stopped records the pids it was asked to stop.
+// world is a sweep over a fake process list at now; stopped records the pids it was asked to stop.
 type world struct {
+	t       *testing.T
+	d       *sql.DB
 	o       *Orphans
+	now     int64
 	procs   []Proc
 	cwds    map[int]string
+	running []Running
+	jobs    map[int]string
 	stopped []int
-	mode    string
-	events  func(kind string) int
-	run     func(now int64)
 }
 
 func newWorld(t *testing.T) *world {
@@ -32,61 +34,188 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	w := &world{cwds: map[int]string{}, mode: OrphansOn}
-	w.o = &Orphans{Mode: func() string { return w.mode }, Log: func(string) {}, Scratch: scratch,
-		List: func() ([]Proc, error) { return w.procs, nil },
-		Cwd:  func(pid int) string { return w.cwds[pid] },
-		Stop: func(pid int) error { w.stopped = append(w.stopped, pid); return nil }}
-	w.events = func(kind string) int {
-		var n int
-		d.QueryRow("SELECT COUNT(*) FROM events WHERE kind = ?", kind).Scan(&n)
-		return n
-	}
-	w.run = func(now int64) {
-		t.Helper()
-		if err := w.o.Check(d, now); err != nil {
-			t.Fatal(err)
-		}
-	}
+	w := &world{t: t, d: d, now: 1_000_000, cwds: map[int]string{}}
+	w.o = &Orphans{Home: "/srv/hl", Log: func(string) {},
+		Running: func() ([]Running, error) { return w.running, nil },
+		JobOf:   func(pid int) (string, error) { return w.jobs[pid], nil },
+		List:    func() ([]Proc, error) { return slices.Clone(w.procs), nil },
+		Cwd:     func(pid int) string { return w.cwds[pid] },
+		Stop:    func(pid int) error { w.stopped = append(w.stopped, pid); return nil }}
+	w.exec("INSERT INTO worktree_folders(path, repo) VALUES(?, '/work/app')", desk)
 	return w
 }
 
-func old(pid int, cmd string) Proc { return Proc{PID: pid, PPID: 1, Age: 2 * time.Hour, Command: cmd} }
-
-func TestAnOrphanedYesOlderThanThirtyMinutesInAWorktreeIsStoppedAndRecorded(t *testing.T) {
-	w := newWorld(t)
-	w.procs = []Proc{old(500, "yes")}
-	w.cwds[500] = wt
-	w.run(1000)
-	if len(w.stopped) != 1 || w.stopped[0] != 500 || w.events("orphan_stopped") != 1 {
-		t.Fatalf("%v %d", w.stopped, w.events("orphan_stopped"))
+func (w *world) exec(q string, args ...any) {
+	w.t.Helper()
+	if _, err := w.d.Exec(q, args...); err != nil {
+		w.t.Fatal(err)
 	}
+}
+
+// works has agent in worktree, its session begun at each start in turn; closed is when it was closed, nil while it runs.
+func (w *world) works(agent, worktree string, closed any, starts ...start) {
+	w.t.Helper()
+	w.exec("INSERT INTO agent_state(agent, state, updated, worktree, closed_at) VALUES(?, 'IDLE', 0, ?, ?)", agent, worktree, closed)
+	for _, s := range starts {
+		w.exec("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES(?, ?, ?, 'wake', ?, '', '')", agent, w.now-s.ago, s.id, s.resumed)
+	}
+}
+
+type start struct {
+	ago     int64
+	id      string
+	resumed bool
+}
+
+// up adds a process left to init ago seconds after its start, working in cwd.
+func (w *world) up(pid int, ago int64, cwd, cmd string) {
+	w.procs = append(w.procs, Proc{PID: pid, PPID: 1, Age: time.Duration(ago) * time.Second, Command: cmd})
+	w.cwds[pid] = cwd
+}
+
+func (w *world) run() {
+	w.t.Helper()
+	if err := w.o.Check(w.d, w.now); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) wantStopped(pids ...int) {
+	w.t.Helper()
+	if !slices.Equal(w.stopped, pids) {
+		w.t.Fatalf("stopped %v, want %v", w.stopped, pids)
+	}
+}
+
+const hour = int64(3600)
+
+func TestAProcessIsStoppedOnceNoSessionItServedIsLeft(t *testing.T) {
+	for name, c := range map[string]struct {
+		closed any
+		starts []start
+		gone   bool
+	}{
+		"the session that started it runs":             {starts: []start{{ago: 5 * hour, id: "a"}}},
+		"that session, resumed since":                  {starts: []start{{ago: 5 * hour, id: "a"}, {ago: hour, id: "a", resumed: true}}},
+		"a newer session works there":                  {starts: []start{{ago: 5 * hour, id: "a"}, {ago: hour, id: "b"}}, gone: true},
+		"a session whose beginning is not known":       {starts: []start{{ago: hour, id: "a", resumed: true}}},
+		"a session with no start kept":                 {},
+		"its session closed a moment ago":              {closed: 60, starts: []start{{ago: 5 * hour, id: "a"}}},
+		"its session closed for longer than that wait": {closed: hour, starts: []start{{ago: 5 * hour, id: "a"}}, gone: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			if ago, ok := c.closed.(int); ok {
+				c.closed = w.now - int64(ago)
+			} else if ago, ok := c.closed.(int64); ok {
+				c.closed = w.now - ago
+			}
+			w.works("a1", desk, c.closed, c.starts...)
+			w.up(500, 3*hour, desk+"/apps/web", "npm exec vite --port 5173")
+			w.run()
+			if !c.gone {
+				w.wantStopped()
+				return
+			}
+			w.wantStopped(500)
+			var n int
+			if err := w.d.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'orphan_stopped'").Scan(&n); err != nil || n != 1 {
+				t.Fatalf("%d events, %v", n, err)
+			}
+		})
+	}
+}
+
+// An agent's browser is its own wherever it was started from: the desk may have another agent's session by now.
+func TestABrowserIsJudgedByTheAgentWhoseProfileItHas(t *testing.T) {
+	w := newWorld(t)
+	w.works("a1", "/work/app.worktrees.noindex/other", nil, start{ago: 5 * hour, id: "a"})
+	w.works("a2", desk, nil, start{ago: hour, id: "b"})
+	chrome := func(dir string) string { return "Google Chrome --user-data-dir=" + dir + " --headless=new about:blank" }
+	w.up(600, 3*hour, desk, chrome("/srv/hl/agents/a1/browser/profile"))
+	w.up(601, 3*hour, "/", chrome("/srv/hl/agents/a2/browser/profile"))
+	w.up(602, 3*hour, "/", chrome(desk+"/.tmp/profile"))
+	w.run()
+	w.wantStopped(601, 602)
+}
+
+// What the board's rows miss of a session at work keeps its processes too.
+func TestASessionTheBoardMissesKeepsItsProcesses(t *testing.T) {
+	fresh, closed := start{ago: hour, id: "b"}, start{ago: 5 * hour, id: "a"}
+	for name, c := range map[string]struct {
+		set  func(w *world)
+		gone bool
+	}{
+		"none":                                   {set: func(w *world) { w.works("a1", desk, nil, closed, fresh) }, gone: true},
+		"it was started in a folder of its desk": {set: func(w *world) { w.works("a1", desk+"/apps/other", nil, closed) }},
+		"its row names the repository too":       {set: func(w *world) { w.works("a1", "app::"+desk, nil, closed) }},
+		"it runs though its agent is marked closed": {set: func(w *world) {
+			w.works("a1", desk, w.now-hour, closed)
+			w.running = []Running{{Cwd: desk, SessionID: "a"}}
+		}},
+		"it went back to the older conversation": {set: func(w *world) {
+			w.works("a1", desk, nil, closed, fresh)
+			w.running = []Running{{Cwd: desk, SessionID: "a"}}
+		}},
+		"a conversation the board never saw": {set: func(w *world) {
+			w.works("a1", desk, nil, closed, fresh)
+			w.running = []Running{{Cwd: desk, SessionID: "x"}}
+		}},
+		"the process is its agent's detached job": {set: func(w *world) {
+			w.works("a1", desk, nil, closed, fresh)
+			w.jobs = map[int]string{500: "a1"}
+		}},
+		"another session shares the desk": {set: func(w *world) {
+			w.works("a1", desk, nil, fresh)
+			w.works("a2", desk, nil, closed)
+		}},
+		"it was started after the desk's last session closed": {set: func(w *world) { w.works("a1", desk, w.now-4*hour, closed) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			c.set(w)
+			w.up(500, 3*hour, desk+"/apps/web", "npm exec vite")
+			w.run()
+			if c.gone {
+				w.wantStopped(500)
+			} else {
+				w.wantStopped()
+			}
+		})
+	}
+}
+
+func TestNothingIsStoppedWhenTheRunningSessionsCannotBeTold(t *testing.T) {
+	w := newWorld(t)
+	w.works("a1", desk, nil, start{ago: hour, id: "b"})
+	w.up(500, 3*hour, desk, "yes")
+	w.o.Running = func() ([]Running, error) { return nil, errors.New("unreadable") }
+	if err := w.o.Check(w.d, w.now); err == nil {
+		t.Fatal("no error")
+	}
+	w.wantStopped()
 }
 
 func TestNothingElseIsStopped(t *testing.T) {
 	w := newWorld(t)
-	w.procs = []Proc{
-		{PID: 501, PPID: 1, Age: 10 * time.Minute, Command: "yes"},       // too young
-		old(502, "/Applications/Slack.app/Contents/MacOS/Slack"),         // a user app
-		old(503, "/Applications/Electron.app/Contents/MacOS/Electron ."), // ours by name, but not in a worktree
-		{PID: 504, PPID: 4000, Age: 2 * time.Hour, Command: "yes"},       // has a parent
-		old(505, "yes"), // cwd elsewhere
-		old(506, "node /x/node_modules/.bin/vitest run"), // cwd unknown
-		old(1, "yes"), // init itself
-		old(507, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/Users/u/Library/x"), // a person's Chrome
-	}
-	for _, pid := range []int{501, 502, 504} {
-		w.cwds[pid] = wt
-	}
-	w.cwds[503], w.cwds[505] = "/Users/u/Documents", "/Users/u/Documents"
-	w.cwds[507] = wt
-	w.run(1000)
-	if len(w.stopped) != 0 || w.events("orphan_stopped") != 0 {
-		t.Fatalf("stopped %v", w.stopped)
-	}
+	w.works("a1", desk, nil, start{ago: hour, id: "b"})
+	w.works("a2", "/work/app.worktrees.noindex/mine", nil, start{ago: hour, id: "c"})
+	w.exec("INSERT INTO worktree_folders(path, repo, pinned_to) VALUES('/work/app.worktrees.noindex/mine', '/work/app', 'founder')")
+	w.up(501, 600, desk, "yes")                                                               // too young
+	w.up(502, 3*hour, desk, "/Applications/Slack.app/Contents/MacOS/Slack")                   // not the agents' work
+	w.up(503, 3*hour, "/elsewhere", "yes")                                                    // a folder of no agent
+	w.up(504, 3*hour, "/work/else.worktrees.noindex/dev", "yes")                              // a worktree the board does not know
+	w.up(505, 3*hour, "/work/app.worktrees.noindex/mine", "npm exec vite")                    // a person's own worktree
+	w.up(506, 3*hour, "", "node /x/node_modules/.bin/vitest run")                             // its folder is unknown
+	w.up(507, 3*hour, desk, "Google Chrome --user-data-dir=/elsewhere/x")                     // a person's Chrome
+	w.up(508, 3*hour, desk+"2", "yes")                                                        // a folder beside the desk
+	w.procs = append(w.procs, Proc{PID: 509, PPID: 4000, Age: 3 * time.Hour, Command: "yes"}) // it has a parent
+	w.cwds[509] = desk
+	w.run()
+	w.wantStopped()
 }
 
-func TestEachKindOfOurWorkIsRecognisedInAWorktree(t *testing.T) {
+func TestEachKindOfOurWorkIsRecognised(t *testing.T) {
 	for kind, cmd := range map[string]string{
 		"yes":             "/usr/bin/yes",
 		"headless Chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/tmp/x --remote-debugging-port=0",
@@ -95,59 +224,23 @@ func TestEachKindOfOurWorkIsRecognisedInAWorktree(t *testing.T) {
 		"go test binary":  "/var/folders/ab/T/go-build123/b001/compose.test -test.v",
 		"Electron":        "/w/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .",
 	} {
-		if got := Ours(old(600, cmd), wt+"/apps/web", scratch); got != kind {
+		if got := kindOf(cmd); got != kind {
 			t.Errorf("%q: %q, want %q", cmd, got, kind)
 		}
 	}
 }
 
-func TestHeadlessChromeWithItsProfileInAWorktreeOrTheScratchRootIsOursWhateverItsCwd(t *testing.T) {
-	chrome := func(dir string) Proc { return old(700, "Google Chrome --headless --user-data-dir="+dir+" about:blank") }
-	if Ours(chrome(scratch+"/session/chrome-profile"), "/", scratch) == "" || Ours(chrome(wt+"/.tmp/profile"), "", scratch) == "" {
-		t.Fatal("a profile under the scratch root or a worktree")
-	}
-	if Ours(chrome("/Users/u/Library/Application Support/Google/Chrome"), "/", scratch) != "" {
-		t.Fatal("a profile elsewhere")
-	}
-}
-
-func TestDryModeOnlyRecordsWhatItWouldStopAndOffDoesNothing(t *testing.T) {
-	w := newWorld(t)
-	w.procs = []Proc{old(800, "yes")}
-	w.cwds[800] = wt
-	w.mode = OrphansDry
-	w.run(1000)
-	if len(w.stopped) != 0 || w.events("orphan_would_stop") != 1 || w.events("orphan_stopped") != 0 {
-		t.Fatalf("dry: %v", w.stopped)
-	}
-	w.mode = OrphansOff
-	w.run(1000 + OrphanEvery)
-	if len(w.stopped) != 0 || w.events("orphan_would_stop") != 1 {
-		t.Fatal("off looked")
-	}
-}
-
 func TestTheSweepLooksOnceEveryTenMinutes(t *testing.T) {
 	w := newWorld(t)
-	w.procs = []Proc{old(900, "yes")}
-	w.cwds[900] = wt
-	w.run(1000)
-	w.run(1000 + OrphanEvery - 1)
-	if len(w.stopped) != 1 {
-		t.Fatalf("looked again early: %v", w.stopped)
-	}
-	w.run(1000 + OrphanEvery)
-	if len(w.stopped) != 2 {
-		t.Fatalf("did not look when due: %v", w.stopped)
-	}
-}
-
-func TestTheModeIsDryUnlessOnOrOff(t *testing.T) {
-	for in, want := range map[any]string{nil: OrphansDry, "on": OrphansOn, "off": OrphansOff, "dry": OrphansDry, "yes": OrphansDry, 3: OrphansDry} {
-		if got := OrphansModeOf(map[string]any{OrphansKey: in}); got != want {
-			t.Errorf("%v: %q, want %q", in, got, want)
-		}
-	}
+	w.works("a1", desk, nil, start{ago: hour, id: "b"})
+	w.up(900, 3*hour, desk, "yes")
+	w.run()
+	w.now += OrphanEvery - 1
+	w.run()
+	w.wantStopped(900)
+	w.now++
+	w.run()
+	w.wantStopped(900, 900)
 }
 
 func TestPSOutputIsReadWithItsElapsedTimes(t *testing.T) {

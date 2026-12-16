@@ -11,7 +11,6 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -211,7 +210,6 @@ var Defs = []Def{
 	{Key: settings.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
 	checked(cfg(usage.NetworkAddressesKey, "Network addresses", "Cluster", only, List, nil), "hosts"),
 	choice(cfg(keepawake.Key, "Keep awake", "Cluster", only, Choice, keepawake.Off), keepawake.Off, keepawake.On, keepawake.Working),
-	choice(cfg(housekeeping.OrphansKey, "Reap orphans", "Cluster", only, Choice, housekeeping.OrphansDry), housekeeping.OrphansDry, housekeeping.OrphansOn, housekeeping.OrphansOff),
 	cfg("dev_mode", "Dev mode", "Cluster", only, Bool, false),
 	// Notifications: one switch per notice kind (reads.NoticeKinds)
 	push("push_allow", "Allow", notifyOn),

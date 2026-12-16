@@ -6,33 +6,23 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
 
 const (
-	// OrphansKey is the config.yaml key, and the modes it takes: dry (the default) only logs and records what it would stop, on stops it, off does nothing.
-	OrphansKey = "reap_orphans"
-	OrphansDry = "dry"
-	OrphansOn  = "on"
-	OrphansOff = "off"
-	// OrphanEvery is how often the sweep looks, and OrphanMinAge how long a process must have been an orphan of init to be one of ours left behind.
+	// OrphanEvery is how often the sweep looks, and OrphanMinAge how long a process must have run to be looked at, and how long ago an
+	// agent's session must have ended to be over: one closed a moment ago may be coming back (a restart, a move).
 	OrphanEvery  = int64(600)
 	OrphanMinAge = 30 * time.Minute
 )
-
-// OrphansModeOf is the configured mode; anything but on and off reads as dry, so nothing is stopped until the founder turns it on.
-func OrphansModeOf(cfg map[string]any) string {
-	switch s, _ := cfg[OrphansKey].(string); s {
-	case OrphansOn, OrphansOff:
-		return s
-	}
-	return OrphansDry
-}
 
 // Proc is one running process: its parent, how long it has run, and its whole command line.
 type Proc struct {
@@ -41,7 +31,7 @@ type Proc struct {
 	Command   string
 }
 
-// ours are the commands the agents' work leaves behind when its parent dies; each is stopped only with the folder it works in under a worktree.
+// ours are the commands the agents' work leaves behind when its parent dies; each is stopped only where a session worked (leftOver).
 var ours = []struct {
 	kind string
 	re   *regexp.Regexp
@@ -56,59 +46,134 @@ var ours = []struct {
 
 var userDataDir = regexp.MustCompile(`--user-data-dir=(\S+)`)
 
-// underWorktrees is whether a path lies in a folder named <repo>.worktrees.noindex.
-func underWorktrees(path string) bool {
-	for _, part := range strings.Split(filepath.Clean(path), string(filepath.Separator)) {
-		if strings.HasSuffix(part, ".worktrees.noindex") {
-			return true
-		}
-	}
-	return false
-}
-
 func under(path, root string) bool {
 	return root != "" && (path == root || strings.HasPrefix(path, root+string(filepath.Separator)))
 }
 
-// looksOurs is whether the command line is one of the commands above: the cheap test made before a process's folder is looked up.
-func looksOurs(command string) bool {
+// kindOf is which of the commands above a command line is, "" for none.
+func kindOf(command string) string {
 	for _, o := range ours {
 		if o.re.MatchString(command) {
-			return true
-		}
-	}
-	return false
-}
-
-// Ours is what kind of left-behind work p is, "" for anything else: an orphan of init (ppid 1) of OrphanMinAge or more, one of the commands
-// above, and working in a folder under a worktree (cwd, "" when unknown). Headless Chrome also counts when its --user-data-dir is under a
-// worktree or the scratch root. Nothing else is ever ours.
-func Ours(p Proc, cwd, scratch string) string {
-	if p.PID <= 1 || p.PPID != 1 || p.Age < OrphanMinAge {
-		return ""
-	}
-	for _, o := range ours {
-		if !o.re.MatchString(p.Command) {
-			continue
-		}
-		if cwd != "" && underWorktrees(cwd) {
 			return o.kind
 		}
-		if o.kind == "headless Chrome" {
-			if m := userDataDir.FindStringSubmatch(p.Command); m != nil && (underWorktrees(m[1]) || under(m[1], scratch)) {
-				return o.kind
-			}
-		}
-		return ""
 	}
 	return ""
 }
 
-// Orphans stops what the agents' work left running after its parent died. It reads the process list every OrphanEvery seconds.
+// session is what may have started a process, or still use it: an agent's last session, or a Claude Code running now.
+type session struct {
+	agent   string   // "" for one told by its record alone
+	folders []string // where it works: its desk, and the agent's own folder (its browser's profile)
+	began   int64    // when its conversation began, a resumed one's first start; 0 when not known
+	closed  int64    // 0 while it runs
+}
+
+// board is what the sweep knows of the folders the agents work in.
+type board struct {
+	given    []string // the folders given to agents, and the one that holds the agents' own
+	pinned   []string // those kept for someone's own work
+	sessions []session
+}
+
+// use is a process as the rule sees it: the folders it uses (the one it works in, a browser's profile), when it started, and the agent
+// whose detached job it is, "" for none.
+type use struct {
+	folders []string
+	started int64
+	job     string
+}
+
+// leftOver is whether the session a process served is over: one of its folders' sessions could have started it, and each began after it or
+// closed over OrphanMinAge before now. What cannot be told stays: a folder the board gave to no agent, one kept for a person, a process
+// started while no session worked there, and a job its agent still has a session for.
+func (b board) leftOver(p use, now int64) bool {
+	in := func(root string) bool {
+		return slices.ContainsFunc(p.folders, func(f string) bool { return under(f, root) })
+	}
+	if !slices.ContainsFunc(b.given, in) || slices.ContainsFunc(b.pinned, in) {
+		return false
+	}
+	served := false
+	for _, s := range b.sessions {
+		open := s.closed == 0 || s.closed > now-int64(OrphanMinAge.Seconds())
+		if open && p.job != "" && s.agent == p.job {
+			return false
+		}
+		if !slices.ContainsFunc(s.folders, in) {
+			continue
+		}
+		if open && s.began <= p.started {
+			return false
+		}
+		served = served || s.closed == 0 || p.started <= s.closed
+	}
+	return served
+}
+
+// desk is the given folder path lies in, else path: a session started in a folder of its desk works in the whole of it.
+func (b board) desk(path string) string {
+	path = paths.Resolved(path)
+	if i := slices.IndexFunc(b.given, func(g string) bool { return under(path, g) }); i >= 0 {
+		return b.given[i]
+	}
+	return path
+}
+
+// boardOf reads the board, and adds the sessions running now: one whose agent is marked closed, or that went back to an older
+// conversation, is told by its record alone.
+func (o *Orphans) boardOf(q db.Q, running []Running) (board, error) {
+	given, pinned, err := db.DeskFolders(q)
+	if err != nil {
+		return board{}, err
+	}
+	b := board{given: resolved(given), pinned: resolved(pinned)}
+	last, err := db.LastSessions(q)
+	if err != nil {
+		return b, err
+	}
+	for _, l := range last {
+		s := session{agent: l.Agent, began: l.Began, closed: l.Closed, folders: []string{paths.Resolved(paths.AgentDir(o.Home, l.Agent))}}
+		if path := worktreepaths.RecordedPath(l.Worktree); path != "" {
+			s.folders = append(s.folders, b.desk(path))
+		}
+		b.sessions = append(b.sessions, s)
+	}
+	agents := b.sessions
+	for _, r := range running {
+		s := session{folders: []string{b.desk(r.Cwd)}}
+		for _, a := range agents { // the browser of an agent of that desk is this session's too
+			if slices.Contains(a.folders, s.folders[0]) {
+				s.folders = append(s.folders, a.folders...)
+			}
+		}
+		if s.began, err = db.ConversationBegan(q, r.SessionID); err != nil {
+			return b, err
+		}
+		b.sessions = append(b.sessions, s)
+	}
+	b.given = append(b.given, paths.Resolved(filepath.Join(o.Home, "agents")))
+	return b, nil
+}
+
+func resolved(list []string) []string {
+	out := make([]string, len(list))
+	for i, p := range list {
+		out[i] = paths.Resolved(p)
+	}
+	return out
+}
+
+// Running is a Claude Code session running on this machine: the folder it works in and its conversation.
+type Running struct{ Cwd, SessionID string }
+
+// Orphans stops what an agent's session left running. It reads the process list every OrphanEvery seconds.
 type Orphans struct {
-	Mode    func() string
-	Log     func(string)
-	Scratch string
+	Home string
+	Log  func(string)
+	// Running is the sessions running now; an error when they cannot all be told, and then nothing is stopped.
+	Running func() ([]Running, error)
+	// JobOf is the agent whose detached job a process is, "" for none; an error when it cannot be told.
+	JobOf func(pid int) (string, error)
 	// List, Cwd and Stop are the machine: nil run ps, lsof and a SIGTERM followed by SIGKILL.
 	List func() ([]Proc, error)
 	Cwd  func(pid int) string
@@ -117,54 +182,66 @@ type Orphans struct {
 	checked int64
 }
 
-// Check runs the sweep at most every OrphanEvery seconds. Each process stopped, or in dry mode each that would be, is an event.
+// Check runs the sweep at most every OrphanEvery seconds. Each process stopped is an event.
 func (o *Orphans) Check(q db.Q, now int64) error {
-	mode := o.Mode()
-	if mode == OrphansOff || (o.checked != 0 && now-o.checked < OrphanEvery) {
+	if o.checked != 0 && now-o.checked < OrphanEvery {
 		return nil
 	}
 	o.checked = now
-	list := o.List
+	list, cwdOf, stop := o.List, o.Cwd, o.Stop
 	if list == nil {
 		list = psList
 	}
-	procs, err := list()
-	if err != nil {
-		return err
-	}
-	cwdOf, stop := o.Cwd, o.Stop
 	if cwdOf == nil {
 		cwdOf = lsofCwd
 	}
 	if stop == nil {
 		stop = terminate
 	}
+	procs, err := list()
+	if err != nil {
+		return err
+	}
+	procs = slices.DeleteFunc(procs, func(p Proc) bool {
+		return p.PID <= 1 || p.PID == os.Getpid() || p.PID == os.Getppid() || p.PPID != 1 || p.Age < OrphanMinAge || kindOf(p.Command) == ""
+	})
+	if len(procs) == 0 {
+		return nil
+	}
+	running, err := o.Running()
+	if err != nil {
+		return err
+	}
+	b, err := o.boardOf(q, running)
+	if err != nil {
+		return err
+	}
 	for _, p := range procs {
-		if p.PID == os.Getpid() || p.PID == os.Getppid() || p.PPID != 1 || p.Age < OrphanMinAge || !looksOurs(p.Command) {
+		cwd, kind := cwdOf(p.PID), kindOf(p.Command)
+		job, err := o.JobOf(p.PID)
+		if cwd == "" || err != nil {
 			continue
 		}
-		cwd := cwdOf(p.PID)
-		kind := Ours(p, cwd, o.Scratch)
-		if kind == "" {
+		u := use{folders: []string{paths.Resolved(cwd)}, started: now - int64(p.Age.Seconds()), job: job}
+		if m := userDataDir.FindStringSubmatch(p.Command); m != nil {
+			u.folders = append(u.folders, paths.Resolved(m[1]))
+		}
+		if !b.leftOver(u, now) {
 			continue
 		}
-		event, verb := "orphan_would_stop", "would stop"
-		if mode == OrphansOn {
-			if err := stop(p.PID); err != nil {
-				o.Log(fmt.Sprintf("orphans: %s %d could not be stopped: %v", kind, p.PID, err))
-				continue
-			}
-			event, verb = "orphan_stopped", "stopped"
+		if err := stop(p.PID); err != nil {
+			o.Log(fmt.Sprintf("orphans: %s %d could not be stopped: %v", kind, p.PID, err))
+			continue
 		}
 		cmd := p.Command
 		if len(cmd) > 200 {
 			cmd = cmd[:200]
 		}
-		if _, err := db.AddEvent(q, "", event, db.KV{K: "pid", V: p.PID}, db.KV{K: "kind", V: kind}, db.KV{K: "age_s", V: int64(p.Age.Seconds())},
+		if _, err := db.AddEvent(q, "", "orphan_stopped", db.KV{K: "pid", V: p.PID}, db.KV{K: "kind", V: kind}, db.KV{K: "age_s", V: int64(p.Age.Seconds())},
 			db.KV{K: "cwd", V: cwd}, db.KV{K: "command", V: cmd}); err != nil {
 			return err
 		}
-		o.Log(fmt.Sprintf("orphans: %s %s %d (%s, up %dm, in %s)", verb, kind, p.PID, filepath.Base(strings.Fields(cmd + " x")[0]), int(p.Age.Minutes()), cwd))
+		o.Log(fmt.Sprintf("orphans: stopped %s %d (%s, up %dm, in %s)", kind, p.PID, filepath.Base(strings.Fields(cmd + " x")[0]), int(p.Age.Minutes()), cwd))
 	}
 	return nil
 }
