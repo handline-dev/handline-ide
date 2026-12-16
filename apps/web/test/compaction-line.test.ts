@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changesOf, compactionLabel } from '#src/chat/CompactionLine.tsx';
+import { changesOf, compactionLabel } from '@handline/app-core/chat';
 
 describe('compactionLabel', () => {
   it('says a restart into the same conversation, with what changed', () => {

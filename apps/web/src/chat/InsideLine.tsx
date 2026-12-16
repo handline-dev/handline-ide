@@ -4,7 +4,7 @@ import type { TimelineEntry, TurnRecord } from '@handline/app-core/shared';
 import type { ReactNode } from 'react';
 import type { TranscriptItem } from '@handline/client';
 import { ListChecks, RotateCw } from 'lucide-react';
-import { compactionLabel } from '#src/chat/CompactionLine.tsx';
+import { compactionLabel } from '@handline/app-core/chat';
 import { taskOfId } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 

@@ -52,6 +52,12 @@ export function splitCancel(p: Prompt, choices: PromptOption[]): { cancel: Promp
 /** What a multi-select submits: the checked keys in the order the options are listed, not the order they were checked. */
 export const checkedKeys = (opts: PromptOption[], picked: string[]): string[] => opts.map((o) => o.key).filter((k) => picked.includes(k));
 
+/** A question's own words: its panel's lines that are not one of its choices. */
+export const questionText = (p: Prompt) => {
+  const labels = new Set(p.options.map((o) => o.label.trim()));
+  return p.lines.map((l) => l.trim()).find((l) => l && !labels.has(l) && !/^\d+\.\s/.test(l)) ?? null;
+};
+
 export interface KV {
   getItem(k: string): string | null;
   setItem(k: string, v: string): void;
