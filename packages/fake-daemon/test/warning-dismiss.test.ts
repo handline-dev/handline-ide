@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from '#src/helpers.ts';
+import { applySeeds } from '#src/seeds.ts';
 
 test('warning.dismiss takes a warning out of requests.view, a second time too, and one it does not have is not_found', async () => {
   const s = setup({ client: 'boss' });
@@ -50,4 +51,20 @@ test('a dismissed warning is a decision in requests.view, kept once', async () =
   const v = await s.client.call('requests.view', {});
   const answers = v.decided.filter((x) => x.kind === 'warning').map((x) => [x.warning!.id, x.warning!.answer]);
   assert.deepEqual(answers, [['login:gamma', 'dismissed']]);
+});
+
+test('a row of macOS windows is an alert, not a turn, and warning.dismiss does not take it', async () => {
+  const s = setup({ client: 'boss' });
+  await s.client.start();
+  const before = (await s.client.call('requests.view', {})).counts;
+  applySeeds(s.daemon, 'macos');
+  const v = await s.client.call('requests.view', {});
+  const ids = v.alerts.filter((r) => r.source === 'macos').map((r) => [r.id, r.need]);
+  assert.deepEqual(ids.sort(), [
+    ['1', 'alert'],
+    ['2', 'alert'],
+    ['3', 'alert'],
+  ]);
+  assert.deepEqual([v.turn.filter((r) => r.source === 'macos'), v.counts], [[], before]);
+  await assert.rejects(s.client.call('warning.dismiss', { id: '1', request_id: 'd1' }), /no warning/);
 });

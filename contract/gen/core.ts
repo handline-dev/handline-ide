@@ -381,7 +381,7 @@ export type RequestId = string;
 export type SettingsValues = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). */
   dev_mode?: boolean;
-  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). */
+  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). */
   push_allow?: boolean;
   /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). */
   push_decide?: boolean;
@@ -421,7 +421,7 @@ export type SettingsValues = {
 export type SettingsChanges = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default). */
   dev_mode?: boolean | null;
-  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
+  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
   push_allow?: boolean | null;
   /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
   push_decide?: boolean | null;
@@ -620,7 +620,7 @@ export type AttachmentRemoved = {
 /** Why a For you item is out of its group and when it returns: at the time `until`, or when the task `after_task` is done or discarded; exactly one is present. The founder's choice, kept in NavPrefs.later under the item's `kind:id`; the daemon reads it in the for_you count and the apps hide and return the item on their clock and on task.changed. */
 export type Later = unknown | unknown;
 
-/** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, need permission, counted in Your turn as a row of their own). A plain say is not an item: nothing is asked. */
+/** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked. */
 export type ForYouItem = {
   kind: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos";
   /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
@@ -631,7 +631,7 @@ export type ForYouItem = {
   title: string;
   /** The task the item is on; null for one on no task. The items of one task are one row of the turn and one in the count. */
   task: number | null;
-  /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand), note (news of a task, which its holder acts on). An alert or a note is in no count. */
+  /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert or a note is in no count. */
   need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "alert" | "note";
   /** When it began to wait. */
   since: Timestamp;

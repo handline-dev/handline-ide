@@ -567,7 +567,7 @@ export type PendingRequest = {
   task: number | null;
   /** The task's title; for an item with no task, its own line (a prompt's command or tool, a proposal's title, a warning in plain words). */
   title: string;
-  /** The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), or warning (the daemon needs the founder to act: see warning). */
+  /** The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), or warning (the daemon needs the founder to act: see warning; or a macOS permission window is up: see macos). */
   kind: "allow" | "decide" | "ask" | "warning";
   /** The inbox ids of the answer-needed items. */
   items: number[];
@@ -669,7 +669,7 @@ export type RequestsViewRow = PendingRequest & {
   state: ("draft" | "queued" | "doing" | "done" | "discarded") | null;
   /** The founder holds the top turn of the row's open task: only there does giving back pass a turn. */
   my_turn: boolean;
-  /** What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), alert (about the machine: only in alerts, or in later when one was put off). */
+  /** What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), alert (about the machine, or a macOS permission window: only in alerts, or in later when one about the machine was put off). */
   need: "approval" | "decision" | "question" | "permission" | "proposal" | "alert";
   /** The proposal a proposal row is, as proposal.list shows it; null for any other row. */
   proposal: Proposal | null;
@@ -725,7 +725,7 @@ export type WarningAnswer = {
 export type RequestsView = {
   /** What waits on the founder, newest first by last_at: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), and an item with no task (a permission request, a proposal) as its own row. A row leaves when it is resolved (answered, passed, delivered, its time gone) or put off (NavPrefs.later), never by being read. */
   turn: RequestsViewRow[];
-  /** The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
+  /** The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice, and each row of macOS permission windows with one still up, source macos, which goes by itself and warning.dismiss never touches), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
   alerts: RequestsViewRow[];
   /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
   later: RequestsViewRow[];

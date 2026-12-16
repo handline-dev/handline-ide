@@ -2228,7 +2228,7 @@
        "ask",
        "warning"
       ],
-      "description": "The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), or warning (the daemon needs the founder to act: see warning)."
+      "description": "The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), or warning (the daemon needs the founder to act: see warning; or a macOS permission window is up: see macos)."
      },
      "items": {
       "type": "array",
@@ -2589,7 +2589,7 @@
          "proposal",
          "alert"
         ],
-        "description": "What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), alert (about the machine: only in alerts, or in later when one was put off)."
+        "description": "What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), alert (about the machine, or a macOS permission window: only in alerts, or in later when one about the machine was put off)."
        },
        "proposal": {
         "oneOf": [
@@ -2786,7 +2786,7 @@
       "items": {
        "$ref": "#/components/schemas/RequestsViewRow"
       },
-      "description": "The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
+      "description": "The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice, and each row of macOS permission windows with one still up, source macos, which goes by itself and warning.dismiss never touches), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
      },
      "later": {
       "type": "array",

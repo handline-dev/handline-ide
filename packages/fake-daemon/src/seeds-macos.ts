@@ -58,12 +58,12 @@ const title = (m: MacAsk) =>
     .map((a) => a.name)
     .join(', ');
 
-/** Its row in Requests › Your turn, as the daemon's for a macos item. */
+/** Its row in the alerts, as the daemon's for a macos item. */
 function row(d: FakeDaemon, m: MacAsk) {
   d.tasks.warnings.push({
     task: m.task,
     title: title(m),
-    kind: 'allow',
+    kind: 'warning',
     source: 'macos',
     id: m.id,
     agent: m.agent,
@@ -97,12 +97,12 @@ export const MACOS_SEEDS: Record<string, (d: FakeDaemon) => void> = {
           id: FOUR.id,
           task: FOUR.task,
           agent: ARCHITECT,
-          need: 'permission',
+          need: 'alert',
           title: title(FOUR),
           since: FOUR.since,
           macos: FOUR,
         },
-        count: 1,
+        count: d.tasks.pending().filter((r) => r.kind !== 'warning').length,
         notice: {
           id: 'macos:1',
           kind: 'allow',

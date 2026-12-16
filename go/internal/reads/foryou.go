@@ -183,8 +183,8 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 }
 
 // waitItems are what agents wait on that the person the reads are for answers, or sees answered elsewhere: the macOS permission windows
-// an agent's command raised, while one is up (macOS alone answers them, so they are news of what waits), and the prompts that stand, each
-// for the person whose turn it is.
+// an agent's command raised, while one is up (macOS alone answers them, so they are alerts and in no count), and the prompts that stand,
+// each for the person whose turn it is.
 func (e *Env) waitItems(owner bool) ([]map[string]any, error) {
 	var out []map[string]any
 	macs, err := e.macAsksFor(owner)
@@ -193,7 +193,7 @@ func (e *Env) waitItems(owner bool) ([]map[string]any, error) {
 	}
 	for _, r := range macs {
 		task, _ := r["task"].(int64)
-		it := forYouItem(KindMacAsk, r["id"].(string), task, r["agent"], macAskTitle(r), NeedPermission, r["since"])
+		it := forYouItem(KindMacAsk, r["id"].(string), task, r["agent"], macAskTitle(r), NeedAlert, r["since"])
 		it["macos"] = r
 		out = append(out, it)
 	}

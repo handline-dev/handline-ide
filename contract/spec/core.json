@@ -2449,7 +2449,7 @@
      "push_allow": {
       "type": "boolean",
       "default": true,
-      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice)."
+      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice)."
      },
      "push_decide": {
       "type": "boolean",
@@ -2597,7 +2597,7 @@
         "type": "null"
        }
       ],
-      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
+      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
      },
      "push_decide": {
       "oneOf": [
@@ -3346,7 +3346,7 @@
    },
    "ForYouItem": {
     "type": "object",
-    "description": "One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, need permission, counted in Your turn as a row of their own). A plain say is not an item: nothing is asked.",
+    "description": "One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked.",
     "properties": {
      "kind": {
       "type": "string",
@@ -3401,7 +3401,7 @@
        "alert",
        "note"
       ],
-      "description": "What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand), note (news of a task, which its holder acts on). An alert or a note is in no count."
+      "description": "What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert or a note is in no count."
      },
      "since": {
       "$ref": "#/components/schemas/Timestamp",

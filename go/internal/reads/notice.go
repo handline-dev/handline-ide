@@ -70,6 +70,9 @@ func (e *Env) NoticeID(it map[string]any) (string, error) {
 func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 	need := fmt.Sprint(it["need"])
 	kind := noticeOfNeed[need]
+	if it["kind"] == KindMacAsk { // an alert, but what it tells of is a permission
+		kind = NoticeAllow
+	}
 	if kind == "" || !e.noticeOn(kind) {
 		return nil, nil
 	}

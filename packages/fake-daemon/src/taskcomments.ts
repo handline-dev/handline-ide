@@ -115,7 +115,7 @@ export class TaskComments extends TaskStore {
   /** warning.dismiss: the warning leaves requests.view and the dismissal is kept; false when there is no warning by that id. A
    *  second dismissal is accepted and keeps nothing. */
   dismissWarning(id: string): boolean {
-    const w = this.warnings.find((x) => x.id === id);
+    const w = this.warnings.find((x) => x.id === id && x.source !== 'macos');
     if (!w) return false;
     if (!this.dismissed.has(id)) {
       this.host.emit('for_you', 'for_you.closed', { title: w.title, data: { kind: 'machine', id } });
