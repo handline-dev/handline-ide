@@ -293,7 +293,11 @@ func (p *Placer) lacking(node string, n need, b runner.Beat, heard bool) nodes.W
 	if n.anyLogin {
 		return nodes.Why{}
 	}
-	return p.Reg.AccountsWhy(n.agent, n.cli, node, b, heard)
+	why := p.Reg.AccountsWhy(n.agent, n.cli, node, b, heard)
+	if why.Cause == team.OffRule {
+		why.Workspace = n.workspace
+	}
+	return why
 }
 
 // full is why node is at its CPU limit, "" when it has room or none of its agents is mid-turn: a machine with no agent working never holds

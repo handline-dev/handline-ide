@@ -279,8 +279,9 @@ func (r *Registry) loginsMoved(before, now map[string]string) {
 }
 
 // Why is why an agent cannot start on a machine: Text in words said of the machine, Kind what the app pairs with its fix, Vendor whose
-// login or CLI it is about, and Account the account it is about, with what keeps the agent off it in Detail. The zero Why stops nothing.
-type Why struct{ Kind, Text, Vendor, Account, Detail string }
+// login or CLI it is about, and Account the account it is about, with what keeps the agent off it in Cause (team.AccountOff) and Detail, and
+// Workspace the one whose rule does. The zero Why stops nothing.
+type Why struct{ Kind, Text, Vendor, Account, Cause, Workspace, Detail string }
 
 // The kinds of Why the registry gives.
 const (
@@ -299,7 +300,7 @@ func (r *Registry) AccountsWhy(agent, vendor, node string, b runner.Beat, heard 
 	if r.StartsOn == nil {
 		return Why{}
 	}
-	ok, detail, acct := r.StartsOn(agent, where)
+	ok, off := r.StartsOn(agent, where)
 	if ok {
 		return Why{}
 	}
@@ -319,7 +320,7 @@ func (r *Registry) AccountsWhy(agent, vendor, node string, b runner.Beat, heard 
 		}
 	}
 	if !heard || login.Text == "" {
-		return Why{Kind: WhyAccount, Text: "none of its accounts can start there", Account: acct, Detail: detail}
+		return Why{Kind: WhyAccount, Text: "none of its accounts can start there", Account: off.Account, Cause: off.Cause, Detail: off.Why}
 	}
 	return login
 }

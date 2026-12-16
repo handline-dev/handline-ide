@@ -7,7 +7,7 @@ import { holdPlaced } from '#src/heldon.ts';
 import { newSession } from '#src/session.ts';
 import { githubOf } from '#src/modules.ts';
 import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
-import { OWNER } from '#src/names.ts';
+import { identOf, OWNER } from '#src/names.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -20,13 +20,16 @@ function siteOn(d: FakeDaemon, node: string, agents: string[]) {
   d.spaces.putOn('site', node);
 }
 
-/** What stops agents on a machine where the one account logged in, beta, is left out by their workspace's rule. */
-const NOT_IN_RULE = {
-  kind: 'account',
-  text: 'None of their accounts can start here',
-  detail: "Not in the workspace's accounts rule: review",
-  account: 'beta',
-} as const;
+/** What stops the site agents on a machine where the one account logged in, beta, is left out by their workspace's rule. */
+const notInRule = () =>
+  ({
+    kind: 'account',
+    text: 'None of their accounts can start here',
+    detail: "Not in the workspace's accounts rule: review",
+    account: 'beta',
+    cause: 'rule',
+    workspace: identOf('site').workspace,
+  }) as const;
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
   /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
@@ -64,7 +67,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: true,
       lent: {
         battery: false,
-        blockers: [{ ...NOT_IN_RULE, agents: ['site.docs'] }],
+        blockers: [{ ...notInRule(), agents: ['site.docs'] }],
         app: { version: '0.44.0', ready: '' },
       },
     });
@@ -99,7 +102,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: true,
       lent: {
         blockers: [
-          { ...NOT_IN_RULE, agents: site.slice(0, 5) },
+          { ...notInRule(), agents: site.slice(0, 5) },
           {
             kind: 'push',
             text: "Can't push to handline-ide",

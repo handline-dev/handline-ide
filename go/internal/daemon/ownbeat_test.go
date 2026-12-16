@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -79,11 +80,11 @@ func aloneMaster(t *testing.T) (d *Daemon, burn func(pct float64)) {
 func TestTheMastersBlockersChangingTellNodesChangedOnce(t *testing.T) {
 	d, burn := aloneMaster(t)
 	var paused atomic.Bool
-	d.nodes.StartsOn = func(string, string) (ok bool, why, account string) {
+	d.nodes.StartsOn = func(string, string) (ok bool, off team.AccountOff) {
 		if paused.Load() {
-			return false, "paused", "acct"
+			return false, team.AccountOff{Cause: team.OffPaused, Why: "paused", Account: "acct"}
 		}
-		return true, "", ""
+		return true, team.AccountOff{}
 	}
 	read := func() string {
 		var kinds []string

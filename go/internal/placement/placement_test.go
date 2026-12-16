@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/store"
@@ -257,7 +258,7 @@ func TestAPickCountsAsAnAverageSessionOrOneCore(t *testing.T) {
 func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
-	p.Reg.StartsOn = func(agent, n string) (bool, string, string) { return false, "", "" }
+	p.Reg.StartsOn = func(agent, n string) (bool, team.AccountOff) { return false, team.AccountOff{} }
 	if why := lacks(t, p, "bob"); why != "MacBook Air: none of its accounts can start there" {
 		t.Fatalf("no account: %q", why)
 	}
@@ -332,7 +333,7 @@ func TestACPULimitHoldsOnlyWhileAnAgentWorksThereAndAPersonPassesIt(t *testing.T
 func TestAMachineWithNoLoginOfTheAgentsIsNotHeldByTheMachine(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
-	p.Reg.StartsOn = func(string, string) (bool, string, string) { return false, "", "" }
+	p.Reg.StartsOn = func(string, string) (bool, team.AccountOff) { return false, team.AccountOff{} }
 	if p.Held("bob") == "" || p.HeldByMachine("bob") != "" {
 		t.Fatalf("no login there: Held %q, HeldByMachine %q", p.Held("bob"), p.HeldByMachine("bob"))
 	}

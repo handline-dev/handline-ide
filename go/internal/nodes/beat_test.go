@@ -226,7 +226,7 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	r.mu.Lock()
 	r.links = map[string]*rpc.Conn{"n1": nil}
 	r.mu.Unlock()
-	r.StartsOn = func(agent, node string) (bool, string, string) { return false, "", "" }
+	r.StartsOn = func(agent, node string) (bool, team.AccountOff) { return false, team.AccountOff{} }
 	if why := r.WaitFor("bob", "n1"); why != "no Claude login" {
 		t.Fatalf("no login there at all: %q", why)
 	}
@@ -234,7 +234,7 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	if why := r.WaitFor("bob", "n1"); why != "none of its accounts can start there" {
 		t.Fatalf("no account of bob's there: %q", why)
 	}
-	r.StartsOn = func(agent, node string) (bool, string, string) { return true, "", "" }
+	r.StartsOn = func(agent, node string) (bool, team.AccountOff) { return true, team.AccountOff{} }
 	if why := r.WaitFor("bob", "n1"); why != "" {
 		t.Fatalf("linked, with its account: %q", why)
 	}

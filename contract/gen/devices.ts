@@ -47,7 +47,7 @@ export type Node = {
   online: boolean;
   /** Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included. */
   on: boolean;
-  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from. */
+  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from. */
   blockers: {
     /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed, until one there goes through; account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
     kind: "login" | "cli" | "version" | "push" | "account" | "load" | "moving";
@@ -59,6 +59,10 @@ export type Node = {
     vendor?: string;
     /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there. */
     account?: string;
+    /** What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model. On an account row only, left out for any other cause. */
+    cause?: "paused" | "pinned_paused" | "other_person" | "rule" | "no_credits";
+    /** The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only. */
+    workspace?: string;
     /** The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing. */
     connect_github?: string;
     /** The keys of the agents it stops; empty for push, which is told by repo. */

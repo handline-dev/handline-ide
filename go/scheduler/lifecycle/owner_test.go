@@ -191,7 +191,7 @@ func TestStartsOnTakesThisMachinesLoginsAsLastLookedAt(t *testing.T) {
 	r.l.Ports.Accounts = loginsOf{in: map[string]bool{}}
 	seen := map[string]bool{"a": true}
 	r.l.Ports.OwnLogins = func() map[string]bool { return seen }
-	starts := func() bool { ok, _, _ := r.l.StartsOn(keys["shop"], ""); return ok }
+	starts := func() bool { ok, _ := r.l.StartsOn(keys["shop"], ""); return ok }
 	if !starts() || len(r.l.mayStartAccounts(keys["shop"])) != 0 {
 		t.Fatal("an account seen logged in starts no one, or a launch took it without reading its login")
 	}
@@ -208,10 +208,10 @@ func TestStartsOnSaysWhatKeepsTheAgentOffItsNearestAccount(t *testing.T) {
 	here := fakeDevices{"box": {"a": "/a", "b": "/b"}}
 	r.l.Ports.Devices = here
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, Paused: true}, names: map[string]string{"a": "Work Max"}}
-	says := func(what, why, acct string) {
+	says := func(what, cause, why, acct string) {
 		t.Helper()
-		if ok, w, a := r.l.StartsOn(shop, "box"); ok || w != why || a != acct {
-			t.Fatalf("%s: %v %q %q", what, ok, w, a)
+		if ok, off := r.l.StartsOn(shop, "box"); ok || off != (team.AccountOff{Cause: cause, Why: why, Account: acct}) {
+			t.Fatalf("%s: %v %+v", what, ok, off)
 		}
 	}
 	exec := func(q string) {
@@ -220,25 +220,34 @@ func TestStartsOnSaysWhatKeepsTheAgentOffItsNearestAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	says("both paused", "Paused: Work Max", "a")
+	says("both paused", "paused", "Paused: Work Max", "a")
 	set("shop", team.RuleAccounts, []string{"b"})
-	says("the first left out by the rule", "Paused: b", "b")
+	says("the first left out by the rule", "paused", "Paused: b", "b")
 	teamtest.Set(t, r.l.Home, "shop", "model", "m1")
 	if err := db.RefuseModel(r.l.Q, "b", "m1", 1); err != nil {
 		t.Fatal(err)
 	}
-	says("its model refused on the one the rule allows", "No usage credits for the model: b", "b")
+	says("its model refused on the one the rule allows", "no_credits", "No usage credits for the model: b", "b")
 	set("shop", team.RuleAccounts, []string{"c"})
-	says("both left out by the rule", "Not in the workspace's accounts rule: Work Max", "a")
+	says("both left out by the rule", "rule", "Not in the workspace's accounts rule: Work Max", "a")
 	exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
 	exec("UPDATE accounts SET owner = 'p2' WHERE name = 'a'")
-	says("one another person's, one left out", "Not in the workspace's accounts rule: b", "b")
+	says("one another person's, one left out", "rule", "Not in the workspace's accounts rule: b", "b")
 	delete(here["box"], "b")
-	says("another person's alone", "Another person's account: Work Max", "a")
+	says("another person's alone", "other_person", "Another person's account: Work Max", "a")
 	delete(here["box"], "a")
-	says("none logged in there", "", "")
+	says("none logged in there", "", "", "")
 	here["box"]["b"] = "/b"
 	set("shop", team.RuleAccounts, []string{"b", "c"})
 	teamtest.Set(t, r.l.Home, "shop", "account", "c")
-	says("pinned to one not logged in there", "it is pinned to c, which is not logged in or may not start", "c")
+	says("pinned to one not logged in there", "", "it is pinned to c, which is not logged in or may not start", "c")
+	here["box"]["c"] = "/c"
+	says("pinned to a paused one", "pinned_paused", "it is pinned to c, which is paused", "c")
+	set("shop", team.RuleAccounts, []string{"b"})
+	for pin, cause := range map[string]string{"a": team.OffOtherPerson, "b": team.OffNoCredits, "c": team.OffRule} {
+		teamtest.Set(t, r.l.Home, "shop", "account", pin)
+		if ok, off := r.l.StartsOn(shop, "box"); ok || off.Cause != cause || off.Account != pin {
+			t.Errorf("pinned to %s: %v %+v, want %s", pin, ok, off, cause)
+		}
+	}
 }

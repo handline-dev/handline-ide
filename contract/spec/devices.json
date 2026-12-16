@@ -194,6 +194,21 @@
          "type": "string",
          "description": "The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there."
         },
+        "cause": {
+         "type": "string",
+         "enum": [
+          "paused",
+          "pinned_paused",
+          "other_person",
+          "rule",
+          "no_credits"
+         ],
+         "description": "What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model. On an account row only, left out for any other cause."
+        },
+        "workspace": {
+         "type": "string",
+         "description": "The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only."
+        },
         "connect_github": {
          "type": "string",
          "description": "The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing."
@@ -216,7 +231,7 @@
        ],
        "additionalProperties": false
       },
-      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from."
+      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from."
      },
      "device": {
       "oneOf": [
