@@ -1,6 +1,6 @@
-// The town's windows (windows.ts holds them): at most two, floating over the picture in a place at its left and one at its right. A tab,
-// link or tab bar let go on the picture goes to the place on that half, joining the window there; on another tab bar it joins that one.
-// A window's maximize makes it as big as the town, and Esc makes it small again. On a phone's width the right one is a sheet below.
+// The town's windows (windows.ts holds them): at most two, floating over the picture in a place at its left and one at its right; two never
+// overlap. A tab, link or tab bar let go on the picture goes to the place on that half, joining the window there; on another tab bar it
+// joins that one, and at a side with no room it widens the window. On a phone's width the right one is a sheet below.
 import { AnimatePresence } from 'framer-motion';
 import { createContext, useContext, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { type IconFor } from '#src/Workspace.tsx';
@@ -9,30 +9,37 @@ import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
 import { openTabsOf, useCarryOut } from '#src/layout/carry.ts';
 import type { Asked } from '#src/layout/webFrom.ts';
-import { PANE_PLACE } from '#src/layout/paneGrip.tsx';
-import { CLOSED_KEPT, type Action } from '#src/layout/tree.ts';
-import { DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox } from '#src/ui/dnd.tsx';
+import { PANE_PLACE, type Widen } from '#src/layout/paneGrip.tsx';
+import { fitsOnScreen, paneMin } from '#src/layout/paneMin.ts';
+import { CLOSED_KEPT, type Action, type Edge } from '#src/layout/tree.ts';
+import { carriedTabs, DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox, type TabMove } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
-import { useEscape } from '#src/ui/useEscape.ts';
 import { useToastClear } from '#src/ui/toast.tsx';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
+import { stacked } from '#src/town/columns.ts';
 import { stepTown } from '#src/town/history.ts';
 import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
 import {
   closedIn,
+  columnIn,
   GAP,
-  WIN_MIN,
-  WIN_MOST,
   WIN_W,
   focusIn,
-  freeOf,
+  leastOf,
+  grownAs,
+  mostIn,
+  nearIn,
+  placedWidth,
   holdsOpen,
   other,
   paneShowing,
   reduceWindows,
   sheetOf,
+  sideOf,
+  takesAll,
+  unfilled,
   SIDES,
   widthsIn,
   type ClosedWin,
@@ -139,14 +146,14 @@ export function TownWindows({
     const asked = a.type === 'tree' ? a.action : a;
     // Bringing something up is a step Back returns from, as on the main screen; moving and resizing windows is not.
     if (a.type === 'show' || a.type === 'reopen' || STEPS.has(asked.type as Action['type'])) stepTown();
+    const grow = a.type === 'tree' ? growFor(a.action) : null;
     const gone = closedIn(w, a);
     if (gone) setClosed((c) => [...c, gone].slice(-CLOSED_KEPT));
-    setW((v) => reduceWindows(v, a));
+    setW((v) => reduceWindows(v, grow && a.type === 'tree' ? { ...a, grow } : a));
     // The keys follow what is brought up, and a tab picked by key keeps them in its pane.
     if (asked.type === 'show' || asked.type === 'open') keysTo(asked);
     if (asked.type === 'select') setFocus(asked.pane);
   };
-  useEscape(() => act({ type: 'max', side: null }), { on: !!w.max && !narrow });
   const reopen = () => {
     const last = closed.at(-1);
     if (!last) return;
@@ -157,18 +164,51 @@ export function TownWindows({
   };
   useLooseKeys({ reopen, on: !panesFocus || nearKeys });
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
-  const wides = widthsIn(width, w);
-  /** The most a window's edge is dragged to: WIN_MOST of the town, and never onto the other window. */
-  const mostOf = (side: Side) => {
-    const room = width - 3 * GAP - wides[other(side)];
-    return Math.min(Math.max(WIN_MIN, width * WIN_MOST), w[other(side)] ? room : width - 2 * GAP);
-  };
-  const coverOf = (side: Side) => (w[side] ? wides[side] + GAP : 0);
-  /** The box on screen of the place at `side`: its window as drawn, or a new one's. */
+  const min = paneMin.useValue();
+  const wides = widthsIn(width, w, min);
+  // What floats over the town keeps clear of the windows at their own widths while one fills the room.
+  const clearOf = w.fill ? widthsIn(width, unfilled(w), min) : wides;
+  const coverOf = (side: Side) => (w[side] ? clearOf[side] + GAP : 0);
+  /** The box on screen of the window at `side` once what is carried is let go there. */
   const boxOf = (side: Side) => {
     const r = rect();
-    const wide = w[side] ? wides[side] : Math.min(WIN_W, mostOf(side));
+    const tabs = carriedTabs();
+    const what: Moving = tabs ? { from: tabs.pane, tabs: tabs.tabs ?? [tabs.tab], shown: tabs.tab } : { opens: 'new', title: '' };
+    const wide = placedWidth({ width, w, min, side, what });
     return { left: side === 'left' ? r.left + GAP : r.right - GAP - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
+  };
+  const [nearUp, setNearUp] = useState(false);
+  const near = nearIn({ width, w, min });
+  const nearSide = narrow ? 'right' : near.side;
+  const nearWidth = near.width;
+  /** The room for a new column at `edge` of `pane`, where the pane has none and its window can widen; `tabs`: what is carried there. */
+  const columnAt = (pane: string, edge: Edge, tabs: TabMove | null) => {
+    const side = sideOf(w, pane);
+    if (!side || narrow || (edge !== 'left' && edge !== 'right') || fitsOnScreen(pane, edge)) return null;
+    const leaving = tabs && takesAll(w, tabs.pane, tabs.tabs ?? [tabs.tab]) ? tabs.pane : undefined;
+    if (leaving === pane) return null;
+    return columnIn({ width, w, side, min, beside: nearUp && !near.over ? nearWidth : 0, leaving });
+  };
+  const growFor = (a: Action) => {
+    if ((a.type !== 'open' && a.type !== 'move') || !a.to.edge) return null;
+    return columnAt(a.to.pane, a.to.edge, a.type === 'move' ? { pane: a.from, tab: a.tab, tabs: a.tabs } : null);
+  };
+  const widen: Widen = (pane, edge) => {
+    const grow = columnAt(pane, edge, carriedTabs());
+    const paneBox = (id: string) => document.querySelector(`[data-pane="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+    const at = paneBox(pane);
+    const side = sideOf(w, pane);
+    if (!grow || !at || !side || (edge !== 'left' && edge !== 'right')) return null;
+    const r = rect();
+    // Beside the pane it was stacked with, the column is as tall as both.
+    const pair = grow.leaving && stacked(w[side]!.root, pane, grow.leaving) ? paneBox(grow.leaving) : at;
+    const [top, bottom] = [Math.min(at.top, pair?.top ?? at.top), Math.max(at.bottom, pair?.bottom ?? at.bottom)];
+    const next = grownAs(w[side]!, { pane, edge, grow });
+    const left = side === 'right' ? r.right - GAP - next.w : r.left + GAP;
+    return {
+      column: { left: left + next.left, top, width: grow.add, height: bottom - top },
+      window: { left, top: r.top + GAP, width: next.w, height: r.height - 2 * GAP },
+    };
   };
   /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place away
    *  from the press. */
@@ -186,7 +226,15 @@ export function TownWindows({
   // Gone to the IDE, the windows' tabs open there as its own.
   useCarryOut('town', () => openTabsOf(SIDES.flatMap((s) => w[s]?.root ?? [])));
   const place = (what: Moving, side: Side) => act({ type: 'place', what, side: narrow ? 'right' : side });
-  const grip = useWindowGrip({ w, narrow, act, place, boxOf, halfOf: (x) => (x < rect().left + rect().width / 2 ? 'left' : 'right') });
+  const grip = useWindowGrip({
+    w,
+    narrow,
+    act,
+    place,
+    boxOf,
+    widen,
+    halfOf: (x) => (x < rect().left + rect().width / 2 ? 'left' : 'right'),
+  });
   const tree = (a: Action) => act({ type: 'tree', action: a });
   // A tab or a link dragged onto the picture goes to the place on the half it is let go on, outlined while held.
   const sceneDrop = useDropTarget({
@@ -207,9 +255,6 @@ export function TownWindows({
     if (paneShowing(w, { opens })) return open(opens, title);
     act({ type: 'place', what: { opens, title }, side });
   };
-  const [nearUp, setNearUp] = useState(false);
-  const nearSide = narrow ? 'right' : (freeOf(w, 'right') ?? 'right');
-  const nearWidth = w[nearSide] ? wides[nearSide] : Math.min(WIN_W, mostOf(nearSide));
   const nearCover = nearUp && nearSide === 'right' ? nearWidth + GAP : 0;
   const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearCover);
   const leftCover = narrow ? 0 : Math.max(coverOf('left'), nearUp && nearSide === 'left' ? nearWidth + GAP : 0);
@@ -259,15 +304,16 @@ export function TownWindows({
                   win={win}
                   side={side}
                   wide={wides[side]}
-                  most={mostOf(side)}
-                  big={w.max === side ? width - 2 * GAP : null}
-                  covered={!!w.max && w.max !== side}
+                  least={leastOf(win, min)}
+                  most={mostIn({ width, w, side, min })}
+                  folded={w.folded === side}
                   focus={focus}
                   onFocus={setFocus}
                   dispatch={tree}
                   reopen={reopen}
                   iconFor={iconFor}
                   grip={grip}
+                  onUnfold={() => act({ type: 'fill', side: null })}
                   onWidth={(px) => act({ type: 'width', side, w: px })}
                 />
               );

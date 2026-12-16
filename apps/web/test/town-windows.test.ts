@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { panes, stepRatio, type Node } from '#src/layout/tree.ts';
+import { columnsOf } from '#src/town/columns.ts';
 import {
   GAP,
   NONE,
+  STRIP,
   WIN_MOST,
   WIN_W,
   chatsShown,
   closedIn,
+  columnIn,
   focusIn,
+  grownAs,
   holdsOpen,
+  mostIn,
+  nearIn,
+  placedWidth,
   paneShowing,
   reduceWindows,
   sheetOf,
@@ -21,6 +28,8 @@ const run = (w: Windows, ...actions: WindowAction[]) => actions.reduce(reduceWin
 const show = (opens: string, side?: 'left' | 'right'): WindowAction => ({ type: 'show', opens, title: opens, side });
 const put = (opens: string, side: 'left' | 'right'): WindowAction => ({ type: 'place', what: { opens, title: opens }, side });
 const opens = (n: Node | null | undefined) => (n ? panes(n).map((p) => p.tabs.map((t) => t.opens)) : null);
+const min = { w: 320, h: 200 };
+const wide = (width: number, w: Windows) => widthsIn(width, w, min);
 const first = (n: Node) => panes(n)[0];
 const all = (n: Node) => ({ from: first(n).id, tabs: first(n).tabs.map((t) => t.id), shown: first(n).active });
 
@@ -89,43 +98,36 @@ describe('town windows', () => {
     expect(chatsShown(opened)).toEqual(new Set(['api', 'web']));
   });
 
-  it('makes one window big and small again, and forgets it when that window goes', () => {
-    const w = run(NONE, show('chat:api', 'right'), { type: 'max', side: 'right' });
-    expect(w.max).toBe('right');
-    expect(run(w, { type: 'max', side: null }).max).toBeNull();
-    expect(run(w, { type: 'max', side: 'left' }).max).toBeNull();
-    const p = first(w.right!.root);
-    expect(run(w, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.tabs[0].id } }).max).toBeNull();
-  });
-
-  it('gives the keys to a pane that is there, else the big window, else the first', () => {
+  it('gives the keys to a pane that is there, else the first on screen', () => {
     const w = run(NONE, show('chat:api', 'right'), show('task:7', 'left'));
     const [l, r] = [first(w.left!.root).id, first(w.right!.root).id];
     expect(focusIn(w, r)).toBe(r);
     expect(focusIn(w, 'gone')).toBe(l);
-    expect(focusIn(run(w, { type: 'max', side: 'right' }), 'gone')).toBe(r);
+    expect(focusIn(run(w, { type: 'fill', side: 'right' }), l)).toBe(r);
     expect(focusIn(NONE, 'gone')).toBe('');
   });
 });
 
 describe('window widths', () => {
-  it('draws each no wider than its share of the town, and two that would meet narrower together', () => {
+  it('draws each at its width, no wider than the town, and two that would meet narrower together', () => {
     const one = run(NONE, show('a', 'left'), { type: 'width', side: 'left', w: 5000 });
-    expect(widthsIn(1200, one)).toEqual({ left: 1200 * WIN_MOST, right: 0 });
+    expect(wide(1200, one)).toEqual({ left: 1200 - 2 * GAP, right: 0 });
+    const lone = run(NONE, show('a', 'left'));
+    expect(mostIn({ width: 1200, w: lone, side: 'left', min })).toBe(1200 * WIN_MOST);
     const two = run(one, { type: 'width', side: 'left', w: 700 }, show('b', 'right'), { type: 'width', side: 'right', w: 700 });
-    const d = widthsIn(1200, two);
+    const d = wide(1200, two);
     expect(d.left + d.right).toBeCloseTo(1200 - 3 * GAP);
     expect(d.left).toBeCloseTo(d.right);
-    const lone = run(NONE, show('a'));
-    expect(widthsIn(1200, lone)).toEqual({ left: 0, right: WIN_W });
+    const plain = run(NONE, show('a'));
+    expect(wide(1200, plain)).toEqual({ left: 0, right: WIN_W });
   });
 });
 
 describe('on a phone width', () => {
-  it('puts the left window into the sheet, keeping what the right one showed first, and makes nothing big', () => {
-    const w = run(NONE, show('requests', 'right'), show('chat:web', 'left'), { type: 'max', side: 'left' });
+  it('puts the left window into the sheet, keeping what the right one showed first, and fills nothing', () => {
+    const w = run(NONE, show('requests', 'right'), show('chat:web', 'left'), { type: 'fill', side: 'left' });
     const sheet = sheetOf(w);
-    expect([sheet.left, sheet.max]).toEqual([null, null]);
+    expect([sheet.left, sheet.fill, sheet.folded]).toEqual([null, null, null]);
     expect(opens(sheet.right?.root)).toEqual([['requests', 'chat:web']]);
     const left = run(NONE, show('chat:web', 'left'));
     expect(opens(sheetOf(left).right?.root)).toEqual([['chat:web']]);
@@ -148,10 +150,216 @@ describe('a tab bar holding something', () => {
   });
 });
 
-describe('a big window', () => {
-  it('moved whole stays big', () => {
-    const big = run(NONE, show('tasks', 'left'), { type: 'max', side: 'left' });
-    expect(run(big, { type: 'place', what: all(big.left!.root), side: 'right' }).max).toBe('right');
+describe('a window that fills the room', () => {
+  const two = run(NONE, show('chat:api', 'left'), show('task:7', 'right'), { type: 'width', side: 'left', w: 520 });
+  const full = run(two, { type: 'fill', side: 'right' });
+
+  it('folds the other to a strip, and both come back at their widths', () => {
+    expect(wide(1200, full)).toEqual({ left: STRIP, right: 1200 - 3 * GAP - STRIP });
+    expect(wide(1200, run(full, { type: 'fill', side: null }))).toEqual({ left: 520, right: WIN_W });
+    const alone = run(NONE, show('a'), { type: 'fill', side: 'right' });
+    expect(wide(1200, alone)).toEqual({ left: 0, right: 1200 - 2 * GAP });
+  });
+
+  it('dragged by its edge it has that width, the other still folded', () => {
+    expect(mostIn({ width: 1200, w: full, side: 'right', min })).toBe(1200 - 3 * GAP - STRIP);
+    const dragged = run(full, { type: 'width', side: 'right', w: 900 });
+    expect(dragged.fill).toBeNull();
+    expect(wide(1200, dragged)).toEqual({ left: STRIP, right: 900 });
+    const back = wide(1200, run(dragged, { type: 'fill', side: null }));
+    expect(back.left + back.right).toBeLessThanOrEqual(1200 - 3 * GAP + 0.01);
+  });
+
+  it('is wide enough for its columns once it is back', () => {
+    const p = first(full.right!.root);
+    const to = { pane: p.id, edge: 'right' as const };
+    const split = run(full, { type: 'tree', action: { type: 'open', opens: 'x', title: 'x', to } });
+    const back = run(split, { type: 'fill', side: null });
+    expect(wide(1600, back)).toEqual({ left: 520, right: 2 * min.w + 1 });
+  });
+
+  it('ends when something comes up in the other place, or when it goes', () => {
+    expect(run(full, show('chat:api'))).toMatchObject({ fill: null, folded: null });
+    expect(run(full, put('chat:web', 'left'))).toMatchObject({ fill: null, folded: null });
+    const alone = run(NONE, show('a', 'left'), { type: 'fill', side: 'left' });
+    expect(run(alone, put('b', 'right')).fill).toBeNull();
+    const p = first(full.right!.root);
+    expect(run(full, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.active } })).toMatchObject({
+      fill: null,
+      folded: null,
+    });
+    expect(paneShowing(full, { opens: 'chat:api' })).toBeUndefined();
+  });
+
+  it('moved whole to the free place still fills it', () => {
+    const big = run(NONE, show('tasks', 'left'), { type: 'fill', side: 'left' });
+    expect(run(big, { type: 'place', what: all(big.left!.root), side: 'right' }).fill).toBe('right');
+  });
+});
+
+describe('a column a window widens for', () => {
+  const drop = (
+    w: Windows,
+    { width, side, edge, opens = 'web:x' }: { width: number; side: 'left' | 'right'; edge: 'left' | 'right'; opens?: string },
+  ): WindowAction => ({
+    type: 'tree',
+    action: { type: 'open', opens, title: opens, to: { pane: first(w[side]!.root).id, edge } },
+    grow: columnIn({ width, w, side, min }),
+  });
+
+  it('is a new window wide, the column beside it as wide as it was, and gives its width back as it closes', () => {
+    const w = run(NONE, show('chat:api', 'right'));
+    const wider = run(w, drop(w, { width: 1600, side: 'right', edge: 'right' }));
+    expect(opens(wider.right?.root)).toEqual([['chat:api'], ['web:x']]);
+    expect(wider.right?.w).toBe(2 * WIN_W + 1);
+    expect([...columnsOf(wider.right!.root, wider.right!.w).values()]).toEqual([WIN_W, WIN_W]);
+    const p = panes(wider.right!.root)[1];
+    const shut = run(wider, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.active } });
+    expect(shut.right?.w).toBe(WIN_W);
+  });
+
+  it('keeps every other column as it was, in a window of two', () => {
+    const one = run(NONE, show('chat:api', 'left'));
+    const w = run(one, drop(one, { width: 2400, side: 'left', edge: 'right' }));
+    const split = w.left!.root;
+    const uneven = run(w, { type: 'tree', action: { type: 'resize', split: split.id, ratio: 0.4 } });
+    const three = run(uneven, drop(uneven, { width: 2400, side: 'left', edge: 'left', opens: 'web:y' }));
+    const px = [...columnsOf(three.left!.root, three.left!.w).values()];
+    [WIN_W, 384, 576].forEach((x, i) => expect(px[i]).toBeCloseTo(x));
+    const p = panes(three.left!.root)[0];
+    const shut = run(three, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.active } });
+    const after = [...columnsOf(shut.left!.root, shut.left!.w).values()];
+    [384, 576].forEach((x, i) => expect(after[i]).toBeCloseTo(x));
+  });
+
+  it('stops at the gap to the other window, narrower down to the least pane, then none', () => {
+    const w = run(NONE, show('a', 'left'), show('b', 'right'));
+    const used = 3 * GAP + 2 * WIN_W + 1;
+    expect(columnIn({ width: used + 352, w, side: 'right', min })?.add).toBe(352);
+    expect(columnIn({ width: used + 319, w, side: 'right', min })).toBeNull();
+    const width = used + 352;
+    const wider = run(w, drop(w, { width, side: 'right', edge: 'left' }));
+    const wides = wide(width, wider);
+    expect(wides.left + wides.right).toBeCloseTo(width - 3 * GAP);
+    expect(wides.left).toBe(WIN_W);
+    const full = run(w, { type: 'fill', side: 'right' });
+    expect(columnIn({ width: 1600, w: full, side: 'right', min })).toBeNull();
+  });
+
+  it('stays clear of the nearby window too, while that floats in the free place', () => {
+    const w = run(NONE, show('a', 'left'));
+    const width = 3 * GAP + 2 * WIN_W + 1 + 400;
+    expect(columnIn({ width, w, side: 'left', min })?.add).toBe(WIN_W);
+    expect(columnIn({ width, w, side: 'left', min, beside: WIN_W })?.add).toBe(400);
+  });
+
+  it('keeps the width when the column only moves within the window', () => {
+    const w = run(NONE, show('chat:api', 'right'));
+    const wider = run(w, drop(w, { width: 1600, side: 'right', edge: 'right' }));
+    const [a, b] = panes(wider.right!.root);
+    const moved = run(wider, { type: 'tree', action: { type: 'move', from: b.id, tab: b.active, to: { pane: a.id, edge: 'left' } } });
+    expect(moved.right?.w).toBe(wider.right?.w);
+    const p = panes(moved.right!.root)[0];
+    expect(run(moved, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.active } }).right?.w).toBe(WIN_W);
+  });
+});
+
+describe('a widened window', () => {
+  const closeShown = (p: ReturnType<typeof first>): WindowAction => ({
+    type: 'tree',
+    action: { type: 'closeTab', pane: p.id, tab: p.active },
+  });
+  const widened = (w: Windows, pane: string): Windows =>
+    run(w, {
+      type: 'tree',
+      action: { type: 'open', opens: 'web:x', title: 'x', to: { pane, edge: 'right' } },
+      grow: columnIn({ width: 1600, w, side: 'left', min }),
+    });
+  const one = run(NONE, show('chat:api', 'left'));
+  const top = first(one.left!.root).id;
+
+  it('gives the width back with a row below, and once the last pane of the new column closes', () => {
+    const below = (w: Windows, pane: string) =>
+      run(w, { type: 'tree', action: { type: 'open', opens: 'task:7', title: '7', to: { pane, edge: 'down' } } });
+    const row = widened(below(one, top), top);
+    expect(row.left?.w).toBe(2 * WIN_W + 1);
+    expect(run(row, closeShown(panes(row.left!.root)[1])).left?.w).toBe(WIN_W);
+
+    const col = widened(one, top);
+    const stacked = below(col, panes(col.left!.root)[1].id);
+    const [, upper, lower] = panes(stacked.left!.root);
+    const half = run(stacked, closeShown(upper));
+    expect(half.left?.w).toBe(2 * WIN_W + 1);
+    expect(run(half, closeShown(lower)).left?.w).toBe(WIN_W);
+  });
+
+  it('is as the preview shows it when a whole column moves beside another, and no narrower', () => {
+    const w = widened(one, top);
+    const [a, b] = panes(w.left!.root);
+    const grow = columnIn({ width: 1400, w, side: 'left', min, leaving: b.id })!;
+    const seen = grownAs(w.left!, { pane: a.id, edge: 'left', grow });
+    const move = { type: 'move' as const, from: b.id, tab: b.active, to: { pane: a.id, edge: 'left' as const } };
+    const moved = run(w, { type: 'tree', action: move, grow });
+    expect(seen).toEqual({ w: 2 * WIN_W + 1, left: 0 });
+    expect(moved.left?.w).toBe(seen.w);
+    expect(run(moved, closeShown(panes(moved.left!.root)[0])).left?.w).toBe(WIN_W);
+  });
+
+  it('gives the width back of a stacked column whose other pane moved out of it', () => {
+    const col = widened(one, top);
+    const b = panes(col.left!.root)[1];
+    const to = { pane: b.id, edge: 'down' as const };
+    const three = run(col, { type: 'tree', action: { type: 'open', opens: 'task:7', title: '7', to } });
+    const grow = columnIn({ width: 1600, w: three, side: 'left', min, leaving: b.id });
+    const move = { type: 'move' as const, from: b.id, tab: b.active, to: { pane: top, edge: 'right' as const } };
+    const out = run(three, { type: 'tree', action: move, grow });
+    const [, moved, below] = panes(out.left!.root);
+    expect(out.left?.w).toBe(3 * WIN_W + 2);
+    const less = run(out, closeShown(below));
+    expect(less.left?.w).toBeCloseTo(2 * WIN_W + 1);
+    expect(run(less, closeShown(moved)).left?.w).toBeCloseTo(WIN_W);
+  });
+
+  it('keeps its width as a column it did not widen for moves, and as that closes', () => {
+    const big = run(one, { type: 'width', side: 'left', w: 701 });
+    const to = { pane: top, edge: 'right' as const };
+    const split = run(big, { type: 'tree', action: { type: 'open', opens: 'task:7', title: '7', to } });
+    const b = panes(split.left!.root)[1];
+    const grow = columnIn({ width: 1600, w: split, side: 'left', min, leaving: b.id });
+    const move = { type: 'move' as const, from: b.id, tab: b.active, to: { pane: top, edge: 'left' as const } };
+    const moved = run(split, { type: 'tree', action: move, grow });
+    expect(moved.left?.w).toBe(701);
+    expect(run(moved, closeShown(panes(moved.left!.root)[0])).left?.w).toBe(701);
+  });
+
+  it('has the room of the other window when that goes with the tab carried', () => {
+    const two = run(one, show('task:7', 'right'));
+    expect(columnIn({ width: 1100, w: two, side: 'left', min })).toBeNull();
+    expect(columnIn({ width: 1100, w: two, side: 'left', min, leaving: two.right!.root.id })?.add).toBe(WIN_W);
+  });
+
+  it('has the nearby window over it when the free place has no room, and says how wide a drop there is', () => {
+    const w = widened(one, top);
+    for (const width of [1000, 1100]) expect(nearIn({ width, w, min })).toMatchObject({ side: 'left', over: true });
+    expect(nearIn({ width: 1600, w, min })).toEqual({ side: 'right', width: WIN_W, over: false });
+    const what = { opens: 'tasks', title: 'tasks' };
+    const dropped = run(w, { type: 'place', what, side: 'right' });
+    expect(placedWidth({ width: 1100, w, min, side: 'right', what })).toBe(wide(1100, dropped).right);
+    expect(wide(1100, dropped).right).toBeGreaterThan(min.w);
+  });
+});
+
+describe('a folded window', () => {
+  const two = run(NONE, show('chat:api', 'left'), show('web:x', 'right'), { type: 'fill', side: 'left' });
+
+  it('is back when a tab in it is picked', () => {
+    const p = first(two.right!.root);
+    expect(run(two, { type: 'tree', action: { type: 'select', pane: p.id, tab: p.active } })).toMatchObject({ fill: null, folded: null });
+  });
+
+  it('leaves the nearby window over the open one once that no longer fills', () => {
+    const w = run(two, { type: 'width', side: 'left', w: 600 });
+    expect(nearIn({ width: 1600, w, min })).toEqual({ side: 'left', width: 600, over: true });
   });
 });
 

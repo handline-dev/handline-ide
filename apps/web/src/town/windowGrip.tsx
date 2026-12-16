@@ -1,9 +1,9 @@
 // What a town window's tab bar does (Windows.tsx): its handle carries it to the place on the half it is let go on, or onto another tab
-// bar; its menu closes it, moves it to the other place or makes it big; its first tab bar has the maximize button.
+// bar; its menu closes it, moves it to the other place or gives it all the room (Fill); its first tab bar has the Fill button.
 import { ArrowLeftRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from 'react';
 import { Workspace, type Dispatch, type Grip, type IconFor } from '#src/Workspace.tsx';
-import type { At } from '#src/layout/paneGrip.tsx';
+import type { At, Widen } from '#src/layout/paneGrip.tsx';
 import { holds, panes, type Pane } from '#src/layout/tree.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -45,6 +45,7 @@ export function useWindowGrip({
   place,
   boxOf,
   halfOf,
+  widen,
 }: {
   w: Windows;
   narrow: boolean;
@@ -52,13 +53,14 @@ export function useWindowGrip({
   place: (what: Moving, side: Side) => void;
   boxOf: (side: Side) => Box;
   halfOf: (x: number) => Side;
+  widen: Widen;
 }): Grip {
   return (pane) => {
     const side = sideOf(w, pane.id) ?? 'right';
-    const big = w.max === side;
+    const full = w.fill === side;
     const first = w[side] && panes(w[side].root)[0].id === pane.id;
     const close = () => act({ type: 'closeTabs', pane: pane.id, tabs: pane.tabs.map((t) => t.id) });
-    const sizeIt = () => act({ type: 'max', side: big ? null : side });
+    const sizeIt = () => act({ type: 'fill', side: full ? null : side });
     const onDrop = (drop: Parameters<ReturnType<Grip>['onDrop']>[0], at: At) => {
       if (!drop) return;
       if ('place' in drop) return place(all(pane), halfOf(at.x));
@@ -77,8 +79,8 @@ export function useWindowGrip({
             <MenuItem icon={<ArrowLeftRight size={14} />} onClick={() => place(all(pane), other(side))}>
               {side === 'left' ? 'Move right' : 'Move left'}
             </MenuItem>
-            <MenuItem icon={big ? <Minimize2 size={14} /> : <Maximize2 size={14} />} onClick={sizeIt}>
-              {big ? 'Restore' : 'Maximize'}
+            <MenuItem icon={full ? <Minimize2 size={14} /> : <Maximize2 size={14} />} onClick={sizeIt}>
+              {full ? 'Restore' : 'Fill'}
             </MenuItem>
           </>
         )}
@@ -91,10 +93,11 @@ export function useWindowGrip({
       floatBox: (at: At) => boxOf(narrow ? 'right' : halfOf(at.x)),
       menu,
       splits: false,
+      widen,
       extra:
         first && !narrow ? (
-          <IconButton label={big ? 'Restore' : 'Maximize'} onClick={sizeIt}>
-            {big ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          <IconButton label={full ? 'Restore' : 'Fill'} onClick={sizeIt}>
+            {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </IconButton>
         ) : undefined,
     };

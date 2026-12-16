@@ -209,6 +209,10 @@ describe('layout tree', () => {
     const atLeft = { clientX: 5, clientY: 50 };
     expect(zoneAt(atLeft, el)).toBe('left');
     expect(zoneAt(atLeft, el, (side) => side !== 'left')).toBe('center');
+    expect(zoneAt({ clientX: 13, clientY: 50 }, el)).toBe('center');
+    const wide = { ...r, right: 2000, width: 2000 };
+    const big = { getBoundingClientRect: () => wide } as HTMLElement;
+    expect([79, 81].map((x) => zoneAt({ clientX: x, clientY: 50 }, big))).toEqual(['left', 'center']);
   });
 });
 

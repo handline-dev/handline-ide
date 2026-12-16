@@ -12,7 +12,15 @@ const MOVE = 'application/x-handline-tab-move';
 export type TabMove = { pane: string; tab: string; tabs?: string[] };
 export type TabDrag = { move: TabMove } | { open: { opens: string; title: string; from?: string | null } };
 
+/** The tabs being carried: during dragover the browser does not give the payload. None for a thing to open. */
+let tabsCarried: TabMove | null = null;
+export const carriedTabs = () => tabsCarried;
+export function carryTabs(tabs: TabMove | null) {
+  tabsCarried = tabs;
+}
+
 export function startTabDrag(e: DragEvent, drag: TabDrag) {
+  carryTabs('move' in drag ? drag.move : null);
   e.dataTransfer.setData(MIME, JSON.stringify(drag));
   if ('move' in drag) e.dataTransfer.setData(MOVE, '');
   e.dataTransfer.effectAllowed = 'move' in drag ? 'move' : 'copy';
@@ -46,7 +54,10 @@ export function readTabDrag(e: DragEvent): TabDrag | null {
 
 export type Zone = 'center' | 'left' | 'right' | 'up' | 'down';
 
-/** The outer quarter of each side is that side's zone; the rest is the center. A side `fits` refuses (no room for a new pane there)
+/** A side's zone: this much of the pane at that side, and at most this many px. */
+const SIDE = { share: 0.12, most: 80 };
+
+/** The outer strip of each side (SIDE) is that side's zone; the rest is the center. A side `fits` refuses (no room for a new pane there)
  *  is center too. */
 export function zoneAt(
   e: Pick<DragEvent, 'clientX' | 'clientY'>,
@@ -54,14 +65,17 @@ export function zoneAt(
   fits: (side: Exclude<Zone, 'center'>) => boolean = () => true,
 ): Zone {
   const r = el.getBoundingClientRect();
+  const x = Math.min(r.width * SIDE.share, SIDE.most);
+  const y = Math.min(r.height * SIDE.share, SIDE.most);
+  // How far into its zone the pointer is, 1 at its inner edge.
   const d = {
-    left: (e.clientX - r.left) / r.width,
-    right: (r.right - e.clientX) / r.width,
-    up: (e.clientY - r.top) / r.height,
-    down: (r.bottom - e.clientY) / r.height,
+    left: (e.clientX - r.left) / x,
+    right: (r.right - e.clientX) / x,
+    up: (e.clientY - r.top) / y,
+    down: (r.bottom - e.clientY) / y,
   };
   const [side, dist] = Object.entries(d).sort((x, y) => x[1] - y[1])[0] as [Exclude<Zone, 'center'>, number];
-  return dist < 0.25 && fits(side) ? side : 'center';
+  return dist < 1 && fits(side) ? side : 'center';
 }
 
 /** How far below a tab bar a dragged tab still counts as on the bar, so a small wobble reorders instead of splitting the pane. */
@@ -96,8 +110,10 @@ function zoneRect(pane: DOMRect, zone: Zone) {
 }
 
 type Box = { left: number; top: number; width: number; height: number };
+/** `window`: the window as it would be, when it widens for what is dropped. */
+type Drop = { box: Box; window: Box | null; on: boolean; glide: boolean };
 /** One highlight for the whole screen, so it glides from zone to zone and pane to pane instead of jumping. */
-let dropBox = { box: { left: 0, top: 0, width: 0, height: 0 }, on: false, glide: false };
+let dropBox: Drop = { box: { left: 0, top: 0, width: 0, height: 0 }, window: null, on: false, glide: false };
 const dropMoved = listeners();
 /** Shows where a dragged tab would land on `pane` (its body element). Leaving a place keeps the highlight where it is: crossing the
  *  gap between two panes or bars it waits there and glides on; it goes when the drag leaves the drop area or ends (ZoneHighlight). */
@@ -111,9 +127,12 @@ export function showSlot(bar: HTMLElement, x: number) {
 }
 /** Shows a box on screen where something dropped would appear (a new floating tab bar). */
 export const showBox = (box: Box) => place(box);
-function place(box: Box) {
+/** A drop a window widens for: the new column's box on screen, and the window's as it would be. */
+export type Widened = { column: Box; window: Box };
+export const showWidened = ({ column, window }: Widened) => place(column, window);
+function place(box: Box, window: Box | null = null) {
   // Shown again, it appears where it is; only a move while shown glides.
-  dropBox = { box, on: true, glide: dropBox.on };
+  dropBox = { box, window, on: true, glide: dropBox.on };
   dropMoved.emit();
 }
 /** Takes the highlight away; a drag that is not the browser's (a tab bar's handle) calls it when let go. */
@@ -127,27 +146,40 @@ export const DROP_AREA = 'data-drop-area';
 
 /** The highlight of where a dragged tab would land; mounted once by the app. */
 export function ZoneHighlight() {
-  const { box, on, glide } = useSyncExternalStore(dropMoved.subscribe, () => dropBox);
+  const { box, window: wide, on, glide } = useSyncExternalStore(dropMoved.subscribe, () => dropBox);
   useEffect(() => {
     const over = (e: globalThis.DragEvent) => {
       if (!(e.target instanceof Element && e.target.closest(`[${DROP_AREA}]`))) hideZone();
     };
+    const ended = () => {
+      carryTabs(null);
+      hideZone();
+    };
     addEventListener('dragover', over);
-    addEventListener('dragend', hideZone);
-    addEventListener('drop', hideZone);
+    addEventListener('dragend', ended);
+    addEventListener('drop', ended);
     return () => {
       removeEventListener('dragover', over);
-      removeEventListener('dragend', hideZone);
-      removeEventListener('drop', hideZone);
+      removeEventListener('dragend', ended);
+      removeEventListener('drop', ended);
     };
   }, []);
   return (
-    <motion.div
-      aria-hidden
-      initial={false}
-      animate={{ ...box, opacity: on ? 1 : 0 }}
-      transition={{ ...(glide ? spring : { duration: 0 }), opacity: { duration: 0.1 } }}
-      className="pointer-events-none fixed z-40 rounded-md border-2 border-accent bg-accent/10"
-    />
+    <>
+      <motion.div
+        aria-hidden
+        initial={false}
+        animate={{ ...box, opacity: on ? 1 : 0 }}
+        transition={{ ...(glide ? spring : { duration: 0 }), opacity: { duration: 0.1 } }}
+        className={`pointer-events-none fixed z-40 rounded-md ${wide ? 'bg-accent/30' : 'border-2 border-accent bg-accent/10'}`}
+      />
+      {on && wide && (
+        <div
+          aria-hidden
+          style={wide}
+          className="pointer-events-none fixed z-40 rounded-md border-2 border-dashed border-accent bg-accent/10"
+        />
+      )}
+    </>
   );
 }

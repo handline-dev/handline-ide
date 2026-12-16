@@ -3,9 +3,21 @@
 // follows the pointer.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type MouseEvent } from 'react';
 import { MenuAt } from '#src/ui/Menu.tsx';
-import { halfAt, hideZone, showBox, showZone, zoneAt, type Zone } from '#src/ui/dnd.tsx';
+import {
+  carryTabs,
+  halfAt,
+  hideZone,
+  showBox,
+  showWidened,
+  showZone,
+  zoneAt,
+  type TabMove,
+  type Widened,
+  type Zone,
+} from '#src/ui/dnd.tsx';
 import { DRAG_SLOP } from '#src/ui/dragSlop.ts';
 import { fitsOnScreen } from '#src/layout/paneMin.ts';
+import type { Edge } from '#src/layout/tree.ts';
 
 /** On a pane's body: its id. */
 export const PANE_BODY = 'data-pane-body';
@@ -15,12 +27,26 @@ export const PANE_PLACE = 'data-pane-place';
 export type PaneDrop = { pane: string; zone: Zone } | { place: string; half: 'left' | 'right' };
 export type At = { x: number; y: number };
 
+/** What a window that can widen (the town's) would look like with a new column at this side of a pane with no room there; null: it cannot. */
+export type Widen = (pane: string, side: Edge) => Widened | null;
+
+/** The zone of pane `pane` (its body `el`) the pointer is in: a side only with room for a new pane there, or in a window that widens for it. */
+export const paneZone = (e: Parameters<typeof zoneAt>[0], el: HTMLElement, { pane, widen }: { pane: string; widen?: Widen }) =>
+  zoneAt(e, el, (side) => fitsOnScreen(pane, side) || !!widen?.(pane, side));
+
+/** Shows where a drop in `zone` of pane `pane` lands. */
+export function showPaneZone(el: HTMLElement, zone: Zone, { pane, widen }: { pane: string; widen?: Widen }) {
+  const wide = zone === 'center' || fitsOnScreen(pane, zone) ? null : widen?.(pane, zone);
+  if (wide) showWidened(wide);
+  else showZone(el, zone);
+}
+
 /** What takes a tab bar let go at (x, y). */
-export function dropAt({ x, y }: At): { el: HTMLElement; drop: PaneDrop } | null {
+export function dropAt({ x, y }: At, widen?: Widen): { el: HTMLElement; drop: PaneDrop } | null {
   const el = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[${PANE_BODY}],[${PANE_PLACE}]`);
   if (!el) return null;
   const pane = el.getAttribute(PANE_BODY);
-  if (pane) return { el, drop: { pane, zone: zoneAt({ clientX: x, clientY: y }, el, (side) => fitsOnScreen(pane, side)) } };
+  if (pane) return { el, drop: { pane, zone: paneZone({ clientX: x, clientY: y }, el, { pane, widen }) } };
   return { el, drop: { place: el.getAttribute(PANE_PLACE) ?? '', half: halfAt({ clientX: x }, el) } };
 }
 
@@ -36,10 +62,12 @@ export type GripProps = {
   floatBox?: (at: At) => { left: number; top: number; width: number; height: number };
   /** The items a click or a right-click on the handle opens. */
   menu?: ReactNode;
-  /** Buttons the tab bar shows at its end, for where it is (the town's maximize). */
+  /** Buttons the tab bar shows at its end, for where it is (the town's Fill). */
   extra?: ReactNode;
   /** Whether the tab bar offers its split button; the town's windows do not. */
   splits?: boolean;
+  /** In a window that widens for a new column (the town's): the window with it. */
+  widen?: Widen;
 };
 
 /** The shown tab's title under the pointer while a docked tab bar is carried: a plain element, as the tab drag's own picture is. */
@@ -55,7 +83,16 @@ function chipAt(chip: HTMLElement | null, text: string, p: At): HTMLElement {
   return el;
 }
 
-export function PaneGrip({ label, onDrop, onKey, hint = 'Drag to move this tab bar', floatBox, menu }: GripProps) {
+export function PaneGrip({
+  label,
+  onDrop,
+  onKey,
+  hint = 'Drag to move this tab bar',
+  floatBox,
+  menu,
+  widen,
+  carries,
+}: GripProps & { carries: TabMove }) {
   const start = useRef<At | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -68,23 +105,25 @@ export function PaneGrip({ label, onDrop, onKey, hint = 'Drag to move this tab b
     () => () => {
       if (!chip.current) return;
       chip.current.remove();
+      carryTabs(null);
       hideZone();
     },
     [],
   );
   const over = (p: At) => {
-    const hit = dropAt(p);
-    if (hit && 'zone' in hit.drop) showZone(hit.el, hit.drop.zone);
+    const hit = dropAt(p, widen);
+    if (hit && 'zone' in hit.drop) showPaneZone(hit.el, hit.drop.zone, { pane: hit.drop.pane, widen });
     else if (hit && floatBox) showBox(floatBox(p));
     else hideZone();
   };
   const end = (p: At | null) => {
     const dragged = moved.current;
-    const drop = dragged && p ? (dropAt(p)?.drop ?? null) : null;
+    const drop = dragged && p ? (dropAt(p, widen)?.drop ?? null) : null;
     start.current = null;
     moved.current = false;
     chip.current?.remove();
     chip.current = null;
+    carryTabs(null);
     hideZone();
     if (dragged && p) onDrop(drop, p);
     clicked.current = !dragged && !!p;
@@ -101,6 +140,7 @@ export function PaneGrip({ label, onDrop, onKey, hint = 'Drag to move this tab b
     const p = { x: e.clientX, y: e.clientY };
     if (!moved.current && Math.hypot(p.x - s.x, p.y - s.y) < DRAG_SLOP) return;
     moved.current = true;
+    carryTabs(carries);
     chip.current = chipAt(chip.current, label, p);
     over(p);
   };
