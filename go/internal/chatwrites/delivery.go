@@ -51,8 +51,8 @@ func receiptMap(r supervisor.ChatReceipt) map[string]any {
 	return map[string]any{"state": r.State, "uuid": r.UUID}
 }
 
-// refreshSend makes a repeat of chat.send answer with the receipt as it is now. A message taken back (by the person, or because it was not
-// typed while the call waited) is not sent again by a retry.
+// refreshSend makes a repeat of chat.send answer with the receipt as it is now. A message taken back since the call answered
+// is not sent again by a retry; one the call itself took back leaves no record to repeat (takeBack).
 func (w *writes) refreshSend(c *rpc.Conn, reply map[string]any) error {
 	n, ok := reply["request"].(float64) // a kept reply is read back as JSON
 	if !ok {
@@ -64,7 +64,7 @@ func (w *writes) refreshSend(c *rpc.Conn, reply map[string]any) error {
 		return err
 	}
 	if row.State == "withdrawn" {
-		return rpc.Refused(fmt.Sprintf("message %d was withdrawn: send it again under a new request_id", rid), "state", "")
+		return rpc.Refused("this message was taken back before it was sent; send it again if you still want it to go", "state", "")
 	}
 	r, has, err := w.e.ReceiptOf(w.e.DB, row)
 	if err != nil {

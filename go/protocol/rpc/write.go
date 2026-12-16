@@ -144,7 +144,7 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 	if _, err := db.Exec("DELETE FROM rpc_replies WHERE ts <= ?", now-int64(ReplyKeep.Seconds())); err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec("DELETE FROM write_effects WHERE created_at <= ?", now-int64(ReplyKeep.Seconds())); err != nil {
+	if err := dropEffects(db, now-int64(ReplyKeep.Seconds()), "", ""); err != nil { // this call's own stays until its reply is kept
 		return nil, err
 	}
 	b, err := json.Marshal(out)
@@ -234,4 +234,19 @@ func (s *Server) writeEvent(actor string, caller Caller, name, rid string, now i
 // RecordWrite leaves the generic event of a write for a method that took OwnEvent so that some of its calls leave none (a dry run).
 func (c *Conn) RecordWrite(name, rid string) error {
 	return c.srv.writeEvent(c.Caller.Actor(), c.Caller, name, rid, time.Now().Unix())
+}
+
+// Unrecord drops, in tx, the record Effect left of the write in hand: for a method whose effect stood and is taken back in tx, so a retry
+// runs the write again.
+func (c *Conn) Unrecord(tx *sql.Tx) error {
+	const noneByAge = 0
+	return dropEffects(tx, noneByAge, c.Caller.Writer(), c.callRID)
+}
+
+// dropEffects drops the records made up to before, and caller's of requestID.
+func dropEffects(q interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}, before int64, caller, requestID string) error {
+	_, err := q.Exec("DELETE FROM write_effects WHERE created_at <= ? OR (caller = ? AND request_id = ?)", before, caller, requestID)
+	return err
 }
