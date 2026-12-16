@@ -1,6 +1,6 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
 import { ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core/shared';
-import { SEND_BACK, foundersTurn, othersTurn, turnReply, type TaskReply } from '@handline/app-core/tasks';
+import { SEND_BACK, foundersTurn, openAsks, othersTurn, turnReply, type TaskReply } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import {
   closeSendBack,
@@ -24,7 +24,6 @@ import { Composer } from '#src/chat/Composer.tsx';
 import { WakeLine } from '#src/chat/agent/HoldBar.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { AssignPicker } from '#src/tools/TaskFields.tsx';
-import { openAsks } from '#src/tools/TaskWaiting.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { useMe } from '@handline/app-react';
 import { IconButton } from '#src/ui/IconButton.tsx';

@@ -48,3 +48,7 @@ export function withOpenTurn(
   };
   return { items: [...items, standIn].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), open: standIn };
 }
+
+/** The person's requests on this task still open: an answer to a comment that asked them ends these. */
+export const openAsks = (t: Pick<TaskDetail, 'requests'>, me: string) =>
+  (t.requests ?? []).filter((r) => (r.to === 'human' || isPerson(r.to, me)) && (r.state === 'queued' || r.state === 'landed'));
