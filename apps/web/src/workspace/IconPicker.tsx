@@ -1,4 +1,5 @@
 // A workspace's icon: its letter or a line icon, on one of the six tints; the daemon keeps it, so every device draws the same.
+import { tintOf } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import type { SettingValue } from '@handline/client';
 import {
@@ -52,12 +53,6 @@ export const ICONS = {
 type IconName = keyof typeof ICONS;
 
 export const TINTS = ['bg-series-1', 'bg-series-2', 'bg-series-3', 'bg-series-4', 'bg-series-5', 'bg-series-6'] as const;
-
-/** With no tint kept, the colour follows the key's number, so a rename keeps it and workspaces made one after another differ. */
-export const tintOf = (key: string) => {
-  const n = Number(/\d+$/.exec(key)?.[0] ?? [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7));
-  return n % TINTS.length;
-};
 
 /** The workspace's kept look: its icon component or uploaded image (neither for the letter) and its tint's index. */
 export function useLook(ws: string) {
