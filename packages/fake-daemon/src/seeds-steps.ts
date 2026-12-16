@@ -3,6 +3,8 @@ import type { TranscriptItem } from '@handline/client';
 import type { FakeDaemon } from '#src/daemon.ts';
 
 const ARCH = 'handline.architect';
+const UI = 'handline.ui'; // local-ref-ok: a fake agent
+const LANDER = 'handline.lander'; // local-ref-ok: a fake agent
 
 export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
   /** The architect's session is on a machine silent for 12 minutes: its chat foot says so. */
@@ -25,7 +27,7 @@ export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       landing: 'delivered',
     });
     d.chat.seed(ARCH, {
-      from: 'handline.ui',
+      from: UI,
       to: ARCH,
       kind: 'task',
       tasks: [{ id: 1684, title: 'Web UI design' }],
@@ -120,5 +122,42 @@ export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     d.chat.setWorking(ARCH, { running: true, line: 'Working' });
     const s = d.sessions.get(ARCH)!;
     s.fx.view = { ...s.fx.view, doing: { text: 'Bash Run the two pause tests 30 times under load', at: iso(1) } };
+  },
+  /** One task in three parts of the architect's chat, and three tasks opened one after another (HANDLINE_FAKE_SEEDS=task-parts). */
+  'task-parts': (d) => {
+    const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const say = (min: number, body: string) => d.chat.seed(ARCH, { from: 'human', to: ARCH, body, at: iso(min), landing: 'delivered' });
+    const open = (min: number, [id, title]: [number, string], { to, handed = false }: { to: string; handed?: boolean }) => {
+      d.tasks.seed({ id, from: ARCH, to, title, state: 'doing' });
+      d.chat.seed(ARCH, {
+        from: ARCH,
+        to,
+        kind: 'task',
+        tasks: [{ id, title }],
+        body: handed ? `T${id} handed to ${to}` : `T${id} opened for ${to}: ${title}`,
+        at: iso(min),
+        landing: 'delivered',
+      });
+    };
+    const step = (min: number, text: string) => d.chat.seedItem(ARCH, { at: iso(min), kind: 'tool', tool: 'Bash', text });
+    const comment = (min: number, task: number, text: string) =>
+      d.chat.seedItem(ARCH, {
+        at: iso(min),
+        kind: 'task_comment',
+        text,
+        task_comment: { task, comment: min, kind: 'note', who: ARCH, text },
+      });
+    say(60, 'Split the chat paging work.');
+    open(58, [1740, 'Chat: group rows inside one part'], { to: UI });
+    step(57, 'git log --oneline -5');
+    say(40, 'How is the paging going?');
+    step(39, 'hl task show');
+    comment(38, 1740, 'The rows must not change when an older page lands.');
+    open(37, [1741, 'Chat: the scroll keeps one line by its id'], { to: UI });
+    open(36, [1742, 'Chat: drop the held skeleton'], { to: UI });
+    open(35, [1743, 'Chat: reply words come with the line'], { to: UI });
+    say(20, 'Land it when it is green.');
+    step(19, 'git fetch');
+    open(18, [1740, 'Chat: group rows inside one part'], { to: LANDER, handed: true });
   },
 };

@@ -10,8 +10,6 @@ import {
   timeline,
   foldBash,
   foldTurns,
-  joinRuns,
-  mergeRestarts,
   unblockedStart,
   maybeRanNote,
   restartingLine,
@@ -253,45 +251,6 @@ test('a run of tool steps and session text is one record; a message or an answer
   );
   // Without steps the agent's own chat keeps no tool line, as before.
   assert.equal(timeline({ messages: [], items, agent: A }).filter((e) => e.kind === 'item' && e.item.kind === 'tool').length, 0);
-});
-
-test('records with nothing drawn between them join; a quiet line goes before the run, a drawn one ends it', () => {
-  const rec = (id: number) => ({ kind: 'record' as const, id, at: '', until: String(id), items: [item({ id })], steps: 1 });
-  const line = (id: number, { quiet }: { quiet: boolean }) => ({ kind: 'item' as const, id, quiet });
-  type R = ReturnType<typeof rec> | ReturnType<typeof line>;
-  const rows: R[] = [rec(1), line(2, { quiet: true }), rec(3), line(4, { quiet: false }), rec(5)];
-  const out = joinRuns({ rows, quiet: (r) => r.kind === 'item' && r.quiet });
-  assert.deepEqual(
-    out.map((r) => (r.kind === 'record' ? `record:${r.items.map((i) => i.id).join(',')}` : `item:${r.id}`)),
-    ['item:2', 'record:1,3', 'item:4', 'record:5'],
-  );
-  // A minor line between two runs is kept in the joined run, before the item that followed it; after the last run it stays out.
-  const minor: R[] = [rec(1), line(2, { quiet: false }), rec(3), line(4, { quiet: false })];
-  const joined = joinRuns({ rows: minor, quiet: () => false, inside: (r) => r.kind === 'item' });
-  assert.equal(joined.length, 2);
-  assert.deepEqual(
-    (joined[0] as { inside?: { before: number }[] }).inside?.map((x) => x.before),
-    [1],
-  );
-  assert.equal(joined[1].id, 4);
-});
-
-test('two restarts with only quiet lines between them are one row naming both causes, inside a run or outside', () => {
-  const start = (id: number, changed: string) => ({
-    kind: 'item' as const,
-    id,
-    at: '',
-    item: item({ id, kind: 'session', session: { cause: 'restart', changed } as never }),
-  });
-  const quietLine = { kind: 'item' as const, id: 9, at: '', item: item({ id: 9 }), quiet: true };
-  const rows = [start(1, 'team rules'), quietLine, start(2, 'settings')] as unknown as {
-    kind: string;
-    item: { kind: string; session?: { changed?: string } };
-  }[];
-  const out = joinRuns({ rows, quiet: (r) => r === (quietLine as unknown), inside: () => false, merge: mergeRestarts });
-  const sessions = out.filter((r) => r.kind === 'item' && r.item.kind === 'session');
-  assert.equal(sessions.length, 1);
-  assert.equal((sessions[0] as { item: { session: { changed: string } } }).item.session.changed, 'team rules, settings');
 });
 
 test('a task freed by its last blocker is a start card naming that blocker', () => {

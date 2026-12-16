@@ -196,60 +196,6 @@ export function taskRuns({
   return out;
 }
 
-/** Where the rows drawn so far stand, so an older page landing above never takes a line from under the reader: each task by the event its
- * row began with, and each run of steps by the step that names it. */
-type Places = { tasks: ReadonlyMap<string, string>; records: ReadonlySet<number> };
-const NO_PLACES: Places = { tasks: new Map(), records: new Set() };
-
-const eventsOf = (r: object): TaskEvent[] | null => ('events' in r && Array.isArray(r.events) ? (r.events as TaskEvent[]) : null);
-
-/** Task cards with each task in one card only, the first it is in, which takes its later changes: a row stays where it came up and
- * changes in place; a later card left with no task goes. A task already drawn (`places`) keeps its row: what an older page says of it
- * from before is left out, as the row shows only where the task stands now. */
-export function onePerTask<R extends object>(rows: R[], places: Places = NO_PLACES): R[] {
-  const keys = new Set(rows.flatMap((r) => eventsOf(r)?.map((e) => e.key) ?? []));
-  const cardOf = new Map<string, number>();
-  const taken = new Map<number, TaskEvent[]>();
-  rows.forEach((r, i) => {
-    for (const e of eventsOf(r) ?? []) {
-      const began = places.tasks.get(e.id);
-      if (!cardOf.has(e.id) && began !== undefined && began !== e.key && keys.has(began)) continue;
-      const card = cardOf.get(e.id) ?? i;
-      cardOf.set(e.id, card);
-      taken.set(card, [...(taken.get(card) ?? []), e]);
-    }
-  });
-  return rows.flatMap((r, i) => {
-    if (!eventsOf(r)) return [r];
-    const events = taken.get(i);
-    return events ? [{ ...r, events }] : [];
-  });
-}
-
-/** Runs of steps under the name they were first drawn with: an older page joining one at its top would name it by its new first step. */
-export function keepRecordNames<R extends object>(rows: R[], places: Places = NO_PLACES): R[] {
-  if (!places.records.size) return rows;
-  return rows.map((r) => {
-    if (!isRecord(r) || places.records.has(r.id)) return r;
-    const named = r.items.find((i) => places.records.has(i.id));
-    return named ? { ...r, id: named.id } : r;
-  });
-}
-const isRecord = (r: object): r is TurnRecord => 'kind' in r && r.kind === 'record';
-
-/** The places of `rows` as drawn now; `was` itself when none moved, so a render that changes nothing keeps it. */
-export function placesOf(rows: object[], was: Places = NO_PLACES): Places {
-  const tasks = new Map<string, string>();
-  for (const r of rows) for (const e of eventsOf(r) ?? []) if (!tasks.has(e.id)) tasks.set(e.id, e.key);
-  const records = new Set(rows.filter(isRecord).map((r) => r.id));
-  const same =
-    tasks.size === was.tasks.size &&
-    records.size === was.records.size &&
-    [...tasks].every(([id, key]) => was.tasks.get(id) === key) &&
-    [...records].every((id) => was.records.has(id));
-  return same ? was : { tasks, records };
-}
-
 /** The lines each row draws, by key (`message:<id>`, `item:<id>`): what the reader has already seen is found by them. */
 const linesOf = (r: ChatRow): string[] =>
   'events' in r
@@ -263,7 +209,7 @@ const linesOf = (r: ChatRow): string[] =>
 export function knownUpTo(rows: ChatRow[], entries: TimelineEntry[], before: string | null): number {
   const at = rows.map(linesOf);
   for (let i = at.length - 1; i >= 0; i--) if (at[i].includes(before ?? '')) return i;
-  // Not drawn: the line joined an earlier card of its task (onePerTask), so the rows that start above that line are the known ones.
+  // Not drawn: the line joined an earlier card of its task, so the rows that start above that line are the known ones.
   const pos = new Map(entries.map((e, n) => [`${e.kind}:${e.id}`, n]));
   const was = pos.get(before ?? '');
   if (was === undefined) return Infinity;

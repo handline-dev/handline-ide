@@ -18,8 +18,9 @@ export const ChatTasks = createContext<readonly Task[]>([]);
 /** One task the card touched, with its changes, oldest first. */
 type Touched = { id: string; events: TaskEvent[] };
 
-/** An agent's task changes in one card: one row per task, where it stands now; a task changed again changes its row in place. */
-export function TaskActivity({ events }: { events: TaskEvent[] }) {
+/** An agent's task changes in one card: one row per task, where it stands now; a task changed again changes its row in place. `joined`:
+ * a card drawn right above or below this one, which it shares a border with. */
+export function TaskActivity({ events, joined }: { events: TaskEvent[]; joined: { above: boolean; below: boolean } }) {
   const now = new Map(useContext(ChatTasks).map((t) => [`T${t.id}`, t]));
   const ids = [...new Set(events.map((e) => e.id))].join();
   const [drawn, setDrawn] = useState({ ids, before: ids });
@@ -37,8 +38,11 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
   const before = new Set(drawn.before.split(','));
   const last = touched.map((t) => before.has(t.id)).lastIndexOf(true);
   return (
-    <div className="mb-2 flex w-full min-w-0 flex-col items-start">
-      <div style={{ maxWidth: 'min(100%, 37.5rem)' }} className="overflow-hidden rounded-lg border border-border bg-bg text-sm">
+    <div className={`flex w-full min-w-0 flex-col items-start ${joined.below ? '' : 'mb-2'}`}>
+      <div
+        style={{ maxWidth: 'min(100%, 37.5rem)' }}
+        className={`overflow-hidden rounded-lg border border-border bg-bg text-sm ${joined.above || joined.below ? 'w-full' : ''} ${joined.above ? 'rounded-t-none border-t-0' : ''} ${joined.below ? 'rounded-b-none' : ''}`}
+      >
         <AnimatePresence initial={false}>
           {touched.map((t, i) => (
             <Row key={t.id} t={t} task={now.get(t.id)} ruled={i > 0} opens={i > last} />
@@ -53,6 +57,8 @@ function Row({ t, task, ruled, opens }: { t: Touched; task?: Task; ruled: boolea
   const me = useMe();
   const s = task ? look(task, me) : null;
   const last = t.events.at(-1)!;
+  // Where the task starts in this chat its title is in full; a card of it in a later part says what happened there, its title muted.
+  const begins = t.events.some((e) => e.kind === 'add' || e.kind === 'start');
   // Where it stands now: its last change ("Opened and assigned to lander", then the agent's word on it, then "Done"), each replacing the one
   // before in place. The agent's own words read in the chat's text color with a speech mark, not the change line's gray.
   const now = t.events.filter((e) => e.said || e.detail).at(-1);
@@ -97,7 +103,7 @@ function Row({ t, task, ruled, opens }: { t: Touched; task?: Task; ruled: boolea
         <div className="min-w-0 flex-1">
           <div className="truncate">
             <span className="mr-1 text-muted">{t.id}</span>
-            <span className={`font-medium ${task?.state === 'discarded' ? 'text-muted line-through' : 'text-fg'}`}>
+            <span className={`font-medium ${task?.state === 'discarded' ? 'text-muted line-through' : begins ? 'text-fg' : 'text-muted'}`}>
               {task?.title || last.title}
             </span>
           </div>

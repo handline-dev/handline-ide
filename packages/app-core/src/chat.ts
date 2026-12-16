@@ -47,7 +47,8 @@ export function timeline({
     // A restart after a new conversation is its own event; a resume that failed into a fresh start is one.
     const restartAfterNew = prev?.kind === 'item' && e.kind === 'item' && !prev.item.session?.resumed && e.item.session?.resumed;
     const sessions = prev?.kind === 'item' && e.kind === 'item' && prev.item.kind === 'session' && e.item.kind === 'session';
-    if (sessions && !restartAfterNew) all[all.length - 1] = mergeSessions(prev, e);
+    const samePart = prev?.kind === 'item' && e.kind === 'item' && prev.item.part === e.item.part;
+    if (sessions && samePart && !restartAfterNew) all[all.length - 1] = mergeSessions(prev, e);
     else all.push(e);
     return all;
   }, []);
@@ -97,76 +98,6 @@ export function foldTurns(entries: TimelineEntry[]): (TimelineEntry | TurnRecord
     run.until = e.at;
     if (e.item.kind === 'tool') run.steps++;
   }
-  return out;
-}
-
-/** Records with nothing but quiet or minor lines between them are one run: a task card moved up to its task's first card, a
- *  line that draws nothing, a restart or a task update would otherwise split a turn's steps. A quiet line goes before the run;
- *  a minor one (`inside`) is kept in the run at its place, as `inside` on the record. */
-export function joinRuns<R extends object>({
-  rows,
-  quiet,
-  inside = () => false,
-  merge = () => null,
-}: {
-  rows: R[];
-  quiet: (r: R) => boolean;
-  inside?: (r: R) => boolean;
-  merge?: (a: R, b: R) => R | null;
-}): R[] {
-  const out: R[] = [];
-  let run = -1;
-  let held: R[] = [];
-  // Two restarts with only quiet lines between them are one row naming both causes.
-  const merged = (r: R) => {
-    const list = held.length ? held : out;
-    let i = list.length - 1;
-    while (i >= 0 && quiet(list[i])) i--;
-    const m = i >= 0 ? merge(list[i], r) : null;
-    if (m) list[i] = m;
-    return !!m;
-  };
-  const flush = () => {
-    out.push(...held);
-    held = [];
-  };
-  for (const r of rows) {
-    const rec = 'kind' in r && r.kind === 'record' ? (r as unknown as TurnRecord) : null;
-    if (!rec && merged(r)) continue;
-    if (rec && run >= 0) {
-      const prev = out[run] as unknown as TurnRecord;
-      const kept = [
-        ...(prev.inside ?? []),
-        ...held.map((row) => ({ before: prev.items.length, row })),
-        ...(rec.inside ?? []).map((x) => ({ ...x, before: x.before + prev.items.length })),
-      ];
-      held = [];
-      out[run] = {
-        ...prev,
-        items: [...prev.items, ...rec.items],
-        until: rec.until,
-        steps: prev.steps + rec.steps,
-        inside: kept,
-      } as unknown as R;
-      continue;
-    }
-    if (rec) {
-      flush();
-      run = out.length;
-    } else if (run >= 0 && quiet(r)) {
-      out.splice(run, 0, r);
-      run++;
-      continue;
-    } else if (run >= 0 && inside(r)) {
-      held.push(r);
-      continue;
-    } else {
-      flush();
-      run = -1;
-    }
-    out.push(r);
-  }
-  flush();
   return out;
 }
 
