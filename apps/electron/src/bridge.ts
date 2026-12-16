@@ -6,7 +6,6 @@ import type { CliState } from '#src/cli.ts';
 import type { TokenAgain } from '#src/grant.ts';
 import { UPDATE_ACTS, type UpdateAct, type UpdateView } from '#src/update-flow.ts';
 import { doorsOf, type Door, type OfferInput } from '#src/mode.ts';
-import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
 
 export const CHANNELS = {
   minSize: 'handline:minSize',
@@ -73,7 +72,7 @@ export interface Sender {
 }
 
 export type Reply = { ok: true } | Fail<'bad_request'>;
-const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
+export const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
 
 /** True only for the window's top frame, on the origin the shell serves. */
 export function fromWindow(e: Sender, origin: string): boolean {
@@ -329,55 +328,6 @@ export class Settings {
 
 const optionalName = (v: unknown): boolean => v === undefined || (typeof v === 'string' && v.length > 0 && v.length <= MAX_NAME);
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-export interface UpdateChannelDeps {
-  /** The channel updates come from; null for a build that reads none (a checkout). */
-  get(): UpdateChannel | null;
-  set(channel: UpdateChannel): void;
-  /** Whether a found update is downloaded before Update is pressed. */
-  ahead(): boolean;
-  setAhead(on: boolean): void;
-  /** The running app's version; null for a checkout, whose version is Electron's. */
-  version(): string | null;
-  /** This Mac runs its master's version (pkg-follow.ts): its own channel is not picked. */
-  following(): boolean;
-  /** The address updates are read from now, on the channel in use; null for a build that reads none. */
-  source(): string | null;
-}
-
-/** Updates in Settings: the channel the app reads, picking another, and downloading in advance. */
-export class UpdateChannelCalls {
-  private origin: string;
-  private d: UpdateChannelDeps;
-  constructor(origin: string, d: UpdateChannelDeps) {
-    this.origin = origin;
-    this.d = d;
-  }
-  get(
-    e: Sender,
-  ):
-    | { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null; ahead: boolean; following: boolean }
-    | Fail<'bad_request'> {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    const d = this.d;
-    return { ok: true, channel: d.get(), version: d.version(), source: d.source(), ahead: d.ahead(), following: d.following() };
-  }
-  set(e: Sender, arg: unknown): Reply {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    if (!isChannel(arg) || this.d.get() === null)
-      return bad('setUpdateChannel takes stable, nightly or canary, on a build that reads updates');
-    if (this.d.following()) return bad("this Mac runs its master's version: the master's channel is the cluster's");
-    this.d.set(arg);
-    return { ok: true };
-  }
-  setAhead(e: Sender, arg: unknown): Reply {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    if (typeof arg !== 'boolean' || this.d.get() === null)
-      return bad('setDownloadAhead takes true or false, on a build that reads updates');
-    this.d.setAhead(arg);
-    return { ok: true };
-  }
-}
 
 export interface UpdateDeps {
   view(): UpdateView;

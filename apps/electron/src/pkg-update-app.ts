@@ -3,7 +3,8 @@ import type { UpdateLooked } from '@handline/app-core/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, ipcMain } from 'electron';
-import { CHANNELS, UpdateChannelCalls } from '#src/bridge.ts';
+import { CHANNELS } from '#src/bridge.ts';
+import { UpdateChannelCalls } from '#src/update-calls.ts';
 import { downloadTo, sha512Of, unpackApp } from '#src/pkg-files.ts';
 import { SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { leftovers, rmBundle, STAGING, swapBundle } from '#src/swap.ts';
@@ -99,6 +100,7 @@ export function startPkgUpdate(o: {
   aheadOff: () => void;
   channel: () => UpdateChannel | null;
   source: () => string | null;
+  repo: string | null;
   known: () => string;
   onKnown: (f: () => void) => void;
   install: (version: string) => Promise<UpdateLooked>;
@@ -113,6 +115,7 @@ export function startPkgUpdate(o: {
       aheadOff: () => undefined,
       channel: () => null,
       source: () => null,
+      repo: null,
       known: () => '',
       onKnown: () => undefined,
       install: async () => 'failed',
@@ -153,6 +156,7 @@ export function startPkgUpdate(o: {
     aheadOff: () => updater.aheadOff(),
     channel,
     source: () => updater.source() || `https://github.com/${pkg.repo}/releases`,
+    repo: pkg.repo,
     known: () => updater.known,
     onKnown: (f) => updater.onKnown(f),
     install: (version) => updater.installVersion(version),
@@ -172,6 +176,7 @@ export function handleUpdateChannel({
   pkg: {
     channel: () => UpdateChannel | null;
     source: () => string | null;
+    repo: string | null;
     look: () => void;
     aheadOff: () => void;
     following: () => boolean;
@@ -185,6 +190,7 @@ export function handleUpdateChannel({
     version: () => (app.isPackaged ? app.getVersion() : null),
     following: pkg.following,
     source: pkg.source,
+    repo: pkg.repo,
     set: (c) => channel.set(c), // the pick's change looks again
     ahead: ahead.get,
     setAhead: (on) => {

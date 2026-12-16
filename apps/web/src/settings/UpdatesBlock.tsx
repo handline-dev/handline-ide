@@ -1,18 +1,23 @@
 // The Updates block of Settings > General: the running version, the channel the installed app follows and where it reads it, and the update when one is ready.
-import { UPDATE_CHANNELS, type ShellUpdate, type UpdateChannel as Channel } from '@handline/app-core/shared';
+import {
+  type InstalledApp,
+  releasesPage,
+  UPDATE_CHANNELS,
+  type ShellUpdate,
+  type UpdateChannel as Channel,
+} from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { RefreshCw } from 'lucide-react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { useUpdateAct } from '#src/sidebar/UpdateButton.tsx';
 import { shell } from '#src/shell.ts';
-import { installed, useShellInstalled, type ShellInstalled, useShellUpdateValue } from '#src/shell-values.ts';
+import { installed, useShellInstalled, useShellUpdateValue } from '#src/shell-values.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { OutLink } from '#src/ui/OutLink.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 const WORD: Record<Channel, string> = { stable: 'Stable', nightly: 'Nightly', canary: 'Canary' };
-
-type Installed = ShellInstalled;
 
 /** A GitHub release address as its repository and tag; any other address without its scheme. */
 function shortSource(url: string): string {
@@ -21,7 +26,7 @@ function shortSource(url: string): string {
 }
 
 /** The installed app's version (null for a checkout), channel and update address; null in a browser. */
-function useInstalled(): [Installed | null, (c: Channel) => void, (on: boolean) => void] {
+function useInstalled(): [InstalledApp | null, (c: Channel) => void, (on: boolean) => void] {
   const now = useShellInstalled() ?? null;
   const pick = (c: Channel) => {
     installed.guess(now && { ...now, channel: c });
@@ -63,7 +68,7 @@ export function UpdatesBlock() {
         title={`Handline ${version}${channel ? ` · ${WORD[channel]}` : ''}`}
         note={app?.source ? shortSource(app.source) : undefined}
       >
-        {null}
+        {app?.repo ? <OutLink href={releasesPage(app.repo, channel)}>Release notes</OutLink> : null}
       </Setting>
       {(channel || following) && (
         <>
