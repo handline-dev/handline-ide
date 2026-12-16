@@ -13,7 +13,6 @@ export const DEFAULTS: Settings['values'] = {
   account_split: 'auto',
   block_screen_capture: false,
   compact_at_task_end: false,
-  screencapture_via_handline: false,
   usage_policy: 'pace',
   cluster_name: 'Blue Harbor',
   network_addresses: null,

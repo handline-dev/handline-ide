@@ -134,7 +134,7 @@ func TestSurfaceSettings(t *testing.T) {
 		}
 	}
 	want := []string{"model", "effort", team.RuleReviewRequired, team.RuleSummaryRequired,
-		"block_screen_capture", "screencapture_via_handline", "compact_at_task_end"}
+		"block_screen_capture", "compact_at_task_end"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("surface = %v, want %v", got, want)
 	}

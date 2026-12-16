@@ -409,8 +409,6 @@ export type SettingsValues = {
   block_screen_capture?: boolean;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. */
   compact_at_task_end?: boolean;
-  /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. */
-  screencapture_via_handline?: boolean;
   /** The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. */
   projects_folder?: string;
 };
@@ -445,8 +443,6 @@ export type SettingsChanges = {
   block_screen_capture?: boolean | null;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   compact_at_task_end?: boolean | null;
-  /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. null removes the key (back to the default). */
-  screencapture_via_handline?: boolean | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null removes the key (back to the default). */
   default_model_claude?: string | null;
   /** The effort a new claude agent gets when it is made without one. Existing agents keep theirs. null removes the key (back to the default). */
@@ -1345,11 +1341,6 @@ export interface CoreMethods {
     ok: boolean;
     why: string;
   } };
-  "screen.policy": { params: {
-  agent: Who;
-}; result: {
-    via: boolean;
-  } };
 }
 
 export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -1387,11 +1378,10 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "screen.history": { role: "member", callers: null, write: false, since: 1 },
   "screen.picture": { role: "member", callers: null, write: false, since: 1 },
   "land.check": { role: "agent", callers: ["agent"], write: false, since: 1 },
-  "screen.policy": { role: "agent", callers: ["agent"], write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1415,7 +1405,6 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "screen.history": {"resource": "screen-history", "feed": null},
   "screen.picture": false,
   "land.check": false,
-  "screen.policy": false,
 };
 
 /** x-app-write of each write (x-app in core.json). */

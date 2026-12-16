@@ -39,7 +39,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.history` | member |  | `limit?` | `{captures}` | `bad_request` |  | `screen-history`, snapshot |
 | `screen.picture` | member |  | `id` | `{mime, data}` | `not_found`, `refused`, `bad_request` |  | not cached |
 | `land.check` | agent (only agent) |  | `agent`, `tip` | `{ok, why}` | `refused`, `bad_request` | not_self | not cached |
-| `screen.policy` | agent (only agent) |  | `agent` | `{via}` | `refused`, `bad_request` | not_self | not cached |
 
 ### `hello`
 
@@ -176,8 +175,4 @@ The PNG of one capture, by the id screen.history gave, as base64. Only a file un
 ### `land.check`
 
 Whether what the agent would push to the default branch (its commit tip) lands only screen work an OK was given for; the workspace's land_check runs it as hl land check before a push. why is the refusal, or on a pass in a workspace with no land gate, that it has none.
-
-### `screen.policy`
-
-Whether the PreToolUse guard refuses a shell screencapture (the setting screencapture_via_handline).
 

@@ -271,39 +271,44 @@ func dropRunners(w []string) []string {
 // sh -c are read one level deep, after the shell's own command. A command run through hl use is one call of hl, so what it runs is
 // not read.
 func Commands(script string) [][]string {
-	return commands(script, 0)
+	var out [][]string
+	eachCommand(script, 0, literal, func(words []string, _ []*syntax.Redirect) { out = append(out, words) })
+	return out
 }
 
-func commands(script string, depth int) [][]string {
+// eachCommand visits the commands Commands lists, each with its redirections; text is how a word is read.
+func eachCommand(script string, depth int, text func(*syntax.Word) string, visit func(words []string, redirs []*syntax.Redirect)) {
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
 	if err != nil {
-		return nil
+		return
 	}
-	var out [][]string
 	syntax.Walk(file, func(n syntax.Node) bool {
-		call, ok := n.(*syntax.CallExpr)
+		stmt, ok := n.(*syntax.Stmt)
+		if !ok {
+			return true
+		}
+		call, ok := stmt.Cmd.(*syntax.CallExpr)
 		if !ok {
 			return true
 		}
 		var w []string
 		for _, a := range call.Args {
-			w = append(w, literal(a))
+			w = append(w, text(a))
 		}
 		if w = dropRunners(w); len(w) == 0 || w[0] == "" {
 			return true
 		}
-		out = append(out, w)
+		visit(w, stmt.Redirs)
 		if shells[path.Base(w[0])] && depth == 0 && preset(w) == "" {
 			for i, a := range w[1:] {
 				if a == "-c" && i+2 < len(w) {
-					out = append(out, commands(w[i+2], depth+1)...)
+					eachCommand(w[i+2], depth+1, text, visit)
 					break
 				}
 			}
 		}
 		return true
 	})
-	return out
 }
 
 // Covers is whether a shared run's command cmd covers a command's words: a preset by what preset knows; else the program by name

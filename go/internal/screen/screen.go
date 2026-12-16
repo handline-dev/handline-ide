@@ -1,4 +1,4 @@
-// Package screen serves screen.list, screen.shot, screen.policy, screen.history and screen.picture: an agent captures one window through the daemon, never from its own
+// Package screen serves screen.list, screen.shot, screen.history and screen.picture: an agent captures one window through the daemon, never from its own
 // shell, so macOS asks for screen recording once, for Handline, and each capture is kept as an event.
 package screen
 
@@ -112,9 +112,6 @@ func (e *Env) Blocked(agent string) string {
 	return ""
 }
 
-// Via is whether the shell screencapture is to be refused (the setting Send screenshot commands through Handline).
-func (e *Env) Via() bool { return config.CapturesVia.Of(e.Home) }
-
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 func (e *Env) own(c *rpc.Conn, p map[string]any) (string, error) {
@@ -127,9 +124,6 @@ func (e *Env) own(c *rpc.Conn, p map[string]any) (string, error) {
 
 // Register adds the methods.
 func (e *Env) Register(s *rpc.Server) {
-	s.Register("screen.policy", rpc.Method{Read: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
-		return map[string]any{"via": e.Via()}, nil
-	}})
 	s.Register("screen.list", rpc.Method{Read: true, Handler: e.list})
 	s.Register("screen.shot", rpc.Method{Read: true, Handler: e.shot})
 	s.Register("screen.history", rpc.Method{Read: true, Handler: e.history})

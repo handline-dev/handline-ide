@@ -81,7 +81,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `account_split` | auto | `manual`: the daemon never places or moves an agent; it waits at its account's wall. |
 | `block_screen_capture` | off | On: `hl screen` refuses every agent. Per agent too, on over a global off. |
 | `compact_at_task_end` | off | Once the context passes the compact line, nothing more is typed into a running turn (it goes to the fresh session), and a task in progress closes before the compact runs. Per agent too. |
-| `screencapture_via_handline` | off | On: an agent's shell `screencapture` is refused and the way through Handline named: `hl screen` for a window, the browser commands for a web page, the simulator commands for a phone app. |
 | `usage_policy` | pace | Whether extra hands (a subagent, a temp) start while an account is over its pace for the week: more than 10 points ahead of a line that ends at 98%. `pace`: they do not, and the agent does the work itself. `fast`: they start until the account's limit. An agent's own work and a subagent with a definition file always go. |
 | `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
 | `dev_mode` | off | Developer switches in the app. |
