@@ -1,20 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
-import { joinRuns, type TimelineEntry } from '#src/chat.ts';
-import {
-  drawsNothing,
-  dropFirstSession,
-  noMessageYet,
-  knownUpTo,
-  keepRecordNames,
-  onePerTask,
-  placesOf,
-  scheduledText,
-  taskRuns,
-  type TaskCard,
-  type TaskEvent,
-} from '#src/chat-runs.ts';
+import type { TimelineEntry } from '#src/chat.ts';
+import { chatRows } from '#src/chat-blocks.ts';
+import { drawsNothing, dropFirstSession, noMessageYet, knownUpTo, scheduledText, taskRuns, type TaskCard } from '#src/chat-runs.ts';
 
 const A = 'handline.ui';
 const at = (n: number) => `2026-01-01T00:00:0${n}Z`;
@@ -144,95 +133,13 @@ test('a message typed on a schedule is drawn, by its own words', () => {
   );
 });
 
-test('each task shows once, in the first card it came up in, with all its changes; a later card left empty goes', () => {
-  const ev = (id: string, key: string): TaskEvent => ({ key, kind: 'edit', id, title: id, detail: '' });
-  const rows = [
-    { id: 'a', events: [ev('T1', '1'), ev('T2', '2')] },
-    { id: 'line' },
-    { id: 'b', events: [ev('T2', '3')] },
-    { id: 'c', events: [ev('T1', '4')] },
-  ];
-  const out = onePerTask(rows);
-  assert.deepEqual(
-    out.map((r) => r.id),
-    ['a', 'line'],
-  );
-  assert.deepEqual(
-    (out[0] as { events: TaskEvent[] }).events.map((e) => e.key),
-    ['1', '2', '3', '4'],
-  );
-});
-
-test('a task already drawn keeps its card when an older page brings an earlier card of it; tasks only the page has come up there', () => {
-  const ev = (id: string, key: string): TaskEvent => ({ key, kind: 'edit', id, title: id, detail: '' });
-  const drawn = [{ id: 'line' }, { id: 'b', events: [ev('T1', '3'), ev('T2', '4')] }, { id: 'c', events: [ev('T1', '5')] }];
-  const places = placesOf(onePerTask(drawn));
-  const out = onePerTask([{ id: 'a', events: [ev('T1', '1'), ev('T3', '2')] }, ...drawn], places);
-  const keys = (r: object) => ('events' in r ? (r.events as TaskEvent[]).map((e) => e.key) : null);
-  assert.deepEqual(out.map(keys), [['2'], null, ['3', '4', '5']]);
-  // Drawn again with nothing new, the places are the same object, so the render settles.
-  const now = placesOf(out, places);
-  assert.equal(placesOf(onePerTask([{ id: 'a', events: [ev('T1', '1'), ev('T3', '2')] }, ...drawn], now), now), now);
-  // The event a row began with is gone (a live change gave way to its notice): the first card takes the task again.
-  assert.deepEqual(
-    keys(
-      onePerTask(
-        [
-          { id: 'a', events: [ev('T1', '1')] },
-          { id: 'b', events: [ev('T1', '9')] },
-        ],
-        places,
-      )[0],
-    ),
-    ['1', '9'],
-  );
-});
-
-test('a run of steps keeps the name it was drawn with when an older page joins it at its top', () => {
-  const rec = (...ids: number[]) => ({
-    kind: 'record' as const,
-    id: ids[0],
-    at: at(ids[0]),
-    until: at(ids[0]),
-    items: ids.map((id) => ({ id })),
-    steps: 1,
-  });
-  const places = placesOf([rec(5, 6)]);
-  assert.deepEqual(
-    keepRecordNames([rec(1), rec(3, 4, 5, 6), rec(7)], places).map((r) => r.id),
-    [1, 5, 7],
-  );
-});
-
 test('the rows known before a render are those up to the last line drawn; a line folded into an earlier card counts from there', () => {
   const entries = [msg(1, {}), notice(2, 10), msg(3, {}), notice(4, 10)];
-  const rows = onePerTask(taskRuns({ entries, agent: A, me: 'human', nameOf }));
+  const rows = chatRows({ entries, agent: A, me: 'human', nameOf });
   assert.equal(knownUpTo(rows, entries, 'message:1'), 0);
   assert.equal(knownUpTo(rows, entries, 'message:3'), 2);
   assert.equal(knownUpTo(rows, entries, 'message:4'), 1); // the second notice joined the first card
   assert.equal(knownUpTo(rows, entries, 'message:99'), Infinity);
-});
-
-test('every task card is a row that splits the steps, at the place of its first event', () => {
-  const ev = (id: string, key: string, kind: TaskEvent['kind']): TaskEvent => ({ key, kind, id, title: id, detail: '' });
-  const rec = (id: number) => ({ kind: 'record' as const, id, at: at(id), until: at(id), items: [], steps: 1 });
-  const kinds = (rows: object[]) => rows.map((r) => ('events' in r ? 'card' : 'record'));
-  const quiet = () => false;
-  const inside = () => false;
-  const given = onePerTask<object>([rec(1), { id: 'a', events: [ev('T1', '1', 'start')] }, rec(2)]);
-  assert.deepEqual(kinds(joinRuns({ rows: given, quiet, inside })), ['record', 'card', 'record']);
-  const own = onePerTask<object>([rec(1), { id: 'a', events: [ev('T1', '1', 'comment')] }, rec(2)]);
-  assert.deepEqual(kinds(joinRuns({ rows: own, quiet, inside })), ['record', 'card', 'record']);
-  const said = onePerTask<object>([rec(1), { id: 'a', events: [{ ...ev('T1', '1', 'comment'), said: 'hi' }] }, rec(2)]);
-  assert.deepEqual(kinds(joinRuns({ rows: said, quiet, inside })), ['record', 'card', 'record']);
-  const later = onePerTask<object>([
-    rec(1),
-    { id: 'a', events: [ev('T1', '1', 'comment')] },
-    rec(2),
-    { id: 'b', events: [ev('T1', '2', 'start')] },
-    rec(3),
-  ]);
-  assert.deepEqual(kinds(joinRuns({ rows: later, quiet, inside })), ['record', 'card', 'record']);
 });
 
 test("the agent's say about a task it opened is a line of that task's card; a reply on a task stays talk", () => {

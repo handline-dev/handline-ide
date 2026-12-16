@@ -1,4 +1,4 @@
-import { LinesLoading, Spinner } from '#src/ui/Loading.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
@@ -200,8 +200,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const chat = useChatSuspense(agent);
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
   useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
-  // Each task once, as a row where it first came up, changed in place by what comes later.
-  const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent, { keepPlaces: true });
+  const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
   const { entries, rows } = lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const heldOff = view?.held_on != null && view.held_on.silent_since !== null;
@@ -275,13 +274,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
           <Page className="flex flex-col">
             {/* Near the top (400px out), the older page is read; useChatScroll keeps the line in view where it was. */}
             {chat.hasOlder && <div ref={top} aria-hidden className="h-px" />}
-            {/* A turn cut by the page edge waits as one skeleton line, its count shown once it is whole. */}
-            {lines.held && (
-              <div className="w-48 py-2">
-                <LinesLoading lines={1} label="Loading earlier steps" />
-              </div>
-            )}
-            {shown && chat.loadingOlder && !lines.held && (
+            {shown && chat.loadingOlder && (
               <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted">
                 <Spinner />
                 Loading earlier messages

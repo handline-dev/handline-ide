@@ -1,22 +1,19 @@
 // A chat's rows, from its messages and transcript to what is drawn: the live stream and a found message's window draw the same lines.
 import {
   asksAsSteps,
+  chatRows,
   chatView,
-  holdTopRecord,
   drawsNothing,
   dropFirstSession,
   noMessageYet,
-  keepRecordNames,
-  onePerTask,
-  placesOf,
-  taskRuns,
+  type ChatRow,
   type ChatSource,
 } from '@handline/app-core/chat';
-import { foldBash, joinRuns, mergeRestarts, foldTurns } from '@handline/app-core/shared';
+import { foldBash } from '@handline/app-core/shared';
 import { useAgentDetail, useNameOf, useProposals } from '@handline/app-data';
 import type { Proposal, Task } from '@handline/client';
 import { useMe } from '@handline/app-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { moveNoteAfter } from '#src/chat/agent/AccountSwitch.tsx';
 import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
@@ -29,12 +26,8 @@ import { fade } from '#src/motion.ts';
 
 const NO_RUNS: Proposal[] = [];
 
-/** Where each agent's chat last drew its rows: the line a reader left (keptScroll) is there under the same name when they are back. */
-const keptPlaces = new Map<string, ReturnType<typeof placesOf>>();
-
-/** The lines of `agent`'s chat as it draws them: each task once, as a row where it first came up; `tasks` the rows of the tasks they
- * name. `keepPlaces`: the rows stand where they last stood when the chat opens again. */
-export function useChatRows(source: ChatSource & { tasks: readonly Task[] }, agent: string, opts: { keepPlaces?: boolean } = {}) {
+/** The lines of `agent`'s chat as it draws them, grouped only inside each part; `tasks` the rows of the tasks they name. */
+export function useChatRows(source: ChatSource & { tasks: readonly Task[] }, agent: string) {
   const nameOf = useNameOf();
   const me = useMe();
   // The lines the daemon lists for this chat, drawn by its own rules (mine): no tool lines; what the agent says to other agents shows as quiet lines.
@@ -43,47 +36,33 @@ export function useChatRows(source: ChatSource & { tasks: readonly Task[] }, age
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
   const view = chatView(source, agent, { asked: runs, steps: true });
   const { entries, bash } = foldBash(dropFirstSession(view.entries, { older: view.older }));
-  const turns = foldTurns(asksAsSteps(entries, me));
-  // What is drawn keeps its place as older pages land above it.
-  const [places, setPlaces] = useState(() => (opts.keepPlaces ? keptPlaces.get(agent) : undefined));
-  const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf }), places);
-  const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
-  const inside = (r: (typeof tasked)[number]) =>
-    !('events' in r) && r.kind === 'item' && !!r.item.session?.resumed && r.item.session.cause !== 'move';
-  // A compaction stands as its own line, so it is never merged into a restart taken into a run of steps.
-  const merge = (a: (typeof tasked)[number], b: (typeof tasked)[number]) => (inside(a) && !inside(b) ? null : mergeRestarts(a, b));
-  const joined = keepRecordNames(joinRuns({ rows: tasked, quiet, inside, merge }), places);
-  const isRecord = (r: (typeof joined)[number]) => !('events' in r) && r.kind === 'record';
-  const hold = holdTopRecord(joined, {
-    older: view.older,
-    isRecord,
-    bound: (r) => !quiet(r) && !inside(r) && !isRecord(r),
-  });
-  // Once the top record has shown, it stays: older pages land above it under the loading line, never taking drawn rows back.
-  const [shownFor, setShownFor] = useState<string | null>(null);
-  const shown = shownFor === agent;
-  if (!hold.held && !shown && joined.some(isRecord)) setShownFor(agent);
-  const held = hold.held && !shown;
-  const rows = held ? hold.rows : joined;
-  const now = placesOf(rows, places);
-  if (now !== places) setPlaces(now);
-  useEffect(() => {
-    if (opts.keepPlaces) keptPlaces.set(agent, now);
-  }, [agent, now, opts.keepPlaces]);
   return {
     entries,
     /** What each ! line ran and printed, by its message. */
     bash,
-    rows,
+    rows: chatRows({ entries: asksAsSteps(entries, me), agent, me, nameOf }),
     /** Nothing said yet in this chat: it opens on its headline. */
     opening: !view.older && noMessageYet(entries),
-    /** The top record is held back until the line above it is read: a skeleton stands in for it. */
-    held,
     tasks: source.tasks,
-    /** The words of each loaded message, for the line above a reply. */
-    words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),
     me,
   };
+}
+
+/** Whether a row draws something: cards with only such rows between them look as one block. */
+const drawn = (r: ChatRow) => 'events' in r || r.kind === 'record' || !drawsNothing(r);
+
+/** For each row, whether the row drawn above it and the one drawn below it are cards. */
+function joinedCards(rows: ChatRow[]): { above: boolean; below: boolean }[] {
+  const shown = rows.flatMap((r, i) => (drawn(r) ? [i] : []));
+  const out = rows.map(() => ({ above: false, below: false }));
+  shown.forEach((i, n) => {
+    const next = shown[n + 1];
+    if (next !== undefined && 'events' in rows[i] && 'events' in rows[next]) {
+      out[i].below = true;
+      out[next].above = true;
+    }
+  });
+  return out;
 }
 
 /** The rows drawn. Task notices in a row are one card, as the live task card is (TaskActivity). Only rows after `known` fade in: an
@@ -105,7 +84,8 @@ export function ChatRows({
   known?: number;
   onReply?: (r: Reply) => void;
 }) {
-  const { rows, bash, words, me } = lines;
+  const { rows, bash, me } = lines;
+  const joined = joinedCards(rows);
   // A Chat agent has no terminal: its chat shows every step, not one folded line.
   const steps = useAgentDetail(agent).data?.settings?.session_mode_in_force === 'chat';
   const cardsAt = cards?.at;
@@ -126,7 +106,7 @@ export function ChatRows({
             className="flex"
           >
             <ChatTasks.Provider value={lines.tasks}>
-              <TaskActivity events={r.events} />
+              <TaskActivity events={r.events} joined={joined[i]} />
             </ChatTasks.Provider>
           </motion.div>
         ) : r.kind === 'proposal' ? (
@@ -149,7 +129,6 @@ export function ChatRows({
             agent={agent}
             me={me}
             onReply={onReply}
-            parentText={r.kind === 'message' && r.message.parent != null ? words.get(r.message.parent) : undefined}
             bash={r.kind === 'message' ? bash.get(r.message.id) : undefined}
             moveNote={r.kind === 'item' && r.item.account_moved ? moveNoteAfter(all, i) : undefined}
             fade={i > known}

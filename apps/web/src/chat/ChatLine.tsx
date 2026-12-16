@@ -41,7 +41,6 @@ export function ChatLine({
   agent,
   me,
   onReply,
-  parentText,
   bash,
   moveNote,
   fade: fades = true,
@@ -51,8 +50,6 @@ export function ChatLine({
   me: string;
   /** Left out where there is no box to write in: the line then offers Copy alone. */
   onReply?: (r: Reply) => void;
-  /** The words of the message this one replies to, when it is loaded. */
-  parentText?: string;
   /** What this ! line ran and printed, once the daemon has paired them. */
   bash?: TranscriptItem;
   /** For a Moved to line: the handoff note of the session the move started. */
@@ -144,7 +141,7 @@ export function ChatLine({
     // The hover row keeps its height when hidden: that row is the space between lines. Mine sit on the right, on the selection colour.
     <motion.div data-id={key} {...fade} className={`group flex flex-col ${mine && !bang ? 'items-end' : 'items-start'}`}>
       <MessageImages images={images} />
-      {m?.parent != null && <Reference text={parentText} onClick={() => jumpTo(m.parent!)} />}
+      {m?.parent != null && <Reference text={m.parent_text} onClick={() => jumpTo(m.parent!)} />}
       {m?.parent_item && <Reference text={m.parent_item.text} />}
       {text && (
         <Quotable on={!mine && !!onReply} accept={(p) => inText(text, p)} onQuote={(p) => reply(flat(p))}>

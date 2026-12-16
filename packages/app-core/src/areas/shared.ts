@@ -9,7 +9,6 @@ export {
   foldTurns,
   isPerson,
   isPersonKey,
-  joinRuns,
   maybeRanNote,
   mergeRestarts,
   plainLine,
