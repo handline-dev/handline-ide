@@ -200,7 +200,12 @@ func DialMaster(addr, fp string) (*websocket.Conn, error) { return DialDoor(addr
 
 // DialDoor opens path (with its query) on the master's door at addr over a websocket with header, pinned as DialMaster is.
 func DialDoor(addr, fp, path string, header http.Header) (*websocket.Conn, error) {
-	dialer := websocket.Dialer{HandshakeTimeout: 10 * time.Second}
+	return DialDoorWithin(10*time.Second, addr, fp, path, header)
+}
+
+// DialDoorWithin is DialDoor with wait as its bound, from the TCP connection to the websocket's answer.
+func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Header) (*websocket.Conn, error) {
+	dialer := websocket.Dialer{HandshakeTimeout: wait}
 	scheme := "ws"
 	if fp != "" {
 		scheme = "wss"

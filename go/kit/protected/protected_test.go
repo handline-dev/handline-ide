@@ -65,3 +65,56 @@ func TestAnAgentSessionCannotWrite(t *testing.T) {
 		t.Fatalf("the founder's own name writes: %v", err)
 	}
 }
+
+type memory map[[3]string]string
+
+func (m memory) Get(root, ns, name string) (string, error) { return m[[3]string{root, ns, name}], nil }
+
+func (m memory) Put(root, ns, name, value string) error {
+	m[[3]string{root, ns, name}] = value
+	return nil
+}
+
+func (m memory) Delete(root, ns, name string) error {
+	delete(m, [3]string{root, ns, name})
+	return nil
+}
+
+func TestAKeeperKeepsEachHomesEntriesByItsNameAndNoFile(t *testing.T) {
+	files := newStore(t) // made before: it keeps to its files
+	root := os.Getenv("HANDLINE_TEST_ROOT")
+	m := memory{}
+	Keep(m)
+	t.Cleanup(func() { Keep(nil) })
+	a, b := New("aaaa"), New("bbbb")
+	for s, v := range map[*Store]string{a: "one", b: "two"} {
+		if err := errors.Join(s.Ensure("master"), s.Put("master", "credential", v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, ok := a.Get("master", "credential"); !ok || v != "one" || m[[3]string{"aaaa", "master", "credential"}] != "one" {
+		t.Fatalf("%q %v %v", v, ok, m)
+	}
+	if err := a.Delete("master", "credential"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.Get("master", "credential"); ok {
+		t.Fatal("still there")
+	}
+	if v, ok := b.Get("master", "credential"); !ok || v != "two" {
+		t.Fatalf("the other home's entry: %q %v", v, ok)
+	}
+	if err := a.Put("..", "x", "v"); err == nil {
+		t.Fatal("a name that is not plain")
+	}
+	t.Setenv("HANDLINE_AGENT", "worker")
+	if err := a.Put("n", "x", "v"); !errors.Is(err, ErrNotTheFounder) {
+		t.Fatalf("an agent's write: %v", err)
+	}
+	if left, _ := os.ReadDir(root); len(left) != 0 {
+		t.Fatalf("files were written: %v", left)
+	}
+	if _, ok := files.Get("master", "credential"); ok {
+		t.Fatal("a store of files reads the keeper")
+	}
+}
