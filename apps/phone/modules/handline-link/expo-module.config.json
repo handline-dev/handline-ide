@@ -1,1 +1,1 @@
-{ "platforms": ["apple"], "apple": { "modules": ["HandlineLinkModule"] } }
+{ "platforms": ["apple"], "apple": { "modules": ["HandlineLinkModule"], "appDelegateSubscribers": ["NoticeDelegate"] } }

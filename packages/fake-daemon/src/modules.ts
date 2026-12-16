@@ -158,6 +158,7 @@ const AREAS: Area[] = [
   },
   ({ d, c, method, p, ok }) => {
     if (!d.admin.owns(method)) return null;
+    const own = c.caller.kind === 'device' ? c.caller.device : undefined;
     // stats.outlook's budget reads each account's own fee.
     const value =
       method === 'stats.outlook'
@@ -170,11 +171,12 @@ const AREAS: Area[] = [
           })
         : method === 'stats.get'
           ? statsOf(d.iso(), p.window === '7d' ? '7d' : '24h', { real: d.knobs.usageReal })
-          : d.admin.call(method, p, ok);
+          : d.admin.call(method, method === 'device.notices' ? { ...p, device: own } : p, ok);
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     if (method === 'device.rename') d.emit('devices', 'device.changed', { data: d.admin.deviceNamed(String(p.name).trim()) });
     if (method === 'device.rename') d.emit('nodes', 'nodes.changed');
+    if (method === 'device.notices') d.emit('devices', 'device.changed', { data: d.admin.device(String(own)) });
     // starts_held follows the hold.
     if (['daemon.pause', 'daemon.resume'].includes(method)) d.emit('status', 'status.changed', { data: d.status(c) });
     if (method === 'daemon.resume' || method === 'task.send_now') release(d, method === 'task.send_now' ? Number(p.task) : null);

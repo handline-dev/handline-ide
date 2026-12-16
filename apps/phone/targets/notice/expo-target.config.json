@@ -1,0 +1,7 @@
+{
+  "type": "notification-service",
+  "name": "Notice",
+  "deploymentTarget": "17.0",
+  "frameworks": ["CryptoKit", "Security", "UserNotifications"],
+  "entitlements": { "keychain-access-groups": ["$(AppIdentifierPrefix)dev.handline.shared"] }
+}

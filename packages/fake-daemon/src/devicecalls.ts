@@ -1,4 +1,4 @@
-// The fake daemon's device writes: update, make master, rename and revoke, on the devices and lent machines the admin surface keeps.
+// The fake daemon's device writes: update, make master, rename, notices and revoke, on the devices and lent machines the admin surface keeps.
 import type { Device } from '@handline/contract';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import type { Lent } from '#src/lentnode.ts';
@@ -18,7 +18,7 @@ export type DeviceHost = {
   update: (n: { node: string; row: Lent }) => void;
 };
 
-/** device.update, device.make_master, device.rename and device.revoke. */
+/** device.update, device.make_master, device.rename, device.notices (`device` is the caller's own) and device.revoke. */
 export function deviceCall(host: DeviceHost, method: string, p: Record<string, unknown>): unknown {
   const { accepted } = host;
   switch (method) {
@@ -51,6 +51,17 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
         throw refused({ gate: 'name', reason: `Another device is called ${name}` });
       dev.name = name;
       return accepted('Renamed.');
+    }
+    case 'device.notices': {
+      if (!p.device)
+        throw refused({ gate: 'device', reason: "device.notices is a paired device's own call: this connection is no device" });
+      for (const k of ['waiting', 'replies']) if (k in p && typeof p[k] !== 'boolean') throw badRequest(`${k} is true or false`, k);
+      const { waiting, replies } = p as { waiting?: boolean; replies?: boolean };
+      if (waiting === undefined && replies === undefined) throw badRequest('give waiting, replies or both', 'waiting');
+      const dev = host.devices.find((d) => d.id === p.device);
+      if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
+      dev.notices = { waiting: waiting ?? dev.notices?.waiting ?? true, replies: replies ?? dev.notices?.replies ?? true };
+      return accepted('Saved.');
     }
     case 'device.revoke':
       if (!host.devices.some((d) => d.id === p.device)) throw badRequest('no such device', 'device');

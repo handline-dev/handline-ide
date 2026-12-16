@@ -11,6 +11,11 @@ export interface NativeLink {
   connect(cluster: string): Promise<number>;
   send(conn: number, data: string): Promise<void>;
   close(conn: number): void;
+  /** Asks iOS once for leave to show notices; after that it says what was decided. */
+  askNotices(): Promise<NoticeLeave>;
+  noticeLeave(): Promise<NoticeLeave>;
+  /** The notice pressed to open the app, once; null when none was. */
+  openedNotice(): NoticeTap | null;
   addListener<E extends keyof NativeEvents>(event: E, listener: (e: NativeEvents[E]) => void): { remove(): void };
 }
 
@@ -21,4 +26,15 @@ interface NativeEvents {
   removed: { cluster: string; name: string };
   /** The phone's network changed, or the app came back. */
   path: Record<string, never>;
+  /** A notice was pressed: openedNotice has it. */
+  notice: NoticeTap;
+}
+
+export type NoticeLeave = 'granted' | 'denied' | 'undecided';
+
+/** What a pressed notice is about: the cluster it came from, its kind (task, comment, prompt, proposal, machine, chat) and id. */
+export interface NoticeTap {
+  cluster: string;
+  kind: string;
+  id: string;
 }

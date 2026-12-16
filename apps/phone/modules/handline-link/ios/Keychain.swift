@@ -3,14 +3,24 @@ import Phone
 import Security
 
 // What Go keeps of each cluster, as generic passwords: this device only, readable once the phone was unlocked after a start. An entry's
-// account is "<home>/<space>/<name>", whose parts are plain names without a slash.
+// account is "<home>/<space>/<name>", whose parts are plain names without a slash. They are in the Keychain group the notice extension
+// shares, which reads them to open a notice (Sealed.swift).
 final class Keychain: NSObject, PhoneKeychainProtocol {
+  private let group = Bundle.main.object(forInfoDictionaryKey: "HandlineKeychainGroup") as? String
+
   private func query(_ root: String?, _ space: String?, _ name: String?) -> [CFString: Any] {
     [
       kSecClass: kSecClassGenericPassword,
       kSecAttrService: "dev.handline.phone",
       kSecAttrAccount: "\(root ?? "")/\(space ?? "")/\(name ?? "")",
     ]
+  }
+
+  /** Moves into the shared group every entry kept before the app shared them. */
+  func share() {
+    guard let group else { return }
+    let all: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "dev.handline.phone"]
+    _ = SecItemUpdate(all as CFDictionary, [kSecAttrAccessGroup: group] as CFDictionary)
   }
 
   private func failure(_ status: OSStatus) -> NSError { NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
@@ -30,10 +40,11 @@ final class Keychain: NSObject, PhoneKeychainProtocol {
 
   func put(_ root: String?, space: String?, name: String?, value: String?) throws {
     let q = query(root, space, name)
-    let kept: [CFString: Any] = [
+    var kept: [CFString: Any] = [
       kSecValueData: Data((value ?? "").utf8),
       kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
     ]
+    if let group { kept[kSecAttrAccessGroup] = group } // an entry kept before the group moves into it
     var status = SecItemUpdate(q as CFDictionary, kept as CFDictionary)
     if status == errSecItemNotFound { status = SecItemAdd(q.merging(kept) { $1 } as CFDictionary, nil) }
     if status != errSecSuccess { throw failure(status) }
