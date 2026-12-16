@@ -28,8 +28,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "happy-dom": "^18",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "vitest": "^3"
   },
   "peerDependencies": {
