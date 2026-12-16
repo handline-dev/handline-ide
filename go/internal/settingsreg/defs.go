@@ -181,8 +181,6 @@ var Defs = []Def{
 	// No office_arrange is the narrowest (only the founder), so any change of either widens.
 	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
 	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
-	// Screen capture
-	surface(widens(cfg(config.BlockCaptures.Key, "Block captures", "Screen capture", both), Off)),
 	// Claude Code
 	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
 	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),

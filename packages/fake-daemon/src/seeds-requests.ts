@@ -92,6 +92,35 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
     };
   },
 
+  /** The term-build fixture agent asks to capture Safari (hl screen), which is not always allowed; Finder is. */
+  'capture-ask': (d) => {
+    const agent = 'handline.term-build'; // local-ref-ok: a fixture agent
+    const s = d.sessions.get(agent);
+    if (!s) return;
+    s.prompt = {
+      id: 'capture-seed',
+      agent,
+      kind: 'permission',
+      tool: 'Screen capture',
+      command: 'Capture Safari',
+      reason: 'Check the sign-in page renders after the fix',
+      lines: ['Capture Safari', 'com.apple.Safari', 'Check the sign-in page renders after the fix'],
+      options: [
+        { key: 'allow', label: 'Allow once', answer: 'yes', highlighted: false },
+        { key: 'always', label: 'Always allow Safari, for all agents', answer: 'yes', highlighted: false },
+        { key: 'deny', label: "Don't allow", answer: 'no', highlighted: false },
+      ],
+      since: new Date().toISOString(),
+      source: 'capture',
+      app: { bundle: 'com.apple.Safari', name: 'Safari' },
+    };
+    s.fx.view = {
+      ...s.fx.view,
+      needs_you: { kind: 'permission', since: s.prompt.since, title: 'Waiting for your OK', text: 'Capture Safari', source: 'capture' },
+    };
+    d.captures.seed({ bundle: 'com.apple.finder', name: 'Finder', since: new Date(Date.now() - 86400e3).toISOString() });
+  },
+
   /** Two prompts past their hour, which only their agents' terminals can answer: one with a command, one of another tool with only lines. */
   'prompt-past-hour': (d) => {
     const since = new Date(Date.now() - 2 * 3600e3).toISOString();

@@ -57,7 +57,6 @@ const seed = (): Item[] => [
   row('review_required', needed),
   row('summary_required'),
   row('land_by'),
-  row('block_screen_capture'),
   row('compact_at_task_end'),
   row('mode'),
   env('NODE_ENV', 'development'),

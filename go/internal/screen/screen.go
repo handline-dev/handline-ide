@@ -1,10 +1,12 @@
-// Package screen serves screen.list, screen.shot, screen.history and screen.picture: an agent captures one window through the daemon, never from its own
-// shell, so macOS asks for screen recording once, for Handline, and each capture is kept as an event.
+// Package screen serves screen.list, screen.shot, screen.history, screen.picture, screen.icon and the always list: an agent captures one
+// window through the daemon, never from its own shell, so macOS asks for screen recording once, for Handline, and each capture is kept as
+// an event. A capture of an app a person has not always allowed asks them first.
 package screen
 
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -17,9 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/shrink"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -33,11 +33,28 @@ const (
 // so a grant made for an older build no longer matches while System Settings still shows it on.
 const Denied = "macOS denied screen recording for Handline: in System Settings > Privacy & Security > Screen & System Audio Recording, turn Handline on; if it is on already, remove it with - and add /Applications/Handline.app again, since an update changes the app's signature"
 
-// Window is one on-screen window.
+// Window is one on-screen window. App is its app's name and Bundle its bundle id ("" for an app with none), both read from the window's
+// process, never from the window. A copied bundle id is told apart by the process's signer (always.go).
 type Window struct {
-	ID    int64  `json:"id"`
-	App   string `json:"app"`
-	Title string `json:"title"`
+	ID     int64  `json:"id"`
+	App    string `json:"app"`
+	Bundle string `json:"bundle"`
+	Title  string `json:"title"`
+	// PID is the window's process, whose code signature says whether it is the app always allowed; never given out.
+	PID int64 `json:"pid,omitempty"`
+}
+
+// Ask is an agent's ask to capture a window of one app: the app by its bundle id and its name, and why. Keep, which an Always allow runs
+// before the capture goes on, keeps the app allowed for every agent; nil offers no Always allow (an app with no bundle id).
+type Ask struct {
+	Bundle, Name, Why string
+	Keep              func() error
+}
+
+// Answer is a person's answer to an Ask, with their note.
+type Answer struct {
+	Allow bool
+	Note  string
 }
 
 // Env is what the methods need. Run runs a command and answers its combined output (exec by default).
@@ -48,16 +65,24 @@ type Env struct {
 	Now  func() time.Time
 	// Captured is told each window an agent captured; nil tells no one.
 	Captured func(agent, app, title string)
+	// Ask raises an agent's ask to capture an app that is not always allowed and waits for a person's answer, answered false when nobody
+	// did; nil refuses every such capture.
+	Ask func(ctx context.Context, agent, key string, a Ask) (Answer, bool, error)
+	// Emit puts an event on a topic: screen.always_changed once the always list changes. Nil emits nothing.
+	Emit func(topic, typ string, data map[string]any) error
 }
 
-// listScript lists the on-screen windows front to back (CoreGraphics through JXA, which every Mac has) and says whether screen recording
-// is granted, in one JSON object. JXA does not bind CGPreflightScreenCaptureAccess on its own (macOS 27); access is null when the bind fails.
-const listScript = `ObjC.import('CoreGraphics');
+// listScript lists the on-screen windows front to back (CoreGraphics through JXA, which every Mac has), each with its process's app name
+// and bundle id (AppKit), and says whether screen recording is granted, in one JSON object. JXA does not bind
+// CGPreflightScreenCaptureAccess on its own (macOS 27); access is null when the bind fails.
+const listScript = `ObjC.import('CoreGraphics'); ObjC.import('AppKit');
 var access = null;
 try { ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []]); access = $.CGPreflightScreenCaptureAccess(); } catch (e) {}
 var l = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1|16, 0)));
 JSON.stringify({access: access, windows: l.filter(function(w){return w.kCGWindowLayer===0}).map(function(w){
-return {id: w.kCGWindowNumber, app: w.kCGWindowOwnerName, title: w.kCGWindowName||''}})})`
+var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(w.kCGWindowOwnerPID);
+var bundle = a.isNil() ? '' : (ObjC.unwrap(a.bundleIdentifier) || ''), name = a.isNil() ? '' : (ObjC.unwrap(a.localizedName) || '');
+return {id: w.kCGWindowNumber, app: name || w.kCGWindowOwnerName, bundle: bundle, pid: w.kCGWindowOwnerPID, title: w.kCGWindowName||''}})})`
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {
 	if e.Run != nil {
@@ -99,19 +124,6 @@ func (e *Env) Windows() ([]Window, *bool, error) {
 
 func denied(access *bool) bool { return access != nil && !*access }
 
-// Blocked is why agent may not capture: the setting that says so, or "".
-func (e *Env) Blocked(agent string) string {
-	if config.BlockCaptures.Of(e.Home) {
-		return "Block screen capture is on for every agent (Settings)"
-	}
-	if cfg, err := team.NewRoster(e.Home).Read(agent); err == nil {
-		if config.BlockCaptures.In(cfg) {
-			return "Block screen capture is on for " + agent + " (its agent settings)"
-		}
-	}
-	return ""
-}
-
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 func (e *Env) own(c *rpc.Conn, p map[string]any) (string, error) {
@@ -122,21 +134,21 @@ func (e *Env) own(c *rpc.Conn, p map[string]any) (string, error) {
 	return agent, c.RequireSelf(agent)
 }
 
-// Register adds the methods.
+// Register adds the methods. screen.shot may wait an hour for a person's answer, so it holds up none of the connection's other calls.
 func (e *Env) Register(s *rpc.Server) {
 	s.Register("screen.list", rpc.Method{Read: true, Handler: e.list})
-	s.Register("screen.shot", rpc.Method{Read: true, Handler: e.shot})
+	s.Register("screen.shot", rpc.Method{Read: true, Waits: true, Handler: e.shot})
 	s.Register("screen.history", rpc.Method{Read: true, Handler: e.history})
 	s.Register("screen.picture", rpc.Method{Read: true, Handler: e.picture})
+	s.Register("screen.icon", rpc.Method{Read: true, Handler: e.icon})
+	s.Register("screen.always", rpc.Method{Read: true, Handler: e.always})
+	s.Register("screen.always_remove", rpc.Method{Handler: e.alwaysRemove})
 }
 
+// list is the on-screen windows; a window's title only for an app always allowed, as a title can be a page's or a mail's.
 func (e *Env) list(c *rpc.Conn, p map[string]any) (any, error) {
-	agent, err := e.own(c, p)
-	if err != nil {
+	if _, err := e.own(c, p); err != nil {
 		return nil, err
-	}
-	if why := e.Blocked(agent); why != "" {
-		return nil, rpc.Refused("hl screen is refused: "+why, "", "")
 	}
 	ws, access, err := e.Windows()
 	if err != nil {
@@ -145,7 +157,83 @@ func (e *Env) list(c *rpc.Conn, p map[string]any) (any, error) {
 	if denied(access) {
 		return nil, rpc.Refused(Denied, "", "")
 	}
+	apps, _ := Always(e.Home)
+	signed := map[int64]bool{} // one signature check per process per call
+	for i := range ws {
+		w := &ws[i]
+		app, kept := alwaysOf(apps, w.Bundle)
+		if _, checked := signed[w.PID]; kept && !checked {
+			signed[w.PID] = e.satisfies(w.PID, app.Bundle, app.Signer)
+		}
+		if !kept || !signed[w.PID] {
+			w.Title = ""
+		}
+		w.PID = 0
+	}
 	return map[string]any{"windows": ws}, nil
+}
+
+// WhyFlag is what a capture with no reason is refused with.
+const WhyFlag = `say what the capture is for: hl screen shot --app <name> --why "<what for>"`
+
+// allowed is whether agent may capture w: an app always allowed, or a person's answer to the ask raised for it, which ask keys. A refusal
+// is worded for the agent, with the person's note when there is one.
+func (e *Env) allowed(ctx context.Context, agent, ask, why string, w Window) error {
+	apps, _ := Always(e.Home)
+	if app, kept := alwaysOf(apps, w.Bundle); kept && e.satisfies(w.PID, app.Bundle, app.Signer) {
+		return nil
+	}
+	if e.Ask == nil {
+		return rpc.Refused("nobody can be asked to allow a capture of "+w.App, "", "")
+	}
+	c := Ask{Bundle: w.Bundle, Name: w.App, Why: why}
+	if signer := e.signerOf(w.PID, w.Bundle); signer != "" {
+		c.Keep = func() error {
+			return e.keepAlways(AlwaysApp{Bundle: w.Bundle, Name: w.App, Signer: signer, Since: e.now().Unix()})
+		}
+	}
+	d, answered, err := e.Ask(ctx, agent, ask, c)
+	switch {
+	case err != nil:
+		return err
+	case !answered:
+		return rpc.Refused("nobody answered the ask to capture "+w.App+"; nothing was captured", "", "")
+	case !d.Allow:
+		msg := "the capture of " + w.App + " was not allowed"
+		if d.Note != "" {
+			msg += ": " + d.Note
+		}
+		return rpc.Refused(msg, "", "")
+	}
+	return nil
+}
+
+// keepAlways puts app on the always list and says so.
+func (e *Env) keepAlways(app AlwaysApp) error {
+	if err := allowAlways(e.Home, app); err != nil {
+		return err
+	}
+	e.alwaysChanged()
+	return nil
+}
+
+func (e *Env) alwaysChanged() {
+	if e.Emit != nil {
+		_ = e.Emit("agents", "screen.always_changed", map[string]any{})
+	}
+}
+
+// callCtx is a context that ends when c's connection closes, with its cancel.
+func callCtx(c *rpc.Conn) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		select {
+		case <-c.Done():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
 }
 
 func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
@@ -158,20 +246,25 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	if app == "" && want == 0 {
 		return nil, rpc.BadRequestError("name an app or a window", "app", rpc.InvalidParams)
 	}
+	why, _ := p["why"].(string)
+	if why = strings.TrimSpace(why); why == "" {
+		return nil, rpc.BadRequestError(WhyFlag, "why", rpc.InvalidParams)
+	}
+	ask, _ := p["ask"].(string)
+	if ask == "" {
+		return nil, rpc.BadRequestError("ask is the key hl sends on each try of one capture", "ask", rpc.InvalidParams)
+	}
 	task := int64(0)
 	if t, held, err := db.CurrentTask(e.DB, agent); err == nil && held {
 		task = t
 	}
 	note := func(w Window, path, status, why string) {
-		kv := []db.KV{{K: "agent", V: agent}, {K: "task", V: task}, {K: "app", V: w.App}, {K: "title", V: w.Title}, {K: "path", V: path}, {K: "ok", V: status == "ok"}, {K: "status", V: status}}
+		kv := []db.KV{{K: "agent", V: agent}, {K: "task", V: task}, {K: "app", V: w.App}, {K: "bundle", V: w.Bundle}, {K: "title", V: w.Title},
+			{K: "path", V: path}, {K: "ok", V: status == "ok"}, {K: "status", V: status}}
 		if why != "" {
 			kv = append(kv, db.KV{K: "reason", V: why})
 		}
 		db.AddEvent(e.DB, agent, Event, kv...)
-	}
-	if why := e.Blocked(agent); why != "" {
-		note(Window{App: app}, "", "refused", why)
-		return nil, rpc.Refused("hl screen is refused: "+why, "", "")
 	}
 	ws, _, err := e.Windows()
 	if err != nil {
@@ -185,7 +278,7 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	var w *Window
 	for i := range ws {
-		if (want != 0 && ws[i].ID == want) || (want == 0 && strings.EqualFold(ws[i].App, app)) {
+		if (want != 0 && ws[i].ID == want) || (want == 0 && (strings.EqualFold(ws[i].App, app) || ws[i].Bundle == app)) {
 			w = &ws[i]
 			break
 		}
@@ -197,6 +290,17 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		note(Window{App: app}, "", "failed", "no on-screen window for "+what)
 		return nil, rpc.NotFoundError("no on-screen window for " + what)
+	}
+	ctx, cancel := callCtx(c)
+	defer cancel()
+	if err := e.allowed(ctx, agent, ask, why, *w); err != nil {
+		var re *rpc.Error
+		reason := err.Error()
+		if errors.As(err, &re) {
+			reason = re.Message
+		}
+		note(Window{App: w.App, Bundle: w.Bundle}, "", "refused", reason)
+		return nil, err
 	}
 	dir := filepath.Join(e.Home, "shots", agent)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -200,14 +200,12 @@ func TestAnAgentsModeIsShownUnderItsWorkspacesCap(t *testing.T) {
 func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	for i, p := range []string{`"key":"block_screen_capture","value":true`, `"key":"block_screen_capture","agent":"bob","value":true`,
-		`"key":"sandbox","agent":"bob","value":true`, `"key":"review_required","value":true`, `"key":"mode","agent":"bob","value":"plan"`,
+	for i, p := range []string{`"key":"sandbox","agent":"bob","value":true`, `"key":"review_required","value":true`, `"key":"mode","agent":"bob","value":"plan"`,
 		`"key":"tools_deny","value":["WebFetch"]`, `"key":"mode_max","value":"default"`} {
 		accepted(t, r.settingSet("alice", p, fmt.Sprintf("n%d", i))) // narrowing is an agent's to do
 	}
-	widen := []string{`"key":"block_screen_capture","value":false`, `"key":"block_screen_capture","agent":"bob","value":false`,
-		`"key":"sandbox","agent":"bob","value":false`,
-		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, `"key":"review_required","value":false`,
+	widen := []string{`"key":"sandbox","agent":"bob","value":false`, `"key":"review_required","value":false`,
+		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`,
 		`"key":"review_required","reset":true`, `"key":"mode","agent":"bob","value":"acceptEdits"`, `"key":"mode_max","value":"auto"`,
 		`"key":"mode_max","reset":true`, `"key":"tools_deny","value":[]`, `"key":"browser","agent":"bob","value":"chrome"`,
 		`"key":"push_sound","value":false`}
@@ -216,18 +214,18 @@ func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
 			t.Errorf("%s: an agent widened an agent's power: %v", p, d)
 		}
 	}
-	if it := r.item("block_screen_capture", settingsreg.Agent, "bob"); it.Value != true {
+	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != true {
 		t.Fatalf("a refused change was written: %+v", it)
 	}
 	for i, p := range widen[:2] {
 		accepted(t, r.settingSet("", p, fmt.Sprintf("f%d", i+1))) // the founder's own
 	}
-	if it := r.item("block_screen_capture", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != actor.OwnerKey {
+	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("the founder's change: %+v", it)
 	}
-	accepted(t, r.settingSet("", `"key":"block_screen_capture","agent":"bob","value":true`, "f9"))
-	if d := errOf(t, r.settingSet("alice", `"key":"block_screen_capture","agent":"bob","reset":true`, "w99")); d["gate"] != "founder" {
-		t.Errorf("a reset to the cluster's off widens too: %v", d)
+	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "f9"))
+	if d := errOf(t, r.settingSet("alice", `"key":"sandbox","agent":"bob","reset":true`, "w99")); d["gate"] != "founder" {
+		t.Errorf("a reset to the default off widens too: %v", d)
 	}
 }
 
@@ -563,28 +561,28 @@ func TestAnAccountsValuesAreSettingsAndResumingWidens(t *testing.T) {
 func TestAWideningChangeIsAskedAsTheRefusalSaysAndSetByTheFoundersAllow(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	accepted(t, r.settingSet("", `"key":"block_screen_capture","agent":"bob","value":true`, "f0"))
-	d := errOf(t, r.settingSet("alice", `"key":"block_screen_capture","agent":"bob","value":false`, "w0"))
-	if msg := fmt.Sprint(d["reason"]); !strings.Contains(msg, "hl propose settings block_screen_capture=<value> --agent bob/lead") {
+	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "f0"))
+	d := errOf(t, r.settingSet("alice", `"key":"sandbox","agent":"bob","value":false`, "w0"))
+	if msg := fmt.Sprint(d["reason"]); !strings.Contains(msg, "hl propose settings sandbox=<value> --agent bob/lead") {
 		t.Fatalf("the refusal's advice: %v", d)
 	}
-	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"block_screen_capture":"off"}},"why":"w","request_id":"p0"}`)
+	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"sandbox":"off"}},"why":"w","request_id":"p0"}`)
 	res, _ := m["result"].(map[string]any)
 	if res == nil {
 		t.Fatalf("not raised: %v", m)
 	}
 	n, _ := res["proposal"].(float64)
 	v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
-	if v["diff"] != "block_screen_capture: on -> off" {
+	if v["diff"] != "sandbox: on -> off" {
 		t.Fatalf("the card reads %q", v["diff"])
 	}
-	if it := r.item("block_screen_capture", settingsreg.Agent, "bob"); it.Value != true {
+	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != true {
 		t.Fatalf("set before the founder decided: %+v", it)
 	}
 	if out := r.decide(int64(n), "approve", fmt.Sprint(v["subject"]), "a0"); out["result"] == nil {
 		t.Fatalf("%v", out)
 	}
-	if it := r.item("block_screen_capture", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != r.who("alice") {
+	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != r.who("alice") {
 		t.Fatalf("the founder's Allow, the proposer's change: %+v", it)
 	}
 	if m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"sets":{"no_such_key":"1"}},"why":"w","request_id":"p1"}`); !strings.Contains(fmt.Sprint(m), "no_such_key is not a setting") {
@@ -601,11 +599,11 @@ func TestAnAllowSetsOnlyWhereTheCardSaid(t *testing.T) {
 		func(p *Prop) { p.set("scope", settingsreg.Cluster); p.pop("name") },
 	} {
 		r := newRig(t)
-		accepted(t, r.settingSet("", `"key":"block_screen_capture","value":true`, "f"))
+		accepted(t, r.settingSet("", `"key":"compact_at_task_end","value":true`, "f"))
 		for j, who := range []string{"bob", "alice"} {
-			accepted(t, r.settingSet("", fmt.Sprintf(`"key":"block_screen_capture","agent":%q,"value":true`, who), fmt.Sprintf("f%d", j)))
+			accepted(t, r.settingSet("", fmt.Sprintf(`"key":"compact_at_task_end","agent":%q,"value":true`, who), fmt.Sprintf("f%d", j)))
 		}
-		m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"block_screen_capture":"off"}},"why":"w","request_id":"p0"}`)
+		m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"compact_at_task_end":"off"}},"why":"w","request_id":"p0"}`)
 		res, _ := m["result"].(map[string]any)
 		if res == nil {
 			t.Fatalf("not raised: %v", m)
@@ -625,11 +623,11 @@ func TestAnAllowSetsOnlyWhereTheCardSaid(t *testing.T) {
 			t.Errorf("edit %d: approved: %v", i, out)
 		}
 		for _, who := range []string{"bob", "alice"} {
-			if it := r.item("block_screen_capture", settingsreg.Agent, who); it.Value != true {
+			if it := r.item("compact_at_task_end", settingsreg.Agent, who); it.Value != true {
 				t.Errorf("edit %d: %s set: %+v", i, who, it)
 			}
 		}
-		if it := r.item("block_screen_capture", settingsreg.Cluster, ""); it.Value != true {
+		if it := r.item("compact_at_task_end", settingsreg.Cluster, ""); it.Value != true {
 			t.Errorf("edit %d: the cluster set: %+v", i, it)
 		}
 	}

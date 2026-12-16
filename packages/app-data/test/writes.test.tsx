@@ -176,6 +176,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['desk.pin', { desk: '/desk-1', to: 'a' }, [[qk.desks(D, '/r'), { desks: [{ path: '/desk-1', pinned_to: '' }] }]], true],
   ['lesson.remove', { id: 1 }, [[qk.lessons(D, 'a'), { items: [{ id: 1 }, { id: 2 }] }]], true],
   ['agent.memory.remove', { agent: 'a', name: 'x.md' }, [[qk.memory(D, 'a'), { notes: [{ file: 'x.md' }] }]], true],
+  ['screen.always_remove', { bundle: 'com.a' }, [[qk.resource(D, 'screen.always'), { apps: [{ bundle: 'com.a' }] }]], true],
   [
     'warning.dismiss',
     { id: 'disk' },

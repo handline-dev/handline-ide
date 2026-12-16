@@ -288,8 +288,8 @@ export type NeedsYou = {
   title: string;
   /** The card's description, a full sentence under the title, from the hook, the session file or the daemon's record; never read from the screen. It does not name the agent: the card is in that agent's chat. */
   text: string | null;
-  /** hook: the PermissionRequest hook. notification: Claude Code's Notification hook, a prompt nobody answered. session: the session's own file (sessions/<pid>.json status waiting and waitingFor). daemon: the daemon's own record (a start-up dialog it will not answer, a dialog it cannot get past, an agent it could not heal); never a task. stream: a Chat agent's ask on its session's stream, while its prompt is open; for a Chat agent its hooks and session file are not read. */
-  source: "hook" | "notification" | "session" | "daemon" | "stream";
+  /** hook: the PermissionRequest hook. notification: Claude Code's Notification hook, a prompt nobody answered. session: the session's own file (sessions/<pid>.json status waiting and waitingFor). daemon: the daemon's own record (a start-up dialog it will not answer, a dialog it cannot get past, an agent it could not heal); never a task. stream: a Chat agent's ask on its session's stream, while its prompt is open; for a Chat agent its hooks and session file are not read. capture: an agent's hl screen waits on a person's answer to capture an app, while its prompt is open; it comes before the other sources. */
+  source: "hook" | "notification" | "session" | "daemon" | "stream" | "capture";
   /** The account a switch_offer offers, the one closest to having room, asked again at each change of the view. Absent for any other kind. */
   account?: string;
   /** The daemon's own words behind text, for a Details fold: a failed start's reason as the launcher gave it (start_failed, no_session), or why no other account can take it (credits). Absent when there are none. */
@@ -660,7 +660,7 @@ export interface AgentsMethods {
   choice: string | string[] | {
     text: string;
   };
-  /** With choice deny on a prompt whose source is hook: a short reason, given to the agent with the deny. bad_request (field note) on any other answer. */
+  /** With choice deny on a prompt whose source is hook, stream or capture: a short reason, given to the agent with the deny. bad_request (field note) on any other answer. */
   note?: string;
   request_id: RequestId;
 }; result: Accepted };

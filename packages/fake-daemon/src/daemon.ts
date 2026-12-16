@@ -43,6 +43,7 @@ import { EventLog } from '#src/eventlog.ts';
 import { coreCall, endInstall, hello, mayCall } from '#src/core.ts';
 import { moduleCall } from '#src/modules.ts';
 import { FakeScreens } from '#src/screens.ts';
+import { FakeCaptures } from '#src/screen.ts';
 import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
 import { FakeOffices } from '#src/office.ts';
@@ -86,6 +87,11 @@ export class FakeDaemon {
   readonly schedules = new FakeSchedules(this);
   readonly screens = new FakeScreens(
     (c, m, p) => this.notify(c, m, p),
+    () => this.iso(),
+  );
+  /** The apps a person always allows agents to capture. */
+  readonly captures = new FakeCaptures(
+    () => this.emit('agents', 'screen.always_changed'),
     () => this.iso(),
   );
   /** The app's web tabs: a seed's demo agent asks for one and drives it. */

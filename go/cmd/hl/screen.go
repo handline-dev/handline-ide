@@ -1,19 +1,22 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
 )
 
-// screenCmd is hl screen: `list` the on-screen windows, `shot --app <name> [--window <id>] [--full]` one window saved as a PNG, at one
-// pixel per point unless --full. The daemon does the capture, so macOS asks for screen recording for Handline and not for the agent's shell.
+// screenCmd is hl screen: `list` the on-screen windows, `shot --app <name> [--window <id>] --why "<what for>" [--full]` one window saved
+// as a PNG, at one pixel per point unless --full. The daemon does the capture, so macOS asks for screen recording for Handline and not
+// for the agent's shell; an app a person has not always allowed is asked of them first, with the reason.
 func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
-	p, ok := parse(args[1:], []string{"--app", "--window"}, []string{"--full"}, nil)
+	p, ok := parse(args[1:], []string{"--app", "--window", "--why"}, []string{"--full"}, nil)
 	if !ok || len(p.pos) != 0 {
 		return 0, false
 	}
@@ -26,7 +29,7 @@ func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 			return 1, true
 		}
 		for _, w := range list(got, "windows") {
-			fmt.Printf("%-7v %-24v %v\n", w["id"], w["app"], w["title"])
+			fmt.Printf("%-7v %-24v %-32v %v\n", w["id"], w["app"], w["bundle"], w["title"])
 		}
 		return 0, true
 	case "shot":
@@ -35,6 +38,11 @@ func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 		if app == "" && win == "" {
 			return wrongArgs("name the app to capture: --app <name>")
 		}
+		why, _ := p.opt("--why")
+		if why == "" {
+			return wrongArgs(`say what the capture is for: hl screen shot --app <name> --why "<what for>"`)
+		}
+		params["why"], params["ask"] = why, newRequestID()
 		params["full"] = p.flags["--full"]
 		if app != "" {
 			params["app"] = app
@@ -46,7 +54,7 @@ func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 			}
 			params["window"] = n
 		}
-		got, err := c.Call("screen.shot", params)
+		got, err := screenShot(c, params)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hl screen:", err)
 			return 1, true
@@ -55,4 +63,24 @@ func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 		return 0, true
 	}
 	return 0, false
+}
+
+// screenShotWaitS bounds a capture: the daemon may wait an hour for a person's answer (prompts.HookWaitS), and a little more covers the
+// capture and the reply's way back.
+const screenShotWaitS = 3600 + 60
+
+// screenShot is screen.shot, asked again under the same key of the daemon that comes back when the connection breaks before a reply (a
+// restart), within the same hour, so the person's ask stays the same one.
+func screenShot(c *hlclient.Client, params map[string]any) (map[string]any, error) {
+	end := time.Now().Add(screenShotWaitS * time.Second)
+	for broke := false; ; broke = true {
+		waiting := *c
+		waiting.Deadline = time.Until(end)
+		got, err := waiting.Call("screen.shot", params)
+		var down *hlclient.DaemonDown
+		retry := hlclient.BrokenOff(err) || broke && errors.As(err, &down)
+		if err == nil || !retry || !daemonBack(c, end) {
+			return got, err
+		}
+	}
 }

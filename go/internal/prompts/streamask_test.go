@@ -33,18 +33,27 @@ func askStream(t *testing.T, ctx context.Context, e *Env, tool string, input map
 	return nil, nil
 }
 
+func (s streamed) failed() error { return s.err }
+
 func got(t *testing.T, ch <-chan streamed) streamed {
 	t.Helper()
+	return returned(t, ch)
+}
+
+// returned is what an ask's call gave back, failing t when it failed or did not return.
+func returned[T interface{ failed() error }](t *testing.T, ch <-chan T) T {
+	t.Helper()
 	select {
-	case s := <-ch:
-		if s.err != nil {
-			t.Fatal(s.err)
+	case r := <-ch:
+		if err := r.failed(); err != nil {
+			t.Fatal(err)
 		}
-		return s
+		return r
 	case <-time.After(hangWait):
-		t.Fatal("the ask was not answered")
+		t.Fatal("the ask did not return")
 	}
-	return streamed{}
+	var zero T
+	return zero
 }
 
 func nextOpen(t *testing.T, e *Env, after int64) *Block {

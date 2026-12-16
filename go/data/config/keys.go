@@ -53,8 +53,6 @@ var (
 		"codex":  effort("default_effort_codex"),
 	}
 
-	// BlockCaptures refuses every screen capture: for every agent in config.yaml, for one in its row.
-	BlockCaptures = flag("block_screen_capture", off)
 	// CompactAtTaskEnd: once the context passes the compact line, nothing more is typed into a running turn (it goes to the fresh
 	// session), and a task in progress closes before the compact runs. Global and per agent.
 	CompactAtTaskEnd = flag("compact_at_task_end", off)

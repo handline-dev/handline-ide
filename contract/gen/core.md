@@ -35,9 +35,12 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
 | `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
-| `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?`, `full?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
+| `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.history` | member |  | `limit?` | `{captures}` | `bad_request` |  | `screen-history`, snapshot |
 | `screen.picture` | member |  | `id` | `{mime, data}` | `not_found`, `refused`, `bad_request` |  | not cached |
+| `screen.icon` | member |  | `bundle` | `{mime, data}` | `not_found`, `bad_request` |  | not cached |
+| `screen.always` | member |  | none | `{apps}` | `bad_request` |  | `screen-always`, snapshot |
+| `screen.always_remove` | owner | yes | `bundle`, `request_id` | `Accepted & {removed}` | `refused`, `bad_request` | role | authored: remove always-allowed app |
 | `land.check` | agent (only agent) |  | `agent`, `tip` | `{ok, why}` | `refused`, `bad_request` | not_self | not cached |
 
 ### `hello`
@@ -158,11 +161,11 @@ Dismiss one of the daemon's warnings to the founder (a requests.view alert, a ro
 
 ### `screen.list`
 
-The on-screen windows, front to back: app, title and id. Refused while Block screen capture is on for the agent or for all, and when macOS denies screen recording to Handline, saying where to turn it on.
+The on-screen windows, front to back: id, app and bundle id, read from each window's process, and the title only for an app always allowed (a title can be a page's or a mail's), else "". Refused when macOS denies screen recording to Handline, saying where to turn it on.
 
 ### `screen.shot`
 
-Capture one window to a PNG under the home's shots folder for the agent, in the daemon, so macOS asks for screen recording only for Handline. The app's front window, or the window given. Each call leaves one screen.capture event (agent, task held, app, title, path, ok, status). Refused while Block screen capture is on; when macOS denies the capture the refusal says where to turn Handline on.
+Capture one window to a PNG under the home's shots folder for the agent, in the daemon, so macOS asks for screen recording only for Handline. The app's front window, or the window given. An app not on the always list (screen.always) is asked of a person first, as a prompt with source capture that names the app and why, and the call waits for the answer, up to an hour; a daemon restart in between keeps the prompt for the call that asks again with the same ask. Each call leaves one screen.capture event (agent, task held, app, bundle, title, path, ok, status); an ask that was refused or not answered is status refused, with the reason. A refusal says the person's note when there is one; when macOS denies the capture it says where to turn Handline on.
 
 ### `screen.history`
 
@@ -171,6 +174,18 @@ The window captures agents made with hl screen, newest first: who, which task, t
 ### `screen.picture`
 
 The PNG of one capture, by the id screen.history gave, as base64. Only a file under the home's shots folder; larger than 8 MiB is refused.
+
+### `screen.icon`
+
+An app's icon as this Mac has it, by bundle id, as a 64-point PNG in base64, so a person at another Mac or a phone sees it. An app this Mac does not have is not_found.
+
+### `screen.always`
+
+The apps a person answered Always allow for, newest first: any agent captures their windows with no ask. Kept in the protected store, which no agent can write; only a person's answer to a capture prompt adds one.
+
+### `screen.always_remove`
+
+A person takes an app off the always list: its next capture is asked again. An app not on the list is accepted with removed false, so a retried tap is no error. An agent or member caller is refused, gate role. Emits screen.always_changed on the agents topic when the list changed.
 
 ### `land.check`
 

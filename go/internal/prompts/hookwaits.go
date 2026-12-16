@@ -2,18 +2,20 @@ package prompts
 
 import "sync"
 
-// hookWaits are the calls waiting now, by their prompt row, each with the rule its Always allow keeps ("" for none) and a question's
-// option labels: held here, from the call's own input, since the row's detail is in a database every agent can write.
+// hookWaits are the calls waiting now, by their prompt row, each with the rule its Always allow keeps ("" for none), what else an Always
+// allow keeps (a capture's app, nil for none) and a question's option labels: held here, from the call's own input, since the row's
+// detail is in a database every agent can write.
 type hookWaits struct {
 	mu     sync.Mutex
 	by     map[int64]chan Decision
 	rules  map[int64]string
+	keeps  map[int64]func() error
 	labels map[int64][]string
 }
 
 // open runs insert, which opens a row or takes one back and gives its id (0 when none), and holds the row's wait in the same lock: an
 // answer that finds the row finds its wait too. insert is told which rows a call waits on now.
-func (w *hookWaits) open(insert func(waited func(int64) bool) (int64, error), rule string, labels []string) (int64, chan Decision, error) {
+func (w *hookWaits) open(insert func(waited func(int64) bool) (int64, error), rule string, keep func() error, labels []string) (int64, chan Decision, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	id, err := insert(func(id int64) bool { return w.by[id] != nil })
@@ -21,10 +23,10 @@ func (w *hookWaits) open(insert func(waited func(int64) bool) (int64, error), ru
 		return 0, nil, err
 	}
 	if w.by == nil {
-		w.by, w.rules, w.labels = map[int64]chan Decision{}, map[int64]string{}, map[int64][]string{}
+		w.by, w.rules, w.keeps, w.labels = map[int64]chan Decision{}, map[int64]string{}, map[int64]func() error{}, map[int64][]string{}
 	}
 	ch := make(chan Decision, 1)
-	w.by[id], w.rules[id], w.labels[id] = ch, rule, labels
+	w.by[id], w.rules[id], w.keeps[id], w.labels[id] = ch, rule, keep, labels
 	return id, ch, nil
 }
 
@@ -40,6 +42,13 @@ func (w *hookWaits) rule(id int64) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.rules[id]
+}
+
+// keep is what an Always allow of the waiting call on id keeps besides a rule or a grant, nil for nothing or no call.
+func (w *hookWaits) keep(id int64) func() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.keeps[id]
 }
 
 func (w *hookWaits) waiting(id int64) bool {
@@ -71,6 +80,7 @@ func (w *hookWaits) endWait(id int64, fn func()) {
 func (w *hookWaits) drop(id int64) {
 	delete(w.by, id)
 	delete(w.rules, id)
+	delete(w.keeps, id)
 	delete(w.labels, id)
 }
 

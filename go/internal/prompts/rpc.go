@@ -45,7 +45,7 @@ func (e *Env) answerFor(b *Block, choice any) (Choice, error) {
 	}
 	c, _ := choice.(string)
 	offers := "allow, deny"
-	if b.Grant() != nil || e.hooks.rule(b.ID) != "" {
+	if b.Grant() != nil || e.hooks.rule(b.ID) != "" || e.hooks.keep(b.ID) != nil {
 		offers += ", " + AlwaysKey
 	}
 	if !b.Waits() || !slices.Contains(strings.Split(offers, ", "), c) {

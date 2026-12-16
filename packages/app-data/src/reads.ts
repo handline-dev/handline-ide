@@ -42,6 +42,8 @@ export const NOT_QUERIES = [
   'screen.list',
   'screen.shot',
   'screen.picture',
+  // An app's icon is read once per app for drawing, as an attachment's bytes are.
+  'screen.icon',
   // An image's bytes are read once per image into an object URL (attachments.ts), not kept as a cache entry.
   'attachment.get',
   // A file's bytes by path are read in chunks for drawing or saving, as an attachment's are.

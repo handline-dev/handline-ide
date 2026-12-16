@@ -11,7 +11,6 @@ export const DEFAULTS: Settings['values'] = {
   push_by_hand: true,
   push_sound: true,
   account_split: 'auto',
-  block_screen_capture: false,
   compact_at_task_end: false,
   usage_policy: 'pace',
   cluster_name: 'Blue Harbor',

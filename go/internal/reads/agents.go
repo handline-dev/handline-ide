@@ -472,6 +472,15 @@ func optionsOf(kind string, answerable bool, detail map[string]any) []any {
 		if !answerable {
 			return []any{}
 		}
+		if detail["source"] == "capture" { // hl screen asks for an app (prompts.AskCapture)
+			out := []any{map[string]any{"key": "allow", "label": "Allow once", "answer": "yes", "highlighted": false}}
+			if detail["offer_always"] == true {
+				app, _ := detail["app"].(map[string]any)
+				name, _ := app["name"].(string)
+				out = append(out, map[string]any{"key": "always", "label": "Always allow " + name + ", for all agents", "answer": "yes", "highlighted": false})
+			}
+			return append(out, map[string]any{"key": "deny", "label": "Don't allow", "answer": "no", "highlighted": false})
+		}
 		if detail["source"] == "hook" || detail["source"] == "stream" { // asked through a call: allow or deny, nothing on a screen to escape from
 			out := []any{map[string]any{"key": "allow", "label": "Allow", "answer": "yes", "highlighted": false}}
 			if _, grants := detail["grant"]; grants { // a read of another agent's memory or transcripts (prompts.ReadGrant)
@@ -568,8 +577,11 @@ func promptOf(name string, r row) map[string]any {
 		"options": optionsOf(r.str("kind"), r.i("answerable") != 0, detail), "since": ts(since),
 		"multi": truthy(detail["multi_select"]),
 	}
-	if s := detail["source"]; s == "hook" || s == "stream" {
+	if s := detail["source"]; s == "hook" || s == "stream" || s == "capture" {
 		p["source"] = s
+	}
+	if app, ok := detail["app"].(map[string]any); ok && p["source"] == "capture" {
+		p["app"] = map[string]any{"bundle": app["bundle"], "name": app["name"]}
 	}
 	return p
 }

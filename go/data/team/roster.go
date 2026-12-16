@@ -66,7 +66,7 @@ var settingKinds = map[string]byte{
 	"vendor": 's', "model": 's', "effort": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
 	"sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
 	"mcp_config": 's', "schedules": 's', "account": 's',
-	"account_split": 's', "block_screen_capture": 'b',
+	"account_split":       's',
 	"session_mode":        's',
 	"compact_at_task_end": 'b',
 	"look":                's',

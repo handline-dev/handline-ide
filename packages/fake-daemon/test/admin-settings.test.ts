@@ -13,7 +13,6 @@ const KEYS = [
   'push_by_hand',
   'push_sound',
   'account_split',
-  'block_screen_capture',
   'compact_at_task_end',
   'usage_policy',
   'cluster_name',

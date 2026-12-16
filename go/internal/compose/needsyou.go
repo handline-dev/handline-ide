@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/promptrows"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/agentview"
 	"github.com/handline/handline/go/internal/heal"
@@ -84,6 +85,9 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 			return &agentview.NeedsYou{Kind: "stuck", Source: "daemon", Since: since, Title: "Stuck after restarts",
 				Text: strings.TrimPrefix(heal.CardText, "stuck: ")}
 		}
+		if n := captureNeed(q, agent); n != nil {
+			return n
+		}
 		if p.chatSession(agent) {
 			return streamNeed(q, agent, row)
 		}
@@ -144,6 +148,16 @@ func streamNeed(q db.Q, agent string, row *db.AgentState) *agentview.NeedsYou {
 		text = agentview.AskLine(tool.String, command.String, worktreepaths.RecordedPath(row.Worktree.String))
 	}
 	return &agentview.NeedsYou{Kind: kind, Source: "stream", Since: since, Title: titles[kind], Text: text}
+}
+
+// captureNeed is an agent's ask to capture an app's window (hl screen), while its prompt is open: its session runs the command that waits,
+// so neither its hooks nor its session file say it waits.
+func captureNeed(q db.Q, agent string) *agentview.NeedsYou {
+	since, title, ok := promptrows.Newest(q, agent, "capture")
+	if !ok {
+		return nil
+	}
+	return &agentview.NeedsYou{Kind: "permission", Source: "capture", Since: since, Title: titles["permission"], Text: title}
 }
 
 // answeredAt is when a person last answered one of agent's prompts on its card, 0 for never. A wait the hooks or the session file

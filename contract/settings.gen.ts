@@ -29,7 +29,6 @@ export const SETTINGS = {
   "land_check": { label: "Merge check", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, widens: "any" },
   "office_arrange": { label: "Who else arranges the office", group: "Town", scopes: ["cluster","workspace"], kind: "choice", choices: ["lead","team"], default: null, widens: "any" },
   "office_hang": { label: "Team hangs things in the office", group: "Town", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "any" },
-  "block_screen_capture": { label: "Block captures", group: "Screen capture", scopes: ["cluster","agent"], kind: "bool", default: false, widens: "off", surface: true },
   "mode": { label: "Permission mode", group: "Claude Code", scopes: ["agent"], kind: "choice", choices: ["plan","default","acceptEdits","auto"], default: "auto", widens: "raise" },
   "mode_max": { label: "Highest permission mode", group: "Claude Code", scopes: ["cluster","workspace"], kind: "choice", choices: ["plan","default","acceptEdits","auto"], default: null, widens: "raise" },
   "tools_deny": { label: "Denied tools", group: "Claude Code", scopes: ["cluster","workspace"], kind: "list", default: null, widens: "remove" },

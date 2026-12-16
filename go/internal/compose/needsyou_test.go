@@ -428,7 +428,34 @@ func TestAChatAgentNeedsAPersonWhileItsStreamPromptIsOpen(t *testing.T) {
 	if n := needs("worker"); n == nil || n.Kind != "question" || n.Text != "Pick a color" {
 		t.Fatalf("%+v", n)
 	}
-	d.Exec("UPDATE prompt_blocks SET gone_at = 1730")
+	if _, err := d.Exec("UPDATE prompt_blocks SET gone_at = 1730"); err != nil {
+		t.Fatal(err)
+	}
+	if n := needs("worker"); n != nil {
+		t.Fatalf("an answered ask still needs someone: %+v", n)
+	}
+}
+
+// An agent whose hl screen waits on a person's answer to capture an app needs them while the ask is open, though its session runs.
+func TestACaptureAskNeedsAPersonWhileOpen(t *testing.T) {
+	home := t.TempDir()
+	d, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`INSERT INTO agent_state(agent, state, updated) VALUES('worker', 'RUNNING', 1);
+		INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen)
+		VALUES('worker', 'permission', 'f1', 'Capture Safari', '[]', '{"source":"capture"}', 1, 1720, 1720)`); err != nil {
+		t.Fatal(err)
+	}
+	needs := (&Parts{db: d, home: home}).needsYou()
+	if n := needs("worker"); n == nil || n.Kind != "permission" || n.Source != "capture" || n.Since != 1720 || n.Text != "Capture Safari" {
+		t.Fatalf("%+v", n)
+	}
+	if _, err := d.Exec("UPDATE prompt_blocks SET gone_at = 1730"); err != nil {
+		t.Fatal(err)
+	}
 	if n := needs("worker"); n != nil {
 		t.Fatalf("an answered ask still needs someone: %+v", n)
 	}

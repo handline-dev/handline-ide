@@ -123,8 +123,14 @@ export type Prompt = {
   since: Timestamp;
   /** Several options may be picked, then submitted: prompt.answer takes `choice` as an array of PromptOption.key. Absent means false, as for every other prompt, where an array is bad_request. */
   multi?: boolean;
-  /** hook: asked through permission.ask, answered allow or deny (or always, where offered) with no terminal typed into. stream: asked by a Chat agent's session on its stream (a permission or a question), answered the same way through prompt.answer. Absent for a prompt read from the agent's screen. */
-  source?: "hook" | "stream";
+  /** hook: asked through permission.ask, answered allow or deny (or always, where offered) with no terminal typed into. stream: asked by a Chat agent's session on its stream (a permission or a question), answered the same way through prompt.answer. Absent for a prompt read from the agent's screen. capture: asked by hl screen for an app not always allowed (screen.shot), answered allow (Allow once), always (Always allow the app, for all agents, where offered) or deny (Don't allow) through prompt.answer. */
+  source?: "hook" | "stream" | "capture";
+  /** The app a capture asks for; only with source capture. */
+  app?: {
+    /** The app's bundle id, read from the window's process; screen.icon gives its icon by it. Always is offered only when that process is signed by Apple, for the Mac App Store, or by a developer team with Apple's certificate, and the entry keeps that signer: a process with the bundle id and another signer is not the app, so it is asked, and its titles stay hidden. Empty for an app with none, which is not offered always. */
+    bundle: string;
+    name: string;
+  };
 };
 
 /** What an agent or task is doing and why (x-status). */
@@ -405,8 +411,6 @@ export type SettingsValues = {
   default_effort_codex?: "low" | "medium" | "high" | "xhigh" | "max";
   /** The cluster's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. */
   cluster_name?: string;
-  /** Refuse hl screen (a window captured through the daemon) for every agent. Off: an agent may capture a window. Per agent with `agent`: that agent's own switch, on over a global one that is off. */
-  block_screen_capture?: boolean;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. */
   compact_at_task_end?: boolean;
   /** The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. */
@@ -439,8 +443,6 @@ export type SettingsChanges = {
   network_addresses?: string[] | null;
   /** The cluster's new name (SettingsValues.cluster_name), trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
   cluster_name?: string;
-  /** Refuse hl screen (a window captured through the daemon) for every agent. Off: an agent may capture a window. Per agent with `agent`: that agent's own switch, on over a global one that is off. null removes the key (back to the default). */
-  block_screen_capture?: boolean | null;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   compact_at_task_end?: boolean | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null removes the key (back to the default). */
@@ -1321,15 +1323,21 @@ export interface CoreMethods {
     windows: {
       id: number;
       app: string;
+      /** "" for an app with none. */
+      bundle: string;
       title: string;
     }[];
   } };
   "screen.shot": { params: {
   agent: Who;
-  /** The app's name as screen.list shows it; its front window is taken. */
+  /** The app's name or bundle id as screen.list shows it; its front window is taken. The app asked for is the window's, by its process's bundle id, never by a name. */
   app?: string;
   /** A window id from screen.list; wins over app. */
   window?: number;
+  /** What the capture is for, shown to the person asked. Blank is bad_request, field why, saying the flag. */
+  why: string;
+  /** A key the caller makes once per capture and sends on each try: a try after a daemon restart takes back the prompt of the one before. */
+  ask: string;
   /** Keep the capture at device pixels; without it the PNG is scaled down to one pixel per point. */
   full?: boolean;
 }; result: {
@@ -1364,6 +1372,29 @@ export interface CoreMethods {
 }; result: {
     mime: string;
     data: string;
+  } };
+  "screen.icon": { params: {
+  /** An app's bundle id. */
+  bundle: string;
+}; result: {
+    mime: string;
+    data: string;
+  } };
+  "screen.always": { params: { [key: string]: unknown }; result: {
+    apps: {
+      bundle: string;
+      /** The app's name when it was allowed. */
+      name: string;
+      since: Timestamp;
+    }[];
+  } };
+  "screen.always_remove": { params: {
+  /** An app's bundle id. */
+  bundle: string;
+  request_id: RequestId;
+}; result: Accepted & {
+    /** false when the app was not on the list. */
+    removed: boolean;
   } };
   "land.check": { params: {
   agent: Who;
@@ -1408,11 +1439,14 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "screen.shot": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.history": { role: "member", callers: null, write: false, since: 1 },
   "screen.picture": { role: "member", callers: null, write: false, since: 1 },
+  "screen.icon": { role: "member", callers: null, write: false, since: 1 },
+  "screen.always": { role: "member", callers: null, write: false, since: 1 },
+  "screen.always_remove": { role: "owner", callers: null, write: true, since: 1 },
   "land.check": { role: "agent", callers: ["agent"], write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1435,11 +1469,13 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "screen.shot": false,
   "screen.history": {"resource": "screen-history", "feed": null},
   "screen.picture": false,
+  "screen.icon": false,
+  "screen.always": {"resource": "screen-always", "feed": null},
   "land.check": false,
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
+export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "warning.dismiss" | "screen.always_remove"]: { kind: WriteKind; label: string } | false } = {
   "daemon.pause": {"kind": "authored", "label": "pause new work"},
   "daemon.resume": {"kind": "authored", "label": "resume new work"},
   "run.set": {"kind": "decided", "label": "keep a shared run"},
@@ -1451,6 +1487,7 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "secret.set": {"kind": "decided", "label": "save secret"},
   "secret.remove": {"kind": "decided", "label": "remove secret"},
   "warning.dismiss": {"kind": "authored", "label": "dismiss a warning"},
+  "screen.always_remove": {"kind": "authored", "label": "remove always-allowed app"},
 };
 
 export const PROTOCOL = 1;

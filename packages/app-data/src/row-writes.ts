@@ -120,6 +120,18 @@ export const rowWrites: Record<string, Patch> = {
       editList<Note>({ c, key: qk.memory(c.d, agent), name: 'notes', row: (x) => (x.file === name ? null : x) });
     },
   },
+  'screen.always_remove': {
+    touches: (d) => [qk.resource(d, 'screen.always')],
+    patch: (c, p) => {
+      const { bundle } = as<{ bundle: string }>(p);
+      editList<{ bundle: string }>({
+        c,
+        key: qk.resource(c.d, 'screen.always'),
+        name: 'apps',
+        row: (x) => (x.bundle === bundle ? null : x),
+      });
+    },
+  },
   'warning.dismiss': {
     touches: (d) => [qk.resource(d, 'requests.view')],
     patch: (c, p) => {

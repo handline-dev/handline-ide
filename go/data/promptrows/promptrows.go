@@ -53,3 +53,12 @@ func OpenAsks(ctx context.Context, db *sql.DB, agent string, sources ...string) 
 	}
 	return out, rows.Err()
 }
+
+// Newest is agent's newest open row of source: when it opened and its title, ok false when there is none.
+func Newest(q interface {
+	QueryRow(query string, args ...any) *sql.Row
+}, agent, source string) (since int64, title string, ok bool) {
+	err := q.QueryRow("SELECT first_seen, title FROM prompt_blocks WHERE agent = ? AND gone_at IS NULL AND json_extract(detail, '$.source') = ? "+
+		"ORDER BY id DESC LIMIT 1", agent, source).Scan(&since, &title)
+	return since, title, err == nil
+}

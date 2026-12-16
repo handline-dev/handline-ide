@@ -394,6 +394,12 @@ func (d *Daemon) nodesChanged() {
 	}
 }
 
+// askCapture raises an agent's ask to capture an app's window as a prompt and waits for a person's answer.
+func (d *Daemon) askCapture(ctx context.Context, agent, key string, a screen.Ask) (screen.Answer, bool, error) {
+	dec, answered, err := d.prompts.AskCapture(ctx, agent, key, prompts.Capture{Bundle: a.Bundle, Name: a.Name, Why: a.Why, Keep: a.Keep})
+	return screen.Answer{Allow: dec.Allow, Note: dec.Note}, answered, err
+}
+
 // writeRegistrars are the packages that register methods once the hooks are wired, one per line in alphabetical order of the package: a port
 // adds its line at its own place, so two ports do not edit the same spot and git merges them.
 func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
@@ -431,7 +437,11 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { d.hooks.Register(s) },
 		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged) },
 		func(s *rpc.Server) {
-			(&screen.Env{DB: d.db, Home: d.cfg.Home, Captured: d.screens.Captured}).Register(s)
+			(&screen.Env{DB: d.db, Home: d.cfg.Home, Captured: d.screens.Captured, Ask: d.askCapture,
+				Emit: func(topic, typ string, data map[string]any) error {
+					_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
+					return err
+				}}).Register(s)
 		},
 		func(s *rpc.Server) { landok.Register(s, d.db, d.cfg.Home) },
 		func(s *rpc.Server) { d.screens.Register(s) },

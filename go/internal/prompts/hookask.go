@@ -87,8 +87,9 @@ type question struct {
 	agent, kind, title string
 	panel              []string
 	detail             map[string]any
-	offered            string   // the rule an Always allow keeps, "" for none
-	labels             []string // a question's options
+	offered            string       // the rule an Always allow keeps, "" for none
+	keep               func() error // what else an Always allow keeps (a capture's app), nil for nothing
+	labels             []string     // a question's options
 	// ask is the key of the call that asks (a stream ask's request id, a hook run's key), and part which of its questions this is (-1
 	// for a permission): a call that asks again with both takes the row back.
 	ask  string
@@ -161,7 +162,7 @@ func (e *Env) raise(ctx context.Context, q question, movedOn bool) (d Decision, 
 				return 0, nil
 			}
 			return res.LastInsertId()
-		}, q.offered, q.labels)
+		}, q.offered, q.keep, q.labels)
 		if err != nil {
 			return d, false, err
 		}
@@ -270,12 +271,17 @@ func (e *Env) answerHook(row *Block, c Choice) (bool, string) {
 	if !e.hooks.waiting(row.ID) {
 		return false, row.Agent + ": the question is no longer waiting - nothing sent"
 	}
-	rule := ""
+	rule, kept := "", false
 	if c.Always { // kept whole before the call is let go, so a failure leaves the question to answer again
 		if rule = e.hooks.rule(row.ID); rule != "" {
 			if err := e.keepRule(row.Agent, rule); err != nil {
 				return false, row.Agent + ": the rule was not kept - nothing sent: " + err.Error()
 			}
+		} else if keep := e.hooks.keep(row.ID); keep != nil {
+			if err := keep(); err != nil {
+				return false, row.Agent + ": the app was not kept - nothing sent: " + err.Error()
+			}
+			kept = true
 		} else if err := e.keepGrants(row.Agent, c.Who, row.Grant()); err != nil {
 			return false, row.Agent + ": the grant was not kept - nothing sent: " + err.Error()
 		}
@@ -292,6 +298,8 @@ func (e *Env) answerHook(row *Block, c Choice) (bool, string) {
 		said = row.Agent + ": cancelled"
 	case rule != "":
 		said = row.Agent + ": allowed always: " + rule
+	case kept:
+		said = row.Agent + ": allowed always, for every agent"
 	case c.Always:
 		said = row.Agent + ": allowed always, from its next session"
 	case c.Yes:
@@ -356,7 +364,7 @@ const Withdrawn = "Withdrawn"
 // closeOrphans settles agent's open hook and stream questions no call of this daemon waits on: their call went with a daemon that
 // stopped, with a Chat reader, or with its hour. ask is the question asking now, "" for the sweep; "" for agent is every agent.
 func (e *Env) closeOrphans(agent, ask string, now int64) error {
-	open, err := promptrows.OpenAsks(context.Background(), e.DB, agent, HookSource, StreamSource)
+	open, err := promptrows.OpenAsks(context.Background(), e.DB, agent, HookSource, StreamSource, CaptureSource)
 	if err != nil {
 		return err
 	}

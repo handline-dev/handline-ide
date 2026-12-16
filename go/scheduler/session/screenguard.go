@@ -10,9 +10,9 @@ import (
 
 // What an agent reads when its command would make macOS ask the person for a permission: what to use instead.
 const (
-	ScreencaptureWhy = "screencapture from the shell makes macOS ask for screen recording in the name of the terminal. Use hl screen shot --app <name> for a native window, hl browser shot <file> for a web page, hl sim screenshot <file> for a phone app."
+	ScreencaptureWhy = "screencapture from the shell makes macOS ask for screen recording in the name of the terminal. Use hl screen shot --app <name> --why <what for> for a native window, hl browser shot <file> for a web page, hl sim screenshot <file> for a phone app."
 	WholeDiskWhy     = "A search of the whole disk or the whole home folder makes macOS ask for the Desktop, Documents, Downloads and network folders. Name the folder you mean, such as the repo."
-	AppControlWhy    = "osascript that controls another app makes macOS ask for that permission. Use hl browser for a web page, hl sim for a phone app, and hl screen shot --app <name> to look at a window."
+	AppControlWhy    = "osascript that controls another app makes macOS ask for that permission. Use hl browser for a web page, hl sim for a phone app, and hl screen shot --app <name> --why <what for> to look at a window."
 )
 
 // appControl is AppleScript or JXA that sends another app commands.

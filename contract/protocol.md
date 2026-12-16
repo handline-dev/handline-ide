@@ -89,7 +89,7 @@ Every read has x-app-cache and every write x-app-write; false: the app does not 
 
 One file per group, generated from `spec/<group>.json`; field types are in `protocol.ts`.
 
-- [core](gen/core.md): 34 methods
+- [core](gen/core.md): 37 methods
 - [accounts](gen/accounts.md): 14 methods
 - [agents](gen/agents.md): 41 methods
 - [chat](gen/chat.md): 21 methods
@@ -176,7 +176,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 |---|---|---|
 | `status` | `status.changed` (DaemonStatus) | `daemon.status` |
 | `accounts` | `account.changed` (Account) | `accounts.list` |
-| `agents` | `agent.changed` (AgentView), `agent.detail` (AgentDetailChanged), `agent.removed` ({key}), `access.changed` (AccessChanged) | `agents.list` |
+| `agents` | `agent.changed` (AgentView), `agent.detail` (AgentDetailChanged), `agent.removed` ({key}), `access.changed` (AccessChanged), `screen.always_changed` ({}) | `agents.list` |
 | `people` | `people.changed` ({}) | `people.list` |
 | `workspaces` | `workspaces.changed` ({}) | `workspaces.list` |
 | `nodes` | `nodes.changed` ({}) | `node.status` |

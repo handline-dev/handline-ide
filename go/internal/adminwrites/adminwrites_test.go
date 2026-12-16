@@ -166,10 +166,6 @@ func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	if r.setting("alice", "account_split") != "manual" || strings.Contains(r.file("config.yaml"), "account_split") {
 		t.Fatal("account_split is the agent's own, not the config's")
 	}
-	r.result(r.one("config.set", `{"changes":{"block_screen_capture":true},"agent":"alice","request_id":"t7"}`))
-	if r.setting("alice", "block_screen_capture") != "true" || strings.Contains(r.file("config.yaml"), "block_screen_capture") {
-		t.Fatal("block_screen_capture is the agent's own, not the config's")
-	}
 	r.result(r.one("config.set", `{"changes":{"compact_at_task_end":true},"agent":"alice","request_id":"c0"}`))
 	if r.setting("alice", "compact_at_task_end") != "true" || strings.Contains(r.file("config.yaml"), "compact_at_task_end") {
 		t.Fatal("compact_at_task_end is the agent's own, not the config's")

@@ -17,7 +17,10 @@ const StreamSource = "stream"
 const questionTool = "AskUserQuestion"
 
 // Waits is whether a call waits on the row for its answer (the hook's, or a Chat session's stream), rather than a screen showing it.
-func (b *Block) Waits() bool { s := b.Detail["source"]; return s == HookSource || s == StreamSource }
+func (b *Block) Waits() bool {
+	s := b.Detail["source"]
+	return s == HookSource || s == StreamSource || s == CaptureSource
+}
 
 // AskStream is a person's answer to a Chat agent's ask to use tool, waited for with no time limit until ctx ends (ok false). A question
 // is raised one prompt at a time and answered as the tool's input; any other tool is a permission prompt, as the hook raises it. request

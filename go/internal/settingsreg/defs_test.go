@@ -43,9 +43,9 @@ func TestWidensFrom(t *testing.T) {
 		old, next any
 		want      bool
 	}{
-		{"block_screen_capture", true, false, true},
-		{"block_screen_capture", false, true, false},
-		{"block_screen_capture", true, nil, true},
+		{team.RuleReviewRequired, true, false, true},
+		{team.RuleReviewRequired, false, true, false},
+		{team.RuleReviewRequired, true, nil, true},
 		{"mode", "plan", "auto", true},
 		{"mode", "auto", "plan", false},
 		{"mode_max", "default", nil, true}, // no cap
@@ -134,7 +134,7 @@ func TestSurfaceSettings(t *testing.T) {
 		}
 	}
 	want := []string{"model", "effort", team.RuleReviewRequired, team.RuleSummaryRequired,
-		"block_screen_capture", "compact_at_task_end"}
+		"compact_at_task_end"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("surface = %v, want %v", got, want)
 	}

@@ -183,7 +183,8 @@
     "agent.changed": "AgentView",
     "agent.detail": "AgentDetailChanged",
     "agent.removed": "{key}",
-    "access.changed": "AccessChanged"
+    "access.changed": "AccessChanged",
+    "screen.always_changed": "{}"
    }
   },
   "people": {
@@ -1494,9 +1495,27 @@
       "type": "string",
       "enum": [
        "hook",
-       "stream"
+       "stream",
+       "capture"
       ],
-      "description": "hook: asked through permission.ask, answered allow or deny (or always, where offered) with no terminal typed into. stream: asked by a Chat agent's session on its stream (a permission or a question), answered the same way through prompt.answer. Absent for a prompt read from the agent's screen."
+      "description": "hook: asked through permission.ask, answered allow or deny (or always, where offered) with no terminal typed into. stream: asked by a Chat agent's session on its stream (a permission or a question), answered the same way through prompt.answer. Absent for a prompt read from the agent's screen. capture: asked by hl screen for an app not always allowed (screen.shot), answered allow (Allow once), always (Always allow the app, for all agents, where offered) or deny (Don't allow) through prompt.answer."
+     },
+     "app": {
+      "type": "object",
+      "properties": {
+       "bundle": {
+        "type": "string",
+        "description": "The app's bundle id, read from the window's process; screen.icon gives its icon by it. Always is offered only when that process is signed by Apple, for the Mac App Store, or by a developer team with Apple's certificate, and the entry keeps that signer: a process with the bundle id and another signer is not the app, so it is asked, and its titles stay hidden. Empty for an app with none, which is not offered always."
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "bundle",
+       "name"
+      ],
+      "description": "The app a capture asks for; only with source capture."
      }
     },
     "required": [
@@ -2542,11 +2561,6 @@
       "maxLength": 40,
       "description": "The cluster's name, one line. A board without one gets two random words in Title Case (\"Blue Harbor\") at the daemon's start; the owner renames it."
      },
-     "block_screen_capture": {
-      "type": "boolean",
-      "description": "Refuse hl screen (a window captured through the daemon) for every agent. Off: an agent may capture a window. Per agent with `agent`: that agent's own switch, on over a global one that is off.",
-      "default": false
-     },
      "compact_at_task_end": {
       "type": "boolean",
       "description": "Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one.",
@@ -2707,17 +2721,6 @@
       "minLength": 1,
       "maxLength": 40,
       "description": "The cluster's new name (SettingsValues.cluster_name), trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name."
-     },
-     "block_screen_capture": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Refuse hl screen (a window captured through the daemon) for every agent. Off: an agent may capture a window. Per agent with `agent`: that agent's own switch, on over a global one that is off. null removes the key (back to the default)."
      },
      "compact_at_task_end": {
       "oneOf": [
@@ -6642,7 +6645,7 @@
   },
   {
    "name": "screen.list",
-   "summary": "The on-screen windows, front to back: app, title and id. Refused while Block screen capture is on for the agent or for all, and when macOS denies screen recording to Handline, saying where to turn it on.",
+   "summary": "The on-screen windows, front to back: id, app and bundle id, read from each window's process, and the title only for an app always allowed (a title can be a page's or a mail's), else \"\". Refused when macOS denies screen recording to Handline, saying where to turn it on.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6669,6 +6672,10 @@
          "app": {
           "type": "string"
          },
+         "bundle": {
+          "type": "string",
+          "description": "\"\" for an app with none."
+         },
          "title": {
           "type": "string"
          }
@@ -6676,6 +6683,7 @@
         "required": [
          "id",
          "app",
+         "bundle",
          "title"
         ]
        }
@@ -6707,7 +6715,7 @@
   },
   {
    "name": "screen.shot",
-   "summary": "Capture one window to a PNG under the home's shots folder for the agent, in the daemon, so macOS asks for screen recording only for Handline. The app's front window, or the window given. Each call leaves one screen.capture event (agent, task held, app, title, path, ok, status). Refused while Block screen capture is on; when macOS denies the capture the refusal says where to turn Handline on.",
+   "summary": "Capture one window to a PNG under the home's shots folder for the agent, in the daemon, so macOS asks for screen recording only for Handline. The app's front window, or the window given. An app not on the always list (screen.always) is asked of a person first, as a prompt with source capture that names the app and why, and the call waits for the answer, up to an hour; a daemon restart in between keeps the prompt for the call that asks again with the same ask. Each call leaves one screen.capture event (agent, task held, app, bundle, title, path, ok, status); an ask that was refused or not answered is status refused, with the reason. A refusal says the person's note when there is one; when macOS denies the capture it says where to turn Handline on.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6722,7 +6730,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The app's name as screen.list shows it; its front window is taken."
+      "description": "The app's name or bundle id as screen.list shows it; its front window is taken. The app asked for is the window's, by its process's bundle id, never by a name."
      }
     },
     {
@@ -6731,6 +6739,22 @@
      "schema": {
       "type": "integer",
       "description": "A window id from screen.list; wins over app."
+     }
+    },
+    {
+     "name": "why",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "What the capture is for, shown to the person asked. Blank is bad_request, field why, saying the flag."
+     }
+    },
+    {
+     "name": "ask",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "A key the caller makes once per capture and sends on each try: a try after a daemon restart takes back the prompt of the one before."
      }
     },
     {
@@ -6926,6 +6950,167 @@
      "$ref": "#/components/errors/bad_request"
     }
    ]
+  },
+  {
+   "name": "screen.icon",
+   "summary": "An app's icon as this Mac has it, by bundle id, as a 64-point PNG in base64, so a person at another Mac or a phone sees it. An app this Mac does not have is not_found.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "bundle",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "An app's bundle id."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "mime": {
+       "type": "string"
+      },
+      "data": {
+       "type": "string",
+       "contentEncoding": "base64"
+      }
+     },
+     "required": [
+      "mime",
+      "data"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ]
+  },
+  {
+   "name": "screen.always",
+   "summary": "The apps a person answered Always allow for, newest first: any agent captures their windows with no ask. Kept in the protected store, which no agent can write; only a person's answer to a capture prompt adds one.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "apps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "bundle": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string",
+          "description": "The app's name when it was allowed."
+         },
+         "since": {
+          "$ref": "#/components/schemas/Timestamp"
+         }
+        },
+        "required": [
+         "bundle",
+         "name",
+         "since"
+        ]
+       }
+      }
+     },
+     "required": [
+      "apps"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "screen-always",
+    "feed": null
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ]
+  },
+  {
+   "name": "screen.always_remove",
+   "summary": "A person takes an app off the always list: its next capture is asked again.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "bundle",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "An app's bundle id."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "removed": {
+         "type": "boolean",
+         "description": "false when the app was not on the list."
+        }
+       },
+       "required": [
+        "removed"
+       ]
+      }
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "authored",
+    "label": "remove always-allowed app"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "An app not on the list is accepted with removed false, so a retried tap is no error. An agent or member caller is refused, gate role. Emits screen.always_changed on the agents topic when the list changed."
   },
   {
    "name": "land.check",
