@@ -2552,11 +2552,6 @@
       "description": "Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one.",
       "default": false
      },
-     "screencapture_via_handline": {
-      "type": "boolean",
-      "description": "Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs.",
-      "default": false
-     },
      "projects_folder": {
       "type": "string",
       "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders."
@@ -2734,17 +2729,6 @@
        }
       ],
       "description": "Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default)."
-     },
-     "screencapture_via_handline": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. null removes the key (back to the default)."
      },
      "default_model_claude": {
       "oneOf": [
@@ -6874,52 +6858,6 @@
      "required": [
       "ok",
       "why"
-     ]
-    }
-   },
-   "x-role": "agent",
-   "x-write": false,
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "x-gates": [
-    "not_self"
-   ],
-   "x-callers": [
-    "agent"
-   ],
-   "x-app-cache": false
-  },
-  {
-   "name": "screen.policy",
-   "summary": "Whether the PreToolUse guard refuses a shell screencapture (the setting screencapture_via_handline).",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "type": "object",
-     "properties": {
-      "via": {
-       "type": "boolean"
-      }
-     },
-     "required": [
-      "via"
      ]
     }
    },

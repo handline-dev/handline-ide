@@ -183,7 +183,6 @@ var Defs = []Def{
 	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
 	// Screen capture
 	surface(widens(cfg(config.BlockCaptures.Key, "Block captures", "Screen capture", both), Off)),
-	surface(cfg(config.CapturesVia.Key, "Captures go through Handline", "Screen capture", only)),
 	// Claude Code
 	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
 	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),

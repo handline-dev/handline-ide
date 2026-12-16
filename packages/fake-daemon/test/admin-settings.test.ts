@@ -15,7 +15,6 @@ const KEYS = [
   'account_split',
   'block_screen_capture',
   'compact_at_task_end',
-  'screencapture_via_handline',
   'usage_policy',
   'cluster_name',
   'network_addresses',

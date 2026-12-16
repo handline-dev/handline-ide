@@ -188,14 +188,6 @@ func TestAFailedWindowListReachesTheAgentInWords(t *testing.T) {
 	}
 }
 
-func TestPolicyFollowsTheSetting(t *testing.T) {
-	off, _ := env(t, true, "")
-	on, _ := env(t, true, "screencapture_via_handline: true\n")
-	if off.Via() || !on.Via() {
-		t.Fatal("via")
-	}
-}
-
 func TestHistoryListsCapturesNewestFirstAndPictureReadsOnlyTheirFile(t *testing.T) {
 	e, _ := env(t, true, "")
 	if _, err := shot(e, map[string]any{"agent": "a1", "app": "Finder"}); err != nil {

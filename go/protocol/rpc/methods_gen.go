@@ -38,7 +38,6 @@ var specMethods = []SpecMethod{
 	{Name: "screen.history", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "limit", Type: "json.Number", Required: false}}, Result: ""},
 	{Name: "screen.picture", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "id", Type: "json.Number", Required: true}}, Result: ""},
 	{Name: "land.check", Role: "agent", Write: false, Since: 1, Callers: []string{"agent"}, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}, {Name: "tip", Type: "string", Required: true}}, Result: ""},
-	{Name: "screen.policy", Role: "agent", Write: false, Since: 1, Callers: []string{"agent"}, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}}, Result: ""},
 	{Name: "accounts.list", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "roster", Type: "bool", Required: false}, {Name: "usage", Type: "bool", Required: false}}, Result: ""},
 	{Name: "account.read_usage", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "account", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "account.add", Role: "member", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "account", Type: "string", Required: false}, {Name: "vendor", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: ""},
