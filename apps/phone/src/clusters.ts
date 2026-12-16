@@ -1,0 +1,84 @@
+// The clusters this phone joined, as Go keeps them, and the calls that change them.
+import type { NativeLink } from '#src/native.ts';
+
+export interface Cluster {
+  id: string;
+  /** '' until its master first answered. */
+  name: string;
+  picked: boolean;
+}
+
+export interface ClustersState {
+  /** null until the first read; stays null while the Keychain cannot be read. */
+  list: Cluster[] | null;
+  unreadable: boolean;
+  /** The last cluster whose computer removed this phone, until dismissed or another is joined. */
+  removed: { name: string } | null;
+}
+
+/** What Go said of a failed call, without the native module's own words around it. */
+export const saidBy = (e: unknown): string => {
+  const text = e instanceof Error ? e.message : String(e);
+  return text.split('Caused by: ').at(-1)!.trim();
+};
+
+export class Clusters {
+  state: ClustersState = { list: null, unreadable: false, removed: null };
+  private listeners = new Set<() => void>();
+  private reads = 0;
+  private readonly link: NativeLink;
+
+  constructor(link: NativeLink) {
+    this.link = link;
+    link.addListener('removed', ({ name }) => {
+      this.set({ removed: { name } });
+      void this.read();
+    });
+  }
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  };
+  snapshot = (): ClustersState => this.state;
+
+  private set(part: Partial<ClustersState>): void {
+    this.state = { ...this.state, ...part };
+    for (const fn of this.listeners) fn();
+  }
+
+  /** Reads the list again; the newest read wins. */
+  async read(): Promise<void> {
+    const n = ++this.reads;
+    try {
+      const list = JSON.parse(await this.link.clusters()) as Cluster[];
+      if (n === this.reads) this.set({ list, unreadable: false });
+    } catch {
+      if (n === this.reads) this.set({ unreadable: true });
+    }
+  }
+
+  async join(link: string): Promise<void> {
+    await this.link.join(link.trim());
+    this.set({ removed: null });
+    await this.read();
+  }
+
+  async pick(id: string): Promise<void> {
+    await this.link.pick(id);
+    await this.read();
+  }
+
+  /** False when the cluster's master was not reached and still lists this phone. */
+  async leave(id: string): Promise<boolean> {
+    try {
+      return await this.link.leave(id);
+    } finally {
+      await this.read();
+    }
+  }
+
+  dismissRemoved(): void {
+    this.set({ removed: null });
+  }
+}

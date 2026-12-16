@@ -1,7 +1,7 @@
 # Packages
 
-The web page (`apps/web`) and the desktop shell (`apps/electron`) share these. Packages are source only: `exports` points at
-`.ts`, and Vite or Node compiles them; there is no build step per package.
+The web page (`apps/web`), the desktop shell (`apps/electron`) and the iPhone app (`apps/phone`) share these. Packages are source
+only: `exports` points at `.ts`, and Vite, Metro or Node compiles them; there is no build step per package.
 
 | Package       | Holds                                                                                    |
 | ------------- | ---------------------------------------------------------------------------------------- |

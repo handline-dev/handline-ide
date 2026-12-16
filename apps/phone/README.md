@@ -1,0 +1,29 @@
+# The iPhone app
+
+React Native (Expo) on the shared packages, with the Go client of `go/mobile/phone` in a native module
+(`modules/handline-link`). JavaScript draws and holds the state; Go joins clusters, keeps what each one gave, and carries
+the messages.
+
+- **Clusters.** A phone joins several and is connected to one at a time, the picked one. `src/clusters.ts` has the list and
+  the calls: `join`, `pick`, `leave`.
+- **What is kept.** Every entry of a cluster is in the Keychain, on this device only and readable after the first unlock
+  (`ios/Keychain.swift`). Nothing of it reaches a file, a log or JavaScript. Deleting the app keeps the entries, so an app
+  installed again is still joined.
+- **The way to the computer.** Its own door first, and the relay beside it after 300 ms; the first to open is used, and the
+  relay is left once the door answers again. A change of the phone's network, or the app coming back to the front, asks the
+  computer at once and takes no answer within 2 seconds as gone.
+
+## Build it
+
+By hand, on a Mac with Xcode and CocoaPods; no CI job builds it.
+
+    pnpm install
+    pnpm --dir apps/phone run go         # the Go framework; again after a change under go/
+    pnpm --dir apps/phone run prebuild   # makes ios/ (not in the repo) with its pods; again after a change to app.json or a native package
+    pnpm --dir apps/phone run ios        # builds, installs on a simulator and starts Metro
+
+`pnpm --dir apps/phone run ios --device` builds for a phone, which needs a signing team chosen in Xcode. An app that runs
+without Metro is the Release configuration: `pnpm --dir apps/phone run ios --configuration Release`.
+
+`tools/check.sh` runs its typecheck, lint and unit tests, and the tests of the Go part. A simulator has no camera: paste the
+link there, or open it with `xcrun simctl openurl booted '<link>'`.

@@ -53,7 +53,7 @@ app, a phone) opens a session with its master, and streams inside the session, e
 master's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/relay`.
 
 - **Keys:** every machine and app has a static X25519 key, kept in the protected store's `relay-keys` folder, which no
-  agent session reads. Its public key is `enc_pub` at the account server. The pairing link carries the master's public
+  agent session reads; the iPhone app keeps one per cluster in the Keychain. Its public key is `enc_pub` at the account server. The pairing link carries the master's public
   key, and a joined device is given every owner machine's, so it reaches a master that moved with no new pairing.
 - **Session:** Noise `Noise_IK_25519_ChaChaPoly_SHA256`, prologue the ASCII bytes `handline relay v1`. The dialer is
   the initiator and knows the master's static key; only the device holding that key can answer, so the dialer needs to
