@@ -4,6 +4,7 @@ import { type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
 import type { SettingKey } from '@handline/contract';
 import { newSession } from '#src/session.ts';
+import { TOOL_MODELS } from '#src/toolmodels.ts';
 
 test('settings.list answers each scope as the live daemon does: its rows, the cluster value as an agent default, its own value', async () => {
   const { client } = setup();
@@ -98,5 +99,54 @@ test("a helper's variables, secrets and settings are its agent's; its effort sta
   const before = await value(agent, 'effort');
   await set('a9', 'effort', 'max');
   assert.deepEqual(await both('effort'), [before, 'max']);
+  client.close();
+});
+
+const AGENT = 'handline.auditor'; // local-ref-ok, a fake agent's key
+
+/** key at AGENT: settings.list's value, default and differs, and agent.get's settings value. */
+async function shown(client: ReturnType<typeof setup>['client'], key: 'mode' | 'effort') {
+  const i = (await client.call('settings.list', { agent: AGENT })).settings.find((x) => x.key === key)!;
+  return [i.value, i.default, i.differs, (await client.call('agent.get', { agent: AGENT })).settings?.[key]];
+}
+
+test("an agent's mode is shown held down to its workspace's mode_max, and a reset leaves it none of its own", async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const { workspace } = await client.call('agent.get', { agent: AGENT });
+  let n = 0;
+  const cap = (value: string | null) =>
+    client.call('workspace.rule.set', { workspace, key: 'mode_max', value, request_id: `cap${n++}` } as never);
+  const mode = (p: object) => client.call('setting.set', { key: 'mode', agent: AGENT, request_id: `mode${n++}`, ...p } as never);
+
+  assert.deepEqual(await shown(client, 'mode'), ['auto', 'auto', false, 'auto']);
+  await mode({ value: 'acceptEdits' });
+  await cap('default');
+  assert.deepEqual(await shown(client, 'mode'), ['default', 'default', true, 'default']);
+  await mode({ value: 'plan' });
+  assert.deepEqual(await shown(client, 'mode'), ['plan', 'default', true, 'plan']);
+  await mode({ reset: true });
+  assert.deepEqual(await shown(client, 'mode'), ['default', 'default', false, 'default']);
+  const { fx } = daemon.sessions.get(AGENT)!;
+  fx.view = { ...fx.view, workspace: '' }; // of no workspace: under no cap
+  assert.deepEqual(await shown(client, 'mode'), ['auto', 'auto', false, 'auto']);
+  fx.view = { ...fx.view, workspace };
+  await cap(null);
+  assert.deepEqual(await shown(client, 'mode'), ['auto', 'auto', false, 'auto']);
+  client.close();
+});
+
+test("an agent's kept effort its model does not take is shown as the one a session starts with, on its row too", async (t) => {
+  const { client } = setup();
+  await client.start();
+  const set = (key: SettingKey, value: string) => client.call('setting.set', { key, agent: AGENT, value, request_id: `${key}${value}` });
+  await set('model', 'claude-opus-5');
+  await set('effort', 'max');
+  const opus = TOOL_MODELS.find((m) => m.id === 'claude-opus-5')!;
+  const all = opus.efforts;
+  t.after(() => (opus.efforts = all));
+  opus.efforts = ['low', 'medium'];
+  assert.deepEqual(await shown(client, 'effort'), ['medium', 'medium', true, 'medium']);
+  assert.equal((await client.call('agent.get', { agent: AGENT })).effort, 'medium');
   client.close();
 });

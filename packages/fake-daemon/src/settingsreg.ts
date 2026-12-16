@@ -4,7 +4,10 @@ import { SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@hand
 import { badRequest, invalidParams, refused, unknownSetting } from '#src/errors.ts';
 import { lookIn, lookOf } from '#src/looks.ts';
 import type { Session } from '#src/session.ts';
-import { agentOf, keeperOf } from '#src/tempview.ts';
+import { agentOf, hiredFrom, keeperOf } from '#src/tempview.ts';
+import { identOf } from '#src/names.ts';
+import { effortFor } from '#src/toolmodels.ts';
+import type { FakeRules } from '#src/workspacerules.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
@@ -57,7 +60,7 @@ const seed = (): Item[] => [
   row('block_screen_capture'),
   row('screencapture_via_handline'),
   row('compact_at_task_end'),
-  row('mode', 'default'),
+  row('mode'),
   env('NODE_ENV', 'development'),
   env('PORT', '5173'),
   // the agent's own look, no default: one the daemon gave (looks.ts), or none yet
@@ -67,8 +70,9 @@ const seed = (): Item[] => [
 ];
 
 type Scope = Item['scopes'][number];
+type Host = { sessions: Map<string, Session>; rules: FakeRules };
 /** The cluster's rows, and each agent's and workspace's own values by `<scope>:<target>:<key>`. */
-type Kept = { rows: Item[]; own: Map<string, unknown>; sessions: Map<string, Session> };
+type Kept = Host & { rows: Item[]; own: Map<string, unknown> };
 const kept = new WeakMap<object, Kept>();
 
 /** The agents' own values the fake starts with, so the cluster rows have agents that differ. */
@@ -77,7 +81,7 @@ const seedOwn = (): Map<string, unknown> =>
     ...['a2', 'a3', 'a4'].map((a) => [`agent:${a}:model`, 'sonnet'] as const),
     ...['a1', 'a2', 'a3', 'a4', 'a5'].map((a) => [`agent:${a}:effort`, 'medium'] as const),
     ...['a2', 'a3', 'a4'].map((a) => [`agent:${a}:context_k`, 200] as const),
-    ['agent:a2:mode', 'auto'] as const,
+    ['agent:a2:mode', 'plan'] as const,
     ['agent:handline.term-build:env.PORT', '5174'] as const, // local-ref-ok
   ]);
 
@@ -98,6 +102,18 @@ function scopeOf(p: Record<string, unknown>): { scope: Scope; target: string } {
 const ownKey = (k: Kept, { scope, target }: { scope: Scope; target: string }, key: string) =>
   `${scope}:${scope === 'agent' ? keeperOf(k.sessions, target, key) : target}:${key}`;
 
+/** value of key as a session of agent starts with it: a mode held down to its workspace's mode_max, an effort its model takes. */
+function inForce(k: Kept, agent: string, { key, value }: { key: string; value: unknown }): unknown {
+  const s = k.sessions.get(agent); // the registry's own sample agents have none: no workspace, their model in own
+  if (key === 'mode') {
+    const ws = s ? (s.fx.view?.workspace ?? identOf(agent, hiredFrom(k.sessions, agent)).workspace) : '';
+    return k.rules.capMode(ws, String(value));
+  }
+  if (key !== 'effort') return value;
+  const model = s?.settings.model ?? k.own.get(`agent:${agent}:model`) ?? k.rows.find((r) => r.key === 'model')?.value;
+  return effortFor(String(model), String(value));
+}
+
 /** A cluster row as it reads at scope and target: its own value there, else the cluster's, which is then its default; at the
  * cluster, the agents (a rule: the workspaces) whose own value differs from it. */
 function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
@@ -114,7 +130,9 @@ function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string 
   if (s) return { ...r, value: s.settings.look || null, differs: lookOf(s) !== null, differ: undefined };
   const mine = ownKey(k, { scope, target }, r.key);
   const value = k.own.has(mine) ? k.own.get(mine) : r.value;
-  return { ...r, value, default: r.value, differs: !same(value, r.value), differ: undefined };
+  const differs = !same(value, r.value); // of what is kept, so a value the cap or the model hides can still be reset
+  const shown = (v: unknown) => (scope === 'agent' ? inForce(k, target, { key: r.key, value: v }) : v);
+  return { ...r, value: shown(value), default: shown(r.value), differs, differ: undefined };
 }
 
 type Takes = Pick<SettingDef, 'kind' | 'choices' | 'min' | 'max'>;
@@ -217,16 +235,12 @@ export const regKnows = (key: string) => seed().some((r) => r.key === key);
 /** What key goes back to on a reset, where the registry's rows list it. */
 export const regDefault = (key: string): unknown => seed().find((r) => r.key === key)?.default;
 
-export function settingsRegCall(
-  host: { sessions: Map<string, Session> },
-  method: string,
-  p: Record<string, unknown>,
-): { value: unknown } | null {
+export function settingsRegCall(host: Host, method: string, p: Record<string, unknown>): { value: unknown } | null {
   const secret = secretCall(host, method, p);
   if (secret) return secret;
   if (method === 'spend.week') return { value: spend(Math.floor(Date.now() / 1000) - 3 * 86400) };
   if (method !== 'settings.list' && method !== 'setting.set') return null;
-  const k = kept.get(host) ?? { rows: seed(), own: seedOwn(), sessions: host.sessions };
+  const k = kept.get(host) ?? { rows: seed(), own: seedOwn(), sessions: host.sessions, rules: host.rules };
   kept.set(host, k);
   if (method === 'setting.set') return { value: { accepted: true, said: set(k, p) } };
   const where = scopeOf(p);

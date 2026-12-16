@@ -1,5 +1,6 @@
 // Each tool's models as agent.options lists them, and the tool a model moves an agent to (setting.set model), as the Go daemon has them.
 import type { ToolModel } from '@handline/contract';
+import { DEFAULTS } from '#src/settings-defaults.ts';
 
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TITLES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
@@ -29,12 +30,25 @@ export const TOOL_MODELS: ToolModel[] = ROWS.map(([tool, id, name, family, versi
   short: list === 'short',
 }));
 
+const idOf = (model: string) => model.trim().split('[')[0];
+/** The listed model a name is: its id, or a claude family's short one. */
+const listed = (id: string) => TOOL_MODELS.find((m) => m.id === id || (m.tool === 'claude' && m.short && m.family === id));
+
 /** The tool a model is of: an id a list names, a claude family, or a claude id; null for none. */
 export function toolOf(model: string): string | null {
-  const id = model.trim().split('[')[0];
-  const known = TOOL_MODELS.find((m) => m.id === id || (m.tool === 'claude' && m.short && m.family === id));
+  const id = idOf(model);
+  const known = listed(id);
   if (known) return known.tool;
   return ['fable', 'mythos', 'opus', 'sonnet', 'haiku'].includes(id) || id.startsWith('claude-') ? 'claude' : null;
+}
+
+/** The effort a session on model starts with, as the Go daemon's EffortFor: effort where model takes it or is not listed, else its
+ * tool's default for a new agent (the stock one, not one set in this run), else the model's own. */
+export function effortFor(model: string, effort: string): string {
+  const m = listed(idOf(model));
+  if (!m || !m.efforts.length || m.efforts.includes(effort)) return effort;
+  const stock = m.tool === 'codex' ? DEFAULTS.default_effort_codex : DEFAULTS.default_effort_claude;
+  return stock && m.efforts.includes(stock) ? stock : m.default_effort || effort;
 }
 
 /** The tools an agent may move to: each with a logged-in account, its own first. */

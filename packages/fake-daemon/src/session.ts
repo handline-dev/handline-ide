@@ -5,6 +5,9 @@ import { identOf } from '#src/names.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { lookOf } from '#src/looks.ts';
 import { defaultSettings, settingsOf } from '#src/settings.ts';
+import { regDefault } from '#src/settingsreg.ts';
+import { effortFor } from '#src/toolmodels.ts';
+import type { FakeRules } from '#src/workspacerules.ts';
 import { budget } from '#src/usage-budget.ts';
 
 export const ROWS = 24,
@@ -123,7 +126,7 @@ export function view(s: Session, tasks: TaskCounter): AgentView {
     ...(s.renamed && { name: s.renamed }),
     role: s.fx.role,
     model: s.fx.model,
-    effort: s.fx.effort,
+    effort: effortFor(s.settings.model, s.fx.effort),
     state: s.state,
     state_since: s.since,
     state_detail: '',
@@ -156,15 +159,16 @@ export function view(s: Session, tasks: TaskCounter): AgentView {
   };
 }
 
-/** agent.get; its session_mode in force is its own, else its workspace's (wsMode). */
+/** agent.get; its mode and effort are the ones a session starts with, and its session_mode in force is its own, else its workspace's (wsMode). */
 export function detail(
   s: Session,
-  { sessions, tasks }: { sessions: Map<string, Session>; tasks: TaskCounter },
+  { sessions, tasks, rules }: { sessions: Map<string, Session>; tasks: TaskCounter; rules: FakeRules },
   wsMode: 'terminal' | 'chat' = 'terminal',
 ): AgentDetail {
   const settings = settingsOf(sessions, s);
+  const row = view(s, tasks);
   return {
-    ...view(s, tasks),
+    ...row,
     worktree: { path: s.fx.worktree, branch: s.fx.branch, repo: s.fx.repo ?? null },
     cwd: s.fx.worktree,
     terminal: s.hasTerminal ? tid(s) : null,
@@ -174,7 +178,12 @@ export function detail(
     input_holders: s.structured ? [] : [s.holder],
     account_pick: { account: s.fx.account, reason: 'fixture' },
     prompt: s.prompt,
-    settings: { ...settings, session_mode_in_force: settings.session_mode || wsMode } as AgentDetail['settings'],
+    settings: {
+      ...settings,
+      mode: rules.capMode(row.workspace, settings.mode || String(regDefault('mode'))),
+      effort: effortFor(settings.model, settings.effort),
+      session_mode_in_force: settings.session_mode || wsMode,
+    } as AgentDetail['settings'],
     mcp_servers: [
       { name: 'pencil', transport: 'stdio', target: 'pencil-mcp' },
       { name: 'vercel', transport: 'http', target: 'https://mcp.vercel.com' },
