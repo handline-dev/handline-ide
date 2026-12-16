@@ -44,7 +44,18 @@ const clean = (p: string) => p.trim().replace(/^\.\//, '');
 /** A Markdown file of the agent's worktree (or any by its absolute path, with no agent) that the person and the agents edit at once (editor/MarkdownEditor). Laid out like the
  * Web tab: New, Open and the path on top, the file under it, and a toolbar at the bottom with undo and redo, formatting in the rich
  * look, what is saved, and the switch between the source and the rich look. With no file it is a new one, written once named. */
-export function MarkdownTab({ agent, tab, start = '' }: { agent: string | null; tab: string; start?: string }) {
+export function MarkdownTab({
+  agent,
+  tab,
+  start = '',
+  missing,
+}: {
+  agent: string | null;
+  tab: string;
+  start?: string;
+  /** In the editor's place, when the file it starts on is not there. */
+  missing?: () => ReactNode;
+}) {
   const [path, setPath] = usePersisted(`tab/${tab}/path`, start);
   const [mode, setMode] = usePersisted<Mode>(`tab/${tab}/mode`, 'markdown');
   // The file the editor was opened on: a new file keeps its editor when it is named, so what was written stays.
@@ -53,6 +64,9 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string | null; 
   const [status, setStatus] = useState<SyncStatus>('loading');
   // Why the file could not be opened: it stands in the editor's place.
   const [unread, setUnread] = useState<unknown>(null);
+  // The file it starts on was never there; one that was on screen and went is told as not there.
+  const [absent, setAbsent] = useState(false);
+  const wasRead = useRef(false);
   const list = useId();
   const address = useRef<HTMLInputElement>(null);
   const editor = useRef<EditorHandle>(null);
@@ -147,9 +161,11 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string | null; 
   };
   const showSyncStatus = (s: SyncStatus) => {
     if (typeof s === 'object') {
-      if (s.unread) setUnread(s.unread);
-      else toast(s.failed, { tone: 'warning' });
-    }
+      if (s.unread) {
+        setUnread(s.unread);
+        setAbsent(!wasRead.current && target.current === start && classify(s.unread).kind === 'not_found');
+      } else toast(s.failed, { tone: 'warning' });
+    } else if (s !== 'loading') wasRead.current = true;
     setStatus(s);
   };
   return (
@@ -178,7 +194,9 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string | null; 
           ))}
         </datalist>
       </form>
-      {unread != null ? (
+      {unread != null && missing && absent ? (
+        missing()
+      ) : unread != null ? (
         <Unread error={unread} name={splitPath(named).name} retry={() => setUnread(null)} />
       ) : (
         <MarkdownEditor

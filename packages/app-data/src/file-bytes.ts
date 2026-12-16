@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useStore } from '@handline/app-react';
 import type { DaemonClient } from '@handline/client';
 import { unbase64 } from '#src/attachments.ts';
+import { classify } from '#src/errors.ts';
 import { port, type FileData } from '#src/port.ts';
 import { useData, useServes } from '#src/provider.ts';
 
@@ -90,4 +91,42 @@ export function useFile(
 export function useReadFile(agent: string | null): (path: string) => Promise<FileData> {
   const { client } = useStore();
   return useCallback(async (path: string) => (await readFile(client, { agent, path })).file!, [client, agent]);
+}
+
+/** The first of `places` a file is at. One the daemon would not read (a path it refuses, a machine that does not answer) stands only when
+ *  no other has it, so its view says why; null for none. A daemon that is busy or away is thrown: it has not said. */
+export async function firstFile(client: Pick<DaemonClient, 'call'>, places: FileRef[]): Promise<FileRef | null> {
+  let unread: FileRef | null = null;
+  for (const at of places) {
+    try {
+      await client.call('file.get', { path: at.path, ...(at.agent && { agent: at.agent }) });
+      return at;
+    } catch (e) {
+      const { kind } = classify(e);
+      if (kind === 'busy' || kind === 'transport') throw e;
+      if (kind !== 'not_found') unread ??= at;
+    }
+  }
+  return unread;
+}
+
+/** How often a file found nowhere is looked for again. */
+const LOOK_AGAIN_MS = 3000;
+
+/** firstFile while a screen shows it; null places are not known yet. */
+export function useFirstFile(places: FileRef[] | null): { at: FileRef | null; looking: boolean; error: unknown } {
+  const { client } = useStore();
+  const { daemon } = useData();
+  const { open } = useServes('file.get');
+  // The client is the daemon's, which the key names.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  const q = useQuery({
+    queryKey: ['file.get', daemon, 'first', places],
+    queryFn: () => firstFile(client, places ?? []),
+    enabled: open && !!places,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchInterval: (r) => (r.state.data ? false : LOOK_AGAIN_MS),
+  });
+  return { at: q.data ?? null, looking: q.isPending, error: q.data === undefined ? q.error : null };
 }

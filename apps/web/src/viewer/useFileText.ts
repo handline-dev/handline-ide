@@ -6,7 +6,8 @@ import { badPath } from '#src/viewer/fileTarget.ts';
 export type FileText =
   | { kind: 'loading' }
   | { kind: 'shown'; text: string; size: number; truncated: boolean }
-  | { kind: 'missing' }
+  /** `gone`: it was here and went. */
+  | { kind: 'missing'; gone?: boolean }
   /** Not a text file: the daemon turns its path down. */
   | { kind: 'other' }
   /** A path the daemon opens no file at, in its words. */
@@ -49,7 +50,8 @@ export function useFileText(agent: string | null, path: string): FileText {
   // A file on screen stays there through a passing failure; only its removal or a refusal takes it away.
   if (error) {
     const said = failure(error);
-    if (said.kind === 'missing' || said.kind === 'refused' || !read.data) return said;
+    if (said.kind === 'missing') return { ...said, gone: !!read.data };
+    if (said.kind === 'refused' || !read.data) return said;
   }
   if (read.data) return { kind: 'shown', text: read.data.text, size: read.data.size, truncated: read.data.truncated };
   return { kind: 'loading' };

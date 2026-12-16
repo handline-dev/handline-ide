@@ -2,7 +2,8 @@ import hljs from 'highlight.js/lib/common';
 import { describe, expect, it } from 'vitest';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { openItems } from '#src/layout/openItems.ts';
-import { endingWith, isBinaryPath, isMarkdownPath, parseFileLink, splitPath } from '#src/viewer/fileTarget.ts';
+import { endingWith, isBinaryPath, isMarkdownPath, parseFileLink, placesOf, splitPath } from '#src/viewer/fileTarget.ts';
+import { filesAgent } from '#src/tools/subtasks.ts';
 import { hljsRanges } from '#src/viewer/hljsRanges.ts';
 
 describe('parseFileLink', () => {
@@ -15,6 +16,36 @@ describe('parseFileLink', () => {
     expect(parseFileLink('src/a.ts')).toEqual({ path: 'src/a.ts' });
     expect(parseFileLink('src/a.ts:0')).toEqual({ path: 'src/a.ts:0' });
     expect(parseFileLink('src/a:b.ts')).toEqual({ path: 'src/a:b.ts' });
+  });
+});
+
+describe('a path with no root', () => {
+  const agents = [{ key: 'a1', workspace: 'w1' }];
+  const workspaces = [
+    { key: 'w1', folders: [{ path: '/w/one' }, { path: '/w/more' }] },
+    { key: 'w2', folders: [{ path: '/w/two' }] },
+  ];
+  const at = (agent: string | null) => placesOf('a/b.png', { agent, agents, workspaces }).map((p) => `${p.agent ?? ''}:${p.path}`);
+  it("may be in its agent's worktree, then its workspace's folders, or with no agent in every workspace's", () => {
+    expect(at('a1')).toEqual(['a1:a/b.png', ':/w/one/a/b.png', ':/w/more/a/b.png']);
+    expect(at(null)).toEqual([':/w/one/a/b.png', ':/w/more/a/b.png', ':/w/two/a/b.png']);
+  });
+  it("is not looked for in another project's folders for an agent that is gone", () => {
+    expect(at('gone')).toEqual(['gone:a/b.png']);
+  });
+  it('is copied without the agent or the cluster its tab names', () => {
+    for (const opens of ['file:a/b.png|a1', '@c/file:a/b.png|a1'])
+      expect(openItems(opens).at(-1)).toMatchObject({ id: 'copy', text: 'a/b.png' });
+  });
+});
+
+describe('the agent of the files a task names', () => {
+  it('is its owner, else the last agent that handed it on', () => {
+    const agents = [{ key: 'a1' }, { key: 'a2' }];
+    const handoffs = [{ from: 'a1' }, { from: 'a2' }, { from: 'p1' }];
+    expect(filesAgent({ to: 'a1', handoffs }, agents)).toBe('a1');
+    expect(filesAgent({ to: 'p1', handoffs }, agents)).toBe('a2');
+    expect(filesAgent({ to: 'p1', handoffs: [] }, agents)).toBeNull();
   });
 });
 

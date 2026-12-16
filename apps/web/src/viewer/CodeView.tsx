@@ -27,7 +27,7 @@ export function CodeView({
   agent: string | null;
   path: string;
   line?: number;
-  missing: () => ReactNode;
+  missing: (gone?: boolean) => ReactNode;
   /** In this view's place, for a file that is not text. */
   other: () => ReactNode;
 }) {
@@ -57,7 +57,7 @@ export function CodeView({
           <LinesLoading label="Loading the file" />
         </div>
       )}
-      {read.kind === 'missing' && missing()}
+      {read.kind === 'missing' && missing(read.gone)}
       {read.kind === 'refused' && <FileNotice title={read.reason} />}
       {read.kind === 'failed' && <FileNotice title="Couldn't read the file" detail={read.message} />}
       {read.kind === 'shown' && <CodeEditor ref={editor} text={read.text} lang={langOf(path)} line={line} />}
@@ -65,32 +65,28 @@ export function CodeView({
   );
 }
 
-/** The bar over a file: its folder dimmed and its name, what the caller adds, and Copy path unless the screen under it offers it. */
-export function FileHeader({
-  path,
-  line,
-  copyable = true,
-  children,
-}: {
-  path: string;
-  line?: number;
-  copyable?: boolean;
-  children?: ReactNode;
-}) {
+/** The bar over a file: its folder dimmed and its name, copied by a click or by Copy path, and what the caller adds. */
+export function FileHeader({ path, line, children }: { path: string; line?: number; children?: ReactNode }) {
   const { dir, name } = splitPath(path);
+  const copyPath = () => void copy(path, 'the path', { say: true });
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3 text-sm">
-      <span className="min-w-0 flex-1 truncate font-mono text-xs" title={path}>
+      <button
+        type="button"
+        title={path}
+        aria-label={`Copy path ${path}`}
+        onClick={copyPath}
+        className="min-w-0 cursor-pointer truncate rounded-sm text-left font-mono text-xs hover:underline"
+      >
         <span className="text-muted">{dir}</span>
         <span className="text-fg">{name}</span>
         {line ? <span className="text-muted">:{line}</span> : null}
-      </span>
+      </button>
+      <span className="flex-1" />
       {children}
-      {copyable && (
-        <IconButton label="Copy path" onClick={() => void copy(path, 'the path', { say: true })}>
-          <Copy size={14} />
-        </IconButton>
-      )}
+      <IconButton label="Copy path" onClick={copyPath}>
+        <Copy size={14} />
+      </IconButton>
     </div>
   );
 }

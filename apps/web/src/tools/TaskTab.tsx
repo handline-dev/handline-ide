@@ -1,7 +1,7 @@
 import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { ResultCommit } from '#src/tools/ResultCommit.tsx';
-import { outsideBlockers } from '#src/tools/subtasks.ts';
+import { filesAgent, outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { isPerson, agoOrDate } from '@handline/app-core/shared';
@@ -26,6 +26,7 @@ import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
 import { TaskAlongside, useSeat } from '#src/tools/TaskAlongside.tsx';
+import { FilesOf } from '#src/layout/openTab.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Linked, Markdown } from '#src/ui/Markdown.tsx';
@@ -60,15 +61,29 @@ const CLOSED = ['done', 'discarded'];
 /** One task, opened from a T-number: its face as in the chat, a line of facts, why it waits, the brief, sub-tasks and result, then
  * its activity (comments and changes in one list) and a box to comment in, the chat's own. As Requests' detail (`request`), the
  * question asked takes the place of the facts, which the task page keeps. */
-export function TaskTab({
-  id,
-  request,
-  back,
-}: {
+export function TaskTab(props: TaskProps) {
+  return (
+    <TaskFiles id={props.id}>
+      <TaskPage {...props} />
+    </TaskFiles>
+  );
+}
+
+/** The files a task names are its agent's, a temp's too. */
+function TaskFiles({ id, children }: { id: number; children: ReactNode }) {
+  const t = useRead('task.get', { task: id }).data;
+  const agents = useRead('agents.list', {}).data?.agents;
+  return <FilesOf.Provider value={t && agents ? filesAgent(t, agents) : null}>{children}</FilesOf.Provider>;
+}
+
+type TaskProps = {
   id: number;
   request?: { ask: string | null };
-  /** A way back, first in the title line. */ back?: ReactNode;
-}) {
+  /** A way back, first in the title line. */
+  back?: ReactNode;
+};
+
+function TaskPage({ id, request, back }: TaskProps) {
   const q = useRead('task.get', { task: id });
   const leases = useLeaseWaits();
   const seat = useSeat(q.data?.to ?? undefined);
