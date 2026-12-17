@@ -32,6 +32,20 @@ func TestAWaitForCycleIsRaisedToTheAgentOnTop(t *testing.T) {
 	}
 }
 
+// The text names each agent by a ref, which the decision's title writes out as a name.
+func TestAWaitOnADiscardedTaskNamesAgentsByRef(t *testing.T) {
+	tk, _ := newWorld(t)
+	waiter, blocker := newTask(t, tk, "o", actor.OwnerKey, 0), newTask(t, tk, "o", actor.OwnerKey, 0)
+	check(db.PushTurn(tk.Q, waiter, db.Turn{Agent: "a7", By: "o", Since: 1}))
+	check(db.AddBlock(tk.Q, waiter, blocker))
+	must(tk.Q.Exec("UPDATE tasks SET discarded_by = 'a12' WHERE id = ?", blocker))
+	r := &raised{}
+	check((&WaitFor{Decide: r, Log: func(string) {}}).Sweep(tk.Q, 1000))
+	if len(r.text) != 1 || !strings.HasPrefix(r.text[0], "[wait-for] T1 (<@a7>) waited on T2, which was discarded by <@a12>.") {
+		t.Fatalf("%q", r.text)
+	}
+}
+
 // openingBetween opens a task and its waiter's wait on it just before the waits are read, as an agent's task new can between two reads.
 type openingBetween struct {
 	db.Q

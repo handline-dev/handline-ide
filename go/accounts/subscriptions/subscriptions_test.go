@@ -159,6 +159,17 @@ func (w *world) meta(name string) string {
 	return v
 }
 
+// The notice names the account as the screens do, not by its key.
+func TestTheNoticeNamesTheAccountByItsLabel(t *testing.T) {
+	w := newWorld(t)
+	w.account("acme")
+	w.config(endingConfig + "label_acme: Work\n")
+	w.sweep()
+	if len(w.asker.raised) != 1 || !strings.HasPrefix(w.asker.raised[0], "Work subscription ends 2026-10-12\n") || strings.Contains(w.asker.raised[0], "acme") {
+		t.Fatalf("%q", w.asker.raised)
+	}
+}
+
 const endingConfig = "month_cycle_acme: true\nsub_end_acme: \"2026-10-12\"\n"
 
 func TestTheFounderIsToldOnceInsideTheWarningWindow(t *testing.T) {

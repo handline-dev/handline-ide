@@ -79,6 +79,16 @@ func TestATrustScreenAfterTheLaunchIsLoggedAndRaisedOnce(t *testing.T) {
 	}
 }
 
+// The decision names the agent by a ref, which its task's title writes out as a name, and the account by its label.
+func TestATrustDecisionNamesTheAgentAndTheAccount(t *testing.T) {
+	r := trustManager(t)
+	r.m.Launch = usageLaunch{names: map[string]string{"acct": "Work"}}
+	r.m.startupScreens("a7", "t1")
+	if len(r.ag.decisions) != 1 || !strings.HasPrefix(r.ag.decisions[0], TrustDecision+" <@a7>'s terminal") || !strings.Contains(r.ag.decisions[0], "(account Work,") {
+		t.Fatalf("%q", r.ag.decisions)
+	}
+}
+
 // A launch that stops at a dialog the table does not give the daemon to answer presses nothing: it stalls, and no task is made for the
 // founder (the agent's view carries the card), however often the dialog is met.
 func TestAStartupDialogNoTableRowAnswersIsLeftToThePersonWithNoTask(t *testing.T) {
