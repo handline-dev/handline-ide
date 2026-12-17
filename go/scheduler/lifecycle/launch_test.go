@@ -625,6 +625,10 @@ func TestAnAgentIsToldItsTeamFromTheRoster(t *testing.T) {
 	}
 	k := func(n string) string { return teamtest.Key(t, home, n) }
 	mgrK, devK, keeperK, loneK := k("manager"), k("manager/marina"), k("manager/keeper"), k("lone")
+	tempK, err := team.NewSeat(r.l.Q, devK, 1) // a temp is no one's peer, and sees the agent it was hired from among its own
+	if err != nil {
+		t.Fatal(err)
+	}
 	tm, err := team.LoadTeam(home)
 	if err != nil {
 		t.Fatal(err)
@@ -671,6 +675,7 @@ func TestAnAgentIsToldItsTeamFromTheRoster(t *testing.T) {
 	want := map[string]string{
 		mgrK:  "# Your team\nYour peers in workspace `manager`: `marina`, `keeper`.\n" + lead,
 		devK:  "# Your team\nYour peers in workspace `manager`: `lead`, `keeper`.\n" + contact + "\n",
+		tempK: "# Your team\nYour peers in workspace `manager`: `lead`, `marina`, `keeper`.\n" + contact + "\n",
 		loneK: "# Your team\n" + lead,
 	}
 	// The prompt names agents by name: no agent's key (aN) is in it.
@@ -692,7 +697,7 @@ func TestAnAgentIsToldItsTeamFromTheRoster(t *testing.T) {
 			!strings.Contains(got, "hl task discard T<n>") || !strings.Contains(got, "its done goes back to whoever opened the task") {
 			t.Errorf("%s: a reporting line is left, or the work commands are missing:\n%s", k, got)
 		}
-		if strings.Contains(got, "or for the contact when you do not know who") != (k == devK) {
+		if strings.Contains(got, "or for the contact when you do not know who") != (k == devK || k == tempK) {
 			t.Errorf("%s: only an agent that is not the contact is pointed at the contact when blocked:\n%s", k, got)
 		}
 		for _, p := range []string{"founder", "land", "progress", "terminal", "scope", "claims"} {

@@ -1301,7 +1301,7 @@ func (l *Launcher) yourTeam(agent string) string {
 	return strings.Join(lines, "\n")
 }
 
-// teamFacts are what the team section says of agent's team, apart from Handline's own wording: its workspace, contact, peers by name
+// teamFacts are what the team section says of agent's team, apart from Handline's own wording: its workspace, contact, standing peers by name
 // and whether the founder types to it. ok is false with no team to read.
 type teamFacts struct {
 	ws, contact  string
@@ -1322,7 +1322,7 @@ func (l *Launcher) teamFacts(agent string) (f teamFacts, ok bool) {
 	f.contact = t.ContactOf(f.ws)
 	f.label = func(key string) string { return "`" + addr.For(l.Q, agent, key) + "`" } // by name, as hl team shows it
 	for _, n := range t.Members(f.ws) {
-		if n != agent {
+		if n != agent && !t.Agents[n].Seat { // as hl team: a seat is its agent's, so work goes to the agent
 			f.peers = append(f.peers, f.label(n))
 		}
 	}
