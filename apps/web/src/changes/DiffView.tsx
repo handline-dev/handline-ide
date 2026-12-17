@@ -77,11 +77,8 @@ export function DiffView({
     top,
     top + height - (narrow ? BAR : 0),
   );
-  // A file picked in the index lights up and fades, so it is plain which one it is; n restarts the fade on a second pick.
-  const [flash, setFlash] = useState<{ i: number; n: number } | null>(null);
   const go = (i: number) => {
     v.scrollToIndex(i, { align: 'start' });
-    setFlash((f) => ({ i, n: (f?.n ?? 0) + 1 }));
     setIndex(false);
   };
   useEffect(() => {
@@ -153,9 +150,6 @@ export function DiffView({
               style={{ top: item.start - v.options.scrollMargin }}
             >
               {render(item.index)}
-              {flash?.i === item.index && (
-                <div key={flash.n} aria-hidden className="just-changed pointer-events-none absolute inset-0 z-10 rounded-md" />
-              )}
             </div>
           ))}
         </div>
