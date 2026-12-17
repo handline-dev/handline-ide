@@ -1,6 +1,7 @@
 // Comments a person writes on the lines of a diff: kept as drafts, then sent to the agent once, as one text. A task comment is told to
 // its reader on one line and cut short, so the text opens with a line that is whole on its own and says where the rest is read. Pure.
 import { lineNumbersHold, type DiffFile, type DiffRow } from '#src/diff-lines.ts';
+import { isPerson } from '#src/chat.ts';
 import { foundersTurn, type Turns } from '#src/turns.ts';
 
 /** A numbered line of a diff: an added or unchanged line by its number after the change, a deleted one by its number before it. */
@@ -14,11 +15,6 @@ export interface RowRef {
 export interface Anchor extends RowRef {
   line: string;
 }
-
-/** The name a place's drafts are kept under. `place` is a task or an agent (`task:12`, `agent:name`); `cluster` is the joined cluster
- *  it is on, '' for this Mac's own: two clusters each have a task 12, and may each have an agent of one name, and their drafts stay
- *  apart. */
-export const draftsKey = (cluster: string, place: string): string => `linecomments/${cluster ? `@${cluster}/` : ''}${place}`;
 
 export interface LineComment {
   id: string;
@@ -38,6 +34,8 @@ export interface LineComment {
   /** The lines as they stood, each with its +, - or space. */
   quote: string[];
   text: string;
+  /** When it was sent, in ms; none while it is a draft. */
+  sent?: number;
 }
 
 const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
@@ -178,16 +176,29 @@ export interface CommentRoute {
   label: string;
   /** Set when the comment answers the person's own turn on the task: who asked, and gets the answer and the turn back. */
   answers?: string;
+  /** Who the comment reaches: the one acting on the task, or its assignee when that is the person; none when both are. */
+  reader?: string;
 }
+
+/** The button that sends everything pending to `who`; no name when nobody but the person is on it. */
+export const sendAllLabel = (n: number, who?: string) => `${n > 1 ? 'Send all' : 'Send'}${who ? ` to ${who}` : ''}`;
+
+/** Who a comment on the task reaches: the one acting on it, or its assignee when that is the person; none when both are. */
+const commentReader = (t: Turns, me: string): string | undefined => [t.acting, t.to].find((a) => !!a && !isPerson(a, me)) ?? undefined;
 
 /** A done task is reopened, since a comment alone starts no work there. On an open task they are a comment; while the person's own
  *  turn is on top that comment is their answer and passes the turn, as the task page's Answer does, and the label says so. A task
  *  Ready for them keeps its turn: the comment is a question, and Redo stays its own button (redoLabel). */
-export function taskCommentRoute(t: Turns & { review?: { ready: boolean } | null }, me: string, n: number): CommentRoute {
-  if (t.state === 'done') return { via: 'reopen', label: `Reopen with ${commentCount(n)}` };
+export function taskCommentRoute(
+  t: Turns & { review?: { ready: boolean } | null },
+  me: string,
+  { n, nameOf = (k) => k }: { n: number; nameOf?: (key: string) => string },
+): CommentRoute {
+  const reader = commentReader(t, me);
+  if (t.state === 'done') return { via: 'reopen', label: `Reopen with ${commentCount(n)}`, reader };
   if (foundersTurn(t, me) && !t.review?.ready)
-    return { via: 'comment', label: `Answer with ${commentCount(n)}`, answers: t.turns?.at(-1)?.by || undefined };
-  return { via: 'comment', label: 'Comment' };
+    return { via: 'comment', label: `Answer with ${commentCount(n)}`, answers: t.turns?.at(-1)?.by || undefined, reader };
+  return { via: 'comment', label: sendAllLabel(n, reader && nameOf(reader)), reader };
 }
 
 export const redoLabel = (n: number) => `Send back with ${commentCount(n)}`;

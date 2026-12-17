@@ -4,7 +4,6 @@ import type { Task } from '@handline/client';
 import { diffFiles } from '#src/diff-lines.ts';
 import {
   anchorOf,
-  draftsKey,
   lineCommentsSummary,
   lineCommentsText,
   lineLabel,
@@ -63,13 +62,6 @@ test('a comment finds its line again by side and number', () => {
   assert.equal(lineLabel({ lines: { side: 'old', from: 6, to: 6 } }), 'old 6');
   assert.equal(lineLabel({}), 'File');
   assert.equal(lineLabel({ lines: { side: 'new', from: 4, to: 5 }, moved: true }), 'was 4-5');
-});
-
-test('drafts are kept apart per cluster: a joined cluster has its own task of the same number and agent of the same name', () => {
-  assert.equal(draftsKey('', 'task:12'), 'linecomments/task:12');
-  assert.equal(draftsKey('a1b2c3d4', 'task:12'), 'linecomments/@a1b2c3d4/task:12');
-  assert.equal(draftsKey('a1b2c3d4', 'agent:team.builder'), 'linecomments/@a1b2c3d4/agent:team.builder');
-  assert.notEqual(draftsKey('a1b2c3d4', 'agent:x'), draftsKey('e5f6a7b8', 'agent:x'));
 });
 
 const diffOf = (...body: string[]) => diffFiles(['diff --git a/q.sql b/q.sql', '--- a/q.sql', '+++ b/q.sql', ...body, ''].join('\n'));
@@ -224,11 +216,30 @@ const turn = (agent: string, by: string) =>
 
 test('where the comments go: a done task is reopened, an open one commented, and an answer to my turn says so', () => {
   const open = { to: 'team.builder', state: 'doing', acting: 'team.builder', turns: [] };
-  assert.deepEqual(taskCommentRoute({ ...open, state: 'done' }, 'me', 3), { via: 'reopen', label: 'Reopen with 3 comments' });
-  assert.deepEqual(taskCommentRoute(open, 'me', 3), { via: 'comment', label: 'Comment' });
+  assert.deepEqual(taskCommentRoute({ ...open, state: 'done' }, 'me', { n: 3 }), {
+    via: 'reopen',
+    label: 'Reopen with 3 comments',
+    reader: 'team.builder',
+  });
+  assert.deepEqual(taskCommentRoute(open, 'me', { n: 3 }), { via: 'comment', label: 'Send all to team.builder', reader: 'team.builder' });
+  assert.deepEqual(taskCommentRoute(open, 'me', { n: 1 }), { via: 'comment', label: 'Send to team.builder', reader: 'team.builder' });
+  assert.deepEqual(taskCommentRoute({ ...open, to: 'human', acting: 'human' }, 'me', { n: 2 }), {
+    via: 'comment',
+    label: 'Send all',
+    reader: undefined,
+  });
   const mine = { ...open, acting: 'human', turns: [turn('human', 'team.builder')] };
-  assert.deepEqual(taskCommentRoute(mine, 'me', 1), { via: 'comment', label: 'Answer with 1 comment', answers: 'team.builder' });
+  assert.deepEqual(taskCommentRoute(mine, 'me', { n: 1 }), {
+    via: 'comment',
+    label: 'Answer with 1 comment',
+    answers: 'team.builder',
+    reader: 'team.builder',
+  });
   // Ready for the founder: a comment asks and the turn stays, so it is a plain comment; Redo is its own button
-  assert.deepEqual(taskCommentRoute({ ...mine, review: { ready: true } }, 'me', 2), { via: 'comment', label: 'Comment' });
+  assert.deepEqual(taskCommentRoute({ ...mine, review: { ready: true } }, 'me', { n: 2 }), {
+    via: 'comment',
+    label: 'Send all to team.builder',
+    reader: 'team.builder',
+  });
   assert.equal(redoLabel(2), 'Send back with 2 comments');
 });

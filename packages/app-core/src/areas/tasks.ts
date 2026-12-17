@@ -5,7 +5,7 @@ export {
   type LineComment,
   anchorOf,
   commentCount,
-  draftsKey,
+  sendAllLabel,
   lineCommentsSummary,
   lineCommentsText,
   lineLabel,

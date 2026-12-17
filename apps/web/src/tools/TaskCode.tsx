@@ -14,9 +14,11 @@ import type { Commenting } from '#src/changes/DiffRows.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { diffFiles, fileEstimate, noted } from '@handline/app-core/tasks';
-import { TaskCommentBar } from '#src/changes/CommentBar.tsx';
+import { BarSlot, CommentBar, useTaskSender } from '#src/changes/CommentBar.tsx';
 import { Elsewhere, File } from '#src/changes/DiffFile.tsx';
+import { placeSent } from '#src/changes/DiffRows.tsx';
 import { taskPlace, useLineDrafts, useMovedMarked } from '#src/changes/lineDrafts.ts';
+import { useMovedBoxes, useOpenBoxes } from '#src/changes/openBoxes.ts';
 import { codeOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
@@ -76,11 +78,17 @@ export function ChangeSize({ task }: { task: number }) {
 
 /** The Code tab of its own, "T<n> Code". */
 export function CodeTab({ id }: { id: number }) {
-  // No top fade: the file index and the file headers stick there.
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  // No top fade: the file index and the file headers stick there. The comment bar is under the scroller (BarSlot).
   return (
-    <ScrollFade keep={`code:${id}`} fadeTop={false} className="min-h-0 flex-1">
-      <TaskCode task={id} />
-    </ScrollFade>
+    <div data-diff-pane className="flex min-h-0 flex-1 flex-col">
+      <BarSlot value={slot}>
+        <ScrollFade keep={`code:${id}`} fadeTop={false} className="min-h-0 flex-1">
+          <TaskCode task={id} />
+        </ScrollFade>
+      </BarSlot>
+      <div ref={setSlot} />
+    </div>
   );
 }
 
@@ -115,7 +123,6 @@ export function TaskCode({ task }: { task: number }) {
   const shown = commit ? one.data : all.data;
   return (
     <div className="flex flex-col gap-3 p-4">
-      <TaskCommentBar task={task} />
       {shown ? (
         <Files key={commit ?? 'all'} task={task} changes={shown} picker={<CommitPicker all={all.data} commit={commit} pick={pick} />} />
       ) : (
@@ -168,8 +175,12 @@ function CommitPicker({ all, commit, pick }: { all: Changes; commit: string | nu
  * sections of (commits that do not follow each other) is one file with every section, its lines not numbered. */
 function Files({ task, changes, picker }: { task: number; changes: Changes; picker: ReactNode }) {
   const drafts = useLineDrafts(taskPlace(task));
+  const boxes = useOpenBoxes(drafts);
+  const send = useTaskSender(task);
+  // A send's turn is over once a newer commit is on the task; a commit's own diff never changes, so there it is never over.
+  const ended = (sentAt: number) => !changes.commit && changes.commits.some((c) => Date.parse(c.at) > sentAt);
   // The commit the diff says it is of, not the one picked: while a pick loads, the diff before it is still the one on screen.
-  const commenting = { drafts, view: changes.commit ?? 'all', commit: changes.commit ?? undefined };
+  const commenting = { drafts, boxes, view: changes.commit ?? 'all', commit: changes.commit ?? undefined, send, ended };
   const [shut, setShut] = useTabState<string[]>(`shut:${task}:${commenting.view}`, []);
   // A file asked for from elsewhere (a story's done line shown by a test in it) comes to the top, opened.
   const box = useRef<HTMLDivElement>(null);
@@ -179,12 +190,26 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
   };
   useFocused({ kind: 'code', scope: String(task), ready: changes.files.length > 0, show });
   // The diff of the files a draft is on, which the check for moved drafts reads.
-  const drafted = new Set(drafts.list.filter((c) => c.view === commenting.view).map((c) => c.path));
+  const drafted = new Set(
+    [...drafts.list, ...drafts.sent, ...boxes.list(commenting.view).map((b) => b.on)]
+      .filter((c) => c.view === commenting.view)
+      .map((c) => c.path),
+  );
   const asked = changes.files.filter((f) => drafted.has(f.path)).map(({ repo, path }) => ({ repo, path }));
   const read = useRead('task.changes', { task, commit: changes.commit ?? undefined, files: asked }, { enabled: asked.length > 0 });
   const diff = read.isPlaceholderData ? undefined : read.data?.diff;
   // All of a task's changes grow with each commit: a draft whose line is not there as written any more is marked, and sent on its file.
-  useMovedMarked(drafts, commenting.view, diff === undefined ? null : diffFiles(diff));
+  const readFiles = diff === undefined ? null : diffFiles(diff);
+  useMovedMarked(drafts, commenting.view, readFiles);
+  useMovedBoxes(boxes, commenting.view, readFiles);
+  const placed = new Map(
+    readFiles
+      ? [...drafted].flatMap((p) => {
+          const listed = changes.files.some((f) => f.path === p);
+          return [...placeSent(commenting, p, listed ? readFiles.find((f) => f.path === p) : undefined)];
+        })
+      : [],
+  );
   const files: ViewFile[] = changes.files.map((f) => ({
     key: `${f.repo}/${f.path}`,
     path: f.path,
@@ -193,7 +218,7 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
     comments: drafts.list.filter((c) => c.path === f.path && c.view === commenting.view).length,
   }));
   return (
-    <div ref={box} className="contents">
+    <div ref={box} data-diff-pane className="contents">
       <Elsewhere commenting={commenting} paths={changes.files.map((f) => f.path)} />
       <DiffView
         files={files}
@@ -211,6 +236,7 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
           );
         }}
       />
+      <CommentBar commenting={commenting} paths={changes.files.map((f) => f.path)} placed={placed} />
     </div>
   );
 }

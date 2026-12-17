@@ -1,6 +1,6 @@
-// The lines of one file's diff, each with its number, and the comments a person writes on them: a + at a line's left (always there on a
-// touch screen or a narrow window, on hover elsewhere) opens a one-line box under the line, Shift-click or a drag takes a range, and Enter
-// keeps the comment as a draft under its line. Nothing is sent from here.
+// The lines of one file's diff and the comments on them: a + between number and code (always shown on touch or narrow, else on hover)
+// opens a box under the line, Shift-click or a drag on the numbers takes a range, and code selected with the mouse offers Comment on
+// the lines it touches. Drafts and sent comments are drawn under their lines.
 import {
   anchorOf,
   escapeHtml,
@@ -13,19 +13,45 @@ import {
   type DiffRow,
   type LineComment,
 } from '@handline/app-core/tasks';
-import { Plus, X } from 'lucide-react';
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from 'react';
+import { sentPlace, type SentPlace } from '#src/changes/sentComments.ts';
+import { MessageSquare, Plus } from 'lucide-react';
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Draft, Sent } from '#src/changes/CommentNotes.tsx';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';
+import type { OpenBoxes } from '#src/changes/openBoxes.ts';
+import { Quotable } from '#src/ui/Quotable.tsx';
 import { CodeHtml, langOf, lineHtml } from '#src/ui/code.tsx';
 
 /** Where a comment is being written: the rows `a` to `b` of the file, or the file as a whole. */
 export type Picked = { a: number; b: number } | 'file';
 
+/** How a place's comments are sent: the bar's button word, whether a send is on its way, who takes them and whether they are at it. */
+export interface Sender {
+  label: string;
+  busy: boolean;
+  send: (comments: LineComment[]) => void;
+  who: string;
+  working: boolean;
+}
+
 /** The drafts of the place a diff belongs to, and which of its diffs is shown (LineComment.view, LineComment.commit). */
 export interface Commenting {
   drafts: LineDrafts;
+  boxes: OpenBoxes;
   view: string;
   commit?: string;
+  send?: Sender | null;
+  /** Whether the agent's turn that took comments sent at this time (ms) is over: on a task, a newer commit is on it. */
+  ended?: (sentAt: number) => boolean;
+}
+
+/** What became of each sent comment of the diff shown, in `file`; a file that left the diff is `undefined`. */
+export function placeSent(commenting: Commenting, path: string, file: DiffFile | undefined): Map<string, SentPlace> {
+  const out = new Map<string, SentPlace>();
+  for (const c of commenting.drafts.sent)
+    if (c.path === path && c.view === commenting.view)
+      out.set(c.id, sentPlace(c, file, { ended: commenting.ended?.(c.sent ?? 0) ?? false }));
+  return out;
 }
 
 const TONE: Record<DiffRow['kind'], string> = {
@@ -42,88 +68,6 @@ const WORD: Partial<Record<DiffRow['kind'], string>> = {
   del: 'rounded-sm bg-danger/25 text-inherit',
 };
 const GUTTER = 'mr-3 inline-block w-12 bg-bg pr-2 text-right text-muted tabular-nums select-none';
-/** A block among the lines that is not code: a comment, its box, a note. It is as wide as the scroll area, not as its longest line. */
-const ACROSS = 'font-sans text-sm whitespace-normal';
-
-/** The one-line box: Enter keeps the comment, Escape drops it. */
-export function Box({
-  text,
-  setText,
-  hint,
-  onKeep,
-  onDrop,
-}: {
-  text: string;
-  setText: (t: string) => void;
-  hint: string;
-  onKeep: () => void;
-  onDrop: () => void;
-}) {
-  const keepOrDropOnKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && !e.nativeEvent.isComposing) onKeep();
-    else if (e.key === 'Escape') onDrop();
-    else return;
-    e.preventDefault();
-  };
-  return (
-    <div className={ACROSS}>
-      <div className="flex items-center gap-2 px-3 py-1.5">
-        <input
-          autoFocus
-          value={text}
-          placeholder={hint}
-          aria-label={hint}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={keepOrDropOnKey}
-          className="h-7 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-fg outline-none placeholder:text-muted focus:border-accent"
-        />
-        <button type="button" disabled={!text.trim()} onClick={onKeep} className="shrink-0 text-xs text-accent disabled:opacity-40">
-          Add
-        </button>
-        <button type="button" onClick={onDrop} className="shrink-0 text-xs text-muted hover:text-fg">
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** A comment kept as a draft: its lines, its words (a click edits them), and a way to drop it. `path` names its file where it is
- *  not drawn in one. */
-export function Draft({ c, drafts, path }: { c: LineComment; drafts: LineDrafts; path?: boolean }) {
-  const [edit, setEdit] = useState<string | null>(null);
-  const keepEdit = () => {
-    if (edit === null) return;
-    if (edit.trim()) drafts.edit(c.id, edit.trim());
-    setEdit(null);
-  };
-  if (edit !== null) return <Box text={edit} setText={setEdit} hint="Comment" onKeep={keepEdit} onDrop={() => setEdit(null)} />;
-  return (
-    <div className={ACROSS} data-draft={c.id}>
-      <div className="mx-3 my-1 flex items-start gap-2 rounded-md border border-accent/40 bg-bg px-2 py-1">
-        <span
-          title={c.moved ? 'Line moved · sent on the file' : undefined}
-          className="mt-0.5 max-w-full shrink-0 truncate rounded-sm bg-surface px-1 text-xs text-muted tabular-nums"
-        >
-          {path && `${c.path} · `}
-          {lineLabel(c)}
-        </span>
-        <button type="button" title="Edit" onClick={() => setEdit(c.text)} className="min-w-0 flex-1 text-left break-words text-fg">
-          {c.text}
-        </button>
-        <button
-          type="button"
-          aria-label="Remove comment"
-          title="Remove comment"
-          onClick={() => drafts.drop([c.id])}
-          className="mt-0.5 shrink-0 rounded-sm text-muted hover:bg-hover hover:text-fg"
-        >
-          <X size={14} />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** A line's number; where lines can be commented on it is the button that starts one, with the + beside it. */
 function Gutter({ row, at, onPick, onDown }: { row: DiffRow; at: number; onPick?: (i: number, more: boolean) => void; onDown?: Down }) {
@@ -138,12 +82,10 @@ function Gutter({ row, at, onPick, onDown }: { row: DiffRow; at: number; onPick?
       onPointerDown={(e) => onDown?.(at, e)}
       className={`${GUTTER} relative cursor-pointer align-top outline-none hover:text-accent focus-visible:text-accent`}
     >
-      <Plus
-        size={12}
-        strokeWidth={3}
-        className="absolute top-1 left-1 text-accent opacity-0 group-hover/row:opacity-100 max-sm:opacity-70 pointer-coarse:opacity-70"
-      />
       {no}
+      <span className="absolute top-0.5 -right-2.5 grid size-4 place-items-center rounded-sm bg-accent text-accent-fg opacity-0 group-hover/row:opacity-100 max-sm:opacity-70 pointer-coarse:opacity-70">
+        <Plus size={12} strokeWidth={3} />
+      </span>
     </button>
   );
 }
@@ -161,8 +103,10 @@ export const rowUnder = ({ file, lines, view, c }: { file: DiffFile; lines: bool
  *  while it lasts: the box that opens under the last row waits for the release, or it would push the rows from under the mouse. */
 function useDragRange(box: React.RefObject<HTMLElement | null>, take: (p: Picked) => void, during: (on: boolean) => void): Down {
   return (from, e) => {
+    window.getSelection()?.removeAllRanges(); // a press on a number is not the code's selection, which would offer Comment again
     if (e.pointerType !== 'mouse' || e.button !== 0 || e.shiftKey) return;
     e.preventDefault(); // no text is selected by the drag; the click that ends it still comes
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // which the prevented press leaves: the box takes it
     let moved = false;
     const move = (m: PointerEvent) => {
       const el = document.elementFromPoint(m.clientX, m.clientY)?.closest('[data-row]');
@@ -191,14 +135,17 @@ export function Rows({
   picked,
   setPicked,
   box,
+  sent,
 }: {
   file: DiffFile;
   lines: boolean;
   commenting?: Commenting;
   picked: Picked | null;
-  setPicked: (p: Picked | null) => void;
+  setPicked: (p: Picked) => void;
   /** The box a comment is typed in, drawn under the last picked row. */
-  box: React.ReactNode;
+  box: ReactNode;
+  /** Where each sent comment of this file is drawn, and what became of its lines. */
+  sent: Map<string, SentPlace>;
 }) {
   // Coloured once per file, not on each drag move or keystroke; in an edited line the words that changed are marked over the colours.
   const coloured = useMemo(() => {
@@ -221,26 +168,44 @@ export function Rows({
     const at = rowUnder({ file, lines, view: commenting!.view, c });
     if (at >= 0) under.set(at, [...(under.get(at) ?? []), c]);
   }
+  const sentUnder = new Map<number, LineComment[]>();
+  for (const c of commenting?.drafts.sent ?? []) {
+    const at = sent.get(c.id)?.row ?? -1;
+    if (at >= 0) sentUnder.set(at, [...(sentUnder.get(at) ?? []), c]);
+  }
+  // Code selected with the mouse: the whole lines it touches.
+  const rowAt = (n: Node) => Number((n instanceof Element ? n : n.parentElement)?.closest('[data-row]')?.getAttribute('data-row') ?? NaN);
+  const commentOnSelection = (r: Range) => {
+    const a = rowAt(r.startContainer);
+    const b = rowAt(r.endContainer);
+    if (Number.isFinite(a) && Number.isFinite(b) && anchorOf(file.rows, a, b)) setPicked({ a, b });
+  };
   return (
-    <div ref={area}>
-      {file.rows.map((row, i) => (
-        <div key={i}>
-          {/* The line's text is the row's own, not an element of its own: a long line then scrolls sideways without a box wider than the window. */}
-          <div
-            data-row={i}
-            className={`group/row pr-3 whitespace-pre ${lines ? '' : 'pl-3'} ${range && i >= range[0] && i <= range[1] && rowRef(row) ? 'bg-accent/20 text-fg' : TONE[row.kind]}`}
-          >
-            {lines && <Gutter row={row} at={i} onPick={commenting && onPick} onDown={commenting && onDown} />}
-            {SIGN[row.kind] ?? ''}
-            <CodeHtml html={coloured[i]} text={row.text || ' '} />
+    <Quotable on={!!commenting && lines} label="Comment" icon={<MessageSquare size={12} />} onQuote={(_, r) => commentOnSelection(r)}>
+      <div ref={area}>
+        {file.rows.map((row, i) => (
+          <div key={i}>
+            {/* The line's text is the row's own, not an element of its own: a long line then scrolls sideways without a box wider than the window. */}
+            <div
+              data-row={i}
+              data-no={row.kind === 'del' ? undefined : (row.newNo ?? undefined)}
+              className={`group/row pr-3 whitespace-pre ${lines ? '' : 'pl-3'} ${range && i >= range[0] && i <= range[1] && rowRef(row) ? 'bg-accent/20 text-fg' : TONE[row.kind]}`}
+            >
+              {lines && <Gutter row={row} at={i} onPick={commenting && onPick} onDown={commenting && onDown} />}
+              {SIGN[row.kind] ?? ''}
+              <CodeHtml html={coloured[i]} text={row.text || ' '} />
+            </div>
+            {under.get(i)?.map((c) => (
+              <Draft key={c.id} c={c} commenting={commenting!} />
+            ))}
+            {sentUnder.get(i)?.map((c) => (
+              <Sent key={c.id} c={c} outcome={sent.get(c.id)!.outcome} drafts={commenting!.drafts} />
+            ))}
+            {range?.[1] === i && !dragging && box}
           </div>
-          {under.get(i)?.map((c) => (
-            <Draft key={c.id} c={c} drafts={commenting!.drafts} />
-          ))}
-          {range?.[1] === i && !dragging && box}
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </Quotable>
   );
 }
 

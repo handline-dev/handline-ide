@@ -13,6 +13,8 @@ import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
 import { ToolMoveLine } from '#src/chat/agent/ToolMoveLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
+import { SentComments } from '#src/chat/SentComments.tsx';
+import { readSentComments } from '#src/changes/sentComments.ts';
 import { NotSent } from '#src/chat/NotSent.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -139,6 +141,7 @@ export function ChatLine({
   const m = e.kind === 'message' ? e.message : null;
   const failed = mine && m?.state === 'failed';
   const side = mine && !bang ? 'items-end' : 'items-start';
+  const sentComments = mine ? readSentComments(text) : null;
   // Its command fences run in the agent's terminal: an agent's reply item, or a message in this chat.
   const commands =
     e.kind === 'item' && e.item.kind === 'reply'
@@ -169,9 +172,13 @@ export function ChatLine({
                 <div
                   className={`max-w-150 min-w-0 text-base text-fg ${images.length ? 'mt-2' : ''} ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}
                 >
-                  <CommandsOf.Provider value={commands}>
-                    <Markdown text={text} />
-                  </CommandsOf.Provider>
+                  {sentComments ? (
+                    <SentComments agent={agent} {...sentComments} />
+                  ) : (
+                    <CommandsOf.Provider value={commands}>
+                      <Markdown text={text} />
+                    </CommandsOf.Provider>
+                  )}
                 </div>
               )}
             </Quotable>
