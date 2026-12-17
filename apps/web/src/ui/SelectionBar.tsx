@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode, KeyboardEvent } from 'react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
 /** What a list's scroll area keeps free under its last row while the bar floats over it, so no row stays hidden behind it. */
-export const selectionRoom = (count: number) => (count > 0 ? 'pb-16 scroll-pb-16' : '');
+export const selectionRoom = (count: number) => (count > 0 ? 'pb-24 scroll-pb-24' : '');
 
 /** A list whose rows can be selected, with the bar that floats at its foot while any are: how many, what can be done to them all,
  * and a way out (the ×, or Escape inside the list). The scroll area in `children` takes `selectionRoom(count)`. */
@@ -39,7 +39,7 @@ export function WithSelectionBar({
           >
             <span className="tabular-nums whitespace-nowrap text-fg">{`${count} selected`}</span>
             <span className="mx-1.5 h-4 w-px shrink-0 bg-border" />
-            {actions}
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">{actions}</div>
             <IconButton label="Clear the selection (Esc)" onClick={onClear}>
               <X size={14} />
             </IconButton>
