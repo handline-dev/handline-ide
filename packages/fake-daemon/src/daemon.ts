@@ -81,7 +81,7 @@ export class FakeDaemon {
   readonly spaces: FakeWorkspaces = new FakeWorkspaces(this);
   /** The kept rules: workspace.rules and the owner's workspace.rule.set. */
   readonly rules = new FakeRules(this);
-  readonly offices = new FakeOffices(this);
+  readonly offices: FakeOffices = new FakeOffices(this);
   /** The teams a workspace's agents are grouped in. */
   readonly teams: FakeTeams = new FakeTeams(this);
   /** An agent's role, standing context and memory notes: agent.context and agent.memory, and the owner's writes to them. */

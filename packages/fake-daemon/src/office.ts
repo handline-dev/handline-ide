@@ -1,27 +1,34 @@
-// The fake daemon's offices (go/internal/office): the layout the app offers while nobody arranged one, the changes that arrange it
-// (move, place and remove, a piece moved or placed kept on the floor and off the others), their history, the undo of the last, a
-// reset that sets the arrangement aside and the restore that brings it back. Each change tells the office topic.
+// The fake daemon's offices (go/internal/office): the layout the app offers while nobody arranged one, the changes that arrange it and
+// the undo of the last, a reset that sets the arrangement aside and the restore that brings it back. An agent who joins an arranged office
+// gets a desk there. Each change tells the office topic.
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/contract';
 import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, OfficeRect, Workspace } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
-import { OWNER } from '#src/names.ts';
+import { identOf, OWNER } from '#src/names.ts';
+import { desksOf, freeSeat, reseated, sharedSeat, squares, tooFew, without } from '#src/officedesks.ts';
+import type { Session } from '#src/session.ts';
 
 interface Kept {
   version: number;
   offered: OfficeLayout | null;
   arranged: OfficeLayout | null;
-  /** The arrangement the last reset set aside. */
-  aside: OfficeLayout | null;
+  /** A desk put in for who joined was taken back: no other is put in until someone else joins. */
+  declined: boolean;
+  /** The arrangement the last reset set aside, with its `declined`. */
+  aside: { arranged: OfficeLayout; declined: boolean } | null;
   changes: OfficeChange[];
-  /** Each change's office before and after it, for its undo. */
-  made: Map<number, { before: OfficeLayout; after: OfficeLayout }>;
+  /** Each change's office before and after it, for its undo; `joined`: a desk put in for who joined. */
+  made: Map<number, { before: OfficeLayout; after: OfficeLayout; joined: boolean }>;
 }
+const unkept = (): Kept => ({ version: 0, offered: null, arranged: null, declined: false, aside: null, changes: [], made: new Map() });
 interface Host {
   iso(): string;
+  sessions: Map<string, Pick<Session, 'fx' | 'renamed'>>;
   spaces: { list(): Workspace[] };
   emit(topic: 'office', type: string, f?: { data?: Record<string, unknown> }): void;
 }
 type Ok = (said: string, extra?: object) => object;
+type Change = { ws: string; k: Kept; from: OfficeLayout; next: OfficeLayout; row: Pick<OfficeChange, 'by' | 'ops' | 'said'> };
 
 const METHODS = ['office.get', 'office.offer', 'office.change', 'office.undo', 'office.reset', 'office.restore', 'office.changes'];
 const SETTINGS: Office['settings'] = { arrange: 'me', hang: false };
@@ -39,7 +46,7 @@ export class FakeOffices {
 
   call({ method, p, ok, actor, owner }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor; owner: boolean }): unknown {
     const ws = this.workspace(p.workspace);
-    const k = this.kept.get(ws) ?? { version: 0, offered: null, arranged: null, aside: null, changes: [], made: new Map() };
+    const k = this.kept.get(ws) ?? unkept();
     this.kept.set(ws, k);
     switch (method) {
       case 'office.get':
@@ -54,16 +61,19 @@ export class FakeOffices {
         return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is kept as drawn.'));
       case 'office.reset':
         if (!owner) throw refused({ gate: 'role', reason: 'only the founder resets an office' });
-        if (k.arranged) k.aside = k.arranged;
+        if (k.arranged) k.aside = { arranged: k.arranged, declined: k.declined };
         k.arranged = null;
+        k.declined = false;
         return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is drawn as generated again.'));
       case 'office.restore':
         if (!owner) throw refused({ gate: 'role', reason: 'only the founder brings an arrangement back' });
         if (!k.aside) throw refused({ gate: 'state', reason: 'no arrangement of this office is set aside' });
         if (k.arranged) throw refused({ gate: 'state', reason: 'the office is arranged now: it was arranged again since the reset' });
-        k.arranged = k.aside;
+        ({ arranged: k.arranged, declined: k.declined } = k.aside);
         k.aside = null;
-        return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is arranged as it was.'));
+        this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, null);
+        this.fillDesks(ws, k);
+        return ok('The office is arranged as it was.');
       case 'office.change':
         return this.change({ ws, k, p, actor, owner });
       default:
@@ -73,13 +83,48 @@ export class FakeOffices {
 
   /** Puts `layout` in as `ws`'s arranged office, as a change by the founder would: a test or demo of an arranged office. */
   arrange(ws: string, layout: OfficeLayout): void {
-    const k = this.kept.get(ws) ?? { version: 0, offered: null, arranged: null, aside: null, changes: [], made: new Map() };
+    const k = this.kept.get(ws) ?? unkept();
     k.arranged = layout;
     k.version++;
     this.kept.set(ws, k);
     this.host.emit('office', 'office.changed', {
       data: { workspace: ws, version: k.version, change: null, by: 'founder', said: '', aside: k.aside !== null },
     });
+  }
+
+  /** An agent joined `ws`: its office, once arranged, gets the desks it is short. */
+  joined(ws: string): void {
+    const k = this.kept.get(ws);
+    if (!k) return;
+    k.declined = false;
+    if (k.aside) k.aside.declined = false;
+    this.fillDesks(ws, k);
+  }
+
+  /** Puts in `ws`'s office, once arranged, a desk for each agent that has none, oldest first, each a change by the person who added the
+   * agent, as far as there is room. */
+  private fillDesks(ws: string, k: Kept): void {
+    if (!k.arranged || k.declined) return;
+    for (const agent of this.team(ws).slice(desksOf(k.arranged))) {
+      const { name, owner } = identOf(agent);
+      const from: OfficeLayout = k.arranged;
+      const put = oneMoreDesk(from, { key: owner, at: this.host.iso() });
+      if (!put) return;
+      this.keep({
+        ws,
+        k,
+        from,
+        next: put.next,
+        row: { by: owner, ops: [put.op], said: `A desk for ${this.host.sessions.get(agent)?.renamed ?? name}` },
+        joined: true,
+      });
+    }
+  }
+
+  /** The agents of `ws` that have a desk of their own, in the order they joined: a temp sits by the agent it helps. */
+  private team(ws: string): string[] {
+    const { sessions } = this.host;
+    return [...sessions].flatMap(([a, s]) => (!s.fx.view?.hired_from && identOf(a).workspace === ws ? [a] : []));
   }
 
   private office(ws: string, k: Kept, owner: boolean): Office {
@@ -100,30 +145,39 @@ export class FakeOffices {
     const from = k.arranged ?? k.offered;
     if (!from) throw refused({ gate: 'state', reason: 'nothing was offered to start from' });
     const ops = (p.ops ?? []) as OfficeOp[];
-    const by = { key: owner ? OWNER : actor.name, at: this.host.iso() };
-    const after = ops.reduce((l, op) => applied(l, op, by), { ...from, placed: [] as string[], moved: [] as string[] });
+    const by = owner ? OWNER : actor.name;
+    const after = changed({ from, ops, by: { key: by, at: this.host.iso() } });
+    const few = tooFew(from, after, this.team(ws).length);
+    if (few) throw refused({ gate: 'state', reason: few });
     for (const id of after.moved) {
       const why = misplaced(after, id);
       if (why) throw refused({ gate: 'state', reason: why });
     }
     const placed = after.placed;
     if (p.dry_run === true) return { version: k.version, change: null, placed, said: '' };
-    const { placed: _p, moved: _m, ...next } = after;
-    k.arranged = next;
     const said = typeof p.said === 'string' ? p.said : '';
+    return { ...this.keep({ ws, k, from, next: kept(after), row: { by, ops, said } }), placed, said };
+  }
+
+  /** Keeps `next` as the arranged office, a change of `from`. */
+  private keep({ ws, k, from, next, row, joined = false }: Change & { joined?: boolean }) {
+    k.arranged = next;
     const id = this.nextChange++;
-    k.made.set(id, { before: from, after: next });
+    k.made.set(id, { before: from, after: next, joined });
     const pieces = touchedBy(from, next);
-    const row = { id, version: k.version + 1, by: by.key, at: this.host.iso(), ops, said, pieces, undoes: null, undone_by: null };
-    k.changes.unshift(row);
-    return this.moved({ ws, k, what: { change: id, by: by.key, said } }, { version: k.version + 1, change: id, placed, said });
+    k.changes.unshift({ id, version: k.version + 1, at: this.host.iso(), ...row, pieces, undoes: null, undone_by: null });
+    return this.moved({ ws, k, what: { change: id, by: row.by, said: row.said } }, { version: k.version + 1, change: id });
   }
 
   private undo({ ws, k, p, by }: { ws: string; k: Kept; p: Record<string, unknown>; by: string }) {
     const made = k.made.get(Number(p.change));
-    if (!made || k.arranged !== made.after)
-      throw refused({ gate: 'state', reason: 'the office changed since: undo the later change first' });
-    k.arranged = made.before;
+    if (!made || !k.arranged) throw refused({ gate: 'state', reason: 'nothing of that change stands' });
+    const next = takenBack(k.arranged, made);
+    const few = made.joined ? null : tooFew(k.arranged, next, this.team(ws).length);
+    if (few) throw refused({ gate: 'state', reason: few });
+    if (made.joined) k.declined = true;
+    const was = k.arranged;
+    k.arranged = next;
     k.made.delete(Number(p.change));
     const id = this.nextChange++;
     const row = {
@@ -133,7 +187,7 @@ export class FakeOffices {
       at: this.host.iso(),
       ops: [],
       said: '',
-      pieces: touchedBy(made.after, made.before),
+      pieces: touchedBy(was, next),
       undoes: Number(p.change),
       undone_by: null,
     };
@@ -157,12 +211,52 @@ export class FakeOffices {
 }
 
 type Working = OfficeLayout & { placed: string[]; moved: string[] };
+type By = { key: string; at: string };
 
-/** The pieces that differ between an office before and after a change, each with its kind. */
+const changed = ({ from, ops, by }: { from: OfficeLayout; ops: OfficeOp[]; by: By }): Working =>
+  ops.reduce((l, op) => applied(l, op, by), { ...from, placed: [] as string[], moved: [] as string[] });
+const kept = ({ placed: _p, moved: _m, ...l }: Working): OfficeLayout => l;
+
+/** `from` with a desk on the first free place, and the op that put it there; null when there is none. The live one picks a nicer place. */
+function oneMoreDesk(from: OfficeLayout, by: By): { op: OfficeOp; next: OfficeLayout } | null {
+  for (const at of squares(from)) {
+    const op: OfficeOp = { op: 'place', kind: 'desk', at };
+    const l = changed({ from, ops: [op], by });
+    if (!misplaced(l, l.placed[0])) return { op, next: kept(l) };
+  }
+  return null;
+}
+
+/** `l` with a change taken back piece by piece, so later changes of other pieces stay; refused when one no longer stands as it left it. */
+function takenBack(l: OfficeLayout, { before, after }: { before: OfficeLayout; after: OfficeLayout }): OfficeLayout {
+  const at = (of: OfficeLayout, id: string) => of.pieces.find((p) => p.id === id);
+  const same = (a?: OfficePiece, b?: OfficePiece) => JSON.stringify(a) === JSON.stringify(b);
+  const ids = [...new Set([...before.pieces, ...after.pieces].map((p) => p.id))].filter((id) => !same(at(before, id), at(after, id)));
+  let pieces = l.pieces;
+  for (const id of ids) {
+    if (!same(at(l, id), at(after, id))) throw refused({ gate: 'state', reason: `${id} changed since: undo the later change first` });
+    const was = at(before, id);
+    if (!was) pieces = pieces.filter((p) => p.id !== id);
+    else if (!at(l, id)) {
+      const i = before.pieces.indexOf(was);
+      pieces = [...pieces.slice(0, i), was, ...pieces.slice(i)];
+    } else pieces = pieces.map((p) => (p.id === id ? was : p));
+  }
+  const next = { ...l, pieces };
+  const why =
+    sharedSeat(pieces, ids) ??
+    ids.filter((id) => !same(at(l, id), at(next, id))).reduce<string | null>((w, id) => w ?? misplaced(next, id), null);
+  if (why) throw refused({ gate: 'state', reason: why });
+  return next;
+}
+
+/** The pieces that differ between an office before and after a change, but for a desk whose seat alone moved, each with its kind. */
 const touchedBy = (before: OfficeLayout, after: OfficeLayout) => {
   const now = new Map(after.pieces.map((p) => [p.id, p]));
   const were = new Map(before.pieces.map((p) => [p.id, p]));
-  return [...new Map([...were, ...now]).values()].filter((p) => were.get(p.id) !== now.get(p.id)).map(({ id, kind }) => ({ id, kind }));
+  return [...new Map([...were, ...now]).values()]
+    .filter(({ id }) => were.get(id) !== now.get(id) && !reseated(were.get(id), now.get(id)))
+    .map(({ id, kind }) => ({ id, kind }));
 };
 
 const shifted = (r: OfficeRect, [sx, sz]: number[]): OfficeRect => ({
@@ -174,7 +268,7 @@ const shifted = (r: OfficeRect, [sx, sz]: number[]): OfficeRect => ({
 
 /** `l` with `op` done by `by`: a move by squares as shown (the other way along x when mirrored), a kind placed with its footprint's left
  *  back square on `at`, a removal, a thing hung or taken down, a lock or a share. */
-function applied(l: Working, op: OfficeOp, by: { key: string; at: string }): Working {
+function applied(l: Working, op: OfficeOp, by: By): Working {
   if (op.op === 'place') {
     const kind = OFFICE_CATALOG.find((c) => c.id === op.kind);
     if (!kind || !op.at) throw badRequest(`no kind ${String(op.kind)}`, 'ops');
@@ -188,7 +282,7 @@ function applied(l: Working, op: OfficeOp, by: { key: string; at: string }): Wor
     return { ...l, next: l.next + 1, pieces: [...l.pieces, piece], placed: [...l.placed, id], moved: [...l.moved, id] };
   }
   if (!l.pieces.some((x) => x.id === op.piece)) throw refused({ gate: 'state', reason: `there is no piece ${String(op.piece)}` });
-  if (op.op === 'remove') return { ...l, pieces: removed(l.pieces, op.piece!) };
+  if (op.op === 'remove') return { ...l, pieces: without(l.pieces, op.piece!) };
   if (op.op !== 'move') return { ...l, ...pinned(l, op, by) };
   if (!op.by) throw badRequest('move needs by', 'ops');
   const [dc, dr] = [l.flip ? -op.by[0] : op.by[0], op.by[1]];
@@ -196,25 +290,8 @@ function applied(l: Working, op: OfficeOp, by: { key: string; at: string }): Wor
   return { ...l, pieces, moved: [...l.moved, op.piece!] };
 }
 
-const seatOf = (p: OfficePiece): number => (typeof p.args.seat === 'number' ? p.args.seat : 0);
-
-/** The first seat no desk has: the one after the last, but for a seat an undo of an earlier desk left free. */
-function freeSeat(pieces: OfficePiece[]): number {
-  let seat = 0;
-  while (pieces.some((p) => p.kind === 'desk' && seatOf(p) === seat)) seat++;
-  return seat;
-}
-
-/** `pieces` without `id`; when it is a desk, the desks after its seat move up one, so the team still fills them from the first. */
-function removed(pieces: OfficePiece[], id: string): OfficePiece[] {
-  const gone = pieces.find((x) => x.id === id)!;
-  const rest = pieces.filter((x) => x.id !== id);
-  if (gone.kind !== 'desk') return rest;
-  return rest.map((x) => (x.kind === 'desk' && seatOf(x) > seatOf(gone) ? { ...x, args: { ...x.args, seat: seatOf(x) - 1 } } : x));
-}
-
 /** The office's pieces and next pin with `op` done on its piece: hang, unhang, lock, unlock or share. */
-function pinned(l: Working, op: OfficeOp, by: { key: string; at: string }): Pick<OfficeLayout, 'pieces' | 'next_pin'> {
+function pinned(l: Working, op: OfficeOp, by: By): Pick<OfficeLayout, 'pieces' | 'next_pin'> {
   const p = l.pieces.find((x) => x.id === op.piece)!;
   const pins = p.pins ?? [];
   const holds = OFFICE_CATALOG.find((c) => c.piece === (p.kind === 'teamBoard' ? 'board' : p.kind) && 'holds' in c);
@@ -236,7 +313,7 @@ function pinned(l: Working, op: OfficeOp, by: { key: string; at: string }): Pick
 }
 
 /** Why piece `id` cannot stand where it is in `l`: off the floor or on another's footprint; null when it can. */
-function misplaced(l: Working, id: string): string | null {
+function misplaced(l: OfficeLayout, id: string): string | null {
   const p = l.pieces.find((x) => x.id === id);
   if (!p) return null;
   const mine = p.solid.map((r) => shifted(r, p.shift));

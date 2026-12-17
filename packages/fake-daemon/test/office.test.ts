@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Event, OfficeLayout } from '@handline/client';
+import type { Event, OfficeLayout, OfficeOp } from '@handline/client';
 import { setup, until } from '#src/helpers.ts';
+import { newSession } from '#src/session.ts';
 
 const layout = (w: number): OfficeLayout => ({
   v: 1,
@@ -49,18 +50,18 @@ test('a change places a kind, refuses one onto another, and its undo puts the of
   const placed = await client.call('office.change', {
     workspace,
     base: 1,
-    ops: [{ op: 'place', kind: 'desk', at: [5, 5] }],
+    ops: [{ op: 'place', kind: 'sofa', at: [5, 5] }],
     request_id: 'o-2',
   });
   assert.deepEqual(placed.placed, ['p2']);
-  const onDesk = client.call('office.change', {
+  const onIt = client.call('office.change', {
     workspace,
     base: 2,
-    ops: [{ op: 'place', kind: 'sofa', at: [5, 6] }],
+    ops: [{ op: 'place', kind: 'sofa', at: [6, 5] }],
     dry_run: true,
     request_id: 'o-3',
   });
-  await assert.rejects(onDesk, /p3 would stand on something/);
+  await assert.rejects(onIt, /p3 would stand on something/);
   await client.call('office.undo', { workspace, change: Number(placed.change), request_id: 'o-4' });
   assert.deepEqual(
     (await client.call('office.get', { workspace })).layout?.pieces.map((p) => p.id),
@@ -88,6 +89,111 @@ test('a thing hangs on a board as the founder, a full easel refuses another, and
   );
   await client.call('office.change', { workspace, base: 2, ops: [{ op: 'unhang', piece: 'p2', pin_id: 'h1' }], request_id: 'h-4' });
   assert.deepEqual((await client.call('office.get', { workspace })).layout?.pieces[1].pins, []);
+  client.close();
+});
+
+/** A new workspace, so its lead is its only agent, with an office of `w` by 6 m offered, nothing in it. */
+async function bare(w: number) {
+  const { daemon, client } = setup();
+  await client.start();
+  await client.call('workspace.create', { name: 'desks', request_id: 'w-1' });
+  const workspace = () => daemon.spaces.list().find((x) => x.name === 'desks')!.key;
+  await until(() => daemon.sessions.has('desks'), 'the lead');
+  let n = 0;
+  const request_id = () => `d-${++n}`;
+  const ws = workspace();
+  const room = { ...layout(w), d: 6, floor: { x0: 0, z0: 0, x1: w, z1: 6 }, pieces: [], next: 0 };
+  await client.call('office.offer', { workspace: ws, layout: room, request_id: request_id() });
+  const get = () => client.call('office.get', { workspace: ws });
+  const change = async (ops: OfficeOp[]) =>
+    client.call('office.change', { workspace: ws, base: (await get()).version, ops, request_id: request_id() });
+  const seats = async () =>
+    Object.fromEntries((await get()).layout!.pieces.filter((p) => p.kind === 'desk').map((p) => [p.id, p.args.seat]));
+  const join = async (name: string) => {
+    await client.call('agent.create', { workspace: ws, name, request_id: request_id() });
+    await until(() => daemon.sessions.get(`desks.${name}`)?.state === 'idle', `${name} made`);
+  };
+  const changes = async () => (await client.call('office.changes', { workspace: ws })).changes;
+  const call = (method: 'office.reset' | 'office.restore') => client.call(method, { workspace: ws, request_id: request_id() });
+  const undo = (id: number) => client.call('office.undo', { workspace: ws, change: id, request_id: request_id() });
+  return { daemon, client, change, seats, join, changes, call, undo };
+}
+const desk = (col: number): OfficeOp => ({ op: 'place', kind: 'desk', at: [col, 5] });
+
+test('a desk removed is alone in its change, though the seats after it move up', async () => {
+  const { client, change, seats, changes } = await bare(8);
+  await change([desk(0), desk(6), desk(12)]);
+  await change([{ op: 'remove', piece: 'p1' }]);
+  assert.deepEqual(await seats(), { p2: 0, p3: 1 });
+  assert.deepEqual((await changes())[0].pieces, [{ id: 'p1', kind: 'desk' }]);
+  client.close();
+});
+
+test('an undo takes back its own pieces and leaves later ones; the seat it frees is given again', async () => {
+  const { client, change, seats, undo } = await bare(8);
+  const ids: number[] = [];
+  for (const col of [0, 6, 12]) ids.push(Number((await change([desk(col)])).change));
+  await undo(ids[1]);
+  assert.deepEqual(await seats(), { p1: 0, p3: 2 });
+  await change([desk(6)]);
+  assert.deepEqual(await seats(), { p1: 0, p3: 2, p4: 1 });
+  const removed = Number((await change([{ op: 'remove', piece: 'p3' }])).change);
+  await change([desk(16)]);
+  await assert.rejects(undo(removed), /p3 would share a seat with p5: undo the later change that added a desk first/);
+  await change([{ op: 'move', piece: 'p1', by: [0, 3] }]);
+  await assert.rejects(undo(ids[0]), /p1 changed since: undo the later change first/);
+  client.close();
+});
+
+test('an office keeps a desk for each agent, a temp not counted', async () => {
+  const { daemon, client, change, seats, join, undo } = await bare(8);
+  await join('ui');
+  const s = daemon.sessions.get('desks')!;
+  daemon.sessions.set('desks.temp', newSession({ ...s.fx, name: 'desks.temp', view: { hired_from: 'desks' } }, daemon.iso()));
+  const placed = await change([desk(0), desk(6), desk(12)]);
+  await change([{ op: 'remove', piece: 'p3' }]);
+  const few = /the team has 2 agents: the office keeps 2 desks at least/;
+  await assert.rejects(change([{ op: 'remove', piece: 'p2' }]), few);
+  assert.deepEqual(await seats(), { p1: 0, p2: 1 });
+  await undo(Number(placed.change) + 1);
+  await assert.rejects(undo(Number(placed.change)), few);
+  client.close();
+});
+
+test('an agent who joins an arranged office gets a desk; one taken back stays away until someone else joins', async () => {
+  const { client, change, seats, join, changes, undo } = await bare(8);
+  await change([desk(0)]);
+  await join('ui');
+  assert.deepEqual(await seats(), { p1: 0, p2: 1 });
+  const [made] = await changes();
+  assert.deepEqual([made.by, made.said, made.pieces], ['human', 'A desk for ui', [{ id: 'p2', kind: 'desk' }]]);
+  await undo(made.id);
+  assert.deepEqual(await seats(), { p1: 0 });
+  await join('docs');
+  assert.deepEqual(Object.values(await seats()), [0, 1, 2]);
+  assert.deepEqual(
+    (await changes()).slice(0, 2).map((c) => c.said),
+    ['A desk for docs', 'A desk for ui'],
+  );
+  client.close();
+});
+
+test('an arrangement brought back gets the desks it is short, but not one taken back, and none past its room', async () => {
+  const { client, change, seats, join, changes, call, undo } = await bare(1.6);
+  await change([desk(0)]);
+  await join('ui');
+  await undo((await changes())[0].id);
+  await call('office.reset');
+  await call('office.restore');
+  assert.deepEqual(await seats(), { p1: 0 });
+  await call('office.reset');
+  const before = (await changes()).length;
+  for (let i = 0; i < 16; i++) await join(`more${i}`);
+  assert.equal((await changes()).length, before); // nobody arranged it now
+  await call('office.restore');
+  const desks = Object.values(await seats());
+  assert.ok(desks.length > 2 && desks.length < 18, `${desks.length} desks`);
+  assert.deepEqual(desks, [...desks.keys()]);
   client.close();
 });
 

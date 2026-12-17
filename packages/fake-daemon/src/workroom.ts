@@ -23,6 +23,7 @@ interface Host {
     list(): { key: string }[];
     settle(agent: string, folder: string): void;
   };
+  offices: { joined(workspace: string): void };
 }
 type Accepted = (said: string, extra?: object) => unknown;
 
@@ -177,6 +178,7 @@ export class FakeWork {
     this.host.sessions.set(fx.name, s);
     assignLooks(this.host.sessions);
     this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) });
+    this.host.offices.joined(identOf(fx.name).workspace);
     report({ steps_done: 1, step: STEPS[1] });
     await this.wait();
     if (base !== repo.default_branch)
