@@ -220,9 +220,9 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 			lastF = f[len(f)-1]
 		}
 		fresh := !(ended && float64(now) >= end)
-		paceF, paceW := usedPerS(f, now-headroomPaceS), 0.0 // a reading hours old, or one at the wall, keeps its figure until its reset
+		paceF, paceW, weekPaced := usedPerS(f, now-headroomPaceS), 0.0, false // a reading hours old, or one at the wall, keeps its figure until its reset
 		if now-lastW.TS <= OutlookMaxAgeS {
-			paceW = sinceWeekBegan(w, early, now)
+			paceW, weekPaced = sinceWeekBegan(w, early, now)
 		}
 		for _, t := range times {
 			p := HeadroomPoint{At: t}
@@ -266,7 +266,11 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 					h.Forecast = &WeekForecast{At: r, Unused: 100 - min(100, used)}
 				}
 			}
-			h.WeekRunsOut = weekRunsOutAt(lastW, paceW, now)
+			runsPace := paceW
+			if !weekPaced {
+				runsPace = 0 // a week too young to have a pace runs out only when it already has
+			}
+			h.WeekRunsOut = weekRunsOutAt(lastW, runsPace, now)
 			if ended && h.WeekRunsOut != nil && float64(*h.WeekRunsOut) >= end {
 				h.WeekRunsOut = nil
 			}
@@ -337,14 +341,21 @@ func (h AccountHeadroom) five(v float64) *float64 {
 	return leftOf(v)
 }
 
-// sinceWeekBegan is the week's pace since it began: what its last point has used over the time since (SpanOf). A reset not known, or a week begun less than OutlookMinSpanS before, goes at its use over the last day instead. A burst day moves it by its share of
-// the week so far, where the last day's pace takes it whole.
-func sinceWeekBegan(w []windowPoint, early EarlyReset, now int64) float64 {
+// sinceWeekBegan is the week's pace since it began: what its last point has used over the time since (SpanOf). A burst day moves it by
+// its share of the week so far, where the last day's pace takes it whole. A reset not known goes at its use over the last day instead. A
+// week with too little of it gone (paceWait) goes at its use over the last day too, but only to draw: known is false, as it has no pace
+// yet. Nor has a week that reset since its last point, which is drawn at the pace of the week before.
+func sinceWeekBegan(w []windowPoint, early EarlyReset, now int64) (pace float64, known bool) {
 	last := w[len(w)-1]
-	if span := last.TS - SpanOf(last.Reset, WeekS, early).From; last.Reset != 0 && span >= OutlookMinSpanS {
-		return last.Used / float64(span)
+	if last.Reset == 0 {
+		return usedPerS(w, now-headroomPaceS), true
 	}
-	return usedPerS(w, now-headroomPaceS)
+	week := SpanOf(last.Reset, WeekS, early)
+	span := last.TS - week.From
+	if span < paceWait(week.Reset-week.From) {
+		return usedPerS(w, now-headroomPaceS), false
+	}
+	return last.Used / float64(span), last.Reset > now
 }
 
 // runsOutAt is when a 5-hour window at last runs out going at pace since it: now when it already has, nil when it lasts to its reset or
