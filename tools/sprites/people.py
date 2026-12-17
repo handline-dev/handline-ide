@@ -32,6 +32,7 @@ BEHIND, NECK_BEHIND, HEM, SEAT_BEHIND, SHINS = {0, 14}, 43, 7, 61, 3
 # Every other body stands (or sits) on this row of the cell, one empty row under it; a walk on its standing frame's, so it does not bob.
 FEET = CH - 2
 WALK = range(2, 11)
+LEFT_WALK = range(8, 11)
 # The body lifting the mug: what of it lies above its neck (the hands and the mug) is drawn over the head.
 SIP = 12
 # On a chair toward us, a body is its column's rows above its waist (by column) over the legs of column LEGS.
@@ -51,13 +52,27 @@ SHEETS = {
     'chair-front': ([(1, FRONT), (SIP, FRONT), (SIP, FRONT), (SIP, FRONT)], False),
     'sofa-front': ([(1, FRONT)], False),
     'sofa-side': ([(13, LEFT)], True),
+    'carry-front': ([(2, FRONT), (3, FRONT), (2, FRONT), (4, FRONT)], False),
+    'carry-side': ([(8, LEFT), (9, LEFT), (8, LEFT), (10, LEFT)], True),
 }
+# Walking with a paper (paper.png: toward us, then to the left, in a body cell). Toward us, the walk's arms from row ARMS[0] to before
+# ARMS[1] are those of the body holding the mug (column 1, whose arms lie HELD rows lower), beside the paper's middle columns PAPER_X,
+# which keep the walk's chest; the paper and the hands go over them. To the left, the paper is on the standing body (column 8) and moves
+# with the neck; in a step the arm swung forward (the body's pixels in rows SWING left of column FORE) is taken away, all but a thing a
+# top carries there, and the hand of the standing body's arm (box NEAR_HAND, rows then columns) goes on the paper's edge.
+CARRY = {'carry-front', 'carry-side'}
+ARMS, HELD, PAPER_X = (28, 41), 3, (21, 31)
+STAND, SWING, FORE, NEAR_HAND = 8, (31, 42), 18, ((37, 40), (23, 28))
+# The standing body's arm to the left, whose colours are a sleeve's (rows then columns): a thing in other colours is the top's own.
+NEAR_ARM = ((17, 40), (22, 30))
 # The body's colours a person's own take the place of: the sweater's and the trousers' ramps, light to dark, and the hands' skin.
 SWEATER = [(86, 141, 164), (63, 107, 131), (43, 77, 98), (31, 52, 64)]
 TROUSERS = [(72, 72, 72), (54, 54, 54), (34, 34, 35)]
 SKIN = [(253, 210, 161), (213, 153, 97)]
 # The shoes' colours, the same on everyone.
 SHOES = {(92, 61, 40), (61, 38, 22), (38, 25, 17)}
+RAMPS = SHOES.union(SWEATER, TROUSERS, SKIN)
+OUTLINE = (1, 1, 1, 255)
 # A head's own colours a person's take the place of: its skin, light to dark, and its eyes, brows and mouth lines, dark to light (people.json's
 # `features`, in this order).
 FACE = [*SKIN, (157, 100, 75)]
@@ -133,12 +148,74 @@ def on_chair(body, col):
     return out
 
 
-def frame(body, tops, col, chair):
-    """Body column `col` (with `chair`, seated on a chair toward us) placed in its cell, the cell row its head's top goes on, and how
-    many rows from the cell's top it draws over the head (0: none)."""
+def carried(body, tops, col, paper):
+    """Walk column `col` of `body` (in any kind of top) holding the paper (see CARRY): `paper` holds its cells toward us and to the
+    left, and the sweater's body, whose pixels say where the swung arm is."""
+    cell = body[:, BW * col:BW * col + BW].copy()
+    if col not in LEFT_WALK:
+        held, (top, end), (left, right) = body[:, BW:2 * BW], ARMS, PAPER_X
+        cell[top:end, :left] = held[top + HELD:end + HELD, :left]
+        cell[top:end, right:] = held[top + HELD:end + HELD, right:]
+        return over(cell, paper['front'])
+    stand, dy = body[:, BW * STAND:BW * STAND + BW], tops[col] - tops[STAND]
+    if col != STAND:
+        swung = np.zeros(cell.shape[:2], bool)
+        swung[SWING[0]:SWING[1], :FORE] = paper['base'][SWING[0]:SWING[1], BW * col:BW * col + FORE, 3] > 0
+        (r0, r1), (c0, c1) = NEAR_ARM
+        sleeve = {colour(p) for p in stand[r0:r1, c0:c1].reshape(-1, 4) if p[3]}
+        drawn, dark = cell[:, :, 3] > 0, cell[:, :, :3].astype(int).sum(axis=2) <= 9
+        own = np.array([[colour(p) not in sleeve and colour(p) not in RAMPS for p in row] for row in cell]) & drawn & ~dark
+        own = pieces(own & swung, 6)
+        cell[swung & ~(own | grown(own) & dark & drawn)] = 0
+        drawn = cell[:, :, 3] > 0
+        cell[swung & ~drawn & grown(drawn & ~dark, diagonal=False)] = OUTLINE
+    sheet = np.zeros_like(paper['side'])
+    sheet[dy:] = paper['side'][:sheet.shape[0] - dy]
+    cell = over(cell, sheet)
+    (r0, r1), (c0, c1) = NEAR_HAND
+    hand = stand[r0:r1, c0:c1]
+    skin = np.array([[colour(p) in SKIN for p in row] for row in hand]) & (hand[:, :, 3] > 0)
+    mine = skin | grown(skin) & (hand[:, :, 3] > 0) & (hand[:, :, :3].astype(int).sum(axis=2) <= 9)
+    cell[r0 + dy:r1 + dy, c0:c1][mine] = hand[mine]
+    return cell
+
+
+def colour(p):
+    return tuple(int(v) for v in p[:3])
+
+
+def grown(m, diagonal=True):
+    """`m` and every pixel touching it, on a side (and, with `diagonal`, a corner)."""
+    n = np.pad(m, 1)
+    steps = [(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1) if diagonal or not (y and x)]
+    return np.any([n[1 + y:n.shape[0] - 1 + y, 1 + x:n.shape[1] - 1 + x] for y, x in steps], axis=0)
+
+
+def pieces(m, least):
+    """`m`'s pieces (side to side) of at least `least` pixels."""
+    out, left = np.zeros_like(m), m.copy()
+    while left.any():
+        piece = np.zeros_like(m)
+        piece[tuple(np.argwhere(left)[0])] = True
+        while True:
+            more = grown(piece, diagonal=False) & m
+            if (more == piece).all():
+                break
+            piece = more
+        left &= ~piece
+        if piece.sum() >= least:
+            out |= piece
+    return out
+
+
+def frame(body, tops, col, chair, paper=None):
+    """Body column `col` (with `chair`, seated on a chair toward us; with `paper`, walking with it) placed in its cell, the cell row its
+    head's top goes on, and how many rows from the cell's top it draws over the head (0: none)."""
     cell, neck = column(body, tops, col)
     if chair:
         cell = on_chair(body, col)
+    if paper:
+        cell = carried(body, tops, col, paper)
     if col in BEHIND:
         y0 = NECK_BEHIND - neck
     else:
@@ -215,13 +292,16 @@ def main():
     on_head = {k: np.array(Image.open(os.path.join(HERE, f'worn-{k}.png')).convert('RGBA')) for k in [*meta['worn'], *meta['hats']]}
     for k, layer in on_head.items():
         Image.fromarray(layer).save(os.path.join(out, 'worn', f'{k}.png'), optimize=True)
+    sheets = np.array(Image.open(os.path.join(HERE, 'paper.png')).convert('RGBA'))
+    paper = {'front': sheets[:, :BW], 'side': sheets[:, BW:2 * BW], 'base': body}
     placing, figures, kind_figures = [], {name: [] for name in SHEETS}, {name: [] for name in SHEETS}
     for name, (cells, right) in SHEETS.items():
-        frames = [(col, face, *frame(body, meta['tops'], col, chair=name == 'chair-front')) for col, face in cells]
+        held = paper if name in CARRY else None
+        frames = [(col, face, *frame(body, meta['tops'], col, chair=name == 'chair-front', paper=held)) for col, face in cells]
         sheet = np.concatenate([f[2][:, ::-1] if right else f[2] for f in frames], axis=1)
         Image.fromarray(sheet).save(os.path.join(out, 'body', f'{name}.png'), optimize=True)
         for k, worn_body in kinds.items():
-            theirs = [frame(worn_body, meta['tops'], col, chair=name == 'chair-front') for col, _ in cells]
+            theirs = [frame(worn_body, meta['tops'], col, chair=name == 'chair-front', paper=held) for col, _ in cells]
             assert [t[1:] for t in theirs] == [f[3:] for f in frames], f'{k} is not placed as the sweater is in {name}'
             Image.fromarray(np.concatenate([t[0][:, ::-1] if right else t[0] for t in theirs], axis=1)).save(
                 os.path.join(out, 'body', k, f'{name}.png'), optimize=True)

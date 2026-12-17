@@ -14,7 +14,8 @@ person together when it first draws them (`apps/web/src/town/dress.ts`).
 
 - Sheets: `walk-front`, `walk-back`, `walk-side` (standing, left foot, standing, right foot), `type-front`, `type-back`,
   `sit-front`, `sit-back`, `sip-front` (the mug held, then lifted to the mouth three frames), `chair-front` (the same on a chair,
-  the legs down its front), `sofa-front`, `sofa-side`.
+  the legs down its front), `sofa-front`, `sofa-side`, `carry-front` and `carry-side` (the walk holding a paper, frame for frame as
+  `walk-front` and `walk-side`; from behind the body hides the paper, so `walk-back` serves).
   Side sheets face right: the art faces left and is mirrored, heads too.
 
 ## The layers
@@ -39,6 +40,9 @@ person's head with any of these colours, in its own skin or one of `skins`; the 
   `headphones`, `polo` and `vest` (a headset), `waistcoat` (a visor), `apron` (a beret), `hivis` (a hard hat), `trench` (a fedora
   with a press card), `quill` (a cap with a feather). It keeps its own colours, whatever the top's. A hat (the last four) hides the hair
   above it: in each column it covers, the head's pixels above the hat's top are not drawn, and a column beside it goes by the nearest it covers.
+- `paper.png`: the paper an agent walks with, in two body cells: toward the viewer with both hands on it, over the arms of the body holding
+  the mug, and to the left, over the standing body (column 8), the hand of its arm drawn on the paper's edge. In a step to the left
+  the paper moves with the neck and the arm swung forward is taken away.
 - `<name>-head.png`: a person's head, 48x56 cells: toward the viewer, away, to the left, each placed where the others are
   (the face's skin over the same pixels, the chin on row 43). Its skin is drawn in `FACE` and its features in `FEATURES`
   (`people.py`), so a head takes any skin; on a dark one the features are one near-black instead of the person's own. A head goes on the neck, its chin 4 rows down over it; what
