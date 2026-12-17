@@ -6,6 +6,7 @@ import type { House, Person } from '#src/town/model.ts';
 import * as D from '#src/town/desks.ts';
 import { makingOf, type Context, type Making, type Recorder } from '#src/town/pieces.ts';
 import type { Facing } from '#src/town/poses.ts';
+import type { Light } from '#src/town/nightLight.ts';
 import { placeOf } from '#src/town/steady.ts';
 
 export type Kind =
@@ -50,6 +51,8 @@ export type Block = {
   model?: [string, number];
   /** The id of the piece of a kept layout that drew it (kept.ts), so a click on it picks that piece to arrange. */
   piece?: string;
+  /** The light it gives off after dark (nightLight.ts). */
+  light?: Light;
 };
 /** The floor a block takes: its own, or where it stands when it is drawn pulled back. */
 export const standsOn = (b: Block) => ({ x0: b.from[0], z0: b.from[2] + (b.pulled ?? 0), x1: b.to[0], z1: b.to[2] + (b.pulled ?? 0) });

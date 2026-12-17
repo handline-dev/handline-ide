@@ -37,6 +37,7 @@ export function walkerSprite(
     cell: { x: col * cw, y: 0, w: cw, h: ch },
     box,
     flip,
+    at,
     // Seated, only what is over the seat is drawn, and only its own chair hides it: the desk and screen behind never do.
     shown: sit ? ground.toPixel(x, sit.seat, z)[1] - box.y : undefined,
     rule: sit ? onlyBy(sit.chair) : { ...byRow({ toPixel: ground.toPixel, depthOf: ground.depthOf, at }), skip: UNDER, see },

@@ -16,6 +16,7 @@ import { DOOR, FRONT } from '#src/town/room.ts';
 import { spritePassOf, type SpritePass } from '#src/town/spritePass.ts';
 import { viewAt } from '#src/town/view.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
+import { lightOn } from '#src/town/nightLight.ts';
 
 /** setSize leaves the canvas's CSS size alone. */
 const KEEP_CSS_SIZE = false;
@@ -98,14 +99,27 @@ function paint({
   copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.people < 1 ? [] : look.shadows, shade: SHADOW, screens });
   const room = { info, flags: b.flags, tags: b.plan.tags };
   const shown = look.people;
-  const drawn =
-    shown > 0 ? people.draw({ sprites: look.sprites, room, frame: at, now: Date.now(), shown }) : { moving: false, next: Infinity };
+  const sprites = darkened(look.sprites, b.inside.lights, look.evening);
+  const drawn = shown > 0 ? people.draw({ sprites, room, frame: at, now: Date.now(), shown }) : { moving: false, next: Infinity };
   const rows = look.wallRows;
   if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
   // three.js takes no VAO bound as its own, so none is left bound.
   gl.bindVertexArray(null);
   renderer.resetState();
   return drawn;
+}
+
+/** How high on someone the lights after dark are taken, in metres: about its face, seated. */
+const FACE_Y = 0.45;
+
+/** `sprites` darkened `evening` of the way by the dark and the `lights` where each stands. */
+function darkened(sprites: readonly Sprite[], lights: Float32Array, evening: number): readonly Sprite[] {
+  if (evening <= 0) return sprites;
+  return sprites.map((s) => {
+    if (!s.at) return s;
+    const lit = lightOn(lights, [s.at[0], FACE_Y, s.at[1]]);
+    return { ...s, dark: lit.map((v) => 1 + (v - 1) * evening) as [number, number, number] };
+  });
 }
 
 /** The front wall's see-through, a step further toward `goal` at `now`; true while it is still on its way. */

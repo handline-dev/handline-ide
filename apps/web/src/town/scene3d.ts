@@ -7,9 +7,10 @@ import { SQUARE, standsOn, type Kind, type Room } from '#src/town/room.ts';
 import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Off } from '#src/town/laid.ts';
 import type { Rect } from '#src/town/walk.ts';
-import { EVENING_IN, EVENING_OUT, EVENING_YARD, KIND_COLOUR, LIT_KINDS, SKY_DAY, SKY_EVENING, WALL_TOP } from '#src/town/palette.ts';
+import { EVENING_OUT, EVENING_YARD, KIND_COLOUR, LIT_KINDS, SKY_DAY, SKY_EVENING, WALL_TOP } from '#src/town/palette.ts';
 import { MODELS } from '#src/town/models.gen.ts';
 import { DIM, hingesOf, SWING_GLSL, type Hinged } from '#src/town/swing.ts';
+import { lightsOf, MAX_LIGHTS, NIGHT_GLSL, NIGHT_IN, PACKED, type Lights } from '#src/town/nightLight.ts';
 
 const SUN = new THREE.Vector3(0.45, -1, -0.3).normalize(); // from the windows, back and upper left
 
@@ -63,7 +64,8 @@ const BASE_FRAGMENT = /* glsl */ `
   uniform vec4 uIndoor;
   uniform float uGrid;
   uniform vec4 uSquares;
-  const vec3 EVENING_IN = ${vec3Of(EVENING_IN)};
+  const vec3 NIGHT_IN = ${vec3Of(NIGHT_IN)};
+  ${NIGHT_GLSL}
   const vec3 EVENING_OUT = ${vec3Of(EVENING_OUT)};
   const vec3 EVENING_YARD = ${vec3Of(EVENING_YARD)};
   varying vec3 vColour;
@@ -120,11 +122,12 @@ const BASE_FRAGMENT = /* glsl */ `
     vec2 off = abs(fract(sq + 0.5) - 0.5) / max(fwidth(sq), vec2(1e-5));
     bool onFloor = vNormal.y > 0.5 && w.y < 0.03 && w.x > uSquares.x && w.y > -0.03 && w.z > uSquares.y && w.x < uSquares.z && w.z < uSquares.w;
     if (uGrid > 0.0 && onFloor && min(off.x, off.y) < 0.5) c = mix(c, vec3(1.0), 0.45 * uGrid);
-    if (vGlow < 1.5 && uPattern != 2) {
+    if (uEvening > 0.0 && vGlow < 1.5 && uPattern != 2) {
       vec2 p = w.xz + vNormal.xz * 0.02;
       bool inside = p.x > uIndoor.x && p.y > uIndoor.y && p.x < uIndoor.z && p.y < uIndoor.w;
       vec3 yard = uIndoor.z > uIndoor.x ? EVENING_YARD : EVENING_OUT;
-      c *= mix(vec3(1.0), inside ? EVENING_IN : yard, uEvening);
+      vec3 dark = (inside ? NIGHT_IN : yard) + nightLight(w, normalize(vNormal));
+      c *= mix(vec3(1.0), min(dark, vec3(1.05)), uEvening);
     }
     gl_FragColor = vec4(c * vShade, min(vGlow, 1.0));
   }`;
@@ -199,6 +202,8 @@ export type Geometry = {
   attributes: Record<string, { array: Float32Array; size: number }>;
   meta: Meta[];
   extent: { w: number; d: number };
+  /** Its lights after dark (nightLight.ts lightsOf). */
+  lights: Lights;
 };
 
 /** `room`'s blocks merged into one geometry, `doors` hinged in it. */
@@ -242,18 +247,29 @@ export function geometryOf(room: Pick<Room, 'blocks' | 'w' | 'd'>, doors: Hinged
   for (const g of parts) g.dispose();
   const attributes: Geometry['attributes'] = {};
   for (const [name, a] of Object.entries(merged.attributes)) attributes[name] = { array: a.array as Float32Array, size: a.itemSize };
-  return { attributes, meta, extent: { w: room.w, d: room.d } };
+  return { attributes, meta, extent: { w: room.w, d: room.d }, lights: lightsOf(room.blocks) };
 }
+
+/** The reach of a light whose piece is gone, in metres: none, and never divided by as 0. */
+const GONE = 1e-3;
 
 /** The room built for three.js from its geometry: one mesh with its material for each pass, and the sun with its shadows, for a camera
  *  whose shaders lift by `lift` (view.ts). One mesh is one draw a pass, however many blocks. */
-export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
+export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: number) {
   const uLift = { value: lift };
   const uSwing = { value: new THREE.Vector3() };
   const uEvening = { value: 0 };
   const uIndoor = { value: new THREE.Vector4() };
   const uGrid = { value: 0 };
   const uSquares = { value: new THREE.Vector4(0, 0, extent.w, extent.d) };
+  const uLights = { value: Array.from({ length: (MAX_LIGHTS * PACKED) / 4 }, () => new THREE.Vector4()) };
+  const uLightCount = { value: lights.pieces.length };
+  /** The lights as they stand now. */
+  const lit = lights.packed.slice();
+  const sendLights = () => {
+    for (let i = 0; i < lit.length / 4; i++) uLights.value[i].fromArray(lit, i * 4);
+  };
+  sendLights();
   const scene = new THREE.Scene();
   const light = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   light.onBeforeCompile = (shader) => {
@@ -267,7 +283,11 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
       .replace('#include <project_vertex>', `transformed = swung(transformed, tSwing, 1.0);\n${PROJECT_GLSL}`);
     shader.vertexShader = `uniform float uLift;\n${SWING_GLSL}\n${turned}`;
   };
-  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uEvening, uIndoor, uGrid, uSquares } };
+  const shader = {
+    vertexShader: VERTEX,
+    side: THREE.DoubleSide,
+    uniforms: { uLift, uSwing, uEvening, uIndoor, uGrid, uSquares, uLights, uLightCount },
+  };
   const mats: Record<Pass, THREE.Material> = {
     base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
     light,
@@ -304,9 +324,10 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
   const swing = ({ door, angle, out }: DoorTurn) => {
     uSwing.value.set(door, angle, out ? 1 : -1);
   };
-  /** Evening `evening` (0-1) from the next drawing on, lights on in `indoor` (x0, z0, x1, z1 metres; null none). */
+  /** Evening `evening` (0-1) from the next drawing on, the sun's shadows gone with it, lights on in `indoor` (x0, z0, x1, z1 metres; null none). */
   const daylight = (evening: number, indoor: Indoor | null) => {
     uEvening.value = evening;
+    sun.shadow.intensity = 1 - evening;
     uIndoor.value.set(...(indoor ?? [0, 0, 0, 0]));
   };
   /** The floor's squares shown `grid` of the way (0 none, 1 all) inside `squares` (x0, z0, x1, z1 metres). */
@@ -328,6 +349,15 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
       else at.setXYZ(i, laid[i * 3] + (by?.[0] ?? 0), laid[i * 3 + 1], laid[i * 3 + 2] + (by?.[1] ?? 0));
     }
     at.needsUpdate = true;
+    // Each light goes with its piece, the floor it reaches too; one gone lights nothing.
+    lights.pieces.forEach((piece, i) => {
+      const by = piece ? off.get(piece) : undefined;
+      const [dx, dz] = by ?? [0, 0];
+      const shift = [dx, 0, dz, 0, 0, 0, 0, 0, dx, dz, dx, dz];
+      for (let k = 0; k < PACKED; k++) lit[i * PACKED + k] = lights.packed[i * PACKED + k] + shift[k];
+      if (by === null) lit[i * PACKED + 3] = GONE;
+    });
+    sendLights();
   };
   /** A camera whose shaders lift by `lift` from the next drawing on (view.ts). */
   const lifted = (lift: number) => {
@@ -338,7 +368,7 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, use, swing, daylight, squaresShown, stand, lifted, dispose };
+  return { scene, meta, lights: lit, use, swing, daylight, squaresShown, stand, lifted, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

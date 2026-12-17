@@ -80,6 +80,10 @@ export type Sprite = {
   frames?: { n: number; ms: number; phase: number; idle?: number };
   /** A light on it from its middle out (`cx`, `cy`, `rx`, `ry`, in picture pixels), fading in steps. */
   glow?: Shadow;
+  /** Where it stands on the floor (x, z metres), for the lights after dark on it. */
+  at?: readonly [number, number];
+  /** What its colours are multiplied by, a little over 1 at most: the dark and the lights where it stands (nightLight.ts). */
+  dark?: readonly [number, number, number];
 };
 
 /** How far up a cheering person is, in picture pixels, `ms` into the cheer: three times through it, two hops of 4 in its first 60%. */

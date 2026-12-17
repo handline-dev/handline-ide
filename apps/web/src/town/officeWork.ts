@@ -12,6 +12,7 @@ import { squaresOf, type Floor } from '#src/town/walk.ts';
 import { fittedRoom, type Density } from '#src/town/fit.ts';
 import { withHelpers } from '#src/town/helpers.ts';
 import { inLine } from '#src/town/visitors.ts';
+import { lightsOf } from '#src/town/nightLight.ts';
 import { footprints, geometryOf, metaOf, type Geometry, type Seen } from '#src/town/scene3d.ts';
 import { viewOf } from '#src/town/view.ts';
 import { leavesOf, type Hinged } from '#src/town/swing.ts';
@@ -137,7 +138,8 @@ export function officeOf({ house, dark, density, layout, arranged, vacant }: Inp
     floor,
     stage,
     highest: highestOn(size.toPixel, room),
-    inside: geometryOf({ ...range, blocks: insideBlocks }),
+    // The front wall, drawn on its own, stops the lights too.
+    inside: { ...geometryOf({ ...range, blocks: insideBlocks }), lights: lightsOf(range.blocks) },
     front: { geometry: geometryOf({ ...range, blocks: wallBlocks }, doors), blocks: wallBlocks, doors },
     flags,
     tags,

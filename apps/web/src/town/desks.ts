@@ -92,7 +92,8 @@ export const workDesk = piece(
       // its chair pulled back from the desk, so the mug in its hands shows over it.
       const far = z - F.DESK_D;
       const pulled = out ? sq(REST_BACK) : 0;
-      F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP });
+      F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP, lit: LIT.includes(p.activity) && !ctx.dark.has(p.key) });
+      if (sits) F.deskLamp({ put, x: x + 0.03, z: far + 0.03, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
       F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true, pulled });
       G.packed({ put, p, x, z, across: true });
@@ -103,6 +104,8 @@ export const workDesk = piece(
     const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);
     F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit, tag: lit && atWork(p.activity) ? screenOf(p.key) : undefined });
     F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP, mouse: 0.34 });
+    // In front of the plant, when it has one.
+    if (sits) F.deskLamp({ put, x: x + 0.03, z: z - (deco === 'plant' ? 0.15 : 0.36), y: F.DESK_TOP });
     if (deco === 'plant') F.plant({ put, x: x + 0.07, z: z - 0.3, y: F.DESK_TOP, size: 0.24 });
     if (deco === 'mug') G.mug({ put, x: x + 0.06 + (seat % 2) * 0.03, z: z - 0.14, y: F.DESK_TOP, n: seat });
     F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned: out, out });

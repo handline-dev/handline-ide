@@ -137,12 +137,16 @@ describe('planOf', () => {
     // out on a sofa; the asleep nowhere.
     const where = Object.fromEntries(r.places.map((p) => [p.person.key, p.how]));
     expect(where).toEqual({ a: 'desk', b: 'desk', f: 'desk', g: 'desk', d: 'sofa', e: 'desk' });
-    expect(r.blocks.filter((b) => b.kind === 'lit').map((b) => b.tag ?? 'lit')).toEqual(['screen:a', 'lit', 'screen:e']);
+    expect(r.blocks.filter((b) => b.kind === 'lit' && b.part?.startsWith('screen:')).map((b) => b.tag ?? 'lit')).toEqual([
+      'screen:a',
+      'lit',
+      'screen:e',
+    ]);
   });
 
   it('keeps the screen of one still walking to its desk dark', () => {
     const h = house([person('a', 'working'), person('b', 'you'), person('c', 'working')]);
-    const lit = (r: Room) => r.blocks.filter((b) => b.kind === 'lit').map((b) => b.tag ?? 'lit');
+    const lit = (r: Room) => r.blocks.filter((b) => b.kind === 'lit' && b.part?.startsWith('screen:')).map((b) => b.tag ?? 'lit');
     expect(lit(planOf({ house: h }))).toEqual(['screen:a', 'lit', 'screen:c']);
     expect(lit(planOf({ house: h, dark: new Set(['a', 'b']) }))).toEqual(['screen:c']);
   });
