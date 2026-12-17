@@ -3,7 +3,7 @@ import { chorded } from '@handline/app-core/shared';
 // picture pixel is a whole number of screen pixels, from the wheel or a pinch over the office and the + and − buttons at its bottom right;
 // the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';
-import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useState, type MouseEvent, type RefObject } from 'react';
 import { ratioFor } from '#src/town/gl.ts';
 import type { Placed } from '#src/town/Followed.tsx';
 
@@ -80,6 +80,8 @@ export function useScreenRatio() {
   return ratio;
 }
 
+const keepFocus = (e: MouseEvent) => e.preventDefault();
+
 /** The + and − at the office's bottom right, each while it still changes what is shown (`can`). */
 export function ZoomButtons({ can, step }: { can: { in: boolean; out: boolean }; step: (dir: 1 | -1) => void }) {
   const { rightCover } = useTownShown();
@@ -89,10 +91,11 @@ export function ZoomButtons({ can, step }: { can: { in: boolean; out: boolean };
       style={{ right: 12 + rightCover }}
       className="absolute bottom-3 z-10 flex flex-col rounded-md border border-border bg-bg"
     >
-      <IconButton label="Zoom in" disabled={!can.in} onClick={() => step(1)}>
+      {/* A press takes no focus: a focused button is in data-no-walk, and the town's keys would stop till the next click elsewhere. */}
+      <IconButton label="Zoom in" disabled={!can.in} onMouseDown={keepFocus} onClick={() => step(1)}>
         <Plus size={14} />
       </IconButton>
-      <IconButton label="Zoom out" disabled={!can.out} onClick={() => step(-1)}>
+      <IconButton label="Zoom out" disabled={!can.out} onMouseDown={keepFocus} onClick={() => step(-1)}>
         <Minus size={14} />
       </IconButton>
     </div>

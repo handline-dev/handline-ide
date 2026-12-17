@@ -33,7 +33,7 @@ const keys = (...k: string[]) => (
 const TOWN: [ReactNode, string][] = [
   [keys('←', '↑', '→', '↓'), 'Walk'],
   [keys('W', 'A', 'S', 'D'), 'Walk'],
-  [keys('M'), 'Whole town'],
+  [keys('M'), 'Zoom all the way out'],
   [keys('/'), 'Find a workspace or person'],
 ];
 /** A state's IDE mark, then the town's sign of it where the town has one: the two share the state's colour. */
