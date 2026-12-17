@@ -43,7 +43,8 @@ export function nameOf(d: Directory, key: string, here?: string): string {
   return key;
 }
 
-const REF = /<@([a-z]+[0-9]*)>/g;
+/** A stored mention. The daemon's keys are a letter and a number (a5); the fake daemon's are dotted words (shop.web-copy). */
+const REF = /<@([a-z][a-z0-9.-]*)>/g;
 
 /** The keys text names with `<@key>`, in order. */
 export const refsIn = (text: string): string[] => [...text.matchAll(REF)].map((m) => m[1]);

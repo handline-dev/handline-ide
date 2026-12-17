@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byWorkspace, nameOf, plainRefs, renderRefs, toRefs, type Directory } from '#src/names.ts';
+import { byWorkspace, nameOf, plainRefs, refsIn, renderRefs, toRefs, type Directory } from '#src/names.ts';
 
 const dir: Directory = {
   agents: [
@@ -63,6 +63,13 @@ test('a stored mention reads as @name, and a typed @word that names someone is s
   assert.equal(toRefs(dir, '@auditor and @site/designer. Mail a@b, @nobody'), '<@a5> and <@a4>. Mail a@b, @nobody');
   assert.equal(toRefs(dir, renderRefs(dir, 'ping <@a3> and <@p1>')), 'ping <@a3> and <@p1>');
   assert.equal(toRefs(dir, 'at /work/@auditor/notes.md and ~@auditor'), 'at /work/@auditor/notes.md and ~@auditor');
+});
+
+test("a mention of the fake daemon's dotted key is read back as a daemon's own key is", () => {
+  const fake = { ...dir, agents: [{ key: 'shop.web-copy', name: 'web-copy', workspace: 'w1' }] };
+  const sent = toRefs(fake, 'ask @web-copy.');
+  assert.deepEqual(refsIn(sent), ['shop.web-copy']);
+  assert.equal(renderRefs(fake, sent), 'ask @web-copy.');
 });
 
 test('agents group by workspace in its order, lead first, and an agent of an unknown workspace comes last', () => {
