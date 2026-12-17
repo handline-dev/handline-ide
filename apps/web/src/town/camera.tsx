@@ -1,5 +1,5 @@
 import { chorded } from '@handline/app-core/shared';
-// The city's view: zoom and where its picture sits (zoom.ts): on the founder at every zoom but the whole town. The wheel zooms at once,
+// The city's view: zoom and where its picture sits (zoom.ts): on the founder at every zoom. The wheel zooms at once,
 // a button or key eases there. Lives outside React, so only what draws by it follows it.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
@@ -100,7 +100,7 @@ function cameraOf() {
     },
     /** A press of + or -, from where the last press is going. */
     step: (dir: 1 | -1) => ease(stepped(aim(), dir)),
-    /** The whole town, or from it back to the close-up on the founder. */
+    /** All the way out, or from there back to the close-up. */
     toggle: () => ease(aim() === 0 ? 1 : 0),
     /** The view is going away: an easing ends where it was going, so that is what is kept. */
     leave: () => still(true),
@@ -110,7 +110,7 @@ function cameraOf() {
 export type Camera = ReturnType<typeof cameraOf>;
 
 /** The view of a picture of `size` in `pane` with the founder in it: `look` says, for a camera standing across from an x, where a point
- *  on the ground is drawn and what of the picture is drawn on, which fills the pane. The camera, its level (0 the whole town, 1 the
+ *  on the ground is drawn and what of the picture is drawn on, which fills the pane. The camera, its level (0 all the way out, 1 the
  *  close-up), the scale to draw at, and whether there is anything to zoom. */
 export function useCamera({
   founder,
@@ -147,7 +147,7 @@ export function useCamera({
   const level = useSyncExternalStore(camera.subscribe, camera.level);
   const range = rangeOf([w, h], [pw, ph], close);
   const can = zooms(range);
-  return { camera, level: can ? level : 1, scale: scaleAt(level, range), can, whole: can && level === 0 };
+  return { camera, level: can ? level : 1, scale: scaleAt(level, range), can, farthest: can && level === 0 };
 }
 
 /** The wheel over `pane` zooms about the founder, a trackpad's pinch (a wheel with Ctrl) faster for its small steps; not over a field
@@ -166,11 +166,15 @@ export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
   }, [pane, camera]);
 }
 
-/** The city's own keys, while it is shown: / calls `find` (search), M calls `toggle` (the whole town, or back). */
-export function useCityKeys(on: { find: () => void; toggle: () => void }) {
+/** The city's own keys, while it is shown in `pane`: / calls `find` (search), M calls `toggle` (all the way out, or back), + and - call
+ *  `step`, as in an office. None while the city is under an office it covers (Town.tsx, inert), whose keys they are. */
+export function useCityKeys(pane: HTMLElement | null, on: { find: () => void; toggle: () => void; step: (dir: 1 | -1) => void }) {
   const key = useEffectEvent((e: KeyboardEvent) => {
-    if (e.repeat || chorded(e) || notMine(e.target)) return;
-    if (e.key === '/') on.find();
+    if (chorded(e) || notMine(e.target) || pane?.closest('[inert]')) return;
+    const dir = e.key === '+' || e.key === '=' ? 1 : e.key === '-' ? -1 : 0;
+    if (dir) on.step(dir);
+    else if (e.repeat) return;
+    else if (e.key === '/') on.find();
     else if (e.code === 'KeyM') on.toggle();
     else return;
     e.preventDefault();

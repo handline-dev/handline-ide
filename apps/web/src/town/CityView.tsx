@@ -1,5 +1,5 @@
-// The city, drawn like the offices (street.ts, live.ts). The wheel, corner buttons and M zoom (camera.tsx). A click on a building
-// walks the founder in, on the street walks there; a double click, or any with the whole town in view, races it there.
+// The city, drawn like the offices (street.ts, live.ts). The wheel, the office's zoom buttons, + and - and M zoom (camera.tsx). A click on a building
+// walks the founder in, on the street walks there; a double click, or any zoomed all the way out, races it there.
 // The building site adds a workspace; the town's places (places.ts) open Settings, the mail, the board or Help; the HQ's screen, Requests.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type UIEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
@@ -8,11 +8,12 @@ import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.t
 import { SITE, type City } from '#src/town/city.ts';
 import { isPlace, usePlaces } from '#src/town/places.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
-import { CityControls } from '#src/town/CityControls.tsx';
 import { stepOf, useCity } from '#src/town/cityPicture.ts';
 import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import { Lawn } from '#src/town/Lawn.tsx';
+import { useEvening } from '#src/town/daylight.ts';
+import { EVENING_OUT, lawnAt } from '#src/town/palette.ts';
 import { FounderName, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Way } from '#src/town/door.tsx';
 import { DOOR, SLAB } from '#src/town/room.ts';
@@ -21,6 +22,7 @@ import { CITY_PERSON_PX, HQ_SCREEN, type Door } from '#src/town/street.ts';
 import { WaitsBoard, WaitsPlate } from '#src/town/WaitsBoard.tsx';
 import { NEAR_PX } from '#src/town/view.ts';
 import { leanBy } from '#src/town/pan.ts';
+import { ZoomButtons } from '#src/town/officeView.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 import type { Spot } from '#src/town/walk.ts';
 
@@ -140,7 +142,7 @@ export function CityView({
   );
   // The whole town is the city's ground in the pane, the lawn round it left to run past the pane's edges.
   const [x0, x1] = drawn.shape.side(drawn.shape.bottom);
-  const { camera, level, scale, can, whole } = useCamera({
+  const { camera, level, scale, can, farthest } = useCamera({
     founder,
     size: [Math.ceil(x1 - x0), Math.ceil(drawn.shape.bottom - drawn.shape.top)],
     pane: [pw, ph],
@@ -153,7 +155,7 @@ export function CityView({
   const aimed = useSyncExternalStore(camera.subscribe, () => stepOf(camera.eye(), town.room.w));
   if (aimed !== null && aimed !== eye) setEye(aimed);
   useWheelZoom(pane, camera);
-  useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
+  useCityKeys(pane, { find: openPalette, toggle: () => can && camera.toggle(), step: (dir) => can && camera.step(dir) });
   const swung = drawn.doors.find((d) => d.key === swing?.key);
   const near = useFounder(founder, (me) => !me || !swung || atDoor(swung, me.at));
   // Out of the doorway the founder came out of.
@@ -173,6 +175,8 @@ export function CityView({
     clearTimeout(opening.current);
     opening.current = window.setTimeout(() => void newWorkspace('New workspace').then((made) => made && onMade(made.name)), FORM_MS);
   };
+  const evening = useEvening();
+  const lawn = lawnAt(evening, EVENING_OUT);
   if (pw === 0) return <div ref={setPane} className="min-h-0 flex-1" />;
   /** What arriving before a building does: its door opens and the founder goes in; at the building site, the form that adds a team. */
   const arrive = (d: Door) => {
@@ -181,8 +185,8 @@ export function CityView({
     else enter(founder, d);
   };
   const pick = (d: Door, { twice }: { twice: boolean }) => {
-    // A double click, or one on the whole town, races there instead of walking.
-    (twice || whole ? founder.rush : founder.go)(d.at, () => arrive(d));
+    // A double click, or one zoomed all the way out, races there instead of walking.
+    (twice || farthest ? founder.rush : founder.go)(d.at, () => arrive(d));
   };
   const places = [...drawn.doors, ...drawn.stops];
   const waitsBox = drawn.boxes.get(HQ_SCREEN);
@@ -203,8 +207,9 @@ export function CityView({
     e.currentTarget.scrollTop = 0;
   };
   return (
-    // Tab to a building out of view scrolls even a pane that hides its overflow; only the camera moves the view.
-    <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden" onScroll={pinScroll}>
+    // Tab to a building out of view scrolls even a pane that hides its overflow; only the camera moves the view. The founder held in the
+    // middle near the town's edge sees past its grounds: the lawn goes on there, as round an office.
+    <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden" style={{ backgroundColor: lawn }} onScroll={pinScroll}>
       <Placed camera={camera} from={from}>
         {/* Under the city's picture: it goes first. */}
         <svg
@@ -278,7 +283,7 @@ export function CityView({
           </svg>
         )}
       </Placed>
-      {can && <CityControls level={level} onStep={camera.step} onToggle={camera.toggle} />}
+      {can && <ZoomButtons can={{ in: level < 1, out: level > 0 }} step={camera.step} />}
     </div>
   );
 }

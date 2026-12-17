@@ -120,37 +120,26 @@ describe('where the picture sits', () => {
     expect(y).toBeCloseTo((pane[1] - 1700 * range.min) / 2);
   });
 
-  it('keeps the founder in the middle from the first step up, past the edges too', () => {
+  it('keeps the founder in the middle at every level, past the edges too, wherever the view was', () => {
     expect(settle({ o: [0, 0], spot: [1500, 750], level: 1, size, pane })).toEqual([-1000, -450]);
-    expect(settle({ o: [-1000, -450], spot: [100, 80], level: 1, size, pane })).toEqual([400, 220]);
-    const level = stepped(0, 1);
-    const scale = scaleAt(level, range);
-    const [x, y] = settle({ o: [0, 0], spot: [2950, 1480], level, size, pane });
-    expect(x).toBeCloseTo(pane[0] / 2 - 2950 * scale);
-    expect(y).toBeCloseTo(pane[1] / 2 - 1480 * scale);
-  });
-
-  it('follows the founder wherever the view was, and keeps the whole town in view when there is nothing to zoom', () => {
-    expect(settle({ o: [-50, -70], spot: [1500, 750], level: 1, size, pane })).toEqual([-1000, -450]);
+    expect(settle({ o: [-50, -70], spot: [100, 80], level: 1, size, pane })).toEqual([400, 220]);
+    for (const level of [0, 0.1, stepped(0, 1)]) {
+      const scale = scaleAt(level, range);
+      const [x, y] = settle({ o: [0, 0], spot: [2950, 1480], level, size, pane });
+      expect(x).toBeCloseTo(pane[0] / 2 - 2950 * scale);
+      expect(y).toBeCloseTo(pane[1] / 2 - 1480 * scale);
+    }
     const small: Pair = [800, 500];
     expect(zooms(rangeOf(small, pane))).toBe(false);
-    // Shown as large as fits, 960 by 600, in the pane's middle.
-    expect(settle({ o: [0, 0], spot: [10, 10], level: 1, size: small, pane })).toEqual([20, 0]);
+    // Nothing to zoom: shown as large as fits, 960 by 600, the founder in the middle all the same.
+    expect(settle({ o: [0, 0], spot: [10, 10], level: 1, size: small, pane })).toEqual([488, 288]);
   });
 
-  it('eases from the whole town toward the founder below the first step', () => {
-    const at = (level: number) => settle({ o: [0, 0], spot: [100, 80], level, size, pane });
-    const scale = scaleAt(0.1, range);
-    const on = pane[0] / 2 - 100 * scale;
-    const kept = inPane({ o: [on, 0], size, pane, scale })[0];
-    expect(at(0.1)[0]).toBeCloseTo(kept + (on - kept) * 0.3);
-  });
-
-  it('shows the whole town whatever the founder does, and is unmoved with no founder', () => {
-    const whole = settle({ o: [-700, -200], spot: [2900, 1400], level: 0, size, pane });
+  it('keeps the picture in the pane with no founder', () => {
+    expect(settle({ o: [-700, -200], spot: null, level: 1, size, pane })).toEqual([-700, -200]);
+    const whole = settle({ o: [-700, -200], spot: null, level: 0, size, pane });
     expect(whole[0]).toBeCloseTo(0);
     expect(whole[1]).toBeCloseTo(50);
-    expect(settle({ o: [-700, -200], spot: null, level: 1, size, pane })).toEqual([-700, -200]);
   });
 });
 
