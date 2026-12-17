@@ -27,6 +27,7 @@ import { useTownShown } from '#src/town/Windows.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import { PapersCard } from '#src/town/PapersCard.tsx';
 import { useOfficeNow, useSpots, type Spot } from '#src/town/spots.ts';
+import { useRefs } from '#src/ui/refs.tsx';
 
 /** Cmd-click (Ctrl-click off a Mac): open in a tab bar docked on the right. */
 const pinChord = (e: MouseEvent) => e.metaKey || e.ctrlKey;
@@ -66,6 +67,7 @@ function PersonTarget({
   /** Its card lists tasks run beside its own, each a button. */
   beside: boolean;
 }) {
+  const refs = useRefs();
   // The pointer has rested on it; and, clicked or right-clicked, its card stays shut until the pointer has left. Both end the moment the
   // pointer leaves, so a card never opens late, under the next click; a card with a button keeps open while the pointer crosses to it.
   const [resting, setResting] = useState(false);
@@ -94,7 +96,7 @@ function PersonTarget({
   const target = (
     <button
       type="button"
-      aria-label={tipOf(person)}
+      aria-label={refs(tipOf(person))}
       data-at={at}
       className={look(shown)}
       onClick={click}
