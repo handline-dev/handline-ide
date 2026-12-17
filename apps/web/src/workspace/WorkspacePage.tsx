@@ -39,7 +39,6 @@ function Heading({ children, n, action }: { children: ReactNode; n: number; acti
 
 function Overview({ ws }: { ws: Workspace }) {
   const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws.key);
-  const lead = ws.lead ?? undefined;
   const requests = useRequests();
   const needs = requests.turn.filter((p) => p.workspace === ws.key).sort((a, b) => a.last_at.localeCompare(b.last_at));
   const n = requests.workspaces[ws.key] ?? 0;
@@ -56,7 +55,7 @@ function Overview({ ws }: { ws: Workspace }) {
         >
           Agents
         </Heading>
-        <Team agents={agents} lead={lead} />
+        <Team ws={ws} agents={agents} />
       </section>
       <section>
         <Heading n={n}>Your turn</Heading>

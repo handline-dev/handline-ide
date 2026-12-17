@@ -1,14 +1,45 @@
 // A sidebar section: a heading under a full-width line (fold, title, marks, action), its rows, and a drop target for an agent row.
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { spring } from '#src/motion.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 
-/** The agent row being dragged and the section it came from; a drop reorders only within that section. */
-export const drag: { current: { name: string; group: string } | null } = { current: null };
+/** The agent row being dragged, the list it came from and its workspace (`scope`): a drop reorders within that list, or moves it to
+ *  another team of the same workspace. */
+export const drag: { current: { name: string; group: string; scope?: string } | null } = { current: null };
+
+let dragging: string | null = null;
+const heard = new Set<() => void>();
+
+function setDragging(scope: string | null) {
+  if (scope === dragging) return;
+  dragging = scope;
+  for (const f of heard) f();
+}
+
+export function startDrag(row: NonNullable<typeof drag.current>) {
+  drag.current = row;
+  setDragging(row.scope ?? null);
+}
+
+/** Called on the row's dragend, and by a drop that moves the row to another list: its element is replaced, so no dragend reaches it. */
+export function endDrag() {
+  drag.current = null;
+  setDragging(null);
+}
+
+/** The workspace a row is dragged in now, or null: only that workspace offers a new team. */
+export const useDragging = () =>
+  useSyncExternalStore(
+    (f) => {
+      heard.add(f);
+      return () => heard.delete(f);
+    },
+    () => dragging,
+  );
 
 /** `ownMenu`: the heading has a right-click menu of its own, which lists the open items itself. */
 function TitleLink({ opens, title, ownMenu }: { opens: string; title: string; ownMenu: boolean }) {
