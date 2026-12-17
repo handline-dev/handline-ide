@@ -35,7 +35,7 @@ Set an office's arrangement aside: the app draws it as it would again, and offic
 
 ### `office.restore`
 
-Bring back the arrangement office.reset set aside, as it was: each change made on it can be undone again. Refused, gate state, when no arrangement is aside, or when the office is arranged now (arranged again since the reset). Agents hired since get no desk of their own: the app seats an arranged office's team in its desks and stands the rest inside the door, as for any team that grew. A restore is no change: office.changes lists none.
+Bring back the arrangement office.reset set aside, as it was: each change made on it can be undone again. Refused, gate state, when no arrangement is aside, or when the office is arranged now (arranged again since the reset). Agents that joined since get a desk of their own soon after, as in any arranged office. A restore is no change: office.changes lists none.
 
 ### `office.changes`
 

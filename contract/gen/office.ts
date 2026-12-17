@@ -88,7 +88,7 @@ export type Office = {
   };
 };
 
-/** One change to an office: the version it made, who made it and when, its ops, what its maker said, the pieces it touched, the change it undid (undoes) and the one that undid it (undone_by). */
+/** One change to an office: the version it made, who made it and when, its ops, what its maker said, the pieces it touched, the change it undid (undoes) and the one that undid it (undone_by). An arranged office with fewer desks than its team has agents (temps not counted) gets one for each where there is room: a change by the person who added the agent. One undone is not made again until another agent joins. */
 export type OfficeChange = {
   id: number;
   version: number;
