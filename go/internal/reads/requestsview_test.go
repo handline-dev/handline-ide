@@ -88,15 +88,29 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 		fmt.Sprint(later[0]["later"]) != "map[until:"+stamp(now+3600)+"]" || v["counts"].(map[string]any)["turn"] != 3 {
 		t.Fatalf("a row put off is in later with when it comes back: %s / %s %v", got, rowsOf(later), later)
 	}
+	news := v["counts"].(map[string]any)["new"]
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(13, 4, 'bob', '<@p1> fyi', 100)")
 	if v = requestsViewOf(t, e, nil); rowsOf(v["later"].([]map[string]any)) != "[T4:queued:true]" {
 		t.Fatalf("a note on a task put off leaves it in later: %v", v["later"])
+	}
+	if row := v["later"].([]map[string]any)[0]; row["new"] != true || v["counts"].(map[string]any)["new"] != news {
+		t.Fatalf("a new row put off is in no count: new %v, counts %v, before %v", row["new"], v["counts"], news)
 	}
 	run(t, e, "DELETE FROM task_comments WHERE id = 13")
 	deferNav(t, e, `{"task:4":{"until":"`+stamp(now-1)+`"}}`)
 	if v = requestsViewOf(t, e, nil); rowsOf(v["later"].([]map[string]any)) != "[]" || v["counts"].(map[string]any)["turn"] != 4 {
 		t.Fatalf("its time come, it is back in the turn: %v", v["later"])
 	}
+
+	deferNav(t, e, `{"task:4":{"after_task":2},"task:3":{"until":"`+stamp(now+3600)+`"},"task:1":{"until":"`+stamp(now+60)+`"}}`)
+	if v = requestsViewOf(t, e, nil); rowsOf(v["later"].([]map[string]any)) != "[T1:queued:true T3:queued:true T4:queued:true]" {
+		t.Fatalf("the soonest back first, one that waits for a task last: %s", rowsOf(v["later"].([]map[string]any)))
+	}
+	deferNav(t, e, `{"task:1":{"until":"`+stamp(now-1)+`"}}`)
+	if v = requestsViewOf(t, e, nil); rowsOf(v["turn"].([]map[string]any)) != "[T1:queued:true T4:queued:true T3:queued:true P10:retire]" {
+		t.Fatalf("a row that came back is at the top: %s", rowsOf(v["turn"].([]map[string]any)))
+	}
+	deferNav(t, e, `{}`)
 
 	run(t, e, "DELETE FROM task_turns WHERE task_id = 3")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(12, 3, 'p1', 'looks fine', 120)")

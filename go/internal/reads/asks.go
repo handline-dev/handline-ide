@@ -33,10 +33,13 @@ func inTurn(need string) bool { return need != NeedAlert && need != NeedNote }
 // openAskSQL is a request r, linked to a task by l, that asks its target something: open, not a say, and not the brief of their own todo.
 const openAskSQL = "(r.state = 'queued' AND COALESCE(r.kind, '') != 'say' AND NOT " + selfTodoSQL + ")"
 
-// taskAsk is what a person is asked on one open task: their own turn on top, the open asks to them linked to it, and since when.
+// taskAsk is what a person is asked on one open task: their own turn on top, the open asks to them linked to it, and since when. A turn
+// also has when its newest ask was made and the time its agent dated it from (0: now).
 type taskAsk struct {
 	turn     bool
 	since    int64
+	asked    int64
+	from     int64
 	requests []int64
 }
 
@@ -47,14 +50,15 @@ func (e *Env) asksOn(ids []int64, person string) (map[int64]*taskAsk, error) {
 	if len(ids) == 0 {
 		return out, nil
 	}
-	tops, err := query(e.DB, "SELECT task_id, agent, since FROM task_turns u WHERE task_id IN ("+placeholders(len(ids))+
+	tops, err := query(e.DB, "SELECT task_id, agent, since, MAX(since, COALESCE((SELECT created_at FROM task_comments WHERE id = u.comment), 0)) AS asked, "+
+		"COALESCE(from_at, 0) AS from_at FROM task_turns u WHERE task_id IN ("+placeholders(len(ids))+
 		") AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = u.task_id)", db.Args(ids)...)
 	if err != nil {
 		return nil, err
 	}
 	for _, t := range tops {
 		if t.str("agent") == person {
-			out[t.i("task_id")] = &taskAsk{turn: true, since: t.i("since")}
+			out[t.i("task_id")] = &taskAsk{turn: true, since: t.i("since"), asked: t.i("asked"), from: t.i("from_at")}
 		}
 	}
 	// CROSS JOIN reads the tasks' few links first; left to plan, sqlite walks every request to the person for each task.

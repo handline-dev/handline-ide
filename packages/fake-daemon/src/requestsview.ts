@@ -17,7 +17,7 @@ const holds = (l: Later, now: string, open: (task: number) => boolean): boolean 
 
 const openOf = (tasks: Task[]) => (id: number) => tasks.some((t) => t.id === id && t.state !== 'done' && t.state !== 'discarded');
 
-/** What waits split as the daemon splits it: a row put off while its later holds leaves the answer for `later`. */
+/** What waits split as the daemon splits it: a row put off while its later holds leaves the answer for `later`, the soonest back first. */
 function split(d: ModuleHost) {
   const later = ((d.admin.prefs.call('prefs.get', {}, () => ({})) as Prefs).nav.later ?? {}) as unknown as Record<string, Later>;
   const open = openOf(d.tasks.list({ all: true, limit: 500 }).items);
@@ -29,7 +29,8 @@ function split(d: ModuleHost) {
     if (back && holds(back, now, open)) put.push({ ...r, later: back });
     else answer.push(r);
   }
-  return { answer, later: put };
+  const back = (r: { later: Later }) => r.later.until ?? '~'; // the soonest back first, one that waits for a task last
+  return { answer, later: put.sort((a, b) => back(a).localeCompare(back(b))) };
 }
 
 export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown {
@@ -96,7 +97,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
     counts: {
       turn: turn.length,
       by: Object.fromEntries(NEEDS.map((n) => [n, turn.filter((r) => r.need === n).length])),
-      new: [...rows, ...put].filter((r) => r.new).length + freshDecided,
+      new: rows.filter((r) => r.new).length + freshDecided,
       workspaces: byWorkspace(turn),
     },
   };

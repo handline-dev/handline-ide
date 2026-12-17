@@ -450,11 +450,11 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { proposalwrites.Register(s, d.proposalEnv()) },
 		func(s *rpc.Server) { prompts.Register(s, d.prompts) },
 		func(s *rpc.Server) {
-			prefs.Register(s, d.cfg.Home)
+			founder := &reads.Env{DB: d.db, Home: d.cfg.Home}
+			prefs.Register(s, d.cfg.Home, founder.Waiting)
+			prefs.RegisterDismiss(s, founder.WarningSinces, founder.WarningAbout)
 			office.Register(s, d.cfg.Home)
 			teams.Register(s)
-			warnings := &reads.Env{DB: d.db, Home: d.cfg.Home}
-			prefs.RegisterDismiss(s, warnings.WarningSinces, warnings.WarningAbout)
 		},
 		func(s *rpc.Server) {
 			if d.cfg.Session != nil {

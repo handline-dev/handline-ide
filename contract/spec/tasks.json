@@ -2793,7 +2793,7 @@
       "items": {
        "$ref": "#/components/schemas/RequestsViewRow"
       },
-      "description": "The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here."
+      "description": "The rows put off whose time has not come, by the founder (NavPrefs.later) or by the agent that dated its ask (task.comment.add from), each with later: the soonest back first, one that waits for a task after them. A row comes back to turn when its time passes, its task ends or a new ask is made on it, with last_at when it came back; a task with a row in turn is not here."
      },
      "decided": {
       "type": "array",
@@ -2858,7 +2858,7 @@
      },
      "new": {
       "type": "integer",
-      "description": "How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot."
+      "description": "How many rows are new in turn, alerts and every decision, not only the decided_limit sent: the sidebar Requests row's dot. A row in later is in no count."
      },
      "workspaces": {
       "type": "object",
@@ -4674,6 +4674,14 @@
      "schema": {
       "$ref": "#/components/schemas/Who",
       "description": "A step only this person can do that the rest of the task does not wait on (Comment.later): posted and shown now, it pushes no turn, tells no one and adds no Requests row, and the agent keeps working. A later comment of this person's on the task answers it. A done or handoff by an agent while any is open writes one comment listing them and puts this person's turn on it: their pass closes the task with the done's evidence, or hands it on as asked; their comment sends it back with their words. Refused with turn or done, and from a person."
+     }
+    },
+    {
+     "name": "from",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "With turn naming a person: when they can first act on it, a day (2026-12-18: 09:00 on the daemon's clock), a time on that clock (2026-12-18T14:00) or an RFC 3339 time. Until then the ask is in requests.view later, in no count and with no notice; then it comes to turn, with the notice of a new ask. The person may answer before, and their own NavPrefs.later wins over it. Asking again without from asks now. Refused with no turn to a person, for a time that has passed, and from a temp."
      }
     },
     {

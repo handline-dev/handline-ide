@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"time"
 )
 
 // Turns (docs/design/turns.md): a task keeps its owner and carries a stack of turns above it. The top turn's agent acts on the task now;
@@ -109,7 +110,8 @@ func PushTurn(q Q, tid int64, t Turn) error {
 }
 
 // ReaskTopTurn asks task tid's top turn again, by `by`: hung on comment `comment` (whose text is ask), or with ask as its own text when comment is 0.
-// False when it has no turn, or the same text is asked again with no comment. The text it replaced stays in a task_turn_ask event.
+// False when it has no turn, or the same text is asked again with no comment. The text it replaced stays in a task_turn_ask event. The day a
+// dated turn was asked for goes with the old ask: it waits from now, or from that day when it had come.
 func ReaskTopTurn(q Q, tid int64, by, ask string, comment int64) (bool, error) {
 	turns, err := Turns(q, tid)
 	if err != nil || len(turns) == 0 || comment == 0 && turns[len(turns)-1].Ask == ask {
@@ -120,12 +122,25 @@ func ReaskTopTurn(q Q, tid int64, by, ask string, comment int64) (bool, error) {
 	if comment != 0 {
 		stored = ""
 	}
-	if _, err := q.Exec("UPDATE task_turns SET ask = ?, comment = ? WHERE task_id = ? AND pos = ?", stored, nullInt(comment, comment != 0), tid, len(turns)); err != nil {
+	if _, err := q.Exec("UPDATE task_turns SET ask = ?, comment = ?, since = COALESCE(MIN(from_at, ?), since), from_at = NULL WHERE task_id = ? AND pos = ?",
+		stored, nullInt(comment, comment != 0), time.Now().Unix(), tid, len(turns)); err != nil {
 		return false, err
 	}
 	_, err = AddEvent(q, by, "task_turn_ask", KV{K: "task_id", V: tid}, KV{K: "agent", V: top.Agent}, KV{K: "from", V: top.Ask}, KV{K: "ask", V: ask},
 		KV{K: "comment", V: comment})
 	return err == nil, err
+}
+
+// SetTurnFrom dates task tid's top turn: its person can act on it only from `from` on.
+func SetTurnFrom(q Q, tid, from int64) error {
+	_, err := q.Exec("UPDATE task_turns SET from_at = ? WHERE task_id = ? AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = ?)", from, tid, tid)
+	return err
+}
+
+// TurnDaysCome is how many dated turns' days have come by now.
+func TurnDaysCome(q Q, now int64) (n int, err error) {
+	err = q.QueryRow("SELECT COUNT(*) FROM task_turns WHERE from_at <= ?", now).Scan(&n)
+	return n, err
 }
 
 // PopTurn takes the top turn off task tid by `by` with outcome and note, and answers it and the agent that acts now; ok false with no turn.

@@ -6,7 +6,7 @@ The app tells the person what waits on them, in one place, with one primary acti
 
 - **Requests** groups what waits: Your turn, Notes, and Later (an item put off until a time or until a task is done,
   `packages/app-core/src/later.ts`). `requests.view` answers the whole tab in one read, sections decided by the daemon: the turn,
-  the machine's alerts (the bar's bell), the rows put off (it applies the person's Later), the decisions, and the counts; any
+  the machine's alerts (the bar's bell), the rows put off (by the person's Later, or until the day an agent dated its ask from), the decisions, and the counts; any
   change to it is a `for_you` event, and the last event of a change carries the rows that changed, so the app patches the tab
   instead of reading it again.
 - **One count, one set of words:** the daemon counts the turn (`counts.turn`) and says what each row asks (`need`: approval,

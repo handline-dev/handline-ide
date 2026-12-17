@@ -460,7 +460,7 @@ func commentAddParams(p parsed, tid int, text string, reply, revises int) map[st
 	if _, ok := p.opt("--revises"); ok {
 		params["revises"] = revises
 	}
-	for _, f := range []string{"--turn", "--done", "--later"} {
+	for _, f := range []string{"--turn", "--from", "--done", "--later"} {
 		if v, ok := p.opt(f); ok {
 			params[f[2:]] = v
 		}
@@ -472,7 +472,7 @@ func commentAddParams(p parsed, tid int, text string, reply, revises int) map[st
 }
 
 func taskComment(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--reply", "--revises", "--turn", "--done", "--later"}, []string{"--now", "--page"}, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--reply", "--revises", "--turn", "--from", "--done", "--later"}, []string{"--now", "--page"}, nil)
 	if !ok || len(p.pos) < 2 {
 		return 0, false
 	}
@@ -529,6 +529,10 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if hasDone && (!hasTurn || strings.TrimSpace(turn) == "human") {
 		fmt.Println("--done goes with --turn <agent>: a review whose pass closes the task")
+		return 1, true
+	}
+	if _, hasFrom := p.opt("--from"); hasFrom && (verb != "add" || strings.TrimSpace(turn) != "human") {
+		fmt.Println("--from goes with add --turn human: the day they can first act on it, such as 2026-12-18; for an outside wait (a reply, a review), the day to check again")
 		return 1, true
 	}
 	page := p.flags["--page"]

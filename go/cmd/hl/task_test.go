@@ -77,6 +77,7 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"", []string{"task", "comment", "T3", "add", "hi", "--reply", "7"}, []string{`task.comment.add {"reply":7,"task":3,"text":"hi"}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi", "--revises", "7", "--turn", "human"}, []string{`task.comment.add {"revises":7,"task":3,"text":"hi","turn":"human"}`}},
 		{"", []string{"task", "comment", "T3", "add", "A or B?", "--turn", "human"}, []string{`task.comment.add {"task":3,"text":"A or B?","turn":"human"}`}},
+		{"", []string{"task", "comment", "T3", "add", "move it", "--turn", "human", "--from", "2026-12-18"}, []string{`task.comment.add {"from":"2026-12-18","task":3,"text":"move it","turn":"human"}`}},
 		{"", []string{"task", "comment", "T3", "add", "review", "--turn", "a.two", "--done", "PR 9"}, []string{`task.comment.add {"done":"PR 9","task":3,"text":"review","turn":"a.two"}`}},
 		{"", []string{"task", "comment", "T3", "add", "log in on the mini", "--later", "human"}, []string{`task.comment.add {"later":"human","task":3,"text":"log in on the mini"}`}},
 		{"", []string{"task", "queue", "T1", "T2"}, []string{`task.queue {"tasks":[1]}`, `task.queue {"tasks":[2]}`}},
@@ -179,6 +180,8 @@ func TestTaskRefusalsBeforeAnyCall(t *testing.T) {
 		{asAgent, []string{"task", "comment", "T3", "add"}, "add takes the comment text\n"},
 		{asAgent, []string{"task", "comment", "T3", "delete", "4", "--now"}, "--now goes with add\n"},
 		{asAgent, []string{"task", "comment", "T3", "add", "hi", "--page"}, "--page goes with add --turn human: it puts your browser page before the person you ask\n"},
+		{asAgent, []string{"task", "comment", "T3", "add", "hi", "--from", "2026-12-18"},
+			"--from goes with add --turn human: the day they can first act on it, such as 2026-12-18; for an outside wait (a reply, a review), the day to check again\n"},
 		{asAgent, []string{"task", "comment", "T3", "edit", "4"}, "edit takes the comment id, then the new text\n"},
 		{nil, []string{"task", "start", "T3"}, "cannot tell who is start a tasking this: HANDLINE_AGENT is unset and this is not an " +
 			"interactive shell. Agents are started by the daemon, which sets it.\n"},

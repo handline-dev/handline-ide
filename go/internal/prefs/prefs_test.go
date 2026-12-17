@@ -11,7 +11,7 @@ import (
 	"github.com/handline/handline/go/kit/storetest"
 )
 
-func set(t *testing.T, d *sql.DB, person string, changes map[string]any, agents []string) error {
+func set(t *testing.T, d *sql.DB, person string, changes map[string]any, agents []string, waits ...string) error {
 	t.Helper()
 	tx, err := d.Begin()
 	if err != nil {
@@ -22,7 +22,11 @@ func set(t *testing.T, d *sql.DB, person string, changes map[string]any, agents 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := apply(&n, changes, agents, func(id int64) bool { return taskOpen(tx, id) }); err != nil {
+	waiting := map[string]bool{}
+	for _, key := range waits {
+		waiting[key] = true
+	}
+	if err := apply(&n, changes, agents, waiting); err != nil {
 		return err
 	}
 	if err := save(tx, person, n); err != nil {
@@ -104,19 +108,16 @@ func TestARetiredAgentLeavesPinsAndOrder(t *testing.T) {
 
 func TestLaterMergesByItemAndNullClearsOne(t *testing.T) {
 	d := storetest.Open(t)
-	if _, err := d.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(4, 'open', 'a', 'b', 1)"); err != nil {
-		t.Fatal(err)
-	}
 	must := func(later map[string]any) {
 		t.Helper()
-		if err := set(t, d, "human", map[string]any{"later": later}, nil); err != nil {
+		if err := set(t, d, "human", map[string]any{"later": later}, nil, "task:1", "comment:7", "machine:disk"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	must(map[string]any{"task:1": map[string]any{"until": "2099-11-01T09:00:00+09:00"}, "comment:7": map[string]any{"after_task": json.Number("4")}})
 	must(map[string]any{"machine:disk": map[string]any{"until": "2099-11-02T00:00:00Z"}, "comment:7": nil})
 	got, _ := LaterOf(d, "human")
-	if len(got) != 2 || got["task:1"] != (Later{Until: "2099-11-01T00:00:00Z"}) || got["machine:disk"] != (Later{Until: "2099-11-02T00:00:00Z"}) {
+	if len(got) != 2 || got["task:1"].Until != "2099-11-01T00:00:00Z" || got["machine:disk"].Until != "2099-11-02T00:00:00Z" {
 		t.Fatalf("%+v", got)
 	}
 	must(map[string]any{"task:1": nil, "machine:disk": nil})
@@ -147,42 +148,35 @@ func TestLaterRefusesWhatIsNotADeferral(t *testing.T) {
 	}
 }
 
-func TestADeferralIsOverWhenItsTimeIsOrItsTaskIsNotOpen(t *testing.T) {
-	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	open := func(id int64) bool { return id == 5 }
-	for _, c := range []struct {
-		l    Later
-		over bool
-	}{
-		{Later{Until: "2026-11-01T00:00:01Z"}, false},
-		{Later{Until: "2026-11-01T00:00:00Z"}, true},
-		{Later{Until: "garbled"}, true},
-		{Later{AfterTask: 5}, false},
-		{Later{AfterTask: 6}, true},
-	} {
-		if got := c.l.Over(now, open); got != c.over {
-			t.Errorf("%+v: over %v, want %v", c.l, got, c.over)
-		}
-	}
-}
-
-func TestASetDropsTheDeferralsThatAreOver(t *testing.T) {
+// An entry stays while its item waits, over or not, and goes once it is over and the item waits no more. Each says when it was given, which only the
+// daemon reads; a time that has passed is kept as now, whatever clock sent it.
+func TestASetKeepsTheDeferralsOfWhatStillWaits(t *testing.T) {
 	d := storetest.Open(t)
-	if _, err := d.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(4, 'open', 'a', 'b', 1, NULL), (5, 'done', 'a', 'b', 1, 'x')"); err != nil {
-		t.Fatal(err)
-	}
-	soon := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
-	for _, later := range []map[string]any{
-		{"task:1": map[string]any{"until": "2020-01-01T00:00:00Z"}, "comment:2": map[string]any{"until": soon}},
-		{"machine:disk": map[string]any{"after_task": json.Number("4")}, "comment:3": map[string]any{"after_task": json.Number("5")}, "task:6": map[string]any{"after_task": json.Number("99")}},
-	} {
-		if err := set(t, d, "human", map[string]any{"later": later}, nil); err != nil {
+	before := time.Now().UTC().Format(time.RFC3339)
+	put := func(later map[string]any, waits ...string) map[string]Later {
+		t.Helper()
+		if err := set(t, d, "human", map[string]any{"later": later}, nil, waits...); err != nil {
 			t.Fatal(err)
 		}
+		got, _ := LaterOf(d, "human")
+		return got
 	}
-	got, _ := LaterOf(d, "human")
-	if len(got) != 2 || got["comment:2"].Until != soon || got["machine:disk"].AfterTask != 4 {
-		t.Fatalf("only a future time and an open task stay: %+v", got)
+	got := put(map[string]any{"task:1": map[string]any{"until": "2020-01-01T00:00:00Z"}, "comment:2": map[string]any{"after_task": json.Number("4")}}, "task:1", "comment:2")
+	if l := got["task:1"]; len(got) != 2 || l.At < before || l.Until != l.At || got["comment:2"].At < before {
+		t.Fatalf("%+v", got)
+	}
+	if got = put(map[string]any{"task:3": map[string]any{"until": "2099-01-01T00:00:00Z"}}, "task:1"); len(got) != 2 || got["task:1"].Until == "" || got["task:3"].Until == "" {
+		t.Fatalf("what waits stays, and a time to come: %+v", got)
+	}
+	if got = put(map[string]any{}); len(got) != 1 || got["task:3"].Until == "" {
+		t.Fatalf("an ended one outlived its item: %+v", got)
+	}
+	nav, err := Of(d, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := nav["nav"].(Nav).Later["task:3"]; l.At != "" || l.Until == "" {
+		t.Fatalf("the reply has %+v", l)
 	}
 }
 

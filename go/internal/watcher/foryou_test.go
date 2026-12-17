@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,7 +79,7 @@ func TestForYouTellsEachKindOpeningAndClosingWithTheCount(t *testing.T) {
 
 	// deferred: it leaves the count; back: it joins again
 	later := func(entries string) {
-		exec(t, d, "INSERT INTO prefs(person, nav, updated_at) VALUES('p1', ?, 0) ON CONFLICT(person) DO UPDATE SET nav = excluded.nav", `{"later":`+entries+`}`)
+		exec(t, d, "INSERT INTO prefs(person, nav, updated_at) VALUES('p1', ?, 0) ON CONFLICT(person) DO UPDATE SET nav = excluded.nav", strings.ReplaceAll(`{"later":`+entries+`}`, `"until"`, `"at":"2099-01-01T00:00:00Z","until"`))
 	}
 	later(fmt.Sprintf(`{"task:1":{"until":%q}}`, time.Unix(now+3600, 0).UTC().Format(time.RFC3339)))
 	step("for_you.closed task/1 3", "")
@@ -92,6 +93,18 @@ func TestForYouTellsEachKindOpeningAndClosingWithTheCount(t *testing.T) {
 	step("for_you.opened task/1 4", "")
 	if ForYouSignature(d) == before {
 		t.Errorf("a deferral that ran out left the signature at %s", before)
+	}
+
+	// an ask its agent dates leaves the count, and its day brings it back with a notice, as the signature says
+	later(`{}`)
+	step("for_you.closed task/1 3", "UPDATE task_turns SET from_at = ?", now+3600)
+	before = ForYouSignature(d)
+	step("for_you.opened task/1 4", "UPDATE task_turns SET from_at = ?", now-1)
+	if ForYouSignature(d) == before {
+		t.Errorf("a day that came left the signature at %s", before)
+	}
+	if evs, err := l.Since(0, []string{"for_you"}, "", 100); err != nil || !strings.Contains(string(evs[len(evs)-1].Data), `"notice"`) {
+		t.Errorf("back with no notice: %v", err)
 	}
 
 	step("for_you.closed task/1 3", "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 1")

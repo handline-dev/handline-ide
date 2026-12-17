@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 
@@ -8,7 +9,7 @@ import (
 )
 
 // pendingRows is what waits on the founder: answer (their turn and the task news, in display order) and later (the rows put off, each with
-// its later, in the same order).
+// its later, the soonest back first).
 type pendingRows struct {
 	answer, later []map[string]any
 }
@@ -64,7 +65,16 @@ func (e *Env) pending(forYou []map[string]any) (*pendingRows, error) {
 			return nil, err
 		}
 	}
+	sort.SliceStable(later, func(i, j int) bool { return comesBack(later[i]) < comesBack(later[j]) })
 	return &pendingRows{answer: answer, later: later}, nil
+}
+
+// comesBack orders the rows put off: the time one is back, after every time for one that waits for a task.
+func comesBack(r map[string]any) string {
+	if until, ok := r["later"].(map[string]any)["until"]; ok {
+		return fmt.Sprint(until)
+	}
+	return "~"
 }
 
 func pendingRow(task any, title, kind string, items []int64, u unread, at any) map[string]any {

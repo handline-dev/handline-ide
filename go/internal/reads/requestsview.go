@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -69,9 +70,11 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			if err := e.viewRow(r, b, proposals); err != nil {
 				return nil, err
 			}
-			if r["new"] == true {
-				news++
-			}
+		}
+	}
+	for _, r := range slices.Concat(turn, alerts) { // a row put off is in no count
+		if r["new"] == true {
+			news++
 		}
 	}
 	decided, more, err := e.decided(c, limit, all, light, fresh)

@@ -27,10 +27,13 @@ type Nav struct {
 	Later map[string]Later `json:"later,omitempty"`
 }
 
-// Later is one deferral (contract Later): the item returns at Until, or when task AfterTask is done or discarded. Exactly one is set.
+// Later is one deferral (contract Later): the item returns at Until, or when task AfterTask is done or discarded. Exactly one is set. It
+// stays once it is over, for as long as its item waits: it says when the item came back, and that its person's word stands over an
+// agent's day.
 type Later struct {
 	Until     string `json:"until,omitempty"` // RFC 3339, as the contract's Timestamp
 	AfterTask int64  `json:"after_task,omitempty"`
+	At        string `json:"at,omitempty"` // when it was given, as Until: it holds only for an ask made by then
 }
 
 // laterKinds are the kinds of For you item that can wait: a prompt, a proposal or a macOS ask holds up a running agent.
@@ -49,11 +52,15 @@ type querier interface {
 	QueryRow(string, ...any) *sql.Row
 }
 
-// Of is the Prefs kept for person, the defaults when none are.
+// Of is the Prefs kept for person, the defaults when none are, as the contract has them: a deferral's At is the daemon's own.
 func Of(q querier, person string) (map[string]any, error) {
 	nav, err := navOf(q, person)
 	if err != nil {
 		return nil, err
+	}
+	for k, l := range nav.Later {
+		l.At = ""
+		nav.Later[k] = l
 	}
 	return map[string]any{"nav": nav}, nil
 }
@@ -82,8 +89,8 @@ func save(tx *sql.Tx, person string, n Nav) error {
 	return err
 }
 
-// Register adds prefs.get and prefs.set.
-func Register(s *rpc.Server, home string) {
+// Register adds prefs.get and prefs.set. waiting is the For you items that wait on a person, put off or not, by "kind:id".
+func Register(s *rpc.Server, home string, waiting func(person string) (map[string]bool, error)) {
 	s.Register("prefs.get", rpc.Method{Handler: func(c *rpc.Conn, _ map[string]any) (any, error) {
 		return Of(c.Server().DB, c.Caller.Actor())
 	}})
@@ -93,12 +100,19 @@ func Register(s *rpc.Server, home string) {
 		if !ok {
 			return nil, bad("changes.nav is an object of NavPrefs keys", "changes.nav")
 		}
+		var waits map[string]bool
+		if _, has := nav["later"]; has {
+			var err error
+			if waits, err = waiting(c.Caller.Actor()); err != nil {
+				return nil, err
+			}
+		}
 		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			n, err := navOf(tx, c.Caller.Actor())
 			if err != nil {
 				return nil, err
 			}
-			if err := apply(&n, nav, paths.ListAgents(home), func(id int64) bool { return taskOpen(tx, id) }); err != nil {
+			if err := apply(&n, nav, paths.ListAgents(home), waits); err != nil {
 				return nil, err
 			}
 			if err := save(tx, c.Caller.Actor(), n); err != nil {
@@ -113,8 +127,8 @@ func bad(message, field string) *rpc.Error {
 	return rpc.BadRequestError(message, field, rpc.InvalidParams)
 }
 
-// apply sets each key of changes on n, checked.
-func apply(n *Nav, changes map[string]any, agents []string, open func(int64) bool) error {
+// apply sets each key of changes on n, checked. waits is the items that wait on the person, which later's entries are kept for.
+func apply(n *Nav, changes map[string]any, agents []string, waits map[string]bool) error {
 	for k, v := range changes {
 		field := "changes.nav." + k
 		switch k {
@@ -161,7 +175,7 @@ func apply(n *Nav, changes map[string]any, agents []string, open func(int64) boo
 			}
 			n.Layout = s
 		case "later":
-			if err := applyLater(n, v, field, open); err != nil {
+			if err := applyLater(n, v, field, waits); err != nil {
 				return err
 			}
 		default:
@@ -171,8 +185,9 @@ func apply(n *Nav, changes map[string]any, agents []string, open func(int64) boo
 	return nil
 }
 
-// applyLater merges v, an object of "kind:id" to a deferral or null, into n.Later.
-func applyLater(n *Nav, v any, field string, open func(int64) bool) error {
+// applyLater merges v, an object of "kind:id" to a deferral or null, into n.Later, and drops the ended entries of items that wait no more. A
+// time that has passed is now: the item is back, whatever day its agent gave it.
+func applyLater(n *Nav, v any, field string, waits map[string]bool) error {
 	entries, ok := v.(map[string]any)
 	if !ok {
 		return bad(field+" is an object of kind:id to a deferral or null", field)
@@ -181,6 +196,7 @@ func applyLater(n *Nav, v any, field string, open func(int64) bool) error {
 	if next == nil {
 		next = map[string]Later{}
 	}
+	now := time.Now().UTC()
 	for key, e := range entries {
 		kind, id, _ := strings.Cut(key, ":")
 		if !slices.Contains(laterKinds, kind) || id == "" {
@@ -196,10 +212,13 @@ func applyLater(n *Nav, v any, field string, open func(int64) bool) error {
 		if hasUntil == hasAfter || len(obj) != 1 {
 			return bad(field+"."+key+" has exactly one of until and after_task", field+"."+key)
 		}
-		var l Later
+		l := Later{At: now.Format(time.RFC3339)}
 		if hasUntil {
 			if t, ok := timeOf(until); ok {
-				l.Until = t.UTC().Format(time.RFC3339)
+				l.Until = l.At
+				if t.After(now) {
+					l.Until = t.UTC().Format(time.RFC3339)
+				}
 			}
 		} else if n, ok := rpc.AsInt(after); ok {
 			l.AfterTask = n
@@ -209,19 +228,15 @@ func applyLater(n *Nav, v any, field string, open func(int64) bool) error {
 		}
 		next[key] = l
 	}
-	now := time.Now()
-	maps.DeleteFunc(next, func(_ string, l Later) bool { return l.Over(now, open) })
+	maps.DeleteFunc(next, func(key string, l Later) bool {
+		until, timed := l.UntilUnix()
+		return !waits[key] && (!timed || until <= now.Unix()) // a time to come stays: a task parked as a draft waits again once queued
+	})
 	n.Later = next
 	if len(next) == 0 {
 		n.Later = nil
 	}
 	return nil
-}
-
-// taskOpen says whether the task exists and is neither done nor discarded.
-func taskOpen(q querier, id int64) bool {
-	var one int
-	return q.QueryRow("SELECT 1 FROM tasks WHERE id = ? AND COALESCE(done_evidence, '') = '' AND COALESCE(discarded_by, '') = ''", id).Scan(&one) == nil
 }
 
 // timeOf is a Timestamp (RFC 3339).
@@ -231,13 +246,16 @@ func timeOf(v any) (time.Time, bool) {
 	return t, err == nil
 }
 
-// Over says whether the deferral is over: its time has passed, or the task it waits for is not open (openTask answers for a task number).
-func (l Later) Over(now time.Time, openTask func(int64) bool) bool {
+// UntilUnix is when a deferral to a time ends, 0 for a time that does not read; false for one to a task's end.
+func (l Later) UntilUnix() (int64, bool) {
 	if l.AfterTask > 0 {
-		return !openTask(l.AfterTask)
+		return 0, false
 	}
 	t, ok := timeOf(l.Until)
-	return !ok || !t.After(now)
+	if !ok {
+		return 0, true
+	}
+	return t.Unix(), true
 }
 
 // LaterOf is the deferrals the person kept, by "kind:id".

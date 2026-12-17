@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"testing"
@@ -103,9 +104,24 @@ func TestEachKindLeavesTheCountWhenItIsAnswered(t *testing.T) {
 	}
 }
 
-// deferNav keeps the founder's Later pref, given as the JSON of nav.later.
-func deferNav(t *testing.T, e *Env, later string) {
+// deferNav keeps the founder's Later pref, given now as the JSON of nav.later.
+func deferNav(t *testing.T, e *Env, later string) { deferNavAt(t, e, later, time.Now().Unix()) }
+
+// deferNavAt is deferNav given at the time at.
+func deferNavAt(t *testing.T, e *Env, later string, at int64) {
 	t.Helper()
+	var entries map[string]map[string]any
+	if err := json.Unmarshal([]byte(later), &entries); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range entries {
+		l["at"] = stamp(at)
+	}
+	b, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later = string(b)
 	run(t, e, `INSERT INTO prefs(person, nav, updated_at) VALUES('p1', '{"later":`+later+`}', 0) ON CONFLICT(person) DO UPDATE SET nav = excluded.nav`)
 }
 
@@ -146,6 +162,54 @@ func TestADeferralThatIsOverLeavesItsItemInTheCount(t *testing.T) {
 	got, count := forYou(t, e)
 	if count != 5 || got["task\x001"]["later"] != nil || got["comment\x007"]["later"] != nil || got["machine\x00disk"]["later"] != nil {
 		t.Fatalf("count %d: a time past, a task done, a task that is none: %v", count, got)
+	}
+}
+
+// An ask its agent dated is put off until that time, then back, dated when it came back; the founder's own Later wins over the day both
+// ways, and a newer ask ends it.
+func TestADatedAskAndTheFoundersLater(t *testing.T) {
+	t.Parallel()
+	now := time.Now().Unix()
+	day, hour := now+86400, int64(3600)
+	until := func(at int64) string { return `{"task:1":{"until":"` + stamp(at) + `"}}` }
+	for name, c := range map[string]struct {
+		from  any    // the turn's day
+		later string // the founder's entry, given at
+		at    int64
+		want  string // the item's later, else its since
+	}{
+		"no day":                            {nil, "", 0, stamp(500)},
+		"a day to come":                     {day, "", 0, "map[until:" + stamp(day) + "]"},
+		"a day that came":                   {now - hour, "", 0, stamp(now - hour)},
+		"put off past the agent's day":      {now - hour, until(day), now - 2*hour, "map[until:" + stamp(day) + "]"},
+		"brought back before it":            {day, until(now - 5), now - 5, stamp(now - 5)},
+		"back at the founder's time":        {nil, until(now - hour), 600, stamp(now - hour)},
+		"put off before the newest ask":     {nil, until(day), 800, stamp(900)},
+		"put off, then asked again dated":   {day + 1, until(day), 800, "map[until:" + stamp(day+1) + "]"},
+		"brought back, then asked dated":    {day, until(700), 700, "map[until:" + stamp(day) + "]"},
+		"put off until a task that is done": {nil, `{"task:1":{"after_task":4}}`, 1000, stamp(2000)},
+	} {
+		e := testEnv(t)
+		run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, done_evidence, done_at) VALUES(1, 'move it', 'w', 'boss', 10, 'boss', NULL, NULL), "+
+			"(4, 'waited on', 'w', 'boss', 5, 'boss', 'ok', 2000)")
+		asked := 500
+		if c.at == 800 || c.at == 700 {
+			asked = 900
+		}
+		run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(8, 1, 'w', 'move the domain', ?)", asked)
+		run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, comment, from_at) VALUES(1, 1, 'p1', '', 'w', 500, 8, ?)", c.from)
+		if c.later != "" {
+			deferNavAt(t, e, c.later, c.at)
+		}
+		items, count := forYou(t, e)
+		it := items["task\x001"]
+		got, off := fmt.Sprint(it["since"]), it["later"] != nil
+		if off {
+			got = fmt.Sprint(it["later"])
+		}
+		if got != c.want || off == (count == 1) {
+			t.Errorf("%s: %s in a count of %d, want %s", name, got, count, c.want)
+		}
 	}
 }
 

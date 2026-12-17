@@ -571,7 +571,7 @@ export type NavPrefs = {
   order: Who[];
   /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded: string[];
-  /** For you items the founder put off, by `kind:id` (ForYouItem.kind and id, such as `task:42`). prefs.set merges this key entry by entry: an entry sets or replaces one item, null clears it; the other entries stay, so two devices deferring different items lose nothing. An entry whose time passed or whose task ended is dead and the daemon drops it at the next prefs.set that changes later. Absent entries mean not deferred. */
+  /** For you items the founder put off, by `kind:id` (ForYouItem.kind and id, such as `task:42`). prefs.set merges this key entry by entry: an entry sets or replaces one item, null clears it; the other entries stay, so two devices deferring different items lose nothing. An entry holds only for the ask it was given for: a newer ask on the item ends it. One whose time passed or whose task ended puts nothing off; the daemon drops it once its item waits no more. An item with no entry is put off only by the day its agent gave it (task.comment.add from). */
   later?: { [key: string]: Later | null };
 };
 
@@ -589,7 +589,7 @@ export type NavPrefsChanges = {
   order?: Who[];
   /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded?: string[];
-  /** Entries to set or clear in NavPrefs.later: an entry sets or replaces one item's deferral, null clears it; the other items stay. A key is `kind:id` of a For you item (kind task, comment or machine: a prompt, a proposal or a macOS ask cannot be put off); an entry has exactly one of until and after_task. */
+  /** Entries to set or clear in NavPrefs.later: an entry sets or replaces one item's deferral, null clears it; the other items stay. A key is `kind:id` of a For you item (kind task, comment or machine: a prompt, a proposal or a macOS ask cannot be put off); an entry has exactly one of until and after_task. An until that has passed means now: the item is back in the turn, also before the day its agent gave it, which null leaves standing. */
   later?: { [key: string]: Later | null };
 };
 
@@ -617,7 +617,7 @@ export type AttachmentRemoved = {
   id: AttachmentId;
 };
 
-/** Why a For you item is out of its group and when it returns: at the time `until`, or when the task `after_task` is done or discarded; exactly one is present. The founder's choice, kept in NavPrefs.later under the item's `kind:id`; the daemon reads it in the for_you count and the apps hide and return the item on their clock and on task.changed. */
+/** Why a For you item is out of its group and when it returns: at the time `until`, or when the task `after_task` is done or discarded; exactly one is present. The founder's choice, kept in NavPrefs.later under the item's `kind:id`, else the day the asking agent gave (task.comment.add from), as until; the daemon reads it in the for_you count and the apps hide and return the item on their clock and on task.changed. */
 export type Later = unknown | unknown;
 
 /** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked. */
@@ -633,9 +633,9 @@ export type ForYouItem = {
   task: number | null;
   /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert or a note is in no count. */
   need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "alert" | "note";
-  /** When it began to wait. */
+  /** When it began to wait, or came back from later. */
   since: Timestamp;
-  /** Only while the founder has the item deferred and the deferral is not over (NavPrefs.later). */
+  /** Only while the item is put off, by the founder (NavPrefs.later) or by the day its agent gave it, and that is not over. */
   later?: Later;
   /** Kind macos only: the windows and what raised them. */
   macos?: MacAsk;

@@ -30,20 +30,25 @@ type ForYou struct {
 	sent  map[string]map[string]any            // by person: the answer the last RequestsChange led to
 }
 
-// ForYouSignature says how many deferrals, of every person, have run out their time: the database does not change then, so the watch would not look.
+// ForYouSignature says how many deferrals, of every person, have run out their time and how many dated asks' days have come: the database
+// does not change then, so the watch would not look.
 func ForYouSignature(q *sql.DB) string {
 	people, err := db.People(q)
 	if err != nil {
 		return ""
 	}
-	n := 0
+	now := time.Now().Unix()
+	n, err := db.TurnDaysCome(q, now)
+	if err != nil {
+		return ""
+	}
 	for _, p := range people {
 		later, err := prefs.LaterOf(q, p)
 		if err != nil {
 			return ""
 		}
 		for _, l := range later {
-			if l.AfterTask == 0 && l.Over(time.Now(), nil) {
+			if until, ok := l.UntilUnix(); ok && until <= now {
 				n++
 			}
 		}

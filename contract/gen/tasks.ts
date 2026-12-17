@@ -727,7 +727,7 @@ export type RequestsView = {
   turn: RequestsViewRow[];
   /** The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice, and each row of macOS permission windows with one still up, source macos, which goes by itself and warning.dismiss never touches), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
   alerts: RequestsViewRow[];
-  /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
+  /** The rows put off whose time has not come, by the founder (NavPrefs.later) or by the agent that dated its ask (task.comment.add from), each with later: the soonest back first, one that waits for a task after them. A row comes back to turn when its time passes, its task ends or a new ask is made on it, with last_at when it came back; a task with a row in turn is not here. */
   later: RequestsViewRow[];
   /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed. */
   decided: RequestsDecision[];
@@ -748,7 +748,7 @@ export type RequestsCounts = {
     permission: number;
     proposal: number;
   };
-  /** How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
+  /** How many rows are new in turn, alerts and every decision, not only the decided_limit sent: the sidebar Requests row's dot. A row in later is in no count. */
   new: number;
   /** turn counted by RequestsViewRow.workspace, by workspace key; a row whose workspace is null is in none. Only workspaces with a row are present: a missing key is 0. */
   workspaces: { [key: string]: number };
@@ -1051,6 +1051,8 @@ export interface TasksMethods {
   owner?: Who;
   /** A step only this person can do that the rest of the task does not wait on (Comment.later): posted and shown now, it pushes no turn, tells no one and adds no Requests row, and the agent keeps working. A later comment of this person's on the task answers it. A done or handoff by an agent while any is open writes one comment listing them and puts this person's turn on it: their pass closes the task with the done's evidence, or hands it on as asked; their comment sends it back with their words. Refused with turn or done, and from a person. */
   later?: Who;
+  /** With turn naming a person: when they can first act on it, a day (2026-12-18: 09:00 on the daemon's clock), a time on that clock (2026-12-18T14:00) or an RFC 3339 time. Until then the ask is in requests.view later, in no count and with no notice; then it comes to turn, with the notice of a new ask. The person may answer before, and their own NavPrefs.later wins over it. Asking again without from asks now. Refused with no turn to a person, for a time that has passed, and from a temp. */
+  from?: string;
   /** With turn naming a person, from an agent: the comment carries the agent's browser page (Comment.page), refused when it has none open. While that person's turn is on top, the end of a person's hold of that page (they give it back, go idle, or send the agent a chat message) passes the turn back to the agent, with the daemon's comment "<person> gave back the page at <url>" as its note. */
   page?: boolean;
   /** Absolute paths of files the comment carries (Comment.files): PNG, JPEG, GIF or WebP images, .md Markdown, at most 10 MiB each, and MP4 or MOV videos, at most 100 MiB each (an image with the same name is the video's poster, CommentFile.poster). The daemon reads each and keeps a copy under its home. An agent may name only files under its worktree, its folder or the scratch folder; the founder any. A path outside those, a file of another type, an image or video whose first bytes do not match its ending, or a .md that is not text is bad_request (field files). */

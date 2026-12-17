@@ -6,7 +6,7 @@ Waiting on the founder or on a reviewer therefore frees the owner's slot, and a 
 ## Model
 
 - `owner` (`tasks.owner`): the agent the task is assigned to, accountable for its cost and history.
-- turns: a stack above it, bottom first, rows `{agent, ask, pushed_by, since, on_pass, evidence, comment}` in `task_turns`, the truth;
+- turns: a stack above it, bottom first, rows `{agent, ask, pushed_by, since, on_pass, evidence, comment, from_at}` in `task_turns`, the truth;
   `task_turn_push`, `task_turn_pop` and `task_turn_ask` events are its history, written in the same transaction. At most three
   (`db.MaxTurns`). One agent appears once in the stack and the owner.
 - **acting** (`db.ActingSQL`): the top turn's agent, or the owner when there is none. Every rule that asks who works the task now
@@ -27,7 +27,9 @@ Waiting on the founder or on a reviewer therefore frees the owner's slot, and a 
 - **The founder's turn** ends when the founder comments on the task (a pass, the comment its note). Reading it ends nothing. A founder
   comment while an agent is on top is a comment only.
 - The founder's turn is the task's one question slot: a new `--turn human` comment while it is on top moves the turn to that comment
-  (`task_turn_ask` keeps the old text). A comment whose first word is `@human` is news: it moves no turn, and shows on the
+  (`task_turn_ask` keeps the old text). With `from` (`--turn human --from 2026-12-18`) it is an ask they can act on only from that day:
+  it waits in `requests.view` later until then, uncounted and untold, unless they answer it or bring it back first; asking again
+  without `from` asks now. A comment whose first word is `@human` is news: it moves no turn, and shows on the
   task and in its author's chat.
 - `task.handoff` and `task.edit owner` replace acting: the top turn if there is one, else the owner. An agent's handoff to `human` is a
   push of the founder's turn; `task.new` with owner `human` stays refused for agents.

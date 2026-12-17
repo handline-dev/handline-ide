@@ -33,8 +33,11 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	}
 	var items []map[string]any
 	have := map[string]bool{}
+	asks := map[string]string{} // when each item's newest ask was made
+	from := map[string]int64{}  // the time an item's agent dated it from
 	add := func(it map[string]any, task int64) error {
-		key := it["kind"].(string) + "\x00" + it["id"].(string)
+		key := forYouKey(it)
+		asks[key] = max(asks[key], fmt.Sprint(it["since"]))
 		if have[key] {
 			return nil
 		}
@@ -111,13 +114,18 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		from := t.str("reporter")
-		if from == "" {
-			from = t.str("opened_by")
+		by := t.str("reporter")
+		if by == "" {
+			by = t.str("opened_by")
 		}
-		if err := add(forYouItem("task", strconv.FormatInt(t.i("id"), 10), t.i("id"), from, t.str("title"), need, ts(a.since)), t.i("id")); err != nil {
+		it := forYouItem("task", strconv.FormatInt(t.i("id"), 10), t.i("id"), by, t.str("title"), need, ts(a.since))
+		if key := forYouKey(it); !have[key] {
+			from[key] = a.from
+		}
+		if err := add(it, t.i("id")); err != nil {
 			return nil, 0, err
 		}
+		asks[forYouKey(it)] = max(asks[forYouKey(it)], ts(a.asked).(string))
 	}
 
 	owner, err := e.personIsOwner()
@@ -162,11 +170,14 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	now := time.Now()
 	for _, it := range items {
-		l, ok := deferred[it["kind"].(string)+":"+it["id"].(string)]
-		if ok && !l.Over(now, e.taskIsOpen) {
-			it["later"] = laterView(l)
+		key := forYouKey(it)
+		var entry *prefs.Later
+		if l, ok := deferred[key]; ok {
+			entry = &l
+		}
+		if err := e.putOff(it, entry, asks[key], from[key]); err != nil {
+			return nil, 0, err
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -226,6 +237,63 @@ func (e *Env) waitItems(owner bool) ([]map[string]any, error) {
 	return out, nil
 }
 
+// forYouKey names a For you item as the keys of NavPrefs.later do.
+func forYouKey(it map[string]any) string { return it["kind"].(string) + ":" + it["id"].(string) }
+
+// Waiting is the For you items that wait on person, put off or not, by forYouKey.
+func (e *Env) Waiting(person string) (map[string]bool, error) {
+	items, _, err := e.For(person).ForYou()
+	out := map[string]bool{}
+	for _, it := range items {
+		out[forYouKey(it)] = true
+	}
+	return out, err
+}
+
+// putOff gives item it its later while it is put off, and else dates it from when it came back. The person's entry says when, for the ask
+// it was given for (asked: when the newest was made); a newer ask ends it. With none, the time the agent dated the ask from does.
+func (e *Env) putOff(it map[string]any, entry *prefs.Later, asked string, from int64) error {
+	var back int64
+	view := map[string]any{"until": ts(from)}
+	switch {
+	case entry != nil && entry.At >= asked:
+		var open bool
+		var err error
+		if back, open, err = e.laterEnd(*entry); err != nil {
+			return err
+		}
+		view = laterView(*entry)
+		if open {
+			it["later"] = view
+			return nil
+		}
+	case from != 0:
+		back = from
+	case entry != nil:
+		it["since"] = asked
+		return nil
+	}
+	if back > time.Now().Unix() {
+		it["later"] = view
+	} else if at := ts(back).(string); at > fmt.Sprint(it["since"]) {
+		it["since"] = at
+	}
+	return nil
+}
+
+// laterEnd is when deferral l ends or ended: its time, or when its task was done or discarded, 0 for a task that is none; open while that
+// task is open.
+func (e *Env) laterEnd(l prefs.Later) (at int64, open bool, err error) {
+	if until, ok := l.UntilUnix(); ok {
+		return until, false, nil
+	}
+	t, err := queryOne(e.DB, "SELECT "+openTask+" AS open, COALESCE(done_at, discarded_at, 0) AS ended FROM tasks WHERE id = ?", l.AfterTask)
+	if err != nil || t == nil {
+		return 0, false, err
+	}
+	return t.i("ended"), t.i("open") == 1, nil
+}
+
 // laterView is a deferral as the contract's Later.
 func laterView(l prefs.Later) map[string]any {
 	if l.AfterTask > 0 {
@@ -241,12 +309,6 @@ func (e *Env) isDraft(b *board, task int64) (bool, error) {
 	}
 	t, err := queryOne(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id = ?", task)
 	return t != nil && b.state(t) == "draft", err
-}
-
-// taskIsOpen says whether the task exists and is neither done nor discarded.
-func (e *Env) taskIsOpen(id int64) bool {
-	r, err := queryOne(e.DB, "SELECT 1 AS n FROM tasks WHERE id = ? AND "+openTask, id)
-	return err == nil && r != nil
 }
 
 // withoutLead is a comment's ask without the leading mention that addressed it (addr.Lead, as the daemon reads whom it is to).
