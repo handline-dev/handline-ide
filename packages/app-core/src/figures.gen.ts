@@ -86,6 +86,8 @@ export const POSES: Record<string, { right: boolean; frames: readonly (readonly 
   'chair-front': { right: false, frames: [[0, 0, 0], [0, 0, 44], [0, 0, 44], [0, 0, 44]] },
   'sofa-front': { right: false, frames: [[0, 5, 0]] },
   'sofa-side': { right: true, frames: [[2, 3, 0]] },
+  'carry-front': { right: false, frames: [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]] },
+  'carry-side': { right: true, frames: [[2, 0, 0], [2, 5, 0], [2, 0, 0], [2, 5, 0]] },
 };
 /** Each agents' sheet, by name: for each person, its first frame's figure as [top row, first column, column past the last], in
  *  sheet pixels. */
@@ -101,6 +103,8 @@ export const FIGURES: Record<string, readonly (readonly [number, number, number]
   'chair-front': [[17, 10, 40], [17, 9, 40], [15, 9, 40], [17, 10, 40], [17, 10, 40], [17, 10, 40], [17, 10, 40], [16, 9, 40], [17, 10, 40], [17, 10, 40], [12, 10, 40], [17, 8, 40], [16, 10, 40], [16, 9, 40], [17, 10, 40], [17, 10, 40], [17, 10, 40], [17, 10, 40]],
   'sofa-front': [[22, 10, 40], [22, 9, 40], [20, 9, 40], [22, 10, 40], [22, 10, 40], [22, 10, 40], [22, 10, 40], [21, 9, 40], [22, 10, 40], [22, 10, 40], [17, 10, 40], [22, 8, 40], [21, 10, 40], [21, 9, 40], [22, 10, 40], [22, 10, 40], [22, 10, 40], [22, 10, 40]],
   'sofa-side': [[20, 13, 46], [20, 13, 46], [18, 12, 46], [20, 13, 46], [20, 11, 46], [20, 11, 46], [20, 13, 46], [19, 12, 46], [20, 13, 46], [20, 13, 46], [16, 11, 46], [20, 13, 46], [19, 12, 46], [19, 12, 46], [20, 13, 46], [20, 13, 46], [20, 13, 46], [20, 13, 46]],
+  'carry-front': [[18, 10, 40], [18, 9, 40], [16, 9, 40], [18, 10, 40], [18, 10, 40], [18, 10, 40], [18, 10, 40], [17, 9, 40], [18, 10, 40], [18, 10, 40], [13, 10, 40], [18, 8, 40], [17, 10, 40], [17, 9, 40], [18, 10, 40], [18, 10, 40], [18, 10, 40], [18, 10, 40]],
+  'carry-side': [[17, 13, 39], [17, 13, 39], [15, 12, 41], [17, 13, 40], [17, 11, 39], [17, 11, 40], [17, 13, 39], [16, 12, 41], [17, 13, 39], [17, 13, 39], [13, 11, 40], [17, 13, 40], [16, 12, 39], [16, 12, 41], [17, 13, 42], [17, 13, 40], [17, 13, 40], [17, 13, 40]],
 };
 /** The same for each kind of top alone, with what it carries and wears on the head. */
 export const KIND_FIGURES: Record<string, Readonly<Record<string, readonly [number, number, number]>>> = {
@@ -115,6 +119,8 @@ export const KIND_FIGURES: Record<string, Readonly<Record<string, readonly [numb
   'chair-front': { hoodie: [39, 10, 40], shirt: [39, 10, 40], jacket: [39, 10, 40], tee: [39, 10, 40], headphones: [16, 9, 41], blazer: [39, 10, 40], tie: [39, 10, 40], polo: [17, 9, 40], waistcoat: [22, 10, 40], trench: [15, 8, 41], quill: [10, 10, 46], satchel: [39, 10, 41], camera: [39, 10, 40], megaphone: [39, 10, 43], apron: [14, 9, 40], labcoat: [39, 10, 40], vest: [16, 10, 40], hivis: [14, 9, 40] },
   'sofa-front': { hoodie: [44, 10, 40], shirt: [44, 10, 40], jacket: [44, 10, 40], tee: [44, 10, 40], headphones: [21, 9, 41], blazer: [44, 10, 40], tie: [44, 10, 40], polo: [22, 9, 40], waistcoat: [27, 10, 40], trench: [20, 8, 41], quill: [15, 10, 46], satchel: [44, 10, 41], camera: [44, 10, 40], megaphone: [44, 10, 43], apron: [19, 9, 40], labcoat: [44, 10, 40], vest: [21, 10, 40], hivis: [19, 9, 40] },
   'sofa-side': { hoodie: [42, 16, 46], shirt: [42, 17, 46], jacket: [42, 17, 46], tee: [42, 17, 46], headphones: [19, 15, 46], blazer: [42, 17, 46], tie: [42, 17, 46], polo: [20, 17, 46], waistcoat: [25, 13, 46], trench: [19, 10, 46], quill: [17, 11, 46], satchel: [42, 16, 46], camera: [42, 17, 46], megaphone: [42, 14, 46], apron: [18, 12, 46], labcoat: [42, 17, 46], vest: [19, 17, 46], hivis: [18, 12, 46] },
+  'carry-front': { hoodie: [40, 10, 40], shirt: [40, 10, 40], jacket: [40, 10, 40], tee: [40, 10, 40], headphones: [17, 9, 41], blazer: [40, 10, 40], tie: [40, 10, 40], polo: [18, 9, 40], waistcoat: [23, 10, 40], trench: [16, 8, 41], quill: [11, 10, 46], satchel: [40, 10, 41], camera: [40, 10, 40], megaphone: [40, 10, 43], apron: [15, 9, 40], labcoat: [40, 10, 40], vest: [17, 10, 40], hivis: [15, 9, 40] },
+  'carry-side': { hoodie: [39, 17, 32], shirt: [39, 18, 32], jacket: [39, 18, 32], tee: [39, 18, 32], headphones: [16, 14, 32], blazer: [39, 18, 32], tie: [39, 18, 33], polo: [17, 18, 39], waistcoat: [22, 13, 44], trench: [16, 10, 42], quill: [14, 11, 42], satchel: [39, 14, 32], camera: [39, 17, 37], megaphone: [39, 13, 32], apron: [15, 12, 36], labcoat: [39, 18, 32], vest: [16, 18, 39], hivis: [15, 12, 42] },
 };
 /** What a kind of top wears on the head (public/town/agents/worn/<kind>.png, in a head's three cells): whether it is a `hat`,
  *  which hides the hair above it, and its box toward the viewer in walk-front's first frame, as HEADS gives a head's. */
