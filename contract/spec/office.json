@@ -891,7 +891,7 @@
    },
    "Office": {
     "type": "object",
-    "description": "An office: its layout as arranged, or, while nobody has arranged it, as the app last drew it (arranged false; null when it never did); version counts its changes, offers and resets; may, what the caller may do.",
+    "description": "An office: its layout as arranged, or, while nobody has arranged it, as the app last drew it (arranged false; null when it never did); version counts its changes, offers and resets; aside, whether an arrangement was set aside by office.reset and office.restore brings it back; may, what the caller may do.",
     "properties": {
      "workspace": {
       "type": "string"
@@ -911,6 +911,9 @@
         "type": "null"
        }
       ]
+     },
+     "aside": {
+      "type": "boolean"
      },
      "settings": {
       "$ref": "#/components/schemas/OfficeSettings"
@@ -936,6 +939,7 @@
      "version",
      "arranged",
      "layout",
+     "aside",
      "settings",
      "may"
     ]
@@ -1010,7 +1014,7 @@
    },
    "OfficeChanged": {
     "type": "object",
-    "description": "An office changed: its new version, the change (null for a reset or a new drawing the app offered), who and what they said.",
+    "description": "An office changed: its new version, the change (null for a reset, a restore or a new drawing the app offered), who and what they said, and aside as office.get has it.",
     "properties": {
      "workspace": {
       "type": "string"
@@ -1029,6 +1033,9 @@
      },
      "said": {
       "type": "string"
+     },
+     "aside": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -1036,7 +1043,8 @@
      "version",
      "change",
      "by",
-     "said"
+     "said",
+     "aside"
     ]
    }
   }
@@ -1309,7 +1317,7 @@
   },
   {
    "name": "office.reset",
-   "summary": "Forget how an office was arranged: the app draws it as it would again. Its changes stay listed.",
+   "summary": "Set an office's arrangement aside: the app draws it as it would again, and office.restore brings the arrangement back. Its changes stay listed.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1348,7 +1356,52 @@
     {
      "$ref": "#/components/errors/refused"
     }
-   ]
+   ],
+   "description": "One arrangement is kept aside per workspace, the last one reset: resetting another arrangement sets it aside in its place. A reset is no change: office.changes lists none."
+  },
+  {
+   "name": "office.restore",
+   "summary": "Bring back the arrangement office.reset set aside, as it was: each change made on it can be undone again.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose office it is."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "bring back the office's arrangement"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "Refused, gate state, when no arrangement is aside, or when the office is arranged now (arranged again since the reset). Agents hired since get no desk of their own: the app seats an arranged office's team in its desks and stands the rest inside the door, as for any team that grew. A restore is no change: office.changes lists none."
   },
   {
    "name": "office.changes",

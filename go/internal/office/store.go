@@ -13,10 +13,10 @@ import (
 )
 
 // row is an office as kept: its version, the version it was last reset at, its layout as arranged (nil while nobody arranged it) and
-// as last offered.
+// as last offered, and the arrangement the last reset set aside (nil: none) with the reset version it had then.
 type row struct {
-	version, reset  int64
-	layout, offered *Layout
+	version, reset, asideReset int64
+	layout, offered, aside     *Layout
 }
 
 func decode(raw sql.NullString) (*Layout, error) {
@@ -33,8 +33,9 @@ func decode(raw sql.NullString) (*Layout, error) {
 // load is workspace ws's office, the zero row when nothing is kept for it.
 func load(q db.Q, ws int64) (row, error) {
 	var r row
-	var layout, offered sql.NullString
-	err := q.QueryRow("SELECT version, reset, layout, offered FROM office_layouts WHERE workspace = ?", ws).Scan(&r.version, &r.reset, &layout, &offered)
+	var layout, offered, aside sql.NullString
+	err := q.QueryRow("SELECT version, reset, layout, offered, aside, aside_reset FROM office_layouts WHERE workspace = ?", ws).
+		Scan(&r.version, &r.reset, &layout, &offered, &aside, &r.asideReset)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, nil
 	}
@@ -44,7 +45,10 @@ func load(q db.Q, ws int64) (row, error) {
 	if r.layout, err = decode(layout); err != nil {
 		return r, err
 	}
-	r.offered, err = decode(offered)
+	if r.offered, err = decode(offered); err != nil {
+		return r, err
+	}
+	r.aside, err = decode(aside)
 	return r, err
 }
 
@@ -69,9 +73,20 @@ type record struct {
 	undoes   *int64
 }
 
-// commit keeps l (nil: as the app would draw it again) as ws's office at the next version, with the change rec that made it, and
-// returns that version and the change's id (0 for a reset, which is no change).
-func commit(q db.Q, ws int64, l *Layout, rec record, reset bool) (int64, int64, error) {
+// how is what a commit does to an office: a change keeps the layout given; a reset sets the arrangement aside, in place of any set aside
+// before, and keeps the layout given (nil: as the app would draw it again); a restore puts back the arrangement set aside with the
+// reset version it had, so the changes made on it are undone across again.
+type how string
+
+const (
+	aChange  how = "change"
+	aReset   how = "reset"
+	aRestore how = "restore"
+)
+
+// commit keeps l as ws's office at the next version as h says, with the change rec that made it, and returns that version and the
+// change's id (0 for a reset or a restore, which are no change).
+func commit(q db.Q, ws int64, l *Layout, rec record, h how) (int64, int64, error) {
 	var layout any
 	if l != nil {
 		b, err := json.Marshal(l)
@@ -84,26 +99,20 @@ func commit(q db.Q, ws int64, l *Layout, rec record, reset bool) (int64, int64, 
 		return 0, 0, err
 	}
 	var version int64
-	if err := q.QueryRow(`UPDATE office_layouts SET version = version + 1, layout = ?, reset = CASE WHEN ? THEN version + 1 ELSE reset END
-		WHERE workspace = ? RETURNING version`, layout, reset, ws).Scan(&version); err != nil {
+	// each right-hand side reads the row as it was before this update
+	if err := q.QueryRow(`UPDATE office_layouts SET version = version + 1,
+		layout = CASE ?1 WHEN 'restore' THEN aside ELSE ?2 END,
+		reset = CASE ?1 WHEN 'reset' THEN version + 1 WHEN 'restore' THEN aside_reset ELSE reset END,
+		aside = CASE WHEN ?1 = 'reset' AND layout IS NOT NULL THEN layout WHEN ?1 = 'restore' THEN NULL ELSE aside END,
+		aside_reset = CASE WHEN ?1 = 'reset' AND layout IS NOT NULL THEN reset WHEN ?1 = 'restore' THEN 0 ELSE aside_reset END
+		WHERE workspace = ?3 RETURNING version`, string(h), layout, ws).Scan(&version); err != nil {
 		return 0, 0, err
 	}
 	var id int64
-	if !reset {
-		ops, _ := json.Marshal(rec.ops)
-		touched, _ := json.Marshal(rec.touched)
-		res, err := q.Exec("INSERT INTO office_changes(workspace, version, by, at, ops, touched, said, undoes) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-			ws, version, rec.by, rec.at, string(ops), string(touched), rec.said, rec.undoes)
-		if err != nil {
+	if h == aChange {
+		var err error
+		if id, err = keepChange(q, ws, version, rec); err != nil {
 			return 0, 0, err
-		}
-		if id, err = res.LastInsertId(); err != nil {
-			return 0, 0, err
-		}
-		if rec.undoes != nil {
-			if _, err := q.Exec("UPDATE office_changes SET undone_by = ? WHERE id = ?", id, *rec.undoes); err != nil {
-				return 0, 0, err
-			}
 		}
 	}
 	var change any
@@ -112,6 +121,23 @@ func commit(q db.Q, ws int64, l *Layout, rec record, reset bool) (int64, int64, 
 	}
 	_, err := q.Exec(`UPDATE office_layouts SET change = ?, by = ?, said = ?, at = ? WHERE workspace = ?`, change, rec.by, rec.said, rec.at, ws)
 	return version, id, err
+}
+
+// keepChange lists rec as ws's change that made version, marking the change it undoes, and returns its id.
+func keepChange(q db.Q, ws, version int64, rec record) (int64, error) {
+	ops, _ := json.Marshal(rec.ops)
+	touched, _ := json.Marshal(rec.touched)
+	res, err := q.Exec("INSERT INTO office_changes(workspace, version, by, at, ops, touched, said, undoes) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+		ws, version, rec.by, rec.at, string(ops), string(touched), rec.said, rec.undoes)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil || rec.undoes == nil {
+		return id, err
+	}
+	_, err = q.Exec("UPDATE office_changes SET undone_by = ? WHERE id = ?", id, *rec.undoes)
+	return id, err
 }
 
 // made is a change as kept: who made it, the version it made, what each piece it touched was and became, and the change that undid

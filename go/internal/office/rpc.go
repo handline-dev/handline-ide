@@ -16,7 +16,7 @@ import (
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
-// Register adds office.get, office.offer, office.change, office.undo, office.reset and office.changes; home keeps the files and
+// Register adds office.get, office.offer, office.change, office.undo, office.reset, office.restore and office.changes; home keeps the files and
 // pictures that hang.
 func Register(s *rpc.Server, home string) {
 	s.Register("office.get", rpc.Method{Read: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
@@ -53,10 +53,32 @@ func Register(s *rpc.Server, home string) {
 			if err != nil {
 				return nil, err
 			}
-			if _, _, err := commit(tx, ws.id, nil, record{by: c.Caller.Actor(), at: time.Now().Unix()}, true); err != nil {
+			if _, _, err := commit(tx, ws.id, nil, record{by: c.Caller.Actor(), at: time.Now().Unix()}, aReset); err != nil {
 				return nil, err
 			}
 			return map[string]any{"accepted": true, "said": "the office is drawn as the town would draw it"}, nil
+		})
+	}})
+	s.Register("office.restore", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+			ws, err := workspaceOf(tx, c, p)
+			if err != nil {
+				return nil, err
+			}
+			r, err := load(tx, ws.id)
+			if err != nil {
+				return nil, err
+			}
+			switch {
+			case r.aside == nil:
+				return nil, rpc.Refused("no arrangement of this office is set aside", "state", "")
+			case r.layout != nil:
+				return nil, rpc.Refused("the office is arranged now: it was arranged again since the reset", "state", "")
+			}
+			if _, _, err := commit(tx, ws.id, nil, record{by: c.Caller.Actor(), at: time.Now().Unix()}, aRestore); err != nil {
+				return nil, err
+			}
+			return map[string]any{"accepted": true, "said": "the office is arranged as it was"}, nil
 		})
 	}})
 }
@@ -145,7 +167,7 @@ func officeOf(q db.Q, c *rpc.Conn, w site) (map[string]any, error) {
 		arrange = "me"
 	}
 	me := w.who(c)
-	return map[string]any{"workspace": w.key, "version": r.version, "arranged": r.layout != nil, "layout": layout,
+	return map[string]any{"workspace": w.key, "version": r.version, "arranged": r.layout != nil, "layout": layout, "aside": r.aside != nil,
 		"settings": map[string]any{"arrange": arrange, "hang": w.hang}, "may": map[string]any{"arrange": me.Arrange, "hang": me.Hang}}, nil
 }
 
@@ -218,7 +240,7 @@ func changeOffice(c *rpc.Conn, p map[string]any, files *attachments.Store) (any,
 		if err != nil {
 			return nil, err
 		}
-		version, id, err := commit(tx, t.ws, t.l, record{by: t.by, said: said(p), at: t.at, ops: ops, touched: t.touched}, false)
+		version, id, err := commit(tx, t.ws, t.l, record{by: t.by, said: said(p), at: t.at, ops: ops, touched: t.touched}, aChange)
 		if err != nil {
 			return nil, err
 		}
@@ -334,7 +356,7 @@ func undo(c *rpc.Conn, p map[string]any, files *attachments.Store) (any, error) 
 			return nil, err
 		}
 		undoes := id
-		version, change, err := commit(tx, w.id, r.layout, record{by: me.Key, said: said(p), at: me.Now, ops: []Op{}, touched: back, undoes: &undoes}, false)
+		version, change, err := commit(tx, w.id, r.layout, record{by: me.Key, said: said(p), at: me.Now, ops: []Op{}, touched: back, undoes: &undoes}, aChange)
 		if err != nil {
 			return nil, err
 		}

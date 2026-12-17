@@ -33,8 +33,8 @@ func TestAnOfficeAtANewVersionIsToldOnceWithWhoChangedItAndWhy(t *testing.T) {
 		!strings.Contains(got[0], `"change":9`) || !strings.Contains(got[0], `"said":"the sofa by the window"`) {
 		t.Fatalf("%v", got)
 	}
-	exec(t, d, `UPDATE office_layouts SET version = 4, change = NULL, layout = NULL WHERE workspace = 1`) // a reset
-	if got := told(); len(got) != 2 || !strings.Contains(got[1], `"change":null`) {
+	exec(t, d, `UPDATE office_layouts SET version = 4, change = NULL, aside = layout, layout = NULL WHERE workspace = 1`) // a reset
+	if got := told(); len(got) != 2 || !strings.Contains(got[1], `"change":null`) || !strings.Contains(got[1], `"aside":true`) {
 		t.Fatalf("a reset: %v", got)
 	}
 }
