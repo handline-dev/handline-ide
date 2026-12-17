@@ -2,6 +2,7 @@
 import { MODELS } from '#src/town/models.gen.ts';
 import { piece } from '#src/town/pieces.ts';
 import { sq, WALL_T, type Put } from '#src/town/room.ts';
+import { LAMP_LIGHT, type Light } from '#src/town/nightLight.ts';
 
 type RGB = [number, number, number];
 
@@ -45,9 +46,13 @@ function model({
 }) {
   const [w, h, d] = sizeOf(name);
   const [x, y, z] = at;
+  // A lamp's shade, its last part, gives off its light.
+  const lamp = name.startsWith('lamp') ? (MODELS[name]?.length ?? 0) - 1 : -1;
   (MODELS[name] ?? []).forEach((p, i) => {
     const colour = OFFICE[p.colour.join(',')] ?? p.colour;
-    put({ from: [x, y, z], to: [x + w * s, y + h * s, z + d * s], kind: 'thing', colour, model: [name, i], part, solid });
+    const light: Light = { ...LAMP_LIGHT, off: [h * s * 0.35, 0] };
+    const shade = i === lamp && { kind: 'lit' as const, light };
+    put({ from: [x, y, z], to: [x + w * s, y + h * s, z + d * s], kind: 'thing', colour, model: [name, i], part, solid, ...shade });
   });
 }
 

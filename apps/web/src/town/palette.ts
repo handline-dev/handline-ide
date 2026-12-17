@@ -36,10 +36,9 @@ export const SCREEN_PLATE = css(SCREEN_DARK);
 export const SCREEN_IDLE = css([90, 96, 110]);
 /** The dark back of a building's doorway, seen past its open door (doorway.ts). */
 export const THROUGH: RGB = [58, 50, 46];
-/** What evening multiplies a colour by, each 0-1: outdoors, in a room with its lights on, and outdoors seen from that room, darker
- *  against its lights. What gives its own light keeps its colour. */
+/** What evening multiplies a colour by, each 0-1: outdoors, and outdoors seen from a room, darker against its lights. What gives its own
+ *  light keeps its colour; a room itself is nightLight.ts's. */
 export const EVENING_OUT: RGB = [0.56, 0.6, 0.82];
-export const EVENING_IN: RGB = [0.84, 0.79, 0.76];
 export const EVENING_YARD: RGB = [0.34, 0.38, 0.6];
 /** The sky through a window, at its bottom and its top: by day, and in the evening. */
 export const SKY_DAY: [RGB, RGB] = [

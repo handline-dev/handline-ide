@@ -63,6 +63,8 @@ const SHADE = /* glsl */ `
 export type Live = {
   /** What each object id in the drawing is. */
   meta: Meta[];
+  /** Its lights after dark as they stand now, packed (nightLight.ts). */
+  lights: Float32Array;
   /** Has the graphics card compile every program a drawing through `view` takes, without waiting on it, while still `wanted`; resolves
    *  once they are ready or no longer wanted. */
   compile: (view: View, wanted: () => boolean) => Promise<void>;
@@ -284,6 +286,7 @@ export function liveOf({
     compiled({ renderer, built, camera: view.camera, flat: { scene: flat, quad, still }, shaders: [shading], wanted });
   return {
     meta: built.meta,
+    lights: built.lights,
     compile,
     clip,
     draw,

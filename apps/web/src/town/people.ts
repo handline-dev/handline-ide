@@ -72,6 +72,7 @@ export type Figure = {
   look: AgentLook;
   pose: Posed;
   box: Box;
+  x: number;
   z: number;
   rule: Rule;
   cut?: number;
@@ -234,7 +235,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     /** A pose with its feet (or seat) at `at`; what of it shows, from the top of its head, in the columns its figure takes. */
     const draw = ({ pose, at: [cx, bottom], rule, more }: Drawing): Box => {
       const look = looks.get(place.of ?? p.key) ?? lookOf(p);
-      const figure: Figure = { person: p, look, pose, box: boxFor(pose, cx, bottom), z: place.z, rule, ...more };
+      const figure: Figure = { person: p, look, pose, box: boxFor(pose, cx, bottom), x: place.x, z: place.z, rule, ...more };
       const tall = headOver(pose, look);
       cast.figures.push(figure);
       cast.heads.push({ key: p.key, x: cx, y: bottom - tall });

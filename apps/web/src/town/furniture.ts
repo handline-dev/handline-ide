@@ -4,6 +4,7 @@
 import { piece } from '#src/town/pieces.ts';
 import { SOFA_SIT, type Block, type Put } from '#src/town/room.ts';
 import type { Facing } from '#src/town/poses.ts';
+import { DESK_LAMP_LIGHT, SCREEN_LIGHT, TABLE_LAMP_LIGHT, type LightKind } from '#src/town/nightLight.ts';
 
 type RGB = [number, number, number];
 
@@ -137,17 +138,43 @@ export function screen({ put, x, z, y, lit, tag }: { put: Put; x: number; z: num
       tag,
       colour: SCREEN_LIT,
       pattern: 3,
+      light: { ...SCREEN_LIGHT, off: [0, 0.086], on: y },
     });
   else put({ from: [x + 0.02, y + 0.1, z - 0.03], to: [x + 0.373, y + 0.274, z - 0.022], kind: 'thing', part, colour: SCREEN_DARK });
 }
 
-/** A screen on a desk at height y seen from behind, facing away from the camera: a foot, a neck and the panel's back. */
-export function screenBack({ put, x, z, y }: { put: Put; x: number; z: number; y: number }) {
+/** A desk lamp standing on a desk or a table at height y, its foot's left back corner at (x, z): a round foot, a stem and a
+ *  shade giving off `light`. */
+export function deskLamp({ put, x, z, y, light = DESK_LAMP_LIGHT }: { put: Put; x: number; z: number; y: number; light?: LightKind }) {
+  const part = `deskLamp:${x},${z}`;
+  put({ from: [x, y, z], to: [x + 0.09, y + 0.014, z + 0.09], kind: 'thing', part, colour: INK, round: 'y' });
+  put({ from: [x + 0.037, y, z + 0.037], to: [x + 0.053, y + 0.2, z + 0.053], kind: 'thing', part, colour: INK, round: 'y' });
+  put({
+    from: [x - 0.01, y + 0.17, z - 0.005],
+    to: [x + 0.1, y + 0.24, z + 0.095],
+    kind: 'lit',
+    part,
+    colour: [255, 226, 160],
+    round: 'y',
+    light: { ...light, off: [-0.055, 0], on: y },
+  });
+}
+
+/** A screen on a desk at height y seen from behind, facing away from the camera: a foot, a neck and the panel's back, giving off its
+ *  light toward the one sitting across while `lit`. */
+export function screenBack({ put, x, z, y, lit = false }: { put: Put; x: number; z: number; y: number; lit?: boolean }) {
   const part = `screen:${x},${z}`;
   const mid = x + 0.197;
   put({ from: [mid - 0.07, y, z - 0.08], to: [mid + 0.07, y + 0.01, z], kind: 'thing', part, colour: INK });
   put({ from: [mid - 0.018, y, z - 0.06], to: [mid + 0.018, y + 0.1, z - 0.03], kind: 'thing', part, colour: INK });
-  put({ from: [x, y + 0.08, z - 0.1], to: [x + 0.393, y + 0.294, z - 0.06], kind: 'thing', part, colour: INK });
+  put({
+    from: [x, y + 0.08, z - 0.1],
+    to: [x + 0.393, y + 0.294, z - 0.06],
+    kind: 'thing',
+    part,
+    colour: INK,
+    ...(lit && { light: { ...SCREEN_LIGHT, off: [0, -0.08], on: y } }),
+  });
   put({ from: [mid - 0.08, y + 0.12, z - 0.06], to: [mid + 0.08, y + 0.24, z - 0.045], kind: 'thing', part, colour: SCREEN_DARK });
 }
 
@@ -290,7 +317,7 @@ export const sofa = piece(
   },
 );
 
-/** A low coffee table, its top 0.66 by 0.4 m, on four legs, with a shelf under. */
+/** A low coffee table, its top 0.66 by 0.4 m, on four legs, with a shelf under and a lamp on it for those on the sofas round it. */
 export const coffeeTable = piece('coffeeTable', function coffeeTable({ put, x, z }: { put: Put; x: number; z: number }) {
   const part = `table:${x},${z}`;
   const [x0, x1, z0, z1] = [x, x + 0.66, z - 0.4, z];
@@ -299,6 +326,7 @@ export const coffeeTable = piece('coffeeTable', function coffeeTable({ put, x, z
     for (const lz of [z0 + 0.02, z1 - 0.06])
       put({ from: [lx, 0, lz], to: [lx + 0.04, 0.2, lz + 0.04], kind: 'thing', part, colour: [150, 100, 62] });
   put({ from: [x0 + 0.05, 0.06, z0 + 0.05], to: [x1 - 0.05, 0.08, z1 - 0.05], kind: 'thing', part, colour: [176, 122, 76] });
+  deskLamp({ put, x: x0 + 0.285, z: z0 + 0.155, y: 0.23, light: TABLE_LAMP_LIGHT });
 });
 
 /** A rug or tiles on the floor from (x0, z0) to (x1, z1). */

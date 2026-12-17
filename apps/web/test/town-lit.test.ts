@@ -15,7 +15,7 @@ function add(
   { cx, top, head, name, up = false }: { cx: number; top: number; head: number; name: number; up?: boolean },
 ) {
   const p = person(key);
-  cast.figures.push({ person: p, look: PEOPLE[0], pose: STANDING, box: cell(cx, top), z: 0, rule: { a: 0, b: 0 } });
+  cast.figures.push({ person: p, look: PEOPLE[0], pose: STANDING, box: cell(cx, top), x: 0, z: 0, rule: { a: 0, b: 0 } });
   cast.heads.push({ key, x: cx, y: head });
   cast.names.push({ person: p, x: cx, y: name, up });
   return p;

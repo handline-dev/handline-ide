@@ -1,6 +1,7 @@
 // An agent's temps at work sit at a spare table with a laptop open, on the chairs that face the camera, the one nearest their agent's
 // desk first: they look like their agent and carry their own names.
-import type { Block, Place, Room } from '#src/town/room.ts';
+import { deskLamp } from '#src/town/furniture.ts';
+import { pen, type Block, type Place, type Room } from '#src/town/room.ts';
 
 const LID: [number, number, number] = [176, 182, 196];
 const BASE: [number, number, number] = [120, 126, 138];
@@ -24,7 +25,8 @@ function farChairs(blocks: readonly Block[]): Chair[] {
   });
 }
 
-/** `room` with each agent's temps at work seated at its tables, a laptop open before each; a temp with no chair left is not drawn. */
+/** `room` with each agent's temps at work seated at its tables, a laptop open before each and a lamp by it; a temp with no chair left
+ *  is not drawn. */
 export function withHelpers(room: Room): Room {
   // In key order, so a temp's chair does not hang on the order the agents come in.
   const wanted = room.people
@@ -33,7 +35,7 @@ export function withHelpers(room: Room): Room {
   if (!wanted.length) return room;
   const free = farChairs(room.blocks);
   const places: Place[] = [];
-  const blocks: Block[] = [];
+  const { blocks, put } = pen();
   for (const { helper, of } of wanted) {
     // Nearest its agent's desk, wherever the agent itself is now.
     const desk = room.blocks.find((b) => b.tag === `desk:${of}`);
@@ -56,6 +58,7 @@ export function withHelpers(room: Room): Room {
       part,
       colour: LID,
     });
+    deskLamp({ put, x: x0 + LAPTOP.w + 0.04, z: z0, y });
   }
   return { ...room, places: [...room.places, ...places], blocks: [...room.blocks, ...blocks] };
 }

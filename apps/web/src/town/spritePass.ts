@@ -17,6 +17,8 @@ const FARTHEST = 16_777_215 / 1024;
 const STEPS = 4;
 /** At a lit screen's light's middle, how much it brightens what it lights, and how much of its own colour it adds there. */
 const LIGHT = { brighten: 0.6, tint: 0.3 };
+/** What a sprite's colours are multiplied by when nothing darkens it. */
+const NO_DARK = [1, 1, 1] as const;
 /** A lit screen's colour, 0-1 each. */
 const SCREEN = SCREEN_LIT.map((c) => c / 255) as [number, number, number];
 
@@ -74,6 +76,7 @@ uniform float shown;
 uniform vec2 lean;
 uniform vec4 glow;
 uniform vec3 light;
+uniform vec3 dark;
 in vec2 uv;
 out vec4 colour;
 /** The room's object id (x) and depth in metres (y) at picture pixel p, top-down. */
@@ -123,6 +126,7 @@ void lit() {
 /** The people fade out together as the office is arranged (shown 0-1). */
 void main() {
   paint();
+  colour.rgb = min(colour.rgb * dark, vec3(colour.a));
   lit();
   colour *= shown;
 }`;
@@ -266,6 +270,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
       rule(s, room, frame);
       const g = s.glow;
       gl.uniform4f(where('glow'), g?.cx ?? 0, g?.cy ?? 0, g?.rx ?? 0, g?.ry ?? 0);
+      gl.uniform3f(where('dark'), ...(s.dark ?? NO_DARK));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     return { moving, next };

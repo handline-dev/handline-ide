@@ -22,7 +22,7 @@ const table = (xs: number[]): Block[] => [
 const room = (people: Person[], blocks: Block[]): Room => ({ w: 6, d: 6, wallH: 1, people, blocks, places: [], entry: [0, 0] });
 
 describe('withHelpers', () => {
-  it('seats temps at the far chairs nearest their agent, a chair apart, each with a laptop', () => {
+  it('seats temps at the far chairs nearest their agent, a chair apart, each with a laptop and a lamp', () => {
     const temps = [person('a-2'), person('a-3')];
     const blocks = [box([3.5, 0, 0], [4.5, 0.4, 0.6], 'desk:a'), ...table([1.5, 2.6, 3.1, 3.6])];
     const r = withHelpers(room([person('a', temps)], blocks));
@@ -33,6 +33,7 @@ describe('withHelpers', () => {
     ]);
     const laptops = r.blocks.filter((b) => b.part?.startsWith('laptop:')).map((b) => b.part);
     expect(new Set(laptops)).toEqual(new Set(['laptop:a-2', 'laptop:a-3']));
+    expect(r.blocks.filter((b) => b.light)).toHaveLength(2);
   });
 
   it('leaves out a temp with no chair left, and a room with no temps as it was', () => {

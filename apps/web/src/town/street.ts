@@ -7,6 +7,7 @@ import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, SQUARE, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
 import { hollowed } from '#src/town/doorway.ts';
+import { STREET_LIGHT } from '#src/town/nightLight.ts';
 
 type RGB = [number, number, number];
 
@@ -159,7 +160,13 @@ function lamp(put: Put, x: number, z: number) {
   put({ from: [x - 0.04, 0, z - 0.04], to: [x + 0.04, 2.2, z + 0.04], kind: 'side', part, colour: DARK, round: 'y' });
   put({ from: [x - 0.03, 2.14, z - 0.03], to: [x + 0.03, 2.2, z + 0.4], kind: 'side', part, colour: DARK });
   put({ from: [x - 0.15, 2.04, z + 0.22], to: [x + 0.15, 2.18, z + 0.52], kind: 'side', part, colour: DARK });
-  put({ from: [x - 0.12, 1.96, z + 0.25], to: [x + 0.12, 2.04, z + 0.49], kind: 'lit', colour: [255, 232, 160] });
+  put({
+    from: [x - 0.12, 1.96, z + 0.25],
+    to: [x + 0.12, 2.04, z + 0.49],
+    kind: 'lit',
+    colour: [255, 232, 160],
+    light: { ...STREET_LIGHT, off: [-0.1, 0] },
+  });
 }
 
 /** A tree in a square of soil at (x, z): a trunk under three tiers of leaves. */
