@@ -129,6 +129,34 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 	}
 }
 
+// A prompt's row carries the prompt, so a client words it from its tool, command and reason, or a question's own lines; title stays the
+// one line it was, and a row of anything else carries none.
+func TestAPromptRowCarriesItsPrompt(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	now := time.Now().Unix()
+	run(t, e, "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES"+
+		"('bob', 'permission', 'allow', 't', '[]', '{\"tool\":\"Bash\",\"command\":\"ls\",\"reason\":\"List the files\"}', ?, ?), "+
+		"('amy', 'question', 'ask', 't', '[\"Which colour?\",\"1. Red\"]', '{}', ?, ?)", now-10, now, now-20, now)
+	putProposal(t, e, "0000000a", proposalFile("0000000a", "proposed", 60, 0, ""))
+
+	turn := requestsViewOf(t, e, nil)["turn"].([]map[string]any)
+	if len(turn) != 3 {
+		t.Fatalf("the rows: %v", turn)
+	}
+	allow, ask := turn[0]["prompt"].(map[string]any), turn[1]["prompt"].(map[string]any)
+	if turn[0]["title"] != "ls" || allow["id"] != turn[0]["id"] || allow["kind"] != "permission" || allow["tool"] != "Bash" ||
+		allow["command"] != "ls" || allow["reason"] != "List the files" {
+		t.Errorf("the permission's row: %v", turn[0])
+	}
+	if ask["kind"] != "question" || fmt.Sprint(ask["lines"]) != "[Which colour? 1. Red]" {
+		t.Errorf("the question's row: %v", turn[1])
+	}
+	if _, has := turn[2]["prompt"]; has {
+		t.Errorf("a proposal's row: %v", turn[2])
+	}
+}
+
 // A row is new when its task has comments the founder has not read, or, decided, when its task ended since they last opened it; counts.new
 // counts every new row, decisions past the page too, and opening the task clears it.
 func TestRequestsViewSaysWhichRowsAreNew(t *testing.T) {

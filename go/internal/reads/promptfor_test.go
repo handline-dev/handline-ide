@@ -66,10 +66,13 @@ func TestAlwaysIsOfferedOnlyToAnOwner(t *testing.T) {
 						t.Errorf("%s: the first choice says %v to %s", from, label, who)
 					}
 				}
-				for _, method := range []string{"agent.get", "prompt.list", "chat.page", "chat.locate"} {
+				for _, method := range []string{"agent.get", "prompt.list", "chat.page", "chat.locate", "requests.view"} {
 					params := map[string]any{"agent": bob}
-					if method == "chat.locate" {
+					switch method {
+					case "chat.locate":
 						params = map[string]any{"request": fmt.Sprintf("aaaaaaa%d", c.block)}
+					case "requests.view":
+						params = nil
 					}
 					got, err := s.Dispatch(rpc.Caller{Kind: "person", Key: who, Role: c.role}, "t", "", method, params)
 					if err != nil {
@@ -107,11 +110,12 @@ func promptIn(t *testing.T, answer any) map[string]any {
 		Item    struct{ Prompt map[string]any } // a chat.line's
 		// Transcript is chat.locate's items.
 		Transcript []struct{ Prompt map[string]any }
+		Turn       []struct{ Prompt map[string]any } // requests.view's rows
 	}
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, it := range append(got.Items, got.Transcript...) {
+	for _, it := range slices.Concat(got.Items, got.Transcript, got.Turn) {
 		if it.Prompt != nil {
 			return it.Prompt
 		}

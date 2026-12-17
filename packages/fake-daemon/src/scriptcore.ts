@@ -162,7 +162,7 @@ export class ScriptCore {
     this.setState(s, 'waiting');
     this.host.emit('for_you', 'for_you.opened', {
       title: 'Run a command',
-      data: { item: { kind: 'prompt', id: prompt.id, agent: s.fx.name, title: prompt.command, task: null }, count: 1 },
+      data: { item: { kind: 'prompt', id: prompt.id, agent: s.fx.name, title: prompt.command, task: null, prompt }, count: 1 },
     });
   }
 

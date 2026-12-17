@@ -2328,6 +2328,14 @@
       ],
       "description": "The page the comment asking the founder's turn carries (Comment.page), so the row can show Open page, whatever item names the row; absent when the row has no turn or its comment carries no page."
      },
+     "prompt": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Prompt"
+       }
+      ],
+      "description": "Source prompt only: the prompt the row is, as ForYouItem.prompt. title stays its command, tool or reason in one line. Absent from a daemon that does not send it."
+     },
      "macos": {
       "allOf": [
        {
