@@ -1,7 +1,7 @@
 // A device's CPU, memory and disk on its page, as columns of one number over its bar.
 import { pct } from '#src/format/count.ts';
 import { bytesText, LOW_DISK_BYTES } from '@handline/app-core/devices';
-import { TriangleAlert } from 'lucide-react';
+import { Cpu, HardDrive, MemoryStick, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { hotTone } from '#src/settings/ClusterList.tsx';
 import type { Node } from '@handline/client';
 import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
@@ -9,6 +9,7 @@ import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
 type Disk = { disk_free_bytes: number; disk_total_bytes: number };
 
 function Column({
+  icon: Icon,
   label,
   value,
   of,
@@ -16,6 +17,7 @@ function Column({
   tone,
   warning,
 }: {
+  icon: LucideIcon;
   label: string;
   value: string;
   of: string | null;
@@ -26,7 +28,10 @@ function Column({
   return (
     <div className="flex min-w-0 flex-col gap-1" data-resource={label}>
       <span className="flex items-center gap-2 text-xs text-muted">
-        {label}
+        <span className="flex items-center gap-1.5">
+          <Icon size={14} aria-hidden />
+          {label}
+        </span>
         {warning && (
           <span className="inline-flex items-center gap-1 text-danger">
             <TriangleAlert size={12} />
@@ -57,6 +62,7 @@ export function DeviceResources({ node, disk }: { node: Node | null; disk?: Disk
     <div className="grid grid-cols-3 gap-6">
       {cpu !== null && (
         <Column
+          icon={Cpu}
           label="CPU"
           value={`${cpu}%`}
           of={node?.cores ? `${node.cores} cores` : null}
@@ -65,10 +71,18 @@ export function DeviceResources({ node, disk }: { node: Node | null; disk?: Disk
         />
       )}
       {mem !== null && (
-        <Column label="Memory" value={`${mem}%`} of={node?.ram_total ? bytesText(node.ram_total) : null} share={mem} tone={hotTone(mem)} />
+        <Column
+          icon={MemoryStick}
+          label="Memory"
+          value={`${mem}%`}
+          of={node?.ram_total ? bytesText(node.ram_total) : null}
+          share={mem}
+          tone={hotTone(mem)}
+        />
       )}
       {disk && (
         <Column
+          icon={HardDrive}
           label="Disk"
           value={bytesText(used)}
           of={bytesText(disk.disk_total_bytes)}

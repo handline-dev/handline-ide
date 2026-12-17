@@ -283,16 +283,45 @@ export function statusReply({
 
 const GB = 2 ** 30;
 
-/** The daemon's measure of what each agent and the machine use, with fixed figures: a running agent works a core, the rest idle. */
+const MB = 2 ** 20;
+type Work = { command: string; cpu: number; rss: number; running?: boolean };
+/** What agents have going beside their claude: in every nine the first three, each one of these. The one that ended is heavier than what runs. */
+const WORK: Work[][] = [
+  [
+    { command: 'go build ./...', cpu: 320, rss: 700 * MB, running: false },
+    { command: 'go test ./internal/daemon -run TestLoad', cpu: 90, rss: 900 * MB },
+    { command: '/opt/homebrew/go/pkg/tool/darwin_arm64/compile -o /tmp/go-build45/b549/_pkg_.a', cpu: 40, rss: 520 * MB },
+  ],
+  [{ command: 'node /work/app/node_modules/.bin/vite build', cpu: 70, rss: 800 * MB }],
+  [{ command: '/usr/bin/git rebase origin/main', cpu: 12, rss: 40 * MB }],
+];
+
+/** The agents that run on the master's own machine: those with a session up in these workspaces. The others' run elsewhere. */
+const HERE = ['handline', 'crew', 'site', 'shop'];
+export const upOf = (sessions: Map<string, Session>) =>
+  [...sessions].filter(([name, s]) => HERE.includes(name.split('.')[0] ?? '') && (s.state === 'running' || s.state === 'idle'));
+
+/** Each agent's processes at fixed figures. */
+function workOf(sessions: Map<string, Session>): [string, Work[]][] {
+  return upOf(sessions).map(([name, s], i) => {
+    const on = s.state === 'running';
+    const claude = { command: '/usr/local/bin/claude --print --verbose', cpu: on ? 8 : 0.5, rss: (280 + (i % 5) * 40) * MB };
+    return [name, [claude, ...(WORK[i % 9] ?? [])]];
+  });
+}
+
+const sumOf = (work: Work[], of: 'cpu' | 'rss') => work.reduce((n, w) => n + (w.running === false ? 0 : w[of]), 0);
+
+/** The daemon's measure of what each agent and the machine use, the same figures as load.get's. */
 function fakeResources(sessions: Map<string, Session>, at: Timestamp) {
   const agents: Record<string, { cpu_pct: number; rss_bytes: number }> = {};
-  for (const [name, s] of sessions) agents[name] = { cpu_pct: s.state === 'running' ? 95 : 0.5, rss_bytes: 400 * 2 ** 20 };
+  for (const [name, work] of workOf(sessions)) agents[name] = { cpu_pct: sumOf(work, 'cpu'), rss_bytes: sumOf(work, 'rss') };
   return { at, agents, start_hold: null, machine: { disk_free_bytes: 120 * GB, disk_total_bytes: 500 * GB } };
 }
 
 type LoadParams = { minutes?: unknown; agent?: unknown };
 
-/** load.get with fixed figures: each agent has a pane shell and a worker, a running agent's worker works a core, and one process is nobody's. */
+/** load.get with fixed figures: each agent's processes, one that ended among them, Handline's own, and one that is nobody's. */
 export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: LoadParams) {
   if (
     p.minutes !== undefined &&
@@ -301,7 +330,7 @@ export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: Load
   )
     throw badRequest('minutes is a whole number from 0 to 10080', 'minutes');
   if (p.agent !== undefined && p.agent !== null && typeof p.agent !== 'string') throw badRequest('agent is a string', 'agent');
-  const proc = ({ pid, agent, command, cpu, rss }: { pid: number; agent: string | null; command: string; cpu: number; rss: number }) => ({
+  const proc = ({ pid, agent, command, cpu, rss, running = true }: Work & { pid: number; agent: string | null }) => ({
     pid,
     ppid: agent ? 1 : 0,
     agent,
@@ -310,28 +339,31 @@ export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: Load
     started: at,
     cpu_pct: cpu,
     rss_bytes: rss,
-    running: true,
+    running,
     sampled: at,
   });
   const agents = [];
   const processes = [];
   let pid = 1000;
-  for (const [name, s] of sessions) {
+  // A temp's processes count in the row of the agent it stands for.
+  const under = new Map<string, Work[]>();
+  for (const [name, work] of workOf(sessions)) {
+    const agent = sessions.get(name)?.fx.view?.hired_from ?? name;
+    under.set(agent, [...(under.get(agent) ?? []), ...work]);
+  }
+  for (const [name, work] of under) {
     if (typeof p.agent === 'string' && p.agent !== name) continue;
-    const cpu = s.state === 'running' ? 95 : 0.5;
-    const rows = [
-      proc({ pid: pid++, agent: name, command: 'claude', cpu, rss: 400 * 2 ** 20 }),
-      proc({ pid: pid++, agent: name, command: 'pnpm test', cpu: s.state === 'running' ? 180 : 0, rss: 200 * 2 ** 20 }),
-    ];
+    const rows = work.map((w) => proc({ ...w, pid: pid++, agent: name })).sort((a, b) => b.cpu_pct - a.cpu_pct);
+    const running = rows.filter((r) => r.running).length;
     processes.push(...rows);
     agents.push({
       agent: name,
-      cpu_pct: rows.reduce((n, r) => n + r.cpu_pct, 0),
-      rss_bytes: rows.reduce((n, r) => n + r.rss_bytes, 0),
-      processes: rows.length,
-      found_by_env: rows.length,
+      cpu_pct: sumOf(work, 'cpu'),
+      rss_bytes: sumOf(work, 'rss'),
+      processes: running,
+      found_by_env: running,
       found_by_tree: 0,
-      top: [...rows].sort((a, b) => b.cpu_pct - a.cpu_pct),
+      top: rows.slice(0, 3),
     });
   }
   const part = (rows: ReturnType<typeof proc>[]) => ({

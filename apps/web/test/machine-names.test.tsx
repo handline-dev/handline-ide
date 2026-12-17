@@ -27,6 +27,7 @@ vi.mock('@handline/app-data', () => ({
     m === 'run.list' ? { data: { runs: [run], presets: [] } } : { data: { workspaces: [{ key: 'w1', name: 'handline' }], nodes: [] } },
 }));
 vi.mock('#src/settings/data/service.ts', () => ({ useService: () => null }));
+vi.mock('#src/settings/data/load.ts', () => ({ LOAD_EVERY_MS: 5000, useLoad: () => undefined }));
 vi.mock('#src/settings/data/machine.ts', () => ({
   useMachine: () => ({
     resources: null,
