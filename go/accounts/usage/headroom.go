@@ -3,7 +3,8 @@ package usage
 import "sort"
 
 // The headroom of each account over a span, its 5h and weekly windows apart (stats.outlook draws them): what usage_samples recorded up to now, and
-// a guess after it. The guess keeps each window's pace and starts a window again from nothing at its reset, so the 5h line is a saw.
+// a guess after it. The 5h window keeps its pace and starts again from nothing at its reset, so its line is a saw; the week goes as the
+// accounts together spend it (Pool).
 
 const (
 	fiveS = 5 * 3600
@@ -46,13 +47,11 @@ type AccountHeadroom struct {
 	Past, Future []HeadroomPoint
 	Resets       []HeadroomReset
 	HasFive      bool
-	// Forecast is the guess at the week's next reset, nil when there is none to make: a reading older than OutlookMaxAgeS, an account
-	// out or ending before it, or no reset known.
-	Forecast *WeekForecast
+	// Forecast and WeekRunsOut are its PoolWeek's.
+	Forecast    *WeekForecast
+	WeekRunsOut *int64
 	// FiveRunsOut is when the 5-hour window runs out at its pace, nil when it lasts to its reset, is not in use, or there is none.
 	FiveRunsOut *int64
-	// WeekRunsOut is when the week runs out as Future guesses it, nil when it lasts to its reset or the account ends or is out before.
-	WeekRunsOut *int64
 	// FiveTrace and WeekTrace are its readings from the span's start to now as chart lines (Trace); weekTrace is WeekTrace unthinned.
 	FiveTrace, WeekTrace []TracePoint
 	weekTrace            []TracePoint
@@ -168,13 +167,13 @@ func leftOf(v float64) *float64 { return &v }
 
 // HeadroomKeepStale is the headroom from from to to every step seconds back and every aheadStep seconds ahead, as stats.outlook's
 // by_account guesses it; a point after now is a guess. rows are usage_samples rows, oldest first, reaching back a day before now, a
-// week for a week that reset early to be seen. The week goes at its pace since it began (sinceWeekBegan), the 5-hour window at its use over the last day, and an account whose last reading is
-// stale keeps it until its reset. ends is when an account that ends stops: looking back it has no reading once ended, looking ahead
-// nothing left. An account that could not be used (loggedOut; outSince is from when, for one that cannot now) has nothing left then, and
-// ahead.
-func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, ends, outSince map[string]float64) HeadroomSpan {
+// week for a week that reset early to be seen. The week goes as pool spends it, the 5-hour window at its use over the last day, and a
+// 5-hour reading gone stale keeps its figure until its reset. ends is when an account that ends stops: looking back it has no reading
+// once ended, looking ahead nothing left. An account that could not be used (loggedOut; outSince is from when, for one that cannot now)
+// has nothing left then, and ahead.
+func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, ends, outSince map[string]float64, pool Pool) HeadroomSpan {
 	times := grid(from, now, to, step, aheadStep)
-	recent := min(from, now-headroomPaceS) - OutlookMaxAgeS // a reading from before tells only where its week began
+	recent := min(from, now-headroomPaceS) - OutlookMaxAgeS // a reading from before tells only of a reset
 	accounts, fives, weeks := windowSeries(rows, recent, outSince)
 	out := HeadroomSpan{}
 	for _, a := range accounts {
@@ -182,31 +181,7 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 		end, ended := ends[a]
 		_, outNow := outSince[a]
 		h := AccountHeadroom{Account: a, HasFive: len(f) > 0}
-		seen := map[HeadroomReset]bool{}
-		lastUsed := map[int64]float64{} // a week's last recorded use, by its reset
-		for _, p := range w {
-			lastUsed[p.Reset] = p.Used
-		}
-		recorded := func(r HeadroomReset) {
-			if r.At != 0 && r.At >= from && r.At <= min(now, to) && !seen[r] {
-				seen[r] = true
-				h.Resets = append(h.Resets, r)
-			}
-		}
-		for _, p := range f {
-			recorded(HeadroomReset{At: p.Reset, Window: "5h"})
-		}
-		for _, p := range w {
-			unused, has := lastUsed[p.Reset]
-			recorded(HeadroomReset{At: p.Reset, Window: "7d", Unused: max(0, 100-unused), HasUnused: has})
-		}
-		var early EarlyReset // the latest
-		for i := 1; i < len(w); i++ {
-			if r, ok := resetEarly(w[i-1], w[i]); ok {
-				early = r
-				recorded(HeadroomReset{At: r.At, Window: "7d", Unused: max(0, 100-w[i-1].Used), HasUnused: true})
-			}
-		}
+		h.Resets = recordedResets(f, w, from, min(now, to))
 		read := min(now, to) // the traces end at the last moment it could have a reading
 		if ended {
 			read = min(read, int64(end))
@@ -220,10 +195,8 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 			lastF = f[len(f)-1]
 		}
 		fresh := !(ended && float64(now) >= end)
-		paceF, paceW, weekPaced := usedPerS(f, now-headroomPaceS), 0.0, false // a reading hours old, or one at the wall, keeps its figure until its reset
-		if now-lastW.TS <= OutlookMaxAgeS {
-			paceW, weekPaced = sinceWeekBegan(w, early, now)
-		}
+		paceF, week := usedPerS(f, now-headroomPaceS), pool.Weeks[a]
+		h.Forecast, h.WeekRunsOut = week.Forecast, week.RunsOut
 		for _, t := range times {
 			p := HeadroomPoint{At: t}
 			gone := ended && float64(t) >= end
@@ -244,7 +217,7 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 			case gone, outNow:
 				p.Five, p.Week = h.five(0), leftOf(0)
 			default:
-				p.Five, p.Week = h.five(ahead(lastF, paceF, now, t, fiveS)), leftOf(ahead(lastW, paceW, now, t, WeekS))
+				p.Five, p.Week = h.five(ahead(lastF, paceF, now, t, fiveS)), week.left(t)
 			}
 			h.Future = append(h.Future, p)
 		}
@@ -256,24 +229,7 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 			if h.HasFive {
 				h.Resets = append(h.Resets, resetsAhead(lastF, paceF, now, until, fiveS, "5h")...)
 			}
-			h.Resets = append(h.Resets, resetsAhead(lastW, paceW, now, until, WeekS, "7d")...)
-			if r := lastW.Reset; r != 0 && now-lastW.TS <= OutlookMaxAgeS {
-				used := lastW.Used + paceW*float64(r-now)
-				for ; r <= now; r += WeekS { // the reset passed since the last reading: the next one, a whole week at pace
-					used = paceW * WeekS
-				}
-				if !(ended && end < float64(r)) {
-					h.Forecast = &WeekForecast{At: r, Unused: 100 - min(100, used)}
-				}
-			}
-			runsPace := paceW
-			if !weekPaced {
-				runsPace = 0 // a week too young to have a pace runs out only when it already has
-			}
-			h.WeekRunsOut = weekRunsOutAt(lastW, runsPace, now)
-			if ended && h.WeekRunsOut != nil && float64(*h.WeekRunsOut) >= end {
-				h.WeekRunsOut = nil
-			}
+			h.Resets = append(h.Resets, resetsAhead(lastW, pool.PerDay, now, until, WeekS, "7d")...)
 			if h.HasFive && now-lastF.TS <= OutlookMaxAgeS {
 				h.FiveRunsOut = runsOutAt(lastF, paceF, now)
 			}
@@ -287,6 +243,35 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 			out.Past = append(out.Past, p)
 		} else {
 			out.Future = append(out.Future, p)
+		}
+	}
+	return out
+}
+
+// recordedResets are the resets the readings f of the 5-hour window and w of the week show from from to to.
+func recordedResets(f, w []windowPoint, from, to int64) []HeadroomReset {
+	var out []HeadroomReset
+	seen := map[HeadroomReset]bool{}
+	lastUsed := map[int64]float64{} // a week's last recorded use, by its reset
+	for _, p := range w {
+		lastUsed[p.Reset] = p.Used
+	}
+	recorded := func(r HeadroomReset) {
+		if r.At != 0 && r.At >= from && r.At <= to && !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	for _, p := range f {
+		recorded(HeadroomReset{At: p.Reset, Window: "5h"})
+	}
+	for _, p := range w {
+		unused, has := lastUsed[p.Reset]
+		recorded(HeadroomReset{At: p.Reset, Window: "7d", Unused: max(0, 100-unused), HasUnused: has})
+	}
+	for i := 1; i < len(w); i++ {
+		if resetEarly(w[i-1], w[i]) {
+			recorded(HeadroomReset{At: w[i].TS, Window: "7d", Unused: max(0, 100-w[i-1].Used), HasUnused: true})
 		}
 	}
 	return out
@@ -341,23 +326,6 @@ func (h AccountHeadroom) five(v float64) *float64 {
 	return leftOf(v)
 }
 
-// sinceWeekBegan is the week's pace since it began: what its last point has used over the time since (SpanOf). A burst day moves it by
-// its share of the week so far, where the last day's pace takes it whole. A reset not known goes at its use over the last day instead. A
-// week with too little of it gone (paceWait) goes at its use over the last day too, but only to draw: known is false, as it has no pace
-// yet. Nor has a week that reset since its last point, which is drawn at the pace of the week before.
-func sinceWeekBegan(w []windowPoint, early EarlyReset, now int64) (pace float64, known bool) {
-	last := w[len(w)-1]
-	if last.Reset == 0 {
-		return usedPerS(w, now-headroomPaceS), true
-	}
-	week := SpanOf(last.Reset, WeekS, early)
-	span := last.TS - week.From
-	if span < paceWait(week.Reset-week.From) {
-		return usedPerS(w, now-headroomPaceS), false
-	}
-	return last.Used / float64(span), last.Reset > now
-}
-
 // runsOutAt is when a 5-hour window at last runs out going at pace since it: now when it already has, nil when it lasts to its reset or
 // is not in use.
 func runsOutAt(last windowPoint, pace float64, now int64) *int64 {
@@ -375,26 +343,6 @@ func runsOutAt(last windowPoint, pace float64, now int64) *int64 {
 	if t >= last.Reset {
 		return nil
 	}
-	return &t
-}
-
-// weekRunsOutAt is when ahead's guess of a week at last, going at pace from now, has nothing left; nil when that is not before its reset.
-func weekRunsOutAt(last windowPoint, pace float64, now int64) *int64 {
-	used, left := last.Used, last.Reset-now
-	switch {
-	case last.Reset == 0:
-		left = WeekS
-	case left <= 0: // it reset since the last reading
-		into := -left % WeekS
-		used, left = pace*float64(into), WeekS-into
-	}
-	if used >= 100 {
-		return &now
-	}
-	if pace <= 0 || (100-used)/pace >= float64(left) {
-		return nil
-	}
-	t := now + int64((100-used)/pace)
 	return &t
 }
 

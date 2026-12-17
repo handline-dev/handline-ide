@@ -46,6 +46,20 @@ test('a week that lasts to its reset is on pace', () => {
   assert.equal(p.guess.at(-1)!.at, t(168));
 });
 
+test('a week spent only later stays level until then, and falls once', () => {
+  const left = (h: number) => (h < 50 ? 50 : h < 60 ? 50 - 5 * (h - 50) : h < 100 ? 0 : 100);
+  const future = account().future.map((p, i) => ({ ...p, week_left: left((i + 1) * 1.75) }));
+  const p = accountPlot({ account: account({ future, week_runs_out_at: t(60) }), window: '7d', now: t(0) })!;
+  const before = p.guess.filter((g) => Date.parse(g.at) <= NOW + 50 * H);
+  assert.ok(before.every((g) => g.left === 50));
+  assert.deepEqual(
+    p.guess.filter((g) => g.at === t(100)).map((g) => g.left),
+    [0, 100],
+  );
+  assert.equal(p.guess.find((g) => g.left === 0)?.at, t(60));
+  assert.deepEqual(p.verdict, { kind: 'out', at: t(60) });
+});
+
 test('no reading now: no guess and no verdict', () => {
   const week_trace = [
     { at: t(-9), left: 50 },

@@ -44,21 +44,22 @@ function paceOf({ now, left, ahead, resets }: { now: number; left: number; ahead
 }
 
 /** The daemon's guess points are hours apart, so a 5-hour line drawn through them would slant at a reset and miss where it runs out:
- *  the guess is those points with the corners between them, at the pace they go. */
+ *  the guess is those points with the corners between them, at the pace they go (0: only straight up at each reset). */
 function guessWithCorners({
+  pace,
   now,
   left,
   ahead,
   resets,
   to,
 }: {
+  pace: number;
   now: number;
   left: number;
   ahead: Known[];
   resets: number[];
   to: number;
 }): Known[] {
-  const pace = paceOf({ now, left, ahead, resets });
   // A first point above what was last read: the window started again since, unread, and the guess counts from its new level.
   const first = ahead.find((p) => Date.parse(p.at) < (resets[0] ?? to));
   const renewed = first && first.left > left ? Math.min(100, first.left + pace * (Date.parse(first.at) - now)) : left;
@@ -82,10 +83,14 @@ export function accountPlot({ account, window, now }: { account: AccountOutlook;
   const w = WINDOWS[window];
   const t = Date.parse(now);
   const from = t - w.back;
-  const ahead = account.future.flatMap((p) => {
+  const runsOut = account[w.out];
+  const points = account.future.flatMap((p) => {
     const left = p[w.left];
     return left === null ? [] : [{ at: p.at, left }];
   });
+  // A week's points are drawn as given (below), so the moment it runs out is one of them.
+  const out = window === '7d' && runsOut && Date.parse(runsOut) > t ? [{ at: runsOut, left: 0 }] : [];
+  const ahead = [...points, ...out].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const end = account.future.length ? Date.parse(account.future.at(-1)!.at) : t + WINDOWS['7d'].back;
   const next = account.resets.find((r) => r.window === window && Date.parse(r.at) > t)?.at;
   const to = window === '7d' ? end : Math.min(end, next ? Date.parse(next) + w.period : t + FIVE_AHEAD);
@@ -97,8 +102,9 @@ export function accountPlot({ account, window, now }: { account: AccountOutlook;
   const opens = t + w.period;
   const idle = window === '5h' && !next && ahead.some((p) => p.left > 0 && Date.parse(p.at) > opens);
   const starts = idle ? [opens] : resets.map((r) => Date.parse(r)).filter((r) => r > t);
-  const guess = known ? guessWithCorners({ now: t, left, ahead, resets: starts, to }) : [];
-  const runsOut = account[w.out];
+  // A week has no pace of its own: it stays level until the accounts spend it, then falls, so its points are drawn as given.
+  const pace = known && window === '5h' ? paceOf({ now: t, left, ahead, resets: starts }) : 0;
+  const guess = known ? guessWithCorners({ pace, now: t, left, ahead, resets: starts, to }) : [];
   const emptied = guess.some((p) => p.left <= 0 && Date.parse(p.at) < (starts[0] ?? Infinity));
   const onPace: Verdict = known && !emptied ? { kind: 'pace' } : null;
   return {

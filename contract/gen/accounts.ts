@@ -7,7 +7,7 @@ export type Window = {
   resets_at: Timestamp | null;
   /** Where the number comes from, e.g. measured or estimated. */
   source: string;
-  /** The window at the pace so far: out, nothing left now; short, it runs out before it resets; ok, it lasts, or too little of it has gone to tell. Absent on a daemon that does not serve it. */
+  /** The window's guess: out, nothing left now; short, it runs out before it resets; ok, it lasts, or too little is known to tell. The 5-hour window goes at its own pace so far, the weekly one as stats.outlook's by_account `week_runs_out_at` has it, ok once the reset it names has passed. Absent on a daemon that does not serve it. */
   outlook?: "ok" | "short" | "out";
 };
 
@@ -185,7 +185,7 @@ export type Outlook = {
     at: Timestamp;
     left_pct: number | null;
   }[];
-  /** A guess. Each account's week goes at its pace since that week began. A week that resets starts again from nothing used. An account whose last reading is stale or at a wall keeps that reading until its reset and is not left out. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it. */
+  /** A guess for the week ahead. The accounts go on at what all of them together used over the last 3 days, in plan money, the one whose week resets first spent first; a week that resets is whole again. When nothing is left the line stays at 0 until the next reset. It has a point just past now, one every 1 h 45 min and, where a line between those would miss it, at each account's run-out and a second before and at each weekly reset, so the first point at 0 is when the accounts together run out. The 5-hour limits, which can slow the real use, are not in it. An account whose last reading is stale counts from that reading; one with no plan budget beside accounts with one is not in it. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it. */
   future: {
     at: Timestamp;
     left_pct: number | null;
@@ -223,7 +223,7 @@ export type Outlook = {
       five_left: number | null;
       week_left: number | null;
     }[];
-    /** The guess of `future` for this account, at the same points: the week at its pace since it began, the 5h window at its use over the last day, starting again from nothing at each reset, so its line is a saw. */
+    /** The guess for this account every 1 h 45 min of the week ahead: the week as `future` spends it, level until its turn comes, and the 5h window at its own use over the last day, starting again from nothing at each reset, so its line is a saw. */
     future: {
       at: Timestamp;
       five_left: number | null;
@@ -238,11 +238,11 @@ export type Outlook = {
     }[];
     /** Whether its readings carry a 5-hour figure. One with none (a verified Ultra has no 5-hour limit) has five_left null everywhere, no 5h resets and no five_runs_out_at. */
     five_hour: boolean;
-    /** What its week is guessed to leave unused at its next reset (the one after, when the reset passed since its last reading); null when no reset is known, its last reading is older than two hours, it cannot be used now, or it ends before it. */
+    /** What its week is guessed to leave unused at its next reset (the one after, when the reset passed since its last reading); null when no reset is known, its last reading is older than two hours, it has no plan budget beside accounts with one, it cannot be used now, or it ends before it. */
     forecast: {
       /** Its next weekly reset. */
       at: Timestamp;
-      /** Percent of the week guessed left unused at `at`, going at its pace since the week began. */
+      /** Percent of the week guessed left unused at `at`, as `future` spends it. The accounts' unused_usd add up to what they leave together. */
       unused_pct: number;
       /** That share of its weekly plan budget (budget.accounts[].week_usd), US dollars; null for an account with no budget here (unmetered, or no longer listed). */
       unused_usd: number | null;

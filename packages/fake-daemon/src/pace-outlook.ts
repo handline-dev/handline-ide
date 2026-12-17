@@ -1,4 +1,5 @@
-// The live daemon's pace verdicts (usage.WindowOutlook, usage.WeekShort), worked out the same way from the fake's rows.
+// The pace verdicts of the fake's rows: a window's as the live daemon's usage.WindowOutlook. The live weeks go by what all accounts used
+// over the last days (usage.PoolOf); the fake keeps no such samples, so its weeks go at their own pace.
 import type { Account } from '@handline/contract';
 
 export const FIVE_S = 5 * 3600;

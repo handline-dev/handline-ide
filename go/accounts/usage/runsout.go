@@ -1,11 +1,17 @@
 package usage
 
-// The verdicts of a usage window at the pace so far (WindowOutlook).
+// The verdicts of a usage window as it is guessed to go (WindowOutlook, WeekOutlook).
 const (
 	OutlookOK    = "ok"    // it lasts until its reset
-	OutlookShort = "short" // at the pace so far it runs out before its reset
+	OutlookShort = "short" // it runs out before its reset
 	OutlookOut   = "out"   // nothing is left now
 )
+
+// Span is when a window began and when it resets; Reset 0 is not known.
+type Span struct{ From, Reset int64 }
+
+// SpanOf is the span of a window lengthS long that resets at reset.
+func SpanOf(reset, lengthS int64) Span { return Span{From: reset - lengthS, Reset: reset} }
 
 // WindowOutlook is whether a window used usedPct of lasts until its
 // reset at the pace so far, now being unix seconds. Too little of the window gone to make a pace (paceWait), no known reset or a reset
@@ -32,27 +38,19 @@ func paceKnown(w Span, now int64) bool {
 }
 
 // paceWait is how much of a window of length seconds has to go before its pace says anything of the rest: a fifth of it, at most a day.
-// A week's first hours are often a burst that stretched over the week would run it out several times.
 func paceWait(length int64) int64 {
 	return min(86400, length/5)
 }
 
-// WeekShort is whether the accounts' weeks together, each weighed by its plan budget, run out before their resets at the pace so far:
-// the budget each would spend by its reset at its pace adds up to more than the budgets. Accounts with no reading, no budget or too
-// little of their week gone count as on pace. weeks gives each account's week.
-func WeekShort(bs []AccountBudget, weeks map[string]Span, now int64) bool {
-	var budget, projected float64
-	for _, b := range bs {
-		if b.UsedPct == nil || b.WeekUSD <= 0 {
-			continue
-		}
-		budget += b.WeekUSD
-		w := weeks[b.Account]
-		if !paceKnown(w, now) {
-			projected += b.WeekUSD * min(*b.UsedPct, 100) / 100
-			continue
-		}
-		projected += b.WeekUSD * *b.UsedPct / 100 * float64(w.Reset-w.From) / float64(now-w.From)
+// WeekOutlook is WindowOutlook for a week: short is the accounts' guess running it out before its reset (PoolWeek.RunsOut).
+func (w PoolWeek) WeekOutlook(usedPct float64, reset, now int64) string {
+	switch {
+	case reset != 0 && reset <= now:
+		return OutlookOK
+	case usedPct >= 100:
+		return OutlookOut
+	case w.RunsOut != nil:
+		return OutlookShort
 	}
-	return budget > 0 && projected > budget
+	return OutlookOK
 }

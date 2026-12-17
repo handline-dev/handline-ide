@@ -1854,7 +1854,7 @@
      },
      "week_short": {
       "type": "boolean",
-      "description": "Whether the accounts' weeks together, each weighed by its plan budget, run out before their resets at the pace so far. Absent on a daemon that does not serve it."
+      "description": "Whether the accounts together run out within the week ahead: whether stats.outlook's `future` reaches 0. Absent on a daemon that does not serve it."
      },
      "keep_awake": {
       "$ref": "#/components/schemas/DaemonKeepAwake",

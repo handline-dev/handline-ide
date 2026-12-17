@@ -3,6 +3,7 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -125,58 +126,66 @@ func flatWeeks(t *testing.T, e *Env, clock time.Time) []byte {
 	return b
 }
 
-// The future is the accounts' weekly guesses averaged: a at 20 used and b at 60, both flat, average 60 left.
+// guessOf is an outlook's future line, and each account's week_left by time.
+func guessOf(t *testing.T, b []byte) (line map[int64]float64, weeks []map[int64]float64) {
+	t.Helper()
+	var out struct {
+		Future []struct {
+			At       time.Time
+			Left_pct float64
+		}
+		By_account []struct {
+			Future []struct {
+				At        time.Time
+				Week_left float64
+			}
+		}
+	}
+	if err := json.Unmarshal(b, &out); err != nil || len(out.Future) == 0 {
+		t.Fatalf("%v: %.2000s", err, b)
+	}
+	line = map[int64]float64{}
+	for _, p := range out.Future {
+		line[p.At.Unix()] = p.Left_pct
+	}
+	for _, a := range out.By_account {
+		week := map[int64]float64{}
+		for _, p := range a.Future {
+			week[p.At.Unix()] = p.Week_left
+		}
+		weeks = append(weeks, week)
+	}
+	return line, weeks
+}
+
+// The future is the accounts' weeks averaged, a week past now whatever the range: a at 20 used and b at 60, both flat, stay at 60 left
+// to their reset three days on, and are whole from it.
 func TestOutlookFutureIsTheAccountsWeekAveraged(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	clock := time.Date(2026, 10, 8, 15, 0, 0, 0, time.Local)
 	e.LoginState = func(string) (bool, bool) { return true, true } // a logged-out account would count as nothing left
-	b := flatWeeks(t, e, clock)
-	var out struct {
-		Future []struct {
-			At       time.Time
-			Left_pct *float64
-		}
-		By_account []struct {
-			Future []struct {
-				Week_left *float64
-			}
-		}
-	}
-	json.Unmarshal(b, &out)
-	if len(out.Future) == 0 || len(out.By_account) != 2 {
-		t.Fatalf("%s", b)
-	}
-	// Each week reset three days on, so it began four days back; its last reading, half an hour ago, sets its pace since then.
+	line, weeks := guessOf(t, flatWeeks(t, e, clock))
 	now := clock.Unix()
-	began := float64(now - 1800 - (now + 3*86400 - 7*86400))
-	dt := out.Future[0].At.Unix() - now
-	want := (100 - 20 - 20/began*float64(dt) + 100 - 60 - 60/began*float64(dt)) / 2
-	if math.Abs(*out.Future[0].Left_pct-want) > 0.01 {
-		t.Fatalf("the first guess is %v, want %v", *out.Future[0].Left_pct, want)
+	reset := now + 3*86400
+	if len(weeks) != 2 || line[reset-1] != 60 || line[reset] != 100 {
+		t.Fatalf("%d accounts, %v left just before the reset, %v at it", len(weeks), line[reset-1], line[reset])
 	}
-	// The guess goes a week past now whatever the range, and both weeks refill at their reset three days on.
-	reset, refilled := now+3*86400, 0
-	for i, p := range out.Future {
-		wa, wb := out.By_account[0].Future[i].Week_left, out.By_account[1].Future[i].Week_left
-		if p.Left_pct == nil || wa == nil || wb == nil || math.Abs(*p.Left_pct-(*wa+*wb)/2) > 0.01 {
-			t.Fatalf("point %d is not the accounts' week averaged: %s", i, b)
-		}
-		at := p.At.Unix()
-		if at < reset && *p.Left_pct > 60 {
-			t.Fatalf("point %d at %v: %v left before the reset", i, p.At, *p.Left_pct)
-		}
-		if at >= reset && at < reset+usage.GuessS/usage.OutlookPoints {
-			if refilled++; *p.Left_pct < 99 {
-				t.Fatalf("point %d at %v: %v left just after the reset", i, p.At, *p.Left_pct)
-			}
+	for at, a := range weeks[0] {
+		if want := (a + weeks[1][at]) / 2; math.Abs(line[at]-want) > 0.01 {
+			t.Fatalf("%ds on: %v, the accounts' weeks average %v", at-now, line[at], want)
 		}
 	}
-	if refilled != 1 {
-		t.Fatalf("%d points just after the reset, want 1", refilled)
+	if _, ok := line[now+usage.GuessS]; !ok || e.WeekShort(now) {
+		t.Fatalf("the guess goes a week past now: %v; short: %v", ok, e.WeekShort(now))
 	}
-	if last := out.Future[len(out.Future)-1].At.Unix(); last > now+usage.GuessS || last < now+usage.GuessS-usage.GuessS/usage.OutlookPoints {
-		t.Fatalf("the guess ends %ds past now, want a week", last-now)
+	got, err := e.outlookAt("7d", 168, clock, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(got)
+	if week, _ := guessOf(t, b); !maps.Equal(week, line) {
+		t.Fatal("the guess differs with the range back")
 	}
 }
 
@@ -186,39 +195,15 @@ func TestOutlookCountsALoggedOutAccountAsNothingLeftAhead(t *testing.T) {
 	e := testEnv(t)
 	clock := time.Date(2026, 10, 8, 15, 0, 0, 0, time.Local)
 	e.LoginState = func(acct string) (bool, bool) { return acct == "a", true }
-	b := flatWeeks(t, e, clock)
-	var out struct {
-		Future []struct {
-			At       time.Time
-			Left_pct *float64
-		}
-		By_account []struct {
-			Future []struct {
-				Week_left *float64
-			}
-		}
+	line, weeks := guessOf(t, flatWeeks(t, e, clock))
+	reset := clock.Unix() + 3*86400
+	if line[reset-1] != 40 || line[reset] != 50 {
+		t.Fatalf("%v left just before the reset, %v at it", line[reset-1], line[reset])
 	}
-	json.Unmarshal(b, &out)
-	if len(out.Future) == 0 {
-		t.Fatalf("%s", b)
-	}
-	// Up to its reset three days on a is under 80 and the average under 40; after it a refills (falling to 80 at its pace over four
-	// days, where it stood at 65 just before), and b, out, still keeps nothing.
-	reset, after := clock.Unix()+3*86400, 0
-	for i, p := range out.Future {
-		wa := out.By_account[0].Future[i].Week_left
-		if p.Left_pct == nil || wa == nil || math.Abs(*p.Left_pct-*wa/2) > 0.01 {
-			t.Fatalf("point %d is not a's guess and b's nothing averaged: %s", i, b)
+	for at, b := range weeks[1] {
+		if b != 0 {
+			t.Fatalf("b, out, has %v left at %d", b, at)
 		}
-		if at := p.At.Unix(); at < reset && *p.Left_pct > 40 || at >= reset && (*p.Left_pct > 50 || *wa < 79) {
-			t.Fatalf("point %d at %v: %v left, a %v", i, p.At, *p.Left_pct, *wa)
-		}
-		if p.At.Unix() >= reset {
-			after++
-		}
-	}
-	if after == 0 {
-		t.Fatal("the guess ends before a's reset")
 	}
 }
 
@@ -302,12 +287,11 @@ func TestOutlookGivesThePlanMoneyNotTheListPrice(t *testing.T) {
 	if left := past[len(past)-1].(map[string]any)["left_pct"]; left != bud["left_pct"] {
 		t.Fatalf("the line at now is %v, the title %v", left, bud["left_pct"])
 	}
-	by := res["by_account"].([]any)
-	for i, p := range res["future"].([]any) {
-		wa := by[0].(map[string]any)["future"].([]any)[i].(map[string]any)["week_left"].(float64)
-		wb := by[1].(map[string]any)["future"].([]any)[i].(map[string]any)["week_left"].(float64)
-		if got := p.(map[string]any)["left_pct"].(float64); math.Abs(got-(wa*6+wb*23.08)/29.08) > 0.02 {
-			t.Fatalf("point %d ahead is %v, not a %v and b %v weighted by budget", i, got, wa, wb)
+	b, _ := json.Marshal(res)
+	line, weeks := guessOf(t, b)
+	for at, wa := range weeks[0] {
+		if want := (wa*6 + weeks[1][at]*23.08) / 29.08; math.Abs(line[at]-want) > 0.02 {
+			t.Fatalf("the point at %d is %v, not the accounts weighted by budget, %v", at, line[at], want)
 		}
 	}
 	if x := res["plan_cost_per_day"].([]any)[0].(map[string]any)["extra"]; fmt.Sprint(x) != "map[USD:8.5]" {
@@ -587,7 +571,7 @@ func fmtPct(p *float64) string {
 }
 
 // a's week reset early two and a half days ago, its reset time kept, and is 75 used since: 30 a day, so
-// it runs out in 20 hours, though a 12-hour range holds no sample of that reset. An account last read days ago stays out of that range.
+// it runs out in about 20 hours, though a 12-hour range holds no sample of that reset. An account last read days ago stays out of that range.
 func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -624,8 +608,20 @@ func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
 	if len(by) != 1 {
 		t.Fatalf("%d accounts", len(by))
 	}
-	if at := by[0].(map[string]any)["week_runs_out_at"]; at != ts(now+20*3600) {
-		t.Errorf("12h: runs out at %v, want %v", at, ts(now+20*3600))
+	runsOut, _ := by[0].(map[string]any)["week_runs_out_at"].(string)
+	if at, err := time.Parse(time.RFC3339, runsOut); err != nil || at.Sub(clock.Add(20*time.Hour)).Abs() > time.Minute {
+		t.Errorf("12h: runs out at %q, want about %v", runsOut, ts(now+20*3600))
+	}
+	b, _ := json.Marshal(got)
+	line, _ := guessOf(t, b)
+	first := int64(math.MaxInt64)
+	for at, left := range line {
+		if left <= 0 {
+			first = min(first, at)
+		}
+	}
+	if ts(first) != runsOut {
+		t.Errorf("the line reaches 0 at %v, the account runs out at %v", ts(first), runsOut)
 	}
 	got, err = e.outlookAt("3d", 72, clock, nil)
 	if err != nil {

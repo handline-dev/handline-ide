@@ -22,6 +22,8 @@ const (
 	OutlookMinSpanS = 3600
 	// GuessS is how far past now the week's guess goes, whatever the range back.
 	GuessS = WeekS
+	// GuessStepS is the time between two points of the guess.
+	GuessStepS = GuessS / OutlookPoints
 )
 
 // OutlookPoint is the headroom left at a moment, in percent; Left nil where no account had a reading.
@@ -319,21 +321,5 @@ func SamplesOf(rows Samples, accounts []string) Samples {
 			out = append(out, r)
 		}
 	}
-	return out
-}
-
-// SampleAccounts are the accounts the rows name, sorted.
-func SampleAccounts(rows []sampleRow) []string {
-	seen := map[string]bool{}
-	for _, r := range rows {
-		if a, ok := r["account"].(string); ok {
-			seen[a] = true
-		}
-	}
-	out := make([]string, 0, len(seen))
-	for a := range seen {
-		out = append(out, a)
-	}
-	sort.Strings(out)
 	return out
 }

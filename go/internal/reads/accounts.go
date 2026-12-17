@@ -14,8 +14,8 @@ import (
 
 const movesShown = 20
 
-// windowView is a Window, with its outlook at the pace so far as of now (unix seconds); early is its latest early reset.
-func windowView(w usage.Window, early usage.EarlyReset, now int64) any {
+// windowView is a Window; outlook is its verdict, given the percent used and its reset (0 unknown).
+func windowView(w usage.Window, outlook func(usedPct float64, reset int64) string) any {
 	if w.Pct == nil {
 		return nil
 	}
@@ -29,7 +29,7 @@ func windowView(w usage.Window, early usage.EarlyReset, now int64) any {
 		reset, at = ts(*w.Reset), *w.Reset
 	}
 	return map[string]any{"used_pct": float64(*w.Pct), "resets_at": reset, "source": source,
-		"outlook": usage.WindowOutlook(float64(*w.Pct), usage.SpanOf(at, int64(w.Minutes)*60, early), now)}
+		"outlook": outlook(float64(*w.Pct), at)}
 }
 
 // accountMoves are the newest moved_account events that name the account.
@@ -254,7 +254,7 @@ type accountView struct {
 	names []string
 	on    map[string]string // agent -> the account it is on
 	now   time.Time
-	early map[string]usage.EarlyReset
+	pool  usage.Pool
 	// factors are the accounts' dollars per point, read with usage only.
 	factors map[string]usage.AccountFactors
 }
@@ -274,7 +274,7 @@ func (e *Env) limitRefused(acct string, since int64) int64 {
 func (e *Env) accountView() *accountView {
 	ue := e.usageEnv()
 	names, now := paths.ListAgents(e.Home), time.Now()
-	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, early: e.earlyResets(now.Unix())}
+	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, pool: e.weekPool(now.Unix())}
 }
 
 func (v *accountView) of(a string) map[string]any {
@@ -287,12 +287,17 @@ func (v *accountView) of(a string) map[string]any {
 			on = append(on, n)
 		}
 	}
+	now := v.now.Unix()
+	five := func(usedPct float64, reset int64) string {
+		return usage.WindowOutlook(usedPct, usage.SpanOf(reset, int64(st.Short.Minutes)*60), now)
+	}
+	week := func(usedPct float64, reset int64) string { return v.pool.Weeks[a].WeekOutlook(usedPct, reset, now) }
 	var end any
 	if d := cfg.EndDate(a); d != "" {
 		end = d
 	}
 	acct := map[string]any{
-		"name": a, "login_state": loginWord(in, known), "five_hour": windowView(st.Short, usage.EarlyReset{}, v.now.Unix()), "weekly": windowView(st.Long, v.early[a], v.now.Unix()),
+		"name": a, "login_state": loginWord(in, known), "five_hour": windowView(st.Short, five), "weekly": windowView(st.Long, week),
 		"agents": on, "moves": e.accountMoves(a), "label": cfg.LabelOf(a), "vendor": team.AccountVendor(e.Home, a),
 		"recover": cfg.RecoverEnabled(a), "paused": cfg.Paused(a),
 		"cycle": map[string]any{"on": cfg.CycleOn(a), "end": end, "end_is_default": cfg.EndIsDefault(a)}}

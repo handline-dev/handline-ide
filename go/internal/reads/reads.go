@@ -104,8 +104,8 @@ type Env struct {
 	Person string
 	// Views, when set, keeps the agents' view fields between reads (ViewCache); every Env of one daemon shares one.
 	Views *ViewCache
-	// Early, when set, keeps the weeks that reset early between reads; every Env of one daemon shares one.
-	Early   *EarlyResets
+	// Weeks, when set, keeps what the accounts' weeks used between reads; every Env of one daemon shares one.
+	Weeks   *WeekLog
 	samples *usage.SampleCache // the outlook's usage_samples, held between reads
 	once    *readOnce          // what one answer reads more than once (oneAnswer)
 }

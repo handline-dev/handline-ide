@@ -7,23 +7,23 @@ import (
 	"github.com/handline/handline/go/data/db"
 )
 
-// EarlyResets keeps each account's latest early reset of its week between reads, each read looking only at the samples written since.
+// WeekLog keeps what the accounts' weeks used between reads, each read looking only at the samples written since.
 // The zero value is ready.
-type EarlyResets struct {
+type WeekLog struct {
 	mu     sync.Mutex
 	lastID int64
-	found  usage.EarlyResets
+	found  usage.WeekLog
 }
 
-// Latest is each account's latest early reset in the week before now, by account; one with none is absent.
-func (c *EarlyResets) Latest(q db.Q, now int64) (map[string]usage.EarlyReset, error) {
+// At is what the accounts' weeks used as of now, from the samples of the week before it.
+func (c *WeekLog) At(q db.Q, now int64) (usage.WeekUse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// +ts: by id, not by the index on ts, which reads the whole week again each time.
 	rows, err := q.Query("SELECT id, account, ts, COALESCE(windows, ''), logged_out FROM usage_samples WHERE id > ? AND +ts >= ? ORDER BY id",
 		c.lastID, now-usage.WeekS)
 	if err != nil {
-		return c.found.Latest(), err
+		return c.found.At(now), err
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -31,10 +31,10 @@ func (c *EarlyResets) Latest(q db.Q, now int64) (map[string]usage.EarlyReset, er
 		var account, windows string
 		var out bool
 		if err := rows.Scan(&id, &account, &at, &windows, &out); err != nil {
-			return c.found.Latest(), err
+			return c.found.At(now), err
 		}
 		c.lastID = id
 		c.found.Add(account, at, windows, out)
 	}
-	return c.found.Latest(), rows.Err()
+	return c.found.At(now), rows.Err()
 }

@@ -179,7 +179,7 @@ type Daemon struct {
 	joinMu   sync.Mutex        // one person.join at a time
 	traffic  traffic.Meter     // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views    reads.ViewCache   // the agents' view fields, shared by every read of them
-	early    reads.EarlyResets // the weeks that reset early, shared by every read of them
+	weeks    reads.WeekLog     // what the accounts' weeks used, shared by every read of them
 	logins   *weblogin.Manager // the web logins
 	ghLogins *ghlogin.Manager  // the people's GitHub logins
 
@@ -345,7 +345,7 @@ func (d *Daemon) accountChanged(name string, login weblogin.Login) {
 	if login.Seq <= d.acctSeq[name] {
 		return
 	}
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return &login }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Weeks: &d.weeks, Login: func(string) *weblogin.Login { return &login }}).Account(name)
 	if !ok {
 		return
 	}
@@ -372,7 +372,7 @@ func newLogins(cfg Config) *weblogin.Manager { return &weblogin.Manager{Home: cf
 // accountAdded says an account was added on the accounts topic, as accounts.list shows it: registered, not logged in.
 func (d *Daemon) accountAdded(name string) {
 	defer d.seatsFollow(name)
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return nil }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Weeks: &d.weeks, Login: func(string) *weblogin.Login { return nil }}).Account(name)
 	if !ok {
 		return
 	}
@@ -515,7 +515,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views, Early: &d.early, MacApps: d.macApp, Tools: d.cfg.Tools}
+		Views: &d.views, Weeks: &d.weeks, MacApps: d.macApp, Tools: d.cfg.Tools}
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
 		renv.Node = d.nodeFacts
