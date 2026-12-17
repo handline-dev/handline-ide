@@ -68,14 +68,17 @@ func Held(q db.Q, now int64) (map[string]int64, error) {
 	}, held)
 }
 
-// officePins is each file or picture hanging in an office, held from now, and each one an office change took down, held from that change.
+// officePins is each file or picture hanging in an office, or in the arrangement set aside that can come back, held from now, and each
+// one an office change took down, held from that change.
 const officePins = `SELECT json_extract(p.value, '$.ref'), ? FROM office_layouts o, json_each(o.layout, '$.pieces') x, json_each(x.value, '$.pins') p
 	WHERE o.layout IS NOT NULL AND json_extract(p.value, '$.kind') IN ('file', 'picture')
+UNION ALL SELECT json_extract(p.value, '$.ref'), ? FROM office_layouts o, json_each(o.aside, '$.pieces') x, json_each(x.value, '$.pins') p
+	WHERE o.aside IS NOT NULL AND json_extract(p.value, '$.kind') IN ('file', 'picture')
 UNION ALL SELECT json_extract(p.value, '$.ref'), c.at FROM office_changes c, json_each(c.touched) t, json_each(t.value, '$.before.pins') p
 	WHERE json_extract(p.value, '$.kind') IN ('file', 'picture')`
 
 func officeHeld(q db.Q, now int64, held map[string]int64) error {
-	rows, err := q.Query(officePins, now)
+	rows, err := q.Query(officePins, now, now)
 	if err != nil {
 		return err
 	}

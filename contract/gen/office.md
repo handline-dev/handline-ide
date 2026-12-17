@@ -10,6 +10,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `office.change` | agent | yes | `workspace`, `base`, `ops`, `said?`, `dry_run?`, `request_id` | `{version, change, placed, said}` | `bad_request`, `not_found`, `refused` |  | decided: change the office |
 | `office.undo` | agent | yes | `workspace`, `change`, `request_id` | `{version, change}` | `bad_request`, `not_found`, `refused` |  | decided: undo an office change |
 | `office.reset` | owner | yes | `workspace`, `request_id` | `Accepted` | `not_found`, `refused` |  | decided: reset the office |
+| `office.restore` | owner | yes | `workspace`, `request_id` | `Accepted` | `not_found`, `refused` |  | decided: bring back the office's arrangement |
 | `office.changes` | agent |  | `workspace`, `limit?` | `{changes}` | `not_found`, `refused` |  | `office-changes` by workspace, fed by office |
 
 ### `office.get`
@@ -30,7 +31,11 @@ Take back one change of an office, if what it changed still stands as it left it
 
 ### `office.reset`
 
-Forget how an office was arranged: the app draws it as it would again. Its changes stay listed.
+Set an office's arrangement aside: the app draws it as it would again, and office.restore brings the arrangement back. Its changes stay listed. One arrangement is kept aside per workspace, the last one reset: resetting another arrangement sets it aside in its place. A reset is no change: office.changes lists none.
+
+### `office.restore`
+
+Bring back the arrangement office.reset set aside, as it was: each change made on it can be undone again. Refused, gate state, when no arrangement is aside, or when the office is arranged now (arranged again since the reset). Agents hired since get no desk of their own: the app seats an arranged office's team in its desks and stands the rest inside the door, as for any team that grew. A restore is no change: office.changes lists none.
 
 ### `office.changes`
 
