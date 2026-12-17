@@ -30,6 +30,7 @@ type Member struct {
 	Key, Workspace, Name string
 	Lead                 bool
 	Role                 string
+	Seat                 bool // a seat of another agent (agents.hired_from): work given to it goes to that agent
 }
 
 // Team is the workspaces and their agents, read from the rows.
@@ -56,7 +57,7 @@ func LoadTeam(home string) (*Team, error) {
 
 // ReadTeam reads the workspaces and agents tables.
 func ReadTeam(q db.Q) (*Team, error) {
-	rows, err := q.Query(`SELECT a.id, a.name, w.name, COALESCE(w.lead = a.id, 0), a.role
+	rows, err := q.Query(`SELECT a.id, a.name, w.name, COALESCE(w.lead = a.id, 0), a.role, a.hired_from IS NOT NULL
 		FROM agents a JOIN workspaces w ON w.id = a.workspace ORDER BY a.id`)
 	if err != nil {
 		return nil, err
@@ -66,7 +67,7 @@ func ReadTeam(q db.Q) (*Team, error) {
 	for rows.Next() {
 		var id int64
 		var m Member
-		if err := rows.Scan(&id, &m.Name, &m.Workspace, &m.Lead, &m.Role); err != nil {
+		if err := rows.Scan(&id, &m.Name, &m.Workspace, &m.Lead, &m.Role, &m.Seat); err != nil {
 			return nil, err
 		}
 		m.Key = actor.Key(actor.Agent, id)
