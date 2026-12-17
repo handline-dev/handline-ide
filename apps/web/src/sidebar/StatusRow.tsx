@@ -84,11 +84,9 @@ export function StatusRow() {
           <Gauge size={14} />
           {wait
             ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
-            : s.weekShort
-              ? 'Usage · Runs short'
-              : s.weekLeft === null || pace === null
-                ? 'Usage'
-                : `Usage · ${pace}`}
+            : (s.weekLeft === null && !s.weekShort) || pace === null
+              ? 'Usage'
+              : `Usage · ${pace}`}
         </button>
       </span>
       <BackgroundButton bar={bar} />
