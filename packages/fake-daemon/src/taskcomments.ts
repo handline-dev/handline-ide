@@ -13,8 +13,8 @@ const TO_FOUNDER = /^\s*<@human>/;
 /** An `@name` in a comment, as the daemon reads it: at the start or after a character that is not part of a name. */
 const NAMED = /(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g;
 
-/** A comment added, edited or deleted on the task `p.task` by `person`. */
-export type CommentCall = { p: Record<string, unknown>; op: 'add' | 'edit' | 'delete'; person: string; agent?: boolean };
+/** A comment added, edited or deleted on the task `p.task` by `person`; `from`, the time the turn it gives the founder is dated from. */
+export type CommentCall = { p: Record<string, unknown>; op: 'add' | 'edit' | 'delete'; person: string; agent?: boolean; from?: string };
 
 export interface Pending {
   task: number | null;
@@ -37,6 +37,9 @@ export interface Pending {
   first_unread: number | null;
   last_at: string;
   prompt?: Prompt;
+  /** When its newest ask was made, last_at when not given; the time its agent dated it from. Neither is in an answer. */
+  asked?: string;
+  from?: string;
   macos?: MacAsk;
 }
 
@@ -181,7 +184,11 @@ export class TaskComments extends TaskStore {
       if (t.state === 'done' || t.state === 'discarded' || t.state === 'draft') continue;
       const top = t.turns?.at(-1);
       const v = this.view(t);
-      if (top?.agent === 'p1' && !answer.has(`task:${t.id}`))
+      if (top?.agent !== 'p1') continue;
+      const asked = top.edited ?? top.since;
+      const row = answer.get(`task:${t.id}`);
+      if (row) row.asked = asked > row.last_at ? asked : row.last_at;
+      else
         answer.set(`task:${t.id}`, {
           task: t.id,
           title: t.title,
@@ -196,6 +203,8 @@ export class TaskComments extends TaskStore {
           unread: v.unread ?? 0,
           first_unread: v.first_unread ?? null,
           last_at: top.since,
+          asked,
+          from: t.turnFrom,
         });
     }
     const newest = (a: Pending, b: Pending) => b.last_at.localeCompare(a.last_at);

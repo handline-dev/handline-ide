@@ -5,6 +5,7 @@ import { FOUNDER } from '#src/founder.ts';
 import { timeOf } from '#src/history.ts';
 import { changesOf } from '#src/taskchanges.ts';
 import { prOf } from '#src/taskpr.ts';
+import { turnFrom } from '#src/turnfrom.ts';
 import { TaskFailure, type FakeTasks } from '#src/tasks.ts';
 
 type Call = { tasks: FakeTasks; p: Record<string, unknown>; person: string; agent: boolean };
@@ -105,9 +106,10 @@ export function taskCall({
         if (Array.isArray(p.tasks)) discardAll(tasks, p);
         else tasks.discard(p);
         return ok('Task discarded.');
-      case 'task.comment.add':
+      case 'task.comment.add': {
         if (typeof p.done === 'string' && p.done.trim() && (p.turn === undefined || p.turn === 'human'))
           throw invalidParams('done goes with a turn to an agent: a review whose pass closes the task', 'done');
+        const from = turnFrom(p, tasks.now());
         if (typeof p.owner === 'string' && p.owner) {
           const given = (k: string) => String(p[k] ?? '').trim() !== '';
           if (given('turn') || given('done') || given('later')) throw invalidParams('owner goes with no turn, done or later', 'owner');
@@ -118,7 +120,8 @@ export function taskCall({
           }
           tasks.edit({ task: p.task, owner: p.owner }, agent);
         }
-        return ok('Comment added.', { comment: tasks.comment({ p, op: 'add', person, agent }) });
+        return ok('Comment added.', { comment: tasks.comment({ p, op: 'add', person, agent, from }) });
+      }
       default:
         throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     }

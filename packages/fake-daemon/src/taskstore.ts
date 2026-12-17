@@ -47,6 +47,7 @@ export type Row = Task & {
   comments?: Comment[];
   notes?: { at: string; who: string; text: string }[]; // the notes it was sent back with
   turnLog?: { at: string; who: string; text: string; turn: 'push' | 'pop'; comment?: number }[]; // turns pushed (`by → to`, the ask) and given back (`from → to`)
+  turnFrom?: string; // the time the founder's turn on top is dated from
   asked?: number[]; // the comments each turn to the founder was given or moved to, kept after the turn is gone (the daemon's turn events)
   handoffLog?: { at: string; who: string; text: string }[]; // handoffs (`from → to`, the note)
   blockers: { task: number; reason: string; at?: string }[];
@@ -221,6 +222,7 @@ export class TaskStore {
       own: _own,
       turnLog: _turnLog,
       asked: _asked,
+      turnFrom: _turnFrom,
       handoffLog: _handoffLog,
       segments: _segments,
       history: _history,

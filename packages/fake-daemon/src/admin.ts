@@ -112,7 +112,7 @@ export class FakeAdmin {
       () => this.projectsFolder(),
       (m) => this.reach(m),
     );
-    this.prefs = new FakePrefs(host);
+    this.prefs = new FakePrefs(host, now);
     this.clusterUpdate = new FakeClusterUpdate(
       now,
       () => host.emit('nodes', 'nodes.changed', { data: {} }),

@@ -1,11 +1,14 @@
 // The fake daemon's view preferences: one set for the founder's devices, as prefs.get and prefs.set describe.
-import type { NavPrefs, NavPrefsChanges, Prefs, Topic } from '@handline/contract';
+import type { NavPrefs, NavPrefsChanges, Prefs, Timestamp, Topic } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 
 const LAYOUTS: NavPrefs['layout'][] = ['tree', 'flat'];
 const GROUPS: NavPrefs['hidden'] = ['needs', 'working', 'waking', 'idle', 'sleeping'];
 /** The kinds of For you item that can wait, as the daemon takes them. */
 const LATER_KINDS = ['task', 'comment', 'machine'];
+
+/** A put-off the founder gave `at`: the item is back at `until`, or when the task `after_task` ends. */
+export type PutOff = { until?: string; after_task?: number; at: Timestamp };
 
 export interface PrefsHost {
   sessions: ReadonlyMap<string, unknown>;
@@ -14,10 +17,14 @@ export interface PrefsHost {
 
 export class FakePrefs {
   private nav: NavPrefs = { pins: [], unread_only: false, hidden: [], layout: 'tree', order: [], folded: [], later: {} };
+  /** When each entry of nav.later was given. */
+  private given = new Map<string, Timestamp>();
   private host: PrefsHost;
+  private now: () => Timestamp;
 
-  constructor(host: PrefsHost) {
+  constructor(host: PrefsHost, now: () => Timestamp) {
     this.host = host;
+    this.now = now;
   }
 
   owns = (method: string) => method === 'prefs.get' || method === 'prefs.set';
@@ -29,6 +36,12 @@ export class FakePrefs {
   }
 
   private get = (): Prefs => ({ nav: { ...this.nav } });
+
+  /** What the founder put off, by `kind:id`. */
+  putOff(key: string): PutOff | undefined {
+    const at = this.given.get(key);
+    return at === undefined ? undefined : { ...(this.nav.later![key] as Omit<PutOff, 'at'>), at };
+  }
 
   /** A seed's pins. */
   pin(agents: string[]): void {
@@ -71,13 +84,21 @@ export class FakePrefs {
     this.store(nav);
   }
 
-  /** The change goes to every device on the prefs topic. */
+  /** The change goes to every device on the prefs topic. A put-off's time is kept in UTC, one that has passed as now: the item is back. */
   private store(nav: NavPrefsChanges): void {
     const { later, ...rest } = nav;
     const merged = { ...this.nav.later };
-    for (const [k, v] of Object.entries(later ?? {}))
-      if (v === null) delete merged[k];
-      else merged[k] = v;
+    const now = this.now();
+    for (const [k, v] of Object.entries(later ?? {})) {
+      const until = Date.parse((v as { until?: string } | null)?.until ?? '');
+      if (v === null) {
+        delete merged[k];
+        this.given.delete(k);
+      } else {
+        merged[k] = Number.isNaN(until) ? v : { until: until > Date.parse(now) ? new Date(until).toISOString() : now };
+        this.given.set(k, now);
+      }
+    }
     this.nav = { ...this.nav, ...rest, ...(later && { later: merged }) };
     this.host.emit('prefs', 'prefs.changed', { data: this.get() });
     if (later) this.host.emit('for_you', 'for_you.changed', { data: {} });

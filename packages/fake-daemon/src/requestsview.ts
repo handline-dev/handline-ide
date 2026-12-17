@@ -1,8 +1,9 @@
 // requests.view on the fake: what waits on the founder in the sections the daemon decides (turn, alerts, later), the founder's decisions, the counts.
-import type { Prefs, Proposal, RequestsViewRow, Task } from '@handline/contract';
+import type { Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import { identOf } from '#src/names.ts';
+import type { PutOff } from '#src/prefs.ts';
 import type { Pending } from '#src/taskcomments.ts';
 import { hiredFrom } from '#src/tempview.ts';
 
@@ -11,26 +12,39 @@ const SETTLED = new Set(['approved', 'rejected']);
 /** NavPrefs.later's value: back at `until`, or when the task `after_task` ends. */
 type Later = { until?: string; after_task?: number };
 
-/** Whether the deferral still holds at `now`: its time is ahead, or its task is open. */
-const holds = (l: Later, now: string, open: (task: number) => boolean): boolean =>
-  l.until ? Date.parse(l.until) > Date.parse(now) : l.after_task ? open(l.after_task) : false;
-
 const openOf = (tasks: Task[]) => (id: number) => tasks.some((t) => t.id === id && t.state !== 'done' && t.state !== 'discarded');
 
-/** What waits split as the daemon splits it: a row put off while its later holds leaves the answer for `later`, the soonest back first. */
+/** Whether a put-off still holds row `r` (later), and else when it came back (last_at), as the daemon's putOff has it. The founder's entry
+ * says, for the ask it was given for: a newer ask ends it. With none, the time the agent dated the ask from does. */
+function putOff(r: Pending, entry: PutOff | undefined, { now, tasks }: { now: string; tasks: Task[] }): { later?: Later; last_at: string } {
+  const { last_at, asked = last_at, from } = r;
+  const stands = !!entry && Date.parse(entry.at) >= Date.parse(asked);
+  if (entry && !stands && !from) return { last_at: asked };
+  const task = stands ? entry.after_task : undefined;
+  if (task !== undefined && openOf(tasks)(task)) return { later: { after_task: task }, last_at };
+  const back = !stands ? from : task === undefined ? entry.until : tasks.find((t) => t.id === task)?.done;
+  if (!back) return { last_at };
+  if (Date.parse(back) > Date.parse(now)) return { later: { until: back }, last_at };
+  return { last_at: Date.parse(back) > Date.parse(last_at) ? back : last_at };
+}
+
+/** What waits split as the daemon splits it: the rows of the answer, newest first, and those put off, the soonest back first. */
 function split(d: ModuleHost) {
-  const later = ((d.admin.prefs.call('prefs.get', {}, () => ({})) as Prefs).nav.later ?? {}) as unknown as Record<string, Later>;
-  const open = openOf(d.tasks.list({ all: true, limit: 500 }).items);
+  const tasks = d.tasks.list({ all: true, limit: 500 }).items;
   const now = d.iso();
   const answer: Pending[] = [];
   const put: (Pending & { later: Later })[] = [];
   for (const r of d.tasks.pending()) {
-    const back = r.source && r.id ? later[`${r.source}:${r.id}`] : undefined;
-    if (back && holds(back, now, open)) put.push({ ...r, later: back });
-    else answer.push(r);
+    const { asked: _asked, from: _from, ...row } = r;
+    const { later, last_at } = putOff(r, d.admin.prefs.putOff(`${r.source}:${r.id}`), { now, tasks });
+    if (later) put.push({ ...row, later });
+    else answer.push({ ...row, last_at });
   }
-  const back = (r: { later: Later }) => r.later.until ?? '~'; // the soonest back first, one that waits for a task last
-  return { answer, later: put.sort((a, b) => back(a).localeCompare(back(b))) };
+  const back = (r: { later: Later }) => r.later.until ?? '~'; // one that waits for a task last
+  return {
+    answer: answer.sort((a, b) => b.last_at.localeCompare(a.last_at)),
+    later: put.sort((a, b) => back(a).localeCompare(back(b))),
+  };
 }
 
 export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown {

@@ -13,19 +13,22 @@ export class TaskVerbs extends TaskComments {
     this.host.inbox.closeAsks(t.id);
     return `task T${t.id} done`;
   }
-  /** The founder goes on top with that comment, its text the ask; already on top, a new comment moves the turn to it (edited, old text in earlier). */
-  turnPush({ task, comment, ask, agent }: { task: unknown; comment: number; ask: string; agent: string }): void {
+  /** The founder goes on top with that comment, its text the ask; already on top, a new comment moves the turn to it (edited, old text in earlier).
+   * `from` dates it; the day of the ask it replaces goes with that ask, the turn's wait then starting now, or on that day when it had come. */
+  turnPush({ task, comment, ask, agent, from }: { task: unknown; comment: number; ask: string; agent: string; from?: string }): void {
     const t = this.find(task);
     const top = t.turns?.at(-1);
     if (top?.agent === FOUNDER) {
+      const now = this.now();
       const turn = {
         ...top,
+        ...(t.turnFrom && { since: t.turnFrom < now ? t.turnFrom : now }),
         ask,
         comment,
-        edited: this.now(),
+        edited: now,
         earlier: [...(top.earlier ?? []), { ask: top.ask, at: top.edited ?? top.since }],
       };
-      this.change(t, { turns: [...t.turns!.slice(0, -1), turn], asked: [...(t.asked ?? []), comment] });
+      this.change(t, { turns: [...t.turns!.slice(0, -1), turn], turnFrom: from, asked: [...(t.asked ?? []), comment] });
       return;
     }
     const turn = {
@@ -40,17 +43,23 @@ export class TaskVerbs extends TaskComments {
       comment,
     };
     const log = [...(t.turnLog ?? []), { at: turn.since, who: `${turn.by} → human`, text: '', turn: 'push' as const, comment }];
-    this.change(t, { turns: [...(t.turns ?? []), turn], acting: FOUNDER, turnLog: log, asked: [...(t.asked ?? []), comment] });
+    this.change(t, {
+      turns: [...(t.turns ?? []), turn],
+      turnFrom: from,
+      acting: FOUNDER,
+      turnLog: log,
+      asked: [...(t.asked ?? []), comment],
+    });
   }
   /** The founder's comment while their turn is on top passes it (docs/design/turns.md), unless the task is Ready for them: then it is a
    * question to its assignee and the turn stays for Approve or Send back, or it names agents but not the one below the turn. A comment with turn human puts the founder on top. */
   override comment(call: CommentCall): number {
-    const { p, op, person, agent = false } = call;
+    const { p, op, person, agent = false, from } = call;
     if (op === 'add' && p.turn !== undefined && p.turn !== 'human')
       throw new TaskFailure('refused', 'the fake daemon hands turns to human only');
     const id = super.comment(call);
     if (op === 'add' && p.turn === 'human')
-      this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '' });
+      this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '', from });
     else if (op === 'add' && !agent && !this.find(p.task).review?.ready && this.find(p.task).turns?.at(-1)?.agent === FOUNDER) {
       const named = this.named(p.text, person);
       if (p.owner || named.length === 0 || named.includes(this.find(p.task).turns!.at(-1)!.by)) {
