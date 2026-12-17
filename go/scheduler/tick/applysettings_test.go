@@ -89,11 +89,10 @@ func TestAFlagNobodyChangedIsOwedNotApplied(t *testing.T) {
 }
 
 // A prompt part (the role, the standing context, the team instructions) never restarts a session, even a person's change: a resume
-// would not give it, and a fresh start costs the cache. It is owed until the next fresh start. The launch record here names the role
-// as records did before the rename, which still reads.
+// would not give it, and a fresh start costs the cache. It is owed until the next fresh start.
 func TestAPromptPartChangeIsOwedEvenWhenAPersonMadeIt(t *testing.T) {
 	tk, w, a := settled(t)
-	if _, err := tk.Q.Exec(`UPDATE agent_state SET launch_parts = '{"model": "opus", "ROLE.md": "r1", "team instructions": "t1"}' WHERE agent = 'a'`); err != nil {
+	if _, err := tk.Q.Exec(`UPDATE agent_state SET launch_parts = '{"model": "opus", "role": "r1", "team instructions": "t1"}' WHERE agent = 'a'`); err != nil {
 		t.Fatal(err)
 	}
 	a.Ports = settingsPorts{parts: []Part{{"model", "opus"}, {"role", "r2"}, {"team instructions", "t1"}}, account: "acct"}

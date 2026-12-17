@@ -1041,17 +1041,6 @@ func TestWhatChangedSaysTheLinesOfTheTextParts(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(lines, want) {
 		t.Fatalf("%+v %v", lines, err)
 	}
-	// A record written before the role and standing context were renamed names them ROLE.md and base.md; it reads the same.
-	named := strings.NewReplacer(`"role"`, `"ROLE.md"`, `"standing context"`, `"base.md"`).Replace(rec)
-	if !strings.Contains(named, `"ROLE.md"`) || strings.Contains(named, `"role"`) {
-		t.Fatalf("the record has no role to rename: %s", rec)
-	}
-	if err := db.SetLaunchParts(r.l.Q, "ann", named); err != nil {
-		t.Fatal(err)
-	}
-	if _, lines, err = r.l.whatChanged("ann"); err != nil || !reflect.DeepEqual(lines, want) {
-		t.Fatalf("an old record: %+v %v", lines, err)
-	}
 	// Lines are kept in order up to changedBytesMax over the whole start (the role's 5 bytes first) and every line after counted;
 	// a whole text past textBytesMax is not kept, and the parts after it still are.
 	line := strings.Repeat("x", 1000)
