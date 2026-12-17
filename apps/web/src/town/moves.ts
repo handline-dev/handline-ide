@@ -1,6 +1,7 @@
 // How the people of an office get from one place to another: each has a seat (where it is drawn: a desk chair, a sofa, by the door) and the
 // free squares beside it it gets up to; when its seat changes it walks up from the old one, along the floor and down into the new one.
 // One coming in or going away walks through the door. Nobody ever gets from one place to another by a jump.
+import { deskIn } from '#src/town/people.ts';
 import { AHEAD } from '#src/town/poses.ts';
 import { onSquare, seatName, SQUARE, type Place, type Room } from '#src/town/room.ts';
 import { middleOf, squareAt, standOf, stepsOff } from '#src/town/squares.ts';
@@ -60,6 +61,19 @@ function without(floor: Floor, shut: Spot[]): Floor {
   const free = floor.free.slice();
   for (const p of shut) if (p[0] >= 0 && p[0] < floor.cols * floor.cell) free[squareAt(floor, p)] = 0;
   return { ...floor, free };
+}
+
+/** Each person's desk chair as a seat, by key, whether or not anyone sits in it now. */
+export function desksOf(room: Room, floor: Floor): Map<string, Seat> {
+  const desks = new Map<string, Seat>();
+  for (const person of room.people) {
+    const desk = deskIn(room, `desk:${person.key}`);
+    if (!desk) continue;
+    const { top, across } = desk;
+    const z = across ? top.from[2] - SQUARE / 2 : top.to[2] + SQUARE / 2;
+    desks.set(person.key, seatOf({ person, x: (top.from[0] + top.to[0]) / 2, z, how: 'desk', down: across }, floor));
+  }
+  return desks;
 }
 
 /** Each placed person's seat, by key. */

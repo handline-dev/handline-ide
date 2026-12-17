@@ -4,7 +4,7 @@
 import { useRead } from '@handline/app-data';
 import type { AgentLook } from '@handline/client';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useWalking, type Crowd, type Mover, type Movers } from '#src/town/crowd.ts';
+import { holds, useWalking, type Crowd, type Mover, type Movers } from '#src/town/crowd.ts';
 import { founderBox, founderSprite, type Founder, type Walker } from '#src/town/founder.tsx';
 import type { Door } from '#src/town/moves.ts';
 import { lineUp } from '#src/town/names.ts';
@@ -170,10 +170,11 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
   ];
 }
 
-/** One walking to a new place, in its frame of the walk. */
+/** One walking to a new place, or over to a teammate with a paper, in its frame of the walk. */
 function moverSprite(drawn: Drawn, key: string, m: Mover): Sprite {
-  const pose = walking(m.facing, m.walked);
-  return { ...walkerSprite(key, drawn.ground, { sheet: pose.sheet, at: m.at, col: pose.col, flip: pose.flip }), look: m.look };
+  const pose = walking(m.facing, m.walked, m.errand && holds(m.errand) ? 'paper' : undefined);
+  const until = walking(m.facing, m.walked).sheet.url;
+  return { ...walkerSprite(key, drawn.ground, { sheet: pose.sheet, at: m.at, col: pose.col, flip: pose.flip }), look: m.look, until };
 }
 
 /** A placed person in its pose, sitting or standing still, down to its `cut`; hopping from `cheer` while it

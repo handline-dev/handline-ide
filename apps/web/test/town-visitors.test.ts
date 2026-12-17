@@ -64,7 +64,7 @@ describe('the line by the door', () => {
     const fitted = inLine(plan, line);
     const { room, solid } = onSquares(fitted, footprints(fitted.blocks), SQUARE);
     const floor = squaresOf({ w: room.w, d: room.d, solid, tile: SQUARE });
-    return { seats: seatsOf(room, floor), door: doorOf(room), floor, people: room.people, layout: `${room.w}` };
+    return { seats: seatsOf(room, floor), desks: new Map(), door: doorOf(room), floor, people: room.people, layout: `${room.w}` };
   };
 
   it('stands each on a square of its own, packed side by side, the first nearest the door yet not beside it', () => {

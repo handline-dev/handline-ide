@@ -52,11 +52,12 @@ export const WALK_URLS = (['front', 'side', 'back'] as const).map((view) => shee
 /** Standing still, facing the camera. */
 export const STANDING: Posed = { name: 'walk-front', sheet: sheetOf('walk-front', FRAMES.walk), col: 0, flip: false };
 
-/** The walk's frame for a facing and the metres walked. */
-export function walking(facing: Facing, walked: number): Posed {
+/** The walk's frame for a facing and the metres walked; with a paper in hand when `holding` one, which the body hides from behind. */
+export function walking(facing: Facing, walked: number, holding?: 'paper'): Posed {
   const n = FRAMES.walk;
   const col = ((Math.floor(walked / WALK_STEP) % n) + n) % n;
-  const name = `walk-${VIEW[facing]}`;
+  const view = VIEW[facing];
+  const name = `${holding && view !== 'back' ? 'carry' : 'walk'}-${view}`;
   return { name, sheet: sheetOf(name, n), col, flip: facing === 'left' };
 }
 

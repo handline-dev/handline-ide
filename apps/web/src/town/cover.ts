@@ -67,6 +67,8 @@ export function byRow({
 export type Sprite = {
   key: string;
   url: string;
+  /** A sheet with the same cells, drawn while the one at `url` loads. */
+  until?: string;
   /** A person's: the look wearing its sheet (dress.ts). */
   look?: AgentLook;
   cell: Box;
