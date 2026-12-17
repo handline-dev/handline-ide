@@ -1,45 +1,35 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
-import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView, activityOf } from '@handline/app-core/shared';
-import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
-import { AgentMenu } from '#src/AgentMenu.tsx';
+import { byWorkspace, pressChevron, pressMark, type GroupView } from '@handline/app-core/shared';
+import { useAgents, useDirectory, useNav } from '@handline/app-data';
 import { newAgent } from '#src/NewAgent.tsx';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { nav, useCanGo } from '#src/layout/nav.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { WorkspaceContextMenu, WorkspaceMore } from '#src/workspace/WorkspaceMenu.tsx';
-import type { AgentView, Workspace } from '@handline/client';
-import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
-import { HoverCard } from '#src/ui/HoverCard.tsx';
-import { Linked } from '#src/ui/Markdown.tsx';
-import { BesideCount, BesideList, ScreenMark, useWithSeats, type Merged } from '#src/sidebar/Beside.tsx';
-import { DeviceLine } from '#src/settings/DeviceControls.tsx';
-import { useAgentDevice } from '#src/settings/data/devices.ts';
-import { ActivityIcon } from '#src/ui/activityIcon.tsx';
-import { ChevronLeft, ChevronRight, ListChecks, Pin, Plus, PanelLeft } from 'lucide-react';
+import type { Workspace } from '@handline/client';
+import { useWithSeats } from '#src/sidebar/Beside.tsx';
+import { ChevronLeft, ChevronRight, Pin, Plus, PanelLeft } from 'lucide-react';
 import { InCluster, spaceOf, splitSpace, useJoined, type Joined } from '#src/connection/clusters.tsx';
 import { ClusterWord } from '#src/connection/ClusterWord.tsx';
-import { useRef, useState, type ComponentProps, type ReactNode, type DragEvent } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { spring } from '#src/motion.ts';
-import { holdLine, markActOf, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
-import { useRest } from '#src/layout/useRest.ts';
-import { WaitsLine } from '#src/ui/WaitsOn.tsx';
-import { chatOf, footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';
+import { useRef } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { ordered, splitPinned } from '#src/layout/agentList.ts';
+import { footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';
 import { useRequestsUnseen, useTurnCount } from '#src/requests/shared.tsx';
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { SearchRow } from '#src/palette/SearchRow.tsx';
 import { FoldMarks, matchesFilter, UnreadList, useGroupFilters, type GroupFilter } from '#src/sidebar/Unread.tsx';
 import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
-import { drag, Section } from '#src/sidebar/Section.tsx';
+import { Section } from '#src/sidebar/Section.tsx';
+import { AgentRows, type Pick } from '#src/sidebar/AgentRows.tsx';
+import { NoTeamDrop, TeamRows } from '#src/sidebar/Teams.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 import { WorkspaceMachine } from '#src/sidebar/WorkspaceMachine.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
-import { DropArea } from '#src/ui/dropTarget.tsx';
 import { useKeptScroll } from '#src/ui/keptScroll.ts';
 
 /** Top-left controls: collapse the sidebar, back, forward. They stay put when the sidebar is collapsed. */
@@ -61,138 +51,6 @@ export function SidebarControls({ onToggle }: { onToggle: () => void }) {
 }
 
 export const sidebarWidth = { min: 180, max: 480, initial: 240 };
-
-/** A failed start, or an agent that cannot go on until someone acts: the row keeps its words. */
-const needsYou = (a: AgentView) => ['error', 'you'].includes(activityOf(a));
-
-/** Why the agent waits or is held, in one line: the row leaves it out. */
-function RowWhy({ agent }: { agent: Merged }) {
-  const waits = waitsOf(agent);
-  const hold = holdLine(agent);
-  if (!waits && !hold) return null;
-  return <div className="px-1 py-0.5 text-xs text-muted">{waits ? <WaitsLine tasks={waits} /> : <Linked text={hold!} />}</div>;
-}
-
-/** Resting on an agent's row shows what the row leaves out, its tasks, its device (when there are several) and what runs behind it. */
-function AgentRowCard({ agent, children }: { agent: Merged; children: ReactNode }) {
-  const device = useAgentDevice(agent.key);
-  const jobs = agent.background ?? [];
-  const tasks = !!agent.task || !!agent.beside?.length;
-  const why = !!waitsOf(agent) || !!holdLine(agent);
-  const rule = '-mx-1 mt-1 border-t border-border px-1 pt-1';
-  return (
-    <HoverCard side="right" off={!why && !tasks && !device && jobs.length === 0} trigger={<div>{children}</div>}>
-      <RowWhy agent={agent} />
-      {tasks && (
-        <div className={why ? rule : undefined}>
-          <BesideList agent={agent} />
-        </div>
-      )}
-      {(device || jobs.length > 0) && (
-        <div className={why || tasks ? rule : undefined}>
-          {device && <DeviceLine device={device} />}
-          {jobs.length > 0 && <JobList jobs={jobs} />}
-        </div>
-      )}
-    </HoverCard>
-  );
-}
-
-type Pick = {
-  /** The agents on screen (every pane's shown tab), each marked as picked. */
-  shown: string[];
-  /** The one the focused pane shows. */
-  here?: string;
-  onSelect: (name: string) => void;
-};
-
-/** An agent's row: its mark, and its name muted once its prompt cache has ended. */
-function AgentRow({ agent, ...row }: { agent: Merged } & Omit<ComponentProps<typeof Row>, 'mark' | 'dim' | 'menu'>) {
-  const me = useMe();
-  const act = markActOf(agent, me);
-  const dim = useRest(act, agent.cache_until) === 'asleep';
-  return <Row {...row} menu={false} mark={<ActivityIcon act={act} cacheUntil={agent.cache_until} />} dim={dim} />;
-}
-
-/** The rows of one section. `onMove(names)` hears the section's new order after a drag within it. */
-function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pick; onMove: (names: string[]) => void; here?: string }) {
-  // A workspace's section (`here`) names its agents as that workspace does; Pinned, which mixes workspaces, as from outside.
-  const nameOf = useNameOf(here);
-  const names = agents.map((a) => a.key);
-  const group = names.join('|');
-  const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
-  const drop = (target: string, after: boolean) => {
-    if (!drag.current || drag.current.group !== group || drag.current.name === target) return;
-    const rest = names.filter((n) => n !== drag.current!.name);
-    const i = rest.indexOf(target) + (after ? 1 : 0);
-    onMove([...rest.slice(0, i), drag.current.name, ...rest.slice(i)]);
-  };
-  return agents.map((agent) => {
-    const opens = chatOf(agent.key);
-    const startDrag = (e: DragEvent<HTMLDivElement>) => {
-      e.stopPropagation();
-      drag.current = { name: agent.key, group };
-    };
-    const endDrag = () => {
-      drag.current = null;
-      setLine(null);
-    };
-    const showDropLine = (e: DragEvent<Element>) => {
-      e.stopPropagation();
-      const r = e.currentTarget.getBoundingClientRect();
-      setLine({ at: agent.key, after: e.clientY > r.top + Math.min(r.height, 32) / 2 });
-    };
-    const dropAgent = (e: DragEvent<HTMLDivElement> | DragEvent<Element>) => {
-      e.stopPropagation();
-      drop(agent.key, line?.after ?? false);
-    };
-    return (
-      <motion.div key={agent.key} data-agent={agent.key} layout="position" layoutId={`agent-row-${agent.key}`} transition={spring}>
-        <DropArea
-          className="relative flex flex-col"
-          onDragStart={startDrag}
-          onDragEnd={endDrag}
-          accepts={() => drag.current?.group === group}
-          onOver={showDropLine}
-          onLeave={() => setLine((l) => (l?.at === agent.key ? null : l))}
-          onDrop={dropAgent}
-        >
-          {line?.at === agent.key && (
-            <span
-              className={`pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-accent ${line.after ? '-bottom-1' : '-top-1'}`}
-            />
-          )}
-          <AgentMenu agent={agent} opens={opens} onShow={() => pick.onSelect(agent.key)}>
-            <AgentRowCard agent={agent}>
-              <AgentRow
-                agent={agent}
-                opens={opens}
-                title={nameOf(agent.key)}
-                selected={markOf(pick.shown, pick.here, agent.key)}
-                onShow={() => pick.onSelect(agent.key)}
-                // One line with its task counts: why it waits is in the hover card, but for a problem that needs the person.
-                trail={
-                  <span className="flex items-center gap-1.5">
-                    {(queuedBehind(agent) ?? 0) > 0 && (
-                      <span className="flex items-center gap-0.5" title="tasks waiting">
-                        <ListChecks size={12} />
-                        {queuedBehind(agent)}
-                      </span>
-                    )}
-                    {!!agent.beside?.length && <BesideCount n={agent.beside.length} />}
-                    <ScreenMark agent={agent} />
-                  </span>
-                }
-                note={needsYou(agent) ? holdLine(agent) : undefined}
-                unread={agent.founder_unread ?? 0}
-              />
-            </AgentRowCard>
-          </AgentMenu>
-        </DropArea>
-      </motion.div>
-    );
-  });
-}
 
 /** The agents in sections: Pinned (when any are), then a flat list per workspace. */
 function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) => void; joined?: Joined }) {
@@ -252,7 +110,9 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
               workspace && !joined
                 ? (h) => (
                     <WorkspaceContextMenu ws={workspace.key} onNew={() => onNew(workspace)}>
-                      {h}
+                      <NoTeamDrop ws={workspace} agents={agents} onMove={reorder}>
+                        {h}
+                      </NoTeamDrop>
                     </WorkspaceContextMenu>
                   )
                 : undefined
@@ -285,12 +145,21 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
               </div>
             )}
             {i === 0 && list.isError && <LoadFailed what="Agents" retry={list.refetch} busy={list.isFetching} className="px-2" />}
-            <AgentRows
-              agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
-              pick={pick}
-              onMove={reorder}
-              here={workspace?.key}
-            />
+            {workspace && !joined ? (
+              <TeamRows
+                ws={workspace}
+                agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
+                pick={pick}
+                onMove={reorder}
+              />
+            ) : (
+              <AgentRows
+                agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
+                pick={pick}
+                onMove={reorder}
+                here={workspace?.key}
+              />
+            )}
           </Section>
         );
       })}

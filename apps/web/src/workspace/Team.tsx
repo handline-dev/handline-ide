@@ -1,6 +1,8 @@
-// The workspace's team: a face per agent with its state and the task it works on; those not at work are dimmed.
+// The workspace's agents: a face per agent with its state and the task it works on, those not at work dimmed; grouped under their teams'
+// names, those in no team first.
+import { byTeam } from '@handline/app-core/shared';
 import { useNameOf } from '@handline/app-data';
-import type { AgentView as Agent } from '@handline/client';
+import type { AgentView as Agent, Workspace } from '@handline/client';
 import { Crown } from 'lucide-react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -48,11 +50,25 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
   );
 }
 
-export function Team({ agents, lead }: { agents: readonly Agent[]; lead?: string }) {
+function Faces({ agents, lead }: { agents: readonly Agent[]; lead?: string }) {
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 @xl:grid-cols-3 @4xl:grid-cols-4">
       {agents.map((a) => (
         <Card key={a.key} a={a} lead={a.key === lead} />
+      ))}
+    </div>
+  );
+}
+
+export function Team({ ws, agents }: { ws: Workspace; agents: readonly Agent[] }) {
+  const lead = ws.lead ?? undefined;
+  return (
+    <div className="flex flex-col gap-4">
+      {byTeam(ws, agents).map(({ team, agents: inIt }) => (
+        <div key={team?.id ?? 'none'} className="flex flex-col gap-2">
+          {team && <h3 className="text-xs text-muted">{team.name}</h3>}
+          <Faces agents={inIt} lead={lead} />
+        </div>
       ))}
     </div>
   );

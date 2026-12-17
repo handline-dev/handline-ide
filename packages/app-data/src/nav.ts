@@ -11,6 +11,9 @@ import { useWrite } from '#src/write.ts';
 /** A team's entry in the person's folded sections (NavPrefs.folded), beside the workspaces' keys. */
 export const teamFold = (team: number): string => `team:${team}`;
 
+/** Whether an entry of NavPrefs.folded is a team's. */
+export const isTeamFold = (key: string): boolean => key.startsWith('team:');
+
 /** The nav prefs, the defaults until they load; nothing is sent before then, since a key is replaced whole. */
 export function useNav(): {
   nav: NavPrefs;
