@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Resources } from '@handline/client';
-import { byLoad, bytesText, useRows } from '#src/resources.ts';
+import { bytesText, useRows } from '#src/resources.ts';
 
 const GB = 2 ** 30;
 const res = (agents: Resources['agents'] = {}): Resources => ({
@@ -26,18 +26,5 @@ test('agents are heaviest first', () => {
   assert.deepEqual(
     rows.map((r) => r.agent),
     ['b', 'c', 'a'],
-  );
-});
-
-test('agents are listed heaviest first: CPU, then memory, then name', () => {
-  const rows = [
-    { agent: 'b', cpu_pct: 5, rss_bytes: 100 },
-    { agent: 'a', cpu_pct: 90, rss_bytes: 10 },
-    { agent: 'd', cpu_pct: 5, rss_bytes: 900 },
-    { agent: 'c', cpu_pct: 5, rss_bytes: 100 },
-  ];
-  assert.deepEqual(
-    byLoad(rows).map((r) => r.agent),
-    ['a', 'd', 'b', 'c'],
   );
 });

@@ -1,6 +1,9 @@
 // The master's own Mac on its Devices page: resources, agents, shared runs and keep-awake. A refused write says why in a toast.
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
+import { EverythingElse } from '#src/settings/EverythingElse.tsx';
+import { LOAD_EVERY_MS, useLoad } from '#src/settings/data/load.ts';
+import { useRead } from '@handline/app-data';
 import { DeviceResources } from '#src/settings/DeviceResources.tsx';
 import { Setting } from '#src/settings/Meter.tsx';
 import { SharedRuns } from '#src/settings/SharedRuns.tsx';
@@ -17,12 +20,21 @@ export function MachineSections({ row }: { row: DeviceRow }) {
   const stopping = m.pending?.startsWith('stop:') ? m.pending.slice('stop:'.length) : null;
   // The daemon counts 100 for each core; the page says every CPU as a share of the Mac, as its own number at the top is.
   const cores = row.node?.cores;
+  const load = useLoad();
+  // The status is sent on a change of state, not for each sample: read on the load's clock, the agents and what is beside them agree.
+  useRead('daemon.status', {}, { refetchMs: LOAD_EVERY_MS });
   const use = m.resources && cores ? new Map(m.agents.map((a) => [a.name, { ...a, cpu_pct: a.cpu_pct / cores }])) : undefined;
   return (
     <>
-      <DeviceResources node={row.node} disk={m.resources?.machine} />
+      <DeviceResources node={row.node && load ? { ...row.node, ...load.shares } : row.node} disk={m.resources?.machine} />
       {m.startHold && <p className="text-xs text-muted">Starts are paused: {m.startHold}</p>}
-      <DeviceAgents row={row} use={use} stop={{ run: (key) => run(() => m.stop(key)), pending: stopping, busy: m.pending !== null }} />
+      <DeviceAgents
+        row={row}
+        use={use}
+        load={load}
+        stop={{ run: (key) => run(() => m.stop(key)), pending: stopping, busy: m.pending !== null }}
+      />
+      {load && <EverythingElse load={load} />}
       <SharedRuns />
       <div className="flex flex-col border-t border-border">
         <Setting title="Keep awake">

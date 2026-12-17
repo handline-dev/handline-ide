@@ -1,21 +1,24 @@
 // The agents running on a device, on its page: under their workspaces, each helper under its agent.
-import { bytesText } from '@handline/app-core/devices';
+import { bytesText, runningOf } from '@handline/app-core/devices';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import { useState, type ReactNode } from 'react';
+import { DeviceLine, END } from '#src/settings/DeviceLine.tsx';
+import { Processes } from '#src/settings/Processes.tsx';
 import { agentGroups, sumUse, type AgentRow, type Use } from '#src/settings/data/deviceAgents.ts';
+import type { Load } from '#src/settings/data/load.ts';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
 import { WorkspaceTitle } from '#src/settings/WorkspaceTitle.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { Bar } from '#src/ui/Meter.tsx';
+import { Unfold } from '#src/ui/Grow.tsx';
+import { UseFigures } from '#src/settings/UseFigures.tsx';
 
-/** An agent's bar is amber once it takes more than this share of the device. */
-const HEAVY_PCT = 25;
 const NO_USE: ReadonlyMap<string, Use> = new Map();
 
 type Stop = { run: (key: string) => void; pending: string | null; busy: boolean };
 
-/** `use`: what each agent takes of the device, read on the master only; without it the rows are names. `stop`: closes an agent from its row. */
-export function DeviceAgents({ row, use, stop }: { row: DeviceRow; use?: ReadonlyMap<string, Use>; stop?: Stop }) {
+/** `use`: what each agent takes of the device, read on the master only; without it the rows are names. `load`: each
+ * agent's processes, which its row unfolds to. `stop`: closes an agent from its row. */
+export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: ReadonlyMap<string, Use>; load?: Load; stop?: Stop }) {
   const directory = useDirectory();
   const nameOf = useNameOf();
   // A new reading does not reorder the rows under the pointer, where it would put another agent's Stop.
@@ -46,10 +49,16 @@ export function DeviceAgents({ row, use, stop }: { row: DeviceRow; use?: Readonl
               {g.workspace && (
                 <WorkspaceTitle ws={g.workspace.key} name={g.workspace.name}>
                   <span className="font-normal text-muted tabular-nums">{g.running}</span>
+                  {use && (
+                    <span className="ml-auto flex gap-3">
+                      <UseFigures use={sumUse(g.rows.map((r) => ({ use: r.total })))} />
+                      <span className={END} />
+                    </span>
+                  )}
                 </WorkspaceTitle>
               )}
               {g.rows.map((r) => (
-                <Agent key={r.key} r={r} workspace={g.workspace?.name} read={!!use} stop={stop} />
+                <Agent key={r.key} r={r} workspace={g.workspace?.name} read={!!use} load={load} stop={stop} />
               ))}
             </div>
           ))}
@@ -62,13 +71,22 @@ export function DeviceAgents({ row, use, stop }: { row: DeviceRow; use?: Readonl
 
 type Shared = { workspace?: string; read: boolean; stop?: Stop };
 
-/** An agent's row with its helpers' use in it, then each helper's own. Its Stop closes the agent alone. */
-function Agent({ r, ...shared }: { r: AgentRow } & Shared) {
+/** An agent's row with its helpers' use in it, then each helper's own. It unfolds to its heaviest processes, its helpers' among them. Its
+ *  Stop closes the agent alone. */
+function Agent({ r, load, ...shared }: { r: AgentRow; load?: Load } & Shared) {
+  const [open, setOpen] = useState(false);
   const n = r.helpers.length;
   return (
     <div className="flex flex-col border-b border-border">
       <div className={`flex flex-col ${n > 0 ? 'border-b border-border' : ''}`}>
-        <Line of={r.key} name={r.name} use={r.total} {...shared} read={shared.read && r.running} stop={r.running ? shared.stop : undefined}>
+        <Line
+          of={r.key}
+          name={r.name}
+          use={r.total}
+          {...shared}
+          stop={r.running ? shared.stop : undefined}
+          fold={load && { open, toggle: () => setOpen(!open) }}
+        >
           <span className={`truncate ${r.running ? '' : 'text-muted'}`}>{r.name}</span>
           {n > 0 && (
             <span className="shrink-0 rounded-full bg-surface px-2 text-xs leading-5 text-muted tabular-nums">
@@ -76,6 +94,11 @@ function Agent({ r, ...shared }: { r: AgentRow } & Shared) {
             </span>
           )}
         </Line>
+        {load && (
+          <Unfold open={open}>
+            <Processes of={runningOf(load.processes, r.key)} />
+          </Unfold>
+        )}
       </div>
       {r.helpers.map((h) => (
         <Line key={h.key} of={h.key} name={h.name} use={h.use} {...shared}>
@@ -90,40 +113,25 @@ function Agent({ r, ...shared }: { r: AgentRow } & Shared) {
 /** Stop waits for the pointer or the keyboard where there is a pointer, and always shows on a touch screen. */
 const ON_ROW = '[@media(hover:hover)]:[.group:not(:hover)_&:not(:focus-visible)]:opacity-0!';
 
-function Line({
-  of,
-  name,
-  use,
-  workspace,
-  read,
-  stop,
-  children,
-}: { of: string; name: string; use: Use | undefined; children: ReactNode } & Shared) {
+type LineProps = { of: string; name: string; use: Use | undefined; fold?: { open: boolean; toggle: () => void }; children: ReactNode };
+
+function Line({ of, name, use, fold, workspace, read, stop, children }: LineProps & Shared) {
   const stopping = stop?.pending === of;
+  const button = stop && (
+    <Button
+      size="sm"
+      className={`text-danger! ${stopping ? '' : ON_ROW}`}
+      busy={stopping}
+      disabled={stop.busy}
+      onClick={() => stop.run(of)}
+      aria-label={`Stop ${workspace ? `${workspace}/` : ''}${name}`}
+    >
+      Stop
+    </Button>
+  );
   return (
-    <div className={`group flex h-9 items-center gap-3 pl-6 text-sm ${stop ? 'hover:bg-hover/15' : ''}`}>
-      <span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
-      {read && (
-        <>
-          <span className="flex w-32 shrink-0">
-            <Bar pct={use?.cpu_pct ?? 0} tone={(use?.cpu_pct ?? 0) > HEAVY_PCT ? 'warn' : 'ok'} />
-          </span>
-          <span className="w-14 shrink-0 text-right text-muted tabular-nums">{use ? `${Math.round(use.cpu_pct)}%` : '–'}</span>
-          <span className="w-16 shrink-0 text-right text-muted tabular-nums">{use ? bytesText(use.rss_bytes) : '–'}</span>
-        </>
-      )}
-      {stop && (
-        <Button
-          size="sm"
-          className={`text-danger! ${stopping ? '' : ON_ROW}`}
-          busy={stopping}
-          disabled={stop.busy}
-          onClick={() => stop.run(of)}
-          aria-label={`Stop ${workspace ? `${workspace}/` : ''}${name}`}
-        >
-          Stop
-        </Button>
-      )}
-    </div>
+    <DeviceLine use={use} read={read} fold={fold} end={button} className={`pl-6 ${stop ? 'hover:bg-hover/15' : ''}`}>
+      {children}
+    </DeviceLine>
   );
 }

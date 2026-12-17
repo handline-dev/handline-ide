@@ -159,7 +159,7 @@ const area = areas(import.meta.dirname, {
     'chat/agent/ModelChip.tsx': ['chat'],
     'chat/agent/SetGoing.tsx': ['usage'],
     'onboarding/LoginCode.tsx': ['usage'],
-    'sidebar/LoadButton.tsx': ['devices'],
+    'sidebar/LoadList.tsx': ['devices'],
     'sidebar/StatusRow.tsx': ['usage'],
     'tools/TaskAlongside.tsx': ['chat'],
     'town/WaitsBoard.tsx': ['requests'],

@@ -17,7 +17,7 @@ import { assignLooks } from '#src/looks.ts';
 import { loadOf, newestOf } from '#src/deviceload.ts';
 import { OWNER } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
-import { detail, loadReply, newSession, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
+import { detail, loadReply, newSession, statusReply, upOf, view, type Session, type TaskCounter } from '#src/session.ts';
 
 /** What these methods need of the daemon that hosts them. */
 export interface CoreHost {
@@ -81,6 +81,7 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
 
 function nodeStatus(d: CoreHost) {
   const at = d.iso();
+  const up = upOf(d.sessions);
   const own = { id: MASTER_NODE, person: OWNER, name: 'mac', joined_at: at, last_seen: at, master_number: 1 };
   const mine = {
     ...own,
@@ -93,6 +94,7 @@ function nodeStatus(d: CoreHost) {
     cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
     cpu_hour_pct: 34,
     ...loadOf(0, { online: true }),
+    agents: { working: up.filter(([, s]) => s.state === 'running').length, total: up.length, keys: up.map(([k]) => k) },
     battery: null,
     version: MASTER_VERSION,
     updating: false,
