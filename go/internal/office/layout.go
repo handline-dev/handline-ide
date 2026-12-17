@@ -123,18 +123,8 @@ func (l *Layout) desks() int {
 // there); "" when it can.
 func (l *Layout) check(i int, before map[int]bool) string {
 	p := l.Pieces[i]
-	floor := Rect{l.Floor.X0 - againstWall, l.Floor.Z0 - againstWall, l.Floor.X1 + againstWall, l.Floor.Z1 + againstWall}
-	room := Rect{-againstWall, -againstWall, l.W + againstWall, l.D}
-	if !p.boundsNow().within(room) || slices.ContainsFunc(p.solidNow(), func(r Rect) bool { return !r.within(floor) }) {
-		return p.ID + " would stand off the floor"
-	}
-	others := l.solids(i)
-	for _, r := range p.solidNow() {
-		for _, o := range others {
-			if r.overlaps(o) {
-				return p.ID + " would stand on something"
-			}
-		}
+	if why := l.blocked(p, i); why != "" {
+		return why
 	}
 	f := l.floorOf()
 	now := f.reached(l.Entry[0], l.Entry[1])
@@ -146,6 +136,24 @@ func (l *Layout) check(i int, before map[int]bool) string {
 	for _, sq := range f.under(p.boundsNow()) {
 		if f.free[sq] && !now[sq] {
 			return p.ID + " would stand where nobody gets to it from the door"
+		}
+	}
+	return ""
+}
+
+// blocked is why p, piece i of l (-1: not in it yet), stands off the floor or on something; "" when it does not.
+func (l *Layout) blocked(p Piece, i int) string {
+	floor := Rect{l.Floor.X0 - againstWall, l.Floor.Z0 - againstWall, l.Floor.X1 + againstWall, l.Floor.Z1 + againstWall}
+	room := Rect{-againstWall, -againstWall, l.W + againstWall, l.D}
+	if !p.boundsNow().within(room) || slices.ContainsFunc(p.solidNow(), func(r Rect) bool { return !r.within(floor) }) {
+		return p.ID + " would stand off the floor"
+	}
+	others := l.solids(i)
+	for _, r := range p.solidNow() {
+		for _, o := range others {
+			if r.overlaps(o) {
+				return p.ID + " would stand on something"
+			}
 		}
 	}
 	return ""

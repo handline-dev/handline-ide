@@ -71,6 +71,7 @@ type record struct {
 	ops      []Op
 	touched  []Touch
 	undoes   *int64
+	deskUpto *int64 // for a desk put in by Desks, and an undo of one: the newest agent of the team then
 }
 
 // how is what a commit does to an office: a change keeps the layout given; a reset sets the arrangement aside, in place of any set aside
@@ -127,8 +128,8 @@ func commit(q db.Q, ws int64, l *Layout, rec record, h how) (int64, int64, error
 func keepChange(q db.Q, ws, version int64, rec record) (int64, error) {
 	ops, _ := json.Marshal(rec.ops)
 	touched, _ := json.Marshal(rec.touched)
-	res, err := q.Exec("INSERT INTO office_changes(workspace, version, by, at, ops, touched, said, undoes) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-		ws, version, rec.by, rec.at, string(ops), string(touched), rec.said, rec.undoes)
+	res, err := q.Exec("INSERT INTO office_changes(workspace, version, by, at, ops, touched, said, undoes, desk_upto) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		ws, version, rec.by, rec.at, string(ops), string(touched), rec.said, rec.undoes, rec.deskUpto)
 	if err != nil {
 		return 0, err
 	}
@@ -140,13 +141,14 @@ func keepChange(q db.Q, ws, version int64, rec record) (int64, error) {
 	return id, err
 }
 
-// made is a change as kept: who made it, the version it made, what each piece it touched was and became, and the change that undid
-// it (0: none).
+// made is a change as kept: who made it, the version it made, what each piece it touched was and became, the change that undid
+// it (0: none), and its record's deskUpto.
 type made struct {
-	by      string
-	version int64
-	touched []Touch
-	undone  int64
+	by       string
+	version  int64
+	touched  []Touch
+	undone   int64
+	deskUpto *int64
 }
 
 // kept is change id of ws.
@@ -154,8 +156,8 @@ func kept(q db.Q, ws, id int64) (made, error) {
 	var m made
 	var raw string
 	var undone sql.NullInt64
-	err := q.QueryRow("SELECT by, version, touched, undone_by FROM office_changes WHERE id = ? AND workspace = ?", id, ws).
-		Scan(&m.by, &m.version, &raw, &undone)
+	err := q.QueryRow("SELECT by, version, touched, undone_by, desk_upto FROM office_changes WHERE id = ? AND workspace = ?", id, ws).
+		Scan(&m.by, &m.version, &raw, &undone, &m.deskUpto)
 	if err != nil {
 		return m, err
 	}

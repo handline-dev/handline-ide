@@ -946,7 +946,7 @@
    },
    "OfficeChange": {
     "type": "object",
-    "description": "One change to an office: the version it made, who made it and when, its ops, what its maker said, the pieces it touched, the change it undid (undoes) and the one that undid it (undone_by).",
+    "description": "One change to an office: the version it made, who made it and when, its ops, what its maker said, the pieces it touched, the change it undid (undoes) and the one that undid it (undone_by). An arranged office with fewer desks than its team has agents (temps not counted) gets one for each where there is room: a change by the person who added the agent. One undone is not made again until another agent joins.",
     "properties": {
      "id": {
       "type": "integer"
@@ -1401,7 +1401,7 @@
      "$ref": "#/components/errors/refused"
     }
    ],
-   "description": "Refused, gate state, when no arrangement is aside, or when the office is arranged now (arranged again since the reset). Agents hired since get no desk of their own: the app seats an arranged office's team in its desks and stands the rest inside the door, as for any team that grew. A restore is no change: office.changes lists none."
+   "description": "Refused, gate state, when no arrangement is aside, or when the office is arranged now (arranged again since the reset). Agents that joined since get a desk of their own soon after, as in any arranged office. A restore is no change: office.changes lists none."
   },
   {
    "name": "office.changes",

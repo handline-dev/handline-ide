@@ -45,7 +45,7 @@ type Who struct {
 	Founder bool
 	Arrange bool  // may move, place and remove
 	Hang    bool  // may hang and unhang
-	Team    int   // how many agents the workspace has: the fewest desks it keeps
+	Team    int   // how many agents the workspace has, temps not counted: the fewest desks it keeps
 	Now     int64 // unix seconds
 }
 
@@ -250,7 +250,7 @@ func (c *change) place(op Op) *Refusal {
 	if k.Seat {
 		var m map[string]any
 		_ = json.Unmarshal(args, &m)
-		m["seat"] = c.l.desks()
+		m["seat"] = c.l.freeSeat()
 		args, _ = json.Marshal(m)
 	}
 	p := Piece{ID: c.l.newID(), Kind: k.Piece, Args: args, Solid: slices.Clone(k.Solid), Bounds: k.Bounds}
@@ -303,6 +303,15 @@ func seatOf(p Piece) int {
 	}
 	_ = json.Unmarshal(p.Args, &a)
 	return a.Seat
+}
+
+// freeSeat is the first seat no desk has: the one after the last, but for a seat an undo of an earlier desk left free.
+func (l *Layout) freeSeat() int {
+	for seat := 0; ; seat++ {
+		if !slices.ContainsFunc(l.Pieces, func(p Piece) bool { return p.Kind == "desk" && seatOf(p) == seat }) {
+			return seat
+		}
+	}
 }
 
 func withSeat(args json.RawMessage, seat int) json.RawMessage {

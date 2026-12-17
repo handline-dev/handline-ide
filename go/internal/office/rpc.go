@@ -90,6 +90,7 @@ type site struct {
 	hang    bool
 	lead    string // the lead agent's key, "" for none
 	team    int
+	newest  int64 // the agent of the team that joined last, 0 for none
 }
 
 // workspaceOf is the workspace p names: not_found for none, refused not_self for an agent of another.
@@ -101,13 +102,19 @@ func workspaceOf(q db.Q, c *rpc.Conn, p map[string]any) (site, error) {
 	}
 	w := site{id: id, key: key}
 	var lead sql.NullInt64
-	err := q.QueryRow("SELECT lead, (SELECT COUNT(*) FROM agents WHERE workspace = workspaces.id) FROM workspaces WHERE id = ?", id).
-		Scan(&lead, &w.team)
+	err := q.QueryRow("SELECT lead FROM workspaces WHERE id = ?", id).Scan(&lead)
 	if errors.Is(err, sql.ErrNoRows) {
 		return w, rpc.NotFoundError("no workspace " + key)
 	}
 	if err != nil {
 		return w, err
+	}
+	agents, err := team.DeskAgents(q, id)
+	if err != nil {
+		return w, err
+	}
+	if w.team = len(agents); w.team > 0 {
+		w.newest = agents[w.team-1].ID
 	}
 	if lead.Valid {
 		w.lead = actor.Key(actor.Agent, lead.Int64)
@@ -337,6 +344,11 @@ func undo(c *rpc.Conn, p map[string]any, files *attachments.Store) (any, error) 
 		if r := mayUndo(me, m, r.layout); r != nil {
 			return nil, refusal(r)
 		}
+		var deskUpto *int64
+		if m.deskUpto != nil {
+			me.Team = 0 // a desk nobody asked for may go, though the team then has fewer than its agents
+			deskUpto = &w.newest
+		}
 		back, refused := Undo(r.layout, m.touched, me)
 		if refused != nil {
 			return nil, refusal(refused)
@@ -345,7 +357,7 @@ func undo(c *rpc.Conn, p map[string]any, files *attachments.Store) (any, error) 
 			return nil, err
 		}
 		undoes := id
-		version, change, err := commit(tx, w.id, r.layout, record{by: me.Key, said: rpc.Said(p), at: me.Now, ops: []Op{}, touched: back, undoes: &undoes}, aChange)
+		version, change, err := commit(tx, w.id, r.layout, record{by: me.Key, said: rpc.Said(p), at: me.Now, ops: []Op{}, touched: back, undoes: &undoes, deskUpto: deskUpto}, aChange)
 		if err != nil {
 			return nil, err
 		}

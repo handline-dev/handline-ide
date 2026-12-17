@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/gates"
 	"github.com/handline/handline/go/internal/housekeeping"
+	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/sessiontoken"
@@ -166,6 +167,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	folds := rulesFold(cfg, q, uenv)
 	loop := &tick.Loop{Tick: t, Log: logLine, Stop: tc.Stop, Why: tc.Why, Dev: dev, Wake: wake, Act: p.acts, Housekeeping: []tick.NamedSweep{
 		{Name: "agent looks", Run: func(q db.Q, _ int64) error { return team.AssignLooks(q) }},
+		{Name: "office desks", Run: func(_ db.Q, now int64) error { return office.FillDesks(q, now) }},
 		{Name: "fd check", Run: func(db.Q, int64) error { fds.Check(); return nil }},
 		{Name: "rules fold", Run: func(db.Q, int64) error { folds.Check(ctx); return nil }},
 		{Name: "log rotation", Run: func(db.Q, int64) error { return housekeeping.RotateLogs(home) }},
