@@ -146,8 +146,8 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl detach` | `session.adopt` |
 | `hl close` | `session.stop` |
 | `hl restart` | `session.restart` |
-| `hl propose add|retire|rename|team|context` | `proposal.propose` |
-| `hl propose diff` | `proposal.propose` |
+| `hl propose add|retire|rename|workspace|context` | `proposal.propose` |
+| `hl propose bundle` | `proposal.propose` |
 | `hl propose run` | `proposal.propose` |
 | `hl propose settings` | `proposal.propose` |
 | `hl propose rules` | `proposal.propose` |
