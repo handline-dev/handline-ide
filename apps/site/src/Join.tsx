@@ -1,4 +1,5 @@
 import { Download } from '#src/Download.tsx';
+import { LegalLinks } from '#src/Footer.tsx';
 import { ArrowIcon } from '#src/icons.tsx';
 import type { Invite } from '#src/invite.ts';
 
@@ -21,6 +22,9 @@ export function Join({ invite }: { invite: Invite }) {
           <Download look="secondary" />
         </div>
       </div>
+      <nav className="join-links">
+        <LegalLinks />
+      </nav>
     </main>
   );
 }

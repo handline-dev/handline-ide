@@ -246,3 +246,131 @@ footer {
     font-size: 17px;
   }
 }
+
+a.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  text-decoration: none;
+}
+footer nav,
+.join-links {
+  display: flex;
+  gap: 20px;
+}
+footer [aria-current] {
+  color: var(--ink);
+}
+footer span + nav {
+  margin-left: auto;
+}
+.join {
+  flex-direction: column;
+}
+.join-links {
+  margin-top: 20px;
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+}
+
+/* Privacy and Terms: sections are split by space only. */
+.legal p,
+.legal ul {
+  margin: 0 0 var(--sp-4);
+}
+.legal h1 {
+  margin-bottom: var(--sp-2);
+}
+.legal h2 {
+  margin: 44px 0 var(--sp-3);
+}
+.legal .effective {
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+  margin-bottom: 32px;
+}
+.legal li {
+  margin-bottom: var(--sp-2);
+}
+.legal table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: var(--sp-2) 0 var(--sp-5);
+  font-size: var(--fs-md);
+  line-height: 22px;
+}
+.legal th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink-3);
+  padding: 0 var(--sp-4) var(--sp-2) 0;
+}
+.legal td {
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) 0;
+  color: var(--ink-2);
+}
+.legal td:first-child {
+  color: var(--ink);
+}
+.legal td:last-child,
+.legal th:last-child {
+  padding-right: 0;
+}
+
+@media (max-width: 640px) {
+  footer span + nav {
+    margin-left: 0;
+    width: 100%;
+  }
+  /* Each link gets 10px more to press above and below, without moving the line. */
+  footer nav > *,
+  .join-links a {
+    padding: 10px 0;
+  }
+  footer nav {
+    margin: -10px 0;
+  }
+  .join-links {
+    margin-top: 10px;
+  }
+  .legal {
+    font-size: 16px;
+  }
+  .legal thead,
+  .legal colgroup {
+    display: none;
+  }
+  .legal table,
+  .legal tbody,
+  .legal tr,
+  .legal td {
+    display: block;
+  }
+  .legal tr {
+    border-top: 1px solid var(--line);
+    padding: 14px 0;
+  }
+  .legal tr:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .legal td {
+    border: 0;
+    padding: 0 0 0 88px;
+    position: relative;
+    margin-top: 6px;
+  }
+  .legal td:first-child {
+    padding: 0;
+    margin: 0;
+    font-weight: 500;
+  }
+  .legal td:not(:first-child)::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    color: var(--ink-3);
+  }
+}
