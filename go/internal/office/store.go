@@ -69,6 +69,12 @@ type record struct {
 	undoes   *int64
 }
 
+// What a commit is: a change, kept in the history, or a reset.
+const (
+	aChange = false
+	aReset  = true
+)
+
 // commit keeps l (nil: as the app would draw it again) as ws's office at the next version, with the change rec that made it, and
 // returns that version and the change's id (0 for a reset, which is no change).
 func commit(q db.Q, ws int64, l *Layout, rec record, reset bool) (int64, int64, error) {

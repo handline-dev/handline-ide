@@ -30,6 +30,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `subject?`, `worktrees?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, proposal_settled | decided: decide |
 | `proposal.apply_now` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | proposal_settled | decided: apply now |
 | `proposal.stop` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: stop |
+| `teams.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said}` | `bad_request`, `not_found`, `refused` |  | decided: change the teams |
+| `teams.undo` | agent | yes | `workspace`, `change`, `said?`, `request_id` | `{change, said}` | `bad_request`, `not_found`, `refused` |  | decided: undo a team change |
+| `teams.changes` | agent |  | `workspace`, `limit?` | `{changes}` | `not_found`, `refused` |  | `team-changes` by workspace, fed by workspaces |
 
 ### `proposal.propose`
 
@@ -130,4 +133,16 @@ Apply a waiting proposal now: for an applying proposal, interrupt the turn of ea
 ### `proposal.stop`
 
 The founder stops the running command of an approved run proposal: its window is closed and the run ends stopped; the proposing agent is told. Refused (gate role) for anyone else, and (gate state) when the proposal is not kind run, its command is not running, or its window is no longer the command's.
+
+### `teams.change`
+
+Change a workspace's teams by one op: make, move, rename, remove or reorder. It applies at once. The owner's, or any agent's of that workspace: an agent of another is refused, gate not_self, and another person, gate role. Refused, gate state, for a name another team has, an agent of another workspace, a seat, a team that is gone, and an order that does not name each team once. No agent is restarted or told.
+
+### `teams.undo`
+
+Take back one change to a workspace's teams, if what it changed still stands as it left it. The undo is a change of its own. Refused, gate state, for a change already undone or one a later change built on (an agent it moved has moved since). Callers as teams.change.
+
+### `teams.changes`
+
+The changes to a workspace's teams, newest first. An agent reads only its own workspace's (refused, gate not_self).
 

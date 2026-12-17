@@ -1297,7 +1297,9 @@ func (l *Launcher) yourTeam(agent string) string {
 			"text is not shown to them. A `... waiting for you:` delivery of a task comment is not typing: answer it on that task. " + talk
 	}
 	lines = append(lines, talk, team.Protocol("scope"), team.Protocol("claims"), team.Protocol("land"), team.Protocol("legacy"), team.Protocol("memory"), team.Protocol("progress"),
-		"`hl team` shows who you may reach and what each is doing now. "+team.Protocol("founder"), team.Protocol("command"))
+		"`hl team` shows who you may reach and what each is doing now. "+team.Protocol("founder"), team.Protocol("command"),
+		"Teams only group a workspace's agents. Rearrange them (`hl team new|move|rename|remove`) when the person asks or when a new agent "+
+			"lands, not as your own idea.")
 	return strings.Join(lines, "\n")
 }
 

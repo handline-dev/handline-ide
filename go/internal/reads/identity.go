@@ -17,17 +17,17 @@ import (
 )
 
 // Ident is who an agent is, as its view says it: its name within its workspace, the workspace's key, its owner's key, and for a temp
-// the key of the agent it was hired from ("" for an agent of its own), the task it is at work on (0 when idle), and its look (nil
-// until the daemon gave it one).
+// the key of the agent it was hired from ("" for an agent of its own), the task it is at work on (0 when idle), its team in the workspace
+// (0 for none; a seat's is its agent's), and its look (nil until the daemon gave it one).
 type Ident struct {
 	Name, Workspace, Owner, HiredFrom string
-	HiredFor                          int64
+	HiredFor, Team                    int64
 	Look                              *team.Look
 }
 
 // Idents is every agent's Ident by its key.
 func Idents(q db.Q) (map[string]Ident, error) {
-	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0), look FROM agents")
+	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0), COALESCE(team, 0), look FROM agents")
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +37,7 @@ func Idents(q db.Q) (map[string]Ident, error) {
 		var id, ws int64
 		var it Ident
 		var look sql.NullString
-		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &look); err != nil {
+		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &it.Team, &look); err != nil {
 			return nil, err
 		}
 		if l, ok := team.ParseLook(look.String); ok {
@@ -46,11 +46,17 @@ func Idents(q db.Q) (map[string]Ident, error) {
 		it.Workspace = actor.Key(actor.Workspace, ws)
 		out[actor.Key(actor.Agent, id)] = it
 	}
+	for key, it := range out {
+		if it.HiredFrom != "" {
+			it.Team = out[it.HiredFrom].Team
+			out[key] = it
+		}
+	}
 	return out, rs.Err()
 }
 
 // WithIdent turns the stored view of the agent whose key is key into the wire's: key, and the agent's name, workspace, owner,
-// hired_from and look. An agent with no row keeps its key as its name.
+// hired_from, team and look. An agent with no row keeps its key as its name.
 func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 	it, ok := ids[key]
 	if !ok {
@@ -62,6 +68,9 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 	}
 	if it.HiredFor != 0 {
 		view["hired_for"] = it.HiredFor
+	}
+	if it.Team != 0 {
+		view["team"] = it.Team
 	}
 	if l := it.Look; l != nil {
 		view["look"] = lookView(*l)
@@ -121,8 +130,12 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 }
 
 // workspacesList is workspaces.list: every workspace, by key, with its lead's key, the key of the agent that would lead it once the lead
-// goes (team.NextLead), its folders, the default first, and the machine it runs on (a node id; the master's when none is kept).
+// goes (team.NextLead), its folders, the default first, its teams in their order, and the machine it runs on (a node id; the master's when none is kept).
 func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
+	teams, err := team.AllGroups(e.DB)
+	if err != nil {
+		return nil, err
+	}
 	rs, err := e.DB.QueryContext(context.Background(), `SELECT w.id, w.name, w.folder, w.added_folders, w.lead, w.session_mode, w.icon, w.tint,
 		COALESCE(NULLIF(w.machine, ''), ?), (SELECT MIN(a.id) FROM agents a WHERE a.workspace = w.id AND a.hired_from IS NULL AND (w.lead IS NULL OR a.id != w.lead))
 		FROM workspaces w ORDER BY w.id`, joined.NodeIDOf(e.Home))
@@ -162,6 +175,13 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		if tint.Valid {
 			ws["tint"] = tint.Int64
+		}
+		if groups := teams[id]; len(groups) > 0 {
+			list := make([]any, len(groups))
+			for i, g := range groups {
+				list[i] = map[string]any{"id": g.ID, "name": g.Name}
+			}
+			ws["teams"] = list
 		}
 		out = append(out, ws)
 	}

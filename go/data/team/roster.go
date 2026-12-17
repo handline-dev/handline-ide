@@ -793,6 +793,9 @@ func (r *Roster) Remove(name string) error {
 		if _, err := q.Exec("DELETE FROM agents WHERE id = ?", at.id); err != nil {
 			return err
 		}
+		if err := dropEmptyGroups(q, at.ws); err != nil {
+			return err
+		}
 		if others == 0 {
 			if err := ClearWorkspace(q, at.ws); err != nil {
 				return err

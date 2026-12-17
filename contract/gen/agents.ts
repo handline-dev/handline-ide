@@ -194,6 +194,8 @@ export type AgentView = {
     /** The account of that vendor they already added, one the workspace's accounts rule allows, that is not logged in on that machine, for account.login; null when they have none, so account.add comes first. */
     account: string | null;
   } | null;
+  /** The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none. */
+  team?: number;
 };
 
 /** An agent's look: a head on the body all agents share, the kind of top that body wears, the colours it wears, and its skin. An app that does not know a head or a colour draws another, a kind it does not know as the sweater, and a skin it does not know as the head's own. */

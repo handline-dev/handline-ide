@@ -44,7 +44,7 @@ func officeCmd(c *hlclient.Client, args []string) (int, bool) {
 		if !asking(c, "undo an office change") {
 			return 1, true
 		}
-		params, ok := officeParams(c, p)
+		params, ok := workspaceParams(c, p, "office")
 		if !ok {
 			return 1, true
 		}
@@ -138,19 +138,19 @@ func moveArg(words []string) ([2]int, bool) {
 	return by, len(words) > 0
 }
 
-// officeParams is the workspace the command names (--workspace, else the asking agent's own) and what it says; false, said, when
-// there is none.
-func officeParams(c *hlclient.Client, p parsed) (map[string]any, bool) {
+// workspaceParams is the workspace a command of verb (office, team) names (--workspace, else the asking agent's own) and what it says;
+// false, said, when there is none.
+func workspaceParams(c *hlclient.Client, p parsed, verb string) (map[string]any, bool) {
 	ws, given := p.opt("--workspace")
 	if !given {
 		var err error
 		if ws, err = ownWorkspace(c); err != nil {
-			fmt.Fprintf(os.Stderr, "the office cannot be read: %v\n", err)
+			fmt.Fprintf(os.Stderr, "the workspace cannot be read: %v\n", err)
 			return nil, false
 		}
 	}
 	if ws == "" {
-		fmt.Println("name the office's workspace: --workspace w<n> (hl office takes an agent's own when an agent asks)")
+		fmt.Printf("name the workspace: --workspace w<n> (hl %s takes an agent's own when an agent asks)\n", verb)
 		return nil, false
 	}
 	params := map[string]any{"workspace": ws}
@@ -186,7 +186,7 @@ func officeChange(c *hlclient.Client, a officeChangeArgs) int {
 	if !asking(c, "change the office") {
 		return 1
 	}
-	params, ok := officeParams(c, a.p)
+	params, ok := workspaceParams(c, a.p, "office")
 	if !ok {
 		return 1
 	}
@@ -211,7 +211,7 @@ func officeShow(c *hlclient.Client, args []string) (int, bool) {
 	if !ok || len(p.pos) != 0 {
 		return 0, false
 	}
-	params, ok := officeParams(c, p)
+	params, ok := workspaceParams(c, p, "office")
 	if !ok {
 		return 1, true
 	}
@@ -282,7 +282,7 @@ func officeHistory(c *hlclient.Client, args []string) (int, bool) {
 	if !ok || len(p.pos) != 0 {
 		return 0, false
 	}
-	params, ok := officeParams(c, p)
+	params, ok := workspaceParams(c, p, "office")
 	if !ok {
 		return 1, true
 	}
