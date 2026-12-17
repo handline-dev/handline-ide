@@ -183,16 +183,34 @@ function applied(l: Working, op: OfficeOp, by: { key: string; at: string }): Wor
     const sz = Math.ceil(row - b.z0 / OFFICE_SQUARE - 1e-9);
     const sx = l.flip ? Math.floor((l.w - b.x1) / OFFICE_SQUARE - col + 1e-9) : Math.ceil(col - b.x0 / OFFICE_SQUARE - 1e-9);
     const id = `p${l.next + 1}`;
-    const piece = { id, kind: kind.piece, args: { ...kind.args }, shift: [sx, sz], solid: [...kind.solid], bounds: b };
+    const args = 'seat' in kind ? { ...kind.args, seat: freeSeat(l.pieces) } : { ...kind.args };
+    const piece = { id, kind: kind.piece, args, shift: [sx, sz], solid: [...kind.solid], bounds: b };
     return { ...l, next: l.next + 1, pieces: [...l.pieces, piece], placed: [...l.placed, id], moved: [...l.moved, id] };
   }
   if (!l.pieces.some((x) => x.id === op.piece)) throw refused({ gate: 'state', reason: `there is no piece ${String(op.piece)}` });
-  if (op.op === 'remove') return { ...l, pieces: l.pieces.filter((x) => x.id !== op.piece) };
+  if (op.op === 'remove') return { ...l, pieces: removed(l.pieces, op.piece!) };
   if (op.op !== 'move') return { ...l, ...pinned(l, op, by) };
   if (!op.by) throw badRequest('move needs by', 'ops');
   const [dc, dr] = [l.flip ? -op.by[0] : op.by[0], op.by[1]];
   const pieces = l.pieces.map((x) => (x.id === op.piece ? { ...x, shift: [(x.shift[0] ?? 0) + dc, (x.shift[1] ?? 0) + dr] } : x));
   return { ...l, pieces, moved: [...l.moved, op.piece!] };
+}
+
+const seatOf = (p: OfficePiece): number => (typeof p.args.seat === 'number' ? p.args.seat : 0);
+
+/** The first seat no desk has: the one after the last, but for a seat an undo of an earlier desk left free. */
+function freeSeat(pieces: OfficePiece[]): number {
+  let seat = 0;
+  while (pieces.some((p) => p.kind === 'desk' && seatOf(p) === seat)) seat++;
+  return seat;
+}
+
+/** `pieces` without `id`; when it is a desk, the desks after its seat move up one, so the team still fills them from the first. */
+function removed(pieces: OfficePiece[], id: string): OfficePiece[] {
+  const gone = pieces.find((x) => x.id === id)!;
+  const rest = pieces.filter((x) => x.id !== id);
+  if (gone.kind !== 'desk') return rest;
+  return rest.map((x) => (x.kind === 'desk' && seatOf(x) > seatOf(gone) ? { ...x, args: { ...x.args, seat: seatOf(x) - 1 } } : x));
 }
 
 /** The office's pieces and next pin with `op` done on its piece: hang, unhang, lock, unlock or share. */

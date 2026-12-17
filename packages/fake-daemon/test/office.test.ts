@@ -90,3 +90,27 @@ test('a thing hangs on a board as the founder, a full easel refuses another, and
   assert.deepEqual((await client.call('office.get', { workspace })).layout?.pieces[1].pins, []);
   client.close();
 });
+
+test('a placed desk takes the first seat no desk has, and the desks after a removed one move up a seat', async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const workspace = daemon.spaces.list()[0].key;
+  const desk = (id: string, seat: number, x: number) => ({
+    id,
+    kind: 'desk',
+    args: { x: 0, z: 0.73, seat },
+    shift: [x, 0],
+    solid: [],
+    bounds: { x0: 0, z0: 0.34, x1: 0.734, z1: 1.04 },
+  });
+  const pieces = [desk('p1', 0, 0), desk('p2', 2, 1), desk('p3', 3, 2)];
+  const floor = { x0: 0, z0: 0, x1: 6, z1: 6 };
+  await client.call('office.offer', { workspace, layout: { ...layout(6), d: 6, floor, pieces, next: 3 }, request_id: 's-1' });
+  const seats = async () =>
+    Object.fromEntries((await client.call('office.get', { workspace })).layout!.pieces.map((p) => [p.id, p.args.seat]));
+  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'place', kind: 'desk', at: [4, 4] }], request_id: 's-2' });
+  assert.deepEqual(await seats(), { p1: 0, p2: 2, p3: 3, p4: 1 });
+  await client.call('office.change', { workspace, base: 2, ops: [{ op: 'remove', piece: 'p2' }], request_id: 's-3' });
+  assert.deepEqual(await seats(), { p1: 0, p3: 2, p4: 1 });
+  client.close();
+});
