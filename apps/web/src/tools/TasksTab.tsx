@@ -9,7 +9,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { Task } from '@handline/client';
 import { isPerson, agoOrDate, count } from '@handline/app-core/shared';
 import { askedByViewer, foundersTurn, turnChain } from '@handline/app-core/tasks';
-import { useGiveBack, useNameOf, useRead, useTasks } from '@handline/app-data';
+import { useNameOf, useRead, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { Across, InCluster, type Of } from '#src/connection/clusters.tsx';
@@ -282,7 +282,6 @@ function Row({
 }) {
   const nameOf = useNameOf();
   const me = useMe();
-  const back = useGiveBack();
   const s = look(t, me);
   const lease = useLeaseWaits().get(t.id);
   const refs = useRefs();
@@ -329,16 +328,6 @@ function Row({
         </div>
       </button>
       {word && <span className="mr-3 flex min-w-0 shrink items-center">{word}</span>}
-      {yours && (
-        <button
-          type="button"
-          disabled={back.pending}
-          onClick={() => back.give(t.id)}
-          className="mr-3 shrink-0 rounded-md px-2 py-1 text-sm font-medium hover:bg-hover/30 disabled:opacity-40"
-        >
-          Give back
-        </button>
-      )}
       {asker && <Asker person={t.requested_by} />}
     </div>
   );
