@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, Actor, AttachmentId, Duration, ImagePart, Later, MacAsk, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, Actor, AttachmentId, Duration, ImagePart, Later, MacAsk, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
 
@@ -594,6 +594,8 @@ export type PendingRequest = {
     agent: Who;
     source: ScreenSource;
   };
+  /** Source prompt only: the prompt the row is, as ForYouItem.prompt. title stays its command, tool or reason in one line. Absent from a daemon that does not send it. */
+  prompt?: Prompt;
   /** Source macos only: the windows the row is, as ForYouItem.macos. Such a row is its own, on its task or not: title the names asked for. */
   macos?: MacAsk;
 };

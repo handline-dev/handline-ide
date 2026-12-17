@@ -221,7 +221,11 @@ func (e *Env) waitItems(owner bool) ([]map[string]any, error) {
 		if p["kind"] == "permission" {
 			need = NeedPermission
 		}
-		out = append(out, forYouItem("prompt", p["id"].(string), 0, p["agent"], title, need, p["since"]))
+		it := forYouItem("prompt", p["id"].(string), 0, p["agent"], title, need, p["since"])
+		if it["prompt"], err = e.promptFor(p); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
 	}
 	return out, nil
 }

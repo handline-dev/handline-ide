@@ -167,6 +167,9 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 			out = pendingRow(nil, it["title"].(string), ask, []int64{}, unread{}, it["since"])
 		}
 		out["need"], out["source"], out["id"], out["agent"], out["ask"], out["warning"] = need, kind, id, agent, line, warning
+		if p := it["prompt"]; p != nil {
+			out["prompt"] = p
+		}
 		if page != nil {
 			out["page"] = page
 		}

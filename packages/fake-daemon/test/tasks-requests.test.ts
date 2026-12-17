@@ -34,6 +34,8 @@ test('requests.view holds an answer-needed item until it is answered', async () 
   const { turn } = await s.client.call('requests.view', {});
   assert.ok(turn.length > 0, 'the fixtures hold a permission ask and a decision');
   assert.ok(turn.every((r) => ['allow', 'decide', 'ask'].includes(r.kind)));
+  const prompts = turn.filter((r) => r.prompt).map((r) => [r.source, r.prompt!.id === r.id, r.prompt!.tool, r.prompt!.command]);
+  assert.deepEqual(prompts, [['prompt', true, 'Bash', 'rm -rf build']]);
   s.client.close();
 });
 

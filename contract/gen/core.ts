@@ -637,6 +637,8 @@ export type ForYouItem = {
   since: Timestamp;
   /** Only while the founder has the item deferred and the deferral is not over (NavPrefs.later). */
   later?: Later;
+  /** Kind prompt only: the prompt itself, as the agent's own detail gives it, its kind, tool, command, reason and lines included, so a client words the item from it. */
+  prompt?: Prompt;
   /** Kind macos only: the windows and what raised them. */
   macos?: MacAsk;
 };

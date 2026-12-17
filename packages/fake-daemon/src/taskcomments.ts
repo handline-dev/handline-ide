@@ -1,5 +1,5 @@
 // The fake daemon's task comments: the comments on a row, the asks to the founder they raise, and who was told.
-import type { Comment, CommentFile, CommentReader, MacAsk, WarningAnswer } from '@handline/contract';
+import type { Comment, CommentFile, CommentReader, MacAsk, Prompt, WarningAnswer } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { TaskFailure, TaskStore, type Row } from '#src/taskstore.ts';
 import { FOUNDER } from '#src/founder.ts';
@@ -36,6 +36,7 @@ export interface Pending {
   unread: number;
   first_unread: number | null;
   last_at: string;
+  prompt?: Prompt;
   macos?: MacAsk;
 }
 
@@ -155,6 +156,7 @@ export class TaskComments extends TaskStore {
         unread: v?.unread ?? 0,
         first_unread: v?.first_unread ?? null,
         last_at: i.created,
+        ...(i.task === null && i.prompt && { prompt: i.prompt }),
       });
     }
     // A proposal waiting for the founder is its own row to allow, as the daemon lists it (open, never applying), and so is a run he
