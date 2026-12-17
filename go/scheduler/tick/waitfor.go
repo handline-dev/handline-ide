@@ -218,7 +218,7 @@ func StuckWaits(q db.Q) ([]StuckWait, error) {
 		if blocker == nil || blocker.DiscardedBy.String != "" {
 			gone := "does not exist"
 			if blocker != nil {
-				gone = "was discarded by " + blocker.DiscardedBy.String
+				gone = "was discarded by " + addr.Ref(blocker.DiscardedBy.String)
 			}
 			found.put(StuckWait{fmt.Sprintf("gone:%d>%d", waiter.ID, p.blocker), waiter.ID, fmt.Sprintf(
 				"T%d (%s) waited on T%d, which %s. That wait no longer holds it back, but what it waited for never happened - "+

@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // startupScreens is the relaunch's gate before the wake prompt: a no-op when nothing is showing, else a decision. It runs ahead of
@@ -73,6 +74,8 @@ func (m *Manager) raiseTrustPrompt(agent, shown, recorded string) (bool, string)
 	acct := m.Agents.CurrentAccount(m.Q, agent)
 	if acct == "" {
 		acct = "none"
+	} else {
+		acct = m.name(acct)
 	}
 	if shown == "" {
 		shown = "an unreadable folder"
@@ -81,7 +84,7 @@ func (m *Manager) raiseTrustPrompt(agent, shown, recorded string) (bool, string)
 		recorded = "unknown"
 	}
 	why := fmt.Sprintf("%s's terminal is showing %s's %s for %s (account %s, recorded worktree %s) - nothing was typed into it",
-		agent, m.Agents.VendorName(agent), TrustStall, shown, acct, recorded)
+		addr.Ref(agent), m.Agents.VendorName(agent), TrustStall, shown, acct, recorded)
 	check(m.Agents.RaiseDecision(m.Q, agent, TrustDecision+" "+why, why))
 	check(db.SetStalled(m.Q, agent, string(verdict.StuckTrust), clip300(why), map[string]string{"folder": shown}))
 	m.Log("  %s: %s", agent, why)

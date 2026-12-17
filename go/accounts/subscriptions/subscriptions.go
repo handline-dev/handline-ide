@@ -135,13 +135,14 @@ func (e *Env) SweepEndings() error {
 		if err != nil {
 			return err
 		}
+		name := cfg.LabelOf(acct)
 		rid, err := e.Asker.RaiseDecision(e.DB, opener, fmt.Sprintf(
 			"%s subscription ends %s\n\n"+
 				"Account %s's one-month subscription ends %s (its last usable day), in "+
 				"%s h. After that it is shown as ended and no agent is placed on it; "+
 				"it is not removed. To keep it, resubscribe and set the new end day in "+
 				"the app's settings for %s; to let it end, do nothing. "+
-				"This task closes by itself once the account has ended or its end date changes.", acct, day, acct, day, hours, acct),
+				"This task closes by itself once the account has ended or its end date changes.", name, day, name, day, hours, name),
 			"subscription ending")
 		if err != nil {
 			return err
