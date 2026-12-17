@@ -17,7 +17,7 @@ import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { useCarry } from '#src/town/carryWindow.ts';
 import { stacked } from '#src/town/columns.ts';
-import { stepTown } from '#src/town/history.ts';
+import { stepTown, type NearStop } from '#src/town/history.ts';
 import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
@@ -70,6 +70,9 @@ type Shown = {
   /** Whether the nearby window has the keys, as a window last pressed or brought up has them; `nearHold` gives them to it or takes them. */
   nearKeys: boolean;
   nearHold: (holds: boolean) => void;
+  /** The step a Back or Forward just brought, with the nearby window it keeps; `takeBrought` once the nearby window follows it. */
+  brought: { near: NearStop | null } | null;
+  takeBrought: () => void;
   /** How much of the town's right the right window takes, in px: what sits at the bottom right stays left of it. */
   rightCover: number;
   /** And of its left, the left window. */
@@ -85,6 +88,8 @@ const TownShown = createContext<Shown>({
   nearUp: () => {},
   nearKeys: false,
   nearHold: () => {},
+  brought: null,
+  takeBrought: () => {},
   rightCover: 0,
   leftCover: 0,
 });
@@ -111,10 +116,14 @@ type SetWindows = (next: Windows | ((v: Windows) => Windows)) => void;
 export function TownWindows({
   iconFor,
   windows: [w, setW],
+  brought,
+  onTaken,
   children,
 }: {
   iconFor: IconFor;
   windows: readonly [Windows, SetWindows];
+  brought: Shown['brought'];
+  onTaken: () => void;
   children: ReactNode;
 }) {
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
@@ -289,6 +298,8 @@ export function TownWindows({
     // With no window left to hold them, the keys are the nearby window's.
     nearKeys: nearKeys || !panesFocus,
     nearHold,
+    brought,
+    takeBrought: onTaken,
     rightCover,
     leftCover,
   };

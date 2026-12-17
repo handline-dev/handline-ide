@@ -14,7 +14,7 @@ import { useGoesOver } from '#src/layout/openTab.tsx';
 import { takeCarried } from '#src/layout/carry.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
-import { stepTown, useTownHistory } from '#src/town/history.ts';
+import { stepTown, useTownHistory, type NearStop } from '#src/town/history.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
 import { NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
@@ -88,11 +88,14 @@ export function TownTab() {
   const [windows, setWindows] = usePersisted<Windows>('town-places', NONE);
   // The demo office's tour (Tour.tsx) is up in place of the town until it ends or the founder goes anywhere.
   const [touring, setTouring] = useState(false);
-  useTownHistory({ house: picked, from, windows }, (p) => {
+  // The step a Back or Forward brought, until the Nearby window has taken it up.
+  const [brought, setBrought] = useState<{ near: NearStop | null } | null>(null);
+  useTownHistory({ house: picked, from, windows }, (p, near) => {
     setTouring(false);
     setPicked(p.house);
     setFrom(p.from);
     setWindows(p.windows);
+    setBrought({ near });
   });
   const houseOf = (key: string) => houses.find((h) => h.key === key);
   const pins = useNav().nav.pins;
@@ -216,7 +219,7 @@ export function TownTab() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <JoinedTowns now={now} onChange={setAway} />
       <TownBar>
-        <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
+        <TownWindows iconFor={iconFor} windows={[windows, setWindows]} brought={brought} onTaken={() => setBrought(null)}>
           <GoTo houses={workspaces && agents && !pending ? [...houses, hq] : null} enter={enter} out={backToTown} />
           <ListOr houses={houses}>
             {touring ? (
