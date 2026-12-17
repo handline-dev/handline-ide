@@ -14,10 +14,11 @@ import { EVENING_YARD } from '#src/town/palette.ts';
 import type { Way } from '#src/town/door.tsx';
 import { useWalker } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
-import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
+import { stopOf, tiltedOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
 import { stageLooks, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
+import { useErrands } from '#src/town/errands.ts';
 import { litFrame, roomFit } from '#src/town/pan.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
@@ -33,14 +34,12 @@ import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomButtons } from '#src/town/officeView.tsx';
-import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
+import { OfficeDoor, OfficePicture, type Tilt } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
-import { tiltedOf } from '#src/town/office.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
-import type { Tilt } from '#src/town/OfficePicture.tsx';
 import { pitchAt, tiltAt, useTilt } from '#src/town/tilt.ts';
 import { EDIT_PITCH } from '#src/town/view.ts';
 import { ArrangeBar, ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
@@ -116,7 +115,8 @@ export function Inside(props: Props) {
   const editing: Held | null = arranging && held?.layout ? { version: held.version, layout: held.layout } : null;
   const t = useTilt(!!editing);
   const vacant = tiltAt(t).people === 0;
-  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, arranged: editing ?? arranged, vacant, where: room });
+  const given = useErrands(crowd, steady);
+  const { office, drawn } = useOffice({ house: given, dark: desks, density, layout, arranged: editing ?? arranged, vacant, where: room });
   // Visited, it only shows, whatever the founder may do in it.
   const seen = visiting && held ? { ...held, may: { arrange: false, hang: false } } : held;
   useOfferOffice({ workspace: house.key, held, drawn: kept && !visiting ? drawn?.plan.offer : null });

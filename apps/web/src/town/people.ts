@@ -17,6 +17,7 @@ import {
   SQUARE,
   TABLE_UP,
   TEAM_BOARD,
+  type Block,
   type Place,
   type Room,
 } from '#src/town/room.ts';
@@ -131,6 +132,14 @@ function sideOf(room: Room, tag: string): 'left' | 'right' {
   return top && paper && paper.from[0] + paper.to[0] < top.from[0] + top.to[0] ? 'left' : 'right';
 }
 
+/** The desk tagged `tag` in `room`: its top, and whether it is faced from across, its chair on the far side; null without one. */
+export function deskIn(room: Pick<Room, 'blocks'>, tag: string): { top: Block; across: boolean } | null {
+  const top = room.blocks.find((b) => b.tag === tag && b.part?.startsWith('desk:'));
+  if (!top) return null;
+  const chair = room.blocks.find((b) => b.part?.startsWith('chair:') && (b.tag === tag || b.tag === tag.replace(/^desk:/, 'chair:')));
+  return { top, across: !!chair && chair.to[2] <= top.from[2] };
+}
+
 /** Where one standing at `place` is met: either side, and behind it and before it too. */
 const besideStanding = ({ x, z }: { x: number; z: number }): Pick<Spot, 'at' | 'right' | 'around'> => ({
   at: [x - CHAIR_MID, z],
@@ -202,10 +211,9 @@ export function castOf(frame: Seen, room: Room): Cast {
   /** The square behind a desk's chair on the left (or `right`) of the two it stands across: where the founder stands to talk, and gets
    *  into and out of the chair from. A desk faced from across, its chair on the far side, has that square beyond it. */
   const beside = (tag: string, side: 'left' | 'right' = 'left'): [number, number] => {
-    const top = room.blocks.find((b) => b.tag === tag && b.part?.startsWith('desk:'));
-    if (!top) return room.entry;
-    const chair = room.blocks.find((b) => b.part?.startsWith('chair:') && (b.tag === tag || b.tag === tag.replace(/^desk:/, 'chair:')));
-    const across = !!chair && chair.to[2] <= top.from[2];
+    const desk = deskIn(room, tag);
+    if (!desk) return room.entry;
+    const { top, across } = desk;
     return [
       side === 'left' ? top.from[0] + SQUARE / 2 : top.to[0] - SQUARE / 2,
       across ? top.from[2] - 1.5 * SQUARE : top.to[2] + 1.5 * SQUARE,

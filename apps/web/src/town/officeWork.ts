@@ -16,7 +16,7 @@ import { footprints, geometryOf, metaOf, type Geometry, type Seen } from '#src/t
 import { viewOf } from '#src/town/view.ts';
 import { leavesOf, type Hinged } from '#src/town/swing.ts';
 import type { Stage } from '#src/town/crowd.ts';
-import { doorOf, seatsOf } from '#src/town/moves.ts';
+import { desksOf, doorOf, seatsOf } from '#src/town/moves.ts';
 import type { Screen } from '#src/town/monitors.tsx';
 import { highestOn, touches } from '#src/town/officeShape.ts';
 import type { Block } from '#src/town/room.ts';
@@ -101,6 +101,7 @@ export function officeOf({ house, dark, density, layout, arranged, vacant }: Inp
   const helpers = room.places.filter((p) => p.of);
   const stage: Stage = {
     seats: seatsOf(room, floor),
+    desks: desksOf(room, floor),
     door: doorOf(room),
     floor,
     people: [...room.people, ...helpers.map((p) => p.person)],

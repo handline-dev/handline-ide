@@ -250,7 +250,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform3f(where('light'), ...SCREEN);
     let [moving, next] = [false, Infinity];
     for (const s of sprites) {
-      const sheet = sheetOf(s.url, s.look);
+      const sheet = sheetOf(s.url, s.look) ?? (s.until ? sheetOf(s.until, s.look) : null);
       if (!sheet) continue;
       bindOn(gl, 0, sheet.t);
       gl.uniform1f(where('up'), sheet.up);

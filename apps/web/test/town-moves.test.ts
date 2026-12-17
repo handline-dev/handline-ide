@@ -3,7 +3,7 @@ import { PEOPLE } from '@handline/app-core/look';
 import type { Activity } from '@handline/app-core/shared';
 import { crowdOf, SPEED, stepped, toDesks, type Mover, type Stage } from '#src/town/crowd.ts';
 import type { House, Person } from '#src/town/model.ts';
-import { changesOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
+import { changesOf, desksOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
 import { planOf } from '#src/town/plan.ts';
 import { freeAt, squaresOf, type Spot } from '#src/town/walk.ts';
 import { onSquare, SQUARE } from '#src/town/room.ts';
@@ -24,7 +24,7 @@ const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[
 const laid = (people: Person[]) => {
   const room = planOf({ house: house(people) });
   const floor = squaresOf({ w: room.w, d: room.d, solid: footprints(room.blocks), tile: SQUARE });
-  return { room, floor, seats: seatsOf(room, floor), door: doorOf(room) };
+  return { room, floor, seats: seatsOf(room, floor), desks: desksOf(room, floor), door: doorOf(room) };
 };
 /** The stage of a laid room. */
 const stageOf = (l: ReturnType<typeof laid>): Stage => ({
