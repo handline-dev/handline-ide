@@ -1,5 +1,5 @@
 // The fake daemon's inbox: results, decisions, blocks and prompts for the founder, newest first, on the inbox topic.
-import type { InboxItem, Timestamp } from '@handline/contract';
+import type { InboxItem, Prompt, Timestamp } from '@handline/contract';
 import { Failure, refused } from '#src/errors.ts';
 import { seedInbox } from '#src/fixtures.ts';
 
@@ -104,6 +104,17 @@ export class FakeInbox {
   closeAsks(task?: number): void {
     for (const i of this.items)
       if (i.comment !== undefined && !i.read && (task === undefined || i.task === task)) this.change(i, { read: true });
+  }
+
+  /** The open prompts its items carry. */
+  get prompts(): Prompt[] {
+    return this.items.flatMap((i) => (i.prompt && !i.read ? i.prompt : []));
+  }
+
+  /** Closes the item that carries prompt `id`, once it is answered, and tells that its Requests row is gone. */
+  closePrompt(id: string): void {
+    for (const i of this.items) if (i.prompt?.id === id && !i.read) this.change(i, { read: true });
+    this.host.emit('for_you', 'for_you.closed', { data: { kind: 'prompt', id } });
   }
 
   /** Closes one ask. */

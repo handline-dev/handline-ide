@@ -1,6 +1,8 @@
 // The fake daemon's task comments: the comments on a row, the asks to the founder they raise, and who was told.
 import type { Comment, CommentFile, CommentReader, MacAsk, Prompt, WarningAnswer } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
+import { promptRows } from '#src/promptrows.ts';
+import type { Session } from '#src/session.ts';
 import { TaskFailure, TaskStore, type Row } from '#src/taskstore.ts';
 import { FOUNDER } from '#src/founder.ts';
 
@@ -132,9 +134,10 @@ export class TaskComments extends TaskStore {
   /** What waits on the founder, by task, newest first. */
   pending(): Pending[] {
     const strength = { warning: 1, ask: 2, decide: 3, allow: 4 };
+    const prompts = promptRows(this.host.sessions.values() as Iterable<Session>, this.host.inbox.prompts);
     const answer = new Map<string, Pending>();
     for (const i of this.host.inbox.list({ unread: true, limit: 500 }).items) {
-      const kind = i.kind === 'ask' ? 'ask' : i.kind === 'decision' ? 'decide' : i.kind === 'prompt' ? 'allow' : null;
+      const kind = i.kind === 'ask' ? 'ask' : i.kind === 'decision' ? 'decide' : null;
       if (!kind || this.isDraft(i.task)) continue;
       const key = i.task === null ? `item:${i.id}` : `task:${i.task}`;
       const row = answer.get(key);
@@ -150,8 +153,8 @@ export class TaskComments extends TaskStore {
         task: i.task,
         title: t?.title ?? i.title,
         kind,
-        source: i.task !== null ? 'task' : i.kind === 'prompt' ? 'prompt' : 'comment',
-        id: i.task === null && i.prompt ? i.prompt.id : String(i.task ?? i.id),
+        source: i.task !== null ? 'task' : 'comment',
+        id: String(i.task ?? i.id),
         agent: i.agent,
         ask: null,
         warning: null,
@@ -159,7 +162,6 @@ export class TaskComments extends TaskStore {
         unread: v?.unread ?? 0,
         first_unread: v?.first_unread ?? null,
         last_at: i.created,
-        ...(i.task === null && i.prompt && { prompt: i.prompt }),
       });
     }
     // A proposal waiting for the founder is its own row to allow, as the daemon lists it (open, never applying), and so is a run he
@@ -209,7 +211,7 @@ export class TaskComments extends TaskStore {
     }
     const newest = (a: Pending, b: Pending) => b.last_at.localeCompare(a.last_at);
     const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
-    return [...answer.values(), ...shown].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest);
+    return [...answer.values(), ...prompts, ...shown].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest);
   }
 
   /** A draft's items wait on the draft, as the daemon leaves them out. */

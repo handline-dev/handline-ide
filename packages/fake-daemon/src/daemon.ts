@@ -14,7 +14,7 @@ import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
 import { agentOf } from '#src/tempview.ts';
-import { detailCarried, requestsCarried } from '#src/carried.ts';
+import { detailCarried, forYouCarried } from '#src/carried.ts';
 import { FakeRules } from '#src/workspacerules.ts';
 import { FakeAgentContext } from '#src/agentcontext.ts';
 import { FakeSchedules } from '#src/schedules.ts';
@@ -259,8 +259,7 @@ export class FakeDaemon {
       agent: f.agent ?? null,
       title: f.title ?? null,
       target: f.agent ? { screen: 'agent', id: f.agent } : null,
-      data:
-        this.seeded && topic === 'for_you' && type !== 'for_you.notice' ? { ...f.data, requests: requestsCarried(this) } : (f.data ?? {}),
+      data: this.seeded && topic === 'for_you' && type !== 'for_you.notice' ? forYouCarried(this, type, f.data) : (f.data ?? {}),
     };
     // devices is live only, as the daemon's: cursor 0 and never in the log
     const e = topic === 'devices' ? { cursor: 0, ...fields } : this.log.append(fields);
@@ -268,6 +267,7 @@ export class FakeDaemon {
     if (type === 'agent.removed' && f.agent) {
       this.admin.prefs.forget(f.agent);
       this.teams.left();
+      this.emit('for_you', 'for_you.changed'); // its open prompt's row went with it
     }
     const extra = this.seeded && type === 'agent.changed' && f.agent ? detailCarried(this, f.agent) : null;
     if (extra) this.emit('agents', 'agent.detail', { agent: f.agent, data: extra });
@@ -403,6 +403,7 @@ export class FakeDaemon {
         actor,
         script: this.script,
         chat: this.chat,
+        inbox: this.inbox,
         agent,
         byTerminal: (id) => byTerminal(new Map([...this.sessions, ...this.script.shells]), id),
         iso: () => this.iso(),

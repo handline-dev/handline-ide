@@ -20,12 +20,14 @@ function sections(answer: Record<string, unknown>, names: string[]) {
   return { order, rows };
 }
 
-/** RequestsChange: the answer of requests.view (decided page 10) now, every row in it. */
-export function requestsCarried(d: ModuleHost): Record<string, unknown> {
-  const v = requestsView(d, {}) as Record<string, unknown>;
-  return {
+/** A for_you event's data with its RequestsChange, the answer of requests.view (decided page 10) now, every row in it; one that tells an
+ * item opened or closed has the count of the turn too. */
+export function forYouCarried(d: ModuleHost, type: string, data?: Record<string, unknown>): Record<string, unknown> {
+  const v = requestsView(d, {}) as Record<string, unknown> & { counts: { turn: number } };
+  const requests = {
     view: { ...sections(v, ['turn', 'alerts', 'later']), counts: v.counts, decided: v.decided, decided_more: v.decided_more },
   };
+  return { ...data, ...(type !== 'for_you.changed' && { count: v.counts.turn }), requests };
 }
 
 /** agent.detail's data: what agent.get adds to the agent's row, with its key; null for an agent the fake does not run. */

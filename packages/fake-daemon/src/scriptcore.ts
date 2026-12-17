@@ -5,6 +5,7 @@ import { FakeProposals } from '#src/proposals.ts';
 import { BANNER, PROMPT_LINES } from '#src/fixtures.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { outputFor, snapshotOf } from '#src/bytes.ts';
+import { promptTitle } from '#src/promptrows.ts';
 import { row, tid, view, visible, type Session, type TaskCounter } from '#src/session.ts';
 
 export interface Host {
@@ -24,7 +25,7 @@ export interface Host {
 type Who = { caller: Caller };
 
 /** How an answered prompt ended, in the daemon's words; `key` is the option picked, null for typed text. */
-const answerLabel = (prompt: Prompt, key: string | null): string => {
+export const answerLabel = (prompt: Prompt, key: string | null): string => {
   if (prompt.kind === 'question') return key === 'esc' ? 'Cancelled' : 'Answered';
   if (key === 'always') return 'Allowed always';
   return key === 'allow' || prompt.options.find((o) => o.key === key)?.answer === 'yes' ? 'Allowed' : 'Denied';
@@ -162,21 +163,23 @@ export class ScriptCore {
     this.setState(s, 'waiting');
     this.host.emit('for_you', 'for_you.opened', {
       title: 'Run a command',
-      data: { item: { kind: 'prompt', id: prompt.id, agent: s.fx.name, title: prompt.command, task: null, prompt }, count: 1 },
+      data: { item: { kind: 'prompt', id: prompt.id, agent: s.fx.name, title: promptTitle(prompt), task: null, prompt } },
     });
   }
 
-  /** Closes s's prompt, kept as ended with label and who answered it (null for nobody). */
+  /** Closes s's prompt, kept as ended with label and who answered it (null for nobody), and tells that its Requests row is gone. */
   endPrompt(s: Session, label: string, by: string | null) {
-    if (s.prompt) s.ended = { ...s.ended, [s.prompt.id]: { answer_label: label, answer_by: by } };
+    if (!s.prompt) return;
+    const { id } = s.prompt;
+    s.ended = { ...s.ended, [id]: { answer_label: label, answer_by: by } };
     s.prompt = null;
+    this.host.emit('for_you', 'for_you.closed', { data: { kind: 'prompt', id } });
   }
 
   /** Answers s's prompt with an option's key, or null for typed text. */
   answer(s: Session, key: string | null, actor: Actor) {
     const label = s.prompt ? answerLabel(s.prompt, key) : 'Denied';
     const command = s.prompt?.command;
-    if (s.prompt) this.host.emit('for_you', 'for_you.closed', { data: { kind: 'prompt', id: s.prompt.id, count: 0 } });
     this.endPrompt(s, label, actor.name);
     if (label === 'Answered' || label === 'Cancelled') {
       s.queue = [() => this.setState(s, 'idle')];

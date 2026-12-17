@@ -102,7 +102,6 @@ export const MACOS_SEEDS: Record<string, (d: FakeDaemon) => void> = {
           since: FOUR.since,
           macos: FOUR,
         },
-        count: d.tasks.pending().filter((r) => r.kind !== 'warning').length,
         notice: {
           id: 'macos:1',
           kind: 'allow',

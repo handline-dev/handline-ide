@@ -17,7 +17,7 @@ import { assignLooks } from '#src/looks.ts';
 import { loadOf, newestOf } from '#src/deviceload.ts';
 import { OWNER } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
-import { detail, loadReply, newSession, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
+import { detail, loadReply, newSession, promptsOf, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
 
 /** What these methods need of the daemon that hosts them. */
 export interface CoreHost {
@@ -189,8 +189,7 @@ export function coreCall({
       for (const t of (p.topics as Topic[] | undefined) ?? []) c.topics?.delete(t);
       return {};
     case 'prompt.list': {
-      const s = agent();
-      return { prompts: s.prompt ? [s.prompt] : [] };
+      return { prompts: promptsOf(agent(), d.inbox) };
     }
     case 'tools.install':
       return installTool(d, p);

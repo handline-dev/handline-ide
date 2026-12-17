@@ -12,6 +12,7 @@ import type {
   Timestamp,
 } from '@handline/contract';
 import { BANNER, type AgentFixture } from '#src/fixtures.ts';
+import type { FakeInbox } from '#src/inbox.ts';
 import { identOf } from '#src/names.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { lookOf } from '#src/looks.ts';
@@ -172,10 +173,16 @@ export function view(s: Session, tasks: TaskCounter): AgentView {
   };
 }
 
+/** An agent's open prompts: its session's, and those a seed put in the inbox. */
+export const promptsOf = (s: Session, inbox: FakeInbox): Prompt[] => [
+  ...(s.prompt ? [s.prompt] : []),
+  ...inbox.prompts.filter((p) => p.agent === s.fx.name),
+];
+
 /** agent.get; its mode and effort are the ones a session starts with, and its session_mode in force is its own, else its workspace's (wsMode). */
 export function detail(
   s: Session,
-  { sessions, tasks, rules }: { sessions: Map<string, Session>; tasks: TaskCounter; rules: FakeRules },
+  { sessions, tasks, rules, inbox }: { sessions: Map<string, Session>; tasks: TaskCounter; rules: FakeRules; inbox: FakeInbox },
   wsMode: 'terminal' | 'chat' = 'terminal',
 ): AgentDetail {
   const settings = settingsOf(sessions, s);
@@ -190,7 +197,7 @@ export function detail(
     ...(s.open && s.unprompted && { session_unprompted: true }),
     input_holders: s.structured ? [] : [s.holder],
     account_pick: { account: s.fx.account, reason: 'fixture' },
-    prompt: s.prompt,
+    prompt: promptsOf(s, inbox)[0] ?? null,
     macos_ask: s.macosAsk ?? null,
     settings: {
       ...settings,

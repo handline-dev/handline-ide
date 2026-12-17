@@ -5,10 +5,23 @@ import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
 import { withStructured } from '#src/structured-controls.ts';
 import type { FakeChat } from '#src/chat.ts';
+import type { FakeInbox } from '#src/inbox.ts';
+import { answerLabel } from '#src/scriptcore.ts';
 import { replyOf, runParams, startRun, stopRun } from '#src/runs.ts';
 import { PROPOSAL_HANDLERS, teamOf } from '#src/proposals.ts';
 import { STRIP_HANDLERS } from '#src/strip.ts';
-import { DAEMON_HOLDER, newSession, row, scrolledOff, styledRow, tid, visible, type Attach, type Session } from '#src/session.ts';
+import {
+  DAEMON_HOLDER,
+  newSession,
+  promptsOf,
+  row,
+  scrolledOff,
+  styledRow,
+  tid,
+  visible,
+  type Attach,
+  type Session,
+} from '#src/session.ts';
 import type { AgentFixture } from '#src/fixtures.ts';
 import { refuseAlways, refuseTyping } from '#src/owners.ts';
 
@@ -37,6 +50,7 @@ export interface Call {
   actor: Actor;
   script: Script;
   chat: FakeChat;
+  inbox: FakeInbox;
   agent(): Session;
   byTerminal(id: unknown): Session;
   iso(): Timestamp;
@@ -205,12 +219,12 @@ const BASE: Record<string, (h: Call) => unknown> = {
     return script.accepted(`${s.fx.name}: opened in its terminal, in the same conversation`);
   },
   'prompt.answer': (h) => {
-    const { c, p, actor, script, agent } = h;
+    const { c, p, actor, script, inbox, agent } = h;
     const s = agent();
-    script.gate(s, c);
-    const open = s.prompt;
-    if (!open || open.id !== p.prompt) {
-      const ended = s.ended?.[String(p.prompt)];
+    const open = promptsOf(s, inbox).find((x) => x.id === p.prompt);
+    const ended = open ? undefined : s.ended?.[String(p.prompt)];
+    if (!ended && (!open || open === s.prompt)) script.gate(s, c); // one a seed put in the inbox needs no session
+    if (!open) {
       if (!ended) throw new Failure('not_found', `no prompt ${String(p.prompt)}`, { what: 'prompt' });
       const reason = `this prompt ended: ${ended.answer_label}; nothing was sent`;
       throw refused({ gate: 'prompt_settled', reason, data: { prompt: { id: p.prompt, ...ended } } });
@@ -232,7 +246,12 @@ const BASE: Record<string, (h: Call) => unknown> = {
     } else throw badRequest('this prompt takes one of its option keys', 'choice');
     refuseAlways(c.role, p.choice);
     for (const k of given) script.record({ s, kind: 'key', value: k, actor: actor.name });
-    script.answer(s, typeof text === 'string' ? null : given[0], actor);
+    const key = typeof text === 'string' ? null : given[0];
+    if (open === s.prompt) script.answer(s, key, actor);
+    else {
+      s.ended = { ...s.ended, [open.id]: { answer_label: answerLabel(open, key), answer_by: actor.name } };
+      inbox.closePrompt(open.id);
+    }
     return script.accepted('Answered.');
   },
   'input.take': (h) => {

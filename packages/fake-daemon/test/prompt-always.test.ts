@@ -11,6 +11,7 @@ const labels = (p: unknown) => (p as Prompt).options.map((o) => o.label);
 /** A client of this role on the always-allow seed, the open prompt also an item between two others in the agent's chat. */
 async function seeded(role: Role) {
   const { daemon, client } = setup({ role });
+  daemon.inbox.clear(); // the fixtures' own prompt is this agent's too
   applySeeds(daemon, 'always-allow');
   const session = daemon.sessions.get(agent)!;
   session.open = true; // answering needs a session, which the seed leaves closed
