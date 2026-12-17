@@ -1,17 +1,22 @@
 // An office's menu, from its name in the town's bar: the team's name (Enter renames it, workspace.set; a name the daemon refuses says
-// why in a toast), the office's layout, Compact or Roomy, kept per office in this browser, and for a roomy one another arrangement.
-import { useWrite } from '@handline/app-data';
-import { ChevronDown, Dices, DoorOpen, LayoutGrid, Move } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+// why in a toast), the office's layout, kept per office in this browser, and for a roomy one another arrangement. An arranged office's
+// owner may use a layout instead, which sets the arrangement aside (office.reset), and bring it back (office.restore).
+import { useOfficeReset, useOfficeRestore, useWrite } from '@handline/app-data';
+import { useHello } from '@handline/app-react';
+import { ChevronDown, Dices, DoorOpen, LayoutGrid, Move, Undo2 } from 'lucide-react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
+import { pickLayout } from '#src/town/LayoutPick.tsx';
+import { whyOf } from '#src/town/useArrange.ts';
 import type { Visits } from '#src/town/Visit.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
+import { toast } from '#src/ui/toast.tsx';
 
 /** An office's layout, kept per office. */
 export const useDensity = (team: string) =>
@@ -25,9 +30,11 @@ export function RoomMenu(props: {
   density: Density;
   /** Arranged by hand: drawn as arranged, whatever the layout picked. */
   arranged?: boolean;
+  /** An arrangement was set aside, which office.restore brings back. */
+  aside?: boolean;
   onDensity: (d: Density) => void;
-  /** Opens the layouts to pick from (LayoutPick.tsx). */
-  onPick: () => void;
+  /** The office drawn in a layout, for the layouts to pick from (LayoutPick.tsx). */
+  preview: (d: Density) => ReactNode;
   onReroll: () => void;
   /** Starts arranging the office, for one the office's rules let arrange it. */
   onArrange?: () => void;
@@ -64,8 +71,11 @@ export function RoomMenu(props: {
 /** How many offices to visit are listed before one is searched for. */
 const LISTED = 8;
 
-function Room({ team, name, density, arranged, onPick, onReroll, onArrange, visits }: Parameters<typeof RoomMenu>[0]) {
+function Room({ team, name, density, arranged, aside, preview, onDensity, onReroll, onArrange, visits }: Parameters<typeof RoomMenu>[0]) {
   const set = useWrite('workspace.set');
+  const owner = useHello()?.role === 'owner';
+  const reset = useOfficeReset(team);
+  const restore = useOfficeRestore(team);
   const [typed, setTyped] = useState(name);
   const officeOf = (key: string) => visits?.offices.find((o) => o.key === key);
   const rename = () => {
@@ -74,6 +84,13 @@ function Room({ team, name, density, arranged, onPick, onReroll, onArrange, visi
     if (!/[a-z]/i.test(typed) || next === name) return setTyped(name);
     set.mutate({ workspace: team, name: next });
   };
+  const pick = async () => {
+    const d = await pickLayout(density, preview);
+    if (!d) return;
+    onDensity(d);
+    if (arranged) await reset.mutateAsync({ workspace: team }).catch((e: unknown) => toast(whyOf(e), { tone: 'warning' }));
+  };
+  const bringBack = () => restore.mutateAsync({ workspace: team }).catch((e: unknown) => toast(whyOf(e), { tone: 'warning' }));
   const renameOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) rename();
@@ -83,10 +100,14 @@ function Room({ team, name, density, arranged, onPick, onReroll, onArrange, visi
       <Field label="Name">
         <Input value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={rename} onKeyDown={renameOnEnter} />
       </Field>
-      {!arranged && (
-        <Button variant="soft" onClick={onPick}>
-          <LayoutGrid size={14} />
-          Layout: {WORD[density]}
+      {(!arranged || owner) && (
+        <Button variant="soft" icon={<LayoutGrid />} busy={reset.isPending} onClick={() => void pick()}>
+          Layout: {arranged ? 'Arranged' : WORD[density]}
+        </Button>
+      )}
+      {owner && aside && !arranged && (
+        <Button variant="soft" icon={<Undo2 />} busy={restore.isPending} onClick={() => void bringBack()}>
+          Back to my arrangement
         </Button>
       )}
       {!arranged && density === 'roomy' && (

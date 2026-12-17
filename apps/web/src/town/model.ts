@@ -27,6 +27,8 @@ export type Person = {
   steps?: { done: number; total: number } | null;
   why?: string | null;
   team?: string;
+  /** The id of the team of its workspace it is in (House.teams); none when in no team. */
+  teamId?: number;
   role?: string;
   model?: string | null;
   effort?: string | null;
@@ -53,6 +55,8 @@ export type House = {
   working: number;
   /** How many of the founder's turn are in it, as the daemon counts them: the number its desk, sign and row show. */
   turn: number;
+  /** Its workspace's teams in their order, which its office has a room for each of; none when it has no teams. */
+  teams?: { id: number; name: string }[];
   hq?: boolean;
   /** A joined cluster's id ('' or none for this board's): its own keys and its people's carry `@<cluster>/` (joined.tsx). */
   cluster?: string;
@@ -83,6 +87,7 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
   steps: a.steps ?? null,
   why: holdLine(a),
   team,
+  ...(a.team === undefined ? {} : { teamId: a.team }),
   role: a.role?.trim() ?? '',
   model: a.model ?? null,
   effort: a.effort ?? null,
@@ -133,6 +138,7 @@ export function townOf({
       people,
       working: people.filter((p) => p.activity === 'working').length,
       turn: counts[w.key] ?? 0,
+      ...(w.teams?.length ? { teams: w.teams.map(({ id, name }) => ({ id, name })) } : {}),
     };
   });
   // Who asks the founder something that wants an answer; a comment or a note only tells.

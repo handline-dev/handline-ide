@@ -1,11 +1,11 @@
 // An office's history: the bar's History button, and its panel at the right of the office, newest first: who changed what, when, what
-// they said of it, and Undo, or who took it back.
+// they said of it, and Undo, or who took it back; the changes to its workspace's teams among them.
 import { useNameOf, useRead } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
+import { useHello, useMe } from '@handline/app-react';
 import { History, Undo2, X } from 'lucide-react';
 import { agoOrDate } from '@handline/app-core/shared';
-import { rowsOf, whatOf, type Row } from '#src/town/changes.ts';
-import { useUndo } from '#src/town/useUndo.ts';
+import { historyOf, type Entry } from '#src/town/changes.ts';
+import { useTeamsUndo, useUndo } from '#src/town/useUndo.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
@@ -33,7 +33,7 @@ export function HistoryButton({ open, onFlip }: { open: boolean; onFlip: () => v
 }
 
 /** The history of `workspace`'s office; `bottom`: how much of the pane's bottom it keeps clear of; `undoes`: whoever looks may take a change
- *  back, told to `onUndone`. */
+ *  of the office back, told to `onUndone`; the owner may take back a change to the teams. */
 export function OfficeHistory({
   workspace,
   undoes,
@@ -50,9 +50,14 @@ export function OfficeHistory({
   const { rightCover } = useTownShown();
   const narrow = useNarrow();
   const read = useRead('office.changes', { workspace });
-  const { busy, undo } = useUndo(workspace, onUndone);
+  const teams = useRead('teams.changes', { workspace });
+  const office = useUndo(workspace, onUndone);
+  const team = useTeamsUndo(workspace);
+  const owner = useHello()?.role === 'owner' && !narrow;
   useEscape(onClose);
-  const all = read.data?.changes;
+  // A daemon that keeps no teams' changes has none to show.
+  const teamChanges = teams.isError ? [] : teams.data?.changes;
+  const all = read.data?.changes && teamChanges && historyOf(read.data.changes, teamChanges);
   return (
     <div
       className={`pointer-events-none absolute top-3 z-10 flex flex-col ${narrow ? 'left-3' : 'w-96'}`}
@@ -71,16 +76,19 @@ export function OfficeHistory({
           {!all && !read.isError && <ListLoading rows={3} />}
           {!all && read.isError && <LoadFailed what="History" retry={read.refetch} error={read.error} className="px-3" />}
           {all?.length === 0 && <Empty text="No changes" />}
-          {rowsOf(all ?? []).map((row) => (
-            <ChangeRow
-              key={row.change.id}
-              workspace={workspace}
-              row={row}
-              what={whatOf(row.change, all ?? [])}
-              busy={'undo' in row && busy === row.undo}
-              onUndo={undoes ? (change) => void undo(change) : undefined}
-            />
-          ))}
+          {all?.map((entry) => {
+            const { busy, undo } = entry.of === 'office' ? office : team;
+            const may = entry.of === 'office' ? undoes : owner;
+            return (
+              <ChangeRow
+                key={`${entry.of}:${entry.row.change.id}`}
+                workspace={workspace}
+                entry={entry}
+                busy={'undo' in entry.row && busy === entry.row.undo}
+                onUndo={may ? (change) => void undo(change) : undefined}
+              />
+            );
+          })}
         </div>
       </div>
     </div>
@@ -89,14 +97,12 @@ export function OfficeHistory({
 
 function ChangeRow({
   workspace,
-  row,
-  what,
+  entry: { row, what },
   busy,
   onUndo,
 }: {
   workspace: string;
-  row: Row;
-  what: string;
+  entry: Entry;
   busy: boolean;
   onUndo?: (change: number) => void;
 }) {

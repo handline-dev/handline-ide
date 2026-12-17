@@ -1,10 +1,11 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
 // A click on a person, a desk or its papers opens its chat or tasks; on the floor it walks there. Standing beside one opens the same in the
 // nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
+import { Layer } from '#src/town/Layer.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
@@ -24,7 +25,6 @@ import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
 import type { Pair } from '#src/town/zoom.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
-import { pickLayout } from '#src/town/LayoutPick.tsx';
 import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
@@ -84,7 +84,8 @@ type Props = {
   demo?: boolean;
   /** What is lit, the rest dimmed (Spotlight.tsx). */
   spot?: string | null;
-  /** An example office's layout, wide when left out. */
+  /** An example office's layout, wide when left out. Given, the office is a preview of it: its people go without names, which would cover the
+   *  signs of its rooms as small as it is. */
   shown?: Density;
   /** The offices to visit from here; `back` in it: this one is being visited, so it only shows. */
   visits?: Visits;
@@ -137,7 +138,8 @@ export function Inside(props: Props) {
             density={density}
             arranged={!!arranged}
             onDensity={setDensity}
-            onPick={() => void pickLayout(density, (d) => <Preview house={house} shown={d} />).then((d) => d && setDensity(d))}
+            aside={!!held?.aside}
+            preview={(d) => <Preview house={house} shown={d} />}
             onReroll={reroll}
             visits={visits}
             onArrange={held?.may.arrange && held.layout && !arranging ? () => setArranging(true) : undefined}
@@ -171,6 +173,7 @@ function InRoom({
   cameIn,
   onBack,
   demo = false,
+  shown: previewed,
   spot,
   crowd,
   office,
@@ -358,7 +361,7 @@ function InRoom({
                     </Layer>
                     <People founder={founder} crowd={crowd} cheers={cheers} />
                     <Layer drawn={seen} scale={scale} shown={shown}>
-                      <Names drawn={drawn} crowd={crowd} scale={scale} hires={!visits?.back} />
+                      {!previewed && <Names drawn={drawn} crowd={crowd} scale={scale} hires={!visits?.back} />}
                     </Layer>
                     {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
                   </OfficePicture>
@@ -432,31 +435,4 @@ const roomOf = (drawn: Drawn) => ({ w: drawn.w, h: drawn.h, toPixel: drawn.groun
 function Preview({ house, shown }: { house: House; shown: Density }) {
   const [copy] = useState<House>(() => ({ ...house, key: `pick:${house.key}` }));
   return <Inside key={shown} house={copy} cameIn={false} onBack={() => undefined} demo shown={shown} />;
-}
-
-/** One layer of what is drawn over or under the office's pictures, in the pictures' own pixels; it takes no clicks. `shown`: how much it
- *  shows, fading out with the people as the office is arranged; gone at 0. */
-function Layer({
-  drawn,
-  scale,
-  shown = 1,
-  children,
-}: {
-  drawn: { w: number; h: number };
-  scale: number;
-  shown?: number;
-  children: ReactNode;
-}) {
-  if (shown <= 0) return null;
-  return (
-    <svg
-      width={drawn.w * scale}
-      height={drawn.h * scale}
-      viewBox={`0 0 ${drawn.w} ${drawn.h}`}
-      className="pointer-events-none absolute top-0 left-0 overflow-visible"
-      style={shown < 1 ? { opacity: shown } : undefined}
-    >
-      {children}
-    </svg>
-  );
 }

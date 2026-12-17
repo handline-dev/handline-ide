@@ -31,6 +31,9 @@ export const useOfficeUndo = (workspace: string) => useWrite('office.undo', queu
 /** Resets `workspace`'s office, after the changes on their way. */
 export const useOfficeReset = (workspace: string) => useWrite('office.reset', queueOf(workspace));
 
+/** Brings back the arrangement a reset of `workspace`'s office set aside, after the changes on their way. */
+export const useOfficeRestore = (workspace: string) => useWrite('office.restore', queueOf(workspace));
+
 /** A change made here: its ops, the version it makes (until it is answered, the one it will if all before it are taken) and when it was
  *  made, in ms. */
 export type OfficeMade = { ops: Params['ops']; version: number; at: number };

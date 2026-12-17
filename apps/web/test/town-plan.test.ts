@@ -209,3 +209,71 @@ describe('planOf', () => {
     }
   });
 });
+
+describe('planWide by team', () => {
+  /** `sizes` people in each team in turn, then `none` in no team. */
+  const teamed = (sizes: number[], none: number): House => {
+    const teams = sizes.map((_, t) => ({ id: t + 1, name: `T${t + 1}` }));
+    const people = [
+      ...Array.from({ length: none }, (_, i) => person(`n${i}`, 'working')),
+      ...sizes.flatMap((n, t) => Array.from({ length: n }, (_, i): Person => ({ ...person(`t${t}-${i}`, 'working'), teamId: t + 1 }))),
+    ];
+    return { ...house(people), teams };
+  };
+  const xOf = (room: Room, tag: string) => {
+    const b = room.blocks.find((k) => k.tag === tag && k.part?.startsWith('desk:'))!;
+    return (b.from[0] + b.to[0]) / 2;
+  };
+
+  it('gives each team a room in team order under its name, and those in no team the hire desk beside the hall', () => {
+    const room = planWide({ house: teamed([3, 5, 2], 4), rows: 1 });
+    expect(room.signs?.map((s) => s.text)).toEqual(['T1', 'T2', 'T3']);
+    const spans = [3, 5, 2].map((n, t) => Array.from({ length: n }, (_, i) => xOf(room, `desk:t${t}-${i}`)));
+    spans.forEach((xs, t) => {
+      expect(Math.max(...xs), `T${t + 1} before the next`).toBeLessThan(Math.min(...(spans[t + 1] ?? [Infinity])));
+      const { mid, w } = room.signs![t];
+      expect(mid - w / 2).toBeLessThan(Math.min(...xs));
+      expect(mid + w / 2).toBeGreaterThan(Math.max(...xs));
+    });
+    const none = [...Array.from({ length: 4 }, (_, i) => xOf(room, `desk:n${i}`)), xOf(room, HIRE_DESK)];
+    expect(Math.min(...none)).toBeGreaterThan(Math.max(...spans.flat()));
+  });
+
+  it('puts a team past twelve in rooms side by side, its name in each, and lets everyone walk to their seats', () => {
+    for (const rows of [1, 2, 3, 4]) {
+      const room = planWide({ house: teamed([13, 2], 3), rows });
+      expect(room.signs?.map((s) => s.text)).toEqual(['T1', 'T1', 'T2']);
+      walkable(room, `rows ${rows}`);
+    }
+  });
+
+  it('never parts the rooms of a team with the way through', () => {
+    const cases: [number[], number][] = [
+      [[1, 13], 3],
+      [[20, 13], 0],
+      [[13, 25], 0],
+      [[4, 16, 13], 2],
+    ];
+    for (const [sizes, none] of cases)
+      for (const rows of [1, 2, 3, 4, 5]) {
+        const room = planWide({ house: teamed(sizes, none), rows });
+        const sides = room.blocks.filter((b) => b.kind === 'side');
+        sizes.forEach((n, t) => {
+          const desks = Array.from({ length: n }, (_, i) =>
+            room.blocks.find((b) => b.tag === `desk:t${t}-${i}` && b.part?.startsWith('desk:'))!,
+          );
+          const xs = [...new Set(desks.map((b) => (b.from[0] + b.to[0]) / 2))].sort((a, b) => a - b);
+          const z = desks[0].from[2];
+          xs.slice(1).forEach((x, i) => {
+            const walls = sides.filter((w) => w.from[0] > xs[i] && w.to[0] < x && w.from[2] <= z && w.to[2] >= z);
+            expect(walls.length, `${sizes} rows ${rows} T${t + 1}`).toBeLessThanOrEqual(1);
+          });
+        });
+      }
+  });
+
+  it('keeps an office with no teams as it was', () => {
+    expect(planWide({ house: team(9) }).signs).toBeUndefined();
+    expect(planWide({ house: { ...team(9), teams: [{ id: 1, name: 'Gone' }] } }).signs).toBeUndefined();
+  });
+});

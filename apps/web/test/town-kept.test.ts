@@ -39,7 +39,19 @@ describe('keptRoom', () => {
     for (let n = 1; n <= 20; n++)
       for (const density of DENSITIES)
         for (const layout of [0, 1, 7, 18]) {
-          const h = house(n, n + layout);
+          const plain = house(n, n + layout);
+          // Every third in a team of two, so a team office is kept too.
+          const teamed = { ...plain, people: plain.people.map((p, i) => (i % 3 ? p : { ...p, teamId: 1 + (i % 2) })) };
+          const h =
+            layout % 2
+              ? {
+                  ...teamed,
+                  teams: [
+                    { id: 1, name: 'A' },
+                    { id: 2, name: 'B' },
+                  ],
+                }
+              : plain;
           const room = fittedRoom({ house: h, dark: new Set(['p1']), density, layout });
           const kept = keptOf(room);
           expect(kept?.pieces.length, `${density} ${n}`).toBeGreaterThan(n);

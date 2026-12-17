@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import type { OfficeChange } from '@handline/client';
-import { rowsOf, whatOf } from '#src/town/changes.ts';
+import type { OfficeChange, TeamChange } from '@handline/client';
+import { historyOf, rowsOf, whatOf } from '#src/town/changes.ts';
 
 const change = (id: number, c: Partial<OfficeChange> = {}): OfficeChange => ({
   id,
@@ -44,4 +44,27 @@ test('an undo marks the change it took back, and its own undo makes that one sta
   const redo = change(3, { ops: [], undoes: 2 });
   const again = { ...undo, undone_by: 3 };
   expect(rowsOf([redo, again, first])).toEqual([{ change: first, undo: 3 }]);
+});
+
+test("the history lists the office's changes and its teams' as one, newest first", () => {
+  const team = (id: number, at: string): TeamChange => ({
+    id,
+    by: 'a1',
+    at,
+    op: 'move',
+    what: 'moved ui to App',
+    said: '',
+    undoes: null,
+    undone_by: null,
+  });
+  const all = historyOf(
+    [change(1, { at: '2026-12-11T00:00:00Z' }), change(2, { at: '2026-12-13T00:00:00Z' })],
+    [team(7, '2026-12-12T00:00:00Z')],
+  );
+  expect(all.map((e) => [e.of, e.row.change.id])).toEqual([
+    ['office', 2],
+    ['teams', 7],
+    ['office', 1],
+  ]);
+  expect(all[1].what).toBe('moved ui to App');
 });

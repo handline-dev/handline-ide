@@ -19,6 +19,7 @@ import { leavesOf, type Hinged } from '#src/town/swing.ts';
 import type { Stage } from '#src/town/crowd.ts';
 import { desksOf, doorOf, seatsOf } from '#src/town/moves.ts';
 import type { Screen } from '#src/town/monitors.tsx';
+import { lettering, signBlocks } from '#src/town/teamSigns.ts';
 import { highestOn, touches } from '#src/town/officeShape.ts';
 import type { Block } from '#src/town/room.ts';
 import { keptRoom } from '#src/town/kept.ts';
@@ -107,15 +108,17 @@ export function officeOf({ house, dark, density, layout, arranged, vacant }: Inp
     floor,
     people: [...room.people, ...helpers.map((p) => p.person)],
     looks: new Map(helpers.map((p) => [p.person.key, p.of ?? p.person.key])),
-    layout: arranged ? `${room.w} v${arranged.version}` : `${room.w} ${layout}`,
+    // By team, a room grows or shrinks as one joins or leaves it, the rows staying: one moved walks to its new desk.
+    layout: arranged ? `${room.w} v${arranged.version}` : room.signs ? `${room.d} ${layout} by team` : `${room.w} ${layout}`,
   };
   // Hinged by the corner, it opens into the room, away from the viewer.
   const leaves = leavesOf(room.blocks, DOOR, 'right');
   const last = Math.round(room.w / STOP);
   const clamp = (stop: number) => Math.max(0, Math.min(last, stop));
   // One picture size from every place.
-  const range: Room = { ...fitted, eyes: [0, fitted.w] };
-  const size = viewOf(range);
+  const bare: Room = { ...fitted, eyes: [0, fitted.w] };
+  const size = viewOf(bare);
+  const range = bare.signs ? { ...bare, blocks: [...bare.blocks, ...signBlocks(bare.signs, size, lettering())] } : bare;
   const wallBlocks = range.blocks.filter(inFront);
   const insideBlocks = range.blocks.filter((b) => !inFront(b));
   const doors = leaves ? [{ tag: DOOR, leaves }] : [];

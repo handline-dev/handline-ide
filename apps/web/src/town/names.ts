@@ -52,6 +52,8 @@ export function lineUp<T>(
 /** The longest start of a text, with an ellipsis, no wider than `room`; at least its first letter. */
 export function cut(text: string, room: number, width: (text: string) => number): string {
   if (width(text) <= room) return text;
-  for (let n = text.length - 1; n > 1; n--) if (width(`${text.slice(0, n)}…`) <= room) return `${text.slice(0, n)}…`;
-  return `${text.slice(0, 1)}…`;
+  const letters = [...text];
+  const first = (n: number) => `${letters.slice(0, n).join('')}…`;
+  for (let n = letters.length - 1; n > 1; n--) if (width(first(n)) <= room) return first(n);
+  return first(1);
 }

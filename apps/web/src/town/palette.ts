@@ -26,10 +26,11 @@ export const SHADOW: RGB = [209 / 255, 204 / 255, 214 / 255];
 /** Behind a person in the look editor. */
 export const LOOK_BACK = css([241, 237, 226]);
 export const SWATCH = { lit: css(WORKING_GLOW), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };
-/** A building's name on its dark sign. */
-export const SIGN_INK = css([244, 239, 226]);
+/** A sign's dark board and the name on it: a building's, a team's in its room (teamSigns.ts). */
+export const SIGN: Record<'board' | 'ink', RGB> = { board: [58, 62, 72], ink: [244, 239, 226] };
+export const SIGN_INK = css(SIGN.ink);
 /** A sign's plate, drawn over the building's own where the city is shown too small for a name to fit that one. */
-export const SIGN_PLATE = css([58, 62, 72]);
+export const SIGN_PLATE = css(SIGN.board);
 /** The HQ's screen (street.ts builds it), and on it the count's disc while nothing waits. */
 export const SCREEN_DARK: RGB = [34, 38, 50];
 export const SCREEN_PLATE = css(SCREEN_DARK);

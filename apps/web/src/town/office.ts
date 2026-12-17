@@ -57,9 +57,10 @@ const sigOf = ({ house, dark, density, layout, arranged, vacant }: Input) =>
     arranged ? JSON.stringify(arranged.layout) : '-',
     !!vacant,
     house.turn,
+    (house.teams ?? []).map((t) => `${t.id}:${t.name}`).join(','),
     ...house.people.map(
       (p) =>
-        `${p.key}:${p.tag ?? p.name}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
+        `${p.key}:${p.tag ?? p.name}:${p.teamId ?? ''}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
     ),
     ...(house.visitors ?? []).map((v) => `visit:${v.key}:${v.name}:${lookKey(lookOf(v))}:${v.visit?.tag}:${v.visit?.more}`),
     dark,
