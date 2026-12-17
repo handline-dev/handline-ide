@@ -57,7 +57,6 @@ export {
   type Fail,
   type NavigateTo,
   PAGE_SETTINGS,
-  type PageSettings,
   type ShellApi,
   type ShellCluster,
   type ShellDaemon,
@@ -71,6 +70,7 @@ export {
   type WebSize,
 } from '#src/shell.ts';
 export { isCommandLine, type KeptCaller, Store } from '#src/store.ts';
+export { byTeam } from '#src/teams.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
 export { linkIn, linkParts } from '#src/text-links.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';

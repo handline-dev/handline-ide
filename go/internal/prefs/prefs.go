@@ -21,7 +21,7 @@ type Nav struct {
 	Hidden     []string `json:"hidden"`
 	Layout     string   `json:"layout"`
 	Order      []string `json:"order"`
-	// Folded is the workspaces whose section the list folds, by key.
+	// Folded is the sections the list folds: a workspace's by its key, a team's as team:<id>.
 	Folded []string `json:"folded"`
 	// Later is the For you items put off, by "kind:id".
 	Later map[string]Later `json:"later,omitempty"`
@@ -136,7 +136,7 @@ func apply(n *Nav, changes map[string]any, agents []string, open func(int64) boo
 		case "folded":
 			keys, ok := uniqueNames(v)
 			if !ok {
-				return bad(field+" is a list of workspace keys, none twice", field)
+				return bad(field+" is a list of workspace keys and team:<id>, none twice", field)
 			}
 			n.Folded = keys
 		case "hidden":

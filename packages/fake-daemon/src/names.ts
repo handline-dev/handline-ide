@@ -1,7 +1,7 @@
 // The fake's agents keep their dotted names as their keys. The words the app writes them out by come from the dotted name:
 // the first segment is the workspace, the rest the agent's name,
 // and the agent named just the segment is its lead.
-import type { Person, Workspace } from '@handline/contract';
+import type { Person, Workspace, WorkspaceTeam } from '@handline/contract';
 import { SELF_NODE } from '#src/usage.ts';
 
 /** The one person: personal mode. The fake writes the person as human, as the daemon did before keys, so that is their key here. */
@@ -36,7 +36,7 @@ export function identOf(key: string, hiredFrom = ''): { key: string; name: strin
 
 /** workspaces.list over the agents' keys, oldest first; a workspace renamed or made at a folder has its name, folder or added folders
  * by segment; a seat (hirers: seat to the agent it was hired from) is in its hirer's. Its lead is the agent named by the segment; once that one is retired, its oldest other agent that is not a seat leads it,
- * as the daemon hands a retired lead's workspace to next_lead. Its session_mode is chat unless set; icon and tint are listed only while set. */
+ * as the daemon hands a retired lead's workspace to next_lead. Its session_mode is chat unless set; icon, tint and teams are listed only while set. */
 export function workspacesOf({
   agents,
   hirers = new Map(),
@@ -48,6 +48,7 @@ export function workspacesOf({
   icons = new Map(),
   tints = new Map(),
   machines = new Map(),
+  teams = () => [],
 }: {
   agents: readonly string[];
   hirers?: ReadonlyMap<string, string>;
@@ -59,6 +60,7 @@ export function workspacesOf({
   icons?: ReadonlyMap<string, string>;
   tints?: ReadonlyMap<string, number>;
   machines?: ReadonlyMap<string, string>;
+  teams?: (key: string) => WorkspaceTeam[];
 }): Workspace[] {
   const segOf = (a: string) => segment(hirers.get(a) ?? a);
   const segs = [...new Set(agents.map(segOf))];
@@ -68,6 +70,7 @@ export function workspacesOf({
       const lead = leads.includes(seg) ? seg : (leads[0] ?? null);
       const folder = folders.get(seg) ?? `/fake/${seg}`;
       const more = [...(added.get(seg) ?? [])];
+      const inIt = teams(workspaceKey(seg));
       const all = [folder, ...more].filter((f) => f !== '');
       return {
         key: workspaceKey(seg),
@@ -81,6 +84,7 @@ export function workspacesOf({
         machine: machines.get(seg) ?? SELF_NODE,
         ...(icons.get(seg) ? { icon: icons.get(seg) } : {}),
         ...(tints.has(seg) ? { tint: tints.get(seg) } : {}),
+        ...(inIt.length ? { teams: inIt } : {}),
       };
     })
     .sort((a, b) => Number(a.key.slice(1)) - Number(b.key.slice(1)));

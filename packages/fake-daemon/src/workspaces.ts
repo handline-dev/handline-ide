@@ -11,6 +11,7 @@ import type { FakeWorktrees } from '#src/worktrees.ts';
 import type { FakeProposals } from '#src/proposals.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { hiredFrom } from '#src/tempview.ts';
+import type { FakeTeams } from '#src/teams.ts';
 import type { MoveSide } from '#src/reach.ts';
 import { movedSaid } from '#src/wsmove.ts';
 
@@ -19,6 +20,7 @@ interface Host {
   work: FakeWork;
   held: Map<string, unknown[]>;
   proposals: Pick<FakeProposals, 'hold'>;
+  teams: Pick<FakeTeams, 'of'>;
   admin: {
     worktrees: FakeWorktrees;
     projectsFolder(): string;
@@ -151,6 +153,7 @@ export class FakeWorkspaces {
       icons: this.icons,
       tints: this.tints,
       machines: this.machines,
+      teams: this.host.teams.of,
     });
   }
 

@@ -8,6 +8,9 @@ import { usePrefs } from '#src/read.ts';
 import { qk } from '#src/reads.ts';
 import { useWrite } from '#src/write.ts';
 
+/** A team's entry in the person's folded sections (NavPrefs.folded), beside the workspaces' keys. */
+export const teamFold = (team: number): string => `team:${team}`;
+
 /** The nav prefs, the defaults until they load; nothing is sent before then, since a key is replaced whole. */
 export function useNav(): {
   nav: NavPrefs;
@@ -16,7 +19,8 @@ export function useNav(): {
   togglePin: (agent: string) => void;
   addPin: (agent: string) => void;
   movePin: (agent: string, index: number) => void;
-  toggleFold: (workspace: string) => void;
+  /** Folds or opens a section: a workspace's key, or a team's `teamFold`. */
+  toggleFold: (section: string) => void;
 } {
   const prefs = usePrefs();
   const qc = useQueryClient();
@@ -52,6 +56,6 @@ export function useNav(): {
     addPin: (agent) => pin((p) => addPin(p, agent)),
     movePin: (agent, index) => pin((p) => movePin(p, agent, index)),
     // From the latest prefs, so two quick folds both count.
-    toggleFold: (workspace) => change({ folded: toggleIn(latest().folded, workspace) }),
+    toggleFold: (section) => change({ folded: toggleIn(latest().folded, section) }),
   };
 }

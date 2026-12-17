@@ -95,6 +95,7 @@ const workspaceSeed: [Key, unknown][] = [
     { workspaces: [{ key: 'w1', name: 'old', folder: '/a', added_folders: ['/b'], folders: [{ path: '/a' }, { path: '/b' }] }] },
   ],
 ];
+const teamSeed: [Key, unknown][] = [...workspaceSeed, [qk.agents(D), { agents: [{ key: 'a', workspace: 'w1' }] }]];
 
 /** [method, params, the cache it starts from, whether the cache must differ at once]. A verb the daemon decides leaves it as it was. */
 const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
@@ -173,6 +174,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['workspace.set', { workspace: 'w1', remove_folder: '/a' }, workspaceSeed, true],
   ['workspace.set', { workspace: 'w1', add_folder: '/c' }, workspaceSeed, false],
   ['task.discard', { task: 7 }, taskSeed, true],
+  ['teams.change', { workspace: 'w1', op: { op: 'make', name: 'Core', agents: ['a'] } }, teamSeed, true],
   ['desk.pin', { desk: '/desk-1', to: 'a' }, [[qk.desks(D, '/r'), { desks: [{ path: '/desk-1', pinned_to: '' }] }]], true],
   ['lesson.remove', { id: 1 }, [[qk.lessons(D, 'a'), { items: [{ id: 1 }, { id: 2 }] }]], true],
   ['agent.memory.remove', { agent: 'a', name: 'x.md' }, [[qk.memory(D, 'a'), { notes: [{ file: 'x.md' }] }]], true],

@@ -3168,7 +3168,7 @@
       "items": {
        "type": "string"
       },
-      "description": "The workspaces whose section the list shows folded, by key (Workspace.key). No key twice."
+      "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice."
      },
      "later": {
       "type": "object",
@@ -3244,7 +3244,7 @@
       "items": {
        "type": "string"
       },
-      "description": "The workspaces whose section the list shows folded, by key (Workspace.key). No key twice."
+      "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice."
      },
      "later": {
       "type": "object",

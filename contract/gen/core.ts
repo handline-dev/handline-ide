@@ -569,7 +569,7 @@ export type NavPrefs = {
   layout: "tree" | "flat";
   /** The person's order for the tree layout: agents under one parent, and the top-level agents, stand in this order; one not listed (a new agent) comes after the listed ones, by name. The flat layout ignores it. No name twice. */
   order: Who[];
-  /** The workspaces whose section the list shows folded, by key (Workspace.key). No key twice. */
+  /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded: string[];
   /** For you items the founder put off, by `kind:id` (ForYouItem.kind and id, such as `task:42`). prefs.set merges this key entry by entry: an entry sets or replaces one item, null clears it; the other entries stay, so two devices deferring different items lose nothing. An entry whose time passed or whose task ended is dead and the daemon drops it at the next prefs.set that changes later. Absent entries mean not deferred. */
   later?: { [key: string]: Later | null };
@@ -587,7 +587,7 @@ export type NavPrefsChanges = {
   layout?: "tree" | "flat";
   /** The person's order for the tree layout: agents under one parent, and the top-level agents, stand in this order; one not listed (a new agent) comes after the listed ones, by name. The flat layout ignores it. No name twice. */
   order?: Who[];
-  /** The workspaces whose section the list shows folded, by key (Workspace.key). No key twice. */
+  /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded?: string[];
   /** Entries to set or clear in NavPrefs.later: an entry sets or replaces one item's deferral, null clears it; the other items stay. A key is `kind:id` of a For you item (kind task, comment or machine: a prompt, a proposal or a macOS ask cannot be put off); an entry has exactly one of until and after_task. */
   later?: { [key: string]: Later | null };

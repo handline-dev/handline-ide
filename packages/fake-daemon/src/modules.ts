@@ -33,6 +33,7 @@ import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeOffices } from '#src/office.ts';
+import type { FakeTeams } from '#src/teams.ts';
 import { FakeGithub } from '#src/github.ts';
 
 /** What the areas need of the daemon that hosts them. */
@@ -46,6 +47,7 @@ export interface ModuleHost {
   readonly spaces: FakeWorkspaces;
   readonly rules: FakeRules;
   readonly offices: FakeOffices;
+  readonly teams: FakeTeams;
   readonly context: FakeAgentContext;
   readonly schedules: FakeSchedules;
   readonly screens: FakeScreens;
@@ -187,6 +189,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) => (d.rules.owns(method) ? { value: d.rules.call({ method, p, ok, actor: d.actor(c) }) } : null),
   ({ d, c, method, p, ok }) =>
     d.offices.owns(method) ? { value: d.offices.call({ method, p, ok, actor: d.actor(c), owner: c.role === 'owner' }) } : null,
+  ({ d, c, method, p }) => (d.teams.owns(method) ? { value: d.teams.call({ method, p, by: { key: c.caller.key, role: c.role } }) } : null),
   ({ d, c, method, p, ok }) => (d.context.owns(method) ? { value: d.context.call({ method, p, ok, actor: d.actor(c) }) } : null),
   (call) => (call.method === 'screen.close' ? { value: closeScreen(call) } : null),
   ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),

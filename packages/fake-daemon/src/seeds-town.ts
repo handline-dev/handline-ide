@@ -3,6 +3,7 @@
 // with its tool, as the daemon's does, so the people move by it: reading, writing or running something.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
+import { TEAM_SEEDS } from '#src/seeds-teams.ts';
 import { newSession } from '#src/session.ts';
 
 type Seed = (d: FakeDaemon) => void;
@@ -141,6 +142,7 @@ function talk(d: FakeDaemon, name: string) {
 }
 
 export const TOWN_SEEDS: Record<string, Seed> = {
+  ...TEAM_SEEDS,
   town: (d) => {
     const base = AGENTS.find((a) => a.name === 'handline.auditor')!;
     const at = new Date().toISOString();

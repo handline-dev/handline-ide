@@ -567,6 +567,6 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "proposal.decide": {"kind": "decided", "label": "decide"},
   "proposal.apply_now": {"kind": "decided", "label": "apply now"},
   "proposal.stop": {"kind": "decided", "label": "stop"},
-  "teams.change": {"kind": "decided", "label": "change the teams"},
+  "teams.change": {"kind": "authored", "label": "change the teams"},
   "teams.undo": {"kind": "decided", "label": "undo a team change"},
 };

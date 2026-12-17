@@ -22,7 +22,8 @@ export interface Patch {
   reconcile?: (c: WriteCtx, p: never, result: never) => void;
   /** Read again once the daemon accepted, before the write ends: its pending mark stays until these entries show what it did. */
   confirm?: (d: string, p: never) => Key[];
-  /** The answer is kept as long as the app runs (`useAnswered`), where the screen that asked may be left and come back to. */
+  /** The answer is kept as long as the app runs (`useAnswered`), where the screen that asked may be left and come back to,
+   *  or where a later write reads it. */
   kept?: boolean;
   /** A refusal the screen itself handles, not a failure to try again: a question it asks the person (a worktree that holds work), or an
    *  ask that has ended already, or a failure the screen shows in its own place. It raises no error line. */

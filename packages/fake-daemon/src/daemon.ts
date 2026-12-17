@@ -47,6 +47,7 @@ import { FakeCaptures } from '#src/screen.ts';
 import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
 import { FakeOffices } from '#src/office.ts';
+import { FakeTeams } from '#src/teams.ts';
 
 export class FakeDaemon {
   readonly sessions = new Map<string, Session>();
@@ -81,6 +82,8 @@ export class FakeDaemon {
   /** The kept rules: workspace.rules and the owner's workspace.rule.set. */
   readonly rules = new FakeRules(this);
   readonly offices = new FakeOffices(this);
+  /** The teams a workspace's agents are grouped in. */
+  readonly teams: FakeTeams = new FakeTeams(this);
   /** An agent's role, standing context and memory notes: agent.context and agent.memory, and the owner's writes to them. */
   readonly context = new FakeAgentContext(this);
   /** The recurring messages schedules.list gives; a seed or a test puts its rows in. */
@@ -262,7 +265,10 @@ export class FakeDaemon {
     // devices is live only, as the daemon's: cursor 0 and never in the log
     const e = topic === 'devices' ? { cursor: 0, ...fields } : this.log.append(fields);
     for (const c of this.conns) if (c.topics?.has(topic)) this.notify(c, 'event', e);
-    if (type === 'agent.removed' && f.agent) this.admin.prefs.forget(f.agent);
+    if (type === 'agent.removed' && f.agent) {
+      this.admin.prefs.forget(f.agent);
+      this.teams.left();
+    }
     const extra = this.seeded && type === 'agent.changed' && f.agent ? detailCarried(this, f.agent) : null;
     if (extra) this.emit('agents', 'agent.detail', { agent: f.agent, data: extra });
   }

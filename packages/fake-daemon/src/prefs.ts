@@ -61,8 +61,8 @@ export class FakePrefs {
     }
     const { folded } = nav;
     if (folded !== undefined && (!Array.isArray(folded) || folded.some((k) => typeof k !== 'string' || !k)))
-      throw invalidParams('folded is a list of workspace keys', 'changes.nav.folded');
-    if (folded && new Set(folded).size !== folded.length) throw invalidParams('folded names a workspace twice', 'changes.nav.folded');
+      throw invalidParams('folded is a list of workspace keys and team:<id>', 'changes.nav.folded');
+    if (folded && new Set(folded).size !== folded.length) throw invalidParams('folded names a section twice', 'changes.nav.folded');
     for (const key of Object.keys(nav.later ?? {})) {
       const i = key.indexOf(':');
       if (i < 0 || !LATER_KINDS.includes(key.slice(0, i)) || i === key.length - 1)
