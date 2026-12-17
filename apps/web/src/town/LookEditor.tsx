@@ -1,5 +1,5 @@
 // The look editor: one window to put a person's look together from its parts, a head and its skin, the kind of top and its colour, and
-// the colour of its trousers, beside the person as Town draws it. Nothing is kept until Done. An agent's opens from its right-click menu (AgentMenu.tsx), the founder's from a click on it (MyLook.tsx).
+// the colour of its trousers, beside the person as Town draws it. Nothing is kept until Done. An agent's opens from its person's right-click menu (AgentMenu.tsx), the founder's from a click on it (MyLook.tsx).
 import type { AgentLook } from '@handline/client';
 import { Check, Dices } from 'lucide-react';
 import { useState } from 'react';

@@ -33,11 +33,14 @@ export function AgentMenu({
   agent,
   opens,
   onShow,
+  changesLook = false,
   children,
 }: {
   agent: AgentView;
   opens: string;
   onShow: () => void;
+  /** Offers Change look…: in Town, where the look is seen. */
+  changesLook?: boolean;
   children: ReactNode;
 }) {
   const name = agent.key;
@@ -112,7 +115,7 @@ export function AgentMenu({
               Rename agent…
             </MenuItem>
           )}
-          {!seat && (
+          {changesLook && !seat && (
             <MenuItem icon={<Shirt size={14} />} onClick={changeLook}>
               Change look…
             </MenuItem>

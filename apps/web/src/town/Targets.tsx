@@ -135,7 +135,7 @@ function PersonTarget({
   );
   if (!agent) return card;
   return (
-    <AgentMenu agent={agent} opens={chatOf(person.key)} onShow={() => onShow(true)}>
+    <AgentMenu agent={agent} opens={chatOf(person.key)} onShow={() => onShow(true)} changesLook>
       {card}
     </AgentMenu>
   );
