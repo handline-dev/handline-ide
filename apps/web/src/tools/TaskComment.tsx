@@ -14,10 +14,8 @@ import {
   useServes,
   useWrite,
 } from '@handline/app-data';
-import { Who } from '#src/ui/Who.tsx';
-import { Check, CornerDownRight, Eye, Flag, MoreHorizontal, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
+import { Check, CornerDownRight, Eye, Flag, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
 import { useAnswer } from '#src/tools/Verdict.tsx';
-import { Popover } from '#src/ui/Popover.tsx';
 import { useState } from 'react';
 import type { Attachments } from '#src/chat/attachments.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
@@ -39,30 +37,14 @@ const readers = (owner: string, text: string, known: string[]) => {
   return named.length ? named : [owner];
 };
 
-/** The box's ⋯: who the comment reaches. */
-function BoxMore({ names }: { names: string[] }) {
+/** Who the comment reaches, read at a glance: past three names, the first two and a count, all of them on hover. */
+function Reaches({ names }: { names: string[] }) {
+  const shown = names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
   return (
-    <Popover
-      side="top"
-      align="end"
-      trigger={
-        <IconButton label="More">
-          <MoreHorizontal size={14} />
-        </IconButton>
-      }
-    >
-      <div className="flex w-56 flex-col gap-1 px-2 py-1 text-sm">
-        <span className="flex items-center gap-1.5 text-xs text-muted">
-          <Eye size={12} aria-hidden />
-          Reaches
-        </span>
-        {names.map((n) => (
-          <span key={n}>
-            <Who k={n} />
-          </span>
-        ))}
-      </div>
-    </Popover>
+    <span className="flex min-w-0 items-center gap-1 px-1 text-xs text-muted" title={names.join(', ')}>
+      <Eye size={13} className="shrink-0" aria-label="Reaches" />
+      <span className="truncate">{shown}</span>
+    </span>
   );
 }
 
@@ -294,7 +276,7 @@ export function CommentBox({
                 <X size={14} />
               </IconButton>
             )}
-            <BoxMore names={reach} />
+            <Reaches names={reach.map(nameOf)} />
           </>
         }
         onSend={send}
