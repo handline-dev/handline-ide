@@ -7,6 +7,7 @@ import type { CallParams, InboxItem, Methods } from '@handline/client';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { keyOf, qk, reads, type ReadMethod, type ReadSpec } from '#src/reads.ts';
 import { useReading } from '#src/reading.ts';
+import { inWorkspaceOrder } from '#src/workspace-order.ts';
 
 export const SNAPSHOT_STALE_MS = 30_000;
 
@@ -55,20 +56,22 @@ export function useAgents(): ReadResult<'agents.list'> {
   return { ...q, data } as ReadResult<'agents.list'>;
 }
 
-/** The three lists every key is written out through (app-core names.ts); a list not read yet is empty, so its keys show as they are. */
+/** The three lists every key is written out through (app-core names.ts); a list not read yet is empty, so its keys show as they are.
+ *  The workspaces stand in the person's order, so a screen that lists them reads them here. */
 export function useDirectory(): Directory {
   const agents = useRead('agents.list', {}).data?.agents; // seats too: nameOf writes a seat's key as its agent
   const people = useRead('people.list', {}).data?.people;
   const workspaces = useRead('workspaces.list', {}).data?.workspaces;
+  const order = usePrefs().data?.nav.workspace_order;
   const me = useMe();
   return useMemo(
     () => ({
       agents: agents ?? EMPTY_DIRECTORY.agents,
       people: people ?? EMPTY_DIRECTORY.people,
-      workspaces: workspaces ?? EMPTY_DIRECTORY.workspaces,
+      workspaces: inWorkspaceOrder(workspaces ?? EMPTY_DIRECTORY.workspaces, order ?? []),
       me: me ?? undefined,
     }),
-    [agents, people, workspaces, me],
+    [agents, people, workspaces, order, me],
   );
 }
 

@@ -8,7 +8,7 @@ import { useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, typ
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { AgentRows, type Pick } from '#src/sidebar/AgentRows.tsx';
 import type { Merged } from '#src/sidebar/Beside.tsx';
-import { drag, endDrag, useDragging } from '#src/sidebar/Section.tsx';
+import { drag, takeRow, useDragging } from '#src/sidebar/Section.tsx';
 import { FoldMarks } from '#src/sidebar/Unread.tsx';
 import { DropArea } from '#src/ui/dropTarget.tsx';
 import { ContextMenu, MenuItem } from '#src/ui/Menu.tsx';
@@ -35,13 +35,6 @@ const useLit = (ws: string): number | 'none' | null =>
 const teamDrag: { current: { ws: string; team: number } | null } = { current: null };
 
 const inScope = (ws: string) => drag.current?.scope === ws;
-
-/** The name of the row dropped here, its drag ended. */
-const takeRow = (): string => {
-  const { name } = drag.current!;
-  endDrag();
-  return name;
-};
 
 /** Sends changes to `ws`'s teams; a row moved to a team goes where `names` says in the person's order. */
 function useTeamMoves(ws: string, onMove: (names: string[]) => void) {

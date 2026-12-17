@@ -16,7 +16,16 @@ export interface PrefsHost {
 }
 
 export class FakePrefs {
-  private nav: NavPrefs = { pins: [], unread_only: false, hidden: [], layout: 'tree', order: [], folded: [], later: {} };
+  private nav: NavPrefs = {
+    pins: [],
+    unread_only: false,
+    hidden: [],
+    layout: 'tree',
+    order: [],
+    folded: [],
+    workspace_order: [],
+    later: {},
+  };
   /** When each entry of nav.later was given. */
   private given = new Map<string, Timestamp>();
   private host: PrefsHost;
@@ -76,6 +85,11 @@ export class FakePrefs {
     if (folded !== undefined && (!Array.isArray(folded) || folded.some((k) => typeof k !== 'string' || !k)))
       throw invalidParams('folded is a list of workspace keys and team:<id>', 'changes.nav.folded');
     if (folded && new Set(folded).size !== folded.length) throw invalidParams('folded names a section twice', 'changes.nav.folded');
+    const { workspace_order: placed } = nav;
+    if (placed !== undefined && (!Array.isArray(placed) || placed.some((k) => typeof k !== 'string' || !k)))
+      throw invalidParams('workspace_order is a list of workspace keys', 'changes.nav.workspace_order');
+    if (placed && new Set(placed).size !== placed.length)
+      throw invalidParams('workspace_order names a workspace twice', 'changes.nav.workspace_order');
     for (const key of Object.keys(nav.later ?? {})) {
       const i = key.indexOf(':');
       if (i < 0 || !LATER_KINDS.includes(key.slice(0, i)) || i === key.length - 1)

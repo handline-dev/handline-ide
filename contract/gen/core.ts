@@ -571,6 +571,8 @@ export type NavPrefs = {
   order: Who[];
   /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded: string[];
+  /** The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice. */
+  workspace_order: string[];
   /** For you items the founder put off, by `kind:id` (ForYouItem.kind and id, such as `task:42`). prefs.set merges this key entry by entry: an entry sets or replaces one item, null clears it; the other entries stay, so two devices deferring different items lose nothing. An entry holds only for the ask it was given for: a newer ask on the item ends it. One whose time passed or whose task ended puts nothing off; the daemon drops it once its item waits no more. An item with no entry is put off only by the day its agent gave it (task.comment.add from). */
   later?: { [key: string]: Later | null };
 };
@@ -589,6 +591,8 @@ export type NavPrefsChanges = {
   order?: Who[];
   /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded?: string[];
+  /** The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice. */
+  workspace_order?: string[];
   /** Entries to set or clear in NavPrefs.later: an entry sets or replaces one item's deferral, null clears it; the other items stay. A key is `kind:id` of a For you item (kind task, comment or machine: a prompt, a proposal or a macOS ask cannot be put off); an entry has exactly one of until and after_task. An until that has passed means now: the item is back in the turn, also before the day its agent gave it, which null leaves standing. */
   later?: { [key: string]: Later | null };
 };

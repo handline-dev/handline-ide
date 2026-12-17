@@ -3170,6 +3170,13 @@
       },
       "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice."
      },
+     "workspace_order": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice."
+     },
      "later": {
       "type": "object",
       "description": "For you items the founder put off, by `kind:id` (ForYouItem.kind and id, such as `task:42`). prefs.set merges this key entry by entry: an entry sets or replaces one item, null clears it; the other entries stay, so two devices deferring different items lose nothing. An entry holds only for the ask it was given for: a newer ask on the item ends it. One whose time passed or whose task ended puts nothing off; the daemon drops it once its item waits no more. An item with no entry is put off only by the day its agent gave it (task.comment.add from).",
@@ -3191,7 +3198,8 @@
      "hidden",
      "layout",
      "order",
-     "folded"
+     "folded",
+     "workspace_order"
     ],
     "additionalProperties": false
    },
@@ -3245,6 +3253,13 @@
        "type": "string"
       },
       "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice."
+     },
+     "workspace_order": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice."
      },
      "later": {
       "type": "object",

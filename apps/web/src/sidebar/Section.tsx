@@ -1,10 +1,12 @@
 // A sidebar section: a heading under a full-width line (fold, title, marks, action), its rows, and a drop target for an agent row.
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useSyncExternalStore, type DragEvent, type ReactNode } from 'react';
 import { spring } from '#src/motion.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
+import type { Placing } from '#src/sidebar/workspaceDrag.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { dragChip } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 
 /** The agent row being dragged, the list it came from and its workspace (`scope`): a drop reorders within that list, or moves it to
@@ -41,11 +43,29 @@ export const useDragging = () =>
     () => dragging,
   );
 
+/** The agent of the row dropped here, its drag ended. */
+export function takeRow(): string {
+  const { name } = drag.current!;
+  endDrag();
+  return name;
+}
+
 /** `ownMenu`: the heading has a right-click menu of its own, which lists the open items itself. */
-function TitleLink({ opens, title, ownMenu }: { opens: string; title: string; ownMenu: boolean }) {
+function TitleLink({ opens, title, ownMenu, placing }: { opens: string; title: string; ownMenu: boolean; placing?: Placing }) {
   const open = useOpenable(opens, { menu: !ownMenu });
+  const pickUp = (e: DragEvent) => {
+    open.onDragStart?.(e);
+    dragChip(e, title);
+    placing?.onPick();
+  };
   return (
-    <button type="button" {...open} className="min-w-0 truncate rounded-sm text-left outline-none hover:text-fg focus-visible:text-fg">
+    <button
+      type="button"
+      {...open}
+      onDragStart={pickUp}
+      onDragEnd={placing?.onEnd}
+      className="min-w-0 truncate rounded-sm text-left outline-none hover:text-fg focus-visible:text-fg"
+    >
       {title}
     </button>
   );
@@ -58,6 +78,7 @@ export function Section({
   action,
   accepts,
   onAgentDrop,
+  placing,
   folded,
   shows,
   onFold,
@@ -89,19 +110,23 @@ export function Section({
   /** Whether an agent dragged from another section may land here, and what landing does. */
   accepts?: (name: string) => boolean;
   onAgentDrop?: (name: string) => void;
+  /** Its title is dragged to place it among the other sections, and it takes one of them. */
+  placing?: Placing;
   children: ReactNode;
 }) {
   const keep = useKeepPlace(folded);
-  const take = useDropTarget({
-    accepts: () => !!drag.current && !!accepts?.(drag.current.name),
-    onDrop: () => onAgentDrop?.(drag.current!.name),
-  });
+  const take = useDropTarget(
+    placing?.drop ?? {
+      accepts: () => !!drag.current && !!accepts?.(drag.current.name),
+      onDrop: () => onAgentDrop?.(takeRow()),
+    },
+  );
   // Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves.
   const heading = (
     <div className="group @container flex h-7 items-center justify-between gap-2 px-2">
       <h2 className="flex min-w-20 items-center gap-1.5 text-xs font-medium text-muted">
         {icon}
-        {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} /> : <span className="truncate">{title}</span>}
+        {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} placing={placing} /> : <span className="truncate">{title}</span>}
         {onFold && (
           <button
             type="button"
@@ -131,9 +156,14 @@ export function Section({
       layout="position"
       exit={{ height: 0, opacity: 0, paddingTop: 0, paddingBottom: 0, overflow: 'hidden' }}
       transition={spring}
-      className={`-mx-2 flex flex-col border-t border-border px-2 pt-1 pb-1 transition-colors ${take.over ? 'bg-selected' : ''}`}
+      className={`relative -mx-2 flex flex-col border-t border-border px-2 pt-1 pb-1 transition ${take.over && !placing ? 'bg-selected' : ''} ${placing?.carried ? 'opacity-45' : ''}`}
       {...take.handlers}
     >
+      {placing?.line && (
+        <span
+          className={`pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-accent ${placing.line === 'top' ? '-top-px' : 'bottom-0'}`}
+        />
+      )}
       {around ? around(heading) : heading}
       {/* Its rows open and close in the flow, so the sections below move with them. */}
       <AnimatePresence initial={false}>

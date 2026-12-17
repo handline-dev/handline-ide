@@ -22,7 +22,9 @@ import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { SearchRow } from '#src/palette/SearchRow.tsx';
 import { FoldMarks, matchesFilter, UnreadList, useGroupFilters, type GroupFilter } from '#src/sidebar/Unread.tsx';
 import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
-import { Section } from '#src/sidebar/Section.tsx';
+import { drag, Section, takeRow } from '#src/sidebar/Section.tsx';
+import { useWorkspaceDrag } from '#src/sidebar/workspaceDrag.ts';
+import { DropArea } from '#src/ui/dropTarget.tsx';
 import { AgentRows, type Pick } from '#src/sidebar/AgentRows.tsx';
 import { NoTeamDrop, TeamRows } from '#src/sidebar/Teams.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
@@ -67,103 +69,125 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   const groups = byWorkspace(directory, rest);
   const sections = groups.length || joined || list.isSuccess ? groups : [{ workspace: null, agents: [] }];
   const { filters, set } = useGroupFilters();
+  const placing = useWorkspaceDrag(
+    groups.flatMap((g) => g.workspace?.key ?? []),
+    directory.workspaces.map((w) => w.key),
+    (keys) => change({ workspace_order: keys }),
+  );
   return (
-    <AnimatePresence initial={false}>
-      {pinned.length > 0 && (
-        <Section key="pinned" title="Pinned" icon={<Pin size={12} />} accepts={(name) => !nav.pins.includes(name)} onAgentDrop={togglePin}>
-          <AgentRows
-            agents={pinned}
-            pick={pick}
-            onMove={(names) => change({ pins: [...names, ...nav.pins.filter((n) => !names.includes(n))] })}
-          />
-        </Section>
-      )}
-      {sections.map(({ workspace, agents }, i) => {
-        const key = workspace?.key ?? '';
-        const filter = filters[key];
-        const folded = !!workspace && nav.folded.includes(key);
-        // The chevron and the marks are one choice: a mark folds the full list away and shows only its agents.
-        const apply = (next: GroupView<GroupFilter>) => {
-          set(key, next.filter);
-          if (workspace && next.folded !== folded) toggleFold(key);
-        };
-        return (
+    <>
+      <AnimatePresence initial={false}>
+        {pinned.length > 0 && (
           <Section
-            key={workspace?.key ?? ''}
-            title={workspace?.name ?? 'Agents'}
-            icon={workspace ? <WorkspaceMark ws={workspace.key} name={workspace.name} /> : undefined}
-            // Dragging a pinned agent down here unpins it.
-            accepts={(name) => nav.pins.includes(name)}
+            key="pinned"
+            title="Pinned"
+            icon={<Pin size={12} />}
+            accepts={(name) => !nav.pins.includes(name)}
             onAgentDrop={togglePin}
-            word={word || (workspace && <WorkspaceMachine machine={workspace.machine} />)}
-            folded={folded}
-            shows={!!filter}
-            // Open, its rows show each mark already: the marks stand only for a folded or filtered list.
-            marks={
-              (folded || !!filter) && (
-                <FoldMarks agents={agents} filter={filter} folded={folded} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />
-              )
-            }
-            onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
-            opens={workspace ? workspaceOf(workspace.key) : undefined}
-            around={
-              workspace && !joined
-                ? (h) => (
-                    <WorkspaceContextMenu ws={workspace.key} onNew={() => onNew(workspace)}>
-                      <NoTeamDrop ws={workspace} agents={agents} onMove={reorder}>
-                        {h}
-                      </NoTeamDrop>
-                    </WorkspaceContextMenu>
-                  )
-                : undefined
-            }
-            add={
-              workspace &&
-              !joined && (
-                <IconButton label="New agent" className="size-6" onClick={() => onNew(workspace)}>
-                  <Plus size={14} />
-                </IconButton>
-              )
-            }
-            action={
-              workspace && (
-                <span className="flex items-center">{!joined && <WorkspaceMore ws={workspace.key} onNew={() => onNew(workspace)} />}</span>
-              )
-            }
           >
-            {i === 0 && list.isPending && (
-              // Shaped like the rows to come: status dot, name, time.
-              <div aria-busy className="flex animate-pulse flex-col gap-1">
-                {[55, 45, 60, 50, 40].map((w, j) => (
-                  <div key={j} className="flex h-7 items-center gap-1.5 px-2">
-                    <span className="size-3 shrink-0 rounded-full bg-border" />
-                    <span style={{ width: `${w}%` }} className="h-3 rounded bg-border" />
-                    <span className="flex-1" />
-                    <span className="h-2.5 w-6 rounded bg-border" />
-                  </div>
-                ))}
-              </div>
-            )}
-            {i === 0 && list.isError && <LoadFailed what="Agents" retry={list.refetch} busy={list.isFetching} className="px-2" />}
-            {workspace && !joined ? (
-              <TeamRows
-                ws={workspace}
-                agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
-                pick={pick}
-                onMove={reorder}
-              />
-            ) : (
-              <AgentRows
-                agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
-                pick={pick}
-                onMove={reorder}
-                here={workspace?.key}
-              />
-            )}
+            <AgentRows
+              agents={pinned}
+              pick={pick}
+              onMove={(names) => change({ pins: [...names, ...nav.pins.filter((n) => !names.includes(n))] })}
+            />
           </Section>
-        );
-      })}
-    </AnimatePresence>
+        )}
+      </AnimatePresence>
+      {/* One area, not a workspace each: a pinned agent dropped anywhere in it goes back to its own workspace. */}
+      <DropArea
+        accepts={() => !joined && !!drag.current && nav.pins.includes(drag.current.name)}
+        onDrop={() => togglePin(takeRow())}
+        className="-mx-2 px-2 transition-colors data-over:bg-selected"
+      >
+        <AnimatePresence initial={false}>
+          {sections.map(({ workspace, agents }, i) => {
+            const key = workspace?.key ?? '';
+            const filter = filters[key];
+            const folded = !!workspace && nav.folded.includes(key);
+            // The chevron and the marks are one choice: a mark folds the full list away and shows only its agents.
+            const apply = (next: GroupView<GroupFilter>) => {
+              set(key, next.filter);
+              if (workspace && next.folded !== folded) toggleFold(key);
+            };
+            return (
+              <Section
+                key={workspace?.key ?? ''}
+                title={workspace?.name ?? 'Agents'}
+                icon={workspace ? <WorkspaceMark ws={workspace.key} name={workspace.name} /> : undefined}
+                placing={workspace && !joined ? placing(key) : undefined}
+                word={word || (workspace && <WorkspaceMachine machine={workspace.machine} />)}
+                folded={folded}
+                shows={!!filter}
+                // Open, its rows show each mark already: the marks stand only for a folded or filtered list.
+                marks={
+                  (folded || !!filter) && (
+                    <FoldMarks agents={agents} filter={filter} folded={folded} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />
+                  )
+                }
+                onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
+                opens={workspace ? workspaceOf(workspace.key) : undefined}
+                around={
+                  workspace && !joined
+                    ? (h) => (
+                        <WorkspaceContextMenu ws={workspace.key} onNew={() => onNew(workspace)}>
+                          <NoTeamDrop ws={workspace} agents={agents} onMove={reorder}>
+                            {h}
+                          </NoTeamDrop>
+                        </WorkspaceContextMenu>
+                      )
+                    : undefined
+                }
+                add={
+                  workspace &&
+                  !joined && (
+                    <IconButton label="New agent" className="size-6" onClick={() => onNew(workspace)}>
+                      <Plus size={14} />
+                    </IconButton>
+                  )
+                }
+                action={
+                  workspace && (
+                    <span className="flex items-center">
+                      {!joined && <WorkspaceMore ws={workspace.key} onNew={() => onNew(workspace)} />}
+                    </span>
+                  )
+                }
+              >
+                {i === 0 && list.isPending && (
+                  // Shaped like the rows to come: status dot, name, time.
+                  <div aria-busy className="flex animate-pulse flex-col gap-1">
+                    {[55, 45, 60, 50, 40].map((w, j) => (
+                      <div key={j} className="flex h-7 items-center gap-1.5 px-2">
+                        <span className="size-3 shrink-0 rounded-full bg-border" />
+                        <span style={{ width: `${w}%` }} className="h-3 rounded bg-border" />
+                        <span className="flex-1" />
+                        <span className="h-2.5 w-6 rounded bg-border" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {i === 0 && list.isError && <LoadFailed what="Agents" retry={list.refetch} busy={list.isFetching} className="px-2" />}
+                {workspace && !joined ? (
+                  <TeamRows
+                    ws={workspace}
+                    agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
+                    pick={pick}
+                    onMove={reorder}
+                  />
+                ) : (
+                  <AgentRows
+                    agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
+                    pick={pick}
+                    onMove={reorder}
+                    here={workspace?.key}
+                  />
+                )}
+              </Section>
+            );
+          })}
+        </AnimatePresence>
+      </DropArea>
+    </>
   );
 }
 
