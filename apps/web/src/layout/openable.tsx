@@ -101,9 +101,13 @@ const ICON: Record<OpenItem['id'], ReactNode> = {
 
 function Items({ items, run }: { items: OpenItem[]; run: (item: OpenItem) => void }) {
   return items.map((item) => (
-    <MenuItem key={`${item.id}:${item.label}`} icon={ICON[item.id]} onClick={() => run(item)}>
+    <MenuItem
+      key={`${item.id}:${item.label}`}
+      icon={ICON[item.id]}
+      end={'shortcut' in item ? item.shortcut : undefined}
+      onClick={() => run(item)}
+    >
       {item.label}
-      {'shortcut' in item && item.shortcut && <span className="ml-6 text-xs text-muted">{item.shortcut}</span>}
     </MenuItem>
   ));
 }

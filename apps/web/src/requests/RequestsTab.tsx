@@ -6,11 +6,13 @@ import { useSize } from '#src/ui/useSize.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useContext, useEffect, useRef } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
+import { useNow } from '@handline/app-react';
 import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { PromptView } from '#src/requests/PromptView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
-import { isPainted, laterWords, requestClick, turnKey, turnRow, waitingOrder, type RowAim } from '@handline/app-core/requests';
+import { isPainted, laterWhen, requestClick, turnKey, turnRow, waitingOrder, type RowAim } from '@handline/app-core/requests';
+import { laterNext } from '#src/requests/taskLater.ts';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { DetailOpens, PaneFocused } from '#src/layout/openTab.tsx';
@@ -25,6 +27,7 @@ import { BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
+import { usePersisted } from '#src/persist/kv.ts';
 import { useTabState } from '#src/persist/tabState.ts';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
@@ -49,6 +52,8 @@ const keyOf = (x: At) => (x.cluster ? `${x.cluster}/${turnKey(x.p)}` : turnKey(x
 /** The list keeps at least 320px, and leaves the task at least 360px. */
 const fitList = (px: number, size: number) => Math.max(320, Math.min(px, size - 360));
 
+const SHUT_AT_FIRST = false;
+
 /** Every cluster's requests in one list: with several, newest first, each joined one's row with its name; only this Mac's are picked. */
 function Requests({ all, routed }: { all: AllRequests; routed: string | null }) {
   const turnCount = useTurnCount();
@@ -71,9 +76,14 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const boxWidth = useSize(box, (el) => el.clientWidth, Infinity);
   const split = boxWidth >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pick = usePick();
+  // Folded at start, as Decided is: what is put off is out of the way until it is back, the choice kept.
+  const [laterOpen, setLaterOpen] = usePersisted('requests/later-open', SHUT_AT_FIRST);
+  const putOff = r.later.map((l) => l.x);
+  const next = laterNext(r.later.map((l) => l.at));
+  const now = useNow();
   const mine = (xs: At[]) => xs.filter((x) => !x.cluster).map((x) => turnRow(x.p));
-  const rows = { turn: mine(r.turn), later: mine(r.later.map((l) => l.x)) };
-  // A picked row that leaves the list (answered, or done elsewhere) is not picked any more.
+  const rows = { turn: mine(r.turn), later: laterOpen ? mine(putOff) : [] };
+  // A picked row that leaves the list (answered, done elsewhere, or folded away) is not picked any more.
   const listed = Object.values(rows)
     .flat()
     .map((x) => x.key)
@@ -81,7 +91,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || !!promptOf(x.p));
+  const showable = [...r.turn, ...(laterOpen ? putOff : [])].filter((x) => x.p.task !== null || isProposal(x.p) || !!promptOf(x.p));
   const { chosen: held, choose: chooseRow, showFirst, open, close } = useChosen(routed);
   const alone = !split && open;
   const { key: chosenKey = null, at: lastAt = 0, task: chosenTask = null, proposal: chosenProposal, prompt: chosenPrompt } = held ?? {};
@@ -107,16 +117,18 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   // A shown row that left the list (answered, put off) stays shown; until one is chosen, the first.
   const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined || chosenPrompt !== undefined);
   const at = found >= 0 ? found : Math.min(lastAt, Math.max(0, showable.length - 1));
-  const shown = !left ? (showable[at]?.p.task ?? null) : chosenProposal !== undefined ? null : chosenTask;
-  const chosen: At | undefined = left ? undefined : showable[at];
-  const shownPrompt = left ? chosenPrompt : chosen && promptOf(chosen.p);
-  const shownIn = left ? chosenCluster : (chosen?.cluster ?? '');
+  // Put off, it is still a row, behind the folded Later.
+  const folded = found < 0 ? putOff.find((x) => keyOf(x) === chosenKey) : undefined;
+  const chosen: At | undefined = folded ?? (left ? undefined : showable[at]);
+  const shown = chosen ? chosen.p.task : chosenProposal !== undefined ? null : chosenTask;
+  const shownPrompt = chosen ? promptOf(chosen.p) : chosenPrompt;
+  const shownIn = chosen?.cluster ?? chosenCluster;
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
   const first = showable[0];
   if (chosenKey === null && first) showFirst(rowOf(first, 0));
-  // From a row that left, Next is the row now in its place and Previous the one above it.
+  // From a row that left, Next is the row now in its place and Previous the one above it; past the end, as after a fold, the last.
   const step = (d: number) => {
-    const i = left ? lastAt + (d > 0 ? 0 : -1) : at + d;
+    const i = left ? Math.min(lastAt, showable.length) + (d > 0 ? 0 : -1) : at + d;
     const next = showable[i];
     if (next) choose(next, i);
   };
@@ -196,8 +208,19 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
             {r.loaded && (
               <>
                 {r.later.length > 0 && (
-                  <Section title="Later" rows={rows.later} count={r.later.length} empty="">
-                    {r.later.map(({ x, at: back }) => line(x, laterWords(back)))}
+                  <Section
+                    title="Later"
+                    rows={rows.later}
+                    count={r.later.length}
+                    empty=""
+                    fold={{
+                      open: laterOpen,
+                      setOpen: setLaterOpen,
+                      end: next && `next ${laterWhen(next, now)}`,
+                      fresh: r.later.some(({ x }) => x.p.new),
+                    }}
+                  >
+                    {r.later.map(({ x, at: back }) => line(x, 'until' in back ? `until ${laterWhen(back, now)}` : laterWhen(back, now)))}
                   </Section>
                 )}
                 {all.map((a) => (

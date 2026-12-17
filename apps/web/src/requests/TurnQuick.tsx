@@ -1,8 +1,9 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
 import { usePending, useProposalAnswer, useWrite } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import type { PendingRequest } from '@handline/client';
-import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core/requests';
-import { Check, Play, Settings, X } from 'lucide-react';
+import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
+import { Check, Clock, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -13,12 +14,14 @@ import { StopRun } from '#src/chat/CommandBlock.tsx';
 import { forgetAllowed, markAllowed } from '#src/chat/runAllowed.ts';
 
 /** A proposal's Allow (Run for a command) or Deny; a daemon warning's dismiss, kept by the daemon while its cause
- *  lasts; else a dismiss until tomorrow 09:00 (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
+ *  lasts; else the clock, which puts the row off three days (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
  *  changed since stays off on this row, so a changed proposal is opened and read before it is allowed. */
 export function TurnQuick({ p }: { p: PendingRequest }) {
   const act = useRowActions();
   const dismiss = useWrite('warning.dismiss');
   const puttingOff = usePending('prefs.set');
+  const now = useNow();
+  const { until, date } = laterPress(now);
   if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
@@ -43,11 +46,11 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   if (!later) return null;
   return (
     <IconButton
-      label="Dismiss until tomorrow 09:00"
+      label={`Later · until ${date}`}
       busy={puttingOff.some((w) => later in (w.changes.nav?.later ?? {}))}
-      onClick={() => void act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now()))}
+      onClick={() => void act.later([{ keys: [turnKey(p)], later }], until)}
     >
-      <X size={14} />
+      <Clock size={14} />
     </IconButton>
   );
 }

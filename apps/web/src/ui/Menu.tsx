@@ -74,6 +74,7 @@ export function MenuItem({
   danger,
   disabled,
   checked,
+  end,
   children,
 }: {
   onClick?: (e: MouseEvent) => void;
@@ -82,6 +83,8 @@ export function MenuItem({
   disabled?: boolean;
   /** Marks the current choice with a check at the end. */
   checked?: boolean;
+  /** In gray at its right end: what the choice means, or its shortcut. */
+  end?: string;
   children: ReactNode;
 }) {
   return (
@@ -94,6 +97,7 @@ export function MenuItem({
     >
       {icon && <span className="grid size-4 place-items-center text-muted">{icon}</span>}
       <span className="flex-1">{children}</span>
+      {end && <span className="pl-6 text-xs text-muted tabular-nums">{end}</span>}
       {checked && <Check size={14} className="text-muted" />}
     </M.Item>
   );

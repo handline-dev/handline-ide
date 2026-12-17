@@ -339,7 +339,7 @@ export function TurnLine({
       {...(full && {
         lead: leadOf(p),
         who,
-        wait: until ? `back ${until}` : agoOrDate(p.last_at),
+        wait: until ?? agoOrDate(p.last_at),
         answers: answersShown(p) ? <TurnQuick p={p} /> : p.page ? <OpenPage agent={p.page.agent} /> : undefined,
         below: <Holds p={p} />,
       })}
@@ -349,7 +349,7 @@ export function TurnLine({
           : peek && p.warning
             ? agoOrDate(p.last_at)
             : [
-                until ? `back ${until}` : ASK[p.kind],
+                until ?? ASK[p.kind],
                 daemon ? 'Handline' : nameOf(p.agent!),
                 p.task !== null && `T${p.task}`,
                 p.ask && preview(p.ask),

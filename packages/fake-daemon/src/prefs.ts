@@ -80,5 +80,6 @@ export class FakePrefs {
       else merged[k] = v;
     this.nav = { ...this.nav, ...rest, ...(later && { later: merged }) };
     this.host.emit('prefs', 'prefs.changed', { data: this.get() });
+    if (later) this.host.emit('for_you', 'for_you.changed', { data: {} });
   }
 }

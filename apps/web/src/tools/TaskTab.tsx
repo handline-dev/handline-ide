@@ -19,10 +19,11 @@ import {
 import { useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen, useDraft } from '@handline/app-data';
 import { CommentRow, EventRow, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
-import { ChevronRight, Play } from 'lucide-react';
+import { ChevronRight, Clock, Play } from 'lucide-react';
 import { TaskNumber } from '#src/tools/TaskNumber.tsx';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
-import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
+import { useTaskLater } from '#src/requests/taskLater.ts';
+import { look, STATE, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
 import { TaskAlongside, useSeat } from '#src/tools/TaskAlongside.tsx';
@@ -90,6 +91,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   const me = useMe();
   const nameOf = useNameOf();
   const given = usePendingVerdicts().get(id);
+  const putOff = useTaskLater(id);
   useTaskSeen(id);
   const scroller = useRef<HTMLDivElement>(null);
   // The comment the box below answers, picked by Reply or a comment's Reference.
@@ -109,10 +111,11 @@ function TaskPage({ id, request, back }: TaskProps) {
   const lease = leases.get(t.id) ?? null;
   const blockers = outsideBlockers(t).filter((b) => !(lease && b.owner === 'gate'));
   const open = !CLOSED.includes(t.state);
-  const s = look(t, me);
   // Blockers have their own rows: "blocked by T<n>" over them would name each twice.
   const why = lease ? null : t.blockers.length ? null : (t.waiting?.text ?? t.block_reason ?? t.hold_reason ?? seat?.waits);
   const mine = open && foundersTurn(t, me);
+  const later = mine ? putOff : null;
+  const s = later?.state ? { ...STATE.queued, icon: Clock, word: later.state } : look(t, me);
   // The founder's turn is its row in Activity; here only what else the task waits on.
   const waits = open
     ? [
@@ -209,7 +212,7 @@ function TaskPage({ id, request, back }: TaskProps) {
               {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
               {/* In the title line, so the answer is in view however long the result is. */}
               {t.review && <Verdict t={t} bare oneLine />}
-              <Verbs id={t.id} open={open} state={t.state} />
+              <Verbs id={t.id} open={open} state={t.state} later={later} />
             </Page>
           </div>
           <div className="relative flex min-h-0 flex-1 flex-col">

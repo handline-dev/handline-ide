@@ -1,10 +1,11 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
-import { bulkNames, bulkOf, laterChoices, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
+import { bulkNames, bulkOf, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
 import { unlessSettled, useNameOf, usePending, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { chatOf } from '#src/layout/kinds.tsx';
+import { LATER_NOW, LaterItems, LaterMenu } from '#src/requests/LaterMenu.tsx';
 import { OpenItems } from '#src/layout/openable.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
@@ -150,20 +151,16 @@ export function useRowActions() {
         'given back',
         on.map((x) => ({ keys: x.keys, run: () => pop.mutateAsync({ task: x.task, outcome: 'pass' }) })),
       ),
+    /** Puts each off until that time; LATER_NOW brings it back. */
     later: (on: { keys: string[]; later: string }[], until: string) =>
       all(
-        'put off',
-        on.map((x) => ({ keys: x.keys, run: () => prefs.mutateAsync({ changes: { nav: { later: { [x.later]: { until } } } } }) })),
+        until === LATER_NOW ? 'brought back' : 'put off',
+        on.map((x) => ({
+          keys: x.keys,
+          run: () => prefs.mutateAsync({ changes: { nav: { later: { [x.later]: { until } } } } }),
+        })),
       ),
   };
-}
-
-function LaterItems({ onPick }: { onPick: (until: string) => void }) {
-  return laterChoices(Date.now()).map((c) => (
-    <MenuItem key={c.until} onClick={() => onPick(c.until)}>
-      {c.label}
-    </MenuItem>
-  ));
 }
 
 /** What can be done to all the picked rows, the same in the floating bar (as buttons) and a picked row's right-click (as items). */
@@ -190,11 +187,7 @@ export function BulkItems() {
   if (!pick) return null;
   return (
     <>
-      {b.later && (
-        <SubMenu label={b.later.label} icon={<Clock size={14} />}>
-          <LaterItems onPick={b.later.run} />
-        </SubMenu>
-      )}
+      {b.later && <LaterMenu label={b.later.label} onPick={b.later.run} />}
       {b.giveBack && (
         <MenuItem icon={<Undo2 size={14} />} onClick={b.giveBack.run}>
           {b.giveBack.label}
@@ -298,11 +291,7 @@ export function RowMenu({
           Give back
         </MenuItem>
       )}
-      {later && (
-        <SubMenu label="Later" icon={<Clock size={14} />}>
-          <LaterItems onPick={(until) => void act.later([{ keys: [key], later }], until)} />
-        </SubMenu>
-      )}
+      {later && <LaterMenu isOff={!!viewRow(p)?.later} onPick={(until) => void act.later([{ keys: [key], later }], until)} />}
     </>
   );
   return <ContextMenu items={items}>{children}</ContextMenu>;
