@@ -1,6 +1,6 @@
 // The fake daemon's offices (go/internal/office): the layout the app offers while nobody arranged one, the changes that arrange it
-// (move, place and remove, a piece moved or placed kept on the floor and off the others), their history, the undo of the last and a
-// reset. Each change tells the office topic.
+// (move, place and remove, a piece moved or placed kept on the floor and off the others), their history, the undo of the last, a
+// reset that sets the arrangement aside and the restore that brings it back. Each change tells the office topic.
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/contract';
 import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, OfficeRect, Workspace } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
@@ -10,6 +10,8 @@ interface Kept {
   version: number;
   offered: OfficeLayout | null;
   arranged: OfficeLayout | null;
+  /** The arrangement the last reset set aside. */
+  aside: OfficeLayout | null;
   changes: OfficeChange[];
   /** Each change's office before and after it, for its undo. */
   made: Map<number, { before: OfficeLayout; after: OfficeLayout }>;
@@ -21,7 +23,7 @@ interface Host {
 }
 type Ok = (said: string, extra?: object) => object;
 
-const METHODS = ['office.get', 'office.offer', 'office.change', 'office.undo', 'office.reset', 'office.changes'];
+const METHODS = ['office.get', 'office.offer', 'office.change', 'office.undo', 'office.reset', 'office.restore', 'office.changes'];
 const SETTINGS: Office['settings'] = { arrange: 'me', hang: false };
 
 export class FakeOffices {
@@ -37,7 +39,7 @@ export class FakeOffices {
 
   call({ method, p, ok, actor, owner }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor; owner: boolean }): unknown {
     const ws = this.workspace(p.workspace);
-    const k = this.kept.get(ws) ?? { version: 0, offered: null, arranged: null, changes: [], made: new Map() };
+    const k = this.kept.get(ws) ?? { version: 0, offered: null, arranged: null, aside: null, changes: [], made: new Map() };
     this.kept.set(ws, k);
     switch (method) {
       case 'office.get':
@@ -52,8 +54,16 @@ export class FakeOffices {
         return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is kept as drawn.'));
       case 'office.reset':
         if (!owner) throw refused({ gate: 'role', reason: 'only the founder resets an office' });
+        if (k.arranged) k.aside = k.arranged;
         k.arranged = null;
         return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is drawn as generated again.'));
+      case 'office.restore':
+        if (!owner) throw refused({ gate: 'role', reason: 'only the founder brings an arrangement back' });
+        if (!k.aside) throw refused({ gate: 'state', reason: 'no arrangement of this office is set aside' });
+        if (k.arranged) throw refused({ gate: 'state', reason: 'the office is arranged now: it was arranged again since the reset' });
+        k.arranged = k.aside;
+        k.aside = null;
+        return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is arranged as it was.'));
       case 'office.change':
         return this.change({ ws, k, p, actor, owner });
       default:
@@ -63,11 +73,13 @@ export class FakeOffices {
 
   /** Puts `layout` in as `ws`'s arranged office, as a change by the founder would: a test or demo of an arranged office. */
   arrange(ws: string, layout: OfficeLayout): void {
-    const k = this.kept.get(ws) ?? { version: 0, offered: null, arranged: null, changes: [], made: new Map() };
+    const k = this.kept.get(ws) ?? { version: 0, offered: null, arranged: null, aside: null, changes: [], made: new Map() };
     k.arranged = layout;
     k.version++;
     this.kept.set(ws, k);
-    this.host.emit('office', 'office.changed', { data: { workspace: ws, version: k.version, change: null, by: 'founder', said: '' } });
+    this.host.emit('office', 'office.changed', {
+      data: { workspace: ws, version: k.version, change: null, by: 'founder', said: '', aside: k.aside !== null },
+    });
   }
 
   private office(ws: string, k: Kept, owner: boolean): Office {
@@ -76,6 +88,7 @@ export class FakeOffices {
       version: k.version,
       arranged: k.arranged !== null,
       layout: k.arranged ?? k.offered,
+      aside: k.aside !== null,
       settings: SETTINGS,
       may: { arrange: owner, hang: owner },
     };
@@ -132,7 +145,7 @@ export class FakeOffices {
 
   private moved<T>({ ws, k, what }: { ws: string; k: Kept; what: { change: number | null; by: string; said: string } }, answer: T): T {
     k.version++;
-    this.host.emit('office', 'office.changed', { data: { workspace: ws, version: k.version, ...what } });
+    this.host.emit('office', 'office.changed', { data: { workspace: ws, version: k.version, aside: k.aside !== null, ...what } });
     return answer;
   }
 

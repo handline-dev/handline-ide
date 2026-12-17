@@ -242,6 +242,7 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "version",
     "change",
     "by",
-    "said"
+    "said",
+    "aside"
   ]
 };

@@ -146,3 +146,80 @@ func TestADifferentOfferMovesTheVersionOnSoAChangeFromTheOldOneIsRefused(t *test
 	}
 	refusedRPC(t, call("", "office.change", `"workspace":"w1","base":0,"ops":[{"op":"move","piece":"p1","by":[0,0]}]`), "version 1")
 }
+
+func TestAnArrangementSetAsideByAnotherLayoutComesBackAsItWasWithItsUndo(t *testing.T) {
+	for _, hired := range []bool{false, true} {
+		t.Run(fmt.Sprintf("hired between %v", hired), func(t *testing.T) {
+			home := t.TempDir()
+			d := teamtest.Seed(t, home, "gp", "gp/worker")
+			call := caller(t, d, home)
+			w := `"workspace":"w1"`
+			read := func(name string) string {
+				b, err := os.ReadFile("testdata/" + name + ".json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			get := func() map[string]any { return result(t, call("", "office.get", w)) }
+			sofa := first(office(t, "roomy4"), "sofa").ID
+			refusedRPC(t, call("", "office.restore", w), "no arrangement")
+
+			result(t, call("", "office.offer", w+`,"layout":`+read("roomy4")))
+			moved := result(t, call("", "office.change", fmt.Sprintf(`%s,"base":0,"ops":[{"op":"move","piece":%q,"by":[0,0]}]`, w, sofa)))
+			arranged := fmt.Sprint(get()["layout"])
+
+			refusedRPC(t, call(teamtest.Key(t, home, "gp/worker"), "office.reset", w), "role")
+			result(t, call("", "office.reset", w))
+			result(t, call("", "office.offer", w+`,"layout":`+read("compact3")))
+			if got := get(); got["arranged"] != false || got["aside"] != true || fmt.Sprint(got["layout"]) == arranged {
+				t.Fatalf("another layout is drawn and the arrangement kept aside: %v", got)
+			}
+			refusedRPC(t, call("", "office.undo", fmt.Sprintf(`%s,"change":%v`, w, moved["change"])), "reset since")
+			if hired {
+				if _, err := d.Exec("INSERT INTO agents(workspace, name, owner, model, effort, created_at) VALUES(1, 'new', 'p1', 'sonnet', 'medium', 0)"); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			refusedRPC(t, call(teamtest.Key(t, home, "gp/worker"), "office.restore", w), "role")
+			result(t, call("", "office.restore", w))
+			if got := get(); got["arranged"] != true || got["aside"] != false || fmt.Sprint(got["layout"]) != arranged {
+				t.Fatalf("the arrangement comes back as it was: %v", got)
+			}
+			refusedRPC(t, call("", "office.restore", w), "no arrangement")
+			result(t, call("", "office.undo", fmt.Sprintf(`%s,"change":%v`, w, moved["change"])))
+		})
+	}
+}
+
+func TestOnlyTheLastArrangementResetIsKeptAsideAndNoneComesBackOverAnArrangedOffice(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp")
+	call := caller(t, d, home)
+	w := `"workspace":"w1"`
+	layout, err := os.ReadFile("testdata/roomy4.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() map[string]any { return result(t, call("", "office.get", w)) }
+	version := func() int { return int(get()["version"].(float64)) }
+	sofa := first(office(t, "roomy4"), "sofa").ID
+	move := func(by string) any {
+		return result(t, call("", "office.change", fmt.Sprintf(`%s,"base":%d,"ops":[{"op":"move","piece":%q,"by":%s}]`, w, version(), sofa, by)))["change"]
+	}
+	result(t, call("", "office.offer", w+`,"layout":`+string(layout)))
+	first := move("[0,0]")
+	result(t, call("", "office.reset", w))
+	second := move("[1,0]") // a change on the drawn office arranges it anew
+	newer := fmt.Sprint(get()["layout"])
+	refusedRPC(t, call("", "office.restore", w), "arranged now")
+	result(t, call("", "office.reset", w))
+	result(t, call("", "office.reset", w)) // nothing arranged: what is aside stays
+	result(t, call("", "office.restore", w))
+	if got := fmt.Sprint(get()["layout"]); got != newer {
+		t.Fatalf("the last arrangement reset comes back: %s, want %s", got, newer)
+	}
+	refusedRPC(t, call("", "office.undo", fmt.Sprintf(`%s,"change":%v`, w, first)), "reset since")
+	result(t, call("", "office.undo", fmt.Sprintf(`%s,"change":%v`, w, second)))
+}

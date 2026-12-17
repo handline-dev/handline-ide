@@ -74,12 +74,13 @@ export type OfficeSettings = {
   hang: boolean;
 };
 
-/** An office: its layout as arranged, or, while nobody has arranged it, as the app last drew it (arranged false; null when it never did); version counts its changes, offers and resets; may, what the caller may do. */
+/** An office: its layout as arranged, or, while nobody has arranged it, as the app last drew it (arranged false; null when it never did); version counts its changes, offers and resets; aside, whether an arrangement was set aside by office.reset and office.restore brings it back; may, what the caller may do. */
 export type Office = {
   workspace: string;
   version: number;
   arranged: boolean;
   layout: OfficeLayout | null;
+  aside: boolean;
   settings: OfficeSettings;
   may: {
     arrange: boolean;
@@ -104,13 +105,14 @@ export type OfficeChange = {
   undone_by: unknown;
 };
 
-/** An office changed: its new version, the change (null for a reset or a new drawing the app offered), who and what they said. */
+/** An office changed: its new version, the change (null for a reset, a restore or a new drawing the app offered), who and what they said, and aside as office.get has it. */
 export type OfficeChanged = {
   workspace: string;
   version: number;
   change: unknown;
   by: string;
   said: string;
+  aside: boolean;
 };
 
 export interface OfficeMethods {
@@ -155,6 +157,11 @@ export interface OfficeMethods {
   workspace: string;
   request_id: RequestId;
 }; result: Accepted };
+  "office.restore": { params: {
+  /** The workspace key (w<id>) whose office it is. */
+  workspace: string;
+  request_id: RequestId;
+}; result: Accepted };
   "office.changes": { params: {
   /** The workspace key (w<id>) whose office it is. */
   workspace: string;
@@ -170,6 +177,7 @@ export const OFFICE_METHODS: { [K in keyof OfficeMethods]: { role: Role; callers
   "office.change": { role: "agent", callers: null, write: true, since: 1 },
   "office.undo": { role: "agent", callers: null, write: true, since: 1 },
   "office.reset": { role: "owner", callers: null, write: true, since: 1 },
+  "office.restore": { role: "owner", callers: null, write: true, since: 1 },
   "office.changes": { role: "agent", callers: null, write: false, since: 1 },
 };
 
@@ -180,11 +188,12 @@ export const OFFICE_APP_CACHE: { [K in "office.get" | "office.changes"]: { resou
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const OFFICE_APP_WRITES: { [K in "office.offer" | "office.change" | "office.undo" | "office.reset"]: { kind: WriteKind; label: string } | false } = {
+export const OFFICE_APP_WRITES: { [K in "office.offer" | "office.change" | "office.undo" | "office.reset" | "office.restore"]: { kind: WriteKind; label: string } | false } = {
   "office.offer": {"kind": "decided", "label": "keep the office as drawn"},
   "office.change": {"kind": "decided", "label": "change the office"},
   "office.undo": {"kind": "decided", "label": "undo an office change"},
   "office.reset": {"kind": "decided", "label": "reset the office"},
+  "office.restore": {"kind": "decided", "label": "bring back the office's arrangement"},
 };
 
 /** What can be put in an office (the town map editor): each kind the piece the app draws (apps/web/src/town/pieces.ts) with these arguments, and its footprints there, solid what one walks round and bounds all of it. A placed piece keeps the arguments and stands where its shift of whole squares moves it. seat: a desk, numbered after the others. holds: what can hang on it. */
