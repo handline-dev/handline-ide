@@ -196,6 +196,9 @@ importers:
       '@handline/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
+      marked:
+        specifier: 15.0.12
+        version: 15.0.12
       react:
         specifier: 19.3.0
         version: 19.3.0

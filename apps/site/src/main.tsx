@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '#src/App.tsx';
 import { Join } from '#src/Join.tsx';
+import { Legal, legalPage } from '#src/Legal.tsx';
 import { readInvite } from '#src/invite.ts';
 import '#src/styles.css';
 
@@ -12,7 +13,8 @@ tokens.textContent = tokensCss();
 document.head.prepend(tokens);
 
 const invite = readInvite(window.location);
+const legal = legalPage(window.location.pathname);
 const root = document.getElementById('root');
 if (root) {
-  createRoot(root).render(<StrictMode>{invite ? <Join invite={invite} /> : <App />}</StrictMode>);
+  createRoot(root).render(<StrictMode>{invite ? <Join invite={invite} /> : legal ? <Legal page={legal} /> : <App />}</StrictMode>);
 }

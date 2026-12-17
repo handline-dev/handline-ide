@@ -1,5 +1,5 @@
 import { Download } from '#src/Download.tsx';
-import { sourceUrl } from '#src/release.ts';
+import { Footer } from '#src/Footer.tsx';
 
 const familiar = [
   'You cannot tell which agent is working and which has waited hours for your answer.',
@@ -40,10 +40,7 @@ export function App() {
       <Download />
       <List title="Does this sound familiar?" items={familiar} />
       <List title="What Handline does" items={does} />
-      <footer>
-        <span>Early, and used every day to build Handline itself.</span>
-        <a href={sourceUrl}>Source</a>
-      </footer>
+      <Footer note="Early, and used every day to build Handline itself." />
     </main>
   );
 }
