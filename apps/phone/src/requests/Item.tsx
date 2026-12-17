@@ -161,9 +161,10 @@ function PromptWhole({ agent, p, gone }: { agent: string; p: Prompt; gone: boole
   // Its answer shows from the press; a refused one is none, and the buttons are back.
   const ended = gone || given !== undefined;
   const name = useNameOf()(agent);
+  const nav = useNavigation();
   return (
     <Whole bar={ended ? <PromptEnded p={p} given={given} /> : <PromptBar p={p} a={a} name={name} />}>
-      <PromptAsk p={p} a={a} ended={ended ? { given } : undefined} />
+      <PromptAsk p={p} a={a} ended={ended ? { given } : undefined} chat={{ name, open: () => nav.navigate('Chat', { agent }) }} />
     </Whole>
   );
 }

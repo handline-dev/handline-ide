@@ -2,13 +2,12 @@
 // with how it ended.
 import { answerSaid, NO_LONGER_WAITING, useAgentDetail, useNameOf, usePromptAnswered } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
-import { Check, MessageSquare, Minus, X } from 'lucide-react';
+import { Check, ChevronRight, MessageSquare, Minus, X } from 'lucide-react';
 import { PromptBox } from '#src/chat/PromptCard.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
-import { Button } from '#src/ui/Button.tsx';
 import { Ended } from '#src/ui/Ended.tsx';
 
 /** `id`: the prompt the row is about; another one its agent stands on since is a row of its own. */
@@ -24,15 +23,30 @@ export function PromptView({ agent, id, at }: { agent: string; id: string; at: s
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-5 text-sm">
-        <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 truncate text-xs text-muted">
-            Asked by {nameOf(agent)} · {agoOrDate(at)}
-          </p>
-          <Button icon={<MessageSquare />} {...open}>
-            Open chat
-          </Button>
-        </div>
-        {p && <PromptBox agent={agent} p={p} commandWhole ended={now ? undefined : <HowEnded agent={agent} p={p} />} />}
+        <p className="truncate text-xs text-muted">
+          Asked by {nameOf(agent)} · {agoOrDate(at)}
+        </p>
+        {p && (
+          <PromptBox
+            agent={agent}
+            p={p}
+            commandWhole
+            ended={now ? undefined : <HowEnded agent={agent} p={p} />}
+            footer={
+              <button
+                type="button"
+                {...open}
+                className="flex min-h-9 w-full items-center gap-3 rounded-md px-2 text-left hover:bg-hover focus-visible:bg-hover"
+              >
+                <span className="grid w-3 shrink-0 place-items-center">
+                  <MessageSquare size={14} className="text-muted" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-fg">Open {nameOf(agent)}&apos;s chat</span>
+                <ChevronRight size={14} className="shrink-0 text-muted" />
+              </button>
+            }
+          />
+        )}
         {!p && detail && <Ended icon={Minus} said={NO_LONGER_WAITING} />}
       </div>
     </div>

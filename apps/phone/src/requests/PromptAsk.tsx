@@ -1,8 +1,17 @@
 // A permission or a question an agent's session stands on, and its answers.
-import { Check, ShieldCheck, Square, SquareCheck, SquareTerminal, X, type LucideIcon } from 'lucide-react-native';
+import {
+  Check,
+  ChevronRight,
+  MessageSquare,
+  ShieldCheck,
+  Square,
+  SquareCheck,
+  SquareTerminal,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { toolVerb } from '@handline/app-core/chat';
-import { checkedKeys, questionText } from '@handline/app-core/shared';
+import { checkedKeys, promptHead } from '@handline/app-core/shared';
 import type { Choice as Given, usePromptAnswer } from '@handline/app-data';
 import type { Prompt, PromptOption } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
@@ -12,29 +21,39 @@ import { Markdown } from '#src/ui/Markdown.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
-export const promptTitle = (p: Prompt): string => {
-  if (p.kind === 'permission') return capital(toolVerb(p.tool));
-  return (p.kind === 'question' && questionText(p)) || 'Question';
-};
-
 export type Answers = ReturnType<typeof usePromptAnswer>;
 
 /** The plain yes and no of a permission; its other answers (a standing rule) are rows of the ask. */
 const plain = (a: Answers, answer: 'yes' | 'no') => a.opts.find((o) => o.answer === answer && !o.rule);
 
-/** `ended`: it waits no more, with what was answered here: its choices stay, the given one marked, and take no press. */
-export function PromptAsk({ p, a, ended }: { p: Prompt; a: Answers; ended?: { given: Given | undefined } }) {
+/** `ended`: it waits no more, with what was answered here: its choices stay, the given one marked, and take no press. `chat`: the
+ *  asking agent's chat, a row under the command (in Requests; a chat's own card would lead to itself). */
+export function PromptAsk({
+  p,
+  a,
+  ended,
+  chat,
+}: {
+  p: Prompt;
+  a: Answers;
+  ended?: { given: Given | undefined };
+  chat?: { name: string; open: () => void };
+}) {
   const permission = p.kind === 'permission';
+  const head = promptHead(p);
+  // A permission's reason is its title; what it wants to do goes under it.
+  const under = permission && p.reason ? head.verb : null;
   const rows = permission ? a.opts.filter((o) => o !== plain(a, 'yes') && o !== plain(a, 'no')) : a.opts;
   const given = [ended?.given ?? a.sending].flat();
   const isPicked = (o: PromptOption) => given.includes(o.key) || (!ended && a.picked.includes(o.key));
   return (
     <View style={s.ask}>
-      <Txt kind="title">{promptTitle(p)}</Txt>
-      {p.reason && <Markdown text={p.reason} />}
+      {under ? <Markdown text={head.title} /> : <Txt kind="title">{head.title}</Txt>}
+      {under && <Txt tone="muted">{under}</Txt>}
+      {!permission && p.reason && <Markdown text={p.reason} />}
       {p.command && <Command text={p.command} />}
       {!p.command && permission && <Lines lines={p.lines} />}
+      {chat && <ChatRow name={chat.name} open={chat.open} />}
       {p.options.length === 0 && !ended && <TerminalOnly />}
       {rows.length > 0 && (
         <View>
@@ -56,6 +75,21 @@ export function PromptAsk({ p, a, ended }: { p: Prompt; a: Answers; ended?: { gi
 }
 
 const Lines = ({ lines }: { lines: string[] }) => lines.length > 0 && <Txt>{lines.join('\n')}</Txt>;
+
+function ChatRow({ name, open }: { name: string; open: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={open}
+      style={({ pressed }) => [s.choice, s.chat, { borderColor: theme.line, opacity: pressed ? 0.5 : 1 }]}
+    >
+      <MessageSquare size={20} color={theme.muted} />
+      <Txt style={s.fill}>{`Open ${name}'s chat`}</Txt>
+      <ChevronRight size={20} color={theme.muted} />
+    </Pressable>
+  );
+}
 
 /** With no choices given, only the agent's terminal takes the answer. */
 function TerminalOnly() {
@@ -167,5 +201,6 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  chat: { borderTopWidth: StyleSheet.hairlineWidth },
   bar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
 });

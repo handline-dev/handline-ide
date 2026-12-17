@@ -1,7 +1,6 @@
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { toolVerb } from '@handline/app-core/chat';
-import { checkedKeys, questionText } from '@handline/app-core/shared';
+import { checkedKeys, promptHead } from '@handline/app-core/shared';
 import { useAgentDetail, usePromptAnswer } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -62,26 +61,26 @@ function NoChoices({ agent, p, title }: { agent: string; p: Prompt; title: strin
 }
 
 /** One prompt and its answers. `commandWhole`: the command shows whole, not cut to three lines (Requests' detail, which has the room).
- * `ended`: how it ended, in place of its answers once it waits no more. */
+ * `ended`: how it ended, in place of its answers once it waits no more. `footer`: a row under it all, after a line. */
 export function PromptBox({
   agent,
   p,
   commandWhole = false,
   ended,
+  footer,
 }: {
   agent: string;
   p: Prompt;
   commandWhole?: boolean;
   ended?: ReactNode;
+  footer?: ReactNode;
 }) {
   const a = usePromptAnswer(agent, p);
   const permission = p.kind === 'permission';
-  let title: string;
-  if (permission) {
-    const verb = toolVerb(p.tool);
-    title = verb.charAt(0).toUpperCase() + verb.slice(1);
-  } else if (a.question) title = questionText(p) ?? 'Question';
-  else title = 'The agent asks';
+  const head = promptHead(p);
+  const title = permission || a.question ? head.title : 'The agent asks';
+  // A permission's reason is its title; what it wants to do goes under it.
+  const under = permission && p.reason ? head.verb : null;
   const [whole, setWhole] = useState(commandWhole);
   const keep = useKeepPlace(whole);
   const long = !!p.command && (p.command.split('\n').length > 3 || p.command.length > 240);
@@ -155,8 +154,9 @@ export function PromptBox({
       <div className="flex gap-2.5">
         {permission ? <ShieldAlert size={16} className={iconLook} /> : <MessageCircleQuestion size={16} className={iconLook} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-fg">{title}</p>
-          {p.reason && (
+          <p className="text-fg">{under ? <Refs text={title} /> : title}</p>
+          {under && <p className="text-muted">{under}</p>}
+          {!permission && p.reason && (
             <p className="text-muted">
               <Refs text={p.reason} />
             </p>
@@ -207,6 +207,7 @@ export function PromptBox({
       <Unfold open={!!ended} className="pt-3 pl-6">
         {ended}
       </Unfold>
+      {footer && <div className="-mx-1 mt-3 border-t border-border px-1 pt-2">{footer}</div>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 // Seeds for the Requests view beyond the founder's turn.
+import type { Prompt } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 
 type Seed = (d: FakeDaemon) => void;
@@ -119,6 +120,55 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       needs_you: { kind: 'permission', since: s.prompt.since, title: 'Waiting for your OK', text: 'Capture Safari', source: 'capture' },
     };
     d.captures.seed({ bundle: 'com.apple.finder', name: 'Finder', since: new Date(Date.now() - 86400e3).toISOString() });
+  },
+
+  /** Three agents each stand on a prompt in Requests: a command with its reason, a file read with none, and a question. */
+  'prompt-asks': (d) => {
+    const since = new Date(Date.now() - 4 * 60_000).toISOString();
+    const yesNo = [
+      { key: 'yes', label: 'Yes', answer: 'yes' as const, highlighted: true },
+      { key: 'no', label: 'No', answer: 'no' as const },
+    ];
+    const asks: Prompt[] = [
+      {
+        id: 'ask-reason',
+        agent: 'handline.term-build', // local-ref-ok: a fixture agent
+        kind: 'permission',
+        tool: 'Bash',
+        command: 'cp /private/tmp/fresh-eyes/answer.md .tasks/review/answer.md',
+        reason: 'Copy fresh-eyes output into the task folder',
+        lines: [],
+        options: yesNo,
+        since,
+      },
+      {
+        id: 'ask-plain',
+        agent: 'handline.auditor', // local-ref-ok: a fixture agent
+        kind: 'permission',
+        tool: 'Read',
+        command: '/srv/site/docs/release-notes.md',
+        reason: null,
+        lines: [],
+        options: yesNo,
+        since,
+      },
+      {
+        id: 'ask-question',
+        agent: 'handline.architect', // local-ref-ok: a fixture agent
+        kind: 'question',
+        lines: ['Which list goes first on the page?', '1. Gaps', '2. Plan'],
+        options: [
+          { key: '1', label: 'Gaps' },
+          { key: '2', label: 'Plan' },
+        ],
+        since,
+      },
+    ];
+    for (const p of asks) {
+      const s = d.sessions.get(p.agent);
+      if (s) s.prompt = p;
+      d.inbox.add({ kind: 'prompt', agent: p.agent, title: p.command ?? p.lines[0] ?? '', prompt: p, created: since });
+    }
   },
 
   /** Two prompts past their hour, which only their agents' terminals can answer: one with a command, one of another tool with only lines. */

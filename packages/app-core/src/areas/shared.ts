@@ -33,7 +33,8 @@ export {
   seedMarks,
   withoutMarks,
 } from '#src/marks.ts';
-export { type KV, checkedKeys, promptChoices, questionText, queuedBehind, splitCancel, whyOf, withSeats } from '#src/model.ts';
+export { type KV, checkedKeys, promptChoices, queuedBehind, splitCancel, whyOf, withSeats } from '#src/model.ts';
+export { promptHead } from '#src/tool-words.ts';
 export {
   type Directory,
   EMPTY_DIRECTORY,

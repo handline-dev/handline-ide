@@ -1,8 +1,7 @@
 // A question the agent asked, once answered: one quiet line where it was asked, its words and the answer.
 import type { TranscriptItem } from '@handline/client';
 import { MessageCircleQuestion } from 'lucide-react';
-import { questionText } from '@handline/app-core/shared';
-import { clockTime } from '@handline/app-core/shared';
+import { clockTime, promptHead } from '@handline/app-core/shared';
 import { Ago } from '#src/ui/Ago.tsx';
 
 // A row closed before the daemon wrote how prompts end has no answer: where it was answered is not known.
@@ -14,7 +13,7 @@ export function answerText(a: TranscriptItem['answer']): string {
 
 export function AnsweredLine({ i }: { i: TranscriptItem }) {
   const answer = answerText(i.answer);
-  const question = i.prompt ? questionText(i.prompt) : null;
+  const question = i.prompt ? promptHead(i.prompt).question : null;
   return (
     <div className="flex min-w-0 items-baseline gap-2 pb-3 text-xs text-muted">
       <MessageCircleQuestion size={14} aria-hidden className="shrink-0 self-center" />

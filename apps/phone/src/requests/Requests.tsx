@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { askerName, decidedTitle, proposalTitle, turnKey, waitingMark } from '@handline/app-core/requests';
-import { agoOrDate, findImageRefs, plainRefs, previewText, YOUR_TURN } from '@handline/app-core/shared';
+import { agoOrDate, findImageRefs, promptHead, plainRefs, previewText, YOUR_TURN } from '@handline/app-core/shared';
 import { useDirectory, useNameOf, useRequests, useTask } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { RequestsViewRow } from '@handline/client';
@@ -40,6 +40,10 @@ export function useRowWords(): (p: RequestsViewRow) => { title: string; line: st
     const x = p.proposal;
     if (x?.run) return { title: decidedTitle(x, nameOf, (t) => plainRefs(dir, t)), line: x.run.command };
     if (x) return { title: proposalTitle(x, nameOf), line: previewText(dir, x.reason) };
+    if (p.prompt) {
+      const head = promptHead(p.prompt);
+      return { title: previewText(dir, head.title), line: head.line };
+    }
     return { title: previewText(dir, p.title), line: previewText(dir, p.ask) };
   };
 }
@@ -79,7 +83,7 @@ function Row({ p }: { p: RequestsViewRow }) {
             </Txt>
           </View>
         </View>
-        <Txt kind="head" numberOfLines={1}>
+        <Txt kind="head" numberOfLines={p.prompt ? 2 : 1}>
           {title}
         </Txt>
         {!!line && (

@@ -19,7 +19,7 @@ import { RowMenu, usePick, useRowBusy } from '#src/requests/RowMenu.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { agoOrDate } from '@handline/app-core/shared';
+import { agoOrDate, promptHead } from '@handline/app-core/shared';
 import { focusIn } from '#src/layout/focus.ts';
 import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
@@ -107,7 +107,7 @@ function Line({
   title: string;
   /** Where a click lands, shown while the pointer rests on the row. */
   hint?: string;
-  meta: string;
+  meta: ReactNode;
   /** The tab the row opens; null for a row that opens no tab, only `here`. */
   opens: string | null;
   onOpen?: (how: Gesture) => void;
@@ -313,7 +313,10 @@ export function TurnLine({
   const dismiss = useWrite('warning.dismiss');
   const notice = p.warning?.kind === 'notice' && p.id ? p.id : null;
   const who = askerName(p, { proposal, nameOf });
-  const fullMeta = () => {
+  const prompt = 'prompt' in p ? (p as RequestsViewRow).prompt : undefined;
+  const head = prompt ? promptHead(prompt) : undefined;
+  const fullMeta = (): ReactNode => {
+    if (head) return <PromptLine head={head} />;
     if (proposal?.reason) return preview(proposal.reason);
     if (proposal?.run?.state === 'running') return '';
     if (p.ask) return preview(p.ask);
@@ -334,7 +337,13 @@ export function TurnLine({
       word={word}
       onPick={onPick}
       chosen={chosen}
-      title={proposal ? proposalTitle(proposal, nameOf) : (peek && p.warning && alertWords(p.warning, nameOf)) || refs(p.title)}
+      title={
+        proposal
+          ? proposalTitle(proposal, nameOf)
+          : head
+            ? refs(head.title)
+            : (peek && p.warning && alertWords(p.warning, nameOf)) || refs(p.title)
+      }
       icon={full ? subjectIcon(p) : turnIcon(p)}
       {...(full && {
         lead: leadOf(p),
@@ -365,6 +374,19 @@ export function TurnLine({
       focus={login ? () => focusIn('usage', '', login) : undefined}
       onOpen={openLine}
     />
+  );
+}
+
+/** Under a prompt's title, in one line: what it wants to do and on what, the command in its own type. */
+function PromptLine({ head }: { head: ReturnType<typeof promptHead> }) {
+  const said = head.title !== head.verb && head.verb !== 'Question';
+  return (
+    <span className="block truncate">
+      {said && head.verb}
+      {said && head.target && ' · '}
+      {head.target && <span className="font-mono text-xs">{head.target}</span>}
+      {!said && !head.target && head.line}
+    </span>
   );
 }
 

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { answeredQuestion, compactionLabel, type ChatRow, type TaskCard } from '@handline/app-core/chat';
-import { isPerson, questionText, runCommand, runOutcome } from '@handline/app-core/shared';
+import { isPerson, promptHead, runCommand, runOutcome } from '@handline/app-core/shared';
 import { useNameOf, type useChatRows } from '@handline/app-data';
 import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
@@ -65,7 +65,7 @@ function Item({ i }: { i: TranscriptItem }) {
     return <Quiet icon={AppWindowMac} text={`${name} · ${MAC_STATE[state]}`} />;
   }
   if (answeredQuestion(i)) {
-    const question = i.prompt ? questionText(i.prompt) : null;
+    const question = i.prompt ? promptHead(i.prompt).question : null;
     const answer = i.answer?.label === 'Answered' && i.answer.note ? i.answer.note : i.answer?.label;
     return <Quiet icon={MessageCircleQuestion} text={[question, answer ?? 'Answered'].filter(Boolean).join(' · ')} />;
   }
