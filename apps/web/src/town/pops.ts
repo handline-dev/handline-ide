@@ -6,6 +6,7 @@ import { useFeed } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import type { ChatLine } from '@handline/client';
 import { cutTo } from '#src/town/marks.ts';
+import { useRefs } from '#src/ui/refs.tsx';
 
 /** How long a bubble shows. */
 export const POP_MS = 6000;
@@ -29,19 +30,22 @@ export function saidOf(e: { type: string; agent?: string | null; data?: unknown 
   return item?.kind === 'reply' && item.text ? { id: `r${item.id}`, key: e.agent, text: item.text, at: Date.parse(item.at) } : null;
 }
 
-/** Words as a bubble says them: the first line with words, mentions as @name, no Markdown marks, cut short. */
+/** What a bubble keeps of what was said: the first line with words, no Markdown marks, its mentions still keys. */
 export function spoken(text: string): string {
   const line =
     text
       .split('\n')
       .map((l) => l.trim())
       .find(Boolean) ?? '';
-  const plain = line
-    .replace(/<@([^>]+)>/g, '@$1')
+  return line
     .replace(/^(#+|[-*>]|\d+\.)\s+/, '')
-    .replace(/[*_`]/g, '');
-  return cutTo(plain, POP_LETTERS);
+    .replace(/[*_`]/g, '')
+    .trim();
 }
+
+/** `pops` as drawn: each mention written as its name by `refs` (the screens' own, useRefs), then cut short. */
+export const worded = (pops: readonly Pop[], refs: (text: string) => string): Pop[] =>
+  pops.map((p) => ({ ...p, text: cutTo(refs(p.text), POP_LETTERS) }));
 
 /** The bubbles on screen at `at`: those begun under POP_MS ago. */
 export const showing = (pops: readonly Pop[], at: number): Pop[] => pops.filter((p) => at - p.at < POP_MS);
@@ -107,5 +111,7 @@ export function usePops(): readonly Pop[] {
       pops.stop();
     };
   }, [client, pops]);
-  return useSyncExternalStore(pops.subscribe, pops.get);
+  const shown = useSyncExternalStore(pops.subscribe, pops.get);
+  const refs = useRefs();
+  return worded(shown, refs);
 }

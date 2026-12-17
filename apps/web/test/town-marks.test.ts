@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@handline/app-core/shared';
 import { cutTo, kindOf, loadOf, markOf, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
-import { POP_LETTERS, POP_MS, popsOf, saidOf, spoken } from '#src/town/pops.ts';
+import { POP_LETTERS, POP_MS, popsOf, saidOf, spoken, worded } from '#src/town/pops.ts';
 
 const person = ({
   key,
@@ -149,9 +149,11 @@ describe('what an agent says', () => {
   });
 
   it('reads as plain words: the first line, mentions as names, no marks, cut short', () => {
-    expect(spoken('\n  **Done**: `T5` for <@lead>\nmore')).toBe('Done: T5 for @lead');
-    expect(spoken('- one item')).toBe('one item');
-    expect(spoken('x'.repeat(80))).toHaveLength(POP_LETTERS);
+    const refs = (t: string) => t.replaceAll('<@a8>', '@lander');
+    const read = (text: string) => worded([{ key: 'a', text: spoken(text), at: 0 }], refs)[0].text;
+    expect(read('\n  **Done**: `T5` for <@a8>\nmore')).toBe('Done: T5 for @lander');
+    expect(read('- one item')).toBe('one item');
+    expect(read('x'.repeat(80))).toHaveLength(POP_LETTERS);
   });
 });
 
