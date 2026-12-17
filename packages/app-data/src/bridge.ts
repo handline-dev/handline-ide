@@ -32,6 +32,28 @@ type Rule = (c: BridgeCtx, e: WireEvent) => void;
 type Data<T> = T & Record<string, unknown>;
 const data = <T>(e: WireEvent) => e.data as unknown as Data<T>;
 
+/** What a cached agent.get holds that no row event brings: what it adds to the row, who may type (the contract lists it on the row, the
+ *  daemon sends it only here) and the cursor it was read at. */
+const BESIDE_ROW: Record<keyof AgentDetailExtra | 'input_holders' | 'cursor', true> = {
+  worktree: true,
+  terminal: true,
+  session_id: true,
+  session_open: true,
+  session_unprompted: true,
+  account_pick: true,
+  prompt: true,
+  settings: true,
+  cwd: true,
+  mcp_servers: true,
+  project_rules: true,
+  macos_ask: true,
+  input_holders: true,
+  cursor: true,
+};
+/** The detail without its row: a field the next row leaves out (the team of an agent in none) is gone, not kept from the last. */
+const besideRow = (detail: AgentDetail) =>
+  Object.fromEntries(Object.entries(detail).filter(([k]) => Object.hasOwn(BESIDE_ROW, k))) as AgentDetailExtra;
+
 const rules: Record<string, Rule> = {
   'agent.changed': ({ qc, d, rereads }, e) => {
     const a = data<AgentView>(e);
@@ -42,7 +64,7 @@ const rules: Record<string, Rule> = {
       cursor: e.cursor,
     });
     // What the detail adds to the row (terminal, who may type, the open prompt) comes as agent.detail.
-    edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: (old) => ({ ...old, ...a }), cursor: e.cursor });
+    edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: (old) => ({ ...besideRow(old), ...a }), cursor: e.cursor });
     if (rereads) reread(qc, { queryKey: qk.agent(d, a.key) });
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
     reread(qc, { queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });

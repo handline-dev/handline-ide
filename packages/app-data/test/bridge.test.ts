@@ -57,6 +57,13 @@ describe('agents', () => {
       session_open: false,
     });
   });
+  it('agent.changed clears from the cached detail what the row leaves out, and keeps what only the detail holds', () => {
+    const own = { session_open: true, terminal: 'w1', settings: { model: 'm' }, input_holders: [{ kind: 'daemon' }], cursor: 5 };
+    qc.setQueryData(qk.agent(D, 'a'), { ...agent('a'), team: 3, hired_for: 7, ...own });
+    const changed = ev('agent.changed', agent('a', 'working'), { cursor: 6 });
+    applyEvent(c, changed);
+    expect(qc.getQueryData(qk.agent(D, 'a'))).toEqual({ ...changed.data, ...own });
+  });
   it('agent.detail puts what the detail adds in the cached detail, which is not read again', () => {
     apply('agent.changed', agent('a', 'working'));
     apply('agent.detail', { key: 'a', terminal: 'w1', session_open: true, prompt: { id: 'p1' } });
