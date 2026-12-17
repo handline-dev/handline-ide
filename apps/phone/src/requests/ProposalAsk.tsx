@@ -19,7 +19,8 @@ const WORKTREE = { save: 'Keep work', force: 'Delete work' } as const;
 export const firstWorktrees = (p: Proposal | undefined): Worktrees =>
   Object.fromEntries((p?.changes ?? []).flatMap((c) => (c.worktree?.[0] ? [[c.agent, c.worktree[0]]] : [])));
 
-export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Worktrees; pick: (w: Worktrees) => void }) {
+/** `pick`: none once it is answered. */
+export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Worktrees; pick?: (w: Worktrees) => void }) {
   const nameOf = useNameOf();
   const dir = useDirectory();
   const steps: StepIn[] = p.changes?.length ? p.changes : [{ kind: p.kind ?? '', agent: p.agent, diff: p.diff }];
@@ -73,7 +74,7 @@ export function Command({ text, folder }: { text: string; folder?: string }) {
   );
 }
 
-function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick: (w: Worktrees) => void; all: Worktrees }) {
+function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick?: (w: Worktrees) => void; all: Worktrees }) {
   const { step, worktree, pick, all } = p;
   const nameOf = useNameOf();
   const dir = useDirectory();
@@ -116,7 +117,8 @@ function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick: (w: Worktree
               key={w}
               accessibilityRole="radio"
               accessibilityState={{ checked: w === worktree }}
-              onPress={() => pick({ ...all, [step.agent]: w })}
+              disabled={!pick}
+              onPress={() => pick?.({ ...all, [step.agent]: w })}
               style={s.choice}
             >
               {w === worktree ? <Check size={18} color={theme.link} /> : <View style={s.noMark} />}
@@ -129,18 +131,14 @@ function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick: (w: Worktree
   );
 }
 
-/** Deny, and Allow or Run. `answered` runs at the press; a refusal is said, and the row is in the list again. `flush`: inside content that
- *  has its own margins. */
-export function ProposalBar(p: { id: number; worktrees: Worktrees; answered?: () => void; flush?: boolean }) {
-  const { id, worktrees, answered, flush = false } = p;
+/** Deny, and Allow or Run; a refusal is said. `flush`: inside content that has its own margins. */
+export function ProposalBar({ id, worktrees, flush = false }: { id: number; worktrees: Worktrees; flush?: boolean }) {
   const { listed, asked, changed, answer } = useProposalAnswer(id);
   const [pressed, setPressed] = useState<'approve' | 'reject' | null>(null);
   const run = listed?.kind === 'run';
   const press = async (decision: 'approve' | 'reject') => {
     setPressed(decision);
-    const going = answer(decision, worktrees);
-    answered?.();
-    const r = await going;
+    const r = await answer(decision, worktrees);
     setPressed(null);
     if (r.end === 'changed') notice('Proposal changed · open it first');
     else if (r.end === 'refused' && r.said) notice(r.said);

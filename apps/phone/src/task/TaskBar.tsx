@@ -20,8 +20,8 @@ const uploads = (ids: string[]) => {
 };
 
 /** The answers of a task at the foot of its screen: Approve or Send back, Run for a draft, else the box that answers the person's turn or
- *  comments. `answered` runs at the press that answers it. */
-export function TaskBar({ t, answered }: { t: TaskDetail; answered?: () => void }) {
+ *  comments. */
+export function TaskBar({ t }: { t: TaskDetail }) {
   const me = useMe();
   const nameOf = useNameOf();
   const theme = useTheme();
@@ -30,7 +30,7 @@ export function TaskBar({ t, answered }: { t: TaskDetail; answered?: () => void 
   const draft = t.state === 'draft';
   const turn = foundersTurn(t, me) ? t.turns?.at(-1) : undefined;
   const close = () => setWriting(null);
-  if (writing === 'back' && isReady) return <SendBackBox t={t} close={close} answered={answered} />;
+  if (writing === 'back' && isReady) return <SendBackBox t={t} close={close} />;
   if (writing || !(isReady || draft)) {
     const placeholder = writing || !turn ? `Comment to ${nameOf(t.to)}` : `Your answer to ${nameOf(turn.by)}`;
     return (
@@ -39,17 +39,14 @@ export function TaskBar({ t, answered }: { t: TaskDetail; answered?: () => void 
         placeholder={placeholder}
         above={writing && <BoxHead icon={<MessageCircle size={16} color={theme.muted} />} label={placeholder} close={close} />}
         autoFocus={!!writing}
-        sent={() => {
-          close();
-          if (!writing) answered?.();
-        }}
+        sent={close}
       />
     );
   }
   return (
     <View style={s.bar}>
       <RoundButton label={`Comment to ${nameOf(t.to)}`} icon={MessageCircle} onPress={() => setWriting('comment')} />
-      {isReady ? <Verdict t={t} back={() => setWriting('back')} answered={answered} /> : <Run t={t} answered={answered} />}
+      {isReady ? <Verdict t={t} back={() => setWriting('back')} /> : <Run t={t} />}
     </View>
   );
 }
@@ -68,8 +65,8 @@ function BoxHead({ icon, label, close }: { icon: ReactNode; label: string; close
 
 const refusedPress = (e: unknown) => notice(why(e));
 
-function Verdict({ t, back, answered }: { t: TaskDetail; back: () => void; answered?: () => void }) {
-  const { approve } = useVerdictPress(t, { pressed: answered, refused: refusedPress });
+function Verdict({ t, back }: { t: TaskDetail; back: () => void }) {
+  const { approve } = useVerdictPress(t, { refused: refusedPress });
   return (
     <>
       <Button label={SEND_BACK.label} icon={Undo2} onPress={back} style={s.fill} />
@@ -78,36 +75,21 @@ function Verdict({ t, back, answered }: { t: TaskDetail; back: () => void; answe
   );
 }
 
-function Run({ t, answered }: { t: TaskDetail; answered?: () => void }) {
+function Run({ t }: { t: TaskDetail }) {
   const queue = useWrite('task.queue');
   // A plan's drafts go together with it, as its one OK.
   const tasks = [t.id, ...t.subtasks.filter((x) => x.state === 'draft').map((x) => x.id)];
-  return (
-    <Button
-      label="Run"
-      icon={Play}
-      tone="primary"
-      busy={queue.isPending}
-      onPress={() => queue.mutate({ tasks }, { onSuccess: answered })}
-      style={s.fill}
-    />
-  );
+  return <Button label="Run" icon={Play} tone="primary" busy={queue.isPending} onPress={() => queue.mutate({ tasks })} style={s.fill} />;
 }
 
-function SendBackBox({ t, close, answered }: { t: TaskDetail; close: () => void; answered?: () => void }) {
+function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
   const dir = useDirectory();
   const nameOf = useNameOf();
   const theme = useTheme();
   const box = `back:${t.id}`;
   const keptIn = useBox(box);
   const [draft, setDraft] = useDraft(keptIn);
-  const { keptNote, sendBack } = useVerdictPress(t, {
-    pressed: () => {
-      close();
-      answered?.();
-    },
-    refused: refusedPress,
-  });
+  const { keptNote, sendBack } = useVerdictPress(t, { pressed: close, refused: refusedPress });
   // The words of one that did not go (an Undo, a refusal) are in the box again.
   useEffect(() => {
     const words = keptNote();

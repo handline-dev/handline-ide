@@ -3,7 +3,7 @@ import { Check, ShieldCheck, Square, SquareCheck, SquareTerminal, X, type Lucide
 import { Pressable, StyleSheet, View } from 'react-native';
 import { toolVerb } from '@handline/app-core/chat';
 import { checkedKeys, questionText } from '@handline/app-core/shared';
-import type { usePromptAnswer } from '@handline/app-data';
+import type { Choice as Given, usePromptAnswer } from '@handline/app-data';
 import type { Prompt, PromptOption } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
 import { Command } from '#src/requests/ProposalAsk.tsx';
@@ -23,31 +23,30 @@ export type Answers = ReturnType<typeof usePromptAnswer>;
 /** The plain yes and no of a permission; its other answers (a standing rule) are rows of the ask. */
 const plain = (a: Answers, answer: 'yes' | 'no') => a.opts.find((o) => o.answer === answer && !o.rule);
 
-export function PromptAsk({ p, a, answered }: { p: Prompt; a: Answers; answered?: () => void }) {
+/** `ended`: it waits no more, with what was answered here: its choices stay, the given one marked, and take no press. */
+export function PromptAsk({ p, a, ended }: { p: Prompt; a: Answers; ended?: { given: Given | undefined } }) {
   const permission = p.kind === 'permission';
   const rows = permission ? a.opts.filter((o) => o !== plain(a, 'yes') && o !== plain(a, 'no')) : a.opts;
-  const press = (o: PromptOption) => {
-    if (a.multi) return a.toggle(o.key);
-    a.send(o.key);
-    answered?.();
-  };
+  const given = [ended?.given ?? a.sending].flat();
+  const isPicked = (o: PromptOption) => given.includes(o.key) || (!ended && a.picked.includes(o.key));
   return (
     <View style={s.ask}>
       <Txt kind="title">{promptTitle(p)}</Txt>
       {p.reason && <Markdown text={p.reason} />}
       {p.command && <Command text={p.command} />}
       {!p.command && permission && <Lines lines={p.lines} />}
-      {p.options.length === 0 && <TerminalOnly />}
+      {p.options.length === 0 && !ended && <TerminalOnly />}
       {rows.length > 0 && (
         <View>
           {rows.map((o) => (
             <Choice
               key={o.key}
               label={a.label(o)}
-              icon={iconOf(o, { multi: a.multi, picked: a.picked.includes(o.key) })}
-              picked={a.picked.includes(o.key) || a.sending === o.key}
-              off={!!a.sending}
-              press={() => press(o)}
+              icon={iconOf(o, { multi: a.multi, picked: isPicked(o) })}
+              picked={isPicked(o)}
+              off={!!a.sending || !!ended}
+              dim={!!ended && !isPicked(o)}
+              press={() => (a.multi ? a.toggle(o.key) : a.send(o.key))}
             />
           ))}
         </View>
@@ -76,12 +75,15 @@ function Choice({
   icon: Icon,
   picked,
   off,
+  dim,
   press,
 }: {
   label: string;
   icon: LucideIcon | null;
   picked: boolean;
   off: boolean;
+  /** Not the one given, once it is answered. */
+  dim: boolean;
   press: () => void;
 }) {
   const theme = useTheme();
@@ -91,7 +93,7 @@ function Choice({
       accessibilityState={{ selected: picked, disabled: off }}
       disabled={off}
       onPress={press}
-      style={({ pressed }) => [s.choice, { borderColor: theme.line, opacity: pressed ? 0.5 : 1 }]}
+      style={({ pressed }) => [s.choice, { borderColor: theme.line, opacity: pressed || dim ? 0.5 : 1 }]}
     >
       {Icon && <Icon size={20} color={picked ? theme.link : theme.muted} />}
       <Txt style={s.fill}>{label}</Txt>
@@ -107,18 +109,14 @@ const iconOf = (o: PromptOption, { multi, picked }: { multi: boolean; picked: bo
 };
 
 /** Deny and Allow for a permission; for a question, its picked answers sent together, or words of the person's own. */
-export function PromptBar({ p, a, name, answered }: { p: Prompt; a: Answers; name: string; answered?: () => void }) {
-  const send = (choice: Parameters<Answers['send']>[0]) => {
-    a.send(choice);
-    answered?.();
-  };
+export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name: string }) {
   if (!p.options.length) return null;
   const [no, yes] = [plain(a, 'no'), plain(a, 'yes')];
   if (p.kind === 'permission')
     return (
       <View style={s.bar}>
         {no && (
-          <Button label="Deny" icon={X} disabled={!!a.sending} busy={a.sending === no.key} onPress={() => send(no.key)} style={s.fill} />
+          <Button label="Deny" icon={X} disabled={!!a.sending} busy={a.sending === no.key} onPress={() => a.send(no.key)} style={s.fill} />
         )}
         {yes && (
           <Button
@@ -127,7 +125,7 @@ export function PromptBar({ p, a, name, answered }: { p: Prompt; a: Answers; nam
             tone="primary"
             disabled={!!a.sending}
             busy={a.sending === yes.key}
-            onPress={() => send(yes.key)}
+            onPress={() => a.send(yes.key)}
             style={s.fill}
           />
         )}
@@ -141,7 +139,7 @@ export function PromptBar({ p, a, name, answered }: { p: Prompt; a: Answers; nam
           icon={Check}
           tone="primary"
           disabled={!a.picked.length || !!a.sending}
-          onPress={() => send(checkedKeys(a.opts, a.picked))}
+          onPress={() => a.send(checkedKeys(a.opts, a.picked))}
           style={s.fill}
         />
       </View>
@@ -151,7 +149,7 @@ export function PromptBar({ p, a, name, answered }: { p: Prompt; a: Answers; nam
     <Composer
       box={`prompt:${p.id}`}
       placeholder={`Your answer to ${name}`}
-      onSend={(text) => text && send({ text })}
+      onSend={(text) => text && a.send({ text })}
       withPictures={false}
     />
   );
