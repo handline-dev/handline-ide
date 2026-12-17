@@ -9,6 +9,14 @@ const ME = 'human';
 const FOUNDER = 'p1';
 
 export const TURN_SEEDS: Record<string, Seed> = {
+  /** The architect waits on several tasks, its own among them, with no waits_on: its chat foot names the first with its title and how many more. */
+  'agent-waits-many': (d) => {
+    const s = d.sessions.get(ARCH)!;
+    const since = new Date(Date.now() - 12 * 60_000).toISOString();
+    const tasks = [1684, 1690, 1688, 1691];
+    s.fx.view = { ...s.fx.view, status: { state: 'waiting', reason: 'task', text: 'blocked by T1690', until: null, since, tasks } }; // local-ref-ok
+  },
+
   /** The founder's turn on a task the architect holds, passed with its comment asking an A)/B) question, after a few comments. */
   'answer-turn': (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();

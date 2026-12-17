@@ -25,6 +25,8 @@ export function activityOf(a: Pick<AgentLike, keyof DotFacts>): Activity {
   if (dot === 'waking') return 'waking';
   if (dot === 'parked' || dot === 'none') return 'asleep';
   if (dot === 'waiting') return 'you';
+  // A wait on other tasks is a rest with the hourglass, not a hold.
+  if (a.status?.state === 'waiting' && a.status.reason === 'task') return 'resting';
   // A usage wall, a full workspace or a paused account is a wait, not an error.
   if (dot === 'blocked') return a.status?.state === 'waiting' || ['wall', 'full'].includes(a.status?.reason ?? '') ? 'held' : 'error';
   return 'resting';

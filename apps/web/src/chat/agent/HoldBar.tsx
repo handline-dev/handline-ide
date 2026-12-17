@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Hourglass } from 'lucide-react';
+import { Hourglass, Pause } from 'lucide-react';
 import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { type Activity, activityOf } from '@handline/app-core/shared';
@@ -64,8 +64,8 @@ export function WakeLine({ agent }: { agent: string }) {
   );
 }
 
-/** The states whose mark is empty (a rest in the sidebar): at the foot, in the dots' place, they show the hourglass. */
-const MARKLESS: ReadonlySet<Activity> = new Set(['held', 'resting', 'asleep']);
+/** The states whose mark is empty (a rest in the sidebar): at the foot, in the dots' place, they show the hourglass; a hold keeps its pause. */
+const MARKLESS: ReadonlySet<Activity> = new Set(['resting', 'asleep']);
 
 /** The chat foot's row, always there so nothing moves: while the turn runs and before its row shows, the dots with any restart; while
  * it is still, what the agent waits on, with its mark in the dots' place. */
@@ -86,7 +86,13 @@ export function FootRow({
       {!busy && hold ? (
         <span className="flex items-center gap-2 text-xs text-muted">
           <span className="grid size-4 shrink-0 place-items-center">
-            {MARKLESS.has(hold.act) ? <Hourglass size={14} aria-hidden /> : <ActivityIcon act={hold.act} />}
+            {hold.act === 'held' ? (
+              <Pause size={14} aria-label="Paused" />
+            ) : MARKLESS.has(hold.act) ? (
+              <Hourglass size={14} aria-hidden />
+            ) : (
+              <ActivityIcon act={hold.act} />
+            )}
           </span>
           <span className="min-w-0 truncate">{hold.line}</span>
         </span>

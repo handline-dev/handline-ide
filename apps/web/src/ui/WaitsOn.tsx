@@ -1,43 +1,98 @@
-// Why an agent at rest waits, in one line: what the viewer must do, then who else acts on which task.
-import { Fragment } from 'react';
-import { useNameOf } from '@handline/app-data';
+// Why an agent at rest waits: one line at its chat's foot, rows in its hover cards, both naming the tasks in one order (waitOrder).
+import { useNameOf, useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
+import { isPersonKey } from '@handline/app-core/shared';
+import type { Task } from '@handline/client';
+import { Hourglass } from 'lucide-react';
 import { Linked } from '#src/ui/Markdown.tsx';
-import { type Part, waitParts, type Waited } from '#src/ui/waitWords.ts';
+import { onViewer, type Shown, waitOrder, type Waited } from '#src/ui/waitWords.ts';
 
-/** "Waits on you · Run 3 drafts of <task> · lander · Up next <task>". Each number is the same task link as in chat text. */
-export function WaitsLine({ tasks }: { tasks: readonly Waited[] }) {
+/** How many rows a hover card lists before "+N more". */
+const CARD_ROWS = 4;
+
+/** A waited task with its title, and, when only the agent's status named it, its state and who from the task's own read. */
+function shownOf(w: Waited, t: Task | undefined): Shown {
+  if (!t) return w;
+  if (!w.fromStatus) return { ...w, title: t.title };
+  const acting = t.acting ?? t.to;
+  const state =
+    t.state === 'draft'
+      ? 'draft'
+      : t.turns?.length && isPersonKey(acting)
+        ? 'waiting'
+        : t.state === 'doing' || t.state === 'blocked'
+          ? t.state
+          : 'queued';
+  return { ...w, title: t.title, state, acting };
+}
+
+/** `tasks` read and put in the order every waits view names them. */
+export function useShownWaits(agent: string, tasks: readonly Waited[]): Shown[] {
   const me = useMe();
-  const { mine, others } = waitParts(tasks, me);
+  const read = useTasks({ ids: tasks.map((t) => t.task) }).data?.items;
+  return waitOrder(
+    tasks.map((w) =>
+      shownOf(
+        w,
+        read?.find((t) => t.id === w.task),
+      ),
+    ),
+    me,
+    agent,
+  );
+}
+
+/** "Waiting on <who> · <task> <title> · +3 more", or "Waits on you · Run <task> <title>": only the title is cut. */
+export function WaitsLine({ agent, tasks }: { agent: string; tasks: readonly Waited[] }) {
+  const me = useMe();
+  const nameOf = useNameOf();
+  const [first, ...rest] = useShownWaits(agent, tasks);
+  if (!first) return null;
+  const mine = onViewer(first, me);
+  const who = !mine && first.acting && first.acting !== agent ? nameOf(first.acting) : null;
   return (
-    <span className="text-xs text-muted">
-      {/* eslint-disable-next-line handline/copy -- the approved words: the parts after it already say "Your turn on" */}
-      {mine.length > 0 && <span className="font-medium text-warning">Waits on you</span>}
-      {mine.map((p) => (
-        <Fragment key={p.text + p.tasks[0]}>
-          {' · '}
-          <span className="text-fg">
-            <PartWords p={p} />
-          </span>
-        </Fragment>
-      ))}
-      {others.map((p, i) => (
-        <Fragment key={`${p.who} ${p.text}`}>
-          {(mine.length > 0 || i > 0) && ' · '}
-          <PartWords p={p} />
-        </Fragment>
-      ))}
+    <span className="flex min-w-0 items-center text-xs text-muted">
+      <span className={`shrink-0 whitespace-pre ${mine ? 'font-medium text-warning' : ''}`}>
+        {/* eslint-disable-next-line handline/copy -- the approved words */}
+        {mine ? 'Waits on you' : 'Waiting on'}
+        {who ? ` ${who}` : ''}
+        {mine || who ? ' · ' : ' '}
+        {mine && first.state === 'draft' ? 'Run ' : ''}
+      </span>
+      <span className={`shrink-0 whitespace-pre ${mine ? 'text-fg' : ''}`}>
+        <Linked text={`T${first.task}`} />
+      </span>
+      {first.title && <span className={`min-w-0 truncate ${mine ? 'text-fg' : ''}`}>&nbsp;{first.title}</span>}
+      {rest.length > 0 && <span className="shrink-0 whitespace-pre"> · +{rest.length} more</span>}
     </span>
   );
 }
 
-function PartWords({ p }: { p: Part }) {
+/** A hover card's "Waiting on": a row per task, number, title and who, the viewer's own as Your turn or Draft. */
+export function WaitsRows({ agent, tasks }: { agent: string; tasks: readonly Waited[] }) {
+  const me = useMe();
   const nameOf = useNameOf();
+  const shown = useShownWaits(agent, tasks);
+  const whoOf = (t: Shown) => {
+    if (onViewer(t, me)) return <span className="text-warning">{t.state === 'draft' ? 'Draft' : 'Your turn'}</span>;
+    return t.acting && t.acting !== agent ? nameOf(t.acting) : null;
+  };
   return (
-    <>
-      {p.who && `${nameOf(p.who)} · `}
-      {p.text && `${p.text} `}
-      <Linked text={p.tasks.map((id) => `T${id}`).join(', ')} />
-    </>
+    <div className="flex flex-col text-xs">
+      <span className="flex items-center gap-1.5 text-muted">
+        <Hourglass size={12} aria-hidden />
+        Waiting on
+      </span>
+      {shown.slice(0, CARD_ROWS).map((t) => (
+        <span key={t.task} className="flex h-6 items-center gap-2">
+          <span className="shrink-0 text-muted tabular-nums">
+            <Linked text={`T${t.task}`} />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-fg">{t.title}</span>
+          <span className="shrink-0 text-muted">{whoOf(t)}</span>
+        </span>
+      ))}
+      {shown.length > CARD_ROWS && <span className="text-muted">+{shown.length - CARD_ROWS} more</span>}
+    </div>
   );
 }

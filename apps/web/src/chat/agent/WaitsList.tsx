@@ -8,7 +8,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { TaskTitle } from '#src/ui/TaskCard.tsx';
-import { WaitsLine } from '#src/ui/WaitsOn.tsx';
+import { useShownWaits, WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { groupBy, type Waited, wordOf } from '#src/ui/waitWords.ts';
 
 /** The button lies under the words, so a press anywhere on the line opens the list but on a task number, which opens its task. */
@@ -28,7 +28,7 @@ export function WaitsFoot({ agent, tasks }: { agent: string; tasks: readonly Wai
         <WaitsList agent={agent} tasks={tasks} />
       </Popover>
       <span className="pointer-events-none relative block truncate [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
-        <WaitsLine tasks={tasks} />
+        <WaitsLine agent={agent} tasks={tasks} />
       </span>
     </span>
   );
@@ -36,9 +36,10 @@ export function WaitsFoot({ agent, tasks }: { agent: string; tasks: readonly Wai
 
 function WaitsList({ agent, tasks }: { agent: string; tasks: readonly Waited[] }) {
   const nameOf = useNameOf();
+  const shown = useShownWaits(agent, tasks);
   return (
     <div className="-m-3 flex max-h-(--available-height) w-140 max-w-(--available-width) flex-col divide-y divide-border overflow-y-auto">
-      {[...groupBy(tasks, (t) => t.for)].map(([held, waited]) => (
+      {[...groupBy(shown, (t) => t.for)].map(([held, waited]) => (
         <section key={held} className="px-3 py-2">
           <h3 className="pb-1 text-xs font-medium text-muted">
             {nameOf(agent)}&apos;s T{held} waits on

@@ -29,11 +29,16 @@ export function holdLine(a: Parameters<typeof activityOf>[0] & Partial<Parameter
   return line ? line[0].toUpperCase() + line.slice(1) : null;
 }
 
-/** The tasks a resting or asleep agent waits on (AgentView.waits_on), or null: it then shows the hourglass and that line, not a plain rest. */
-export function waitsOf(a: Parameters<typeof activityOf>[0] & { waits_on?: { tasks?: Waited[] } | null }): Waited[] | null {
-  if (!a.waits_on?.tasks) return null;
+/** The tasks a resting or asleep agent waits on (AgentView.waits_on), or null: it then shows the hourglass and that line, not a plain rest.
+ * Without waits_on, a status that waits on tasks names them alone, under its current task: each row reads the rest from the task. */
+export function waitsOf(
+  a: Parameters<typeof activityOf>[0] & { waits_on?: { tasks?: Waited[] } | null; task?: { id: number } | null },
+): Waited[] | null {
   const act = activityOf(a);
-  return act === 'resting' || act === 'asleep' ? a.waits_on.tasks : null;
+  if (act !== 'resting' && act !== 'asleep') return null;
+  if (a.waits_on?.tasks) return a.waits_on.tasks;
+  if (a.status?.reason !== 'task' || !a.status.tasks.length) return null;
+  return a.status.tasks.map((task) => ({ task, state: 'queued', acting: null, for: a.task?.id ?? task, fromStatus: true }));
 }
 
 /** The agent's mark: a wait on `me`, for any of its tasks, is their turn; any other wait shows as rest. */

@@ -21,7 +21,7 @@ import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { DropArea } from '#src/ui/dropTarget.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
-import { WaitsLine } from '#src/ui/WaitsOn.tsx';
+import { WaitsRows } from '#src/ui/WaitsOn.tsx';
 
 /** A failed start, or an agent that cannot go on until someone acts: the row keeps its words. */
 const needsYou = (a: AgentView) => ['error', 'you'].includes(activityOf(a));
@@ -31,7 +31,9 @@ function RowWhy({ agent }: { agent: Merged }) {
   const waits = waitsOf(agent);
   const hold = holdLine(agent);
   if (!waits && !hold) return null;
-  return <div className="px-1 py-0.5 text-xs text-muted">{waits ? <WaitsLine tasks={waits} /> : <Linked text={hold!} />}</div>;
+  return (
+    <div className="px-1 py-0.5 text-xs text-muted">{waits ? <WaitsRows agent={agent.key} tasks={waits} /> : <Linked text={hold!} />}</div>
+  );
 }
 
 /** Resting on an agent's row shows what the row leaves out, its tasks, its device (when there are several) and what runs behind it. */

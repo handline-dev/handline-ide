@@ -303,16 +303,20 @@ describe('holdLine', () => {
     since: null,
     tasks,
   });
-  it('names the tasks a held agent waits on, calm, not as a fault', async () => {
+  it('an agent waiting on tasks rests with them as its waits, not held', async () => {
     const { activityOf } = await import('@handline/app-core/shared');
-    const { holdLine } = await import('#src/layout/agentList.ts');
+    const { holdLine, waitsOf } = await import('#src/layout/agentList.ts');
     const a = {
       state: 'idle',
       has_dialog: false,
       status: status({ state: 'waiting', reason: 'task', text: 'blocked by T8771 (human)', tasks: [8771, 8772] }),
     };
-    expect(activityOf(a)).toBe('held');
-    expect(holdLine(a)).toBe('Waiting on T8771, T8772');
+    expect(activityOf(a)).toBe('resting');
+    expect(holdLine(a)).toBeNull();
+    expect(waitsOf({ ...a, task: { id: 9 } })?.map((w) => [w.task, w.for, w.fromStatus])).toEqual([
+      [8771, 9, true],
+      [8772, 9, true],
+    ]);
   });
   it('a stop is a fault and says its own line; a working agent has none', async () => {
     const { activityOf } = await import('@handline/app-core/shared');
