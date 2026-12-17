@@ -36,13 +36,14 @@ type GroupOp struct {
 }
 
 // GroupChange is one change kept: who made it and when, what it did in words, what its maker said, the change it took back and the one
-// that took it back (0 for none).
+// that took it back (0 for none). Made is the team a make made, only on the change a make answers: it is not kept.
 type GroupChange struct {
 	ID               int64
 	By, Op           string
 	At               int64
 	What, Said       string
 	Undoes, UndoneBy int64
+	Made             int64
 }
 
 // GroupNone is the word for no team, so no team is called it.
@@ -203,6 +204,13 @@ func ChangeGroups(q db.Q, ws int64, op GroupOp, by, said string, now int64) (Gro
 		return c, err
 	}
 	is.dropEmpty()
+	if op.Op == "make" {
+		for id := range is.teams {
+			if _, ok := was.teams[id]; !ok {
+				c.Made = id
+			}
+		}
+	}
 	named := int64(0) // a removed team is in the words already
 	if op.Op == "remove" {
 		named = op.Team

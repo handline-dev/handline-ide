@@ -93,7 +93,11 @@ func answer(made team.GroupChange, err error) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"change": orNull(made.ID), "said": made.What}, nil
+	out := map[string]any{"change": orNull(made.ID), "said": made.What}
+	if made.Made != 0 {
+		out["team"] = made.Made
+	}
+	return out, nil
 }
 
 // opOf reads a contract TeamOp, its agents' words as the workspace's agents call each other.

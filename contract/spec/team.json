@@ -2398,6 +2398,10 @@
       "said": {
        "type": "string",
        "description": "What it did, in words."
+      },
+      "team": {
+       "type": "integer",
+       "description": "make: the id of the team made."
       }
      },
      "required": [

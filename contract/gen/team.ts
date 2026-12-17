@@ -479,6 +479,8 @@ export interface TeamMethods {
     change: unknown;
     /** What it did, in words. */
     said: string;
+    /** make: the id of the team made. */
+    team?: number;
   } };
   "teams.undo": { params: {
   /** The workspace key (w<id>) whose teams they are. */

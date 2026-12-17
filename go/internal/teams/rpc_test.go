@@ -56,6 +56,9 @@ func TestTheOwnerAndTheWorkspacesOwnAgentsChangeItsTeams(t *testing.T) {
 	if made["said"] != "made Core with api" || made["change"] == nil {
 		t.Fatalf("an agent makes a team at once: %v", made)
 	}
+	if listed, err := team.AllGroups(d); err != nil || len(listed[ws]) != 1 || made["team"] != float64(listed[ws][0].ID) {
+		t.Fatalf("the team made is answered as listed: %v %v %v", made, listed, err)
+	}
 	done(call("", "teams.change", `"op":{"op":"move","agent":"ui","team":1}`))
 	if same := done(call("", "teams.change", `"op":{"op":"move","agent":"ui","team":1}`)); same["change"] != nil {
 		t.Fatalf("nothing to change: %v", same)
