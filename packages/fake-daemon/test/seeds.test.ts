@@ -19,7 +19,7 @@ test('inbox-terminal and proposals come through the ordinary methods', async () 
     proposals.map((p) => p.kind),
     ['add', 'settings', 'retire', 'run', 'run', 'run', 'run', 'run', 'sandbox', 'rules'],
   );
-  assert.equal(proposals[0].asked?.team, 'handline');
+  assert.equal(proposals[0].asked?.team, 'Builders');
   assert.equal(proposals[1].asked?.sets?.model, 'opus');
   client.close();
 });

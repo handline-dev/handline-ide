@@ -123,16 +123,26 @@ func (g grouping) named(name string, id int64) int64 {
 	return 0
 }
 
-// newName is name as a team other than id may be called it, or why not.
-func (g grouping) newName(name string, id int64) (string, error) {
+// GroupName is name as a team may be called it, or why not.
+func GroupName(name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	switch n := len([]rune(name)); {
 	case n == 0 || n > groupNameMax || strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }):
 		return "", refuse("a team's name is 1 to %d letters", groupNameMax)
 	case strings.EqualFold(name, GroupNone):
 		return "", refuse("%q is the word for no team: choose another name", name)
-	case g.named(name, id) != 0:
-		return "", refuse("there is a team %s already", g.teams[g.named(name, id)].Name)
+	}
+	return name, nil
+}
+
+// newName is name as a team other than id may be called it here, or why not.
+func (g grouping) newName(name string, id int64) (string, error) {
+	name, err := GroupName(name)
+	if err != nil {
+		return "", err
+	}
+	if t := g.named(name, id); t != 0 {
+		return "", refuse("there is a team %s already", g.teams[t].Name)
 	}
 	return name, nil
 }
@@ -217,6 +227,24 @@ func ChangeGroups(q db.Q, ws int64, op GroupOp, by, said string, now int64) (Gro
 	}
 	c.What += was.gone(is, named)
 	return keepGroups(q, ws, was.diff(is), c)
+}
+
+// JoinGroup puts agent (its key) in the team called name of its workspace ws, made when there is none, as a change of by's. Call it in a
+// transaction.
+func JoinGroup(q db.Q, ws int64, agent, name, by string, now int64) (GroupChange, error) {
+	name, err := GroupName(name)
+	if err != nil {
+		return GroupChange{}, err
+	}
+	g, err := loadGrouping(q, ws)
+	if err != nil {
+		return GroupChange{}, err
+	}
+	op := GroupOp{Op: "make", Name: name, Agents: []string{agent}}
+	if id := g.named(name, 0); id != 0 {
+		op = GroupOp{Op: "move", Agent: agent, Team: id}
+	}
+	return ChangeGroups(q, ws, op, by, "", now)
 }
 
 // gone says which teams of g after has no more, each gone with its last agent, but for the team named.

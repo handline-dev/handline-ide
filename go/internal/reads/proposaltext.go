@@ -166,6 +166,9 @@ func (f flat) title() string {
 	if f.text("kind") == "bundle" {
 		return fmt.Sprintf("bundle %d changes", len(f.items()))
 	}
+	if f.text("kind") == "team" { // the kind that makes a workspace
+		return "workspace " + f.text("agent")
+	}
 	return f.text("kind") + " " + addr.Ref(f.text("agent"))
 }
 
@@ -182,7 +185,7 @@ func changeLines(it flat) []string {
 		}
 		return []string{line}
 	case "team":
-		line := "create team " + agent
+		line := "create workspace " + agent
 		if it.truthy("repo") {
 			line += " (working in " + it.text("repo") + ")"
 		}

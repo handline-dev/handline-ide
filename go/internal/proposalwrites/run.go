@@ -299,7 +299,7 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 				return false, text, nil
 			}
 			return false, fmt.Sprintf("step %d of %d (%s %s) failed: %s Nothing was changed: the steps before it were put back.",
-				n+1, len(items), item.kind(), item.str("agent"), text), nil
+				n+1, len(items), kindWord(item.kind()), item.str("agent"), text), nil
 		}
 		said = append(said, text)
 	}
@@ -324,5 +324,5 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 	for i, t := range said {
 		lines[i] = fmt.Sprintf("  %d. %s", i+1, t)
 	}
-	return true, fmt.Sprintf("team diff applied, %d changes:\n%s%s", len(items), strings.Join(lines, "\n"), notes), nil
+	return true, fmt.Sprintf("bundle applied, %d changes:\n%s%s", len(items), strings.Join(lines, "\n"), notes), nil
 }

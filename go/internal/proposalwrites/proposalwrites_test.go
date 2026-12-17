@@ -432,10 +432,10 @@ func TestAddRegistersTheAgentInItsWorkspace(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	repo := testfiles.GitCheckout(t)
-	p, id := r.propose("aaaa0003", "kind", "add", "agent", "eng/carol", "team", "eng", "repo", repo)
+	p, id := r.propose("aaaa0003", "kind", "add", "agent", "eng/carol", "repo", repo)
 	res := r.decide(id, "approve", p.subject(), "b1")["result"].(map[string]any)
 	said := res["said"].(string)
-	if !strings.HasPrefix(said, "eng/carol is an agent, team eng.") || !strings.HasSuffix(said, "is a git repository.") {
+	if !strings.HasPrefix(said, "eng/carol is an agent.") || !strings.HasSuffix(said, "is a git repository.") {
 		t.Fatalf("%q", said)
 	}
 	if !strings.Contains(r.rosterText(), "  eng: {}") || team.NewRoster(r.home).RepoOf("eng/carol") != repo {
@@ -445,10 +445,62 @@ func TestAddRegistersTheAgentInItsWorkspace(t *testing.T) {
 	if in := r.agentPart("eng/carol", db.PartRole); !strings.HasSuffix(in.Text, "\n\nbecause") || strings.Contains(in.Text, "Added on") || in.Actor == team.SeedActor || in.Approver != actor.OwnerKey {
 		t.Fatalf("registered with the why as its role by its proposer, with the founder's OK: %+v", in)
 	}
-	// the team named is the workspace its name says
-	p, id = r.propose("aaaa0013", "kind", "add", "agent", "dave", "team", "eng")
-	if m := r.decide(id, "approve", p.subject(), "b2"); !strings.Contains(fmt.Sprint(m), "would be in workspace dave, not eng") {
-		t.Fatalf("%v", m)
+}
+
+func TestAHireLandsInTheTeamItNamesMadeWhenThereIsNone(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	repo := testfiles.GitCheckout(t)
+	if _, err := team.NewRoster(r.home).Register("eng/lead", team.RegisterOpts{Role: "r", Repo: repo}); err != nil {
+		t.Fatal(err)
+	}
+	hire := func(rid, name, in string) {
+		t.Helper()
+		// no repo named: a hire works in its workspace's folder
+		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"add","args":{"name":%q,"team":%q},"why":"w","request_id":%q}`, name, in, rid))
+		res, _ := m["result"].(map[string]any)
+		n, ok := res["proposal"].(float64)
+		if !ok {
+			t.Fatalf("not raised: %v", m)
+		}
+		p, err := r.e.load(fmt.Sprintf("%08x", int64(n)))
+		if err != nil || p == nil {
+			t.Fatalf("%v", err)
+		}
+		m = r.decide(int64(n), "approve", p.subject(), rid+"ok")
+		if res, _ := m["result"].(map[string]any); res["accepted"] != true {
+			t.Fatalf("%v", m)
+		}
+	}
+	teamOf := func(name string) (in string) {
+		t.Helper()
+		if err := r.e.DB.QueryRow(`SELECT COALESCE(t.name, '') FROM agents a JOIN workspaces w ON w.id = a.workspace LEFT JOIN teams t ON t.id = a.team
+			WHERE w.name || '/' || a.name = ?`, name).Scan(&in); err != nil {
+			t.Fatal(err)
+		}
+		return in
+	}
+	made := r.callAs("alice", "proposal.propose", `{"kind":"bundle","args":{"changes":[{"kind":"team","name":"zed","members":["sea"],"repo":"`+repo+`"},`+
+		`{"kind":"add","name":"zed/air","team":"Server"},{"kind":"context","name":"zed/air","sets":{"role":"r"}}]},"why":"w","request_id":"z1"}`)
+	if res, _ := made["result"].(map[string]any); res["accepted"] != true {
+		t.Fatalf("a hire into a workspace its bundle makes: %v", made)
+	}
+	hire("h1", "eng/sea", "Server")
+	hire("h2", "eng/air", "server")
+	if a, b, lead := teamOf("eng/sea"), teamOf("eng/air"), teamOf("eng/lead"); a != "Server" || b != "Server" || lead != "" {
+		t.Fatalf("sea in %q, air in %q, the lead in %q", a, b, lead)
+	}
+	var teams, changes int
+	if err := r.e.DB.QueryRow("SELECT (SELECT COUNT(*) FROM teams), (SELECT COUNT(*) FROM team_changes WHERE by = ?)", r.who("alice")).Scan(&teams, &changes); err != nil || teams != 1 || changes != 2 {
+		t.Fatalf("%d teams, %d changes of the proposer's, %v", teams, changes, err)
+	}
+	for want, params := range map[string]string{
+		"1 to 32 letters":             `"kind":"add","args":{"name":"eng/fox","team":"` + strings.Repeat("x", 33) + `"}`,
+		"the word for no team":        `"kind":"add","args":{"name":"eng/fox","team":"None"}`,
+		"only a new agent names its":  `"kind":"rename","args":{"name":"bob","to":"rob","team":"Server"}`,
+		"a new agent is named as wor": `"kind":"add","args":{"name":"fox","team":"eng"}`,
+	} {
+		refusedWith(t, r.callAs("alice", "proposal.propose", fmt.Sprintf(`{%s,"why":"w","request_id":%q}`, params, want)), want)
 	}
 }
 
@@ -1009,7 +1061,7 @@ func TestProposeRenameTeamAndBundleAreDraftedAsTheOldCLIDraftsThem(t *testing.T)
 	for _, c := range []struct{ params, want string }{
 		{`"kind":"rename","args":{"name":"bob"},"why":"w"`, "a rename needs a new name"},
 		{`"kind":"rename","args":{"name":"bob","to":"alice"},"why":"w"`, `"alice" is already the name of a workspace`},
-		{`"kind":"team","args":{"name":"zed","repo":"/r"},"why":"w"`, "a team needs at least one member"},
+		{`"kind":"team","args":{"name":"zed","repo":"/r"},"why":"w"`, "a workspace needs at least one member"},
 		{`"kind":"team","args":{"name":"zed","members":["sea"]},"why":"w"`, "needs --repo"},
 		{`"kind":"team","args":{"name":"alice","repo":"/r","members":["sea"]},"why":"w"`, "alice already an agent"},
 		{`"kind":"bundle","args":{"name":"0 changes","changes":[]},"why":"w"`, "needs at least one change"},

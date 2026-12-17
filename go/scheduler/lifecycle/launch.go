@@ -1276,7 +1276,7 @@ func (l *Launcher) yourTeam(agent string) string {
 	case "":
 	case agent:
 		lines = append(lines, "You are the workspace's contact: work from another workspace comes to you. Pass it to the peer it fits, and do your own work too.",
-			team.Protocol("story"), team.Protocol("propose-team"))
+			team.Protocol("story"), team.Protocol("propose-agents"))
 	default:
 		lines = append(lines, "The workspace's contact is "+f.label(f.contact)+": work from another workspace comes to it, and it passes that work to the peer it fits.")
 	}

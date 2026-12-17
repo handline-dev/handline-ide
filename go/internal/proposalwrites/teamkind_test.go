@@ -55,7 +55,7 @@ func TestATeamApproveForATeamThereAlready(t *testing.T) {
 	p, id := proposeTeam("aaaa0102", "eng/sea")
 	m := r.decide(id, "approve", p.subject(), "e1")
 	res, _ := m["result"].(map[string]any)
-	if said, _ := res["said"].(string); said != "team eng already exists with eng/sea: nothing was changed." {
+	if said, _ := res["said"].(string); said != "workspace eng already exists with eng/sea: nothing was changed." {
 		t.Fatalf("%v", m)
 	}
 	if r.state("aaaa0102") != "applied" || r.rosterText() != before {

@@ -21,7 +21,7 @@ func propose(c *hlclient.Client, args []string) (int, bool) {
 		return 0, false
 	}
 	switch sub, rest := args[0], args[1:]; sub {
-	case "add", "retire", "rename", "team", "context":
+	case "add", "retire", "rename", "workspace", "context":
 		return proposalPropose(c, sub, rest)
 	case "settings":
 		return proposalSettings(c, rest)
@@ -64,8 +64,8 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	case "context":
 		valued = append(valued, "--role-file", "--base-file", "--rules-file")
 	case "rename":
-		valued = append(valued, "--to", "--team")
-	case "team":
+		valued = append(valued, "--to")
+	case "workspace":
 		valued = append(valued, "--member", "--repo", "--model", "--effort", "--vendor")
 	}
 	p, ok := parse(args, valued, nil, nil)
@@ -83,7 +83,7 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	if _, ok := p.opt("--to"); kind == "rename" && !ok {
 		return wrongArgs("--to is missing: the new name")
 	}
-	if len(p.each["--member"]) == 0 && kind == "team" {
+	if len(p.each["--member"]) == 0 && kind == "workspace" {
 		return wrongArgs("--member is missing: at least one")
 	}
 	if effort, ok := p.opt("--effort"); ok && !slices.Contains(team.ValidEffort, effort) {
@@ -96,7 +96,7 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	}
 	c.NoteVerbChain([]string{"propose", kind})
 	hargs := map[string]any{"name": p.pos[0]}
-	params := map[string]any{"kind": kind, "why": why, "args": hargs}
+	params := map[string]any{"kind": wireKind(kind), "why": why, "args": hargs}
 	if want == 2 {
 		hargs["to"] = p.pos[1]
 	}
@@ -105,7 +105,7 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 			hargs[o] = v
 		}
 	}
-	if kind == "team" {
+	if kind == "workspace" {
 		var members []string
 		repos := map[string]any{}
 		for _, m := range p.each["--member"] {
@@ -139,6 +139,23 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 		hargs["sets"] = sets
 	}
 	return said(c.Write("proposal.propose", params)), true
+}
+
+// The kind proposal.propose knows a new workspace by, and the word hl has for it: in hl a team is a group inside a workspace.
+const workspaceKind, workspaceWord = "team", "workspace"
+
+func wireKind(word string) string {
+	if word == workspaceWord {
+		return workspaceKind
+	}
+	return word
+}
+
+func kindWord(kind string) string {
+	if kind == workspaceKind {
+		return workspaceWord
+	}
+	return kind
 }
 
 // proposalSettings asks the founder for settings at one scope: `hl propose settings [<agent>] <key>=<value> ... [--agent|--workspace|
@@ -293,7 +310,7 @@ func proposalSchedule(c *hlclient.Client, args []string) (int, bool) {
 	return said(c.Write("proposal.propose", map[string]any{"kind": "schedule", "why": why, "args": hargs})), true
 }
 
-// proposalBundle raises several changes as one proposal, decided once: --file is a JSON list of changes, each {"kind", "name", ...} as proposal.propose takes them.
+// proposalBundle raises several changes as one proposal, decided once: --file is a JSON list of changes, each {"kind", "name", ...}, its kind the word after hl propose.
 func proposalBundle(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--why", "--file"}, nil, nil)
 	if !ok || len(p.pos) != 0 {
@@ -316,6 +333,15 @@ func proposalBundle(c *hlclient.Client, args []string) (int, bool) {
 	if err := json.Unmarshal(b, &changes); err != nil {
 		fmt.Fprintf(os.Stderr, "%s is not a JSON list of changes: %v\n", path, err)
 		return 1, true
+	}
+	for i, ch := range changes {
+		m, _ := ch.(map[string]any)
+		switch kind := str(m, "kind"); kind {
+		case workspaceKind:
+			return wrongArgs("change %d: no kind %q: a new workspace is %q", i+1, kind, workspaceWord)
+		case workspaceWord:
+			m["kind"] = workspaceKind
+		}
 	}
 	if c.AskingAgent() == "" {
 		fmt.Println(hlclient.WhoRefusal("propos"))
@@ -403,7 +429,7 @@ func proposalList(c *hlclient.Client, args []string) (int, bool) {
 	var names, kinds []string
 	for _, r := range props {
 		names = append(names, textsafe.Oneline(str(r, "agent")))
-		kinds = append(kinds, str(r, "kind"))
+		kinds = append(kinds, kindWord(str(r, "kind")))
 	}
 	w, kw := nameCol(names), nameCol(kinds)
 	for _, r := range props {
@@ -411,7 +437,7 @@ func proposalList(c *hlclient.Client, args []string) (int, bool) {
 		if by == "" {
 			by = "?"
 		}
-		fmt.Printf("%08x  %s%s%sby %s\n", num(r, "id"), pad(str(r, "kind"), kw), pad(textsafe.Oneline(str(r, "agent")), w), pad(str(r, "state"), 13), textsafe.Oneline(by))
+		fmt.Printf("%08x  %s%s%sby %s\n", num(r, "id"), pad(kindWord(str(r, "kind")), kw), pad(textsafe.Oneline(str(r, "agent")), w), pad(str(r, "state"), 13), textsafe.Oneline(by))
 		if run, ok := r["run"].(map[string]any); ok {
 			fmt.Printf("          %s\n", runLine(run))
 		}
