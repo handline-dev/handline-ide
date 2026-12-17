@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -74,11 +73,6 @@ func digest(s string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// sameParams says whether kept, a reply's stored key, is key: a reply kept by a daemon from before the digest holds the params whole.
-func sameParams(kept, key string) bool {
-	return kept == key || (!strings.HasPrefix(kept, "sha256:") && digest(kept) == key)
-}
-
 func differentCall(rid string) *Error {
 	return BadRequestError(fmt.Sprintf("request_id %q was used for a different call", rid), "request_id", BadRequest)
 }
@@ -110,7 +104,7 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 		writer, rid, cutoff).Scan(&method, &kept, &reply)
 	switch {
 	case err == nil:
-		if method != name || !sameParams(kept, pkey) {
+		if method != name || kept != pkey {
 			return nil, differentCall(rid)
 		}
 		return replayed(c, m, reply)

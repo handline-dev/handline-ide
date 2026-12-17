@@ -92,7 +92,7 @@ func TestEffectIsRecordedWithTheWriteAndAnswersARetryAfterTheReplyWasLost(t *tes
 	}
 }
 
-func TestAKeptReplyHoldsADigestOfTheParamsAndOneKeptWholeStillAnswersARetry(t *testing.T) {
+func TestAKeptReplyHoldsADigestOfTheParams(t *testing.T) {
 	c, db, ran := writeClient(t)
 	call := `{"jsonrpc":"2.0","id":2,"method":"test.effect","params":{"request_id":"d1","note":"a long hook payload"}}`
 	c.raw(t, call)
@@ -109,14 +109,6 @@ func TestAKeptReplyHoldsADigestOfTheParamsAndOneKeptWholeStillAnswersARetry(t *t
 	other := `{"jsonrpc":"2.0","id":3,"method":"test.effect","params":{"request_id":"d1","note":"another"}}`
 	if code, _ := errOf(t, c.raw(t, other)); code == 0 {
 		t.Fatal("other params under the same request id are another call")
-	}
-	// a reply kept by a daemon from before the digest holds the params whole
-	whole := `{"note": "a long hook payload"}`
-	if _, err := db.Exec("UPDATE rpc_replies SET params = ? WHERE request_id = 'd1'", whole); err != nil {
-		t.Fatal(err)
-	}
-	if r := c.raw(t, call)["result"].(map[string]any); r["replayed"] != true || *ran != 1 {
-		t.Fatalf("a retry of a reply kept whole replays: %v ran %d", r, *ran)
 	}
 }
 
