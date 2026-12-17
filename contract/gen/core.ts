@@ -1470,7 +1470,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "screen.history": {"resource": "screen-history", "feed": null},
   "screen.picture": false,
   "screen.icon": false,
-  "screen.always": {"resource": "screen-always", "feed": null},
+  "screen.always": {"resource": "screen-always", "feed": "agents"},
   "land.check": false,
 };
 

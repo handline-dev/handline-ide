@@ -460,3 +460,34 @@ func TestACaptureAskNeedsAPersonWhileOpen(t *testing.T) {
 		t.Fatalf("an answered ask still needs someone: %+v", n)
 	}
 }
+
+// hl screen asks in the background, so the agent can stand at a question when a person answers the capture: the question still needs them.
+func TestAnAnsweredCaptureLeavesTheQuestionTheAgentWaitsOn(t *testing.T) {
+	home := t.TempDir()
+	d, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`INSERT INTO agent_state(agent, state, updated) VALUES('worker', 'RUNNING', 1);
+		INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok)
+		VALUES('worker', 'permission', 'f1', 'Capture Safari', '[]', '{"source":"capture"}', 1, 1680, 1680, 1710, 1710, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, "waiting"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "waiting", "worker.json"), []byte(`{"tool": "AskUserQuestion", "command": "which one", "since": 1700}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	needs := (&Parts{db: d, home: home}).needsYou()
+	if n := needs("worker"); n == nil || n.Kind != "question" || n.Since != 1700 {
+		t.Fatalf("the question went with the capture's answer: %+v", n)
+	}
+	if _, err := d.Exec(`UPDATE prompt_blocks SET detail = '{"source":"hook"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if n := needs("worker"); n != nil {
+		t.Fatalf("a wait whose own card was answered still needs someone: %+v", n)
+	}
+}

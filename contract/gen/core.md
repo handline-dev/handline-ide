@@ -39,7 +39,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.history` | member |  | `limit?` | `{captures}` | `bad_request` |  | `screen-history`, snapshot |
 | `screen.picture` | member |  | `id` | `{mime, data}` | `not_found`, `refused`, `bad_request` |  | not cached |
 | `screen.icon` | member |  | `bundle` | `{mime, data}` | `not_found`, `bad_request` |  | not cached |
-| `screen.always` | member |  | none | `{apps}` | `bad_request` |  | `screen-always`, snapshot |
+| `screen.always` | member |  | none | `{apps}` | `bad_request` |  | `screen-always`, fed by agents |
 | `screen.always_remove` | owner | yes | `bundle`, `request_id` | `Accepted & {removed}` | `refused`, `bad_request` | role | authored: remove always-allowed app |
 | `land.check` | agent (only agent) |  | `agent`, `tip` | `{ok, why}` | `refused`, `bad_request` | not_self | not cached |
 

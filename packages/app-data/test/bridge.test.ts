@@ -98,6 +98,11 @@ describe('agents', () => {
     apply('access.changed', { agent: 'a', grants: [], rules: [{ rule: 'Bash(npm test)', at: 't' }] });
     expect(stale(keyOf(D, 'access.list', { agent: 'a' }))).toBe(true);
   });
+  it('screen.always_changed reads the always-allowed apps again', () => {
+    qc.setQueryData(keyOf(D, 'screen.always', {}), { apps: [] });
+    apply('screen.always_changed', {});
+    expect(stale(keyOf(D, 'screen.always', {}))).toBe(true);
+  });
 });
 
 describe('tasks and inbox', () => {

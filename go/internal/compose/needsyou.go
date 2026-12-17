@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/internal/agentview"
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
+	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/scheduler/tick"
@@ -161,11 +162,13 @@ func captureNeed(q db.Q, agent string) *agentview.NeedsYou {
 }
 
 // answeredAt is when a person last answered one of agent's prompts on its card, 0 for never. A wait the hooks or the session file
-// reported before then was that prompt, so it ends with the answer and does not outlive the card.
+// reported before then was that prompt, so it ends with the answer and does not outlive the card. A capture ask is none of those waits:
+// hl screen waits on it in the background while the agent goes on to others, so its answer ends none of them.
 func answeredAt(q db.Q, agent string) int64 {
 	var at sql.NullInt64
 	// An error reads as never: no wait ends early.
-	_ = q.QueryRow("SELECT MAX(answered_at) FROM prompt_blocks WHERE agent = ? AND answer_ok = 1", agent).Scan(&at)
+	_ = q.QueryRow("SELECT MAX(answered_at) FROM prompt_blocks WHERE agent = ? AND answer_ok = 1 "+
+		"AND json_extract(detail, '$.source') IS NOT ?", agent, prompts.CaptureSource).Scan(&at)
 	return at.Int64
 }
 

@@ -15,7 +15,7 @@ export const reads = {
   "settings.list": { resource: "settings_list" },
   "secrets.list": { resource: "secrets_list" },
   "screen.history": { resource: "screen-history" },
-  "screen.always": { resource: "screen-always" },
+  "screen.always": { resource: "screen-always", feed: "agents" },
   "accounts.list": { resource: "accounts", feed: "accounts" },
   "stats.get": { resource: "stats" },
   "spend.week": { resource: "spend_week" },
