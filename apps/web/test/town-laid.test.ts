@@ -47,6 +47,11 @@ describe('an office with the changes made here laid over it', () => {
     expect(after.next).toBe(2);
   });
 
+  it('places a desk in the seat an undone one left free', () => {
+    const after = withOp(layoutOf([desk('p1', 0), desk('p3', 2)]), { op: 'place', kind: 'desk', at: [5, 5] }, by);
+    expect(after.pieces.map((p) => (p.args as { seat?: number }).seat)).toEqual([0, 2, 1]);
+  });
+
   it('removes a desk and moves the seats after it up one', () => {
     const after = withOp(layoutOf([desk('p1', 0), desk('p2', 1), desk('p3', 2)]), { op: 'remove', piece: 'p2' }, by);
     expect(after.pieces.map((p) => [p.id, (p.args as { seat?: number }).seat])).toEqual([

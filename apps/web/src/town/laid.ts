@@ -2,7 +2,7 @@
 // them (go/internal/office ops.go), so a change shows from the press; a refused one is no longer among them and shows no more.
 import type { OfficeMade } from '@handline/app-data';
 import { OFFICE_CATALOG, OFFICE_SQUARE, type Office } from '@handline/client';
-import { desksOf, shiftTo, type Piece, type Square } from '#src/town/arrange.ts';
+import { shiftTo, type Piece, type Square } from '#src/town/arrange.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
 
 type Op = OfficeMade['ops'][number];
@@ -57,13 +57,21 @@ function placed(layout: OfficeLayout, { kind: id, at }: Op): OfficeLayout {
   const kind = OFFICE_CATALOG.find((k) => k.id === id);
   if (!kind || !at) return layout;
   const { piece, args, solid, bounds } = kind;
-  const seat = 'seat' in args ? { seat: desksOf(layout) } : {};
+  const seat = 'seat' in args ? { seat: freeSeat(layout) } : {};
   const shift = shiftTo(layout, kind, [at[0] ?? 0, at[1] ?? 0]);
   const put: Piece = { id: nextPiece(layout), kind: piece, args: { ...args, ...seat }, shift, solid: [...solid], bounds };
   return { ...layout, next: layout.next + 1, pieces: [...layout.pieces, put] };
 }
 
 const seatOf = (p: Piece) => Number((p.args as { seat?: number }).seat ?? 0);
+
+/** The first seat no desk has: the one after the last, but for a seat an undo of an earlier desk left free. */
+function freeSeat({ pieces }: OfficeLayout): number {
+  const taken = new Set(pieces.filter((p) => p.kind === 'desk').map(seatOf));
+  let seat = 0;
+  while (taken.has(seat)) seat++;
+  return seat;
+}
 
 /** `layout` without `piece`; a desk's seat goes with it, and those after it move up one. */
 function removed(layout: OfficeLayout, piece: Piece): OfficeLayout {
