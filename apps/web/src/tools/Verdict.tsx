@@ -1,5 +1,5 @@
 // The founder's verdict on a Ready task: Send back or Approve, held a few seconds so it can be undone, then what they answered.
-import { isPerson, clockTime } from '@handline/app-core/shared';
+import { isPerson } from '@handline/app-core/shared';
 import { SEND_BACK, lineCommentsText, redoLabel, verdictOf, verdictWord } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { useNameOf, usePendingVerdicts, useVerdictPress } from '@handline/app-data';
@@ -8,8 +8,8 @@ import { Check, Undo2 } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { note } from '#src/tools/Review.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
-import { Ago } from '#src/ui/Ago.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { Ended } from '#src/ui/Ended.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** The task's answers (app-data's useVerdictPress) on its page: a press takes the page to its end, a refusal is said in a toast. */
@@ -98,15 +98,10 @@ export function Verdict({
 function Given({ ok, at, by }: { ok: boolean; at: string; by?: string }) {
   const me = useMe();
   const nameOf = useNameOf();
-  const Icon = ok ? Check : Undo2;
+  const who = by && !isPerson(by, me) ? ` by ${nameOf(by)}` : '';
   return (
-    <span className="flex min-h-7 shrink-0 items-center justify-end gap-1 text-xs whitespace-nowrap text-muted">
-      <Icon size={12} />
-      {verdictWord(ok)}
-      {by && !isPerson(by, me) && ` by ${nameOf(by)}`} ·{' '}
-      <time dateTime={at} title={clockTime(at)}>
-        <Ago at={at} />
-      </time>
+    <span className="shrink-0 whitespace-nowrap">
+      <Ended icon={ok ? Check : Undo2} said={`${verdictWord(ok)}${who}`} at={at} />
     </span>
   );
 }

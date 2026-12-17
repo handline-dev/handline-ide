@@ -8,16 +8,16 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert, SquareTerminal } from 'lucide-react';
 import { withAgent } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { useState, type SubmitEvent } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { spring } from '#src/motion.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { Unfold } from '#src/ui/Grow.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { PermissionChoices } from '#src/chat/PermissionChoices.tsx';
 
 /** At the end of a chat whose agent waits on a prompt: answer it here, Allow or Deny, or a question's choices. */
-/** `commandWhole`: the command shows whole, not cut to three lines (Requests' detail, which has the room). */
-export function PromptCard({ agent, commandWhole = false }: { agent: string; commandWhole?: boolean }) {
+export function PromptCard({ agent }: { agent: string }) {
   const prompt = useAgentDetail(agent).data?.prompt;
   // Answered, the card folds away by its height rather than vanishing.
   return (
@@ -31,7 +31,7 @@ export function PromptCard({ agent, commandWhole = false }: { agent: string; com
           transition={spring}
           className="overflow-hidden"
         >
-          <Card agent={agent} p={prompt} commandWhole={commandWhole} />
+          <PromptBox agent={agent} p={prompt} />
         </motion.div>
       )}
     </AnimatePresence>
@@ -61,7 +61,19 @@ function NoChoices({ agent, p, title }: { agent: string; p: Prompt; title: strin
   );
 }
 
-function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWhole: boolean }) {
+/** One prompt and its answers. `commandWhole`: the command shows whole, not cut to three lines (Requests' detail, which has the room).
+ * `ended`: how it ended, in place of its answers once it waits no more. */
+export function PromptBox({
+  agent,
+  p,
+  commandWhole = false,
+  ended,
+}: {
+  agent: string;
+  p: Prompt;
+  commandWhole?: boolean;
+  ended?: ReactNode;
+}) {
   const a = usePromptAnswer(agent, p);
   const permission = p.kind === 'permission';
   let title: string;
@@ -133,18 +145,15 @@ function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWho
         )}
       </div>
     );
+  const iconLook = `mt-0.5 shrink-0 ${ended ? 'text-muted' : 'text-warning'}`;
   const submitText = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (a.text.trim()) send({ text: a.text.trim() });
   };
   return (
-    <div className="mt-2 flex flex-col gap-3 rounded-lg border border-border p-3 text-sm">
+    <div className="mt-2 flex flex-col rounded-lg border border-border p-3 text-sm">
       <div className="flex gap-2.5">
-        {permission ? (
-          <ShieldAlert size={16} className="mt-0.5 shrink-0 text-warning" />
-        ) : (
-          <MessageCircleQuestion size={16} className="mt-0.5 shrink-0 text-warning" />
-        )}
+        {permission ? <ShieldAlert size={16} className={iconLook} /> : <MessageCircleQuestion size={16} className={iconLook} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="text-fg">{title}</p>
           {p.reason && (
@@ -175,21 +184,29 @@ function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWho
           )}
         </div>
       </div>
-      {shown}
-      {a.typing && (
-        <form className="flex gap-2 pl-6" onSubmit={submitText}>
-          <Input autoFocus value={a.text} onChange={(e) => a.setText(e.target.value)} placeholder="Your answer" />
-          <Button
-            type="submit"
-            variant="primary"
-            icon={<SendHorizontal />}
-            disabled={!a.text.trim() || locked}
-            busy={typeof sending === 'object' && !Array.isArray(sending)}
-          >
-            Send
-          </Button>
-        </form>
-      )}
+      {/* Room for a focused button's ring, which the fold would cut. */}
+      <div className="-mx-1 -mb-1">
+        <Unfold open={!ended} className="flex flex-col gap-3 px-1 pt-3 pb-1 empty:hidden">
+          {shown}
+          {a.typing && (
+            <form className="flex gap-2 pl-6" onSubmit={submitText}>
+              <Input autoFocus value={a.text} onChange={(e) => a.setText(e.target.value)} placeholder="Your answer" />
+              <Button
+                type="submit"
+                variant="primary"
+                icon={<SendHorizontal />}
+                disabled={!a.text.trim() || locked}
+                busy={typeof sending === 'object' && !Array.isArray(sending)}
+              >
+                Send
+              </Button>
+            </form>
+          )}
+        </Unfold>
+      </div>
+      <Unfold open={!!ended} className="pt-3 pl-6">
+        {ended}
+      </Unfold>
     </div>
   );
 }

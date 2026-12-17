@@ -104,6 +104,7 @@ export function commandSteps(cmd: string): string {
 export type RunOutcome = { mark: 'ok' | 'fail' | 'denied' | 'running' | 'other'; word: string; title?: string };
 export function runOutcome(p: { state: string; run?: { state?: string; exit?: number } }): RunOutcome | null {
   if (p.state === 'open') return null;
+  if (p.state === 'applying') return { mark: 'running', word: 'Allowed' }; // it waits for the agent's turn to end
   if (p.state === 'rejected') return { mark: 'denied', word: 'Denied' };
   if (p.state === 'withdrawn') return { mark: 'other', word: 'Withdrawn' };
   const r = p.run?.state;

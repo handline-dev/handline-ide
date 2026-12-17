@@ -19,7 +19,7 @@ import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { foldTurn, GroupRow } from '#src/requests/GroupRow.tsx';
-import { useChosen, type Chosen } from '#src/requests/chosen.ts';
+import { useChosen, type AskedPrompt, type Chosen } from '#src/requests/chosen.ts';
 import { Decided } from '#src/requests/Decided.tsx';
 import { BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
@@ -30,7 +30,8 @@ import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
 /** An agent's permission ask or question with no task: the split view shows its card, answered there. */
-const isPrompt = (p: PendingRequest) => p.source === 'prompt' && p.task === null && !!p.agent;
+const promptOf = (p: PendingRequest): AskedPrompt | undefined =>
+  p.source === 'prompt' && p.task === null && p.agent && p.id ? { agent: p.agent, id: p.id, at: p.last_at } : undefined;
 
 /** `chosen`: the row key in the tab's address, or null. */
 export function RequestsTab({ chosen }: { chosen: string | null }) {
@@ -80,16 +81,17 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || isPrompt(x.p));
+  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || !!promptOf(x.p));
   const { chosen: held, choose: chooseRow, showFirst, open, close } = useChosen(routed);
   const alone = !split && open;
-  const { key: chosenKey = null, at: lastAt = 0, task: chosenTask = null, proposal: chosenProposal } = held ?? {};
+  const { key: chosenKey = null, at: lastAt = 0, task: chosenTask = null, proposal: chosenProposal, prompt: chosenPrompt } = held ?? {};
   const chosenCluster = held?.cluster ?? '';
   const rowOf = (x: At, i: number): Chosen => ({
     key: keyOf(x),
     at: i,
     task: x.p.task,
     proposal: isProposal(x.p) ? Number(x.p.id) : undefined,
+    prompt: promptOf(x.p),
     cluster: x.cluster,
   });
   const choose = (x: At, i: number) => chooseRow(rowOf(x, i));
@@ -103,10 +105,11 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   };
   const found = showable.findIndex((x) => keyOf(x) === chosenKey);
   // A shown row that left the list (answered, put off) stays shown; until one is chosen, the first.
-  const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined);
+  const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined || chosenPrompt !== undefined);
   const at = found >= 0 ? found : Math.min(lastAt, Math.max(0, showable.length - 1));
   const shown = !left ? (showable[at]?.p.task ?? null) : chosenProposal !== undefined ? null : chosenTask;
   const chosen: At | undefined = left ? undefined : showable[at];
+  const shownPrompt = left ? chosenPrompt : chosen && promptOf(chosen.p);
   const shownIn = left ? chosenCluster : (chosen?.cluster ?? '');
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
   const first = showable[0];
@@ -151,7 +154,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                   click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
                     choose(x, showable.indexOf(x)),
                   )
-              : isProposal(x.p) || isPrompt(x.p)
+              : isProposal(x.p) || promptOf(x.p)
                 ? () => choose(x, showable.indexOf(x))
                 : undefined
           }
@@ -236,8 +239,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
               <ProposalView key={chosenProposal} id={chosenProposal} />
             ) : chosen && isProposal(chosen.p) ? (
               <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
-            ) : chosen && isPrompt(chosen.p) ? (
-              <PromptView key={keyOf(chosen)} agent={chosen.p.agent!} at={chosen.p.last_at} />
+            ) : shownPrompt ? (
+              <PromptView key={`${shownIn}/${shownPrompt.id}`} {...shownPrompt} />
             ) : shown !== null ? (
               <TaskTab
                 key={`${shownIn}/${shown}`}

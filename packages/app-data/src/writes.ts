@@ -348,6 +348,7 @@ export const patches: Record<string, Patch> = {
   'workspace.delete': { asks: askedDirty },
   // An answer to a prompt that has ended: its card goes.
   'prompt.answer': {
+    kept: true,
     confirm: (d, p) => [qk.agent(d, as<{ agent: string }>(p).agent)],
     asks: isSettled,
     fail: (c, p, e) => {

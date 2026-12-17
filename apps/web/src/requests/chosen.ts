@@ -5,11 +5,14 @@ import { requestsOf } from '#src/layout/address.ts';
 import { TabRoute } from '#src/layout/openTab.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 
+/** An agent's ask with no task: whose, which, and when it was asked. */
+export type AskedPrompt = { agent: string; id: string; at: string };
 export type Chosen = {
   key: string;
   at: number;
   task: number | null;
   proposal?: number;
+  prompt?: AskedPrompt;
   cluster: string;
 };
 type Kept = { first: Chosen | null; rows: Chosen[] };

@@ -3,12 +3,39 @@
 import { useEffect, useState } from 'react';
 import { promptChoices, splitCancel } from '@handline/app-core/shared';
 import { useSelector } from '@handline/app-react';
-import type { Prompt, PromptOption } from '@handline/client';
+import type { CallParams, Prompt, PromptOption } from '@handline/client';
 import { useNameOf } from '#src/read.ts';
-import { usePending, useWrite } from '#src/write.ts';
+import { useAnswered, usePending, useWrite } from '#src/write.ts';
 
 /** A rule as the founder reads it: Claude Code's Bash(npm test) is the command, npm test. */
 export const ruleText = (rule: string) => /^Bash\((?<cmd>.*)\)$/s.exec(rule)?.groups?.cmd ?? rule;
+
+export type Choice = CallParams<'prompt.answer'>['choice'];
+
+/** Ended, and not by an answer from this app: answered in the terminal or on another device, or withdrawn. */
+export const NO_LONGER_WAITING = 'No longer waiting';
+
+/** An answer in the words of how it ended, as the daemon keeps it: a permission Allowed, Allowed always or Denied, a question by what
+ * was picked or typed. `yes`: whether it let the agent go on; null for a question, which has no yes or no. */
+export function answerSaid(p: Prompt, choice: Choice): { yes: boolean | null; text: string } {
+  if (typeof choice === 'object' && !Array.isArray(choice)) return { yes: null, text: `You answered ${choice.text}` };
+  const keys = [choice].flat();
+  const picked = p.options.filter((o) => keys.includes(o.key));
+  if (p.kind === 'permission') {
+    const yes = picked.some((o) => o.answer === 'yes');
+    if (!yes) return { yes, text: 'Denied' };
+    return { yes, text: picked.some((o) => o.rule || o.key === 'always') ? 'Allowed always' : 'Allowed' };
+  }
+  if (p.kind === 'question' && keys.includes('esc')) return { yes: false, text: 'Cancelled' };
+  return { yes: null, text: `You answered ${picked.map((o) => o.label).join(', ')}` };
+}
+
+/** What this app answered prompt `id` of `agent` with, on its way or taken; undefined for none. */
+export function usePromptAnswered(agent: string, id: string): Choice | undefined {
+  const sent = usePending('prompt.answer');
+  const taken = useAnswered('prompt.answer').map((x) => x.asked);
+  return [...taken, ...sent].find((v) => v.agent === agent && v.prompt === id)?.choice;
+}
 
 export function usePromptAnswer(agent: string, p: Prompt) {
   const answer = useWrite('prompt.answer', agent);

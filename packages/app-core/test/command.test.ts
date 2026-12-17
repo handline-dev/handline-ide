@@ -73,6 +73,7 @@ test('commandSteps puts each step on its own line, quoted text and case terminat
 
 test('runOutcome names each end of a run proposal', () => {
   assert.equal(runOutcome({ state: 'open' }), null);
+  assert.deepEqual(runOutcome({ state: 'applying' }), { mark: 'running', word: 'Allowed' });
   assert.equal(runOutcome({ state: 'rejected' })?.word, 'Denied');
   assert.equal(runOutcome({ state: 'approved', run: { state: 'done', exit: 0 } })?.word, 'Ran · succeeded');
   assert.deepEqual(runOutcome({ state: 'approved', run: { state: 'failed', exit: 2 } }), {

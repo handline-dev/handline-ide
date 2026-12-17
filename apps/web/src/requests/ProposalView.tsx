@@ -4,7 +4,11 @@ import { proposalTitle } from '@handline/app-core/requests';
 import { useNameOf, useProposals, useRequests } from '@handline/app-data';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
-import { agoOrDate } from '@handline/app-core/shared';
+import { agoOrDate, runOutcome, type RunOutcome } from '@handline/app-core/shared';
+import { Check, Minus, X, type LucideIcon } from 'lucide-react';
+import { Ended } from '#src/ui/Ended.tsx';
+
+const END_ICON: Partial<Record<RunOutcome['mark'], LucideIcon>> = { ok: Check, running: Check, denied: X };
 
 export function ProposalView({ id }: { id: number }) {
   const nameOf = useNameOf();
@@ -13,6 +17,7 @@ export function ProposalView({ id }: { id: number }) {
   const p = list.data?.proposals.find((x) => x.id === id);
   // The answer buttons are the row's own, from the founder's turn for this proposal; once answered, a run says how it stands in its card instead.
   const turn = useRequests().turn.find((x) => x.source === 'proposal' && x.id === String(id));
+  const end = p && p.kind !== 'run' ? runOutcome(p) : null;
   if (!list.data) return null;
   if (!p) return <p className="m-auto text-sm text-muted">Proposal not found</p>;
   return (
@@ -22,15 +27,10 @@ export function ProposalView({ id }: { id: number }) {
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-semibold text-fg">{proposalTitle(p, nameOf)}</h1>
             <p className="text-xs text-muted">
-              {[
-                p.requested_by && `Asked by ${nameOf(p.requested_by)}`,
-                agoOrDate(p.created),
-                p.state !== 'open' && p.kind !== 'run' && p.state,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {[p.requested_by && `Asked by ${nameOf(p.requested_by)}`, agoOrDate(p.created)].filter(Boolean).join(' · ')}
             </p>
           </div>
+          {end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />}
           {turn && p.state === 'open' && (
             <div className="flex shrink-0 gap-2">
               <ProposalAnswers id={id} worktrees={worktreesOf(p, answers)} refusalOnRow />
