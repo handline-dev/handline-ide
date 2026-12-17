@@ -48,6 +48,9 @@
        },
        "folded": {
         "$type": "array"
+       },
+       "workspace_order": {
+        "$type": "array"
        }
       }
      }

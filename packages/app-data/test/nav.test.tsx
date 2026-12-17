@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { second, setup } from '@handline/fake-daemon/helpers';
+import { applySeeds } from '@handline/fake-daemon/seeds';
 import { Store } from '@handline/app-core/shared';
-import { useNav } from '#src/index.ts';
+import { useDirectory, useNav } from '#src/index.ts';
 import { mount, probe, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -52,5 +53,17 @@ describe('the nav prefs', () => {
     p.get().togglePin('nobody');
     await until(() => store.error !== null, 'the refusal');
     await until(() => p.get().nav.pins.length === 0, 'the pin taken back');
+  });
+
+  it("put every list of workspaces in the person's order", async () => {
+    const { store, daemon } = await connected();
+    applySeeds(daemon, 'town');
+    const p = probe(() => ({ nav: useNav(), keys: useDirectory().workspaces.map((w) => w.key) }));
+    await mount(store, p.node);
+    await until(() => p.get().nav.ready && p.get().keys.length > 1, 'the workspaces');
+    const moved = [...p.get().keys].reverse();
+    p.get().nav.change({ workspace_order: moved });
+    await until(() => p.get().keys[0] === moved[0], 'the new order');
+    expect(p.get().keys).toEqual(moved);
   });
 });

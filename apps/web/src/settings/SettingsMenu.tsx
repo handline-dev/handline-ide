@@ -1,6 +1,6 @@
 // Settings' menu by scope: This app; Cluster (the picker, which applies to it and to Workspaces); Workspaces, one row per workspace
 // with its agent count, its agents under the one open.
-import { useAgents, useNameOf, useRead } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { ArrowLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, Server, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -92,7 +92,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: Me
 }
 
 function Workspaces({ open, agent, go }: { open: string; agent: string; go: (ws: string, agent?: string) => void }) {
-  const list = useRead('workspaces.list', {}).data?.workspaces ?? [];
+  const list = useDirectory().workspaces;
   const agents = useAgents().data?.agents ?? [];
   return (
     <>

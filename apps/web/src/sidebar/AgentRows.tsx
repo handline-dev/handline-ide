@@ -97,6 +97,9 @@ export function AgentRows({
   const names = agents.map((a) => a.key);
   const group = names.join('|');
   const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  // A row dropped into another list is gone from this one with no dragend.
+  if (held && !names.includes(held)) setHeld(null);
   const takes = () => !!drag.current && (drag.current.group === group || (!!onTake && !!scope && drag.current.scope === scope));
   const drop = (target: string, after: boolean) => {
     const d = drag.current;
@@ -115,9 +118,11 @@ export function AgentRows({
     const pickUp = (e: DragEvent<HTMLDivElement>) => {
       e.stopPropagation();
       startDrag({ name: agent.key, group, scope });
+      setHeld(agent.key);
     };
     const letGo = () => {
       endDrag();
+      setHeld(null);
       setLine(null);
     };
     const showDropLine = (e: DragEvent<Element>) => {
@@ -132,7 +137,7 @@ export function AgentRows({
     return (
       <motion.div key={agent.key} data-agent={agent.key} layout="position" layoutId={`agent-row-${agent.key}`} transition={spring}>
         <DropArea
-          className="relative flex flex-col"
+          className={`relative flex flex-col transition-opacity ${held === agent.key ? 'opacity-45' : ''}`}
           onDragStart={pickUp}
           onDragEnd={letGo}
           accepts={takes}

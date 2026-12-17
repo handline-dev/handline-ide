@@ -23,6 +23,8 @@ type Nav struct {
 	Order      []string `json:"order"`
 	// Folded is the sections the list folds: a workspace's by its key, a team's as team:<id>.
 	Folded []string `json:"folded"`
+	// WorkspaceOrder is the workspaces' keys as the person placed them; one not in it comes after them.
+	WorkspaceOrder []string `json:"workspace_order"`
 	// Later is the For you items put off, by "kind:id".
 	Later map[string]Later `json:"later,omitempty"`
 }
@@ -45,7 +47,7 @@ var (
 )
 
 func defaults() Nav {
-	return Nav{Pins: []string{}, Hidden: []string{}, Layout: "tree", Order: []string{}, Folded: []string{}}
+	return Nav{Pins: []string{}, Hidden: []string{}, Layout: "tree", Order: []string{}, Folded: []string{}, WorkspaceOrder: []string{}}
 }
 
 type querier interface {
@@ -153,6 +155,12 @@ func apply(n *Nav, changes map[string]any, agents []string, waits map[string]boo
 				return bad(field+" is a list of workspace keys and team:<id>, none twice", field)
 			}
 			n.Folded = keys
+		case "workspace_order":
+			keys, ok := uniqueNames(v)
+			if !ok {
+				return bad(field+" is a list of workspace keys, none twice", field)
+			}
+			n.WorkspaceOrder = keys
 		case "hidden":
 			names, ok := uniqueNames(v)
 			for _, d := range names {
