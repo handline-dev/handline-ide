@@ -14,7 +14,6 @@ import { fitsOnScreen, paneMin } from '#src/layout/paneMin.ts';
 import { CLOSED_KEPT, type Action, type Edge } from '#src/layout/tree.ts';
 import { carriedTabs, DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox, type TabMove } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
-import { useToastClear } from '#src/ui/toast.tsx';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { stacked } from '#src/town/columns.ts';
 import { stepTown } from '#src/town/history.ts';
@@ -53,8 +52,6 @@ import {
 const SCENE = 'scene';
 /** What has the keys while the nearby window holds them: no pane of a window. */
 const NEAR_KEYS = 'near';
-/** The least width of town in view, in px, that toasts centre over; with less they centre over the whole window. */
-const TOAST_ROOM = 400;
 
 /** `show` opens something, a page from agent `from`, a new window going to `side` when given, else away from the press; `pin` keeps something in a window, at
  *  the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at all; `narrow`: the town
@@ -290,9 +287,6 @@ export function TownWindows({
     rightCover,
     leftCover,
   };
-  // Toasts centre over the town left in view, so they do not sit on its zoom buttons by a window's edge; with too little left, over all.
-  const toastRoom = width - leftCover - rightCover >= TOAST_ROOM;
-  useToastClear(toastRoom ? leftCover : 0, toastRoom ? rightCover : 0);
   const notePress = (e: PointerEvent<HTMLDivElement>) => {
     pressed.current = e.clientX < rect().left + rect().width / 2 ? 'left' : 'right';
   };

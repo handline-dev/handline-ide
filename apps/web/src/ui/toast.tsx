@@ -34,18 +34,6 @@ const icons: Record<Tone, ReactNode> = {
   warning: <CircleAlert size={16} className="text-warning" />,
 };
 
-/** How far in from the window's left and right toasts keep: a screen with its own panels over part of the window (Town's windows)
- *  centres them over what is left, clear of its corner controls. */
-const clear = createStore({ left: 0, right: 0 });
-
-/** Keeps toasts `left` and `right` pixels in from the window's sides while the calling screen is up. */
-export function useToastClear(left: number, right: number) {
-  useEffect(() => {
-    clear.set({ left, right });
-    return () => clear.set({ left: 0, right: 0 });
-  }, [left, right]);
-}
-
 /** How a toast's text writes <@key> as names: the host sits outside the connection, so the connected app hands it in (ToastNames). */
 const namer = createStore<{ write: (text: string) => string }>({ write: (text) => text });
 
@@ -62,13 +50,11 @@ export function ToastNames() {
 export function ToastHost() {
   const list = useSyncExternalStore(subscribe, () => entries);
   const { write } = namer.useValue();
-  const { left, right } = clear.useValue();
   return (
     <div
       role="status"
       aria-live="polite"
-      style={{ left, right }}
-      className="@container pointer-events-none fixed bottom-10 z-50 mx-auto flex max-w-xl flex-col items-center gap-2"
+      className="@container pointer-events-none fixed inset-x-0 bottom-10 z-50 mx-auto flex max-w-xl flex-col items-center gap-2"
     >
       <AnimatePresence initial={false}>
         {list.map((t) => {
