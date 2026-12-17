@@ -15,6 +15,7 @@ import { CLOSED_KEPT, type Action, type Edge } from '#src/layout/tree.ts';
 import { carriedTabs, DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox, type TabMove } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
+import { useCarry } from '#src/town/carryWindow.ts';
 import { stacked } from '#src/town/columns.ts';
 import { stepTown } from '#src/town/history.ts';
 import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
@@ -143,8 +144,8 @@ export function TownWindows({
   // Each window keeps its key as the two swap, so it slides across with what it shows; the one carried slides over the other.
   const [keys, setKeys] = useState<Record<Side, string>>({ left: 'left', right: 'right' });
   const [lifted, setLifted] = useState<string | null>(null);
-  // The window whose grip carries it fades, so what is under it shows.
-  const [carried, setCarried] = useState<Side | null>(null);
+  // The window whose grip carries it follows the pointer, over the other one.
+  const { carried, carry, move, shiftOf } = useCarry(keys);
   const act = (a: WindowAction) => {
     if (a.type === 'swap') setKeys((k) => ({ left: k.right, right: k.left }));
     const asked = a.type === 'tree' ? a.action : a;
@@ -246,7 +247,11 @@ export function TownWindows({
     boxIn,
     town: rect,
     lift: (side) => setLifted(keys[side]),
-    carry: setCarried,
+    carry: (side) => {
+      carry(side);
+      if (side) setLifted(keys[side]);
+    },
+    move,
     widen,
     halfOf: (x) => (x < rect().left + rect().width / 2 ? 'left' : 'right'),
   });
@@ -321,6 +326,7 @@ export function TownWindows({
                     town={width}
                     lifted={lifted === keys[side]}
                     carried={carried === side}
+                    shift={shiftOf(keys[side])}
                     wide={wides[side]}
                     least={leastOf(win, min)}
                     most={mostIn({ width, w, side, min })}

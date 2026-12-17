@@ -37,19 +37,22 @@ const HINT = 'Move the tab bar (← →)';
 const all = (p: Pane): Moving => ({ from: p.id, tabs: p.tabs.map((t) => t.id), shown: p.active });
 /** How near the town's side, in px, the grip let go hides its window there. */
 const HIDE_ZONE = 48;
+/** How fast sideways, in px a millisecond, the grip let go throws its window to hide at that side, wherever it is let go. */
+const THROW = 1.5;
 const SWAP: WindowAction = { type: 'swap' };
 
 type Box = { left: number; top: number; width: number; height: number };
 /** What the grip of a window at `side` does let go: hides the window at a side, or swaps the two; null: as a tab bar's grip does. */
 type Aim = { hide: Side } | { swap: true } | null;
 
-function aimOf({
+export function aimOf({
   w,
   side,
   at,
   drop,
   town,
   halfOf,
+  speed,
 }: {
   w: Windows;
   side: Side;
@@ -57,7 +60,10 @@ function aimOf({
   drop: PaneDrop | null;
   town: DOMRect;
   halfOf: (x: number) => Side;
+  /** How fast it is let go: thrown sideways, it hides that way. */
+  speed?: At;
 }): Aim {
+  if (speed && Math.abs(speed.x) >= THROW && Math.abs(speed.x) > 2 * Math.abs(speed.y)) return { hide: speed.x < 0 ? 'left' : 'right' };
   if (at.y >= town.top && at.y <= town.bottom) {
     if (at.x < town.left + HIDE_ZONE) return { hide: 'left' };
     if (at.x > town.right - HIDE_ZONE) return { hide: 'right' };
@@ -80,6 +86,7 @@ export function useWindowGrip({
   town,
   lift,
   carry,
+  move,
   halfOf,
   widen,
 }: {
@@ -94,6 +101,8 @@ export function useWindowGrip({
   lift: (side: Side) => void;
   /** The window at a side is being carried by its grip, or none is. */
   carry: (side: Side | null) => void;
+  /** The window carried is this far from where its grip was pressed. */
+  move: (by: At) => void;
   halfOf: (x: number) => Side;
   widen: Widen;
 }): Grip {
@@ -102,6 +111,7 @@ export function useWindowGrip({
     const full = w.fill === side;
     const first = w[side] && panes(w[side].root)[0].id === pane.id;
     const both = !!w[other(side)];
+    const alone = !!w[side] && panes(w[side].root).length === 1;
     const close = () => act({ type: 'closeTabs', pane: pane.id, tabs: pane.tabs.map((t) => t.id) });
     const sizeIt = () => act({ type: 'fill', side: full ? null : side });
     const swap = () => {
@@ -115,7 +125,7 @@ export function useWindowGrip({
       act({ type: 'hide', side: to });
     };
     const hiddenAt = (to: Side): WindowAction[] => [...(to === side ? [] : [SWAP]), { type: 'hide', side: to }];
-    const aim = (at: At, drop: PaneDrop | null) => (narrow ? null : aimOf({ w, side, at, drop, town: town(), halfOf }));
+    const aim = (at: At, drop: PaneDrop | null, speed?: At) => (narrow ? null : aimOf({ w, side, at, drop, town: town(), halfOf, speed }));
     const showAim = (at: At, drop: PaneDrop | null) => {
       const a = aim(at, drop);
       if (a && 'hide' in a) {
@@ -129,10 +139,12 @@ export function useWindowGrip({
       }
       return !!a;
     };
-    const onDrop = (drop: PaneDrop | null, at: At) => {
-      const a = aim(at, drop);
+    const onDrop = (drop: PaneDrop | null, at: At, speed: At) => {
+      const a = aim(at, drop, speed);
       if (a) return 'hide' in a ? hideAt(a.hide) : swap();
       if (!drop) return;
+      // A window carried whole to the empty other place slides there, as a swap carries it.
+      if ('place' in drop && alone && !both && halfOf(at.x) !== side) return swap();
       if ('place' in drop) return place(all(pane), halfOf(at.x));
       if (drop.pane === pane.id) return;
       const to = drop.zone === 'center' ? { pane: drop.pane } : { pane: drop.pane, edge: drop.zone };
@@ -169,6 +181,8 @@ export function useWindowGrip({
       floatBox: (at: At) => boxOf(narrow ? 'right' : halfOf(at.x)),
       aim: showAim,
       onCarry: (carried) => carry(carried && !narrow ? side : null),
+      // Its window follows only a tab bar that is all of it: one of several leaves it where it is, to be let go on another of them.
+      onMove: narrow || !alone ? undefined : move,
       menu,
       splits: false,
       widen,

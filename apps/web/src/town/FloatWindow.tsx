@@ -1,13 +1,15 @@
 // A window floating over the town (Windows.tsx) in its place at the left or the right, the town's height less a gap above and below:
 // its inner edge drags its width, folded it is a strip of its tabs' icons that opens it again, and hidden it is slid out past its side
 // with its edge in view, one button that brings it back. Swapped to the other side, it slides across.
-import { animate, motion, useMotionValue, useReducedMotion, type MotionValue } from 'framer-motion';
+import { animate, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { Workspace, type Grip, type Dispatch, type IconFor } from '#src/Workspace.tsx';
 import { iconOf } from '#src/layout/kinds.tsx';
 import { holds, panes, type Tab } from '#src/layout/tree.ts';
 import { isWebTab, WebTabIcon } from '#src/layout/webTabsHere.tsx';
 import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
+import { CARRIED } from '#src/layout/paneGrip.tsx';
+import type { Shift } from '#src/town/carryWindow.ts';
 
 export function FloatWindow({
   win,
@@ -15,6 +17,7 @@ export function FloatWindow({
   town,
   lifted,
   carried,
+  shift,
   wide,
   least,
   most,
@@ -35,8 +38,10 @@ export function FloatWindow({
   town: number;
   /** The window carried in the last swap: it slides over the other. */
   lifted: boolean;
-  /** Its grip carries it now: it is drawn at half. */
+  /** Its grip carries it now: it takes no drop, what is under it does. */
   carried: boolean;
+  /** How far it is moved from its place, carried or gliding back from being let go; null: it is not. */
+  shift: Shift | null;
   /** Its width as drawn, in px, and the least and most its edge is dragged to. */
   wide: number;
   least: number;
@@ -62,14 +67,19 @@ export function FloatWindow({
   }, [wide, width]);
   const hidden = !!win.hidden;
   const { offset, veiled } = useSlide({ side, town, wide, width, hidden });
+  // Moved by left and top, not a transform: a fixed child (the Quote button) stays placed by the viewport.
+  const across = useTransform(() => offset.get() + (side === 'left' ? 1 : -1) * (shift?.x.get() ?? 0));
+  const down = useTransform(() => GAP + (shift?.y.get() ?? 0));
+  const up = useTransform(() => GAP - (shift?.y.get() ?? 0));
   const mine = holds(win.root, focus);
   // The other window has the keys: this one draws in the unfocused colours, as a pane beside the focused one does.
   const away = !!focus && !mine;
   return (
     <motion.div
       data-no-walk
+      {...(carried ? { [CARRIED]: '' } : {})}
       initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: carried ? 0.5 : 1, scale: 1 }}
+      animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.14, ease: 'easeOut' }}
       onPointerDownCapture={() => onFocus(focus && mine ? focus : panes(win.root)[0].id)}
@@ -77,11 +87,11 @@ export function FloatWindow({
       // stays placed by the viewport.
       // Both sides named: swapped, it is placed from the other one, and a side left out would keep its old value.
       style={{
-        left: side === 'left' ? offset : 'auto',
-        right: side === 'right' ? offset : 'auto',
+        left: side === 'left' ? across : 'auto',
+        right: side === 'right' ? across : 'auto',
         width,
-        top: GAP,
-        bottom: GAP,
+        top: down,
+        bottom: up,
         willChange: 'opacity',
       }}
       className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}

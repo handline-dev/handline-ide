@@ -44,9 +44,13 @@ export function showPaneZone(el: HTMLElement, zone: Zone, { pane, widen }: { pan
   else showZone(el, zone);
 }
 
+/** On what is carried along under the pointer (a town window by its grip): it takes no drop, what is under it does. */
+export const CARRIED = 'data-carried';
+
 /** What takes a tab bar let go at (x, y). */
 export function dropAt({ x, y }: At, widen?: Widen): { el: HTMLElement; drop: PaneDrop } | null {
-  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[${PANE_BODY}],[${PANE_PLACE}],[${PANE_BAR}]`);
+  const under = document.elementsFromPoint(x, y).find((e) => !e.closest(`[${CARRIED}]`));
+  const el = under?.closest<HTMLElement>(`[${PANE_BODY}],[${PANE_PLACE}],[${PANE_BAR}]`);
   if (!el) return null;
   const bar = el.getAttribute(PANE_BAR);
   if (bar) return { el, drop: { pane: bar, zone: 'center', bar: true } };
@@ -58,7 +62,8 @@ export function dropAt({ x, y }: At, widen?: Widen): { el: HTMLElement; drop: Pa
 export type GripProps = {
   /** The shown tab's title, carried under the pointer. */
   label: string;
-  onDrop: (drop: PaneDrop | null, at: At) => void;
+  /** Let go at `at`, moving at `speed` px a millisecond then. */
+  onDrop: (drop: PaneDrop | null, at: At, speed: At) => void;
   /** Arrow keys on the focused handle: where it goes without a pointer. */
   onKey?: (key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp') => void;
   /** Said by the handle, for the keys it takes. */
@@ -77,7 +82,25 @@ export type GripProps = {
   aim?: (at: At, drop: PaneDrop | null) => boolean;
   /** Told as the tab bar starts to be carried and as it is let go. */
   onCarry?: (carried: boolean) => void;
+  /** While it is carried, how far the pointer is from where it was pressed: what holds the tab bar follows it (the town's window), so
+   *  no title is carried under the pointer. */
+  onMove?: (by: At) => void;
 };
+
+/** How far back the pointer's last moves are taken for its speed as it is let go, in ms. */
+const SPEED_MS = 80;
+/** How long the pointer stands still before it is let go for it to be let go at rest, in ms: about three frames. */
+const PAUSE_MS = 50;
+
+/** The speed, in px a millisecond, of the pointer let go at time `now`: over its last SPEED_MS of moves, none when it stood still for
+ *  PAUSE_MS before it was let go. */
+export function speedOf(trail: (At & { t: number })[], now: number): At {
+  const last = trail.at(-1);
+  if (!last || now - last.t > PAUSE_MS) return { x: 0, y: 0 };
+  const first = trail.find((p) => last.t - p.t <= SPEED_MS);
+  if (!first || last.t === first.t) return { x: 0, y: 0 };
+  return { x: (last.x - first.x) / (last.t - first.t), y: (last.y - first.y) / (last.t - first.t) };
+}
 
 /** The shown tab's title under the pointer while a docked tab bar is carried: a plain element, as the tab drag's own picture is. */
 function chipAt(chip: HTMLElement | null, text: string, p: At): HTMLElement {
@@ -102,9 +125,11 @@ export function PaneGrip({
   widen,
   aim,
   onCarry,
+  onMove,
   carries,
 }: GripProps & { carries: TabMove }) {
   const start = useRef<At | null>(null);
+  const trail = useRef<(At & { t: number })[]>([]);
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // A press let go where it began is a click: it opens the menu once the click itself is over, so the click does not close it again.
@@ -114,8 +139,8 @@ export function PaneGrip({
   // A tab bar that goes while it is carried takes its label with it.
   useEffect(
     () => () => {
-      if (!chip.current) return;
-      chip.current.remove();
+      if (!moved.current) return;
+      chip.current?.remove();
       carryTabs(null);
       hideZone();
       onCarry?.(false);
@@ -132,9 +157,11 @@ export function PaneGrip({
     else if (hit && floatBox) showBox(floatBox(p));
     else hideZone();
   };
-  const end = (p: At | null) => {
+  const end = (p: At | null, now = 0) => {
     const dragged = moved.current;
     const drop = dragged && p ? (dropAt(p, widen)?.drop ?? null) : null;
+    const speed = speedOf(trail.current, now);
+    trail.current = [];
     start.current = null;
     moved.current = false;
     chip.current?.remove();
@@ -142,7 +169,7 @@ export function PaneGrip({
     carryTabs(null);
     hideZone();
     if (dragged) onCarry?.(false);
-    if (dragged && p) onDrop(drop, p);
+    if (dragged && p) onDrop(drop, p, speed);
     clicked.current = !dragged && !!p;
   };
   const pressGrip = (e: PointerEvent) => {
@@ -150,6 +177,7 @@ export function PaneGrip({
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { x: e.clientX, y: e.clientY };
+    trail.current = [];
   };
   const dragGrip = (e: PointerEvent<HTMLButtonElement>) => {
     const s = start.current;
@@ -158,8 +186,10 @@ export function PaneGrip({
     if (!moved.current && Math.hypot(p.x - s.x, p.y - s.y) < DRAG_SLOP) return;
     if (!moved.current) onCarry?.(true);
     moved.current = true;
+    trail.current = [...trail.current.filter((q) => e.timeStamp - q.t <= SPEED_MS), { ...p, t: e.timeStamp }];
     carryTabs(carries);
-    chip.current = chipAt(chip.current, label, p);
+    if (onMove) onMove({ x: p.x - s.x, y: p.y - s.y });
+    else chip.current = chipAt(chip.current, label, p);
     over(p);
   };
   const openMenuOnClick = () => {
@@ -190,7 +220,7 @@ export function PaneGrip({
         className="app-no-drag absolute top-0 left-1/2 z-10 flex h-3 w-10 -translate-x-1/2 cursor-grab touch-none items-center justify-center gap-0.5 rounded-b-md outline-none hover:bg-hover focus-visible:bg-hover active:cursor-grabbing"
         onPointerDown={pressGrip}
         onPointerMove={dragGrip}
-        onPointerUp={(e) => end({ x: e.clientX, y: e.clientY })}
+        onPointerUp={(e) => end({ x: e.clientX, y: e.clientY }, e.timeStamp)}
         onLostPointerCapture={() => start.current && end(null)}
         onClick={openMenuOnClick}
         onContextMenu={openMenuOnRightClick}
