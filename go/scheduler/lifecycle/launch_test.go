@@ -671,7 +671,7 @@ func TestAnAgentIsToldItsTeamFromTheRoster(t *testing.T) {
 	// for proposing its team.
 	contact := "The workspace's contact is `lead`: work from another workspace comes to it, and it passes that work to the peer it fits."
 	lead := "You are the workspace's contact: work from another workspace comes to you. Pass it to the peer it fits, and do your own work too.\n" +
-		team.Protocol("story") + "\n" + team.Protocol("propose-team") + "\n"
+		team.Protocol("story") + "\n" + team.Protocol("propose-agents") + "\n"
 	want := map[string]string{
 		mgrK:  "# Your team\nYour peers in workspace `manager`: `marina`, `keeper`.\n" + lead,
 		devK:  "# Your team\nYour peers in workspace `manager`: `lead`, `keeper`.\n" + contact + "\n",
@@ -707,7 +707,7 @@ func TestAnAgentIsToldItsTeamFromTheRoster(t *testing.T) {
 		}
 	}
 	for who, text := range map[string]string{"manager": mgr, "manager/marina": dev, "lone": scout} {
-		if strings.Contains(text, team.Protocol("propose-team")) != (who != "manager/marina") {
+		if strings.Contains(text, team.Protocol("propose-agents")) != (who != "manager/marina") {
 			t.Errorf("%s: only a workspace's lead is told to propose its team:\n%s", who, text)
 		}
 		if !strings.Contains(text, r.l.yourTeam(map[string]string{"manager": mgrK, "manager/marina": devK, "lone": loneK}[who])) {

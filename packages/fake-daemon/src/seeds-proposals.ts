@@ -17,8 +17,8 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       kind: 'add',
       agent: 'handline.new-builder',
       title: 'add handline.new-builder',
-      diff: 'add agent handline.new-builder\nteam: handline\nmodel: sonnet',
-      asked: { vendor: 'claude', model: 'sonnet', team: 'handline' },
+      diff: 'add agent handline.new-builder\nteam: Builders\nmodel: sonnet', // local-ref-ok: a fixture agent name
+      asked: { vendor: 'claude', model: 'sonnet', team: 'Builders' },
       reason: 'The story has nine independent UI tasks and one builder.',
     });
     book.raise({

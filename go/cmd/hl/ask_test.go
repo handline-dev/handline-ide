@@ -69,7 +69,7 @@ func TestHrProposesThroughTheDaemonAndTakesOneBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"propose", "add", "c.three", "--why", "w", "--repo", "/r", "--effort", "high"},
+		{"propose", "add", "c.three", "--why", "w", "--repo", "/r", "--effort", "high", "--team", "Server"},
 		{"propose", "retire", "c.three", "--why", "w"},
 		{"propose", "context", "b.two", "--role-file", file, "--why", "w"},
 		{"propose", "withdraw", "a"},
@@ -79,7 +79,7 @@ func TestHrProposesThroughTheDaemonAndTakesOneBack(t *testing.T) {
 		}
 	}
 	want := []string{
-		`proposal.propose {"args":{"effort":"high","name":"c.three","repo":"/r"},"kind":"add","why":"w"}`,
+		`proposal.propose {"args":{"effort":"high","name":"c.three","repo":"/r","team":"Server"},"kind":"add","why":"w"}`,
 		`proposal.propose {"args":{"name":"c.three"},"kind":"retire","why":"w"}`,
 		`proposal.propose {"args":{"name":"b.two","sets":{"role":"the role"}},"kind":"context","why":"w"}`,
 		`proposal.withdraw {"proposal":10}`,
@@ -93,7 +93,11 @@ func TestHrBundleSendsTheChangesAsOneProposalAndAWhyWithAMessageNumberIsRefused(
 	r := newRig(t)
 	calls := r.daemon(map[string]string{"proposal.propose": `{"accepted":true,"proposal":3,"said":"proposal 00000003 raised."}`})
 	file := r.home + "/changes.json"
-	if err := os.WriteFile(file, []byte(`[{"kind":"retire","name":"a.one"},{"kind":"rename","name":"b.two","to":"b.dos"}]`), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte(`[{"kind":"retire","name":"a.one"},{"kind":"workspace","name":"shop","members":["sea"],"repo":"/r"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := r.home + "/old.json" // the word a new workspace had
+	if err := os.WriteFile(old, []byte(`[{"kind":"team","name":"shop","members":["sea"],"repo":"/r"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if out, errs, code := r.run(asAgent, "propose", "bundle", "--file", file, "--why", "tidy the team"); code != 0 || errs != "" || out == "" {
@@ -107,12 +111,13 @@ func TestHrBundleSendsTheChangesAsOneProposalAndAWhyWithAMessageNumberIsRefused(
 		{"propose", "retire", "a.one", "--why", "per handline-msg 1a2b3c4d"},
 		{"propose", "bundle", "--why", "w"},
 		{"propose", "bundle", "--file", file},
+		{"propose", "bundle", "--file", old, "--why", "w"},
 	} {
 		if _, errs, code := r.run(asAgent, args...); code != 2 || !strings.Contains(errs, "arguments not understood") {
 			t.Errorf("%v: %d %q", args, code, errs)
 		}
 	}
-	want := []string{`proposal.propose {"args":{"changes":[{"kind":"retire","name":"a.one"},{"kind":"rename","name":"b.two","to":"b.dos"}],"name":"2 changes"},"kind":"bundle","why":"tidy the team"}`}
+	want := []string{`proposal.propose {"args":{"changes":[{"kind":"retire","name":"a.one"},{"kind":"team","members":["sea"],"name":"shop","repo":"/r"}],"name":"2 changes"},"kind":"bundle","why":"tidy the team"}`}
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n got  %v\n want %v", got, want)
 	}
@@ -153,12 +158,12 @@ func TestAVerbRefusesWhatItDoesNotParse(t *testing.T) {
 	}
 }
 
-func TestHrRenameAndTeamGoThroughTheDaemon(t *testing.T) {
+func TestRenameAndWorkspaceGoThroughTheDaemon(t *testing.T) {
 	r := newRig(t)
 	calls := r.daemon(map[string]string{"proposal.propose": `{"accepted":true,"proposal":3,"said":"proposal 00000003 raised."}`})
 	for _, args := range [][]string{
 		{"propose", "rename", "a.one", "--to", "a.uno", "--why", "w"},
-		{"propose", "team", "zed", "--member", "sea=/s", "--member", "air", "--repo", "/r", "--why", "w"},
+		{"propose", "workspace", "zed", "--member", "sea=/s", "--member", "air", "--repo", "/r", "--why", "w"},
 	} {
 		if out, errs, code := r.run(asAgent, args...); code != 0 || errs != "" || out == "" {
 			t.Errorf("%v: %d %q %q", args, code, out, errs)
@@ -171,7 +176,8 @@ func TestHrRenameAndTeamGoThroughTheDaemon(t *testing.T) {
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n got  %v\n want %v", got, want)
 	}
-	for _, args := range [][]string{{"propose", "rename", "a.one", "--why", "w"}, {"propose", "team", "zed", "--why", "w"}} {
+	for _, args := range [][]string{{"propose", "rename", "a.one", "--why", "w"}, {"propose", "workspace", "zed", "--why", "w"},
+		{"propose", "rename", "a.one", "--to", "a.uno", "--team", "T", "--why", "w"}, {"propose", "team", "zed", "--member", "sea", "--repo", "/r", "--why", "w"}} {
 		if _, errs, code := r.run(asAgent, args...); code != 2 || !strings.Contains(errs, "arguments not understood") {
 			t.Errorf("%v: %d %q", args, code, errs)
 		}
@@ -192,7 +198,7 @@ func TestProposeListPadsTheKindColumnForTheLongestKind(t *testing.T) {
 	r := newRig(t)
 	r.daemon(map[string]string{"proposal.list": `{"proposals":[
 		{"id":1,"kind":"schedule","agent":"a.one","state":"open","requested_by":"x"},
-		{"id":2,"kind":"add","agent":"b.two","state":"open","requested_by":"x"}]}`})
+		{"id":2,"kind":"team","agent":"b.two","state":"open","requested_by":"x"}]}`})
 	out, _, _ := r.run(nil, "propose", "list")
 	for _, row := range strings.Split(strings.TrimSpace(out), "\n") {
 		if strings.Contains(row, "scheduleb") || strings.Contains(row, "schedulea.") {
@@ -202,6 +208,9 @@ func TestProposeListPadsTheKindColumnForTheLongestKind(t *testing.T) {
 	rows := strings.Split(strings.TrimSpace(out), "\n")
 	if len(rows) != 2 || strings.Index(rows[0], "a.one") != strings.Index(rows[1], "b.two") {
 		t.Errorf("agent column does not align:\n%s", out)
+	}
+	if !strings.Contains(out, "workspace   b.two") {
+		t.Errorf("a proposal of a workspace is not listed as one:\n%s", out)
 	}
 }
 

@@ -35,7 +35,7 @@ func TestWorkspaceNewRenameDeleteCallTheOwnersMethods(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"workspace", "delete", "store"}, {"workspace", "new"}} {
-		if out, _, code := r.run(asAgent, args...); code != 1 || !strings.Contains(out, "hl propose team") {
+		if out, _, code := r.run(asAgent, args...); code != 1 || !strings.Contains(out, "hl propose workspace") {
 			t.Errorf("%v: an agent is not pointed to a proposal: %d %q", args, code, out)
 		}
 	}

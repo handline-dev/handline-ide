@@ -85,11 +85,10 @@ var usages = map[string][2]string{
 	"task ok":          {`hl task ok T<n> --comment <id> (on a Ready task you finished: records the founder's approval from their comment)`, `hl task ok T12 --comment 345`}, // local-ref-ok: the usage example
 	"task merge":       {`hl task merge T<n> T<m> [...]`, `hl task merge T12 T13`},
 	"hook":             {`hl hook <event>`, `hl hook Stop`},
-	"propose":          {`hl propose <add|retire|rename|team|context|settings|rules|sandbox|schedule|bundle|run|list|withdraw> ...`, `hl propose settings web effort=high --why "its reviews miss bugs"`},
-	"propose add":      {`hl propose add <workspace/name> --repo PATH --why "<why>" [--team T] [--model M] [--effort E] [--vendor V]`, `hl propose add shop/sea --repo /code/sea --why "split the storefront work"`},
+	"propose":          {`hl propose <add|retire|rename|workspace|context|settings|rules|sandbox|schedule|bundle|run|list|withdraw> ...`, `hl propose settings web effort=high --why "its reviews miss bugs"`},
+	"propose add":      {`hl propose add <workspace/name> --why "<why>" [--repo PATH (default its workspace's folder)] [--team T (the team of the workspace it joins, made when there is none)] [--model M] [--effort E] [--vendor V]`, `hl propose add shop/sea --repo /code/sea --why "split the storefront work"`},
 	"propose retire":   {`hl propose retire <agent> --why "<why>" (refused when applied while a worktree of the agent holds work)`, `hl propose retire old-agent --why "its work moved to new-agent"`},
-	"propose rename":   {`hl propose rename <agent> --to <new name> --why "<why>" [--team T]`, `hl propose rename shop/sea --to ocean --why "clearer name"`},
-	"propose team":     {`hl propose team <manager> --member <name> ... --repo PATH --why "<why>"`, `hl propose team shop --member sea --member shore --repo /code/shop --why "a storefront team"`},
+	"propose rename":   {`hl propose rename <agent> --to <new name> --why "<why>"`, `hl propose rename shop/sea --to ocean --why "clearer name"`},
 	"propose context":  {`hl propose context <agent> [--role-file PATH] [--base-file PATH] [--rules-file PATH (its workspace's rules)] --why "<why>"`, `hl propose context shop/sea --role-file role.md --why "its role grew"`},
 	"propose schedule": {`hl propose schedule <agent> --cron "<expr>" --message "<text>" [--was "<old cron>" [--was-message "<old text>"]] | --remove --was "<cron>" --why "<why>"`, `hl propose schedule shop/sea --cron "0 9 * * 1" --message "Review last week's open PRs" --why "a weekly review nobody remembers"`},
 	"propose rules":    {`hl propose rules <workspace|machine> <key>=<value> ... --why "<why>" (kept rules: accounts, agent_cap, tools_deny, mode_max, review_required, summary_required, fold_required, land_by, land_check, office_arrange, office_hang; an empty value clears one; the founder's OK sets them all)`, `hl propose rules shop land_by=lander land_check="make check" --why "one agent lands"`},
@@ -101,7 +100,7 @@ var usages = map[string][2]string{
 	"launch":           {launchUsage, `hl launch shop/sea`},
 	"device":           {`hl device pair [--name N] | hl device join <link> | hl device update <device> | hl device update all | hl device rename <device> "<name>"`, `hl device rename dev_1a2b3c "Studio Mac"`},
 	"node":             {`hl node promote (run on one of the owner's machines that joined: it becomes the master)`, `hl node promote`},
-	"workspace":        {`hl workspace <new|rename|delete> ... (the founder's; an agent proposes a team)`, `hl workspace new shop --folder ~/code/shop`},
+	"workspace":        {`hl workspace <new|rename|delete> ... (the founder's; an agent proposes one)`, `hl workspace new shop --folder ~/code/shop`},
 	"workspace new":    {`hl workspace new [<name>] [--folder PATH] (default: this folder's git checkout; no name: the folder's)`, `hl workspace new shop --folder ~/code/shop`},
 	"workspace rename": {`hl workspace rename <workspace> --to <new name>`, `hl workspace rename shop --to store`},
 	"workspace delete": {`hl workspace delete <workspace> [--worktree save|force] (retires its agents, lead last; the project folder stays)`, `hl workspace delete shop --worktree save`},
@@ -119,6 +118,8 @@ var usages = map[string][2]string{
 	"team undo":        {`hl team undo <change> [--say "<why>"]   (hl team history numbers the changes)`, `hl team undo 12`},
 	"team history":     {`hl team history [--json]`, `hl team history`},
 	"office undo":      {`hl office undo <change>   (hl office history numbers the changes)`, `hl office undo 12`},
+
+	"propose workspace": {`hl propose workspace <name> --member <name> ... --repo PATH --why "<why>"`, `hl propose workspace shop --member sea --member shore --repo /code/shop --why "the storefront has its own agents"`},
 }
 
 // usageOf is the form and example for args to verb: its subverb's when it has one, else its own.

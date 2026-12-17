@@ -59,7 +59,7 @@ func argList(v any) []string {
 	return out
 }
 
-// badName is whether name cannot be the agent a proposal of kind names: a new one (add) is workspace/name, a team one word, any other
+// badName is whether name cannot be the agent a proposal of kind names: a new one (add) is workspace/name, a workspace (team) one word, any other
 // either.
 func badName(kind, name string) bool {
 	ws, agent, inWorkspace := strings.Cut(name, "/")
@@ -88,7 +88,7 @@ func (e *Env) agentOf(by, word string, registered []string) string {
 // teamNames are a team's members' full names, or why not: nothing may exist yet in the roster.
 func (e *Env) teamNames(name string, members []string, repos map[string]string, exists func(string) bool) ([]string, string) {
 	if len(members) == 0 {
-		return nil, "a team needs at least one member (--member); one agent is `hl propose add`"
+		return nil, "a workspace needs at least one member (--member); one agent is `hl propose add`"
 	}
 	var full []string
 	for _, m := range members {
@@ -125,7 +125,7 @@ func (e *Env) teamNames(name string, members []string, repos map[string]string, 
 	}
 	if len(stray) > 0 {
 		slices.Sort(stray)
-		return nil, fmt.Sprintf("a repo was given for %s, who is not in the team", strings.Join(stray, ", "))
+		return nil, fmt.Sprintf("a repo was given for %s, who is not a member", strings.Join(stray, ", "))
 	}
 	t, err := team.LoadTeam(e.Home)
 	if err != nil {
@@ -170,19 +170,13 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 	if kind != "add" && kind != "team" { // these name an agent there is; add and team name one to make
 		name = e.agentOf(actor, name, registered)
 	}
-	if t := argStr(args, "team"); kind == "add" && t != "" && !strings.Contains(name, "/") {
-		name = t + "/" + name // a new agent is named in its workspace
-	}
 	str := func(k string) string { return argStr(args, k) }
 	why = strings.TrimSpace(why)
 	if !slices.Contains(proposable, kind) {
-		return nil, fmt.Sprintf("kind %q is not raised this way yet: one of %s", kind, strings.Join(proposable, ", "))
-	}
-	if t := argStr(args, "team"); kind == "add" && t != "" && !strings.HasPrefix(name, t+"/") && strings.Contains(name, "/") {
-		return nil, fmt.Sprintf("%s would be in workspace %s, not %s: an agent's workspace is the first part of its name", name, strings.SplitN(name, "/", 2)[0], t)
+		return nil, fmt.Sprintf("kind %q is not raised this way yet: one of %s", kind, kindWords(proposable))
 	}
 	if kind == "add" && badName(kind, name) {
-		return nil, fmt.Sprintf("a new agent is named as workspace/name, or by its name with team: not %q", name)
+		return nil, fmt.Sprintf("a new agent is named as workspace/name: not %q", name)
 	}
 	if name == "" || badName(kind, name) || textsafe.HasUnsafe(name) {
 		return nil, fmt.Sprintf("bad agent name: %q", name)
@@ -230,8 +224,14 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 			}
 		}
 	}
-	if teamName != "" && textsafe.HasUnsafe(teamName) {
-		return nil, fmt.Sprintf("bad team name: %q", teamName)
+	if teamName != "" {
+		if kind != "add" {
+			return nil, "only a new agent names its team: an agent there is moves with `hl team move`"
+		}
+		var err error
+		if teamName, err = team.GroupName(teamName); err != nil {
+			return nil, err.Error()
+		}
 	}
 	if eff := str("effort"); eff != "" && !slices.Contains(team.ValidEffort, eff) {
 		return nil, fmt.Sprintf("effort must be one of %s", strings.Join(team.ValidEffort, ", "))
@@ -276,16 +276,15 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 			return nil, why
 		}
 	}
-	if kind == "add" && repo == "" && teamName != "" {
-		if cfg, err := team.NewRoster(e.Home).Read(teamName); err == nil {
-			repo, _ = cfg["repo"].(string)
-		}
+	if kind == "add" && repo == "" {
+		ws, _, _ := strings.Cut(name, "/")
+		repo = team.NewRoster(e.Home).RepoOf(ws)
 	}
 	if kind == "add" && repo == "" {
-		return nil, fmt.Sprintf("%s needs a repo: --repo <path> (or --team of a manager that has one). Its worktree is made there; without one it never starts.", name)
+		return nil, fmt.Sprintf("%s needs a repo: --repo <path>, as its workspace has no folder. Its worktree is made there; without one it never starts.", name)
 	}
 	if kind == "team" && repo == "" {
-		return nil, fmt.Sprintf("team %s needs --repo <path> for its workspace: every member works in a desk of that one folder.", name)
+		return nil, fmt.Sprintf("workspace %s needs --repo <path>: every member works in a desk of that one folder.", name)
 	}
 	if kind == "add" || kind == "team" {
 		var why string
@@ -478,10 +477,10 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 		return refuse("say why: the owner is being asked to decide, not to rubber-stamp")
 	}
 	if len(raw) == 0 {
-		return refuse("a team diff needs at least one change")
+		return refuse("a bundle needs at least one change")
 	}
 	if len(raw) > maxSteps {
-		return refuse("a team diff is at most %d changes; split it", maxSteps)
+		return refuse("a bundle is at most %d changes; split it", maxSteps)
 	}
 	known := []string{"kind", "name", "team", "repo", "model", "to", "effort", "vendor", "response", "relation", "members", "repos", "sets"}
 	type step struct {
@@ -501,7 +500,7 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 			return refuse("change %d: a %s is proposed alone (hl propose %s), never in a bundle", i+1, kind, kind)
 		}
 		if !slices.Contains(itemKinds, kind) {
-			return refuse("change %d: kind must be one of %s", i+1, strings.Join(slices.DeleteFunc(slices.Clone(itemKinds), func(k string) bool { return slices.Contains(alone, k) }), ", "))
+			return refuse("change %d: kind must be one of %s", i+1, kindWords(slices.DeleteFunc(slices.Clone(itemKinds), func(k string) bool { return slices.Contains(alone, k) })))
 		}
 		var extra []string
 		for k := range ch {
@@ -525,14 +524,22 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 	now := paths.ListAgents(e.Home)
 	registered := now
 	var flat []yamlcompat.Pair
-	unroled := map[string]int{} // an add's own role is a context step: the bundle's why is said of all its changes
+	unroled := map[string]int{}    // an add's own role is a context step: the bundle's why is said of all its changes
+	folders := map[string]string{} // the folder of each workspace a step before makes, which a hire that names none works in
 	for n, s := range steps {
+		ws, _, _ := strings.Cut(argStr(s.args, "name"), "/")
+		if s.kind == "add" && argStr(s.args, "repo") == "" && folders[ws] != "" {
+			s.args["repo"] = folders[ws]
+		}
 		d, msg := e.draft(c.Caller.Actor(), s.kind, s.args, why, registered)
 		if msg != "" {
-			return refuse("change %d (%s %s): %s", s.n, s.kind, argStr(s.args, "name"), msg)
+			return refuse("change %d (%s %s): %s", s.n, kindWord(s.kind), argStr(s.args, "name"), msg)
 		}
 		switch s.kind {
+		case "team":
+			folders[ws] = d.str("repo")
 		case "add":
+			folders[ws] = d.str("repo")
 			unroled[d.str("agent")] = s.n
 		case "context":
 			if d.has("set.role") {

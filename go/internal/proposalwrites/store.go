@@ -28,6 +28,23 @@ var (
 
 const bundle = "bundle"
 
+// kindWord is what a person and an agent call a kind: the kind "team" makes a workspace.
+func kindWord(kind string) string {
+	if kind == "team" {
+		return "workspace"
+	}
+	return kind
+}
+
+// kindWords lists kinds by their words.
+func kindWords(kinds []string) string {
+	words := make([]string, len(kinds))
+	for i, k := range kinds {
+		words[i] = kindWord(k)
+	}
+	return strings.Join(words, ", ")
+}
+
 func contains(xs []string, x string) bool {
 	for _, y := range xs {
 		if y == x {

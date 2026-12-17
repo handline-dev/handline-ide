@@ -102,8 +102,9 @@ export type Proposal = {
 
 /** What the proposal changes, by kind (hl propose). Every kind needs name. */
 export type ProposalArgs = {
-  /** The agent the proposal is about (the new agent's name for add; a team's manager for team; for rules a workspace's key or name, or `machine` for the machine default). */
+  /** The agent the proposal is about (the new agent's name for add; the new workspace's name for team; for rules a workspace's key or name, or `machine` for the machine default). */
   name: string;
+  /** add only: the name of the team of its workspace the new agent joins, made when there is none. */
   team?: string;
   repo?: string;
   model?: string;

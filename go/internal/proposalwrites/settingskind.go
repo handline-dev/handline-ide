@@ -261,7 +261,7 @@ func (e *Env) stepSettings(agent string, sets map[string]string) (set, was map[s
 		case why != "":
 			return nil, nil, why
 		case d.Store() != "field":
-			return nil, nil, fmt.Sprintf("a team diff sets an agent's own fields; ask for %s alone: hl propose settings %s=<value> --agent %s", k, k, agent)
+			return nil, nil, fmt.Sprintf("a bundle sets an agent's own fields; ask for %s alone: hl propose settings %s=<value> --agent %s", k, k, agent)
 		}
 		if t := settingsreg.TextOf(v); t != now[k] {
 			set[k], was[k] = t, now[k]

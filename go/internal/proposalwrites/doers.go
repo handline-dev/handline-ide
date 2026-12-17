@@ -109,9 +109,6 @@ func (e *Env) doAdd(p step) (bool, string, error) {
 	if why := applyRepoProblem(p.str("repo")); why != "" {
 		return false, why, nil
 	}
-	if ws, _, _ := strings.Cut(name, "/"); p.str("team") != "" && p.str("team") != ws {
-		return false, fmt.Sprintf("%s would be in workspace %s, not %s: an agent's workspace is the first part of its name", name, ws, p.str("team")), nil
-	}
 	if err := e.register(name, p, p.str("repo"), p.str("why")); err != nil {
 		return false, "", err
 	}
@@ -119,11 +116,29 @@ func (e *Env) doAdd(p step) (bool, string, error) {
 	p.later(func() string { return registerRepo(repo) })
 	teamWord := ""
 	if t := p.str("team"); t != "" {
-		teamWord = ", team " + t
+		if err := joinTeam(p, name, t); err != nil {
+			return false, "", err
+		}
+		teamWord = ", in team " + t
 	}
 	return true, fmt.Sprintf("%s is an agent%s.", name, teamWord), nil
 }
 
+// joinTeam puts the agent just registered as name in team t of its workspace, as a change of the proposer's.
+func joinTeam(p step, name, t string) error {
+	key, err := paths.AgentKeyIn(p.tx, name)
+	if err != nil {
+		return err
+	}
+	ws, _, err := team.AgentWorkspace(p.tx, key)
+	if err != nil {
+		return err
+	}
+	_, err = team.JoinGroup(p.tx, ws, key, t, p.str("requested_by"), time.Now().Unix())
+	return err
+}
+
+// doTeam makes a workspace with its lead and members.
 func (e *Env) doTeam(p step) (bool, string, error) {
 	name, members := p.str("agent"), p.members()
 	everyone := append([]string{name}, members...)
@@ -159,7 +174,7 @@ func (e *Env) doTeam(p step) (bool, string, error) {
 		r := r
 		p.later(func() string { return registerRepo(r) })
 	}
-	return true, fmt.Sprintf("team %s: %s are agents.", name, strings.Join(everyone, ", ")), nil
+	return true, fmt.Sprintf("workspace %s: %s are agents.", name, strings.Join(everyone, ", ")), nil
 }
 
 // teamThere answers a team whose workspace exists already (made since it was proposed): with its lead and every member in it the
@@ -185,7 +200,7 @@ func teamThere(p step, name string, members []string) (ok bool, said string, err
 			return false, fmt.Sprintf("workspace %s already exists without %s: propose adding to it instead", name, n), nil
 		}
 	}
-	return true, fmt.Sprintf("team %s already exists with %s: nothing was changed.", name, strings.Join(members, ", ")), nil
+	return true, fmt.Sprintf("workspace %s already exists with %s: nothing was changed.", name, strings.Join(members, ", ")), nil
 }
 
 func (e *Env) doRetire(p step) (bool, string, error) {

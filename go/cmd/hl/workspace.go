@@ -15,7 +15,7 @@ func workspaceCmd(c *hlclient.Client, args []string) (int, bool) {
 	sub, rest := args[0], args[1:]
 	c.NoteVerbChain([]string{"workspace", sub})
 	if hlclient.Agent() != "" {
-		fmt.Println("workspaces are the founder's: propose one with `hl propose team <name> --member <name> ... --repo PATH --why \"<why>\"`, or ask the founder to rename or delete one")
+		fmt.Println("workspaces are the founder's: propose one with `hl propose workspace <name> --member <name> ... --repo PATH --why \"<why>\"`, or ask the founder to rename or delete one")
 		return 1, true
 	}
 	var method string

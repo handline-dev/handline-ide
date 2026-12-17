@@ -26,7 +26,7 @@ An agent is named `workspace.agent` and a workspace's lead by the workspace alon
 agent, or add a workspace with its agents, an agent uses `hl propose`:
 
 ```bash
-hl propose team shop --member sea --member shore --repo ~/code/shop --why "split the storefront work"
+hl propose workspace shop --member sea --member shore --repo ~/code/shop --why "split the storefront work"
 ```
 
 `hl propose` files a proposal for you to decide in the app's Proposals tab: an approve applies it at
