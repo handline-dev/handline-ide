@@ -156,6 +156,7 @@ var layer = map[string]int{
 	"traffic":                 3,
 	"prefs":                   3,
 	"office":                  3,
+	"teams":                   3,
 	"push":                    3,
 	"taskboard/requestref":    3,
 	"taskboard/rulesfold":     3,

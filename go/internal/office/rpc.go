@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -53,7 +52,7 @@ func Register(s *rpc.Server, home string) {
 			if err != nil {
 				return nil, err
 			}
-			if _, _, err := commit(tx, ws.id, nil, record{by: c.Caller.Actor(), at: time.Now().Unix()}, true); err != nil {
+			if _, _, err := commit(tx, ws.id, nil, record{by: c.Caller.Actor(), at: time.Now().Unix()}, aReset); err != nil {
 				return nil, err
 			}
 			return map[string]any{"accepted": true, "said": "the office is drawn as the town would draw it"}, nil
@@ -180,16 +179,6 @@ func offer(c *rpc.Conn, p map[string]any) (any, error) {
 	})
 }
 
-// said is one line of what a change's maker says, at most 200 characters.
-func said(p map[string]any) string {
-	s, _ := p["said"].(string)
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > 200 {
-		s = string(r[:200])
-	}
-	return s
-}
-
 func refusal(r *Refusal) error { return rpc.Refused(r.Reason, r.Gate, "") }
 
 func changeOffice(c *rpc.Conn, p map[string]any, files *attachments.Store) (any, error) {
@@ -218,7 +207,7 @@ func changeOffice(c *rpc.Conn, p map[string]any, files *attachments.Store) (any,
 		if err != nil {
 			return nil, err
 		}
-		version, id, err := commit(tx, t.ws, t.l, record{by: t.by, said: said(p), at: t.at, ops: ops, touched: t.touched}, false)
+		version, id, err := commit(tx, t.ws, t.l, record{by: t.by, said: rpc.Said(p), at: t.at, ops: ops, touched: t.touched}, aChange)
 		if err != nil {
 			return nil, err
 		}
@@ -334,7 +323,7 @@ func undo(c *rpc.Conn, p map[string]any, files *attachments.Store) (any, error) 
 			return nil, err
 		}
 		undoes := id
-		version, change, err := commit(tx, w.id, r.layout, record{by: me.Key, said: said(p), at: me.Now, ops: []Op{}, touched: back, undoes: &undoes}, false)
+		version, change, err := commit(tx, w.id, r.layout, record{by: me.Key, said: rpc.Said(p), at: me.Now, ops: []Op{}, touched: back, undoes: &undoes}, aChange)
 		if err != nil {
 			return nil, err
 		}

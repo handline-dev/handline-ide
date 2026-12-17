@@ -762,6 +762,10 @@
        }
       ],
       "description": "The login that ends a seat_wait of no_account; null on any other seat_wait. Absent from a daemon that does not send it."
+     },
+     "team": {
+      "type": "integer",
+      "description": "The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none."
      }
     },
     "required": [

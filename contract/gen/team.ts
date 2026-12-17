@@ -175,6 +175,8 @@ export type Workspace = {
   tint?: number;
   /** The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else. */
   machine: string;
+  /** Its teams in their order; absent when it has none. AgentView.team says which one an agent is in. */
+  teams?: WorkspaceTeam[];
 };
 
 /** A kept rule in force for a workspace (docs/design/people-workspaces.md "Workspace rules"): its value, and whether the workspace or the machine default sets it. */
@@ -202,6 +204,44 @@ export type WorkspaceFolder = {
   git: boolean;
   /** Whether it is the workspace's default folder, where a new agent works unless told another. */
   default: boolean;
+};
+
+/** A team of a workspace: a named group of its agents and nothing more. No rule, permission or routing reads it. It has an agent at least: it goes with its last one. */
+export type WorkspaceTeam = {
+  /** Stays through a rename. */
+  id: number;
+  /** 1 to 32 letters, its own in the workspace, letter case aside; never none. */
+  name: string;
+};
+
+/** One change to a workspace's teams. make: a team called name with agents, at least one, after the others. move: agent to team, null for none. rename: team to name. remove: team, whose agents are then in none. reorder: teams, the id of each team once, in the new order. A team left with no agent goes. */
+export type TeamOp = {
+  op: "make" | "move" | "rename" | "remove" | "reorder";
+  /** make, rename. */
+  name?: string;
+  /** make. */
+  agents?: Who[];
+  /** move. A seat is refused: it goes with its agent. */
+  agent?: Who;
+  /** move, rename, remove: the team's id. null, for move alone: no team. */
+  team?: unknown;
+  /** reorder. */
+  teams?: number[];
+};
+
+/** One change to a workspace's teams: who made it and when, what it did and why, the change it undid (undoes) and the one that undid it (undone_by). */
+export type TeamChange = {
+  id: number;
+  /** The key of the agent or person who made it. */
+  by: string;
+  at: Timestamp;
+  op: "make" | "move" | "rename" | "remove" | "reorder" | "undo";
+  /** What it did, in words a client shows as they are, with the names of that time: moved ui from App to Core. */
+  what: string;
+  /** One line of why, "" for none. */
+  said: string;
+  undoes: unknown;
+  undone_by: unknown;
 };
 
 export interface TeamMethods {
@@ -427,6 +467,38 @@ export interface TeamMethods {
   proposal: number;
   request_id: RequestId;
 }; result: Accepted };
+  "teams.change": { params: {
+  /** The workspace key (w<id>) whose teams they are. */
+  workspace: string;
+  op: TeamOp;
+  /** One line of why, kept with the change. */
+  said?: string;
+  request_id: RequestId;
+}; result: {
+    /** The change kept; null when there was nothing to change. */
+    change: unknown;
+    /** What it did, in words. */
+    said: string;
+  } };
+  "teams.undo": { params: {
+  /** The workspace key (w<id>) whose teams they are. */
+  workspace: string;
+  change: number;
+  /** One line of why, kept with the change. */
+  said?: string;
+  request_id: RequestId;
+}; result: {
+    change: number;
+    /** What it did, in words. */
+    said: string;
+  } };
+  "teams.changes": { params: {
+  /** The workspace key (w<id>) whose teams they are. */
+  workspace: string;
+  limit?: number;
+}; result: {
+    changes: TeamChange[];
+  } };
 }
 
 export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -455,20 +527,24 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "proposal.decide": { role: "owner", callers: null, write: true, since: 1 },
   "proposal.apply_now": { role: "owner", callers: null, write: true, since: 1 },
   "proposal.stop": { role: "owner", callers: null, write: true, since: 1 },
+  "teams.change": { role: "agent", callers: null, write: true, since: 1 },
+  "teams.undo": { role: "agent", callers: null, write: true, since: 1 },
+  "teams.changes": { role: "agent", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "people.list": {"resource": "people", "feed": "people"},
   "github.list": {"resource": "github", "feed": "people"},
   "workspaces.list": {"resource": "workspaces", "feed": "workspaces"},
   "workspace.rules": false,
   "team.get": {"resource": "team", "feed": null},
   "proposal.list": {"resource": "proposals", "feed": "proposals"},
+  "teams.changes": {"resource": "team-changes", "id": "workspace", "feed": "workspaces"},
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "person.invite": {"kind": "decided", "label": "invite"},
@@ -488,4 +564,6 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "proposal.decide": {"kind": "decided", "label": "decide"},
   "proposal.apply_now": {"kind": "decided", "label": "apply now"},
   "proposal.stop": {"kind": "decided", "label": "stop"},
+  "teams.change": {"kind": "decided", "label": "change the teams"},
+  "teams.undo": {"kind": "decided", "label": "undo a team change"},
 };

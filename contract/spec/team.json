@@ -498,6 +498,13 @@
      "machine": {
       "type": "string",
       "description": "The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else."
+     },
+     "teams": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/WorkspaceTeam"
+      },
+      "description": "Its teams in their order; absent when it has none. AgentView.team says which one an agent is in."
      }
     },
     "required": [
@@ -591,6 +598,129 @@
      "name",
      "git",
      "default"
+    ]
+   },
+   "WorkspaceTeam": {
+    "type": "object",
+    "description": "A team of a workspace: a named group of its agents and nothing more. No rule, permission or routing reads it. It has an agent at least: it goes with its last one.",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "description": "Stays through a rename."
+     },
+     "name": {
+      "type": "string",
+      "description": "1 to 32 letters, its own in the workspace, letter case aside; never none."
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ]
+   },
+   "TeamOp": {
+    "type": "object",
+    "description": "One change to a workspace's teams. make: a team called name with agents, at least one, after the others. move: agent to team, null for none. rename: team to name. remove: team, whose agents are then in none. reorder: teams, the id of each team once, in the new order. A team left with no agent goes.",
+    "properties": {
+     "op": {
+      "type": "string",
+      "enum": [
+       "make",
+       "move",
+       "rename",
+       "remove",
+       "reorder"
+      ]
+     },
+     "name": {
+      "type": "string",
+      "description": "make, rename."
+     },
+     "agents": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Who"
+      },
+      "description": "make."
+     },
+     "agent": {
+      "$ref": "#/components/schemas/Who",
+      "description": "move. A seat is refused: it goes with its agent."
+     },
+     "team": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "move, rename, remove: the team's id. null, for move alone: no team."
+     },
+     "teams": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "reorder."
+     }
+    },
+    "required": [
+     "op"
+    ]
+   },
+   "TeamChange": {
+    "type": "object",
+    "description": "One change to a workspace's teams: who made it and when, what it did and why, the change it undid (undoes) and the one that undid it (undone_by).",
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "by": {
+      "type": "string",
+      "description": "The key of the agent or person who made it."
+     },
+     "at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "op": {
+      "type": "string",
+      "enum": [
+       "make",
+       "move",
+       "rename",
+       "remove",
+       "reorder",
+       "undo"
+      ]
+     },
+     "what": {
+      "type": "string",
+      "description": "What it did, in words a client shows as they are, with the names of that time: moved ui from App to Core."
+     },
+     "said": {
+      "type": "string",
+      "description": "One line of why, \"\" for none."
+     },
+     "undoes": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "undone_by": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "by",
+     "at",
+     "op",
+     "what",
+     "said",
+     "undoes",
+     "undone_by"
     ]
    }
   }
@@ -2216,6 +2346,218 @@
      "$ref": "#/components/errors/not_found"
     }
    ]
+  },
+  {
+   "name": "teams.change",
+   "summary": "Change a workspace's teams by one op: make, move, rename, remove or reorder. It applies at once.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose teams they are."
+     }
+    },
+    {
+     "name": "op",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/TeamOp"
+     }
+    },
+    {
+     "name": "said",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "One line of why, kept with the change."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "change": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "The change kept; null when there was nothing to change."
+      },
+      "said": {
+       "type": "string",
+       "description": "What it did, in words."
+      }
+     },
+     "required": [
+      "change",
+      "said"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "change the teams"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "The owner's, or any agent's of that workspace: an agent of another is refused, gate not_self, and another person, gate role. Refused, gate state, for a name another team has, an agent of another workspace, a seat, a team that is gone, and an order that does not name each team once. No agent is restarted or told."
+  },
+  {
+   "name": "teams.undo",
+   "summary": "Take back one change to a workspace's teams, if what it changed still stands as it left it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose teams they are."
+     }
+    },
+    {
+     "name": "change",
+     "required": true,
+     "schema": {
+      "type": "integer"
+     }
+    },
+    {
+     "name": "said",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "One line of why, kept with the change."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "change": {
+       "type": "integer"
+      },
+      "said": {
+       "type": "string",
+       "description": "What it did, in words."
+      }
+     },
+     "required": [
+      "change",
+      "said"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "undo a team change"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "The undo is a change of its own. Refused, gate state, for a change already undone or one a later change built on (an agent it moved has moved since). Callers as teams.change."
+  },
+  {
+   "name": "teams.changes",
+   "summary": "The changes to a workspace's teams, newest first.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose teams they are."
+     }
+    },
+    {
+     "name": "limit",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "changes": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/TeamChange"
+       }
+      }
+     },
+     "required": [
+      "changes"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "team-changes",
+    "id": "workspace",
+    "feed": "workspaces"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "An agent reads only its own workspace's (refused, gate not_self)."
   }
  ]
 }

@@ -301,8 +301,8 @@ func read(c *hlclient.Client, args []string) (int, bool) {
 	return 0, true
 }
 
-// teamCmd shows who the caller may ask and what they are doing.
-func teamCmd(c *hlclient.Client, args []string) (int, bool) {
+// teamList shows who the caller may ask and what they are doing, under their teams' names when there are teams.
+func teamList(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--agent"}, nil, nil)
 	if !ok || len(p.pos) != 0 {
 		return 0, false
@@ -340,15 +340,16 @@ func teamCmd(c *hlclient.Client, args []string) (int, bool) {
 		}
 	}
 	contacts := map[string]bool{} // each workspace's lead, which takes the work that comes from other workspaces
+	var teams []obj               // every workspace's teams, in order
 	if got, err := c.Call("workspaces.list", nil); err == nil {
 		for _, w := range list(got, "workspaces") {
 			if l := str(w, "lead"); l != "" {
 				contacts[l] = true
 			}
+			teams = append(teams, list(w, "teams")...)
 		}
 	}
-	type row struct{ name, rel, doing string }
-	var rows []row
+	var rows []teamRow
 	var names []string
 	seats := seatsAtWork(lines)
 	for _, a := range list(got, "agents") {
@@ -364,16 +365,22 @@ func teamCmd(c *hlclient.Client, args []string) (int, bool) {
 		if contacts[k] {
 			rel = "contact"
 		}
-		rows = append(rows, row{str(a, "name"), rel, doing(lines[k]) + seats[k]})
+		in := num(lines[k], "team")
+		if !slices.ContainsFunc(teams, func(t obj) bool { return num(t, "id") == in }) {
+			in = 0
+		}
+		rows = append(rows, teamRow{str(a, "name"), rel, doing(lines[k]) + seats[k], in})
 		names = append(names, str(a, "name"))
 	}
 	w := nameCol(names)
-	fmt.Printf("you are %s\n", me)
+	mine := ""
+	if i := slices.IndexFunc(teams, func(t obj) bool { return num(t, "id") == num(lines[self], "team") }); i >= 0 {
+		mine = ", in team " + textsafe.Oneline(str(teams[i], "name"))
+	}
+	fmt.Printf("you are %s%s\n", me, mine)
 	if len(rows) > 0 {
 		fmt.Println("\nyour workspace:")
-		for _, r := range rows {
-			fmt.Printf("  %s%s%s\n", pad(r.name, w), pad(r.rel, 12), r.doing)
-		}
+		printTeam(rows, teams, w)
 	} else {
 		fmt.Println("\nno one else is in your workspace.")
 	}
@@ -396,6 +403,31 @@ func teamCmd(c *hlclient.Client, args []string) (int, bool) {
 	fmt.Println("\n`hl task new --assign <name> -t <time> \"<title>\" \"<body>\"` gives one work, and `hl say <name> \"...\"` sends a message. " +
 		"A task is the only way to give an agent work:\na subagent is for research or review inside your own task.")
 	return 0, true
+}
+
+// teamRow is one agent as hl team lists it; team is 0 for none.
+type teamRow struct {
+	name, rel, doing string
+	team             int64
+}
+
+// printTeam prints the agents in no team, then each team's under its name; w is the width of the names' column.
+func printTeam(rows []teamRow, teams []obj, w int) {
+	under := func(team int64, indent string) {
+		for _, r := range rows {
+			if r.team == team {
+				fmt.Printf("%s%s%s%s\n", indent, pad(r.name, w), pad(r.rel, 12), r.doing)
+			}
+		}
+	}
+	under(0, "  ")
+	for _, t := range teams {
+		id := num(t, "id")
+		if slices.ContainsFunc(rows, func(r teamRow) bool { return r.team == id }) {
+			fmt.Printf("  %s\n", textsafe.Oneline(str(t, "name")))
+			under(id, "    ")
+		}
+	}
 }
 
 // seatsAtWork is, by agent key, how many of its seats are at work and on which tasks (" (+2: T5, T7)"), from agents.list rows.

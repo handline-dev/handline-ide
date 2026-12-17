@@ -16,13 +16,13 @@ import (
 // Temps (go/internal/temps): the rows of a temp, a seat of an agent that takes a task that came to it while busy. A seat stays once its task
 // is over, idle (agents.hired_for unset), for the agent's next hire.
 
-// notCopied are the agents columns a temp does not take from the agent it is hired from: its own identity, and every setting but its look,
-// since a temp reads its agent's settings from the agent's row (seatOwn).
+// notCopied are the agents columns a temp does not take from the agent it is hired from: its own identity, its team, and every setting
+// but its look: a temp's team and settings are read from its agent's row (seatOwn).
 func notCopied(col string) bool {
 	if _, setting := settingKinds[col]; setting {
 		return col != "look"
 	}
-	return slices.Contains([]string{"id", "name", "created_at", "hired_from", "hired_for"}, col)
+	return slices.Contains([]string{"id", "name", "created_at", "hired_from", "hired_for", "team"}, col)
 }
 
 // NewSeat adds a seat of agent origin (its key), idle, and is its key. It has the workspace, owner, role and folder of origin's row and

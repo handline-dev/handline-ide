@@ -48,6 +48,7 @@ import (
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/internal/teams"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/internal/webtab"
@@ -451,6 +452,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) {
 			prefs.Register(s, d.cfg.Home)
 			office.Register(s, d.cfg.Home)
+			teams.Register(s)
 			warnings := &reads.Env{DB: d.db, Home: d.cfg.Home}
 			prefs.RegisterDismiss(s, warnings.WarningSinces, warnings.WarningAbout)
 		},

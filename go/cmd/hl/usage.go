@@ -15,7 +15,7 @@ var usages = map[string][2]string{
 	"github":   {`hl github [list]   |   hl github connect [--machine <node id>]: connect your own GitHub account, on this machine or another of the cluster`, `hl github connect`},
 	"secrets":  {`hl secrets [--agent <name> | --workspace <name>]: the founder's secrets by name (never a value) and where each is kept; with --agent, those its sessions get`, `hl secrets --agent ui`},
 	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value> [--comment <id>]   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name>, --device <node id>, --account <name> (none: the cluster)`, `hl settings set effort high --agent ui`},
-	"team":     {`hl team [--agent <name>]`, `hl team`},
+	"team":     {`hl team [--agent <name>]   |   hl team <new|move|rename|remove|undo|history> ...   (the teams your workspace's agents are grouped in; a change takes --say "<why>", history --json; the founder adds --workspace w<n>)`, `hl team`},
 	"agent":    {`hl agent <name|workspace/name>`, `hl agent ui-2`},
 	"browser": {`hl browser <verb>, a target being a ref from read --tree (e12) or a CSS selector:
   open <url> [--show|--own]            load a page; --show shows your own window when no web tab; --own is your own headless Chrome
@@ -112,6 +112,12 @@ var usages = map[string][2]string{
 	"office move":      {`hl office move <piece> <left|right|back|front> [squares] ...`, `hl office move p3 right 2 back 1`},
 	"office hang":      {`hl office hang <piece> <link|page|file|picture> <ref> [--title "<title>"]`, `hl office hang p7 page /tasks --title "Our board" --say "the task board where everyone sees it"`},
 	"office unhang":    {`hl office unhang <piece> <pin>`, `hl office unhang p7 h2`},
+	"team new":         {`hl team new <name> <agent> ... [--say "<why>"]`, `hl team new Core api worker --say "they build the server"`},
+	"team move":        {`hl team move <agent> <team>|none [--say "<why>"]   (a team goes with its last agent)`, `hl team move api Core`},
+	"team rename":      {`hl team rename <team> <new name> [--say "<why>"]`, `hl team rename Core Server`},
+	"team remove":      {`hl team remove <team> [--say "<why>"]   (its agents stay, in no team)`, `hl team remove Core`},
+	"team undo":        {`hl team undo <change> [--say "<why>"]   (hl team history numbers the changes)`, `hl team undo 12`},
+	"team history":     {`hl team history [--json]`, `hl team history`},
 	"office undo":      {`hl office undo <change>   (hl office history numbers the changes)`, `hl office undo 12`},
 }
 

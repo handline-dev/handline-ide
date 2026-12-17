@@ -49,6 +49,39 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 	}
 }
 
+// A workspace carries its teams in their order and an agent its team, a seat its agent's; neither says a word of teams without one.
+func TestAWorkspaceCarriesItsTeamsAndAnAgentItsTeam(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(5, 'shop', '', 0), (6, 'lab', '', 0)")
+	run(t, e, "INSERT INTO teams(id, workspace, name, place) VALUES(1, 5, 'Core', 2), (2, 5, 'App', 1)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, team) VALUES(7, 5, 'lead', 'p1', 0, NULL), (8, 5, 'api', 'p1', 0, 1)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(9, 5, 'api-2', 'p1', 0, 'a8')")
+	v, err := e.workspacesList(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(v)
+	var got struct{ Workspaces []map[string]any }
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	teams, _ := json.Marshal(got.Workspaces[0]["teams"])
+	if _, has := got.Workspaces[1]["teams"]; has || !sameJSON(string(teams), `[{"id":2,"name":"App"},{"id":1,"name":"Core"}]`) {
+		t.Errorf("workspaces.list %s", b)
+	}
+	ids, err := Idents(e.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]any{"a7": nil, "a8": int64(1), "a9": int64(1)} {
+		view := map[string]any{}
+		if WithIdent(view, key, ids); view["team"] != want {
+			t.Errorf("%s is in team %v, want %v", key, view["team"], want)
+		}
+	}
+}
+
 func sameJSON(a, b string) bool {
 	var x, y any
 	json.Unmarshal([]byte(a), &x)

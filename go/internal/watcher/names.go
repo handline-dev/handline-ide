@@ -16,8 +16,10 @@ type Names struct {
 }
 
 // The Names topics.
-func People() *Names     { return &Names{Topic: "people", tables: []string{"people"}} }
-func Workspaces() *Names { return &Names{Topic: "workspaces", tables: []string{"workspaces"}} }
+func People() *Names { return &Names{Topic: "people", tables: []string{"people"}} }
+func Workspaces() *Names {
+	return &Names{Topic: "workspaces", tables: []string{"workspaces", "teams", "team_changes"}}
+}
 
 // Nodes is node.status's topic: its devices, and what keeps an agent off its workspace's machine (its vendor, the workspace's machine).
 func Nodes() *Names { return &Names{Topic: "nodes", tables: []string{"nodes", "agents", "workspaces"}} }

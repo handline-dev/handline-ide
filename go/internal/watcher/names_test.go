@@ -57,4 +57,9 @@ func TestARenameIsAgentChangedAndAWriteToPeopleOrWorkspacesIsTheirChanged(t *tes
 	if got = all()[6:]; len(got) != 0 {
 		t.Fatalf("no write said something: %+v", got)
 	}
+	exec(t, d, "INSERT INTO teams(workspace, name, place) VALUES(5, 'Core', 1)")
+	scan()
+	if got = all()[6:]; len(got) != 1 || got[0].Type != "workspaces.changed" {
+		t.Fatalf("a team made: %+v", got)
+	}
 }
