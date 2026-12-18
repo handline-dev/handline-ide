@@ -11,6 +11,8 @@ export { ChatFailure };
 type Images = (body: string, ids: unknown, task: unknown) => { attachments: Attachment[]; parts?: (TextPart | ImagePart)[] };
 
 export class FakeChat extends ChatStore {
+  /** A seed's own answer to the person's message to an agent, in place of the scripted turn and its "Got it" reply. */
+  readonly answers = new Map<string, (body: string) => void>();
   send(p: Record<string, unknown>, person: string, images: Images = () => ({ attachments: [] })) {
     const agent = String(p.agent),
       body = p.body;
@@ -54,6 +56,11 @@ export class FakeChat extends ChatStore {
       this.steps.push(
         () => this.type(id),
         () => this.land(id),
+      );
+    const answer = this.answers.get(agent);
+    if (answer) this.steps.push(() => answer(body));
+    else if (open && !receipt)
+      this.steps.push(
         () => this.think(id),
         () => this.reply(id),
       );
