@@ -7,6 +7,7 @@ import type { ReactNode, MouseEvent } from 'react';
 import { Pencil } from 'lucide-react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
+import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import { MachinesOf } from '#src/connection/PlaceWord.tsx';
@@ -151,28 +152,34 @@ function AgentsBar({ account: a }: { account: Account }) {
       </div>
       {a.agents.length ? (
         // On hover, every agent on it by name, each opening its chat.
-        <div className="group/agents relative flex">
-          {shown.map((f) => (
-            <span key={f.key} className={`relative -mr-1 rounded-full ring-2 ${f.working ? 'ring-accent' : 'ring-bg'}`}>
-              <Mark who={f.key} />
-              {f.sessions > 1 && (
-                <span className="absolute -top-2 -right-1.5 z-10 grid h-4 min-w-4 place-items-center rounded-full border border-bg bg-fg px-0.5 text-xs leading-none font-normal text-bg tabular-nums">
-                  {f.sessions}
+        <HoverCard
+          align="end"
+          trigger={
+            <div className="flex">
+              {shown.map((f) => (
+                <span key={f.key} className={`relative -mr-1 rounded-full ring-2 ${f.working ? 'ring-accent' : 'ring-bg'}`}>
+                  <Mark who={f.key} />
+                  {f.sessions > 1 && (
+                    <span className="absolute -top-2 -right-1.5 z-10 grid h-4 min-w-4 place-items-center rounded-full border border-bg bg-fg px-0.5 text-xs leading-none font-normal text-bg tabular-nums">
+                      {f.sessions}
+                    </span>
+                  )}
+                </span>
+              ))}
+              {more > 0 && (
+                <span className="grid h-6 place-items-center rounded-full border-2 border-bg bg-hover px-1.5 text-xs text-muted tabular-nums">
+                  +{more}
                 </span>
               )}
-            </span>
-          ))}
-          {more > 0 && (
-            <span className="grid h-6 place-items-center rounded-full border-2 border-bg bg-hover px-1.5 text-xs text-muted tabular-nums">
-              +{more}
-            </span>
-          )}
-          <ul className="absolute top-full right-0 z-30 hidden max-h-64 min-w-44 flex-col overflow-y-auto rounded-md border border-border bg-bg py-1 group-hover/agents:flex">
+            </div>
+          }
+        >
+          <ul className="flex max-h-64 flex-col overflow-y-auto">
             {ordered.map((f) => (
               <AgentLink key={f.key} agent={f} />
             ))}
           </ul>
-        </div>
+        </HoverCard>
       ) : (
         <span className="text-xs text-muted">{a.paused ? 'paused' : 'No agents'}</span>
       )}
