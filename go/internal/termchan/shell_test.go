@@ -4,6 +4,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -356,7 +359,7 @@ func TestAProposalsCommandRunsOnceAndNeverFromShellOpen(t *testing.T) {
 	if _, err := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann, "command": "true", "block": "p9:0"}); !errors.As(err, &re) || re.Data["field"] != "block" || len(h.runs) != 0 {
 		t.Fatalf("shell.open ran a proposal's block: %v %q", err, h.runs)
 	}
-	handle, err := r.e.StartRun(r.ann, wt, "rm -r out", cmdruns.ProposalBlock(9))
+	handle, err := r.e.StartRun(r.ann, wt, "rm -r out", cmdruns.ProposalBlock(9), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +368,7 @@ func TestAProposalsCommandRunsOnceAndNeverFromShellOpen(t *testing.T) {
 		t.Fatalf("%+v %v %q", run, ok, h.runs)
 	}
 	h.ended = map[string]term.PaneRun{handle: {Tag: run.Tag(), Dead: true, Status: 1}}
-	if _, err := r.e.StartRun(r.ann, wt, "rm -r out", cmdruns.ProposalBlock(9)); !errors.As(err, &re) || re.Data["gate"] != "state" || len(h.runs) != 1 || len(h.closed) != 0 {
+	if _, err := r.e.StartRun(r.ann, wt, "rm -r out", cmdruns.ProposalBlock(9), nil); !errors.As(err, &re) || re.Data["gate"] != "state" || len(h.runs) != 1 || len(h.closed) != 0 {
 		t.Fatalf("a proposal's command ran twice, or its window was closed: %v %q %q", err, h.runs, h.closed)
 	}
 }
@@ -432,5 +435,36 @@ func TestAShellAndACommandOfAnAgentOnARunnerOpenThereAndAnOfflineOneSaysSo(t *te
 		if _, err := r.e.shellOpen(person("casey"), p); err == nil || !strings.Contains(err.Error(), "MacBook is offline") {
 			t.Fatalf("%v with box offline: %v", p, err)
 		}
+	}
+}
+
+// A run given secrets reads each from its file in its own shell, before its command: the variable holds the file's bytes exactly, the
+// recorded command is the one proposed, and a file it cannot read stops the run before the command.
+func TestARunReadsTheSecretsItNamesInItsOwnShell(t *testing.T) {
+	r, h, wt := shellRig(t)
+	dir := t.TempDir()
+	key := filepath.Join(dir, "it's key")
+	if err := os.WriteFile(key, []byte("-----BEGIN KEY-----\nabc $HOME `x`\n-----END KEY-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := `printf '%s|%s' "$ASC_KEY" "${OTHER-unset}"`
+	if _, err := r.e.StartRun(r.ann, wt, command, cmdruns.ProposalBlock(9), map[string]string{"ASC_KEY": key}); err != nil {
+		t.Fatal(err)
+	}
+	if run, _, _ := cmdruns.OfProposalRun(r.e.DB, 9); run.Command != command {
+		t.Fatalf("recorded: %q", run.Command)
+	}
+	_, sent, _ := strings.Cut(h.runs[len(h.runs)-1], " ")
+	if strings.Contains(sent, "BEGIN KEY") {
+		t.Fatalf("the value is on the command line: %q", sent)
+	}
+	out, err := exec.Command("/bin/sh", "-c", sent).Output()
+	if want := "-----BEGIN KEY-----\nabc $HOME `x`\n-----END KEY-----\n|unset"; err != nil || string(out) != want {
+		t.Fatalf("ran: %q %v", out, err)
+	}
+	gone := withSecrets("echo ran", map[string]string{"ASC_KEY": filepath.Join(dir, "none")})
+	out, err = exec.Command("/bin/sh", "-c", gone).CombinedOutput()
+	if !strings.Contains(string(out), "secret ASC_KEY cannot be read where") || strings.Contains(string(out), "ran") || err == nil {
+		t.Fatalf("a missing file: %q %v", out, err)
 	}
 }

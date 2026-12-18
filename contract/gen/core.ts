@@ -1295,6 +1295,8 @@ export interface CoreMethods {
       scope: "cluster" | "workspace" | "agent";
       /** The agent's key or the workspace's name; empty for the cluster. */
       target: string;
+      /** Kept for runs only: no session gets it, a run proposal names it. */
+      runs_only: boolean;
       set_at: Timestamp;
     }[];
   } };
@@ -1307,6 +1309,8 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own, by its name. */
   workspace?: string;
+  /** Kept for runs only: in no session's environment, only in that of a run proposal's command that names it (ProposalArgs.secrets). A secret of the same name kept for sessions is another one. */
+  runs_only?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "secret.remove": { params: {
@@ -1316,6 +1320,8 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own, by its name. */
   workspace?: string;
+  /** The one kept for runs only. */
+  runs_only?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "warning.dismiss": { params: {

@@ -67,7 +67,7 @@ test('proposal.stop ends a running command stopped, and is refused once it is no
     title: 'run',
     diff: 'run: sleep 9',
     state: 'approved',
-    run: { command: 'sleep 9', cwd: '/work', risks: [], state: 'running', terminal: '%run9' },
+    run: { command: 'sleep 9', cwd: '/work', risks: [], secrets: [], state: 'running', terminal: '%run9' },
   });
   await s.client.call('proposal.stop', { proposal: 70, request_id: 'p1' });
   assert.equal(s.daemon.proposals.find(70).run?.state, 'stopped');

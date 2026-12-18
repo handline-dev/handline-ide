@@ -6398,7 +6398,7 @@
   },
   {
    "name": "secrets.list",
-   "summary": "The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name; a helper's are its agent's); with workspace, the workspace's and the cluster's; with neither, every one kept.",
+   "summary": "The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name; a helper's are its agent's), then those its run proposals may name (runs_only); with workspace, the workspace's and the cluster's; with neither, every one kept.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6444,6 +6444,10 @@
           "type": "string",
           "description": "The agent's key or the workspace's name; empty for the cluster."
          },
+         "runs_only": {
+          "type": "boolean",
+          "description": "Kept for runs only: no session gets it, a run proposal names it."
+         },
          "set_at": {
           "$ref": "#/components/schemas/Timestamp"
          }
@@ -6452,6 +6456,7 @@
          "name",
          "scope",
          "target",
+         "runs_only",
          "set_at"
         ]
        }
@@ -6485,7 +6490,7 @@
   },
   {
    "name": "secret.set",
-   "summary": "Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start.",
+   "summary": "Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. With runs_only, no session gets it: only the command of a run proposal that names it, once the founder approves.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6518,6 +6523,14 @@
      "schema": {
       "type": "string",
       "description": "A workspace's own, by its name."
+     }
+    },
+    {
+     "name": "runs_only",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "Kept for runs only: in no session's environment, only in that of a run proposal's command that names it (ProposalArgs.secrets). A secret of the same name kept for sessions is another one."
      }
     },
     {
@@ -6587,6 +6600,14 @@
      "schema": {
       "type": "string",
       "description": "A workspace's own, by its name."
+     }
+    },
+    {
+     "name": "runs_only",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "The one kept for runs only."
      }
     },
     {

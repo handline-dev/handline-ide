@@ -211,17 +211,21 @@ function spend(since: number): Methods['spend.week']['result'] {
   };
 }
 
-/** Secret names and set times by `<agent>`, a helper's under its agent; a value is taken and dropped, as the live daemon never answers one. */
-const secrets = new WeakMap<object, Map<string, { name: string; set_at: string }[]>>();
+/** Secret names, set times and whether kept for runs only, by `<agent>`, a helper's under its agent; a value is taken and dropped, as the live
+ * daemon never answers one. A name kept for sessions and the same name kept for runs only are two secrets. */
+const secrets = new WeakMap<object, Map<string, { name: string; runs_only: boolean; set_at: string }[]>>();
 
 function secretCall(host: { sessions: Map<string, Session> }, method: string, p: Record<string, unknown>): { value: unknown } | null {
   if (method !== 'secrets.list' && method !== 'secret.set' && method !== 'secret.remove') return null;
-  const all = secrets.get(host) ?? new Map([['handline.term-build', [{ name: 'RUNWARE_API_KEY', set_at: '2026-11-12T09:00:00Z' }]]]); // local-ref-ok
+  const all =
+    secrets.get(host) ??
+    new Map([['handline.term-build', [{ name: 'RUNWARE_API_KEY', runs_only: false, set_at: '2026-11-12T09:00:00Z' }]]]); // local-ref-ok
   secrets.set(host, all);
   const agent = agentOf(host.sessions, String(p.agent ?? ''));
-  const mine = (all.get(agent) ?? []).filter((s) => s.name !== p.name || method === 'secrets.list');
+  const runsOnly = p.runs_only === true;
+  const mine = (all.get(agent) ?? []).filter((s) => s.name !== p.name || s.runs_only !== runsOnly || method === 'secrets.list');
   if (method === 'secrets.list') return { value: { secrets: mine.map((s) => ({ ...s, scope: 'agent', target: agent })) } };
-  if (method === 'secret.set') mine.push({ name: String(p.name), set_at: new Date().toISOString() });
+  if (method === 'secret.set') mine.push({ name: String(p.name), runs_only: runsOnly, set_at: new Date().toISOString() });
   all.set(agent, mine);
   return { value: { accepted: true, said: `${String(p.name)} ${method === 'secret.set' ? 'saved' : 'removed'}` } };
 }

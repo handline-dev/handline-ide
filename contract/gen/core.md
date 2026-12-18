@@ -31,8 +31,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?`, `account?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
 | `setting.set` | agent (only agent, member, owner) | yes | `key`, `agent?`, `workspace?`, `device?`, `account?`, `value?`, `reset?`, `comment?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder, app, role, person | authored: save setting |
 | `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
-| `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
-| `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
+| `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
+| `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
 | `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
@@ -145,11 +145,11 @@ Change one setting at one scope, or reset it to its default there, as settings.l
 
 ### `secrets.list`
 
-The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name; a helper's are its agent's); with workspace, the workspace's and the cluster's; with neither, every one kept. A secret is put in only through the app (secret.set): an agent lists the names, and asks the founder for one it lacks.
+The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name; a helper's are its agent's), then those its run proposals may name (runs_only); with workspace, the workspace's and the cluster's; with neither, every one kept. A secret is put in only through the app (secret.set): an agent lists the names, and asks the founder for one it lacks.
 
 ### `secret.set`
 
-Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. The write keeps no reply for a retry: a retry sets it again.
+Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. With runs_only, no session gets it: only the command of a run proposal that names it, once the founder approves. The write keeps no reply for a retry: a retry sets it again.
 
 ### `secret.remove`
 

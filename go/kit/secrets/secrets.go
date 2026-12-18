@@ -1,7 +1,8 @@
 // Package secrets keeps the values the founder puts in through the app for agents' sessions: an API key a tool reads from the
 // environment. Each is a file in the protected store's secrets folder, private to the user, which every session is kept from reading
-// (lifecycle's Confinement); the daemon reads a value only to give it to a session's environment at launch. Nothing here returns a
-// value but Values.
+// (lifecycle's Confinement); the daemon reads a value only to give it to a session's environment at launch. A secret kept for runs only
+// reaches no session: only the command of a run proposal that names it, which reads it from its file once the founder approves (RunFiles).
+// Nothing here returns a value but Values.
 package secrets
 
 import (
@@ -29,11 +30,21 @@ const (
 // ErrBadName is a name or scope no secret can have.
 var ErrBadName = errors.New("not a secret's name")
 
-// Entry is a secret without its value: its name, where it is kept and when it was set (unix seconds).
+// Entry is a secret without its value: its name, where it is kept, whether it is kept for runs only and when it was set (unix seconds).
 type Entry struct {
 	Name, Scope, Target string
+	Runs                bool
 	SetAt               int64
 }
+
+// What a secret is kept for, as Set, Remove and the reads take it: the agents' sessions, or runs only.
+const (
+	ForSessions = false
+	ForRuns     = true
+)
+
+// runsPrefix starts the file name of a secret kept for runs only, which a daemon that does not know it reads as no secret.
+const runsPrefix = "run."
 
 // Store is the secrets kept for one home.
 type Store struct{ P *protected.Store }
@@ -44,8 +55,16 @@ func New(home string) Store { return Store{P: protected.New(home)} }
 // Folder is the folder a session must not read.
 func (s Store) Folder() string { return filepath.Join(s.P.Root, NS) }
 
-// file is the entry's file name: <scope>.<target>.<NAME>, the cluster's without a target.
-func file(scope, target, name string) (string, error) {
+// file is the entry's file name: <scope>.<target>.<NAME>, the cluster's without a target, after runsPrefix for one kept for runs only.
+func file(scope, target, name string, runs bool) (string, error) {
+	f, err := sessionFile(scope, target, name)
+	if err == nil && runs {
+		f = runsPrefix + f
+	}
+	return f, err
+}
+
+func sessionFile(scope, target, name string) (string, error) {
 	if !nameOK(name) {
 		return "", fmt.Errorf("%w: %q is a variable name: letters, digits and _, not starting with a digit, and not HANDLINE_*", ErrBadName, name)
 	}
@@ -73,9 +92,9 @@ func nameOK(name string) bool {
 	return true
 }
 
-// Set keeps value, replacing one there. Only the founder's process writes: one in an agent's session is refused.
-func (s Store) Set(scope, target, name, value string) error {
-	f, err := file(scope, target, name)
+// Set keeps value, replacing one there; runs keeps it for runs only. Only the founder's process writes: one in an agent's session is refused.
+func (s Store) Set(scope, target, name, value string, runs bool) error {
+	f, err := file(scope, target, name, runs)
 	if err != nil {
 		return err
 	}
@@ -86,8 +105,8 @@ func (s Store) Set(scope, target, name, value string) error {
 }
 
 // Remove deletes it; none is no error.
-func (s Store) Remove(scope, target, name string) error {
-	f, err := file(scope, target, name)
+func (s Store) Remove(scope, target, name string, runs bool) error {
+	f, err := file(scope, target, name, runs)
 	if err != nil {
 		return err
 	}
@@ -118,6 +137,11 @@ func (s Store) List() ([]Entry, error) {
 }
 
 func parse(f string) (Entry, bool) {
+	if rest, runs := strings.CutPrefix(f, runsPrefix); runs {
+		e, ok := parse(rest)
+		e.Runs = true
+		return e, ok && !strings.HasPrefix(rest, runsPrefix)
+	}
 	parts := strings.Split(f, ".")
 	switch {
 	case len(parts) == 2 && parts[0] == Cluster && nameOK(parts[1]):
@@ -128,14 +152,21 @@ func parse(f string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// For is the secrets in force for an agent (its key) in workspace ws ("" for none), each at the narrowest scope that keeps it.
-func (s Store) For(agent, ws string) ([]Entry, error) {
+// For is the secrets in force for an agent's sessions (its key) in workspace ws ("" for none), each at the narrowest scope that keeps it.
+func (s Store) For(agent, ws string) ([]Entry, error) { return s.inForce(agent, ws, ForSessions) }
+
+// RunsFor is For of the secrets kept for runs only: those a run proposal of the agent may name.
+func (s Store) RunsFor(agent, ws string) ([]Entry, error) { return s.inForce(agent, ws, ForRuns) }
+
+func (s Store) inForce(agent, ws string, runs bool) ([]Entry, error) {
 	all, err := s.List()
 	if err != nil {
 		return nil, err
 	}
 	rank := func(e Entry) int {
 		switch {
+		case e.Runs != runs:
+			return 0
 		case e.Scope == Agent && e.Target == agent:
 			return 3
 		case e.Scope == Workspace && ws != "" && e.Target == ws:
@@ -167,10 +198,39 @@ func (s Store) Values(agent, ws string) (map[string]string, error) {
 	}
 	out := make(map[string]string, len(es))
 	for _, e := range es {
-		f, _ := file(e.Scope, e.Target, e.Name)
+		f, _ := file(e.Scope, e.Target, e.Name, ForSessions)
 		if v, ok := s.P.Get(NS, f); ok {
 			out[e.Name] = v
 		}
+	}
+	return out, nil
+}
+
+// ErrNotKept is a run naming a secret not kept for its agent's runs.
+var ErrNotKept = errors.New("not kept for this agent's runs")
+
+// RunFiles is the file of each secret named, kept for the agent's runs only at the narrowest scope: the run's command reads it there,
+// outside every session's sandbox, so the value passes through no process of the daemon's. A name not kept is ErrNotKept.
+func (s Store) RunFiles(agent, ws string, names []string) (map[string]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	es, err := s.RunsFor(agent, ws)
+	if err != nil {
+		return nil, err
+	}
+	kept := map[string]Entry{}
+	for _, e := range es {
+		kept[e.Name] = e
+	}
+	out := make(map[string]string, len(names))
+	for _, n := range names {
+		e, ok := kept[n]
+		if !ok {
+			return nil, fmt.Errorf("%w: %s", ErrNotKept, n)
+		}
+		f, _ := file(e.Scope, e.Target, e.Name, ForRuns)
+		out[n] = filepath.Join(s.Folder(), f)
 	}
 	return out, nil
 }

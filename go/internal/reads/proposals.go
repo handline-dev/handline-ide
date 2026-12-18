@@ -249,7 +249,7 @@ func (e *Env) runView(p proposal) map[string]any {
 	if risks == nil {
 		risks = []string{}
 	}
-	v := map[string]any{"command": command, "cwd": cwd, "risks": risks}
+	v := map[string]any{"command": command, "cwd": cwd, "risks": risks, "secrets": p.runSecrets()}
 	if r, ok, err := cmdruns.OfProposalRun(e.DB, p.wireID); err == nil && ok {
 		v["state"], v["terminal"], v["started"] = r.State, r.Terminal, ts(r.Started)
 		if r.Ended > 0 {

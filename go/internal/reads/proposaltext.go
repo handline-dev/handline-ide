@@ -161,6 +161,15 @@ func (f flat) runCommand() (command, cwd string) {
 	return command, vals["cwd"]
 }
 
+// runSecrets is the secrets a run proposal names, which its command gets in its environment.
+func (f flat) runSecrets() []string {
+	_, vals := f.sets()
+	if vals["secrets"] == "" {
+		return []string{}
+	}
+	return strings.Split(vals["secrets"], ",")
+}
+
 // title is the card's head: `retire a`, `bundle 3 changes`.
 func (f flat) title() string {
 	if f.text("kind") == "bundle" {
@@ -257,7 +266,11 @@ func changeLines(it flat) []string {
 		return out
 	case "run":
 		command, cwd := it.runCommand()
-		return []string{fmt.Sprintf("run in %s, with its output told to %s: %s", cwd, addr.Ref(agent), command)}
+		given := ""
+		if names := it.runSecrets(); len(names) > 0 {
+			given = ", given the secrets " + strings.Join(names, ", ")
+		}
+		return []string{fmt.Sprintf("run in %s%s, with its output told to %s: %s", cwd, given, addr.Ref(agent), command)}
 	}
 	return []string{kind + " " + addr.Ref(agent)}
 }
