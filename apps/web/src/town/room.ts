@@ -76,7 +76,7 @@ export type Place = {
 /** How far behind a table's far chair one stands to talk to its sitter, in metres. */
 export const TABLE_UP = 0.45;
 /** A place's name, different once the desk or sofa stands elsewhere. */
-export const seatName = (p: Place) => `${p.how}:${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+export const seatName = (p: Pick<Place, 'how' | 'x' | 'z'>) => `${p.how}:${p.x.toFixed(2)},${p.z.toFixed(2)}`;
 /** `entry`: where the founder comes in, inside the door. */
 /** `distance`, `pitch` and `personPx`: how far the camera stands, in metres, how steeply it looks down, in radians, and how many
  *  pixels tall a person is drawn (view.ts). */
