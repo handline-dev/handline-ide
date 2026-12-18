@@ -17,6 +17,7 @@ import { followLive } from '#src/tools/webLive.ts';
 import { layerZ, MARKS, sized, STYLE, UNLAID } from '#src/tools/webBox.ts';
 import { barKeys, linkOpens, pagePresses } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
+import { downloaded } from '#src/tools/webDownload.tsx';
 import { settingsOpen } from '#src/settings/open.ts';
 
 /** React drops a bare `allowpopups` on <webview>, and without it every new-window link, download ones too, does nothing. */
@@ -462,8 +463,7 @@ function serveAgents() {
     if (n.kind === 'webtab_go') goElsewhere(n);
     else if (n.kind === 'webtab_move') goOn(n);
     else if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
-    else if (n.kind === 'webtab_download')
-      toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
+    else if (n.kind === 'webtab_download') downloaded(n);
     else if (n.kind === 'webtab_resume_failed') toast(n.message || 'Could not give the page back', { tone: 'warning' });
     else if (n.kind === 'webtab_here_failed') hereFailed.add(n.tab, n.message);
     else if (n.kind === 'webtab_open_link') linkOpens.emit(n.tab, n.url);

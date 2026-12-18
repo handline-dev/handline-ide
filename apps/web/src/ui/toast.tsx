@@ -11,7 +11,7 @@ import { useRefs } from '#src/ui/refs.tsx';
  * Each leaves by itself after `ms` (4s; null stays), by its X, by its `action`'s button, or by the function `toast` returns. */
 type Tone = 'info' | 'warning';
 type Action = { label: string; icon: ReactNode; run: () => void };
-type Entry = { id: number; message: ReactNode; tone: Tone; action?: Action };
+type Entry = { id: number; message: ReactNode; tone: Tone; action?: Action; icon?: ReactNode };
 
 let entries: Entry[] = [];
 let nextId = 0;
@@ -22,9 +22,13 @@ const set = (next: Entry[]) => {
 };
 const dismiss = (id: number) => set(entries.filter((e) => e.id !== id));
 
-export function toast(message: ReactNode, { tone = 'info', ms = 4000, action }: { tone?: Tone; ms?: number | null; action?: Action } = {}) {
+/** `icon` says what kind of news it is in place of the tone's. */
+export function toast(
+  message: ReactNode,
+  { tone = 'info', ms = 4000, action, icon }: { tone?: Tone; ms?: number | null; action?: Action; icon?: ReactNode } = {},
+) {
   const id = ++nextId;
-  set([...entries, { id, message, tone, action }]);
+  set([...entries, { id, message, tone, action, icon }]);
   if (ms !== null) setTimeout(() => dismiss(id), ms);
   return () => dismiss(id);
 }
@@ -72,7 +76,7 @@ export function ToastHost() {
               transition={spring}
               className="pointer-events-auto flex w-fit max-w-full items-start gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
             >
-              <span className="mt-0.5 shrink-0">{icons[t.tone]}</span>
+              <span className="mt-0.5 shrink-0">{t.icon ?? icons[t.tone]}</span>
               <span className="flex-1">{typeof t.message === 'string' ? write(t.message) : t.message}</span>
               {t.action && (
                 <button

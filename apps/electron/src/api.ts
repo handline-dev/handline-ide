@@ -65,6 +65,8 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     webTabsReady: () => call(CHANNELS.webTabsReady),
     webTabSize: (a) => call(CHANNELS.webTabSize, a),
     webTabDevTools: (id) => call(CHANNELS.webTabDevTools, id),
+    webDownloadShow: (name) => call(CHANNELS.webDownloadShow, name),
+    webDownloadsOpen: () => call(CHANNELS.webDownloadsOpen),
     webRoute: (a) => call(CHANNELS.webRoute, a),
     onWebTabNotice(cb) {
       webTabListeners.add(cb);

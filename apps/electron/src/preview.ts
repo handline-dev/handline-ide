@@ -25,7 +25,7 @@ import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followFocus, followHost, type Outside } from '#src/web-hold.ts';
 import { COMPOSING, givingBack, givingPress, hostComposes, hostPointer } from '#src/web-focus.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
-import { onlyDownloading, saveInto } from '#src/web-download.ts';
+import { onlyDownloading, openDownloads, saveInto, showDownload } from '#src/web-download.ts';
 import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 import { listenSocks } from '#src/port-socks.ts';
@@ -279,6 +279,12 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
   const save = saveInto(
     () => app.getPath('downloads'),
     (name, ok) => forward({ kind: 'webtab_download', name, ok }),
+  );
+  ipcMain.handle(CHANNELS.webDownloadShow, (e, name) =>
+    showDownload({ e, origin, name, dir: app.getPath('downloads'), reveal: (p) => shell.showItemInFolder(p) }),
+  );
+  ipcMain.handle(CHANNELS.webDownloadsOpen, (e, arg) =>
+    openDownloads({ e, origin, arg, dir: app.getPath('downloads'), open: (p) => void shell.openPath(p) }),
   );
   const downloads = (s: Electron.Session) =>
     s.on('will-download', (e, item, page) => {

@@ -211,6 +211,10 @@ export interface ShellApi {
   webTabSize?(a: { tab: string; size: WebSize | null; pane?: WebSize }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the developer tools of a web tab's page, by its getWebContentsId(); agents are refused that page while they are open. */
   webTabDevTools?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** Shows a web tab download in Finder, by the name its webtab_download notice gave; only a file directly in Downloads. */
+  webDownloadShow?(name: string): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** Opens the Downloads folder, where web tab downloads go, in Finder. */
+  webDownloadsOpen?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The session a web tab's page on machine `node` of `cluster` ('' for this Mac's own) loads in, readied: persist:preview for a
    * machine that is this Mac, else that machine's, whose loopback addresses reach it through the cluster's master. `sameNetworkOnly`: that
    * machine's last page was refused, as the way there is the relay. */
