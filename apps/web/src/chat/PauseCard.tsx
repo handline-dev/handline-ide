@@ -1,5 +1,6 @@
 import { useAgents, usePending, useRead, useTask, useWrite } from '@handline/app-data';
 import { Pause, Play } from 'lucide-react';
+import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
@@ -18,6 +19,7 @@ function Card({ task, more }: { task: number; more: number }) {
   const sendNow = useWrite('task.send_now');
   const one = usePending('task.send_now').some((w) => w.task === task);
   const all = usePending('daemon.resume').length > 0;
+  const lost = useLost();
   const act = (run: () => Promise<unknown>, failed: string) => void run().catch((e: unknown) => toastFailed(failed, e));
   return (
     <div className={`flex max-w-150 flex-col gap-3 rounded-lg border border-border p-3 text-sm ${one || all ? 'pointer-events-none' : ''}`}>
@@ -32,10 +34,15 @@ function Card({ task, more }: { task: number; more: number }) {
         </div>
       </div>
       <div className="flex gap-2 pl-6">
-        <Button icon={<Play />} busy={one} onClick={() => act(() => sendNow.mutateAsync({ task }), `T${task} did not start`)}>
+        <Button
+          icon={<Play />}
+          busy={one}
+          disabled={lost}
+          onClick={() => act(() => sendNow.mutateAsync({ task }), `T${task} did not start`)}
+        >
           Run just this
         </Button>
-        <Button busy={all} onClick={() => act(() => resume.mutateAsync({}), "Couldn't resume")}>
+        <Button busy={all} disabled={lost} onClick={() => act(() => resume.mutateAsync({}), "Couldn't resume")}>
           Resume all
         </Button>
       </div>

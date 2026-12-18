@@ -5,6 +5,7 @@ import type { TranscriptItem } from '@handline/client';
 import { Play, RotateCw, Square, SquareTerminal } from 'lucide-react';
 import { createContext, useContext } from 'react';
 import { useNow } from '@handline/app-react';
+import { useLost } from '#src/connection/lost.ts';
 import { shellOf } from '#src/layout/kinds.tsx';
 import { ShownTabs, useOpenTab } from '#src/layout/openTab.tsx';
 import { useOpensHere } from '#src/connection/clusters.tsx';
@@ -40,6 +41,7 @@ export function CommandRunBar({
   const open = useWrite('shell.open', of.agent);
   // eslint-disable-next-line no-restricted-syntax -- the terminal is known only once shell.open answers, after the click
   const openTab = useOpenTab();
+  const lost = useLost();
   const now = useNow(run?.state === 'running' ? 1000 : null);
   // Wherever this block is drawn: a second click meanwhile would start it again.
   const waiting = usePending('shell.open').some((p) => p.agent === of.agent && p.block === block);
@@ -66,7 +68,7 @@ export function CommandRunBar({
         {run?.state === 'running' && !waiting ? (
           <OpenTerminal terminal={run.terminal} />
         ) : (
-          <Button variant="ghost" size="sm" busy={waiting} onClick={() => void start()}>
+          <Button variant="ghost" size="sm" busy={waiting} disabled={lost} onClick={() => void start()}>
             {run ? <RotateCw size={14} /> : <Play size={14} />}
             {run ? 'Run again' : 'Run in terminal'}
           </Button>
@@ -101,6 +103,7 @@ export function StopRun({ terminal, proposal, agent }: { terminal: string; propo
   const stopProposal = useWrite('proposal.stop');
   const closing = usePending('shell.close').some((p) => p.terminal === terminal);
   const stopping = usePending('proposal.stop').some((p) => p.proposal === proposal);
+  const lost = useLost();
   const stop = async () => {
     try {
       if (proposal) await stopProposal.mutateAsync({ proposal });
@@ -110,7 +113,7 @@ export function StopRun({ terminal, proposal, agent }: { terminal: string; propo
     }
   };
   return (
-    <Button variant="ghost" size="sm" busy={closing || stopping} onClick={() => void stop()}>
+    <Button variant="ghost" size="sm" busy={closing || stopping} disabled={lost} onClick={() => void stop()}>
       <Square size={12} className="fill-current" />
       Stop
     </Button>

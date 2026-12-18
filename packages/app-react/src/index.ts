@@ -16,29 +16,14 @@ import { RpcError } from '@handline/client';
 const StoreContext = createContext<Store | null>(null);
 
 /** Gives the tree one store, and starts it. The caller builds the store (and its client), so each app picks its own transport. `connect`
- * false leaves it unstarted (the app has already said why). A daemon that cannot be reached is said so in `error` and tried again; one that
- * refuses this client (protocol) is not. */
-/** A daemon just started answers within a few seconds, so nothing is said before QUIET_MS; after that one plain line, with no address or reason. */
-export function unreachableText(waitedMs: number): string | null {
-  return waitedMs < QUIET_MS ? null : 'Starting Handline…';
-}
-const QUIET_MS = 4000;
-
-export function DaemonProvider(props: {
-  store: Store;
-  where?: string;
-  retryMs?: number;
-  connect?: boolean;
-  /** False when the screen draws the unreachable daemon itself (from `store.unreachable`) and a notice would say it twice. */
-  notify?: boolean;
-  children?: ReactNode;
-}) {
-  const { store, where, retryMs = 2000, connect = true, notify = true } = props;
+ * false leaves it unstarted (the app has already said why). A daemon that cannot be reached is tried again, and `unreachable` and `lost`
+ * say so for the screens to draw, never a notice; one that refuses this client (protocol) is said in `error` and not tried again. */
+export function DaemonProvider(props: { store: Store; where?: string; retryMs?: number; connect?: boolean; children?: ReactNode }) {
+  const { store, where, retryMs = 2000, connect = true } = props;
   useEffect(() => {
     if (!connect) return;
     let done = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const since = Date.now();
     const boot = () =>
       store.start().then(
         () => {
@@ -49,9 +34,8 @@ export function DaemonProvider(props: {
           if (done) return;
           const fatal = e instanceof RpcError && e.code === 'protocol';
           store.setUnreachable(!fatal); // before the words, so a screen reading both never takes a retry for a refusal
-          const text = fatal ? (e.reason ?? e.message) : unreachableText(Date.now() - since);
-          if (text && (fatal || notify)) store.fail(text);
-          if (!fatal) timer = setTimeout(boot, retryMs);
+          if (fatal) store.fail(e.reason ?? e.message);
+          else timer = setTimeout(boot, retryMs);
         },
       );
     void boot();
@@ -60,7 +44,7 @@ export function DaemonProvider(props: {
       clearTimeout(timer);
       store.stop();
     };
-  }, [store, where, retryMs, connect, notify]);
+  }, [store, where, retryMs, connect]);
   return createElement(StoreContext.Provider, { value: store }, props.children);
 }
 

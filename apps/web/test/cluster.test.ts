@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DaemonClient, memoryPair, PROTOCOL, type MasterSays, type Node, type Transport } from '@handline/client';
 import type { KV } from '@handline/app-core/shared';
-import { doorUrl, higher, keep, keptFor, Machines, masterConnect, withNodes, type Kept } from '#src/connection/cluster.ts';
+import { doorUrl, higher, keep, keptFor, Machines, masterConnect, patience, withNodes, type Kept } from '#src/connection/cluster.ts';
 import { daemonUrl } from '#src/connection/daemon.ts';
+
+beforeEach(() => sessionStorage.clear());
 
 // Machines by url, each answering hello as the master it names (null: a daemon that names none); a url left out does not answer.
 function machines(at: Record<string, MasterSays | null>) {
@@ -89,6 +91,21 @@ describe('the kept machines', () => {
 });
 
 describe('the page connect', () => {
+  it('gives a door the 5 s Chromium may hold its socket back, and the try room for it, while 5 connects failed in the last 6 min', async () => {
+    vi.useFakeTimers();
+    const p = patience(3_000);
+    const fail = () => p.of(Promise.reject(new Error('no'))).catch(() => {});
+    for (let i = 0; i < 4; i++) await fail();
+    expect([p.doorMs(), p.tryMs()]).toEqual([3_000, 10_000]);
+    await fail();
+    expect([p.doorMs(), p.tryMs()]).toEqual([8_000, 30_000]);
+    await p.of(Promise.resolve());
+    expect(patience(3_000).doorMs(), 'one that opened, or a page loaded again, ends nothing').toBe(8_000);
+    vi.advanceTimersByTime(6 * 60_000);
+    expect([p.doorMs(), p.tryMs()]).toEqual([3_000, 10_000]);
+    vi.useRealTimers();
+  });
+
   it('goes to the master it last joined, and, when that is gone, to the kept machine that is the highest master', async () => {
     const { open, opened } = machines({ b: { node: 'n-b', number: 2 }, c: { node: 'n-c', number: 3 }, d: null });
     const kept: Kept = { urls: ['a', 'b', 'c', 'd'], last: 'a', master: { node: 'n-a', number: 1, name: 'studio' } };

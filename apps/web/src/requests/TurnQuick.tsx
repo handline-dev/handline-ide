@@ -5,6 +5,7 @@ import type { PendingRequest } from '@handline/client';
 import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
 import { Check, Clock, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
+import { useLost } from '#src/connection/lost.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -22,6 +23,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   const puttingOff = usePending('prefs.set');
   const now = useNow();
   const { until, date } = laterPress(now);
+  const lost = useLost();
   if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
@@ -36,7 +38,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
     const dismissTurn = () => dismiss.mutate({ id });
     return (
       <>
-        <IconButton label="Dismiss" onClick={dismissTurn}>
+        <IconButton label="Dismiss" disabled={lost} onClick={dismissTurn}>
           <X size={14} />
         </IconButton>
       </>
@@ -47,6 +49,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   return (
     <IconButton
       label={`Later · until ${date}`}
+      disabled={lost}
       busy={puttingOff.some((w) => later in (w.changes.nav?.later ?? {}))}
       onClick={() => void act.later([{ keys: [turnKey(p)], later }], until)}
     >
@@ -70,7 +73,7 @@ export function ProposalAnswers({
   refusalOnRow?: boolean;
 }) {
   const { listed, asked, changed, answer: press } = useProposalAnswer(id);
-  const busy = !!asked;
+  const off = useLost() || !!asked;
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
     const r = await press(decision, worktrees);
@@ -89,13 +92,13 @@ export function ProposalAnswers({
       </span>
     );
   const deny = (
-    <Button disabled={busy} busy={asked === 'reject'} onClick={() => void answer('reject')}>
+    <Button disabled={off} busy={asked === 'reject'} onClick={() => void answer('reject')}>
       Deny
     </Button>
   );
   const run = (
     <Button
-      disabled={busy || !listed || changed}
+      disabled={off || !listed || changed}
       busy={asked === 'approve'}
       title={changed ? 'Changed · open it first' : listed ? undefined : 'Reading the proposal'}
       onClick={() => void answer('approve')}

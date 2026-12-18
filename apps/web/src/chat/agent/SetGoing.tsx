@@ -5,6 +5,7 @@ import { useAccounts, useAgents, usePending, useUnstall, useWrite } from '@handl
 import { AlarmClock, ArrowRightLeft, RotateCw } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { activityOf } from '@handline/app-core/shared';
+import { useLost } from '#src/connection/lost.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -39,6 +40,7 @@ export function SetGoingButton({
   terminal: ComponentProps<typeof Button>;
 }) {
   const label = useAccountLabel();
+  const lost = useLost();
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const unstall = useUnstall(agent);
   // A closed agent's session resumes; one with none is started anew.
@@ -50,14 +52,14 @@ export function SetGoingButton({
   const call = (f: () => Promise<unknown>) => void f().catch((e: unknown) => toastFailed('Did not change', e));
   if (go === 'retry')
     return (
-      <Button busy={unstalling} onClick={() => call(unstall)}>
+      <Button busy={unstalling} disabled={lost} onClick={() => call(unstall)}>
         <RotateCw size={14} />
         Try again
       </Button>
     );
   if (go === 'wake')
     return (
-      <Button busy={starting} onClick={() => call(() => start.mutateAsync({ agent }))}>
+      <Button busy={starting} disabled={lost} onClick={() => call(() => start.mutateAsync({ agent }))}>
         <AlarmClock size={14} />
         Wake
       </Button>
@@ -66,7 +68,11 @@ export function SetGoingButton({
     return <Button onClick={() => openSettings({ section: 'accounts', account: a?.account ?? undefined })}>Log in</Button>;
   if (go === 'terminal') return <Button {...terminal}>Open terminal</Button>;
   return (
-    <Button busy={switching} onClick={() => account && call(() => switchNow.mutateAsync({ agent, account, request_id: uuid() }))}>
+    <Button
+      busy={switching}
+      disabled={lost}
+      onClick={() => account && call(() => switchNow.mutateAsync({ agent, account, request_id: uuid() }))}
+    >
       <ArrowRightLeft size={14} />
       Use account {account && label(account)}
       {room !== null && ` · ${room}% left`}

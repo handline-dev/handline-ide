@@ -50,7 +50,7 @@ export function Board({ cluster, children }: { cluster: Cluster; children: React
     };
   }, [store]);
   return (
-    <DaemonProvider store={store} notify={false}>
+    <DaemonProvider store={store}>
       <DataProvider daemonId={cluster.id}>
         <WithToast>{children}</WithToast>
       </DataProvider>

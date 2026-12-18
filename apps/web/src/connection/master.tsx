@@ -3,7 +3,9 @@
 import { useRead } from '@handline/app-data';
 import type { Node } from '@handline/client';
 import { createContext, useContext, useEffect } from 'react';
+import { useCluster, useJoined } from '#src/connection/clusters.tsx';
 import { shell } from '#src/shell.ts';
+import { useShellDaemonValue } from '#src/shell-values.ts';
 import { confirm } from '#src/ui/modal.tsx';
 
 /** The master last joined: its name ('' before one was), and whether the owner has more than one machine. */
@@ -38,3 +40,14 @@ export function confirmMakeMaster(name: string, run: () => Promise<unknown>) {
 }
 
 export const useMasterName = () => useContext(MasterName);
+
+/** "Can't reach" whom, for the daemon the subtree reads: a joined cluster, the master of several machines, or this Mac's own service. */
+export function useUnreachableWords(): string {
+  const { name, several } = useMasterName();
+  const cluster = useCluster();
+  const joined = useJoined().find((j) => j.id === cluster);
+  const starting = useShellDaemonValue()?.state === 'starting';
+  if (joined) return `Can't reach ${joined.name}`;
+  if (several) return name ? `Can't reach the main computer, ${name}` : "Can't reach the main computer";
+  return starting ? 'Starting Handline…' : "Can't reach Handline";
+}

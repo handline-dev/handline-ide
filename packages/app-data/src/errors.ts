@@ -53,6 +53,9 @@ export const unlessSettled = (e: unknown): void => {
   if (!isSettled(e)) throw e;
 };
 
+/** Whether the daemon answered a read with no. A read that only could not reach it (useOrLost) has no answer yet. */
+export const saidNo = (read: { isError: boolean; error: unknown }): boolean => read.isError && classify(read.error).kind !== 'transport';
+
 /** The sentence a refusal or failure shows, with the gate's hint in brackets. */
 export function sentence(f: Failure): string {
   switch (f.kind) {

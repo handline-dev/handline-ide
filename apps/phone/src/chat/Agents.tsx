@@ -8,7 +8,6 @@ import type { AgentView } from '@handline/client';
 import { Face } from '#src/ui/Face.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme, type Theme } from '#src/ui/theme.ts';
-import { useLost } from '#src/ui/Toast.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** Every agent, by workspace; a search narrows them by name. */
@@ -17,7 +16,6 @@ export function Agents() {
   const read = useAgents();
   const dir = useDirectory();
   const theme = useTheme();
-  const lost = useLost();
   const [find, setFind] = useState('');
   // A helper reads as its agent, which has its own row.
   const agents = useMemo(() => (read.data?.agents ?? []).filter((a) => !a.hired_from), [read.data]);
@@ -44,7 +42,6 @@ export function Agents() {
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: theme.bg }}
-      contentContainerStyle={lost && s.dim}
       sections={sections}
       stickySectionHeadersEnabled={false}
       keyExtractor={(a) => a.key}
@@ -126,7 +123,6 @@ function Row({ a }: { a: AgentView }) {
 }
 
 const s = StyleSheet.create({
-  dim: { opacity: 0.45 },
   team: { paddingHorizontal: SIDE, paddingTop: 20, paddingBottom: 6 },
   none: { textAlign: 'center', paddingVertical: 48 },
   row: {

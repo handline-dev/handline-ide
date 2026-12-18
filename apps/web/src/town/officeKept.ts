@@ -1,7 +1,7 @@
 // An office as the daemon keeps it (office.get), with the changes made here that are on their way (laid.ts): the layout the founder arranged, which the town draws instead of fitting one, and,
 // while nobody has arranged it, the town's own drawing offered for the daemon to keep, so the first change has a layout to start from.
 import { useEffect, useMemo, useRef } from 'react';
-import { useFeed, useOfficeChanges, useRead, useWrite } from '@handline/app-data';
+import { saidNo, useFeed, useOfficeChanges, useRead, useWrite } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
 import { laidOver } from '#src/town/laid.ts';
 import type { Input } from '#src/town/officeWork.ts';
@@ -19,7 +19,7 @@ export function useKeptOffice(workspace: string, on: boolean) {
   const layout = office?.layout ?? null;
   // One object per version (a read again keeps its layout's identity), so it lays nothing out again.
   const arranged = useMemo<Input['arranged']>(() => (version !== null && layout ? { version, layout } : null), [version, layout]);
-  const settled = !on || read.isError || office !== undefined;
+  const settled = !on || saidNo(read) || office !== undefined;
   return { arranged: settled ? arranged : undefined, held: on ? (office ?? null) : null };
 }
 

@@ -68,3 +68,23 @@ test('closing the client while a socket opens closes that socket', { timeout: 50
   assert.equal(await started, 'client closed');
   assert.deepEqual([net.opening, net.givenUp], [0, 1]);
 });
+
+test('a wake cuts a first connect that hangs once a try of it failed, not the first', { timeout: 5000 }, async () => {
+  const daemon = new FakeDaemon();
+  const { net, connect } = hanging(daemon);
+  net.hang = true;
+  let tryMs = 20;
+  const client = new DaemonClient({ client: 'web-pc', connect, reconnect: { minMs: 1, maxMs: 2, tryMs: () => tryMs } });
+  const first = client.start().catch((e: Error) => e.message);
+  client.retryNow();
+  assert.equal(await first, 'no answer in 0.02 s');
+  assert.equal(net.connects, 1);
+  tryMs = 60_000;
+  const second = client.start();
+  await until(() => net.connects === 2, 'a try in flight');
+  net.hang = false;
+  client.retryNow();
+  await second;
+  assert.deepEqual([client.state, net.connects], ['open', 3]);
+  client.close();
+});

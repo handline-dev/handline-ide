@@ -1,5 +1,6 @@
 import { CloudOff, RotateCw } from 'lucide-react';
 import { classify, sentence } from '@handline/app-data';
+import { useUnreachableWords } from '#src/connection/master.tsx';
 import { Button } from '#src/ui/Button.tsx';
 
 type Props = {
@@ -14,9 +15,12 @@ type Props = {
   className?: string;
 };
 
-/** A read that failed, with Retry beside it, so the place is never a dead end. */
+/** A read that failed, with Retry beside it, so the place is never a dead end. One that failed for want of a connection says whom it
+ * cannot reach. */
 export function LoadFailed({ what, retry, error, busy = false, layout = 'line', className = '' }: Props) {
-  const why = error === undefined ? '' : sentence(classify(error));
+  const unreachable = useUnreachableWords();
+  const failure = error === undefined ? null : classify(error);
+  const why = !failure ? '' : failure.kind === 'transport' ? unreachable : sentence(failure);
   const again = (
     <Button size="sm" variant="secondary" icon={<RotateCw />} busy={busy} onClick={() => void retry()}>
       Retry

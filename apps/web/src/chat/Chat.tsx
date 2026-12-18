@@ -74,8 +74,9 @@ export function Chat({ agent }: { agent: string }) {
   useEffect(() => write(LAST_CHAT, agent), [agent]);
   const served = useChatServed();
   const { send } = useChatActions(agent);
-  // Whether a turn is running, for Stop: the same read the stream suspends on, here without suspending.
-  const running = useChat(agent).working.turn_running;
+  // The same read the stream suspends on, here without suspending: whether a turn is running, for Stop, and what shows without a connection.
+  const read = useChat(agent);
+  const running = read.working.turn_running;
   const run = useVerbRun(agent);
   const compactNow = useCompactNow(agent);
   // eslint-disable-next-line no-restricted-syntax -- the /terminal command has no click: it opens the terminal beside
@@ -130,7 +131,7 @@ export function Chat({ agent }: { agent: string }) {
   return (
     // Files dropped anywhere on the chat go with the next message.
     <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {served ? (
+      {served || read.status === 'ready' ? (
         <Boundary
           loading={loading}
           failed={(retry, busy) => (
@@ -143,6 +144,10 @@ export function Chat({ agent }: { agent: string }) {
             <Stream ref={stream} agent={agent} onReply={(r) => setReply(r)} />
           </MarkReply.Provider>
         </Boundary>
+      ) : read.status === 'error' ? (
+        <Shell>
+          <LoadFailed what="Chat" retry={read.refetch} error={read.error} layout="page" className="mx-auto" />
+        </Shell>
       ) : (
         loading
       )}

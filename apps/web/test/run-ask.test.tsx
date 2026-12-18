@@ -8,6 +8,7 @@ vi.mock('@handline/app-data', () => ({
   useWrite: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),
 }));
+vi.mock('#src/connection/lost.ts', () => ({ useLost: () => false }));
 vi.mock('#src/requests/TurnQuick.tsx', () => ({ ProposalAnswers: () => null }));
 vi.mock('#src/tools/TerminalTab.tsx', () => ({ InlinePane: ({ handle }: { handle: string }) => <div data-pane={handle} /> }));
 vi.mock('#src/ui/Face.tsx', () => ({ Face: () => null, Name: ({ who }: { who: string }) => <span>{who}</span> }));

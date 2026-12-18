@@ -14,8 +14,9 @@ import { ModeSwitch } from '#src/sidebar/ModeSwitch.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useStatusRow, type Level } from '#src/sidebar/status.ts';
 import { ClusterButton } from '#src/sidebar/ClusterButton.tsx';
-import { useConnection, useSelected } from '@handline/app-react';
+import { useSelected } from '@handline/app-react';
 import { useMasterName } from '#src/connection/master.tsx';
+import { clockOrDay } from '@handline/app-core/shared';
 import { useOpenable } from '#src/layout/openable.tsx';
 
 const AWAKE: { mode: KeepAwake; label: string; line: string }[] = [
@@ -50,11 +51,15 @@ export function StatusRow() {
   const warn = wait !== null || s.weekShort;
   if (gone)
     return (
-      <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted">
-        <MasterGone name={gone.name} />
+      <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 bg-warning px-3 text-xs text-warning-fg">
+        <MasterGone />
         <span className="flex-1" />
-        <UpdateButton bar={bar} />
-        <AlertsButton bar={bar} />
+        <span className="shrink-0">Trying again…</span>
+        {/* Their own colours are lost on the fill: they take the bar's. */}
+        <span className="flex items-center gap-3 [&_*]:!text-warning-fg">
+          <UpdateButton bar={bar} />
+          <AlertsButton bar={bar} />
+        </span>
       </div>
     );
   return (
@@ -127,24 +132,26 @@ function Reason({ level, text, kind, machine }: { level: Level; text: string; ki
   );
 }
 
-/** The master's name while the link to it is lost, else null; one Mac's daemon restart is ridden out, not said, and so is the lost link
- *  that is a step of an update through the master. */
-function useMasterGone(): { name: string } | null {
-  const conn = useConnection();
+/** Whether the link to the daemon is gone: once it is lost, as the answers go off then too (a restart is ridden out, not said). Never
+ *  while the lost link is a step of an update through the master. */
+function useMasterGone(): boolean {
   const u = useShellUpdate();
-  // A launch that never reached it is still connecting, opened on what it last read.
-  const unreachable = useSelected((s) => s.unreachable);
-  const lost = conn === 'reconnecting' || (conn !== 'open' && unreachable);
-  const { name, several } = useMasterName();
-  return lost && several && !(u?.chain && u.phase === 'preparing') ? { name } : null;
+  const lost = useSelected((s) => s.lost);
+  return lost && !(u?.chain && u.phase === 'preparing');
 }
 
-/** While the link to the master is lost: that it is. */
-function MasterGone({ name }: { name: string }) {
+/** While the link is gone, the one place that says so: whom it cannot reach and until when what shows is true. */
+function MasterGone() {
+  const { name, several } = useMasterName();
+  const heard = useSelected((s) => s.heardAt);
+  const master = name ? `Can't reach ${name}` : "Can't reach the main computer";
+  const whom = several ? master : "Can't reach Handline";
+  const since = heard ? `Showing what it was at ${clockOrDay(new Date(heard).toISOString())}` : null;
   return (
-    <span role="status" className="flex shrink-0 items-center gap-2">
-      <Unplug size={14} className="text-danger" />
-      <span className="text-fg">{name ? `Can't reach the main computer, ${name}` : "Can't reach the main computer"}</span>
+    <span role="status" title={since ? `${whom} · ${since}` : whom} className="flex min-w-0 items-center gap-3">
+      <Unplug size={14} className="shrink-0" />
+      <span className="shrink-0 font-medium">{whom}</span>
+      {since && <span className="truncate">{since}</span>}
     </span>
   );
 }

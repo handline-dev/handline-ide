@@ -1,7 +1,7 @@
 // The app's one way to a chat message from outside its chat: a search hit and a schedule's last run both open this tab. It draws
 // chat.locate's window (the whole parts of the chat around the message, as many as the daemon gives) as the chat draws them, so the message
 // shows however far back it is, with no paging to it. It is a still window on the past, not the live chat: Open chat goes there.
-import { useFeed, useNameOf, useRead, why, useChatRows } from '@handline/app-data';
+import { saidNo, useFeed, useNameOf, useRead, why, useChatRows } from '@handline/app-data';
 import type { Methods } from '@handline/client';
 import { MessageSquare } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -11,6 +11,7 @@ import { clockTime, day } from '@handline/app-core/shared';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Page } from '#src/ui/Page.tsx';
 
 type Located = Methods['chat.locate']['result'];
@@ -21,6 +22,12 @@ export function LocatedTab({ request }: { request: number }) {
   // The daemon names the chat that lists the message and reads its window there.
   const found = useRead('chat.locate', { request });
   // A window already drawn stays when reading it again fails: only a first read that fails says so.
+  if (found.isError && !found.data && !saidNo(found))
+    return (
+      <Frame>
+        <LoadFailed what="Chat" retry={found.refetch} error={found.error} busy={found.isFetching} layout="page" className="mx-auto" />
+      </Frame>
+    );
   if (found.isError && !found.data)
     return (
       <Frame>

@@ -16,6 +16,7 @@ import { useStore } from '@handline/app-react';
 import type { ChatMessage, Task, TranscriptItem, Working } from '@handline/client';
 import { mapChat, NOT_WORKING, withTasks, type ChatPage, type ChatPages } from '#src/chat-events.ts';
 import { edit } from '#src/cache.ts';
+import { useOrLost } from '#src/lost.ts';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { qk } from '#src/reads.ts';
 import { rememberAttachment } from '#src/attachments.ts';
@@ -128,7 +129,8 @@ function chatOf({ q, served, holdPlace }: { q: Paged; served: boolean; holdPlace
 /** One agent's conversation, whole. */
 export function useChat(agent: string): Chat {
   const { holdPlace, served, on, store, daemon } = useChatBase(agent);
-  const q = useInfiniteQuery({ ...chatQuery(store, daemon, agent), enabled: on });
+  const read = useInfiniteQuery({ ...chatQuery(store, daemon, agent), enabled: on });
+  const q = useOrLost(read, { wanted: served });
   return chatOf({ q, served, holdPlace });
 }
 

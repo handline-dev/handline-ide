@@ -1,5 +1,6 @@
 // Images on a message: the upload in chunks (attachment.put) and the read back (attachment.get). The functions take the client's `call`
 // so they run in a test with no React; the hook gives an address to draw it from (the app's: port.ts), kept per image.
+import { saidNo } from '#src/errors.ts';
 import { useRead } from '#src/read.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { RpcError, type Attachment } from '@handline/client';
@@ -354,5 +355,5 @@ export type FolderFile = { path: string; name: string; mime: string; size: numbe
 /** A folder's files; null until read, empty when the read fails. */
 export function useFolderFiles(id: string): FolderFile[] | null {
   const r = useRead('attachment.files', { id });
-  return r.isError ? [] : (r.data?.files ?? null);
+  return saidNo(r) ? [] : (r.data?.files ?? null);
 }

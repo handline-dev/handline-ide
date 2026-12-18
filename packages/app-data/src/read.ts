@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react
 import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
 import { useMe, useStore } from '@handline/app-react';
 import type { CallParams, InboxItem, Methods } from '@handline/client';
+import { useOrLost } from '#src/lost.ts';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { keyOf, qk, reads, type ReadMethod, type ReadSpec } from '#src/reads.ts';
 import { useReading } from '#src/reading.ts';
@@ -13,9 +14,9 @@ export const SNAPSHOT_STALE_MS = 30_000;
 
 export type ReadResult<M extends ReadMethod> = UseQueryResult<Methods[M]['result']>;
 
-/** A read as a query, run while the connection is open and the daemon lists the method; an event-fed read is never stale, a snapshot
- * after 30 s. A changed filter shows loading; `keepRows` keeps the old rows where they stay true (paging, a typed search). `refetchMs`
- * reads it again on a clock; as a function of the last answer it can stop (false) once nothing more can change. */
+/** A read as a query, run while the connection is open and the daemon lists the method; an event-fed read is never stale. With nothing
+ * read yet and the connection lost it is a failed read. A changed filter shows loading; `keepRows` keeps the old rows where they stay
+ * true (paging, a typed search). `refetchMs` reads it again on a clock; as a function of the last answer it can stop (false). */
 export function useRead<M extends ReadMethod>(
   method: M,
   params: CallParams<M>,
@@ -27,14 +28,16 @@ export function useRead<M extends ReadMethod>(
   const spec: ReadSpec = reads[method];
   useFeed(spec.feed, served);
   const again = opts.refetchMs;
-  return useQuery({
+  const wanted = opts.enabled ?? true;
+  const q = useQuery({
     queryKey: keyOf(daemon, method, params),
     queryFn: () => store.client.call(method, params),
-    enabled: served && open && (opts.enabled ?? true),
+    enabled: served && open && wanted,
     staleTime: spec.feed ? Infinity : SNAPSHOT_STALE_MS,
     refetchInterval: typeof again === 'function' ? (q) => again(q.state.data) : again,
     placeholderData: opts.keepRows && !spec.id ? keepPreviousData : undefined,
   });
+  return useOrLost(q, { wanted: served && wanted });
 }
 
 /** The agents, without seats (hired_from: a temp beside an agent's own work), which show only under their agent's name. */

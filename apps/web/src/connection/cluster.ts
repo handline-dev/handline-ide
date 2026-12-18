@@ -8,6 +8,7 @@ import {
   highestMaster,
   isPrivateLinkHost,
   onGiveUp,
+  TRY_MS,
   type MasterSays,
   type Node,
   type Open,
@@ -95,6 +96,50 @@ export function within(open: (signal: AbortSignal) => Promise<Transport>, ms: nu
   });
 }
 
+/** Chromium holds back a page's new WebSocket for 1 to 5 s once many of the page's failed in the last minutes, whatever their address, and
+ * a reload keeps the count. A door cut at DIRECT_MS is then cut before it was tried, so an outage of minutes would outlast itself. */
+const HELD_BACK_MS = 5_000;
+const HELD_FOR_MS = 6 * 60_000;
+const MANY = 5;
+/** A try while held back: the master's door, the look at the others, the door found and the relay, each with its wait. */
+const LONG_TRY_MS = 30_000;
+
+/** When the window's last MANY connects that failed did, all its clusters' together, kept over a reload as Chromium's count is. */
+const FAILED = 'connects-failed';
+function failedAt(): number[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(FAILED) ?? '[]');
+    return Array.isArray(v) ? v.filter((t) => typeof t === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+function noteFailed(): void {
+  try {
+    const last = [...failedAt(), Date.now()].slice(-MANY);
+    sessionStorage.setItem(FAILED, JSON.stringify(last));
+  } catch {
+    /* blocked: a door is given its plain time */
+  }
+}
+function heldBack(): boolean {
+  const at = failedAt();
+  return at.length === MANY && Date.now() - at[0] < HELD_FOR_MS;
+}
+
+/** How long a door is given: `ms`, and while Chromium may hold the page's sockets back, that time too. */
+export const patience = (ms: number) => ({
+  doorMs: () => (heldBack() ? ms + HELD_BACK_MS : ms),
+  /** A whole try's deadline (Backoff.tryMs). */
+  tryMs: () => (heldBack() ? LONG_TRY_MS : TRY_MS),
+  /** `connect`, its failure counted. */
+  of: <T>(connect: Promise<T>): Promise<T> =>
+    connect.catch((e: unknown) => {
+      noteFailed();
+      throw e;
+    }),
+});
+
 /** `direct`, and when it fails, the master over the relay through this Mac's daemon (`relay`, asked then; null for none), else the
  * first reason. */
 export async function orRelay(o: {
@@ -130,8 +175,8 @@ export function masterConnect(o: {
   const relay = () => o.relay?.() ?? null;
   // A door off this network may never answer: where the relay or a look at the other machines is tried next, it is given up on, so
   // both fit in one try.
-  const directMs = o.directMs ?? DIRECT_MS;
-  const bounded: Open = (u, signal) => within((s) => o.open(u, s), directMs, signal);
+  const wait = patience(o.directMs ?? DIRECT_MS);
+  const bounded: Open = (u, signal) => within((s) => o.open(u, s), wait.doorMs(), signal);
   const others = (past: string) => o.kept().urls.filter((u) => u !== past && u !== relay());
   const open: Open = o.relay ? bounded : o.open;
   return {
@@ -139,8 +184,9 @@ export function masterConnect(o: {
     below: () => {
       if (!relayed) refused = at;
     },
+    tryMs: wait.tryMs,
     connect: async (signal?: AbortSignal): Promise<Transport> => {
-      const got = await orRelay({ direct: () => direct(signal), relay, open: (u) => o.open(u, signal) });
+      const got = await wait.of(orRelay({ direct: () => direct(signal), relay, open: (u) => o.open(u, signal) }));
       relayed = got.relayed;
       return got.transport;
     },
@@ -164,7 +210,7 @@ export function masterConnect(o: {
   async function look(past: string, signal?: AbortSignal): Promise<boolean> {
     const urls = others(past);
     const best = urls.length
-      ? await highestMaster({ urls, open: o.open, token: o.token, client: 'web-pc', floor: o.kept().master, askMs: directMs, signal })
+      ? await highestMaster({ urls, open: o.open, token: o.token, client: 'web-pc', floor: o.kept().master, askMs: wait.doorMs(), signal })
       : null;
     if (best) at = best.url;
     return !!best;

@@ -22,7 +22,6 @@ import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
 import { FilesOf } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SIDE } from '#src/ui/theme.ts';
-import { useLost } from '#src/ui/Toast.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const shown = (r: ChatRow) => 'events' in r || r.kind === 'record' || !drawsNothing(r);
@@ -64,7 +63,6 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
   const { send, retry, discard } = useChatActions(agent);
   const run = useVerbRun(agent);
   const name = useNameOf()(agent);
-  const lost = useLost();
   useChatReadMarks(agent, chat, { focused: useIsFocused() });
   const list = useRef<FlashListRef<ChatRow>>(null);
   const near = useRef(true);
@@ -109,7 +107,6 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
             ref={list}
             data={rows}
             extraData={live}
-            style={lost && s.dim}
             contentContainerStyle={s.content}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
@@ -153,7 +150,6 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
 }
 
 const s = StyleSheet.create({
-  dim: { opacity: 0.45 },
   content: { paddingVertical: 12 },
   row: { paddingHorizontal: SIDE, paddingVertical: 8 },
   older: { paddingVertical: 12 },

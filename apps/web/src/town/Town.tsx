@@ -1,7 +1,7 @@
 // The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
 // per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents.
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useAgents, useNav, useRead, useRequests } from '@handline/app-data';
+import { saidNo, useAgents, useNav, useRead, useRequests } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
 import { useTurnCount } from '#src/requests/shared.tsx';
@@ -63,7 +63,7 @@ export function TownTab() {
   const workspaces = teams.data?.workspaces;
   const agents = all.data?.agents;
   // A city laid out before the teams are read is only the HQ, drawn up close, which the real city then replaces: nothing until then.
-  const mine = (!!workspaces || teams.isError) && (!!agents || all.isError);
+  const mine = (!!workspaces || saidNo(teams)) && (!!agents || saidNo(all));
   const { turn, workspaces: counts } = useRequests();
   const allTurn = useTurnCount();
   // A prompt cache runs out with no event, so the town looks again each minute.

@@ -4,6 +4,7 @@ import type { Proposal } from '@handline/client';
 import { unlessSettled, useNameOf, usePending, useRead, useWrite } from '@handline/app-data';
 import { CircleStop, Hourglass } from 'lucide-react';
 import { useState } from 'react';
+import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
@@ -45,15 +46,16 @@ export function HeldFooter({ p, stopText, cancelText, close }: { p: Proposal; st
   const back = useWrite('proposal.withdraw');
   const stopping = usePending('proposal.apply_now').some((w) => w.proposal === p.id);
   const cancelling = usePending('proposal.withdraw').some((w) => w.proposal === p.id);
+  const lost = useLost();
   const failed = (e: unknown) => toastFailed('Not done', e);
   const takeBack = () => void back.mutateAsync({ proposal: p.id }).then(close, failed);
   const applyNow = () => void now.mutateAsync({ proposal: p.id }).catch(unlessSettled).catch(failed);
   return (
     <>
-      <Button busy={cancelling} disabled={stopping} onClick={takeBack}>
+      <Button busy={cancelling} disabled={stopping || lost} onClick={takeBack}>
         {cancelText}
       </Button>
-      <Button variant="danger" icon={<CircleStop size={14} />} busy={stopping} disabled={cancelling} onClick={applyNow}>
+      <Button variant="danger" icon={<CircleStop size={14} />} busy={stopping} disabled={cancelling || lost} onClick={applyNow}>
         {stopText}
       </Button>
     </>

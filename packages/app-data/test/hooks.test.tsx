@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
 import { Store } from '@handline/app-core/shared';
@@ -16,6 +17,36 @@ async function connected(opts: Parameters<typeof setup>[0] = {}) {
 }
 
 describe('a read', () => {
+  it('with nothing to show fails once the connection is lost, tries to connect on retry, and loads when it is back', async () => {
+    const stub = Object.assign(
+      stubClient(() => ({ agents: [] })),
+      { retryNow: vi.fn() },
+    );
+    const store = openStore(stub);
+    store.conn = 'reconnecting';
+    const p = probe(() => useAgents());
+    const off = probe(() => useRead('agent.get', { agent: ARCH }, { enabled: false }));
+    await mount(
+      store,
+      <>
+        {p.node}
+        {off.node}
+      </>,
+    );
+    expect([p.get().isPending, p.get().isError]).toEqual([true, false]);
+    store.lost = true;
+    await act(async () => store.setUnreachable(!store.unreachable));
+    expect([p.get().isPending, p.get().isError]).toEqual([false, true]);
+    expect(off.get().isError, 'a read the view did not ask for').toBe(false);
+    void p.get().refetch();
+    expect(stub.retryNow).toHaveBeenCalledOnce();
+    store.conn = 'open';
+    store.lost = false;
+    await act(async () => store.setUnreachable(!store.unreachable));
+    await until(() => p.get().data, 'the agents');
+    expect(p.get().isError).toBe(false);
+  });
+
   it("is loading, then has the daemon's answer", async () => {
     const { store } = await connected();
     const p = probe(() => useAgents());

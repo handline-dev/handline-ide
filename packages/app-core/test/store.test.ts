@@ -1,8 +1,8 @@
 // The store keeps the connection, the caller, the error line, notes and the open agent page; the rest lives in the query cache,
 // tested in `@handline/app-data` and app-core test/model.test.ts. An agent gone while its page is open is tested below.
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RpcError } from '@handline/client';
+import { RpcError, type DaemonClient } from '@handline/client';
 import { Store, type StoreNotice } from '#src/store.ts';
 import { setup, until } from '@handline/fake-daemon/helpers';
 
@@ -179,4 +179,60 @@ test('a failure shows the first sentence of the reason and drops a hint that is 
   );
   assert.equal(store.error, "Couldn't start: account alpha is at 96% of its limit.");
   client.close();
+});
+
+test('the connection is lost once it has been gone for 10 s, at a first connect or after one, until it is open again', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let say = (_: string) => {};
+  const client = {
+    state: 'connecting',
+    onState: (f: typeof say) => {
+      say = f;
+      return () => {};
+    },
+    onEvent: () => () => {},
+    start: () => new Promise(() => {}),
+    close: () => {},
+  };
+  const to = (st: string) => say((client.state = st));
+  const store = new Store(client as unknown as DaemonClient);
+  void store.start();
+  mock.timers.tick(9_999);
+  assert.equal(store.lost, false);
+  mock.timers.tick(1);
+  assert.equal(store.lost, true);
+  to('open');
+  assert.equal(store.lost, false);
+  to('reconnecting');
+  mock.timers.tick(5_000);
+  to('open');
+  to('reconnecting');
+  mock.timers.tick(9_999);
+  assert.equal(store.lost, false, 'a restart ridden out starts the count again');
+  mock.timers.tick(1);
+  assert.equal(store.lost, true);
+  store.stop();
+  mock.timers.reset();
+});
+
+test('what the app has is true up to the last word heard from the daemon; a launch that reaches none says that of its kept copy', async () => {
+  const { store, client, daemon, net } = await open();
+  await until(() => store.heardAt !== null);
+  const kept = store.caller()!;
+  net.down = true;
+  daemon.dropConnections();
+  await until(() => store.conn === 'reconnecting');
+  const heard = store.heardAt!;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(store.heardAt, heard, 'a failed try moves it no further');
+  client.close();
+
+  const unreached = { heardAt: null } as unknown as DaemonClient;
+  const launch = new Store(unreached);
+  launch.restore({ ...kept, at: 1_000 });
+  assert.equal(launch.heardAt, 1_000);
+  const { at: _, ...older } = kept;
+  const old = new Store(unreached);
+  old.restore(older);
+  assert.equal(old.heardAt, null, 'a copy kept without its time');
 });
