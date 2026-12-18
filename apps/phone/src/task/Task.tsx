@@ -122,7 +122,7 @@ function Run({ p }: { p: NonNullable<ActivityItem['proposal']> }) {
   const end = runOutcome(p);
   return (
     <View style={s.run}>
-      <Command text={runCommand(p)} />
+      <Command text={runCommand(p)} secrets={p.run?.secrets} />
       {end ? (
         <Txt kind="sub" tone="muted">
           {end.word}

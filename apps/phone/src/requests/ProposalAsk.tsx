@@ -1,5 +1,5 @@
 // A change or a command an agent asks the person to allow, and its answers.
-import { Check, Play, X } from 'lucide-react-native';
+import { Check, KeyRound, Play, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { changeRows, decidedTitle, refusedStep, stepRows, type StepIn } from '@handline/app-core/requests';
@@ -30,7 +30,7 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
       <Txt kind="title">{decidedTitle(p, nameOf, (t) => plainRefs(dir, t))}</Txt>
       {p.reason && <Markdown text={p.reason} />}
       {p.run ? (
-        <Command text={p.run.command} folder={p.run.cwd} />
+        <Command text={p.run.command} folder={p.run.cwd} secrets={p.run.secrets} />
       ) : (
         stepRows(steps, nameOf).map((r, i) => (
           <View key={i} style={s.step}>
@@ -56,7 +56,7 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
   );
 }
 
-export function Command({ text, folder }: { text: string; folder?: string }) {
+export function Command({ text, folder, secrets = [] }: { text: string; folder?: string; secrets?: string[] }) {
   const theme = useTheme();
   return (
     <View style={s.command}>
@@ -69,6 +69,16 @@ export function Command({ text, folder }: { text: string; folder?: string }) {
         <Txt kind="meta" tone="muted" numberOfLines={1} ellipsizeMode="head">
           {folder}
         </Txt>
+      )}
+      {secrets.length > 0 && (
+        <View style={s.secrets}>
+          <KeyRound size={14} color={theme.muted} />
+          {secrets.map((name) => (
+            <Text key={name} style={[s.chip, { borderColor: theme.line, color: theme.ink }]}>
+              {name}
+            </Text>
+          ))}
+        </View>
       )}
     </View>
   );
@@ -168,6 +178,17 @@ const s = StyleSheet.create({
   code: { borderRadius: 10 },
   codeIn: { padding: 12 },
   mono: { fontFamily: 'Menlo', fontSize: 13, lineHeight: 19 },
+  secrets: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  chip: {
+    fontFamily: 'Menlo',
+    fontSize: 12,
+    lineHeight: 16,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
   choices: { gap: 4, paddingTop: 4 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
   noMark: { width: 18 },

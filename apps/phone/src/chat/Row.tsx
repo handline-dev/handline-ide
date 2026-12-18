@@ -106,7 +106,7 @@ function Asked({ p }: { p: Proposal }) {
       <Txt kind="sub" tone="muted">
         {end ? 'Asked you to run' : 'Asks you to run'}
       </Txt>
-      <Command text={runCommand(p)} />
+      <Command text={runCommand(p)} secrets={p.run?.secrets} />
       {end ? (
         <View style={s.end}>
           <Mark size={16} color={bad ? theme.block : theme.muted} />
