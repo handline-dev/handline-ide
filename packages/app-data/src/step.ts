@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from '@handline/app-react';
 import type { TranscriptItem } from '@handline/client';
+import { useOrLost } from '#src/lost.ts';
 import { useData, useServes } from '#src/provider.ts';
 import { keyOf } from '#src/reads.ts';
 
@@ -11,11 +12,12 @@ export function useStep(agent: string, item: Pick<TranscriptItem, 'id' | 'runnin
   const { daemon } = useData();
   const { served, open: connected } = useServes('chat.step');
   const running = !!item.running;
-  return useQuery({
+  const q = useQuery({
     queryKey: [...keyOf(daemon, 'chat.step', { item: item.id }), agent, running, item.lines, item.added, item.removed],
     queryFn: () => store.client.call('chat.step', { agent, item: item.id }),
     enabled: open && served && connected,
     staleTime: Infinity,
     placeholderData: (prev) => prev,
   });
+  return useOrLost(q, { wanted: open && served });
 }

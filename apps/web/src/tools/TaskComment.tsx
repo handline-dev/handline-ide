@@ -15,6 +15,7 @@ import {
   useWrite,
 } from '@handline/app-data';
 import { Check, CornerDownRight, Eye, Flag, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
+import { useLost } from '#src/connection/lost.ts';
 import { useAnswer } from '#src/tools/Verdict.tsx';
 import { useState } from 'react';
 import type { Attachments } from '#src/chat/attachments.tsx';
@@ -65,6 +66,9 @@ const parties = (t: TaskDetail): string[] => [
   ]),
 ];
 
+/** The commands that end a task. */
+const SETTLES = new Set(['done', 'discard']);
+
 export function CommentBox({
   t,
   reply: asked,
@@ -99,6 +103,8 @@ export function CommentBox({
   const picked = asked?.turn ? null : asked;
   const reply = picked ?? (turn ? turnReply(t) : null);
   const back = useGiveBack();
+  // An answer pressed now would go out whenever the connection is back; a comment waits for it, as a message does.
+  const lost = useLost();
   const verdict = useAnswer(t);
   const backing = useSendBackOpen(t.id) && !!t.review?.ready;
   const giveBack = () =>
@@ -217,11 +223,11 @@ export function CommentBox({
     <Page>
       <Composer
         agent={box}
-        commands={commands}
+        commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
         sendLabel={backing ? SEND_BACK.label : answering ? 'Answer' : undefined}
-        onEmpty={passable && !backing ? { label: 'Give back', icon: Undo2, run: () => void giveBack() } : undefined}
-        locked={back.pending}
+        onEmpty={passable && !backing && !lost ? { label: 'Give back', icon: Undo2, run: () => void giveBack() } : undefined}
+        locked={back.pending || (backing && lost)}
         focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
         above={
           backing ? (

@@ -2,7 +2,7 @@
 // that answer it, then what search finds, grouped by kind with the words found.
 import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core/chat';
 import { goMatches, hitGroups, snippetParts, taskNumberOf, day } from '@handline/app-core/shared';
-import { useNameOf, useRead, useServes, useTask } from '@handline/app-data';
+import { saidNo, useNameOf, useRead, useServes, useTask } from '@handline/app-data';
 import type { SearchHit } from '@handline/client';
 import { MessageSquareText } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -148,7 +148,7 @@ export function useSections(query: string): { sections: Section[]; searching: bo
   const sections: Section[] = [];
   if (typed !== null) {
     const known = typed === lookedUp;
-    if (known && named.isError) sections.push({ title: 'Task', entries: [], note: `No task T${typed}` });
+    if (known && saidNo(named)) sections.push({ title: 'Task', entries: [], note: `No task T${typed}` });
     else sections.push({ title: 'Task', entries: [task(typed, known ? (named.data?.title ?? '') : '')] });
   }
   const go = goMatches(places, q);

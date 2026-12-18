@@ -3,6 +3,7 @@ export * from '#src/transport.ts';
 export * from '#src/client.ts';
 export { Served, type ServedHandler } from '#src/listeners.ts';
 export * from '#src/master.ts';
+export { RECONNECT, TRY_MS } from '#src/tries.ts';
 export * from '#src/pairing.ts';
 export * from '#src/errors.ts';
 export * from '#src/terminal-view.ts';

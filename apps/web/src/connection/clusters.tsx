@@ -3,11 +3,11 @@
 import { Store, type ShellCluster } from '@handline/app-core/shared';
 import { DataProvider, DataScope, makeQueryClient, replaceEqualDeep, useData, useQueries } from '@handline/app-data';
 import { DaemonProvider, useSelected, useStore } from '@handline/app-react';
-import { DaemonClient, DIRECT_MS, webSocketTransport } from '@handline/client';
+import { DaemonClient, DIRECT_MS, RECONNECT, webSocketTransport } from '@handline/client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { useShellClusters } from '#src/shell-values.ts';
-import { orRelay, within } from '#src/connection/cluster.ts';
+import { orRelay, patience, within } from '#src/connection/cluster.ts';
 import { TabId } from '#src/persist/tabState.ts';
 import { pressedIn, scopeModals } from '#src/ui/modal.tsx';
 
@@ -43,13 +43,15 @@ export function JoinedClusters({ children }: { children: ReactNode }) {
     const next = list.flatMap((c): Joined[] => {
       if (c.id === '') return []; // the page's own board
       const h = had.current.get(c.id);
+      if (h && c.reachable && !h.reachable) h.store.client.retryNow(); // the shell reached its master again
       if (h && h.daemon === c.daemon && h.token === c.token) return [{ ...h, name: c.name, relay: c.relay, reachable: c.reachable }];
+      const wait = patience(DIRECT_MS);
       const connect = async (signal: AbortSignal) => {
-        const direct = () => within((s) => webSocketTransport(c.daemon, s), DIRECT_MS, signal);
+        const direct = () => within((s) => webSocketTransport(c.daemon, s), wait.doorMs(), signal);
         const relay = () => had.current.get(c.id)?.relay ?? null; // as the shell says it then
-        return (await orRelay({ direct, relay, open: (u) => webSocketTransport(u, signal) })).transport;
+        return (await wait.of(orRelay({ direct, relay, open: (u) => webSocketTransport(u, signal) }))).transport;
       };
-      const client = new DaemonClient({ client: 'web-pc', token: c.token, connect });
+      const client = new DaemonClient({ client: 'web-pc', token: c.token, connect, reconnect: { ...RECONNECT, tryMs: wait.tryMs } });
       return [{ ...c, store: new Store(client), queries: makeQueryClient() }];
     });
     had.current = new Map(next.map((j) => [j.id, j]));
@@ -68,7 +70,7 @@ export function JoinedClusters({ children }: { children: ReactNode }) {
             {/* Every press says its cluster, this Mac's here and a joined one's in its InCluster (later in the capture), for the modal it opens. */}
             <div className="contents" onPointerDownCapture={() => pressedIn('')} onKeyDownCapture={() => pressedIn('')}>
               {joined.map((j) => (
-                <DaemonProvider key={j.id} store={j.store} where={j.daemon} notify={false}>
+                <DaemonProvider key={j.id} store={j.store} where={j.daemon}>
                   <DataProvider daemonId={j.daemon} client={j.queries} />
                 </DaemonProvider>
               ))}

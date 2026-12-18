@@ -374,6 +374,8 @@ if (!app.requestSingleInstanceLock({ background })) {
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start();
     client.onState(() => clusters.ownConnected());
+    // The shell reached the board again, after a lost network too: a page still waiting out a failed try tries at once.
+    client.onState((st) => st === 'open' && live()?.webContents.send(CHANNELS.wake));
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: live, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;

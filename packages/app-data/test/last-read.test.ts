@@ -18,6 +18,7 @@ describe('last read', () => {
     const s = store();
     s.restore({ me: 'human', author: 'human', device: 'd1', name: 'Mac', served: ['agent.list'] });
     s.conn = 'open';
+    s.client.heardAt = 1_000;
     const qc = makeQueryClient();
     const off = keepData({ kv: k, daemon: 'ws://m', store: s, qc });
     qc.setQueryData(['ws://m', 'agents'], [{ name: 'lead' }]);
@@ -29,6 +30,7 @@ describe('last read', () => {
     expect(restoreKept({ kv: k, daemon: 'ws://m', store: s2, qc: qc2 })).toBe(true);
     expect(s2.can('agent.list')).toBe(true);
     expect(s2.me).toBe('human');
+    expect(s2.heardAt).toBe(1_000);
     expect(qc2.getQueryData(['ws://m', 'agents'])).toEqual([{ name: 'lead' }]);
     expect(restoreKept({ kv: k, daemon: 'ws://other', store: store(), qc: makeQueryClient() })).toBe(false);
     vi.useRealTimers();

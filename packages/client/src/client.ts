@@ -17,7 +17,7 @@ import { emitKinded } from '#src/kinded.ts';
 import { attachLater, prependRows, snapshotOf } from '#src/text-attach.ts';
 import { belowFloor } from '#src/master.ts';
 import { SessionControl } from '#src/session-control.ts';
-import { Tries, TRY_MS, type Backoff } from '#src/tries.ts';
+import { RECONNECT, Tries, tryMsOf, type Backoff } from '#src/tries.ts';
 import type { CallParams, ClientOptions, ConnectionState, DocNotice, Handler, HelloResult, Pending } from '#src/client-options.ts';
 import type { ScreenNotice, WebTabNotice } from '#src/client-options.ts';
 
@@ -84,13 +84,12 @@ export class DaemonClient extends SessionControl {
   /** Connects and says hello, within the deadline a reconnect try has; a failure is told on `onRetry` as a reconnect's is, and retrying it
    *  is the caller's. Rejects when the daemon speaks a protocol this client does not know. */
   async start(): Promise<HelloResult> {
+    this.retry.takeWake();
     try {
-      await this.retry.once(
-        () => this.open(),
-        () => this.dropTry(),
-        (this.opts.reconnect || undefined)?.tryMs ?? TRY_MS,
-      );
+      const ms = tryMsOf(this.opts.reconnect || undefined);
+      await this.retry.once({ open: () => this.open(), drop: () => this.dropTry() }, ms);
     } catch (e) {
+      if (!this.closing && !final(e) && this.retry.takeWake()) return this.start();
       if (this.closing && !final(e)) throw new RpcError('transport', 'client closed');
       if (!final(e)) this.retryHandlers.emit((this.retryReason = e instanceof Error ? e.message : String(e)));
       throw e;
@@ -111,9 +110,10 @@ export class DaemonClient extends SessionControl {
     return this.stateHandlers.add(fn);
   }
 
-  /** The machine woke or came back online: a reconnect in progress drops its try or its wait and tries now, from the shortest wait. */
+  /** The machine woke or came back online: a reconnect in progress drops its try or its wait and tries now, from the shortest wait; so
+   *  does a first connect once a try of it failed (the one at launch is left alone). */
   retryNow(): void {
-    if (this.state === 'reconnecting') this.retry.wake();
+    if (this.state === 'reconnecting' || (this.state === 'connecting' && this.retryReason !== null)) this.retry.wake();
   }
 
   /** Each failed reconnect try, with why. */
@@ -250,7 +250,7 @@ export class DaemonClient extends SessionControl {
       return;
     }
     this.setState('reconnecting');
-    void this.reconnect(r ?? { minMs: 250, maxMs: 5000 });
+    void this.reconnect(r ?? RECONNECT);
   }
 
   private reconnect(r: Backoff): Promise<void> {
@@ -324,6 +324,7 @@ export class DaemonClient extends SessionControl {
 
   private receive(t: Transport, line: string): void {
     if (t !== this.transport) return;
+    if (this.state === 'open') this.heardAt = Date.now();
     let msg: {
       id?: unknown;
       result?: unknown;

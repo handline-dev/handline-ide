@@ -6,6 +6,7 @@ import type { DaemonClient } from '@handline/client';
 import { unbase64 } from '#src/attachments.ts';
 import { classify } from '#src/errors.ts';
 import { port, type FileData } from '#src/port.ts';
+import { useOrLost } from '#src/lost.ts';
 import { useData, useServes } from '#src/provider.ts';
 
 /** A file by its path: `agent` is whose worktree a relative path is in, null for an absolute or ~/ one opened from nowhere of an agent's. */
@@ -70,7 +71,7 @@ export function useFile(
   const [got, setGot] = useState({ path, read: 0, size: null as number | null });
   // The client is the daemon's, which the key names.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const q = useQuery({
+  const read = useQuery({
     queryKey: ['file.get', daemon, agent, path, thumb],
     queryFn: ({ signal }) =>
       readFile(client, { agent, path }, { thumb, drawnOnly: true, signal, onProgress: (read, size) => setGot({ path, read, size }) }),
@@ -79,6 +80,7 @@ export function useFile(
     gcTime: 0,
     structuralSharing: false,
   });
+  const q = useOrLost(read, { wanted: true });
   const url = usePicture(q.data?.file ?? null);
   const again = { retry: () => void q.refetch(), retrying: q.isFetching };
   if (q.data && !q.data.file) return { kind: 'other', mime: q.data.mime, size: q.data.size, ...again };
@@ -120,7 +122,7 @@ export function useFirstFile(places: FileRef[] | null): { at: FileRef | null; lo
   const { open } = useServes('file.get');
   // The client is the daemon's, which the key names.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const q = useQuery({
+  const read = useQuery({
     queryKey: ['file.get', daemon, 'first', places],
     queryFn: () => firstFile(client, places ?? []),
     enabled: open && !!places,
@@ -128,5 +130,6 @@ export function useFirstFile(places: FileRef[] | null): { at: FileRef | null; lo
     gcTime: 0,
     refetchInterval: (r) => (r.state.data ? false : LOOK_AGAIN_MS),
   });
+  const q = useOrLost(read, { wanted: !!places });
   return { at: q.data ?? null, looking: q.isPending, error: q.data === undefined ? q.error : null };
 }

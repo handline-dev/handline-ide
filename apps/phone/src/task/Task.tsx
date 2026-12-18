@@ -16,7 +16,6 @@ import { FilesOf, Markdown } from '#src/ui/Markdown.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
-import { useLost } from '#src/ui/Toast.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export function Task({ route }: StaticScreenProps<{ task: number }>) {
@@ -37,7 +36,6 @@ export function Task({ route }: StaticScreenProps<{ task: number }>) {
 function Whole({ t }: { t: TaskDetail }) {
   const me = useMe();
   const nameOf = useNameOf();
-  const lost = useLost();
   const files = useMemo(() => ({ task: t.id, agent: t.to }), [t.id, t.to]);
   const { items, open } = withOpenTurn(activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf }), t, { me, nameOf });
   const asks = open ?? (t.turns?.length ? askRowOf(items, t.turns.at(-1)?.comment) : null);
@@ -46,7 +44,6 @@ function Whole({ t }: { t: TaskDetail }) {
     <Screen bar={!ended && <TaskBar t={t} />}>
       <FilesOf.Provider value={files}>
         <FlatList
-          style={lost && s.dim}
           data={items}
           keyExtractor={(i, at) => `${i.kind}${i.comment ?? ''}${i.at}${at}`}
           keyboardDismissMode="on-drag"
@@ -138,7 +135,6 @@ function Run({ p }: { p: NonNullable<ActivityItem['proposal']> }) {
 }
 
 const s = StyleSheet.create({
-  dim: { opacity: 0.45 },
   end: { paddingBottom: 24 },
   shrink: { flexShrink: 1 },
   head: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 16, gap: 4 },

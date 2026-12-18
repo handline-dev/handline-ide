@@ -2,6 +2,7 @@ import { Wifi } from 'lucide-react-native';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { clockOrDay } from '@handline/app-core/shared';
 import { motion } from '@handline/tokens';
 import { useSelected } from '@handline/app-react';
 import { toasts } from '#src/ui/toasts.ts';
@@ -35,14 +36,23 @@ export function useHeld(on: boolean, ms: number): boolean {
 /** The computer cannot be reached now, and that has lasted. */
 export const useLost = () => useHeld(useSelected((x) => x.conn !== 'open' && !x.client.refusal) ?? false, 1500);
 
+/** The line for a lost connection, the Mac's bar's words: until when what shows is true, when that is known. */
+function useLostWords(): string {
+  const heard = useSelected((x) => (x.conn === 'open' ? null : x.heardAt));
+  const whom = "Can't reach Handline";
+  const at = heard && clockOrDay(new Date(heard).toISOString());
+  return at ? `${whom} · Showing what it was at ${at}` : whom; // copy-ok: the Mac's bar's words, on the one line the phone has for it
+}
+
 /** The app's screens with the one dark line over them, above the bar at their bottom: an Undo or a notice first, else no connection. */
 export function WithToast({ children }: { children: ReactNode }) {
   const [bar, setBar] = useState(0);
   const toast = useSyncExternalStore(toasts.subscribe, toasts.get);
   const refusal = useSelected((x) => x.client.refusal?.reason ?? x.client.refusal?.message);
   const lost = useLost();
+  const lostWords = useLostWords();
   const insets = useSafeAreaInsets();
-  const line = toast ?? (refusal ? { label: refusal } : lost ? { label: 'Reconnecting', icon: true } : null);
+  const line = toast ?? (refusal ? { label: refusal } : lost ? { label: lostWords, icon: true } : null);
   const [last, setLast] = useState(line);
   if (line && line.label !== last?.label) setLast(line);
   const shown = useAnimatedValue(0);

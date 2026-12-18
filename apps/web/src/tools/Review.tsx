@@ -1,4 +1,5 @@
 // A Ready task's result and the founder's verdict on it: shared by a story's sub-task panel and a task's own page.
+import { useLost } from '#src/connection/lost.ts';
 import type { CommentFile, TaskDetail } from '@handline/client';
 import { useAttachmentUrl } from '@handline/app-data';
 import { Check, Play } from 'lucide-react';
@@ -121,7 +122,8 @@ export function note(o: NoteOpts) {
 /** Cmd-Enter (Ctrl-Enter) in the box sends, as the button does. */
 function NoteWindow({ title, hint, go, required, initial = '', icon = <Check />, close }: NoteOpts & { close: (v?: string) => void }) {
   const [text, setText] = useState(initial);
-  const blocked = required && !text.trim();
+  const lost = useLost();
+  const blocked = lost || (required && !text.trim());
   const send = () => !blocked && close(text.trim());
   const sendOnCmdEnter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;

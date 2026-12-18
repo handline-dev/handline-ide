@@ -5,7 +5,7 @@ import { useStore } from '@handline/app-react';
 import type { Methods } from '@handline/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { why } from '#src/errors.ts';
+import { saidNo, why } from '#src/errors.ts';
 import { port } from '#src/port.ts';
 import { useData } from '#src/provider.ts';
 import { useRead } from '#src/read.ts';
@@ -34,7 +34,7 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<string> } 
   const { daemon } = useData();
   const read = useRead('signin.status', {});
   // A daemon that cannot answer (an older one) leaves the link as it was.
-  const status: Status | null = read.data ? statusOf(read.data) : read.isError ? SIGNED_IN : null;
+  const status: Status | null = read.data ? statusOf(read.data) : saidNo(read) ? SIGNED_IN : null;
   const setStatus = (s: Status) => qc.setQueryData(keyOf(daemon, 'signin.status'), s);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);

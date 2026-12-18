@@ -3,6 +3,7 @@ import { Linked } from '#src/ui/Markdown.tsx';
 import { useWrite } from '@handline/app-data';
 import type { Task, TaskDetail } from '@handline/client';
 import { Play, TriangleAlert } from 'lucide-react';
+import { useLost } from '#src/connection/lost.ts';
 import { startsAfter } from '#src/tools/storyWords.ts';
 import { FaceName } from '#src/ui/Face.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -18,11 +19,13 @@ export function DraftRun({
   /** A question is open on it: the answer is the one blue button. */ asked: boolean;
 }) {
   const { run, pending } = useRun();
+  const lost = useLost();
   return (
     <Button
       variant={asked ? 'secondary' : 'primary'}
       icon={<Play />}
       className="shrink-0"
+      disabled={lost}
       busy={pending}
       onClick={() => run([t], new Set(t.blocked_by ?? []))}
     >
@@ -95,6 +98,7 @@ function RunWindow({
   close: (v?: boolean) => void;
 }) {
   const queue = useWrite('task.queue');
+  const lost = useLost();
   const now = drafts.filter((d) => !startsAfter(d, open).length).length;
   const waits = (d: Task) => Number(startsAfter(d, open).length > 0);
   const go = () =>
@@ -124,7 +128,7 @@ function RunWindow({
             {now} start now · {drafts.length - now} wait
           </span>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" icon={<Play />} autoFocus busy={queue.isPending} onClick={go}>
+          <Button variant="primary" icon={<Play />} autoFocus disabled={lost} busy={queue.isPending} onClick={go}>
             Run {drafts.length} tasks
           </Button>
         </>

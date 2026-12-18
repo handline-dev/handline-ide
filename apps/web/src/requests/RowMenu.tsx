@@ -4,6 +4,7 @@ import { unlessSettled, useNameOf, usePending, useWrite } from '@handline/app-da
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useLost } from '#src/connection/lost.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { LATER_NOW, LaterItems, LaterMenu } from '#src/requests/LaterMenu.tsx';
 import { OpenItems } from '#src/layout/openable.tsx';
@@ -182,6 +183,7 @@ function useBulk() {
 }
 
 export function BulkItems() {
+  const lost = useLost();
   const pick = usePick();
   const b = useBulk();
   if (!pick) return null;
@@ -189,7 +191,7 @@ export function BulkItems() {
     <>
       {b.later && <LaterMenu label={b.later.label} onPick={b.later.run} />}
       {b.giveBack && (
-        <MenuItem icon={<Undo2 size={14} />} onClick={b.giveBack.run}>
+        <MenuItem icon={<Undo2 size={14} />} disabled={lost} onClick={b.giveBack.run}>
           {b.giveBack.label}
         </MenuItem>
       )}
@@ -202,6 +204,7 @@ export function BulkItems() {
 export function BulkButtons() {
   const pick = usePick();
   const b = useBulk();
+  const lost = useLost();
   const [pointed, setPointed] = useState<keyof typeof b | null>(null);
   const hinted = (pointed && b[pointed]?.keys.join('|')) || null;
   const setHint = pick?.setHint;
@@ -222,7 +225,7 @@ export function BulkButtons() {
         <Menu
           side="top"
           trigger={
-            <Button variant="ghost" {...hint('later')}>
+            <Button variant="ghost" disabled={lost} {...hint('later')}>
               <Clock size={14} />
               {b.later.label}
             </Button>
@@ -232,19 +235,19 @@ export function BulkButtons() {
         </Menu>
       )}
       {b.giveBack && (
-        <Button variant="ghost" {...hint('giveBack')} onClick={b.giveBack.run}>
+        <Button variant="ghost" disabled={lost} {...hint('giveBack')} onClick={b.giveBack.run}>
           <Undo2 size={14} />
           {b.giveBack.label}
         </Button>
       )}
       {b.deny && (
-        <Button variant="ghost" {...hint('deny')} onClick={b.deny.run}>
+        <Button variant="ghost" disabled={lost} {...hint('deny')} onClick={b.deny.run}>
           <X size={14} />
           {b.deny.label}
         </Button>
       )}
       {b.allow && (
-        <Button variant="primary" icon={<Check />} {...hint('allow')} onClick={b.allow.run}>
+        <Button variant="primary" icon={<Check />} disabled={lost} {...hint('allow')} onClick={b.allow.run}>
           {b.allow.label}
         </Button>
       )}
@@ -268,6 +271,7 @@ export function RowMenu({
   const nameOf = useNameOf();
   const pick = usePick();
   const act = useRowActions();
+  const lost = useLost();
   const many = !!pick && pick.picked.size > 1 && pick.picked.has(row.key);
   const { p, key } = row;
   const task = p?.task ?? null;
@@ -287,7 +291,7 @@ export function RowMenu({
       )}
       {(open.opens || who) && acts && <MenuSeparator />}
       {giveBack && task !== null && (
-        <MenuItem icon={<Undo2 size={14} />} onClick={() => void act.giveBack([{ keys: [key], task }])}>
+        <MenuItem icon={<Undo2 size={14} />} disabled={lost} onClick={() => void act.giveBack([{ keys: [key], task }])}>
           Give back
         </MenuItem>
       )}

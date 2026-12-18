@@ -5,6 +5,7 @@ import { useAgentDetail, usePromptAnswer } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert, SquareTerminal } from 'lucide-react';
+import { useLost } from '#src/connection/lost.ts';
 import { withAgent } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
@@ -89,7 +90,7 @@ export function PromptBox({
   const long = !!p.command && (p.command.split('\n').length > 3 || p.command.length > 240);
   const { send, sending } = a;
   const busy = (key: string) => sending === key;
-  const locked = sending !== undefined;
+  const locked = useLost() || sending !== undefined;
   const shown =
     a.opts.length === 0 ? (
       <NoChoices agent={agent} p={p} title={title} />

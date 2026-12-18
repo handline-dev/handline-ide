@@ -3,6 +3,7 @@ import type { PendingRequest } from '@handline/client';
 import { CheckCheck } from 'lucide-react';
 import { useEffect, useRef, type RefObject } from 'react';
 import { InCluster } from '#src/connection/clusters.tsx';
+import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 
 type Clearers = Map<string, () => void>;
@@ -15,6 +16,7 @@ export function clearable(p: PendingRequest): string | null {
 /** The Alerts header's Clear all: dismisses every alert its X would, in each cluster through that cluster's own write. */
 export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> }) {
   const clearers = useRef<Clearers>(new Map());
+  const lost = useLost();
   if (![...byCluster.values()].some((ids) => ids.length > 0)) return null;
   // A refusal is said by the write.
   const clear = () => {
@@ -27,7 +29,7 @@ export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> })
           <Clearer cluster={cluster} ids={ids} into={clearers} />
         </InCluster>
       ))}
-      <Button variant="ghost" size="sm" icon={<CheckCheck />} onClick={clear}>
+      <Button variant="ghost" size="sm" icon={<CheckCheck />} disabled={lost} onClick={clear}>
         Clear all
       </Button>
     </>
@@ -37,10 +39,12 @@ export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> })
 function Clearer({ cluster, ids, into }: { cluster: string; ids: string[]; into: RefObject<Clearers> }) {
   const dismiss = useWrite('warning.dismiss');
   const { mutate } = dismiss;
+  const lost = useLost();
   useEffect(() => {
     const all = into.current;
+    if (lost) return;
     all.set(cluster, () => ids.forEach((id) => mutate({ id })));
     return () => void all.delete(cluster);
-  }, [cluster, ids, into, mutate]);
+  }, [cluster, ids, into, mutate, lost]);
   return null;
 }

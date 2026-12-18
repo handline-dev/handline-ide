@@ -6,6 +6,7 @@ import { useMe } from '@handline/app-react';
 import type { Task, TaskDetail } from '@handline/client';
 import { Check, ChevronRight, CircleAlert, GripVertical, Network, Play } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
+import { useLost } from '#src/connection/lost.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -42,6 +43,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   const [shown, setShown] = useTabState<boolean | null>('plan-open', null);
   const [graph, setGraph] = useTabState('plan-graph', GRAPH_FIRST);
   const { run, pending } = useRun();
+  const lost = useLost();
   const keep = useKeepPlace(shown);
   if (!live.length) return null;
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
@@ -92,7 +94,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
           Graph
         </Button>
         {drafts.length > 0 && (
-          <Button size="sm" variant="primary" icon={<Play />} busy={pending} onClick={() => run(drafts, open, t)}>
+          <Button size="sm" variant="primary" icon={<Play />} busy={pending} disabled={lost} onClick={() => run(drafts, open, t)}>
             Run
           </Button>
         )}

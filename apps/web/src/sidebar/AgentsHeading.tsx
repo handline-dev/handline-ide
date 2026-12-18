@@ -3,6 +3,7 @@
 import { unreadCount } from '@handline/app-core/shared';
 import { isTeamFold, useAgents, useDirectory, useNav, useWrite } from '@handline/app-data';
 import { CheckCheck, ChevronsDownUp, ChevronsUpDown, Ellipsis } from 'lucide-react';
+import { useLost } from '#src/connection/lost.ts';
 import { UnreadButton } from '#src/sidebar/Unread.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -12,6 +13,7 @@ export function AgentsHeading() {
   const all = useDirectory().workspaces.map((w) => w.key);
   const unread = unreadCount(useAgents().data?.agents ?? []);
   const seen = useWrite('chat.seen_all');
+  const lost = useLost();
   return (
     <div className="flex h-7 items-center gap-1 pl-2 text-xs font-medium text-muted">
       <span className="flex-1">Agents</span>
@@ -35,7 +37,7 @@ export function AgentsHeading() {
           Expand all
         </MenuItem>
         <MenuSeparator />
-        <MenuItem icon={<CheckCheck size={14} />} disabled={!unread} onClick={() => seen.mutate({})}>
+        <MenuItem icon={<CheckCheck size={14} />} disabled={!unread || lost} onClick={() => seen.mutate({})}>
           Mark all read
         </MenuItem>
       </Menu>

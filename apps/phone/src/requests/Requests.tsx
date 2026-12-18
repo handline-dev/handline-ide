@@ -11,19 +11,16 @@ import { Face } from '#src/ui/Face.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme, wash, type Theme } from '#src/ui/theme.ts';
-import { useLost } from '#src/ui/Toast.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** What waits on the person, newest first. */
 export function Requests() {
   const r = useRequests();
-  const lost = useLost();
   const theme = useTheme();
   return (
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: theme.bg }}
-      contentContainerStyle={lost && s.dim}
       data={r.turn}
       keyExtractor={turnKey}
       renderItem={({ item }) => <Row p={item} />}
@@ -114,7 +111,6 @@ const Pictures = ({ ids }: { ids: string[] }) =>
   );
 
 const s = StyleSheet.create({
-  dim: { opacity: 0.45 },
   row: { flexDirection: 'row', gap: 12, paddingHorizontal: SIDE, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   words: { flex: 1, gap: 2 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },

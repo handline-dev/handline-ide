@@ -25,6 +25,7 @@ import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
 import type { Gesture } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
+import { useLost } from '#src/connection/lost.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
 import { alertWords, WARN, WARN_WORD } from '#src/requests/warnings.ts';
@@ -301,6 +302,7 @@ export function TurnLine({
   const refs = useRefs();
   const preview = usePreview();
   const cluster = useCluster();
+  const lost = useLost();
   const daemon = p.kind === 'warning' || p.agent === null;
   // A proposal is called by what it does, under it its reason; the daemon's title is `<kind> <agent>`.
   // A Requests row carries its proposal; a row from elsewhere (a workspace page) reads it.
@@ -324,7 +326,7 @@ export function TurnLine({
     return p.warning ? '' : ASK[p.kind];
   };
   const openLine = () => {
-    if (notice) dismiss.mutate({ id: notice });
+    if (notice && !lost) dismiss.mutate({ id: notice });
     // The task opens at what it asks of the founder, as the Your turn click does.
     if (p.task !== null && p.kind !== 'warning') goToTurnOf(p.task);
     onOpened?.();

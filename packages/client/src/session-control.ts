@@ -5,6 +5,8 @@ import type { CallParams, HelloResult } from '#src/client-options.ts';
 
 export abstract class SessionControl {
   abstract hello: HelloResult | null;
+  /** When the daemon last said something on an open connection: what the app has is true up to then. Null before the first. */
+  heardAt: number | null = null;
   abstract call<M extends MethodName>(method: M, params: CallParams<M>): Promise<Methods[M]['result']>;
 
   startSession(agent: string, account?: string) {

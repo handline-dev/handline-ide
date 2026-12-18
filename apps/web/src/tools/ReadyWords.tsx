@@ -2,6 +2,7 @@
 import type { TaskDetail } from '@handline/client';
 import { withoutMarks } from '@handline/app-core/shared';
 import { useWrite } from '@handline/app-data';
+import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
@@ -35,10 +36,11 @@ export function FreshEyes({ review }: { review: Review }) {
 /** A fix that took the automatic OK: it landed without the founder's look, and Reopen sends it back. */
 export function LandedUnseen({ t }: { t: TaskDetail }) {
   const reopen = useWrite('task.reopen');
+  const lost = useLost();
   return (
     <span className="flex items-center justify-between gap-2 text-xs text-muted">
       Landed without your look
-      <Button busy={reopen.isPending} onClick={() => reopen.mutate({ task: t.id }, { onError: sayRefusal })}>
+      <Button busy={reopen.isPending} disabled={lost} onClick={() => reopen.mutate({ task: t.id }, { onError: sayRefusal })}>
         Reopen
       </Button>
     </span>

@@ -5,7 +5,7 @@ import { shell } from '#src/shell.ts';
 import { useShellClusters } from '#src/shell-values.ts';
 import { DataProvider, forgetKept, keepData, makeQueryClient, restoreKept } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
-import { DaemonClient, masterOf, webSocketTransport, type Node } from '@handline/client';
+import { DaemonClient, masterOf, RECONNECT, webSocketTransport, type Node } from '@handline/client';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { browserStorage, daemonUrl } from '#src/connection/daemon.ts';
 import { forgetToken, loadToken, needsToken, rememberCluster, tokenRefused } from '#src/connection/pairing.ts';
@@ -15,6 +15,23 @@ import { doorUrl, Machines, masterConnect } from '#src/connection/cluster.ts';
 import { JoinedClusters } from '#src/connection/clusters.tsx';
 import { tellRetries, retryOnWake } from '#src/connection/retryNote.ts';
 import { KeepMachines, MasterName } from '#src/connection/master.tsx';
+
+/** A daemon just started answers within a few seconds: nothing is said before this. */
+const QUIET_MS = 4000;
+
+/** `on` once it has held for `ms`. */
+function useLasting(on: boolean, ms: number): boolean {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setTimeout(() => setHeld(true), ms);
+    return () => {
+      clearTimeout(timer);
+      setHeld(false);
+    };
+  }, [on, ms]);
+  return on && held;
+}
 
 export function Connect({ children }: { children: ReactNode }) {
   const [storage] = useState(browserStorage);
@@ -96,6 +113,7 @@ export function Connect({ children }: { children: ReactNode }) {
       client: 'web-pc',
       token: t,
       connect: m.connect,
+      reconnect: { ...RECONNECT, tryMs: m.tryMs },
       master: { floor: () => machines.get().master, below: m.below },
     });
     client.onState((st) => {
@@ -122,9 +140,14 @@ export function Connect({ children }: { children: ReactNode }) {
     (f) => store.subscribe(f),
     () => store.unreachable,
   );
+  const longGone = useSyncExternalStore(
+    (f) => store.subscribe(f),
+    () => store.lost,
+  );
+  const waited = useLasting(unreachable, QUIET_MS);
 
   const view = tokenView({ needsToken: needsToken(url), token, inShell: !!shell(), shellSaidNone });
-  const notApp = off || view === 'failed' || (!!error && !store.greeted);
+  const notApp = off || view === 'failed' || ((!!error || waited) && !store.greeted);
   const daemon = useShellDaemon({ reloadWhenUp: notApp, staleWhenRunning: off && !!failure });
   // The desktop app's daemon is still starting: the frame, with what it does, and never an error.
   const starting = daemon?.state === 'starting' && (
@@ -155,7 +178,7 @@ export function Connect({ children }: { children: ReactNode }) {
     // The provider stays while the daemon has not answered yet, so it keeps trying: the frame, with why it waits. A daemon that
     // refuses this client (it is not tried again) gets the reason alone.
     <DaemonProvider store={store} where={url} connect>
-      {error && store.served.size === 0 && unreachable ? (
+      {waited && store.served.size === 0 ? (
         <AppSkeleton>
           <Stopped
             text={
@@ -163,7 +186,9 @@ export function Connect({ children }: { children: ReactNode }) {
                 ? 'Starting Handline…'
                 : master.several
                   ? `Can't reach the main computer${master.name ? `, ${master.name}` : ''}`
-                  : error
+                  : longGone
+                    ? "Can't reach Handline"
+                    : 'Starting Handline…'
             }
             daemon={daemon}
             waiting

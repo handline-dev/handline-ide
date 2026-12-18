@@ -12,6 +12,7 @@ vi.mock('@handline/app-data', () => ({
   usePending: (m: string) => out[m] ?? [],
   useWrite: () => ({ mutateAsync: vi.fn() }),
 }));
+vi.mock('#src/connection/lost.ts', () => ({ useLost: () => false }));
 vi.mock('#src/ui/toast.tsx', () => ({ toast: vi.fn() }));
 import { PauseCard } from '#src/chat/PauseCard.tsx';
 

@@ -9,6 +9,7 @@ vi.mock('@handline/app-data', () => ({
   useWrite: () => ({ mutateAsync, isPending: false }),
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),
 }));
+vi.mock('#src/connection/lost.ts', () => ({ useLost: () => false }));
 vi.mock('#src/layout/openTab.tsx', async () => ({
   ShownTabs: (await import('react')).createContext(new Set<string>()),
   useOpenTab: () => openTab,

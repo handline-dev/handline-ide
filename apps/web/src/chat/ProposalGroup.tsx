@@ -5,6 +5,7 @@ import { sentence, classify, isSettled, useNameOf, usePending, useWrite } from '
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check } from 'lucide-react';
 import { useState } from 'react';
+import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
@@ -43,6 +44,7 @@ export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<num
   const decide = useWrite('proposal.decide');
   const nameOf = useNameOf();
   const busy = usePending('proposal.decide').some((w) => group.some((p) => p.id === w.proposal));
+  const lost = useLost();
   const picked = group.filter((p) => !left.has(p.id));
   // All at once, so each is out from the press.
   const answer = (approve: boolean) => {
@@ -56,10 +58,10 @@ export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<num
   };
   return (
     <>
-      <Button busy={busy} onClick={() => answer(false)}>
+      <Button busy={busy} disabled={lost} onClick={() => answer(false)}>
         Deny all
       </Button>
-      <Button icon={<Check />} busy={busy} disabled={!picked.length} onClick={() => answer(true)}>
+      <Button icon={<Check />} busy={busy} disabled={lost || !picked.length} onClick={() => answer(true)}>
         Allow {picked.length}
       </Button>
     </>

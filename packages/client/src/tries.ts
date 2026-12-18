@@ -3,7 +3,13 @@
 /** How long one reconnect try may take to connect, say hello and subscribe. */
 export const TRY_MS = 10_000;
 
-export type Backoff = { minMs: number; maxMs: number; tryMs?: number };
+export type Backoff = { minMs: number; maxMs: number; tryMs?: number | (() => number) };
+
+/** The waits between reconnect tries when a client names none. */
+export const RECONNECT = { minMs: 250, maxMs: 5000 };
+
+/** The deadline of the try about to start. */
+export const tryMsOf = (r: Pick<Backoff, 'tryMs'> | undefined): number => (typeof r?.tryMs === 'function' ? r.tryMs() : r?.tryMs) ?? TRY_MS;
 
 export class Tries {
   private cut: (() => void) | null = null;
@@ -18,7 +24,7 @@ export class Tries {
     this.takeWake();
     while (!s.stopped()) {
       try {
-        return await this.once(s.open, s.drop, r.tryMs ?? TRY_MS);
+        return await this.once(s, tryMsOf(r));
       } catch (e) {
         if (s.stopped()) return;
         if (!this.woke) s.failed(e);
@@ -29,8 +35,8 @@ export class Tries {
     }
   }
 
-  /** Runs `attempt`; past `ms`, or when woken, calls `drop` to end it and rejects. */
-  async once(attempt: () => Promise<void>, drop: () => void, ms: number): Promise<void> {
+  /** Runs `open`; past `ms`, or when woken, calls `drop` to end it and rejects. */
+  async once({ open, drop }: { open: () => Promise<void>; drop: () => void }, ms: number): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cut: (() => void) | null = null;
     const stop = new Promise<never>((_, no) => {
@@ -44,7 +50,7 @@ export class Tries {
       this.cut = cut = () => end('woke');
     });
     try {
-      await Promise.race([attempt(), stop]);
+      await Promise.race([open(), stop]);
     } finally {
       clearTimeout(timer);
       this.uncut(cut);
@@ -74,7 +80,8 @@ export class Tries {
     this.cut?.();
   }
 
-  private takeWake(): boolean {
+  /** Whether it was woken since last asked. */
+  takeWake(): boolean {
     const w = this.woke;
     this.woke = false;
     return w;

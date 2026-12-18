@@ -21,6 +21,8 @@
   --color-accent-fg: var(--accent-fg);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
+  /* Words on a warning fill (the bar while the master cannot be reached): dark in both schemes, as the fill is light in both. */
+  --color-warning-fg: oklch(0.2 0 0);
   --color-success: var(--success);
   /* An agent's state, one colour each wherever it shows (the IDE marks, the Help legend; the town's windows match them in palette.ts). */
   --color-working: var(--success);

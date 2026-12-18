@@ -2,6 +2,7 @@
 import { laterChoices } from '@handline/app-core/requests';
 import { useNow } from '@handline/app-react';
 import { Clock } from 'lucide-react';
+import { useLost } from '#src/connection/lost.ts';
 import { MenuItem, SubMenu } from '#src/ui/Menu.tsx';
 
 /** Now, as a time to come back at: one long past, so no clock that runs ahead holds the row. */
@@ -12,11 +13,16 @@ type Picks = { isOff?: boolean; onPick: (until: string) => void };
 
 export function LaterItems({ isOff, onPick }: Picks) {
   const now = useNow();
+  const lost = useLost();
   return (
     <>
-      {isOff && <MenuItem onClick={() => onPick(LATER_NOW)}>Now</MenuItem>}
+      {isOff && (
+        <MenuItem disabled={lost} onClick={() => onPick(LATER_NOW)}>
+          Now
+        </MenuItem>
+      )}
       {laterChoices(now).map((c) => (
-        <MenuItem key={c.label} end={c.means} onClick={() => onPick(c.until)}>
+        <MenuItem key={c.label} end={c.means} disabled={lost} onClick={() => onPick(c.until)}>
           {c.label}
         </MenuItem>
       ))}

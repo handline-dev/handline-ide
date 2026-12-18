@@ -6,6 +6,7 @@ import { useNameOf, usePendingVerdicts, useVerdictPress } from '@handline/app-da
 import { useMe } from '@handline/app-react';
 import { Check, Undo2 } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
+import { useLost } from '#src/connection/lost.ts';
 import { note } from '#src/tools/Review.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -37,6 +38,7 @@ export function Verdict({
   const pending = usePendingVerdicts().get(t.id);
   const n = drafts.list.length;
   const answered = verdictOf(t);
+  const lost = useLost();
   if (pending) return <Given ok={pending.ok} at={pending.at} />;
   if (answered) return <Given {...answered} />;
   if (!t.review?.ready) return null;
@@ -80,14 +82,14 @@ export function Verdict({
     >
       {!bare && <span className="mr-1">Finish this task?</span>}
       {n > 0 && (
-        <Button size={size} icon={<Undo2 />} onClick={redo}>
+        <Button size={size} icon={<Undo2 />} disabled={lost} onClick={redo}>
           {redoLabel(n)}
         </Button>
       )}
-      <Button size={size} icon={<Undo2 />} onClick={onSendBack ?? sendBackWithNote}>
+      <Button size={size} icon={<Undo2 />} disabled={lost} onClick={onSendBack ?? sendBackWithNote}>
         {SEND_BACK.label}
       </Button>
-      <Button size={size} variant={approveLook} icon={<Check />} onClick={approve}>
+      <Button size={size} variant={approveLook} icon={<Check />} disabled={lost} onClick={approve}>
         Approve
       </Button>
     </span>

@@ -16,12 +16,17 @@ const COMMAND_LINE = /--\w|`|\bhl [a-z]/;
 export const isCommandLine = (s: string): boolean => COMMAND_LINE.test(s);
 const firstSentence = (s: string) => s.split(/(?<=[.!?])\s/, 1)[0] ?? s;
 
+/** A daemon starting or started again is back within this. */
+const LOST_MS = 10_000;
+
 export interface KeptCaller {
   me: string;
   author: string;
   device: string | undefined;
   name: string;
   served: string[];
+  /** When the daemon was last heard, as of the keeping; absent in a copy kept before this was. */
+  at?: number | null;
 }
 
 /** What the store tells the person, for the screen to draw: a failure (with `retry` behind Try again) stays until closed, `ok` goes by
@@ -37,6 +42,10 @@ export class Store {
   conn: ConnectionState = 'connecting';
   /** The last try to reach the daemon failed and another is coming: a screen with one connection bar says so there instead of raising a notice. */
   unreachable = false;
+  /** Not connected for LOST_MS, at a first connect or after one: what waits for the daemon says it cannot load. */
+  lost = false;
+  /** Until when what was restored from the device is true. */
+  private keptAt: number | null = null;
   me = '';
   /** The name the daemon records on this caller's writes: an agent's own name, else human (a device writes as the founder). */
   author = '';
@@ -59,6 +68,7 @@ export class Store {
   private openSeq = 0; // the latest openAgent call: an earlier one that finishes late undoes itself
   private offs: (() => void)[] = [];
   private unwatchView: (() => void) | null = null;
+  private losing: ReturnType<typeof setTimeout> | undefined;
 
   constructor(client: DaemonClient) {
     this.client = client;
@@ -85,10 +95,12 @@ export class Store {
       this.offs.push(
         this.client.onState((s) => {
           this.conn = s;
+          this.watchLost();
           this.emit();
         }),
       );
       this.offs.push(this.client.onEvent((e) => this.onEvent(e)));
+      this.watchLost();
     }
     const hello = await this.client.start();
     this.conn = this.client.state;
@@ -102,10 +114,29 @@ export class Store {
     await this.client.subscribe(['agents']);
   }
 
+  /** Counts the time without a connection, from its first moment; a client closed for good tries no more. */
+  private watchLost(): void {
+    const { state } = this.client;
+    if (state === 'open' || state === 'closed') {
+      clearTimeout(this.losing);
+      this.losing = undefined;
+      if (state === 'open') this.lost = false;
+    } else
+      this.losing ??= setTimeout(() => {
+        this.lost = true;
+        this.emit();
+      }, LOST_MS);
+  }
+
+  /** When the daemon was last heard, in this run or in the one whose kept copy shows; null when that is not known. */
+  get heardAt(): number | null {
+    return this.client.heardAt ?? this.keptAt;
+  }
+
   /** Who the caller was and what it could call at the last hello, to open the app from before the daemon answers. */
   caller(): KeptCaller | null {
     if (!this.served.size) return null;
-    return { me: this.me, author: this.author, device: this.device, name: this.callerName, served: [...this.served] };
+    return { me: this.me, author: this.author, device: this.device, name: this.callerName, served: [...this.served], at: this.heardAt };
   }
   /** Takes a kept caller until a hello says otherwise. */
   restore(k: KeptCaller): void {
@@ -115,6 +146,7 @@ export class Store {
     this.device = k.device;
     this.callerName = k.name;
     this.served = new Set(k.served);
+    this.keptAt = k.at ?? null;
     this.emit();
   }
 
@@ -123,6 +155,9 @@ export class Store {
     for (const off of this.offs) off();
     this.offs = [];
     this.wired = false;
+    clearTimeout(this.losing);
+    this.losing = undefined;
+    this.lost = false;
     this.unwatchView?.();
     this.unwatchView = null;
     this.page = null;
