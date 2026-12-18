@@ -142,15 +142,21 @@ export class ScriptCore {
     s.queue = [() => this.write(s, '● Thinking…'), () => this.write(s, '● I will push the branch.'), () => this.openPrompt(s)];
   }
 
-  openPrompt(s: Session) {
-    const lines = PROMPT_LINES.map((l) => l.replace('{branch}', s.fx.branch));
+  /** What runs after a prompt, by its id, is allowed and its command has run. */
+  private readonly allowed = new Map<string, () => void>();
+
+  /** Opens a permission prompt for a command: the push of the agent's branch unless `ask` names another, with its reason; `then` runs
+   *  on the agent's script once it is allowed and the command has run. */
+  openPrompt(s: Session, ask: { command?: string; reason?: string; then?: () => void } = {}) {
+    const command = ask.command ?? `git push origin ${s.fx.branch}`;
+    const lines = PROMPT_LINES.map((l) => l.replace('git push origin {branch}', command));
     const prompt: Prompt = {
       id: `p${++s.counter}-${s.fx.name}`,
       agent: s.fx.name,
       kind: 'permission',
       tool: 'Bash',
-      command: `git push origin ${s.fx.branch}`,
-      reason: null,
+      command,
+      reason: ask.reason ?? null,
       lines,
       since: this.host.iso(),
       options: [
@@ -159,6 +165,7 @@ export class ScriptCore {
       ],
     };
     s.prompt = prompt;
+    if (ask.then) this.allowed.set(prompt.id, ask.then);
     for (const l of lines) this.write(s, l);
     this.setState(s, 'waiting');
     this.host.emit('for_you', 'for_you.opened', {
@@ -171,6 +178,7 @@ export class ScriptCore {
   endPrompt(s: Session, label: string, by: string | null) {
     if (!s.prompt) return;
     const { id } = s.prompt;
+    this.allowed.delete(id);
     s.ended = { ...s.ended, [id]: { answer_label: label, answer_by: by } };
     s.prompt = null;
     this.host.emit('for_you', 'for_you.closed', { data: { kind: 'prompt', id } });
@@ -180,6 +188,7 @@ export class ScriptCore {
   answer(s: Session, key: string | null, actor: Actor) {
     const label = s.prompt ? answerLabel(s.prompt, key) : 'Denied';
     const command = s.prompt?.command;
+    const then = s.prompt && this.allowed.get(s.prompt.id);
     this.endPrompt(s, label, actor.name);
     if (label === 'Answered' || label === 'Cancelled') {
       s.queue = [() => this.setState(s, 'idle')];
@@ -191,6 +200,7 @@ export class ScriptCore {
         },
         () => this.write(s, command?.startsWith('git push') ? '● Pushed. Done.' : '● Done.'),
         () => this.setState(s, 'idle'),
+        ...(then ? [then] : []),
       ];
     } else {
       s.queue = [

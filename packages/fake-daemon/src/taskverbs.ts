@@ -4,6 +4,11 @@ import { FOUNDER } from '#src/founder.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 
 export class TaskVerbs extends TaskComments {
+  /** The agent starts a queued task: it is doing it now. */
+  start(id: number): void {
+    const t = this.find(id);
+    if (t.state === 'queued') this.change(t, { state: 'doing' });
+  }
   /** A done closes the task; a review is a task.handoff of the task itself. */
   done(p: Record<string, unknown>): string {
     const t = this.find(p.task);

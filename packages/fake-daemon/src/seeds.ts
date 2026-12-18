@@ -1,10 +1,11 @@
 // Seeds a UI check needs that the first-load fixtures leave out: switch them on by name, in a test or at serve time.
 import type { FakeDaemon } from '#src/daemon.ts';
-import { endInstall, installTool } from '#src/core.ts';
 import { task } from '#src/seedkit.ts';
 import { CHAT_SEEDS, SEAT_BY_NAME } from '#src/seeds-chat.ts';
 import { CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
+import { DEMO_SEEDS } from '#src/seeds-demo.ts';
 import { DEVICE_SEEDS } from '#src/seeds-devices.ts';
+import { GIT_SEEDS } from '#src/seeds-git.ts';
 import { LEARNING_SEEDS } from '#src/seeds-learning.ts';
 import { PROPOSAL_SEEDS } from '#src/seeds-proposals.ts';
 import { REQUEST_SEEDS } from '#src/seeds-requests.ts';
@@ -55,9 +56,6 @@ export const SEEDS: Record<string, Seed> = {
       body: 'Every step the daemon could take was taken; the terminal is the last one.',
       fix: 'open_terminal',
     }),
-
-  /** A Mac without the command line tools: git is missing, so adding a project asks to install it. */
-  'no-git': (d) => void (d.admin.missingTools = [{ tool: 'git', fix: 'xcode-select --install' }]),
 
   /** A review: a task tagged review under the agent's own, a first comment naming two pictures, and a decision card asking for a look. */
   review: (d) => {
@@ -418,18 +416,9 @@ export const SEEDS: Record<string, Seed> = {
   ...CLUSTER_SEEDS,
   ...LEARNING_SEEDS,
   ...SCHEDULE_SEEDS,
-  /** git missing and its install running: daemon.status carries the run until a test ends it with `endInstall`. */
-  'installing-git': (d) => {
-    d.admin.missingTools = [{ tool: 'git', fix: 'xcode-select --install' }];
-    installTool(d, { tool: 'git' });
-  },
-  /** git missing after an install that failed: its window is kept, ended. */
-  'git-install-failed': (d) => {
-    d.admin.missingTools = [{ tool: 'git', fix: 'xcode-select --install' }];
-    installTool(d, { tool: 'git' });
-    endInstall(d, 'git', { ok: false });
-  },
+  ...GIT_SEEDS,
   ...TOWN_SEEDS,
+  ...DEMO_SEEDS,
   ...PULL_SEEDS,
 };
 
@@ -448,6 +437,7 @@ export const BY_NAME = [
   'move',
   'usage-real',
   'screen-view-sim',
+  'demo',
   ...SEAT_BY_NAME,
 ];
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));
