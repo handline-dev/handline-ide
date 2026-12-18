@@ -50,7 +50,7 @@ export const useBox = (box: string) => `${useData().daemon}/${box}`;
 
 /** The pictures of the box `box` (useBox). */
 export function usePictures(box: string) {
-  const up = useImageDrafts({ agent: box });
+  const up = useImageDrafts({ agent: box, onRefused: notice });
   const kept = entries.get(box) ?? new Map<number, string>();
   entries.set(box, kept);
   const add = (list: Added[]) =>
@@ -92,6 +92,5 @@ export function usePictures(box: string) {
       void dropAllKept(box);
       up.clear();
     },
-    problem: up.problem,
   };
 }
