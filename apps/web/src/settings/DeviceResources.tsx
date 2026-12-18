@@ -1,10 +1,13 @@
 // A device's CPU, memory and disk on its page, as columns of one number over its bar.
 import { pct } from '#src/format/count.ts';
-import { bytesText, LOW_DISK_BYTES } from '@handline/app-core/devices';
+import { bytesText } from '@handline/app-core/devices';
 import { Cpu, HardDrive, MemoryStick, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { hotTone } from '#src/settings/ClusterList.tsx';
 import type { Node } from '@handline/client';
 import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
+
+/** The disk line turns red under the 10 GB where the daemon raises a card. */
+const LOW_DISK_BYTES = 10 * 2 ** 30;
 
 type Disk = { disk_free_bytes: number; disk_total_bytes: number };
 

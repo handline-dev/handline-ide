@@ -19,7 +19,7 @@ the messages.
 - **An answer given with no connection** is kept in the app's storage with its `request_id` until the computer answers it
   (`src/keptAnswers.ts`), so it goes at the next start too. One still in its Undo time goes when the app leaves the front.
 - **Links.** `handline://task/<number>` and `handline://chat/<agent's key>` open a task and a chat; `handline://pair?...` fills in
-  the paste sheet.
+  the paste sheet; `handline://join/<ticket>#...`, or an invite pasted there, opens the invite sheet.
 - **The agents' pictures** are the Mac app's, copied into `assets/` by `pictures.mjs` before each start, prebuild and build.
 
 ## Build it

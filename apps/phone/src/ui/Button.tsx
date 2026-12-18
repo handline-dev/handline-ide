@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type Theme } from '#src/ui/theme.ts';
 
@@ -12,6 +13,8 @@ const look = (t: Theme, tone: Tone): { ground: string; ink: string } => {
 interface Press {
   label: string;
   icon?: LucideIcon;
+  /** A brand's own mark, drawn in its colours, in place of an icon. */
+  mark?: ReactNode;
   onPress: () => void;
   tone?: Tone;
   busy?: boolean;
@@ -20,7 +23,7 @@ interface Press {
 }
 
 /** A capsule 50 high, its icon beside its word. */
-export function Button({ label, icon: Icon, onPress, tone = 'plain', busy = false, disabled = false, style }: Press) {
+export function Button({ label, icon: Icon, mark, onPress, tone = 'plain', busy = false, disabled = false, style }: Press) {
   const theme = useTheme();
   const { ground, ink } = look(theme, tone);
   return (
@@ -32,7 +35,7 @@ export function Button({ label, icon: Icon, onPress, tone = 'plain', busy = fals
       onPress={onPress}
       style={({ pressed }) => [s.capsule, { backgroundColor: ground, opacity: pressed || (disabled && !busy) ? 0.5 : 1 }, style]}
     >
-      {busy ? <ActivityIndicator color={ink} /> : Icon && <Icon size={20} color={ink} />}
+      {busy ? <ActivityIndicator color={ink} /> : (mark ?? (Icon && <Icon size={20} color={ink} />))}
       <Text numberOfLines={1} style={[s.word, { color: ink }]}>
         {label}
       </Text>

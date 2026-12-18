@@ -21,23 +21,6 @@ export const initials = (name: string) =>
     .map((w) => w[0].toUpperCase())
     .join('');
 
-/** The handle a name makes, as the daemon makes it, for the row preview before it is saved. */
-export const handlePreview = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^[-0-9]+|-+$/g, '')
-    .slice(0, 32)
-    .replace(/-+$/, '') || 'person';
-
-/** The name an email's local part reads as, as the master names a person who gives none: split on . _ -, each word capitalised. */
-export const nameFromEmail = (email: string) =>
-  (email.split('@')[0] ?? '')
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join(' ');
-
 export function usePeople() {
   const q = useRead('people.list', {});
   const devices = useRead('devices.list', {}).data?.devices ?? [];

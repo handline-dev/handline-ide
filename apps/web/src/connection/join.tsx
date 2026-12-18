@@ -11,7 +11,7 @@ import { useAction } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { PersonPreview } from '#src/settings/PersonFace.tsx';
 import { SignInButtons, type Provider } from '#src/settings/SignInButtons.tsx';
-import { handlePreview, nameFromEmail } from '#src/settings/data/people.ts';
+import { handlePreview, nameFromEmail } from '@handline/app-core/devices';
 import { confirm, openModal } from '#src/ui/modal.tsx';
 import { StepModal } from '#src/ui/StepModal.tsx';
 

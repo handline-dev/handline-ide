@@ -5,7 +5,6 @@ import { PaneFocused } from '#src/layout/openTab.tsx';
 import { paneKey, type AgentDetail, type ByteListener, type ByteTerminalView, type ByteViewState } from '@handline/client';
 import { useStore } from '@handline/app-react';
 import { useAgentDetail, useNameOf, useWrite } from '@handline/app-data';
-import { RESIZE_MS } from '@handline/app-core/tasks';
 import { keep, reclaim } from '#src/terminal/keep.ts';
 import {
   DEFAULT_FONT,
@@ -25,6 +24,8 @@ import { traceResize } from '#src/terminal/trace.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
+/** How long a terminal waits after its last resize before it tells the daemon its new size. */
+const RESIZE_MS = 150;
 const SKELETON_DELAY_MS = 150;
 const SKELETON_MIN_MS = 300;
 const SKELETON_ROWS = [64, 82, 48, 90, 36, 72, 56, 28]; // percent of the width, in the shape of a screen of text

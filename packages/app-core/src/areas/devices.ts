@@ -1,6 +1,6 @@
 export { blocksTurnOn, passesByItself } from '#src/device-on.ts';
-export { type Invite, codeFrom, invite } from '#src/invite.ts';
+export { type Invite, codeFrom, handlePreview, invite, nameFromEmail } from '#src/invite.ts';
 export { processView } from '#src/processes.ts';
 export { noteRetries } from '#src/retry-note.ts';
-export { LOW_DISK_BYTES, bytesText, useRows } from '#src/resources.ts';
+export { bytesText, useRows } from '#src/resources.ts';
 export { tokenView } from '#src/token-view.ts';

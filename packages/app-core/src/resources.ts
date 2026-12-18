@@ -4,9 +4,6 @@ import type { Resources } from '@handline/client';
 const GB = 2 ** 30;
 const MB = 2 ** 20;
 
-/** The disk line turns red under the 10 GB where the daemon raises a card. */
-export const LOW_DISK_BYTES = 10 * GB;
-
 /** Bytes as the shortest honest figure: 3.6 GB, 420 MB. */
 export function bytesText(n: number): string {
   if (n >= GB) return `${(n / GB).toFixed(n >= 10 * GB ? 0 : 1)} GB`;

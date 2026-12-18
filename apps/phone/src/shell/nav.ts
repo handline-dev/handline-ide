@@ -19,6 +19,8 @@ export type Screens = {
   Settings: undefined;
   Scan: undefined;
   Paste: { link?: string } | undefined;
+  /** A person invite link, as `inviteLinkOf` gives it. */
+  Invite: { link: string };
 };
 
 declare global {

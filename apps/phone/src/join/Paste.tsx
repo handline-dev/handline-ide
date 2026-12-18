@@ -1,12 +1,12 @@
 // The sheet a pairing link is pasted in. A link the app was opened with is filled in, and joins only once the person presses Join.
-import { useNavigation } from '@react-navigation/native';
+import { StackActions, useNavigation } from '@react-navigation/native';
 import { ClipboardPasteButton } from 'expo-clipboard';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { clusters } from '#src/shell/session.ts';
 import { sayFailed } from '#src/join/joining.ts';
 import { COPY_ON_MAC } from '#src/join/words.ts';
-import { isPairingLink } from '#src/pairingLink.ts';
+import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -24,6 +24,12 @@ export function Paste({ route }: { route: { params?: { link?: string } } }) {
     if (opened) setLink(opened);
   }
   const [busy, setBusy] = useState(false);
+  // A pasted invite turns into the invite sheet at once.
+  const take = (text: string) => {
+    const invite = inviteLinkOf(text);
+    if (invite) nav.dispatch(StackActions.replace('Invite', { link: invite }));
+    else setLink(text);
+  };
   const ready = isPairingLink(link);
   const join = () => {
     setBusy(true);
@@ -47,7 +53,7 @@ export function Paste({ route }: { route: { params?: { link?: string } } }) {
           accessibilityLabel="Link"
           style={[s.input, { color: theme.ink }]}
           value={link}
-          onChangeText={setLink}
+          onChangeText={take}
           placeholder="Link"
           placeholderTextColor={theme.hint}
           autoCapitalize="none"
@@ -65,7 +71,7 @@ export function Paste({ route }: { route: { params?: { link?: string } } }) {
           cornerStyle="capsule"
           backgroundColor={theme.accent}
           foregroundColor={theme.accentInk}
-          onPress={(got) => got.type === 'text' && setLink(got.text.trim())}
+          onPress={(got) => got.type === 'text' && take(got.text.trim())}
         />
       </View>
     </View>

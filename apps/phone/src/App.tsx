@@ -8,25 +8,32 @@ import { nav } from '#src/shell/nav.ts';
 import { clusters } from '#src/shell/session.ts';
 import { Link } from '#link';
 import { useNoticeTaps } from '#src/notices.ts';
-import { isPairingLink } from '#src/pairingLink.ts';
+import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 import { phonePort } from '#src/port.ts';
 import { TextButton } from '#src/ui/Button.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 
 givePort(phonePort);
 
-/** Opens the paste sheet with the pairing link the app was opened with; returns what to run once the screens are up. */
+type Opened = { screen: 'Paste' | 'Invite'; link: string };
+
+/** Opens the paste sheet with the pairing link the app was opened with, or the invite sheet with an invite link; returns what to run
+ * once the screens are up. */
 function useOpenedLink(): () => void {
-  const waiting = useRef<string | null>(null);
+  const waiting = useRef<Opened | null>(null);
   const open = () => {
     if (!waiting.current || !nav.isReady()) return;
-    nav.navigate('Paste', { link: waiting.current });
+    const { screen, link } = waiting.current;
+    nav.navigate(screen, { link });
     waiting.current = null;
   };
   useEffect(() => {
     const take = (url: string | null | undefined) => {
-      if (!url || !isPairingLink(url)) return;
-      waiting.current = url;
+      if (!url) return;
+      const invite = inviteLinkOf(url);
+      if (invite) waiting.current = { screen: 'Invite', link: invite };
+      else if (isPairingLink(url)) waiting.current = { screen: 'Paste', link: url };
+      else return;
       open();
     };
     void Linking.getInitialURL().then(take);

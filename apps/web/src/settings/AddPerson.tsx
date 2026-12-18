@@ -12,7 +12,8 @@ import { useCopy } from '#src/ui/copy.ts';
 import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { SignInButtons } from '#src/settings/SignInButtons.tsx';
 import { PersonPreview } from '#src/settings/PersonFace.tsx';
-import { handlePreview, usePeopleWrites } from '#src/settings/data/people.ts';
+import { handlePreview } from '@handline/app-core/devices';
+import { usePeopleWrites } from '#src/settings/data/people.ts';
 
 const ROLES = [
   { value: 'member' as const, label: 'Member', detail: 'Tasks and comments' },

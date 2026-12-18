@@ -5,6 +5,7 @@ import { linking, nav, type Screens } from '#src/shell/nav.ts';
 import { Tabs } from '#src/shell/Tabs.tsx';
 import { Conversation } from '#src/chat/Conversation.tsx';
 import { First } from '#src/join/First.tsx';
+import { Invite } from '#src/join/Invite.tsx';
 import { Paste } from '#src/join/Paste.tsx';
 import { Scan } from '#src/join/Scan.tsx';
 import { Item } from '#src/requests/Item.tsx';
@@ -62,6 +63,18 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             headerShown: false,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.28],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 28,
+          }}
+        />
+        <Stack.Screen
+          name="Invite"
+          getId={({ params }) => params.link}
+          component={Invite}
+          options={{
+            headerShown: false,
+            presentation: 'formSheet',
+            sheetAllowedDetents: 'fitToContents',
             sheetGrabberVisible: true,
             sheetCornerRadius: 28,
           }}

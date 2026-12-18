@@ -24,7 +24,6 @@ export { spendShares, taskCostText, usdText } from '#src/task-spend.ts';
 export { type TimeLabel, timeView } from '#src/task-time.ts';
 export { type RowVerb } from '#src/task-verbs.ts';
 export { type TaskEdit, type TaskVerb, taskAfter, taskText } from '#src/tasks.ts';
-export { RESIZE_MS } from '#src/terminal.ts';
 export { type TaskReply, openAsks, othersTurn, turnReply, withOpenTurn } from '#src/turn-answer.ts';
 export { askedByViewer, foundersTurn, turnChain } from '#src/turns.ts';
 export { SEND_BACK, pendingVerdictRow, verdictOf, verdictWord } from '#src/verdict.ts';
