@@ -1,5 +1,7 @@
 # Handline
 
+**Build your company out of agents.**
+
 A founder hires people to get time back. One person can make only so many good decisions in a day,
 and a company exists so that most of the work, and most of the small decisions, happen without them.
 
