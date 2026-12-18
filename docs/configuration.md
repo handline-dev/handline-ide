@@ -16,8 +16,9 @@ All state is under `~/.handline` (or `$HANDLINE_HOME`).
 ## Workspaces and agents
 
 Workspaces and agents are rows in `db.sqlite`, written when you create them in the app. A workspace
-has one folder; each of its agents works in its own worktree of it (`<name>-<hex>` beside the folder, made at its first
-start and never lent, so its conversation resumes there), on its own branch. Change an agent's settings in the
+has a default folder and may have more (Add folder in its settings); a folder is one workspace's. Each agent works in one
+of them, the default unless it names another, in its own worktree of it (`<name>-<hex>` beside the folder, made at its first
+start and never lent, so its conversation resumes there), on its own branch, and reaches the workspace's other folders too. Change an agent's settings in the
 app: `vendor`, `model`, `effort`, `chrome`, `mcp_config`, and the
 founder-only `mode` (`default`, `auto`, `acceptEdits` or `plan`; bypass is not supported) and sandbox.
 Which account an agent is on is recorded by the daemon and changed in the app's agent settings.
@@ -26,8 +27,12 @@ An agent is named `workspace.agent` and a workspace's lead by the workspace alon
 agent, or add a workspace with its agents, an agent uses `hl propose`:
 
 ```bash
-hl propose workspace shop --member sea --member shore --repo ~/code/shop --why "split the storefront work"
+hl propose workspace shop --member sea --member shore=~/code/shop-api --repo ~/code/shop --why "split the storefront work"
 ```
+
+`--repo` is the workspace's default folder; a member written `name=<folder>` works in that folder, which an approve adds to
+the workspace. An agent added with `hl propose add` works in the folder its `--repo` names, the workspace's default when it
+names none, and an approve adds that folder to the workspace when it is not one of its folders yet.
 
 `hl propose` files a proposal for you to decide in the app's Proposals tab: an approve applies it at
 once and tells the agent that asked. `hl propose list` shows proposals and what became of them.

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
@@ -109,6 +110,10 @@ func (e *Env) doAdd(p step) (bool, string, error) {
 	if why := applyRepoProblem(p.str("repo")); why != "" {
 		return false, why, nil
 	}
+	ws, _, _ := strings.Cut(name, "/")
+	if err := e.addFolder(p, ws, p.str("repo")); err != nil {
+		return false, "", err
+	}
 	if err := e.register(name, p, p.str("repo"), p.str("why")); err != nil {
 		return false, "", err
 	}
@@ -122,6 +127,23 @@ func (e *Env) doAdd(p step) (bool, string, error) {
 		teamWord = ", in team " + t
 	}
 	return true, fmt.Sprintf("%s is an agent%s.", name, teamWord), nil
+}
+
+// addFolder adds folder to workspace ws (its name) when it is not one of its folders yet, as the app's Add folder does, so an agent can
+// be registered to work there. A workspace not made yet is left: Register makes it with folder as its default.
+func (e *Env) addFolder(p step, ws, folder string) error {
+	if folder == "" {
+		return nil
+	}
+	id, ok, err := team.WorkspaceID(p.tx, ws)
+	if err != nil || !ok {
+		return err
+	}
+	kept, _, err := team.Folder(folder)
+	if err != nil {
+		return err
+	}
+	return e.rosterIn(p).AddFolder(actor.Key(actor.Workspace, id), kept)
 }
 
 // joinTeam puts the agent just registered as name in team t of its workspace, as a change of the proposer's.
@@ -160,6 +182,8 @@ func (e *Env) doTeam(p step) (bool, string, error) {
 		repo, who := p.str("repo."+n), n
 		if n == name {
 			repo, who = p.str("repo"), name+"/"+names.Lead // the workspace's first agent, its lead
+		} else if err := e.addFolder(p, name, repo); err != nil {
+			return false, "", err
 		}
 		if err := e.register(who, p, repo, role); err != nil {
 			return false, "", err

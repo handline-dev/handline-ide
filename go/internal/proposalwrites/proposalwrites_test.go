@@ -1308,7 +1308,7 @@ func TestAProposedRepoIsKeptAbsoluteAndMustBeAGitCheckout(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	base := testfiles.GitCheckout(t)
-	for _, sub := range []string{"app", "lib"} {
+	for _, sub := range []string{"app"} {
 		if err := os.MkdirAll(filepath.Join(base, sub, ".git"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -1343,7 +1343,6 @@ func TestAProposedRepoIsKeptAbsoluteAndMustBeAGitCheckout(t *testing.T) {
 		{"alice", `"kind":"add","args":{"name":"dan/lead","repo":"plain"},"why":"w"`, "repo plain is not a git checkout (" + filepath.Join(base, "plain") + ")"},
 		{"alice", `"kind":"add","args":{"name":"dan/lead","repo":"handline/handline"},"why":"w"`, "repo handline/handline is not a folder"},
 		{"alice", `"kind":"team","args":{"name":"zed","repo":"app","members":["sea"],"repos":{"zed/sea":"plain"}},"why":"w"`, "repo plain is not a git checkout"},
-		{"alice", `"kind":"team","args":{"name":"zed","repo":"app","members":["sea"],"repos":{"zed/sea":"lib"}},"why":"w"`, "zed/sea would work in " + filepath.Join(base, "lib") + ", but a workspace has one folder"},
 		{"", `"kind":"add","args":{"name":"dan/lead","repo":"app"},"why":"w"`, "repo app is a relative path and p1 has no repo to take it from"},
 	} {
 		m := propose(c.as, "e"+c.want[:12], c.params)

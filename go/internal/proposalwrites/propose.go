@@ -284,7 +284,7 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 		return nil, fmt.Sprintf("%s needs a repo: --repo <path>, as its workspace has no folder. Its worktree is made there; without one it never starts.", name)
 	}
 	if kind == "team" && repo == "" {
-		return nil, fmt.Sprintf("workspace %s needs --repo <path>: every member works in a desk of that one folder.", name)
+		return nil, fmt.Sprintf("workspace %s needs --repo <path>: its default folder, where its lead and every member that names no folder of its own work.", name)
 	}
 	if kind == "add" || kind == "team" {
 		var why string
@@ -294,14 +294,6 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 		for n, r := range repos {
 			if repos[n], why = e.checkout(actor, r); why != "" {
 				return nil, why
-			}
-			if repos[n] != "" && repos[n] != repo {
-				return nil, fmt.Sprintf("%s would work in %s, but a workspace has one folder: its lead's, %s", n, repos[n], repo)
-			}
-		}
-		if ws, _, _ := strings.Cut(name, "/"); kind == "add" {
-			if folder := team.NewRoster(e.Home).RepoOf(ws); folder != "" && folder != repo {
-				return nil, fmt.Sprintf("%s would work in %s, but workspace %s has one folder: %s", name, repo, ws, folder)
 			}
 		}
 	}
@@ -539,7 +531,9 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 		case "team":
 			folders[ws] = d.str("repo")
 		case "add":
-			folders[ws] = d.str("repo")
+			if folders[ws] == "" && team.NewRoster(e.Home).RepoOf(ws) == "" { // the add that makes the workspace names its default
+				folders[ws] = d.str("repo")
+			}
 			unroled[d.str("agent")] = s.n
 		case "context":
 			if d.has("set.role") {
