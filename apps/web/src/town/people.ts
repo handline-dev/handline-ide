@@ -28,7 +28,7 @@ import { PEOPLE, lookOf, looksOf } from '@handline/app-core/look';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Glow, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
-import { DESK_D, DESK_TOP, OUT_SEAT, SOFA_D, SOFA_TOP } from '#src/town/furniture.ts';
+import { DESK_D, DESK_TOP, OUT_SEAT, SOFA_D, SOFA_SEAT, SOFA_TOP, SOFA_W } from '#src/town/furniture.ts';
 import { AHEAD, DESK_EDGE, figureOf, headOver, posed, STANDING, type PoseName, type Posed } from '#src/town/poses.ts';
 
 export const BUBBLE_PX = 19;
@@ -46,6 +46,11 @@ const NAME_OVER = 10;
 /** How far forward of its seat a sofa sitter's feet rest on the floor, in metres: at the sofa's front, so its hips are on the cushion and
  *  its legs run down the front. */
 const SOFA_FEET = 0.1;
+/** Where a side sofa sitter's hips rest, the underside of its seat, from its cell's feet point in sheet pixels: behind it, and up. Its
+ *  shins, ahead of that by more than a seat is deep, hang clear of the sofa's front. */
+const SIDE_HIP = [-5, -12] as const;
+/** How far nearer than a side sofa sitter's body a thing must be to hide it, in metres: the cushion under it never does. */
+const SIDE_LESS = 0.1;
 /** The top of a desk chair's back, in metres. */
 const SEAT_BACK = 0.6;
 /** A box in picture pixels. */
@@ -172,12 +177,18 @@ function facingUs(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, l
   return { name, pose, at: [cx, edge - DESK_EDGE + pose.sheet.cell[1] - 1], rule };
 }
 
-/** One on a sofa, seen as it faces. Facing the camera or sideways it sinks into the sofa, its feet on the floor before it: only what
- *  stands well in front of it hides it. With its back to the camera it sits as at a desk, the sofa's back, nearer, hiding all but its
- *  head and shoulders. */
+/** One on a sofa, seen as it faces. Facing the camera it sinks in, its feet on the floor before it, hidden only by what stands well in front.
+ *  Sideways its hips are on its cushion, hidden by what is nearer than its body, the floor never. With its back to the camera it sits as at
+ *  a desk, the sofa's back hiding all but its head and shoulders. */
 function onSofa(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, less: number) => Pick<Rule, 'a' | 'b'>): Drawing {
   const facing = place.facing ?? 'down';
   const [fx, fz] = AHEAD[facing];
+  if (sideways(facing)) {
+    const [hx, hy] = toPixel(place.x, SOFA_SEAT, place.z);
+    const at: [number, number] = [hx - fx * SIDE_HIP[0], hy - SIDE_HIP[1]];
+    const pose = { ...posed('sofa', 'side'), flip: facing === 'left' };
+    return { name: 'sofa', pose, at, rule: { ...byRowAt(place.z, SIDE_LESS), skip: IS.flat } };
+  }
   const at = toPixel(place.x + fx * SOFA_FEET, 0, place.z + fz * SOFA_FEET);
   if (facing === 'up') {
     // Its head as high as at a desk, everything under the top of the sofa's back cut off.
@@ -192,8 +203,22 @@ function onSofa(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, les
     };
   }
   const probe = toPixel(place.x, 0.5, place.z).map(Math.round) as [number, number];
-  const pose = facing === 'down' ? posed('sofa', 'front') : { ...posed('sofa', 'side'), flip: facing === 'left' };
-  return { name: 'sofa', pose, at, rule: { a: -0.6, b: 0, probe } };
+  return { name: 'sofa', pose: posed('sofa', 'front'), at, rule: { a: -0.6, b: 0, probe } };
+}
+
+const sideways = (facing: Place['facing']) => facing === 'left' || facing === 'right';
+
+/** The name of one on a sofa or standing, under it; on a sideways sofa with the other of its sofa in front of it, over its head instead,
+ *  clear of that one. */
+function nameOf(place: Place, seen: Box, places: readonly Place[]): Name {
+  const x = seen.x + seen.w / 2;
+  const before = (o: Place) => {
+    const same = o.how === 'sofa' && o.facing === place.facing && Math.abs(o.x - place.x) < 0.05;
+    return same && o.z > place.z && o.z - place.z < SOFA_W;
+  };
+  if (place.how === 'sofa' && sideways(place.facing) && places.some(before))
+    return { person: place.person, x, y: seen.y - NAME_OVER, up: true };
+  return { person: place.person, x, y: seen.y + seen.h + 1 };
 }
 
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
@@ -293,7 +318,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     });
     // One come from another office waits on the founder wherever it stands.
     bubble(p, seen, { waits: !!p.visit, inLine: !!p.visit });
-    cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
+    cast.names.push(nameOf(place, seen, room.places));
   }
   for (const person of room.people) {
     const desk = boxAt(`desk:${person.key}`);

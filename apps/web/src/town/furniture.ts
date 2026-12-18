@@ -247,6 +247,8 @@ export const SOFA_W = 0.98;
 export const SOFA_D = 0.41;
 /** The top of a sofa's back, in metres. */
 export const SOFA_TOP = 0.42;
+/** The top of a sofa's seat cushions, in metres. */
+export const SOFA_SEAT = 0.28;
 
 /** Where a point of a sofa standing at (x, z) facing `facing` is on the floor: `u` along it, `v` back from its front. Its footprint is
  *  SOFA_W by SOFA_D, turned with it, its left front corner (as the camera sees the footprint) at (x, z). */
@@ -316,7 +318,7 @@ export const sofa = piece(
       box([au, 0.2, 0], [au + 0.12, 0.3, SOFA_D], { colour: fabric });
       box([au, 0.24, 0], [au + 0.12, 0.36, SOFA_D], { colour: roll, round: 'z' });
     }
-    for (const su of [0.12, 0.495]) box([su, 0.2, 0.01], [su + 0.36, 0.28, 0.35], { colour: roll });
+    for (const su of [0.12, 0.495]) box([su, 0.2, 0.01], [su + 0.36, SOFA_SEAT, 0.35], { colour: roll });
   },
 );
 
