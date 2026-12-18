@@ -18,6 +18,12 @@ export function fakeLink() {
       link.joined.push(l);
       return Promise.resolve('new');
     },
+    inviteSignIn: () => Promise.resolve(''),
+    inviteJoin: (l: string, name: string) => {
+      link.joined.push(`${l} as ${name}`);
+      return Promise.resolve('new');
+    },
+    inviteDecline: () => Promise.resolve(),
     pick: () => Promise.resolve(),
     leave: () => Promise.resolve(true),
     connect: () => Promise.resolve(++conns),

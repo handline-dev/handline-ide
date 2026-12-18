@@ -1,7 +1,7 @@
 // The screens of the app and what each takes, with the links that open one from outside.
 import { createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native';
 import { Linking } from 'react-native';
-import { isPairingLink } from '#src/pairingLink.ts';
+import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 
 // A type, as React Navigation asks: an interface is not a param list to it.
 export type Screens = {
@@ -33,9 +33,9 @@ export const nav = createNavigationContainerRef<Screens>();
 
 // The link that started the app opens its screen once: the screens are made again for another cluster.
 let started = false;
-const ours = (url: string | null | undefined): url is string => !!url && !isPairingLink(url);
+const ours = (url: string | null | undefined): url is string => !!url && !isPairingLink(url) && !inviteLinkOf(url);
 
-/** handline://task/<number> and handline://chat/<agent's key>; a pairing link is the app's own (App.tsx). */
+/** handline://task/<number> and handline://chat/<agent's key>; a pairing or invite link is the app's own (App.tsx). */
 export const linking: LinkingOptions<Screens> = {
   prefixes: ['handline://'],
   config: {

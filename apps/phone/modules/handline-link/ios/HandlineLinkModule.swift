@@ -42,6 +42,38 @@ public class HandlineLinkModule: Module {
       return id
     }.runOnQueue(calls)
 
+    // With a provider, the system's sign-in sheet first; without one, the sign-in kept for the link.
+    AsyncFunction("inviteSignIn") { (link: String, provider: String, promise: Promise) in
+      let signIn = { (code: String) in
+        self.calls.async {
+          var err: NSError?
+          let email = Self.client.inviteSign(in: link, code: code, error: &err)
+          if let err { promise.reject(Refused(err)) } else { promise.resolve(email) }
+        }
+      }
+      if provider.isEmpty { return signIn("") }
+      let page: PhoneSignInPage
+      do { page = try Self.client.inviteSign(inPage: link, provider: provider) } catch { return promise.reject(Refused(error)) }
+      SignInSheet.code(page) { got in
+        switch got {
+        case .success(let code): signIn(code)
+        case .failure(let e): promise.reject(e as? Exception ?? Refused(e))
+        }
+      }
+    }
+
+    AsyncFunction("inviteJoin") { (link: String, name: String) throws -> String in
+      let device = DispatchQueue.main.sync { UIDevice.current.name }
+      var err: NSError?
+      let id = Self.client.inviteJoin(link, name: name, device: device, error: &err)
+      if let err { throw Refused(err) }
+      return id
+    }.runOnQueue(calls)
+
+    AsyncFunction("inviteDecline") { (link: String) throws in
+      do { try Self.client.inviteDecline(link) } catch { throw Refused(error) }
+    }.runOnQueue(calls)
+
     AsyncFunction("pick") { (cluster: String) throws in
       do { try Self.client.pick(cluster) } catch { throw Refused(error) }
     }.runOnQueue(calls)

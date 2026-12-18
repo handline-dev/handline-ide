@@ -1,0 +1,117 @@
+package phone
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/handline/handline/go/internal/accountsrv"
+)
+
+// signInWait is how long a sign-in page waits for the browser: the person may pick an account or sign in to the provider first.
+const signInWait = 5 * time.Minute
+
+// SignInPage is a sign-in with a provider through a browser (docs/account-server.md, loopback): the native side shows URL in the
+// system's sign-in sheet, and Code waits for the one-time code the account server sends back to this phone's own listener.
+type SignInPage struct {
+	url  string
+	srv  *http.Server
+	got  chan string // the code, "" when the person did not sign in
+	stop chan struct{}
+	once sync.Once
+}
+
+// InviteSignInPage starts a sign-in with provider (google or github) at the account server of the invite link.
+func (c *Client) InviteSignInPage(link, provider string) (*SignInPage, error) {
+	in, _, err := readInvite(link)
+	if err != nil {
+		return nil, err
+	}
+	server := in.AccountServer
+	if server == "" {
+		server = accountsrv.Production
+	}
+	return startSignInPage(server, provider)
+}
+
+func startSignInPage(server, provider string) (*SignInPage, error) {
+	if provider != "google" && provider != "github" {
+		return nil, fmt.Errorf("no sign-in with %q", provider)
+	}
+	route, state := random(16), random(24)
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	p := &SignInPage{got: make(chan string, 1), stop: make(chan struct{})}
+	p.srv = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.URL.Path != "/"+route || q.Get("state") != state {
+			http.NotFound(w, r)
+			return
+		}
+		code := q.Get("code")
+		said := "Signed in"
+		if code == "" {
+			said = "Not signed in"
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Handline</title><body style="font:17px system-ui;margin:3em">%s</body>`, said)
+		select {
+		case p.got <- code:
+		default:
+		}
+	})}
+	go func() { _ = p.srv.Serve(ln) }()
+	back := fmt.Sprintf("http://%s/%s", ln.Addr(), route)
+	p.url = fmt.Sprintf("%s/v1/signin/%s?%s", strings.TrimRight(server, "/"), provider, url.Values{"redirect_uri": {back}, "state": {state}}.Encode())
+	return p, nil
+}
+
+func random(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// URL is the page to show.
+func (p *SignInPage) URL() string { return p.url }
+
+// Code waits for the browser to come back: the one-time code, an error when the person did not sign in, Stop was called, or the wait
+// passed. The listener ends with it.
+func (p *SignInPage) Code() (string, error) {
+	defer p.Stop()
+	t := time.NewTimer(signInWait)
+	defer t.Stop()
+	select {
+	case code := <-p.got:
+		if code == "" {
+			return "", errors.New("not signed in")
+		}
+		return code, nil
+	case <-p.stop:
+		return "", errors.New("the sign-in was closed")
+	case <-t.C:
+		return "", errors.New("the sign-in timed out")
+	}
+}
+
+// Stop ends the wait and the listener: the person closed the sign-in sheet.
+func (p *SignInPage) Stop() {
+	p.once.Do(func() {
+		close(p.stop)
+		go func() { // after the page's own answer is written
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_ = p.srv.Shutdown(ctx)
+		}()
+	})
+}
