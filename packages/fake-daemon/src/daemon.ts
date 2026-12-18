@@ -37,7 +37,8 @@ export type { FakeProposals } from '#src/proposals.ts';
 import { Replies } from '#src/replies.ts';
 import { stamped } from '#src/resume.ts';
 import { seatsFollow } from '#src/seatwait.ts';
-import { byTerminal, newSession, type Session } from '#src/session.ts';
+import { putOffTasks } from '#src/requestsview.ts';
+import { byTerminal, newSession, view, type Session } from '#src/session.ts';
 import { isCommand, sendCommand } from '#src/runs.ts';
 import { EventLog } from '#src/eventlog.ts';
 import { coreCall, endInstall, hello, mayCall } from '#src/core.ts';
@@ -249,6 +250,13 @@ export class FakeDaemon {
   }
   // ---- events ----
 
+  putOffTasks() {
+    return putOffTasks(this);
+  }
+  laterChanged() {
+    for (const s of this.sessions.values())
+      this.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, this.tasks) as unknown as Record<string, unknown> });
+  }
   /** Public so a test can make changes while no client is connected. */
   emit(topic: Topic, type: string, f: { agent?: string; actor?: Actor; title?: string; data?: Record<string, unknown> } = {}) {
     const fields = {

@@ -13,6 +13,8 @@ export type PutOff = { until?: string; after_task?: number; at: Timestamp };
 export interface PrefsHost {
   sessions: ReadonlyMap<string, unknown>;
   emit(topic: Topic, type: string, f: { data: Record<string, unknown> }): void;
+  /** A put-off changed: each agent's waits_on may say it. */
+  laterChanged(): void;
 }
 
 export class FakePrefs {
@@ -115,6 +117,9 @@ export class FakePrefs {
     }
     this.nav = { ...this.nav, ...rest, ...(later && { later: merged }) };
     this.host.emit('prefs', 'prefs.changed', { data: this.get() });
-    if (later) this.host.emit('for_you', 'for_you.changed', { data: {} });
+    if (later) {
+      this.host.emit('for_you', 'for_you.changed', { data: {} });
+      this.host.laterChanged();
+    }
   }
 }

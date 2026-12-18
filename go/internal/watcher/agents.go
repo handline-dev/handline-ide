@@ -27,11 +27,11 @@ type Agents struct {
 func (*Agents) Name() string { return "agents" }
 
 // Tables are those an agents.list row is read from that count their changes: the stored view, the roster, and the board its queue
-// count, ready and founder fields come from (events: whether a task has begun; meta: a task's step count), so a task that joins or leaves an agent's queue sends
+// count, ready and founder fields come from (events: whether a task has begun; meta: a task's step count; prefs: a waited task put off), so a task that joins or leaves an agent's queue sends
 // its row again. What no counted table holds shows at the next change of another: a role (the app reads the list
 // again after it sets one), and the wall and fire, which follow usage and the clock.
 func (*Agents) Tables() []string {
-	return []string{"agent_state", "agent_view", "agents", "cursors", "events", "meta", "people", "requests", "task_blocks",
+	return []string{"agent_state", "agent_view", "agents", "cursors", "events", "meta", "people", "prefs", "requests", "task_blocks",
 		"task_requests", "task_turns", "tasks", "workspaces"}
 }
 

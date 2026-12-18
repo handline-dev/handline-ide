@@ -23,7 +23,7 @@ type ViewCache struct {
 const viewKeep = 5 * time.Second
 
 // viewTables are the tables viewFields reads.
-const viewTables = "'agent_state', 'cursors', 'events', 'meta', 'requests', 'task_blocks', 'task_requests', 'task_turns', 'tasks'"
+const viewTables = "'agent_state', 'cursors', 'events', 'meta', 'prefs', 'requests', 'task_blocks', 'task_requests', 'task_turns', 'tasks'"
 
 // viewKey is the change counts of viewTables for person; "" when they cannot be read, which keeps nothing.
 func viewKey(q *sql.DB, person string) string {
