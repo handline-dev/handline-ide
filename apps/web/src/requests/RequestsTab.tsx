@@ -1,4 +1,4 @@
-import { chorded, letterOf, YOUR_TURN } from '@handline/app-core/shared';
+import { chorded, laterWhen, letterOf, YOUR_TURN } from '@handline/app-core/shared';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
@@ -11,7 +11,7 @@ import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { PromptView } from '#src/requests/PromptView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
-import { isPainted, laterWhen, requestClick, turnKey, turnRow, waitingOrder, type RowAim } from '@handline/app-core/requests';
+import { isPainted, requestClick, turnKey, turnRow, waitingOrder, type RowAim } from '@handline/app-core/requests';
 import { laterNext } from '#src/requests/taskLater.ts';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import { InCluster } from '#src/connection/clusters.tsx';

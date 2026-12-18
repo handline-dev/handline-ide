@@ -15,4 +15,16 @@ describe('waitOrder', () => {
     expect(markActOf(a, 'p1')).toBe('you');
     expect(markActOf(a, 'p2')).toBe('resting');
   });
+
+  it('does not count a task the viewer put off as their turn, and names it after the live ones', () => {
+    const off = { ...w(3, 'draft', 'p1'), later: { until: '2026-12-20T09:00:00Z' } };
+    const a = { key: 'a1', name: 'a1', state: 'idle', waits_on: { tasks: [off] } };
+    expect(markActOf(a, 'p1')).toBe('resting');
+    expect(waitOrder([off, w(2, 'queued', 'a2'), w(4, 'queued', 'a1')], 'p1', 'a1').map((t) => t.task)).toEqual([2, 3, 4]);
+  });
+
+  it('names first a draft that can start, before a draft that waits on it', () => {
+    const tasks = [{ ...w(11363, 'draft', 'p1'), blockedBy: [11965] }, w(11965, 'draft', 'p1')];
+    expect(waitOrder(tasks, 'p1', 'a1').map((t) => t.task)).toEqual([11965, 11363]);
+  });
 });

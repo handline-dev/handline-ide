@@ -1,11 +1,17 @@
 // Why an agent at rest waits: one line at its chat's foot, rows in its hover cards, both naming the tasks in one order (waitOrder).
 import { useNameOf, useTasks } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
-import { isPersonKey } from '@handline/app-core/shared';
+import { useMe, useNow } from '@handline/app-react';
+import { isPersonKey, type LaterAt, laterWhen } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { Hourglass } from 'lucide-react';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { onViewer, type Shown, waitOrder, type Waited } from '#src/ui/waitWords.ts';
+
+/** "Later · Sun 20" for a task the viewer put off, as its own page says it; null while it is not. */
+function useLaterWord() {
+  const now = useNow();
+  return (t: Waited) => (t.later ? `Later · ${laterWhen(t.later as LaterAt, now)}` : null);
+}
 
 /** How many rows a hover card lists before "+N more". */
 const CARD_ROWS = 4;
@@ -13,7 +19,7 @@ const CARD_ROWS = 4;
 /** A waited task with its title, and, when only the agent's status named it, its state and who from the task's own read. */
 function shownOf(w: Waited, t: Task | undefined): Shown {
   if (!t) return w;
-  if (!w.fromStatus) return { ...w, title: t.title };
+  if (!w.fromStatus) return { ...w, title: t.title, blockedBy: t.blocked_by };
   const acting = t.acting ?? t.to;
   const state =
     t.state === 'draft'
@@ -23,7 +29,7 @@ function shownOf(w: Waited, t: Task | undefined): Shown {
         : t.state === 'doing' || t.state === 'blocked'
           ? t.state
           : 'queued';
-  return { ...w, title: t.title, state, acting };
+  return { ...w, title: t.title, blockedBy: t.blocked_by, state, acting };
 }
 
 /** `tasks` read and put in the order every waits view names them. */
@@ -46,8 +52,21 @@ export function useShownWaits(agent: string, tasks: readonly Waited[]): Shown[] 
 export function WaitsLine({ agent, tasks }: { agent: string; tasks: readonly Waited[] }) {
   const me = useMe();
   const nameOf = useNameOf();
+  const laterOf = useLaterWord();
   const [first, ...rest] = useShownWaits(agent, tasks);
   if (!first) return null;
+  const later = laterOf(first);
+  if (later)
+    return (
+      <span className="flex min-w-0 items-center text-xs text-muted">
+        <span className="shrink-0 whitespace-pre">{later} · </span>
+        <span className="shrink-0 whitespace-pre">
+          <Linked text={`T${first.task}`} />
+        </span>
+        {first.title && <span className="min-w-0 truncate">&nbsp;{first.title}</span>}
+        {rest.length > 0 && <span className="shrink-0 whitespace-pre"> · +{rest.length} more</span>}
+      </span>
+    );
   const mine = onViewer(first, me);
   const who = !mine && first.acting && first.acting !== agent ? nameOf(first.acting) : null;
   return (
@@ -73,7 +92,10 @@ export function WaitsRows({ agent, tasks }: { agent: string; tasks: readonly Wai
   const me = useMe();
   const nameOf = useNameOf();
   const shown = useShownWaits(agent, tasks);
+  const laterOf = useLaterWord();
   const whoOf = (t: Shown) => {
+    const later = laterOf(t);
+    if (later) return later;
     if (onViewer(t, me)) return <span className="text-warning">{t.state === 'draft' ? 'Draft' : 'Your turn'}</span>;
     return t.acting && t.acting !== agent ? nameOf(t.acting) : null;
   };

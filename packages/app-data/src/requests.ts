@@ -1,7 +1,7 @@
 // What waits on the person and what they decided, in one read.
 import { noNeeds, type ByNeed } from '@handline/app-core/shared';
 import { verdictWord } from '@handline/app-core/tasks';
-import type { LaterAt } from '@handline/app-core/requests';
+import type { LaterAt } from '@handline/app-core/shared';
 import type { RequestsDecision, RequestsViewRow } from '@handline/client';
 import { useFeed } from '#src/provider.ts';
 import { useRead } from '#src/read.ts';

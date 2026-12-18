@@ -1,5 +1,6 @@
 // Later on a task's own page: its rows in Requests put off or brought back from there.
-import { type LaterAt, laterKey, laterWhen } from '@handline/app-core/requests';
+import { laterKey } from '@handline/app-core/requests';
+import { type LaterAt, laterWhen } from '@handline/app-core/shared';
 import type { PendingRequest } from '@handline/client';
 import { useNow } from '@handline/app-react';
 import { useCluster } from '#src/connection/clusters.tsx';
