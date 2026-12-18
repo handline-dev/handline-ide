@@ -32,11 +32,19 @@ func secretsCmd(c *hlclient.Client, args []string) (int, bool) {
 	}
 	for _, s := range list {
 		m, _ := s.(map[string]any)
-		where, _ := m["scope"].(string)
-		if t, _ := m["target"].(string); t != "" {
-			where += " " + t
-		}
-		fmt.Printf("%s  %s  set %v\n", m["name"], where, m["set_at"])
+		fmt.Println(secretLine(m))
 	}
 	return 0, true
+}
+
+// secretLine marks a secret kept for runs only: no session has it in its env, and only `hl propose run --secret` may name it.
+func secretLine(m map[string]any) string {
+	where, _ := m["scope"].(string)
+	if t, _ := m["target"].(string); t != "" {
+		where += " " + t
+	}
+	if runs, _ := m["runs_only"].(bool); runs {
+		where += "  runs only"
+	}
+	return fmt.Sprintf("%s  %s  set %v", m["name"], where, m["set_at"])
 }
