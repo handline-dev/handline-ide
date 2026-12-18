@@ -362,7 +362,9 @@ export class WebTabs {
         void this.rotate(t); // the agent's connection to the page ends: nothing of it runs while the person has it
       },
       typed: (t) => {
-        if (this.mine.has(t)) this.typed.add(t);
+        if (!this.mine.has(t) || this.typed.has(t)) return;
+        this.typed.add(t);
+        this.d.forward({ kind: 'webtab_password', tab: t });
       },
     });
     return () => {

@@ -52,6 +52,18 @@ describe('web tabs an agent uses', () => {
     expect(run(held, { kind: 'webtab_user', tab: 't', agent: null }).tabs.t).toBeUndefined();
   });
 
+  it('marks a held tab whose password field the person typed into, until the hold ends', () => {
+    expect(run(EMPTY, { kind: 'webtab_user', tab: 't', agent: 'bob' }, { kind: 'webtab_password', tab: 't' }).tabs.t?.password).toBe(false);
+    const typed = run(
+      EMPTY,
+      { kind: 'webtab_user', tab: 't', agent: 'bob' },
+      { kind: 'webtab_held', tab: 't' },
+      { kind: 'webtab_password', tab: 't' },
+    );
+    expect(typed.tabs.t).toMatchObject({ held: true, password: true });
+    expect(run(typed, { kind: 'webtab_resumed', tab: 't' }).tabs.t).toMatchObject({ held: false, password: false });
+  });
+
   it('keeps a look only for a driven tab, with its act and box', () => {
     const box = { x: 1, y: 2, width: 3, height: 4 };
     expect(run(EMPTY, { kind: 'webtab_look', tab: 't', act: 'click', box }).tabs.t).toBeUndefined();
