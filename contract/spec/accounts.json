@@ -1574,9 +1574,130 @@
       "type": "string",
       "description": "The day, YYYY-MM-DD."
      },
+     "wait_median_s": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The median length in seconds, the lower middle, of the waits on the person that ended that day; null with none. A wait is a turn pushed to them on a task until the next pop of their turn on it, or their handoff of it (Ready OKs, questions and Run turns alike); one still open is no length."
+     },
+     "waits_in_visit": {
+      "type": "object",
+      "description": "The waits ended that day that the visit they were pushed in answered. A visit is a run of the person's own writes, ended by more than 30 minutes with none.",
+      "properties": {
+       "count": {
+        "type": "integer"
+       },
+       "median_s": {
+        "oneOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Their median length in seconds, the lower middle; null with none."
+       }
+      },
+      "required": [
+       "count",
+       "median_s"
+      ],
+      "additionalProperties": false
+     },
+     "waits_later": {
+      "type": "object",
+      "description": "The waits ended that day that waited for a later visit, or were pushed while the person was away.",
+      "properties": {
+       "count": {
+        "type": "integer"
+       },
+       "median_s": {
+        "oneOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Their median length in seconds, the lower middle; null with none."
+       }
+      },
+      "required": [
+       "count",
+       "median_s"
+      ],
+      "additionalProperties": false
+     },
+     "visits": {
+      "type": "object",
+      "description": "The person's visits begun that day that answered a wait (a pop of one fell in them).",
+      "properties": {
+       "count": {
+        "type": "integer"
+       },
+       "median_s": {
+        "oneOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Their median length in seconds, first write to last, the lower middle; null with none."
+       },
+       "waiting_median": {
+        "oneOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The median number of waits open as each began, over those that began with one open, the lower middle; null with none."
+       },
+       "answered_share": {
+        "oneOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The median share, 0 to 1, of the waits open as each began that it answered, over those that began with one open; null with none."
+       }
+      },
+      "required": [
+       "count",
+       "median_s",
+       "waiting_median",
+       "answered_share"
+      ],
+      "additionalProperties": false
+     },
+     "unasked_share": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The share, 0 to 1, of the tasks finished that day, not discarded, that never had a turn pushed to the person; null with none."
+     },
      "decisions": {
       "type": "integer",
-      "description": "Waits put on the person that day: turns pushed to them, asks to them, and, for the owner, permission prompts and agents' proposals raised. A Ready the land gate approved itself is none."
+      "description": "Waits put on the person that day: turns pushed to them, asks to them, and, for the owner, permission prompts and agents' proposals raised. A Ready the land gate approved itself is none. Kept in the record; the screen shows how long work waited instead."
      },
      "by": {
       "type": "object",
@@ -1636,6 +1757,11 @@
     },
     "required": [
      "day",
+     "wait_median_s",
+     "waits_in_visit",
+     "waits_later",
+     "visits",
+     "unasked_share",
      "decisions",
      "by",
      "finished",
@@ -2349,7 +2475,7 @@
   },
   {
    "name": "report.numbers",
-   "summary": "The person's three numbers for each of the last days: decisions asked of them, the median cost of a finished task, and the machines that ran agent work.",
+   "summary": "The person's numbers for each of the last days: how long work waited on them and how their visits went, decisions asked of them, the median cost of a finished task, and the machines that ran agent work.",
    "paramStructure": "by-name",
    "params": [
     {

@@ -387,7 +387,33 @@ export type ReportNumbers = {
 export type NumbersDay = {
   /** The day, YYYY-MM-DD. */
   day: string;
-  /** Waits put on the person that day: turns pushed to them, asks to them, and, for the owner, permission prompts and agents' proposals raised. A Ready the land gate approved itself is none. */
+  /** The median length in seconds, the lower middle, of the waits on the person that ended that day; null with none. A wait is a turn pushed to them on a task until the next pop of their turn on it, or their handoff of it (Ready OKs, questions and Run turns alike); one still open is no length. */
+  wait_median_s: number | null;
+  /** The waits ended that day that the visit they were pushed in answered. A visit is a run of the person's own writes, ended by more than 30 minutes with none. */
+  waits_in_visit: {
+    count: number;
+    /** Their median length in seconds, the lower middle; null with none. */
+    median_s: number | null;
+  };
+  /** The waits ended that day that waited for a later visit, or were pushed while the person was away. */
+  waits_later: {
+    count: number;
+    /** Their median length in seconds, the lower middle; null with none. */
+    median_s: number | null;
+  };
+  /** The person's visits begun that day that answered a wait (a pop of one fell in them). */
+  visits: {
+    count: number;
+    /** Their median length in seconds, first write to last, the lower middle; null with none. */
+    median_s: number | null;
+    /** The median number of waits open as each began, over those that began with one open, the lower middle; null with none. */
+    waiting_median: number | null;
+    /** The median share, 0 to 1, of the waits open as each began that it answered, over those that began with one open; null with none. */
+    answered_share: number | null;
+  };
+  /** The share, 0 to 1, of the tasks finished that day, not discarded, that never had a turn pushed to the person; null with none. */
+  unasked_share: number | null;
+  /** Waits put on the person that day: turns pushed to them, asks to them, and, for the owner, permission prompts and agents' proposals raised. A Ready the land gate approved itself is none. Kept in the record; the screen shows how long work waited instead. */
   decisions: number;
   /** decisions by need, in the words requests.view counts by. */
   by: {
