@@ -166,7 +166,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, off()
 		}
 		if !m.Owns(id, PersonOf(c)) {
-			return nil, rpc.Refused("only the person whose device it is makes it the master", "person", "")
+			return nil, rpc.Refused("only the person whose device it is makes it the main computer", "person", "")
 		}
 		if err := m.MakeMaster(id); err != nil {
 			return nil, err

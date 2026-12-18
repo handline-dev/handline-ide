@@ -65,7 +65,7 @@ func (n *netDoors) startRelay() {
 	}()
 	go func() { _ = l.srv.Serve(ln) }()
 	n.relay = &relayDoor{l: l, stop: stop, kept: kept}
-	n.cfg.Log("relay: this master is on the relay of %s", k.Server)
+	n.cfg.Log("relay: this main computer is on the relay of %s", k.Server)
 }
 
 // stopRelay closes the relay door and every connection through it.
@@ -225,7 +225,7 @@ func (d *Daemon) relayKeys() []string {
 	c := accountsrv.New(k.Server)
 	ds, err := c.Devices(k.Key)
 	if err != nil {
-		d.cfg.Log("relay: the owner machines' keys were not kept for the next master: %v", err)
+		d.cfg.Log("relay: the owner machines' keys were not kept for the next main computer: %v", err)
 		return nil
 	}
 	return ownerKeys(ds)

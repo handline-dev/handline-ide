@@ -312,7 +312,7 @@ func TestADevicesUpdateChannelIsItsMacAppsOwnAndSetAsksTheApp(t *testing.T) {
 		t.Fatalf("a lent Mac's: %v", m)
 	}
 	r := other.raw(t, `{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"update_channel","device":"n-box","value":"nightly","request_id":"ch2"}}`)
-	if gateOf(r) != "app" || !strings.Contains(fmt.Sprint(r["error"]), "only the master's picks a channel") {
+	if gateOf(r) != "app" || !strings.Contains(fmt.Sprint(r["error"]), "only the main computer's picks a channel") {
 		t.Fatalf("a lent Mac's set: %v", r)
 	}
 }
@@ -552,9 +552,9 @@ func TestAClusterUpdateEndsNamingAMachineThatCannotTakeTheBuild(t *testing.T) {
 		name, want string
 		beat       runner.Beat
 	}{
-		{"another platform", "it is plan9/mips, not the master's " + runner.Platform() + ": install Handline there",
+		{"another platform", "it is plan9/mips, not the main computer's " + runner.Platform() + ": install Handline there",
 			runner.Beat{Version: "v0", Platform: "plan9/mips"}},
-		{"a build it refused", "it refused the master's build: its sha256 is x",
+		{"a build it refused", "it refused the main computer's build: its sha256 is x",
 			runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}},
 	} {
 		d.nodes.Version = "0.42.1+1a2b3c4"

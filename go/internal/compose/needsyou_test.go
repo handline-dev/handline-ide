@@ -312,11 +312,12 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 		}
 	}
 	for why, text := range map[string]string{
-		"could not send the launch command: node cbe5b4619359618b is not linked to this master": "Could not start: its machine (MacBook Air) is offline.",
-		"account 'x' is not logged in on node cbe5b4619359618b.":                                "Could not start: its account is not logged in on MacBook Air.",
-		"could not type into %1: no server running on /private/tmp/tmux-501/handline-85e06073":  "Could not start: its terminal is gone.",
-		"the terminal did not open":                          "Could not start: the terminal did not open.",
-		"node 0123456789abcdef is not linked to this master": "Could not start: its machine is offline.",
+		"could not send the launch command: node cbe5b4619359618b is not linked to this main computer": "Could not start: its machine (MacBook Air) is offline.",
+		"account 'x' is not logged in on node cbe5b4619359618b.":                                       "Could not start: its account is not logged in on MacBook Air.",
+		"could not type into %1: no server running on /private/tmp/tmux-501/handline-85e06073":         "Could not start: its terminal is gone.",
+		"the terminal did not open":                                 "Could not start: the terminal did not open.",
+		"node 0123456789abcdef is not linked to this main computer": "Could not start: its machine is offline.",
+		"node 0123456789abcdef is not linked to this master":        "Could not start: its machine is offline.",
 	} {
 		set("STALLED", "wake", "3 "+lifecycle.WakeStall+": "+why, "why", why)
 		if n := needs("worker"); n == nil || n.Kind != "no_session" || n.Title != "Woke but didn't start" || n.Text != text || n.Detail != why {

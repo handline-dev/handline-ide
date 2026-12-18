@@ -61,7 +61,7 @@ func (r *Registry) runnerHome(node string) (string, error) {
 	home, ok := r.homes[c]
 	r.mu.Unlock()
 	if c == nil {
-		return "", errors.New("node " + node + " is not linked to this master")
+		return "", errors.New("node " + node + " is not linked to this main computer")
 	}
 	if ok {
 		return home, nil
@@ -323,7 +323,7 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if r.Launch == nil {
-		return nil, rpc.Refused("this master starts no agents", "launch", "")
+		return nil, rpc.Refused("this main computer starts no agents", "launch", "")
 	}
 	home, err := r.runnerHome(node)
 	if err != nil {
@@ -337,7 +337,7 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	if pf, _ := asked["prompt_file"].(string); pf != "" { // the wake's prompt, written here and named as it was typed there
 		pf = filepath.Clean(swap(pf, home, r.Home))
 		if filepath.Dir(pf) != filepath.Join(r.Home, "wake") || !strings.HasPrefix(filepath.Base(pf), agent+".") {
-			return nil, rpc.Refused("a runner's launch takes only the prompt the master wrote for its agent", "prompt_file", "")
+			return nil, rpc.Refused("a runner's launch takes only the prompt the main computer wrote for its agent", "prompt_file", "")
 		}
 		params["prompt_file"] = pf
 	}

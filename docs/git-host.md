@@ -33,10 +33,10 @@ All of it goes through the `gh` CLI's own login: Handline never sees a token.
 - **Writes are the agent's.** An agent pushes its branch, opens its pull request and comments with whatever identity its
   team gave its environment (its own `gh` login, a bot account or an app). The daemon writes nothing to GitHub: it never
   merges, comments or changes branch protection.
-- **Runners.** `gh` runs only on the master. An agent on a runner opens its pull request under the runner's login; if the
-  master's login cannot see that repository, every read of the pull request comes back as gone: its card says so, its
+- **Runners.** `gh` runs only on the main computer. An agent on a runner opens its pull request under the runner's login; if the
+  main computer's login cannot see that repository, every read of the pull request comes back as gone: its card says so, its
   branch shows no chip, and a gate on it fails after three such reads and gives the task back with `gone: ...`. Give the
-  master's login access to the repository; a per-agent identity for reads does not exist.
+  main computer's login access to the repository; a per-agent identity for reads does not exist.
 
 ## Rules for what follows
 

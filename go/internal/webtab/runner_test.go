@@ -184,7 +184,7 @@ func TestTheRunnersDoorJoinsThePageThroughTheMaster(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			if lost {
-				return nil, errors.New("the master cannot be reached now")
+				return nil, errors.New("the main computer cannot be reached now")
 			}
 			ws, _, err := dialWS("ws" + strings.TrimPrefix(door.URL, "http") + "/webtab?page=" + tok)
 			return ws, err

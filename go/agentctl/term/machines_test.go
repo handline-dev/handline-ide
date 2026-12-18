@@ -173,7 +173,7 @@ func TestARunnerNotReachedCannotSay(t *testing.T) {
 
 type downRemote struct{ *fakeRemote }
 
-var errDown = errors.New("node box is not linked to this master")
+var errDown = errors.New("node box is not linked to this main computer")
 
 func (downRemote) Screen(string, string, int) ([]string, error) { return nil, errDown }
 func (downRemote) Keys(string, string, string, bool) error      { return errDown }

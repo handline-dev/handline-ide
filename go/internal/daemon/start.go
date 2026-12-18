@@ -129,7 +129,7 @@ func (cfg Config) withDefaults() (Config, error) {
 // error once taken, for the caller to release.
 func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 	if err := PutBoardBack(cfg.Home, cfg.DBFile, cfg.Log); err != nil {
-		return nil, nil, fmt.Errorf("put back the board set aside for a master: %w", err)
+		return nil, nil, fmt.Errorf("put back the board set aside for a main computer: %w", err)
 	}
 	db, serving, err := store.Serve(cfg.DBFile)
 	if err != nil {
@@ -145,7 +145,7 @@ func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 	}
 	if err := applyPromotion(db, cfg.Home, joined.NodeIDOf(cfg.Home), time.Now()); err != nil {
 		db.Close()
-		return nil, serving, fmt.Errorf("take over as master: %w", err)
+		return nil, serving, fmt.Errorf("take over as the main computer: %w", err)
 	}
 	return db, serving, nil
 }
@@ -197,7 +197,7 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.Updating = d.updatingTo
 	if exe, err := os.Executable(); err == nil { // a runner of this platform on another version is handed this build
 		if d.nodes.Build, err = nodes.OpenBuild(paths.Resolved(exe)); err != nil {
-			cfg.Log("the build this master runs is not handed to its runners: %v", err)
+			cfg.Log("the build this main computer runs is not handed to its runners: %v", err)
 		}
 	}
 	d.wireNodeReports()
@@ -289,7 +289,7 @@ func (d *Daemon) opened() {
 	cfg := d.cfg
 	if d.moves() {
 		if err := d.ensureOwn(); err != nil {
-			cfg.Log("master: no device of its own, so a newer master cannot take this one back as a runner: %v", err)
+			cfg.Log("master: no device of its own, so a newer main computer cannot take this one back as a runner: %v", err)
 		}
 	}
 	if err := adminwrites.EnsureClusterName(d.db); err != nil {

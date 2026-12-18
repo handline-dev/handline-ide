@@ -46,7 +46,7 @@ func (a Accounts) MadeByMasterLogin(name string) bool {
 }
 
 // ErrNotMasterLogin is a folder LogOutFolder leaves: one no login of a master made, the machine's own.
-var ErrNotMasterLogin = errors.New("no login of a master made this account folder")
+var ErrNotMasterLogin = errors.New("no login of a main computer made this account folder")
 
 // LogOutFolder logs out the account folder name a login a master started made here (a runner's) with the vendor's own logout, run by
 // run as Remove's is, whatever the login state reads (a stalled login still holds its credential), and deletes the folder. Any other

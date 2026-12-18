@@ -61,7 +61,7 @@ func (r *Runner) dialTab(token string) (*websocket.Conn, error) {
 	case errors.As(err, &refused):
 		return nil, &webtab.PageRefused{Status: refused.Status, Msg: strings.TrimPrefix(refused.Said, "refused: ")}
 	case err != nil:
-		return nil, errors.New("the master cannot be reached now")
+		return nil, errors.New("the main computer cannot be reached now")
 	}
 	return ws, nil
 }

@@ -79,10 +79,10 @@ func (c *Client) Connect(id string) (int64, error) {
 	}
 	c.mu.Unlock()
 	if err != nil { // its text names the master's address
-		log.Printf("phone: no way to the master after %v", time.Since(t0).Round(time.Millisecond))
+		log.Printf("phone: no way to the main computer after %v", time.Since(t0).Round(time.Millisecond))
 		return 0, errors.New("the computer does not answer")
 	}
-	log.Printf("phone: to the master by %s in %v", way, time.Since(t0).Round(time.Millisecond))
+	log.Printf("phone: to the main computer by %s in %v", way, time.Since(t0).Round(time.Millisecond))
 	l := &link{cluster: id, way: way, token: m.Token, ws: ws, ask: make(chan struct{}, 1), over: make(chan struct{})}
 	c.mu.Lock()
 	c.next++

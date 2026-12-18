@@ -47,7 +47,7 @@ func Ask(addr, fp, token, client string, then func(l *rpc.Link, m MasterSays) er
 	}
 	m := MasterIn(got)
 	if m.Node == "" {
-		return m, fmt.Errorf("%s names no master", addr)
+		return m, fmt.Errorf("%s names no main computer", addr)
 	}
 	if then != nil {
 		return m, then(l, m)

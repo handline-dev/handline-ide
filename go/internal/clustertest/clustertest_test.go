@@ -77,7 +77,7 @@ func TestARunnerRunsLinkedToTheMasterAndForwardsOnlyItsAgents(t *testing.T) {
 	r := c.Runners[0]
 	for end := time.Now().Add(cluster.JoinWait); ; time.Sleep(100 * time.Millisecond) {
 		b, _ := os.ReadFile(r.Log())
-		if strings.Contains(string(b), "runner mode") && strings.Contains(string(b), "linked to the master") {
+		if strings.Contains(string(b), "runner mode") && strings.Contains(string(b), "linked to the main computer") {
 			break
 		}
 		if time.Now().After(end) {
@@ -122,7 +122,7 @@ func TestARevokedRunnerStopsDialling(t *testing.T) {
 	t.Parallel()
 	c := Start(t, Opts{})
 	r := c.Runners[0]
-	waitFor(t, "link", func() bool { return logSays(r, "runner: linked to the master") })
+	waitFor(t, "link", func() bool { return logSays(r, "runner: linked to the main computer") })
 	m, ok := r.Joined()
 	if !ok {
 		t.Fatal("the runner joined no master")
@@ -135,7 +135,7 @@ func TestARevokedRunnerStopsDialling(t *testing.T) {
 	from := logSize(r)
 	time.Sleep(4 * time.Second) // past its first two waits to dial again, 1 s and 2 s
 	b, _ := os.ReadFile(r.Log())
-	if after := string(b[from:]); strings.Contains(after, "link to the master") {
+	if after := string(b[from:]); strings.Contains(after, "link to the main computer") {
 		t.Fatalf("it dials on: %s", after)
 	}
 	if n := strings.Count(string(b), "no longer knows this machine's device"); n != 1 {

@@ -75,7 +75,7 @@ func (r *Runner) startLogin(m *weblogin.Manager, account string, f loginFor) (an
 			return nil, rpc.Refused("the account's folder cannot be marked "+vendor+" here", "state", "")
 		}
 		if err := os.WriteFile(filepath.Join(folder, team.MasterLoginMark), nil, 0o600); err != nil {
-			return nil, rpc.Refused("the account's folder cannot be marked as the master's here", "state", "")
+			return nil, rpc.Refused("the account's folder cannot be marked as the main computer's here", "state", "")
 		}
 	}
 	dir, err := team.AccountConfigDir(r.cfg.AccountsHome, account)

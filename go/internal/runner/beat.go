@@ -38,7 +38,7 @@ func (r *Runner) heartbeats() {
 		}
 		told = appProgressOf(r.cfg.Home)
 		if err := r.SendBeat(); err != nil {
-			r.cfg.Log("runner: the heartbeat did not reach the master: %v", err)
+			r.cfg.Log("runner: the heartbeat did not reach the main computer: %v", err)
 		}
 	}
 }

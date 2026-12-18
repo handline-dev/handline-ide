@@ -241,7 +241,7 @@ func (s DeviceStore) KeepOwn(d devices.Device, keptHash, tokenHash string) (devi
 		return "", false, err
 	}
 	if !person.Valid {
-		return "", false, errors.New("the master's node row names no person")
+		return "", false, errors.New("the main computer's node row names no person")
 	}
 	if dev.Valid && keptHash != "" {
 		var n int

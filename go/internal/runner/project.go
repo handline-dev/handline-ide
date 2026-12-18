@@ -18,7 +18,7 @@ import (
 func (r *Runner) project(p map[string]any) (any, error) {
 	machine, _ := p["machine"].(string)
 	if machine == "" {
-		return nil, rpc.BadRequestError("machine is the runner's own name as the master knows it", "machine", rpc.InvalidParams)
+		return nil, rpc.BadRequestError("machine is the runner's own name as the main computer knows it", "machine", rpc.InvalidParams)
 	}
 	if op, _ := p["op"].(string); slices.Contains(projectdir.Ops, op) {
 		got, err := projectdir.Serve(op, p)

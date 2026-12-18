@@ -228,7 +228,7 @@ func startFailedText(q db.Q, why string) string {
 		}
 	}
 	switch {
-	case strings.Contains(why, "is not linked to this master"):
+	case strings.Contains(why, "is not linked to this main computer"), strings.Contains(why, "is not linked to this master"): // the second: a stall kept from before the wording changed
 		return fmt.Sprintf("Could not start: %s is offline.", machine)
 	case strings.Contains(why, "is not logged in on node"):
 		return fmt.Sprintf("Could not start: its account is not logged in on %s.", on)

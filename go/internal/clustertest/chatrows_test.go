@@ -134,7 +134,7 @@ func TestAChatAgentsLinesOnARunnerAreKeptPastAMasterRestart(t *testing.T) {
 	if err := c.Master.Restart(); err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(MoveWait); !strings.Contains(logPast(r, from), "runner: linked to the master at"); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(MoveWait); !strings.Contains(logPast(r, from), "runner: linked to the main computer at"); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the runner did not link again")
 		}

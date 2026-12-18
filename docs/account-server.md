@@ -101,8 +101,8 @@ A call an owner machine alone may make gets `403 forbidden` from another device.
 carries its ticket, and the inviter's and the cluster's names ride only in the link's `#` fragment for the link page to
 show; the server never sees them.
 
-Joining a machine elsewhere: the master's join link carries a ticket. The joining machine redeems it for a guest
-relay token, reaches the master through the relay, and the master registers it with `POST /v1/devices` and hands it
+Joining a machine elsewhere: the main computer's join link carries a ticket. The joining machine redeems it for a guest
+relay token, reaches the main computer through the relay, and the main computer registers it with `POST /v1/devices` and hands it
 the key over their encrypted channel. `GET /v1/devices` is how a phone that signed in learns the owner machines'
 public keys.
 
@@ -152,7 +152,7 @@ The plan sets the allowance a relay token carries (see Allowance).
 
 ## Notices
 
-A phone's notice goes from its master to the account server, which alone holds the push key, and on to Apple. Only
+A phone's notice goes from its main computer to the account server, which alone holds the push key, and on to Apple. Only
 iPhones get notices.
 
 `POST /v1/push` with an owner machine's device key sends one:
@@ -172,8 +172,8 @@ It answers `204` once Apple has taken it. Refusals:
 |---|---|
 | `400 invalid_request` | a field is missing or wrong, or a silent push has neither `badge` nor `sealed` |
 | `403 forbidden` | the device is not an owner machine |
-| `410 gone` | Apple says the address is dead or no address of this build; the master forgets it |
-| `429 rate_limited` | the owner's account sent more than about 300 in a minute; the master tries again |
+| `410 gone` | Apple says the address is dead or no address of this build; the main computer forgets it |
+| `429 rate_limited` | the owner's account sent more than about 300 in a minute; the main computer tries again |
 | `502 push_failed` | Apple refused it or did not answer |
 | `503 not_configured` | the server has no push key |
 
@@ -187,8 +187,8 @@ wakes the app.
 `sealed` is base64url, no padding, of an HPKE message (RFC 9180, base mode) for the public key the phone gave when it
 paired (`enc_pub`): DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, no associated data. The first 32 bytes
 are the encapsulated key and the rest is the ciphertext. The info is `handline notice v1 ` (with the space at its end)
-followed by the lowercase hex SHA-256 of the phone's token at its master. The account server has never seen that
-token, so it cannot make up a notice that opens. The master seals only for the key it was given itself, never one from
+followed by the lowercase hex SHA-256 of the phone's token at its main computer. The account server has never seen that
+token, so it cannot make up a notice that opens. The main computer seals only for the key it was given itself, never one from
 `GET /v1/devices`.
 
 Inside is JSON, one of two shapes:

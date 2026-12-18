@@ -70,7 +70,7 @@ func (d *Daemon) number() int64 { return d.master.number.Load() }
 func (d *Daemon) readNumber() error {
 	var n int64
 	if err := d.db.QueryRow("SELECT master_number FROM nodes WHERE id = ?", d.nodes.Self).Scan(&n); err != nil {
-		return fmt.Errorf("the master number: %w", err)
+		return fmt.Errorf("read the main computer's number: %w", err)
 	}
 	d.master.number.Store(n)
 	return nil
@@ -254,7 +254,7 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 	if !d.master.moving.CompareAndSwap(false, true) { // a handover joins the next master by itself
 		return false
 	}
-	d.cfg.Log("master: %s is master number %d, above this one's %d: this machine joins it as a runner", best.Node, says.Number, mine)
+	d.cfg.Log("master: %s is the main computer, number %d, above this one's %d: this machine joins it as a runner", best.Node, says.Number, mine)
 	d.becomeRunner(joined.Master{Addr: best.Addr, Fingerprint: best.FP, Token: own.Token, Device: own.Device,
 		At: time.Now().Unix(), Node: best.Node, Number: says.Number})
 	return true
@@ -263,13 +263,13 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 // becomeRunner holds the writes, keeps m as the master this home joined with its own device's token and the owner machines' keys, and
 // has main stop the tick and start it again: as a runner, which sets this board aside unchanged.
 func (d *Daemon) becomeRunner(m joined.Master) {
-	d.master.hold(d.ownName() + " is no longer the master: it joins the master at " + m.Addr)
+	d.master.hold(d.ownName() + " is no longer the main computer: it joins the main computer at " + m.Addr)
 	m.Keys = d.relayKeys()
 	if err := joined.KeepSetAside(d.cfg.Home, joined.SetAside{Since: time.Now().Unix(), Master: m.Number}); err != nil {
 		d.cfg.Log("master: the set-aside board was not noted: %v", err)
 	}
 	if err := joined.Become(d.cfg.Home, m); err != nil { // started again as master, its start check tries again
-		d.cfg.Log("master: the master to join was not kept: %v", err)
+		d.cfg.Log("master: the main computer to join was not kept: %v", err)
 	}
 	d.master.startAgain()
 }
@@ -284,21 +284,21 @@ func (d *Daemon) stopWork() {
 // canHandOver is why this master cannot hand over to node now, nil when it can; it answers its own device and node's door.
 func (d *Daemon) canHandOver(node string) (own joined.Own, addr, fp string, err error) {
 	if d.copier == nil || d.nodes.Copy == nil || !d.moves() {
-		return own, "", "", rpc.Refused("this master keeps no copy of its board now", "copy", "")
+		return own, "", "", rpc.Refused("this main computer keeps no copy of its board now", "copy", "")
 	}
 	if d.nodes.CopyOf(node) == nil {
 		return own, "", "", rpc.Refused("that machine does not hold the board's copy yet", "copy", "")
 	}
 	own, ok := joined.OwnOf(d.cfg.Home)
 	if !ok {
-		return own, "", "", rpc.Refused("this master has no device of its own to join the next one with", "device", "")
+		return own, "", "", rpc.Refused("this main computer has no device of its own to join the next one with", "device", "")
 	}
 	var a, f sql.NullString
 	if err := d.db.QueryRow("SELECT door, door_fp FROM nodes WHERE id = ?", node).Scan(&a, &f); err != nil {
 		return own, "", "", fmt.Errorf("the door of node %s: %w", node, err)
 	}
 	if a.String == "" {
-		return own, "", "", rpc.Refused("that machine has no network door to serve as master", "door", "")
+		return own, "", "", rpc.Refused("that machine has no network door to serve as the main computer", "door", "")
 	}
 	return own, a.String, f.String, nil
 }
@@ -311,14 +311,14 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 		return nil, rpc.Refused("node.handover is a runner's own call, on its link", "node", "")
 	}
 	if c.Door == rpc.RelayDoor { // the board's copy is not sent over the relay, so its last changes would never arrive
-		return nil, rpc.Refused("the master hands over only on a direct link: the board's copy is not sent over the relay", "relay", "")
+		return nil, rpc.Refused("the main computer hands over only on a direct link: the board's copy is not sent over the relay", "relay", "")
 	}
 	own, addr, fp, err := d.canHandOver(node)
 	if err != nil {
 		return nil, err
 	}
 	if !d.master.moving.CompareAndSwap(false, true) {
-		return nil, rpc.Refused("the master is already moving to another machine", "master", "")
+		return nil, rpc.Refused("the main computer is already moving to another machine", "master", "")
 	}
 	number := d.number() + 1
 	ctx, cancel := context.WithTimeout(context.Background(), runner.HandoverWait)
@@ -330,7 +330,7 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 		case <-ctx.Done():
 		}
 	}()
-	d.master.hold("the master is moving to another machine")
+	d.master.hold("the main computer is moving to another machine")
 	// A write let in before the hold commits before the board is synced, so none is answered here and missing there.
 	err = d.master.writes.Drain(ctx)
 	if err != nil {
@@ -345,13 +345,13 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 		err = errors.New("that machine did not take the board's last changes in time")
 	}
 	if err != nil {
-		d.cfg.Log("master: the move to %s did not finish, so this master starts again: %v", node, err)
+		d.cfg.Log("master: the move to %s did not finish, so this main computer starts again: %v", node, err)
 		d.master.startAgain() // the work stopped does not resume in place
-		return nil, rpc.Refused("the master did not hand over: "+err.Error(), "copy", "")
+		return nil, rpc.Refused("the main computer did not hand over: "+err.Error(), "copy", "")
 	}
 	m := joined.Master{Addr: addr, Fingerprint: fp, Token: own.Token, Device: own.Device, At: time.Now().Unix(), Node: node,
 		Number: number}
 	c.AfterReply(func() { d.becomeRunner(m) })
-	d.cfg.Log("master: handing over to %s as master number %d", node, number)
+	d.cfg.Log("master: handing over to %s as the main computer, number %d", node, number)
 	return map[string]any{"number": number}, nil
 }

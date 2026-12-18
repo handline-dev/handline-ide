@@ -213,7 +213,7 @@ func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email 
 	}
 	r := reply.Result
 	if r.Token == "" || r.Device == "" {
-		return lost(errors.New("the master answered no token"))
+		return lost(errors.New("the main computer answered no token"))
 	}
 	if r.Node != "" && r.Node != j.Node {
 		if err := joined.KeepNodeID(home, r.Node); err != nil {

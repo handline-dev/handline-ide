@@ -139,7 +139,7 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 	id, _ := p["id"].(string)
 	machine, _ := p["machine"].(string)
 	if machine == "" {
-		return nil, refuse("machine", "machine is the runner's own name as the master knows it")
+		return nil, refuse("machine", "machine is the runner's own name as the main computer knows it")
 	}
 	if op != "remove" && !idPattern.MatchString(id) {
 		return nil, refuse("id", "id is a move's id, as NewID makes it")

@@ -199,7 +199,7 @@ func (d *Daemon) keepGrant(g accountsrv.Grant) error {
 	if err := accountsrv.Save(d.cfg.Home, k); err != nil {
 		return err
 	}
-	d.cfg.Log("sign-in: this master is signed in at %s", k.Server)
+	d.cfg.Log("sign-in: this main computer is signed in at %s", k.Server)
 	if d.net != nil {
 		d.net.stopRelay() // a door of an earlier grant
 		d.net.startRelay()

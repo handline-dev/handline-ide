@@ -76,15 +76,15 @@ func (r *Runner) takeBuild(o BuildOffer) {
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		r.cfg.Log("runner: the master runs Handline %s: taking its build", o.Version)
+		r.cfg.Log("runner: the main computer runs Handline %s: taking its build", o.Version)
 		if err := fetchBuild(r.cfg.Home, o, r.readPiece); err != nil {
 			var bad *badBuild
 			if !errors.As(err, &bad) { // the link ended, or the disk: the next heartbeat's answer tries again
-				r.cfg.Log("runner: the master's build %s did not arrive: %v", o.Version, err)
+				r.cfg.Log("runner: the main computer's build %s did not arrive: %v", o.Version, err)
 				r.fetching.Store(false)
 				return
 			}
-			r.cfg.Log("runner: the master's build %s was refused: %v", o.Version, err)
+			r.cfg.Log("runner: the main computer's build %s was refused: %v", o.Version, err)
 			r.mu.Lock()
 			r.refusedBuild[o.Version] = err.Error()
 			r.mu.Unlock()
@@ -95,7 +95,7 @@ func (r *Runner) takeBuild(o BuildOffer) {
 		r.mu.Lock()
 		r.againExe = KeptBuild(r.cfg.Home, o.Version)
 		r.mu.Unlock()
-		r.cfg.Log("runner: took the master's build %s: starting again on it", o.Version)
+		r.cfg.Log("runner: took the main computer's build %s: starting again on it", o.Version)
 		r.againOnce.Do(func() { close(r.again) })
 	}()
 }
@@ -111,12 +111,12 @@ func fetchBuild(home string, o BuildOffer, read func(name string, off int64) ([]
 	names := map[string]bool{}
 	for _, f := range o.Files {
 		if !slices.Contains(BuildNames, f.Name) || names[f.Name] {
-			return &badBuild{fmt.Sprintf("the master's build names the file %q", f.Name)}
+			return &badBuild{fmt.Sprintf("the main computer's build names the file %q", f.Name)}
 		}
 		names[f.Name] = true
 	}
 	if len(names) != len(BuildNames) {
-		return &badBuild{"the master's build lacks a file of " + strings.Join(BuildNames, " and ")}
+		return &badBuild{"the main computer's build lacks a file of " + strings.Join(BuildNames, " and ")}
 	}
 	dir := BuildDir(home)
 	tmp := dir + ".part"
@@ -161,10 +161,10 @@ func fetchFile(path string, f BuildFile, read func(name string, off int64) ([]by
 			return err
 		}
 		if len(data) == 0 {
-			return fmt.Errorf("the master sent %d of its %d bytes", off, f.Size)
+			return fmt.Errorf("the main computer sent %d of its %d bytes", off, f.Size)
 		}
 		if off+int64(len(data)) > f.Size {
-			return &badBuild{fmt.Sprintf("the master sent more than its %d bytes", f.Size)}
+			return &badBuild{fmt.Sprintf("the main computer sent more than its %d bytes", f.Size)}
 		}
 		h.Write(data)
 		if _, err := out.Write(data); err != nil {
@@ -173,7 +173,7 @@ func fetchFile(path string, f BuildFile, read func(name string, off int64) ([]by
 		off += int64(len(data))
 	}
 	if sum := hex.EncodeToString(h.Sum(nil)); sum != f.Sum {
-		return &badBuild{fmt.Sprintf("its sha256 is %s, not the %s the master named", sum, f.Sum)}
+		return &badBuild{fmt.Sprintf("its sha256 is %s, not the %s the main computer named", sum, f.Sum)}
 	}
 	return out.Close()
 }
@@ -182,7 +182,7 @@ func fetchFile(path string, f BuildFile, read func(name string, off int64) ([]by
 func (r *Runner) readPiece(name string, off int64) ([]byte, error) {
 	l := r.linked()
 	if l == nil {
-		return nil, errors.New("the link to the master ended")
+		return nil, errors.New("the link to the main computer ended")
 	}
 	got, err := l.Call("node.build.read", map[string]any{"name": name, "offset": off}, hlclient.Quick)
 	if err != nil {
@@ -192,7 +192,7 @@ func (r *Runner) readPiece(name string, off int64) ([]byte, error) {
 		Data []byte `json:"data"`
 	}
 	if b, err := json.Marshal(got); err != nil || json.Unmarshal(b, &piece) != nil {
-		return nil, errors.New("the master's answer is not a piece of the file")
+		return nil, errors.New("the main computer's answer is not a piece of the file")
 	}
 	return piece.Data, nil
 }

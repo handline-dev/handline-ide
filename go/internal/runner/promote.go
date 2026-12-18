@@ -46,14 +46,14 @@ func (r *Runner) obey(m joined.Master) {
 		return
 	}
 	if err := joined.Keep(r.cfg.Home, m); err != nil {
-		r.cfg.Log("runner: the master %s was not kept for the next start: %v", m.Addr, err)
+		r.cfg.Log("runner: the main computer %s was not kept for the next start: %v", m.Addr, err)
 	}
 }
 
 // heard is what a master's hello says of it, set on the master this runner obeys: an older master than the one it obeys is refused.
 func (r *Runner) heard(m joined.Master, says hlclient.MasterSays) (joined.Master, error) {
 	if m.Node != "" && says.Node != m.Node && !says.Above(m.Number, m.Node) || says.Number < m.Number {
-		return m, fmt.Errorf("%s is master number %d, below the %d this runner obeys", m.Addr, says.Number, m.Number)
+		return m, fmt.Errorf("%s is the main computer, number %d, below the %d this runner obeys", m.Addr, says.Number, m.Number)
 	}
 	if says.Node != "" {
 		m.Node = says.Node
@@ -123,7 +123,7 @@ func (r *Runner) masterAnswers(doors []hlclient.Door, over <-chan struct{}) bool
 	if best.Addr == m.Addr && best.FP == m.Fingerprint {
 		return true
 	}
-	r.cfg.Log("runner: %s is master number %d now, at %s", best.Node, says.Number, best.Addr)
+	r.cfg.Log("runner: %s is the main computer now, number %d, at %s", best.Node, says.Number, best.Addr)
 	m.Addr, m.Fingerprint, m.Node, m.Number = best.Addr, best.FP, best.Node, says.Number
 	r.obey(m)
 	return true
@@ -159,7 +159,7 @@ func (r *Runner) promoteAsked() (any, error) {
 	go func() {
 		defer r.wg.Done()
 		if _, err := r.takeOver(); err != nil {
-			r.cfg.Log("runner: the master asked this machine to take over, and it did not: %v", err)
+			r.cfg.Log("runner: the main computer asked this machine to take over, and it did not: %v", err)
 			return
 		}
 		r.becameMaster()
@@ -186,7 +186,7 @@ func (r *Runner) claim() error {
 		return rpc.Refused("this runner has no board file to take over to", "board", "")
 	}
 	if r.door() == nil {
-		return rpc.Refused("this machine has no network door to serve as master (handlined -listen)", "door", "")
+		return rpc.Refused("this machine has no network door to serve as the main computer (handlined -listen)", "door", "")
 	}
 	if files, err := boardcopy.List(boardcopy.Dir(r.cfg.Home)); err != nil {
 		return err
@@ -194,7 +194,7 @@ func (r *Runner) claim() error {
 		return rpc.Refused("this machine keeps no copy of the board: only the owner's machines do, once they have pulled one", "copy", "")
 	}
 	if !r.promoting.CompareAndSwap(false, true) {
-		return rpc.Refused("this machine is already being made the master", "state", "")
+		return rpc.Refused("this machine is already being made the main computer", "state", "")
 	}
 	return nil
 }
@@ -212,16 +212,16 @@ func (r *Runner) takeOver() (map[string]any, error) {
 	p := joined.Promotion{Number: max(m.Number, 1) + 1, From: m.Node}
 	handedOver := false
 	if l := r.linked(); l != nil {
-		r.cfg.Log("runner: asking the master to hand over")
+		r.cfg.Log("runner: asking the main computer to hand over")
 		got, err := l.Call("node.handover", map[string]any{}, 2*HandoverWait)
 		var refused *rpc.Error
 		switch {
 		case errors.As(err, &refused): // it answered no: nothing moves
-			return nil, fmt.Errorf("the master did not hand over: %w", err)
+			return nil, fmt.Errorf("the main computer did not hand over: %w", err)
 		case r.stopping(): // the link ended because this runner stops: that is no word from the master
-			return nil, fmt.Errorf("this runner stopped while the master handed over: %w", err)
+			return nil, fmt.Errorf("this runner stopped while the main computer handed over: %w", err)
 		case err != nil: // no answer: it may have stepped down meanwhile, or asks the owner's machines once it runs again
-			r.cfg.Log("runner: the master did not answer the handover (%v), so this machine takes over from its copy", err)
+			r.cfg.Log("runner: the main computer did not answer the handover (%v), so this machine takes over from its copy", err)
 		default:
 			if n, ok := rpc.AsInt(got["number"]); ok && n > m.Number {
 				p.Number = n
@@ -238,7 +238,7 @@ func (r *Runner) takeOver() (map[string]any, error) {
 		return nil, err
 	}
 	done = true
-	r.cfg.Log("runner: made the master, number %d", p.Number)
+	r.cfg.Log("runner: made the main computer, number %d", p.Number)
 	return map[string]any{"number": p.Number, "handed_over": handedOver}, nil
 }
 

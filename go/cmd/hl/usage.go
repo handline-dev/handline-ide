@@ -99,7 +99,7 @@ var usages = map[string][2]string{
 	"init":             {`hl init`, `hl init`},
 	"launch":           {launchUsage, `hl launch shop/sea`},
 	"device":           {`hl device pair [--name N] | hl device join <link> | hl device update <device> | hl device update all | hl device rename <device> "<name>"`, `hl device rename dev_1a2b3c "Studio Mac"`},
-	"node":             {`hl node promote (run on one of the owner's machines that joined: it becomes the master)`, `hl node promote`},
+	"node":             {`hl node promote (run on one of the owner's machines that joined: it becomes the main computer)`, `hl node promote`},
 	"workspace":        {`hl workspace <new|rename|delete> ... (the founder's; an agent proposes one)`, `hl workspace new shop --folder ~/code/shop`},
 	"workspace new":    {`hl workspace new [<name>] [--folder PATH] (default: this folder's git checkout; no name: the folder's)`, `hl workspace new shop --folder ~/code/shop`},
 	"workspace rename": {`hl workspace rename <workspace> --to <new name>`, `hl workspace rename shop --to store`},

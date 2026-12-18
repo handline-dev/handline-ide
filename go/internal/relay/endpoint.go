@@ -13,7 +13,7 @@ import (
 )
 
 // ErrNoMaster is a dial that found no device on the relay holding a key it trusts.
-var ErrNoMaster = errors.New("relay: no master answered on the relay")
+var ErrNoMaster = errors.New("relay: no main computer answered on the relay")
 
 // Endpoint is this device on one link: the sessions it holds with other devices, and the hellos of dials in flight.
 type Endpoint struct {

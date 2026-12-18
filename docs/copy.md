@@ -34,7 +34,7 @@ daemon sends it for the app to show.
    | Idle                 | on, with nothing to do                                                      | on, resting, finished its turn              |
    | Asleep               | no session; it wakes on its next task                                       | sleeping, parked                            |
    | device               | a computer in the cluster; "this Mac" marks only the one in front           | machine, computer                           |
-   | master               | the device that holds the board                                             | main device                                 |
+   | Main                 | the device that holds the board; "the main computer" in a sentence          | master, main device                         |
    | workspace            | a team of agents and its folder; "office" only in Town's picture            | team, project, office board                 |
    | Approve / Send back  | the answer to finished work                                                 | OK, merge                                   |
    | Allow / Deny         | the answer to a permission or a proposal                                    | Run, Yes                                    |
