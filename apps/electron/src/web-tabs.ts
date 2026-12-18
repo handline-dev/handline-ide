@@ -65,6 +65,9 @@ export class WebTabs {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     this.serving = true;
     this.serve();
+    // A window loaded anew knows no hold: the ones that last are told again.
+    for (const tab of this.holds) this.d.forward({ kind: 'webtab_held', tab });
+    for (const tab of this.typed) this.d.forward({ kind: 'webtab_password', tab });
     return { ok: true };
   }
 
@@ -102,6 +105,7 @@ export class WebTabs {
   /** The daemon connection dropped: who drives which tab is said again on the next serve. */
   forget(): void {
     const driven = [...this.users.keys()];
+    for (const tab of this.holds) this.d.forward({ kind: 'webtab_resumed', tab });
     this.users.clear();
     this.remaking.clear();
     this.holds.clear();

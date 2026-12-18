@@ -262,6 +262,26 @@ test('a daemon connection that drops ends the endpoint of the agent driving a ta
   assert.deepEqual(t.served.slice(n), ['drop', 'serve']);
 });
 
+test("a hold the window lost is told again when it loads anew, and one the daemon's drop ended is told ended", async () => {
+  const t = setup();
+  const tick = () => new Promise((r) => setImmediate(r));
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  await tick();
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  t.focus.password = true;
+  t.emit('before-input-event', { type: 'keyDown' });
+  await tick();
+  const n = t.forwarded.length;
+  t.tabs.ready(caller);
+  assert.deepEqual(t.forwarded.slice(n), ['webtab_held', 'webtab_password']);
+  t.tabs.forget();
+  assert.deepEqual(t.forwarded.slice(-1), ['webtab_resumed']);
+  const m = t.forwarded.length;
+  t.tabs.ready(caller);
+  assert.deepEqual(t.forwarded.slice(m), [], 'no hold is left to tell');
+});
+
 test("a watched tab is pictured until the watch ends; a watch's take pauses it as a click does, and its holder's input holds nothing new", async () => {
   const t = setup();
   const tick = () => new Promise((r) => setImmediate(r));
