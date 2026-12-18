@@ -1,6 +1,6 @@
-// What a town window's tab bar does (Windows.tsx): its handle carries it to the place on the half it is let go on, or onto another tab
-// bar; let go by a side of the town it hides its window there, and on the other window it swaps the two. Its menu closes it, moves it to
-// the other place or swaps the two, hides it or gives it all the room (Fill); its first tab bar has the Fill button.
+// What a town window's tab bar does (Windows.tsx): its handle carries it to the place on the half it is let go on, or onto another tab bar;
+// by a side of the town it hides its window, at the top it fills the room, on the other window it swaps the two, and a filled window let
+// go on itself is back at its width. Its menu closes, moves, swaps, hides or fills (Fill); its first tab bar has the Fill button.
 import { ArrowLeftRight, Maximize2, Minimize2, PanelLeftClose, PanelRightClose, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from 'react';
 import { Workspace, type Dispatch, type Grip, type IconFor } from '#src/Workspace.tsx';
@@ -9,7 +9,17 @@ import { showBox, showSwap } from '#src/ui/dnd.tsx';
 import { holds, panes, type Pane } from '#src/layout/tree.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
-import { other, reduceWindows, sideOf, type Moving, type Side, type Win, type WindowAction, type Windows } from '#src/town/windows.ts';
+import {
+  other,
+  reduceWindows,
+  sideOf,
+  type Moving,
+  type Side,
+  type Win,
+  type WindowAction,
+  type Windows,
+  unfilled,
+} from '#src/town/windows.ts';
 
 /** Narrower than this, the town is a phone's: the right window is a sheet under the picture. */
 const PHONE = 640;
@@ -39,11 +49,14 @@ const all = (p: Pane): Moving => ({ from: p.id, tabs: p.tabs.map((t) => t.id), s
 const HIDE_ZONE = 48;
 /** How fast sideways, in px a millisecond, the grip let go throws its window to hide at that side, wherever it is let go. */
 const THROW = 1.5;
+/** How far below the town's top, in px, the grip let go gives its window all the room: above the windows' own tab bars. */
+const FILL_ZONE = 8;
 const SWAP: WindowAction = { type: 'swap' };
 
 type Box = { left: number; top: number; width: number; height: number };
-/** What the grip of a window at `side` does let go: hides the window at a side, or swaps the two; null: as a tab bar's grip does. */
-type Aim = { hide: Side } | { swap: true } | null;
+/** What the grip of a window at `side` does let go: hides the window at a side, gives it all the room, or swaps the two; null: as a tab
+ *  bar's grip does. */
+type Aim = { hide: Side } | { fill: true } | { swap: true } | null;
 
 export function aimOf({
   w,
@@ -64,12 +77,13 @@ export function aimOf({
   speed?: At;
 }): Aim {
   if (speed && Math.abs(speed.x) >= THROW && Math.abs(speed.x) > 2 * Math.abs(speed.y)) return { hide: speed.x < 0 ? 'left' : 'right' };
+  if (at.y < town.top + FILL_ZONE && at.x >= town.left + HIDE_ZONE && at.x <= town.right - HIDE_ZONE) return { fill: true };
   if (at.y >= town.top && at.y <= town.bottom) {
     if (at.x < town.left + HIDE_ZONE) return { hide: 'left' };
     if (at.x > town.right - HIDE_ZONE) return { hide: 'right' };
   }
   const there = other(side);
-  if (!w[there]) return null;
+  if (!w[there] || w.fill === side) return null;
   if (drop && 'pane' in drop) return !drop.bar && drop.zone === 'center' && sideOf(w, drop.pane) === there ? { swap: true } : null;
   return drop && halfOf(at.x) === there ? { swap: true } : null;
 }
@@ -126,8 +140,19 @@ export function useWindowGrip({
     };
     const hiddenAt = (to: Side): WindowAction[] => [...(to === side ? [] : [SWAP]), { type: 'hide', side: to }];
     const aim = (at: At, drop: PaneDrop | null, speed?: At) => (narrow ? null : aimOf({ w, side, at, drop, town: town(), halfOf, speed }));
+    // A window that fills the room, let go anywhere but on another pane, is back at its width.
+    const restores = (a: Aim, drop: PaneDrop | null) => full && !a && (!drop || !('pane' in drop) || drop.pane === pane.id);
     const showAim = (at: At, drop: PaneDrop | null) => {
       const a = aim(at, drop);
+      if (restores(a, drop)) {
+        const own = unfilled(w);
+        showBox(boxIn(own, side));
+        return true;
+      }
+      if (a && 'fill' in a) {
+        const filled = reduceWindows(w, { type: 'fill', side });
+        showBox(boxIn(filled, side));
+      }
       if (a && 'hide' in a) {
         const hid = hiddenAt(a.hide).reduce(reduceWindows, w);
         showBox(boxIn(hid, a.hide));
@@ -141,6 +166,8 @@ export function useWindowGrip({
     };
     const onDrop = (drop: PaneDrop | null, at: At, speed: At) => {
       const a = aim(at, drop, speed);
+      if (restores(a, drop)) return sizeIt();
+      if (a && 'fill' in a) return act({ type: 'fill', side });
       if (a) return 'hide' in a ? hideAt(a.hide) : swap();
       if (!drop) return;
       // A window carried whole to the empty other place slides there, as a swap carries it.

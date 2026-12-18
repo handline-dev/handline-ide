@@ -27,4 +27,20 @@ describe('a window thrown by its grip', () => {
     expect(aim({ x: 1, y: 0 })).toBeNull();
     expect(aim({ x: 2, y: 2 })).toBeNull();
   });
+
+  it("fills the room let go at the town's top, above the tab bars and clear of the sides' hide zones", () => {
+    const aim = (x: number, y: number) => aimOf({ w, side: 'right', at: { x, y }, drop: null, town, halfOf });
+    expect(aim(500, 2)).toEqual({ fill: true });
+    expect(aim(500, -20)).toEqual({ fill: true });
+    expect(aim(500, 30)).toBeNull();
+    expect(aim(20, 2)).toEqual({ hide: 'left' });
+    expect(aim(980, 2)).toEqual({ hide: 'right' });
+  });
+
+  it('swaps no window that fills the room: let go on the other half, it is back at its width', () => {
+    const both = { left: { root: {} }, right: { root: {} }, fill: 'right', folded: 'left' } as unknown as Windows;
+    const drop = { place: 'town', half: 'left' } as const;
+    expect(aimOf({ w: both, side: 'right', at: { x: 200, y: 300 }, drop, town, halfOf })).toBeNull();
+    expect(aimOf({ w: { ...both, fill: null }, side: 'right', at: { x: 200, y: 300 }, drop, town, halfOf })).toEqual({ swap: true });
+  });
 });
