@@ -18,12 +18,12 @@ func (r *Runner) macAsks() {
 	tell := func(row macask.Row) error {
 		l := r.linked()
 		if l == nil {
-			return errors.New("the master is not reached")
+			return errors.New("the main computer is not reached")
 		}
 		_, err := l.Call("node.macos_ask", map[string]any{"row": row}, hlclient.Quick)
 		var refused *hlclient.RPCError
 		if errors.As(err, &refused) { // the master answered no: told again it says no again
-			r.cfg.Log("macOS permission windows: the master did not take a row: %v", err)
+			r.cfg.Log("macOS permission windows: the main computer did not take a row: %v", err)
 			return nil
 		}
 		return err

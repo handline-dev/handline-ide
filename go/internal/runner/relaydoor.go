@@ -29,7 +29,7 @@ func (r *Runner) openRelayDoor() {
 	}
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", net.JoinHostPort("127.0.0.1", port))
 	if err != nil {
-		r.cfg.Log("runner: the master is not reached over the relay by this machine's app: %v", err)
+		r.cfg.Log("runner: the main computer is not reached over the relay by this machine's app: %v", err)
 		return
 	}
 	r.relayLn = ln

@@ -1,6 +1,6 @@
 # The relay
 
-A device and its master reach each other through the relay when no direct path works. The relay passes the
+A device and its main computer reach each other through the relay when no direct path works. The relay passes the
 devices' own encrypted messages between the devices of one cluster and keeps nothing of them; it reads only a
 frame's header. The wire below is the same on any host: moving the relay changes only its address for the daemon
 and the app.
@@ -49,18 +49,18 @@ unloaded. Two limits, both settings of the relay:
 ## Between devices
 
 Inside a frame's payload, two devices talk end to end; the relay cannot read it. A dialing device (a joined machine, the
-app, a phone) opens a session with its master, and streams inside the session, each carrying what a TCP connection to the
-master's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/relay`.
+app, a phone) opens a session with its main computer, and streams inside the session, each carrying what a TCP connection to the
+main computer's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/relay`.
 
 - **Keys:** every machine and app has a static X25519 key, kept in the protected store's `relay-keys` folder, which no
-  agent session reads; the iPhone app keeps one per cluster in the Keychain. Its public key is `enc_pub` at the account server. The pairing link carries the master's public
-  key, and a joined device is given every owner machine's, so it reaches a master that moved with no new pairing.
+  agent session reads; the iPhone app keeps one per cluster in the Keychain. Its public key is `enc_pub` at the account server. The pairing link carries the main computer's public
+  key, and a joined device is given every owner machine's, so it reaches a main computer that moved with no new pairing.
 - **Session:** Noise `Noise_IK_25519_ChaChaPoly_SHA256`, prologue the ASCII bytes `handline relay v1`. The dialer is
-  the initiator and knows the master's static key; only the device holding that key can answer, so the dialer needs to
-  know no relay device id: it sends a hello sealed to each key it trusts to every `owner` peer on the relay. The master
+  the initiator and knows the main computer's static key; only the device holding that key can answer, so the dialer needs to
+  know no relay device id: it sends a hello sealed to each key it trusts to every `owner` peer on the relay. The main computer
   takes any dialer; what it may do is its device token's to say inside the session.
 - **Payload:** one byte of type, the session id (4 bytes, big endian, the dialer's pick), then a Noise message: `1` the
-  dialer's handshake message, `2` the master's answer, `3` a transport message. A new hello from a device replaces its
+  dialer's handshake message, `2` the main computer's answer, `3` a transport message. A new hello from a device replaces its
   session.
 - **A transport message** carries its Noise nonce in the clear (8 bytes, big endian) before the ciphertext, so a dropped
   frame does not stop the ones after it; a nonce below one already taken is a replay and is dropped.
@@ -76,10 +76,10 @@ master's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/r
   streams; the dialer opens a new one.
 - **The app on a joined Mac:** a device has one place on the relay, and the Mac's runner holds it, so the app goes through the
   runner: while a home is a runner its daemon listens on `127.0.0.1` at the port of its `-listen` and passes each
-  connection, byte for byte, to a new stream to the master. It takes one only while the runner's own link is over the
+  connection, byte for byte, to a new stream to the main computer. It takes one only while the runner's own link is over the
   relay, and closes it at once otherwise.
 - **The relay is the last resort:** for 10 seconds after a direct link ends only the direct door is dialed, and a runner
-  linked over the relay asks the direct doors every minute: once the master answers at one, the relayed link ends, with the
+  linked over the relay asks the direct doors every minute: once the main computer answers at one, the relayed link ends, with the
   app's streams, and both go direct.
-- **Text only:** on a relayed stream the master answers the board, chat, terminal, files and diffs, and a Ready's
+- **Text only:** on a relayed stream the main computer answers the board, chat, terminal, files and diffs, and a Ready's
   pictures; live screens and agent web pages answer `same network only`.

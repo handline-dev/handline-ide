@@ -155,9 +155,9 @@ func (t *Tabs) machineOf(c *rpc.Conn) string {
 // master is the name of the machine the daemon runs on.
 func (t *Tabs) master() string {
 	if t.Hooks.Machine != nil {
-		return cmp.Or(t.Hooks.Machine(), "the master")
+		return cmp.Or(t.Hooks.Machine(), "the main computer")
 	}
-	return "the master"
+	return "the main computer"
 }
 
 // app refuses anyone but an app of the owner's: the one on this machine, or one on another of the owner's devices over a direct door. An

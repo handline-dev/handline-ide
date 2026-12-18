@@ -124,7 +124,7 @@ func clusterStatus(c *cluster.Cluster, bin string, out io.Writer) {
 		if n.Running() {
 			state = "running"
 			if n != c.Master && c.Master.Running() && c.Master.Lists(joined.NodeIDOf(n.Home)) {
-				state = "running, listed by the master"
+				state = "running, listed by the main computer"
 			}
 		}
 		fmt.Fprintf(out, "%-8s %s  %s  %s\n  env -u HANDLINE_AGENT HANDLINE_HOME=%s HANDLINE_TEST_ROOT=%s %s\n", n.Name, n.Addr, state,

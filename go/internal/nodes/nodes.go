@@ -325,7 +325,7 @@ func (r *Registry) Stream(node, method string, params map[string]any, on func(ma
 	}
 	r.mu.Unlock()
 	if c == nil {
-		return nil, "", nil, fmt.Errorf("node %s is not linked to this master", node)
+		return nil, "", nil, fmt.Errorf("node %s is not linked to this main computer", node)
 	}
 	stop = func() {
 		r.mu.Lock()
@@ -392,7 +392,7 @@ func (r *Registry) Runner(node string) (*Runner, error) {
 	c := r.links[node]
 	r.mu.Unlock()
 	if c == nil {
-		return nil, fmt.Errorf("node %s is not linked to this master", node)
+		return nil, fmt.Errorf("node %s is not linked to this main computer", node)
 	}
 	return &Runner{reg: r, node: node, c: c}, nil
 }

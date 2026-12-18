@@ -110,7 +110,7 @@ func PutBoardBack(home, file string, log func(string, ...any)) error {
 			return err
 		}
 	}
-	log("board: this home left its master: the board it set aside, %s, is back", v)
+	log("board: this home left its main computer: the board it set aside, %s, is back", v)
 	return joined.ForgetBoard(home)
 }
 

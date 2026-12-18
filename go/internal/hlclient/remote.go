@@ -91,7 +91,7 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 		return joined.Master{}, errors.New(reason)
 	}
 	if reply.Result.Token == "" || reply.Result.Device == "" {
-		return lost(errors.New("the master answered no token"))
+		return lost(errors.New("the main computer answered no token"))
 	}
 	if n := reply.Result.Node; n != "" && n != node {
 		if err := joined.KeepNodeID(home, n); err != nil {
@@ -116,7 +116,7 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 	// A machine that reached its master over the relay has no other way back to it: without its own place there it is not joined. A key
 	// its home keeps may be another master's.
 	if key, _ := reply.Result.Relay["key"].(string); viaRelay && key == "" {
-		return lost(fmt.Errorf("the master joined %s but gave it no place on the relay (the account server did not answer it)", name))
+		return lost(fmt.Errorf("the main computer joined %s but gave it no place on the relay (the account server did not answer it)", name))
 	}
 	m, _ = joined.Of(home)
 	return m, nil
@@ -213,11 +213,11 @@ func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Heade
 			InsecureSkipVerify: true, // the master's certificate is its own: the fingerprint the link names is what is trusted
 			VerifyConnection: func(cs tls.ConnectionState) error {
 				if len(cs.PeerCertificates) == 0 {
-					return errors.New("the master showed no certificate")
+					return errors.New("the main computer showed no certificate")
 				}
 				sum := sha256.Sum256(cs.PeerCertificates[0].Raw)
 				if hex.EncodeToString(sum[:]) != fp {
-					return errors.New("the master's certificate is not the one the pairing link names")
+					return errors.New("the main computer's certificate is not the one the pairing link names")
 				}
 				return nil
 			},
@@ -233,10 +233,10 @@ func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Heade
 		resp.Body.Close()
 	}
 	if refused != nil {
-		return nil, fmt.Errorf("cannot reach the master at %s: %w", addr, refused)
+		return nil, fmt.Errorf("cannot reach the main computer at %s: %w", addr, refused)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach the master at %s: %w", addr, err)
+		return nil, fmt.Errorf("cannot reach the main computer at %s: %w", addr, err)
 	}
 	return ws, nil
 }

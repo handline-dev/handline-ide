@@ -228,7 +228,7 @@ func (d *Daemon) ownName() string { return sysres.OwnName(d.db, d.cfg.Home) }
 func (d *Daemon) updateDevice(device string) error {
 	var node string
 	if err := d.db.QueryRow("SELECT id FROM nodes WHERE device = ?", device).Scan(&node); errors.Is(err, sql.ErrNoRows) {
-		return rpc.Refused("only a Mac or a server that joined takes the master's build", "kind", "")
+		return rpc.Refused("only a Mac or a server that joined takes the main computer's build", "kind", "")
 	} else if err != nil {
 		return err
 	}
@@ -250,7 +250,7 @@ func (d *Daemon) macApp(node string) (settingsreg.MacApp, bool) {
 // setAppChannel is setting.set of a device's update_channel: the master's own machine's, through its Mac app.
 func (d *Daemon) setAppChannel(node, pick string) error {
 	if node != d.nodes.Self {
-		return rpc.Refused("only the master's Mac app picks a channel, the others run its version", "app", "")
+		return rpc.Refused("only the main computer's Mac app picks a channel, the others run its version", "app", "")
 	}
 	return d.app.setChannel(pick)
 }

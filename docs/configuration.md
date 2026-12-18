@@ -104,7 +104,7 @@ task number. A proposal with no task says why it asks. One notification stands p
 one's place, and once the item is answered, closed or deferred the notification is withdrawn. Nothing else notifies: not
 a stall, a settled proposal, a sub-task's done, or a finish that lands on its own approval.
 
-A phone gets these while the master is signed in at the account server, sealed so that only the phone reads them
+A phone gets these while the main computer is signed in at the account server, sealed so that only the phone reads them
 ([account-server.md](account-server.md), Notices). Each phone has two switches of its own, on until it turns one off:
 
 - What waits for its person: the kinds above. A kind turned off in the settings goes to no phone either. With the switch

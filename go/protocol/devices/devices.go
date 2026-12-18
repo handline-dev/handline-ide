@@ -453,7 +453,7 @@ func (m *Manager) wrongTry(remote string, now time.Time) {
 // Revoke cancels a device and closes its connections. false when it is not paired.
 func (m *Manager) Revoke(id string) (bool, error) {
 	if m.own(id) {
-		return false, rpc.Refused("this is the master's own machine, which is not revoked", "device", "")
+		return false, rpc.Refused("this is the main computer's own machine, which is not revoked", "device", "")
 	}
 	if m.BeforeRevoke != nil {
 		m.BeforeRevoke(id)

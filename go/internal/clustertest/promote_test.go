@@ -111,7 +111,7 @@ func asked(t *testing.T, r *cluster.Node) {
 	t.Helper()
 	waitFor(t, r.Name+" asking the handover", func() bool {
 		b, _ := os.ReadFile(r.Log())
-		return strings.Contains(string(b), "runner: asking the master to hand over")
+		return strings.Contains(string(b), "runner: asking the main computer to hand over")
 	})
 }
 
@@ -166,7 +166,7 @@ func TestAPlannedMoveLosesNoWrite(t *testing.T) {
 		t.Fatalf("promote: %v: %s", err, out)
 	}
 	node1 := joined.NodeIDOf(r1.Home)
-	waitFor(t, "runner1 as master number 2", func() bool { return isMaster(r1, node1, 2) })
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
 	got, err := r1.Call("run.list", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
 		t.Fatalf("promote: %v: %s", err, out)
 	}
 	node1 := joined.NodeIDOf(r1.Home)
-	waitFor(t, "runner1 as master number 2", func() bool { return isMaster(r1, node1, 2) })
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
 	waitFor(t, "runner2 linked to runner1", func() bool { rw := row(r1, joined.NodeIDOf(r2.Home)); return rw != nil && rw["online"] == true })
 	if says, err := hlclient.Ask(r1.Addr, "", phone, "phone", nil); err != nil || says.Number != 2 {
 		t.Fatalf("the phone's token on the new master: %+v %v", says, err)
@@ -226,7 +226,7 @@ func TestAMasterPausedThroughTheMoveBecomesARunnerOnceItRuns(t *testing.T) {
 		t.Fatalf("promote: %v: %s", err, out)
 	}
 	node1 := joined.NodeIDOf(r1.Home)
-	waitFor(t, "runner1 as master number 2", func() bool { return isMaster(r1, node1, 2) })
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
 	if err := c.Master.Resume(); err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestAMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 		t.Fatalf("promote: %v: %s", got.err, got.out)
 	}
 	node1 := joined.NodeIDOf(r1.Home)
-	waitFor(t, "runner1 as master number 2", func() bool { return isMaster(r1, node1, 2) })
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
 	joinedAsRunner(t, r1, c.Master, 1)
 }
 
@@ -301,7 +301,7 @@ func TestASecondMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 		t.Fatalf("promote: %v: %s", err, out)
 	}
 	node1, node2 := joined.NodeIDOf(r1.Home), joined.NodeIDOf(r2.Home)
-	waitFor(t, "runner1 as master number 2", func() bool { return isMaster(r1, node1, 2) })
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
 	waitFor(t, "runner2 linked to runner1", func() bool { rw := row(r1, node2); return rw != nil && rw["online"] == true })
 	waitFor(t, "runner2's copy of runner1's board", func() bool { rw := row(r1, node2); return rw != nil && rw["copy"] != nil })
 	copied(t, r1, r2)
@@ -320,7 +320,7 @@ func TestASecondMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 	if got := <-promoted; got.err != nil || !strings.Contains(got.out, "(number 3), from its copy") {
 		t.Fatalf("promote: %v: %s", got.err, got.out)
 	}
-	waitFor(t, "runner2 as master number 3", func() bool { return isMaster(r2, node2, 3) })
+	waitFor(t, "runner2 as main computer number 3", func() bool { return isMaster(r2, node2, 3) })
 	joinedAsRunner(t, r2, r1, 2)
 }
 
@@ -339,9 +339,9 @@ func TestMakeMasterOnTheMasterMovesItToThatDevice(t *testing.T) {
 	if _, err := c.Master.Call("device.make_master", map[string]any{"device": device, "request_id": "make-master"}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "runner1 as master number 2", func() bool { return isMaster(r1, node1, 2) })
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
 	b, _ := os.ReadFile(r1.Log())
-	if !strings.Contains(string(b), "runner: asking the master to hand over") {
+	if !strings.Contains(string(b), "runner: asking the main computer to hand over") {
 		t.Fatalf("%s took over without asking the master", r1.Name)
 	}
 	joinedAsRunner(t, r1, c.Master, 1)

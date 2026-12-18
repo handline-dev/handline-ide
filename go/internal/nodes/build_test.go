@@ -50,7 +50,7 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	if o == nil || o.Version != "v1" || len(o.Files) != 2 || o.Files[0].Name != "handlined" || o.Files[0].Size != int64(len("the handlined")) {
 		t.Fatalf("the owner's: %+v", o)
 	}
-	if why := r.Takes("n1"); !strings.Contains(why, "starting again on the master's build") {
+	if why := r.Takes("n1"); !strings.Contains(why, "starting again on the main computer's build") {
 		t.Fatalf("the owner's, taking it: %q", why)
 	}
 	r.DB.Exec("UPDATE nodes SET person = 2 WHERE id = 'n1'")
@@ -74,7 +74,7 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 		t.Fatalf("Update on another platform: %v", err)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}}
-	if why := r.Takes("n1"); !strings.Contains(why, "refused the master's build: its sha256 is x") {
+	if why := r.Takes("n1"); !strings.Contains(why, "refused the main computer's build: its sha256 is x") {
 		t.Fatalf("refused: %q", why)
 	}
 }
@@ -94,7 +94,7 @@ func TestWhatCannotTakeTheMastersBuild(t *testing.T) {
 		{"another platform", runner.Beat{Version: "v0", Platform: "plan9/mips"}, "install Handline there"},
 		{"another platform, its app behind", runner.Beat{Version: "v0", Platform: "plan9/mips", App: app("0.42.0")}, ""},
 		{"another platform, its app there and its engine starting", runner.Beat{Version: "v0", Platform: "plan9/mips", App: app("0.43.0")}, ""},
-		{"it refused the build", runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}, "refused the master's build: its sha256 is x"},
+		{"it refused the build", runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}, "refused the main computer's build: its sha256 is x"},
 		{"it refused the build, its app behind", runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "x", App: app("0.42.0")}, ""},
 	} {
 		if got := r.CannotTake(c.beat); (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
@@ -169,7 +169,7 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 		t.Fatalf("a master that runs no release: %+v", u)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.1.17", Channel: "canary"}}}
-	if _, err := r.ask("n1", noWait); err == nil || !strings.Contains(err.Error(), "runs the master's build already") {
+	if _, err := r.ask("n1", noWait); err == nil || !strings.Contains(err.Error(), "runs the main computer's build already") {
 		t.Fatalf("nothing to update: %v", err)
 	}
 }

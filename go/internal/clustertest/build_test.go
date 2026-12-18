@@ -34,7 +34,7 @@ func linkedAgain(n *cluster.Node, from int64) bool {
 	}
 	s := string(b[from:])
 	i := strings.LastIndex(s, "handlined: starting again as what this machine is now")
-	return i >= 0 && strings.Contains(s[i:], "runner: linked to the master at")
+	return i >= 0 && strings.Contains(s[i:], "runner: linked to the main computer at")
 }
 
 // runsOn is whether n's daemon runs the executable at path.

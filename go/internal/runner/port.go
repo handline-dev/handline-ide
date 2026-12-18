@@ -23,7 +23,7 @@ func (r *Runner) portOpen(p map[string]any) (any, error) {
 	}
 	machine, _ := p["machine"].(string)
 	if machine == "" {
-		return nil, rpc.BadRequestError("machine is the runner's own name as the master knows it", "machine", rpc.InvalidParams)
+		return nil, rpc.BadRequestError("machine is the runner's own name as the main computer knows it", "machine", rpc.InvalidParams)
 	}
 	target, shadowed, ok := portpipe.Find(r.procs, int(port))
 	if !ok {

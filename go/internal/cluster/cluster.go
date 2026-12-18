@@ -446,7 +446,7 @@ func (c *Cluster) join(r *Node) error {
 			return nil
 		}
 		if time.Now().After(end) {
-			return fmt.Errorf("the master does not list node %s", node)
+			return fmt.Errorf("the main computer does not list node %s", node)
 		}
 	}
 }

@@ -1,32 +1,32 @@
-# Several machines: one master and its machines
+# Several machines: one main computer and its machines
 
-The **master** is the one daemon that keeps the board and decides. A **runner** is a machine lent to the master: it runs
-the agents the master sends it and keeps nothing of the board. The master's own machine runs agents too. A **person**
+The **main computer** is the one daemon that keeps the board and decides. A **runner** is a machine lent to the main computer: it runs
+the agents the main computer sends it and keeps nothing of the board. The main computer's own machine runs agents too. A **person**
 connects with the app and may lend their machine or only connect. Every Mac, server, phone and browser is a **device**,
-added the same way and listed in Settings > Devices. A master and its runners are a **cluster**, with a name
+added the same way and listed in Settings > Devices. A main computer and its runners are a **cluster**, with a name
 (`cluster_name`, two random words at the first start, renamed by the owner).
 
 ## The shape
 
 The board (tasks, comments, blockers, turns, chat, requests, the team, agents' memory and handoffs, usage) lives in one
-SQLite database on the master. Every runner and app reads and writes it through the master's API, over the network the
+SQLite database on the main computer. Every runner and app reads and writes it through the main computer's API, over the network the
 daemon serves (Tailscale).
 
-A runner is the daemon in runner mode: no board, a local socket for its own agents, and an API the master drives
-(`go/internal/runner`; the master's side is `go/internal/nodes`). The master decides everything that needs the board
+A runner is the daemon in runner mode: no board, a local socket for its own agents, and an API the main computer drives
+(`go/internal/runner`; the main computer's side is `go/internal/nodes`). The main computer decides everything that needs the board
 (which task, agent and account) and sends the runner one concrete step at a time: open this terminal with this
 command in this folder, press these keys, show this pane, stop that session. The runner does it and reports back (hooks,
 transcript usage, the terminal's screen, its load). An agent's `hl` calls on a runner go to the runner's local socket;
 the runner proves which agent is calling (the caller descends from a session it launched) and forwards the call to the
-master.
+main computer.
 
 | Duty | Who |
 |---|---|
-| Keep the board; pick the task, agent and account; triggers, timeouts, deliveries; build the launch | master |
+| Keep the board; pick the task, agent and account; triggers, timeouts, deliveries; build the launch | main computer |
 | Open and stop terminals, press keys, capture the screen | the runner the session is on |
-| Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the master asks; push an agent's branch to origin after each commit, where the project has one | the machine the project is on |
+| Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the main computer asks; push an agent's branch to origin after each commit, where the project has one | the machine the project is on |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
-| A command's lease (`hl use`) on a runner: the master grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the master's ceiling ends it) | that runner |
+| A command's lease (`hl use`) on a runner: the main computer grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the main computer's ceiling ends it) | that runner |
 | Keep a copy of the board, up to a minute behind | each of the owner's runners |
 
 ## 1. Machines of the cluster
@@ -36,13 +36,13 @@ master.
    A joined machine has one board, the cluster's: its daemon starts again in runner mode and sets its own board aside,
    unchanged and not merged. The Mac app's first join does this to this Mac's own home, as `hl device join` does, and
    adds each of its workspaces to the cluster as a project on this Mac (same folder and name, one at a time until all
-   are in, also across a quit). A Mac that is already in a cluster, or is the master of others' machines, runs each
+   are in, also across a quit). A Mac that is already in a cluster, or is the main computer of others' machines, runs each
    further cluster in an engine of its own (a daemon in runner mode, in a home of its own). Leaving the cluster the own
    home joined removes only its credential, and the daemon starts again on the board it set aside. A phone or a browser
    joins too, and has no switch.
-2. **On · Off**, one switch per Mac or server, the master's own machine included, set by that device's person, or
+2. **On · Off**, one switch per Mac or server, the main computer's own machine included, set by that device's person, or
    switched Off by an agent (the `on` setting, `hl settings set on false --device <node>`; turning it On takes the founder's OK). On takes new work. Off starts nothing new there: a turn in progress finishes, and the next
-   session of an agent of a workspace on that machine waits until it is On again. The master's own machine Off keeps the
+   session of an agent of a workspace on that machine waits until it is On again. The main computer's own machine Off keeps the
    board. Its sessions are taken back only when its device is revoked, its person leaves the cluster, or a person moves
    its workspace off it while it is offline (section 3).
 3. **Starts held:** every machine may be Off. The daemon alone decides whether work can start anywhere and says why
@@ -51,15 +51,15 @@ master.
    even a person's message waits, since nothing could run it. An agent whose workspace's machine cannot take its session
    waits, its status naming that machine ("MacBook Air is set to Off", "Mac mini is at its CPU limit"), and a person's
    message to it waits too (section 7). The hold keeps each machine's switch;
-   `daemon.resume` while no machine is On also switches one On: the caller's, or the master's own from a phone or a
+   `daemon.resume` while no machine is On also switches one On: the caller's, or the main computer's own from a phone or a
    browser.
 4. **What stops a machine:** `node.status` lists every machine, On or Off, with its load, agents and version from its
-   newest heartbeat, the master's own as any other's; `devices.list` keeps only what was paired. `blockers` is the answer
+   newest heartbeat, the main computer's own as any other's; `devices.list` keeps only what was paired. `blockers` is the answer
    placement gives each agent whose workspace is there, one row a reason with the agents it stops: no login of their
-   vendor, their CLI not installed, another Handline version than the master's, none of their accounts able to start, the
+   vendor, their CLI not installed, another Handline version than the main computer's, none of their accounts able to start, the
    CPU limit, a move under way; and a repo whose last push failed. A machine is refused On only by a row that stops every
    agent of the team (`all`).
-5. **Accounts:** a runner uses the accounts logged in on it; the master's logins are never copied. An account
+5. **Accounts:** a runner uses the accounts logged in on it; the main computer's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count. A Claude login is known by its email; a Codex
    login's is not read, so the app logs each account in to a folder of its own there, and one made on the machine by hand
    is no account. An account removed is logged out of every machine the app logged it in on, one that is offline once it is
@@ -70,40 +70,40 @@ master.
    its load, its accounts with their newest usage readings and sessions, the sessions it runs with the servers each agent's
    processes listen on (an agent's view lists them from it), what it has (agent CLIs,
    MCP servers, Xcode and simulators) and its Handline version. A runner on another version takes no
-   work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
+   work. One of the main computer's OS and architecture takes the main computer's own build (`node.build.read`, sha256 checked) and
    starts again on it: at once on a machine of the owner's, else at its row's Update (`device.update`).
-   **One build per cluster, and never back:** the cluster goes up to its newest release (the master's build, what the
-   master's channel has, what each Mac's app runs). The master goes there first, by itself once no window is open
-   on it; the Mac app of a lent Mac then installs the master's release, never its own channel's newest and never an older
-   one, as its engine does; only the master's Mac picks an update channel. Any Update a person presses on any Mac (the
-   status bar's, the tray's, Settings', Devices') starts one cluster update (`devices.update_all`): the master keeps it
+   **One build per cluster, and never back:** the cluster goes up to its newest release (the main computer's build, what the
+   main computer's channel has, what each Mac's app runs). The main computer goes there first, by itself once no window is open
+   on it; the Mac app of a lent Mac then installs the main computer's release, never its own channel's newest and never an older
+   one, as its engine does; only the main computer's Mac picks an update channel. Any Update a person presses on any Mac (the
+   status bar's, the tray's, Settings', Devices') starts one cluster update (`devices.update_all`): the main computer keeps it
    through its own restart (`node.status` update) and every Mac shows it under way until it runs that version. A machine
    that cannot take it (another platform with no Mac app, or a build it refused) is not waited for; it is named with why
    once the others are there, as is any that did not get there in 15 minutes.
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
-   made on the master's own unless the person picks another (`workspace.create` and `folder.clone` take `machine`; the folder
+   made on the main computer's own unless the person picks another (`workspace.create` and `folder.clone` take `machine`; the folder
    check, the new folder, git init and the clone run there, over `runner.project`). Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and
-   pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote. The master
+   pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote. The main computer
    reads its git there too (a task's commits and change, the handoff's change line, the land check, the Requests diff,
    prune decisions): `gitrun.Place` sends each git run to the machine whose workspace folder, or worktrees folder, holds
    the path, and with that machine offline the read says so ("MacBook Air is offline"). Its files are read and written
    there the same way (`fileon`, over `runner.file`): the file view and editor, the shared docs and their watch, the @ menu's
    file list, and the untracked files of the Desk diff.
-   **Move to** (`workspace.move`, both machines On and online, the target on the master's version) moves a project: its agents' new turns are held, the move waits
+   **Move to** (`workspace.move`, both machines On and online, the target on the main computer's version) moves a project: its agents' new turns are held, the move waits
    until none has a turn running (up to 10 minutes), closes each session at its prompt and lets it go from that machine, copies
    the folders whole and each worktree as git keeps it plus its uncommitted changes (git-ignored files of a worktree stay behind)
    to the same paths on the target, and sets `machine`; the agents' next sessions start there from their handoffs. A path already
    there, or a copy that fails, leaves the project where it was. The old folders are removed once the first session there started.
-8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
+8. **How much it gives:** a CPU limit per device, the main computer's own included: 25, 50 or 75 % of the whole machine, or no
    limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). Nothing
    new starts on a machine at or over it (section 7).
 
 ## 2. Agents and sessions
 
-An agent (name, role, memory, handoff, place in the team) lives on the master. Its sessions open on its workspace's
-machine and nowhere else (section 7); an agent on no workspace's roster runs on the master. Attachments are fetched from the master when an agent opens one. The simulators and emulators an
+An agent (name, role, memory, handoff, place in the team) lives on the main computer. Its sessions open on its workspace's
+machine and nowhere else (section 7); an agent on no workspace's roster runs on the main computer. Attachments are fetched from the main computer when an agent opens one. The simulators and emulators an
 agent booted on a machine shut down 10 minutes after its last session there, unless a person watches one. The
-app attaches to a runner's terminal through the master, which relays the bytes.
+app attaches to a runner's terminal through the main computer, which relays the bytes.
 
 ## 3. A runner goes offline
 
@@ -116,35 +116,35 @@ app attaches to a runner's terminal through the master, which relays the bytes.
 - **Return:** sessions the runner still holds that were taken back are stopped, and any uncommitted or unpushed work in
   their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed (a project with no origin keeps that branch in
   its folder, for the uncommitted work only), so nothing is lost and nothing runs twice.
-- **Removed:** a runner whose device token the master refuses (revoked, or replaced by a second join of that machine)
+- **Removed:** a runner whose device token the main computer refuses (revoked, or replaced by a second join of that machine)
   dials no more: it rescues and stops its sessions the same way and marks its home removed, naming the cluster and the
-  worktrees whose work could not be pushed. A home whose join set its own board aside then leaves: the master's
+  worktrees whose work could not be pushed. A home whose join set its own board aside then leaves: the main computer's
   credential, its place on the relay, the copy of the cluster's board and the runner's files go, and the daemon starts
-  again as the master of the board it set aside. Any other home (the Mac app's engine for a cluster) only stops; the app
+  again as the main computer of the board it set aside. Any other home (the Mac app's engine for a cluster) only stops; the app
   drops that engine, keeping its home on disk only while it holds work that could not be pushed.
 
-## 4. The master moves
+## 4. The main computer moves
 
-- **The copy** (`go/internal/boardcopy`): Litestream, as a library inside the master, writes each committed change of the
+- **The copy** (`go/internal/boardcopy`): Litestream, as a library inside the main computer, writes each committed change of the
   board to `<home>/board-copy`; each of the owner's runners pulls what it lacks every second (`node.copy.pull`),
   saying only where its copy is (its snapshot and the last change it holds), so a pull stays small however much it holds.
-  A runner pulls a snapshot only when it has none or was away longer than the master keeps changes (12 to 24 hours);
+  A runner pulls a snapshot only when it has none or was away longer than the main computer keeps changes (12 to 24 hours);
   otherwise it pulls only the changes after the ones it holds, compacted per minute (so its copy is up to a minute behind,
   for about a quarter of the bytes of each change), and folds them into its own snapshot once they grow as large.
   Over the relay it pulls nothing and its copy falls behind until the link is direct again.
-  `node.status` shows per runner when its copy last held the master's last minute. Other people's runners get no copy. The copy is only ever
+  `node.status` shows per runner when its copy last held the main computer's last minute. Other people's runners get no copy. The copy is only ever
   restored, never read from.
-- **Taking over, by hand:** Make master on a device's page, or `hl node promote` on one of the owner's machines. With the
-  master reachable, it stops its writes, waits until the copy has them all and hands over, losing nothing. Without it,
-  the runner restores its copy and starts as master; up to the last minute of writes is lost. Either way the
-  **master number** goes up by one.
-- **One master:** runners and apps obey only the highest master number they have seen. A runner whose link drops asks
-  each of the owner's machines in its node table and joins the master with the highest number. An old master that comes
+- **Taking over, by hand:** Make main on a device's page, or `hl node promote` on one of the owner's machines. With the
+  main computer reachable, it stops its writes, waits until the copy has them all and hands over, losing nothing. Without it,
+  the runner restores its copy and starts as the main computer; up to the last minute of writes is lost. Either way the
+  **main computer number** goes up by one.
+- **One main computer:** runners and apps obey only the highest main computer number they have seen. A runner whose link drops asks
+  each of the owner's machines in its node table and joins the main computer with the highest number. An old main computer that comes
   back learns the higher number, becomes a runner with its own device, and sets its board aside unchanged.
-- **Apps** keep the list of the owner's machines and their device token; when the master is unreachable they redial
-  that list, pinning each certificate, and connect to the master with the highest number.
-- **Where the master lives:** on a device that stays on. A laptop master that sleeps stops new work everywhere until it
-  wakes or the owner moves the master.
+- **Apps** keep the list of the owner's machines and their device token; when the main computer is unreachable they redial
+  that list, pinning each certificate, and connect to the main computer with the highest number.
+- **Where the main computer lives:** on a device that stays on. A laptop main computer that sleeps stops new work everywhere until it
+  wakes or the owner moves the main computer.
 
 ## 5. People
 
@@ -152,9 +152,9 @@ The owner decides (trust, settings, people, gates); a member gives work, comment
 person has their own devices. A turn that waits on a person names that person.
 
 - **Invite:** an owner picks a role and gets one link (`person.invite`), made at the account server and good for 7 days;
-  they type no name. Their own name is asked first, the first time (`person.rename`). The master must be signed in.
+  they type no name. Their own name is asked first, the first time (`person.rename`). The main computer must be signed in.
 - **Join:** the invited device signs in at the account server with the link's ticket, which binds it to that person, and
-  calls `person.join` over the relay. The master asks the account server which person that device is, checks the key it
+  calls `person.join` over the relay. The main computer asks the account server which person that device is, checks the key it
   proved on the relay, names the person on their first device (`name`) and pairs the device as theirs. The handle is made
   from the name (its ASCII letters, else the sign-in email's local part), unique among people, agents, workspaces and the
   reserved words, with a number on a clash. A person renames only themself.
@@ -164,22 +164,22 @@ person has their own devices. A turn that waits on a person names that person.
 
 ## 6. What the app reads
 
-`node.status` and the `nodes` topic (the master, each runner with its person, online or offline, load, accounts,
+`node.status` and the `nodes` topic (the main computer, each runner with its person, online or offline, load, accounts,
 sessions, its copy's lag); each machine's On · Off, what stops it taking work and its CPU limit (`cpu_limit_pct`);
 each machine's CPU busy (`load.cpu_pct`: every process's CPU over its cores, the figure the status
 bar's load list shows for This Mac and the one its limit is checked against); why starts are held (`daemon.status`
 `starts_held`); under a runner, each agent of its workspaces that cannot start there now and why (`lacks`); each
-workspace's machine (`workspaces.list` `machine`); `node.promote`; the master number on every reply.
+workspace's machine (`workspaces.list` `machine`); `node.promote`; the main computer number on every reply.
 
 ## 7. Placement (`go/internal/placement`)
 
 - **One machine:** an agent's session starts on its workspace's machine, nowhere else. A workspace that names none is on
-  the master's own. Load is spread by where workspaces live, never per session.
+  the main computer's own. Load is spread by where workspaces live, never per session.
 - **When it waits:** while that machine is Off, offline (no link), or lacks what the agent needs (none of its accounts
   logged in there, its vendor's CLI not installed), the start waits and the agent's status names the machine. At or over
   its CPU limit it waits too, but only while an agent on that machine is mid-turn or a start was just picked for it, and a
   person's force start or message passes that hold. A turn for a session already open is never held. CPU busy is every process's CPU over the machine's cores (`procload`), from
-  the master's own sampler and each runner's heartbeat; a session picked for a machine whose terminal is not open yet
+  the main computer's own sampler and each runner's heartbeat; a session picked for a machine whose terminal is not open yet
   counts as using what its open sessions use on average. Running work is never stopped.
 - An agent's own tools (MCP servers, build tools) are never checked per device: a session gets the shared MCP config as
   it is, and a server whose program is missing there does not start. `hl browser` and `hl sim` ship with Handline, and
@@ -187,23 +187,23 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
 
 ## 8. An agent's servers (`/port`)
 
-- **What it carries:** every door of the master, loopback included, serves `/port?node=<id>&port=<n>`: one WebSocket of
+- **What it carries:** every door of the main computer, loopback included, serves `/port?node=<id>&port=<n>`: one WebSocket of
   binary frames carrying one TCP connection to a server an agent listens on, so a page an agent serves on `localhost`
   opens on any device of the cluster. Bytes are copied both ways as they come, with no buffer past each write, and either
   end closing closes both.
-- **Who may open what:** any live paired device of the cluster, its token in `Authorization: Bearer <token>` (the master's
+- **Who may open what:** any live paired device of the cluster, its token in `Authorization: Bearer <token>` (the main computer's
   own Mac uses the device token its app paired for itself); a browser page of another origin is refused, as on `/rpc`,
-  except one an owner's machine served at its door (the master it opened, before the master moved here).
-  Only a port an agent's process of the master's home listens on opens: one under its terminal, one whose `HANDLINE_HOME`
+  except one an owner's machine served at its door (the main computer it opened, before the main computer moved here).
+  Only a port an agent's process of the main computer's home listens on opens: one under its terminal, one whose `HANDLINE_HOME`
   is that home, or one that descends from a session it recorded. An agent's name alone proves nothing, so a machine lent
   to a cluster opens only that cluster's agents' servers, never another cluster's, its own person's or any other port. A
   server started since the last read of the sockets (every 15 s) opens: a miss reads them again first. Another program
   listening on the same port at the address the dial takes (127.0.0.1 or ::1) or at the agent's own is refused, since it
   would answer instead. Not covered: an agent that stops listening while its process lives, and another program that
   takes the port before the next read.
-- **A runner's server** opens through the master: the master calls `runner.port.open {id, port, machine}` on the runner's link,
-  the runner checks the port against its own tracker (read again on a miss), dials the server, then dials the master's
-  door back at `/port?back=<id>` with its own device token, and the master joins the viewer's WebSocket to that one,
+- **A runner's server** opens through the main computer: the main computer calls `runner.port.open {id, port, machine}` on the runner's link,
+  the runner checks the port against its own tracker (read again on a miss), dials the server, then dials the main computer's
+  door back at `/port?back=<id>` with its own device token, and the main computer joins the viewer's WebSocket to that one,
   frame by frame. Only the runner the id was asked of takes it, once; a back-dial that does not come within 10 s refuses
   the viewer. The link itself carries no bytes of it, since its terminal stream may drop bytes for a lagging client.
 - **Refusals** are an HTTP status and a one-line reason before the upgrade: 401 no live device token, 403 another

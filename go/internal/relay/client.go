@@ -26,7 +26,7 @@ type Dialer struct {
 func (d *Dialer) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
 	keys := d.Keys()
 	if len(keys) == 0 {
-		return nil, errors.New("relay: no master's key is known here")
+		return nil, errors.New("relay: the main computer's key is not known here")
 	}
 	ep, err := d.endpoint()
 	if err != nil {

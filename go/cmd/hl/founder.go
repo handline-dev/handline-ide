@@ -142,14 +142,14 @@ func nodeCmd(c *hlclient.Client, args []string) (int, bool) {
 	}
 	got, err := c.Call("node.promote", map[string]any{})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "not made the master:", err)
+		fmt.Fprintln(os.Stderr, "not made the main computer:", err)
 		return 1, true
 	}
 	n, _ := got["number"].(float64)
 	if handed, _ := got["handed_over"].(bool); handed {
-		fmt.Printf("this machine is the master now (number %.0f): the old master handed over and joins it as a runner\n", n)
+		fmt.Printf("this machine is the main computer now (number %.0f): the old main computer handed over and joins it as a runner\n", n)
 	} else {
-		fmt.Printf("this machine is the master now (number %.0f), from its copy of the board: the old master was not reached, and joins it as a runner once it is\n", n)
+		fmt.Printf("this machine is the main computer now (number %.0f), from its copy of the board: the old main computer was not reached, and joins it as a runner once it is\n", n)
 	}
 	return 0, true
 }

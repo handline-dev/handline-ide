@@ -152,7 +152,7 @@ func main() {
 	}
 	if m, ok := joined.Of(homeDir); ok && m.Version != version.Sha {
 		if kept := runner.KeptBuild(homeDir, m.Version); kept != "" && !sameFile(kept) { // the master's build it took
-			log.Printf("handlined: the master runs Handline %s, which this home keeps: starting on it", m.Version)
+			log.Printf("handlined: the main computer runs Handline %s, which this home keeps: starting on it", m.Version)
 			startAgain(kept)
 		}
 	}
@@ -164,7 +164,7 @@ func main() {
 			d, err := daemon.OwnDoor(daemon.Config{Home: homeDir, Listen: *listen, CertFile: *cert, KeyFile: *key, Advertise: *advertise,
 				AddressesHome: *addressesHome})
 			if err != nil {
-				log.Printf("handlined: no network door, so this machine is not made the master: %v", err)
+				log.Printf("handlined: no network door, so this machine is not made the main computer: %v", err)
 			}
 			return d
 		}

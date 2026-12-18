@@ -49,7 +49,7 @@ func (p *runnerPage) cut() {
 // Swap is the endpoint here for agent's tab at the master's endpoint master: the same while master is.
 func (d *RunnerDoor) Swap(agent, tab, master string) (string, error) {
 	if !loopback(master) {
-		return "", errors.New("the master gave no endpoint")
+		return "", errors.New("the main computer gave no endpoint")
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

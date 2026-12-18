@@ -35,7 +35,7 @@ func (c *Client) SetPushToken(token string, sandbox bool) {
 		}
 		go func(id string) {
 			if err := c.session(id, leaveWait, func(call caller) error { return call("device.push_token", c.pushParams(), nil) }); err != nil {
-				log.Print("phone: a cluster's master did not take the push address; the next start gives it again")
+				log.Print("phone: a cluster's main computer did not take the push address; the next start gives it again")
 			}
 		}(k.ID)
 	}

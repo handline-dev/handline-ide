@@ -17,7 +17,7 @@ import (
 )
 
 // ErrNoRelay is a home with no place on the relay: it joined before its master signed in, or the master never did.
-var ErrNoRelay = errors.New("no place on the relay: the machine joined before its master signed in, or the master never did")
+var ErrNoRelay = errors.New("no place on the relay: the machine joined before its main computer signed in, or the main computer never did")
 
 // RelayWait bounds a dial over the relay: the link, the session with the master and the WebSocket's handshake.
 const RelayWait = 30 * time.Second
@@ -101,7 +101,7 @@ func dialOver(d *relay.Dialer, path string, header http.Header) (*websocket.Conn
 		resp.Body.Close()
 	}
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach the master over the relay: %w", err)
+		return nil, fmt.Errorf("cannot reach the main computer over the relay: %w", err)
 	}
 	return ws, nil
 }
@@ -111,7 +111,7 @@ func dialOver(d *relay.Dialer, path string, header http.Header) (*websocket.Conn
 func joinOverRelay(home string, l Link) (ws *websocket.Conn, close func(), err error) {
 	nk, err := relay.DecodeKey(l.MasterKey)
 	if err != nil {
-		return nil, nil, errors.New("the pairing link's master key (nk) is not a public key")
+		return nil, nil, errors.New("the pairing link's key of the main computer (nk) is not a public key")
 	}
 	server := l.AccountServer
 	if server == "" {

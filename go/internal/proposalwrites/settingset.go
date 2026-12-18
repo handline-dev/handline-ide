@@ -79,7 +79,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if d.Store() == "app" && cur.Value == nil {
 		machine, _ := db.NodeName(e.DB, target, sysres.MachineName())
-		return nil, rpc.Refused("no Mac app that picks its updates is open on "+cmp.Or(machine, target)+": only the master's picks a channel, the others run its version", "app", "")
+		return nil, rpc.Refused("no Mac app that picks its updates is open on "+cmp.Or(machine, target)+": only the main computer's picks a channel, the others run its version", "app", "")
 	}
 	if reset {
 		value = nil

@@ -194,12 +194,12 @@ func (d *Daemon) wireDevices() {
 func (d *Daemon) makeMaster(device string) error {
 	node, err := d.nodeOfDevice(device)
 	if errors.Is(err, sql.ErrNoRows) {
-		return rpc.Refused("only a Mac or a server that joined can be made the master", "kind", "")
+		return rpc.Refused("only a Mac or a server that joined can be made the main computer", "kind", "")
 	} else if err != nil {
 		return fmt.Errorf("the node of device %s: %w", device, err)
 	}
 	if _, err := d.nodes.Runner(node); err != nil {
-		return rpc.Refused("it is not linked to this master now", "node", "")
+		return rpc.Refused("it is not linked to this main computer now", "node", "")
 	}
 	if _, _, _, err := d.canHandOver(node); err != nil { // the runner would only find it out after answering
 		return err

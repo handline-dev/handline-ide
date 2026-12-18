@@ -38,7 +38,7 @@ type Recorder struct {
 }
 
 // ErrUnreached is Forward's error while the master cannot be reached.
-var ErrUnreached = errors.New("the master cannot be reached now")
+var ErrUnreached = errors.New("the main computer cannot be reached now")
 
 // SpoolEvery is how often the spool is looked at while the daemon runs.
 const SpoolEvery = 2 * time.Second
@@ -157,7 +157,7 @@ func (h *Recorder) apply(agent, kind string, data map[string]any, requestID stri
 		h.hosted.note(agent, kind, data, at)
 		_, err := h.Forward(agent, kind, data, requestID, at)
 		if err != nil && !errors.Is(err, ErrUnreached) { // the master refused it: sending it again changes nothing
-			h.Log("  spool: the master refused %s's %s: %v", agent, kind, err)
+			h.Log("  spool: the main computer refused %s's %s: %v", agent, kind, err)
 			return nil
 		}
 		return err

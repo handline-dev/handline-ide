@@ -96,7 +96,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 		dbFile = paths.DBFile(home)
 	}
 	if err := daemon.SetBoardAside(home, dbFile, time.Now()); err != nil {
-		log.Fatalf("handlined: set the board aside for the master: %v", err)
+		log.Fatalf("handlined: set the board aside for the main computer: %v", err)
 	}
 	if sock == "" {
 		sock = paths.SocketFile(home)
@@ -111,7 +111,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)
 	}
-	log.Printf("handlined: runner mode: no board; the master is %s", m.Addr)
+	log.Printf("handlined: runner mode: no board; the main computer is %s", m.Addr)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if exitWithStdin {

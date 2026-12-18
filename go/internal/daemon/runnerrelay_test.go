@@ -200,7 +200,7 @@ func relayedRunner(t *testing.T, set ...func(*Config)) (path *direct, start func
 	return path, start, m.Token, door, home, logged
 }
 
-const overRelay, overDirect = "linked to the master over the relay", "linked to the master at"
+const overRelay, overDirect = "linked to the main computer over the relay", "linked to the main computer at"
 
 // A runner linked over the relay has its machine's app reach the master's /rpc at its own door, and goes back to the direct path once
 // the master answers there: the app's connection ends, and the door takes no more.

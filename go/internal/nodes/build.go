@@ -90,7 +90,7 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	files, err := r.Build.Files()
 	if err != nil {
 		if r.Log != nil {
-			r.Log("nodes: the master's build is not offered: %v", err)
+			r.Log("nodes: the main computer's build is not offered: %v", err)
 		}
 		return nil
 	}
@@ -234,7 +234,7 @@ func (r *Registry) CannotTake(b runner.Beat) string {
 	case b.Version == r.Version || r.appBehind(b) != "":
 		return ""
 	case b.BuildRefused != "":
-		return "it refused the master's build: " + b.BuildRefused
+		return "it refused the main computer's build: " + b.BuildRefused
 	case b.App != nil && b.App.Channel != "":
 		return ""
 	}
@@ -245,11 +245,11 @@ func (r *Registry) CannotTake(b runner.Beat) string {
 func (r *Registry) buildRefused(b runner.Beat) string {
 	switch {
 	case r.Build == nil:
-		return "this master serves no build of its own"
+		return "this main computer serves no build of its own"
 	case b.Version == r.Version:
-		return "it runs the master's build already"
+		return "it runs the main computer's build already"
 	case b.Platform != r.Build.Platform:
-		return fmt.Sprintf("it is %s, not the master's %s: install Handline there", orUnknown(b.Platform), r.Build.Platform)
+		return fmt.Sprintf("it is %s, not the main computer's %s: install Handline there", orUnknown(b.Platform), r.Build.Platform)
 	}
 	return ""
 }
@@ -267,7 +267,7 @@ func (r *Registry) buildRead(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.Refused("node.build.read is a runner's own call, on its link", "node", "")
 	}
 	if r.Build == nil {
-		return nil, rpc.Refused("this master serves no build of its own", "build", "")
+		return nil, rpc.Refused("this main computer serves no build of its own", "build", "")
 	}
 	name, _ := p["name"].(string)
 	f := r.Build.files[name]

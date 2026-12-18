@@ -112,7 +112,7 @@ func (r *Registry) copyPull(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.Refused("node.copy.pull is a runner's own call, on its link", "node", "")
 	}
 	if r.Copy == nil {
-		return nil, rpc.Refused("this master keeps no copy of its board now", "copy", "")
+		return nil, rpc.Refused("this main computer keeps no copy of its board now", "copy", "")
 	}
 	owner, err := r.ownerNode(node)
 	if err != nil {

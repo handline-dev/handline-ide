@@ -379,7 +379,7 @@ type State struct {
 const (
 	DownOffline   = "offline"
 	DownNotLinked = "not linked"
-	DownNotHeard  = "not heard since this master started"
+	DownNotHeard  = "not heard since this main computer started"
 )
 
 // State is node's State now: the one answer to whether a machine is up.
@@ -448,7 +448,7 @@ func (r *Registry) Takes(node string) string {
 		return ""
 	}
 	if err != nil {
-		return "it is not a machine of this master"
+		return "it is not a machine of this main computer"
 	}
 	if !on {
 		return SetOff
@@ -477,11 +477,11 @@ func (r *Registry) VersionWhy(node string) string {
 	case b.Version == "":
 		return ""
 	case r.Version != "" && b.Version != r.Version && b.BuildRefused != "":
-		return fmt.Sprintf("it runs Handline %s, not the master's %s, and refused the master's build: %s", short(b.Version), short(r.Version), b.BuildRefused)
+		return fmt.Sprintf("it runs Handline %s, not the main computer's %s, and refused the main computer's build: %s", short(b.Version), short(r.Version), b.BuildRefused)
 	case r.Version != "" && b.Version != r.Version && r.offer(node, b) != nil:
-		return fmt.Sprintf("it runs Handline %s, not the master's %s: it is starting again on the master's build", short(b.Version), short(r.Version))
+		return fmt.Sprintf("it runs Handline %s, not the main computer's %s: it is starting again on the main computer's build", short(b.Version), short(r.Version))
 	case r.Version != "" && b.Version != r.Version:
-		return fmt.Sprintf("it runs Handline %s, not the master's %s: update to take work", short(b.Version), short(r.Version))
+		return fmt.Sprintf("it runs Handline %s, not the main computer's %s: update to take work", short(b.Version), short(r.Version))
 	}
 	return ""
 }

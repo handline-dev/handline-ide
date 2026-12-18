@@ -365,7 +365,7 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 		return nil, rpc.Refused("this daemon is a runner: it forwards only the calls of the agents it runs", "agent", "")
 	}
 	if strings.HasPrefix(name, "runner.") {
-		return nil, rpc.Refused(name+" is the master's call, on the runner's link", "link", "")
+		return nil, rpc.Refused(name+" is the main computer's call, on the runner's link", "link", "")
 	}
 	if name == "hook.record" {
 		return r.hooks.Record(c, params)
@@ -374,7 +374,7 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	l := r.link
 	r.mu.Unlock()
 	if l == nil {
-		return nil, rpc.Refused("the master cannot be reached now", "master", "")
+		return nil, rpc.Refused("the main computer cannot be reached now", "master", "")
 	}
 	switch name {
 	case "session.launch_prepare":
@@ -409,7 +409,7 @@ func (r *Runner) keepLinked() {
 		} else {
 			r.lookForMaster() // it may have moved
 		}
-		r.cfg.Log("runner: the link to the master at %s ended: %v; again in %s", r.master().Addr, err, wait)
+		r.cfg.Log("runner: the link to the main computer at %s ended: %v; again in %s", r.master().Addr, err, wait)
 		select {
 		case <-r.stop:
 			return
@@ -442,7 +442,7 @@ func (r *Runner) rejoined() bool {
 // retire ends this runner's part in the cluster once its master no longer knows its device: it dials no more, each session's work goes
 // to a rescue branch and the session stops, as the master took its tasks back, and the home is marked removed for the app that keeps it.
 func (r *Runner) retire(addr string) {
-	r.cfg.Log("runner: the master at %s no longer knows this machine's device (removed, or joined again): this runner stops dialling it", addr)
+	r.cfg.Log("runner: the main computer at %s no longer knows this machine's device (removed, or joined again): this runner stops dialling it", addr)
 	r.mu.Lock()
 	agents := make([]string, 0, len(r.sessions))
 	for a := range r.sessions {
@@ -569,7 +569,7 @@ func (r *Runner) placeOnRelay(l *rpc.Link, over <-chan struct{}) {
 			why = err.Error()
 		}
 		if why != "" && why != said {
-			r.cfg.Log("runner: the master gave no place on the relay: %s", why)
+			r.cfg.Log("runner: the main computer gave no place on the relay: %s", why)
 		}
 		said = why
 		select {
@@ -687,9 +687,9 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	}
 	r.mu.Unlock()
 	if relayed {
-		r.cfg.Log("runner: linked to the master over the relay")
+		r.cfg.Log("runner: linked to the main computer over the relay")
 	} else {
-		r.cfg.Log("runner: linked to the master at %s", m.Addr)
+		r.cfg.Log("runner: linked to the main computer at %s", m.Addr)
 	}
 	over := make(chan struct{})
 	go r.placeOnRelay(l, over)
@@ -1017,18 +1017,18 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	}
 	files, err := homefiles.FromWire(got["files"])
 	if err != nil {
-		return nil, fmt.Errorf("the master's files for %s: %w", agent, err)
+		return nil, fmt.Errorf("the main computer's files for %s: %w", agent, err)
 	}
 	dir, _ := got["agent_dir"].(string)
 	if !homefiles.Inside(dir) {
-		return nil, fmt.Errorf("the master named %q as the agent's folder", dir)
+		return nil, fmt.Errorf("the main computer named %q as the agent's folder", dir)
 	}
 	memory, _ := got["memory_dir"].(string) // a master of an older build names none: the agent's own
 	if memory == "" {
 		memory = filepath.Join(dir, "memory")
 	}
 	if ok, _ := filepath.Match(filepath.Join("agents", "*", "memory"), memory); !ok || !homefiles.Inside(memory) {
-		return nil, fmt.Errorf("the master named %q as the agent's memory folder", memory)
+		return nil, fmt.Errorf("the main computer named %q as the agent's memory folder", memory)
 	}
 	// Its memory is the master's, in the answer or sent as runner.files ahead of it when too big: a file left here by a session before,
 	// which the master no longer has, goes. A folder another session here works in (an agent and its temp) is newer here than there
@@ -1051,7 +1051,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		}
 	}
 	if err := homefiles.Apply(r.cfg.Home, files, stale); err != nil {
-		return nil, fmt.Errorf("the master's files for %s not written: %w", agent, err)
+		return nil, fmt.Errorf("the main computer's files for %s not written: %w", agent, err)
 	}
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
@@ -1090,7 +1090,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	if h, ok := got["hold"].(map[string]any); ok { // a Chat session: its holder serves under this home's chat folder
 		sock, _ := h["socket"].(string)
 		if sock != paths.ChatSocket(r.cfg.Home, agent) {
-			return nil, fmt.Errorf("the master named %q as %s's holder", sock, agent)
+			return nil, fmt.Errorf("the main computer named %q as %s's holder", sock, agent)
 		}
 		if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 			return nil, err
@@ -1161,7 +1161,7 @@ func (r *Runner) sendUp() {
 		r.mu.Unlock()
 		for _, a := range agents {
 			if err := r.sendAgent(a); err != nil {
-				r.cfg.Log("runner: %s's files not sent to the master: %v", a, err)
+				r.cfg.Log("runner: %s's files not sent to the main computer: %v", a, err)
 			}
 		}
 	}
@@ -1212,7 +1212,7 @@ func (r *Runner) sendAgent(agent string) error {
 		return rpc.NotFoundError(agent + " has no session here")
 	}
 	if l == nil {
-		return errors.New("the master cannot be reached now")
+		return errors.New("the main computer cannot be reached now")
 	}
 	now := homefiles.Stamps(r.cfg.Home, r.agentFiles(s)...)
 	changed, gone := homefiles.Changed(r.sent[agent], now)
@@ -1312,7 +1312,7 @@ func (r *Runner) sendTurns() {
 		}
 		for agent := range agents {
 			if _, err := l.Call("node.turn", map[string]any{"agent": agent, "view": r.turns.ViewOf(agent)}, hlclient.Quick); err != nil {
-				r.cfg.Log("runner: %s: its turn did not reach the master: %v", agent, err)
+				r.cfg.Log("runner: %s: its turn did not reach the main computer: %v", agent, err)
 			}
 		}
 	}
@@ -1395,7 +1395,7 @@ func (r *Runner) transcriptLines(agent, session string) func([]byte) {
 		}
 		if _, err := l.Call("node.transcript", map[string]any{"agent": agent, "session": session, "at": at, "rows": rows},
 			transcriptWait); err != nil {
-			r.cfg.Log("runner: %s: transcript rows did not reach the master: %v", agent, err)
+			r.cfg.Log("runner: %s: transcript rows did not reach the main computer: %v", agent, err)
 		}
 	}
 }
