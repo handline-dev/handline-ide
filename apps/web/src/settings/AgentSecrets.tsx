@@ -1,20 +1,18 @@
-// An agent's secrets: each by name with when it was set and Replace; a value is pasted in and saved, never shown back.
+// An agent's secrets: each by name with when it was set and Replace; a value is pasted in or read from a file and saved, never shown back.
 import { useRead, useWrite } from '@handline/app-data';
-import { Check, KeyRound } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Check, File as FileIcon } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { day } from '@handline/app-core/shared';
 import { Button } from '#src/ui/Button.tsx';
-import { Input } from '#src/ui/Field.tsx';
+import { Input, control } from '#src/ui/Field.tsx';
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const fileBox = `${control} pr-8`;
 
-const named = (name: ReactNode) => (
-  <span className="flex min-w-0 items-center gap-2">
-    <KeyRound size={14} className="shrink-0 text-muted" />
-    <span className="truncate font-mono">{name}</span>
-  </span>
-);
+const named = (name: ReactNode) => <span className="block truncate font-mono">{name}</span>;
+
+const keyOf = (s: { name: string; runs_only: boolean }) => `${s.runs_only ? 'run.' : ''}${s.name}`;
 
 export function Secrets({ agent }: { agent: string }) {
   const list = useRead('secrets.list', { agent }).data?.secrets;
@@ -24,13 +22,16 @@ export function Secrets({ agent }: { agent: string }) {
   return (
     <Section title="Secrets">
       {own.map((s) =>
-        replacing === s.name ? (
-          <Row key={s.name} label={named(s.name)}>
-            <Paste agent={agent} name={s.name} done={() => setReplacing(undefined)} cancelable />
+        replacing === keyOf(s) ? (
+          <Row key={keyOf(s)} label={named(s.name)}>
+            <Paste agent={agent} name={s.name} runsOnly={s.runs_only} done={() => setReplacing(undefined)} cancelable />
           </Row>
         ) : (
-          <Row key={s.name} label={named(s.name)} end={<Button onClick={() => setReplacing(s.name)}>Replace</Button>}>
-            <span className="text-muted">set · {day(s.set_at)}</span>
+          <Row key={keyOf(s)} label={named(s.name)} end={<Button onClick={() => setReplacing(keyOf(s))}>Replace</Button>}>
+            <span className="text-muted">
+              Set {day(s.set_at)}
+              {s.runs_only && ' · Runs only'}
+            </span>
           </Row>
         ),
       )}
@@ -39,43 +40,93 @@ export function Secrets({ agent }: { agent: string }) {
   );
 }
 
-/** A value pasted for a named secret, saved by Save or Enter; the box empties once it is kept. */
-function Paste({ agent, name, done, cancelable = false }: { agent: string; name: string; done?: () => void; cancelable?: boolean }) {
+/** A value pasted, or a file's contents (a .p8 is several lines, which a password box drops), saved by Save or Enter; the box
+ * empties once it is kept. Runs only starts as the secret's own when it is replaced. */
+function Paste({
+  agent,
+  name,
+  done,
+  cancelable = false,
+  runsOnly = false,
+}: {
+  agent: string;
+  name: string;
+  done?: () => void;
+  cancelable?: boolean;
+  runsOnly?: boolean;
+}) {
   const set = useWrite('secret.set');
   const [value, setValue] = useState('');
+  const [file, setFile] = useState<string>();
+  const [runs, setRuns] = useState(runsOnly);
+  const picker = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    setValue('');
+    setFile(undefined);
+  };
   const save = () =>
     value &&
     NAME.test(name) &&
     set.mutate(
-      { agent, name, value },
+      { agent, name, value, runs_only: runs },
       {
         onSuccess: () => {
-          setValue('');
+          clear();
           done?.();
         },
       },
     );
+  const pick = async (input: HTMLInputElement) => {
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    setValue(await f.text());
+    setFile(f.name);
+  };
   return (
     <>
-      <div className="w-64">
-        <Input
-          type="password"
-          autoComplete="off"
-          aria-label={`${name || 'Secret'} value`}
-          placeholder="Paste value"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => (e.key === 'Escape' ? done?.() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
-        />
+      <div className="relative w-64">
+        {file ? (
+          <span className={`${fileBox} flex items-center`}>
+            <span className="truncate">{file}</span>
+          </span>
+        ) : (
+          <Input
+            type="password"
+            autoComplete="off"
+            aria-label={`${name || 'Secret'} value`}
+            placeholder="Paste value"
+            value={value}
+            className="pr-8"
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => (e.key === 'Escape' ? done?.() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
+          />
+        )}
+        <button
+          type="button"
+          aria-label="From a file"
+          title="From a file"
+          onClick={() => (file ? clear() : picker.current?.click())}
+          className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted hover:text-fg"
+        >
+          <FileIcon size={14} />
+        </button>
+        <input ref={picker} type="file" hidden onChange={(e) => void pick(e.target)} />
       </div>
-      <Button variant="primary" icon={<Check />} busy={set.isPending} disabled={!value || !NAME.test(name)} onClick={save}>
-        Save
-      </Button>
-      {done && name && cancelable && (
-        <Button variant="ghost" onClick={done}>
-          Cancel
+      <label className="flex shrink-0 items-center gap-1.5 text-sm">
+        <input type="checkbox" checked={runs} onChange={(e) => setRuns(e.target.checked)} />
+        Runs only
+      </label>
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {done && name && cancelable && (
+          <Button variant="ghost" onClick={done}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="primary" icon={<Check />} busy={set.isPending} disabled={!value || !NAME.test(name)} onClick={save}>
+          Save
         </Button>
-      )}
+      </span>
     </>
   );
 }

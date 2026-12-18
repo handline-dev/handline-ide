@@ -10,6 +10,7 @@ import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';
 import { RunRows } from '#src/chat/RunRows.tsx';
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { takesKeys } from '#src/chat/runAllowed.ts';
+import { RunSecrets } from '#src/chat/RunSecrets.tsx';
 
 export function RunCard({
   end,
@@ -18,6 +19,7 @@ export function RunCard({
   proposal,
   rows,
   folder,
+  secrets,
 }: {
   end: RunOutcome;
   command: string;
@@ -26,6 +28,7 @@ export function RunCard({
   rows?: string;
   /** Given on the request's own page: the command and this folder line always show under the head, as the page reads whole. */
   folder?: string;
+  secrets?: string[];
 }) {
   const shown = useTerminalShown(terminal);
   const live = end.mark === 'running' && terminal;
@@ -57,6 +60,7 @@ export function RunCard({
       ) : (
         inline && <ClampedCommand className="mx-3 mb-2 text-muted">{command}</ClampedCommand>
       )}
+      <RunSecrets names={secrets} className="mx-3 mb-2" />
       <AnimatePresence initial={false}>
         {inline && (
           <motion.div

@@ -1,6 +1,6 @@
 // This Mac's grants every agent relies on, as macOS says them (the Mac app's shell reads them); Fix on a missing one asks macOS again
 // and opens its System Settings pane. Read again when the window comes back to the front. Nothing off the Mac app.
-import { Check, Shield, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
@@ -70,7 +70,7 @@ function GrantRow({ grant, on, ask }: { grant: Grant; on: boolean; ask?: () => P
       label={WORD[grant]}
       end={
         !on && (
-          <Button icon={<Shield />} busy={busy} onClick={fix}>
+          <Button busy={busy} onClick={fix}>
             Fix
           </Button>
         )
