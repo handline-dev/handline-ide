@@ -1,7 +1,7 @@
 // What the town draws, from what the app already reads: a house per workspace with its lead and its people, and how many of the founder's
 // turn the daemon counts in it.
 import type { AgentLook, AgentView, PendingRequest, Workspace } from '@handline/client';
-import { activityOf, type Activity, withSeats } from '@handline/app-core/shared';
+import { activityOf, type Activity, EMPTY_DIRECTORY, nameOf, withSeats } from '@handline/app-core/shared';
 import { holdLine, waitsOf } from '#src/layout/agentList.ts';
 import type { Waited } from '#src/ui/waitWords.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
@@ -118,7 +118,11 @@ export function townOf({
   const lent = new Map<string, AgentView[]>();
   for (const s of seats) if (s.hired_from) lent.set(s.hired_from, [...(lent.get(s.hired_from) ?? []), s]);
   const personAt = (a: AgentView, team: string): Person => {
-    const helpers = withSeats(a, lent.get(a.key) ?? []).beside.map((s) => personOf(s, now, team));
+    const helpers = withSeats(a, lent.get(a.key) ?? []).beside.map((s) => {
+      // Named as its agent with its own number, as its tab is (useTagOf), on its tag, card and windows alike.
+      const tag = nameOf({ ...EMPTY_DIRECTORY, agents: [a, s], numbered: true }, s.key, a.workspace);
+      return { ...personOf(s, now, team), ...(tag !== a.name ? { name: tag } : {}) };
+    });
     const own = personOf(a, now, team);
     if (!helpers.length) return own;
     // At rest while its temps work, it works with them.

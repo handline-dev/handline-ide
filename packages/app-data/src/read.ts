@@ -92,6 +92,12 @@ export function useNameOf(here?: string): (key: string) => string {
   return useCallback((key: string) => nameOf(d, key, here), [d, here]);
 }
 
+/** nameOf over the directory, numbered: what a tab shows for a key, a seat's agent with the seat's number; `here` as for useNameOf. */
+export function useTagOf(here?: string): (key: string) => string {
+  const d = useDirectory();
+  return useCallback((key: string) => nameOf({ ...d, numbered: true }, key, here), [d, here]);
+}
+
 /** ownerOf over the directory: the agent a key stands for, a seat's being its agent's, so a seat draws as its agent everywhere. */
 export function useOwnerOf(): (key: string) => string {
   const d = useDirectory();

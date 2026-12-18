@@ -25,6 +25,7 @@ const shell = vi.hoisted(() => {
 vi.mock('@handline/app-data', async (original) => ({
   ...(await original<object>()),
   useNameOf: () => (k: string) => k,
+  useTagOf: () => (k: string) => k,
   useAgents: () => ({
     data: {
       agents: [

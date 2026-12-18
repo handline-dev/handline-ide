@@ -49,6 +49,19 @@ test('a seat (hired_from) reads as the agent it works for', () => {
   assert.equal(nameOf(seats, 'a7'), 'auditor');
 });
 
+test("a seat's tag is its agent with its own number as a chip; a seat not named after its agent, or an agent, as nameOf says", () => {
+  const seat = (key: string, name: string) => ({ key, name, workspace: 'w2', hired_from: 'a5' });
+  const seats = {
+    ...dir,
+    numbered: true,
+    agents: [...dir.agents, seat('a7', 'auditor-2'), seat('a8', 'auditor-12'), seat('a9', 'helper')],
+  };
+  assert.equal(nameOf(seats, 'a7', 'w2'), 'auditor ②');
+  assert.equal(nameOf(seats, 'a8', 'w2'), 'auditor ⑫');
+  assert.equal(nameOf(seats, 'a9', 'w2'), 'auditor');
+  assert.equal(nameOf(seats, 'a5', 'w2'), 'auditor');
+});
+
 test('inside its own workspace an agent reads by its name alone', () => {
   assert.deepEqual(
     ['a1', 'a2', 'a3'].map((k) => nameOf(dir, k, 'w1')),

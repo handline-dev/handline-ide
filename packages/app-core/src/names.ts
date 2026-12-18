@@ -9,6 +9,8 @@ export interface Directory {
   workspaces: readonly Workspace[];
   /** The person reading: a mention of them in a sentence reads @You. */
   me?: string;
+  /** A tab or a name tag: a seat reads with its own number as a chip, told apart from its agent and its agent's other seats. */
+  numbered?: boolean;
 }
 
 export const EMPTY_DIRECTORY: Directory = { agents: [], people: [], workspaces: [] };
@@ -26,10 +28,14 @@ function agentWord(d: Directory, a: Pick<AgentView, 'key' | 'name' | 'workspace'
 }
 
 /** What the screens show for a key: an agent's word (read from workspace `here` when the view is one workspace's), a person's display
- * name, a workspace's name, `task-board` for the daemon. A key the lists do not hold yet is shown as it is. */
+ * name, a workspace's name, `task-board` for the daemon. A key the lists do not hold yet is shown as it is. A seat reads as its agent. */
 export function nameOf(d: Directory, key: string, here?: string): string {
   const a = d.agents.find((x) => x.key === key);
-  if (a?.hired_from) return nameOf(d, a.hired_from, here);
+  if (a?.hired_from) {
+    const n = d.numbered ? seatNumber(d.agents.find((x) => x.key === a.hired_from)?.name, a.name) : null;
+    const word = nameOf(d, a.hired_from, here);
+    return n ? `${word} ${n <= 20 ? String.fromCodePoint(0x2460 + n - 1) : `(${n})`}` : word;
+  }
   if (a) return agentWord(d, a, here);
   const p = d.people.find((x) => x.key === key);
   if (p) return p.display_name;
@@ -41,6 +47,12 @@ export function nameOf(d: Directory, key: string, here?: string): string {
   if (d.agents.length && /^a\d+$/.test(key)) return 'a removed agent';
   if (d.people.length && /^p\d+$/.test(key)) return 'someone';
   return key;
+}
+
+/** A seat's number, from a seat named after its agent as `<agent>-<n>`; null for one named otherwise. */
+function seatNumber(agent: string | undefined, seat: string): number | null {
+  const n = agent && seat.startsWith(`${agent}-`) ? seat.slice(agent.length + 1) : '';
+  return /^\d+$/.test(n) && Number(n) > 0 ? Number(n) : null;
 }
 
 /** A stored mention. The daemon's keys are a letter and a number (a5); the fake daemon's are dotted words (shop.web-copy). */
