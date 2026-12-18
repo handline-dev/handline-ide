@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -81,7 +80,7 @@ func (Local) IsDir(p string) (bool, error) {
 func PatchID(diff string, flags ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"patch-id"}, flags...)...)
+	cmd := Command(ctx, append([]string{"patch-id"}, flags...)...)
 	cmd.Dir, cmd.Stdin = os.TempDir(), strings.NewReader(diff)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb

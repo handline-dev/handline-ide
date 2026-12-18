@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"syscall"
@@ -76,7 +75,7 @@ func fetchBase(repo string, limit time.Duration, also ...string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))
+	cmd := gitrun.Command(ctx, "fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))
 	cmd.Dir = repo
 	cmd.Env = append(os.Environ(), append(gitrun.NoPrompts(append(append([]string{}, fetchProtocols...), also...)), "LC_ALL=C")...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

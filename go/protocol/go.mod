@@ -20,4 +20,6 @@ require (
 	modernc.org/sqlite v1.54.0 // indirect
 )
 
+replace github.com/handline/handline/go/agentctl => ../agentctl
+
 replace github.com/handline/handline/go/kit => ../kit

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/prefs"
 	"github.com/handline/handline/go/internal/worktreeprune"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -93,7 +93,7 @@ func trackedIn(top, path string) bool {
 	if err != nil {
 		return false
 	}
-	out, err := exec.Command("git", "-C", top, "ls-files", "--", rel).Output()
+	out, err := gitrun.Command(context.Background(), "-C", top, "ls-files", "--", rel).Output()
 	return err == nil && strings.TrimSpace(string(out)) != ""
 }
 

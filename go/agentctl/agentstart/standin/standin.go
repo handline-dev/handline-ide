@@ -20,7 +20,9 @@ func Use(t testing.TB) (started string) {
 		t.Fatal(err)
 	}
 	plist := "<plist><dict><key>CFBundleVersion</key><string>test</string></dict></plist>"
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + started + "'\nexec \"$@\"\n"
+	// as the helper does, a command it cannot find is its own failure, told on a line of its own
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + started + "'\n" +
+		"command -v \"$1\" >/dev/null || { echo \"agent-start: $1: No such file or directory\" >&2; exit 127; }\nexec \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(app, "Info.plist"), []byte(plist), 0o644); err != nil {
 		t.Fatal(err)
 	}

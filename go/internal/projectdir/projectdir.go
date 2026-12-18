@@ -236,7 +236,7 @@ func NoPrompts() []string { return gitrun.NoPrompts(CloneProtocols) }
 // RunGit runs git in its own process group, so a stop also stops the helpers it started (git-remote-https, index-pack); the error is
 // git's last line.
 func RunGit(ctx context.Context, dir string, env []string, args ...string) error {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := gitrun.Command(ctx, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -317,7 +317,7 @@ type Remote interface {
 // too (a token often stands there); "" when it has none or names a place only this machine reaches (a local path, file://). read is
 // false when git could not say (a timeout, a folder it cannot read): whoever keeps it keeps what it had.
 func Origin(ctx context.Context, folder string) (url string, read bool) {
-	out, err := exec.CommandContext(ctx, "git", "-C", folder, "remote", "get-url", "origin").Output()
+	out, err := gitrun.Command(ctx, "-C", folder, "remote", "get-url", "origin").Output()
 	var exit *exec.ExitError
 	switch {
 	case err == nil:

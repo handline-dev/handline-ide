@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -478,7 +477,7 @@ func (r *Runner) gitIn(environ []string, args ...string) (out string, err error)
 		case <-ctx.Done():
 		}
 	}()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := gitrun.Command(ctx, args...)
 	cmd.Env = environ
 	b, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(b)), err
