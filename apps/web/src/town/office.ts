@@ -12,8 +12,7 @@ import { SQUARE } from '#src/town/room.ts';
 import { lookKey, lookOf } from '@handline/app-core/look';
 import { nearestTile } from '#src/town/walk.ts';
 import type { Density } from '#src/town/fit.ts';
-import { viewAt } from '#src/town/view.ts';
-import { topsOf } from '#src/town/projected.ts';
+import { viewOf } from '#src/town/view.ts';
 import type { Stage } from '#src/town/crowd.ts';
 import type { Screen } from '#src/town/monitors.tsx';
 import type { Lean } from '#src/town/pan.ts';
@@ -49,13 +48,12 @@ export const stopOf = (drawn: Pick<Drawn, 'stops'>, x: number) => Math.max(0, Ma
 
 /** What a drawing shows: its decisions, each person's name, look, state, bag and whether it has mail for the founder, and whose screen stays
  *  dark, so a poll that changes nothing draws nothing. */
-const sigOf = ({ house, dark, density, layout, arranged, vacant }: Input) =>
+const sigOf = ({ house, dark, density, layout, arranged }: Input) =>
   [
     house.key,
     density,
     layout,
     arranged ? JSON.stringify(arranged.layout) : '-',
-    !!vacant,
     house.turn,
     (house.teams ?? []).map((t) => `${t.id}:${t.name}`).join(','),
     ...house.people.map(
@@ -152,9 +150,9 @@ export function officeStore(port: Port, first: { stop?: number | null } = {}) {
 export type Office = ReturnType<typeof officeStore>;
 
 /** What the page shows from the worker's `shot`: the camera's helpers made again here from the plan's numbers. */
-function drawnOf(plan: Plan, shot: Shot, pitch: number | null = null): Drawn {
+function drawnOf(plan: Plan, shot: Shot): Drawn {
   const { frame, floor } = plan;
-  const seen = viewAt(frame, shot.eye, pitch);
+  const seen = viewOf({ ...frame, eye: shot.eye });
   const walk = groundOf(seen, frame, { ...PACE, tile: SQUARE, floor });
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
   const ground = {
@@ -172,21 +170,9 @@ function drawnOf(plan: Plan, shot: Shot, pitch: number | null = null): Drawn {
     stage: plan.stage,
     screens: shot.screens,
     lean: { eye: shot.eye, w: frame.w, side: seen.side, middle: seen.middle },
-    shape: roomShape(seen.toPixel, frame, pitch === null ? plan.highest : seen.toPixel(frame.w / 2, frame.wallH, 0)[1]),
+    shape: roomShape(seen.toPixel, frame, plan.highest),
     stops: { start: plan.start, last: plan.last },
   };
-}
-
-const NOBODY: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
-
-/** `drawn`'s room with the camera looking down `pitch` (view.ts viewAt), as it tilts to arrange the office: nobody in it, and the front
- *  wall's top per column worked out again for that camera. */
-export function tiltedOf(drawn: Drawn, pitch: number): Drawn {
-  const { plan } = drawn;
-  const seen = viewAt(plan.frame, drawn.lean.eye, pitch);
-  const top = topsOf({ blocks: plan.front.blocks, toPixel: seen.toPixel, w: seen.w, h: seen.h });
-  const shot: Shot = { eye: drawn.lean.eye, cast: NOBODY, boxes: new Map(), door: null, top, people: [], screens: [] };
-  return drawnOf(plan, shot, pitch);
 }
 
 /** The office for what `house` shows, laid out again only when that changes, not on each poll; null until its first drawing arrives.
@@ -198,7 +184,6 @@ export function useOffice({
   density = 'roomy',
   layout = 0,
   arranged,
-  vacant = false,
   where = house.key,
 }: {
   house: House;
@@ -207,7 +192,6 @@ export function useOffice({
   layout?: number;
   /** Undefined while it is read. */
   arranged: Input['arranged'] | undefined;
-  vacant?: boolean;
   where?: string;
 }): { office: Office; drawn: Drawn | null } {
   const [office] = useState(() => {
@@ -218,8 +202,8 @@ export function useOffice({
   useEffect(() => office.open(), [office]);
   // Not till what the daemon keeps is known (undefined): an arranged office is not drawn fitted first.
   useEffect(() => {
-    if (arranged !== undefined) office.want({ house, dark, density, layout, arranged, vacant });
-  }, [office, house, dark, density, layout, arranged, vacant]);
+    if (arranged !== undefined) office.want({ house, dark, density, layout, arranged });
+  }, [office, house, dark, density, layout, arranged]);
   const drawn = useSyncExternalStore(office.subscribe, office.laid);
   const failed = useSyncExternalStore(office.subscribe, office.failed);
   // As when it was laid out on the page: the town's error boundary shows it.

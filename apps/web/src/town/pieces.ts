@@ -21,14 +21,13 @@ export type Making = { fixed: Block[]; pieces: Made[]; flip?: boolean };
 
 /** What a piece that seats or names someone draws from: the office's people in seat order, whose screens stay dark, where each sits
  *  (pushed as it draws), the founder's decisions; `seats`, when kept, the sofa seats in the order sofas were drawn (a kept layout seats
- *  its people from its sofas); `vacant`, its people do not show. */
+ *  its people from its sofas). */
 export type Context = {
   people: Person[];
   dark: ReadonlySet<string>;
   places: Place[];
   decisions: number;
   seats?: Seat[];
-  vacant?: boolean;
 };
 /** A seat on a sofa or an armchair; `order`, where it comes among a lounge's seats (none: after them all). */
 export type Seat = { x: number; z: number; order?: number; facing?: Facing };

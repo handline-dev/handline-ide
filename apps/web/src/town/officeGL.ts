@@ -12,9 +12,9 @@ import { BEAT_MS, beatAt, stillWanted, type ScreenAt } from '#src/town/monitors.
 import type { Plan, Swing } from '#src/town/officeWork.ts';
 import { SCREEN_LIT } from '#src/town/furniture.ts';
 import { SEE_THROUGH, SHADOW } from '#src/town/palette.ts';
-import { DOOR, FRONT } from '#src/town/room.ts';
+import { DOOR } from '#src/town/room.ts';
 import { spritePassOf, type SpritePass } from '#src/town/spritePass.ts';
-import { viewAt } from '#src/town/view.ts';
+import { viewOf } from '#src/town/view.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import { lightOn } from '#src/town/nightLight.ts';
 
@@ -49,12 +49,6 @@ export type Look = {
   wallRows: [number, number] | null;
   /** How far into evening it is, 0-1 (daylight.ts). */
   evening: number;
-  /** How steeply the camera looks down, in radians, while it tilts to arrange the office; null as the room has it. */
-  pitch: number | null;
-  /** How far the floor's squares are shown, 0-1, while the office is arranged. */
-  grid: number;
-  /** How much the people show, 0-1: they fade out for the office to be arranged. */
-  people: number;
   /** The pieces that stand elsewhere than `plan` has them: moved, or taken away, since it was laid out. */
   off: Off;
 };
@@ -97,13 +91,11 @@ function paint({
     lean: look.lean,
   };
   const info = textureOf(renderer, b.inside.info);
-  // A lit screen's lines are placed for the room's own camera: tilted to arrange it, the screens show dark.
-  const screens = { info, flags: b.flags, glow: SCREEN_LIT, list: look.pitch === null ? look.screens : [] };
-  copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.people < 1 ? [] : look.shadows, shade: SHADOW, screens });
+  const screens = { info, flags: b.flags, glow: SCREEN_LIT, list: look.screens };
+  copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.shadows, shade: SHADOW, screens });
   const room = { info, flags: b.flags, tags: b.plan.tags };
-  const shown = look.people;
   const sprites = darkened(look.sprites, b.inside.lights, look.evening);
-  const drawn = shown > 0 ? people.draw({ sprites, room, frame: at, now: Date.now(), shown, beat }) : { moving: false, next: Infinity };
+  const drawn = people.draw({ sprites, room, frame: at, now: Date.now(), beat });
   const rows = look.wallRows;
   if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
   // three.js takes no VAO bound as its own, so none is left bound.
@@ -126,9 +118,9 @@ function darkened(sprites: readonly Sprite[], lights: Float32Array, evening: num
 }
 
 /** The step of the working screens' beat at `now` (ms, performance.now; null when the viewer asks for less motion) that `b`'s lights are
- *  drawn at: only after dark, the room as its camera has it, for a room with such a light; null steady. */
+ *  drawn at: only after dark, for a room with such a light; null steady. */
 function beatStep(b: Built, look: Partial<Look>, now: number | null) {
-  const dark = (look.evening ?? 0) > 0 && (look.pitch ?? null) === null;
+  const dark = (look.evening ?? 0) > 0;
   return b.inside.beats && dark && now !== null ? Math.floor(now / BEAT_MS) : null;
 }
 
@@ -192,9 +184,6 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: 
     seeThrough: false,
     wallRows: null,
     evening: 0,
-    pitch: null,
-    grid: 0,
-    people: 1,
     off: new Map(),
   };
   const builds = buildsOf({ renderer, gone: () => gone, shown: schedule });
@@ -204,19 +193,18 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: 
    *  screens' beat at `beat` (as beatStep) moved. */
   const drawRoom = (b: Built, eye: number, beat: number | null) => {
     const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
-    const [evening, pitch, grid] = [look.evening ?? 0, look.pitch ?? null, look.grid ?? 0];
+    const evening = look.evening ?? 0;
     const off = JSON.stringify([...(look.off ?? [])]);
     const restood = b.off !== off;
     const beaten = beatRoom(b, look, beat);
-    const seen = b.eye !== at || b.evening !== evening || b.pitch !== pitch || b.grid !== grid;
+    const seen = b.eye !== at || b.evening !== evening;
     const moved = restood || seen;
     if (moved) {
       if (restood) b.inside.stand(look.off ?? new Map());
       b.inside.evening(evening);
       b.front.evening(evening);
-      b.inside.squares(grid, [0, 0, b.plan.frame.w, b.plan.frame.d - FRONT]);
-      [b.evening, b.pitch, b.grid, b.off] = [evening, pitch, grid, off];
-      [b.view, b.eye] = [viewAt(b.plan.frame, at, pitch), at];
+      [b.evening, b.off] = [evening, off];
+      [b.view, b.eye] = [viewOf({ ...b.plan.frame, eye: at }), at];
     }
     if (moved || beaten) b.inside.draw(b.view);
     const [swing, rows] = [JSON.stringify(look.swing), JSON.stringify(look.wallRows)];

@@ -73,7 +73,6 @@ uniform int skip;
 uniform bool see;
 uniform float seeThrough;
 uniform float up;
-uniform float shown;
 uniform vec2 lean;
 uniform vec4 glow;
 uniform vec3 light;
@@ -124,12 +123,10 @@ void lit() {
   colour.rgb += (colour.rgb * ${LIGHT.brighten.toFixed(2)} + colour.a * ${LIGHT.tint.toFixed(2)}) * light * g;
   colour.rgb = min(colour.rgb, vec3(colour.a));
 }
-/** The people fade out together as the office is arranged (shown 0-1). */
 void main() {
   paint();
   colour.rgb = min(colour.rgb * dark, vec3(colour.a));
   lit();
-  colour *= shown;
 }`;
 
 /** Where the people are drawn: the picture `size`d, `scale` times as big, on a canvas `ratio` canvas pixels to a layout pixel whose top
@@ -140,9 +137,9 @@ export type Frame = { size: [number, number]; scale: number; ratio: number; lean
  *  tags' numbers. */
 export type Room = { info: WebGLTexture | null; flags: WebGLTexture | null; tags: ReadonlyMap<string, number> };
 
-/** What one drawing of the people takes: `shown`, how much they show (0-1), as they fade out for the office to be arranged. */
-/** `beat`: the time (ms, performance.now) a working screen's light on someone beats at (monitors.tsx beatAt); null steady. */
-type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number; shown?: number; beat?: number | null };
+/** What one drawing of the people takes: `beat`, the time (ms, performance.now) a working screen's light on someone beats at
+ *  (monitors.tsx beatAt); null steady. */
+type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number; beat?: number | null };
 
 /** The frame of `frames` shown at `now` (ms), and when the next one is due. With `idle`, it holds the first frame and plays the `n` once
  *  in each stretch of about `idle` ms, at a point in it that looks random, its own for each stretch and `phase`. */
@@ -235,7 +232,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
   };
   /** Draws `sprites`, back to front, at `now` (ms, Date.now), over what the canvas holds. `moving` while one of them still moves (a cheer),
    *  `next` when one steps to its next frame (ms, Date.now; Infinity for none). */
-  const draw = ({ sprites, room, frame, now, shown = 1, beat = null }: Drawing): { moving: boolean; next: number } => {
+  const draw = ({ sprites, room, frame, now, beat = null }: Drawing): { moving: boolean; next: number } => {
     const { size, scale, ratio, lean, origin } = frame;
     const [w0, h0] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     gl.useProgram(program);
@@ -252,7 +249,6 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform2f(where('canvas'), w0, h0);
     gl.uniform1f(where('height'), h0);
     gl.uniform1f(where('seeThrough'), 1 - SEE_THROUGH);
-    gl.uniform1f(where('shown'), shown);
     let [moving, next] = [false, Infinity];
     for (const s of sprites) {
       const sheet = sheetOf(s.url, s.look) ?? (s.until ? sheetOf(s.until, s.look) : null);

@@ -3,7 +3,7 @@
 // window and the lines on a lit screen are drawn from world positions, so they line up whatever the room's size.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SQUARE, standsOn, type Kind, type Room } from '#src/town/room.ts';
+import { standsOn, type Kind, type Room } from '#src/town/room.ts';
 import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Off } from '#src/town/laid.ts';
 import type { Rect } from '#src/town/walk.ts';
@@ -62,8 +62,6 @@ const vec3Of = (rgb: readonly number[], scale = 1) => `vec3(${rgb.map((v) => (v 
 const BASE_FRAGMENT = /* glsl */ `
   uniform float uEvening;
   uniform vec4 uIndoor;
-  uniform float uGrid;
-  uniform vec4 uSquares;
   const vec3 NIGHT_IN = ${vec3Of(NIGHT_IN)};
   ${NIGHT_GLSL}
   const vec3 EVENING_OUT = ${vec3Of(EVENING_OUT)};
@@ -117,11 +115,6 @@ const BASE_FRAGMENT = /* glsl */ `
       if (fract(u / 0.6) < 0.09 || fract(w.y / 1.1) < 0.07) c = vec3(118.0, 128.0, 146.0) / 255.0;
       else c *= 0.97 + 0.06 * step(0.5, fract((u + w.y) / 0.9));
     }
-    // Arranged (uGrid, 0-1 as it comes up), the floor inside uSquares shows the squares things move by, one picture pixel wide lines.
-    vec2 sq = w.xz / ${SQUARE.toFixed(4)};
-    vec2 off = abs(fract(sq + 0.5) - 0.5) / max(fwidth(sq), vec2(1e-5));
-    bool onFloor = vNormal.y > 0.5 && w.y < 0.03 && w.x > uSquares.x && w.y > -0.03 && w.z > uSquares.y && w.x < uSquares.z && w.z < uSquares.w;
-    if (uGrid > 0.0 && onFloor && min(off.x, off.y) < 0.5) c = mix(c, vec3(1.0), 0.45 * uGrid);
     if (uEvening > 0.0 && vGlow < 1.5 && uPattern != 2) {
       vec2 p = w.xz + vNormal.xz * 0.02;
       bool inside = p.x > uIndoor.x && p.y > uIndoor.y && p.x < uIndoor.z && p.y < uIndoor.w;
@@ -271,8 +264,6 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
   const uSwing = { value: new THREE.Vector3() };
   const uEvening = { value: 0 };
   const uIndoor = { value: new THREE.Vector4() };
-  const uGrid = { value: 0 };
-  const uSquares = { value: new THREE.Vector4(0, 0, extent.w, extent.d) };
   const uLights = { value: Array.from({ length: (MAX_LIGHTS * PACKED) / 4 }, () => new THREE.Vector4()) };
   const uLightCount = { value: lights.pieces.length };
   /** The lights as they stand now: each off its place as its piece stands (null gone), and as bright as its beat has it. */
@@ -305,7 +296,7 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
   const shader = {
     vertexShader: VERTEX,
     side: THREE.DoubleSide,
-    uniforms: { uLift, uSwing, uEvening, uIndoor, uGrid, uSquares, uLights, uLightCount },
+    uniforms: { uLift, uSwing, uEvening, uIndoor, uLights, uLightCount },
   };
   const mats: Record<Pass, THREE.Material> = {
     base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
@@ -349,11 +340,6 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
     sun.shadow.intensity = 1 - evening;
     uIndoor.value.set(...(indoor ?? [0, 0, 0, 0]));
   };
-  /** The floor's squares shown `grid` of the way (0 none, 1 all) inside `squares` (x0, z0, x1, z1 metres). */
-  const squaresShown = (grid: number, squares: Indoor) => {
-    uGrid.value = grid;
-    uSquares.value.set(...squares);
-  };
   /** Where every point is as laid out, kept once a piece stands off it. */
   let laid: Float32Array | null = null;
   /** The pieces of `off` drawn so far off from where they were laid out, or not at all, from the next drawing on. */
@@ -393,7 +379,7 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, lights: lit, use, swing, daylight, squaresShown, stand, beats, beat, lifted, dispose };
+  return { scene, meta, lights: lit, use, swing, daylight, stand, beats, beat, lifted, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

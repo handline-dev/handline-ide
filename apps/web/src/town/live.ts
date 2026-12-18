@@ -84,8 +84,6 @@ export type Live = {
   evening: (evening: number) => void;
   /** Draws only picture rows `rows` (from the top, the last left out) from the next drawing on, the rest left clear; null all of them. */
   clip: (rows: [number, number] | null) => void;
-  /** The floor's squares shown `grid` of the way (0 none) inside `squares` (x0, z0, x1, z1 metres), from the next drawing on. */
-  squares: (grid: number, squares: Indoor) => void;
   /** The pieces of `off` so far off from where the room was laid out with them, or not there, from the next drawing on. */
   stand: (off: Off) => void;
   /** Whether a light in the room brightens and dims with an agent's work. */
@@ -295,7 +293,6 @@ export function liveOf({
     clip,
     draw,
     evening: (evening: number) => built.daylight(evening, indoor),
-    squares: built.squaresShown,
     stand: (off: Off) => {
       built.stand(off);
       shadows = true;

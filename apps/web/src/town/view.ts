@@ -4,9 +4,8 @@
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { SLAB, WALL_T, type Room } from '#src/town/room.ts';
 
-/** How steeply the office camera looks down, in radians; while an office is arranged it looks nearly straight down (EDIT_PITCH). */
+/** How steeply the office camera looks down, in radians. */
 export const PITCH = (57 * Math.PI) / 180;
-export const EDIT_PITCH = (80 * Math.PI) / 180;
 const LIFT = 1.5;
 const DISTANCE = 24; // metres from the room's middle: far enough that the perspective stays gentle
 /** How tall the room's measure of a person stands, in picture pixels: so that an agent's figure (poses.ts FIGURE_TALL), drawn a picture
@@ -119,22 +118,3 @@ export const PROJECT_GLSL = /* glsl */ `
   vec4 mvPosition = vec4(tFloor.x * tK, (tFloor.y + tWorld.y * uLift) * tK, tTrue.z, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 `;
-
-/** The camera on `frame` across from `eye`, looking down `pitch` (the room's own when null) with the floor kept as big as there. */
-export function viewAt(frame: Parameters<typeof viewOf>[0], eye: number, pitch: number | null): View {
-  const own = viewOf({ ...frame, eye });
-  return pitch === null ? own : viewOf({ ...frame, eye, pitch }, { s: own.s });
-}
-
-/** The biggest picture `frame` takes at any pitch on the way from the room's own to EDIT_PITCH: a picture between the two can be
- *  bigger than either. */
-export function largestTilted(frame: Parameters<typeof viewOf>[0]): { w: number; h: number } {
-  const from = frame.pitch ?? PITCH;
-  let [w, h] = [0, 0];
-  for (let i = 0; i <= 16; i++) {
-    const v = viewAt(frame, frame.eye ?? frame.w / 2, from + ((EDIT_PITCH - from) * i) / 16);
-    [w, h] = [Math.max(w, v.w), Math.max(h, v.h)];
-  }
-  // A few pixels over, for a pitch between two of those looked at.
-  return { w: w + 8, h: h + 8 };
-}

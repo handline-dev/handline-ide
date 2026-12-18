@@ -34,7 +34,7 @@ import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
-import { OfficeDoor, OfficePicture, type Tilt } from '#src/town/OfficePicture.tsx';
+import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
@@ -70,8 +70,6 @@ function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
 
 /** No piece off from where it is drawn. */
 const NONE_OFF: Off = new Map();
-/** The office is drawn by its own camera, its people shown. */
-const AS_IS: Tilt = { pitch: null, grid: 0, people: 1 };
 /** How much of the pane's bottom a phone's history keeps clear of: the zoom. */
 const HISTORY_CLEAR = 56;
 
@@ -347,7 +345,6 @@ function InRoom({
                     drawn={drawn}
                     scale={scale}
                     seeThrough={seeThrough}
-                    tilt={AS_IS}
                     off={off}
                     onPoint={editing ? undefined : pointAtRoom}
                     onPress={a ? press(pressOf(a, drawn.ground.toFloor)) : undefined}

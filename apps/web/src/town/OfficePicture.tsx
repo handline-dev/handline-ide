@@ -26,17 +26,12 @@ import { useEvening } from '#src/town/daylight.ts';
 /** The office's drawing, for what is drawn into it. */
 const Office = createContext<OfficeGL | null>(null);
 
-/** How the office is on its way to being arranged (tilt.ts): the camera's pitch (null the room's own), how much the floor's squares and
- *  the people show. */
-export type Tilt = { pitch: number | null; grid: number; people: number };
-
 /** `drawn`'s room drawn `scale` times as big, the front wall going see-through while someone reaches into it (`seeThrough`); `children`
- *  draw into it or over it. Tilted, `drawn` is as that camera sees it (office.ts tiltedOf). */
+ *  draw into it or over it. */
 export function OfficePicture({
   drawn,
   scale,
   seeThrough,
-  tilt,
   off,
   onPoint,
   onPress,
@@ -46,7 +41,6 @@ export function OfficePicture({
   drawn: Drawn;
   scale: number;
   seeThrough: boolean;
-  tilt: Tilt;
   /** The pieces that stand elsewhere than `drawn` has them. */
   off: Off;
   /** The pointer moving over it or clicking, at that pixel of the picture as placed, or leaving it; a click, with the piece under it. */
@@ -90,9 +84,7 @@ export function OfficePicture({
   useLayoutEffect(() => gl?.set({ evening }), [gl, evening]);
   // From the newest drawing: passing a place renders nothing.
   const office = useOfficeNow();
-  const tilted = tilt.pitch !== null;
-  useNewest(office, (d) => gl?.set({ seeThrough, wallRows: wallRowsOf(tilted ? drawn : d) }));
-  useLayoutEffect(() => gl?.set({ ...tilt, ...(tilted && { wallRows: wallRowsOf(drawn) }) }), [gl, tilt, tilted, drawn]);
+  useNewest(office, (d) => gl?.set({ seeThrough, wallRows: wallRowsOf(d) }));
   useScreens(gl && ((screens) => gl.set({ screens })), drawn.screens, {
     now: () => office?.shown()?.screens ?? drawn.screens,
     follow: office?.subscribe,

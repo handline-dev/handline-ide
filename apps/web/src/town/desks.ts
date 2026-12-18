@@ -84,8 +84,6 @@ export const workDesk = piece(
     const turned = placeOf(p) === 'turned';
     const sits = placeOf(p) === 'desk' || turned;
     const chair = `chair:${p.key}`;
-    // Its chair stands turned out only while its sitter shows.
-    const out = turned && !ctx.vacant;
     paperDesk({ put, x, z, tag: `desk:${p.key}`, n: p.queue });
     const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);
     const working = lit && atWork(p.activity);
@@ -93,7 +91,7 @@ export const workDesk = piece(
       // Across its desk, facing the camera: the screen's back toward us, the chair on the desk's far side, the sitter on its seat; resting,
       // its chair pulled back from the desk, so the mug in its hands shows over it.
       const far = z - F.DESK_D;
-      const pulled = out ? sq(REST_BACK) : 0;
+      const pulled = turned ? sq(REST_BACK) : 0;
       F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP, lit, ...(working && { beat: p.key }) });
       if (sits) F.deskLamp({ put, x: x + 0.03, z: far + 0.03, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
@@ -109,7 +107,7 @@ export const workDesk = piece(
     if (sits) F.deskLamp({ put, x: x + 0.03, z: z - (deco === 'plant' ? 0.15 : 0.36), y: F.DESK_TOP });
     if (deco === 'plant') F.plant({ put, x: x + 0.07, z: z - 0.3, y: F.DESK_TOP, size: 0.24 });
     if (deco === 'mug') G.mug({ put, x: x + 0.06 + (seat % 2) * 0.03, z: z - 0.14, y: F.DESK_TOP, n: seat });
-    F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned: out, out });
+    F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned, out: turned });
     G.packed({ put, p, x, z, across: false });
     if (sits) ctx.places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned });
   },
