@@ -41,6 +41,8 @@ export interface Host {
   inbox: FakeInbox;
   requests: FakeRequests;
   script: { proposals: { proposals: readonly Proposal[] } };
+  /** The waited tasks put off, with their Later (putOffTasks). */
+  putOffTasks(): Map<number, { until?: string; after_task?: number }>;
 }
 export type Row = Task & {
   body: string;
@@ -186,7 +188,10 @@ export class TaskStore {
   }
   /** As the daemon's waits_on, before it looks at whether the agent works. */
   waitsOn(agent: string, current: number | null) {
-    return waitsOn({ rows: this.rows, agent, current, open: (id) => this.open(id) });
+    const w = waitsOn({ rows: this.rows, agent, current, open: (id) => this.open(id) });
+    if (!w?.founder) return w;
+    const later = this.host.putOffTasks();
+    return { ...w, tasks: w.tasks!.map((t) => (later.has(t.task) ? { ...t, later: later.get(t.task) } : t)) };
   }
   /** The steps done and in all of an open task, as the daemon puts them on its holder's view. */
   steps(id: number | null) {

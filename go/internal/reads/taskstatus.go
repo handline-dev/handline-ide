@@ -29,7 +29,7 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 				return status.Status{}, err
 			}
 			if len(held) > 0 {
-				return at(status.Waiting, status.You, "waits for you to run it: "+taskList(held)+" wait on it", since), nil
+				return at(status.Waiting, status.You, "waits for you to run it: "+taskList(held)+waitVerb(len(held)), since), nil
 			}
 		}
 		return at(status.Waiting, status.Opener, "draft: "+t.str("opened_by")+" has not queued it", t.i("created_at")), nil
@@ -92,4 +92,12 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 		return at(status.Preparing, status.Work, name+" gets it at the next tick", since), nil
 	}
 	return at(status.Waiting, status.Owner, text, since), nil
+}
+
+// waitVerb is " waits on it" after one task, " wait on it" after several.
+func waitVerb(n int) string {
+	if n == 1 {
+		return " waits on it"
+	}
+	return " wait on it"
 }

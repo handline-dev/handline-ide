@@ -47,6 +47,11 @@ function split(d: ModuleHost) {
   };
 }
 
+/** The tasks whose For you row is put off, with its Later: what AgentView.waits_on says of a waited task, as the daemon decides it once. */
+export function putOffTasks(d: ModuleHost): Map<number, Later> {
+  return new Map(split(d).later.flatMap((r) => (r.source === 'task' && r.task !== null ? [[r.task, r.later] as const] : [])));
+}
+
 export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown {
   const limit = p.decided_limit ?? 10;
   if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200)

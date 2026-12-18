@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, InputHolder, MacAsk, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, InputHolder, Later, MacAsk, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 
 /** The stored per-agent view; the daemon decided every field. */
@@ -102,6 +102,8 @@ export type AgentView = {
       acting: string | null;
       /** The agent's held task it holds up, the first when it holds up several; a held task on another's turn holds up itself. */
       for: number;
+      /** Present while the cluster's owner has the task put off, as its For you items carry it (every item on the task put off; the task's own item says until when): it is not their turn until then. Absent once the put-off ends, and from a daemon that does not send it. agent.changed sends it again when the person puts it off or brings it back; the apps return it on their clock at until. */
+      later?: Later;
     }[];
     /** Whether any of tasks waits on a person: its state is waiting, or a person is its acting (a draft with no turn on it, a person's turn, a person's own task). Absent from a daemon that does not send it. */
     founder?: boolean;

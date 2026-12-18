@@ -119,9 +119,9 @@ func TestADraftsStatusSaysWhatWaitsOnIt(t *testing.T) {
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES"+
 		"(1, 'draft', 'bob', 'p1', 10, NULL, NULL), (2, 'waits', 'amy', 'amy', 20, 'amy', 40), (3, 'waits too', 'amy', 'amy', 20, 'amy', 30), "+
-		"(4, 'alone', 'bob', 'amy', 10, NULL, NULL)")
-	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 50), (3, 2, 60)")
-	got, err := e.Tasks([]int64{1, 4})
+		"(4, 'alone', 'bob', 'amy', 10, NULL, NULL), (5, 'draft too', 'bob', 'p1', 10, NULL, NULL), (6, 'waits alone', 'amy', 'amy', 20, 'amy', 40)")
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 50), (3, 2, 60), (6, 5, 70)")
+	got, err := e.Tasks([]int64{1, 4, 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +130,9 @@ func TestADraftsStatusSaysWhatWaitsOnIt(t *testing.T) {
 	}
 	if s := fmt.Sprint(got[4]["status"]); !strings.Contains(s, "draft: amy has not queued it") {
 		t.Fatalf("nothing waits: its opener's: %s", s)
+	}
+	if s := fmt.Sprint(got[5]["status"]); !strings.Contains(s, "waits for you to run it: T6 waits on it") {
+		t.Fatalf("one task waits: %s", s)
 	}
 }
 

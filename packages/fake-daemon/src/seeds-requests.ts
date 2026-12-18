@@ -27,7 +27,7 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       status: {
         state: 'waiting',
         reason: 'you',
-        text: 'waits for you to run it: T3951 wait on it',
+        text: 'waits for you to run it: T3951 waits on it', // local-ref-ok: a fixture task number
         until: null,
         since: ago(19 * 60),
         tasks: [],

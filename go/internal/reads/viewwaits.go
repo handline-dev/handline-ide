@@ -11,12 +11,14 @@ import (
 // waitsOn is AgentView.waits_on: every task an agent's held tasks all wait on, each once, in the order found.
 type waitsOn struct{ tasks []waitedTask }
 
-// waitedTask is one of them: its state word (lookWord), who acts on it ("" when no one does) and the agent's own task it holds up.
+// waitedTask is one of them: its state word (lookWord), who acts on it ("" when no one does), the agent's own task it holds up, and its
+// Later while the person has it put off.
 type waitedTask struct {
 	id     int64
 	state  string
 	acting string
 	holds  int64
+	later  map[string]any
 }
 
 func (w *waitsOn) wire() any {
@@ -29,7 +31,11 @@ func (w *waitsOn) wire() any {
 		if t.acting != "" {
 			acting = t.acting
 		}
-		tasks[i] = map[string]any{"task": t.id, "state": t.state, "acting": acting, "for": t.holds}
+		task := map[string]any{"task": t.id, "state": t.state, "acting": acting, "for": t.holds}
+		if t.later != nil {
+			task["later"] = t.later
+		}
+		tasks[i] = task
 		founder = founder || t.state == "waiting" || actor.IsPerson(t.acting)
 	}
 	first := tasks[0].(map[string]any)
@@ -97,10 +103,45 @@ func (e *Env) lookWaited(waits map[string]*waitsOn, byID map[int64]row, b *board
 	if f.asked, err = e.askedIn(ids, e.person()); err != nil {
 		return err
 	}
+	asks := false
 	for _, w := range waits {
 		for i := range w.tasks {
 			t := byID[w.tasks[i].id]
 			w.tasks[i].state = lookWord(t, b.state(t), f)
+			asks = asks || w.tasks[i].state == "waiting" || actor.IsPerson(w.tasks[i].acting)
+		}
+	}
+	if !asks {
+		return nil
+	}
+	return e.laterWaited(waits)
+}
+
+// laterWaited gives each waited task the person has put off its Later, as For you gives its items: one decision for both. A task is put off
+// while every item on it is; the task's own item says until when, else the first.
+func (e *Env) laterWaited(waits map[string]*waitsOn) error {
+	items, _, err := e.ForYou()
+	if err != nil {
+		return err
+	}
+	later, asking := map[int64]map[string]any{}, map[int64]bool{}
+	for _, it := range items {
+		task, _ := it["task"].(int64)
+		l, off := it["later"].(map[string]any)
+		switch {
+		case task == 0:
+		case !off:
+			asking[task] = true
+		case later[task] == nil || it["kind"] == "task":
+			later[task] = l
+		}
+	}
+	for task := range asking {
+		delete(later, task)
+	}
+	for _, w := range waits {
+		for i := range w.tasks {
+			w.tasks[i].later = later[w.tasks[i].id]
 		}
 	}
 	return nil
