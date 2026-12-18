@@ -16,6 +16,7 @@ import { carriedTabs, DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox, type T
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { useCarry } from '#src/town/carryWindow.ts';
+import { usePush } from '#src/town/pushWindow.ts';
 import { stacked } from '#src/town/columns.ts';
 import { stepTown, type NearStop } from '#src/town/history.ts';
 import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
@@ -180,6 +181,7 @@ export function TownWindows({
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
   const min = paneMin.useValue();
   const wides = widthsIn(width, w, min);
+  const push = usePush({ width, w, min, act });
   // What floats over the town keeps clear of the windows at their own widths while one fills the room.
   const clearOf = w.fill ? widthsIn(width, unfilled(w), min) : wides;
   const coverOf = (side: Side) => (w[side]?.hidden ? EDGE : w[side] ? clearOf[side] + GAP : 0);
@@ -350,7 +352,10 @@ export function TownWindows({
                     grip={grip}
                     onUnfold={() => act({ type: 'fill', side: null })}
                     onUnhide={() => act({ type: 'unhide', side })}
-                    onWidth={(px) => act({ type: 'width', side, w: px })}
+                    onWidth={(px) => push.done(side, px)}
+                    onDrag={(px) => push.drag(side, px)}
+                    onDragOff={() => push.off(side)}
+                    cap={push.cap(side)}
                   />
                 );
               })}

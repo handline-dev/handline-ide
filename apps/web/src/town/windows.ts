@@ -358,8 +358,8 @@ export function sheetOf(w: Windows): Windows {
   return !w.left && !w.fill && shown === w.right ? w : { left: null, right, fill: null, folded: null };
 }
 
-/** The least the window is drawn at: with several columns, each at `min`. */
-export const leastOf = ({ root }: Win, min: Size) => Math.max(WIN_MIN, root.kind === 'split' ? minOf(root, min).w : 0);
+/** The least the window is drawn at: each of its columns at `min`. */
+export const leastOf = ({ root }: Win, min: Size) => Math.max(WIN_MIN, minOf(root, min).w);
 
 /** Each window's width as drawn in a town `width` px wide: its own (no less than leastOf), a folded one the strip, one that fills the rest; both made narrower
  *  together when they would meet. */
@@ -383,13 +383,27 @@ export function widthsIn(width: number, w: Windows, min: Size): Record<Side, num
 /** What a window `drawn` px wide takes of the other's room besides the gap between them: a hidden one its EDGE, less that gap. */
 const takenBy = (win: Win, drawn: number) => (win.hidden ? EDGE - GAP : drawn);
 
+/** Whether the window at `side` makes room for the other's edge: both on screen at their own widths. */
+const yields = (w: Windows, side: Side) => inSight(w, side) && inSight(w, other(side)) && !w.fill;
+
 /** The most the edge of the window at `side` is dragged to, and a new window there is wide: WIN_MOST of the town, or as wide as it is drawn
- *  already, and never onto the other window. */
+ *  already, and never onto the other window; with the other beside it on screen, up to the least that one is drawn at. */
 export function mostIn({ width, w, side, min }: { width: number; w: Windows; side: Side; min: Size }): number {
   const wides = widthsIn(width, w, min);
   const there = w[other(side)];
+  // Never below its width as drawn, which a town narrower than the two may have made less than that.
+  if (there && yields(w, other(side))) return Math.max(width - 3 * GAP - leastOf(there, min), wides[side]);
   const room = width - (there ? 3 : 2) * GAP - (there ? takenBy(there, wides[other(side)]) : 0);
   return Math.min(Math.max(WIN_MIN, width * WIN_MOST, w[side] ? wides[side] : 0), room);
+}
+
+/** How wide the window beside the one at `side` is drawn while that one's edge has it `px` wide: as wide as it was, or narrower by as much
+ *  as it is pushed, down to its least; null with none beside it on screen. */
+export function pushedIn({ width, w, side, min, px }: { width: number; w: Windows; side: Side; min: Size; px: number }): number | null {
+  const there = w[other(side)];
+  if (!there || !yields(w, other(side))) return null;
+  const drawn = widthsIn(width, w, min)[other(side)];
+  return Math.max(leastOf(there, min), Math.min(drawn, width - 3 * GAP - px));
 }
 
 /** How wide a new column the window at `side` has room to widen for: a new window's width, less where there is less room, down to the least
