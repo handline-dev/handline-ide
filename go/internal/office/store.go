@@ -261,6 +261,8 @@ func valid(l *Layout) string {
 			return p.ID + ": args is an object"
 		case !rect(p.Bounds):
 			return p.ID + ": bounds is a footprint"
+		case p.Turn < 0 || p.Turn > 3 || (p.Turn == 0) != (p.Pivot == nil) || p.Pivot != nil && math.Abs(p.Pivot[0]-pivotOf(p.Bounds)[0])+math.Abs(p.Pivot[1]-pivotOf(p.Bounds)[1]) > eps:
+			return p.ID + ": turn is 0 to 3, about the pivot under its bounds' centre, both left out unturned"
 		}
 		for _, r := range p.Solid {
 			if !rect(r) {

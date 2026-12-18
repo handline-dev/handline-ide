@@ -465,6 +465,8 @@ def gen_office_go(spec: dict) -> str:
             fields.append("Holds: []string{" + ", ".join(json.dumps(h) for h in k["holds"]) + "}")
         if k.get("seat"):
             fields.append("Seat: true")
+        if k.get("turns"):
+            fields.append("Turns: true")
         o.append(f"\t{(json.dumps(k['id']) + ':').ljust(width)} {{{', '.join(fields)}}},")
     o += ["}", ""]
     return "\n".join(o)

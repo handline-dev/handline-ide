@@ -16,6 +16,8 @@ func TestAnOfficeChangeIsReadAsTheOfficeShowsIt(t *testing.T) {
 		{[]string{"hang", "p7", "page", "/tasks", "--title", "Our board", "--say", "why"}, "hang p7 page /tasks Our board"},
 		{[]string{"unhang", "p7", "h2"}, "unhang p7 h2"},
 		{[]string{"remove", "p2", "--dry-run"}, "remove p2 dry"},
+		{[]string{"turn", "p4"}, "turn p4"},
+		{[]string{"turn", "p4", "right"}, "refused"},
 		{[]string{"place", "board", "0,1"}, "refused"},
 		{[]string{"place", "board", "-1,1"}, "refused"},
 		{[]string{"move", "p3"}, "refused"},
@@ -37,6 +39,8 @@ func TestAnOfficeChangeIsReadAsTheOfficeShowsIt(t *testing.T) {
 				got = fmt.Sprintf("hang %s %s %s %s", op.Piece, op.Pin.Kind, op.Pin.Ref, op.Pin.Title)
 			case "unhang":
 				got = fmt.Sprintf("unhang %s %s", op.Piece, op.PinID)
+			case "turn":
+				got = "turn " + op.Piece
 			case "remove":
 				got = "remove " + op.Piece
 				if a.p.flags["--dry-run"] {
