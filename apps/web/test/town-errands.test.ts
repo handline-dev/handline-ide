@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@handline/app-core/shared';
 import { crowdOf, holds, type Stage } from '#src/town/crowd.ts';
-import { givenWork, undelivered } from '#src/town/errands.ts';
+import { givenWork, handedUp, undelivered } from '#src/town/errands.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { desksOf, doorOf, seatsOf } from '#src/town/moves.ts';
 import { planOf } from '#src/town/plan.ts';
 import { walking } from '#src/town/poses.ts';
-import { crew, SQUARE } from '#src/town/room.ts';
+import { crew, MY_DESK, SQUARE } from '#src/town/room.ts';
 import { footprints } from '#src/town/scene3d.ts';
 import { freeAt, squaresOf, type Spot } from '#src/town/walk.ts';
 
@@ -123,6 +123,19 @@ describe('one giving teammates work', () => {
   });
 });
 
+describe('one handing the founder work', () => {
+  it("takes a paper to the founder's desk, kept off it till it gets there, and comes back", () => {
+    const [crowd, s] = [crowdOf(), stageOf(['a', 'b'].map((k) => person(k, 'working')))];
+    crowd.place(s);
+    crowd.errand('b', MY_DESK, 2);
+    const now = { ...houseOf(s.people), turn: 3 };
+    const piles = new Set<number>();
+    const stood = stops(crowd, 'b', () => piles.add(undelivered(now, crowd.get()).turn));
+    expect(stood.map((at) => beside(s, MY_DESK, at))).toEqual([true]);
+    expect([...piles]).toEqual([2, 3]);
+  });
+});
+
 describe('two giving one teammate work', () => {
   it('lay their papers on the pile one at a time', () => {
     const [crowd, people] = [crowdOf(), ['a', 'b', 'c'].map((k) => person(k, 'working'))];
@@ -154,5 +167,20 @@ describe('work just given', () => {
     expect(givenWork({ ...task, to: 'a' }, at + 1000)).toBe(false);
     expect(givenWork(task, at + 120_000)).toBe(false);
     expect(givenWork(task, at + 20_000, at + 10_000)).toBe(false);
+  });
+});
+
+describe('work just handed the founder', () => {
+  type Row = { id?: string; agent?: string | null; workspace?: string; last_at?: string };
+  const row = ({ id = 'p1', agent = 'a', workspace = 'w', last_at = '2026-12-17T10:00:00Z' }: Row = {}) =>
+    ({ source: 'prompt', id, task: null, agent, workspace, last_at }) as unknown as Parameters<typeof handedUp>[0][number];
+  it('is what an agent of this office asks on their turn that was not there, a row new there or a newer item on one', () => {
+    const known = new Set(['prompt p1 ', 'prompt p1  2026-12-17T10:00:00Z']);
+    const later = row({ last_at: '2026-12-17T10:00:01Z' });
+    const rows = [row(), later, row({ id: 'p2', agent: null }), row({ id: 'p3', workspace: 'x' }), row({ id: 'p4', agent: 'c' })];
+    expect(handedUp(rows, 'w', known)).toEqual([
+      { agent: 'a', row: false, at: '2026-12-17T10:00:01Z' },
+      { agent: 'c', row: true, at: '2026-12-17T10:00:00Z' },
+    ]);
   });
 });

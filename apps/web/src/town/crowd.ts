@@ -56,8 +56,9 @@ export type Crowd = {
   subscribe: (l: () => void) => () => void;
   place: (s: Stage | null) => void;
   stage: () => Stage | null;
-  /** `from` takes a paper to `to`'s desk, after any it is taking round already, and walks back. */
-  errand: (from: string, to: string) => void;
+  /** `from` takes a paper to `to`'s desk, after any it is taking round already, and walks back; `pile`: how many lie there before it,
+   *  when the desk's own count already holds it. False when `from` cannot walk it. */
+  errand: (from: string, to: string, pile?: number) => boolean;
 };
 
 /** Metres a second; a little slower than the founder. */
@@ -176,12 +177,12 @@ export function crowdOf(): Crowd {
     emit();
     go();
   };
-  const errand = (from: string, to: string) => {
+  const errand = (from: string, to: string, pile?: number) => {
     const [s, now] = [stage, movers.get(from)];
     const seat = s?.seats.get(from);
-    if (!s || !seat || from === to || [from, to].some((k) => !stopFor(s, k))) return;
+    if (!s || !seat || from === to || [from, to].some((k) => !stopFor(s, k))) return false;
     const ahead = [...movers.values()].flatMap((m) => m.errand?.papers ?? []).filter((p) => p.to === to).length;
-    const paper = { to, pile: (s.people.find((p) => p.key === to)?.queue ?? 0) + ahead };
+    const paper = { to, pile: pile ?? (s.people.find((p) => p.key === to)?.queue ?? 0) + ahead };
     if (now?.errand) movers = new Map(movers).set(from, { ...now, errand: { ...now.errand, papers: [...now.errand.papers, paper] } });
     else {
       const look = stageLooks(s).get(from) ?? lookOf({ key: from });
@@ -191,6 +192,7 @@ export function crowdOf(): Crowd {
     }
     emit();
     go();
+    return true;
   };
   const go = () => {
     if (frame) return;

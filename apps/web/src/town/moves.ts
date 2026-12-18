@@ -3,7 +3,7 @@
 // One coming in or going away walks through the door. Nobody ever gets from one place to another by a jump.
 import { deskIn } from '#src/town/people.ts';
 import { AHEAD } from '#src/town/poses.ts';
-import { onSquare, seatName, SQUARE, type Place, type Room } from '#src/town/room.ts';
+import { MY_DESK, onSquare, seatName, SQUARE, type Place, type Room } from '#src/town/room.ts';
 import { middleOf, squareAt, standOf, stepsOff } from '#src/town/squares.ts';
 import { tilePath, type Floor, type Spot } from '#src/town/walk.ts';
 
@@ -28,7 +28,7 @@ function offChair(floor: Floor, under: Spot[]): Spot[] {
 
 /** A seat and where one gets up to from it: a desk chair stands across two squares, and one gets out of it onto any free square beside
  *  them, behind or alongside, the one on the way taken. */
-export function seatOf(place: Place, floor: Floor): Seat {
+export function seatOf(place: Omit<Place, 'person'>, floor: Floor): Seat {
   const at: Spot = [place.x, place.z];
   const id = seatName(place);
   // The middle of the free square nearest, on the same side of any wall, as everyone stands on one.
@@ -63,15 +63,15 @@ function without(floor: Floor, shut: Spot[]): Floor {
   return { ...floor, free };
 }
 
-/** Each person's desk chair as a seat, by key, whether or not anyone sits in it now. */
+/** Each person's desk chair as a seat, by key, whether or not anyone sits in it now, and the founder's by its tag. */
 export function desksOf(room: Room, floor: Floor): Map<string, Seat> {
   const desks = new Map<string, Seat>();
-  for (const person of room.people) {
-    const desk = deskIn(room, `desk:${person.key}`);
+  for (const [key, tag] of [...room.people.map((p) => [p.key, `desk:${p.key}`]), [MY_DESK, MY_DESK]]) {
+    const desk = deskIn(room, tag);
     if (!desk) continue;
     const { top, across } = desk;
     const z = across ? top.from[2] - SQUARE / 2 : top.to[2] + SQUARE / 2;
-    desks.set(person.key, seatOf({ person, x: (top.from[0] + top.to[0]) / 2, z, how: 'desk', down: across }, floor));
+    desks.set(key, seatOf({ x: (top.from[0] + top.to[0]) / 2, z, how: 'desk', down: across }, floor));
   }
   return desks;
 }
