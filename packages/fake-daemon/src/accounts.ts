@@ -1,8 +1,8 @@
 // The fake daemon's accounts: gauges, who is on each, and the settings the page edits, on the accounts topic.
 import type { Account, Timestamp } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
-import { FIVE_S, WEEK_S, withOutlook } from '#src/pace-outlook.ts';
-import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
+import { FIVE_S, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
+import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
 
 /** The code a test daemon's login takes as right; any other ends the login failed. */
 export const GOOD_LOGIN_CODE = 'good-code';
@@ -393,19 +393,14 @@ export class FakeAccounts {
     this.emit(this.view(r));
   }
 
-  /** Each account's week reset in unix seconds, for week_short. */
-  weekResets(): Map<string, number> {
-    const at = (r: Account) => (r.weekly?.resets_at ? Math.floor(Date.parse(r.weekly.resets_at) / 1000) : 0);
-    return new Map(this.rows.map((r) => [r.name, at(r)]));
-  }
-
   private view(r: Account): Account {
     const agents = this.agentsOn(r.name);
     const running = [...this.host.sessions.values()].filter((s) => s.fx.account === r.name && ['running', 'waiting'].includes(s.fx.state));
+    const now = Date.parse(this.now());
     return {
       ...r,
-      five_hour: withOutlook(r.five_hour, FIVE_S, Date.parse(this.now())),
-      weekly: withOutlook(r.weekly, WEEK_S, Date.parse(this.now())),
+      five_hour: withOutlook(r.five_hour, FIVE_S, now),
+      weekly: withWeekOutlook(r.weekly, weekRunsOutAt(r.name, now), now),
       agents,
       // The runners it is logged in on are kept; this machine's own login is its login_state.
       machines: [...(r.login_state === 'ok' ? [SELF_NODE] : []), ...r.machines],

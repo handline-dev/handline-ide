@@ -26,6 +26,16 @@ const FIVE = 5 * HOUR;
 const BETA_RUNS_OUT_S = 25 * 60;
 const WEEK = 7 * DAY;
 const ALPHA_RESET = 70 * HOUR;
+/** The plan money all accounts spend together in a week, at the pace of the last days, whatever their fees. */
+const POOL_SPEND_USD = 33;
+/** How long from now each account's week is guessed to run out before its reset: kappa, as its by_account says. */
+const WEEK_RUNS_OUT: Record<string, number> = { kappa: 45 * HOUR };
+
+/** When `account`'s week is guessed to run out before its reset, in ms, or null when it lasts (by_account week_runs_out_at). */
+export function weekRunsOutAt(account: string, now: number): number | null {
+  const ahead = WEEK_RUNS_OUT[account];
+  return ahead === undefined ? null : now + ahead;
+}
 /** The daemon's guess is this many points over the week ahead. */
 const GUESSES = 96;
 
@@ -84,6 +94,7 @@ function byAccount({ past, now, head }: { past: Outlook['past']; now: number; he
   };
   const from = now - head;
   return Object.entries(windows).map(([account, { five, week }]) => {
+    const runsOut = weekRunsOutAt(account, now);
     const point = (t: number) => ({
       at: iso(t),
       five_left: five ? leftAt(five, t, now) : null,
@@ -103,7 +114,7 @@ function byAccount({ past, now, head }: { past: Outlook['past']; now: number; he
       five_hour: !!five,
       forecast: account === 'alpha' ? { at: iso(now + ALPHA_RESET), unused_pct: 12, unused_usd: 5.54 } : null,
       five_runs_out_at: account === 'beta' ? iso(now + BETA_RUNS_OUT_S * 1000) : null,
-      week_runs_out_at: account === 'kappa' ? iso(now + 45 * HOUR) : null,
+      week_runs_out_at: runsOut === null ? null : iso(runsOut),
     };
   });
 }
@@ -205,6 +216,34 @@ function costPerDay(nowIso: Timestamp, range: Outlook['range']): Outlook['cost_p
   }));
 }
 
+/** The accounts' week left together at t: they spend POOL_SPEND_USD a week, from alpha first as its week resets first, so at its reset
+ *  its whole week comes back. */
+function poolGuess(now: number, plan: ReturnType<typeof budget>): (t: number) => number {
+  const end = plan.left_pct ?? 50;
+  const rate = plan.week_usd > 0 ? (POOL_SPEND_USD / plan.week_usd) * 100 : 0;
+  const alpha = plan.accounts.find((a) => a.account === 'alpha');
+  const refill = alpha && plan.week_usd > 0 ? (alpha.week_usd / plan.week_usd) * 100 : 0;
+  const reset = now + ALPHA_RESET;
+  const atReset = Math.max(0, end - (rate * ALPHA_RESET) / WEEK);
+  return (t) =>
+    t < reset ? Math.max(0, end - (rate * (t - now)) / WEEK) : Math.max(0, Math.min(100, atReset + refill) - (rate * (t - reset)) / WEEK);
+}
+
+/** The guess a week ahead whatever the range, as the daemon's goes. */
+function futureOf(now: number, guess: (t: number) => number): { at: Timestamp; left_pct: number }[] {
+  return Array.from({ length: 24 }, (_, i) => {
+    const t = now + (WEEK * (i + 1)) / 24;
+    return { at: new Date(t).toISOString(), left_pct: Math.round(guess(t) * 100) / 100 };
+  });
+}
+
+/** daemon.status week_short: the accounts' guess reaches nothing left within the week, as stats.outlook's future does. */
+export function weekShort(nowIso: Timestamp, fees?: Fees): boolean {
+  const now = Date.parse(nowIso);
+  const guess = poolGuess(now, budget(fees));
+  return futureOf(now, guess).some((p) => p.left_pct <= 0);
+}
+
 export function outlookOf({
   nowIso,
   range,
@@ -229,19 +268,12 @@ export function outlookOf({
   const plan = budget(fees);
   // The week line weighs each account by its budget, as the title does, so at now it is the budget's left.
   const end = plan.left_pct ?? 50;
+  const guess = poolGuess(now, plan);
   const past = Array.from({ length: steps + 1 }, (_, i) => ({
     at: at(now - head + (head * i) / steps),
     left_pct: 90 - (i * (90 - end)) / steps,
   }));
-  // The guess goes a week ahead whatever the range, as the daemon's does, and refills at alpha's reset.
-  const guess = (t: number) => {
-    const paced = Math.max(0, end - ((t - now) / WEEK) * end);
-    return t >= now + ALPHA_RESET ? Math.min(100, paced + (100 - paced) / 3) : paced;
-  };
-  const future = Array.from({ length: 24 }, (_, i) => {
-    const t = now + (WEEK * (i + 1)) / 24;
-    return { at: at(t), left_pct: guess(t) };
-  });
+  const future = futureOf(now, guess);
   if (pick !== undefined && typeof pick !== 'string') throw badRequest('agent is a string', 'agent');
   const cost_per_day = costPerDay(nowIso, range);
   return {
