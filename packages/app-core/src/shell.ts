@@ -13,6 +13,8 @@ export type ShellWebTabNotice =
   | WebTabGo
   | WebTabMove
   | { kind: 'webtab_held'; tab: string }
+  /** The person typed into a password field of a tab they hold: its agent waits on them until the hold ends (webtab_resumed). */
+  | { kind: 'webtab_password'; tab: string }
   | { kind: 'webtab_resumed'; tab: string }
   | { kind: 'webtab_person'; tab: string }
   | { kind: 'webtab_pressed'; tab: string }

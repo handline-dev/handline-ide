@@ -6,8 +6,8 @@ import { listeners } from '#src/persist/store.ts';
 export type Look = { act: string; box: { x: number; y: number; width: number; height: number } | null; at: number };
 /** Where the page of an agent's ask loads its localhost: the master that asked, in this Mac's own cluster (''), not this Mac. */
 export const askedOn = (o: { node: string }): { cluster: string; node: string } | null => (o.node ? { cluster: '', node: o.node } : null);
-/** `touched`: when the person last pressed or typed on the page. */
-export type Driven = { agent: string | null; look: Look | null; held: boolean; touched: number | null };
+/** `touched`: when the person last pressed or typed on the page. `password`: while held, the person typed into a password field. */
+export type Driven = { agent: string | null; look: Look | null; held: boolean; password: boolean; touched: number | null };
 /** `node`: the master that asked, where the agent's localhost is ('' when not known). */
 export type Opening = { open: string; agent: string; url: string; node: string };
 /** A tab opened for an agent's ask whose chat has not shown since: its page is laid, hidden, and the tab is in no layout yet. */
@@ -26,7 +26,7 @@ export type WebAgents = {
 };
 
 export const EMPTY: WebAgents = { tabs: {}, opening: [], closing: [], kept: [], away: [], owners: {} };
-const NONE: Driven = { agent: null, look: null, held: false, touched: null };
+const NONE: Driven = { agent: null, look: null, held: false, password: false, touched: null };
 
 /** The state after one notice; `now` stamps a look. */
 export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAgents {
@@ -57,8 +57,10 @@ export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAg
       return tab(n.tab, (d) => (d.agent ? { ...d, look: { act: n.act, box: n.box ?? null, at: now } } : d));
     case 'webtab_held':
       return tab(n.tab, (d) => ({ ...d, look: null, held: true }));
+    case 'webtab_password':
+      return tab(n.tab, (d) => (d.held ? { ...d, password: true } : d));
     case 'webtab_resumed':
-      return tab(n.tab, (d) => ({ ...d, held: false }));
+      return tab(n.tab, (d) => ({ ...d, held: false, password: false }));
     case 'webtab_person':
       return tab(n.tab, (d) => (d.agent ? { ...d, touched: now } : d));
   }

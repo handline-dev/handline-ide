@@ -120,6 +120,9 @@ test("the person's press or key on a driven page holds it once until they use th
   t.emit('before-input-event', { type: 'keyDown' });
   await tick();
   assert.equal(held(), 2, 'a key on the held page holds nothing new');
+  t.emit('before-input-event', { type: 'keyDown' });
+  await tick();
+  assert.equal(t.forwarded.filter((k) => k === 'webtab_password').length, 1, 'the window is told once that the person typed a password');
   t.emit('did-navigate');
   await tick();
   assert.equal(given(), 2, 'with a password field typed into, the page navigating gives it back: the form went');
