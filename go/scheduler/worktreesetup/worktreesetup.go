@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/handline/handline/go/agentctl/agentstart"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -207,7 +208,8 @@ func shell() string {
 func runScript(repo, wt, script string, limit time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell(), "-l", "-c", script)
+	argv := agentstart.Wrap([]string{shell(), "-l", "-c", script}) // it runs the repo's own scripts, which an agent can write
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = wt
 	cmd.Env = append(os.Environ(), "HANDLINE_REPO="+repo, "HANDLINE_WORKTREE="+wt)
 	var out bytes.Buffer

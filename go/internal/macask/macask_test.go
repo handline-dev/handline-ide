@@ -10,8 +10,13 @@ import (
 const app = "/Applications/Handline.app"
 
 func prompting(msg, service string, pid int, binary string) []byte {
+	return promptingFor(app+"/Contents/MacOS/Handline", msg, service, pid, binary)
+}
+
+// promptingFor is a window macOS names for the app whose program is owner.
+func promptingFor(owner, msg, service string, pid int, binary string) []byte {
 	m := fmt.Sprintf("AUTHREQ_PROMPTING: msgID=%s, service=kTCCService%s, subject=Sub:{dev.handline.app}Resp:{TCCDProcess: identifier=dev.handline.app, "+
-		"pid=%d, auid=501, euid=501, responsible_path=%s/Contents/MacOS/Handline, binary_path=%s},", msg, service, pid, app, binary)
+		"pid=%d, auid=501, euid=501, responsible_path=%s, binary_path=%s},", msg, service, pid, owner, binary)
 	b, _ := json.Marshal(map[string]any{"eventMessage": m, "processID": 646})
 	return b
 }
@@ -108,6 +113,16 @@ func TestOnlyAnAgentsProgramOrOneUnderTheAppsNameMakesARow(t *testing.T) {
 	f.w.Line(prompting("2.3", "Camera", 99, "/usr/bin/python3"))
 	if r := f.last(); len(f.told) != 1 || r.Agent != "" {
 		t.Fatalf("one under the app's name with no agent: %+v", f.told)
+	}
+	helper := "/var/h/agent-start/Handline Agent.app"
+	f.w.Line(promptingFor(helper+"/Contents/MacOS/agent-start", "2.4", "Camera", 98, "/usr/bin/python3"))
+	if len(f.told) != 1 {
+		t.Fatalf("one under the agent helper's name before the watcher knows it: %+v", f.told)
+	}
+	f.w.Helper = helper
+	f.w.Line(promptingFor(helper+"/Contents/MacOS/agent-start", "2.5", "Camera", 97, "/usr/bin/python3"))
+	if r := f.last(); len(f.told) != 2 || r.Agent != "" || r.Asks[0].Msg != "2.5" {
+		t.Fatalf("one under the agent helper's name with no agent: %+v", f.told)
 	}
 }
 

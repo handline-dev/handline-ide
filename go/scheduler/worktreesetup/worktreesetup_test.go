@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agentstart/standin"
 	"github.com/handline/handline/go/kit/protected"
 )
 
@@ -240,5 +241,16 @@ func TestAScriptThatLeavesAProcessBehindStillSucceeds(t *testing.T) {
 func TestKeysOfDifferentReposDiffer(t *testing.T) {
 	if a, b := Key("/a/b-c"), Key("/a/b/c"); a == b || !strings.HasPrefix(a, "b-c-") {
 		t.Fatalf("%q %q", a, b)
+	}
+}
+
+func TestTheScriptStartsThroughTheAgentHelper(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	started := standin.Use(t)
+	if r := Run(t.TempDir(), t.TempDir(), Setup{Script: "echo done"}, at, ScriptLimit); !r.OK || r.Output != "done\n" {
+		t.Fatalf("%+v", r)
+	}
+	if got := read(t, started); got != "/bin/sh -l -c echo done\n" {
+		t.Fatalf("started %q", got)
 	}
 }

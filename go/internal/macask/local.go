@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/agentstart"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 )
@@ -47,6 +48,7 @@ func Local(home string, calls func(agent string) *turns.Doing, tell func(Row) er
 			return c != nil && callKey(c) == call
 		},
 		OwnApp:  ownApp(),
+		Helper:  agentstart.App(),
 		Windows: Windows,
 		Tell:    tell,
 		Log:     log,

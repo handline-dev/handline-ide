@@ -9,5 +9,7 @@ export default function adHocSign(context) {
   for (const bin of ['handlined', 'hl', 'tmux']) {
     execFileSync('codesign', ['--force', '--sign', '-', path.join(app, 'Contents', 'Resources', 'bin', bin)], { stdio: 'inherit' });
   }
+  const agent = path.join(app, 'Contents', 'Resources', 'bin', 'Handline Agent.app');
+  execFileSync('codesign', ['--force', '--sign', '-', '--identifier', 'dev.handline.agent', agent], { stdio: 'inherit' });
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' });
 }

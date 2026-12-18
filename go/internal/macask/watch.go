@@ -77,7 +77,9 @@ type Watcher struct {
 	// Running is whether the command still runs.
 	Running func(agent string, pid int, call string) bool
 	// OwnApp is the app this daemon is part of (its .app folder), "" for none: a window under its name with no agent behind it is still told.
-	OwnApp  string
+	OwnApp string
+	// Helper is the helper agents' programs start through (go/agentctl/agentstart), "" for none: macOS names it for their windows.
+	Helper  string
 	Windows func() (int, error) // the permission windows up now
 	Tell    func(Row) error
 	Log     func(format string, args ...any)
@@ -211,13 +213,11 @@ func (w *Watcher) asked(a *Asked) {
 	w.send()
 }
 
-// underOwnApp is whether a window names the app this daemon is part of for a program that is not the app's own.
+// underOwnApp is whether a window names the app this daemon is part of, or the helper its agents start through, for a program that is not
+// the app's own.
 func (w *Watcher) underOwnApp(a *Asked) bool {
-	if w.OwnApp == "" {
-		return false
-	}
-	in := func(p string) bool { return strings.HasPrefix(p, w.OwnApp+"/") }
-	return in(a.Owner) && !in(a.Binary)
+	in := func(app, p string) bool { return app != "" && strings.HasPrefix(p, app+"/") }
+	return in(w.Helper, a.Owner) || (in(w.OwnApp, a.Owner) && !in(w.OwnApp, a.Binary))
 }
 
 func (w *Watcher) settled(s *Settled) {
