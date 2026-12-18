@@ -1,10 +1,9 @@
 import { ArrowUp, Plus, RotateCw, Square, X } from 'lucide-react-native';
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useDraft } from '@handline/app-data';
 import { useBox, usePictures } from '#src/chat/pictures.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
-import { notice } from '#src/ui/toasts.ts';
 import { useTheme } from '#src/ui/theme.ts';
 
 interface Props {
@@ -30,10 +29,6 @@ export function Composer({ box: name, placeholder, onSend, stop, above, sendAs, 
   const pictures = usePictures(box);
   const empty = !text.trim() && !pictures.drafts.length;
   const disabled = empty || pictures.busy;
-  const { problem } = pictures;
-  useEffect(() => {
-    if (problem) notice(problem);
-  }, [problem]);
   const press = () => {
     onSend(text.trim(), pictures.ids);
     setText('');

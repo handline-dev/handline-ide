@@ -39,7 +39,7 @@ const useHeld = keptState<{ folders: FolderDraft[] }>(() => ({ folders: [] }));
 
 /** An agent's attachments for its next message, kept while the founder looks elsewhere. */
 export function useAttachments(agent: string) {
-  const uploads = useImageDrafts({ agent, anyFile: true });
+  const uploads = useImageDrafts({ agent, anyFile: true, onRefused: (why) => toast(why, { tone: 'warning' }) });
   const marked = useMarked(agent);
   const held = useHeld(agent);
   const { folders } = held.state;
@@ -106,7 +106,6 @@ export function useAttachments(agent: string) {
     folders,
     /** Pictures marked up, kept as their marks until the message goes (marked.tsx). */
     marked,
-    problem: uploads.problem,
     add,
     remove: (key: number) => {
       forget(`u${key}`);

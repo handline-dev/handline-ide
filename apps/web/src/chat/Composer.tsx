@@ -17,7 +17,7 @@ import {
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
 import { MarkedChip, useBakeMarked, useSendOnAsk } from '#src/chat/marked.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { toastFailed, useToastWhile } from '#src/ui/toastFailed.ts';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { FolderChip, UploadChip, type Attachments } from '#src/chat/attachments.tsx';
 import { readDropped } from '#src/ui/fileDrop.tsx';
 import { takeFocus } from '#src/chat/focusAsked.ts';
@@ -94,7 +94,6 @@ export function Composer({
     if (takeFocus(agent)) box.current?.focus();
   }, [agent]);
   const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, home: agent });
-  useToastWhile(attach.problem);
   const word = useNameOf()(agent);
   // A command keeps its `!` in the draft, first, whatever came before it; the box shows it as the chip.
   const bash = draft.startsWith('!');

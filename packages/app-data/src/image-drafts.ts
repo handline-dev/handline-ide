@@ -27,21 +27,22 @@ let nextKey = 1;
 
 interface Held {
   drafts: ImageDraft[];
-  problem: string | null;
   live: Map<number, { aborted: boolean; src: ImageSource }>;
 }
-const useHeld = keptState<Held>(() => ({ drafts: [], problem: null, live: new Map() }));
+const useHeld = keptState<Held>(() => ({ drafts: [], live: new Map() }));
 
 /** `agent`: the drafts are kept for that agent, so they are still there when the person returns to it; without it they go with the component.
- * `anyFile`: files of any type are taken too, not images alone (a non-image has an empty preview). */
+ * `anyFile`: files of any type are taken too, not images alone (a non-image has an empty preview). `onRefused` is told why an add took
+ * no more, once, as it happens: a refusal belongs to that add, so a later mount for the agent does not tell it again. */
 export function useImageDrafts({
   max = MAX_PER_MESSAGE,
   agent,
   anyFile = false,
-}: { max?: number; agent?: string; anyFile?: boolean } = {}) {
+  onRefused,
+}: { max?: number; agent?: string; anyFile?: boolean; onRefused?: (why: string) => void } = {}) {
   const upload = useUploadImage();
   const held = useHeld(agent);
-  const { drafts, problem } = held.state;
+  const { drafts } = held.state;
   const live = held.get().live;
   const patch = (key: number, p: Partial<ImageDraft>) =>
     held.set((s) => ({ drafts: s.drafts.map((x) => (x.key === key ? { ...x, ...p } : x)) }));
@@ -70,16 +71,15 @@ export function useImageDrafts({
 
   /** Adds and starts each source; answers the keys of those taken, in order (a refused one ends the list). */
   const add = (sources: ImageSource[]): number[] => {
-    held.set({ problem: null });
     const keys: number[] = [];
     for (const src of sources) {
       const why = (anyFile ? whyNotFile : whyNotImage)({ type: src.mime, size: src.blob.size, name: src.name });
       if (why) {
-        held.set({ problem: why });
+        onRefused?.(why);
         return keys;
       }
       if (live.size >= max) {
-        held.set({ problem: `${max} ${anyFile ? 'files' : 'images'} at most` });
+        onRefused?.(`${max} ${anyFile ? 'files' : 'images'} at most`);
         return keys;
       }
       const key = nextKey++;
@@ -103,11 +103,10 @@ export function useImageDrafts({
   const clear = () => {
     for (const l of live.values()) l.aborted = true;
     live.clear();
-    held.set({ drafts: [], problem: null });
+    held.set({ drafts: [] });
   };
   return {
     drafts,
-    problem,
     add,
     retry,
     remove,
