@@ -2,15 +2,17 @@
 import type { Person } from '@handline/client';
 import { useRead, useWrite } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
-import { createStore } from '#src/persist/store.ts';
 import { uuid } from '#src/ui/uuid.ts';
 
 export type PersonRow = Person & { devices: number; you: boolean };
 
-// The daemon gives an invite's link only in its reply, so the links made here stay for Copy while the app runs.
-const links = createStore<Record<string, string>>({});
-export const keepLink = (person: string, link: string) => links.set({ ...links.get(), [person]: link });
-export const useLinkOf = (person: string): string | null => links.useValue()[person] ?? null;
+/** An open invite as its row shows it: its link to copy while it works, and until when; past that, Expired. */
+export function inviteState(p: Person, now: number): { link: string | null; left: string } {
+  const ms = new Date(p.invited_until ?? 0).getTime() - now;
+  if (ms <= 0) return { link: null, left: 'Expired' };
+  const n = Math.ceil(ms / 86_400_000);
+  return { link: p.invite_link || null, left: `Expires in ${n} ${n === 1 ? 'day' : 'days'}` };
+}
 
 /** Two letters for a person's face: the first letters of their first two words. */
 export const initials = (name: string) =>
@@ -39,11 +41,7 @@ export function usePeopleWrites() {
   const setRole = useWrite('person.set_role');
   const remove = useWrite('person.remove');
   return {
-    invite: (role: Person['role']) =>
-      invite.mutateAsync({ role, request_id: uuid() }).then((r) => {
-        keepLink(r.person, r.link);
-        return r;
-      }),
+    invite: (role: Person['role']) => invite.mutateAsync({ role, request_id: uuid() }),
     rename: (name: string) => rename.mutateAsync({ name, request_id: uuid() }),
     setRole: (person: string, role: Person['role']) => setRole.mutateAsync({ person, role, request_id: uuid() }),
     remove: (person: string) => remove.mutateAsync({ person, request_id: uuid() }),

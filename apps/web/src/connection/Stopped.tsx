@@ -2,6 +2,7 @@ import { ChevronRight, Download, House, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
+import { Refused } from '#src/ui/toastFailed.ts';
 import { useShellDaemonValue } from '#src/shell-values.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
@@ -91,7 +92,7 @@ function Removed({ onRetry }: { onRetry?: () => void }) {
   const leaving = useAction();
   const leaveIt = async () => {
     const r = await shell()?.leaveCluster?.('');
-    if (r && !r.ok) throw new Error(r.message);
+    if (r && !r.ok) throw new Refused(r.message);
   };
   return (
     <StandingModal>

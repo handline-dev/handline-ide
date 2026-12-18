@@ -2,10 +2,11 @@
 // listener, so no code shows; in a browser or on a phone, a device code.
 import { useSignIn, type Provider } from '@handline/app-data';
 import { shell } from '#src/shell.ts';
+import { Refused } from '#src/ui/toastFailed.ts';
 
 const browserCode = async (p: Provider): Promise<string> => {
   const r = await shell()!.browserSignIn!(p);
-  if (!r.ok) throw new Error(r.message);
+  if (!r.ok) throw new Refused(r.message);
   return r.code;
 };
 

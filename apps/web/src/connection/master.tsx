@@ -5,6 +5,7 @@ import type { Node } from '@handline/client';
 import { createContext, useContext, useEffect } from 'react';
 import { useCluster, useJoined } from '#src/connection/clusters.tsx';
 import { shell } from '#src/shell.ts';
+import { Refused } from '#src/ui/toastFailed.ts';
 import { useShellDaemonValue } from '#src/shell-values.ts';
 import { confirm } from '#src/ui/modal.tsx';
 
@@ -26,7 +27,7 @@ export async function promoteHere(id: string) {
   const promote = shell()?.promoteCluster;
   if (!promote) throw new Error('Only the desktop app can make this Mac the main computer.');
   const r = await promote(id);
-  if (!r.ok) throw new Error(r.message);
+  if (!r.ok) throw new Refused(r.message);
 }
 
 /** A device's Make master, asked once. */

@@ -6,7 +6,7 @@ import { shell } from '#src/shell.ts';
 import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { toast } from '#src/ui/toast.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
+import { Refused, toastFailed } from '#src/ui/toastFailed.ts';
 import { useAction } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { PersonPreview } from '#src/settings/PersonFace.tsx';
@@ -63,7 +63,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     void call.go(async () => {
       const r = await shell()?.joinCluster?.({ link: link.trim(), ...(step === 2 ? { name: name.trim() } : {}) });
       if (!r) throw new Error('only the desktop app joins with a link');
-      if (!r.ok) throw new Error(r.message);
+      if (!r.ok) throw new Refused(r.message);
       landOn(r);
     });
   };
@@ -141,7 +141,7 @@ function useInviteSignIn(link: string, showing: boolean, signedIn: (email: strin
       .then((r) => {
         if (!live.current) return;
         if (r.ok && r.email) done.current(r.email);
-        else if (!r.ok) toast(r.message, { tone: 'warning' });
+        else if (!r.ok) toast(new Refused(r.message).message, { tone: 'warning' });
       })
       .catch((e: unknown) => toastFailed('Not signed in', e));
   }, [showing, link]);
@@ -153,7 +153,7 @@ function useInviteSignIn(link: string, showing: boolean, signedIn: (email: strin
         .catch((e: unknown) => void toastFailed('Not signed in', e));
       if (!live.current) return;
       setWaiting(null);
-      if (r && !r.ok) toast(r.message, { tone: 'warning' });
+      if (r && !r.ok) toast(new Refused(r.message).message, { tone: 'warning' });
       else if (r) done.current(r.email);
     })();
   };
@@ -169,6 +169,6 @@ export const leaveCluster = (id: string, name: string) =>
     danger: true,
     run: async () => {
       const r = await shell()?.leaveCluster?.(id);
-      if (r && !r.ok) throw new Error(r.message);
+      if (r && !r.ok) throw new Refused(r.message);
     },
   });

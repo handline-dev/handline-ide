@@ -10,7 +10,8 @@ import { useCopy } from '#src/ui/copy.ts';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openAddPerson } from '#src/settings/AddPerson.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
-import { usePeople, usePeopleWrites, useLinkOf, type PersonRow } from '#src/settings/data/people.ts';
+import { useNow } from '@handline/app-react';
+import { usePeople, usePeopleWrites, inviteState, type PersonRow } from '#src/settings/data/people.ts';
 import { useRead } from '@handline/app-data';
 import type { Person } from '@handline/client';
 
@@ -21,11 +22,6 @@ const INFO_COL = 'w-36 shrink-0 text-muted';
 const ACTIONS = 'flex w-36 shrink-0 items-center justify-end gap-1';
 const ROLE = { owner: 'Owner', member: 'Member' } as const;
 
-const daysLeft = (iso: string) => Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
-const expires = (iso: string) => {
-  const n = daysLeft(iso);
-  return `Expires in ${n} ${n === 1 ? 'day' : 'days'}`;
-};
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`);
 
 /** The Handline account this Mac is signed in with; nothing when it is not. */
@@ -77,7 +73,8 @@ function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnTy
 }
 
 function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
-  const link = useLinkOf(p.key);
+  const now = useNow();
+  const { link, left } = inviteState(p, now);
   const { copied, copy } = useCopy();
   const cancel = useAction();
   return (
@@ -89,7 +86,7 @@ function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<
         <span className="truncate">Invite link</span>
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
-      <span className={INFO_COL}>{expires(p.invited_until!)}</span>
+      <span className={INFO_COL}>{left}</span>
       <span className={ACTIONS}>
         {link && (
           <Button size="sm" variant="ghost" icon={copied ? <Check /> : <Copy />} onClick={() => copy(link, 'Invite link')}>

@@ -44,9 +44,10 @@ export class FakePeople {
         const key = `p${this.next++}`;
         const until = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
         const role = p.role === 'owner' ? 'owner' : 'member';
-        this.people.push({ key, display_name: '', handle: null, role, removed: false, invited_until: until });
         const ticket = key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
-        return { accepted: true, person: key, link: `https://handline.dev/join/${ticket}`, expires_at: until };
+        const link = `https://handline.dev/join/${ticket}`;
+        this.people.push({ key, display_name: '', handle: null, role, removed: false, invited_until: until, invite_link: link });
+        return { accepted: true, person: key, link, expires_at: until };
       }
       case 'person.rename': {
         const name = String(p.name ?? '').trim();
@@ -84,6 +85,7 @@ export class FakePeople {
         if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the cluster stays' });
         who.removed = true;
         who.invited_until = null;
+        delete who.invite_link;
         return { accepted: true, said: 'Removed.' };
       }
     }
