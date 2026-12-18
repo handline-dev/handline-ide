@@ -1,7 +1,9 @@
-// What an opened step shows: its output or file change, a thought's text, read whole (chat.step) only once it is opened.
+// What an opened step shows: its output or file change, a thought's text, read whole (chat.step) only once it is opened; the text grows in over its loading line when it arrives.
 import type { TranscriptItem } from '@handline/client';
 import { useStep } from '@handline/app-data';
+import { AnimatePresence } from 'framer-motion';
 import { createContext, useContext, type ReactNode } from 'react';
+import { Grow } from '#src/ui/Grow.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { CodeLine, langOf } from '#src/ui/code.tsx';
 
@@ -17,17 +19,26 @@ export function StepBody({ i, kids }: { i: TranscriptItem; kids: ReactNode }) {
   const s = q.data;
   const thinking = i.kind === 'thinking';
   return (
-    <>
-      {q.isLoading && <LinesLoading lines={1} />}
-      {q.isError && <p className="text-xs text-muted">Could not read this step</p>}
-      {thinking && s?.text && <p className="text-muted italic">{s.text}</p>}
-      {kids}
-      {s?.diff ? (
-        <Diff d={s.diff} lang={langOf(i.text ?? '')} />
-      ) : (
-        !thinking && s?.output && <Output text={s.output} dropped={s.dropped_lines} />
-      )}
-    </>
+    <div>
+      <AnimatePresence initial={false}>
+        {q.isLoading ? (
+          <Grow key="loading">
+            <LinesLoading lines={1} />
+          </Grow>
+        ) : (
+          <Grow key="body" className="flex min-w-0 flex-col gap-1.5">
+            {q.isError && <p className="text-xs text-muted">Could not read this step</p>}
+            {thinking && s?.text && <p className="text-muted italic">{s.text}</p>}
+            {kids}
+            {s?.diff ? (
+              <Diff d={s.diff} lang={langOf(i.text ?? '')} />
+            ) : (
+              !thinking && s?.output && <Output text={s.output} dropped={s.dropped_lines} />
+            )}
+          </Grow>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
