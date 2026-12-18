@@ -184,3 +184,19 @@ export const useStats = (window: CallParams<'stats.get'>['window']) => useRead('
 export const useOutlook = (range: CallParams<'stats.outlook'>['range']) => useRead('stats.outlook', { range });
 export const useSettings = (agent?: string) => useRead('settings.get', { agent });
 export const useOperation = (operation: string) => useRead('operation.get', { operation });
+
+/** An app's icon by bundle id as a data URL, for an img or an Image; read once per app, and undefined while it loads or when this
+ * Mac does not have the app. */
+export function useAppIcon(bundle: string | undefined) {
+  const store = useStore();
+  const { daemon } = useData();
+  const { served, open } = useServes('screen.icon');
+  return useQuery({
+    queryKey: [daemon, 'screen.icon', bundle],
+    queryFn: () => store.client.call('screen.icon', { bundle: bundle! }),
+    enabled: served && open && !!bundle,
+    staleTime: Infinity,
+    retry: false,
+    select: (r) => `data:${r.mime};base64,${r.data}`,
+  }).data;
+}

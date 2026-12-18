@@ -6,6 +6,7 @@ import { CircleDollarSign } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RegistryRow, Row, rowId, type SettingItem } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
+import { ScreenCapture } from '#src/settings/ScreenCapture.tsx';
 import { Lessons } from '#src/settings/AgentPage.tsx';
 import { useMe } from '@handline/app-react';
 
@@ -32,10 +33,10 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
             {rows.map((s) => (
               <RegistryRow key={s.key} s={s} lit={shown === s.key} after={AFTER[s.key]} />
             ))}
-            {g === 'Screen capture' && <Captures show={showCaptures} />}
           </section>
         );
       })}
+      <ScreenCapture show={showCaptures} />
       {me && <Lessons agent={me} founder />}
     </SettingsPage>
   );
@@ -91,25 +92,5 @@ function ThisWeek() {
         </Row>
       )}
     </section>
-  );
-}
-
-/** How many captures agents took since Monday, and Show for the list. */
-function Captures({ show }: { show: () => void }) {
-  const caps = useRead('screen.history', {}).data?.captures;
-  const since = useRead('spend.week', {}).data?.since;
-  if (!caps) return null;
-  const n = since ? caps.filter((c) => Date.parse(c.at) / 1000 >= since).length : caps.length;
-  return (
-    <Row
-      label="Captures"
-      end={
-        <button type="button" onClick={show} className="text-accent hover:text-fg">
-          Show
-        </button>
-      }
-    >
-      <span className="tabular-nums text-fg">{n} this week</span>
-    </Row>
   );
 }

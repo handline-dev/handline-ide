@@ -58,7 +58,7 @@ export function usePromptAnswer(agent: string, p: Prompt) {
   const nameOf = useNameOf();
   /** What an option says: for a permission the terminal's own answers, Yes, Yes and not again for what the rule names, No. */
   const label = (o: PromptOption): string => {
-    if (p.kind !== 'permission') return o.label;
+    if (p.kind !== 'permission' || p.source === 'capture') return o.label;
     if (o.rule) return `Yes, and don't ask ${nameOf(agent)} again for ${ruleText(o.rule)}`; // copy-ok: Claude Code's own prompt words
     if (o.answer === 'yes') return 'Yes';
     return o.answer === 'no' ? 'No' : o.label;

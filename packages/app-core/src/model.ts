@@ -29,10 +29,11 @@ export function queuedBehind(a: AgentView): number | null {
 /** An option that saves a standing rule ("Yes, and don't ask again"). */
 export const isAlways = (o: PromptOption): boolean => /\balways\b|don.t ask again/i.test(o.label);
 
-/** Options a card offers: a permission prompt offers yes and no, and "always" only as the daemon's own rule for an exact command (`rule`). */
+/** Options a card offers: a permission prompt offers yes and no, and "always" only as the daemon's own rule for an exact command (`rule`)
+ * or a capture's app, which the daemon keeps for all agents. */
 export function offered(p: Prompt): PromptOption[] {
   return p.kind === 'permission'
-    ? p.options.filter((o) => (o.answer === 'yes' || o.answer === 'no') && (!isAlways(o) || !!o.rule))
+    ? p.options.filter((o) => (o.answer === 'yes' || o.answer === 'no') && (!isAlways(o) || !!o.rule || p.source === 'capture'))
     : p.options;
 }
 

@@ -72,6 +72,20 @@ test('a permission card offers only yes and no; other dialogs offer everything',
     offered(hook).map((o) => o.key),
     ['yes', 'always', 'no'],
   );
+  // A capture's Always allow keeps the app for all agents, with no rule.
+  const capture: Prompt = {
+    ...p('permission'),
+    source: 'capture',
+    options: [
+      { key: 'allow', label: 'Allow once', answer: 'yes' },
+      { key: 'always', label: 'Always allow Safari, for all agents', answer: 'yes' },
+      { key: 'deny', label: "Don't allow", answer: 'no' },
+    ],
+  };
+  assert.deepEqual(
+    offered(capture).map((o) => o.key),
+    ['allow', 'always', 'deny'],
+  );
 });
 
 const opt = (key: string, label: string, answer: 'yes' | 'no' | 'other' = 'other') => ({ key, label, answer, highlighted: false });

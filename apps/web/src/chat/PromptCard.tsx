@@ -14,6 +14,7 @@ import { Unfold } from '#src/ui/Grow.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { PermissionChoices } from '#src/chat/PermissionChoices.tsx';
+import { AppIcon } from '#src/ui/AppIcon.tsx';
 
 /** At the end of a chat whose agent waits on a prompt: answer it here, Allow or Deny, or a question's choices. */
 export function PromptCard({ agent }: { agent: string }) {
@@ -79,8 +80,10 @@ export function PromptBox({
   const permission = p.kind === 'permission';
   const head = promptHead(p);
   const title = permission || a.question ? head.title : 'The agent asks';
+  // A capture's command is its title, "Capture Safari", which the title says with the app's icon; its reason goes under it.
+  const capture = p.source === 'capture' && !!p.app;
   // A permission's reason is its title; what it wants to do goes under it.
-  const under = permission && p.reason ? head.verb : null;
+  const under = permission && p.reason && !capture ? head.verb : null;
   const [whole, setWhole] = useState(commandWhole);
   const keep = useKeepPlace(whole);
   const long = !!p.command && (p.command.split('\n').length > 3 || p.command.length > 240);
@@ -154,14 +157,20 @@ export function PromptBox({
       <div className="flex gap-2.5">
         {permission ? <ShieldAlert size={16} className={iconLook} /> : <MessageCircleQuestion size={16} className={iconLook} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-fg">{under ? <Refs text={title} /> : title}</p>
+          {capture && p.app ? (
+            <p className="flex items-center gap-1.5 text-fg">
+              Capture <AppIcon bundle={p.app.bundle} /> {p.app.name}
+            </p>
+          ) : (
+            <p className="text-fg">{under ? <Refs text={title} /> : title}</p>
+          )}
           {under && <p className="text-muted">{under}</p>}
-          {!permission && p.reason && (
+          {(!permission || capture) && p.reason && (
             <p className="text-muted">
               <Refs text={p.reason} />
             </p>
           )}
-          {p.command && (
+          {p.command && !capture && (
             <div className="mt-1 flex flex-col items-start gap-1">
               {/* Up to three lines; Show all opens it whole. */}
               <pre

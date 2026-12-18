@@ -10,9 +10,9 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { checkedKeys, promptHead } from '@handline/app-core/shared';
-import type { Choice as Given, usePromptAnswer } from '@handline/app-data';
+import { useAppIcon, type Choice as Given, type usePromptAnswer } from '@handline/app-data';
 import type { Prompt, PromptOption } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
 import { Command } from '#src/requests/ProposalAsk.tsx';
@@ -23,8 +23,11 @@ import { Txt } from '#src/ui/Txt.tsx';
 
 export type Answers = ReturnType<typeof usePromptAnswer>;
 
-/** The plain yes and no of a permission; its other answers (a standing rule) are rows of the ask. */
-const plain = (a: Answers, answer: 'yes' | 'no') => a.opts.find((o) => o.answer === answer && !o.rule);
+/** A standing yes: a rule for an exact command, or a capture's app kept for all agents. */
+const standing = (o: PromptOption) => !!o.rule || o.key === 'always';
+
+/** The plain yes and no of a permission; its other answers (a standing yes) are rows of the ask. */
+const plain = (a: Answers, answer: 'yes' | 'no') => a.opts.find((o) => o.answer === answer && !standing(o));
 
 /** `ended`: it waits no more, with what was answered here: its choices stay, the given one marked, and take no press. `chat`: the
  *  asking agent's chat, a row under the command (in Requests; a chat's own card would lead to itself). */
@@ -42,16 +45,17 @@ export function PromptAsk({
   const permission = p.kind === 'permission';
   const head = promptHead(p);
   // A permission's reason is its title; what it wants to do goes under it.
-  const under = permission && p.reason ? head.verb : null;
+  const capture = p.source === 'capture';
+  const under = permission && p.reason && !capture ? head.verb : null;
   const rows = permission ? a.opts.filter((o) => o !== plain(a, 'yes') && o !== plain(a, 'no')) : a.opts;
   const given = [ended?.given ?? a.sending].flat();
   const isPicked = (o: PromptOption) => given.includes(o.key) || (!ended && a.picked.includes(o.key));
   return (
     <View style={s.ask}>
-      {under ? <Markdown text={head.title} /> : <Txt kind="title">{head.title}</Txt>}
+      {capture && p.app ? <CaptureTitle app={p.app} /> : under ? <Markdown text={head.title} /> : <Txt kind="title">{head.title}</Txt>}
       {under && <Txt tone="muted">{under}</Txt>}
-      {!permission && p.reason && <Markdown text={p.reason} />}
-      {p.command && <Command text={p.command} />}
+      {(!permission || capture) && p.reason && <Markdown text={p.reason} />}
+      {p.command && !capture && <Command text={p.command} />}
       {!p.command && permission && <Lines lines={p.lines} />}
       {chat && <ChatRow name={chat.name} open={chat.open} />}
       {p.options.length === 0 && !ended && <TerminalOnly />}
@@ -70,6 +74,18 @@ export function PromptAsk({
           ))}
         </View>
       )}
+    </View>
+  );
+}
+
+/** Capture, the app's icon, its name. */
+function CaptureTitle({ app }: { app: { bundle: string; name: string } }) {
+  const icon = useAppIcon(app.bundle);
+  return (
+    <View style={s.capture}>
+      <Txt kind="title">Capture</Txt>
+      {icon && <Image source={{ uri: icon }} style={s.icon} />}
+      <Txt kind="title">{app.name}</Txt>
     </View>
   );
 }
@@ -139,7 +155,7 @@ function Choice({
 /** A box for one of several, a shield for a standing rule; none for an answer that goes at its press. */
 const iconOf = (o: PromptOption, { multi, picked }: { multi: boolean; picked: boolean }): LucideIcon | null => {
   if (multi) return picked ? SquareCheck : Square;
-  return o.rule ? ShieldCheck : null;
+  return standing(o) ? ShieldCheck : null;
 };
 
 /** Deny and Allow for a permission; for a question, its picked answers sent together, or words of the person's own. */
@@ -150,11 +166,18 @@ export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name: string 
     return (
       <View style={s.bar}>
         {no && (
-          <Button label="Deny" icon={X} disabled={!!a.sending} busy={a.sending === no.key} onPress={() => a.send(no.key)} style={s.fill} />
+          <Button
+            label={p.source === 'capture' ? a.label(no) : 'Deny'}
+            icon={X}
+            disabled={!!a.sending}
+            busy={a.sending === no.key}
+            onPress={() => a.send(no.key)}
+            style={s.fill}
+          />
         )}
         {yes && (
           <Button
-            label="Allow"
+            label={p.source === 'capture' ? a.label(yes) : 'Allow'}
             icon={Check}
             tone="primary"
             disabled={!!a.sending}
@@ -192,6 +215,8 @@ export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name: string 
 const s = StyleSheet.create({
   fill: { flex: 1 },
   ask: { gap: 14 },
+  capture: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  icon: { width: 24, height: 24 },
   terminal: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   choice: {
     flexDirection: 'row',
