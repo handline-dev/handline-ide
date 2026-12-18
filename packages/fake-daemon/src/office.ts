@@ -268,8 +268,30 @@ const shifted = (r: OfficeRect, [sx, sz]: number[]): OfficeRect => ({
   z1: r.z1 + sz * OFFICE_SQUARE,
 });
 
-/** `l` with `op` done by `by`: a move by squares as shown (the other way along x when mirrored), a kind placed with its footprint's left
- *  back square on `at`, a removal, a thing hung or taken down, a lock or a share. */
+/** `r` turned `p.turn` quarters clockwise about `p.pivot`, seen from above with x to the right and z toward the front. */
+function turned(p: OfficePiece, r: OfficeRect): OfficeRect {
+  if (!p.pivot) return r;
+  const [px, pz] = p.pivot as [number, number];
+  for (let i = 0; i < (p.turn ?? 0) % 4; i++)
+    r = { x0: px - (r.z1 - pz), z0: pz + (r.x0 - px), x1: px - (r.z0 - pz), z1: pz + (r.x1 - px) };
+  return r;
+}
+const standing = (p: OfficePiece, r: OfficeRect): OfficeRect => shifted(turned(p, r), p.shift);
+
+/** `p` a quarter turn clockwise as `l` shows it, so three as kept when mirrored; the pivot is the centre of the floor square under its
+ *  bounds' centre, kept from the first turn and dropped when the turns come round to none. */
+function turnedOnce(l: OfficeLayout, p: OfficePiece): OfficePiece {
+  if (!OFFICE_CATALOG.some((c) => c.piece === p.kind && 'turns' in c && c.turns))
+    throw refused({ gate: 'state', reason: `${p.id} does not turn` });
+  const mid = (lo: number, hi: number) => (Math.floor((lo + hi) / 2 / OFFICE_SQUARE) + 0.5) * OFFICE_SQUARE;
+  const turn = ((p.turn ?? 0) + (l.flip ? 3 : 1)) % 4;
+  const { turn: _t, pivot: _p, ...rest } = p;
+  if (turn === 0) return rest;
+  return { ...rest, turn, pivot: p.pivot ?? [mid(p.bounds.x0, p.bounds.x1), mid(p.bounds.z0, p.bounds.z1)] };
+}
+
+/** `l` with `op` done by `by`: a move by squares as shown (the other way along x when mirrored), a quarter turn clockwise as shown, a kind
+ *  placed with its footprint's left back square on `at`, a removal, a thing hung or taken down, a lock or a share. */
 function applied(l: Working, op: OfficeOp, by: By): Working {
   if (op.op === 'place') {
     const kind = OFFICE_CATALOG.find((c) => c.id === op.kind);
@@ -285,6 +307,10 @@ function applied(l: Working, op: OfficeOp, by: By): Working {
   }
   if (!l.pieces.some((x) => x.id === op.piece)) throw refused({ gate: 'state', reason: `there is no piece ${String(op.piece)}` });
   if (op.op === 'remove') return { ...l, pieces: without(l.pieces, op.piece!) };
+  if (op.op === 'turn') {
+    const pieces = l.pieces.map((x) => (x.id === op.piece ? turnedOnce(l, x) : x));
+    return { ...l, pieces, moved: [...l.moved, op.piece!] };
+  }
   if (op.op !== 'move') return { ...l, ...pinned(l, op, by) };
   if (!op.by) throw badRequest('move needs by', 'ops');
   const [dc, dr] = [l.flip ? -op.by[0] : op.by[0], op.by[1]];
@@ -318,13 +344,13 @@ function pinned(l: Working, op: OfficeOp, by: By): Pick<OfficeLayout, 'pieces' |
 function misplaced(l: OfficeLayout, id: string): string | null {
   const p = l.pieces.find((x) => x.id === id);
   if (!p) return null;
-  const mine = p.solid.map((r) => shifted(r, p.shift));
+  const mine = p.solid.map((r) => standing(p, r));
   const f = l.floor;
   const off = (r: OfficeRect) => r.x0 < f.x0 - 0.06 || r.z0 < f.z0 - 0.06 || r.x1 > f.x1 + 0.06 || r.z1 > f.z1 + 0.06;
-  const b = shifted(p.bounds, p.shift);
+  const b = standing(p, p.bounds);
   const outside = b.x0 < -0.06 || b.z0 < -0.06 || b.x1 > l.w + 0.06 || b.z1 > l.d;
   if (outside || mine.some(off)) return `${id} would stand off the floor`;
-  const others = [...l.fixed_solid, ...l.pieces.filter((x) => x.id !== id).flatMap((x) => x.solid.map((r) => shifted(r, x.shift)))];
+  const others = [...l.fixed_solid, ...l.pieces.filter((x) => x.id !== id).flatMap((x) => x.solid.map((r) => standing(x, r)))];
   const overlaps = (a: OfficeRect, b: OfficeRect) => a.x0 < b.x1 - 0.1 && b.x0 < a.x1 - 0.1 && a.z0 < b.z1 - 0.1 && b.z0 < a.z1 - 0.1;
   return mine.some((r) => others.some((o) => overlaps(r, o))) ? `${id} would stand on something` : null;
 }

@@ -225,3 +225,50 @@ test('a placed desk takes the first seat no desk has, and the desks after a remo
   assert.deepEqual(await seats(), { p1: 0, p3: 2, p4: 1 });
   client.close();
 });
+
+test('a turn turns a piece a quarter clockwise as shown about its square, three as kept when mirrored, refuses a kind that does not turn, and undoes', async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const workspace = daemon.spaces.list()[0].key;
+  const desk = { id: 'p2', kind: 'desk', args: {}, shift: [2, 0], solid: [], bounds: { x0: 0, z0: 0, x1: 1, z1: 1 } };
+  const offered = (flip: boolean) => ({ ...layout(4), flip, pieces: [...layout(4).pieces, desk], next: 2 });
+  await client.call('office.offer', { workspace, layout: offered(false), request_id: 'o-1' });
+  const turn = (base: number, piece: string, id: string) =>
+    client.call('office.change', { workspace, base, ops: [{ op: 'turn', piece }], request_id: id });
+  const sofa = async () => (await client.call('office.get', { workspace })).layout!.pieces[0];
+  const done = await turn(1, 'p1', 'o-2');
+  const centre = 1.5 * 0.367;
+  assert.deepEqual([(await sofa()).turn, (await sofa()).pivot], [1, [centre, centre]]);
+  await assert.rejects(turn(2, 'p2', 'o-3'), /p2 does not turn/);
+  await client.call('office.undo', { workspace, change: Number(done.change), request_id: 'o-4' });
+  const back = await sofa();
+  assert.deepEqual([back.turn, back.pivot], [undefined, undefined]);
+  client.close();
+
+  const flipped = setup();
+  await flipped.client.start();
+  const ws = flipped.daemon.spaces.list()[0].key;
+  await flipped.client.call('office.offer', { workspace: ws, layout: offered(true), request_id: 'f-1' });
+  await flipped.client.call('office.change', { workspace: ws, base: 1, ops: [{ op: 'turn', piece: 'p1' }], request_id: 'f-2' });
+  assert.equal((await flipped.client.call('office.get', { workspace: ws })).layout!.pieces[0].turn, 3);
+  flipped.client.close();
+});
+
+test('a turn is refused where the turned piece would stand on another', async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const workspace = daemon.spaces.list()[0].key;
+  const strip = { ...layout(4).pieces[0], solid: [{ x0: 0, z0: 0, x1: 1, z1: 0.3 }] };
+  const box = {
+    id: 'p2',
+    kind: 'desk',
+    args: {},
+    shift: [0, 0],
+    solid: [{ x0: 0.85, z0: 0.5, x1: 1.1, z1: 0.9 }],
+    bounds: { x0: 0.85, z0: 0.5, x1: 1.1, z1: 0.9 },
+  };
+  await client.call('office.offer', { workspace, layout: { ...layout(4), pieces: [strip, box], next: 2 }, request_id: 'o-1' });
+  const turn = client.call('office.change', { workspace, base: 1, ops: [{ op: 'turn', piece: 'p1' }], request_id: 'o-2' });
+  await assert.rejects(turn, /p1 would stand on something/);
+  client.close();
+});
