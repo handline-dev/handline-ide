@@ -1,0 +1,139 @@
+package phone
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/kit/joined"
+)
+
+func (m *master) invite() string {
+	m.t.Helper()
+	m.ask("person.rename", map[string]any{"name": "Sam Lee"})
+	l, _ := m.ask("person.invite", map[string]any{"role": "member"})["link"].(string)
+	if !strings.Contains(l, "/join/") {
+		m.t.Fatalf("no invite link: %q", l)
+	}
+	return l
+}
+
+// An invited person signs the phone in with the link, which is kept, so asked again with no code it answers the same email; the join
+// with their name lists the cluster, picked, reaches the master over the relay as their device, and the same link joins nothing twice.
+func TestAPhoneJoinsByAnInviteAsThePerson(t *testing.T) {
+	m := startMaster(t)
+	c, n := newPhone()
+	link := m.invite()
+	if email, err := c.InviteSignIn(link, ""); err != nil || email != "" {
+		t.Fatalf("no sign-in kept yet: %q %v", email, err)
+	}
+	if _, err := c.InviteJoin(link, "Mina", "Mina's iPhone"); err == nil {
+		t.Fatal("joined with no sign-in")
+	}
+	email, err := c.InviteSignIn(link, "browser-code")
+	if err != nil || email == "" {
+		t.Fatalf("sign-in: %q %v", email, err)
+	}
+	if again, err := c.InviteSignIn(link, ""); err != nil || again != email {
+		t.Fatalf("the kept sign-in: %q %v", again, err)
+	}
+	id, err := c.InviteJoin(link, "Mina", "Mina's iPhone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.forget(id); _ = keys.Delete(listRoot, listSpace, listName) })
+	if list := clusters(t, c); len(list) != 1 || list[0].ID != id || !list[0].Picked {
+		t.Fatalf("after the join: %+v", list)
+	}
+	if mj, _ := joined.Of(id); mj.Addr != "" || len(mj.Keys) == 0 {
+		t.Fatalf("an invited phone reaches the master over the relay alone: %+v", mj)
+	}
+	conn, said := hello(t, c, n)
+	if c.way(conn) != relayed || !strings.Contains(said, `"result"`) {
+		t.Fatalf("hello by %q: %s", c.way(conn), said)
+	}
+	people, _ := m.ask("people.list", map[string]any{})["people"].([]any)
+	if p, _ := people[len(people)-1].(map[string]any); p["display_name"] != "Mina" {
+		t.Fatalf("the invited person: %v", p)
+	}
+	if again, err := c.InviteJoin(link, "Mina", "Mina's iPhone"); err != nil || again != id || len(clusters(t, c)) != 1 {
+		t.Fatalf("the link joined again: %q %v", again, err)
+	}
+	// The app ended after the master answered and before the list was written: the next try lists what it answered.
+	_ = c.edit(func([]cluster) []cluster { return []cluster{} })
+	if again, err := c.InviteJoin(link, "Mina", "Mina's iPhone"); err != nil || again != id || len(clusters(t, c)) != 1 || len(m.phones()) != 1 {
+		t.Fatalf("a join cut short, tried again: %q %v, %d phones", again, err, len(m.phones()))
+	}
+	if err := c.InviteDecline(link); err != nil || !kept(id) {
+		t.Fatal("declining a link once joined dropped the cluster's sign-in")
+	}
+}
+
+// Declining after the sign-in drops what the phone kept for the link.
+func TestDecliningAnInviteDropsItsSignIn(t *testing.T) {
+	m := startMaster(t)
+	c, _ := newPhone()
+	link := m.invite()
+	if _, err := c.InviteSignIn(link, "browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	_, id, _ := readInvite(link)
+	if !kept(id) {
+		t.Fatal("the sign-in was not kept")
+	}
+	if err := c.InviteDecline(link); err != nil || kept(id) || keys.of(id) != 0 {
+		t.Fatalf("declined, %d entries are left (%v)", keys.of(id), err)
+	}
+	if _, err := c.InviteSignIn("https://handline.dev/x", ""); err == nil {
+		t.Fatal("a link that is no invite was taken")
+	}
+}
+
+func kept(id string) bool {
+	_, ok := accountsrv.Load(id)
+	return ok
+}
+
+// The sign-in page sends the browser to the provider at the account server with this phone's own listener to come back to, which takes
+// only its state and answers the code once.
+func TestASignInPageTakesTheCodeItsBrowserBrings(t *testing.T) {
+	if _, err := startSignInPage("https://as.example", "apple"); err == nil {
+		t.Fatal("a provider the account server has not was taken")
+	}
+	p, err := startSignInPage("https://as.example/", "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(p.URL())
+	q := u.Query()
+	back, _ := url.Parse(q.Get("redirect_uri"))
+	if u.Host != "as.example" || u.Path != "/v1/signin/github" || back.Hostname() != "127.0.0.1" || q.Get("state") == "" {
+		t.Fatalf("the page: %s", p.URL())
+	}
+	if got := status(t, back.String()+"?code=x&state=wrong"); got != http.StatusNotFound {
+		t.Fatalf("another state: %d", got)
+	}
+	if got := status(t, back.String()+"?code=one&state="+q.Get("state")); got != http.StatusOK {
+		t.Fatalf("the browser back: %d", got)
+	}
+	if code, err := p.Code(); err != nil || code != "one" {
+		t.Fatalf("code %q %v", code, err)
+	}
+	closed, _ := startSignInPage("https://as.example", "google")
+	closed.Stop()
+	if _, err := closed.Code(); err == nil {
+		t.Fatal("a sign-in closed in the sheet gave a code")
+	}
+}
+
+func status(t *testing.T, u string) int {
+	t.Helper()
+	r, err := http.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	return r.StatusCode
+}

@@ -54,6 +54,8 @@ type Client struct {
 	push    *pushToken    // the push address iOS gave, nil before it did
 
 	entryMu sync.Mutex // a cluster's entries, kept from a master's answer or forgotten
+
+	inviteMu sync.Mutex // an invite's join or decline, one at a time
 }
 
 // NewClient is the phone's clusters as keys keeps them. It is made once, at the app's start.
@@ -166,8 +168,16 @@ func (c *Client) Join(pairing, name string) (string, error) {
 	if err != nil {
 		return "", errors.Join(err, c.forgetListed(id))
 	}
+	if err := c.listJoined(id, m); err != nil {
+		return "", errors.Join(err, c.forget(id))
+	}
+	return id, nil
+}
+
+// listJoined lists the cluster id, which m is the master of, as joined and picks it, in place of one joined before that is m's too.
+func (c *Client) listJoined(id string, m joined.Master) error {
 	old := ""
-	err = c.edit(func(list []cluster) []cluster {
+	err := c.edit(func(list []cluster) []cluster {
 		list = slices.DeleteFunc(list, func(k cluster) bool { return k.ID == id })
 		now := cluster{ID: id}
 		if i := slices.IndexFunc(list, func(k cluster) bool { return !k.Left && sameCluster(k.ID, m) }); i >= 0 {
@@ -179,13 +189,13 @@ func (c *Client) Join(pairing, name string) (string, error) {
 		return list
 	})
 	if err != nil {
-		return "", errors.Join(err, c.forget(id))
+		return err
 	}
 	c.closeLinks(func(l *link) bool { return l.cluster != id })
 	if old != "" {
 		go func() { _, _ = c.drop(old) }()
 	}
-	return id, nil
+	return nil
 }
 
 // sameCluster is whether the cluster kept as id is m's: the two share an owner machine's key, or the door.

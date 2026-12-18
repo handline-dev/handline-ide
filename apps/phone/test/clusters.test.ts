@@ -32,6 +32,15 @@ describe('the joined clusters', () => {
     expect(clusters.state.removed).toBeNull();
   });
 
+  it('joins by an invite as the name given, and shows the cluster it joined', async () => {
+    const link = fakeLink();
+    const clusters = new Clusters(link);
+    link.list = [home];
+    await clusters.inviteJoin(' https://handline.dev/join/t ', ' Mina ');
+    expect(link.joined).toEqual(['https://handline.dev/join/t as Mina']);
+    expect(clusters.state.list).toEqual([home]);
+  });
+
   it('reads the list again after a leave that failed', async () => {
     const link = fakeLink();
     link.list = [home];

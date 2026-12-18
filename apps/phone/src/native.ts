@@ -4,6 +4,13 @@ export interface NativeLink {
   clusters(): Promise<string>;
   /** Joins the cluster a pairing link names and picks it: its id. */
   join(link: string): Promise<string>;
+  /** With a provider, the system's sign-in sheet for the invite link: the account's email. Without one ('') the email of the sign-in
+   * kept for the link, '' for none. */
+  inviteSignIn(link: string, provider: '' | 'google' | 'github'): Promise<string>;
+  /** Joins, as the invited person named `name`, the cluster of the invite link this phone signed in with, and picks it: its id. */
+  inviteJoin(link: string, name: string): Promise<string>;
+  /** Drops the sign-in kept for the invite link. */
+  inviteDecline(link: string): Promise<void>;
   pick(cluster: string): Promise<void>;
   /** Drops the cluster here; false when its master was not reached and still lists this phone. */
   leave(cluster: string): Promise<boolean>;

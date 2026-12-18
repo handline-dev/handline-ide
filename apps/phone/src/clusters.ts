@@ -75,6 +75,25 @@ export class Clusters {
     await this.read();
   }
 
+  /** An invite link's sign-in, in the system's sign-in sheet with a provider: the account's email, which the name is filled from.
+   * Without a provider, the email of a sign-in kept for the link from an earlier try, '' for none. */
+  inviteSignIn(link: string, provider?: 'google' | 'github'): Promise<string> {
+    return this.link.inviteSignIn(link.trim(), provider ?? '');
+  }
+
+  /** Joins the cluster of an invite link signed in with, as `name`, and shows it. */
+  async inviteJoin(link: string, name: string): Promise<void> {
+    this.told.switching?.();
+    await this.link.inviteJoin(link.trim(), name.trim());
+    this.set({ removed: null });
+    await this.read();
+  }
+
+  /** Drops the sign-in kept for an invite link. */
+  inviteDecline(link: string): Promise<void> {
+    return this.link.inviteDecline(link.trim());
+  }
+
   async pick(id: string): Promise<void> {
     this.told.switching?.();
     await this.link.pick(id);
