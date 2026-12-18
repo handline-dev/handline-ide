@@ -56,7 +56,7 @@ export async function olderWhere(client: DaemonClient): Promise<{ name: string; 
     client.call('devices.list', {}).catch(() => null),
   ]);
   return {
-    name: status?.nodes.find((n) => n.self)?.name ?? 'The master',
+    name: status?.nodes.find((n) => n.self)?.name ?? 'The main computer',
     master: list?.devices.find((d) => d.master)?.id ?? null,
   };
 }

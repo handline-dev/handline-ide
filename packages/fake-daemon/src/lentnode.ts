@@ -25,7 +25,7 @@ export type Lent = Partial<{
 /** What a machine on another Handline version runs, and what ends that; '' on the master's. */
 export function otherVersion(version: string): string {
   if (version === MASTER_VERSION) return '';
-  return `Handline ${version}, not the master's ${MASTER_VERSION}: it is starting again on the master's build`;
+  return `Handline ${version}, not the main computer's ${MASTER_VERSION}: it is starting again on the main computer's build`;
 }
 
 /** node.status blockers of a lent machine: another build stops every agent whose workspace is on it, then what its seed says. */

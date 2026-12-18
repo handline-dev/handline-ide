@@ -38,8 +38,8 @@ export class FakeClusterUpdate {
   start(n: { node: string; row: Lent }, to: string): void {
     if (n.row.online === false) throw refused({ gate: 'build', reason: 'it is offline' });
     if ((n.row.version ?? MASTER_VERSION) === MASTER_VERSION)
-      throw refused({ gate: 'build', reason: "it already runs the master's build" });
-    if (this.updating(n.node)) throw refused({ gate: 'build', reason: "it is starting again on the master's build" });
+      throw refused({ gate: 'build', reason: "it already runs the main computer's build" });
+    if (this.updating(n.node)) throw refused({ gate: 'build', reason: "it is starting again on the main computer's build" });
     this.press(to, n.node, () => (n.row = { ...n.row, version: MASTER_VERSION }));
   }
 

@@ -35,7 +35,7 @@ test("device.update has a Mac on another build take the master's: its blocker go
     };
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
-  assert.match((await laptop()).blockers[0]?.detail ?? '', /^Runs Handline .*: it is starting again on the master's build$/);
+  assert.match((await laptop()).blockers[0]?.detail ?? '', /^Runs Handline .*: it is starting again on the main computer's build$/);
   await client.call('setting.set', { key: 'cluster_name', value: 'Home', request_id: 'du-1' });
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;

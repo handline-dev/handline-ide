@@ -71,6 +71,6 @@ export function useOnMaster(): boolean {
 /** The daemon's machine: "this Mac" when the app runs on it, else its name; `inline` in a sentence, `title` at a line's start. */
 export function useMasterWord(): { inline: string; title: string } {
   const self = useRead('node.status', {}).data?.nodes.find((n) => n.self);
-  const name = self?.name ?? 'The master';
+  const name = self?.name ?? 'The main computer';
   return useOnMaster() ? { inline: 'this Mac', title: 'This Mac' } : { inline: name, title: name };
 }

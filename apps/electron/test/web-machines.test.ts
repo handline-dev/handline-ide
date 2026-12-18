@@ -238,6 +238,6 @@ test('a relay door is looked up anew for each connection, so a stopped daemon’
     throw new Error('403: same network only');
   });
   await assert.rejects(m.dial('c1', 'mini', 80), /same network only/);
-  await assert.rejects(m.dial('c1', 'mini', 80), /no master answers/);
+  await assert.rejects(m.dial('c1', 'mini', 80), /The main computer does not answer/);
   assert.deepEqual(hosts, ['127.0.0.1:50100']);
 });

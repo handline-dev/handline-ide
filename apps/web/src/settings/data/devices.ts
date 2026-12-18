@@ -285,6 +285,10 @@ export interface UpdateMachine {
   here: boolean;
   share: number;
   state: 'arrived' | 'moving' | 'stuck';
+  /** The main computer, which the update takes first. */
+  main: boolean;
+  /** It waits for the main computer, which has not got there yet. */
+  afterMain: boolean;
 }
 
 /** How far a cluster update is: the machines it got to, all it takes, the whole's fill (0-1), and each machine (none from a daemon that
@@ -298,12 +302,15 @@ export interface ClusterUpdateStep {
 
 /** Each device the update takes, in the rows' order. One no longer waited for got there only with its whole share. */
 export function updateMachines(rows: DeviceRow[], told: { node: string; pct: number }[]): UpdateMachine[] {
-  return rows.flatMap((r) => {
+  const machines = rows.flatMap((r) => {
     const m = told.find((x) => x.node === r.node?.id);
     if (!m) return [];
-    const state = r.node?.updating ? 'moving' : m.pct === 100 ? 'arrived' : 'stuck';
-    return [{ id: m.node, name: r.name, here: r.here, share: m.pct / 100, state }];
+    const state: UpdateMachine['state'] = r.node?.updating ? 'moving' : m.pct === 100 ? 'arrived' : 'stuck';
+    return [{ id: m.node, name: r.name, here: r.here, share: m.pct / 100, state, main: r.master, afterMain: false }];
   });
+  const main = machines.find((m) => m.main);
+  const waiting = !!main && main.state !== 'arrived';
+  return machines.map((m) => ({ ...m, afterMain: waiting && !m.main && m.state !== 'arrived' }));
 }
 
 /** The cluster update under way as the daemon counts it, undefined for none. The Cluster page's Update all and the status bar's update

@@ -177,7 +177,7 @@ export const masterTransport =
   (j: Joined, relay: () => string | null) =>
   async (signal?: AbortSignal): Promise<Transport> => {
     const m = await findMaster(j, { relay, signal });
-    if (!m) throw new Error('no master answers');
+    if (!m) throw new Error('The main computer does not answer');
     return open(listenerUrl(m.host, { pinned: m.fingerprint !== null }), m.fingerprint ?? '', signal);
   };
 

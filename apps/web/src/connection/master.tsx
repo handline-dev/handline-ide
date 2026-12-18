@@ -22,7 +22,7 @@ export function KeepMachines({ seen }: { seen: (s: { master: { id: string; numbe
  * the new master answers. */
 export async function promoteHere(id: string) {
   const promote = shell()?.promoteCluster;
-  if (!promote) throw new Error('Only the desktop app can make this Mac the master.');
+  if (!promote) throw new Error('Only the desktop app can make this Mac the main computer.');
   const r = await promote(id);
   if (!r.ok) throw new Error(r.message);
 }
@@ -30,9 +30,9 @@ export async function promoteHere(id: string) {
 /** A device's Make master, asked once. */
 export function confirmMakeMaster(name: string, run: () => Promise<unknown>) {
   void confirm({
-    title: `Make ${name} the master?`,
+    title: `Make ${name} the main computer?`,
     message: `Board moves to ${name} · brief pause`,
-    confirmText: 'Make master',
+    confirmText: 'Make main',
     run,
   });
 }

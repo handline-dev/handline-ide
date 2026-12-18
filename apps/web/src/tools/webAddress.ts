@@ -56,7 +56,7 @@ const certificate = (code: number) => code <= -200 && code > -300;
 
 /** Why a page on another machine did not load: Chromium names any failure of its proxy the same, so the app's state tells them apart. */
 function machineWhy(m: Machine): string {
-  if (m.unreachable) return `Can't reach the master, ${m.master}`;
+  if (m.unreachable) return `Can't reach the main computer, ${m.master}`;
   if (m.offline) return `${m.name} is offline`;
   return `Nothing answers on ${m.name} · server down?`;
 }

@@ -92,20 +92,20 @@ test('a ready update names no version and links its changes; the version shows w
   s.send(view('preparing', { version: '0.1.9', page }));
   expect(box.querySelector('h2')?.textContent).toBe('Updating to 0.1.9');
   s.send(view('preparing', { version: '0.1.9', page, chain: 'mac' }));
-  expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
+  expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['Main computer', 'This Mac']);
 });
 
 test('an update through the master fills by the cluster update, and this Mac alone by its own download', () => {
   const s = fakeShell();
-  const mini = { id: 'n-mini', name: 'Mac mini', here: false, share: 0.62, state: 'moving' as const };
-  const here = { id: 'n-here', name: 'MacBook', here: true, share: 0, state: 'moving' as const };
+  const mini = { id: 'n-mini', name: 'Mac mini', here: false, share: 0.62, state: 'moving' as const, main: false, afterMain: false };
+  const here = { id: 'n-here', name: 'MacBook', here: true, share: 0, state: 'moving' as const, main: false, afterMain: false };
   const lines = () => [...box.querySelectorAll('li')].map((x) => x.textContent);
   cluster.step = { done: 0, total: 2, fraction: 0.31, machines: [mini, here] };
   const at = (over: Partial<ShellUpdate>) => {
     s.send(view('preparing', { version: '0.1.9', ...over }));
     return buttons().at(-1)?.textContent;
   };
-  expect(at({ step: 'Updating the master', chain: 'master' })).toBe('Updating 0/2 · 31%');
+  expect(at({ step: 'Updating the main computer', chain: 'master' })).toBe('Updating 0/2 · 31%');
   expect(lines()).toEqual(['Mac mini62%', 'This Mac0%']);
   cluster.step = { done: 1, total: 2, fraction: 0.62, machines: [{ ...mini, share: 1, state: 'arrived' }, here] };
   expect(at({ step: 'Downloading', fraction: 0.24, chain: 'mac' })).toBe('Updating 1/2 · 62%');

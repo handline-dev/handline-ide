@@ -9,8 +9,8 @@ export function MachineMarks({ r }: { r: Pick<DeviceRow, 'master' | 'here'> }) {
   return (
     <>
       {r.master && (
-        <Crown size={14} role="img" aria-label="Master" className="shrink-0 text-fg">
-          <title>Master</title>
+        <Crown size={14} role="img" aria-label="Main" className="shrink-0 text-fg">
+          <title>Main</title>
         </Crown>
       )}
       {r.here && <span className="shrink-0 text-muted">this Mac</span>}

@@ -99,7 +99,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                         disabled={q.pending !== null || row.state === 'offline' || !row.on}
                         onClick={() => confirmMakeMaster(row.name, () => q.makeMaster(row))}
                       >
-                        Make master…
+                        Make main…
                       </MenuItem>
                     )}
                     <MenuItem danger onClick={() => confirmRevoke([row], (id) => q.revoke(id).then(back))}>
@@ -113,7 +113,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
           <div className="-mt-4">
             <span className="flex items-center gap-2 text-sm text-muted">
               {row.kind && KIND_WORD[row.kind]}
-              {row.master && ' · Master'}
+              {row.master && ' · Main'}
               {/* The switch says On or Off; only a state it cannot show is written. */}
               {(row.state === 'offline' || row.state === 'starting') && (
                 <>

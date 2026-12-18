@@ -1,7 +1,7 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with what changed, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core/shared';
-import { Check, Circle, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, Circle, Crown, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { OutLink } from '#src/ui/OutLink.tsx';
@@ -63,7 +63,7 @@ function useFailedToast(u: ShellUpdate | null) {
 /** The update in its popover: that agents keep running, its changes on GitHub behind a link, Skip this version and Update. Update stays,
  *  filling with the whole update's percent under the version it installs, until the app restarts. A build made under a running app has no version: Restart now. */
 export function UpdateRow({ u, share }: { u: ShellUpdate; share: number | undefined }) {
-  const master = useMasterName().name || 'the master';
+  const master = useMasterName().name;
   const cluster = useClusterUpdateStep();
   const { busy: acting, act } = useUpdateAct();
   const ready = updateReady(u);
@@ -160,6 +160,10 @@ interface Step {
   label: string;
   state: 'done' | 'now' | 'waiting';
   share?: number;
+  /** The main computer, which goes first. */
+  main?: boolean;
+  /** Waits for the main computer to get there. */
+  afterMain?: boolean;
 }
 
 const MACHINE_STEP = { arrived: 'done', moving: 'now', stuck: 'waiting' } as const;
@@ -171,21 +175,23 @@ function MachineSteps({ machines, own }: { machines: ClusterUpdateStep['machines
       steps={machines.map((m) => ({
         key: m.id,
         label: m.here ? 'This Mac' : m.name,
-        state: MACHINE_STEP[m.state],
+        state: m.afterMain ? 'waiting' : MACHINE_STEP[m.state],
         share: m.here && m.state === 'moving' ? furthest(m.share, own) : m.share,
+        main: m.main,
+        afterMain: m.afterMain,
       }))}
     />
   );
 }
 
-/** The two steps of an update through the master, in order, the finished one checked. */
+/** The two steps of an update through the main computer, in order, the finished one checked. `master`: its name, '' when not known. */
 function ChainSteps({ at, master, failed }: { at: 'master' | 'mac'; master: string; failed: boolean }) {
   const now = failed ? 'waiting' : 'now';
   return (
     <Steps
       steps={[
-        { key: 'master', label: master, state: at === 'mac' ? 'done' : now },
-        { key: 'mac', label: 'This Mac', state: at === 'mac' ? now : 'waiting' },
+        { key: 'master', label: master || 'Main computer', state: at === 'mac' ? 'done' : now, main: !!master },
+        { key: 'mac', label: 'This Mac', state: at === 'mac' ? now : 'waiting', afterMain: at === 'master' },
       ]}
     />
   );
@@ -203,8 +209,18 @@ function Steps({ steps }: { steps: Step[] }) {
           ) : (
             <Circle size={14} className="shrink-0" />
           )}
-          <span className="min-w-0 flex-1 truncate">{s.label}</span>
-          {s.share !== undefined && <span className="shrink-0 tabular-nums">{Math.round(s.share * 100)}%</span>}
+          <span className={`min-w-0 truncate ${s.main ? '' : 'flex-1'}`}>{s.label}</span>
+          {s.main && (
+            <span className="flex flex-1 items-center gap-1 text-muted">
+              <Crown size={14} className="shrink-0" aria-hidden />
+              Main
+            </span>
+          )}
+          {s.afterMain ? (
+            <span className="shrink-0">After Main</span>
+          ) : (
+            s.share !== undefined && <span className="shrink-0 tabular-nums">{Math.round(s.share * 100)}%</span>
+          )}
         </li>
       ))}
     </ol>
@@ -252,7 +268,7 @@ function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: Updat
 export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const u = useShellUpdate();
   const [open, setOpen] = useState(false);
-  const master = useMasterName().name || 'the master';
+  const master = useMasterName().name || 'the main computer';
   const share = useUpdateShare(u);
   const cluster = useClusterUpdateStep();
   useFailedToast(u);

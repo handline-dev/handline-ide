@@ -61,10 +61,10 @@ export function ownJoinApp(o: {
     once: async (j, calls) => {
       const c = new DaemonClient({ client: 'electron', connect: masterTransport(j, o.own.relay), token: j.master.token, reconnect: false });
       try {
-        await inTime(c.start(), 'The master');
+        await inTime(c.start(), 'The main computer');
         await inTime(
           calls((method, params) => c.call(method as never, params as never) as Promise<unknown>),
-          'The master',
+          'The main computer',
         );
       } finally {
         c.close();

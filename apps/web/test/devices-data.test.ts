@@ -59,6 +59,22 @@ describe('updateMachines', () => {
       at({ updating: false, pct: 0 }),
     ]).toEqual(['arrived', 'moving', 'moving', 'stuck']);
   });
+  it('has the others wait after the main computer until it got there', () => {
+    const other = node('n-mini', { name: 'mini', device: 'd-mini' });
+    const after = (pct: number) =>
+      updateMachines(deviceRows({ devices: [dev('d-mini', { kind: 'mac' })], nodes: [{ ...master, updating: pct < 100 }, other], opts }), [
+        { node: master.id, pct },
+        { node: other.id, pct: 0 },
+      ]).map((m) => [m.main, m.afterMain]);
+    expect(after(55)).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    expect(after(100)).toEqual([
+      [true, false],
+      [false, false],
+    ]);
+  });
 });
 
 describe('deviceRows', () => {

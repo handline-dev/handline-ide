@@ -338,7 +338,7 @@ test('workspace.move: an unknown machine is not_found; a target on another versi
   await assert.rejects(move('handline', 'n-d-air'), why('Air is set to Off: handline can move there when it is back.'));
   await assert.rejects(move('handline', 'n-d-studio'), why('Studio is offline: handline can move there when it is back.'));
   daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.42.1' } });
-  const runs = "MacBook runs Handline 0.42.1, not the master's 0.43.0: it is starting again on the master's build.";
+  const runs = "MacBook runs Handline 0.42.1, not the main computer's 0.43.0: it is starting again on the main computer's build.";
   await assert.rejects(move('handline', 'n-d-old'), why(runs));
   assert.equal((await named(client, 'handline')).machine, 'm-fake');
   daemon.spaces.putOn('handline', 'n-d-air');
@@ -376,7 +376,7 @@ test('workspace.move off a machine offline over a minute takes it from its remot
   daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.42.1' } });
   await assert.rejects(
     move('handline', 'n-d-old', '4'),
-    (e: RpcError) => e.code === 'refused' && e.message.startsWith("MacBook runs Handline 0.42.1, not the master's 0.43.0: "),
+    (e: RpcError) => e.code === 'refused' && e.message.startsWith("MacBook runs Handline 0.42.1, not the main computer's 0.43.0: "),
   );
   assert.equal((await named(client, 'handline')).machine, 'n-d-mba');
   const r = await move('handline', 'm-fake', '2');

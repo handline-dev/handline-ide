@@ -154,7 +154,7 @@ export class Follow {
       this.endGoal();
       if (gone)
         this.o.flow.failed({
-          reason: 'Master update incomplete',
+          reason: "Main computer's update did not finish",
           retry: () => void this.press(),
           again: () => this.o.flow.idle(),
           version: this.dropped,
@@ -228,7 +228,7 @@ export class Follow {
 /** How long the restart's "Updated to" stays to be said to a page opening late; a reload after it says nothing. */
 const SAID_MS = 60_000;
 
-const MASTER_STEP = 'Updating the master';
+const MASTER_STEP = 'Updating the main computer';
 
 /** Whether v is a version newer than current; '' is none. */
 const above = (v: string, current: string): boolean => !!v && isNewer(v, current);

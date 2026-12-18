@@ -144,7 +144,7 @@ function MasterGone({ name }: { name: string }) {
   return (
     <span role="status" className="flex shrink-0 items-center gap-2">
       <Unplug size={14} className="text-danger" />
-      <span className="text-fg">{name ? `Can't reach the master, ${name}` : "Can't reach the master"}</span>
+      <span className="text-fg">{name ? `Can't reach the main computer, ${name}` : "Can't reach the main computer"}</span>
     </span>
   );
 }

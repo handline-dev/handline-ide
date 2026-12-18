@@ -408,8 +408,8 @@ test("Make this Mac the master makes the cluster's engine its master: reached at
   assert.equal(got.token, 'tok');
   assert.equal(w.links[0].current().master.host, '127.0.0.1:50100'); // the next connect goes to it
   assert.deepEqual(c.doors()[0], { addr: '127.0.0.1:50100', fp: '' });
-  await assert.rejects(c.promote(id), /master already/);
-  await assert.rejects(c.leave(id), /make another of its devices the master first/);
+  await assert.rejects(c.promote(id), /main computer already/);
+  await assert.rejects(c.leave(id), /make another of its devices main first/);
   assert.equal(w.engines[0].state, 'running');
   const again = new Clusters(w.d); // after a restart it is still this cluster's master
   await again.start();
@@ -495,7 +495,7 @@ test("the own home, once joined, says what this app runs and gives back what its
   c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
   assert.equal(c.masterAsk(), null);
-  await assert.rejects(c.updateAll(), /the master is not reached/);
+  await assert.rejects(c.updateAll(), /The main computer does not answer/);
   const asked = { version: '0.1.17', install: 'now', newer: '', updating: '0.1.17' };
   fs.writeFileSync(path.join(w.d.home, 'app-update.json'), JSON.stringify(asked));
   const m = c.masterAsk();

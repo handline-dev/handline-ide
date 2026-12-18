@@ -42,7 +42,7 @@ describe('a failed load from another machine', () => {
   const m: Machine = { cluster: 'c', node: 'n', name: 'mini', clusterName: '', master: 'mini', unreachable: false, offline: false };
   const f = (code: number, x: Partial<Machine> = {}) => failWords({ url: 'http://localhost:5173/', code, text: 'ERR' }, { ...m, ...x }).why;
   it('words the proxy errors from the app’s state', () => {
-    expect(f(-120, { unreachable: true })).toBe("Can't reach the master, mini");
+    expect(f(-120, { unreachable: true })).toBe("Can't reach the main computer, mini");
     expect(f(-130, { offline: true })).toBe('mini is offline');
     expect(f(-120)).toBe('Nothing answers on mini · server down?');
   });

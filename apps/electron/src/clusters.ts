@@ -281,8 +281,8 @@ export class Clusters {
     }
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that cluster');
-    if (l.joined.led) throw new Error("this Mac is that cluster's master: make another of its devices the master first");
-    if (l.promoting) throw new Error("this Mac is being made that cluster's master");
+    if (l.joined.led) throw new Error("This Mac is that cluster's main computer: make another of its devices main first");
+    if (l.promoting) throw new Error("This Mac is being made that cluster's main computer");
     const name = this.list().find((c) => c.id === id)?.name || l.joined.master.host;
     this.live.delete(id); // a second Leave meanwhile finds nothing to leave
     this.d.changed();
@@ -344,8 +344,8 @@ export class Clusters {
   async promote(id: string): Promise<{ number: number; handed_over: boolean }> {
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that cluster');
-    if (l.joined.led) throw new Error("this Mac is that cluster's master already");
-    if (l.promoting) throw new Error("this Mac is being made that cluster's master");
+    if (l.joined.led) throw new Error("This Mac is that cluster's main computer already");
+    if (l.promoting) throw new Error("This Mac is being made that cluster's main computer");
     l.promoting = true;
     try {
       return await this.d.promote(l.home);
@@ -436,7 +436,7 @@ export class Clusters {
   /** Update pressed here: the master that asks updates every machine, this Mac with them. */
   async updateAll(): Promise<void> {
     const m = this.masterAsk();
-    if (!m) throw new Error('the master is not reached');
+    if (!m) throw new Error('The main computer does not answer');
     const r = await m.link.call('devices.update_all', {});
     if (r.updated.length === 0) throw new Error(r.refused[0] ? `${r.refused[0].name}: ${r.refused[0].reason}` : 'nothing to update');
   }

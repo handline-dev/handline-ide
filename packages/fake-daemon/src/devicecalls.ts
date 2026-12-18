@@ -32,10 +32,10 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
     }
     case 'device.make_master': {
       const n = host.lent.get(String(p.device));
-      if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined can be made the master' });
+      if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined can be made the main computer' });
       const dev = host.devices.find((d) => d.id === p.device);
-      if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only the person whose device it is makes it the master' });
-      if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this master now' });
+      if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only the person whose device it is makes it the main computer' });
+      if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this main computer now' });
       // The fake keeps its master: a move is the daemon's, tested in clustertest.
       return accepted('Taking over.');
     }

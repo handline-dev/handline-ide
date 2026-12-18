@@ -174,7 +174,7 @@ export function serveClusters(o: {
             fakes = fakes.filter((c) => c.id !== id);
             o.send(fakes);
           },
-          promote: () => Promise.reject(new Error('the test app moves no master')),
+          promote: () => Promise.reject(new Error('the test app moves no main computer')),
         }
       : {
           list: listed,

@@ -262,7 +262,7 @@ test('a cluster update shows here until this app runs its version: through the m
   const { f, flow, installs } = follower();
   f.take(toward48);
   assert.equal(flow.view.phase, 'preparing');
-  assert.equal(flow.view.step, 'Updating the master');
+  assert.equal(flow.view.step, 'Updating the main computer');
   f.take(null); // the master is starting again
   assert.equal(flow.view.phase, 'preparing');
   const there48 = ask('0.1.48', 'now');

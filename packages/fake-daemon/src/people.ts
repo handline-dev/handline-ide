@@ -40,7 +40,7 @@ export class FakePeople {
     switch (method) {
       case 'person.invite': {
         if (this.find(caller)?.handle == null) throw refused({ gate: 'own_name', reason: 'name yourself first (person.rename)' });
-        if (!this.signedIn()) throw refused({ gate: 'signin', reason: 'this master is not signed in at the account server' });
+        if (!this.signedIn()) throw refused({ gate: 'signin', reason: 'this main computer is not signed in at the account server' });
         const key = `p${this.next++}`;
         const until = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
         const role = p.role === 'owner' ? 'owner' : 'member';

@@ -27,7 +27,7 @@ export async function doorOf(d: DoorDeps, cluster: string): Promise<PortDoor> {
   const joined = cluster === OWN ? joinedOf(os.homedir(), d.home) : (engine?.joined ?? null);
   if (joined) {
     const m = await find(joined, { relay: () => (cluster === OWN ? d.relay() : (d.engine(cluster)?.relay ?? null)) });
-    if (!m) throw new Error('no master answers');
+    if (!m) throw new Error('The main computer does not answer');
     return { host: m.host, fp: m.fingerprint ?? '', token: joined.master.token };
   }
   if (cluster !== OWN) throw new Error('this Mac has not joined that cluster');

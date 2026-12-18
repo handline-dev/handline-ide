@@ -84,9 +84,9 @@ export function pullReview(pr: TaskPR): PullLine | null {
 export function pullUnavailableText(u: PullUnavailable, what = 'Not shown'): string {
   switch (u.reason) {
     case 'gh_missing':
-      return `${what}: no gh on the master`;
+      return `${what}: no gh on the main computer`; // copy-ok: the word for the device that holds the board
     case 'gh_logged_out':
-      return `${what}: gh logged out on master`;
+      return `${what}: gh logged out on the main computer`; // copy-ok: as above
     case 'gone':
       return `${what}: not found on GitHub`;
     case 'no_repo':

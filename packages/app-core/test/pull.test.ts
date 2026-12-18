@@ -72,8 +72,8 @@ test("the review's decision shows while the pull request is open, and not after"
 });
 
 test('why a pull request is not shown names the master, whose gh it is', () => {
-  assert.equal(pullUnavailableText({ reason: 'gh_logged_out', text: 'x' }), 'Not shown: gh logged out on master');
-  assert.equal(pullUnavailableText({ reason: 'gh_missing', text: 'x' }), 'Not shown: no gh on the master');
+  assert.equal(pullUnavailableText({ reason: 'gh_logged_out', text: 'x' }), 'Not shown: gh logged out on the main computer');
+  assert.equal(pullUnavailableText({ reason: 'gh_missing', text: 'x' }), 'Not shown: no gh on the main computer');
   assert.equal(pullUnavailableText({ reason: 'gone', text: 'x' }), 'Not shown: not found on GitHub');
   assert.equal(pullUnavailableText({ reason: 'no_repo', text: 'Name it with: hl task edit' }), 'Name it with: hl task edit');
   assert.equal(
@@ -83,6 +83,6 @@ test('why a pull request is not shown names the master, whose gh it is', () => {
   assert.equal(pullUnavailableText({ reason: 'failed', text: 'gh pr: HTTP 502' }), 'Not shown: gh pr: HTTP 502');
   assert.equal(
     pullUnavailableText({ reason: 'gh_missing', text: 'x' }, 'Pull requests are not shown'),
-    'Pull requests are not shown: no gh on the master',
+    'Pull requests are not shown: no gh on the main computer',
   );
 });
