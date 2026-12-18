@@ -17,7 +17,7 @@ export function PlotLegend() {
         At this rate
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="h-2.5 w-1.5 bg-accent" aria-hidden />
+        <span className="h-2.5 w-1.5 border border-accent" aria-hidden />
         Unused at a reset
       </span>
       <span className="flex items-center gap-1.5">

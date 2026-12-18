@@ -7,9 +7,8 @@ import {
   resetAfter,
   costByAgent,
   guessLine,
-  lostAtLastReset,
-  lostByAccount,
   stopTime,
+  unusedAtResets,
   unusedLine,
   weekResets,
 } from '#src/outlook.ts';
@@ -17,12 +16,12 @@ import {
 describe('unusedLine', () => {
   const at = '2026-11-30T09:00:00';
   it('says the loss in percent and plan money at the reset from 10% up', () => {
-    assert.equal(unusedLine({ at, unused_pct: 71.4, unused_usd: 3.281 }), '71% · $3.28 left at reset');
-    assert.equal(unusedLine({ at, unused_pct: 10, unused_usd: null }), '10% left at reset');
+    assert.equal(unusedLine({ at, unused_pct: 71.4, unused_usd: 3.281 }, '5d 7h'), '$3.28 unused at reset in 5d 7h');
+    assert.equal(unusedLine({ at, unused_pct: 10, unused_usd: null }, '5d 7h'), '10% unused at reset in 5d 7h');
   });
   it('is quiet under 10% and with no guess', () => {
-    assert.equal(unusedLine({ at, unused_pct: 9.9, unused_usd: 1 }), null);
-    assert.equal(unusedLine(null), null);
+    assert.equal(unusedLine({ at, unused_pct: 9.9, unused_usd: 1 }, '1h'), null);
+    assert.equal(unusedLine(null, '1h'), null);
   });
 });
 
@@ -69,34 +68,36 @@ describe('weekResets', () => {
     assert.deepEqual(weekResets({}), []);
   });
 });
-describe('lostByAccount', () => {
-  it("is each account's own guess just before its next weekly reset, and the last reset's account is the bar's", () => {
-    const beta = {
-      ...fresh,
-      account: 'beta',
-      past: [],
-      future: [w('2026-10-26T13:00:00Z', 70), w('2026-10-26T19:00:00Z', 65)],
-      resets: [{ at: '2026-10-26T18:00:00Z', window: '7d' as const }],
-    };
-    const two = { now: o.now, by_account: [by, beta] };
-    assert.deepEqual(lostByAccount(two), [
-      { account: 'alpha', at: '2026-10-26T15:00:00Z', pct: 40 },
-      { account: 'beta', at: '2026-10-26T18:00:00Z', pct: 70 },
+describe('unusedAtResets', () => {
+  const f = (at: string, unused_pct: number, unused_usd: number | null) => ({ at, unused_pct, unused_usd });
+  const future = [
+    p('2026-10-26T14:00:00Z', 40),
+    p('2026-10-26T15:00:00Z', 100),
+    p('2026-10-26T17:59:59Z', 30),
+    p('2026-10-26T18:00:00Z', 90),
+  ];
+  const of = (...forecasts: (ReturnType<typeof f> | null)[]) => ({
+    now: o.now,
+    future,
+    budget: { week_usd: 60 } as Outlook['budget'],
+    by_account: forecasts.map((forecast, i) => ({ ...by, account: `a${i}`, forecast })),
+  });
+  it('marks each loss from 10% on the line just before its reset, sized by the shared budget, and sums them by the last reset', () => {
+    const two = of(f('2026-10-26T18:00:00Z', 20, 6), f('2026-10-26T15:00:00Z', 50, 3));
+    const r = unusedAtResets(two);
+    assert.deepEqual(r.marks, [
+      { account: 'a1', at: '2026-10-26T15:00:00Z', usd: 3, top: 40, height: 5 },
+      { account: 'a0', at: '2026-10-26T18:00:00Z', usd: 6, top: 30, height: 10 },
     ]);
-    assert.deepEqual(lostAtLastReset(two), { account: 'beta', at: '2026-10-26T18:00:00Z', pct: 70 });
+    assert.deepEqual(r.sum, { usd: 9, at: '2026-10-26T18:00:00Z', several: true });
   });
-  it('reads the point before the reset, not one at it, which has refilled', () => {
-    const at = { ...by, future: [w('2026-10-26T14:00:00Z', 40), w('2026-10-26T15:00:00Z', 100), w('2026-10-26T16:00:00Z', 98)] };
-    assert.deepEqual(lostByAccount({ now: o.now, by_account: [at] }), [{ account: 'alpha', at: '2026-10-26T15:00:00Z', pct: 40 }]);
-  });
-  it('is nothing for an account whose guess stops before its reset, or a daemon without by_account', () => {
-    const short = { ...by, future: by.future.slice(0, 2) };
-    assert.deepEqual(lostByAccount({ now: o.now, by_account: [short] }), []);
-    assert.equal(lostAtLastReset({ now: o.now }), null);
-  });
-  it('is nothing, and no throw, for an account the daemon sends without its guess line', () => {
-    const { future: _gone, ...old } = by;
-    assert.deepEqual(lostByAccount({ now: o.now, by_account: [old as typeof by] }), []);
+  it('marks nothing under 10%, with no dollars, at a passed reset, or with no budget', () => {
+    const quiet = of(f('2026-10-26T18:00:00Z', 9.9, 6), f('2026-10-26T18:00:00Z', 20, null), null);
+    assert.deepEqual(unusedAtResets(quiet), { marks: [], sum: null });
+    const passed = of(f('2026-10-26T10:00:00Z', 20, 6));
+    assert.deepEqual(unusedAtResets(passed).marks, []);
+    const loss = of(f('2026-10-26T18:00:00Z', 20, 6));
+    assert.deepEqual(unusedAtResets({ ...loss, budget: undefined }).marks, []);
   });
 });
 describe('stopTime', () => {

@@ -6,11 +6,11 @@ export {
   axisTicks,
   costByAgent,
   guessLine,
-  lostAtLastReset,
   poolRunsOut,
   resetAfter,
   stopTime,
   unusedLine,
+  unusedAtResets,
   weekResets,
 } from '#src/outlook.ts';
 export { budgetLeftWords, creditsLine, creditsThenWords, creditsMonthWords, planUsd, weekBudgets } from '#src/plan-money.ts';

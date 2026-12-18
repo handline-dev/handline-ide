@@ -2,9 +2,7 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { shownLeft } from '@handline/app-core/usage';
 import { Segmented } from '#src/ui/Segmented.tsx';
 // The head of Usage, as the legacy page had it: "Week 43% left" and the accounts' week left together, recorded to now and guessed after
-// it (dashed), each account's weekly reset under the axis, and the part lost at the last reset as a bar. Moving over the plot reads a point.
-// Every number is the daemon's (stats.outlook); the drawing is the legacy one in this app's tokens.
-import { dateTime } from '@handline/app-core/shared';
+// it (dashed), each account's weekly reset under the axis, and what goes unused at a reset as an outlined box on its line. Every number is the daemon's (stats.outlook); the drawing is the legacy one in this app's tokens.
 import {
   budgetLeftWords,
   creditsMonthWords,
@@ -12,7 +10,7 @@ import {
   poolRunsOut,
   resetAfter,
   guessLine,
-  lostAtLastReset,
+  unusedAtResets,
   weekResets,
 } from '@handline/app-core/usage';
 import { usePace } from '#src/usage/usePace.ts';
@@ -30,26 +28,30 @@ type Labels = Record<string, string>;
 const named = (l: Labels, a: string) => l[a] ?? a;
 const levelOf = (p: Data['past'][number]) => ({ at: p.at, left: p.left_pct });
 
-type Lost = { account: string; at: string; pct: number; usd?: number | null } | null;
+type Unused = ReturnType<typeof unusedAtResets>;
 export function Outlook({ labels }: { labels: Labels }) {
   const [range, setRange] = usePersisted<Range>('usage:range', '7d');
   const q = useOutlook(range);
-  const view = q.data && { o: q.data, lost: lostAtLastReset(q.data) };
+  const view = q.data && { o: q.data, unused: unusedAtResets(q.data) };
   return (
     <section aria-label="Week left" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">{view && <Readout o={view.o} />}</div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+          {view && <Readout o={view.o} unused={view.unused.sum} />}
+        </div>
         <Segmented label="Range" value={range} options={RANGES} word={(r) => r} onChange={setRange} />
       </div>
       {q.isError && <LoadFailed what="Outlook" retry={q.refetch} error={q.error} busy={q.isFetching} />}
       {!view && !q.isError && <div className="h-60 animate-pulse rounded-md bg-surface" />}
-      {view && <Plot o={view.o} lost={view.lost} labels={labels} />}
+      {view && <Plot o={view.o} marks={view.unused.marks} labels={labels} />}
     </section>
   );
 }
 
-/** "All accounts · 8% behind pace", and when the accounts together run out first, when. */
-function Readout({ o }: { o: Data }) {
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/** "All accounts · 8% behind pace", and when the accounts together run out first, when; else what goes unused at the resets. */
+function Readout({ o, unused }: { o: Data; unused: Unused['sum'] }) {
   // The week left weighted by each account's budget, and that in plan money.
   const recorded = o.past.filter((p) => p.left_pct !== null).at(-1)?.left_pct ?? null;
   const left = o.budget?.left_pct ?? recorded;
@@ -73,22 +75,24 @@ function Readout({ o }: { o: Data }) {
       ) : (
         credits && <span className="text-sm text-warning tabular-nums">{credits}</span>
       )}
+      {!out && unused && (
+        <span className="basis-full text-sm text-fg tabular-nums">
+          {`${usd(unused.usd)} goes unused ${unused.several ? 'by' : 'at reset'} ${dayClock(unused.at)}`}
+        </span>
+      )}
     </span>
   );
 }
 
-/** A guessed amount at a reset still to come is left then; one at a reset already passed went unused. */
-const lostWord = (at: string, now: string) => (Date.parse(at) > Date.parse(now) ? 'left at reset' : 'unused at reset');
+/** Past this share of the plot's width a mark's words go on its left, where there is room. */
+const WORDS_LEFT_FROM = 80;
 
-function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
+function Plot({ o, marks, labels }: { o: Data; marks: Unused['marks']; labels: Labels }) {
   // The range back from now to the end of the daemon's guess, a week ahead, readings or not: a span with none stays empty.
   const from = Date.parse((o.past[0] ?? { at: o.now }).at);
   const to = Date.parse((o.future.at(-1) ?? { at: o.now }).at);
   const past = o.past.map(levelOf);
-  const inSpan = !!lost && Date.parse(lost.at) >= from && Date.parse(lost.at) <= to;
-  // A whole week unused is a week just reset with no pace yet: no loss to mark, and a full bar would hide the guess line.
-  const marked = inSpan && lost.pct < 99.5 ? lost : null;
-  const right = marked ? ((to - Date.parse(marked.at)) / Math.max(1, to - from)) * 100 : 0;
+  const shown = marks.filter((m) => Date.parse(m.at) >= from && Date.parse(m.at) <= to);
   return (
     <div className="flex flex-col">
       <LeftPlot
@@ -102,19 +106,26 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
         guess={guessLine(o).map(levelOf)}
         resets={weekResets(o).map((r) => ({ at: r.at, read: `${named(labels, r.account)} resets ${dayClock(r.at)}` }))}
       >
-        {marked && (
-          <>
-            <span className="absolute bottom-px w-3 bg-accent" style={{ right: `${right}%`, height: `${marked.pct}%` }} />
+        {shown.map((m) => {
+          const left = ((Date.parse(m.at) - from) / Math.max(1, to - from)) * 100;
+          const onLeft = left > WORDS_LEFT_FROM;
+          const hover = `${named(labels, m.account)} · resets ${dayClock(m.at)}`;
+          return (
             <span
-              className="absolute -translate-y-full pr-4 text-right text-xs whitespace-nowrap text-accent"
-              style={{ right: `${right}%`, bottom: `${Math.min(marked.pct, 88)}%` }}
-              title={`${named(labels, marked.account)}: ${Math.round(marked.pct)}% ${lostWord(marked.at, o.now)} ${dateTime(marked.at)}`}
+              key={`${m.account}-${m.at}`}
+              className="absolute -translate-x-1/2"
+              style={{ left: `${left}%`, bottom: `${m.top - m.height}%`, height: `${m.height}%` }}
             >
-              {Math.round(marked.pct)}% {lostWord(marked.at, o.now)}
-              {marked.usd != null && ` · $${marked.usd.toFixed(2)}`}
+              <span title={hover} className="absolute inset-y-0 left-0 w-1.5 -translate-x-1/2 border border-accent bg-bg" />
+              <span
+                title={hover}
+                className={`absolute top-1/2 -translate-y-1/2 text-xs whitespace-nowrap text-accent tabular-nums ${onLeft ? 'right-2' : 'left-2'}`}
+              >
+                {`${usd(m.usd)} unused`}
+              </span>
             </span>
-          </>
-        )}
+          );
+        })}
       </LeftPlot>
       <PlotLegend />
     </div>

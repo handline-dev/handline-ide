@@ -13,7 +13,7 @@ import { MachinesOf } from '#src/connection/PlaceWord.tsx';
 import { StopTime } from '#src/usage/StopTime.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
-import { UsageBar } from '#src/usage/UsageBar.tsx';
+import { UsageBar, until, weekTone } from '#src/usage/UsageBar.tsx';
 
 const FIVE_HOURS = 5 * 3_600_000;
 
@@ -45,7 +45,8 @@ export function AccountFacts({
   const credits = creditsLine(outlook?.budget?.accounts.find((b) => b.account === a.name)?.extra);
   const [short, long] = useAccountWindows(a);
   const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
-  const unused = unusedLine(mine?.forecast);
+  const unused = unusedLine(mine?.forecast, until(mine?.forecast?.at ?? null));
+  const weekShort = useRead('daemon.status', {}).data?.week_short ?? false;
   const held = useHeld(a.name);
   const rename = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -93,7 +94,16 @@ export function AccountFacts({
             {!noShort && <StopTime account={a} />}
           </div>
           <div className="min-w-24 flex-1">
-            <UsageBar stacked name={long.name} span={long.spanMs} w={long.w} age={a.age_s} none={long.none} foot={unused} />
+            <UsageBar
+              stacked
+              name={long.name}
+              span={long.spanMs}
+              w={long.w}
+              age={a.age_s}
+              none={long.none}
+              foot={unused}
+              tone={weekTone(long.w, weekShort)}
+            />
             {credits && (
               <span className={`block text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>{credits.text}</span>
             )}

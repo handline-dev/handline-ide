@@ -36,10 +36,10 @@ describe('paceWords', () => {
 });
 
 describe('paceWords bounds', () => {
-  it('reads On pace within 5 points, else behind or ahead', () => {
+  it('reads behind past 5 points behind, else On pace, ahead included', () => {
     expect(pace([acct('a', 45)])).toBe('On pace');
     expect(pace([acct('a', 55)])).toBe('On pace');
     expect(pace([acct('a', 42)])).toBe('8% behind pace');
-    expect(pace([acct('a', 56)])).toBe('6% ahead of pace');
+    expect(pace([acct('a', 56)])).toBe('On pace');
   });
 });

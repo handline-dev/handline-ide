@@ -14,6 +14,13 @@ export function until(iso: string | null, now = Date.now()): string | null {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
+/** An account's week: amber only when it runs out before its reset while the accounts together run short too (`weekShort`), since the
+ *  nearest reset is spent first on purpose and one account running out is no problem while the others have room. */
+export const weekTone = (w: Pick<Window, 'outlook'> | null | undefined, weekShort: boolean): Tone => {
+  const tone = outlookTone(w);
+  return tone === 'warn' && !weekShort ? 'ok' : tone;
+};
+
 /** A window's colour from the daemon's verdict at its pace (Window.outlook): red with nothing left, amber when it runs out before its reset. */
 export const outlookTone = (w: Pick<Window, 'outlook'> | null | undefined): Tone =>
   w?.outlook === 'out' ? 'bad' : w?.outlook === 'short' ? 'warn' : 'ok';
@@ -28,8 +35,11 @@ export function UsageBar({
   stacked,
   none,
   foot,
+  tone: shownTone,
 }: {
   name: string;
+  /** In place of the window's own verdict (an account's week reads amber only while the accounts together run short). */
+  tone?: Tone;
   /** Said under a stacked bar in place of when it resets (an account's guessed week loss names its reset itself). */
   foot?: string | null;
   /** The account has no such window at all (an Ultra's 5-hour): said in words, with no bar. */
@@ -44,7 +54,7 @@ export function UsageBar({
   const read = windowRead(w, age, clock);
   // No window open since the last one ended: nothing used yet, a known 0%.
   const pct = read.kind === 'pct' ? read.pct : read.kind === 'not-open' ? 0 : null;
-  const tone = outlookTone(w);
+  const tone = shownTone ?? outlookTone(w);
   const high = pct != null && tone !== 'ok';
   const resets = until(w?.resets_at ?? null, clock);
   const left = w?.resets_at ? Date.parse(w.resets_at) - clock : null;

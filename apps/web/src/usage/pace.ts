@@ -1,4 +1,4 @@
-// How far the accounts' week is behind or ahead of an even pace, in points. Pure: the caller passes the time.
+// How far the accounts' week is behind an even pace, in points. Pure: the caller passes the time.
 import type { Account } from '@handline/client';
 
 const WEEK_MS = 7 * 86400_000;
@@ -27,10 +27,10 @@ function pacePoints(
   return Math.round(sum / (total > 0 ? total : rows.length));
 }
 
-/** The accounts' pace in words: "8% behind pace", "8% ahead of pace", or "On pace" within ON_PACE_POINTS; null with no reading. */
+/** The accounts' pace in words: "8% behind pace" past ON_PACE_POINTS behind, else "On pace" (ahead is no word: the guess may still
+ *  last); null with no reading. */
 export function paceWords(...args: Parameters<typeof pacePoints>): string | null {
   const points = pacePoints(...args);
   if (points === null) return null;
-  if (Math.abs(points) <= ON_PACE_POINTS) return 'On pace';
-  return points < 0 ? `${-points}% behind pace` : `${points}% ahead of pace`;
+  return points < -ON_PACE_POINTS ? `${-points}% behind pace` : 'On pace';
 }

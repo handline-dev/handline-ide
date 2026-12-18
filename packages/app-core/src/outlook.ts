@@ -29,33 +29,54 @@ export const weekResets = (o: Pick<Outlook, 'by_account'>): { account: string; a
     .flatMap((a) => a.resets.filter((r) => r.window === '7d').map((r) => ({ account: a.account, at: r.at })))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
-/** Each account's own guess for the week left unused at its next weekly reset: its guess line's last point before it, as the daemon gives it. An account whose guess does not pass the reset has none. */
-export function lostByAccount(o: Pick<Outlook, 'now' | 'by_account'>): { account: string; at: string; pct: number }[] {
-  return (o.by_account ?? []).flatMap((a) => {
-    const future = a.future ?? []; // an older daemon sends an account with no guess line
-    const reset = a.resets.find((r) => r.window === '7d' && Date.parse(r.at) > Date.parse(o.now));
-    if (!reset || !future.some((p) => Date.parse(p.at) > Date.parse(reset.at))) return [];
-    const before = future.filter((p) => p.week_left !== null && Date.parse(p.at) < Date.parse(reset.at)).at(-1); // at the reset it has refilled
-    return before ? [{ account: a.account, at: reset.at, pct: before.week_left! }] : [];
-  });
-}
-
-/** The one the bar shows: the account whose weekly reset comes last. */
-export const lostAtLastReset = (o: Pick<Outlook, 'now' | 'by_account'>) =>
-  lostByAccount(o)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .at(-1) ?? null;
-
 type Forecast = NonNullable<NonNullable<Outlook['by_account']>[number]['forecast']>;
 
-/** The least guessed loss an account row names: under it the row stays quiet. */
+/** The least guessed loss an account row names, or the graph marks: under it they stay quiet. */
 export const UNUSED_SHOWN_PCT = 10;
 
-/** An account row's line under its Week bar, "71% · $3.28 left at reset" at its next reset (a click on the row puts the reset on the graph); null with no guess or one under UNUSED_SHOWN_PCT. */
-export function unusedLine(f: Forecast | null | undefined): string | null {
+/** A guessed loss at a weekly reset still to come, as the graph marks it: `top` is the guess line just before the reset, `height` the lost
+ *  money as a share of all the accounts' weekly budget, both in points of the graph. */
+type UnusedMark = { account: string; at: string; usd: number; top: number; height: number };
+
+/** Each account's guessed loss at its next weekly reset (`forecast`), from UNUSED_SHOWN_PCT up, oldest first. One with no plan money, or
+ *  with no budget to share it against, has none. */
+function unusedMarks(o: Pick<Outlook, 'now' | 'future' | 'by_account' | 'budget'>): UnusedMark[] {
+  const all = o.budget?.week_usd ?? 0;
+  if (!(all > 0)) return [];
+  return (o.by_account ?? [])
+    .flatMap((a) => {
+      const f = a.forecast;
+      if (!f || f.unused_usd === null || f.unused_pct < UNUSED_SHOWN_PCT || Date.parse(f.at) <= Date.parse(o.now)) return [];
+      // The point at the reset has refilled: the line just before it is what is lost from.
+      const before = o.future.filter((p) => p.left_pct !== null && Date.parse(p.at) < Date.parse(f.at)).at(-1);
+      if (!before) return [];
+      const top = before.left_pct!;
+      return [{ account: a.account, at: f.at, usd: f.unused_usd, top, height: Math.min(top, (f.unused_usd / all) * 100) }];
+    })
+    .sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
+}
+
+/** The marks, and what they lose together by the last of their resets (null with none; `several` when they fall at more than one reset). */
+export function unusedAtResets(o: Parameters<typeof unusedMarks>[0]): {
+  marks: UnusedMark[];
+  sum: { usd: number; at: string; several: boolean } | null;
+} {
+  const marks = unusedMarks(o);
+  const last = marks.at(-1);
+  const sum = last && {
+    usd: marks.reduce((s, m) => s + m.usd, 0),
+    at: last.at,
+    several: new Set(marks.map((m) => m.at)).size > 1,
+  };
+  return { marks, sum: sum ?? null };
+}
+
+/** An account row's line under its Week bar, "$3.28 unused at reset in 5d 7h", in percent with no plan money; `resetIn` is how long to
+ *  its reset in the bar's words. Null with no guess or one under UNUSED_SHOWN_PCT. */
+export function unusedLine(f: Forecast | null | undefined, resetIn: string | null): string | null {
   if (!f || f.unused_pct < UNUSED_SHOWN_PCT) return null;
-  const usd = f.unused_usd === null ? '' : ` · $${f.unused_usd.toFixed(2)}`;
-  return `${Math.round(f.unused_pct)}%${usd} left at reset`;
+  const lost = f.unused_usd === null ? `${Math.round(f.unused_pct)}%` : `$${f.unused_usd.toFixed(2)}`;
+  return `${lost} unused at reset${resetIn ? ` in ${resetIn}` : ''}`;
 }
 
 /** Under this long to the stop, or from this much of the 5-hour window used, the stop time is red. */
