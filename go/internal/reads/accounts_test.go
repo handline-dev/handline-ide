@@ -254,8 +254,9 @@ func TestAccountsListSaysWhyAnAccountIsNotPickedAndNothingForACandidate(t *testi
 	}
 }
 
-// The email is the founder's: an agent's, a member's or an in-process call's accounts.list has no email key at all.
-func TestAccountsListGivesTheEmailToTheFounderOnly(t *testing.T) {
+// The email is an owner's to see, and a member's for their own accounts only: an agent's, another member's or an in-process call's
+// accounts.list has no email key at all. Each row names the person it is kept for.
+func TestAccountsListGivesTheEmailToOwnersAndToAMemberForTheirOwn(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	for acct, identity := range map[string]string{"main": `{"email": "main@example.com"}`, "bare": `{}`} {
@@ -287,12 +288,29 @@ func TestAccountsListGivesTheEmailToTheFounderOnly(t *testing.T) {
 	} else if _, has := acct["email"]; has {
 		t.Fatalf("the accounts topic's Account, which agents hear, has the email: %v", acct)
 	}
+	if _, err := e.DB.Exec(`INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0);
+		UPDATE accounts SET owner = 'p2' WHERE name = 'bare'`); err != nil {
+		t.Fatal(err)
+	}
 	if got := emails(&rpc.Conn{Caller: rpc.Caller{Role: "owner"}}); got["main"] != "main@example.com" || got["bare"] != nil || len(got) != 2 {
 		t.Fatalf("founder: %v", got)
+	}
+	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
+	if got := emails(kim); len(got) != 1 || got["bare"] != nil {
+		t.Fatalf("Kim sees the emails %v, want only her own account's", got)
+	}
+	list, _ := e.accountsList(kim, nil)
+	for _, a := range list.(map[string]any)["accounts"].([]any) {
+		a := a.(map[string]any)
+		want := map[string]any{"main": map[string]any{"key": "p1", "display_name": "Owner"}, "bare": map[string]any{"key": "p2", "display_name": "Kim"}}[a["name"].(string)]
+		if fmt.Sprint(a["person"]) != fmt.Sprint(want) {
+			t.Errorf("%s is kept for %v, want %v", a["name"], a["person"], want)
+		}
 	}
 	for name, c := range map[string]*rpc.Conn{
 		"agent":      {Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "amy", Info: map[string]any{"kind": "agent", "name": "amy"}}},
 		"member":     {Caller: rpc.Caller{Role: "member"}},
+		"lee":        {Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p3", Person: "p3"}},
 		"in-process": nil,
 	} {
 		if got := emails(c); len(got) != 0 {

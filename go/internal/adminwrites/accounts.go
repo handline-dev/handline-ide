@@ -294,7 +294,8 @@ func (e *Env) freshLogin(_ *rpc.Conn, reply map[string]any) error {
 	return nil
 }
 
-// account.login_cancel kills the login's process group. Cancelling a login that ended is accepted.
+// account.login_cancel kills the login's process group. Cancelling a login that ended is accepted. An account added with its login still
+// to come that was never logged in is removed with it (dropUnused), so a cancelled Add leaves no account behind.
 func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)
 	if !ok || id == "" {
@@ -303,10 +304,43 @@ func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.mayUseLogin(c, id); err != nil {
 		return nil, err
 	}
+	l, _ := e.Logins.ByID(id)
 	if err := e.Logins.Cancel(id); err != nil {
 		return nil, notFound("login", id, "no such login: "+id)
 	}
-	return wrote(c, "login cancelled", nil)
+	if !e.Logins.Settle(id) || !e.dropUnused(l.Account) {
+		return wrote(c, "login cancelled", nil)
+	}
+	return wrote(c, fmt.Sprintf("login cancelled; account '%s' removed, as it was never logged in", l.Account),
+		map[string]any{"account_removed": l.Account})
+}
+
+// dropUnused removes acct when it was added and has never been logged in (weblogin.Manager.Unused), and no machine, this one included,
+// says it is logged in now. Whatever stops the removal (an agent put on it meanwhile, a machine that does not answer) leaves the
+// account as it was: the cancel itself has happened.
+func (e *Env) dropUnused(acct string) bool {
+	if !e.Logins.Unused(acct) || (team.Logins{Home: e.Home, Runners: e.NodeLoggedIn}).LoggedIn(acct) {
+		return false
+	}
+	var elsewhere map[string][]string
+	if e.LoginsElsewhere != nil {
+		var err error
+		if elsewhere, err = e.LoginsElsewhere(acct); err != nil {
+			return false
+		}
+	}
+	run := e.Run
+	if run == nil {
+		run = team.RunLogout
+	}
+	if _, err := (team.Accounts{Home: e.Home}).Remove(e.DB, acct, run, elsewhere); err != nil {
+		return false
+	}
+	e.Logins.Forget(acct)
+	if e.LogOutLeft != nil {
+		e.LogOutLeft()
+	}
+	return true
 }
 
 // account.login_code hands the one-time code to the login's stdin. The code is write-only: the method is Unkept, so no reply or params are

@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -199,5 +201,28 @@ func TestAccountLoginCodeIsWriteOnly(t *testing.T) {
 	}
 	if strings.Contains(logged.String(), "PLANTED") {
 		t.Fatalf("the code is in the log:\n%s", logged.String())
+	}
+}
+
+// Cancelling the first login of an account just added removes the account, so a cancelled Add leaves no row; an account not added
+// here, or one added and logged in since, stays after a cancel.
+func TestCancellingTheFirstLoginOfAnAddedAccountRemovesIt(t *testing.T) {
+	r := loginRig(t)
+	r.result(r.one("account.add", `{"account":"spare","request_id":"a1"}`))
+	id := r.result(r.one("account.login", `{"account":"spare","request_id":"l1"}`))["login_id"].(string)
+	res := r.result(r.one("account.login_cancel", `{"login_id":"`+id+`","request_id":"c1"}`))
+	if res["account_removed"] != "spare" || slices.Contains(paths.ListAccounts(r.home), "spare") {
+		t.Fatalf("a cancelled Add left its account: %v %v", res, paths.ListAccounts(r.home))
+	}
+	r.result(r.one("account.add", `{"account":"other","request_id":"a2"}`))
+	r.loggedIn("other") // logged in another way than a login the daemon ran
+	for i, acct := range []string{"main", "other"} {
+		id = r.result(r.one("account.login", fmt.Sprintf(`{"account":%q,"request_id":"l%d"}`, acct, i+2)))["login_id"].(string)
+		if res := r.result(r.one("account.login_cancel", fmt.Sprintf(`{"login_id":%q,"request_id":"c%d"}`, id, i+2))); res["account_removed"] != nil {
+			t.Fatalf("a cancel removed %s: %v", acct, res)
+		}
+		if !slices.Contains(paths.ListAccounts(r.home), acct) {
+			t.Fatalf("%s is gone", acct)
+		}
 	}
 }

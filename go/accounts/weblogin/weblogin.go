@@ -90,7 +90,8 @@ type Manager struct {
 	byID    map[string]*run
 	byAcct  map[string]*run
 	closing bool
-	seq     uint64 // the last move's number, taken under mu
+	seq     uint64          // the last move's number, taken under mu
+	unused  map[string]bool // the accounts Added with no login of theirs ended done since
 }
 
 type run struct {
@@ -417,6 +418,9 @@ func (m *Manager) end(r *run, state, reason string) {
 	if first {
 		r.state, r.url, r.deviceCode, r.reason = state, "", "", reason
 		moved = m.moved(r)
+		if state == Done {
+			delete(m.unused, r.account)
+		}
 	}
 	m.mu.Unlock()
 	if !first {
@@ -541,6 +545,52 @@ func (m *Manager) ByID(id string) (Login, bool) {
 		return Login{}, false
 	}
 	return Login{ID: r.id, State: r.state, Account: r.account, Machine: r.node, URL: r.url, DeviceCode: r.deviceCode, Reason: r.reason}, true
+}
+
+// Added says account was just added with nothing logged in: it is Unused until a login of it ends done. Only this daemon's memory keeps
+// it, so after a restart no account is Unused.
+func (m *Manager) Added(account string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.unused == nil {
+		m.unused = map[string]bool{}
+	}
+	m.unused[account] = true
+}
+
+// Unused is whether account was Added and no login of it has ended done since, nor runs now.
+func (m *Manager) Unused(account string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r := m.byAcct[account]; r != nil && r.active() {
+		return false
+	}
+	return m.unused[account]
+}
+
+// Forget ends what Added said of account, once it is removed: an account added again by its name is marked anew.
+func (m *Manager) Forget(account string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.unused, account)
+}
+
+// Settle waits, up to five seconds, until the child of login id on this machine is reaped, so nothing writes the account's files after
+// it, and says whether it was; a login on another machine, or whose child never started, is settled at once.
+func (m *Manager) Settle(id string) bool {
+	m.mu.Lock()
+	r := m.byID[id]
+	started := r != nil && r.node == "" && r.pid > 0
+	m.mu.Unlock()
+	if !started {
+		return true
+	}
+	select {
+	case <-r.ended:
+		return true
+	case <-time.After(5 * time.Second):
+		return false
+	}
 }
 
 // Close kills every login still running: a daemon restart ends the children it started.

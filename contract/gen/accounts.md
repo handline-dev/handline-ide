@@ -9,11 +9,11 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.read_usage` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: read usage |
 | `account.add` | member | yes | `account?`, `vendor?`, `request_id` | `Accepted & {account}` | `refused`, `bad_request` | role, state | decided: add account |
 | `account.login` | member | yes | `account`, `machine?`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused`, `not_found` | role, state | decided: log in |
-| `account.login_cancel` | member | yes | `login_id`, `request_id` | `Accepted` | `refused`, `not_found` | role | decided: cancel login |
+| `account.login_cancel` | member | yes | `login_id`, `request_id` | `Accepted & {account_removed}` | `refused`, `not_found` | role | decided: cancel login |
 | `account.login_code` | member | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: send code |
 | `accounts.discover` | owner |  | none | `{found}` | `refused` |  | not cached |
 | `account.adopt` | owner | yes | `vendor`, `source`, `account?`, `request_id` | `Accepted & {account}` | `refused`, `not_found`, `bad_request` | role, state | decided: use this login |
-| `account.remove` | owner | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` |  | decided: remove |
+| `account.remove` | member | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` | role, state | decided: remove |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
 | `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
 | `report.day` | agent (only agent, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |
@@ -30,7 +30,7 @@ Read the account's usage again now: Accepted at once, and the usage poll reads t
 
 ### `account.add`
 
-Register an account on this machine; it is not logged in until account.login runs. As `hl account add <name> --no-login`: the account's directory is made and linked to the shared files, and nothing is logged in, so accounts.list shows it with login_state needs_login and the accounts topic sends account.changed. A name already used is refused (gate `state`). A name that is empty, holds a slash, starts with a dot or would not be read back as text is bad_request, field `account`; a vendor the daemon has no driver for is bad_request, field `vendor`. Nothing is changed on a refusal. The account is kept for the person who adds it (accounts `owner`), on every machine it is logged in on, so only their agents use it; one added with no person calling (hl, the local app) is the install owner's. The app then calls account.login. Offering to trust the agents' worktrees on the new account is not part of it (settings.trust).
+Register an account on this machine; it is not logged in until account.login runs. As `hl account add <name> --no-login`: the account's directory is made and linked to the shared files, and nothing is logged in, so accounts.list shows it with login_state needs_login and the accounts topic sends account.changed. A name already used is refused (gate `state`). A name that is empty, holds a slash, starts with a dot or would not be read back as text is bad_request, field `account`; a vendor the daemon has no driver for is bad_request, field `vendor`. Nothing is changed on a refusal. The account is kept for the person who adds it (accounts `owner`), on every machine it is logged in on, so only their agents use it; one added with no person calling (hl, the local app) is the install owner's. The app then calls account.login; cancelling that first login removes the account again (account.login_cancel). Offering to trust the agents' worktrees on the new account is not part of it (settings.trust).
 
 ### `account.login`
 
@@ -38,7 +38,7 @@ Start a login on the account; answers the login id, the URL to open and, for cod
 
 ### `account.login_cancel`
 
-Stop a login in progress. Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`).
+Stop a login in progress. Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`). An account account.add made that was never logged in since, and is logged in on no machine, is removed with its cancelled login, as account.remove does, so a cancelled Add leaves no account behind; the reply names it in account_removed. Only the daemon's memory knows an account was never logged in, so after a restart nothing is removed.
 
 ### `account.login_code`
 
@@ -54,7 +54,7 @@ Make a codex account that uses a codex login already on this Mac (accounts.disco
 
 ### `account.remove`
 
-Log an account out and take it off the roster; dry_run names what would happen. The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing.
+Log an account out and take it off the roster; dry_run names what would happen. The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).
 
 ### `stats.get`
 
