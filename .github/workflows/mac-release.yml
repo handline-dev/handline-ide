@@ -158,10 +158,39 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
       - run: pnpm install --frozen-lockfile
+      # With the Developer ID secrets the app is signed and notarized (electron-builder.config.mjs); without them (a fork) it is signed ad hoc.
       - name: Build the app
         env:
-          HANDLINE_SIGN_IDENTITY: ${{ secrets.HANDLINE_SIGN_IDENTITY }}
-        run: pnpm --filter @handline/electron package "$VERSION"
+          CSC_LINK: ${{ secrets.MAC_CERT_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -n "$CSC_LINK" ] && [ -z "$APPLE_API_KEY_P8" ]; then echo "a Developer ID with no notarization key: set APPLE_API_KEY_P8"; exit 1; fi
+          trap 'rm -f "$RUNNER_TEMP/notary.p8"' EXIT
+          if [ -n "$APPLE_API_KEY_P8" ]; then
+            export APPLE_API_KEY="$RUNNER_TEMP/notary.p8"
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
+          fi
+          unset APPLE_API_KEY_P8
+          pnpm --filter @handline/electron package "$VERSION"
+      - name: Check the signature, Gatekeeper and the notarization ticket
+        env:
+          SIGNED: ${{ secrets.MAC_CERT_P12 != '' }}
+        run: |
+          [ "$SIGNED" = true ] || { echo "no Developer ID: the app is signed ad hoc"; exit 0; }
+          cd apps/electron/release
+          for arch in arm64 x64; do
+            dir="$RUNNER_TEMP/check-$arch"
+            rm -rf "$dir" && mkdir -p "$dir"
+            ditto -x -k "Handline-$VERSION-$arch-mac.zip" "$dir"
+            app="$dir/Handline.app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -d -r- "$app" 2>&1 | grep -q 'certificate leaf\[subject.OU\]' || { echo "$arch: the designated requirement names no team"; exit 1; }
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
       - name: Check what was built
         run: |
           cd apps/electron/release
