@@ -6,7 +6,7 @@ import { routeOf, type Route } from '#src/layout/navigate.ts';
 import { goAgent, goAgents, goPage } from '#src/layout/openTab.tsx';
 import { bridge } from '#src/layout/historyBridge.ts';
 import { nav } from '#src/layout/nav.ts';
-import { closeSettings, openSettings } from '#src/settings/open.ts';
+import { openSettings } from '#src/settings/open.ts';
 import { shell } from '#src/shell.ts';
 
 let up = false;
@@ -17,11 +17,7 @@ function take(r: Route) {
   if (r.to === 'join') void joinWithLink(r.link);
   else if (!up) waiting.push(r);
   else if (r.to === 'settings') openSettings(r.section ? { section: r.section } : {});
-  else {
-    // What it names shows, not under Settings.
-    closeSettings();
-    go(r);
-  }
+  else go(r);
 }
 
 function go(r: Exclude<Route, { to: 'join' | 'settings' }>) {

@@ -10,7 +10,6 @@ import { messageOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { nextWord, zoneNote } from '#src/settings/data/schedules.ts';
 import { Block } from '#src/settings/Meter.tsx';
-import { closeSettings } from '#src/settings/open.ts';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Mark } from '#src/ui/Face.tsx';
@@ -104,7 +103,7 @@ function Row({ s, named }: { s: Schedule; named: boolean }) {
 /** When it was last sent: opens that message among the chat's lines around it, however far back it is, by the app's scheme, and
  * Settings closes so it shows. */
 function LastRun({ fire }: { fire: Schedule['fires'][number] }) {
-  const open = useOpenable(messageOf(fire.request), { onOpen: closeSettings });
+  const open = useOpenable(messageOf(fire.request));
   return (
     <button
       type="button"

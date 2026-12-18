@@ -1,12 +1,14 @@
 import { act, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { howIn, PaneAgent, PaneOpen, type How } from '#src/layout/openTab.tsx';
+import { howIn, PaneAgent, PaneOpen, setShownWorkspace, type How } from '#src/layout/openTab.tsx';
 import { openItems } from '#src/layout/openItems.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { initial, panes, reduce, whereTo, type Action } from '#src/layout/tree.ts';
 import { openFrom } from '#src/Workspace.tsx';
 import { HOLD, useSpringOpen } from '#src/ui/springOpen.ts';
+import { openSettings, settingsOpen } from '#src/settings/open.ts';
+import { readFileSync } from 'node:fs';
 
 let root: Root;
 beforeEach(() => {
@@ -199,5 +201,27 @@ describe('howIn', () => {
     expect(howIn('side', { detail: true })).toBe('side');
     expect(howIn('below', { detail: true })).toBe('below');
     expect(howIn('here', { detail: false })).toBe('here');
+  });
+});
+
+describe('an open while Settings covers the app', () => {
+  it('leaves Settings, so the tab shows', () => {
+    const opened: [string, How | undefined][] = [];
+    setShownWorkspace((opens, how) => opened.push([opens, how]));
+    const out = {} as { current: ReturnType<typeof useOpenable> };
+    function StatusBar() {
+      out.current = useOpenable('usage');
+      return null;
+    }
+    act(() => root.render(<StatusBar />));
+    openSettings({ section: 'devices' });
+    act(() => out.current.onClick(mouse()));
+    expect(opened).toEqual([['usage', 'here']]);
+    expect(settingsOpen()).toBe(false);
+  });
+
+  it('needs no closeSettings from a caller', () => {
+    for (const f of ['src/settings/Schedules.tsx', 'src/layout/Navigations.tsx'])
+      expect(readFileSync(f, 'utf8')).not.toContain('closeSettings');
   });
 });

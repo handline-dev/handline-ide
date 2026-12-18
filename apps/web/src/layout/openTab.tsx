@@ -1,3 +1,4 @@
+import { closeSettings } from '#src/settings/open.ts';
 import { MAC } from '#src/ui/keys.ts';
 // Where the app opens a tab: here, beside (a split to the right, or the pane next to it when there is a split already) or below (a
 // split down). What an element does to ask for one is openable.tsx.
@@ -41,8 +42,15 @@ let shown: Open = () => {};
 export const setShownWorkspace = (open: Open) => {
   shown = open;
 };
+/** Wraps every way in from outside a pane: Settings covers the app, so it closes first, or what opens lands behind it. */
+const onScreen =
+  <A extends unknown[]>(to: (...a: A) => void) =>
+  (...a: A) => {
+    closeSettings();
+    to(...a);
+  };
 /** Opens in the workspace on screen, whatever layer is over it. */
-export const openOnScreen: Open = (opens, how, made) => shown(opens, how, made);
+export const openOnScreen: Open = onScreen((opens, how, made) => shown(opens, how, made));
 let over: Open[] = [];
 /** While mounted and `on`, what opens from outside a pane opens through `open` (the latest given), not in the workspace under it. */
 export function useOpensOver(open: Open, on = true) {
@@ -65,21 +73,21 @@ let toPage: (kind: string, label: string) => void = () => {};
 export const setPageGo = (go: (kind: string, label: string) => void) => {
   toPage = go;
 };
-export const goPage = (kind: string, label: string) => (goesOver.at(-1)?.page ?? toPage)(kind, label);
+export const goPage = onScreen((kind: string, label: string) => (goesOver.at(-1)?.page ?? toPage)(kind, label));
 
 /** Brings up an agent's workspace, as its sidebar row does; set once by the app. */
 let toAgent: (key: string) => void = () => {};
 export const setAgentGo = (go: (key: string) => void) => {
   toAgent = go;
 };
-export const goAgent = (key: string) => (goesOver.at(-1)?.agent ?? toAgent)(key);
+export const goAgent = onScreen((key: string) => (goesOver.at(-1)?.agent ?? toAgent)(key));
 
 /** Brings up where all the agents are (the sidebar); set once by the app. */
 let toAgents: () => void = () => {};
 export const setAgentsGo = (go: () => void) => {
   toAgents = go;
 };
-export const goAgents = () => (goesOver.at(-1)?.agents ?? toAgents)();
+export const goAgents = onScreen(() => (goesOver.at(-1)?.agents ?? toAgents)());
 
 type Goes = { agent: (key: string) => void; page: (kind: string, label: string) => void; agents: () => void };
 let goesOver: Goes[] = [];
@@ -114,6 +122,6 @@ export const howIn = (how: How = 'here', { detail }: { detail: boolean }): How =
 export function useOpenTab(): Open {
   const pane = useContext(PaneOpen);
   const detail = useContext(InDetail);
-  const open: Open = pane ?? ((opens, how, made) => (over[over.length - 1] ?? shown)(opens, how, made));
+  const open: Open = pane ?? onScreen((opens, how, made) => (over[over.length - 1] ?? shown)(opens, how, made));
   return (opens, how, made) => open(opens, howIn(how, { detail }), made);
 }
