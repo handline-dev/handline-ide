@@ -34,7 +34,7 @@ const DESKS = 6;
 const MOST = 12;
 /** A team this big has a kitchen; a smaller one's office stays small. */
 const KITCHEN_FROM = 4;
-/** Every room's depth: a row of desks with their names, a lounge's sofas, a kitchen. */
+/** Every room's depth: a row of desks with their names, a lounge's sofas, a kitchen; one with a corridor before it has FRONT more. */
 const ROOM_D = sq(9);
 /** A pair of desks' front, from a team room's back wall. */
 const POD = sq(5);
@@ -199,7 +199,10 @@ export function planWide({
   rows = kinds.length;
   const w = Math.max(...kinds.map(span));
   const deep = ROOM_D + (groups ? SIGN_D : 0);
-  const pitch = deep + CORRIDOR;
+  // A room with a corridor before it has its wall onto that standing over its floor's front as the front wall does: it is that much
+  // deeper, so its desks' front chairs stand clear of that wall with the way past them, as in the front row.
+  const inner = deep + FRONT;
+  const pitch = inner + CORRIDOR;
   // A corridor after every row but the last, which reaches the front wall; one row alone has the corridor before the front wall.
   const floor = rows === 1 ? pitch : (rows - 1) * pitch + deep;
   const d = floor + FRONT;
@@ -214,11 +217,12 @@ export function planWide({
   kinds.forEach((row, r) => {
     const z = r * pitch;
     const last = rows > 1 && r === rows - 1;
-    const onto = last ? z : z + deep; // the wall onto the corridor
+    const roomD = last ? deep : inner;
+    const onto = last ? z : z + roomD; // the wall onto the corridor
     let x = 0;
     boxesOf(row, w).forEach((box, i) => {
       let doorway: number | undefined;
-      if (i) wall({ put, along: 'z', at: x, a: last ? z - T / 2 : z, b: last ? floor + FRONT - T : z + deep });
+      if (i) wall({ put, along: 'z', at: x, a: last ? z - T / 2 : z, b: last ? floor + FRONT - T : z + roomD });
       if (box.kind === 'hall') {
         if (r === rows - 1) {
           door = onSquare(x + box.w / 2) - DOOR_W / 2;
@@ -246,7 +250,7 @@ export function planWide({
           x: at,
           z,
           w: box.kind === 'lounge' ? WIDTH.lounge : box.w,
-          deep,
+          deep: roomD,
           front: last,
           doorway,
         };
