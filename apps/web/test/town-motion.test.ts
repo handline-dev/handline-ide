@@ -3,7 +3,7 @@ import type { AgentView, Workspace } from '@handline/client';
 import type { Activity } from '@handline/app-core/shared';
 import { townOf } from '#src/town/model.ts';
 import { motionOf } from '#src/town/motion.ts';
-import { frameAt, framesOf, screenKind } from '#src/town/monitors.tsx';
+import { BEAT_MS, beatAt, frameAt, framesOf, screenKind } from '#src/town/monitors.tsx';
 
 describe('motionOf', () => {
   it('reads while its newest call looks at things, and while it has called nothing yet', () => {
@@ -80,6 +80,17 @@ describe('screens', () => {
     ]);
     expect(frameAt('terminal', 12, 130)).toBe(1);
     expect(frameAt('type', 0, 1000)).toBe(0);
+  });
+
+  it('brighten and dim in steps around their steady light, each agent on its own beat, never dark', () => {
+    const at = (key: string) => Array.from({ length: 40 }, (_, i) => beatAt(key, i * BEAT_MS));
+    const [a, b] = [at('studio.api'), at('studio.web')];
+    expect(Math.min(...a)).toBeGreaterThanOrEqual(0.5);
+    expect(Math.max(...a)).toBeLessThanOrEqual(1.5);
+    expect(Math.max(...a) - Math.min(...a)).toBeGreaterThan(0.5);
+    expect(Math.abs(a.reduce((s, v) => s + v, 0) / a.length - 1)).toBeLessThan(0.1);
+    expect(a).not.toEqual(b);
+    expect(beatAt('studio.api', BEAT_MS + 1)).toBe(beatAt('studio.api', 2 * BEAT_MS - 1));
   });
 
   it('show what their agent does: scrolling text, a line typing out, a terminal', () => {

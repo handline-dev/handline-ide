@@ -122,8 +122,10 @@ export function chair({
 }
 
 /** A screen on a desk at height y, facing the camera: a foot, a neck and the panel, its picture lit (with lines of text) while `lit`;
- *  `tag` names the lit picture, a piece of its own then, for one that moves (monitors.tsx). */
-export function screen({ put, x, z, y, lit, tag }: { put: Put; x: number; z: number; y: number; lit: boolean; tag?: string }) {
+ *  `tag` names the lit picture, a piece of its own then, for one that moves (monitors.tsx), and `beat` the working agent its light
+ *  brightens and dims with. */
+export function screen(at: { put: Put; x: number; z: number; y: number; lit: boolean; tag?: string; beat?: string }) {
+  const { put, x, z, y, lit, tag, beat } = at;
   const part = `screen:${x},${z}`;
   const mid = x + 0.197;
   put({ from: [mid - 0.07, y, z - 0.1], to: [mid + 0.07, y + 0.01, z - 0.02], kind: 'thing', part, colour: INK });
@@ -138,7 +140,7 @@ export function screen({ put, x, z, y, lit, tag }: { put: Put; x: number; z: num
       tag,
       colour: SCREEN_LIT,
       pattern: 3,
-      light: { ...SCREEN_LIGHT, off: [0, 0.086], on: y },
+      light: { ...SCREEN_LIGHT, off: [0, 0.086], on: y, beat },
     });
   else put({ from: [x + 0.02, y + 0.1, z - 0.03], to: [x + 0.373, y + 0.274, z - 0.022], kind: 'thing', part, colour: SCREEN_DARK });
 }
@@ -161,8 +163,9 @@ export function deskLamp({ put, x, z, y, light = DESK_LAMP_LIGHT }: { put: Put; 
 }
 
 /** A screen on a desk at height y seen from behind, facing away from the camera: a foot, a neck and the panel's back, giving off its
- *  light toward the one sitting across while `lit`. */
-export function screenBack({ put, x, z, y, lit = false }: { put: Put; x: number; z: number; y: number; lit?: boolean }) {
+ *  light toward the one sitting across while `lit`, brightening and dimming with the working agent `beat`. */
+export function screenBack(at: { put: Put; x: number; z: number; y: number; lit?: boolean; beat?: string }) {
+  const { put, x, z, y, lit = false, beat } = at;
   const part = `screen:${x},${z}`;
   const mid = x + 0.197;
   put({ from: [mid - 0.07, y, z - 0.08], to: [mid + 0.07, y + 0.01, z], kind: 'thing', part, colour: INK });
@@ -173,7 +176,7 @@ export function screenBack({ put, x, z, y, lit = false }: { put: Put; x: number;
     kind: 'thing',
     part,
     colour: INK,
-    ...(lit && { light: { ...SCREEN_LIGHT, off: [0, -0.08], on: y } }),
+    ...(lit && { light: { ...SCREEN_LIGHT, off: [0, -0.08], on: y, beat } }),
   });
   put({ from: [mid - 0.08, y + 0.12, z - 0.06], to: [mid + 0.08, y + 0.24, z - 0.045], kind: 'thing', part, colour: SCREEN_DARK });
 }

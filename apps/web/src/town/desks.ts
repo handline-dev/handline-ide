@@ -87,12 +87,14 @@ export const workDesk = piece(
     // Its chair stands turned out only while its sitter shows.
     const out = turned && !ctx.vacant;
     paperDesk({ put, x, z, tag: `desk:${p.key}`, n: p.queue });
+    const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);
+    const working = lit && atWork(p.activity);
     if (down) {
       // Across its desk, facing the camera: the screen's back toward us, the chair on the desk's far side, the sitter on its seat; resting,
       // its chair pulled back from the desk, so the mug in its hands shows over it.
       const far = z - F.DESK_D;
       const pulled = out ? sq(REST_BACK) : 0;
-      F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP, lit: LIT.includes(p.activity) && !ctx.dark.has(p.key) });
+      F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP, lit, ...(working && { beat: p.key }) });
       if (sits) F.deskLamp({ put, x: x + 0.03, z: far + 0.03, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
       F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true, pulled });
@@ -101,8 +103,7 @@ export const workDesk = piece(
         ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - ACROSS_SEAT, how: 'desk', chair, turned: true, down: true, pulled });
       return;
     }
-    const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);
-    F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit, tag: lit && atWork(p.activity) ? screenOf(p.key) : undefined });
+    F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit, ...(working && { tag: screenOf(p.key), beat: p.key }) });
     F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP, mouse: 0.34 });
     // In front of the plant, when it has one.
     if (sits) F.deskLamp({ put, x: x + 0.03, z: z - (deco === 'plant' ? 0.15 : 0.36), y: F.DESK_TOP });

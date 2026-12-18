@@ -264,9 +264,17 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
   const uSquares = { value: new THREE.Vector4(0, 0, extent.w, extent.d) };
   const uLights = { value: Array.from({ length: (MAX_LIGHTS * PACKED) / 4 }, () => new THREE.Vector4()) };
   const uLightCount = { value: lights.pieces.length };
-  /** The lights as they stand now. */
+  /** The lights as they stand now: each off its place as its piece stands (null gone), and as bright as its beat has it. */
   const lit = lights.packed.slice();
+  const offs: ([number, number] | null)[] = lights.pieces.map(() => [0, 0]);
+  const gains = lights.pieces.map(() => 1);
   const sendLights = () => {
+    offs.forEach((by, i) => {
+      const [dx, dz] = by ?? [0, 0];
+      const shift = [dx, 0, dz, 0, 0, 0, 0, 0, dx, dz, dx, dz];
+      for (let k = 0; k < PACKED; k++) lit[i * PACKED + k] = lights.packed[i * PACKED + k] * (k >= 4 && k < 7 ? gains[i] : 1) + shift[k];
+      if (by === null) lit[i * PACKED + 3] = GONE;
+    });
     for (let i = 0; i < lit.length / 4; i++) uLights.value[i].fromArray(lit, i * 4);
   };
   sendLights();
@@ -352,10 +360,16 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
     // Each light goes with its piece, the floor it reaches too; one gone lights nothing.
     lights.pieces.forEach((piece, i) => {
       const by = piece ? off.get(piece) : undefined;
-      const [dx, dz] = by ?? [0, 0];
-      const shift = [dx, 0, dz, 0, 0, 0, 0, 0, dx, dz, dx, dz];
-      for (let k = 0; k < PACKED; k++) lit[i * PACKED + k] = lights.packed[i * PACKED + k] + shift[k];
-      if (by === null) lit[i * PACKED + 3] = GONE;
+      offs[i] = by === null ? null : (by ?? [0, 0]);
+    });
+    sendLights();
+  };
+  /** Whether a light here brightens and dims with an agent's work. */
+  const beats = lights.beats.some(Boolean);
+  /** Each working screen's light as bright as `gain` has its agent, from the next drawing on; the rest steady. */
+  const beat = (gain: (key: string) => number) => {
+    lights.beats.forEach((key, i) => {
+      gains[i] = key ? gain(key) : 1;
     });
     sendLights();
   };
@@ -368,7 +382,7 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, lights: lit, use, swing, daylight, squaresShown, stand, lifted, dispose };
+  return { scene, meta, lights: lit, use, swing, daylight, squaresShown, stand, beats, beat, lifted, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot
