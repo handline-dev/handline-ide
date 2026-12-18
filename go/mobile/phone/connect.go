@@ -391,8 +391,9 @@ func (c *Client) keepPlace(l *link, place map[string]any) {
 	}
 }
 
-// tellLeft has m, the master of the cluster id, drop this phone's device, within leaveWait; false when it was not reached.
-func (c *Client) tellLeft(id string, m joined.Master) bool {
+// tellLeft has m, the master of the cluster id, drop this phone's device, or the phone's person when invited, within leaveWait; false
+// when it was not reached.
+func (c *Client) tellLeft(id string, m joined.Master, invited bool) bool {
 	told, stop := make(chan bool, 1), make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -402,7 +403,7 @@ func (c *Client) tellLeft(id string, m joined.Master) bool {
 				told <- false
 				return
 			}
-			ok, ended := revokeSelf(ws, id, m)
+			ok, ended := revokeSelf(ws, id, m, invited)
 			ws.Close()
 			if !ended {
 				told <- ok
@@ -419,14 +420,19 @@ func (c *Client) tellLeft(id string, m joined.Master) bool {
 	}
 }
 
-// revokeSelf asks over ws that this phone's device be dropped, and is whether it is. ended says the connection ended with no answer, as
-// it does when the master drops the device first and when the network goes: the next hello tells the two apart.
-func revokeSelf(ws *websocket.Conn, id string, m joined.Master) (ok, ended bool) {
+// revokeSelf asks over ws that this phone's device be dropped, with its person when invited, and is whether it is. ended says the
+// connection ended with no answer, as it does when the master drops the device first and when the network goes: the next hello tells
+// the two apart.
+func revokeSelf(ws *websocket.Conn, id string, m joined.Master, invited bool) (ok, ended bool) {
 	_ = ws.SetWriteDeadline(time.Now().Add(leaveWait))
 	_ = ws.SetReadDeadline(time.Now().Add(leaveWait))
+	leave := map[string]any{"method": "device.revoke", "params": map[string]any{"device": m.Device, "request_id": "leave-" + id}}
+	if invited {
+		leave = map[string]any{"method": "person.leave", "params": map[string]any{"request_id": "leave-person-" + id}}
+	}
 	for i, call := range []map[string]any{
 		{"method": "hello", "params": map[string]any{"client": "phone", "protocol": 1, "token": m.Token}},
-		{"method": "device.revoke", "params": map[string]any{"device": m.Device, "request_id": "leave-" + id}},
+		leave,
 	} {
 		call["jsonrpc"], call["id"] = "2.0", i+1
 		if ws.WriteJSON(call) != nil {
