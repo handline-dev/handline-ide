@@ -39,3 +39,30 @@ test("a member adds an account and logs it in, and is refused another person's a
   member.close();
   s.client.close();
 });
+
+test("a member sees each account's person and only their own emails, removes only their own, and a cancelled Add leaves no account", async () => {
+  const s = setup();
+  await s.client.start();
+  const member = second(s.daemon, s.net, { role: 'member' });
+  await member.start();
+  const role = (e: RpcError) => e.gate === 'role';
+  await member.call('account.add', { account: 'mine', request_id: 'a1' });
+  type Row = { name: string; email?: string | null; person: { key: string } | null };
+  const rows = async () => (await member.call('accounts.list', {})).accounts as Row[];
+  const listed = await rows();
+  assert.ok(listed.every((a) => a.person !== null));
+  assert.deepEqual(
+    listed.filter((a) => 'email' in a).map((a) => a.name),
+    ['mine'],
+  );
+  await assert.rejects(member.call('account.remove', { account: 'alpha', confirm: 'alpha', request_id: 'r1' }), role);
+  await member.call('account.remove', { account: 'mine', confirm: 'mine', request_id: 'r2' });
+  assert.ok(!(await rows()).some((a) => a.name === 'mine'));
+  await member.call('account.add', { account: 'later', request_id: 'a2' });
+  const login = await member.call('account.login', { account: 'later', request_id: 'l1' });
+  const cancelled = await member.call('account.login_cancel', { login_id: login.login_id, request_id: 'c1' });
+  assert.equal(cancelled.account_removed, 'later');
+  assert.ok(!(await rows()).some((a) => a.name === 'later'));
+  member.close();
+  s.client.close();
+});

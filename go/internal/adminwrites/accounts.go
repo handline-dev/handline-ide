@@ -294,7 +294,8 @@ func (e *Env) freshLogin(_ *rpc.Conn, reply map[string]any) error {
 	return nil
 }
 
-// account.login_cancel kills the login's process group. Cancelling a login that ended is accepted.
+// account.login_cancel kills the login's process group. Cancelling a login that ended is accepted. An account added with its login still
+// to come that was never logged in is removed with it (dropUnused), so a cancelled Add leaves no account behind.
 func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)
 	if !ok || id == "" {
@@ -303,10 +304,63 @@ func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.mayUseLogin(c, id); err != nil {
 		return nil, err
 	}
-	if err := e.Logins.Cancel(id); err != nil {
+	l, ok := e.Logins.ByID(id)
+	if err := e.Logins.Cancel(id); err != nil || !ok {
 		return nil, notFound("login", id, "no such login: "+id)
 	}
-	return wrote(c, "login cancelled", nil)
+	dropped := false
+	// A login on another machine may have ended done there since the last poll, so only one here, its child reaped, removes the account.
+	if l.Machine == "" && e.Logins.Settle(id) {
+		var err error
+		if dropped, err = e.dropUnused(l.Account); err != nil {
+			return nil, err
+		}
+	}
+	if !dropped {
+		return wrote(c, "login cancelled", nil)
+	}
+	return wrote(c, fmt.Sprintf("login cancelled; account '%s' removed, as it was never logged in", l.Account),
+		map[string]any{"account_removed": l.Account})
+}
+
+// dropUnused removes acct when it was added and has never been logged in (weblogin.Manager.Unused), and it is logged in neither here (a
+// code sent just before the cancel, or a login from a terminal) nor on another machine. A removal refused (an agent put on it meanwhile)
+// leaves it as it was.
+func (e *Env) dropUnused(acct string) (bool, error) {
+	unused := func() bool {
+		return e.Logins.Unused(acct) && !(team.Accounts{Home: e.Home}).LoggedIn(acct) &&
+			(e.NodeLoggedIn == nil || len(e.NodeLoggedIn()[acct]) == 0)
+	}
+	if !unused() {
+		return false, nil
+	}
+	var elsewhere map[string][]string
+	if e.LoginsElsewhere != nil {
+		var err error
+		if elsewhere, err = e.LoginsElsewhere(acct); err != nil {
+			return false, err
+		}
+	}
+	run := e.Run
+	if run == nil {
+		run = team.RunLogout
+	}
+	if !unused() { // a login started meanwhile
+		return false, nil
+	}
+	_, err := team.Accounts{Home: e.Home}.Remove(e.DB, acct, run, elsewhere)
+	var no *team.RemoveRefused
+	if errors.As(err, &no) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	e.Logins.Forget(acct)
+	if e.LogOutLeft != nil {
+		e.LogOutLeft()
+	}
+	return true, nil
 }
 
 // account.login_code hands the one-time code to the login's stdin. The code is write-only: the method is Unkept, so no reply or params are

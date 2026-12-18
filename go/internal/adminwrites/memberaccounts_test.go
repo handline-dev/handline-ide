@@ -168,3 +168,55 @@ func TestARemovedPersonsAccountsAreLoggedOutEverywhere(t *testing.T) {
 		t.Fatalf("logged out here: %v", here)
 	}
 }
+
+// A member removes an account kept for them, and is refused the owner's. The handler runs outside a served call, so it is given no
+// request_id to record.
+func TestAMemberRemovesTheirOwnAccountOnly(t *testing.T) {
+	r := loginRig(t)
+	if _, err := r.e.DB.Exec(`INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (team.Accounts{Home: r.home, Owner: "p2"}).Add("kims", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
+	if _, err := r.e.accountRemove(kim, map[string]any{"account": "main", "confirm": "main"}); refusalGate(err) != "role" {
+		t.Fatalf("Kim removed the owner's account: %v", err)
+	}
+	if _, err := r.e.accountRemove(kim, map[string]any{"account": "kims", "confirm": "kims"}); refusalGate(err) != "" {
+		t.Fatalf("Kim was refused their own account: %v", err)
+	}
+	if left := paths.ListAccounts(r.home); slices.Contains(left, "kims") || !slices.Contains(left, "main") {
+		t.Fatalf("accounts left: %v", left)
+	}
+}
+
+// Cancelling the first login of an account just added removes the account; one logged in by the time of the cancel, or before, stays.
+func TestACancelledAddLeavesNoAccount(t *testing.T) {
+	r := loginRig(t)
+	r.result(r.one("account.add", `{"account":"fresh","request_id":"a1"}`))
+	cancel := func(acct, rid string) map[string]any {
+		t.Helper()
+		id, _ := r.result(r.one("account.login", fmt.Sprintf(`{"account":%q,"request_id":"l%s"}`, acct, rid)))["login_id"].(string)
+		return r.result(r.one("account.login_cancel", fmt.Sprintf(`{"login_id":%q,"request_id":"c%s"}`, id, rid)))
+	}
+	if res := cancel("fresh", "1"); res["account_removed"] != "fresh" {
+		t.Fatalf("the cancelled Add's reply: %v", res)
+	}
+	if slices.Contains(paths.ListAccounts(r.home), "fresh") {
+		t.Fatal("a cancelled Add left its account")
+	}
+	r.result(r.one("account.add", `{"account":"coded","request_id":"a2"}`))
+	id, _ := r.result(r.one("account.login", `{"account":"coded","request_id":"l3"}`))["login_id"].(string)
+	r.loggedIn("coded") // the code was sent and claude wrote its credential just before the cancel
+	if res := r.result(r.one("account.login_cancel", fmt.Sprintf(`{"login_id":%q,"request_id":"c3"}`, id))); res["account_removed"] != nil {
+		t.Fatalf("a cancel removed an account logged in meanwhile: %v", res)
+	}
+	r.loggedIn("main")
+	if res := cancel("main", "2"); res["account_removed"] != nil {
+		t.Fatalf("a cancelled login of an account in use: %v", res)
+	}
+	if !slices.Contains(paths.ListAccounts(r.home), "main") {
+		t.Fatal("a cancelled login removed an account in use")
+	}
+}

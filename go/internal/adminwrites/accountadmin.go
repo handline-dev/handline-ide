@@ -105,6 +105,9 @@ func (e *Env) addAccount(c *rpc.Conn, p map[string]any, vendor string, links []t
 	case err != nil:
 		return nil, refused(err.Error(), "")
 	}
+	if len(links) == 0 && e.Logins != nil {
+		e.Logins.Added(acct)
+	}
 	out, err := wrote(c, said(acct), map[string]any{"account": acct})
 	if err == nil && e.Changed != nil {
 		e.Changed(acct)
@@ -116,6 +119,15 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
 	if err != nil {
 		return nil, err
+	}
+	if me := member(c); me != "" {
+		kept, err := team.KeptFor(e.DB, acct, me)
+		if err != nil {
+			return nil, err
+		}
+		if !kept {
+			return nil, refused(acct+" is another person's account: you can remove only your own", "role")
+		}
 	}
 	dry, _, err := flagParam(p, "dry_run")
 	if err != nil {
@@ -157,6 +169,9 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	if e.Logins != nil {
+		e.Logins.Forget(acct)
 	}
 	if e.LogOutLeft != nil {
 		e.LogOutLeft()

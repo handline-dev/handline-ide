@@ -147,7 +147,32 @@
         "type": "null"
        }
       ],
-      "description": "The Anthropic account's email, kept from its last login so it shows after the login drops; null when none was kept. Given to the founder's app only, never to an agent."
+      "description": "The Anthropic account's email, kept from its last login so it shows after the login drops; null when none was kept. Given to an owner for every account and to a member for the accounts kept for them; absent for anyone else's, and never given to an agent."
+     },
+     "person": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string",
+          "description": "The person's key (p<n>), as people.list gives it."
+         },
+         "display_name": {
+          "type": "string",
+          "description": "Their name as people.list gives it; empty while they are invited and have not joined."
+         }
+        },
+        "required": [
+         "key",
+         "display_name"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The person the account is kept for (accounts `owner`): the one who added it, so only their agents run on it. null when it is kept for no person."
      },
      "cycle": {
       "type": "object",
@@ -1821,7 +1846,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "As `hl account add <name> --no-login`: the account's directory is made and linked to the shared files, and nothing is logged in, so accounts.list shows it with login_state needs_login and the accounts topic sends account.changed. A name already used is refused (gate `state`). A name that is empty, holds a slash, starts with a dot or would not be read back as text is bad_request, field `account`; a vendor the daemon has no driver for is bad_request, field `vendor`. Nothing is changed on a refusal. The account is kept for the person who adds it (accounts `owner`), on every machine it is logged in on, so only their agents use it; one added with no person calling (hl, the local app) is the install owner's. The app then calls account.login. Offering to trust the agents' worktrees on the new account is not part of it (settings.trust).",
+   "description": "As `hl account add <name> --no-login`: the account's directory is made and linked to the shared files, and nothing is logged in, so accounts.list shows it with login_state needs_login and the accounts topic sends account.changed. A name already used is refused (gate `state`). A name that is empty, holds a slash, starts with a dot or would not be read back as text is bad_request, field `account`; a vendor the daemon has no driver for is bad_request, field `vendor`. Nothing is changed on a refusal. The account is kept for the person who adds it (accounts `owner`), on every machine it is logged in on, so only their agents use it; one added with no person calling (hl, the local app) is the install owner's. The app then calls account.login; cancelling that first login removes the account again (account.login_cancel). Offering to trust the agents' worktrees on the new account is not part of it (settings.trust).",
    "x-gates": [
     "role",
     "state"
@@ -1936,7 +1961,20 @@
    "result": {
     "name": "result",
     "schema": {
-     "$ref": "#/components/schemas/Accepted"
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "account_removed": {
+         "type": "string",
+         "description": "The account removed with the login, as it had never been logged in; absent when none was."
+        }
+       }
+      }
+     ]
     }
    },
    "x-role": "member",
@@ -1954,7 +1992,7 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`).",
+   "description": "Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`). An account account.add made that was never logged in since, and is logged in on no machine, is removed with its cancelled login on this machine (a login on another machine removes nothing), as account.remove does, so a cancelled Add leaves no account behind; the reply names it in account_removed. Only the daemon's memory knows an account was never logged in, so after a restart nothing is removed.",
    "x-gates": [
     "role"
    ]
@@ -2193,7 +2231,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The account's name, as the founder typed it; required unless dry_run."
+      "description": "The account's name, as the person removing it typed it; required unless dry_run."
      }
     },
     {
@@ -2230,14 +2268,14 @@
      ]
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
     "label": "remove"
    },
    "x-since": 1,
-   "description": "The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing.",
+   "description": "The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).",
    "errors": [
     {
      "$ref": "#/components/errors/refused"
@@ -2248,6 +2286,10 @@
     {
      "$ref": "#/components/errors/bad_request"
     }
+   ],
+   "x-gates": [
+    "role",
+    "state"
    ]
   },
   {

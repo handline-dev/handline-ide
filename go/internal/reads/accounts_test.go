@@ -301,6 +301,64 @@ func TestAccountsListGivesTheEmailToTheFounderOnly(t *testing.T) {
 	}
 }
 
+// Each account names the person it is kept for, as people.list names them; a member sees the email of their own accounts only, and
+// none of the owner's.
+func TestAccountsListNamesEachAccountsPersonAndGivesAMemberTheirOwnEmail(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	if _, err := e.DB.Exec(`UPDATE people SET display_name = 'Ann' WHERE id = 1; INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	for acct, owner := range map[string]string{"anns": "p1", "kims": "p2", "nobodys": ""} {
+		if _, err := (team.Accounts{Home: e.Home, Owner: owner}).Add(acct, "claude"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(teamtest.AccountDir(t, e.Home, acct), "identity.json"), []byte(`{"email": "`+acct+`@example.com"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.DB.Exec(`UPDATE accounts SET owner = '' WHERE name = 'nobodys'`); err != nil {
+		t.Fatal(err)
+	}
+	rows := func(c *rpc.Conn) map[string]map[string]any {
+		t.Helper()
+		got, err := e.accountsList(c, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]map[string]any{}
+		for _, a := range got.(map[string]any)["accounts"].([]any) {
+			a := a.(map[string]any)
+			out[a["name"].(string)] = a
+		}
+		return out
+	}
+	kim := rows(&rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "d1", Person: "p2"}})
+	if p, _ := kim["kims"]["person"].(map[string]any); p["key"] != "p2" || p["display_name"] != "Kim" {
+		t.Fatalf("kims's person: %v", kim["kims"]["person"])
+	}
+	if p, _ := kim["anns"]["person"].(map[string]any); p["key"] != "p1" || p["display_name"] != "Ann" {
+		t.Fatalf("anns's person: %v", kim["anns"]["person"])
+	}
+	if p, has := kim["nobodys"]["person"]; !has || p != nil {
+		t.Fatalf("an account kept for no one names a person: %v", p)
+	}
+	if kim["kims"]["email"] != "kims@example.com" {
+		t.Fatalf("Kim does not see their own email: %v", kim["kims"])
+	}
+	for _, other := range []string{"anns", "nobodys"} {
+		if email, has := kim[other]["email"]; has {
+			t.Fatalf("Kim sees %s's email: %v", other, email)
+		}
+	}
+	ann := rows(&rpc.Conn{Caller: rpc.Caller{Role: "owner", Kind: "device", Key: "d0", Person: "p1"}})
+	for acct, a := range ann {
+		if a["email"] != acct+"@example.com" {
+			t.Fatalf("the owner does not see %s's email: %v", acct, a)
+		}
+	}
+}
+
 // An account with no record shows the email Claude Code is logged in to now, and the read records nothing.
 func TestAccountsListShowsTheLoggedInEmailOfAnUnrecordedAccountAndWritesNothing(t *testing.T) {
 	t.Parallel()

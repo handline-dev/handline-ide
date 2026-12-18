@@ -99,6 +99,10 @@ func (e *Env) LogOutAccountsOf(person string) error {
 		}
 		if _, err := (team.Accounts{Home: e.Home}).RemoveOfRemoved(e.DB, acct, run); err != nil {
 			errs = append(errs, fmt.Errorf("account %s: %w", acct, err))
+			continue
+		}
+		if e.Logins != nil {
+			e.Logins.Forget(acct)
 		}
 	}
 	return errors.Join(errs...)

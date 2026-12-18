@@ -21,3 +21,13 @@ export function seatsFollow(d: Host, a: Account): void {
     d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) });
   }
 }
+
+/** An account was removed: a seat that named it for its login names none, so the next login adds another. */
+export function seatsForget(d: Host, name: string): void {
+  for (const s of d.sessions.values()) {
+    const { seat_login } = s.fx.view ?? {};
+    if (seat_login?.account !== name) continue;
+    s.fx.view = { ...s.fx.view, seat_login: { ...seat_login, account: null } };
+    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) });
+  }
+}

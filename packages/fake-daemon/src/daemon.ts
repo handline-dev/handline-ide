@@ -36,7 +36,7 @@ export type { FakeDaemonOptions };
 export type { FakeProposals } from '#src/proposals.ts';
 import { Replies } from '#src/replies.ts';
 import { stamped } from '#src/resume.ts';
-import { seatsFollow } from '#src/seatwait.ts';
+import { seatsFollow, seatsForget } from '#src/seatwait.ts';
 import { putOffTasks } from '#src/requestsview.ts';
 import { byTerminal, newSession, view, type Session } from '#src/session.ts';
 import { isCommand, sendCommand } from '#src/runs.ts';
@@ -131,6 +131,7 @@ export class FakeDaemon {
     this.inbox = new FakeInbox(this, () => this.iso(), opts.inbox ?? true);
     this.accounts = new FakeAccounts(this, () => this.iso(), opts.accounts ?? true);
     this.accounts.moved = (a) => seatsFollow(this, a);
+    this.accounts.gone = (name) => seatsForget(this, name);
     this.admin = new FakeAdmin({
       now: () => this.iso(),
       on: opts.admin ?? true,
