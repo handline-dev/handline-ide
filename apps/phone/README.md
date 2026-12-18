@@ -34,5 +34,8 @@ By hand, on a Mac with Xcode and CocoaPods; no CI job builds it.
 `pnpm --dir apps/phone run ios --device` builds for a phone, which needs a signing team chosen in Xcode. An app that runs
 without Metro is the Release configuration: `pnpm --dir apps/phone run ios --configuration Release`.
 
+`tools/testflight.sh <team id>` builds, signs and uploads it to TestFlight, with an Admin App Store Connect API key in
+`ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`: the owner runs it as an `hl propose run` with those three as run-only secrets.
+
 `tools/check.sh` runs its typecheck, lint and unit tests, and the tests of the Go part. A simulator has no camera: paste the
 link there, or open it with `xcrun simctl openurl booted '<link>'`.
