@@ -12,7 +12,21 @@ import { groupsOf, type Group } from '#src/town/byTeam.ts';
 import type { Facing } from '#src/town/poses.ts';
 import { placeOf } from '#src/town/steady.ts';
 import type { TeamSign } from '#src/town/teamSigns.ts';
-import { crew, DOOR_W, FRONT, onSquare, pen, SQUARE, sq, WALL_H, WALL_T as T, type Place, type Put, type Room } from '#src/town/room.ts';
+import {
+  CHAIR_MID,
+  crew,
+  DOOR_W,
+  FRONT,
+  onSquare,
+  pen,
+  SQUARE,
+  sq,
+  WALL_H,
+  WALL_T as T,
+  type Place,
+  type Put,
+  type Room,
+} from '#src/town/room.ts';
 
 /** Desks to a room at most, laid out by head count, in one row. */
 const DESKS = 6;
@@ -91,17 +105,18 @@ const rugOf = ({ rugs }: Colours, k: number) => rugs[k % rugs.length];
 
 const span = (items: Item[]) => items.reduce((a, k) => a + k.w, 0);
 
-/** `all` in `rows` rows, filled in order; the front row has the hall, with those `beside` it, and every row between a way through. */
-function rowsOf(all: Item[], rows: number): Item[][] {
+/** `all` in `rows` rows, filled in order; the front row has the hall, `more` wider, with those `beside` it, and every row between a way
+ *  through. */
+function rowsOf(all: Item[], rows: number, more = 0): Item[][] {
   const beside = all.filter((r) => r.beside);
   const rooms = all.filter((r) => !r.beside);
   rows = Math.min(rows, rooms.length);
-  const out = beside.length ? balanced(rooms, rows, span(beside)) : filled(rooms, rows);
+  const out = beside.length ? balanced(rooms, rows, span(beside) + more) : filled(rooms, rows);
   // The hall in the front row; in every row between, a way through in its middle, so each corridor is reached from the door. Neither
   // parts a team's rooms, which stand side by side.
   out.forEach((row, r) => {
-    const front = r === out.length - 1 ? beside : [];
-    if (r || out.length === 1) row.splice(middleGap(row), 0, ...front, { kind: 'hall', w: HALL });
+    const front = r === out.length - 1;
+    if (r || out.length === 1) row.splice(middleGap(row), 0, ...(front ? beside : []), { kind: 'hall', w: HALL + (front ? more : 0) });
   });
   return out;
 }
@@ -177,7 +192,10 @@ export function planWide({
 }): Room {
   const people = crew(house);
   const groups = groupsOf(house, people);
-  const kinds = rowsOf(roomsOf(people.length, groups), rows);
+  // The lead, first of the crew, in no team sits at a desk beside the founder's in the hall, not alone in the room of those in no team.
+  const hallLead = !!house.lead && !!groups?.at(-1)?.seats.includes(0);
+  const roomed = hallLead ? groups?.map((g) => (g.name === null ? { ...g, seats: g.seats.filter((s) => s !== 0) } : g)) : groups;
+  const kinds = rowsOf(roomsOf(people.length, roomed ?? null), rows, hallLead ? PITCH : 0);
   rows = kinds.length;
   const w = Math.max(...kinds.map(span));
   const deep = ROOM_D + (groups ? SIGN_D : 0);
@@ -239,6 +257,7 @@ export function planWide({
   });
   // Each person's desk in turn, the team rooms filled one after another.
   const spot = (seat: number) => {
+    if (hallLead && !seat) return { x: door + DOOR_W / 2 - CHAIR_MID / 2 - PITCH, z: floor - sq(3) };
     const t = teams.find((r) => r.seats.includes(seat)) ?? teams[teams.length - 1];
     const i = t.seats.indexOf(seat);
     // Desks in pairs face to face: one across the pair facing the camera, the next facing the back wall. So the hire desk, after the last,
