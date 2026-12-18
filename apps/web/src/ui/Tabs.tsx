@@ -14,7 +14,15 @@ const paneOf = (e: Parameters<typeof howOf>[0]): How => (howOf(e) === 'here' ? '
 
 /** `closable: false` pins a tab: no close button, and onClose is never called for it. `dot`: what marks it right of its label. */
 /** `label`: what the tab shows when it is not its plain `title` (a joined cluster's tab, named with that cluster's names). */
-export type TabItem = { id: string; title: string; label?: ReactNode; closable?: boolean; icon?: ReactNode; dot?: ReactNode };
+export type TabItem = {
+  id: string;
+  title: string;
+  label?: ReactNode;
+  closable?: boolean;
+  icon?: ReactNode;
+  dot?: ReactNode;
+  mark?: ReactNode;
+};
 
 export function Tab({
   tab,
@@ -69,12 +77,13 @@ export function Tab({
       onDragEnd={onDragEnd}
       aria-selected={active}
       onClick={onPress ?? onSelect}
-      className={`group flex h-7 select-none max-w-48 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md text-sm ${
+      className={`group relative flex h-7 select-none max-w-48 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md text-sm ${
         closable ? 'pr-1.5 pl-3' : 'px-2.5'
       } ${look} ${faded ? 'opacity-35' : ''}`}
     >
       {tab.icon && <span className="grid shrink-0 place-items-center text-muted">{tab.icon}</span>}
       <span className="flex-1 truncate">{tab.label ?? tab.title}</span>
+      {tab.mark}
       {tab.dot}
       {closable && (
         <span className={active ? '' : 'invisible group-hover:visible'}>

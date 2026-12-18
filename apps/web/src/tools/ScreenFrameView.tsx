@@ -28,20 +28,17 @@ export function ScreenFrameView({
   holds,
   take,
   locked = false,
-  glow,
-  badge,
+  hold,
 }: {
   agent: string;
   source: ScreenSource;
   watched: Watched;
   holds: boolean;
   take: () => Promise<unknown>;
-  /** Someone else has it: a press here does not take it, only the badge's Take over does. */
+  /** Someone else has it: a press here does not take it, only the label's Take over does. */
   locked?: boolean;
-  /** The driver's colour token, drawn as an edge around the picture itself; null for none. */
-  glow: 'accent' | 'warning' | null;
-  /** Who drives, at the picture's bottom edge. */
-  badge?: ReactNode;
+  /** Who uses it (AgentHold), over the whole view. */
+  hold?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box, (el) => ({ width: el.clientWidth, height: el.clientHeight }), null as { width: number; height: number } | null);
@@ -158,18 +155,6 @@ export function ScreenFrameView({
             style={{ left: fit.left, top: fit.top, width: frame.width * fit.scale, height: frame.height * fit.scale }}
           />
         )}
-        {frame && glow && (
-          <div
-            aria-hidden
-            className={`pointer-events-none absolute border-2 ${glow === 'warning' ? 'border-warning' : 'border-accent'}`}
-            style={{
-              left: fit.left,
-              top: fit.top,
-              width: frame.width * fit.scale,
-              height: frame.height * fit.scale,
-            }}
-          />
-        )}
         {!frame && (
           <span className="absolute inset-0 grid place-items-center text-xs text-muted">
             {watched.failed === SAME_NETWORK_ONLY ? <SameNetworkOnly /> : watched.failed || (watched.ended ? 'Closed' : '')}
@@ -177,9 +162,7 @@ export function ScreenFrameView({
         )}
         {frame && !holds && <ScreenMarks action={watched.action} fit={fit} />}
       </div>
-      {badge && (
-        <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-2 [&>*]:pointer-events-auto">{badge}</div>
-      )}
+      {hold}
       {frame && zoom.view.z > 1 && (
         <button
           type="button"

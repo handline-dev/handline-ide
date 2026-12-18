@@ -12,7 +12,8 @@ import { EmptyTab } from '#src/layout/EmptyTab.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
 import { dotOf } from '#src/layout/TabDot.tsx';
-import { isWebTab, useWebTabCloses, useWebTabReveal, WebTabIcon } from '#src/layout/webTabsHere.tsx';
+import { isWebTab, useWebTabCloses, useWebTabReveal } from '#src/layout/webTabsHere.tsx';
+import { TabHold } from '#src/layout/TabHold.tsx';
 import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
 import { agentOf, askedIn, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
@@ -204,7 +205,8 @@ function PaneView({
               ...t,
               title: t.opens ? titles[i] : t.title,
               ...joinedLabel(t.opens),
-              icon: iconFor?.(t.opens) ?? (isWebTab(t.opens) ? <WebTabIcon tab={t.id} base={iconOf(t.opens)} /> : iconOf(t.opens)),
+              icon: iconFor?.(t.opens) ?? iconOf(t.opens),
+              mark: <TabHold tab={t.id} opens={t.opens} agent={agent} />,
               dot: t.id === pane.active ? null : dotOf(t.opens, who),
               // The screen's last Empty tab is what closing leaves: it has no close to offer.
               closable: !(root.kind === 'pane' && pane.tabs.length === 1 && !t.opens),

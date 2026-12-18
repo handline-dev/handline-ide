@@ -2,7 +2,7 @@
 import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import { SAME_NETWORK_ONLY, type ScreenInput, type ScreenSource } from '@handline/client';
-import { Hand, Monitor, MonitorDown, MousePointerClick, X } from 'lucide-react';
+import { Monitor, MonitorDown } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '#src/ui/toast.tsx';
 import { BrowserBar } from '#src/tools/BrowserBar.tsx';
@@ -19,6 +19,7 @@ import { ScreenShotSend } from '#src/tools/ScreenShotSend.tsx';
 import { useCanBringHere, useOpenHere } from '#src/tools/bringHere.ts';
 import { RemoteWhere } from '#src/tools/RemoteWhere.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
+import { actWord, AgentHold, type Holder } from '#src/ui/AgentHold.tsx';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
@@ -108,8 +109,14 @@ function Source({
   useEffect(() => {
     if (passkey) toast("Passkey can't be used here");
   }, [passkey]);
-  const act = w.action && ACT[w.action.kind];
-  const doing = act ? `${name} is driving · ${act}` : `${name} is driving`;
+  const who: Holder | null =
+    w.failed === SAME_NETWORK_ONLY || !w.frame
+      ? null
+      : mine
+        ? { kind: 'you' }
+        : other
+          ? { kind: 'person', name: holder.name }
+          : { kind: 'agent' };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {page ? (
@@ -139,7 +146,6 @@ function Source({
         </div>
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Who drives, as a line at the screen's edge: the agent's accent, the person's own warning; another person's none. */}
         <ScreenFrameView
           agent={agent}
           source={source}
@@ -147,31 +153,8 @@ function Source({
           holds={mine}
           take={takeIt}
           locked={other}
-          glow={other ? null : mine ? 'warning' : 'accent'}
-          badge={
-            w.failed !== SAME_NETWORK_ONLY &&
-            !mine && (
-              <span
-                role="status"
-                className={`flex items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-1.5 pl-3 text-xs ${other ? 'text-muted' : 'text-accent'}`}
-              >
-                {other ? (
-                  <Hand size={12} aria-hidden />
-                ) : (
-                  <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
-                )}
-                {other ? `${holder.name} is using it` : doing}
-                <button
-                  type="button"
-                  aria-label="Take over"
-                  title="Take over"
-                  onClick={() => void takeIt()}
-                  className="rounded-full p-0.5 text-muted hover:text-text"
-                >
-                  <X size={12} aria-hidden />
-                </button>
-              </span>
-            )
+          hold={
+            <AgentHold agent={agent} holder={who} act={actWord(w.action?.kind)} idle={inUse ? null : {}} onTake={() => void takeIt()} />
           }
         />
       </div>
@@ -191,20 +174,3 @@ function pageOf(
   // Not known (an agent on another machine): the buttons stay on, as the Web tab's do in a browser.
   return { url: s.url ?? '', title: s.title ?? null, canBack: s.can_back ?? true, canForward: s.can_forward ?? true, loading: !!s.loading };
 }
-
-/** What the row calls the agent's last act. */
-const ACT: Record<string, string> = {
-  click: 'Click',
-  tap: 'Tap',
-  type: 'Type',
-  swipe: 'Swipe',
-  scroll: 'Scroll',
-  drag: 'Drag',
-  select: 'Select',
-  hover: 'Hover',
-  press: 'Press',
-  button: 'Button',
-  rotate: 'Rotate',
-  launch: 'Launch',
-  open: 'Open',
-};

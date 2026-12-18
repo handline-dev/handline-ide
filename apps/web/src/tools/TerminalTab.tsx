@@ -1,10 +1,12 @@
-import { Keyboard, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 // An agent's terminal on the `bytes` channel: xterm.js draws the host's own escape codes, colour and cursor included.
 import { useContext, useEffect, useRef, useState } from 'react';
 import { PaneFocused } from '#src/layout/openTab.tsx';
 import { paneKey, type AgentDetail, type ByteListener, type ByteTerminalView, type ByteViewState } from '@handline/client';
 import { useStore } from '@handline/app-react';
-import { useAgentDetail, useNameOf, useWrite } from '@handline/app-data';
+import { useAgents, useAgentDetail, useNameOf, useWrite } from '@handline/app-data';
+import { activityOf } from '@handline/app-core/shared';
+import { AgentHold } from '#src/ui/AgentHold.tsx';
 import { keep, reclaim } from '#src/terminal/keep.ts';
 import {
   DEFAULT_FONT,
@@ -126,6 +128,8 @@ function BytesTab({
   const [heldBy, setHeldBy] = useState(''); // someone else holds the input: a click cannot take it
   const [attempt, setAttempt] = useState(0); // Retry runs the effect again
   const hasTerminal = !!detail.terminal;
+  const listed = useAgents().data?.agents.find((a) => a.key === agent);
+  const working = !!listed && activityOf(listed) === 'working';
   const key = shell ? paneKey(shell) : agent; // what the view and the kept screen are filed under
   // Read when the shell goes live: one behind the town or in a pane beside takes no keys.
   const keys = useRef(true);
@@ -305,14 +309,17 @@ function BytesTab({
           aria-label={`Terminal of ${word}`}
         />
         {!hasTerminal && <StartTerminal agent={agent} />}
-        {state === 'live' && heldBy && !holds ? (
-          <div className="input-elsewhere absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-term-bg/70">
-            <span className="text-xs text-term-ink">Typing is on {heldBy}</span>
-            <Button variant="primary" icon={<Keyboard />} onClick={() => take({ agent, force: true })}>
-              Type here
-            </Button>
-          </div>
-        ) : null}
+        {state === 'live' && (heldBy && !holds ? true : !shell && !!listed?.session_mode_now) && (
+          <AgentHold
+            agent={agent}
+            holder={heldBy && !holds ? { kind: 'person', name: heldBy } : holds ? { kind: 'you' } : { kind: 'agent' }}
+            act="typing"
+            idle={working ? null : {}}
+            onTake={() => take({ agent, force: true })}
+            // Pressing it moves the focus out of the terminal, which releases the input (drop above).
+            onGiveBack={() => {}}
+          />
+        )}
         {skeleton && (
           <div className="term-skeleton absolute inset-0 flex flex-col gap-2 bg-term-bg px-2.5 py-3" aria-hidden="true">
             {SKELETON_ROWS.map((w, i) => (

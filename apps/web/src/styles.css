@@ -527,7 +527,48 @@ body[data-layer='still'] .layer-drag {
 .screen-ring {
   animation: screen-ring 600ms ease-out forwards;
 }
+/* An agent using a tab (ui/AgentHold.tsx): a turning edge inside the view, and the same gradient as a line under its tab. */
+@property --hold-turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes hold-turn {
+  to {
+    --hold-turn: 360deg;
+  }
+}
+.hold-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* A glow in the gradient that fades inward from the border, with no line of its own. */
+.hold-edge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from var(--hold-turn), var(--color-accent), #56b4e9, var(--color-accent));
+  animation: hold-turn 4s linear infinite;
+  mask:
+    linear-gradient(to right, #000, transparent 28px, transparent calc(100% - 28px), #000),
+    linear-gradient(to bottom, #000, transparent 28px, transparent calc(100% - 28px), #000);
+  opacity: 0.6;
+}
+.hold-edge[data-idle] {
+  opacity: 0.45;
+}
+.hold-edge[data-idle]::before {
+  animation-play-state: paused;
+}
+.hold-line {
+  background: linear-gradient(to right, var(--color-accent), #56b4e9);
+}
 @media (prefers-reduced-motion: reduce) {
+  .hold-edge::before {
+    animation: none;
+  }
   .screen-ring {
     animation: none;
     opacity: 0;

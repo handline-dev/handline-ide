@@ -6,7 +6,6 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { Workspace, type Grip, type Dispatch, type IconFor } from '#src/Workspace.tsx';
 import { iconOf } from '#src/layout/kinds.tsx';
 import { holds, panes, type Tab } from '#src/layout/tree.ts';
-import { isWebTab, WebTabIcon } from '#src/layout/webTabsHere.tsx';
 import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
 import { CARRIED } from '#src/layout/paneGrip.tsx';
 import type { Shift } from '#src/town/carryWindow.ts';
@@ -170,7 +169,7 @@ function useSlide({
 
 /** A folded window: its tabs' icons down a strip, one button that opens it again. */
 function Strip({ tabs, side, iconFor, onOpen }: { tabs: Tab[]; side: Side; iconFor: IconFor; onOpen: () => void }) {
-  const icon = (t: Tab) => iconFor(t.opens) ?? (isWebTab(t.opens) ? <WebTabIcon tab={t.id} base={iconOf(t.opens)} /> : iconOf(t.opens));
+  const icon = (t: Tab) => iconFor(t.opens) ?? iconOf(t.opens);
   return (
     <button
       type="button"

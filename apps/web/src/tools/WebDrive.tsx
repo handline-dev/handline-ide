@@ -1,8 +1,9 @@
-// What a web tab shows over its page while an agent uses it: the edge line, the agent's cursor where it last pressed or typed, and
-// the outline of what it looks at; nothing while a password hold stands. Drawn in the page's marks layer, which takes no click.
+// What a web tab shows over its page while an agent holds it: who uses it (AgentHold), the agent's cursor where it last pressed or
+// typed, and the outline of what it looks at. Drawn in the page's marks layer, which takes no click but the label's.
 import { useNameOf } from '@handline/app-data';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { IDLE_MS, LOOK_MS, webAgents, type Driven, type Look } from '#src/tools/webAgents.ts';
+import { actWord, AgentHold, useIdleSince } from '#src/ui/AgentHold.tsx';
 
 /** Acts that press or type move the cursor there; typing also outlines the field. Others outline the target for a while. */
 const PRESS = new Set(['click', 'drag', 'tap', 'upload', 'download']);
@@ -12,7 +13,9 @@ type At = { box: Box; at: number; press: boolean };
 
 export function WebDrive({ tab }: { tab: string }) {
   const d = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().tabs[tab]);
-  if (!d?.agent || d.held) return null;
+  if (!d?.agent) return null;
+  // A press anywhere in the window outside the page gives a held page back: Give back is one such press.
+  if (d.held) return <AgentHold agent={d.agent} holder={{ kind: 'you' }} onGiveBack={() => {}} />;
   return <Driving key={d.agent} d={d} agent={d.agent} />;
 }
 
@@ -23,10 +26,12 @@ function Driving({ d, agent }: { d: Driven; agent: string }) {
   const at = useLastAt(look);
   const outline = useFresh(look && !PRESS.has(look.act) ? look : null);
   const dim = useDim(d, at);
+  const idle = useIdleSince(look?.at ?? null, IDLE_MS);
   return (
-    <div className="absolute inset-0 border-2 border-accent">
+    <div className="absolute inset-0">
       {outline?.box && <Outline box={outline.box} />}
       {at && <Cursor at={at} name={name} dim={dim} />}
+      <AgentHold agent={agent} holder={{ kind: 'agent' }} act={actWord(look?.act)} idle={idle} />
     </div>
   );
 }

@@ -1,9 +1,7 @@
 // A layout's side of the Web tabs agents use: the tab marked while one drives it, and closed when its agent lets go of it.
-import { Globe, Pause } from 'lucide-react';
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { panes, type Action, type Node } from '#src/layout/tree.ts';
 import { webAgents } from '#src/tools/webAgents.ts';
-import { useNameOf } from '@handline/app-data';
 
 /** Closes the tabs here the daemon said an agent let go of (webtab_close). */
 export function useWebTabCloses(root: Node, dispatch: (a: Action) => void) {
@@ -33,27 +31,6 @@ export function useWebTabReveal(root: Node, dispatch: (a: Action) => void) {
     layouts.add(select);
     return () => void layouts.delete(select);
   }, [root, dispatch]);
-}
-
-/** A Web tab's icon: a dot on it while an agent drives it, a pause while the person's use holds the agent. */
-export function WebTabIcon({ tab, base }: { tab: string; base: ReactNode }) {
-  const d = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().tabs[tab]);
-  const nameOf = useNameOf();
-  const who = d?.agent ? nameOf(d.agent) : null;
-  // Hovering says who has the page now.
-  if (d?.held)
-    return (
-      <span className="inline-flex" title={who ? `Yours now · ${who} waits` : 'You are using this page'}>
-        <Pause size={14} className="text-accent" aria-label="Agent paused" />
-      </span>
-    );
-  if (!who) return <>{base}</>;
-  return (
-    <span className="relative inline-flex" aria-label="An agent is using this page" title={`${who} is using this page`}>
-      <Globe size={14} />
-      <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-accent" aria-hidden />
-    </span>
-  );
 }
 
 export const isWebTab = (opens?: string) => opens === 'web' || !!opens?.startsWith('web:');
