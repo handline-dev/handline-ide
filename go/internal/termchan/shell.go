@@ -3,8 +3,11 @@ package termchan
 import (
 	"database/sql"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
@@ -137,7 +140,7 @@ func (e *Env) shellOpen(_ *rpc.Conn, params map[string]any) (any, error) {
 	}
 	var handle string
 	if running {
-		handle, err = e.StartRun(name, cwd, command, block)
+		handle, err = e.StartRun(name, cwd, command, block, nil)
 	} else {
 		handle, err = e.openShell(name, cwd)
 	}
@@ -161,8 +164,8 @@ func (e *Env) openHomeShell() (any, error) {
 }
 
 // StartRun runs command for block in a window beside agent, in cwd, and records the run: shell.open's, and a run proposal's at the
-// founder's approve. A rerun closes the block's last window; a proposal's block runs once.
-func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block) (string, error) {
+// founder's approve, with the secrets it names (withSecrets). A rerun closes the block's last window; a proposal's block runs once.
+func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block, secretFiles map[string]string) (string, error) {
 	// one start at a time: two approves of one proposal from two connections find the first one's row, not both an empty table
 	e.runStart.Lock()
 	defer e.runStart.Unlock()
@@ -195,8 +198,24 @@ func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block) (string,
 	if err := e.underShellLimit(host, agent, cwd, ended); err != nil {
 		return "", err
 	}
-	handle, _, err := e.createRun(e.DB, host, agent, cwd, command, block)
+	handle, _, err := e.createRun(e.DB, host, agent, cwd, command, block, secretFiles)
 	return handle, err
+}
+
+// withSecrets is command after the shell lines that put each secret in its environment, read from its file (name to path) by the window's
+// shell, which no session's sandbox confines: the value is on no command line and in no process of the daemon's. A file it cannot read
+// (a window opened on another computer) ends the run before the command, saying which.
+func withSecrets(command string, files map[string]string) string {
+	if len(files) == 0 {
+		return command
+	}
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		path := "'" + strings.ReplaceAll(files[name], "'", `'\''`) + "'"
+		fmt.Fprintf(&b, "%s=\"$(cat -- %s && printf x)\" || { echo 'secret %s cannot be read where this window runs' >&2; exit 1; }; export %s=\"${%s%%x}\"\n",
+			name, path, name, name, name)
+	}
+	return b.String() + command
 }
 
 // RunBeside readies a person's `!` message's window beside agent, in its worktree: the worktree, the host and the shells limit are read
@@ -216,7 +235,7 @@ func (e *Env) RunBeside(agent string) (open func(q db.Q, command string, block c
 		return nil, err
 	}
 	return func(q db.Q, command string, block cmdruns.Block) (string, func(), error) {
-		return e.createRun(q, host, agent, cwd, command, block)
+		return e.createRun(q, host, agent, cwd, command, block, nil)
 	}, nil
 }
 
@@ -226,13 +245,14 @@ func (e *Env) SettleRuns() error {
 }
 
 // createRun opens the run's window and writes its row in q; a row that cannot be written closes the window.
-func (e *Env) createRun(q db.Q, host term.Shells, agent, cwd, command string, block cmdruns.Block) (string, func(), error) {
+func (e *Env) createRun(q db.Q, host term.Shells, agent, cwd, command string, block cmdruns.Block, secretFiles map[string]string) (string, func(), error) {
 	runner, can := host.(term.Runs)
 	if !can {
 		return "", nil, rpc.Refused("the terminal host ("+e.Backend().Name()+") cannot run a command", "unsupported", "")
 	}
 	started := cmdruns.Now()
-	handle, why := runner.CreateRun(cwd, agent+"-run", agent, cmdruns.Run{Block: block.String(), Started: started}.Tag(), command, true)
+	const keepDone = true
+	handle, why := runner.CreateRun(cwd, agent+"-run", agent, cmdruns.Run{Block: block.String(), Started: started}.Tag(), withSecrets(command, secretFiles), keepDone)
 	if handle == "" {
 		return "", nil, rpc.Refused("no shell was opened: "+why, "state", "")
 	}

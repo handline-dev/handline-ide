@@ -353,9 +353,10 @@ func proposalBundle(c *hlclient.Client, args []string) (int, bool) {
 }
 
 // proposalRun asks the founder to run a shell command for the asking agent: their approve runs it in a terminal window in --cwd (default
-// the current folder), and the agent is told how it ended, with its last rows.
+// the current folder), and the agent is told how it ended, with its last rows. Each --secret names a secret the owner keeps for runs
+// only, which the command gets in its environment and no session ever does.
 func proposalRun(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--why", "--cwd"}, nil, nil)
+	p, ok := parse(args, []string{"--why", "--cwd", "--secret"}, nil, nil)
 	if !ok || len(p.pos) != 1 {
 		return 0, false
 	}
@@ -373,9 +374,12 @@ func proposalRun(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Println(hlclient.WhoRefusal("propos"))
 		return 1, true
 	}
+	run := map[string]any{"name": me, "command": p.pos[0], "cwd": cwd}
+	if names := p.tags("--secret"); len(names) > 0 {
+		run["secrets"] = names
+	}
 	c.NoteVerbChain([]string{"propose", "run"})
-	return said(c.Write("proposal.propose", map[string]any{"kind": "run", "why": why,
-		"args": map[string]any{"name": me, "command": p.pos[0], "cwd": cwd}})), true
+	return said(c.Write("proposal.propose", map[string]any{"kind": "run", "why": why, "args": run})), true
 }
 
 // proposalWhy is --why, or what is wrong with it: missing, or naming a message the founder cannot read.

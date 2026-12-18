@@ -31,12 +31,18 @@ func TestASessionLaunchedAfterASetHasThePersonsVariablesButNotOverHandlinesOwn(t
 	}
 }
 
-func TestASessionLaunchedAfterASecretIsSetHasItAndCannotReadItsFolder(t *testing.T) {
+func TestASessionLaunchedAfterASecretIsSetHasItButNotOneForRunsAndCannotReadItsFolder(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	r := newLaunchRig(t)
 	key, _ := paths.AgentKeyIn(r.l.Q, "ann")
 	s := secrets.New(r.l.Home)
-	if err := s.Set(secrets.Agent, key, "API_TOKEN", "v1"); err != nil {
+	if err := s.Set(secrets.Agent, key, "API_TOKEN", "v1", secrets.ForSessions); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(secrets.Agent, key, "SIGNING_KEY", "for runs", secrets.ForRuns); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(secrets.Cluster, "", "UPLOAD_KEY", "for runs", secrets.ForRuns); err != nil {
 		t.Fatal(err)
 	}
 	_, env, err := r.build("ann", nil, true, "main")
@@ -45,6 +51,11 @@ func TestASessionLaunchedAfterASecretIsSetHasItAndCannotReadItsFolder(t *testing
 	}
 	if env["API_TOKEN"] != "v1" {
 		t.Fatalf("API_TOKEN=%q", env["API_TOKEN"])
+	}
+	for _, runsOnly := range []string{"SIGNING_KEY", "UPLOAD_KEY"} {
+		if v, has := env[runsOnly]; has {
+			t.Fatalf("a secret for runs only reached the session: %s=%q", runsOnly, v)
+		}
 	}
 	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}, nil)
 	if err != nil {

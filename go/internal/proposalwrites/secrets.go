@@ -52,9 +52,9 @@ func (e *Env) secretsListMethod(_ *rpc.Conn, p map[string]any) (any, error) {
 		if in {
 			ws = strconv.FormatInt(id, 10)
 		}
-		got, err = store.For(target, ws)
+		got, err = inForce(store, target, ws)
 	case settingsreg.Workspace:
-		got, err = store.For("", target)
+		got, err = inForce(store, "", target)
 	default:
 		got, err = store.List()
 	}
@@ -71,9 +71,19 @@ func (e *Env) secretsListMethod(_ *rpc.Conn, p map[string]any) (any, error) {
 		if s.Scope == secrets.Workspace {
 			t = names[t]
 		}
-		out = append(out, map[string]any{"name": s.Name, "scope": s.Scope, "target": t, "set_at": time.Unix(s.SetAt, 0).UTC().Format(time.RFC3339)})
+		out = append(out, map[string]any{"name": s.Name, "scope": s.Scope, "target": t, "runs_only": s.Runs, "set_at": time.Unix(s.SetAt, 0).UTC().Format(time.RFC3339)})
 	}
 	return map[string]any{"secrets": out}, nil
+}
+
+// inForce is the secrets in force for an agent's sessions and then those for its runs only, which its run proposals may name.
+func inForce(store secrets.Store, agent, ws string) ([]secrets.Entry, error) {
+	got, err := store.For(agent, ws)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := store.RunsFor(agent, ws)
+	return append(got, runs...), err
 }
 
 func (e *Env) workspaceNames() (map[string]string, error) {
@@ -106,6 +116,7 @@ func (e *Env) secretRemoveMethod(_ *rpc.Conn, p map[string]any) (any, error) {
 func (e *Env) secretWrite(p map[string]any, set bool) (any, error) {
 	name, _ := p["name"].(string)
 	value, _ := p["value"].(string)
+	runs, _ := p["runs_only"].(bool)
 	if set && (value == "" || strings.ContainsRune(value, 0)) {
 		return nil, rpc.BadRequestError("value is the secret: not empty, and no NUL", "value", rpc.InvalidParams)
 	}
@@ -115,9 +126,9 @@ func (e *Env) secretWrite(p map[string]any, set bool) (any, error) {
 	}
 	store := secrets.New(e.Home)
 	if set {
-		err = store.Set(scope, target, name, value)
+		err = store.Set(scope, target, name, value, runs)
 	} else {
-		err = store.Remove(scope, target, name)
+		err = store.Remove(scope, target, name, runs)
 	}
 	switch {
 	case errors.Is(err, protected.ErrNotTheFounder):
@@ -127,9 +138,13 @@ func (e *Env) secretWrite(p map[string]any, set bool) (any, error) {
 	case err != nil:
 		return nil, err
 	}
-	said := fmt.Sprintf("%s kept for the %s", name, scope)
+	where := "the " + scope
+	if runs {
+		where += "'s runs only"
+	}
+	said := fmt.Sprintf("%s kept for %s", name, where)
 	if !set {
-		said = fmt.Sprintf("%s removed from the %s", name, scope)
+		said = fmt.Sprintf("%s removed from %s", name, where)
 	}
 	return map[string]any{"accepted": true, "said": said}, nil
 }

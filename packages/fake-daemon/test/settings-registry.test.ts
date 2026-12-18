@@ -81,7 +81,12 @@ test("a helper's variables, secrets and settings are its agent's; its effort sta
   const secrets = async (at: string) => (await client.call('secrets.list', { agent: at })).secrets.map((s) => [s.name, s.target]);
   await client.call('secret.set', { agent: 'a9', name: 'TOK', value: 'x', request_id: 't1' });
   assert.deepEqual([await secrets(agent), await secrets('a9')], [[['TOK', agent]], [['TOK', agent]]]);
+  await client.call('secret.set', { agent, name: 'TOK', value: 'y', runs_only: true, request_id: 't3' });
+  const runsOnly = async () => (await client.call('secrets.list', { agent })).secrets.map((s) => s.runs_only);
+  assert.deepEqual(await runsOnly(), [false, true]);
   await client.call('secret.remove', { agent: 'a9', name: 'TOK', request_id: 't2' });
+  assert.deepEqual(await runsOnly(), [true]);
+  await client.call('secret.remove', { agent, name: 'TOK', runs_only: true, request_id: 't4' });
   assert.deepEqual([await secrets(agent), await secrets('a9')], [[], []]);
 
   await set('a9', 'context_k', 250);

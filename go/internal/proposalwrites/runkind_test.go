@@ -19,11 +19,12 @@ import (
 type fakeRuns struct {
 	r       *rig
 	started []string
+	files   []map[string]string
 	closed  []string
 	fail    error
 }
 
-func (f *fakeRuns) StartRun(agent, cwd, command string, b cmdruns.Block) (string, error) {
+func (f *fakeRuns) StartRun(agent, cwd, command string, b cmdruns.Block, secretFiles map[string]string) (string, error) {
 	if err := f.fail; err != nil {
 		f.fail = nil
 		return "", err
@@ -32,6 +33,7 @@ func (f *fakeRuns) StartRun(agent, cwd, command string, b cmdruns.Block) (string
 		return "", rpc.Refused("started already", "state", "")
 	}
 	f.started = append(f.started, agent+" "+cwd+" "+b.String()+" "+command)
+	f.files = append(f.files, secretFiles)
 	_, err := cmdruns.Start(f.r.db, b, "%9", agent, command, cmdruns.Now())
 	return "%9", err
 }
@@ -412,5 +414,52 @@ func TestApproverIsOnlyWhoDecided(t *testing.T) {
 	p.set("decided_by", "p2")
 	if who, err := (step{Prop: p}).approver(); err != nil || who != "p2" {
 		t.Fatalf("approver = %q, %v", who, err)
+	}
+}
+
+// A run is given the secrets kept for runs only that it names, and no other: one it names must be kept for its agent's runs.
+func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	r, f, dir := runRig(t)
+	accepted(t, r.call("secret.set", `{"name":"ASC_KEY","value":"p8","runs_only":true,"request_id":"s1"}`))
+	accepted(t, r.call("secret.set", `{"name":"TOKEN","value":"t","request_id":"s2"}`))
+	propose := func(names string) (map[string]any, string) {
+		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"run","args":{"name":"alice","command":"make upload","cwd":%q,"secrets":[%s]},"why":"upload","request_id":"p-%d"}`,
+			dir, names, len(r.e.listing())))
+		res, _ := m["result"].(map[string]any)
+		n, _ := res["proposal"].(float64)
+		if res == nil {
+			return m, ""
+		}
+		return m, fmt.Sprintf("%08x", int64(n))
+	}
+	for _, names := range []string{`"NOPE"`, `"TOKEN"`, `"ASC_KEY","TOKEN"`} {
+		if m, pid := propose(names); pid != "" || !strings.Contains(fmt.Sprint(m["error"]), "secret for runs only") {
+			t.Fatalf("named %s: %v", names, m)
+		}
+	}
+	for i, names := range []string{`"ASC_KEY","ASC_KEY"`, ``} {
+		_, pid := propose(names)
+		n, _ := hexNum(pid)
+		v := r.e.ProposalView(pid)
+		if run := v["run"].(map[string]any); fmt.Sprint(run["secrets"]) != []string{"[ASC_KEY]", "[]"}[i] ||
+			strings.Contains(v["diff"].(string), "given the secrets ASC_KEY,") != (i == 0) {
+			t.Fatalf("the card: %v", v)
+		}
+		if m := r.decide(n, "approve", v["subject"].(string), fmt.Sprint("d", i)); m["result"] == nil {
+			t.Fatalf("%v", m)
+		}
+	}
+	if len(f.files) != 2 || len(f.files[0]) != 1 || f.files[1] != nil {
+		t.Fatalf("files: %v", f.files)
+	}
+	if b, err := os.ReadFile(f.files[0]["ASC_KEY"]); err != nil || string(b) != "p8" {
+		t.Fatalf("the run's file: %q %v", b, err)
+	}
+	m := r.callAs("alice", "secrets.list", `{"agent":"alice"}`)
+	list, _ := m["result"].(map[string]any)["secrets"].([]any)
+	if len(list) != 2 || list[1].(map[string]any)["name"] != "ASC_KEY" || list[1].(map[string]any)["runs_only"] != true {
+		t.Fatalf("alice's list: %v", m)
 	}
 }

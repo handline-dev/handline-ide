@@ -224,6 +224,7 @@ func TestProposeRunSendsTheCommandForTheAskingAgentAndListShowsItsRun(t *testing
 	for _, args := range [][]string{
 		{"propose", "run", "rm -r build", "--cwd", "/w", "--why", "frees 2 GB"},
 		{"propose", "run", "ls", "--why", "look"},
+		{"propose", "run", "make upload", "--cwd", "/w", "--secret", "ASC_KEY", "--secret", "ASC_ID", "--why", "upload"},
 	} {
 		if out, errs, code := r.run(asAgent, args...); code != 0 || errs != "" || out == "" {
 			t.Errorf("%v: %d %q %q", args, code, out, errs)
@@ -238,6 +239,7 @@ func TestProposeRunSendsTheCommandForTheAskingAgentAndListShowsItsRun(t *testing
 	want := []string{
 		`proposal.propose {"args":{"command":"rm -r build","cwd":"/w","name":"a.one"},"kind":"run","why":"frees 2 GB"}`,
 		`proposal.propose {"args":{"command":"ls","cwd":"` + root + `","name":"a.one"},"kind":"run","why":"look"}`,
+		`proposal.propose {"args":{"command":"make upload","cwd":"/w","name":"a.one","secrets":["ASC_KEY","ASC_ID"]},"kind":"run","why":"upload"}`,
 	}
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n got  %v\n want %v", got, want)

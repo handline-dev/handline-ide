@@ -19,7 +19,7 @@ func TestTheNarrowestSecretIsGivenAndAListHasNoValue(t *testing.T) {
 	s := newStore(t)
 	for _, e := range [][4]string{{Cluster, "", "TOKEN", "c"}, {Workspace, "3", "TOKEN", "w"}, {Agent, "a1", "TOKEN", "a"},
 		{Cluster, "", "OTHER", "o"}, {Agent, "a2", "MINE", "m"}} {
-		if err := s.Set(e[0], e[1], e[2], e[3]); err != nil {
+		if err := s.Set(e[0], e[1], e[2], e[3], ForSessions); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -33,13 +33,13 @@ func TestTheNarrowestSecretIsGivenAndAListHasNoValue(t *testing.T) {
 	if err != nil || len(list) != 5 || list[0].SetAt == 0 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	if err := s.Set(Agent, "a1", "TOKEN", "a2"); err != nil {
+	if err := s.Set(Agent, "a1", "TOKEN", "a2", ForSessions); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := s.Values("a1", ""); v["TOKEN"] != "a2" {
 		t.Fatalf("replace: %v", v)
 	}
-	if err := s.Remove(Agent, "a1", "TOKEN"); err != nil {
+	if err := s.Remove(Agent, "a1", "TOKEN", ForSessions); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := s.Values("a1", ""); v["TOKEN"] != "c" {
@@ -53,15 +53,55 @@ func TestTheNarrowestSecretIsGivenAndAListHasNoValue(t *testing.T) {
 func TestAnAgentsSessionSetsNoSecretAndABadNameIsRefused(t *testing.T) {
 	s := newStore(t)
 	for _, name := range []string{"", "1A", "A-B", "HANDLINE_AGENT", "a.b"} {
-		if err := s.Set(Cluster, "", name, "v"); err == nil {
+		if err := s.Set(Cluster, "", name, "v", ForSessions); err == nil {
 			t.Errorf("%q kept", name)
 		}
 	}
-	if err := s.Set(Cluster, "", "OK", ""); err == nil {
+	if err := s.Set(Cluster, "", "OK", "", ForSessions); err == nil {
 		t.Error("an empty value kept")
 	}
 	t.Setenv("HANDLINE_AGENT", "a1")
-	if err := s.Set(Cluster, "", "TOKEN", "v"); !errors.Is(err, protected.ErrNotTheFounder) {
+	if err := s.Set(Cluster, "", "TOKEN", "v", ForRuns); !errors.Is(err, protected.ErrNotTheFounder) {
 		t.Fatalf("from an agent: %v", err)
+	}
+}
+
+func TestASecretForRunsOnlyReachesNoSessionAndARunGetsItsFile(t *testing.T) {
+	s := newStore(t)
+	for _, e := range [][4]string{{Cluster, "", "KEY", "c"}, {Agent, "a1", "KEY", "a"}, {Agent, "a2", "KEY", "other"}} {
+		if err := s.Set(e[0], e[1], e[2], e[3], ForRuns); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Set(Cluster, "", "OPEN", "o", ForSessions); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.Values("a1", ""); err != nil || len(v) != 1 || v["OPEN"] != "o" {
+		t.Fatalf("a session gets: %v %v", v, err)
+	}
+	if es, _ := s.For("a1", ""); len(es) != 1 {
+		t.Fatalf("for sessions: %+v", es)
+	}
+	if es, _ := s.RunsFor("a1", ""); len(es) != 1 || !es[0].Runs || es[0].Scope != Agent {
+		t.Fatalf("for runs: %+v", es)
+	}
+	files, err := s.RunFiles("a1", "", []string{"KEY"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(files["KEY"]); err != nil || string(b) != "a" {
+		t.Fatalf("a1's file: %q %v", b, err)
+	}
+	if files, _ := s.RunFiles("a9", "", []string{"KEY"}); filepath.Base(files["KEY"]) != "run.cluster.KEY" {
+		t.Fatalf("a9's file: %v", files)
+	}
+	if _, err := s.RunFiles("a1", "", []string{"OPEN"}); !errors.Is(err, ErrNotKept) {
+		t.Fatalf("a session's secret named for a run: %v", err)
+	}
+	if err := s.Remove(Agent, "a1", "KEY", ForRuns); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.List(); len(list) != 3 {
+		t.Fatalf("after remove: %+v", list)
 	}
 }

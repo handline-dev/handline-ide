@@ -63,7 +63,7 @@ func TestASeatGetsItsAgentsVariablesAndSecrets(t *testing.T) {
 	if err := team.SetEnv(r.l.Q, "agent", ann, "PORT", new("2")); err != nil {
 		t.Fatal(err)
 	}
-	if err := secrets.New(r.l.Home).Set(secrets.Agent, ann, "API_TOKEN", "v1"); err != nil {
+	if err := secrets.New(r.l.Home).Set(secrets.Agent, ann, "API_TOKEN", "v1", secrets.ForSessions); err != nil {
 		t.Fatal(err)
 	}
 	temp, err := team.NewSeat(r.l.Q, ann, 0)
