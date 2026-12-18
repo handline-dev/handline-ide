@@ -280,20 +280,21 @@ func (m *Machines) CreateShell(cwd, title, agent string) (string, string) {
 	return "", "the terminal host (" + m.Name() + ") cannot open a shell"
 }
 
-func (m *Machines) CreateRun(cwd, title, agent, tag, command string, keepDone bool) (string, string) {
+// CreateRun on a runner sends prelude ahead of command, in its login shell.
+func (m *Machines) CreateRun(cwd, title, agent, tag, prelude, command string, keepDone bool) (string, string) {
 	node, why := m.machineOf(cwd)
 	if why != "" {
 		return "", why
 	}
 	if node != "" {
-		h, err := m.Remote.Run(node, agent, cwd, title, tag, command, keepDone)
+		h, err := m.Remote.Run(node, agent, cwd, title, tag, prelude+command, keepDone)
 		if err != nil {
 			return "", err.Error()
 		}
 		return RunnerHandle(node, h), ""
 	}
 	if l, ok := m.Local.(Runs); ok {
-		return l.CreateRun(cwd, title, agent, tag, command, keepDone)
+		return l.CreateRun(cwd, title, agent, tag, prelude, command, keepDone)
 	}
 	return "", "the terminal host (" + m.Name() + ") cannot run a command"
 }

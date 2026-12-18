@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands for fish as a login shell: `-lc COMMAND` runs COMMAND, but sh's VAR="$(...)" assignment is refused, as fish refuses it.
+[ "$1" = -lc ] || exec /bin/sh "$@"
+case "$2" in *'="$('*) echo "fish: Unsupported use of '='" >&2; exit 127 ;; esac
+exec /bin/sh -c "$2"

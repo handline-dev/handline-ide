@@ -1309,7 +1309,7 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own, by its name. */
   workspace?: string;
-  /** Kept for runs only: in no session's environment, only in that of a run proposal's command that names it (ProposalArgs.secrets). A secret of the same name kept for sessions is another one. */
+  /** Kept for runs only: in no session's environment, only in that of a run proposal's command that names it (ProposalArgs.secrets), and masked in what the agent is told of the run; a program running as the same Mac user can read it while the run is going. A secret of the same name kept for sessions is another one. */
   runs_only?: boolean;
   request_id: RequestId;
 }; result: Accepted };

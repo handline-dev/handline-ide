@@ -216,9 +216,9 @@ func TestCloseRunOfAGoneWindowIsDone(t *testing.T) {
 	}
 }
 
-func (h *shellHost) CreateRun(cwd, title, agent, tag, command string, _ bool) (string, string) {
+func (h *shellHost) CreateRun(cwd, title, agent, tag, prelude, command string, _ bool) (string, string) {
 	handle, why := h.CreateShell(cwd, title, agent)
-	h.runs = append(h.runs, tag+" "+command)
+	h.runs = append(h.runs, tag+" "+prelude+command)
 	if h.tags == nil {
 		h.tags = map[string]string{}
 	}
@@ -231,7 +231,7 @@ func (h *shellHost) PaneRuns() map[string]term.PaneRun { return h.ended }
 func (h *shellHost) PaneRunsAnswered() (map[string]term.PaneRun, func(string) bool) {
 	return h.ended, func(string) bool { return !h.away }
 }
-func (h *shellHost) RunOutput(string, int) []string    { return nil }
+func (h *shellHost) RunOutput(string, int) []string { return nil }
 
 func TestShellOpenWithACommandRunsItAndRecordsTheRunOfItsBlock(t *testing.T) {
 	r, h, wt := shellRig(t)
@@ -462,7 +462,7 @@ func TestARunReadsTheSecretsItNamesInItsOwnShell(t *testing.T) {
 	if want := "-----BEGIN KEY-----\nabc $HOME `x`\n-----END KEY-----\n|unset"; err != nil || string(out) != want {
 		t.Fatalf("ran: %q %v", out, err)
 	}
-	gone := withSecrets("echo ran", map[string]string{"ASC_KEY": filepath.Join(dir, "none")})
+	gone := secretsPrelude(map[string]string{"ASC_KEY": filepath.Join(dir, "none")}) + "echo ran"
 	out, err = exec.Command("/bin/sh", "-c", gone).CombinedOutput()
 	if !strings.Contains(string(out), "secret ASC_KEY cannot be read where") || strings.Contains(string(out), "ran") || err == nil {
 		t.Fatalf("a missing file: %q %v", out, err)

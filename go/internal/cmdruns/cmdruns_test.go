@@ -1,10 +1,13 @@
 package cmdruns
 
 import (
+	"encoding/base64"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
@@ -366,5 +369,40 @@ func TestARunOnAMachineThatDidNotAnswerKeepsRunning(t *testing.T) {
 	runs, _ := OfBlocks(q, Block{Message: 3})
 	if len(runs) != 2 || runs[0].Terminal != "box:%9" || runs[0].State != "running" || runs[1].State != "stopped" {
 		t.Fatalf("%+v", runs)
+	}
+}
+
+// A run given a secret is told and kept with its value masked: the value as kept, its base64, and a line of a multi-line value printed
+// alone, in the agent's message and in the run's row.
+func TestARunsSecretsAreMaskedInWhatItTellsAndKeeps(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	key := filepath.Join(t.TempDir(), "run.cluster.ASC_KEY")
+	value := "-----BEGIN TEST KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49\n-----END TEST KEY-----"
+	if err := os.WriteFile(key, []byte(value+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.StdEncoding.EncodeToString([]byte(value + "\n"))
+	started := time.Now().Unix()
+	r, _ := StartWith(q, ProposalBlock(9), "%1", "bob", "tools/upload.sh", started, map[string]string{"ASC_KEY": key})
+	tail := func(string, int) []string {
+		return []string{"+ echo MIGTAgEAMBMGByqGSM49AgEGCCqGSM49", "b64 " + b64, "uploaded"}
+	}
+	if err := Replaced(q, r, term.PaneRun{Tag: r.Tag(), Dead: true, DeadTime: started + 2}, started+3, Telling(tail)); err != nil {
+		t.Fatal(err)
+	}
+	var said, row string
+	if q.QueryRow("SELECT body FROM requests WHERE target = 'bob'").Scan(&said) != nil ||
+		q.QueryRow("SELECT value FROM meta WHERE name = ?", prefix+r.Block).Scan(&row) != nil {
+		t.Fatal("nothing told or kept")
+	}
+	for _, text := range []string{said, row} {
+		if strings.Contains(text, "MIGTAgEA") || strings.Contains(text, b64) || !strings.Contains(text, "b64 [secret ASC_KEY]") ||
+			!strings.Contains(text, "+ echo [secret ASC_KEY]") || !strings.Contains(text, "uploaded") {
+			t.Fatalf("not masked: %q", text)
+		}
 	}
 }

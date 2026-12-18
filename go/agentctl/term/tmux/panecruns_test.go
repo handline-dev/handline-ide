@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // A tmux server that is not running has no windows, which is an answer: the runs in it are over.
@@ -58,7 +59,7 @@ func TestARunWindowIsListedForAProgramWithNoLocale(t *testing.T) {
 	}
 	tm := Tmux{term.Place{Socket: "agentctl-test-" + filepath.Base(t.TempDir())}}
 	t.Cleanup(func() { tm.tmux(tmuxTimeout, "", "kill-server") })
-	run, why := tm.CreateRun(t.TempDir(), "ann-run", "ann", "9:0@1", "sleep 30", true)
+	run, why := tm.CreateRun(t.TempDir(), "ann-run", "ann", "9:0@1", "", "sleep 30", keepWindow)
 	if run == "" {
 		t.Fatal(why)
 	}
@@ -66,3 +67,36 @@ func TestARunWindowIsListedForAProgramWithNoLocale(t *testing.T) {
 		t.Fatalf("the run window is not listed: %v", got)
 	}
 }
+
+// A run's prelude runs in sh whatever the person's login shell: under one that refuses sh's assignments (fish), the command still runs,
+// with what the prelude exported.
+func TestARunsPreludeRunsInShUnderAnyLoginShell(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("no tmux")
+	}
+	fish, err := filepath.Abs("testdata/fish")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", fish)
+	t.Setenv("TMUX", "")
+	tm := Tmux{term.Place{Socket: "agentctl-test-" + filepath.Base(t.TempDir())}}
+	t.Cleanup(func() { tm.tmux(tmuxTimeout, "", "kill-server") })
+	dir := t.TempDir()
+	prelude := "KEY=\"$(printf 'a b' && printf x)\" || exit 1; export KEY=\"${KEY%x}\"\n"
+	run, why := tm.CreateRun(dir, "ann-run", "ann", "9:0@1", prelude, `printf %s "$KEY" > out`, keepWindow)
+	if run == "" {
+		t.Fatal(why)
+	}
+	for end := time.Now().Add(10 * time.Second); !tm.PaneRuns()[run].Dead; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the run did not end")
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "out")); err != nil || string(got) != "a b" || tm.PaneRuns()[run].Status != 0 {
+		t.Fatalf("the command got %q %v, exit %d", got, err, tm.PaneRuns()[run].Status)
+	}
+}
+
+// keepWindow is CreateRun's keepDone for a window that stays once its command ends.
+const keepWindow = true

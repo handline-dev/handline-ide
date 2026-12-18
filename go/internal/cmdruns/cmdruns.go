@@ -14,6 +14,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/secrets"
 )
 
 const prefix = "run:"
@@ -83,6 +84,8 @@ type Run struct {
 	// the message that carries its end.
 	Output  string `json:"output,omitempty"`
 	Carried int64  `json:"carried,omitempty"`
+	// Secrets is the file of each secret a run proposal's command was given, by name: its values are masked in what is told and kept.
+	Secrets map[string]string `json:"secrets,omitempty"`
 }
 
 // Tag is what the window carries to tell it from a later pane with the same id.
@@ -98,7 +101,12 @@ func (r Run) Seconds() int64 {
 
 // Start records agent's run of command for block in terminal, replacing the one the block had.
 func Start(q db.Q, b Block, terminal, agent, command string, started int64) (Run, error) {
-	r := Run{Block: b.String(), Terminal: terminal, Agent: agent, Command: command, Started: started, State: "running"}
+	return StartWith(q, b, terminal, agent, command, started, nil)
+}
+
+// StartWith is Start of a command given the secrets in files (name to file, secrets.RunFiles).
+func StartWith(q db.Q, b Block, terminal, agent, command string, started int64, files map[string]string) (Run, error) {
+	r := Run{Block: b.String(), Terminal: terminal, Agent: agent, Command: command, Started: started, State: "running", Secrets: files}
 	enc, _ := json.Marshal(r)
 	return r, db.SetMetaAt(q, prefix+r.Block, string(enc), started)
 }
@@ -275,12 +283,12 @@ type Ended func(r *Run) func(db.Q) error
 
 // Telling is the ended hook that tells a run's agent how it ended, with the last rows tail reads of its window; tail nil reads none. A
 // founder's command is not told: it keeps its rows, and his next message carries its end (Carry). A run proposal is told and keeps its
-// rows too, for the founder who ran it.
+// rows too, for the founder who ran it. The values of the secrets the command was given are masked in both (secrets.Masked).
 func Telling(tail func(handle string, rows int) []string) Ended {
 	return func(r *Run) func(db.Q) error {
 		var rows []string
 		if r.Agent != "" && r.Exit != nil && tail != nil {
-			rows = tail(r.Terminal, OutputRows)
+			rows = secrets.Masked(tail(r.Terminal, OutputRows), r.Secrets, r.Started)
 		}
 		return func(tx db.Q) error {
 			who, err := commandBy(tx, *r)

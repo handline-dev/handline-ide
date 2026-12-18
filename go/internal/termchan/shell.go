@@ -164,7 +164,7 @@ func (e *Env) openHomeShell() (any, error) {
 }
 
 // StartRun runs command for block in a window beside agent, in cwd, and records the run: shell.open's, and a run proposal's at the
-// founder's approve, with the secrets it names (withSecrets). A rerun closes the block's last window; a proposal's block runs once.
+// founder's approve, with the secrets it names (secretsPrelude). A rerun closes the block's last window; a proposal's block runs once.
 func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block, secretFiles map[string]string) (string, error) {
 	// one start at a time: two approves of one proposal from two connections find the first one's row, not both an empty table
 	e.runStart.Lock()
@@ -202,20 +202,17 @@ func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block, secretFi
 	return handle, err
 }
 
-// withSecrets is command after the shell lines that put each secret in its environment, read from its file (name to path) by the window's
-// shell, which no session's sandbox confines: the value is on no command line and in no process of the daemon's. A file it cannot read
-// (a window opened on another computer) ends the run before the command, saying which.
-func withSecrets(command string, files map[string]string) string {
-	if len(files) == 0 {
-		return command
-	}
+// secretsPrelude is the sh lines that put each secret in the command's environment, read from its file (name to path) by the window's
+// shell, which no session's sandbox confines: the value is on no command line. A file it cannot read (a window opened on another computer)
+// ends the run before the command, saying which.
+func secretsPrelude(files map[string]string) string {
 	var b strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		path := "'" + strings.ReplaceAll(files[name], "'", `'\''`) + "'"
 		fmt.Fprintf(&b, "%s=\"$(cat -- %s && printf x)\" || { echo 'secret %s cannot be read where this window runs' >&2; exit 1; }; export %s=\"${%s%%x}\"\n",
 			name, path, name, name, name)
 	}
-	return b.String() + command
+	return b.String()
 }
 
 // RunBeside readies a person's `!` message's window beside agent, in its worktree: the worktree, the host and the shells limit are read
@@ -252,7 +249,7 @@ func (e *Env) createRun(q db.Q, host term.Shells, agent, cwd, command string, bl
 	}
 	started := cmdruns.Now()
 	const keepDone = true
-	handle, why := runner.CreateRun(cwd, agent+"-run", agent, cmdruns.Run{Block: block.String(), Started: started}.Tag(), withSecrets(command, secretFiles), keepDone)
+	handle, why := runner.CreateRun(cwd, agent+"-run", agent, cmdruns.Run{Block: block.String(), Started: started}.Tag(), secretsPrelude(secretFiles), command, keepDone)
 	if handle == "" {
 		return "", nil, rpc.Refused("no shell was opened: "+why, "state", "")
 	}
@@ -261,7 +258,7 @@ func (e *Env) createRun(q db.Q, host term.Shells, agent, cwd, command string, bl
 			h.CloseTerminal(handle, true)
 		}
 	}
-	if _, err := cmdruns.Start(q, block, handle, agent, command, started); err != nil {
+	if _, err := cmdruns.StartWith(q, block, handle, agent, command, started, secretFiles); err != nil {
 		undo()
 		return "", nil, err
 	}

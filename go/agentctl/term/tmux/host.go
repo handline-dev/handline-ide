@@ -71,12 +71,13 @@ func (t Tmux) CreateShell(cwd, title, agent string) (string, string) {
 // back after a restart of the tmux server, the tag does not.
 const RunOption = "@hl_run"
 
-// CreateRun opens a window in cwd, stamped as a shell of agent and tagged tag, whose own command is `$SHELL -lc command`. The window
+// CreateRun opens a window in cwd, stamped as a shell of agent and tagged tag, whose own command is `$SHELL -lc command` after prelude in
+// /bin/sh, so a prelude in sh runs whatever the person's login shell. The window
 // stays after the command ends (remain-on-exit), so tmux keeps its exit status and end time; with keepDone false only a failed one stays
 // (remain-on-exit failed, which a tmux before 3.2 refuses: its windows all stay). The options are set on a plain window that is then
 // respawned with the command, so a command that ends at once cannot close it first. Its last line says how the command ended
 // (endedFormat); a tmux before 3.3, which has no remain-on-exit-format, keeps its own "Pane is dead" line.
-func (t Tmux) CreateRun(cwd, title, agent, tag, command string, keepDone bool) (string, string) {
+func (t Tmux) CreateRun(cwd, title, agent, tag, prelude, command string, keepDone bool) (string, string) {
 	pane, why := t.newPane(cwd, title, "")
 	if pane == "" {
 		return "", why
@@ -91,7 +92,7 @@ func (t Tmux) CreateRun(cwd, title, agent, tag, command string, keepDone bool) (
 		t.tmux(tmuxTimeout, "", "set-option", "-p", "-t", pane, "remain-on-exit", "failed")
 	}
 	t.tmux(tmuxTimeout, "", "set-option", "-p", "-t", pane, "remain-on-exit-format", endedFormat)
-	if code, _, err := t.tmux(tmuxTimeout, "", "respawn-pane", "-k", "-t", pane, "/bin/sh", "-c", `exec "${SHELL:-/bin/zsh}" -lc "$1"`, "sh", command); code != 0 {
+	if code, _, err := t.tmux(tmuxTimeout, "", "respawn-pane", "-k", "-t", pane, "/bin/sh", "-c", prelude+`exec "${SHELL:-/bin/zsh}" -lc "$1"`, "sh", command); code != 0 {
 		t.CloseTerminal(pane, true)
 		return "", "could not run the command in the new window: " + err
 	}
@@ -160,16 +161,25 @@ func parsePaneRuns(out string) map[string]term.PaneRun {
 }
 
 // RunOutput is the last rows of a run window above what tmux draws once its command ends (endedLine, at the foot of the screen): the
-// output sits at the top of a screen taller than it, so the blank rows between are dropped too.
+// output sits at the top of a screen taller than it, so the blank rows between are dropped too. A line the window wrapped is one row, so a
+// secret printed on it can be found whole (secrets.Masked); the first row is dropped when the read starts inside the history, where it
+// may be the tail of such a line.
 func (t Tmux) RunOutput(handle string, rows int) []string {
 	if !paneRE.MatchString(handle) {
 		return nil
 	}
-	code, out, _ := t.tmux(30*time.Second, "", "capture-pane", "-p", "-t", handle, "-S", "-"+strconv.Itoa(max(rows, 1)))
-	if code != 0 {
+	from := max(rows, 1)
+	code, out, _ := t.tmux(30*time.Second, "", "display-message", "-p", "-t", handle, "#{history_size}", ";",
+		"capture-pane", "-p", "-J", "-t", handle, "-S", "-"+strconv.Itoa(from))
+	head, body, _ := strings.Cut(out, "\n")
+	history, err := strconv.Atoi(strings.TrimSpace(head))
+	if code != 0 || err != nil {
 		return nil
 	}
-	lines := strings.Split(out, "\n")
+	lines := strings.Split(body, "\n")
+	if history > from {
+		lines = lines[1:]
+	}
 	for i := range lines {
 		lines[i] = strings.TrimRightFunc(lines[i], unicode.IsSpace)
 	}
