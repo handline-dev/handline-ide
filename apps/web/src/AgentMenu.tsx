@@ -2,7 +2,19 @@ import { baseName } from '#src/format/path.ts';
 import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core/shared';
 import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import { Copy, FolderOpen, GitBranch, Pencil, Pin, PinOff, Settings, Shirt, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  FolderOpen,
+  GitBranch,
+  MessageCircle,
+  Pencil,
+  Pin,
+  PinOff,
+  Settings,
+  Shirt,
+  SquareArrowOutUpRight,
+  Trash2,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { OpenInItems, useOpenInApps } from '#src/AgentOpenIn.tsx';
 import { choose } from '#src/ui/choose.tsx';
@@ -28,19 +40,19 @@ const askWorktree = (name: string, held: HeldWorktree[], run: (a: WorktreeAnswer
     run,
   });
 
-/** Right-click on an agent row: open it (as its click does, `onShow` for a plain open), pin, its settings tab, open in, delete. */
+/** Right-click on an agent: in the IDE's sidebar the ways to open it (as its click does, `onShow` for a plain open), its name, settings,
+ *  the apps to open it in, pin and delete; in Town, where it is seen, its chat, its look, the ways to open it and its settings. */
 export function AgentMenu({
   agent,
   opens,
   onShow,
-  changesLook = false,
+  inTown = false,
   children,
 }: {
   agent: AgentView;
   opens: string;
   onShow: () => void;
-  /** Offers Change look…: in Town, where the look is seen. */
-  changesLook?: boolean;
+  inTown?: boolean;
   children: ReactNode;
 }) {
   const name = agent.key;
@@ -101,49 +113,62 @@ export function AgentMenu({
     if (!held.length || answer) toast(answer ? deleteSaid(answer, word) : `${word} deleted.`);
   };
 
-  return (
-    <ContextMenu
-      items={
-        <>
-          <OpenItems opens={opens} here={onShow} />
-          <MenuSeparator />
-          <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} onClick={() => togglePin(name)}>
-            {pinned ? 'Unpin' : 'Pin to top'}
-          </MenuItem>
-          {!seat && (
-            <MenuItem icon={<Pencil size={14} />} disabled={renameTo.isPending} onClick={rename}>
-              Rename agent…
-            </MenuItem>
-          )}
-          {changesLook && !seat && (
-            <MenuItem icon={<Shirt size={14} />} onClick={changeLook}>
-              Change look…
-            </MenuItem>
-          )}
-          <MenuItem icon={<Settings size={14} />} onClick={settings.onClick}>
-            Settings…
-          </MenuItem>
-          <MenuSeparator />
-          {/* Opening a folder or an app needs the desktop app on a Mac; in a browser the paths can be copied. */}
-          <SubMenu label="Open in" icon={<FolderOpen size={14} />}>
-            {apps.length > 0 && <OpenInItems agent={name} apps={apps} />}
-            <MenuItem icon={<Copy size={14} />} disabled={!detail?.cwd} onClick={() => detail && copy(detail.cwd, 'folder path')}>
-              Copy folder path
-            </MenuItem>
-            {detail?.worktree && (
-              <MenuItem icon={<Copy size={14} />} onClick={() => copy(baseName(detail.worktree!.path), 'worktree name')}>
-                Copy worktree name
-              </MenuItem>
-            )}
-          </SubMenu>
-          <MenuSeparator />
-          <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void remove()}>
-            Delete agent…
-          </MenuItem>
-        </>
-      }
-    >
-      {children}
-    </ContextMenu>
+  const openIn = (
+    // Opening a folder or an app needs the desktop app on a Mac; in a browser the paths can be copied.
+    <SubMenu label="Open in" icon={<FolderOpen size={14} />}>
+      {apps.length > 0 && <OpenInItems agent={name} apps={apps} />}
+      <MenuItem icon={<Copy size={14} />} disabled={!detail?.cwd} onClick={() => detail && copy(detail.cwd, 'folder path')}>
+        Copy folder path
+      </MenuItem>
+      {detail?.worktree && (
+        <MenuItem icon={<Copy size={14} />} onClick={() => copy(baseName(detail.worktree!.path), 'worktree name')}>
+          Copy worktree name
+        </MenuItem>
+      )}
+    </SubMenu>
   );
+  const settingsItem = (
+    <MenuItem icon={<Settings size={14} />} onClick={settings.onClick}>
+      Settings…
+    </MenuItem>
+  );
+  const town = (
+    <>
+      <MenuItem icon={<MessageCircle size={14} />} onClick={onShow}>
+        Chat
+      </MenuItem>
+      {!seat && (
+        <MenuItem icon={<Shirt size={14} />} onClick={changeLook}>
+          Change look…
+        </MenuItem>
+      )}
+      <SubMenu label="Open" icon={<SquareArrowOutUpRight size={14} />}>
+        <OpenItems opens={opens} here={onShow} />
+        {openIn}
+      </SubMenu>
+      <MenuSeparator />
+      {settingsItem}
+    </>
+  );
+  const ide = (
+    <>
+      <OpenItems opens={opens} here={onShow} />
+      <MenuSeparator />
+      {!seat && (
+        <MenuItem icon={<Pencil size={14} />} disabled={renameTo.isPending} onClick={rename}>
+          Rename…
+        </MenuItem>
+      )}
+      {settingsItem}
+      {openIn}
+      <MenuSeparator />
+      <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} onClick={() => togglePin(name)}>
+        {pinned ? 'Unpin' : 'Pin to top'}
+      </MenuItem>
+      <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void remove()}>
+        Delete…
+      </MenuItem>
+    </>
+  );
+  return <ContextMenu items={inTown ? town : ide}>{children}</ContextMenu>;
 }

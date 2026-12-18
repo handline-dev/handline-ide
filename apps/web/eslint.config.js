@@ -54,6 +54,7 @@ const town = unit(import.meta.dirname, {
     'Workspace.tsx',
     'NewWorkspace.tsx',
     'workspace/NameStep.tsx',
+    'workspace/WorkspaceMenu.tsx',
     'NewAgent.tsx',
     'AgentMenu.tsx',
     'newTeam.ts',

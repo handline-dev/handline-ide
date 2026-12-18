@@ -1,5 +1,5 @@
-// The kinds to put in an office as the town draws them (Arrange.tsx, ArrangeTray.tsx), each drawn by the office's own pass (live.ts):
-// smaller for the tray, and as it will stand on the floor of the office being arranged.
+// The kinds to put in an office as the town draws them (Arrange.tsx, ArrangePanel.tsx), each drawn by the office's own pass (live.ts):
+// smaller for the panel, and as it will stand on the floor of the office being arranged.
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/client';
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
@@ -10,15 +10,15 @@ import { drawPiece, type Piece } from '#src/town/pieces.ts';
 import { boxAround } from '#src/town/projected.ts';
 import { pen, type Block, type Room } from '#src/town/room.ts';
 import { geometryOf } from '#src/town/scene3d.ts';
-import { EDIT_PITCH, viewOf, type View } from '#src/town/view.ts';
+import { viewOf, type View } from '#src/town/view.ts';
 
 /** A picture, in its own pixels: `at`, the middle of its footprint's front edge in it. */
 export type Picture = { src: string; w: number; h: number; at: [number, number] };
-/** A kind in the tray, and on the floor in the office's picture pixels. */
+/** A kind in the panel, and on the floor in the office's picture pixels. */
 export type KindPicture = { tray: Picture; floor: Picture };
 export type KindPictures = ReadonlyMap<string, KindPicture>;
 
-/** How big a kind is in the tray beside how big it stands in the office, and the most it is there wide or high, in pixels. */
+/** How big a kind is in the panel beside how big it stands in the office, and the most it is there wide or high, in pixels. */
 const TRAY_SIZE = 0.9;
 const TRAY_MOST = 64;
 /** The most a picture is wide or high with the room round it, in pixels. */
@@ -84,7 +84,7 @@ async function drawnBy(renderer: THREE.WebGLRenderer): Promise<KindPictures> {
     };
     const { w, h } = boxAround(room.blocks, near.toPixel);
     const tray = await through(viewOf(room, { s: near.s * Math.min(TRAY_SIZE, TRAY_MOST / Math.max(w, h)) }));
-    const floor = await through(viewOf({ ...room, pitch: EDIT_PITCH }, { s: near.s }));
+    const floor = await through(near);
     out.set(kind.id, { tray, floor });
     // The first is kept to the end: three.js lets a program go with the last thing that uses it.
     if (first) live.dispose();

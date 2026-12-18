@@ -5,7 +5,7 @@ import { nav, resetNav } from '#src/layout/nav.ts';
 import { dropNear, keepNear, stepTown, useTownHistory, type NearStop, type Place } from '#src/town/history.ts';
 import { NONE, reduceWindows } from '#src/town/windows.ts';
 
-const alone: Place = { house: 'a', from: null, windows: NONE };
+const alone: Place = { house: 'a', windows: NONE };
 const withTask: Place = { ...alone, windows: reduceWindows(NONE, { type: 'show', opens: 'task:1', title: 'One', side: 'right' }) };
 const ada = { key: 'desk:ada', opens: 'chat:ada', title: 'ada', side: 'right' as const };
 

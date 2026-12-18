@@ -1,8 +1,8 @@
 import { chorded } from '@handline/app-core/shared';
 // How near the office is shown and where a click on its floor would walk to: a zoom kept in this browser, shown in the steps at which a
-// picture pixel is a whole number of screen pixels, from the wheel or a pinch over the office and the + and − buttons at its bottom right;
+// picture pixel is a whole number of screen pixels, from the wheel or a pinch over the office and the zoom at its bottom (ZoomPill);
 // the square under the pointer that a click walks to.
-import { Minus, Plus } from 'lucide-react';
+import { Maximize, Minus, Plus } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, type MouseEvent, type RefObject } from 'react';
 import { ratioFor } from '#src/town/gl.ts';
 import type { Placed } from '#src/town/Followed.tsx';
@@ -37,7 +37,7 @@ export function pressed(z: number, dir: 1 | -1, shownAt: (zoom: number) => numbe
 }
 
 /** The office's zoom: the wheel or a pinch over `pane` zooms it as far as it turns, shown at the scale `shownAt` gives; `step` is a press
- *  of + (1) or − (-1), `can` says which of them still change what is shown. */
+ *  of + (1) or − (-1), `to` sets it, `can` says which of them still change what is shown. */
 export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoom: number) => number) {
   const [zoom, setZoom] = usePersisted<number>('town-office-near', START, held);
   const step = (dir: 1 | -1) => setZoom((z) => pressed(z, dir, shownAt));
@@ -65,7 +65,7 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoo
   }, [pane, setZoom]);
   const now = held(zoom);
   const changes = (dir: 1 | -1) => shownAt(pressed(now, dir, shownAt)) !== shownAt(now);
-  return { zoom: now, step, can: { in: changes(1), out: changes(-1) } };
+  return { zoom: now, step, to: (z: number) => setZoom(held(z)), can: { in: changes(1), out: changes(-1) } };
 }
 
 /** The screen's pixels to a layout pixel, heard again when the window moves to a screen with others. */
@@ -82,22 +82,35 @@ export function useScreenRatio() {
 
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
-/** The + and − at the office's bottom right, each while it still changes what is shown (`can`). */
-export function ZoomButtons({ can, step }: { can: { in: boolean; out: boolean }; step: (dir: 1 | -1) => void }) {
-  const { rightCover } = useTownShown();
+/** The zoom at the bottom's middle: − and + while each still changes what is shown (`can`), how near it is shown, and Fit, which shows
+ *  the whole place. */
+export function ZoomPill({
+  can,
+  step,
+  percent,
+  onFit,
+}: {
+  can: { in: boolean; out: boolean };
+  step: (dir: 1 | -1) => void;
+  percent: number;
+  onFit: () => void;
+}) {
+  const { leftCover, rightCover } = useTownShown();
   return (
-    <div
-      data-no-walk
-      style={{ right: 12 + rightCover }}
-      className="absolute bottom-3 z-10 flex flex-col rounded-md border border-border bg-bg"
-    >
+    <div className="pointer-events-none absolute bottom-3 z-10 flex justify-center" style={{ left: leftCover, right: rightCover }}>
       {/* A press takes no focus: a focused button is in data-no-walk, and the town's keys would stop till the next click elsewhere. */}
-      <IconButton label="Zoom in" disabled={!can.in} onMouseDown={keepFocus} onClick={() => step(1)}>
-        <Plus size={14} />
-      </IconButton>
-      <IconButton label="Zoom out" disabled={!can.out} onMouseDown={keepFocus} onClick={() => step(-1)}>
-        <Minus size={14} />
-      </IconButton>
+      <div data-no-walk className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-border bg-bg p-0.5">
+        <IconButton label="Zoom out" disabled={!can.out} onMouseDown={keepFocus} onClick={() => step(-1)}>
+          <Minus size={14} />
+        </IconButton>
+        <span className="w-11 text-center text-xs text-muted tabular-nums">{Math.round(percent)}%</span>
+        <IconButton label="Zoom in" disabled={!can.in} onMouseDown={keepFocus} onClick={() => step(1)}>
+          <Plus size={14} />
+        </IconButton>
+        <IconButton label="Fit" onMouseDown={keepFocus} onClick={onFit}>
+          <Maximize size={14} />
+        </IconButton>
+      </div>
     </div>
   );
 }

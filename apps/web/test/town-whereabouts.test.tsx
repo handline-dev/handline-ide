@@ -57,12 +57,12 @@ describe('what is kept of where the founder is', () => {
   it('is there after a restart, saved as the page goes', async () => {
     const { whereabouts } = await restart();
     const at: Stood = { entry: mid(3, 5), at: mid(1, 1), facing: 'left', seated: true };
-    whereabouts.went('w1', 'hq');
+    whereabouts.went('w1');
     whereabouts.stood('w1', at);
     whereabouts.looked({ level: 0.4, o: [3, 4], eye: 7 });
     dispatchEvent(new Event('beforeunload'));
     const again = await restart();
-    expect(again.whereabouts.get()).toEqual({ house: 'w1', from: 'hq', stood: { w1: at }, sight: { level: 0.4, o: [3, 4], eye: 7 } });
+    expect(again.whereabouts.get()).toEqual({ house: 'w1', stood: { w1: at }, sight: { level: 0.4, o: [3, 4], eye: 7 } });
   });
 
   it('is saved once for the many changes of a second, and never by a window that changed nothing', async () => {
@@ -80,7 +80,7 @@ describe('what is kept of where the founder is', () => {
 
   it('leaves out what it cannot read and keeps the rest', async () => {
     localStorage.setItem(KEY, JSON.stringify({ house: 'w1', from: 3, stood: { a: { at: [1] }, b: null }, sight: { level: 'x' } }));
-    expect((await restart()).whereabouts.get()).toEqual({ house: 'w1', from: null, stood: {}, sight: { level: 1, o: [0, 0], eye: null } });
+    expect((await restart()).whereabouts.get()).toEqual({ house: 'w1', stood: {}, sight: { level: 1, o: [0, 0], eye: null } });
     localStorage.setItem(KEY, '7');
     expect((await restart()).whereabouts.get()).toMatchObject({ house: null, stood: {} });
   });

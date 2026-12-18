@@ -50,9 +50,6 @@ export function labelOf(kind: string): string {
 export const kindOf = ({ kind, args }: Pick<Piece, 'kind' | 'args'>): Kind | undefined =>
   OFFICE_CATALOG.find((k) => k.piece === kind && ('name' in k.args ? k.args.name : undefined) === (args as { name?: string }).name);
 
-/** How many desks the office has. */
-export const desksOf = (layout: Pick<OfficeLayout, 'pieces'>) => layout.pieces.filter((p) => p.kind === 'desk').length;
-
 /** A daemon's refusal of a change as one line for the screen: without which of several ops it was, and with the piece it names said by
  *  its name ("p12 would stand on something": "Would stand on something"). */
 export function refusalOf(reason: string): string {

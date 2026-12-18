@@ -1,4 +1,4 @@
-// An office's history: the bar's History button, and its panel at the right of the office, newest first: who changed what, when, what
+// An office's history, opened from its menu (RoomMenu.tsx): a panel at the right of the office, newest first: who changed what, when, what
 // they said of it, and Undo, or who took it back; the changes to its workspace's teams among them.
 import { useNameOf, useRead } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
@@ -15,22 +15,6 @@ import { ListLoading } from '#src/ui/Loading.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { useEscape } from '#src/ui/useEscape.ts';
-
-/** Opens the history, or shuts it. */
-export function HistoryButton({ open, onFlip }: { open: boolean; onFlip: () => void }) {
-  const narrow = useNarrow();
-  if (narrow)
-    return (
-      <IconButton label="History" aria-pressed={open} onClick={onFlip}>
-        <History size={16} />
-      </IconButton>
-    );
-  return (
-    <Button size="sm" icon={<History />} aria-pressed={open} className={open ? 'bg-selected' : ''} onClick={onFlip}>
-      History
-    </Button>
-  );
-}
 
 /** The history of `workspace`'s office; `bottom`: how much of the pane's bottom it keeps clear of; `undoes`: whoever looks may take a change
  *  of the office back, told to `onUndone`; the owner may take back a change to the teams. */

@@ -33,55 +33,82 @@ export const whyOf = (e: unknown) => {
   return f.kind === 'refused' ? refusalOf(f.reason) : sentence(f) || 'No answer from Handline';
 };
 
-/** Changing `workspace`'s office while it is arranged, and taking back what was changed. */
+/** Changing `workspace`'s office while it is arranged, taking back what was changed and making again what was taken back. An undo is a
+ *  change of its own (office.undo), so making one again is undoing that undo. */
 function useMaking(workspace: string) {
   const change = useOfficeChange(workspace);
   const undo = useOfficeUndo(workspace);
-  // The changes on their way, over once the last is answered, and how many; the undos asked for, one after another.
+  // The changes on their way, over once the last is answered, and how many; the undos and redos asked for, one after another.
   const sent = useRef<Promise<unknown>>(Promise.resolve());
   const onWay = useRef(0);
-  const undos = useRef<Promise<unknown>>(Promise.resolve());
-  // The changes made since arranging began, oldest first: what Undo takes back is the last when its turn comes.
+  const steps = useRef<Promise<unknown>>(Promise.resolve());
+  // The changes made since arranging began, oldest first: what Undo takes back is the last when its turn comes. `undid`: the undos made
+  // since, newest last, which Redo takes back in turn; a new change ends them.
   const done = useRef<number[]>([]);
-  const [canUndo, setCanUndo] = useState(false);
-  const keepDone = (ids: number[]) => {
+  const undid = useRef<number[]>([]);
+  // Moved on by forget: an answer to what was asked before it is not kept. `made`: how many changes were sent, so an undo answered
+  // after a new change was sent gives nothing to redo.
+  const era = useRef(0);
+  const made = useRef(0);
+  const [can, setCan] = useState({ undo: false, redo: false });
+  const keep = (ids: number[], undos = undid.current) => {
     done.current = ids;
-    setCanUndo(ids.length > 0 || onWay.current > 0);
+    undid.current = undos;
+    setCan({ undo: ids.length > 0 || onWay.current > 0, redo: undos.length > 0 });
   };
-  const undone = (change: number) => keepDone(done.current.filter((x) => x !== change));
+  // Taken back from the history, a change is not left to undo, and what was undone before it is not made again.
+  const undone = (change: number) =>
+    keep(
+      done.current.filter((x) => x !== change),
+      [],
+    );
   /** Makes `op`: the pieces it placed once the daemon took it; null when refused (said in a toast). */
   const make = (op: Op): Promise<string[] | null> => {
+    const at = era.current;
     onWay.current++;
-    setCanUndo(true);
-    const made = change([op]).then(
+    made.current++;
+    keep(done.current, []);
+    const sentNow = change([op]).then(
       (r) => {
         onWay.current--;
-        keepDone(typeof r.change === 'number' ? [...done.current, r.change] : done.current);
+        const id = at === era.current && typeof r.change === 'number' ? [r.change] : [];
+        keep([...done.current, ...id]);
         return r.placed;
       },
       (e: unknown) => {
         onWay.current--;
-        keepDone(done.current);
+        keep(done.current);
         toast(whyOf(e), { tone: 'warning' });
         return null;
       },
     );
-    sent.current = Promise.all([sent.current, made]);
-    return made;
+    sent.current = Promise.all([sent.current, sentNow]);
+    return sentNow;
   };
-  /** Takes back the last change, once the ones on their way are answered. */
-  const takeBack = async () => {
+  /** Undoes the last of `from` (the changes made, or the undos of them), once the changes on their way are answered: its undo goes on
+   *  the other list. The lists are read again once it is answered, for what changed meanwhile. */
+  const takeBack = async (from: 'done' | 'undid') => {
     while (onWay.current > 0) await sent.current;
-    const last = done.current.at(-1);
+    const last = (from === 'done' ? done.current : undid.current).at(-1);
     if (last === undefined) return;
+    const [at, sentBefore] = [era.current, made.current];
+    const drop = (ids: number[]) => ids.filter((x) => x !== last);
     try {
-      await undo.mutateAsync({ workspace, change: last });
-      undone(last);
+      const r = await undo.mutateAsync({ workspace, change: last });
+      if (at !== era.current) return;
+      if (from === 'undid') return keep([...done.current, r.change], drop(undid.current));
+      keep(drop(done.current), made.current === sentBefore ? [...undid.current, r.change] : undid.current);
     } catch (e) {
       // Refused once, it is refused again: the one before it is next.
-      if (isRefused(e)) undone(last);
+      if (at === era.current && isRefused(e)) {
+        if (from === 'done') keep(drop(done.current));
+        else keep(done.current, drop(undid.current));
+      }
       toast(whyOf(e), { tone: 'warning' });
     }
+  };
+  const queue = (from: 'done' | 'undid') => {
+    steps.current = steps.current.then(() => takeBack(from));
   };
   return {
     make,
@@ -90,15 +117,19 @@ function useMaking(workspace: string) {
     /** A change is on its way to the daemon. */
     making: () => onWay.current > 0,
     /** Takes back the last change made since arranging began, while one is left. */
-    canUndo,
-    undo: () => {
-      undos.current = undos.current.then(takeBack);
-    },
+    canUndo: can.undo,
+    undo: () => queue('done'),
+    /** Makes again what Undo took back last, while nothing was changed since. */
+    canRedo: can.redo,
+    redo: () => queue('undid'),
     undoing: undo.isPending,
     /** `change` was taken back: it is not left to undo. */
     undone,
     /** Arranging ends or the office is reset: what was done before is not taken back from here. */
-    forget: () => keepDone([]),
+    forget: () => {
+      era.current++;
+      keep([], []);
+    },
   };
 }
 
@@ -159,7 +190,7 @@ export function useArrange({ workspace, held }: { workspace: string; held: Held 
       setPicked(piece);
       carry({ piece, from: at, by: [0, 0] });
     },
-    /** Takes up a kind from the tray, put down where the pointer next is on the floor. */
+    /** Takes up a kind from the panel, put down where the pointer next is on the floor. */
     takeKind: (kind: Kind) => {
       setPicked(null);
       carry({ kind, at: null });

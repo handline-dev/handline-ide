@@ -15,16 +15,16 @@ import { EVENING_YARD } from '#src/town/palette.ts';
 import type { Way } from '#src/town/door.tsx';
 import { useWalker } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
-import { stopOf, tiltedOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
+import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
 import { stageLooks, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { useErrands } from '#src/town/errands.ts';
-import { litFrame, roomFit } from '#src/town/pan.ts';
+import { fitAround, litFrame, roomFit } from '#src/town/pan.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
 import type { Pair } from '#src/town/zoom.ts';
-import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
+import { RoomMenu, useDensity, type Offices } from '#src/town/RoomMenu.tsx';
 import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
@@ -33,25 +33,23 @@ import { NearWindow } from '#src/town/NearWindow.tsx';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomButtons } from '#src/town/officeView.tsx';
+import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture, type Tilt } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
-import { pitchAt, tiltAt, useTilt } from '#src/town/tilt.ts';
-import { EDIT_PITCH } from '#src/town/view.ts';
-import { ArrangeBar, ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
-import { ArrangeTray, TRAY_H } from '#src/town/ArrangeTray.tsx';
+import { ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
+import { ArrangePanel, type OfficeShape } from '#src/town/ArrangePanel.tsx';
 import { Hanging, hangsOn } from '#src/town/Hanging.tsx';
-import { HistoryButton, OfficeHistory } from '#src/town/OfficeHistory.tsx';
+import { OfficeHistory } from '#src/town/OfficeHistory.tsx';
 import { Told } from '#src/town/Told.tsx';
-import { VisitBar, type Visits } from '#src/town/Visit.tsx';
 import { wayOut } from '#src/town/moves.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
 import type { Office as KeptOffice } from '@handline/client';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
+import { usePan } from '#src/town/arrangePan.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
 const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
@@ -72,8 +70,10 @@ function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
 
 /** No piece off from where it is drawn. */
 const NONE_OFF: Off = new Map();
-/** How much of the pane's bottom the history keeps clear of: the zoom buttons. */
-const HISTORY_CLEAR = 112;
+/** The office is drawn by its own camera, its people shown. */
+const AS_IS: Tilt = { pitch: null, grid: 0, people: 1 };
+/** How much of the pane's bottom a phone's history keeps clear of: the zoom. */
+const HISTORY_CLEAR = 56;
 
 type Props = {
   house: House;
@@ -87,15 +87,14 @@ type Props = {
   /** An example office's layout, wide when left out. Given, the office is a preview of it: its people go without names, which would cover the
    *  signs of its rooms as small as it is. */
   shown?: Density;
-  /** The offices to visit from here; `back` in it: this one is being visited, so it only shows. */
-  visits?: Visits;
+  /** The offices to go to from here. */
+  offices?: Offices;
   /** The room is first drawn. */
   onShown?: () => void;
 };
 
 export function Inside(props: Props) {
-  const { house, demo = false, shown, visits } = props;
-  const visiting = !!visits?.back;
+  const { house, demo = false, shown, offices } = props;
   const crowd = useCrowd();
   // One size whatever the room or the pane: a room smaller than the pane sits in its middle, a bigger one follows the founder. One walking
   // to its desk sits before its screen lights.
@@ -105,6 +104,7 @@ export function Inside(props: Props) {
   const [chosen, setDensity] = useDensity(room);
   const density = demo ? (shown ?? 'wide') : chosen;
   const [layout, reroll] = useLayout(room, density === 'roomy' && hasMeeting(house.people.length));
+  const [history, setHistory] = useState(false);
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);
   const desks = useToDesks(crowd, steady);
@@ -114,13 +114,10 @@ export function Inside(props: Props) {
   // Arranged, the office is drawn from the layout the daemon holds, so its pieces are the ones a change names.
   const [arranging, setArranging] = useState(false);
   const editing: Held | null = arranging && held?.layout ? { version: held.version, layout: held.layout } : null;
-  const t = useTilt(!!editing);
-  const vacant = tiltAt(t).people === 0;
   const given = useErrands(crowd, steady);
-  const { office, drawn } = useOffice({ house: given, dark: desks, density, layout, arranged: editing ?? arranged, vacant, where: room });
-  // Visited, it only shows, whatever the founder may do in it.
-  const seen = visiting && held ? { ...held, may: { arrange: false, hang: false } } : held;
-  useOfferOffice({ workspace: house.key, held, drawn: kept && !visiting ? drawn?.plan.offer : null });
+  const { office, drawn } = useOffice({ house: given, dark: desks, density, layout, arranged: editing ?? arranged, where: room });
+  useOfferOffice({ workspace: house.key, held, drawn: kept ? drawn?.plan.offer : null });
+  const shape: OfficeShape = { density, onDensity: setDensity, arranged: !!arranged, aside: !!held?.aside, onReroll: reroll };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InBar side="left">
@@ -134,20 +131,14 @@ export function Inside(props: Props) {
           <RoomMenu
             team={house.key}
             name={house.name}
-            fixed={house.hq || visiting}
-            density={density}
-            arranged={!!arranged}
-            onDensity={setDensity}
-            aside={!!held?.aside}
-            preview={(d) => <Preview house={house} shown={d} />}
-            onReroll={reroll}
-            visits={visits}
-            onArrange={held?.may.arrange && held.layout && !arranging ? () => setArranging(true) : undefined}
+            fixed={house.hq}
+            offices={offices}
+            onArrange={held?.may.arrange && held.layout ? () => setArranging(true) : undefined}
+            onHistory={held ? () => setHistory(true) : undefined}
           />
         )}
         <HereWord />
       </InBar>
-      {visits?.back && <VisitBar onBack={visits.back} />}
       {/* Until the worker hands over the first drawing, the pane stays empty. */}
       {drawn ? (
         <InRoom
@@ -155,9 +146,11 @@ export function Inside(props: Props) {
           crowd={crowd}
           office={office}
           drawn={drawn}
-          held={seen}
+          held={held}
           editing={editing}
-          t={t}
+          shape={shape}
+          history={history}
+          onHistory={setHistory}
           onDone={() => setArranging(false)}
         />
       ) : (
@@ -180,26 +173,30 @@ function InRoom({
   drawn,
   held,
   editing,
-  visits,
-  t,
+  shape,
+  history,
+  onHistory,
   onDone,
   onShown,
-}: Props & { crowd: Crowd; office: Office; drawn: Drawn; held: KeptOffice | null; editing: Held | null; t: number; onDone: () => void }) {
+}: Props & {
+  crowd: Crowd;
+  office: Office;
+  drawn: Drawn;
+  held: KeptOffice | null;
+  editing: Held | null;
+  shape: OfficeShape;
+  history: boolean;
+  onHistory: (open: boolean) => void;
+  onDone: () => void;
+}) {
   const [pane, [pw, ph]] = useSize();
-  // Arranged, the people fade and the camera tilts down to the floor's squares at the room's middle (tilt.ts); `seen` is the room as
-  // that camera has it.
-  const { people: shown, k } = tiltAt(t);
-  const tilt: Tilt = { pitch: k > 0 ? pitchAt(k) : null, grid: k, people: shown };
-  const seen = tilt.pitch === null ? drawn : tiltedOf(drawn, tilt.pitch);
   // Arranged, a piece stands where it was put before the picture is laid out again; otherwise it moves with the people at it.
-  const off = t > 0 && held?.layout ? offOf(drawn.plan.stood, held.layout) : NONE_OFF;
+  const off = editing && held?.layout ? offOf(drawn.plan.stood, held.layout) : NONE_OFF;
   const arranging = useArrange({ workspace: house.key, held: editing });
   const a = editing ? arranging : null;
-  const [history, setHistory] = useState(false);
   const narrow = useNarrow();
   // After a reset nothing of a change is left to take back.
   const undoes = !!held?.may.arrange && held.arranged && !narrow;
-  const historyButton = <HistoryButton open={history} onFlip={() => setHistory((h) => !h)} />;
   useArrangeKeys(a);
   const done = () => {
     arranging.cancel();
@@ -216,7 +213,7 @@ function InRoom({
   const screen = useScreenRatio();
   const within = (s: number) => wholePixels(s, screen, 'within');
   const shownAt = (z: number) => (room ? within(fit * z) : wholePixels(fit * z, screen, 'nearest'));
-  const { zoom, step, can } = useOfficeZoom(pane, shownAt);
+  const { zoom, step, to, can } = useOfficeZoom(pane, shownAt);
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -236,24 +233,26 @@ function InRoom({
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
   const lit = useSpot({ drawn, spot });
-  // Where the founder stood as arranging began, kept: the founder does not walk while it is arranged.
-  const [here, setHere] = useState<Pair | null>(null);
-  if (editing && !here) setHere(founder.get()?.at ?? drawn.ground.entry);
-  else if (!editing && k === 0 && here) setHere(null);
-  const middle: Pair = [drawn.plan.frame.w / 2, drawn.plan.frame.d / 2];
   // In an example office, what is lit is brought up close, the view kept inside the walls.
   const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD, shown: within }) : null;
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
-  // Arranged, the view goes out as it tilts till the whole room is in it, over the tray.
-  const own = shownAt(zoom);
-  const whole = pw > 0 ? Math.min(own, within(roomFit(tiltedOf(drawn, EDIT_PITCH).shape, [pw, Math.max(ph - TRAY_H, ph / 2)]).scale)) : own;
-  const scale = near ? near.scale : own + (whole - own) * k;
-  let hold: Pair | null = null;
-  if (k > 0 && here) {
-    const [x, y] = seen.ground.toPixel(here[0] + (middle[0] - here[0]) * k, 0, here[1] + (middle[1] - here[1]) * k);
-    // In the middle of what the tray leaves of the pane.
-    hold = seen.ground.toFloor(x, y + (TRAY_H * k) / 2 / scale);
-  }
+  const scale = near ? near.scale : shownAt(zoom);
+  // Arranged, the founder does not walk: a drag on the bare floor moves the view.
+  const { hold, press } = usePan({
+    pane,
+    on: !!editing,
+    start: () => founder.get()?.at ?? drawn.ground.entry,
+    ground: drawn.ground,
+    size: [drawn.plan.frame.w, drawn.plan.frame.d],
+    scale,
+    free: () => !arranging.carried,
+  });
+  // Fit: the whole room in the pane round what the view holds, the founder or, arranged, the floor point it was moved to.
+  const fitAll = () => {
+    const at = hold ?? founder.get()?.at ?? drawn.ground.entry;
+    const all = fitAround(drawn.shape, drawn.ground.toPixel(at[0], 0, at[1]), [pw, ph]);
+    if (pw > 0) to(within(all) / fit);
+  };
   const focus: Pair | null = near?.mid ?? room?.mid ?? null;
   // Come in by the door, the founder faces into the room while it swings shut, the view on the founder from the start (Followed).
   useEffect(() => {
@@ -318,8 +317,8 @@ function InRoom({
         <Followed
           pane={pane}
           founder={founder}
-          room={roomOf(seen)}
-          newest={hold ? undefined : { room: () => roomOf(office.shown() ?? drawn), follow: office.subscribe }}
+          room={roomOf(drawn)}
+          newest={{ room: () => roomOf(office.shown() ?? drawn), follow: office.subscribe }}
           hold={hold}
           size={[pw, ph]}
           scale={scale}
@@ -332,59 +331,56 @@ function InRoom({
               <MotionsOf value={motions}>
                 <div
                   className="relative"
-                  style={{ width: seen.w * scale, height: seen.h * scale }}
+                  style={{ width: drawn.w * scale, height: drawn.h * scale }}
                   role="img"
                   aria-label={`${house.name}'s office`}
                 >
-                  <Layer drawn={seen} scale={scale}>
+                  <Layer drawn={drawn} scale={scale}>
                     <Lawn
                       w={drawn.stage.floor.cols * drawn.stage.floor.cell}
                       d={drawn.stage.floor.rows * drawn.stage.floor.cell}
                       y={-SLAB}
                       dusk={EVENING_YARD}
-                      toPixel={tilt.pitch === null ? undefined : seen.ground.toPixel}
                     />
                   </Layer>
                   <OfficePicture
-                    drawn={seen}
+                    drawn={drawn}
                     scale={scale}
                     seeThrough={seeThrough}
-                    tilt={tilt}
+                    tilt={AS_IS}
                     off={off}
-                    onPoint={t === 0 ? pointAtRoom : undefined}
-                    onPress={a && tilt.pitch !== null ? pressOf(a, seen.ground.toFloor) : undefined}
+                    onPoint={editing ? undefined : pointAtRoom}
+                    onPress={a ? press(pressOf(a, drawn.ground.toFloor)) : undefined}
                     onShown={onShown}
                   >
-                    <Layer drawn={seen} scale={scale} shown={shown}>
+                    <Layer drawn={drawn} scale={scale}>
                       <FloorCursor at={cursor.at} />
                       {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
                     </Layer>
                     <People founder={founder} crowd={crowd} cheers={cheers} />
-                    <Layer drawn={seen} scale={scale} shown={shown}>
-                      {!previewed && <Names drawn={drawn} crowd={crowd} scale={scale} hires={!visits?.back} />}
+                    <Layer drawn={drawn} scale={scale}>
+                      {!previewed && <Names drawn={drawn} crowd={crowd} scale={scale} />}
                     </Layer>
                     {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
                   </OfficePicture>
-                  <Layer drawn={seen} scale={scale} shown={shown}>
+                  <Layer drawn={drawn} scale={scale}>
                     <Bubbles drawn={drawn} crowd={crowd} />
                     <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
                     {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
                   </Layer>
-                  {a && editing && k === 1 && (
+                  {a && editing && (
                     <>
-                      <Layer drawn={seen} scale={scale}>
-                        <ArrangeFloor a={a} layout={editing.layout} drawn={drawn.plan.stood} toPixel={seen.ground.toPixel} />
+                      <Layer drawn={drawn} scale={scale}>
+                        <ArrangeFloor a={a} layout={editing.layout} drawn={drawn.plan.stood} toPixel={drawn.ground.toPixel} />
                       </Layer>
-                      <ArrangeOver a={a} layout={editing.layout} toPixel={seen.ground.toPixel} scale={scale} />
+                      <ArrangeOver a={a} layout={editing.layout} tall={drawn.plan.tall} toPixel={drawn.ground.toPixel} scale={scale} />
                     </>
                   )}
                 </div>
               </MotionsOf>
-              {!demo && t === 0 && (
-                <Targets drawn={drawn} scale={scale} house={house} hires={!visits?.back} founder={founder} onOut={goOut} />
-              )}
-              {held?.arranged && t === 0 && <Told held={held} scale={scale} undoes={undoes} />}
-              {held && pinned && t === 0 && (
+              {!demo && !editing && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
+              {held?.arranged && !editing && <Told held={held} scale={scale} undoes={undoes} />}
+              {held && pinned && !editing && (
                 <Hanging
                   key={pinned}
                   held={held}
@@ -398,31 +394,18 @@ function InRoom({
             </>
           )}
         </Followed>
-        {!near && <ZoomButtons can={can} step={step} />}
-        {!demo && t === 0 && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} />}
-        {held && !visits?.back && !editing && <InBar side="right">{historyButton}</InBar>}
-        {held && history && !visits?.back && (
+        {!near && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
+        {!demo && !editing && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} />}
+        {held && history && (
           <OfficeHistory
             workspace={house.key}
             undoes={undoes}
-            bottom={editing ? TRAY_H : HISTORY_CLEAR}
+            bottom={narrow ? HISTORY_CLEAR : 12}
             onUndone={arranging.undone}
-            onClose={() => setHistory(false)}
+            onClose={() => onHistory(false)}
           />
         )}
-        {a && editing && (
-          <>
-            <ArrangeBar
-              a={a}
-              workspace={house.key}
-              layout={editing.layout}
-              people={house.people.length}
-              history={historyButton}
-              onDone={done}
-            />
-            {k === 1 && <ArrangeTray a={a} />}
-          </>
-        )}
+        {a && editing && <ArrangePanel a={a} workspace={house.key} shape={shape} onClose={done} />}
       </div>
     </OfficeNow>
   );
@@ -430,9 +413,3 @@ function InRoom({
 
 /** What of `drawn` places the room in the pane (Followed.tsx). */
 const roomOf = (drawn: Drawn) => ({ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean, shape: drawn.shape });
-
-/** `house`'s office drawn `shown`, to look at: under its own key, so walking in it leaves the founder where it stands in the office. */
-function Preview({ house, shown }: { house: House; shown: Density }) {
-  const [copy] = useState<House>(() => ({ ...house, key: `pick:${house.key}` }));
-  return <Inside key={shown} house={copy} cameIn={false} onBack={() => undefined} demo shown={shown} />;
-}

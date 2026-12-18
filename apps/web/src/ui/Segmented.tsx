@@ -10,6 +10,7 @@ export function Segmented<T extends string>({
   label,
   icon,
   disabled,
+  fill,
 }: {
   value: T;
   options: readonly T[];
@@ -17,11 +18,13 @@ export function Segmented<T extends string>({
   onChange: (t: T) => void;
   label: string;
   disabled?: boolean;
+  /** As wide as its place, the choices sharing it. */
+  fill?: boolean;
   /** An icon before each choice's word. */
   icon?: (t: T) => ReactNode;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex w-fit gap-0.5 rounded-lg bg-surface p-1">
+    <div role="radiogroup" aria-label={label} className={`flex gap-0.5 rounded-lg bg-surface p-1 ${fill ? 'w-full' : 'w-fit'}`}>
       {options.map((o) => (
         <button
           key={o}
@@ -31,7 +34,7 @@ export function Segmented<T extends string>({
           disabled={disabled}
           onClick={() => onChange(o)}
           title={icon ? word(o) : undefined}
-          className="flex h-6 items-center justify-center gap-1.5 rounded-sm px-2 text-xs text-muted enabled:hover:text-fg disabled:opacity-50 aria-checked:bg-bg aria-checked:text-fg"
+          className={`flex h-6 items-center justify-center gap-1.5 rounded-sm px-2 ${fill ? 'flex-1' : ''} text-xs text-muted enabled:hover:text-fg disabled:opacity-50 aria-checked:bg-bg aria-checked:text-fg`}
         >
           {icon?.(o)}
           {/* With an icon, a narrow bar (its parent an @container) shows the icon alone and the word on hover. */}

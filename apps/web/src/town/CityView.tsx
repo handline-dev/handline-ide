@@ -22,7 +22,7 @@ import { CITY_PERSON_PX, HQ_SCREEN, type Door } from '#src/town/street.ts';
 import { WaitsBoard, WaitsPlate } from '#src/town/WaitsBoard.tsx';
 import { NEAR_PX } from '#src/town/view.ts';
 import { leanBy } from '#src/town/pan.ts';
-import { ZoomButtons } from '#src/town/officeView.tsx';
+import { ZoomPill } from '#src/town/officeView.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 import type { Spot } from '#src/town/walk.ts';
 
@@ -40,6 +40,8 @@ const AT_DOOR = 0.7;
 const DOORSTEP = 0.3;
 /** At its door: before its front, or in its doorway. */
 const atDoor = (d: Door, [x, z]: Spot) => x > d.x0 && x < d.x1 && z > Math.min(d.front, d.inside[1] - 0.01) && z - d.front < AT_DOOR;
+/** The close-up's scale, shown as 100%. */
+const CLOSE = NEAR_PX / CITY_PERSON_PX;
 /** A door swinging; `from` is where the founder stood when it began to open. */
 type Swinging = { key: string; way: Way; from?: Spot };
 
@@ -149,7 +151,7 @@ export function CityView({
     look: town.look,
     middle: town.frame.middle,
     span: [0, town.room.w],
-    close: NEAR_PX / CITY_PERSON_PX,
+    close: CLOSE,
   });
   // The camera stands across from what the pane's middle shows, wherever the founder is.
   const aimed = useSyncExternalStore(camera.subscribe, () => stepOf(camera.eye(), town.room.w));
@@ -283,7 +285,7 @@ export function CityView({
           </svg>
         )}
       </Placed>
-      {can && <ZoomButtons can={{ in: level < 1, out: level > 0 }} step={camera.step} />}
+      {can && <ZoomPill can={{ in: level < 1, out: level > 0 }} step={camera.step} percent={(scale / CLOSE) * 100} onFit={camera.fit} />}
     </div>
   );
 }

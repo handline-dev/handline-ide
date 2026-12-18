@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
+import { fitAround, followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
 import { aimOf, xAt } from '#src/town/aim.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { fittedRoom } from '#src/town/fit.ts';
@@ -27,6 +27,15 @@ describe('roomFit', () => {
     expect(wide.scale).toBeCloseTo(0.9);
     expect(wide.mid).toEqual([300, 200]);
     expect(roomFit(shape, [400, 3000]).scale).toBeCloseTo(0.9);
+  });
+});
+
+describe('fitAround', () => {
+  it('shows the whole room with the founder held in the middle: its farthest edge on each side in most of the half pane', () => {
+    const shape: Shape = { top: 50, bottom: 350, side: (y) => (y < 200 ? [200, 400] : [100, 500]) };
+    // In the room's middle the room is 400 wide and 300 high round it; at its front door, all 300 rows are above.
+    expect(fitAround(shape, [300, 200], [800, 600])).toBeCloseTo(1.8);
+    expect(fitAround(shape, [300, 350], [800, 600])).toBeCloseTo(0.9);
   });
 });
 

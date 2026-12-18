@@ -10,8 +10,8 @@ import type { Pair } from '#src/town/zoom.ts';
 export type Stood = { entry: Spot; at: Spot; facing: Facing; seated: boolean };
 /** The city's view (camera.tsx): its zoom level, where its picture sits and where the camera stands across. */
 export type Sight = { level: number; o: Pair; eye: number | null };
-/** `house`: the office it is in, null in the city; `from`: the office that one is visited from. `stood`: by place, 'city' or a house's key. */
-export type Whereabouts = { house: string | null; from: string | null; stood: Record<string, Stood>; sight: Sight };
+/** `house`: the office it is in, null in the city. `stood`: by place, 'city' or a house's key. */
+export type Whereabouts = { house: string | null; stood: Record<string, Stood>; sight: Sight };
 
 const KEY = 'town-whereabouts';
 /** How long after a change it is saved: a walk is many changes. */
@@ -30,7 +30,6 @@ function saved(): Whereabouts {
   const was = read<Partial<Whereabouts> | null>(KEY, null);
   return {
     house: keyOr(was?.house),
-    from: keyOr(was?.from),
     stood: Object.fromEntries(Object.entries(was?.stood ?? {}).filter(([, s]) => isStood(s))),
     sight: isSight(was?.sight) ? was.sight : CLOSE_UP,
   };
@@ -55,9 +54,9 @@ function set(next: Partial<Whereabouts>) {
 
 export const whereabouts = {
   get: () => now,
-  /** Into `house`'s office, visited from `from`'s or not, or out to the city. */
-  went: (house: string | null, from: string | null) => {
-    if (house !== now.house || from !== now.from) set({ house, from });
+  /** Into `house`'s office, or out to the city. */
+  went: (house: string | null) => {
+    if (house !== now.house) set({ house });
   },
   /** Standing in `where`. */
   stood: (where: string, at: Stood) => set({ stood: { ...now.stood, [where]: at } }),

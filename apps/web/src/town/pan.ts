@@ -28,6 +28,15 @@ export function roomFit(shape: Shape, [pw, ph]: Pair): { scale: number; mid: Pai
   return { scale: ROOM_SHARE * Math.min(pw / r.w, ph / r.h), mid: [r.x + r.w / 2, r.y + r.h / 2] };
 }
 
+/** The scale at which the whole room (`shape`) is in the pane with picture pixel `at` in its middle, as the view follows the founder: the
+ *  room's farthest edge from it on each side reaches to most of the pane's half. */
+export function fitAround(shape: Shape, at: Pair, [pw, ph]: Pair): number {
+  const r = roomBox(shape);
+  const across = Math.max(at[0] - r.x, r.x + r.w - at[0]);
+  const down = Math.max(at[1] - r.y, r.y + r.h - at[1]);
+  return ROOM_SHARE * Math.min(pw / 2 / across, ph / 2 / down);
+}
+
 /** How much closer than the room's fit a lit thing of an example office is shown, and the screen pixels kept between it and the view's edge. */
 const LIT_ZOOM = 1.7;
 const LIT_EDGE = 24;

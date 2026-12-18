@@ -1,13 +1,12 @@
 // The town in the steps Back and Forward walk (layout/nav.ts): a step carries where the founder is in the town (the office, or the
-// city, and whether the office is visited) and its windows. Entering or leaving an office and bringing up a tab are steps; any other change rewrites the step it is on.
+// city) and its windows. Entering or leaving an office and bringing up a tab are steps; any other change rewrites the step it is on.
 // Choosing the town's mode is no step: the town's Back stops at the step the town opened on.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { nav, useTownCanGo } from '#src/layout/nav.ts';
 import type { Side, Windows } from '#src/town/windows.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
 
-/** `from`: the office `house` is visited from, null when it is not visited. */
-export type Place = { house: string | null; from: string | null; windows: Windows };
+export type Place = { house: string | null; windows: Windows };
 /** The Nearby window by the thing `key` (near.ts), at `side`, as a step keeps it: `up` on the one left from it, which Back brings up again;
  *  not `up` on the one gone to, where Forward shuts it. */
 export type NearStop = { key: string; opens: string; title: string; side: Side; up: boolean };
@@ -53,7 +52,7 @@ export function useTownHistory(place: Place, restore: (p: Place, near: NearStop 
     Object.assign(on, { place: null, near: null });
     return nav.enterTown<Kept>({ ...(JSON.parse(opened.current) as Place), near: null }, ({ near, ...p }) => {
       Object.assign(on, { place: JSON.stringify(p), near });
-      whereabouts.went(p.house, p.from);
+      whereabouts.went(p.house);
       draw.current(p, near);
     });
   }, []);
@@ -65,7 +64,7 @@ export function useTownHistory(place: Place, restore: (p: Place, near: NearStop 
     on.place = json;
     if (push) on.near = near;
     const at = JSON.parse(json) as Place;
-    whereabouts.went(at.house, at.from);
+    whereabouts.went(at.house);
     nav.town({ ...at, near: on.near } satisfies Kept, { push });
   });
 }
