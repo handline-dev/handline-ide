@@ -25,40 +25,65 @@ function farChairs(blocks: readonly Block[]): Chair[] {
   });
 }
 
+/** The chair each agent's temps last sat on, by agent then temp: a temp stays on it while it is there, so one going home moves nobody. */
+const sat = new Map<string, Map<string, Chair>>();
+
+const same = (a: Chair, b: Chair) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01;
+
+/** A laptop open on `chair`'s table toward its sitter, the lid's back to the camera at the laptop's near edge, and a lamp by it. */
+function laptopAt({ blocks, put }: ReturnType<typeof pen>, key: string, chair: Chair) {
+  const [x0, z0, y] = [chair.x - LAPTOP.w / 2, chair.z + 0.06, chair.top];
+  const part = `laptop:${key}`;
+  blocks.push({ from: [x0, y, z0], to: [x0 + LAPTOP.w, y + 0.012, z0 + LAPTOP.d], kind: 'thing', part, colour: BASE });
+  blocks.push({
+    from: [x0, y + 0.012, z0 + LAPTOP.d - 0.012],
+    to: [x0 + LAPTOP.w, y + 0.012 + LAPTOP.lid, z0 + LAPTOP.d],
+    kind: 'thing',
+    part,
+    colour: LID,
+  });
+  deskLamp({ put, x: x0 + LAPTOP.w + 0.04, z: z0, y });
+}
+
 /** `room` with each agent's temps at work seated at its tables, a laptop open before each and a lamp by it; a temp with no chair left
- *  is not drawn. */
+ *  is not drawn. A temp keeps the chair it had while that chair is still there, so one going home moves nobody. */
 export function withHelpers(room: Room): Room {
   // In key order, so a temp's chair does not hang on the order the agents come in.
   const wanted = room.people
     .flatMap((p) => (p.helpers ?? []).map((h) => ({ helper: h, of: p.key })))
     .sort((a, b) => a.helper.key.localeCompare(b.helper.key));
+  const had = new Map(room.people.map((p) => [p.key, sat.get(p.key)]));
+  for (const p of room.people) sat.delete(p.key);
   if (!wanted.length) return room;
   const free = farChairs(room.blocks);
-  const places: Place[] = [];
-  const { blocks, put } = pen();
+  const chosen = new Map<string, Chair>();
   for (const { helper, of } of wanted) {
+    const was = had.get(of)?.get(helper.key);
+    const i = was ? free.findIndex((c) => same(c, was)) : -1;
+    if (i >= 0) chosen.set(helper.key, free.splice(i, 1)[0]);
+  }
+  const taken = () => [...chosen.values()];
+  for (const { helper, of } of wanted) {
+    if (chosen.has(helper.key)) continue;
     // Nearest its agent's desk, wherever the agent itself is now.
     const desk = room.blocks.find((b) => b.tag === `desk:${of}`);
     const [ox, oz] = desk ? [(desk.from[0] + desk.to[0]) / 2, (desk.from[2] + desk.to[2]) / 2] : [0, 0];
     const near = (c: Chair) => Math.hypot(c.x - ox, c.z - oz);
     // A chair beside a taken one only when no other is left, so two names side by side do not crowd.
-    const beside = (c: Chair) => places.some((p) => Math.abs(p.x - c.x) < SPACED && Math.abs(p.z + INTO_SEAT - c.z) < 0.01);
+    const beside = (c: Chair) => taken().some((t) => Math.abs(t.x - c.x) < SPACED && Math.abs(t.z - c.z) < 0.01);
     free.sort((a, b) => Number(beside(a)) - Number(beside(b)) || near(a) - near(b));
     const chair = free.shift();
     if (!chair) break;
-    places.push({ person: helper, x: chair.x, z: chair.z - INTO_SEAT, how: 'table', of });
-    // Open toward its sitter: the lid's back to the camera at the laptop's near edge.
-    const [x0, z0, y] = [chair.x - LAPTOP.w / 2, chair.z + 0.06, chair.top];
-    const part = `laptop:${helper.key}`;
-    blocks.push({ from: [x0, y, z0], to: [x0 + LAPTOP.w, y + 0.012, z0 + LAPTOP.d], kind: 'thing', part, colour: BASE });
-    blocks.push({
-      from: [x0, y + 0.012, z0 + LAPTOP.d - 0.012],
-      to: [x0 + LAPTOP.w, y + 0.012 + LAPTOP.lid, z0 + LAPTOP.d],
-      kind: 'thing',
-      part,
-      colour: LID,
-    });
-    deskLamp({ put, x: x0 + LAPTOP.w + 0.04, z: z0, y });
+    chosen.set(helper.key, chair);
   }
-  return { ...room, places: [...room.places, ...places], blocks: [...room.blocks, ...blocks] };
+  const places: Place[] = [];
+  const drawn = pen();
+  for (const { helper, of } of wanted) {
+    const chair = chosen.get(helper.key);
+    if (!chair) continue;
+    places.push({ person: helper, x: chair.x, z: chair.z - INTO_SEAT, how: 'table', of });
+    laptopAt(drawn, helper.key, chair);
+    sat.set(of, (sat.get(of) ?? new Map<string, Chair>()).set(helper.key, chair));
+  }
+  return { ...room, places: [...room.places, ...places], blocks: [...room.blocks, ...drawn.blocks] };
 }

@@ -44,4 +44,34 @@ describe('withHelpers', () => {
     const plain = room([person('a')], one);
     expect(withHelpers(plain)).toBe(plain);
   });
+
+  it('keeps each temp on its chair when another of its agent goes home, and a new one takes the nearest free chair', () => {
+    const blocks = [box([3.5, 0, 0], [4.5, 0.4, 0.6], 'desk:b'), ...table([1.5, 2.6, 3.1, 3.6])];
+    const seated = (keys: string[]) =>
+      withHelpers(
+        room(
+          [
+            person(
+              'b',
+              keys.map((k) => person(k)),
+            ),
+          ],
+          blocks,
+        ),
+      ).places.map((p) => [p.person.key, p.x]);
+    expect(seated(['b-2', 'b-3', 'b-4'])).toEqual([
+      ['b-2', 3.6],
+      ['b-3', 2.6],
+      ['b-4', 1.5],
+    ]);
+    expect(seated(['b-2', 'b-4'])).toEqual([
+      ['b-2', 3.6],
+      ['b-4', 1.5],
+    ]);
+    expect(seated(['b-2', 'b-4', 'b-5'])).toEqual([
+      ['b-2', 3.6],
+      ['b-4', 1.5],
+      ['b-5', 2.6],
+    ]);
+  });
 });
