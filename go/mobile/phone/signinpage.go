@@ -22,11 +22,12 @@ const signInWait = 5 * time.Minute
 // SignInPage is a sign-in with a provider through a browser (docs/account-server.md, loopback): the native side shows URL in the
 // system's sign-in sheet, and Code waits for the one-time code the account server sends back to this phone's own listener.
 type SignInPage struct {
-	url  string
-	srv  *http.Server
-	got  chan string // the code, "" when the person did not sign in
-	stop chan struct{}
-	once sync.Once
+	url      string
+	verifier string // the PKCE verifier of the challenge in url
+	srv      *http.Server
+	got      chan string // the code, "" when the person did not sign in
+	stop     chan struct{}
+	once     sync.Once
 }
 
 // InviteSignInPage starts a sign-in with provider (google or github) at the account server of the invite link.
@@ -51,7 +52,8 @@ func startSignInPage(server, provider string) (*SignInPage, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &SignInPage{got: make(chan string, 1), stop: make(chan struct{})}
+	verifier, challenge := accountsrv.PKCE()
+	p := &SignInPage{verifier: verifier, got: make(chan string, 1), stop: make(chan struct{})}
 	p.srv = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if r.URL.Path != "/"+route || q.Get("state") != state {
@@ -72,7 +74,8 @@ func startSignInPage(server, provider string) (*SignInPage, error) {
 	})}
 	go func() { _ = p.srv.Serve(ln) }()
 	back := fmt.Sprintf("http://%s/%s", ln.Addr(), route)
-	p.url = fmt.Sprintf("%s/v1/signin/%s?%s", strings.TrimRight(server, "/"), provider, url.Values{"redirect_uri": {back}, "state": {state}}.Encode())
+	p.url = fmt.Sprintf("%s/v1/signin/%s?%s", strings.TrimRight(server, "/"), provider, url.Values{"redirect_uri": {back}, "state": {state},
+		"code_challenge": {challenge}, "code_challenge_method": {"S256"}}.Encode())
 	return p, nil
 }
 
@@ -84,6 +87,9 @@ func random(n int) string {
 
 // URL is the page to show.
 func (p *SignInPage) URL() string { return p.url }
+
+// Verifier is the PKCE verifier InviteSignIn redeems Code's code with.
+func (p *SignInPage) Verifier() string { return p.verifier }
 
 // Code waits for the browser to come back: the one-time code, an error when the person did not sign in, Stop was called, or the wait
 // passed. The listener ends with it.

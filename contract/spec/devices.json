@@ -882,6 +882,14 @@
      "description": "The one-time code a browser sign-in gave the app's loopback listener; without it the daemon starts a device code sign-in."
     },
     {
+     "name": "code_verifier",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The PKCE verifier whose S256 challenge started that browser sign-in; the account server redeems code only with it."
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {

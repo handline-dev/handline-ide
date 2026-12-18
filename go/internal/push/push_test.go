@@ -34,7 +34,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{srv: accounttest.Start(), store: db.DeviceStore{DB: storetest.Open(t)}, keys: map[string]*ecdh.PrivateKey{}}
 	t.Cleanup(r.srv.Close)
-	g, err := accountsrv.New(r.srv.URL).FinishSignIn("code", "desktop", "", "")
+	g, err := accountsrv.New(r.srv.URL).FinishSignIn("code", "verifier", "desktop", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

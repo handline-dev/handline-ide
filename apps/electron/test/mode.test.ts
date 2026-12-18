@@ -22,6 +22,16 @@ test('the defaults: open at login on; login and quiet quit stay', () => {
   assert.deepEqual(f.read(), { openAtLogin: false, quietQuit: true });
 });
 
+test('a cluster joined by an invite stays marked so across a restart', () => {
+  const f = new SettingsFile(tmp());
+  const clusters = [
+    { id: '0123abcd', name: 'Blue', port: 50100, invited: true as const },
+    { id: '4567cdef', name: 'Red' },
+  ];
+  f.write({ openAtLogin: true, clusters });
+  assert.deepEqual(f.read().clusters, clusters);
+});
+
 test('a pairing with another device kept by an older app is not used', () => {
   const file = tmp();
   fs.writeFileSync(file, JSON.stringify({ mode: 'connect', remote: master }));

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { browserSignIn } from '#src/browser-signin.ts';
 import { inviteId, inviteOf, ownServer, signedInAs } from '#src/invite.ts';
 
@@ -14,7 +15,7 @@ const comeBack = (back: Record<string, string>, state?: string) => async (url: s
 
 test('the browser comes back to the loopback listener with the code; its address and the provider page are as the server reads them', async () => {
   let opened = '';
-  const code = await browserSignIn({
+  const got = await browserSignIn({
     server: 'https://accounts.test/',
     provider: 'github',
     open: (url) => {
@@ -22,8 +23,11 @@ test('the browser comes back to the loopback listener with the code; its address
       return comeBack({ code: 'c0de' })(url);
     },
   });
-  assert.equal(code, 'c0de');
+  assert.equal(got.code, 'c0de');
   const u = new URL(opened);
+  assert.match(got.verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(u.searchParams.get('code_challenge'), createHash('sha256').update(got.verifier).digest('base64url'));
+  assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(`${u.origin}${u.pathname}`, 'https://accounts.test/v1/signin/github');
   assert.match(u.searchParams.get('redirect_uri')!, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/);
   assert.ok(u.searchParams.get('state')!.length <= 128);

@@ -30,7 +30,7 @@ func TestLiveAMachineJoinsOverTheRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	st, err := d.startSignIn("")
+	st, err := d.startSignIn("", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,9 +23,9 @@ func readInvite(link string) (hlclient.Invite, string, error) {
 }
 
 // InviteSignIn signs this phone in at the invite link's account server with code, the one-time code a browser sign-in gave (SignInPage),
-// which spends the invite and makes this phone the invited person's: the account's email, which their name is filled from. With no
+// and verifier, that page's PKCE verifier, which spends the invite and makes this phone the invited person's: the account's email, which their name is filled from. With no
 // code it is the email of a sign-in kept for the link, "" for none.
-func (c *Client) InviteSignIn(link, code string) (string, error) {
+func (c *Client) InviteSignIn(link, code, verifier string) (string, error) {
 	in, id, err := readInvite(link)
 	if err != nil {
 		return "", err
@@ -34,7 +34,7 @@ func (c *Client) InviteSignIn(link, code string) (string, error) {
 		k, _ := accountsrv.Load(id)
 		return k.Email, nil
 	}
-	return hlclient.SignInInvite(id, in, hlclient.SignIn{Code: code}, "ios")
+	return hlclient.SignInInvite(id, in, hlclient.SignIn{Code: code, Verifier: verifier}, "ios")
 }
 
 // InviteJoin joins the cluster of the invite link this phone signed in with, as the invited person named name, its device named device,

@@ -9,7 +9,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `signin.status` | owner |  | `wait_s?` | `{signed_in, email, owner, pending, error}` |  |  | `signin`, snapshot |
-| `signin.start` | owner | yes | `code?`, `request_id` | `{signed_in, email, owner, pending, error}` | `refused` | signin | decided: sign in |
+| `signin.start` | owner | yes | `code?`, `code_verifier?`, `request_id` | `{signed_in, email, owner, pending, error}` | `refused` | signin | decided: sign in |
 | `signin.out` | owner | yes | `request_id` | `Accepted` |  |  | decided: sign out |
 | `device.relay` | member | yes | `enc_pub`, `renew?`, `request_id` | `{relay}` | `refused`, `not_found` | device | not from the app |
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: revoke |

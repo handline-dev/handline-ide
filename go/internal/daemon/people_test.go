@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
@@ -196,7 +198,7 @@ func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 // A member sees a pending invite in the list without its link, which only an owner reads; removing the invited person drops it.
 func TestOnlyAnOwnerReadsAPendingInviteLink(t *testing.T) {
 	d, _ := startSignedIn(t)
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	code, _ := pairCode(d.dev)
@@ -222,10 +224,10 @@ func TestOnlyAnOwnerReadsAPendingInviteLink(t *testing.T) {
 // its own, and a device whose relay key is not the one the account server keeps.
 func joinRefusals(t *testing.T, d *Daemon, home string, in hlclient.Invite) {
 	t.Helper()
-	if _, _, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "ios"}); err == nil {
+	if _, _, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "ios"}); err == nil {
 		t.Fatal("a device joined a second time")
 	}
-	if _, _, err := hlclient.JoinInvite(d.cfg.Home, in, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "mac"}); err == nil ||
+	if _, _, err := hlclient.JoinInvite(d.cfg.Home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "mac"}); err == nil ||
 		!strings.Contains(err.Error(), "cluster of its own") {
 		t.Fatalf("a machine signed in to its own cluster joined another: %v", err)
 	}
@@ -240,7 +242,7 @@ func joinRefusals(t *testing.T, d *Daemon, home string, in hlclient.Invite) {
 // and gives the turn they held to the owner who removed them.
 func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 	d, as := startSignedIn(t)
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	code, _ := pairCode(d.dev)
@@ -254,7 +256,7 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 	if err != nil || in.AccountServer != as.URL {
 		t.Fatalf("read %+v: %v", in, err)
 	}
-	m, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "김민아", DeviceName: "mina-phone", Kind: "ios"})
+	m, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "김민아", DeviceName: "mina-phone", Kind: "ios"})
 	if err != nil || handle != "mina-k" { // no ASCII letter in the name: the sign-in's email, mina.k@
 		t.Fatalf("join: %q %v", handle, err)
 	}
@@ -276,6 +278,54 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 		t.Fatalf("a rename names the caller only: %v", r)
 	}
 	removeMina(t, d, as, owner, mina)
+}
+
+// A person who joined by an invite leaves by themself: their own device ends the membership at the account server, and person.leave
+// marks them removed on the board, closes their connection and gives the turn they held to the first owner, who cannot leave.
+func TestAPersonWhoJoinedByAnInviteLeaves(t *testing.T) {
+	d, as := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := pairCode(d.dev)
+	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	in, err := hlclient.ReadInvite(inviteLink(t, d, owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	m, _, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "Mina", DeviceName: "mina-mac", Kind: "ios"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mina := helloAs(t, d, m.Token)
+	tid, err := db.NewTask(d.db, "Mina's", "a9", "a8", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.db.Exec("INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(?, 0, 'p2', 'a9', 0)", tid); err != nil {
+		t.Fatal(err)
+	}
+	if had, err := hlclient.LeaveMembership(home, time.Second); !had || err != nil || slices.ContainsFunc(as.Devices(), func(dv accounttest.Device) bool { return dv.Person == "p2" }) {
+		t.Fatalf("the leave at the account server: %v %v %+v", had, err, as.Devices())
+	}
+	if had, err := hlclient.LeaveMembership(d.cfg.Home, time.Second); had || err != nil {
+		t.Fatalf("an owner machine's home has no membership to end: %v %v", had, err)
+	}
+	// Her device is revoked with her, which ends this very connection before the answer.
+	if err := mina.ws.WriteMessage(websocket.TextMessage, []byte(`{"jsonrpc":"2.0","id":9,"method":"person.leave","params":{"request_id":"lv"}}`)); err != nil || !mina.closed() {
+		t.Fatalf("leave %v; Mina's connection closed %v", err, mina.closed())
+	}
+	var turn string
+	if err := d.db.QueryRow("SELECT agent FROM task_turns WHERE task_id = ?", tid).Scan(&turn); err != nil || turn != "p1" {
+		t.Fatalf("Mina's turn is on %q (%v)", turn, err)
+	}
+	if removed, err := team.Removed(d.db, 2); err != nil || !removed {
+		t.Fatalf("Mina is not removed on the board: %v %v", removed, err)
+	}
+	if r := rpcAs(owner, "person.leave", `{"request_id":"lv-me"}`); gate(r) != "last_owner" {
+		t.Fatalf("the first owner left: %v", r)
+	}
 }
 
 // removeMina removes Mina while she holds the turn on an open task: her connection closes, the turn goes to the owner, and the account
@@ -311,7 +361,7 @@ func removeMina(t *testing.T, d *Daemon, as *accounttest.Server, owner, mina *ws
 // person joins with the name it brings ignored.
 func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	d, as := startSignedIn(t)
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	code, _ := pairCode(d.dev)
@@ -322,7 +372,7 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	}
 	home := t.TempDir()
 	for range 2 { // the second answers the kept sign-in: the invite, spent by the first, would be refused
-		if email, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code"}, "ios"); err != nil || email != "mina.k@example.com" {
+		if email, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, "ios"); err != nil || email != "mina.k@example.com" {
 			t.Fatalf("sign-in alone: %q %v", email, err)
 		}
 	}
@@ -333,7 +383,7 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	if _, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{}, hlclient.Joining{Name: "김민아", DeviceName: "mina-ipad", Kind: "ios"}); err != nil || handle != "mina-k" {
 		t.Fatalf("the join after the sign-in: %q %v", handle, err)
 	}
-	if _, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code"}, "ios"); err == nil || !strings.Contains(err.Error(), "joined") {
+	if _, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, "ios"); err == nil || !strings.Contains(err.Error(), "joined") {
 		t.Fatalf("a sign-in alone once joined: %v", err)
 	}
 	master, _ := accountsrv.Load(d.cfg.Home)
@@ -342,7 +392,7 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := hlclient.Invite{Ticket: ticket, AccountServer: as.URL}
-	if _, handle, err := hlclient.JoinInvite(t.TempDir(), second, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "Someone Else", DeviceName: "mina-phone", Kind: "ios"}); err != nil || handle != "mina-k" {
+	if _, handle, err := hlclient.JoinInvite(t.TempDir(), second, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "Someone Else", DeviceName: "mina-phone", Kind: "ios"}); err != nil || handle != "mina-k" {
 		t.Fatalf("a second device of Mina: %q %v", handle, err)
 	}
 	people = rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)

@@ -185,6 +185,7 @@ export interface DevicesMethods {
   } };
   "signin.start": { params: {
   code?: string;
+  code_verifier?: string;
   request_id: RequestId;
 }; result: {
     signed_in: boolean;

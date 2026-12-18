@@ -72,7 +72,7 @@ func TestASignInOutlivesAPollThatFails(t *testing.T) {
 	d, as := startSignedIn(t)
 	failed := once()
 	failCalls(as, "POST /v1/signin/token", failed)
-	if _, err := d.startSignIn(""); err != nil {
+	if _, err := d.startSignIn("", ""); err != nil {
 		t.Fatal(err)
 	}
 	if st := signedIn(t, d); st["signed_in"] != true || st["error"] != nil || failed() {
@@ -83,7 +83,7 @@ func TestASignInOutlivesAPollThatFails(t *testing.T) {
 // joinedDevice is a machine paired with d, a master signed in here.
 func joinedDevice(t *testing.T, d *Daemon) (dv devices.Device, pub string) {
 	t.Helper()
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	code, _ := pairCode(d.dev)
@@ -135,7 +135,7 @@ func TestARevokedMachineIsRemovedOnceTheAccountServerAnswers(t *testing.T) {
 
 func TestADeviceCodeSignInOpensTheRelayDoor(t *testing.T) {
 	d, as := startSignedIn(t)
-	st, err := d.startSignIn("")
+	st, err := d.startSignIn("", "")
 	pending, _ := st.(map[string]any)["pending"].(map[string]any)
 	if err != nil || pending["user_code"] != "TESTCODE" {
 		t.Fatalf("%v %v", st, err)
@@ -156,7 +156,7 @@ func TestADeviceCodeSignInOpensTheRelayDoor(t *testing.T) {
 // master's key, and keeps its own key there; only text crosses, and revoking it removes it at the account server.
 func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 	d, as := startSignedIn(t)
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	q, ok := d.relayLink()
@@ -226,7 +226,7 @@ func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 // registers nothing.
 func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
 	d, as := startSignedIn(t)
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	code, _ := pairCode(d.dev)
@@ -273,7 +273,7 @@ func TestRegistrationsOfOneMachineAtOnceLeaveOneEntry(t *testing.T) {
 	for name, renew := range map[string]bool{"first": false, "renew": true} {
 		t.Run(name, func(t *testing.T) {
 			d, as := startSignedIn(t)
-			if _, err := d.startSignIn("browser-code"); err != nil {
+			if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 				t.Fatal(err)
 			}
 			code, _ := pairCode(d.dev)
@@ -311,7 +311,7 @@ func TestRegistrationsOfOneMachineAtOnceLeaveOneEntry(t *testing.T) {
 // A join over the relay that was answered no place there fails, even in a home that keeps another master's key.
 func TestAJoinOverTheRelayWithNoPlaceThereFails(t *testing.T) {
 	d, as := startSignedIn(t)
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	q, _ := d.relayLink()
@@ -331,7 +331,7 @@ func TestAJoinOverTheRelayWithNoPlaceThereFails(t *testing.T) {
 // A master that steps down keeps the owner machines' keys with the master it joins, so it reaches that one over the relay at once.
 func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
 	d, _ := startSignedIn(t)
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = joined.Forget(d.cfg.Home) })

@@ -1329,6 +1329,45 @@
    "description": "Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each AI account kept for them is logged out of every machine with the vendor's own logout and removed, in the background; one a machine may still hold (offline, not heard from since the daemon started, or it did not log it out) stays, kept for them, so no one else's agent uses it, and is tried again while the daemon runs and at its next start. A machine of theirs leaves with them, and keeps its own login. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`)."
   },
   {
+   "name": "person.leave",
+   "summary": "Leave the cluster yourself: as person.remove does to you, from a device that joined by your invite.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "leave"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "The person calling is removed as person.remove removes them: their devices revoked, this one too, their membership at the account server ended (asked again until it is done, and at the daemon's next start), their AI accounts logged out, and they stay in people.list as removed. Each turn they held on an open task goes to the first owner. The first owner and the last owner cannot leave (gate `last_owner`)."
+  },
+  {
    "name": "github.list",
    "summary": "Each person's GitHub connection on each machine of the cluster, and the caller's own latest login.",
    "paramStructure": "by-name",

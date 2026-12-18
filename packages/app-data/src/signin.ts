@@ -25,9 +25,11 @@ const SIGNED_IN: Status = { signed_in: true, email: null, owner: false, pending:
 const stateOf = (s: Status | null): SignInState => (!s ? 'checking' : s.signed_in ? 'in' : s.pending ? 'waiting' : 'out');
 
 export type Provider = 'google' | 'github';
+/** A browser sign-in's one-time code and the PKCE verifier the account server redeems it with. */
+export type BrowserCode = { code: string; verifier: string };
 
 /** `browserCode` signs in with a provider in the system browser and resolves its one-time code; without it, a device code. */
-export function useSignIn(o: { browserCode?: (p: Provider) => Promise<string> } = {}) {
+export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCode> } = {}) {
   const store = useStore();
   const start = useWrite('signin.start');
   const qc = useQueryClient();
@@ -60,10 +62,10 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<string> } 
     if (alive.current) setError('The sign-in code expired');
   };
 
-  const withCode = async (p: Provider, browserCode: (p: Provider) => Promise<string>) => {
+  const withCode = async (p: Provider, browserCode: (p: Provider) => Promise<BrowserCode>) => {
     setWaiting(p);
-    const code = await browserCode(p);
-    const s = statusOf(await start.mutateAsync({ code }));
+    const got = await browserCode(p);
+    const s = statusOf(await start.mutateAsync({ code: got.code, code_verifier: got.verifier }));
     if (!alive.current) return;
     setStatus(s);
     if (!s.signed_in) setError(s.error ?? 'Not signed in');

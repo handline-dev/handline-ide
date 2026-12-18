@@ -176,7 +176,7 @@ func startMaster(t *testing.T) *master {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	m.ask("signin.start", map[string]any{"code": "browser-code"})
+	m.ask("signin.start", map[string]any{"code": "browser-code", "code_verifier": "verifier"})
 	return m
 }
 

@@ -1,5 +1,6 @@
 // Package peoplewrites serves the people methods: an owner invites a person by a link (person.invite), changes a role
-// (person.set_role) and removes a person (person.remove); each person names themself (person.rename) and picks their look (person.set_look). The people topic tells each
+// (person.set_role) and removes a person (person.remove); each person names themself (person.rename), picks their look (person.set_look)
+// and leaves (person.leave). The people topic tells each
 // change from the table itself.
 package peoplewrites
 
@@ -46,10 +47,12 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("person.rename", rpc.Method{Handler: e.rename})
 	s.Register("person.set_look", rpc.Method{Handler: e.setLook})
 	s.Register("person.set_role", rpc.Method{Handler: e.setRole})
-	s.Register("person.remove", rpc.Method{Handler: e.remove, Refresh: func(_ *rpc.Conn, res map[string]any) error {
+	refresh := func(_ *rpc.Conn, res map[string]any) error {
 		key, _ := res["person"].(string)
 		return e.removed(key)
-	}})
+	}
+	s.Register("person.remove", rpc.Method{Handler: e.remove, Refresh: refresh})
+	s.Register("person.leave", rpc.Method{Handler: e.leave, Refresh: refresh})
 }
 
 func (e *Env) invite(c *rpc.Conn, p map[string]any) (any, error) {
@@ -228,6 +231,20 @@ func (e *Env) remove(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return e.takeOut(c, id, devices.PersonOf(c))
+}
+
+// leave takes the calling person out as remove does, their turns to the first owner, who stays: the board then reads them as removed.
+func (e *Env) leave(c *rpc.Conn, _ map[string]any) (any, error) {
+	k, id, ok := actor.Parse(devices.PersonOf(c))
+	if !ok || k != actor.Person {
+		return nil, rpc.Refused("only a person's device leaves for them", "person", "")
+	}
+	return e.takeOut(c, id, actor.OwnerKey)
+}
+
+// takeOut removes person id, the turns they hold going to turnsTo unless that is them.
+func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 	if err := founderStays(id); err != nil {
 		return nil, err
 	}
@@ -247,8 +264,8 @@ func (e *Env) remove(c *rpc.Conn, p map[string]any) (any, error) {
 		if err := team.RemovePerson(tx, id, time.Now().Unix()); err != nil {
 			return nil, err
 		}
-		if owner := devices.PersonOf(c); owner != "" && owner != key {
-			if err := team.TurnsTo(tx, key, owner); err != nil {
+		if turnsTo != "" && turnsTo != key {
+			if err := team.TurnsTo(tx, key, turnsTo); err != nil {
 				return nil, err
 			}
 		}

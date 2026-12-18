@@ -25,39 +25,40 @@ import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { ShellNotes } from '#src/notes.ts';
 import { keepMachines } from '#src/preview.ts';
-import { browserSignIn } from '#src/browser-signin.ts';
+import { browserSignIn, type BrowserCode } from '#src/browser-signin.ts';
 import { ownServer, signedInAs } from '#src/invite.ts';
 
-/** `hl device join <link> [args]` on an engine's home, the one way a machine joins a master: what it printed; rejects with what hl said. */
-const hlDeviceJoin = (hl: string, at: { link: string; home: string }, args: string[]): Promise<string> =>
+/** `hl device <args>` on an engine's home (join, the one way a machine joins a master, or leave): what it printed; rejects with what hl
+ * said. */
+const hlDevice = (hl: string, at: { home: string; timeout?: number }, args: string[]): Promise<string> =>
   new Promise((resolve, reject) =>
-    execFile(
-      hl,
-      ['device', 'join', at.link, ...args],
-      { env: engineEnv(at.home), timeout: 30_000, encoding: 'utf8' },
-      (err, out, errOut) =>
-        err
-          ? reject(
-              new Error(
-                (errOut || err.message)
-                  .trim()
-                  .split('\n')
-                  .pop()!
-                  .replace(/^(?:join|sign-in) refused: /, ''),
-              ),
-            )
-          : resolve(out),
+    execFile(hl, ['device', ...args], { env: engineEnv(at.home), timeout: at.timeout ?? 30_000, encoding: 'utf8' }, (err, out, errOut) =>
+      err
+        ? reject(
+            new Error(
+              (errOut || err.message)
+                .trim()
+                .split('\n')
+                .pop()!
+                .replace(/^(?:join|sign-in|leave) refused: /, ''),
+            ),
+          )
+        : resolve(out),
     ),
   );
 
-/** hl's joins on an engine's home: a link's, an invite's as a named person, and an invite's sign-in alone (the email it printed). */
+/** hl's joins on an engine's home: a link's, an invite's as a named person, and an invite's sign-in alone (the email it printed); and the
+ * leave of an invite's membership, which asks the account server again for up to a minute. */
 const hlJoins = (hl: string) => ({
-  join: (link: string, home: string, name?: string) => hlDeviceJoin(hl, { link, home }, name ? ['--name', name] : []).then(() => undefined),
-  signIn: async (link: string, home: string, code?: string) => {
-    const email = signedInAs(await hlDeviceJoin(hl, { link, home }, ['--sign-in-only', ...(code ? ['--code', code] : [])]));
+  join: (link: string, home: string, name?: string) =>
+    hlDevice(hl, { home }, ['join', link, ...(name ? ['--name', name] : [])]).then(() => undefined),
+  signIn: async (link: string, home: string, got?: BrowserCode) => {
+    const code = got ? ['--code', got.code, '--code-verifier', got.verifier] : [];
+    const email = signedInAs(await hlDevice(hl, { home }, ['join', link, '--sign-in-only', ...code]));
     if (!email) throw new Error('the sign-in named no account');
     return email;
   },
+  leave: (home: string) => hlDevice(hl, { home, timeout: 90_000 }, ['leave']).then(() => undefined),
 });
 
 /** node.promote on an engine's socket, as its founder: the engine starts again as master once it has answered. */
@@ -117,6 +118,7 @@ export function serveClusters(o: {
     },
     join: hl.join,
     signIn: hl.signIn,
+    leaveMembership: hl.leave,
     browserCode: (server, provider) => browserSignIn({ server, provider, open: (url) => shell.openExternal(url) }),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),
@@ -165,7 +167,7 @@ export function serveClusters(o: {
           },
           browserCode: async () => {
             await new Promise((r) => setTimeout(r, 600));
-            return 'fake-code';
+            return { code: 'fake-code', verifier: 'fake-verifier' };
           },
           decline: async () => {},
           leave: async (id) => {

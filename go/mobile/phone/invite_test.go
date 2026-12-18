@@ -1,6 +1,8 @@
 package phone
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,17 +28,17 @@ func TestAPhoneJoinsByAnInviteAsThePerson(t *testing.T) {
 	m := startMaster(t)
 	c, n := newPhone()
 	link := m.invite()
-	if email, err := c.InviteSignIn(link, ""); err != nil || email != "" {
+	if email, err := c.InviteSignIn(link, "", ""); err != nil || email != "" {
 		t.Fatalf("no sign-in kept yet: %q %v", email, err)
 	}
 	if _, err := c.InviteJoin(link, "Mina", "Mina's iPhone"); err == nil {
 		t.Fatal("joined with no sign-in")
 	}
-	email, err := c.InviteSignIn(link, "browser-code")
+	email, err := c.InviteSignIn(link, "browser-code", "verifier")
 	if err != nil || email == "" {
 		t.Fatalf("sign-in: %q %v", email, err)
 	}
-	if again, err := c.InviteSignIn(link, ""); err != nil || again != email {
+	if again, err := c.InviteSignIn(link, "", ""); err != nil || again != email {
 		t.Fatalf("the kept sign-in: %q %v", again, err)
 	}
 	id, err := c.InviteJoin(link, "Mina", "Mina's iPhone")
@@ -76,7 +78,7 @@ func TestDecliningAnInviteDropsItsSignIn(t *testing.T) {
 	m := startMaster(t)
 	c, _ := newPhone()
 	link := m.invite()
-	if _, err := c.InviteSignIn(link, "browser-code"); err != nil {
+	if _, err := c.InviteSignIn(link, "browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	_, id, _ := readInvite(link)
@@ -86,7 +88,7 @@ func TestDecliningAnInviteDropsItsSignIn(t *testing.T) {
 	if err := c.InviteDecline(link); err != nil || kept(id) || keys.of(id) != 0 {
 		t.Fatalf("declined, %d entries are left (%v)", keys.of(id), err)
 	}
-	if _, err := c.InviteSignIn("https://handline.dev/x", ""); err == nil {
+	if _, err := c.InviteSignIn("https://handline.dev/x", "", ""); err == nil {
 		t.Fatal("a link that is no invite was taken")
 	}
 }
@@ -111,6 +113,10 @@ func TestASignInPageTakesTheCodeItsBrowserBrings(t *testing.T) {
 	back, _ := url.Parse(q.Get("redirect_uri"))
 	if u.Host != "as.example" || u.Path != "/v1/signin/github" || back.Hostname() != "127.0.0.1" || q.Get("state") == "" {
 		t.Fatalf("the page: %s", p.URL())
+	}
+	sum := sha256.Sum256([]byte(p.Verifier()))
+	if q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") != base64.RawURLEncoding.EncodeToString(sum[:]) || len(p.Verifier()) != 43 {
+		t.Fatalf("the PKCE challenge %q of verifier %q", q.Get("code_challenge"), p.Verifier())
 	}
 	if got := status(t, back.String()+"?code=x&state=wrong"); got != http.StatusNotFound {
 		t.Fatalf("another state: %d", got)

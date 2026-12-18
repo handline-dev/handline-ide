@@ -2,6 +2,8 @@ package accountsrv
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -123,5 +125,57 @@ func TestSignInPollsUntilApprovedAndTheDeviceCallsCarryTheKey(t *testing.T) {
 	}
 	if _, err := (&Tokens{C: c, Key: "wrong"}).Get(); !Is(err, "unauthorized") {
 		t.Fatalf("a wrong key: %v", err)
+	}
+}
+
+func TestALoopbackCodeGoesWithItsVerifierAndALeaveTakenOrGoneIsDone(t *testing.T) {
+	verifier, challenge := PKCE()
+	sum := sha256.Sum256([]byte(verifier))
+	if len(verifier) != 43 || challenge != base64.RawURLEncoding.EncodeToString(sum[:]) {
+		t.Fatalf("verifier %q challenge %q", verifier, challenge)
+	}
+	if again, _ := PKCE(); again == verifier {
+		t.Fatal("two sign-ins got one verifier")
+	}
+	mux := http.NewServeMux()
+	reply := func(w http.ResponseWriter, status int, v any) {
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	mux.HandleFunc("POST /v1/signin/token", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Code     string `json:"code"`
+			Verifier string `json:"code_verifier"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if b.Code != "c" || b.Verifier != verifier {
+			reply(w, 400, map[string]any{"error": "invalid_grant"})
+			return
+		}
+		reply(w, 200, map[string]any{"cluster": "c1", "device": map[string]any{"id": "d1", "key": "hld_k"}})
+	})
+	mux.HandleFunc("DELETE /v1/membership", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Authorization") {
+		case "Bearer member":
+			w.WriteHeader(204)
+		case "Bearer owner":
+			reply(w, 403, map[string]any{"error": "forbidden"})
+		default:
+			reply(w, 401, map[string]any{"error": "unauthorized"})
+		}
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := New(srv.URL)
+	if g, err := c.FinishSignIn("c", verifier, "desktop", "PUB", ""); err != nil || g.Device.Key != "hld_k" {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if _, err := c.FinishSignIn("c", "other", "desktop", "PUB", ""); !Is(err, "invalid_grant") {
+		t.Fatalf("another verifier: %v", err)
+	}
+	for key, refused := range map[string]bool{"member": false, "gone": false, "owner": true} {
+		if err := c.Leave(key); (err != nil) != refused || (refused && !Refused(err)) {
+			t.Fatalf("leave with %s: %v", key, err)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"time"
 
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -21,7 +22,7 @@ func line(v any) string { return textsafe.Oneline(fmt.Sprint(v)) }
 // agent's too. `hl device rename` gives a device a new name. Listing and revoking devices are the app's.
 func device(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) >= 2 && args[0] == "join" {
-		p, ok := parse(args[2:], []string{"--name", "--code"}, []string{"--sign-in-only"}, nil)
+		p, ok := parse(args[2:], []string{"--name", "--code", "--code-verifier"}, []string{"--sign-in-only"}, nil)
 		if !ok || len(p.pos) != 0 {
 			return 0, false
 		}
@@ -32,10 +33,12 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 		}
 		if err == nil {
 			code, _ := p.opt("--code")
+			verifier, _ := p.opt("--code-verifier")
+			s := hlclient.SignIn{Code: code, Verifier: verifier, Show: showDeviceCode}
 			if p.flags["--sign-in-only"] {
-				return signInInvite(c.Home, in, code), true
+				return signInInvite(c.Home, in, s), true
 			}
-			return joinInvite(c.Home, in, name, code), true
+			return joinInvite(c.Home, in, name, s), true
 		}
 		return join(c.Home, args[1]), true
 	}
@@ -44,6 +47,9 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if len(args) == 3 && args[0] == "rename" {
 		return renameDevice(c, args[1], args[2]), true
+	}
+	if len(args) == 1 && args[0] == "leave" {
+		return leaveMembership(c.Home), true
 	}
 	if len(args) == 0 || args[0] != "pair" {
 		return 0, false
@@ -93,10 +99,10 @@ func join(home, link string) int {
 	return 0
 }
 
-// joinInvite is `hl device join <invite link> --name <name>`: this machine signs in with the invite, with code (a browser sign-in's
-// one-time code) or else a device code it prints, and joins the invited cluster over the relay as that person, named name on their
+// joinInvite is `hl device join <invite link> --name <name>`: this machine signs in with the invite, with s's code (a browser sign-in's
+// one-time code, --code, and its PKCE verifier, --code-verifier) or else a device code it prints, and joins the invited cluster over the relay as that person, named name on their
 // first device. The daemon here sets its board aside at its next start, as a join does.
-func joinInvite(home string, in hlclient.Invite, name, code string) int {
+func joinInvite(home string, in hlclient.Invite, name string, s hlclient.SignIn) int {
 	node, err := joined.NodeID(home, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -107,7 +113,7 @@ func joinInvite(home string, in hlclient.Invite, name, code string) int {
 		kind = "mac"
 	}
 	device := sysres.MachineName()
-	m, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: code, Show: showDeviceCode},
+	m, handle, err := hlclient.JoinInvite(home, in, s,
 		hlclient.Joining{Name: name, DeviceName: device, Kind: kind, Node: node, Machine: sysres.MachineID()})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "join refused:", err)
@@ -118,14 +124,30 @@ func joinInvite(home string, in hlclient.Invite, name, code string) int {
 	return 0
 }
 
+// leaveMembership is `hl device leave`: the app's Leave of a cluster this home joined by an invite ends the person's membership at the
+// account server from here, which the cluster's main computer may not be on to do.
+func leaveMembership(home string) int {
+	had, err := hlclient.LeaveMembership(home, time.Minute)
+	switch {
+	case err != nil:
+		fmt.Fprintln(os.Stderr, "leave refused:", err)
+		return 1
+	case had:
+		fmt.Println("left the cluster at the account server")
+	default:
+		fmt.Println("no membership to end: this home did not join by an invite")
+	}
+	return 0
+}
+
 // signInInvite is `hl device join <invite link> --sign-in-only`: joinInvite's sign-in alone, which prints the account's email for the
 // name step (`signed in as <email>`); a later `hl device join <invite link> --name <name>` joins with that sign-in.
-func signInInvite(home string, in hlclient.Invite, code string) int {
+func signInInvite(home string, in hlclient.Invite, s hlclient.SignIn) int {
 	kind := "server"
 	if runtime.GOOS == "darwin" {
 		kind = "mac"
 	}
-	email, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: code, Show: showDeviceCode}, kind)
+	email, err := hlclient.SignInInvite(home, in, s, kind)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sign-in refused:", err)
 		return 1

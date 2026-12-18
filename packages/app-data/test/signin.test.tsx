@@ -1,4 +1,5 @@
-// The master's sign-in through a shell's browser: the provider pressed gets a code, which signin.start takes; no device code shows.
+// The master's sign-in through a shell's browser: the provider pressed gets a code and its verifier, which signin.start takes; no
+// device code shows.
 import { act } from 'react';
 import { afterEach, expect, it } from 'vitest';
 import { useSignIn, type Provider } from '#src/index.ts';
@@ -20,7 +21,7 @@ it('a browser sign-in gives signin.start its code and reads signed in, with no c
     useSignIn({
       browserCode: async (p) => {
         asked.push(p);
-        return 'one-time';
+        return { code: 'one-time', verifier: 'v' };
       },
     }),
   );
@@ -29,7 +30,7 @@ it('a browser sign-in gives signin.start its code and reads signed in, with no c
   await act(() => v.get().signIn('github'));
   await until(() => v.get().state === 'in', 'signed in');
   expect(asked).toEqual(['github']);
-  expect(c.calls.find((x) => x.method === 'signin.start')?.params).toEqual({ code: 'one-time' });
+  expect(c.calls.find((x) => x.method === 'signin.start')?.params).toEqual({ code: 'one-time', code_verifier: 'v' });
   expect(v.get().code).toBeNull();
   expect(v.get().waiting).toBeNull();
 });
