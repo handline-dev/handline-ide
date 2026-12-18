@@ -272,6 +272,23 @@ describe('planWide by team', () => {
       }
   });
 
+  it('seats a room of three or fewer in one row, and the lead in no team beside the founder', () => {
+    const room = planWide({ house: teamed([2, 3, 4], 2), rows: 1 });
+    const zOf = (tag: string) => room.blocks.find((k) => k.tag === tag && k.part?.startsWith('desk:'))!.from[2];
+    for (const [t, n] of [
+      [0, 2],
+      [1, 3],
+    ]) {
+      const zs = new Set(Array.from({ length: n }, (_, i) => zOf(`desk:t${t}-${i}`)));
+      expect(zs.size, `T${t + 1}`).toBe(1);
+    }
+    expect(new Set(Array.from({ length: 4 }, (_, i) => zOf(`desk:t2-${i}`))).size).toBe(2);
+    const mine = room.blocks.find((k) => k.tag === MY_DESK)!;
+    expect(zOf('desk:n0')).toBeCloseTo(mine.from[2]);
+    expect(xOf(room, 'desk:n0')).toBeLessThan(mine.from[0]);
+    expect(xOf(room, 'desk:n1')).not.toBeCloseTo(xOf(room, 'desk:n0'));
+  });
+
   it('keeps an office with no teams as it was', () => {
     expect(planWide({ house: team(9) }).signs).toBeUndefined();
     expect(planWide({ house: { ...team(9), teams: [{ id: 1, name: 'Gone' }] } }).signs).toBeUndefined();
