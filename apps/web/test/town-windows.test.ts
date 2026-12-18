@@ -18,6 +18,7 @@ import {
   nearIn,
   placedWidth,
   paneShowing,
+  pushedIn,
   reduceWindows,
   sheetOf,
   widthsIn,
@@ -121,6 +122,31 @@ describe('window widths', () => {
     expect(d.left).toBeCloseTo(d.right);
     const plain = run(NONE, show('a'));
     expect(wide(1200, plain)).toEqual({ left: 0, right: WIN_W });
+  });
+});
+
+describe('two windows side by side', () => {
+  const two = run(NONE, show('a', 'left'), show('b', 'right'), { type: 'width', side: 'left', w: 600 });
+  const room = 1200 - 3 * GAP;
+
+  it('one widened over the other narrows it by as much, down to its least, where the edge stops', () => {
+    expect(pushedIn({ width: 1200, w: two, side: 'right', min, px: room - 600 })).toBe(600);
+    expect(pushedIn({ width: 1200, w: two, side: 'right', min, px: room - 450 })).toBe(450);
+    expect(mostIn({ width: 1200, w: two, side: 'right', min })).toBe(room - min.w);
+    expect(pushedIn({ width: 1200, w: two, side: 'right', min, px: room - 100 })).toBe(min.w);
+    expect(pushedIn({ width: 1200, w: two, side: 'left', min, px: room - 400 })).toBe(400);
+    expect(pushedIn({ width: 1200, w: two, side: 'left', min, px: 300 })).toBe(WIN_W);
+  });
+
+  it('never stops an edge short of where it is drawn in a town too narrow for both', () => {
+    const squeezed = run(two, { type: 'width', side: 'left', w: 900 }, { type: 'width', side: 'right', w: 300 });
+    expect(mostIn({ width: 1000, w: squeezed, side: 'left', min })).toBeCloseTo(wide(1000, squeezed).left);
+  });
+
+  it('leaves one hidden or folded as it is, and a window alone has nothing to push', () => {
+    expect(pushedIn({ width: 1200, w: run(two, { type: 'hide', side: 'left' }), side: 'right', min, px: 900 })).toBeNull();
+    expect(pushedIn({ width: 1200, w: run(two, { type: 'fill', side: 'right' }), side: 'right', min, px: 900 })).toBeNull();
+    expect(pushedIn({ width: 1200, w: run(NONE, show('a')), side: 'right', min, px: 700 })).toBeNull();
   });
 });
 

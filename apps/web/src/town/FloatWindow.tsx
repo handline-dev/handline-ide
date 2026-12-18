@@ -2,7 +2,7 @@
 // its inner edge drags its width, folded it is a strip of its tabs' icons that opens it again, and hidden it is slid out past its side
 // with its edge in view, one button that brings it back. Swapped to the other side, it slides across.
 import { animate, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { Workspace, type Grip, type Dispatch, type IconFor } from '#src/Workspace.tsx';
 import { iconOf } from '#src/layout/kinds.tsx';
 import { holds, panes, type Tab } from '#src/layout/tree.ts';
@@ -31,6 +31,9 @@ export function FloatWindow({
   onUnfold,
   onUnhide,
   onWidth,
+  onDrag,
+  onDragOff,
+  cap,
 }: {
   win: Win;
   side: Side;
@@ -58,13 +61,23 @@ export function FloatWindow({
   onUnfold: () => void;
   onUnhide: () => void;
   onWidth: (w: number) => void;
+  /** Its edge has it this wide now, before it is let go. */
+  onDrag: (w: number) => void;
+  /** Its edge let go with its width as it was, or gone mid-drag. */
+  onDragOff: () => void;
+  /** The most it is drawn at while the other window's edge pushes it. */
+  cap: MotionValue<number>;
 }) {
   // While its edge is dragged it follows the pointer by this, which draws without rendering the tabs again.
   const width = useMotionValue(wide);
   useLayoutEffect(() => {
+    // Pushed to its new width, it is drawn there already: it does not glide back out first.
+    if (cap.get() < width.get()) width.set(cap.get());
+    cap.set(Infinity);
     const glide = animate(width, wide, { duration: 0.2, ease: 'easeOut' });
     return () => glide.stop();
-  }, [wide, width]);
+  }, [wide, width, cap]);
+  const drawn = useTransform(() => Math.min(width.get(), cap.get()));
   const hidden = !!win.hidden;
   const { offset, veiled } = useSlide({ side, town, wide, width, hidden });
   // Moved by left and top, not a transform: a fixed child (the Quote button) stays placed by the viewport.
@@ -89,7 +102,7 @@ export function FloatWindow({
       style={{
         left: side === 'left' ? across : 'auto',
         right: side === 'right' ? across : 'auto',
-        width,
+        width: drawn,
         top: down,
         bottom: up,
         willChange: 'opacity',
@@ -131,7 +144,7 @@ export function FloatWindow({
       ) : folded ? (
         <Strip tabs={panes(win.root).flatMap((p) => p.tabs)} side={side} iconFor={iconFor} onOpen={onUnfold} />
       ) : (
-        <Edge side={side} width={width} least={least} most={most} onDone={onWidth} />
+        <Edge side={side} width={width} least={least} most={most} onDrag={onDrag} onOff={onDragOff} onDone={onWidth} />
       )}
     </motion.div>
   );
@@ -194,21 +207,30 @@ function Edge({
   width,
   least,
   most,
+  onDrag,
+  onOff,
   onDone,
 }: {
   side: Side;
   width: MotionValue<number>;
   least: number;
   most: number;
+  onDrag: (w: number) => void;
+  onOff: () => void;
   onDone: (w: number) => void;
 }) {
   const from = useRef<{ x: number; w: number } | null>(null);
+  const gone = useEffectEvent(() => {
+    if (from.current) onOff();
+  });
+  useEffect(() => () => gone(), []);
   const drag = (e: PointerEvent) => {
     const s = from.current;
     if (!s) return;
     const d = e.clientX - s.x;
     const asked = Math.max(Math.min(least, s.w), side === 'left' ? s.w + d : s.w - d);
     width.set(Math.min(most, asked));
+    onDrag(width.get());
   };
   const startResize = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -222,7 +244,9 @@ function Edge({
     if (!s) return;
     from.current = null;
     document.body.style.cursor = '';
-    if (width.get() !== s.w) onDone(width.get()); // a press alone leaves a filled window filled
+    if (width.get() !== s.w)
+      onDone(width.get()); // a press alone leaves a filled window filled
+    else onOff();
   };
   return (
     <div
