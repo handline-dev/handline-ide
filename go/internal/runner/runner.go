@@ -40,6 +40,7 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/holepunch"
 	"github.com/handline/handline/go/internal/homefiles"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/jobadopt"
@@ -105,6 +106,8 @@ type Config struct {
 	// Listen is the daemon's -listen: its port is where this Mac's apps reach the master over the relay (relaydoor.go).
 	Listen string
 	Waits  Waits
+	// Punch is how the direct path to a master on another network is found (holepunch): the zero value a real machine's.
+	Punch holepunch.Settings
 }
 
 // Waits are a runner's waits, each 0 for its own: how long a heartbeat waits for its answer before the link is ended (hlclient.Quick),
@@ -138,6 +141,11 @@ type Runner struct {
 	link        *rpc.Link                             // nil while the master is not reached
 	relayed     bool                                  // link is over the relay
 	directUntil time.Time                             // no relay is dialled before then: a direct link just ended
+	path        *holepunch.Path                       // the direct path found through the relay, nil while there is none (directpath.go)
+	onPath      *holepunch.Path                       // the path link is on, nil while it is on none
+	pathFailed  time.Time                             // when the last try at a path failed
+	pathSaid    string                                // why it failed, as last logged
+	opening     sync.Mutex                            // held while a path is looked for (openPath)
 	sent        map[string]map[string]homefiles.Stamp // by agent: its files as last sent up
 	sendMu      sync.Mutex                            // one send up at a time, so two never cross
 	stopped     bool                                  // Close ran: no link is kept from here
@@ -327,8 +335,13 @@ func (r *Runner) Close() {
 		if r.link != nil {
 			r.link.Close()
 		}
+		path := r.path
+		r.path = nil
 		tabs, logins, ghLogins := r.tabs, r.loginMgr, r.ghLogins
 		r.mu.Unlock()
+		if path != nil {
+			path.Close()
+		}
 		if tabs != nil {
 			tabs.Close()
 		}
@@ -619,10 +632,15 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	m := r.master()
 	ws, err := hlclient.DialMaster(m.Addr, m.Fingerprint)
 	relayed := false
+	var onPath *holepunch.Path
 	if err == nil {
 		hlclient.LetRelayGo(r.cfg.Home)
+		r.dropPath(nil)
 	} else if r.directFirst() {
 		return false, err
+	} else if pws, p := r.dialOnPath(m.Token); p != nil {
+		ws, onPath = pws, p
+		hlclient.LetRelayGo(r.cfg.Home)
 	} else {
 		rws, rerr := hlclient.DialRelayDoor(r.cfg.Home, "/rpc", nil)
 		if rerr != nil {
@@ -680,7 +698,7 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		<-ended
 		return true, errors.New("the runner is stopping")
 	}
-	r.link, r.relayed = l, relayed
+	r.link, r.relayed, r.onPath = l, relayed, onPath
 	agents := make([]string, 0, len(r.sessions))
 	for a := range r.sessions {
 		agents = append(agents, a)
@@ -688,6 +706,8 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	r.mu.Unlock()
 	if relayed {
 		r.cfg.Log("runner: linked to the main computer over the relay")
+	} else if onPath != nil {
+		r.cfg.Log("runner: linked to the main computer on a direct path")
 	} else {
 		r.cfg.Log("runner: linked to the main computer at %s", m.Addr)
 	}
@@ -706,7 +726,7 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	err = <-ended
 	close(over)
 	r.mu.Lock()
-	r.link, r.relayed = nil, false
+	r.link, r.relayed, r.onPath = nil, false, nil
 	if !relayed {
 		r.directUntil = time.Now().Add(r.cfg.Waits.DirectFirst)
 	}

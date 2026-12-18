@@ -8,12 +8,11 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
-	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // The relay door: this machine has one place on the relay, which the runner's link holds, so the app here reaches the master over the
-// relay through the runner (docs/relay.md, Between devices).
+// relay through the runner (docs/relay.md, Between devices), or on the direct path the runner found through it.
 
 // DirectFirst is how long after a direct link ended only the direct door is dialled: a master that restarts is met again there.
 const DirectFirst = 10 * time.Second
@@ -53,7 +52,7 @@ func (r *Runner) acceptRelay(ln net.Listener) {
 			}
 			continue
 		}
-		d := r.relayNow()
+		d := r.doorNow()
 		if d == nil {
 			c.Close()
 			continue
@@ -66,11 +65,14 @@ func (r *Runner) acceptRelay(ln net.Listener) {
 	}
 }
 
-// relayNow is the relay dialer the runner's link runs on now, nil while the link is direct or down. It is taken while the link is
-// relayed, so once the link goes direct it dials no more.
-func (r *Runner) relayNow() *relay.Dialer {
+// doorNow dials a stream to the master over what the runner's link runs on now, the relay or a direct path; nil while the link is on
+// a door of the master's or down. It is taken while the link is there, so once the link goes to a door it dials no more.
+func (r *Runner) doorNow() func(ctx context.Context) (net.Conn, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if p := r.onPath; p != nil {
+		return p.Open
+	}
 	if !r.relayed {
 		return nil
 	}
@@ -79,11 +81,11 @@ func (r *Runner) relayNow() *relay.Dialer {
 		r.cfg.Log("runner: the relay door: %v", err)
 		return nil
 	}
-	return d
+	return func(ctx context.Context) (net.Conn, error) { return d.DialContext(ctx, "tcp", "master") }
 }
 
-// pipe carries c's bytes to a new stream of d and back until either ends or the runner stops.
-func (r *Runner) pipe(c net.Conn, d *relay.Dialer) {
+// pipe carries c's bytes to a new stream dial makes and back until either ends or the runner stops.
+func (r *Runner) pipe(c net.Conn, dial func(ctx context.Context) (net.Conn, error)) {
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), hlclient.RelayWait)
 	go func() {
@@ -93,7 +95,7 @@ func (r *Runner) pipe(c net.Conn, d *relay.Dialer) {
 		case <-ctx.Done():
 		}
 	}()
-	up, err := d.DialContext(ctx, "tcp", "master")
+	up, err := dial(ctx)
 	cancel()
 	if err != nil {
 		r.cfg.Log("runner: the relay door: %v", err)
@@ -120,7 +122,7 @@ func (r *Runner) directFirst() bool {
 	return time.Now().Before(r.directUntil)
 }
 
-// leaveRelay ends l, a link over the relay, once the master answers at a direct door, until over closes.
+// leaveRelay ends l, a link over the relay, once the master answers at a direct door or a direct path is found, until over closes.
 func (r *Runner) leaveRelay(l *rpc.Link, over <-chan struct{}) {
 	t := time.NewTicker(r.cfg.Waits.AskDirect)
 	defer t.Stop()
@@ -131,8 +133,12 @@ func (r *Runner) leaveRelay(l *rpc.Link, over <-chan struct{}) {
 		case <-t.C:
 		}
 		m := r.master()
-		if r.masterAnswers(append(r.otherDoors(), hlclient.Door{Node: m.Node, Addr: m.Addr, FP: m.Fingerprint}), over) {
-			r.endLink(l)
+		if r.masterAnswers(append(r.otherDoors(), hlclient.Door{Node: m.Node, Addr: m.Addr, FP: m.Fingerprint}), over) || r.openPath(m.Token) != nil {
+			select {
+			case <-over: // the link ended while the path was looked for: the next one finds the path
+			default:
+				r.endLink(l)
+			}
 		}
 	}
 }

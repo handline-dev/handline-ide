@@ -253,6 +253,10 @@ func (c *Conn) HelloClient() string { return c.helloClient }
 // RelayDoor is the Door of a connection that came through the relay (ServeNet): another device's stream, end to end encrypted.
 const RelayDoor = "relay"
 
+// DirectDoor is the Door of a connection that came on a direct path found through the relay (docs/relay.md, The direct path): it counts
+// as one on the same network.
+const DirectDoor = "direct"
+
 // SameNetworkOnly is the refusal of what does not cross the relay.
 const SameNetworkOnly = "same network only"
 

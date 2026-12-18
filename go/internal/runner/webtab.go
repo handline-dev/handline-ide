@@ -54,8 +54,7 @@ func (r *Runner) swapEndpoint(agent, name string, answer any) (any, error) {
 // dialTab is the master's door at /webtab?page=<token> with this machine's device token: the socket of the page an agent here was given.
 // A refusal is passed on with the master's status and line, and no address.
 func (r *Runner) dialTab(token string) (*websocket.Conn, error) {
-	m := r.master()
-	ws, err := hlclient.DialDoor(m.Addr, m.Fingerprint, "/webtab?page="+url.QueryEscape(token), http.Header{"Authorization": {"Bearer " + m.Token}})
+	ws, err := r.dialDoor("/webtab?page="+url.QueryEscape(token), http.Header{"Authorization": {"Bearer " + r.master().Token}})
 	var refused *hlclient.DoorRefused
 	switch {
 	case errors.As(err, &refused):

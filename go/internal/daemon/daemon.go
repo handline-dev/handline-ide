@@ -31,6 +31,7 @@ import (
 	"github.com/handline/handline/go/internal/chatwrites"
 	"github.com/handline/handline/go/internal/deskrpc"
 	"github.com/handline/handline/go/internal/filerw"
+	"github.com/handline/handline/go/internal/holepunch"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/nodes"
@@ -101,6 +102,8 @@ type Config struct {
 	Turns *turns.Tracker
 	// ChatPort reads the streams of the agents in Chat mode; nil knows none.
 	ChatPort func() *chatport.Port
+	// Punch is how the direct path to a runner on another network is found (holepunch): the zero value a real machine's.
+	Punch holepunch.Settings
 	// BoardCopy keeps a copy of the board for the owner's runners (boardcopy): a master's daemon runs with it.
 	BoardCopy bool
 	// MacAsks follows the macOS permission windows the agents' programs here raise (package macask): a daemon that runs agents on macOS.

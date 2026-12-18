@@ -15,6 +15,8 @@ import (
 
 	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/holepunch"
+	"github.com/handline/handline/go/internal/relay/relaytest"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
 )
@@ -138,12 +140,13 @@ func placedOnRelay(t *testing.T, home string, m joined.Master) joined.Master {
 	return m
 }
 
-// relayedRunner is a runner of home not started yet, of a master set as set says that it reaches at path and over a relay; logged is
-// how many lines of its log hold s.
-func relayedRunner(t *testing.T, set ...func(*Config)) (path *direct, start func(runner.Waits) *runner.Runner, token, door, home string, logged func(s string) int) {
+// relayedRunner is a runner of home not started yet, of a master set as set says that it reaches at path, over relay, and on a direct
+// path found as punch says; logged is how many lines of its log hold s.
+func relayedRunner(t *testing.T, punch holepunch.Settings, set ...func(*Config)) (path *direct, start func(runner.Waits) *runner.Runner,
+	token, door, home string, logged func(s string) int, relay *relaytest.Relay) {
 	t.Helper()
 	path = newDirect(t)
-	d, _ := startSignedIn(t, append([]func(*Config){func(c *Config) { c.Advertise = path.addr }}, set...)...)
+	d, as := startSignedIn(t, append([]func(*Config){func(c *Config) { c.Advertise, c.Punch = path.addr, punch }}, set...)...)
 	path.mu.Lock()
 	path.to = networkAddr(d)
 	path.mu.Unlock()
@@ -178,7 +181,7 @@ func relayedRunner(t *testing.T, set ...func(*Config)) (path *direct, start func
 	start = func(w runner.Waits) *runner.Runner {
 		t.Helper()
 		_, port, _ := net.SplitHostPort(door)
-		r, err := runner.Start(runner.Config{Home: home, Sha: d.nodes.Version, Master: m, Listen: ":" + port, Waits: w, Auth: fakeAuth{},
+		r, err := runner.Start(runner.Config{Home: home, Sha: d.nodes.Version, Master: m, Listen: ":" + port, Waits: w, Auth: fakeAuth{}, Punch: punch,
 			Log: func(f string, a ...any) {
 				mu.Lock()
 				defer mu.Unlock()
@@ -197,15 +200,18 @@ func relayedRunner(t *testing.T, set ...func(*Config)) (path *direct, start func
 			t.Log("the runner's log:\n" + strings.Join(lines, "\n"))
 		}
 	})
-	return path, start, m.Token, door, home, logged
+	return path, start, m.Token, door, home, logged, as.Relay
 }
+
+// noPath finds no direct path.
+var noPath = holepunch.Settings{NoAddress: true}
 
 const overRelay, overDirect = "linked to the main computer over the relay", "linked to the main computer at"
 
 // A runner linked over the relay has its machine's app reach the master's /rpc at its own door, and goes back to the direct path once
 // the master answers there: the app's connection ends, and the door takes no more.
 func TestARunnersAppReachesTheMasterOverTheRelayUntilTheDirectPathIsBack(t *testing.T) {
-	path, start, token, door, _, logged := relayedRunner(t)
+	path, start, token, door, _, logged, _ := relayedRunner(t, noPath)
 	path.down()
 	start(runner.Waits{AskDirect: 300 * time.Millisecond})
 	waitTrue(t, "the runner never linked over the relay", hangWait, func() bool { return logged(overRelay) == 1 })
@@ -242,7 +248,7 @@ func TestARunnersAppReachesTheMasterOverTheRelayUntilTheDirectPathIsBack(t *test
 }
 
 func TestAMasterAwayForAMomentIsMetAgainOnTheDirectPath(t *testing.T) {
-	path, start, _, _, _, logged := relayedRunner(t)
+	path, start, _, _, _, logged, _ := relayedRunner(t, noPath)
 	start(runner.Waits{})
 	waitTrue(t, "the runner never linked", hangWait, func() bool { return logged(overDirect) == 1 })
 	path.down()
@@ -255,7 +261,7 @@ func TestAMasterAwayForAMomentIsMetAgainOnTheDirectPath(t *testing.T) {
 }
 
 func TestALinkWhoseHeartbeatIsNotAnsweredEnds(t *testing.T) {
-	path, start, _, _, _, logged := relayedRunner(t)
+	path, start, _, _, _, logged, _ := relayedRunner(t, noPath)
 	r := start(runner.Waits{Beat: 2 * time.Second})
 	waitTrue(t, "the runner never linked", hangWait, func() bool { return logged(overDirect) == 1 })
 	path.hang()
@@ -268,7 +274,7 @@ func TestALinkWhoseHeartbeatIsNotAnsweredEnds(t *testing.T) {
 
 // A runner linked over the relay pulls nothing of the board's copy, where every byte is counted; once its link is direct it pulls it.
 func TestARelayedRunnerPullsNoCopyOfTheBoard(t *testing.T) {
-	path, start, _, _, home, logged := relayedRunner(t, func(c *Config) { c.BoardCopy = true })
+	path, start, _, _, home, logged, _ := relayedRunner(t, noPath, func(c *Config) { c.BoardCopy = true })
 	path.down()
 	r := start(runner.Waits{AskDirect: 300 * time.Millisecond})
 	waitTrue(t, "the runner never linked over the relay", hangWait, func() bool { return logged(overRelay) == 1 })

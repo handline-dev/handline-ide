@@ -224,21 +224,23 @@ func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Heade
 		}
 	}
 	ws, resp, err := dialer.Dial(scheme+"://"+addr+path, header)
-	var refused *DoorRefused
-	if resp != nil && resp.Body != nil {
-		if err != nil && resp.StatusCode != http.StatusSwitchingProtocols {
-			b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-			refused = &DoorRefused{Status: resp.StatusCode, Said: strings.TrimSpace(string(b))}
-		}
-		resp.Body.Close()
-	}
-	if refused != nil {
-		return nil, fmt.Errorf("cannot reach the main computer at %s: %w", addr, refused)
-	}
-	if err != nil {
+	if err = refusedBy(resp, err); err != nil {
 		return nil, fmt.Errorf("cannot reach the main computer at %s: %w", addr, err)
 	}
 	return ws, nil
+}
+
+// refusedBy is err, a websocket dial's, as a DoorRefused when the door answered it with a refusal; it closes resp's body.
+func refusedBy(resp *http.Response, err error) error {
+	if resp == nil || resp.Body == nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if err != nil && resp.StatusCode != http.StatusSwitchingProtocols {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return &DoorRefused{Status: resp.StatusCode, Said: strings.TrimSpace(string(b))}
+	}
+	return err
 }
 
 // DoorRefused is the master's door answering a dial with a refusal: its HTTP status and the line it said.

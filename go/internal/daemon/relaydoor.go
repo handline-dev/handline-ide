@@ -21,9 +21,10 @@ import (
 // encrypted (docs/relay.md, Between devices). It serves /rpc as every door does, its connections marked rpc.RelayDoor, so only text
 // crosses it: live screens are refused (rpc.Server.SameNetworkOnly) and so are the agents' web pages.
 type relayDoor struct {
-	l    *networkListener
-	stop chan struct{}
-	kept chan struct{} // closed once Keep has let its link go
+	l      *networkListener
+	direct *directDoor // the direct paths found through it
+	stop   chan struct{}
+	kept   chan struct{} // closed once Keep has let its link go
 }
 
 // startRelay opens the relay door while this home is signed in as an owner machine; nothing when it is not, or the door is open. Only
@@ -55,6 +56,8 @@ func (n *netDoors) startRelay() {
 			http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
 		})
 	}
+	direct := n.openDirect()
+	mux.HandleFunc("/direct", n.serveDirect(direct))
 	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
 	stop := make(chan struct{})
 	tokens := &accountsrv.Tokens{C: accountsrv.New(k.Server), Key: k.Key}
@@ -64,7 +67,7 @@ func (n *netDoors) startRelay() {
 		relay.Keep(k.Server, tokens.Fresh, key, ln, stop, n.cfg.Log)
 	}()
 	go func() { _ = l.srv.Serve(ln) }()
-	n.relay = &relayDoor{l: l, stop: stop, kept: kept}
+	n.relay = &relayDoor{l: l, direct: direct, stop: stop, kept: kept}
 	n.cfg.Log("relay: this main computer is on the relay of %s", k.Server)
 }
 
@@ -82,6 +85,7 @@ func (n *netDoors) stopRelayLocked() {
 	r := n.relay
 	n.relay = nil
 	close(r.stop)
+	r.direct.close()
 	// Its connections close once the link is gone, so none waits on a relay that does not take a write; and not under n.mu.
 	go func() {
 		<-r.kept

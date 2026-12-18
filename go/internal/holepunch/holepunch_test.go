@@ -1,0 +1,114 @@
+package holepunch
+
+import (
+	"context"
+	"errors"
+	"io"
+	"testing"
+	"time"
+)
+
+var local = Settings{Loopback: true, Wait: 10 * time.Second}
+
+// pair gathers both sides and connects them, each side's offer as the other gets it made by mangle.
+func pair(t *testing.T, mangle func(dialers bool, o Offer) Offer) (dialed, accepted *Path, dialErr, acceptErr error) {
+	t.Helper()
+	a, err := Gather(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Gather(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		accepted, acceptErr = b.Accept(ctx, mangle(asAcceptor, a.Offer()))
+	}()
+	dialed, dialErr = a.Dial(ctx, mangle(asDialer, b.Offer()))
+	select { // a refused handshake is the dialer's to hear: the acceptor only never gets the path
+	case <-done:
+	case <-time.After(2 * time.Second):
+		cancel()
+		<-done
+	}
+	cancel()
+	for _, p := range []*Path{dialed, accepted} {
+		if p != nil {
+			t.Cleanup(func() { p.Close() })
+		}
+	}
+	return dialed, accepted, dialErr, acceptErr
+}
+
+func TestTwoSidesOnLoopbackCarryAStreamOverTheirPath(t *testing.T) {
+	dialed, accepted, err1, err2 := pair(t, func(_ bool, o Offer) Offer { return o })
+	if err1 != nil || err2 != nil {
+		t.Fatalf("no path: %v / %v", err1, err2)
+	}
+	ln := NewListener()
+	defer ln.Close()
+	go ln.Serve(accepted)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		_, _ = io.Copy(c, c)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := dialed.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.Write([]byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	b := make([]byte, 5)
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadFull(c, b); err != nil || string(b) != "hello" {
+		t.Fatalf("echo %q %v", b, err)
+	}
+	ln.Close()
+	select {
+	case <-dialed.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("closing the listener left the path up")
+	}
+}
+
+// badCert is o with a hash of no certificate when it is the one side gets.
+func badCert(side bool) func(bool, Offer) Offer {
+	return func(dialers bool, o Offer) Offer {
+		if dialers == side {
+			o.Cert = append([]byte(nil), o.Cert...)
+			o.Cert[0] ^= 1
+		}
+		return o
+	}
+}
+
+func TestTheDialerRefusesACertificateOtherThanTheOfferedOne(t *testing.T) {
+	if _, _, err, _ := pair(t, badCert(asDialer)); !errors.Is(err, ErrNotOffered) {
+		t.Fatalf("a path whose certificate is not the offered one: %v", err)
+	}
+}
+
+func TestTheAcceptingSideRefusesACertificateOtherThanTheOfferedOne(t *testing.T) {
+	dialed, accepted, _, _ := pair(t, badCert(asAcceptor))
+	if accepted != nil {
+		t.Fatal("the accepting side took a path whose certificate is not the offered one")
+	}
+	if dialed != nil {
+		select {
+		case <-dialed.Done():
+		case <-time.After(5 * time.Second):
+			t.Fatal("the dialer kept a path the other side refused")
+		}
+	}
+}

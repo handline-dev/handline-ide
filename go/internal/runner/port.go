@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/portpipe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -38,7 +37,7 @@ func (r *Runner) portOpen(p map[string]any) (any, error) {
 	}
 	m := r.master()
 	go func() {
-		ws, err := hlclient.DialDoor(m.Addr, m.Fingerprint, "/port?back="+url.QueryEscape(id), http.Header{"Authorization": {"Bearer " + m.Token}})
+		ws, err := r.dialDoor("/port?back="+url.QueryEscape(id), http.Header{"Authorization": {"Bearer " + m.Token}})
 		if err != nil {
 			tcp.Close()
 			r.cfg.Log("runner: port %d: the back-dial failed: %v", port, err)

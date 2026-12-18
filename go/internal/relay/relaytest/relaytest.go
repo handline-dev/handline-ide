@@ -53,6 +53,13 @@ func (r *Relay) SlowNext() {
 	r.mu.Unlock()
 }
 
+// Has says whether device is connected.
+func (r *Relay) Has(device string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.conns[device] != nil
+}
+
 // Kick closes device's connection, as a relay that restarts does.
 func (r *Relay) Kick(device string) {
 	r.mu.Lock()

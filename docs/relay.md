@@ -77,9 +77,27 @@ main computer's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/int
 - **The app on a joined Mac:** a device has one place on the relay, and the Mac's runner holds it, so the app goes through the
   runner: while a home is a runner its daemon listens on `127.0.0.1` at the port of its `-listen` and passes each
   connection, byte for byte, to a new stream to the main computer. It takes one only while the runner's own link is over the
-  relay, and closes it at once otherwise.
-- **The relay is the last resort:** for 10 seconds after a direct link ends only the direct door is dialed, and a runner
-  linked over the relay asks the direct doors every minute: once the main computer answers at one, the relayed link ends, with the
-  app's streams, and both go direct.
+  relay or a direct path (below), and closes it at once otherwise.
+- **The relay is the last resort:** a runner tries the main computer's doors (same network or Tailscale), then a direct path
+  (below), then the relay. For 10 seconds after a direct link ends only the doors are dialed, and a runner linked over the relay
+  asks the doors and tries a direct path every minute: once either answers, the relayed link ends, with the app's streams, and
+  both go direct.
 - **Text only:** on a relayed stream the main computer answers the board, chat, terminal, files and diffs, and a Ready's
   pictures; live screens and agent web pages answer `same network only`.
+
+## The direct path
+
+Two Macs on different networks without Tailscale try a direct UDP path before the relay. The Go side is `go/internal/holepunch`,
+on pion/ice and quic-go.
+
+- **Finding it:** each side gathers its addresses with ICE: its own interfaces' (a VPN's left out) and the outside address public
+  STUN servers (Cloudflare's, Google's) see. No TURN: with no path, the link stays on the relay.
+- **Offers:** the runner opens `/direct` on the main computer's relay door with its device token (`Authorization: Bearer`), inside
+  the session above, and sends its offer as JSON: ICE's credentials, its addresses, and the SHA-256 of a certificate it made for this
+  one path. The main computer answers its own. A device that is not a machine of the cluster is refused.
+- **Streams:** QUIC over the path ICE found, the runner the client. Each end accepts only the certificate whose hash the other's offer
+  named, so the path is as trusted as the relay session the offers crossed. Each QUIC stream carries what a TCP connection to the
+  main computer's door would.
+- **Counts as direct:** a connection on the path is marked `direct`, not `relay`: the board's copy, live screens and agent web pages
+  work as on the same network, and once the link is on the path the runner leaves the relay.
+- **What each side learns:** each side learns the other's public address, and the STUN servers see both.
