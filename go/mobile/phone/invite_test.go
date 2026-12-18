@@ -5,10 +5,12 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/kit/joined"
 )
 
@@ -70,6 +72,44 @@ func TestAPhoneJoinsByAnInviteAsThePerson(t *testing.T) {
 	}
 	if err := c.InviteDecline(link); err != nil || !kept(id) {
 		t.Fatal("declining a link once joined dropped the cluster's sign-in")
+	}
+}
+
+// A phone that joined by an invite leaves as its person: the board keeps them as removed, and the account server has no device of theirs,
+// ended from the phone itself while the master's own asks are refused.
+func TestAPhoneJoinedByAnInviteLeavesAsItsPerson(t *testing.T) {
+	m := startMaster(t)
+	c, _ := newPhone()
+	link := m.invite()
+	if _, err := c.InviteSignIn(link, "browser-code", "verifier"); err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.InviteJoin(link, "Mina", "Mina's iPhone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.forget(id); _ = keys.Delete(listRoot, listSpace, listName) })
+	k, _ := accountsrv.Load(id)
+	person := ""
+	for _, d := range m.as.Devices() {
+		if d.Key == k.Key {
+			person = d.Person
+		}
+	}
+	if person == "" {
+		t.Fatalf("the account server has no device of the phone: %+v", m.as.Devices())
+	}
+	byMaster := func(r *http.Request) bool { return r.Method == http.MethodDelete && r.URL.Path != "/v1/membership" }
+	m.as.Fail.Store(&byMaster)
+	if told, err := c.Leave(id); err != nil || !told {
+		t.Fatalf("the leave reached the master %v (%v)", told, err)
+	}
+	people, _ := m.ask("people.list", map[string]any{})["people"].([]any)
+	if p, _ := people[len(people)-1].(map[string]any); p["display_name"] != "Mina" || p["removed"] != true {
+		t.Fatalf("Mina after she left: %v", p)
+	}
+	if slices.ContainsFunc(m.as.Devices(), func(d accounttest.Device) bool { return d.Person == person }) || kept(id) || len(clusters(t, c)) != 0 {
+		t.Fatalf("left, the account server still has %+v", m.as.Devices())
 	}
 }
 

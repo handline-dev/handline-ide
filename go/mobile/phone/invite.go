@@ -63,7 +63,7 @@ func (c *Client) InviteJoin(link, name, device string) (string, error) {
 			return "", err
 		}
 	}
-	if err := c.listJoined(id, m); err != nil {
+	if err := c.listJoined(id, m, byInvite); err != nil {
 		return "", err
 	}
 	return id, nil

@@ -84,6 +84,8 @@ type cluster struct {
 	Name   string `json:"name"` // as its master last said it, "" before the first hello
 	Picked bool   `json:"picked"`
 	Left   bool   `json:"left,omitempty"` // not this phone's, being joined or left: the next start drops what entries it has
+	// Invited is a cluster joined by an invite as its person, who leaves it with the phone: a cluster joined anew in its place is not.
+	Invited bool `json:"invited,omitempty"`
 }
 
 func (c *Client) list() ([]cluster, error) {
@@ -168,21 +170,25 @@ func (c *Client) Join(pairing, name string) (string, error) {
 	if err != nil {
 		return "", errors.Join(err, c.forgetListed(id))
 	}
-	if err := c.listJoined(id, m); err != nil {
+	if err := c.listJoined(id, m, byPairing); err != nil {
 		return "", errors.Join(err, c.forget(id))
 	}
 	return id, nil
 }
 
-// listJoined lists the cluster id, which m is the master of, as joined and picks it, in place of one joined before that is m's too.
-func (c *Client) listJoined(id string, m joined.Master) error {
+// How a cluster was joined, for listJoined.
+const byInvite, byPairing = true, false
+
+// listJoined lists the cluster id, which m is the master of, as joined (by an invite when invited) and picks it, in place of one joined
+// before that is m's too.
+func (c *Client) listJoined(id string, m joined.Master, invited bool) error {
 	old := ""
 	err := c.edit(func(list []cluster) []cluster {
 		list = slices.DeleteFunc(list, func(k cluster) bool { return k.ID == id })
-		now := cluster{ID: id}
+		now := cluster{ID: id, Invited: invited}
 		if i := slices.IndexFunc(list, func(k cluster) bool { return !k.Left && sameCluster(k.ID, m) }); i >= 0 {
 			old, now.Name = list[i].ID, list[i].Name
-			list[i].Left = true
+			list[i].Left, list[i].Invited = true, false
 		}
 		list = append(list, now)
 		pick(list, id)
@@ -229,8 +235,8 @@ func (c *Client) Pick(id string) error {
 	return nil
 }
 
-// Leave drops the cluster id from this phone, and this phone's device at its master; it is false when the master was not reached, and
-// still lists the phone. Another joined cluster is picked when id was.
+// Leave drops the cluster id from this phone, and this phone's device at its master, or, joined by an invite, its person there and at
+// the account server; it is false when the master was not reached, and still lists the phone. Another joined cluster is picked when id was.
 func (c *Client) Leave(id string) (bool, error) {
 	found := false
 	err := c.edit(func(list []cluster) []cluster {
@@ -249,10 +255,20 @@ func (c *Client) Leave(id string) (bool, error) {
 	return c.drop(id)
 }
 
-// drop has the master of the cluster id, marked left, forget this phone, then forgets the cluster here.
+// drop has the master of the cluster id, marked left, forget this phone, or the person of a cluster joined by an invite, whose membership
+// at the account server it ends too, then forgets the cluster here.
 func (c *Client) drop(id string) (told bool, err error) {
+	invited := false
+	if list, err := c.list(); err == nil {
+		invited = slices.ContainsFunc(list, func(k cluster) bool { return k.ID == id && k.Invited })
+	}
 	if m, ok := joined.Of(id); ok {
-		told = c.tellLeft(id, m)
+		told = c.tellLeft(id, m, invited)
+	}
+	if invited {
+		if _, err := hlclient.LeaveMembership(id, leaveWait); err != nil {
+			log.Print("phone: the membership at the account server was not ended")
+		}
 	}
 	return told, c.forgetListed(id)
 }

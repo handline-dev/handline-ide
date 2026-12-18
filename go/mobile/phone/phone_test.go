@@ -154,6 +154,7 @@ type master struct {
 	t    *testing.T
 	sock string
 	path *path
+	as   *accounttest.Server
 }
 
 func startMaster(t *testing.T) *master {
@@ -166,7 +167,7 @@ func startMaster(t *testing.T) *master {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(home) })
-	m := &master{t: t, sock: filepath.Join(home, "d.sock"), path: newPath(t)}
+	m := &master{t: t, sock: filepath.Join(home, "d.sock"), path: newPath(t), as: as}
 	m.path.mu.Lock()
 	m.path.to = freeAddr(t)
 	m.path.mu.Unlock()
