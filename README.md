@@ -12,8 +12,9 @@ Handline is built for that person. With it you run AI agents as a company: they 
 remember how you want it done, and only the decisions that are really yours reach you.
 
 It is early. We use it every day to build Handline itself, and it does not yet do all of this as
-well as it should. There is no installer yet; a developer can build it from this repository
-([docs/setup.md](docs/setup.md)).
+well as it should. The Mac app installs from the latest [release](https://github.com/handline-dev/handline-ide/releases)
+(a dmg for Apple silicon or Intel); these are early builds. To build it yourself, see
+[docs/setup.md](docs/setup.md).
 
 ## Does this sound familiar?
 
@@ -93,12 +94,14 @@ waits on you.
 - An agent done with a long conversation starts fresh from a short note of where it was.
 - Command windows in the same app, next to the agents.
 - Several computers joined into one, with the work spread across them.
+- Other people joining your team by an invite link.
+- A list of the requests that wait for you, in one place.
+- An agent that can move between Claude Code and Codex.
 
 ## Where it is going
 
 1. Pull requests, reviews and CI shown on the task, from GitHub or GitLab.
 2. The app tells you what to look at now.
-3. A first-time user can install it and get from start to end alone.
 
 ## Read next
 
