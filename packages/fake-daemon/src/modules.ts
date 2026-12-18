@@ -192,6 +192,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p }) => (d.teams.owns(method) ? { value: d.teams.call({ method, p, by: { key: c.caller.key, role: c.role } }) } : null),
   ({ d, c, method, p, ok }) => (d.context.owns(method) ? { value: d.context.call({ method, p, ok, actor: d.actor(c) }) } : null),
   (call) => (call.method === 'screen.close' ? { value: closeScreen(call) } : null),
+  (call) => (HOLDING.includes(call.method) ? { value: holdScreen(call) } : null),
   ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),
   ({ d, c, method, p }) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),
   ({ d, c, method, p }) => (d.docs.owns(method) ? { value: d.docs.call(method, p, c) } : null),
@@ -221,6 +222,24 @@ function closeScreen({ d, c, method, p, ok }: Call): unknown {
   const screens = s?.fx.view?.screens;
   if (s && screens?.some((x) => x.source === p.source)) {
     s.fx.view = { ...s.fx.view, screens: screens.filter((x) => x.source !== p.source) };
+    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
+  }
+  return value;
+}
+
+const HOLDING = ['screen.take', 'screen.release', 'screen.detach'];
+
+/** screen.take, screen.release and a holder's screen.detach: the agent's view row of the source carries who holds it now. */
+function holdScreen({ d, c, method, p, ok }: Call): unknown {
+  const value = d.screens.call({ method, p, c, who: c.caller.name, ok });
+  const s = d.sessions.get(String(p.agent));
+  const screens = s?.fx.view?.screens;
+  const row = screens?.find((x) => x.source === p.source);
+  const holder = d.screens.holderOf(String(p.agent), String(p.source));
+  if (s && screens && row && row.holder?.name !== holder?.name) {
+    const { holder: _, ...rest } = row;
+    const next = holder ? { ...rest, holder } : rest;
+    s.fx.view = { ...s.fx.view, screens: screens.map((x) => (x === row ? next : x)) };
     d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
   }
   return value;

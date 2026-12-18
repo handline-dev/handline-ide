@@ -364,8 +364,6 @@ func (h *Hub) leave(c *rpc.Conn, k key) {
 	if w != nil && !stillWatches && hd != nil && hd.name == w.name {
 		if err := h.giveBackWith(hk, func() error { return h.release(k, ch, hk != k) }); err != nil {
 			h.logf("screen: %s stopped watching %s's %s and it stays held: %v", w.name, k.agent, k.source, err)
-		} else if hk != k {
-			h.changed(k.agent)
 		}
 	}
 	if empty {
@@ -475,6 +473,7 @@ func (h *Hub) holderChanged(k key) {
 		k.source = "browser"
 	}
 	notify(h.watchers(k), "screen_holder", map[string]any{"agent": k.agent, "source": k.source, "holder": h.holder(k)})
+	h.changed(k.agent) // AgentView.screens carries the holder
 }
 
 func (h *Hub) logf(format string, args ...any) {

@@ -67,8 +67,6 @@ func typed(ch *channel) bool {
 func (h *Hub) giveBackHold(hk, k key, hd *hold, ch *channel) {
 	if err := h.giveBackOf(hk, hd, func() error { return h.release(k, ch, hk != k) }); err != nil {
 		h.logf("screen: %s's hold of %s's %s stays: %v", hd.name, k.agent, k.source, err)
-	} else if hk != k {
-		h.changed(k.agent)
 	}
 }
 
