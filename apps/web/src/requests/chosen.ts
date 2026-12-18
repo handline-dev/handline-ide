@@ -23,11 +23,12 @@ const OPEN = true;
 /** `rows` with `c` first, at most KEEP. */
 export const keep = (rows: Chosen[], c: Chosen) => [c, ...rows.filter((x) => x.key !== c.key)].slice(0, KEEP);
 
-/** The chosen row for address key `routed` (null: the bare tab, which shows the first row it showed). */
+/** The chosen row for address key `routed` (null: the bare tab, which shows the first row it showed; so does a key this tab never kept,
+ * until the list names it). */
 export function chosenFor(kept: Kept, routed: string | null, { routes }: { routes: boolean }): Chosen | null {
   if (!routes) return kept.rows[0] ?? kept.first;
   if (routed === null) return kept.first;
-  return kept.rows.find((x) => x.key === routed) ?? { key: routed, at: kept.first?.at ?? 0, task: null, cluster: '' };
+  return kept.rows.find((x) => x.key === routed) ?? kept.first;
 }
 
 export function useChosen(routed: string | null) {
@@ -41,6 +42,10 @@ export function useChosen(routed: string | null) {
     /** Back to the list. */
     close: () => (route ? route(requestsOf(null)) : setOpened(!OPEN)),
     chosen: chosenFor(kept, routed, { routes: !!route }),
+    /** The address names a row this tab never kept (opened from a link, the Town's board or a notice): what it is is not known yet. */
+    unknown: !!route && routed !== null && !kept.rows.some((x) => x.key === routed),
+    /** Keeps a row the address named, as it is in the list, so it stays shown once answered. */
+    adopt: (c: Chosen) => setKept((k) => ({ ...k, rows: keep(k.rows, c) })),
     /** A row the person chose: a step Back returns from. */
     choose: (c: Chosen) => {
       setKept((k) => ({ ...k, rows: keep(k.rows, c) }));

@@ -92,7 +92,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
   const showable = [...r.turn, ...(laterOpen ? putOff : [])].filter((x) => x.p.task !== null || isProposal(x.p) || !!promptOf(x.p));
-  const { chosen: held, choose: chooseRow, showFirst, open, close } = useChosen(routed);
+  const { chosen: held, choose: chooseRow, showFirst, adopt, unknown, open, close } = useChosen(routed);
   const alone = !split && open;
   const { key: chosenKey = null, at: lastAt = 0, task: chosenTask = null, proposal: chosenProposal, prompt: chosenPrompt } = held ?? {};
   const chosenCluster = held?.cluster ?? '';
@@ -126,6 +126,9 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
   const first = showable[0];
   if (chosenKey === null && first) showFirst(rowOf(first, 0));
+  // A row the address named without a choice in this tab (a link, the Town's board) is kept as the list has it, so it too stays.
+  const named = unknown ? showable.findIndex((x) => keyOf(x) === routed) : -1;
+  if (named >= 0) adopt(rowOf(showable[named], named));
   // From a row that left, Next is the row now in its place and Previous the one above it; past the end, as after a fold, the last.
   const step = (d: number) => {
     const i = left ? Math.min(lastAt, showable.length) + (d > 0 ? 0 : -1) : at + d;

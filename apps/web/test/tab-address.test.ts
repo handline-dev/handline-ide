@@ -40,7 +40,8 @@ describe('chosen request row', () => {
     const kept = { first: row('a'), rows: [row('c', 3), row('b', 2)] };
     expect(chosenFor(kept, null, { routes: true })?.key).toBe('a');
     expect(chosenFor(kept, 'b', { routes: true })?.task).toBe(2);
-    expect(chosenFor(kept, 'gone', { routes: true })).toMatchObject({ key: 'gone', task: null });
+    // A key this tab never kept shows what the bare tab shows, so the row shown is the one kept and stays once answered.
+    expect(chosenFor(kept, 'gone', { routes: true })?.key).toBe('a');
     expect(chosenFor(kept, null, { routes: false })?.key).toBe('c');
   });
 
