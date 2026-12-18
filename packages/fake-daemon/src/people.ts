@@ -79,8 +79,9 @@ export class FakePeople {
         who.role = p.role === 'owner' ? 'owner' : 'member';
         return { accepted: true, said: 'Saved.' };
       }
-      case 'person.remove': {
-        const who = this.find(String(p.person));
+      case 'person.remove':
+      case 'person.leave': {
+        const who = this.find(method === 'person.leave' ? caller : String(p.person));
         if (!who) throw refused({ gate: 'person', reason: 'no such person' });
         if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the cluster stays' });
         who.removed = true;

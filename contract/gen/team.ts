@@ -328,6 +328,9 @@ export interface TeamMethods {
   person: string;
   request_id: RequestId;
 }; result: Accepted };
+  "person.leave": { params: {
+  request_id: RequestId;
+}; result: Accepted };
   "github.list": { params: { [key: string]: unknown }; result: {
     connections: {
       /** The person's key (p2). */
@@ -518,6 +521,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "person.join": { role: "anonymous", callers: null, write: true, since: 1 },
   "person.set_role": { role: "owner", callers: null, write: true, since: 1 },
   "person.remove": { role: "owner", callers: null, write: true, since: 1 },
+  "person.leave": { role: "member", callers: null, write: true, since: 1 },
   "github.list": { role: "member", callers: null, write: false, since: 1 },
   "github.connect": { role: "member", callers: null, write: true, since: 1 },
   "github.connect_cancel": { role: "member", callers: null, write: true, since: 1 },
@@ -551,7 +555,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "person.invite": {"kind": "decided", "label": "invite"},
@@ -560,6 +564,7 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "person.join": false,
   "person.set_role": {"kind": "decided", "label": "change role"},
   "person.remove": {"kind": "decided", "label": "remove"},
+  "person.leave": {"kind": "decided", "label": "leave"},
   "github.connect": {"kind": "decided", "label": "connect GitHub"},
   "github.connect_cancel": {"kind": "decided", "label": "cancel GitHub login"},
   "github.disconnect": {"kind": "decided", "label": "disconnect GitHub"},

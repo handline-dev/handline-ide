@@ -48,8 +48,9 @@ type Joining struct {
 // SignIn is how the joining device signs in with the invite: Code, the one-time code a browser sign-in gave the app; else a device code,
 // which Show is given to put before the person while it is asked.
 type SignIn struct {
-	Code string
-	Show func(accountsrv.DeviceCode)
+	Code     string
+	Verifier string // the PKCE verifier whose challenge started the browser sign-in that gave Code
+	Show     func(accountsrv.DeviceCode)
 }
 
 // JoinInvite signs home in at the account server with in's ticket, which makes this device the invited person's, and joins their
@@ -127,6 +128,25 @@ func joinWith(home string, k accountsrv.Kept, j Joining) (joined.Master, string,
 	return joinAsInvited(home, server, k, keys, k.Email, j)
 }
 
+// LeaveMembership ends, from this device, the membership home's invite sign-in holds at its account server, with the person's devices and
+// open invites there: asked again with a growing wait until the server takes it, refuses it, or within passes. A home with no invite
+// sign-in has none to end: false.
+func LeaveMembership(home string, within time.Duration) (bool, error) {
+	k, ok := accountsrv.Load(home)
+	if !ok || k.Owner {
+		return false, nil
+	}
+	c := accountsrv.New(k.Server)
+	until := time.Now().Add(within)
+	for wait := time.Second; ; wait = min(2*wait, 15*time.Second) {
+		err := c.Leave(k.Key)
+		if err == nil || accountsrv.Refused(err) || time.Now().Add(wait).After(until) {
+			return true, err
+		}
+		time.Sleep(wait)
+	}
+}
+
 // kindAt is the account server's kind for a device kind: a phone, else a desktop.
 func kindAt(kind string) string {
 	if kind == "ios" || kind == "android" {
@@ -139,7 +159,7 @@ func kindAt(kind string) string {
 // with s.Show and asked every interval until the person approves, refuses or it expires.
 func signInInvited(c *accountsrv.Client, ticket, kind, pub string, s SignIn) (accountsrv.Grant, error) {
 	if s.Code != "" {
-		return c.FinishSignIn(s.Code, kind, pub, ticket)
+		return c.FinishSignIn(s.Code, s.Verifier, kind, pub, ticket)
 	}
 	dc, err := c.StartSignIn(kind)
 	if err != nil {

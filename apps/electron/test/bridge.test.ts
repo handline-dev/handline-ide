@@ -141,7 +141,7 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
     },
     browserCode: async (provider) => {
       if (provider === 'github') throw new Error('Not signed in');
-      return 'one-time';
+      return { code: 'one-time', verifier: 'v' };
     },
     decline: async (link) => void seen.push(`decline ${link}`),
     leave: async (id) => void seen.push(id),
@@ -174,7 +174,7 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   assert.equal((await c.signIn(top, { link: INVITE, provider: 'apple' })).ok, false);
   assert.equal((await c.signIn(top, { provider: 'google' })).ok, false);
   assert.equal((await c.signIn(evil, { link: INVITE, provider: 'google' })).ok, false);
-  assert.deepEqual(await c.browserCode(top, 'google'), { ok: true, code: 'one-time' });
+  assert.deepEqual(await c.browserCode(top, 'google'), { ok: true, code: 'one-time', verifier: 'v' });
   assert.deepEqual(await c.browserCode(top, 'github'), { ok: false, code: 'cannot_sign_in', message: 'Not signed in' });
   assert.equal((await c.browserCode(top, 'apple')).ok, false);
   assert.equal((await c.browserCode(evil, 'google')).ok, false);

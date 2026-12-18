@@ -150,7 +150,7 @@ func relayedRunner(t *testing.T, punch holepunch.Settings, set ...func(*Config))
 	path.mu.Lock()
 	path.to = networkAddr(d)
 	path.mu.Unlock()
-	if _, err := d.startSignIn("browser-code"); err != nil {
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
 	var m joined.Master

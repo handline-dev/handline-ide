@@ -46,13 +46,14 @@ new invite adds a device.
 
 ### A desktop with a browser (loopback, RFC 8252)
 
-1. The app listens on `http://127.0.0.1:<port>/<path>` and opens the browser at
-   `GET /v1/signin/{google|github}?redirect_uri=<that address>&state=<random, at most 128 characters>`.
-   Only `http://127.0.0.1` or `http://[::1]` is taken as `redirect_uri`.
+1. The app listens on `http://127.0.0.1:<port>/<path>`, makes a PKCE verifier (RFC 7636, 43 to 128 characters) and opens the
+   browser at `GET /v1/signin/{google|github}?redirect_uri=<that address>&state=<random, at most 128 characters>&code_challenge=<base64url SHA-256 of the verifier>&code_challenge_method=S256`.
+   Only `http://127.0.0.1` or `http://[::1]` is taken as `redirect_uri`, and only `S256` as the method.
 2. After the provider, the page names the account and asks "Sign in Handline on this computer?"; its Sign in button
    sends the browser to the listener with `?code=<code>&state=<state>`. A sign-in that did not finish comes back as
    `?error=access_denied&state=<state>`. The code works once, for 3 minutes.
-3. `POST /v1/signin/token` `{"code", "device": {"kind", "enc_pub"}, "invite"?}` answers the grant below.
+3. `POST /v1/signin/token` `{"code", "code_verifier", "device": {"kind", "enc_pub"}, "invite"?}` answers the grant below. A
+   missing or wrong verifier answers `400 invalid_grant` and spends the code.
 
 ### A machine without a browser (device code)
 
@@ -94,6 +95,7 @@ The device key is shown once and kept in the protected store. A used, expired or
 | `POST /v1/invites` | owner | `{"person"}` | `201 {"ticket", "expires_at"}` |
 | `GET /v1/members` | owner | | `{"members": [{"person", "created_at"}], "seats"}` |
 | `DELETE /v1/members/{person}` | owner | | `204`, and the person's devices and open invites in the cluster end; `404 not_found` when it has none |
+| `DELETE /v1/membership` | a member's device | | `204`: the person leaves, and their devices, this one too, and open invites in the cluster end; `403 forbidden` from an owner machine |
 
 A call an owner machine alone may make gets `403 forbidden` from another device.
 

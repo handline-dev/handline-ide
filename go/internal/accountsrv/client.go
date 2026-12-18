@@ -5,6 +5,9 @@ package accountsrv
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -141,9 +144,20 @@ func (c *Client) PollSignIn(deviceCode, kind, encPub, invite string) (Grant, err
 	return c.token(map[string]any{"device_code": deviceCode, "device": map[string]any{"kind": kind, "enc_pub": encPub}}, invite)
 }
 
-// FinishSignIn redeems the one-time code a browser sign-in gave the app's loopback listener; invite as PollSignIn's.
-func (c *Client) FinishSignIn(code, kind, encPub, invite string) (Grant, error) {
-	return c.token(map[string]any{"code": code, "device": map[string]any{"kind": kind, "enc_pub": encPub}}, invite)
+// FinishSignIn redeems the one-time code a browser sign-in gave the app's loopback listener, with the PKCE verifier whose challenge
+// started that sign-in; invite as PollSignIn's.
+func (c *Client) FinishSignIn(code, verifier, kind, encPub, invite string) (Grant, error) {
+	return c.token(map[string]any{"code": code, "code_verifier": verifier, "device": map[string]any{"kind": kind, "enc_pub": encPub}}, invite)
+}
+
+// PKCE is a new verifier for a loopback sign-in and its S256 challenge (RFC 7636): the challenge goes in the sign-in's start, the
+// verifier stays here until FinishSignIn.
+func PKCE() (verifier, challenge string) {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	verifier = base64.RawURLEncoding.EncodeToString(b)
+	sum := sha256.Sum256([]byte(verifier))
+	return verifier, base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 func (c *Client) token(body map[string]any, invite string) (Grant, error) {
@@ -262,6 +276,16 @@ func (c *Client) Invite(key, person string) (ticket string, expiresAt int64, err
 		return "", 0, errors.New("account server: an invite with no ticket")
 	}
 	return out.Ticket, out.ExpiresAt, nil
+}
+
+// Leave ends the membership of the person whose device key is, from that device: their devices, this one too, and open invites there
+// end with it. A key the server no longer knows, as after a leave it took, is no error.
+func (c *Client) Leave(key string) error {
+	err := c.call("DELETE", "/v1/membership", key, nil, nil)
+	if Is(err, "unauthorized") {
+		return nil
+	}
+	return err
 }
 
 // RemoveMember removes person from the cluster, and with them their devices and open invites there; one with none is no error.

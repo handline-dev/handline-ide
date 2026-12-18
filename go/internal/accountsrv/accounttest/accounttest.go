@@ -70,9 +70,15 @@ func Start() *Server {
 				Kind   string `json:"kind"`
 				EncPub string `json:"enc_pub"`
 			} `json:"device"`
-			Invite string `json:"invite"`
+			Invite   string `json:"invite"`
+			Code     string `json:"code"`
+			Verifier string `json:"code_verifier"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
+		if b.Code != "" && b.Verifier == "" {  // a loopback code is redeemed only with its PKCE verifier
+			reply(w, 400, map[string]any{"error": "invalid_grant"})
+			return
+		}
 		if b.Invite != "" {
 			s.invited(w, b.Invite, b.Device.Kind, b.Device.EncPub)
 			return
@@ -189,27 +195,39 @@ func (s *Server) people(mux *http.ServeMux) {
 		reply(w, 201, map[string]any{"ticket": t, "expires_at": time.Now().Add(7 * 24 * time.Hour).Unix()})
 	}))
 	mux.HandleFunc("DELETE /v1/members/{person}", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
-		person := r.PathValue("person")
-		s.mu.Lock()
-		found := false
-		for id, d := range s.devices {
-			if d.Person == person {
-				delete(s.devices, id)
-				found = true
-			}
-		}
-		for t, p := range s.invites {
-			if p == person {
-				delete(s.invites, t)
-			}
-		}
-		s.mu.Unlock()
-		if !found {
+		if !s.removePerson(r.PathValue("person")) {
 			reply(w, 404, map[string]any{"error": "not_found"})
 			return
 		}
 		w.WriteHeader(204)
 	}))
+	mux.HandleFunc("DELETE /v1/membership", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, by *Device) {
+		if by.Person == "" {
+			reply(w, 403, map[string]any{"error": "forbidden"})
+			return
+		}
+		s.removePerson(by.Person)
+		w.WriteHeader(204)
+	}))
+}
+
+// removePerson ends person's devices and open invites; false when they had no device.
+func (s *Server) removePerson(person string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := false
+	for id, d := range s.devices {
+		if d.Person == person {
+			delete(s.devices, id)
+			found = true
+		}
+	}
+	for t, p := range s.invites {
+		if p == person {
+			delete(s.invites, t)
+		}
+	}
+	return found
 }
 
 // invited answers a sign-in with a person invite: a device of the invited person, no owner machine; the invite is spent either way.

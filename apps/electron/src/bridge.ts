@@ -2,6 +2,7 @@
 // Electron's own objects are injected, so this runs under node.
 import { PAGE_SETTINGS, type Fail, type ShellCluster, type ShellDaemon, type UpdateLooked } from '@handline/app-core/shared';
 import type { Methods } from '@handline/client';
+import type { BrowserCode } from '#src/browser-signin.ts';
 import type { CliState } from '#src/cli.ts';
 import type { TokenAgain } from '#src/grant.ts';
 import { UPDATE_ACTS, type UpdateAct, type UpdateView } from '#src/update-flow.ts';
@@ -145,7 +146,7 @@ export interface ClusterDeps {
   /** An invite link's sign-in: the email kept for it, else with a provider a new browser sign-in; '' with neither. */
   signIn(link: string, provider?: 'google' | 'github'): Promise<string>;
   /** A browser sign-in at the own master's account server with `provider`: the one-time code it comes back with. */
-  browserCode(provider: 'google' | 'github'): Promise<string>;
+  browserCode(provider: 'google' | 'github'): Promise<BrowserCode>;
   /** Drops an invite this Mac signed in for but did not join: the sign-in kept for it goes. */
   decline(link: string): Promise<void>;
   /** Leaves that cluster; rejects with a sentence when it cannot. */
@@ -198,11 +199,11 @@ export class ClusterCalls {
       return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
     }
   }
-  async browserCode(e: Sender, arg: unknown): Promise<{ ok: true; code: string } | Fail<'bad_request' | 'cannot_sign_in'>> {
+  async browserCode(e: Sender, arg: unknown): Promise<({ ok: true } & BrowserCode) | Fail<'bad_request' | 'cannot_sign_in'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     if (arg !== 'google' && arg !== 'github') return bad("browserSignIn takes 'google' or 'github'");
     try {
-      return { ok: true, code: await this.d.browserCode(arg) };
+      return { ok: true, ...(await this.d.browserCode(arg)) };
     } catch (err) {
       return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
     }

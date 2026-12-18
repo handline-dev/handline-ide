@@ -58,7 +58,8 @@ func (d *Daemon) registerSignIn(s *rpc.Server) {
 	}})
 	s.Register("signin.start", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		code, _ := p["code"].(string)
-		return d.startSignIn(code)
+		verifier, _ := p["code_verifier"].(string)
+		return d.startSignIn(code, verifier)
 	}})
 	s.Register("signin.out", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		if k, ok := accountsrv.Load(d.cfg.Home); ok {
@@ -109,9 +110,10 @@ func (d *Daemon) accountServer() string {
 	return cmp.Or(d.cfg.AccountServer, os.Getenv("HANDLINE_ACCOUNT_SERVER"), accountsrv.Production)
 }
 
-// startSignIn signs this master in: with code, the one-time code a browser sign-in gave the app, at once; without, a device code the
+// startSignIn signs this master in: with code, the one-time code a browser sign-in gave the app, and verifier, the PKCE verifier that
+// sign-in started with, at once; without, a device code the
 // person approves on any screen, polled until approved, refused or expired. A device code in progress is answered again.
-func (d *Daemon) startSignIn(code string) (any, error) {
+func (d *Daemon) startSignIn(code, verifier string) (any, error) {
 	key, err := accountsrv.StaticKey(d.cfg.Home)
 	if err != nil {
 		return nil, err
@@ -119,7 +121,7 @@ func (d *Daemon) startSignIn(code string) (any, error) {
 	pub := relay.EncodeKey(key.Public)
 	c := accountsrv.New(d.accountServer())
 	if code != "" {
-		g, err := c.FinishSignIn(code, "desktop", pub, "")
+		g, err := c.FinishSignIn(code, verifier, "desktop", pub, "")
 		if err != nil {
 			return nil, rpc.Refused("the sign-in did not finish: "+err.Error(), "signin", "")
 		}

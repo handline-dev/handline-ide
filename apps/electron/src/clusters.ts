@@ -12,7 +12,7 @@ import { removedNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
-import type { Provider } from '#src/browser-signin.ts';
+import type { BrowserCode, Provider } from '#src/browser-signin.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
 export interface Engine {
@@ -36,10 +36,12 @@ export interface ClusterDeps {
   masterNode(link: string): Promise<string>;
   /** `hl device join <link>` on an engine's home, an invite's with the person's `name`; rejects with hl's reason. */
   join(link: string, home: string, name?: string): Promise<void>;
-  /** `hl device join <invite> --sign-in-only` on an engine's home, with the browser's `code` for a new sign-in: the account's email. */
-  signIn(link: string, home: string, code?: string): Promise<string>;
-  /** The one-time code a browser sign-in at `server` with `provider` gives (browser-signin.ts). */
-  browserCode(server: string, provider: Provider): Promise<string>;
+  /** `hl device join <invite> --sign-in-only` on an engine's home, with the browser's code for a new sign-in: the account's email. */
+  signIn(link: string, home: string, got?: BrowserCode): Promise<string>;
+  /** `hl device leave` on an engine's home: the person's membership at the account server ends from this Mac. */
+  leaveMembership(home: string): Promise<void>;
+  /** The one-time code and its verifier a browser sign-in at `server` with `provider` gives (browser-signin.ts). */
+  browserCode(server: string, provider: Provider): Promise<BrowserCode>;
   /** What the engine's home joined (joined.ts joinedOf), or, made that cluster's master, itself at its port; null for neither. */
   joined(home: string, port: number | undefined): Joined | null;
   /** The engine's protected store, removed with its home on Leave. */
@@ -214,10 +216,10 @@ export class Clusters {
       }
     }
     if (!provider) return '';
-    const code = await this.d.browserCode(i.server, provider);
+    const got = await this.d.browserCode(i.server, provider);
     fs.mkdirSync(home, { recursive: true });
     try {
-      return await this.d.signIn(link, home, code);
+      return await this.d.signIn(link, home, got);
     } catch (e) {
       this.remove(home);
       throw e;
@@ -235,7 +237,7 @@ export class Clusters {
     await this.d.join(link, home, name);
     const j = this.d.joined(home, port);
     if (!j) throw new Error('the join kept no credential');
-    this.keep([...this.kept(), { id, name: '', port }]);
+    this.keep([...this.kept(), { id, name: '', port, invited: true }]);
     return this.run({ id, home, port, joined: j });
   }
 
@@ -272,8 +274,9 @@ export class Clusters {
     return this.run({ id, home, port, joined: j });
   }
 
-  /** Leaves a cluster: Off there, so its agents here hand over, then this Mac's device revoked, the engine stopped and its home
-   * removed. A master that does not answer, or refuses, is no reason to stay: the device stays listed there until its owner revokes it. */
+  /** Leaves a cluster: Off there, then this Mac's device revoked (an invite's: the person taken out, and their membership ended from
+   * here too, for a master that is not on), the engine stopped and its home removed. A master that does not answer, or refuses, is no
+   * reason to stay: the device stays listed there until its owner revokes it. */
   async leave(id: string): Promise<void> {
     if (id === '' && this.d.own) {
       await this.d.own.join.leave();
@@ -284,6 +287,7 @@ export class Clusters {
     if (l.joined.led) throw new Error("This Mac is that cluster's main computer: make another of its devices main first");
     if (l.promoting) throw new Error("This Mac is being made that cluster's main computer");
     const name = this.list().find((c) => c.id === id)?.name || l.joined.master.host;
+    const invited = this.kept().some((k) => k.id === id && k.invited);
     this.live.delete(id); // a second Leave meanwhile finds nothing to leave
     this.d.changed();
     if (l.link.state === 'open') {
@@ -293,8 +297,11 @@ export class Clusters {
       const node = nodeIdOf(l.home);
       if (node)
         await l.link.call('setting.set', { key: 'on', device: node, value: false, request_id: `leave-off-${id}` }).catch(() => undefined);
-      await l.link.call('device.revoke', { device, request_id: `leave-revoke-${id}` }).catch(() => undefined);
+      if (invited) await l.link.call('person.leave', { request_id: `leave-person-${id}` }).catch(() => undefined);
+      else await l.link.call('device.revoke', { device, request_id: `leave-revoke-${id}` }).catch(() => undefined);
     }
+    if (invited)
+      await this.d.leaveMembership(l.home).catch((e: unknown) => console.error(`clusters: ${id} left, not at the account server:`, e));
     await this.end(l, this.d.removed(l.home)?.kept ?? []);
     this.d.note(`Left ${name}`);
   }
