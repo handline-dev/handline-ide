@@ -391,7 +391,77 @@
     "input_holder",
     "state"
    ],
-   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here."
+   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends when its holder gives it back (screen.release) or no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here."
+  },
+  {
+   "name": "screen.release",
+   "summary": "Give the source you hold back to its agent, which goes on using it. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "source",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/ScreenSource"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "holder": {
+         "$ref": "#/components/schemas/ScreenHolder"
+        }
+       },
+       "required": [
+        "holder"
+       ]
+      }
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "give back"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "input_holder",
+    "state"
+   ],
+   "description": "The caller's hold (screen.take, or a press in the app's web tab the agent drives) ends once the password fields they typed into are emptied; one that cannot be emptied stays held, refused, gate state. Watchers are told screen_holder, an agent turned away meanwhile hears it may go on, and agent.changed drops the holder from AgentView.screens. One nobody holds is accepted too. While another person or device holds it, it is refused, gate input_holder. It needs no watch."
   },
   {
    "name": "screen.close",

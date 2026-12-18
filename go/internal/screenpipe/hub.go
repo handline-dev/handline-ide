@@ -62,7 +62,7 @@ type Hub struct {
 	chans   map[key]*channel
 	holds   map[key]*hold
 	used    map[key]time.Time
-	open    map[key]bool              // a source of the agent's own that runs; the app's web tab it drives is WebTab's, never here
+	open    map[key]bool           // a source of the agent's own that runs; the app's web tab it drives is WebTab's, never here
 	told    map[key]map[string]any // what About said each source showed when the view was last worked out
 	windows map[string]*window
 	timers  map[key]func()
@@ -212,7 +212,6 @@ func (h *Hub) HoldTab(agent, name string) {
 	h.holds[k] = &hold{kind: "person", name: name, since: h.now(), refused: refused}
 	h.mu.Unlock()
 	h.holderChanged(k)
-	h.changed(agent)
 }
 
 // PageOpen is whether agent has a page: its own browser runs, or it drives the app's web tab.
@@ -246,11 +245,7 @@ func (h *Hub) HeldTab(agent string) string {
 // GiveBackTab ends a person's hold of the agent's web tab once release has emptied the password fields they typed into; a nil release
 // empties nothing, for a page that is gone or that the agent left. A hold of the agent's own browser stays.
 func (h *Hub) GiveBackTab(agent string, release func() error) error {
-	err := h.giveBackWith(webTab(agent), release)
-	if err == nil {
-		h.changed(agent)
-	}
-	return err
+	return h.giveBackWith(webTab(agent), release)
 }
 
 // source is k's source wherever its agent runs: the app's web tab it drives is this machine's to open, wherever the agent runs.
@@ -386,6 +381,9 @@ func (h *Hub) Sources(agent string) []any {
 		}
 		if h.open[k] || tab != "" { // a browser has a page while its own runs or it drives a web tab
 			row := map[string]any{"source": s, "in_use": h.inUseLocked(k)}
+			if held := h.heldLocked(k); len(held) > 0 {
+				row["holder"] = held[0].shown()
+			}
 			if tab != "" {
 				row["web_tab"] = tab
 				if h.WebTabOn != nil {

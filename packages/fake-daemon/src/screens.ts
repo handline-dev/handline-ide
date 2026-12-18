@@ -24,7 +24,11 @@ export class FakeScreens {
     this.iso = iso;
   }
 
-  owns = (method: string) => ['screen.attach', 'screen.detach', 'screen.take', 'screen.close', 'screen.input'].includes(method);
+  owns = (method: string) =>
+    ['screen.attach', 'screen.detach', 'screen.take', 'screen.release', 'screen.close', 'screen.input'].includes(method);
+
+  /** The person or device holding the source, absent while its agent drives it. */
+  holderOf = (agent: string, source: string): Holder | undefined => this.holders.get(`${agent}/${source}`);
 
   call({
     method,
@@ -63,6 +67,16 @@ export class FakeScreens {
       this.holders.set(key, { kind: 'person', name: who, since: this.iso() });
       tell();
       return ok(`you have ${agent}'s ${source}`, { holder: holder() });
+    }
+    if (method === 'screen.release') {
+      const held = this.holders.get(key);
+      if (held && held.name !== who)
+        throw refused({ gate: 'input_holder', reason: `${held.name} has the ${source === 'sim' ? 'device' : 'page'}` });
+      if (held) {
+        this.holders.delete(key);
+        tell();
+      }
+      return ok(`${agent} has its ${source === 'sim' ? 'device' : 'page'} back`, { holder: holder() });
     }
     if (method === 'screen.close') return this.close({ agent, source, who, ok });
     const kind = (p.event as { kind?: unknown } | undefined)?.kind;

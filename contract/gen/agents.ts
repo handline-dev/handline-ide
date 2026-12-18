@@ -1,7 +1,7 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { Accepted, InputHolder, Later, MacAsk, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
-import type { ScreenSource } from './screen.ts';
+import type { ScreenHolder, ScreenSource } from './screen.ts';
 
 /** The stored per-agent view; the daemon decided every field. */
 export type AgentView = {
@@ -422,6 +422,8 @@ export type AgentScreen = {
   app?: string;
   /** For source browser: true while a person watches the page and it waits on a passkey or security key request, which nobody can give it in a watch; absent otherwise. */
   passkey_pending?: boolean;
+  /** The person or device that holds it (screen.take, or a press in the app's web tab the agent drives), while the agent waits; absent while the agent drives it. A change is an agent.changed. */
+  holder?: ScreenHolder;
 };
 
 /** What agent.get adds to an agent's row (AgentView): its worktree, session, terminal, open prompt and settings. */

@@ -1497,6 +1497,10 @@
      "passkey_pending": {
       "type": "boolean",
       "description": "For source browser: true while a person watches the page and it waits on a passkey or security key request, which nobody can give it in a watch; absent otherwise."
+     },
+     "holder": {
+      "$ref": "#/components/schemas/ScreenHolder",
+      "description": "The person or device that holds it (screen.take, or a press in the app's web tab the agent drives), while the agent waits; absent while the agent drives it. A change is an agent.changed."
      }
     },
     "required": [

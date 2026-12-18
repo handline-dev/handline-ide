@@ -36,8 +36,7 @@ func (h *Hub) whoHas(k key) (map[string]any, []string) {
 	h.init()
 	holder := map[string]any{"kind": "agent", "name": k.agent, "since": nil}
 	if held := h.heldLocked(k); len(held) > 0 {
-		hd := held[0]
-		holder = map[string]any{"kind": hd.kind, "name": hd.name, "since": hd.since.UTC().Format("2006-01-02T15:04:05Z")}
+		holder = held[0].shown()
 	}
 	names := []string{}
 	if ch := h.chans[k]; ch != nil {
@@ -51,4 +50,9 @@ func (h *Hub) whoHas(k key) (map[string]any, []string) {
 	}
 	slices.Sort(names)
 	return holder, names
+}
+
+// shown is the spec's ScreenHolder of a person or device's hold.
+func (hd *hold) shown() map[string]any {
+	return map[string]any{"kind": hd.kind, "name": hd.name, "since": hd.since.UTC().Format("2006-01-02T15:04:05Z")}
 }
