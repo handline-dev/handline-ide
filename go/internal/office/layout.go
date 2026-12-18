@@ -26,6 +26,7 @@ type Kind struct {
 	Bounds Rect
 	Holds  []string
 	Seat   bool
+	Turns  bool
 }
 
 // Pin is one thing hung on a piece: a file, a picture, a link or a page of the app.
@@ -38,8 +39,8 @@ type Pin struct {
 	At    string `json:"at"`
 }
 
-// Piece is one piece of an office: its kind, the arguments the app draws it with, how many squares it was moved, and its footprints
-// where it was first drawn: `solid` what one walks round, `bounds` all of it.
+// Piece is one piece of an office: its kind, the arguments the app draws it with, how many squares it was moved, its footprints
+// where it was first drawn (`solid` what one walks round, `bounds` all of it), and how many quarters it turned clockwise about pivot.
 type Piece struct {
 	ID     string          `json:"id"`
 	Kind   string          `json:"kind"`
@@ -47,6 +48,8 @@ type Piece struct {
 	Shift  [2]int          `json:"shift"`
 	Solid  []Rect          `json:"solid"`
 	Bounds Rect            `json:"bounds"`
+	Turn   int             `json:"turn,omitempty"`
+	Pivot  *[2]float64     `json:"pivot,omitempty"`
 	Lock   bool            `json:"lock,omitempty"`
 	Shared bool            `json:"shared,omitempty"`
 	Pins   []Pin           `json:"pins,omitempty"`
@@ -56,17 +59,45 @@ func (p Piece) offset() (float64, float64) {
 	return float64(p.Shift[0]) * Square, float64(p.Shift[1]) * Square
 }
 
-// solidNow and boundsNow are the piece's footprints where it stands.
+// solidNow and boundsNow are the piece's footprints where it stands: turned about its pivot, then shifted.
 func (p Piece) solidNow() []Rect {
 	dx, dz := p.offset()
 	out := make([]Rect, len(p.Solid))
 	for i, r := range p.Solid {
-		out[i] = r.moved(dx, dz)
+		out[i] = p.turned(r).moved(dx, dz)
 	}
 	return out
 }
 
-func (p Piece) boundsNow() Rect { return p.Bounds.moved(p.offset()) }
+func (p Piece) boundsNow() Rect { return p.turned(p.Bounds).moved(p.offset()) }
+
+// turned is r turned p.Turn quarters clockwise about p's pivot, seen from above with x to the right and z toward the front.
+func (p Piece) turned(r Rect) Rect {
+	if p.Pivot == nil {
+		return r
+	}
+	px, pz := p.Pivot[0], p.Pivot[1]
+	for range p.Turn % 4 {
+		r = Rect{px - (r.Z1 - pz), pz + (r.X0 - px), px - (r.Z0 - pz), pz + (r.X1 - px)}
+	}
+	return r
+}
+
+// pivotOf is the centre of the floor square under the centre of b.
+func pivotOf(b Rect) *[2]float64 {
+	mid := func(lo, hi float64) float64 { return (math.Floor((lo+hi)/2/Square) + 0.5) * Square }
+	return &[2]float64{mid(b.X0, b.X1), mid(b.Z0, b.Z1)}
+}
+
+// turns is whether a piece the app draws as kind turns: a catalog kind drawn so says it does.
+func turns(kind string) bool {
+	for _, k := range Kinds {
+		if k.Piece == kind && k.Turns {
+			return true
+		}
+	}
+	return false
+}
 
 // Layout is an office as kept, before any mirroring: its size, where the founder comes in, the floor pieces may stand on, the blocks no
 // piece drew (kept as the app sent them, their solid footprints apart), and its pieces in drawing order. Next numbers the next piece, NextPin the next thing hung.

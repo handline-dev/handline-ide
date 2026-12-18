@@ -14,7 +14,7 @@ import (
 )
 
 // officeCmd shows and changes the caller's team office in the town: `hl office [show]`, `hl office kinds`, `hl office history`, and
-// place, move, remove, hang, unhang and undo, each sent from the version just read. Squares are counted from 1 at the office's left
+// place, move, turn, remove, hang, unhang and undo, each sent from the version just read. Squares are counted from 1 at the office's left
 // back corner, as it is shown.
 func officeCmd(c *hlclient.Client, args []string) (int, bool) {
 	sub, rest := "show", args
@@ -70,7 +70,7 @@ func officeOp(sub string, args []string) (officeChangeArgs, bool) {
 		return officeChangeArgs{}, false
 	}
 	op := office.Op{Op: sub}
-	want := map[string]int{"place": 2, "move": len(p.pos), "remove": 1, "hang": 3, "unhang": 2}[sub]
+	want := map[string]int{"place": 2, "move": len(p.pos), "turn": 1, "remove": 1, "hang": 3, "unhang": 2}[sub]
 	if want == 0 || len(p.pos) != want {
 		return officeChangeArgs{}, false
 	}
@@ -89,7 +89,7 @@ func officeOp(sub string, args []string) (officeChangeArgs, bool) {
 			return officeChangeArgs{}, false
 		}
 		op.Piece, op.By = p.pos[0], &by
-	case "remove":
+	case "turn", "remove":
 		op.Piece = p.pos[0]
 	case "hang":
 		op.Piece, op.Pin = p.pos[0], &office.PinIn{Kind: p.pos[1], Ref: p.pos[2]}

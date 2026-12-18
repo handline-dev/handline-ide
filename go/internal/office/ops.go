@@ -162,6 +162,10 @@ func clonePiece(p Piece) Piece {
 	p.Args = slices.Clone(p.Args)
 	p.Solid = slices.Clone(p.Solid)
 	p.Pins = slices.Clone(p.Pins)
+	if p.Pivot != nil {
+		pv := *p.Pivot
+		p.Pivot = &pv
+	}
 	return p
 }
 
@@ -179,7 +183,7 @@ func (c *change) piece(op Op) (int, *Refusal) {
 
 func (c *change) apply(op Op) *Refusal {
 	switch op.Op {
-	case "move", "place", "remove":
+	case "move", "turn", "place", "remove":
 		if !c.who.Arrange {
 			return refused("role", "the office's rules do not let %s arrange it", c.who.Key)
 		}
@@ -192,7 +196,7 @@ func (c *change) apply(op Op) *Refusal {
 			return refused("role", "only the owner may %s a piece", op.Op)
 		}
 	default:
-		return refused("state", "no op %q: move, place, remove, hang, unhang, lock, unlock or share", op.Op)
+		return refused("state", "no op %q: move, turn, place, remove, hang, unhang, lock, unlock or share", op.Op)
 	}
 	if op.Op == "place" {
 		return c.place(op)
@@ -202,7 +206,7 @@ func (c *change) apply(op Op) *Refusal {
 		return r
 	}
 	p := &c.l.Pieces[i]
-	if p.Lock && !c.who.Founder && (op.Op == "move" || op.Op == "remove") {
+	if p.Lock && !c.who.Founder && (op.Op == "move" || op.Op == "turn" || op.Op == "remove") {
 		return refused("state", "%s is locked: only the owner moves it", p.ID)
 	}
 	c.touch(p.ID)
@@ -213,6 +217,18 @@ func (c *change) apply(op Op) *Refusal {
 		}
 		p.Shift[0] += c.l.mirror(op.By[0])
 		p.Shift[1] += op.By[1]
+		c.moved[p.ID] = true
+	case "turn":
+		if !turns(p.Kind) {
+			return refused("state", "%s does not turn", p.ID)
+		}
+		if p.Pivot == nil {
+			p.Pivot = pivotOf(p.Bounds)
+		}
+		p.Turn = (p.Turn + c.l.mirror(1) + 4) % 4
+		if p.Turn == 0 {
+			p.Pivot = nil
+		}
 		c.moved[p.ID] = true
 	case "remove":
 		return c.remove(i)
@@ -407,7 +423,7 @@ func Undo(kept *Layout, touched []Touch, who Who) ([]Touch, *Refusal) {
 		default:
 			l.Pieces[i] = clonePiece(*t.Before)
 		}
-		if t.Before != nil && (t.After == nil || t.Before.Shift != t.After.Shift) {
+		if t.Before != nil && (t.After == nil || t.Before.Shift != t.After.Shift || t.Before.Turn != t.After.Turn) {
 			c.moved[t.ID] = true
 		}
 	}

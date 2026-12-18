@@ -1,6 +1,6 @@
 {
  "x-office-catalog": {
-  "description": "What can be put in an office (the town map editor): each kind the piece the app draws (apps/web/src/town/pieces.ts) with these arguments, and its footprints there, solid what one walks round and bounds all of it. A placed piece keeps the arguments and stands where its shift of whole squares moves it. seat: a desk, numbered after the others. holds: what can hang on it.",
+  "description": "What can be put in an office (the town map editor): each kind the piece the app draws (apps/web/src/town/pieces.ts) with these arguments, and its footprints there, solid what one walks round and bounds all of it. A placed piece keeps the arguments and stands where its shift of whole squares moves it. seat: a desk, numbered after the others. holds: what can hang on it. turns: a turn op turns it a quarter on its own square.",
   "square": 0.367,
   "kinds": [
    {
@@ -57,7 +57,8 @@
      "z0": 0.39,
      "x1": 0.98,
      "z1": 0.8
-    }
+    },
+    "turns": true
    },
    {
     "id": "armchair",
@@ -86,7 +87,8 @@
      "z0": 0.38,
      "x1": 0.5,
      "z1": 0.8
-    }
+    },
+    "turns": true
    },
    {
     "id": "coffeeTable",
@@ -110,7 +112,8 @@
      "z0": 0.2,
      "x1": 0.66,
      "z1": 0.6
-    }
+    },
+    "turns": true
    },
    {
     "id": "rug",
@@ -127,7 +130,8 @@
      "z0": 0.08,
      "x1": 1.57,
      "z1": 1
-    }
+    },
+    "turns": true
    },
    {
     "id": "table",
@@ -202,7 +206,8 @@
      "z0": 0.07,
      "x1": 0.45,
      "z1": 0.32
-    }
+    },
+    "turns": true
    },
    {
     "id": "cabinet",
@@ -226,7 +231,8 @@
      "z0": 0.01,
      "x1": 0.44,
      "z1": 0.485
-    }
+    },
+    "turns": true
    },
    {
     "id": "lowShelf",
@@ -250,7 +256,8 @@
      "z0": 0.01,
      "x1": 0.7,
      "z1": 0.27
-    }
+    },
+    "turns": true
    },
    {
     "id": "lowBookcase",
@@ -281,7 +288,8 @@
      "z0": 0.06,
      "x1": 0.5646,
      "z1": 0.307
-    }
+    },
+    "turns": true
    },
    {
     "id": "fridge",
@@ -305,7 +313,8 @@
      "z0": 0.2,
      "x1": 0.42,
      "z1": 0.62
-    }
+    },
+    "turns": true
    },
    {
     "id": "cooler",
@@ -353,7 +362,8 @@
      "z0": 0.2,
      "x1": 0.45,
      "z1": 0.54
-    }
+    },
+    "turns": true
    },
    {
     "id": "plant",
@@ -671,7 +681,7 @@
    },
    "OfficePiece": {
     "type": "object",
-    "description": "One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. lock: only the founder moves it. shared: a board whose pins the team reads.",
+    "description": "One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. turn: quarter turns clockwise seen from above (x right, z toward the front) about pivot, the [x, z] centre of the floor square under its bounds' centre at shift 0, kept from the first turn on; both left out while it has not turned. Its footprints now are solid and bounds turned turn times about pivot, then shifted. lock: only the founder moves it. shared: a board whose pins the team reads.",
     "properties": {
      "id": {
       "type": "string"
@@ -698,6 +708,19 @@
      },
      "bounds": {
       "$ref": "#/components/schemas/OfficeRect"
+     },
+     "turn": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+     },
+     "pivot": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
      },
      "lock": {
       "type": "boolean"
@@ -793,7 +816,7 @@
    },
    "OfficeOp": {
     "type": "object",
-    "description": "One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; hang: pin on piece; unhang: pin_id off piece; lock, unlock and share (on) are the founder's.",
+    "description": "One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown; hang: pin on piece; unhang: pin_id off piece; lock, unlock and share (on) are the founder's.",
     "properties": {
      "op": {
       "type": "string",
@@ -801,6 +824,7 @@
        "move",
        "place",
        "remove",
+       "turn",
        "hang",
        "unhang",
        "lock",

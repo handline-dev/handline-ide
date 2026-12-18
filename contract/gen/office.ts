@@ -21,7 +21,7 @@ export type OfficePin = {
   at: Timestamp;
 };
 
-/** One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. lock: only the founder moves it. shared: a board whose pins the team reads. */
+/** One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. turn: quarter turns clockwise seen from above (x right, z toward the front) about pivot, the [x, z] centre of the floor square under its bounds' centre at shift 0, kept from the first turn on; both left out while it has not turned. Its footprints now are solid and bounds turned turn times about pivot, then shifted. lock: only the founder moves it. shared: a board whose pins the team reads. */
 export type OfficePiece = {
   id: string;
   kind: string;
@@ -29,6 +29,8 @@ export type OfficePiece = {
   shift: number[];
   solid: OfficeRect[];
   bounds: OfficeRect;
+  turn?: number;
+  pivot?: number[];
   lock?: boolean;
   shared?: boolean;
   pins?: OfficePin[];
@@ -51,9 +53,9 @@ export type OfficeLayout = {
   next_pin?: number;
 };
 
-/** One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; hang: pin on piece; unhang: pin_id off piece; lock, unlock and share (on) are the founder's. */
+/** One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown; hang: pin on piece; unhang: pin_id off piece; lock, unlock and share (on) are the founder's. */
 export type OfficeOp = {
-  op: "move" | "place" | "remove" | "hang" | "unhang" | "lock" | "unlock" | "share";
+  op: "move" | "place" | "remove" | "turn" | "hang" | "unhang" | "lock" | "unlock" | "share";
   piece?: string;
   by?: number[];
   kind?: string;
@@ -196,22 +198,22 @@ export const OFFICE_APP_WRITES: { [K in "office.offer" | "office.change" | "offi
   "office.restore": {"kind": "decided", "label": "bring back the office's arrangement"},
 };
 
-/** What can be put in an office (the town map editor): each kind the piece the app draws (apps/web/src/town/pieces.ts) with these arguments, and its footprints there, solid what one walks round and bounds all of it. A placed piece keeps the arguments and stands where its shift of whole squares moves it. seat: a desk, numbered after the others. holds: what can hang on it. */
+/** What can be put in an office (the town map editor): each kind the piece the app draws (apps/web/src/town/pieces.ts) with these arguments, and its footprints there, solid what one walks round and bounds all of it. A placed piece keeps the arguments and stands where its shift of whole squares moves it. seat: a desk, numbered after the others. holds: what can hang on it. turns: a turn op turns it a quarter on its own square. */
 export const OFFICE_SQUARE = 0.367;
 export const OFFICE_CATALOG = [
   {"id": "desk", "piece": "desk", "label": "Desk", "group": "Desks", "args": {"x": 0, "z": 0.73, "seat": 0}, "solid": [{"x0": 0, "z0": 0.34, "x1": 0.734, "z1": 0.73}, {"x0": 0.225, "z0": 0.76, "x1": 0.51, "z1": 1.01}], "bounds": {"x0": 0, "z0": 0.34, "x1": 0.734, "z1": 1.04}, "seat": true},
-  {"id": "sofa", "piece": "sofa", "label": "Sofa", "group": "Lounge", "args": {"x": 0, "z": 0.8}, "solid": [{"x0": 0, "z0": 0.39, "x1": 0.98, "z1": 0.8}], "bounds": {"x0": 0, "z0": 0.39, "x1": 0.98, "z1": 0.8}},
-  {"id": "armchair", "piece": "armchair", "label": "Armchair", "group": "Lounge", "args": {"x": 0, "z": 0.8, "colour": [104, 160, 150]}, "solid": [{"x0": 0, "z0": 0.38, "x1": 0.5, "z1": 0.8}], "bounds": {"x0": 0, "z0": 0.38, "x1": 0.5, "z1": 0.8}},
-  {"id": "coffeeTable", "piece": "coffeeTable", "label": "Coffee table", "group": "Lounge", "args": {"x": 0, "z": 0.6}, "solid": [{"x0": 0, "z0": 0.2, "x1": 0.66, "z1": 0.6}], "bounds": {"x0": 0, "z0": 0.2, "x1": 0.66, "z1": 0.6}},
-  {"id": "rug", "piece": "rug", "label": "Rug", "group": "Lounge", "args": {"x": 0, "z": 1}, "solid": [], "bounds": {"x0": 0, "z0": 0.08, "x1": 1.57, "z1": 1}},
+  {"id": "sofa", "piece": "sofa", "label": "Sofa", "group": "Lounge", "args": {"x": 0, "z": 0.8}, "solid": [{"x0": 0, "z0": 0.39, "x1": 0.98, "z1": 0.8}], "bounds": {"x0": 0, "z0": 0.39, "x1": 0.98, "z1": 0.8}, "turns": true},
+  {"id": "armchair", "piece": "armchair", "label": "Armchair", "group": "Lounge", "args": {"x": 0, "z": 0.8, "colour": [104, 160, 150]}, "solid": [{"x0": 0, "z0": 0.38, "x1": 0.5, "z1": 0.8}], "bounds": {"x0": 0, "z0": 0.38, "x1": 0.5, "z1": 0.8}, "turns": true},
+  {"id": "coffeeTable", "piece": "coffeeTable", "label": "Coffee table", "group": "Lounge", "args": {"x": 0, "z": 0.6}, "solid": [{"x0": 0, "z0": 0.2, "x1": 0.66, "z1": 0.6}], "bounds": {"x0": 0, "z0": 0.2, "x1": 0.66, "z1": 0.6}, "turns": true},
+  {"id": "rug", "piece": "rug", "label": "Rug", "group": "Lounge", "args": {"x": 0, "z": 1}, "solid": [], "bounds": {"x0": 0, "z0": 0.08, "x1": 1.57, "z1": 1}, "turns": true},
   {"id": "table", "piece": "table", "label": "Table", "group": "Lounge", "args": {"x": 0, "z": 0.6, "len": 1.468, "deep": 0.55, "per": 2}, "solid": [{"x0": 0.237, "z0": -0.13, "x1": 0.497, "z1": 0.11}, {"x0": 0.971, "z0": -0.13, "x1": 1.231, "z1": 0.11}, {"x0": 0, "z0": 0.05, "x1": 1.468, "z1": 0.6}, {"x0": 0.237, "z0": 0.56, "x1": 0.497, "z1": 0.8}, {"x0": 0.971, "z0": 0.56, "x1": 1.231, "z1": 0.8}], "bounds": {"x0": 0, "z0": -0.13, "x1": 1.468, "z1": 0.8}},
-  {"id": "bookcase", "piece": "bookcase", "label": "Bookcase", "group": "Storage", "args": {"x": 0.05, "z": 0.32}, "solid": [{"x0": 0.05, "z0": 0.07, "x1": 0.45, "z1": 0.32}], "bounds": {"x0": 0.05, "z0": 0.07, "x1": 0.45, "z1": 0.32}},
-  {"id": "cabinet", "piece": "cabinet", "label": "Cabinet", "group": "Storage", "args": {"x": 0, "z": 0.47}, "solid": [{"x0": 0, "z0": 0.02, "x1": 0.43, "z1": 0.45}], "bounds": {"x0": -0.01, "z0": 0.01, "x1": 0.44, "z1": 0.485}},
-  {"id": "lowShelf", "piece": "lowShelf", "label": "Low shelf", "group": "Storage", "args": {"x": 0, "z": 0.27}, "solid": [{"x0": 0, "z0": 0.01, "x1": 0.7, "z1": 0.27}], "bounds": {"x0": 0, "z0": 0.01, "x1": 0.7, "z1": 0.27}},
-  {"id": "lowBookcase", "piece": "kitBookcase", "label": "Low bookcase", "group": "Storage", "args": {"name": "bookcaseOpenLow", "x": 0, "z": 0, "size": [2, 1], "tall": 0.55, "back": true}, "solid": [{"x0": 0.1694, "z0": 0.06, "x1": 0.5646, "z1": 0.307}], "bounds": {"x0": 0.1694, "z0": 0.06, "x1": 0.5646, "z1": 0.307}},
-  {"id": "fridge", "piece": "fridge", "label": "Fridge", "group": "Kitchen", "args": {"x": 0, "z": 0.6}, "solid": [{"x0": 0, "z0": 0.2, "x1": 0.42, "z1": 0.6}], "bounds": {"x0": 0, "z0": 0.2, "x1": 0.42, "z1": 0.62}},
+  {"id": "bookcase", "piece": "bookcase", "label": "Bookcase", "group": "Storage", "args": {"x": 0.05, "z": 0.32}, "solid": [{"x0": 0.05, "z0": 0.07, "x1": 0.45, "z1": 0.32}], "bounds": {"x0": 0.05, "z0": 0.07, "x1": 0.45, "z1": 0.32}, "turns": true},
+  {"id": "cabinet", "piece": "cabinet", "label": "Cabinet", "group": "Storage", "args": {"x": 0, "z": 0.47}, "solid": [{"x0": 0, "z0": 0.02, "x1": 0.43, "z1": 0.45}], "bounds": {"x0": -0.01, "z0": 0.01, "x1": 0.44, "z1": 0.485}, "turns": true},
+  {"id": "lowShelf", "piece": "lowShelf", "label": "Low shelf", "group": "Storage", "args": {"x": 0, "z": 0.27}, "solid": [{"x0": 0, "z0": 0.01, "x1": 0.7, "z1": 0.27}], "bounds": {"x0": 0, "z0": 0.01, "x1": 0.7, "z1": 0.27}, "turns": true},
+  {"id": "lowBookcase", "piece": "kitBookcase", "label": "Low bookcase", "group": "Storage", "args": {"name": "bookcaseOpenLow", "x": 0, "z": 0, "size": [2, 1], "tall": 0.55, "back": true}, "solid": [{"x0": 0.1694, "z0": 0.06, "x1": 0.5646, "z1": 0.307}], "bounds": {"x0": 0.1694, "z0": 0.06, "x1": 0.5646, "z1": 0.307}, "turns": true},
+  {"id": "fridge", "piece": "fridge", "label": "Fridge", "group": "Kitchen", "args": {"x": 0, "z": 0.6}, "solid": [{"x0": 0, "z0": 0.2, "x1": 0.42, "z1": 0.6}], "bounds": {"x0": 0, "z0": 0.2, "x1": 0.42, "z1": 0.62}, "turns": true},
   {"id": "cooler", "piece": "cooler", "label": "Water cooler", "group": "Kitchen", "args": {"x": 0.08, "z": 0.3}, "solid": [{"x0": 0.08, "z0": 0.1, "x1": 0.28, "z1": 0.3}], "bounds": {"x0": 0.08, "z0": 0.1, "x1": 0.28, "z1": 0.3}},
-  {"id": "printer", "piece": "printer", "label": "Printer", "group": "Kitchen", "args": {"x": 0, "z": 0.5}, "solid": [{"x0": 0, "z0": 0.2, "x1": 0.45, "z1": 0.5}], "bounds": {"x0": 0, "z0": 0.2, "x1": 0.45, "z1": 0.54}},
+  {"id": "printer", "piece": "printer", "label": "Printer", "group": "Kitchen", "args": {"x": 0, "z": 0.5}, "solid": [{"x0": 0, "z0": 0.2, "x1": 0.45, "z1": 0.5}], "bounds": {"x0": 0, "z0": 0.2, "x1": 0.45, "z1": 0.54}, "turns": true},
   {"id": "plant", "piece": "kit", "label": "Plant", "group": "Plants", "args": {"name": "pottedPlant", "x": 0, "z": 0, "size": [1, 1], "tall": 0.9}, "solid": [{"x0": 0.0753, "z0": 0.06, "x1": 0.2917, "z1": 0.307}, {"x0": 0.0753, "z0": 0.06, "x1": 0.2917, "z1": 0.307}, {"x0": 0.0753, "z0": 0.06, "x1": 0.2917, "z1": 0.307}], "bounds": {"x0": 0.0753, "z0": 0.06, "x1": 0.2917, "z1": 0.307}},
   {"id": "smallPlant", "piece": "kit", "label": "Small plant", "group": "Plants", "args": {"name": "plantSmall2", "x": 0, "z": 0, "size": [1, 1], "tall": 0.55}, "solid": [{"x0": 0.06, "z0": 0.06, "x1": 0.307, "z1": 0.307}, {"x0": 0.06, "z0": 0.06, "x1": 0.307, "z1": 0.307}], "bounds": {"x0": 0.06, "z0": 0.06, "x1": 0.307, "z1": 0.307}},
   {"id": "coatRack", "piece": "kit", "label": "Coat rack", "group": "Plants", "args": {"name": "coatRackStanding", "x": 0, "z": 0, "size": [1, 1], "tall": 1.1}, "solid": [{"x0": 0.06, "z0": 0.06, "x1": 0.307, "z1": 0.307}], "bounds": {"x0": 0.06, "z0": 0.06, "x1": 0.307, "z1": 0.307}},
