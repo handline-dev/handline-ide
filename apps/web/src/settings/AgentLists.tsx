@@ -1,18 +1,12 @@
 // An agent page's read-only lists: its MCP servers, its and its project rules (each with Show, the text under its row).
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useAgentContext, useRead } from '@handline/app-data';
-import { FileText, Plug } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { count } from '@handline/app-core/shared';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 
-const named = (icon: ReactNode, name: ReactNode) => (
-  <span className="flex min-w-0 items-center gap-2">
-    <span className="shrink-0 text-muted">{icon}</span>
-    <span className="truncate">{name}</span>
-  </span>
-);
+const named = (name: string) => <span className="block truncate">{name}</span>;
 
 export function McpServers({ agent }: { agent: string }) {
   const servers = useRead('agent.get', { agent }).data?.mcp_servers ?? [];
@@ -20,7 +14,7 @@ export function McpServers({ agent }: { agent: string }) {
   return (
     <Section title="MCP servers">
       {servers.map((s) => (
-        <Row key={s.name} label={named(<Plug size={14} />, s.name)}>
+        <Row key={s.name} label={named(s.name)}>
           <span className="truncate font-mono text-muted">{s.transport === 'stdio' ? `stdio · ${s.target}` : s.target}</span>
         </Row>
       ))}
@@ -69,7 +63,7 @@ function Shown({
   return (
     <>
       <Row
-        label={named(<FileText size={14} />, name)}
+        label={named(name)}
         end={
           <button type="button" {...keep} aria-expanded={open} onClick={toggle} className="text-accent hover:text-fg">
             {open ? 'Hide' : 'Show'}

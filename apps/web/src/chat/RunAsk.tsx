@@ -8,6 +8,7 @@ import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { RunCard } from '#src/chat/RunCard.tsx';
+import { RunSecrets } from '#src/chat/RunSecrets.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
 
 /** `who` names the asker where several speak (a task page); its own chat leaves it out. */
@@ -28,7 +29,7 @@ export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }
           </span>
         </span>
         {end ? (
-          <RunCard end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} />
+          <RunCard end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} secrets={p.run?.secrets} />
         ) : (
           <Waiting p={p} command={command} />
         )}
@@ -57,6 +58,7 @@ function Waiting({ p, command }: { p: Proposal; command: string }) {
           <CopyButton text={command} />
         </span>
       </div>
+      <RunSecrets names={p.run?.secrets} />
       <div className="flex flex-wrap items-center gap-2">
         <ProposalAnswers id={p.id} runFirst />
         {p.run?.cwd && (

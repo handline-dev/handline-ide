@@ -135,7 +135,15 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
     return (
       <div className="flex flex-col gap-1.5 py-1">
         {end ? (
-          <RunCard end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} folder={p.run?.cwd ?? ''} />
+          <RunCard
+            end={end}
+            command={command}
+            terminal={p.run?.terminal}
+            proposal={p.id}
+            rows={p.run?.output}
+            folder={p.run?.cwd ?? ''}
+            secrets={p.run?.secrets}
+          />
         ) : (
           <CommandText text={command} folder={p.run?.cwd} />
         )}

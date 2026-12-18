@@ -2,7 +2,7 @@
 import { useAgentDetail } from '@handline/app-data';
 import { FolderPen, Globe, ShieldCheck, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { day } from '@handline/app-core/shared';
-import { Block, Setting } from '#src/settings/Meter.tsx';
+import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
@@ -48,11 +48,13 @@ export function Sandbox({ agent }: { agent: string }) {
   const remove = (a: Allowance) =>
     void set.setAsync('sandbox_allow', without(text, a.line), { agent }).catch((e: unknown) => toastFailed('Did not remove', e));
   return (
-    <Block title="Sandbox" note="Beyond package registries">
-      <Setting title="Run in a sandbox">
-        <Toggle label="Run in a sandbox" on={on} disabled={set.isPending} onChange={(v) => set.set('sandbox', v, { agent })} />
-      </Setting>
-      {on && !allowed.length && <p className="text-sm text-muted">Package registries only</p>}
+    <Section title="Sandbox">
+      <Row
+        label="Run in a sandbox"
+        end={<Toggle label="Run in a sandbox" on={on} disabled={set.isPending} onChange={(v) => set.set('sandbox', v, { agent })} />}
+      >
+        {on && !allowed.length && <span className="text-muted">Package registries only</span>}
+      </Row>
       {allowed.length > 0 && (
         <ul className={`-mx-2 flex flex-col border-t border-border ${on ? '' : 'opacity-60'}`}>
           {allowed.map((a) => {
@@ -75,6 +77,6 @@ export function Sandbox({ agent }: { agent: string }) {
           })}
         </ul>
       )}
-    </Block>
+    </Section>
   );
 }
