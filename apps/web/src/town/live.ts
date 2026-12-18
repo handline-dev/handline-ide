@@ -88,6 +88,10 @@ export type Live = {
   squares: (grid: number, squares: Indoor) => void;
   /** The pieces of `off` so far off from where the room was laid out with them, or not there, from the next drawing on. */
   stand: (off: Off) => void;
+  /** Whether a light in the room brightens and dims with an agent's work. */
+  beats: boolean;
+  /** Each working screen's light `gain` times as bright as its agent's beat has it, from the next drawing on. */
+  beat: (gain: (key: string) => number) => void;
   dispose: () => void;
 };
 
@@ -296,6 +300,8 @@ export function liveOf({
       built.stand(off);
       shadows = true;
     },
+    beats: built.beats,
+    beat: built.beat,
     shaded: targets.shaded.texture,
     info: targets.info.texture,
     under,

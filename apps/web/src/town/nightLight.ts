@@ -5,13 +5,14 @@ import { WALLS, type Block } from '#src/town/room.ts';
 
 type RGB = [number, number, number];
 
-/** A light of a block: its colour (0-255), how far it reaches (metres), how bright it is at its middle (1 when left out), how far up and
- *  toward the camera from the block's middle it is, and the height of the top it stands on, when it stands on one: a desk keeps its light
- *  off what is under it. */
-export type Light = { colour: RGB; reach: number; power?: number; off?: [up: number, near: number]; on?: number };
-export type LightKind = Omit<Light, 'off' | 'on'>;
-/** A room's lights: PACKED floats each, and the piece of the layout each is in, by which it moves (scene3d.ts stand). */
-export type Lights = { packed: Float32Array; pieces: (string | undefined)[] };
+/** A light of a block: its colour (0-255), reach (metres), brightness at its middle (1 when left out), how far up and toward the camera
+ *  from the block's middle it is, the height of the top it stands on, if any: a desk keeps its light off what is under it; `beat`, the
+ *  working agent whose screen it is, brightening and dimming with its work (monitors.tsx beatAt). */
+export type Light = { colour: RGB; reach: number; power?: number; off?: [up: number, near: number]; on?: number; beat?: string };
+export type LightKind = Omit<Light, 'off' | 'on' | 'beat'>;
+/** A room's lights: PACKED floats each, the piece of the layout each is in, by which it moves (scene3d.ts stand), and the agent each
+ *  beats with. */
+export type Lights = { packed: Float32Array; pieces: (string | undefined)[]; beats: (string | undefined)[] };
 
 /** What the dark multiplies a colour by indoors, the ceiling lights off. */
 export const NIGHT_IN: RGB = [0.36, 0.4, 0.62];
@@ -66,7 +67,7 @@ export function lightsOf(blocks: readonly Block[]): Lights {
   lit.forEach((l, i) =>
     out.set([...l.at, l.reach, ...l.colour.map((c) => (c / 255) * (l.power ?? 1)), l.on ?? -FAR, ...reachOf(walls, l.at)], i * PACKED),
   );
-  return { packed: out, pieces: lit.map((l) => l.piece) };
+  return { packed: out, pieces: lit.map((l) => l.piece), beats: lit.map((l) => l.beat) };
 }
 
 /** The step a light `q` (0 at its reach, 1 at its middle) is drawn at. */

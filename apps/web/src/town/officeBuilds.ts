@@ -23,6 +23,8 @@ export type Built = {
   pitch: number | null;
   grid: number | null;
   off: string;
+  /** The step of the working screens' beat its lights were drawn at (monitors.tsx BEAT_MS); null steady. */
+  beat: number | null;
 };
 
 /** No piece off from where the plan has it (Built off). */
@@ -79,6 +81,7 @@ export function buildsOf({ renderer, gone, shown }: { renderer: THREE.WebGLRende
       pitch: null,
       grid: null,
       off: NONE_OFF,
+      beat: null,
     };
     renderer.resetState();
     next = made;

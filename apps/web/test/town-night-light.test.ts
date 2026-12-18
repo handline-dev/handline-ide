@@ -59,6 +59,10 @@ describe('the lights after dark', () => {
     expect(spotOf(mirrored(room).blocks)).toEqual([6 - x, z]);
   });
 
+  it('says whose work each beats with', () => {
+    expect(lightsOf([lamp([0, 1, 0]), lamp([5, 1, 0], { beat: 'studio.api' })]).beats).toEqual([undefined, 'studio.api']);
+  });
+
   it('draws the strongest when there are more than the shader has room for', () => {
     const many = Array.from({ length: MAX_LIGHTS + 5 }, (_, i) => lamp([i * 5, 1, 0]));
     const { packed, pieces } = lightsOf([...many, lamp([-5, 1, 0], { power: 2 })]);
