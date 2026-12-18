@@ -1,6 +1,6 @@
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
 import { isCloseChord, isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
-import { useAgents, useNameOf, useWrite } from '@handline/app-data';
+import { useAgents, useTagOf, useWrite } from '@handline/app-data';
 import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
@@ -30,8 +30,8 @@ export type Grip = (pane: Pane) => Omit<GripProps, 'label'>;
 /** A tab's icon in place of its kind's: the town shows a person's face on their chat. */
 export type IconFor = (opens: string | undefined) => ReactNode | undefined;
 
-/** Names as the agent's workspace reads them: its own agents by name alone (T9201). */
-const useNamesHere = (agent: string | null) => useNameOf(useAgents().data?.agents.find((a) => a.key === agent)?.workspace);
+/** Names as the agent's workspace reads them: its own agents by name alone, a seat with its number. */
+const useNamesHere = (agent: string | null) => useTagOf(useAgents().data?.agents.find((a) => a.key === agent)?.workspace);
 
 /** `agent`: the agent's key with its cluster (`@c/bob`), the one an agent's kind asked for bare is opened naming. */
 type Context = { root: Node; agent: string | null; dispatch: Dispatch; nameOf: (key: string) => string; focus: (pane: string) => void };
@@ -425,6 +425,6 @@ function joinedLabel(opens: string | undefined) {
   };
 }
 function JoinedTitle({ opens }: { opens: string }) {
-  const nameOf = useNameOf();
+  const nameOf = useTagOf();
   return <>{labelOf(opens, nameOf)}</>;
 }

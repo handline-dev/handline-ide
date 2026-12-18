@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byWorkspace, nameOf, plainRefs, refsIn, renderRefs, toRefs, type Directory } from '#src/names.ts';
+import { byWorkspace, nameOf, plainRefs, refsIn, renderRefs, tagOf, toRefs, type Directory } from '#src/names.ts';
 
 const dir: Directory = {
   agents: [
@@ -47,6 +47,15 @@ test('a key reads as an agent by its name, or workspace/name when two share it, 
 test('a seat (hired_from) reads as the agent it works for', () => {
   const seats = { ...dir, agents: [...dir.agents, { key: 'a7', name: 'a7', workspace: 'w2', hired_from: 'a5' }] };
   assert.equal(nameOf(seats, 'a7'), 'auditor');
+});
+
+test("a seat's tag is its agent with its own number as a chip; a seat not named after its agent, or an agent, as nameOf says", () => {
+  const seat = (key: string, name: string) => ({ key, name, workspace: 'w2', hired_from: 'a5' });
+  const seats = { ...dir, agents: [...dir.agents, seat('a7', 'auditor-2'), seat('a8', 'auditor-12'), seat('a9', 'helper')] };
+  assert.equal(tagOf(seats, 'a7', 'w2'), 'auditor ②');
+  assert.equal(tagOf(seats, 'a8', 'w2'), 'auditor ⑫');
+  assert.equal(tagOf(seats, 'a9', 'w2'), 'auditor');
+  assert.equal(tagOf(seats, 'a5', 'w2'), 'auditor');
 });
 
 test('inside its own workspace an agent reads by its name alone', () => {

@@ -46,7 +46,10 @@ export {
   plainRefs,
   refsIn,
   renderRefs,
+  seatNumber,
+  tagOf,
   toRefs,
+  withChip,
 } from '#src/names.ts';
 export { type ByNeed, YOUR_TURN, needParts, noNeeds, sumNeeds } from '#src/needs.ts';
 export { DEFAULT_NAV, addPin, movePin, navOf, toggleIn, togglePin } from '#src/nav.ts';

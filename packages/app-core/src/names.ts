@@ -43,6 +43,26 @@ export function nameOf(d: Directory, key: string, here?: string): string {
   return key;
 }
 
+/** A seat's number, from a seat named after its agent as `<agent>-<n>`; null for one named otherwise. */
+export function seatNumber(agent: string, seat: string): number | null {
+  const n = seat.startsWith(`${agent}-`) ? seat.slice(agent.length + 1) : '';
+  return /^\d+$/.test(n) && Number(n) > 0 ? Number(n) : null;
+}
+
+/** `word` with `n` after it in a circle, ① to ⑳, and past that in brackets. */
+export function withChip(word: string, n: number): string {
+  return `${word} ${n <= 20 ? String.fromCodePoint(0x2460 + n - 1) : `(${n})`}`;
+}
+
+/** What a tab or a name tag shows for a key: nameOf, but a seat (a temp beside its agent's work) its agent's word with its own number
+ * as a chip, so two seats of one agent are told apart from each other and from the agent. */
+export function tagOf(d: Directory, key: string, here?: string): string {
+  const a = d.agents.find((x) => x.key === key);
+  const of = a?.hired_from ? d.agents.find((x) => x.key === a.hired_from) : undefined;
+  const n = a && of ? seatNumber(of.name, a.name) : null;
+  return n ? withChip(nameOf(d, of!.key, here), n) : nameOf(d, key, here);
+}
+
 /** A stored mention. The daemon's keys are a letter and a number (a5); the fake daemon's are dotted words (shop.web-copy). */
 const REF = /<@([a-z][a-z0-9.-]*)>/g;
 
