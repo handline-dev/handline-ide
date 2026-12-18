@@ -1,10 +1,10 @@
-// The installable app: Handline.app in a dmg and a zip, for one architecture at a time (package.ts passes --arm64 or --x64). Sign with a Developer ID by setting HANDLINE_SIGN_IDENTITY
-// to its name (and, for notarization, the usual APPLE_* variables electron-builder reads); with none, the app is ad-hoc signed, which is enough
-// to run on this Mac and is all there is without an Apple developer account.
+// The installable app, one architecture at a time (package.ts passes --arm64 or --x64). A Developer ID (CSC_LINK and CSC_KEY_PASSWORD, or CSC_NAME;
+// APPLE_API_KEY, _ID and _ISSUER to notarize) lets macOS keep a permission, screen recording among them, across an update: an ad-hoc signature
+// (ad-hoc-sign.mjs, with no certificate) names the exact build.
 import { createRequire } from 'node:module';
 import process from 'node:process';
 
-const developerId = !!process.env.HANDLINE_SIGN_IDENTITY;
+const developerId = !!(process.env.CSC_LINK || process.env.CSC_NAME);
 // Where package.ts put this architecture's daemon and CLI (tools/build-darwin.sh).
 const repo = process.env.HANDLINE_REPO;
 const bin = process.env.HANDLINE_BIN ?? '../../dist/darwin';
@@ -30,16 +30,18 @@ export default {
   // The link page's Open in the Handline app opens handline://pair links in this app (main.ts open-url).
   protocols: [{ name: 'Handline pairing link', schemes: ['handline'] }],
   npmRebuild: false,
+  // A certificate that is named but not found fails the build instead of making an unsigned app.
+  forceCodeSigning: developerId,
   afterSign: 'ad-hoc-sign.mjs',
   mac: {
     category: 'public.app-category.developer-tools',
     icon: 'assets/icon.png',
     artifactName: 'Handline-${version}-${arch}-mac.${ext}',
     target: ['dmg', 'zip'],
-    // No identity: electron-builder leaves the app unsigned and the afterSign hook signs it ad hoc.
-    identity: developerId ? process.env.HANDLINE_SIGN_IDENTITY : null,
+    // Undefined: electron-builder finds the certificate's identity. Null: it leaves the app unsigned and the afterSign hook signs it ad hoc.
+    identity: developerId ? undefined : null,
     hardenedRuntime: developerId,
-    notarize: false,
+    notarize: developerId,
     entitlements: developerId ? 'assets/entitlements.mac.plist' : undefined,
     entitlementsInherit: developerId ? 'assets/entitlements.mac.plist' : undefined,
   },

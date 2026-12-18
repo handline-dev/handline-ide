@@ -8,5 +8,16 @@
   <true/>
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
+  <!-- The daemon, tmux and the agent helper pass the person's DYLD_* variables on to agents' programs, as they did unsigned. -->
+  <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+  <true/>
+  <!-- Under the hardened runtime macOS refuses these without asking unless the signature allows them: the programs agents start through
+       Handline Agent.app ask for them under its name (tools/build-agent-start.sh has the usage lines). -->
+  <key>com.apple.security.device.camera</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
 </dict>
 </plist>
