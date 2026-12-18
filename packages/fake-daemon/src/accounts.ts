@@ -1,6 +1,7 @@
 // The fake daemon's accounts: gauges, who is on each, and the settings the page edits, on the accounts topic.
-import type { Account, Timestamp } from '@handline/contract';
+import type { Account, Person, Timestamp } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
+import { OWNER } from '#src/names.ts';
 import { FIVE_S, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
 
@@ -28,6 +29,7 @@ export interface FoundLogin {
 interface Host {
   emit(topic: 'accounts', type: string, f: { title?: string; data: Record<string, unknown> }): void;
   sessions: Map<string, { fx: { name: string; account: string | null; state: string } }>;
+  people: { list(): { people: Person[] } };
 }
 const HOUR = 3_600_000;
 /** The Go defaults (go/accounts/usage/pace.go): the line ends the week at 98%, and an account may run 10 points ahead of it. */
@@ -58,6 +60,8 @@ export class FakeAccounts {
 
   /** Told an account just added, or whose login moved. */
   moved: (a: Account) => void = () => {};
+  /** Told an account was removed. */
+  removed: (name: string) => void = () => {};
 
   /** `on` false is a daemon that does not serve accounts: it lists none of their methods. */
   constructor(host: Host, now: () => Timestamp, on: boolean) {
@@ -162,18 +166,29 @@ export class FakeAccounts {
   /** By account, the member it is kept for: only they log it in, and removing them removes it. */
   private kept = new Map<string, string>();
 
-  /** A member's accounts call: they log in only an account kept for them, and one they add is kept for them. */
+  /** The person an account is kept for: the member who added it, else the owner. */
+  private holder(name: string): string {
+    return this.kept.get(name) ?? OWNER;
+  }
+
+  /** A member's accounts call: they log in and remove only an account kept for them, one they add is kept for them, and they see the
+   * email of their own accounts only. */
   memberCall(
     member: string,
     method: string,
     call: { p: Record<string, unknown>; accepted: (said: string, extra?: object) => unknown },
   ): unknown {
     const { p, accepted } = call;
-    if (method === 'account.login' && this.kept.get(String(p.account)) !== member)
-      throw new Failure('refused', `${String(p.account)} is another person's account: you can log in only your own`, {
+    const verb = { 'account.login': 'log in', 'account.remove': 'remove' }[method];
+    if (verb && this.kept.get(String(p.account)) !== member)
+      throw new Failure('refused', `${String(p.account)} is another person's account: you can ${verb} only your own`, {
         reason: 'role',
         gate: 'role',
       });
+    if (method === 'accounts.list')
+      return {
+        accounts: this.list().accounts.map(({ email, ...a }) => (this.kept.get(a.name) === member ? { ...a, email: email ?? null } : a)),
+      };
     const said = this.call(method, p, accepted);
     if (method === 'account.add') this.kept.set(this.rows[this.rows.length - 1].name, member);
     return said;
@@ -195,9 +210,12 @@ export class FakeAccounts {
         return { found: this.found.map((f) => ({ ...f })) };
       case 'account.adopt':
         return this.adopt(p, accepted);
-      case 'account.login_cancel':
-        this.cancelLogin(p);
-        return accepted('Cancelled.');
+      case 'account.login_cancel': {
+        const removed = this.cancelLogin(p);
+        return removed
+          ? accepted('Cancelled; the account was never logged in, so it is removed.', { account_removed: removed })
+          : accepted('Cancelled.');
+      }
       case 'account.remove':
         return this.remove(p, accepted);
       case 'account.read_usage':
@@ -241,6 +259,7 @@ export class FakeAccounts {
     const name = this.freeName(p.account);
     const vendor = p.vendor === undefined ? 'claude' : String(p.vendor);
     const added = this.add({ name, login_state: 'needs_login', vendor });
+    this.unused.add(name);
     this.emit(this.view(added));
     this.moved(this.view(added));
     return accepted('Added.', { account: name });
@@ -284,6 +303,8 @@ export class FakeAccounts {
   deviceLoginMs = 3000;
 
   private logins = new Map<string, Account>();
+  /** Accounts account.add made with no login of theirs done since: cancelling a login of one removes it. */
+  private unused = new Set<string>();
   private loginSeq = 0;
 
   /** A login runs without a terminal: the reply holds the URL, and the code comes back through `giveCode`. One at a time per account. */
@@ -324,6 +345,7 @@ export class FakeAccounts {
     machine?: string;
   }): void {
     r.login = { login_id, state, ...(machine ? { machine } : {}), ...(reason ? { reason } : {}) };
+    if (state === 'done') this.unused.delete(r.name);
     if (state === 'done' && !machine) r.login_state = 'ok';
     if (state === 'done' && machine && !r.machines.includes(machine)) r.machines.push(machine);
     this.emit(this.view(r));
@@ -346,11 +368,16 @@ export class FakeAccounts {
     else this.setLogin({ r, login_id: String(p.login_id), state: 'failed', reason: 'the code was not accepted' });
   }
 
-  /** Idempotent: a login that has ended stays as it ended. */
-  private cancelLogin(p: Record<string, unknown>): void {
+  /** Idempotent: a login that has ended stays as it ended. An account added and never logged in goes with it: its name is returned. */
+  private cancelLogin(p: Record<string, unknown>): string | undefined {
     const r = this.login(p.login_id);
     if (r.login!.state === 'waiting' || r.login!.state === 'code_sent')
       this.setLogin({ r, login_id: String(p.login_id), state: 'cancelled' });
+    if (!this.unused.delete(r.name)) return undefined;
+    this.rows = this.rows.filter((x) => x !== r);
+    this.kept.delete(r.name);
+    this.removed(r.name);
+    return r.name;
   }
 
   /** The sequence of `hl account remove`: refused while an agent is on the account; a dry run says so and changes nothing; else `confirm` is the name. */
@@ -364,6 +391,9 @@ export class FakeAccounts {
     if (on.length) throw new Failure('refused', plan[0], { reason: 'agents_on_account', gate: 'state' });
     if (p.confirm !== r.name) throw new Failure('bad_request', `confirm must be the account's name, ${r.name}`);
     this.rows = this.rows.filter((x) => x !== r);
+    this.unused.delete(r.name);
+    this.kept.delete(r.name);
+    this.removed(r.name);
     return accepted('Removed.');
   }
 
@@ -397,8 +427,10 @@ export class FakeAccounts {
     const agents = this.agentsOn(r.name);
     const running = [...this.host.sessions.values()].filter((s) => s.fx.account === r.name && ['running', 'waiting'].includes(s.fx.state));
     const now = Date.parse(this.now());
+    const holder = this.host.people.list().people.find((p) => p.key === this.holder(r.name));
     return {
       ...r,
+      person: holder ? { key: holder.key, display_name: holder.display_name } : null,
       five_hour: withOutlook(r.five_hour, FIVE_S, now),
       weekly: withWeekOutlook(r.weekly, weekRunsOutAt(r.name, now), now),
       agents,

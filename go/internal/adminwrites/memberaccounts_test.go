@@ -3,9 +3,9 @@ package adminwrites
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -166,5 +166,29 @@ func TestARemovedPersonsAccountsAreLoggedOutEverywhere(t *testing.T) {
 	}
 	if want := "claude auth logout " + kimsDir; len(here) != 1 || !strings.HasPrefix(here[0], want) {
 		t.Fatalf("logged out here: %v", here)
+	}
+}
+
+// A member removes an account kept for them and is refused the owner's; a dry run of the owner's is refused too. The call has no
+// request_id, as one outside a served call cannot record its write.
+func TestAMemberRemovesOnlyTheirOwnAccount(t *testing.T) {
+	r := loginRig(t)
+	if _, err := r.e.DB.Exec(`INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (team.Accounts{Home: r.home, Owner: "p2"}).Add("kims", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
+	for _, p := range []map[string]any{{"account": "main", "dry_run": true}, {"account": "main", "confirm": "main", "request_id": "r1"}} {
+		if _, err := r.e.accountRemove(kim, p); refusalGate(err) != "role" {
+			t.Fatalf("Kim removed the owner's account (%v): %v", p, err)
+		}
+	}
+	if _, err := r.e.accountRemove(kim, map[string]any{"account": "kims", "confirm": "kims"}); refusalGate(err) != "" {
+		t.Fatalf("Kim was refused her own account: %v", err)
+	}
+	if slices.Contains(paths.ListAccounts(r.home), "kims") || !slices.Contains(paths.ListAccounts(r.home), "main") {
+		t.Fatalf("accounts here: %v", paths.ListAccounts(r.home))
 	}
 }

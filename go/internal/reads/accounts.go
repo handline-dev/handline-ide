@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -113,8 +114,7 @@ func (e *Env) accountsList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The email is the founder's to see, never an agent's: it would reach their transcripts and what they send.
-	rows, err := e.accounts(withUsage, withRoster, c != nil && c.Caller.Role == "owner")
+	rows, err := e.accounts(withUsage, withRoster, emailFor(c))
 	if err != nil {
 		return nil, err
 	}
@@ -125,8 +125,24 @@ func (e *Env) accountsList(c *rpc.Conn, params map[string]any) (any, error) {
 	return map[string]any{"accounts": accts}, nil
 }
 
-// accounts are accounts.list's rows; withEmail adds the email.
-func (e *Env) accounts(withUsage, withRoster, withEmail bool) ([]map[string]any, error) {
+// emailFor is whose accounts' emails the caller sees: an owner every account's, a member only their own ("" when they are none's), anyone
+// else none. The email never reaches an agent: it would reach their transcripts and what they send.
+func emailFor(c *rpc.Conn) func(holder string) bool {
+	if c == nil {
+		return func(string) bool { return false }
+	}
+	if c.Caller.Role == "owner" {
+		return func(string) bool { return true }
+	}
+	me := ""
+	if c.Caller.Role == "member" {
+		me = devices.PersonOf(c)
+	}
+	return func(holder string) bool { return me != "" && holder == me }
+}
+
+// accounts are accounts.list's rows; withEmail, given the key of the person an account is kept for, says whether its row has the email.
+func (e *Env) accounts(withUsage, withRoster bool, withEmail func(holder string) bool) ([]map[string]any, error) {
 	var err error
 	recorded := team.Accounts{Home: e.Home}
 	v := e.accountView()
@@ -160,7 +176,7 @@ func (e *Env) accounts(withUsage, withRoster, withEmail bool) ([]map[string]any,
 				return nil, err
 			}
 		}
-		if withEmail {
+		if withEmail(v.holders[a].Key) {
 			acct["email"] = nil
 			if email := recorded.Email(a); email != "" {
 				acct["email"] = email
@@ -201,7 +217,10 @@ func (e *Env) machines() func(account string) []string {
 
 // AccountsWithUsage is every account as accounts.list {usage, roster} shows it to anyone but the founder (no email): what the accounts
 // topic sends when an account's usage moves.
-func (e *Env) AccountsWithUsage() ([]map[string]any, error) { return e.accounts(true, true, false) }
+func (e *Env) AccountsWithUsage() ([]map[string]any, error) {
+	const withUsage, withRoster = true, true
+	return e.accounts(withUsage, withRoster, emailFor(nil))
+}
 
 // addRoster adds agents_assigned, agents_running (ActiveByAccount) and agents_background (none mid-turn). An
 // agent mid-turn counts on the account it runs on, whatever its view says.
@@ -255,6 +274,8 @@ type accountView struct {
 	on    map[string]string // agent -> the account it is on
 	now   time.Time
 	pool  usage.Pool
+	// holders are the people the accounts are kept for, by account.
+	holders map[string]team.Holder
 	// factors are the accounts' dollars per point, read with usage only.
 	factors map[string]usage.AccountFactors
 }
@@ -274,7 +295,9 @@ func (e *Env) limitRefused(acct string, since int64) int64 {
 func (e *Env) accountView() *accountView {
 	ue := e.usageEnv()
 	names, now := paths.ListAgents(e.Home), time.Now()
-	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, pool: e.weekPool(now.Unix())}
+	holders, _ := team.AccountHolders(e.DB)
+	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, pool: e.weekPool(now.Unix()),
+		holders: holders}
 }
 
 func (v *accountView) of(a string) map[string]any {
@@ -305,6 +328,10 @@ func (v *accountView) of(a string) map[string]any {
 		acct["login"] = l
 	}
 	acct["stalled"] = stallOf(team.Accounts{Home: e.Home}.Stalled(a))
+	acct["person"] = nil
+	if h, ok := v.holders[a]; ok {
+		acct["person"] = map[string]any{"key": h.Key, "display_name": h.Name}
+	}
 	return acct
 }
 

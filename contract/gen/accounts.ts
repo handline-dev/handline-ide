@@ -35,8 +35,15 @@ export type Account = {
   recover: boolean;
   /** Paused by the founder (setting.set paused at the account): no agent starts on it, and its agents move off at their next turn when another account has room. Absent: not paused. */
   paused?: boolean;
-  /** The Anthropic account's email, kept from its last login so it shows after the login drops; null when none was kept. Given to the founder's app only, never to an agent. */
+  /** The Anthropic account's email, kept from its last login so it shows after the login drops; null when none was kept. Given to an owner for every account and to a member for the accounts kept for them; absent for anyone else's, and never given to an agent. */
   email?: string | null;
+  /** The person the account is kept for (accounts `owner`): the one who added it, so only their agents run on it. null when it is kept for no person. */
+  person?: {
+    /** The person's key (p<n>), as people.list gives it. */
+    key: string;
+    /** Their name as people.list gives it; empty while they are invited and have not joined. */
+    display_name: string;
+  } | null;
   cycle: {
     /** One-month subscription; off is renewing. */
     on: boolean;
@@ -443,7 +450,10 @@ export interface AccountsMethods {
   "account.login_cancel": { params: {
   login_id: string;
   request_id: RequestId;
-}; result: Accepted };
+}; result: Accepted & {
+    /** The account removed with the login, as it had never been logged in; absent when none was. */
+    account_removed?: string;
+  } };
   "account.login_code": { params: {
   login_id: string;
   /** One-time; written to the CLI's stdin and nowhere else. */
@@ -479,7 +489,7 @@ export interface AccountsMethods {
   account: string;
   /** Change nothing: answer `plan` and `would_remove`. A dry run needs no `confirm`. */
   dry_run?: boolean;
-  /** The account's name, as the founder typed it; required unless dry_run. */
+  /** The account's name, as the person removing it typed it; required unless dry_run. */
   confirm?: string;
   request_id: RequestId;
 }; result: Accepted & {
@@ -517,7 +527,7 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "account.login_code": { role: "member", callers: null, write: true, since: 1 },
   "accounts.discover": { role: "owner", callers: null, write: false, since: 1 },
   "account.adopt": { role: "owner", callers: null, write: true, since: 1 },
-  "account.remove": { role: "owner", callers: null, write: true, since: 1 },
+  "account.remove": { role: "member", callers: null, write: true, since: 1 },
   "stats.get": { role: "member", callers: null, write: false, since: 1 },
   "spend.week": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "report.day": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
