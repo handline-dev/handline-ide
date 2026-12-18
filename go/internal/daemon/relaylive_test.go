@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -30,30 +31,7 @@ func TestLiveAMachineJoinsOverTheRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	st, err := d.startSignIn("", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pending, _ := st.(map[string]any)["pending"].(map[string]any)
-	fmt.Fprintf(os.Stderr, "Open %v and press Sign in (code %v).\n", pending["verify_url"], pending["user_code"])
-	deadline := time.Now().Add(15 * time.Minute) // a person approves it
-	for {
-		got, changed := d.signInStatus()
-		if got["signed_in"] == true {
-			break
-		}
-		if got["pending"] == nil || time.Now().After(deadline) {
-			t.Fatalf("not signed in: %v", got)
-		}
-		select {
-		case <-changed:
-		case <-time.After(5 * time.Second):
-		}
-	}
-	t.Cleanup(func() {
-		k, _ := accountsrv.Load(d.cfg.Home)
-		_ = accountsrv.New(k.Server).RemoveDevice(k.Key, k.Device)
-	})
+	liveSignIn(t, d)
 	q, ok := d.relayLink()
 	if !ok {
 		t.Fatal("the pairing link carries no relay")
@@ -111,4 +89,37 @@ func revokeAndWaitGone(t *testing.T, d *Daemon, device string) {
 		}
 		time.Sleep(time.Second)
 	}
+}
+
+// liveSignIn signs d in to its account server with a device code a person approves at the address it prints (HANDLINE_LIVE_OPEN=1
+// opens it in the browser), and takes the device off the account server at the end.
+func liveSignIn(t *testing.T, d *Daemon) {
+	t.Helper()
+	st, err := d.startSignIn("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := st.(map[string]any)["pending"].(map[string]any)
+	fmt.Fprintf(os.Stderr, "Open %v and press Sign in (code %v).\n", pending["verify_url"], pending["user_code"])
+	if os.Getenv("HANDLINE_LIVE_OPEN") == "1" {
+		_ = exec.Command("open", fmt.Sprint(pending["verify_url"])).Run()
+	}
+	deadline := time.Now().Add(15 * time.Minute) // a person approves it
+	for {
+		got, changed := d.signInStatus()
+		if got["signed_in"] == true {
+			break
+		}
+		if got["pending"] == nil || time.Now().After(deadline) {
+			t.Fatalf("not signed in: %v", got)
+		}
+		select {
+		case <-changed:
+		case <-time.After(5 * time.Second):
+		}
+	}
+	t.Cleanup(func() {
+		k, _ := accountsrv.Load(d.cfg.Home)
+		_ = accountsrv.New(k.Server).RemoveDevice(k.Key, k.Device)
+	})
 }

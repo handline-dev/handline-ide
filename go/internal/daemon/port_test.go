@@ -46,10 +46,13 @@ func (m *machine) serveAt(pid int, env procload.ProcEnv, addr string, port int) 
 	return port
 }
 
-// startPort is a network daemon whose tracker reads m, sampled every few milliseconds.
-func startPort(t *testing.T) (*Daemon, *machine) {
+// startPort is a network daemon, set as set says, whose tracker reads m, sampled every few milliseconds.
+func startPort(t *testing.T, set ...func(*Config)) (*Daemon, *machine) {
 	t.Helper()
 	cfg := tlsConfig(t, t.TempDir())
+	for _, f := range set {
+		f(&cfg)
+	}
 	m := &machine{env: map[int]procload.ProcEnv{}}
 	cfg.Load = &procload.Tracker{
 		Table: func() ([]procload.Raw, error) {
