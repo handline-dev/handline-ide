@@ -1,6 +1,8 @@
-// The Web tab's bar menu: the page's developer tools, and the size the page is laid out at.
+// The Web tab's bar menu: the page's developer tools, the Downloads folder on the Mac app, and the size the page is laid out at.
 import type { WebSize } from '@handline/app-core/shared';
-import { Ellipsis, SquareCode } from 'lucide-react';
+import { Ellipsis, FolderOpen, SquareCode } from 'lucide-react';
+import { shell } from '#src/shell.ts';
+import { useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 
@@ -14,11 +16,18 @@ export const SIZES = [
 type Size = WebSize | null;
 
 export function WebMore({ size, onSize, onDevTools }: { size: Size; onSize: (s: Size) => void; onDevTools: () => void }) {
+  const downloads = shell()?.webDownloadsOpen;
+  const call = useAction();
   return (
     <Menu align="end" trigger={<IconButton label="More">{<Ellipsis size={14} />}</IconButton>}>
       <MenuItem icon={<SquareCode size={14} />} onClick={onDevTools}>
         Developer tools
       </MenuItem>
+      {downloads && (
+        <MenuItem icon={<FolderOpen size={14} />} onClick={() => void call.go(downloads)}>
+          Downloads
+        </MenuItem>
+      )}
       <MenuSeparator />
       {SIZES.map((s) => (
         <MenuItem

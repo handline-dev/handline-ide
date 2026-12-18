@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DebugLeases } from '#src/debug-lease.ts';
 import { agentSize } from '#src/web-endpoint.ts';
-import { freeName, onlyDownloading, saveInto } from '#src/web-download.ts';
+import { freeName, onlyDownloading, openDownloads, saveInto, showDownload } from '#src/web-download.ts';
 import { metrics, sizeOf, TabSizes, type SizedPage } from '#src/web-size.ts';
 
 function fakePage() {
@@ -128,6 +128,27 @@ test('a download takes a free name in the folder and says how it ended', () => {
   items[0].done('completed');
   items[1].done('cancelled');
   assert.deepEqual(told, ['r.csv true']);
+});
+
+test("Show in Finder reveals only a file of that name directly in Downloads, asked by the window's top frame", () => {
+  const origin = 'http://127.0.0.1:5000';
+  const top = { senderFrame: { url: `${origin}/`, parent: null } };
+  const shown: string[] = [];
+  const show = (e: typeof top | { senderFrame: null }, name: unknown) =>
+    showDownload({ e, origin, name, dir: '/dl', reveal: (p) => shown.push(p), exists: (p) => p === '/dl/r (1).csv' }).ok;
+  assert.equal(show(top, 'r (1).csv'), true);
+  assert.deepEqual(shown, ['/dl/r (1).csv']);
+  for (const name of ['r.csv', '../dl/r (1).csv', 'x/r (1).csv', '..', '.hidden', '', 7, 'a'.repeat(256)])
+    assert.equal(show(top, name), false, String(name));
+  assert.equal(show({ senderFrame: null }, 'r (1).csv'), false);
+  assert.equal(shown.length, 1);
+  const opened: string[] = [];
+  const open = (e: typeof top | { senderFrame: null }, arg?: unknown) =>
+    openDownloads({ e, origin, arg, dir: '/dl', open: (p) => opened.push(p) }).ok;
+  assert.equal(open(top), true);
+  assert.equal(open(top, '/etc'), false, 'it opens Downloads only');
+  assert.equal(open({ senderFrame: null }), false);
+  assert.deepEqual(opened, ['/dl']);
 });
 
 test('a popup that opened only to download is closed; a page or a tab that downloads stays', () => {
