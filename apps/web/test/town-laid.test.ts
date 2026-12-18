@@ -38,6 +38,16 @@ describe('an office with the changes made here laid over it', () => {
     expect(withOp(layoutOf([piece('p1', 'sofa')], MIRRORED), move, by).pieces[0].shift).toEqual([-2, 1]);
   });
 
+  it('turns a piece a quarter clockwise as shown about its square, three as kept when mirrored, and not a kind that does not turn', () => {
+    const turn = { op: 'turn' as const, piece: 'p1' };
+    const turned = withOp(layoutOf([piece('p1', 'sofa')]), turn, by).pieces[0];
+    expect([turned.turn, turned.pivot]).toEqual([1, [OFFICE_SQUARE * 1.5, OFFICE_SQUARE * 1.5]]);
+    expect(withOp(layoutOf([piece('p1', 'sofa')], MIRRORED), turn, by).pieces[0].turn).toBe(3);
+    const round = [1, 2, 3].reduce((l) => withOp(l, turn, by), layoutOf([turned])).pieces[0];
+    expect(JSON.stringify(round)).toBe(JSON.stringify(piece('p1', 'sofa')));
+    expect(withOp(layoutOf([piece('p1', 'desk')]), turn, by).pieces[0].turn).toBeUndefined();
+  });
+
   it('places a kind under the next id, a desk with the next seat', () => {
     const after = withOp(layoutOf([desk('p1', 0)]), { op: 'place', kind: 'desk', at: [5, 5] }, by);
     expect(after.pieces.map((p) => [p.id, (p.args as { seat?: number }).seat])).toEqual([

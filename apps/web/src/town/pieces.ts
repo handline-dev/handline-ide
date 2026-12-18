@@ -5,11 +5,15 @@ import type { Block, Place, Put } from '#src/town/room.ts';
 import type { Person } from '#src/town/model.ts';
 import type { Facing } from '#src/town/poses.ts';
 
+/** A footprint on the floor, in metres. */
+type Rect = { x0: number; z0: number; x1: number; z1: number };
+
 /** A piece's arguments as kept: plain data, the pen left out. */
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 /** A piece as kept: its kind, what it was drawn with, and how many squares it was moved along x and z since, in the office as drawn
- *  before any mirroring (a mirrored office shows a move along x the other way). */
-export type Piece = { kind: string; args: { [k: string]: Json }; shift?: [number, number] };
+ *  before any mirroring (a mirrored office shows a move along x the other way); `turn`, how many quarters it was turned clockwise about
+ *  `pivot` before that, seen from above (contract OfficePiece). */
+export type Piece = { kind: string; args: { [k: string]: Json }; shift?: [number, number]; turn?: number; pivot?: [number, number] };
 /** A piece as a recording pen keeps it: `at`, how many of the blocks no piece drew come before it. */
 export type Made = Piece & { at: number };
 /** An office as drawn: the blocks no piece drew, and its pieces in the order they were drawn. `flip`: drawn mirrored along x. */
@@ -72,15 +76,48 @@ export function makingOf(put: Put, before: Block[] = [], after: Block[] = []): M
   return { fixed, pieces };
 }
 
-/** `b` moved `dx`, `dz` metres, its outline its own. */
-const moved = (b: Block, [dx, dz]: [number, number], mark: string): Block => ({
-  ...b,
-  from: [b.from[0] + dx, b.from[1], b.from[2] + dz],
-  to: [b.to[0] + dx, b.to[1], b.to[2] + dz],
-  part: b.part && `${b.part}@${mark}`,
-});
+/** (x, z) turned `turn` quarters clockwise about `pivot`, seen from above with x to the right and z toward the front. */
+export function turnedPoint([x, z]: [number, number], turn: number, [px, pz]: [number, number]): [number, number] {
+  for (let k = 0; k < turn % 4; k++) [x, z] = [px - (z - pz), pz + (x - px)];
+  return [x, z];
+}
 
-/** One piece drawn again with `put`, moved by its shift of `square`-metre squares: its blocks, and the places and seats it set. */
+/** `r` turned so: still a box along x and z. */
+export function turnedRect(r: Rect, turn: number, pivot: [number, number]): Rect {
+  const [[ax, az], [bx, bz]] = [turnedPoint([r.x0, r.z0], turn, pivot), turnedPoint([r.x1, r.z1], turn, pivot)];
+  return { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) };
+}
+
+/** The facings in the order a clockwise turn takes them. */
+const ROUND: Facing[] = ['down', 'left', 'up', 'right'];
+/** The way `facing` faces once turned `turn` quarters clockwise; none counts as the camera's. */
+const turnedFacing = (facing: Facing | undefined, turn: number) => ROUND[(ROUND.indexOf(facing ?? 'down') + turn) % 4];
+
+/** Where a piece's blocks, places and seats go: turned `turn` quarters about `pivot`, then moved `dx`, `dz` metres. */
+type Move = { turn: number; pivot: [number, number]; dx: number; dz: number; mark: string | null };
+
+const nowAt = ({ turn, pivot, dx, dz }: Move, x: number, z: number): [number, number] => {
+  const [tx, tz] = turnedPoint([x, z], turn, pivot);
+  return [tx + dx, tz + dz];
+};
+
+/** `b` turned and moved, its outline its own once moved; a cylinder along x lies along z once turned an odd number of times, and a
+ *  model is drawn turned with it. */
+function moved(b: Block, m: Move): Block {
+  const r = turnedRect({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }, m.turn, m.pivot);
+  const odd = m.turn % 2 === 1;
+  return {
+    ...b,
+    from: [r.x0 + m.dx, b.from[1], r.z0 + m.dz],
+    to: [r.x1 + m.dx, b.to[1], r.z1 + m.dz],
+    part: b.part && m.mark ? `${b.part}@${m.mark}` : b.part,
+    ...(b.round && odd && { round: ({ x: 'z', z: 'x', y: 'y' } as const)[b.round] }),
+    ...(b.model && m.turn && { turn: ((b.turn ?? 0) + m.turn) % 4 }),
+  };
+}
+
+/** One piece drawn again with `put`, turned and then moved by its shift of `square`-metre squares: its blocks, and the places and seats
+ *  it set, a seat facing the way the piece turned it. */
 export function drawPiece(put: Put, p: Piece, square: number) {
   const draw = KINDS.get(p.kind);
   if (!draw) throw new Error(`no piece of kind ${p.kind}`);
@@ -88,13 +125,20 @@ export function drawPiece(put: Put, p: Piece, square: number) {
   const [b0, p0, s0] = [put.blocks.length, ctx?.places.length ?? 0, ctx?.seats?.length ?? 0];
   draw({ ...p.args, put });
   const [dc, dr] = p.shift ?? [0, 0];
-  if (!dc && !dr) return;
-  const [dx, dz] = [dc * square, dr * square];
-  for (let i = b0; i < put.blocks.length; i++) put.blocks[i] = moved(put.blocks[i], [dx, dz], `${dc},${dr}`);
-  if (ctx) {
-    for (let i = p0; i < ctx.places.length; i++) ctx.places[i] = { ...ctx.places[i], x: ctx.places[i].x + dx, z: ctx.places[i].z + dz };
-    for (let i = s0; i < (ctx.seats?.length ?? 0); i++)
-      ctx.seats![i] = { ...ctx.seats![i], x: ctx.seats![i].x + dx, z: ctx.seats![i].z + dz };
+  const turn = p.pivot ? (p.turn ?? 0) % 4 : 0;
+  if (!dc && !dr && !turn) return;
+  const m: Move = { turn, pivot: p.pivot ?? [0, 0], dx: dc * square, dz: dr * square, mark: dc || dr ? `${dc},${dr}` : null };
+  for (let i = b0; i < put.blocks.length; i++) put.blocks[i] = moved(put.blocks[i], m);
+  if (!ctx) return;
+  for (let i = p0; i < ctx.places.length; i++) {
+    const place = ctx.places[i];
+    const [x, z] = nowAt(m, place.x, place.z);
+    ctx.places[i] = { ...place, x, z, ...(turn && place.facing && { facing: turnedFacing(place.facing, turn) }) };
+  }
+  for (let i = s0; i < (ctx.seats?.length ?? 0); i++) {
+    const seat = ctx.seats![i];
+    const [x, z] = nowAt(m, seat.x, seat.z);
+    ctx.seats![i] = { ...seat, x, z, ...(turn && { facing: turnedFacing(seat.facing, turn) }) };
   }
 }
 

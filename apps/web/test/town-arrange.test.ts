@@ -16,6 +16,12 @@ describe('arranging an office', () => {
     expect(mirrored.x1).toBeCloseTo(4 - (0.1 + SQ));
   });
 
+  it('shows a turned piece’s footprint turned about its pivot before it is moved', () => {
+    const piece = { bounds: { x0: 0, z0: 0.3, x1: 1, z1: 0.7 }, shift: [1, 0], turn: 1, pivot: [0.5, 0.5] };
+    const r = footprintOf({ w: 4, flip: false }, piece);
+    expect([r.x0, r.z0, r.x1, r.z1].map((v) => Number(v.toFixed(4)))).toEqual([0.3 + SQ, 0, 0.7 + SQ, 1]);
+  });
+
   it('places a kind with its footprint’s left back square on the square asked, mirrored or not', () => {
     for (const flip of [false, true]) {
       for (const at of [

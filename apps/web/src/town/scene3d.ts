@@ -177,14 +177,25 @@ export type Indoor = [number, number, number, number];
 /** Door `door` turned `angle` radians open, toward the viewer when `out`. */
 export type DoorTurn = { door: number; angle: number; out: boolean };
 
-/** A model's part (models.gen.ts) stretched to fill a box of `size`, centred on the origin as a box is: the whole model's bounds fill
- *  the box, so its parts stay in place against each other. */
-function modelOf([name, piece]: [string, number], size: [number, number, number]): THREE.BufferGeometry {
+/** Triangles' corners (x, y, z after each other) turned `turn` quarters clockwise about the y axis, seen from above. */
+function turnedTris(tris: readonly number[], turn: number): readonly number[] {
+  if (!turn) return tris;
+  const out = [...tris];
+  for (let i = 0; i < out.length; i += 3) for (let k = 0; k < turn; k++) [out[i], out[i + 2]] = [-out[i + 2], out[i]];
+  return out;
+}
+
+/** A model's part (models.gen.ts), turned `turn` quarters, stretched to fill a box of `size`, centred on the origin as a box is: the
+ *  whole model's bounds fill the box, so its parts stay in place against each other. */
+function modelOf([name, piece]: [string, number], size: [number, number, number], turn = 0): THREE.BufferGeometry {
   const parts = MODELS[name] ?? [];
-  const all = parts.flatMap((p) => p.tris);
+  const all = turnedTris(
+    parts.flatMap((p) => p.tris),
+    turn,
+  );
   const lo = [0, 1, 2].map((a) => Math.min(...all.filter((_, i) => i % 3 === a)));
   const hi = [0, 1, 2].map((a) => Math.max(...all.filter((_, i) => i % 3 === a)));
-  const tris = parts[piece]?.tris ?? [];
+  const tris = turnedTris(parts[piece]?.tris ?? [], turn);
   const out = new Float32Array(tris.length);
   for (let i = 0; i < tris.length; i++) {
     const a = i % 3;
@@ -215,7 +226,7 @@ export function geometryOf(room: Pick<Room, 'blocks' | 'w' | 'd'>, doors: Hinged
     // Faces no bigger than 30 cm: the camera's sum is not a straight projection, and depth drawn straight across one big face strays by
     // more than a window stands out from its wall.
     const made = b.model
-      ? modelOf(b.model, size)
+      ? modelOf(b.model, size, b.turn)
       : b.round
         ? roundOf(size, b.round)
         : new THREE.BoxGeometry(...size, ...size.map((v) => Math.max(1, Math.ceil(v / 0.3))));

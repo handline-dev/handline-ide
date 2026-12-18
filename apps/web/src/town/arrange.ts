@@ -2,6 +2,7 @@
 // said for the screen. Squares count from the office's left back corner as shown, mirrored when it is (contract OfficeOp).
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/client';
 import type { OfficeLayout } from '#src/town/offer.ts';
+import { turnedRect } from '#src/town/pieces.ts';
 
 export type Piece = OfficeLayout['pieces'][number];
 export type Kind = (typeof OFFICE_CATALOG)[number];
@@ -15,12 +16,31 @@ const SQ = OFFICE_SQUARE;
 const shown = (layout: Pick<OfficeLayout, 'w' | 'flip'>, r: Rect): Rect =>
   layout.flip ? { x0: layout.w - r.x1, z0: r.z0, x1: layout.w - r.x0, z1: r.z1 } : r;
 
+/** The footprint `r` of `piece` turned as it is, about its pivot. */
+const turnedOf = (piece: Pick<Piece, 'turn' | 'pivot'>, r: Rect): Rect =>
+  piece.turn && piece.pivot ? turnedRect(r, piece.turn, [piece.pivot[0] ?? 0, piece.pivot[1] ?? 0]) : r;
+
 /** Where `piece` stands as the office shows it, moved `by` squares more (as shown). */
-export function footprintOf(layout: Pick<OfficeLayout, 'w' | 'flip'>, piece: Pick<Piece, 'bounds' | 'shift'>, by: Square = [0, 0]): Rect {
+export function footprintOf(
+  layout: Pick<OfficeLayout, 'w' | 'flip'>,
+  piece: Pick<Piece, 'bounds' | 'shift' | 'turn' | 'pivot'>,
+  by: Square = [0, 0],
+): Rect {
   const [sx, sz] = [(piece.shift[0] ?? 0) * SQ, (piece.shift[1] ?? 0) * SQ];
-  const b = shown(layout, { x0: piece.bounds.x0 + sx, z0: piece.bounds.z0 + sz, x1: piece.bounds.x1 + sx, z1: piece.bounds.z1 + sz });
+  const r = turnedOf(piece, piece.bounds);
+  const b = shown(layout, { x0: r.x0 + sx, z0: r.z0 + sz, x1: r.x1 + sx, z1: r.z1 + sz });
   return { x0: b.x0 + by[0] * SQ, z0: b.z0 + by[1] * SQ, x1: b.x1 + by[0] * SQ, z1: b.z1 + by[1] * SQ };
 }
+
+/** The centre of the floor square under the centre of `b`: what a piece turns about, as the daemon works it out (go/internal/office
+ *  pivotOf). */
+export function pivotOf(b: Rect): [number, number] {
+  const mid = (lo: number, hi: number) => (Math.floor((lo + hi) / 2 / SQ) + 0.5) * SQ;
+  return [mid(b.x0, b.x1), mid(b.z0, b.z1)];
+}
+
+/** Whether a piece drawn as `kind` turns: a catalog kind drawn so says it does, as the daemon reads it. */
+export const turns = (kind: string) => OFFICE_CATALOG.some((k) => k.piece === kind && 'turns' in k && k.turns);
 
 /** How many squares from `from` to `to`, floor points, each way. */
 export const squaresBetween = (from: [number, number], to: [number, number]): Square => [
