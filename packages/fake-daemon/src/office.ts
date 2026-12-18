@@ -180,6 +180,8 @@ export class FakeOffices {
     k.arranged = next;
     k.made.delete(Number(p.change));
     const id = this.nextChange++;
+    // An undo is a change of its own, so it can be undone in turn (Redo).
+    k.made.set(id, { before: was, after: next, joined: false });
     const row = {
       id,
       version: k.version + 1,
