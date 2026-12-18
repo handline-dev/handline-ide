@@ -23,6 +23,8 @@ export default {
     { from: `${bin}/hl`, to: 'bin/hl' },
     // tmux, built with libevent inside (tools/build-tmux.sh), for a Mac that has none: the daemon finds it after the system's (go/kit/paths/carried.go).
     { from: `${bin}/tmux`, to: 'bin/tmux' },
+    // Handline Agent, the helper every agent's program starts through so macOS asks for it under its own name (tools/build-agent-start.sh).
+    { from: `${bin}/Handline Agent.app`, to: 'bin/Handline Agent.app' },
     { from: `${bin}/licenses`, to: 'licenses' },
   ],
   // The link page's Open in the Handline app opens handline://pair links in this app (main.ts open-url).

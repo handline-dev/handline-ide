@@ -9,8 +9,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agentstart"
 	"github.com/handline/handline/go/agentctl/internal/oneline"
 	"github.com/handline/handline/go/agentctl/term"
 )
@@ -26,6 +28,10 @@ func run(timeout time.Duration, stdin string, name string, args ...string) (int,
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	// Through the agent helper a kill reaches the helper alone and its tmux holds the output open: the helper passes a TERM on, and the
+	// wait for the output ends.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = 2 * time.Second
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -61,7 +67,11 @@ func (t Tmux) tmux(timeout time.Duration, stdin string, args ...string) (int, st
 		m.drop()
 		defer m.drop() // a read that ran beside the change is not kept either
 	}
-	return run(timeout, stdin, "tmux", append([]string{"-u", "-L", t.Socket}, args...)...)
+	argv := append([]string{"tmux", "-u", "-L", t.Socket}, args...)
+	if len(args) > 0 && args[0] == "new-session" { // it starts the server every agent's program runs under
+		argv = agentstart.Wrap(argv)
+	}
+	return run(timeout, stdin, argv[0], argv[1:]...)
 }
 
 func (Tmux) Available() bool { _, err := exec.LookPath("tmux"); return err == nil }

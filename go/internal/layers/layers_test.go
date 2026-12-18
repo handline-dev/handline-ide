@@ -66,6 +66,8 @@ var layer = map[string]int{
 	"agentctl/agent/codex":            0,
 	"agentctl/agent/opencode":         0,
 	"agentctl/agent/vendors":          0,
+	"agentctl/agentstart":             0,
+	"agentctl/agentstart/standin":     0,
 	"agentctl/ansi":                   0,
 	"agentctl/chatport":               0,
 	"agentctl/chatport/chatfake":      0,

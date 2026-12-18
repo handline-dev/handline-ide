@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/agentctl/agentstart/standin"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/term/tmux"
 )
@@ -95,5 +96,22 @@ func TestAWindowWhoseAgentStampFailedIsClosedAgain(t *testing.T) {
 	got := calls(t, log)
 	if !strings.HasSuffix(got[len(got)-1], "kill-window -t %7") || strings.Contains(strings.Join(got, "\n"), "send-keys") {
 		t.Fatalf("the window is closed and nothing typed in it: %q", got)
+	}
+}
+
+func TestTheServerIsStartedThroughTheAgentHelperAndNothingElseIs(t *testing.T) {
+	log := fakeTmux(t)
+	started := standin.Use(t)
+	if h, why := atH.CreateTerminal("hl launch alice", "/wt/alice", "alice", "alice"); h != "%7" {
+		t.Fatal(why)
+	}
+	atH.CreateTerminal("hl launch bob", "/wt/bob", "bob", "bob")
+	b, _ := os.ReadFile(started)
+	got := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(got) != 1 || !strings.HasPrefix(got[0], "tmux -u -L t new-session -d -s handline") {
+		t.Fatalf("only the server's start goes through the helper: %q", got)
+	}
+	if c := calls(t, log); !strings.Contains(strings.Join(c, "\n"), "-u -L t new-window -t handline: -n bob") {
+		t.Fatalf("%q", c)
 	}
 }

@@ -159,6 +159,7 @@ func main() {
 	if err := homeinit.Setup(homeDir, paths.HlExe(), func(f string, a ...any) { log.Printf("handlined: "+f, a...) }); err != nil {
 		log.Printf("handlined: setting the home up failed (run `hl init` to see why): %v", err)
 	}
+	useAgentStart(homeDir)
 	if m, ok := joined.Of(homeDir); ok {
 		door := func() *runner.Door { // read again at each heartbeat: an address can change
 			d, err := daemon.OwnDoor(daemon.Config{Home: homeDir, Listen: *listen, CertFile: *cert, KeyFile: *key, Advertise: *advertise,
