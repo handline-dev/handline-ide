@@ -4,7 +4,7 @@ import { classify, isRefused, sentence, useOfficeChange, useOfficeUndo, useWrite
 import { chorded } from '@handline/app-core/shared';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { notMine } from '#src/town/founder.tsx';
-import { footprintOf, placedAt, refusalOf, squaresBetween, type Kind, type Rect, type Square } from '#src/town/arrange.ts';
+import { footprintOf, placedAt, refusalOf, squaresBetween, turns, type Kind, type Rect, type Square } from '#src/town/arrange.ts';
 import { nextPiece } from '#src/town/laid.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
 import { toast } from '#src/ui/toast.tsx';
@@ -18,7 +18,11 @@ export type Carried = { piece: string; from: [number, number]; by: Square } | { 
 /** What the daemon said of where it is carried now: it fits, or why not; null while it is asked. */
 export type Fit = { key: string; why: string | null } | null;
 
-type Op = { op: 'move'; piece: string; by: Square } | { op: 'place'; kind: string; at: Square } | { op: 'remove'; piece: string };
+type Op =
+  | { op: 'move'; piece: string; by: Square }
+  | { op: 'place'; kind: string; at: Square }
+  | { op: 'remove'; piece: string }
+  | { op: 'turn'; piece: string };
 
 /** The op that puts `carried` down where it is now; null where it stays as it was. */
 export function opOf(carried: Carried | null): Op | null {
@@ -140,6 +144,8 @@ export function useArrange({ workspace, held }: { workspace: string; held: Held 
   const [picked, setPicked] = useState<string | null>(null);
   const [carried, setCarried] = useState<Carried | null>(null);
   const [fit, setFit] = useState<Fit>(null);
+  // Turns on their way to the daemon.
+  const [turning, setTurning] = useState(0);
   // What was asked last: an answer to an earlier ask is not shown.
   const asked = useRef('');
   const layout = held?.layout ?? null;
@@ -176,7 +182,8 @@ export function useArrange({ workspace, held }: { workspace: string; held: Held 
     asked.current = '';
   };
 
-  const removable = (piece: string) => layout?.pieces.find((p) => p.id === piece)?.kind !== 'founderDesk';
+  const kindOfPiece = (piece: string) => layout?.pieces.find((p) => p.id === piece)?.kind;
+  const removable = (piece: string) => kindOfPiece(piece) !== 'founderDesk';
 
   return {
     picked: picked && layout?.pieces.some((p) => p.id === picked) ? picked : null,
@@ -226,6 +233,15 @@ export function useArrange({ workspace, held }: { workspace: string; held: Held 
     remove: (piece: string) => {
       if (removable(piece)) void make({ op: 'remove', piece }).then((ok) => ok && setPicked((now) => (now === piece ? null : now)));
     },
+    /** Whether `piece` turns: only kinds whose sides can be drawn do. */
+    turnable: (piece: string) => turns(kindOfPiece(piece) ?? ''),
+    /** Turns `piece` a quarter clockwise as shown. */
+    turn: (piece: string) => {
+      setTurning((n) => n + 1);
+      void make({ op: 'turn', piece }).finally(() => setTurning((n) => n - 1));
+    },
+    /** A turn is on its way. */
+    turning: turning > 0,
     ...undoing,
   };
 }

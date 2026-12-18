@@ -14,6 +14,8 @@ function opSaid(op: Op, kindOf: (piece: string | undefined) => string | undefine
   switch (op.op) {
     case 'move':
       return `moved ${name}`;
+    case 'turn':
+      return `turned ${name}`;
     case 'remove':
       return `removed ${name}`;
     case 'hang':

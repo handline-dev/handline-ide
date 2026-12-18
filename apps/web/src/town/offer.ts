@@ -59,11 +59,12 @@ export function keptOfLayout(layout: OfficeLayout): Kept {
   const fixed = layout.fixed as unknown as Kept['fixed'];
   return {
     fixed,
-    pieces: layout.pieces.map(({ kind, args, shift, pins }) => ({
+    pieces: layout.pieces.map(({ kind, args, shift, pins, turn, pivot }) => ({
       at: fixed.length,
       kind,
       args: (pins?.length ? { ...args, pins: pins.map((p) => p.kind) } : args) as { [k: string]: Json },
       shift: [shift[0] ?? 0, shift[1] ?? 0],
+      ...(turn && pivot && { turn, pivot: [pivot[0] ?? 0, pivot[1] ?? 0] as [number, number] }),
     })),
     flip,
     w,

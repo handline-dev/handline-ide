@@ -50,6 +50,8 @@ export type Block = {
   pulled?: number;
   /** Drawn as this piece of a model (models.gen.ts: its name and which coloured part), fitted into the block's box. */
   model?: [string, number];
+  /** Its model turned this many quarters clockwise, seen from above, before it is fitted into the box. */
+  turn?: number;
   /** The id of the piece of a kept layout that drew it (kept.ts), so a click on it picks that piece to arrange. */
   piece?: string;
   /** The light it gives off after dark (nightLight.ts). */
