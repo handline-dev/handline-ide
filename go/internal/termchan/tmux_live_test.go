@@ -125,7 +125,7 @@ func liveTmux(t *testing.T, sock string, file *string) {
 		dead    bool
 		status  int
 	}{{"true", true, 0}, {"echo one; echo two >&2; exit 3", true, 3}, {"sleep 60", false, 0}} {
-		run, why := tm.CreateRun(dir, "ann-run", "ann", "9:0@1", c.command, true)
+		run, why := tm.CreateRun(dir, "ann-run", "ann", "9:0@1", "", c.command, keepWindow)
 		if run == "" {
 			t.Fatalf("%s: %s", c.command, why)
 		}
@@ -161,8 +161,8 @@ func liveTmux(t *testing.T, sock string, file *string) {
 	}
 
 	// A window kept only for a failure (an install's) closes itself when its command ends 0, and stays when it fails.
-	gone, _ := tm.CreateRun(dir, "install-git", "(install)", "install:git", "true", false)
-	failed, _ := tm.CreateRun(dir, "install-git", "(install)", "install:git", "exit 2", false)
+	gone, _ := tm.CreateRun(dir, "install-git", "(install)", "install:git", "", "true", closeOnSuccess)
+	failed, _ := tm.CreateRun(dir, "install-git", "(install)", "install:git", "", "exit 2", closeOnSuccess)
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		runs := tm.PaneRuns()
 		_, here := runs[gone]
@@ -176,7 +176,7 @@ func liveTmux(t *testing.T, sock string, file *string) {
 	tm.CloseTerminal(failed, true)
 
 	// A command a signal ended has no exit status in tmux: it reads as a shell would say it, 128 plus the signal, never as 0.
-	killed, why := tm.CreateRun(dir, "ann-run", "ann", "9:1@1", "sleep 60", true)
+	killed, why := tm.CreateRun(dir, "ann-run", "ann", "9:1@1", "", "sleep 60", keepWindow)
 	if killed == "" {
 		t.Fatal(why)
 	}
@@ -195,3 +195,6 @@ func liveTmux(t *testing.T, sock string, file *string) {
 		}
 	}
 }
+
+// CreateRun's keepDone: a window that stays once its command ends, or one that closes when it ends 0.
+const keepWindow, closeOnSuccess = true, false

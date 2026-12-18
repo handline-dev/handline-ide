@@ -246,7 +246,7 @@ func (h *shellHost) PaneShell(handle string) (string, bool) {
 	}
 	return "", false
 }
-func (h *shellHost) CreateRun(cwd, title, agent, tag, command string, keepDone bool) (string, string) {
+func (h *shellHost) CreateRun(cwd, title, agent, tag, prelude, command string, keepDone bool) (string, string) {
 	h.sent = append(h.sent, "run "+agent+" "+cwd)
 	return "%3", ""
 }
@@ -279,18 +279,18 @@ func TestAShellOrARunOpensOnTheMachineOfItsFolder(t *testing.T) {
 	if h, why := m.CreateShell("/box/bob", "bob-sh", "bob"); h != "box:%8" || why != "" {
 		t.Fatalf("bob's shell opened %q %q", h, why)
 	}
-	if h, why := m.CreateRun("/box/bob", "bob-run", "bob", "t9", "make", keepDone); h != "box:%9" || why != "" {
+	if h, why := m.CreateRun("/box/bob", "bob-run", "bob", "t9", "", "make", keepDone); h != "box:%9" || why != "" {
 		t.Fatalf("bob's run opened %q %q", h, why)
 	}
 	if h, _ := m.CreateShell("/here/ann", "ann-sh", "ann"); h != "%2" {
 		t.Fatalf("ann's shell opened %q", h)
 	}
-	if h, _ := m.CreateRun("/here/ann", "ann-run", "ann", "t3", "make", keepDone); h != "%3" {
+	if h, _ := m.CreateRun("/here/ann", "ann-run", "ann", "t3", "", "make", keepDone); h != "%3" {
 		t.Fatalf("ann's run opened %q", h)
 	}
 	for _, open := range []func() (string, string){
 		func() (string, string) { return m.CreateShell("/lid/cy", "cy-sh", "cy") },
-		func() (string, string) { return m.CreateRun("/lid/cy", "cy-run", "cy", "t", "make", keepDone) },
+		func() (string, string) { return m.CreateRun("/lid/cy", "cy-run", "cy", "t", "", "make", keepDone) },
 	} {
 		if h, why := open(); h != "" || why != "MacBook is offline" {
 			t.Fatalf("a window on an offline runner: %q %q", h, why)

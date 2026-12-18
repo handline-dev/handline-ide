@@ -1,8 +1,8 @@
 // Package secrets keeps the values the founder puts in through the app for agents' sessions: an API key a tool reads from the
 // environment. Each is a file in the protected store's secrets folder, private to the user, which every session is kept from reading
 // (lifecycle's Confinement); the daemon reads a value only to give it to a session's environment at launch. A secret kept for runs only
-// reaches no session: only the command of a run proposal that names it, which reads it from its file once the founder approves (RunFiles).
-// Nothing here returns a value but Values.
+// reaches no session: only the command of a run proposal that names it, which reads it from its file once the founder approves (RunFiles),
+// and the daemon reads it only to mask it in what the agent is told of the run (Masked). Nothing here returns a value but Values.
 package secrets
 
 import (
@@ -210,7 +210,7 @@ func (s Store) Values(agent, ws string) (map[string]string, error) {
 var ErrNotKept = errors.New("not kept for this agent's runs")
 
 // RunFiles is the file of each secret named, kept for the agent's runs only at the narrowest scope: the run's command reads it there,
-// outside every session's sandbox, so the value passes through no process of the daemon's. A name not kept is ErrNotKept.
+// outside every session's sandbox, so the value is on no command line. A name not kept is ErrNotKept.
 func (s Store) RunFiles(agent, ws string, names []string) (map[string]string, error) {
 	if len(names) == 0 {
 		return nil, nil

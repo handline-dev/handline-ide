@@ -35,7 +35,7 @@ func (r *Runner) windows(method string, p map[string]any) (any, error) {
 			return nil, rpc.BadRequestError("agent, folder and command are strings", "agent", rpc.InvalidParams)
 		}
 		keep, _ := p["keep_done"].(bool)
-		h, why := runs.CreateRun(str("folder"), str("title"), str("agent"), str("tag"), str("command"), keep)
+		h, why := runs.CreateRun(str("folder"), str("title"), str("agent"), str("tag"), "", str("command"), keep)
 		return opened(h, why)
 	case "runner.windows":
 		return r.listWindows()
