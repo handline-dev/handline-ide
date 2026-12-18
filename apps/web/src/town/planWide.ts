@@ -37,9 +37,12 @@ type Item = { kind: Kind; w: number; seats?: number[]; team?: number; name?: str
 type Box = Item & { n: number };
 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+/** A room of this many desks or fewer has them in one row, all facing the back wall: two face to face alone across a room looked odd. */
+const ROW_UP_TO = 3;
+const inRow = (desks: number) => desks <= ROW_UP_TO;
 const teamRoom = (seats: number[]): Item => {
-  const pairs = Math.ceil(seats.length / 2);
-  return { kind: 'team', w: 2 * SIDE + pairs * PITCH, seats };
+  const across = inRow(seats.length) ? seats.length : Math.ceil(seats.length / 2);
+  return { kind: 'team', w: 2 * SIDE + across * PITCH, seats };
 };
 
 /** Rooms by head count: up to DESKS desks each, the hire desk counted, the desks shared out evenly. */
@@ -53,7 +56,7 @@ function byHeads(people: number): Item[] {
   });
 }
 
-/** A room per team, as wide as its pairs of desks, MOST desks at most to one, the desks shared out evenly; those in no team last, with the
+/** A room per team, as wide as its desks across, MOST desks at most to one, the desks shared out evenly; those in no team last, with the
  *  hire desk, to stand beside the hall. */
 function byTeams(groups: Group[], people: number): Item[] {
   return groups.flatMap((g, team) => {
@@ -239,8 +242,11 @@ export function planWide({
     const t = teams.find((r) => r.seats.includes(seat)) ?? teams[teams.length - 1];
     const i = t.seats.indexOf(seat);
     // Desks in pairs face to face: one across the pair facing the camera, the next facing the back wall. So the hire desk, after the last,
-    // faces the back wall before someone's, or stands alone facing the camera; its sign never stands over a sitter.
-    const [x, front] = [t.x + SIDE + Math.floor(i / 2) * PITCH, t.z + POD + deep - ROOM_D];
+    // faces the back wall before someone's, or stands alone facing the camera; its sign never stands over a sitter. A small room's row
+    // all face the back wall from the pairs' middle, so no more floor stands bare before them than behind.
+    const row = inRow(t.seats.length);
+    const [x, front] = [t.x + SIDE + (row ? i : Math.floor(i / 2)) * PITCH, t.z + POD + deep - ROOM_D];
+    if (row) return { x, z: front - SQUARE };
     return i % 2 ? { x, z: front } : { x, z: front - SQUARE, down: true };
   };
   desks({ put, people, spot });
