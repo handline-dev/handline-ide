@@ -1,6 +1,7 @@
 import { Download } from '#src/Download.tsx';
 import { Film } from '#src/Film.tsx';
 import { Footer } from '#src/Footer.tsx';
+import { sourceUrl } from '#src/release.ts';
 
 const familiar = [
   'You cannot tell which agent is working and which has waited hours for your answer.',
@@ -31,14 +32,15 @@ function List({ title, items }: { title: string; items: string[] }) {
 export function App() {
   return (
     <main>
-      <header className="brand">Handline</header>
-      <h1>Many agents. Only your decisions reach you.</h1>
-      <p className="lead">
-        A founder hires people to get time back. With AI agents it goes the other way: every agent asks you something, every result waits
-        for your look, and by evening you have made dozens of small decisions and none of the large ones.
-      </p>
-      <p className="lead">Handline runs your agents as a company: they do the work and remember how you want it done.</p>
-      <Download />
+      <header className="top">
+        <span className="brand">Handline</span>
+        <a href={sourceUrl}>Source</a>
+      </header>
+      <section className="hero">
+        <h1>Build your company out of agents.</h1>
+        <p className="lead">Drop in now and then and make the calls. It keeps working while you’re away, and gets better on its own.</p>
+        <Download />
+      </section>
       <Film />
       <List title="Does this sound familiar?" items={familiar} />
       <List title="What Handline does" items={does} />

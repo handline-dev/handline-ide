@@ -31,7 +31,6 @@ export function Film() {
         loop
         playsInline
       />
-      <figcaption>Ask once. Your team splits the work and asks before anything risky.</figcaption>
     </figure>
   );
 }

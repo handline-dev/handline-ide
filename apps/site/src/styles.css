@@ -1,7 +1,8 @@
 /* Every colour, space and radius is a variable from @handline/tokens (injected in main.tsx). Lines and space separate; nothing floats. */
 :root {
   --page: 680px;
-  --film: 960px;
+  --film: 880px;
+  --top: 1120px;
 }
 * {
   box-sizing: border-box;
@@ -19,11 +20,48 @@ a {
 main {
   max-width: var(--page);
   margin: 0 auto;
-  padding: 72px var(--sp-5) 96px;
+  padding: 0 var(--sp-5) 96px;
 }
 .brand {
   font: var(--t-lg);
-  margin-bottom: 64px;
+}
+/* The top bar spans wider than the text, as wide as the page's widest part. */
+.top {
+  --w: min(var(--top), 100vw - 2 * var(--sp-5));
+  width: var(--w);
+  margin-left: calc((100% - var(--w)) / 2);
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-md);
+}
+.top a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.hero {
+  --w: min(var(--top), 100vw - 2 * var(--sp-5));
+  width: var(--w);
+  margin: var(--sp-4) 0 0 calc((100% - var(--w)) / 2);
+  text-align: center;
+}
+.hero h1 {
+  margin-bottom: var(--sp-4);
+}
+.hero h1 {
+  font-size: 50px;
+  white-space: nowrap;
+}
+.hero .lead {
+  font-size: 20px;
+  max-width: 600px;
+  margin-inline: auto;
+}
+.hero .download {
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-5);
 }
 h1 {
   font-size: 40px;
@@ -137,21 +175,15 @@ h1 {
 .film {
   --w: min(var(--film), 100vw - 2 * var(--sp-4));
   width: var(--w);
-  margin: 56px 0 0 calc((100% - var(--w)) / 2);
+  margin: var(--sp-5) 0 0 calc((100% - var(--w)) / 2);
 }
 .film video {
   display: block;
   width: 100%;
   aspect-ratio: 1280 / 792;
   outline: 1px solid var(--line);
-  border-radius: var(--r-s);
+  border-radius: 10px;
   background: var(--bg-1);
-}
-.film figcaption {
-  margin-top: var(--sp-3);
-  text-align: center;
-  color: var(--ink-3);
-  font-size: var(--fs-md);
 }
 
 .list {
@@ -256,10 +288,26 @@ footer {
 
 @media (max-width: 640px) {
   main {
-    padding: 40px var(--sp-4) 64px;
+    padding: 0 var(--sp-4) 64px;
   }
-  .brand {
-    margin-bottom: 40px;
+  .top,
+  .hero {
+    --w: calc(100vw - 2 * var(--sp-4));
+  }
+  .hero h1 {
+    font-size: 34px;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .hero .lead {
+    font-size: 16px;
+  }
+  .film {
+    --w: 100vw;
+  }
+  .film video {
+    border-radius: 0;
+    outline: 0;
   }
   h1 {
     font-size: 32px;
