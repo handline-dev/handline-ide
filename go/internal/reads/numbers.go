@@ -28,8 +28,8 @@ var waitSources = map[string]string{
 	NeedProposal:   "a proposal an agent raised while they own the machine",
 }
 
-// report.numbers: for each of the last days local days, oldest first, the decisions asked of the person, the median cost of a task
-// finished, and the machines that ran agent work; and the working machines now.
+// report.numbers: for each of the last days local days, oldest first, how long work waited on the person and how their visits went,
+// the decisions asked of them, the median cost of a task finished, and the machines that ran agent work; and the working machines now.
 func (e *Env) reportNumbers(_ *rpc.Conn, params map[string]any) (any, error) {
 	days, ok := rpc.AsInt(params["days"])
 	if !ok || days < 1 || days > numbersDaysMax {
@@ -104,6 +104,20 @@ func (e *Env) dayNumbers(bounds []int64, zone *time.Location) ([]map[string]any,
 	if err != nil {
 		return nil, err
 	}
+	end := bounds[len(bounds)-1]
+	waits, turned, err := personWaits(e.DB, e.person(), end)
+	if err != nil {
+		return nil, err
+	}
+	visits, err := personVisits(e.DB, e.person(), bounds[0], end)
+	if err != nil {
+		return nil, err
+	}
+	waited := waitedByDay(waits, visits, bounds)
+	unasked, err := unaskedShare(e.DB, turned, bounds)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]map[string]any, len(bounds)-1)
 	for i := range out {
 		by, total := map[string]any{}, 0
@@ -115,8 +129,11 @@ func (e *Env) dayNumbers(bounds []int64, zone *time.Location) ([]map[string]any,
 		if done[i].Tasks > 0 {
 			cost = done[i].Median
 		}
-		out[i] = map[string]any{"day": time.Unix(bounds[i], 0).In(zone).Format(time.DateOnly), "decisions": total, "by": by,
-			"finished": done[i].Tasks, "median_usd": cost, "machines": machines[i]}
+		out[i] = waited[i].fields()
+		for k, v := range map[string]any{"day": time.Unix(bounds[i], 0).In(zone).Format(time.DateOnly), "decisions": total, "by": by,
+			"finished": done[i].Tasks, "median_usd": cost, "machines": machines[i], "unasked_share": unasked[i]} {
+			out[i][k] = v
+		}
 	}
 	return out, nil
 }

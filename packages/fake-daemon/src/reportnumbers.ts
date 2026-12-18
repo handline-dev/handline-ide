@@ -10,7 +10,7 @@ function median(xs: number[]): number | null {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-/** report.numbers on the fake: per day, the tasks finished and their median spend; it keeps no record of decisions or machines per day. */
+/** report.numbers on the fake: per day, the tasks finished and their median spend; it keeps no record of waits, visits, decisions or machines per day. */
 export function reportNumbers(d: ModuleHost, p: Record<string, unknown>): unknown {
   const days = p.days;
   if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 90) throw badRequest('days must be 1 to 90', 'days');
@@ -21,6 +21,11 @@ export function reportNumbers(d: ModuleHost, p: Record<string, unknown>): unknow
     const done = rows.filter((t) => t.done!.startsWith(day) && t.spend?.usd);
     return {
       day,
+      wait_median_s: null,
+      waits_in_visit: { count: 0, median_s: null },
+      waits_later: { count: 0, median_s: null },
+      visits: { count: 0, median_s: null, waiting_median: null, answered_share: null },
+      unasked_share: null,
       decisions: 0,
       by: { approval: 0, decision: 0, question: 0, permission: 0, proposal: 0 },
       finished: done.length,

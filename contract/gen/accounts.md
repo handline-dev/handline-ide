@@ -70,7 +70,7 @@ A day's report: tasks finished, spend and the costliest task.
 
 ### `report.numbers`
 
-The person's three numbers for each of the last days: decisions asked of them, the median cost of a finished task, and the machines that ran agent work.
+The person's numbers for each of the last days: how long work waited on them and how their visits went, decisions asked of them, the median cost of a finished task, and the machines that ran agent work.
 
 ### `stats.outlook`
 

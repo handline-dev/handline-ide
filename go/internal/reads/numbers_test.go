@@ -117,3 +117,66 @@ func TestMachinesAreTheNodesThatMadeCallsThatDay(t *testing.T) {
 		t.Fatalf("read again: %v", d[0])
 	}
 }
+
+// A visit is the person's writes until a quiet longer than 30 minutes: a gap of exactly 30 keeps it.
+func TestAVisitEndsAfterThirtyQuietMinutes(t *testing.T) {
+	t.Parallel()
+	if got := fmt.Sprint(visitsOf([]int64{0, 1800, 3601, 3602})); got != "[{0 1800} {3601 3602}]" {
+		t.Fatal(got)
+	}
+}
+
+// A wait is a turn pushed to the person until the next pop of their turn on that task, the first push first, or their handoff of it,
+// and still open with neither; another's turn is none. A day has the waits ended in it, split by whether the visit they were pushed in
+// answered them, the visits begun in it that answered one, with what was waiting as each began that had one and the share of that
+// answered in it, and the share of its finished tasks never turned to the person.
+func TestWaitsArePairedTurnsAndVisitsAnswerThem(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	day := time.Date(2026, 12, 10, 0, 0, 0, 0, time.Local)
+	at := func(h, m int) int64 { return day.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute).Unix() }
+	ev := func(ts int64, agent, kind, payload string) {
+		run(t, e, fmt.Sprintf("INSERT INTO events(ts, agent, kind, payload) VALUES(%d, '%s', '%s', '%s')", ts, agent, kind, payload))
+	}
+	push := func(ts, task int64, to string) {
+		ev(ts, "a1", "task_turn_push", fmt.Sprintf(`{"task_id": %d, "to": "%s"}`, task, to))
+	}
+	pop := func(ts, task int64, whose string) {
+		ev(ts, "p1", "task_turn_pop", fmt.Sprintf(`{"task_id": %d, "agent": "%s"}`, task, whose))
+	}
+	push(at(-4, 0), 6, "p1")
+	push(at(21, 0), 3, "p1")
+	push(at(11, 30), 10, "p1")
+	push(at(18, 1), 11, "p1")
+	push(at(20, 1), 12, "p1")
+	push(at(8, 0), 1, "p1")
+	push(at(8, 30), 5, "a2")
+	push(at(9, 10), 2, "p1")
+	push(at(10, 0), 4, "p1")
+	push(at(11, 0), 7, "p1")
+	push(at(12, 0), 7, "p1")
+	for _, w := range []int64{at(9, 0), at(9, 20), at(9, 50), at(14, 0), at(14, 10), at(18, 0), at(18, 5), at(20, 0), at(20, 2)} {
+		ev(w, "p1", "rpc_write", `{"method": "task.seen"}`)
+	}
+	ev(at(12, 0), "a1", "rpc_write", `{"method": "task.comment"}`)
+	pop(at(9, 20), 1, "p1")
+	pop(at(9, 30), 1, "a2")
+	pop(at(9, 50), 2, "p1")
+	pop(at(14, 0), 6, "p1")
+	pop(at(14, 10), 4, "p1")
+	pop(at(14, 10), 7, "p1")
+	ev(at(14, 5), "p1", "task_handoff", `{"task_id": 10, "from": "p1", "to": "a3"}`)
+	pop(at(15, 0), 7, "p1")
+	pop(at(18, 5), 11, "p1")
+	pop(at(20, 2), 12, "p1")
+	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_at, done_evidence, discarded_at) VALUES"+
+		"(1, 'a', 'bob', 'p1', 1, %[1]d, 'x', NULL), (5, 'b', 'bob', 'p1', 1, %[1]d, 'x', NULL), (8, 'c', 'bob', 'p1', 1, %[1]d, 'x', NULL), "+
+		"(9, 'd', 'bob', 'p1', 1, %[1]d, 'x', %[1]d)", at(15, 0)))
+	d := numbersDays(t, e, day.Add(22*time.Hour), 1)[0]
+	min := func(m int64) int64 { return m * 60 }
+	want := fmt.Sprint(map[string]any{"count": 3, "median_s": min(4)}, map[string]any{"count": 6, "median_s": min(180)},
+		map[string]any{"count": 4, "median_s": min(5), "waiting_median": int64(2), "answered_share": 0.5}, min(155), 2.0/3)
+	if got := fmt.Sprint(d["waits_in_visit"], d["waits_later"], d["visits"], d["wait_median_s"], d["unasked_share"]); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
