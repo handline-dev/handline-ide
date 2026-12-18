@@ -25,7 +25,7 @@ func TestALaunchsWarningReachesTheLogOncePerAgentAndReason(t *testing.T) {
 	lc := p.Lifecycle(cfg, LifecycleConfig{Env: env})
 	for _, name := range []string{"alice", "alice", "bob"} {
 		teamtest.Set(t, p.home, name, "sandbox", 1)
-		if _, err := lc.prepareLaunch(sessionrpc.LaunchRequest{Agent: teamtest.Key(t, p.home, name), Cwd: t.TempDir(), Env: map[string]string{}, HlExe: cfg.CLI}); err != nil {
+		if _, err := lc.prepareLaunch(sessionrpc.LaunchRequest{Agent: teamtest.Key(t, p.home, name), Cwd: t.TempDir(), Env: map[string]string{}, Binary: cfg.CLI, HlExe: cfg.CLI}); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}

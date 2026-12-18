@@ -60,7 +60,7 @@ func TestGitStartsThroughTheAgentHelper(t *testing.T) {
 
 func TestAGitTheHelperCouldNotStartIsNoAnswerOfGits(t *testing.T) {
 	standin.Use(t)
-	t.Setenv("PATH", t.TempDir()+":/bin")
+	t.Setenv("PATH", t.TempDir())
 	if r := Run(t.TempDir(), "--version"); r.RC != -1 {
 		t.Fatalf("no git: %+v", r)
 	}
