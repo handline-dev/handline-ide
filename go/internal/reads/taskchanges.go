@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -242,9 +241,9 @@ func patchIDs(root string, cs []*taskCommit) (map[string]string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	show := exec.CommandContext(ctx, "git", args...)
+	show := gitrun.Command(ctx, args...)
 	show.Dir = root
-	patch := exec.CommandContext(ctx, "git", "patch-id", "--stable")
+	patch := gitrun.Command(ctx, "patch-id", "--stable")
 	patch.Dir = root
 	pipe, err := show.StdoutPipe()
 	if err != nil {

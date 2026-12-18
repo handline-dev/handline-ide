@@ -74,7 +74,7 @@ func (r *Runner) diskGit(p map[string]any) (any, error) {
 		case <-ctx.Done():
 		}
 	}()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := gitrun.Command(ctx, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), append(gitrun.NoPrompts(protocols), "LC_ALL=C")...)
 	// the whole group goes at the limit: a helper git starts (ssh) would hold its output open past a kill of git alone

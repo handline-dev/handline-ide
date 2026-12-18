@@ -3,6 +3,7 @@ module github.com/handline/handline/go/kit
 go 1.26.0
 
 require (
+	github.com/handline/handline/go/agentctl v0.0.0
 	golang.org/x/sys v0.47.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.54.0
@@ -18,3 +19,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 )
+
+replace github.com/handline/handline/go/agentctl => ../agentctl

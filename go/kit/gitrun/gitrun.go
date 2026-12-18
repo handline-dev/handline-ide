@@ -10,7 +10,10 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/handline/handline/go/agentctl/agentstart"
 )
 
 // IntegrationBranch is the default branch of a repository made here, and the guess for one that names none. The branch a repository's
@@ -53,10 +56,20 @@ func RunTimeout(cwd string, limit time.Duration, args ...string) Result {
 	return runHere(cwd, limit, args...)
 }
 
+// Command is git with args, to run here: the one way daemon code starts git. It starts through the agent helper (agentstart), since a
+// repository an agent can write runs its own code in git: hooks, filters, a credential helper. A stop asks the helper to end, which passes
+// it on to git; a caller may set its own.
+func Command(ctx context.Context, args ...string) *exec.Cmd {
+	argv := agentstart.Wrap(append([]string{"git"}, args...))
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	return cmd
+}
+
 func runHere(cwd string, limit time.Duration, args ...string) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := Command(ctx, args...)
 	cmd.Dir = cwd
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -65,12 +78,19 @@ func runHere(cwd string, limit time.Duration, args ...string) Result {
 	switch {
 	case err == nil:
 		return Result{0, out.String(), errb.String()}
+	case errors.As(err, &exit) && ctx.Err() == nil && helperFailed(exit.ExitCode(), errb.String()):
+		return Result{-1, "", strings.TrimSpace(errb.String())}
 	case errors.As(err, &exit) && ctx.Err() == nil:
 		return Result{exit.ExitCode(), out.String(), errb.String()}
 	case ctx.Err() != nil:
 		return Result{-1, "", "git timed out"}
 	}
 	return Result{-1, "", err.Error()}
+}
+
+// helperFailed is whether the agent helper, not git, ended the run: it could not start git (missing: 127) or itself (126).
+func helperFailed(rc int, stderr string) bool {
+	return (rc == 126 || rc == 127) && strings.HasPrefix(stderr, "agent-start: ")
 }
 
 // NoPrompts is the environment of a git run with no one at it: neither git nor ssh asks for anything, so what needs a password or a
