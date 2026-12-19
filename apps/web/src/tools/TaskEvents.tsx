@@ -15,6 +15,7 @@ import { Check, CircleDot, Clock, Hand, Pencil, Send, Trash2, Undo2, UserRound }
 import { createContext, useContext, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { Reference } from '#src/chat/ChatLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
+import { useReadingOf } from '#src/chat/voice/Listen.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { ReadBy } from '#src/tools/ReadBy.tsx';
 import { showComment } from '#src/tools/TaskTurn.ts';
@@ -191,6 +192,7 @@ export function CommentRow({
   const ready = useContext(ReadyTurn);
   const word = ready ? 'Ready' : 'Your turn';
   const mine = isPerson(i.who, me);
+  const { speaking: spoken } = useReadingOf(`note:${i.comment ?? i.at}`);
   const toYou = !mine && ((!!i.to && isPerson(i.to, me)) || (!!i.turn && isPerson(i.turnTo ?? '', me)));
   // Whom the comment went to: whom the daemon told it to (its readers), never worked out here.
   // A temp reads as its agent, so an agent and its temp told the same comment are one name.
@@ -303,9 +305,13 @@ export function CommentRow({
           {verdict && <div className="mt-3 border-t border-border pt-3">{verdict}</div>}
         </div>
         <div
-          className={`absolute ${turn ? 'top-1.5 right-3' : 'top-0 right-0'} flex items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100`}
+          className={`absolute ${turn ? 'top-1.5 right-3' : 'top-0 right-0'} flex items-center gap-1.5 text-xs text-muted transition-opacity group-hover:opacity-100 focus-within:opacity-100 ${spoken ? 'opacity-100' : 'opacity-0'}`}
         >
-          <Actions text={i.note} onQuote={() => i.comment != null && onReply(i.comment)} />
+          <Actions
+            text={i.note}
+            onQuote={() => i.comment != null && onReply(i.comment)}
+            listen={mine ? undefined : { id: `note:${i.comment ?? i.at}`, who: i.who }}
+          />
           {own && (
             <IconButton className="size-6!" label="Edit" onClick={() => setEditing(true)}>
               <Pencil size={14} />

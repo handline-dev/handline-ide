@@ -136,6 +136,7 @@ const area = areas(import.meta.dirname, {
   folders: {
     chat: 'chat',
     'chat/agent': 'agents',
+    'chat/voice': 'voice',
     sidebar: 'agents',
     tools: 'tasks',
     changes: 'tasks',

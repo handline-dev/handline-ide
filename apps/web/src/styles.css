@@ -639,3 +639,8 @@ body[data-layer='still'] .layer-drag {
     animation: none;
   }
 }
+
+/* The sentence a message is being read aloud at (chat/voice/Listen.tsx). */
+::highlight(reading) {
+  background-color: color-mix(in oklch, var(--color-accent) 22%, transparent);
+}

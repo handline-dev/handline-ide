@@ -22,6 +22,7 @@ import { FolderChip, UploadChip, type Attachments } from '#src/chat/attachments.
 import { readDropped } from '#src/ui/fileDrop.tsx';
 import { takeFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
+import { useHoldToTalk } from '#src/chat/voice/HoldToTalk.tsx';
 import { useNameOf } from '@handline/app-data';
 
 /** The box a message is written in: grows to a cap, Enter sends, Shift+Enter breaks a line; attach and `leading` left, `trailing` and
@@ -80,7 +81,6 @@ export function Composer({
   const starts = markStarts(marked.map((d) => d.marks));
   const bakeMarked = useBakeMarked();
   const [baking, setBaking] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   // Height follows the text, and the box's width; the cap is max-h-60.
   useFitHeight(box, draft);
@@ -93,6 +93,7 @@ export function Composer({
   useEffect(() => {
     if (takeFocus(agent)) box.current?.focus();
   }, [agent]);
+  const talk = useHoldToTalk({ box, draft, setDraft });
   const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, home: agent });
   const word = useNameOf()(agent);
   // A command keeps its `!` in the draft, first, whatever came before it; the box shows it as the chip.
@@ -171,7 +172,7 @@ export function Composer({
     write(bash ? `!${v}` : v);
   };
   const handleComposerKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!bash && suggest.onKeyDown(e)) return;
+    if (!bash && (talk.onKeyDown(e) || suggest.onKeyDown(e))) return;
     if (bash && (e.key === 'Escape' || (e.key === 'Backspace' && draft === '!'))) {
       e.preventDefault();
       setDraft(draft.slice(1));
@@ -187,14 +188,9 @@ export function Composer({
       submit();
     }
   };
-  const attachPicked = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = [...(e.target.files ?? [])];
-    e.target.value = '';
-    attach.add(files.map((file) => ({ kind: 'file', name: file.name, files: [{ path: file.name, file }] })));
-  };
   return (
     <form
-      className={`relative my-3 flex flex-col gap-2 rounded-xl border bg-bg py-2 pr-2 pl-4 ${bash ? 'border-warning' : 'border-border focus-within:border-accent'} ${dropOver ? 'ring-2 ring-accent' : ''}`}
+      className={`relative my-3 flex flex-col gap-2 rounded-xl border bg-bg py-2 pr-2 pl-4 ${bash ? 'border-warning' : talk.holding ? 'border-danger' : 'border-border focus-within:border-accent'} ${dropOver ? 'ring-2 ring-accent' : ''}`}
       onSubmit={submitDraft}
     >
       <DropHint shown={dropOver} />
@@ -248,25 +244,18 @@ export function Composer({
           value={bash ? draft.slice(1) : draft}
           onChange={writeDraft}
           onKeyDown={handleComposerKey}
+          onKeyUp={talk.onKeyUp}
           rows={1}
           placeholder={bash ? `A command for ${word}'s terminal` : (placeholder ?? `Message ${word}`)}
           className={`scrollbar-auto max-h-60 min-h-7 flex-1 resize-none bg-transparent py-0.5 pr-2 text-fg outline-none placeholder:text-muted ${bash ? 'font-mono text-sm' : 'text-base'}`}
         />
       </div>
       <div className="-ml-2 flex items-center gap-1">
-        <button
-          type="button"
-          aria-label="Attach files"
-          title="Attach files"
-          onClick={() => picker.current?.click()}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-muted outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Paperclip size={15} />
-        </button>
-        <input ref={picker} type="file" multiple hidden onChange={attachPicked} />
-        {leading}
+        {!talk.holding && <AttachButton onPick={attach.add} />}
+        {!talk.holding && leading}
         <span className="flex-1 truncate px-1 text-xs text-muted">{bash && 'Esc for a message'}</span>
-        {trailing}
+        {!talk.holding && trailing}
+        {!bash && talk.mic}
         {running && onStop && !ready ? (
           <button
             type="button"
@@ -301,5 +290,29 @@ function BashChip({ className = '' }: { className?: string }) {
       <SquareTerminal size={13} />
       Bash
     </span>
+  );
+}
+
+/** The paperclip: picks files from disk to go with the message. */
+function AttachButton({ onPick }: { onPick: Attachments['add'] }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const picked = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = '';
+    onPick(files.map((file) => ({ kind: 'file', name: file.name, files: [{ path: file.name, file }] })));
+  };
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Attach files"
+        title="Attach files"
+        onClick={() => picker.current?.click()}
+        className="grid size-7 shrink-0 place-items-center rounded-md text-muted outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <Paperclip size={15} />
+      </button>
+      <input ref={picker} type="file" multiple hidden onChange={picked} />
+    </>
   );
 }

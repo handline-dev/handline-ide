@@ -12,6 +12,7 @@ import { CompactionLine } from '#src/chat/CompactionLine.tsx';
 import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
 import { ToolMoveLine } from '#src/chat/agent/ToolMoveLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
+import { useReadingOf } from '#src/chat/voice/Listen.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { SentComments } from '#src/chat/SentComments.tsx';
 import { readSentComments } from '#src/changes/sentComments.ts';
@@ -60,6 +61,7 @@ export function ChatLine({
   fade?: boolean;
 }) {
   const key = `${e.kind}:${e.id}`;
+  const { speaking: spoken } = useReadingOf(key);
   if (drawsNothing(e)) return null;
   const fade = { initial: fades ? { opacity: 0 } : (false as const), animate: { opacity: 1 }, transition: fadeIn };
   if (e.kind === 'item' && e.item.session)
@@ -194,7 +196,9 @@ export function ChatLine({
         <NotSent agent={agent} id={m.id} reason={m.sending_reason} />
       ) : (
         // On hover: the agent's [buttons] time; mine: read or not, time, [buttons].
-        <div className="flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div
+          className={`flex h-6 items-center gap-1.5 text-xs text-muted transition-opacity group-hover:opacity-100 focus-within:opacity-100 ${spoken ? 'opacity-100' : 'opacity-0'}`}
+        >
           {mine && e.kind === 'message' ? (
             <>
               <Ticks level={tickLevel(e.message)} />
@@ -205,7 +209,7 @@ export function ChatLine({
             </>
           ) : (
             <>
-              {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
+              {onReply ? <Actions text={text} onQuote={() => reply()} listen={{ id: key, who: agent }} /> : <CopyButton text={text} />}
               <time dateTime={e.at} title={clockTime(e.at)}>
                 <Ago at={e.at} />
               </time>

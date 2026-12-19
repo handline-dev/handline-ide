@@ -1,15 +1,25 @@
 import { Check, Copy, Quote } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useCopy } from '#src/ui/copy.ts';
+import { ListenButton } from '#src/chat/voice/Listen.tsx';
 
-/** A line's hover buttons: copy it, or quote it into the draft. */
-export function Actions({ text, onQuote }: { text: string; onQuote: (text: string) => void }) {
+/** A line's hover buttons: copy it, quote it into the draft, and with `listen` (an agent's line: its id and who wrote it) read it aloud. */
+export function Actions({
+  text,
+  onQuote,
+  listen,
+}: {
+  text: string;
+  onQuote: (text: string) => void;
+  listen?: { id: string; who: string };
+}) {
   return (
     <span className="flex gap-0.5">
       <CopyButton text={text} />
       <IconButton className="size-6!" label="Reference" onClick={() => onQuote(text)}>
         <Quote size={14} />
       </IconButton>
+      {listen && <ListenButton {...listen} text={text} />}
     </span>
   );
 }
