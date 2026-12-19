@@ -132,11 +132,10 @@ func settingAsked(key, text, scope string) (settingsreg.Def, any, string) {
 	if !ok {
 		return d, nil, fmt.Sprintf("%s takes a %s value, not %q", key, d.Kind, text)
 	}
-	why := d.Bad(v)
-	if d.StoreAt(scope) == "field" {
-		why = team.FieldProblem(key, v)
+	if _, why := d.Check(scope, v); why != "" {
+		return d, nil, why
 	}
-	return d, v, why
+	return d, v, ""
 }
 
 // applySettings sets each pair of a settings proposal through setting.set, as founder, whose Allow it is: each only while it still

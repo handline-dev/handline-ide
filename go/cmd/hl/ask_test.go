@@ -308,6 +308,7 @@ func TestProposeRulesAsksTheFounderForAWorkspacesRulesAndListShowsThem(t *testin
 	}
 }
 
+// hl checks only the shape: which kinds there are and what each takes the daemon says.
 func TestProposeSandboxAsksForOneEntryOfTheAgentsOwnList(t *testing.T) {
 	r := newRig(t)
 	calls := r.daemon(map[string]string{"proposal.propose": `{"accepted":true,"proposal":6,"said":"proposal 00000006 raised."}`})
@@ -321,10 +322,7 @@ func TestProposeSandboxAsksForOneEntryOfTheAgentsOwnList(t *testing.T) {
 		errs string
 	}{
 		{[]string{"propose", "sandbox", "host", "pypi.org"}, "--why"},
-		{[]string{"propose", "sandbox", "host", "--why", "w"}, "arguments not understood"},
-		{[]string{"propose", "sandbox", "cert", "x", "--why", "w"}, "arguments not understood"},
-		{[]string{"propose", "sandbox", "root", "x", "--why", "w"}, "arguments not understood"},
-		{[]string{"propose", "sandbox", "host", "*", "--why", "w"}, "is not a host"},
+		{[]string{"propose", "sandbox", "--why", "w"}, "arguments not understood"},
 	} {
 		if _, errs, code := r.run(asAgent, c.args...); code != 2 || !strings.Contains(errs, c.errs) {
 			t.Errorf("%v: %d %q", c.args, code, errs)

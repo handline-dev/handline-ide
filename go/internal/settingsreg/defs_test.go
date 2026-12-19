@@ -94,21 +94,55 @@ func TestSame(t *testing.T) {
 	}
 }
 
-func TestBadRefusesWhatAWorkspaceOrMachineRowDoesNotTake(t *testing.T) {
+// Check is the one value check of every store: a row's, config.yaml's, an agent's field, a kept rule, a variable and a Mac app's.
+func TestCheckRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 	cases := []struct {
-		key string
-		v   any
-		bad bool
+		key, scope string
+		v          any
+		bad        bool
 	}{
-		{"icon", "rocket", false}, {"icon", "", false}, {"icon", "Rocket", true}, {"icon", "data:image/svg+xml;base64,AA==", true},
-		{"tint", int64(0), false}, {"tint", 5.0, false}, {"tint", int64(6), true}, {"tint", int64(-1), true},
-		{"session_mode", "terminal", false}, {"session_mode", "", true},
-		{"cpu_limit_pct", int64(50), false}, {"cpu_limit_pct", int64(40), true}, {"cpu_limit_pct", int64(100), true},
+		{"icon", Workspace, "rocket", false}, {"icon", Workspace, "", false}, {"icon", Workspace, "Rocket", true},
+		{"icon", Workspace, "data:image/svg+xml;base64,AA==", true},
+		{"tint", Workspace, int64(0), false}, {"tint", Workspace, 5.0, false}, {"tint", Workspace, int64(6), true}, {"tint", Workspace, int64(-1), true},
+		{"session_mode", Workspace, "terminal", false}, {"session_mode", Workspace, "", true}, {"session_mode", Agent, "", false},
+		{"cpu_limit_pct", Device, int64(50), false}, {"cpu_limit_pct", Device, int64(40), true}, {"cpu_limit_pct", Device, int64(100), true},
+		{"plan_fee", Account, 20.5, false}, {"plan_fee", Account, -1.0, true}, {"plan_fee", Account, "20", true},
+		{"keep_awake", Cluster, "working", false}, {"keep_awake", Cluster, "sometimes", true}, {"keep_awake", Cluster, true, true},
+		{"network_addresses", Cluster, []any{"a.example"}, false}, {"network_addresses", Cluster, []any{"a", "a"}, true},
+		{"projects_folder", Cluster, "relative/path", true}, {"cluster_name", Cluster, " ", true}, {"cluster_name", Cluster, nil, true},
+		{"model", Cluster, "-x", true}, {"model", Agent, "opus", false}, {"model", Agent, "", true},
+		{"effort", Cluster, "huge", true}, {"effort", Agent, "huge", true}, {"effort", Agent, "high", false},
+		{"context_k", Agent, int64(300), false}, {"context_k", Agent, int64(5), true}, {"context_k", Agent, int64(0), true}, {"context_k", Agent, int64(ContextKMax + 1), true},
+		{"mode", Agent, nil, false}, {"mode", Agent, "yolo", true}, {"sandbox", Agent, "on", true},
+		{team.RuleAgentCap, Workspace, int64(3), false}, {team.RuleAgentCap, Workspace, int64(-1), true},
+		{team.RuleModeMax, Cluster, "", false}, {team.RuleModeMax, Cluster, "yolo", true}, {team.RuleReviewRequired, Workspace, "on", true},
+		{team.RuleToolsDeny, Workspace, []any{"a,b"}, true},
+		{"env.FOO", Agent, "a\x00b", true}, {"env.FOO", Agent, "ab", false},
+		{UpdateChannelKey, Device, "beta", true}, {UpdateChannelKey, Device, "nightly", false},
 	}
 	for _, c := range cases {
-		d, _ := Lookup(c.key)
-		if got := d.Bad(c.v) != ""; got != c.bad {
-			t.Errorf("%s %v: bad %v, want %v", c.key, c.v, got, c.bad)
+		d, ok := Lookup(c.key)
+		if !ok {
+			t.Fatalf("no setting %s", c.key)
+		}
+		if _, why := d.Check(c.scope, c.v); (why != "") != c.bad {
+			t.Errorf("%s at %s %#v: refused %q, want refused %v", c.key, c.scope, c.v, why, c.bad)
+		}
+	}
+	d, _ := Lookup("projects_folder")
+	if v, why := d.Check(Cluster, "/a/b/../c"); why != "" || v != "/a/c" {
+		t.Fatalf("a folder is kept clean: %v %q", v, why)
+	}
+}
+
+// Effect is what the tick does with a change: a rule told or kept to the next start, what a launch reads at the next start, the rest none.
+func TestEffect(t *testing.T) {
+	for key, want := range map[string]string{team.RuleReviewRequired: EffectTold, team.RuleToolsDeny: EffectNextSession,
+		team.RuleModeMax: EffectNextSession, "model": EffectNextSession, "sandbox_allow": EffectNextSession, "env.FOO": EffectNextSession,
+		"context_k": EffectNone, "keep_awake": EffectNone, "plan_fee": EffectNone} {
+		d, _ := Lookup(key)
+		if got := d.Effect(); got != want {
+			t.Errorf("%s: effect %s, want %s", key, got, want)
 		}
 	}
 }

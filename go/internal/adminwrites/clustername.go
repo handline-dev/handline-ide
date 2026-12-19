@@ -3,15 +3,9 @@ package adminwrites
 import (
 	"database/sql"
 	"math/rand/v2"
-	"strings"
-	"unicode/utf8"
 
 	dbpkg "github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/textsafe"
 )
-
-// ClusterNameMax is how long a cluster name may be, in characters.
-const ClusterNameMax = 40
 
 var (
 	nameFirst = []string{"Amber", "Blue", "Bright", "Calm", "Cedar", "Clear", "Copper", "Coral", "Crimson", "Golden", "Green", "Hidden",
@@ -33,11 +27,4 @@ func EnsureClusterName(db *sql.DB) error {
 
 func setClusterName(db *sql.DB, name string) error {
 	return dbpkg.SetMeta(db, dbpkg.ClusterNameKey, name)
-}
-
-// clusterName is v as a cluster name: trimmed, 1 to ClusterNameMax characters on one line.
-func clusterName(v any) (string, bool) {
-	s, ok := v.(string)
-	s = strings.TrimSpace(s)
-	return s, ok && s != "" && !textsafe.HasUnsafe(s) && utf8.RuneCountInString(s) <= ClusterNameMax
 }

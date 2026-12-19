@@ -68,15 +68,17 @@ type Def struct {
 	Choices []string
 	Min     int64
 	Max     int64 // 0 is no upper bound
+	// Allowed are the only whole numbers an Int takes, none for any in Min..Max.
+	Allowed []int64
 	// Default is the built-in value; nil when it follows another setting or is no value.
 	Default any
 	Widens  string
 	// Surface is whether the owner's screens show it; the rest stay reachable through hl and an agent.
 	Surface bool
-	// Check is the value check adminwrites applies to a config value of this kind (adminwrites.settingValue); "" checks by Kind.
-	Check string
-	store string
-	conf  config.Key // the config.yaml setting its cluster value is, none for one kept elsewhere
+	// valueCheck is the check a config value of this kind gets (configValue); "" checks by Kind.
+	valueCheck string
+	store      string
+	conf       config.Key // the config.yaml setting its cluster value is, none for one kept elsewhere
 }
 
 // Has is whether d is kept at scope.
@@ -120,7 +122,7 @@ const recoverOn, pausedOff, cycleOff = true, false, false
 
 // cfg is the setting config.yaml keeps as k.
 func cfg(k config.Key, label, group string, scopes []string) Def {
-	return Def{Key: k.Name, Label: label, Group: group, Scopes: scopes, Kind: k.Kind, Choices: k.Choices, Default: k.Default, Check: k.Check,
+	return Def{Key: k.Name, Label: label, Group: group, Scopes: scopes, Kind: k.Kind, Choices: k.Choices, Default: k.Default, valueCheck: k.Check,
 		store: storeConfig, conf: k}
 }
 
@@ -169,7 +171,7 @@ var Defs = []Def{
 	// Cost
 	surface(newAgents("model", config.NewModel["claude"].Key, "Model", "Cost")),
 	surface(newAgents("effort", config.NewEffort["claude"].Key, "Effort", "Cost")),
-	ranged(field("context_k", "Context limit", "Cost", Int, int64(team.ContextTokens/1000)), 1, 0),
+	ranged(field("context_k", "Context limit", "Cost", Int, int64(team.ContextTokens/1000)), ContextKMin, ContextKMax),
 	cfg(config.NewModel["codex"].Key, "Codex model", "Cost", only),
 	cfg(config.NewEffort["codex"].Key, "Codex effort", "Cost", only),
 	// Review
@@ -202,7 +204,7 @@ var Defs = []Def{
 	// Load
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
 	// Cluster
-	{Key: db.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
+	{Key: db.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, valueCheck: clusterNameCheck, store: storeMeta},
 	cfg(config.NetworkAddresses.Key, "Network addresses", "Cluster", only),
 	cfg(config.KeepAwake.Key, "Keep awake", "Cluster", only),
 	cfg(config.DevMode.Key, "Dev mode", "Cluster", only),
@@ -218,7 +220,7 @@ var Defs = []Def{
 	{Key: "tint", Label: "Tint", Group: "Workspace", Scopes: ws, Kind: Int, Max: team.WorkspaceTints - 1, store: storeWS},
 	// Devices: a machine's node row
 	widens(Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode}, On),
-	widens(Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, store: storeNode}, Raise),
+	widens(Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode}, Raise),
 	// Account: one account's row
 	account("label", "Alias", Text, ""),
 	account("recover", "Usage recovery", Bool, recoverOn),
@@ -292,9 +294,8 @@ func (d Def) KindOK(v any) bool {
 	return ok
 }
 
-// Bad is why v is no value of d where its writer does not check it (a workspace's, a machine's or an account's row), ""
-// when it is one.
-func (d Def) Bad(v any) string {
+// bad is why v is no value of d kept on a workspace's, a machine's or an account's row, "" when it is one.
+func (d Def) bad(v any) string {
 	switch d.Key {
 	case "icon":
 		if s, _ := v.(string); !team.ValidWorkspaceIcon(s) {
@@ -309,7 +310,7 @@ func (d Def) Bad(v any) string {
 			return "session_mode is one of " + strings.Join(d.Choices, ", ")
 		}
 	case "cpu_limit_pct":
-		if n, _ := asInt(v); !slices.Contains(placement.CPULimits, n) {
+		if n, _ := asInt(v); !slices.Contains(d.Allowed, n) {
 			return "cpu_limit_pct is 25, 50 or 75; reset it for no limit"
 		}
 	case "label":

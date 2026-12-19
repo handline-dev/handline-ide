@@ -83,15 +83,17 @@ func workspaceThere(q db.Q, ws int64) (there bool, err error) {
 // ruleValue is raw as the value key is kept with on workspace ws (a land_by as the agent's key), nil for a nil raw; or why it cannot be,
 // and whether the key or the value is at fault.
 func (e *Env) ruleValue(q db.Q, ws int64, key string, raw any) (value any, field, why string, err error) {
-	if !team.IsRuleKey(key) {
+	d, ok := settingsreg.Lookup(key)
+	if !ok || d.Store() != "rule" {
 		return nil, "key", team.NotARule(key).Error(), nil
 	}
-	if raw == nil {
-		return nil, "", "", nil
+	scope := settingsreg.Workspace
+	if ws == team.MachineRules {
+		scope = settingsreg.Cluster
 	}
-	value, bad := team.ParseRule(key, raw)
-	if bad != nil {
-		return nil, "value", bad.Error(), nil
+	value, why = d.Check(scope, raw)
+	if why != "" || value == nil {
+		return nil, "value", why, nil
 	}
 	switch {
 	case key == team.RuleAccounts:

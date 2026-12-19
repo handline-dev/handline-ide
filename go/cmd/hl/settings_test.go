@@ -5,21 +5,20 @@ import (
 	"testing"
 )
 
+// Text that is no value of its kind goes as text, for setting.set to refuse with why.
 func TestSettingArgReadsTheValueAsItsKind(t *testing.T) {
 	cases := []struct {
 		kind, text string
 		want       any
-		ok         bool
 	}{
-		{"bool", "on", true, true}, {"bool", "false", false, true}, {"bool", "yes", nil, false},
-		{"int", "300", int64(300), true}, {"int", "3k", int64(0), false},
-		{"list", "Read, WebFetch", []any{"Read", "WebFetch"}, true}, {"list", "", []any{}, true},
-		{"choice", "high", "high", true}, {"number", "19.5", 19.5, true}, {"number", "lots", 0.0, false},
+		{"bool", "on", true}, {"bool", "false", false}, {"bool", "yes", "yes"},
+		{"int", "300", int64(300)}, {"int", "3k", "3k"},
+		{"list", "Read, WebFetch", []any{"Read", "WebFetch"}}, {"list", "", []any{}},
+		{"choice", "high", "high"}, {"number", "19.5", 19.5}, {"number", "lots", "lots"}, {"", "x", "x"},
 	}
 	for _, c := range cases {
-		got, ok := settingArg(c.kind, c.text)
-		if ok != c.ok || ok && !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s %q: %v %v", c.kind, c.text, got, ok)
+		if got := settingArg(c.kind, c.text); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s %q: %#v", c.kind, c.text, got)
 		}
 	}
 }

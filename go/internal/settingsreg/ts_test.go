@@ -45,12 +45,13 @@ export type SettingDef = {
   group: string;
   scopes: readonly ("cluster" | "workspace" | "agent" | "device" | "account")[];
   kind: "bool" | "int" | "number" | "choice" | "text" | "list";
-  choices?: readonly string[];
+  choices?: readonly (string | number)[];
   min?: number;
   max?: number;
   default: unknown;
   widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
   surface?: true;
+  effect: "next_session" | "told" | "none";
 };
 
 /** Every setting of the registry by key, in the order the screens list them. */
@@ -60,6 +61,9 @@ export const SETTINGS = {
 		f := []string{"label: " + js(d.Label), "group: " + js(d.Group), "scopes: " + js(d.Scopes), "kind: " + js(d.Kind)}
 		if d.Kind == Choice {
 			f = append(f, "choices: "+js(d.Choices))
+		}
+		if len(d.Allowed) > 0 {
+			f = append(f, "choices: "+js(d.Allowed))
 		}
 		if d.Kind == Int || d.Kind == Number {
 			f = append(f, "min: "+js(d.Min))
@@ -74,6 +78,7 @@ export const SETTINGS = {
 		if d.Surface {
 			f = append(f, "surface: true")
 		}
+		f = append(f, "effect: "+js(d.Effect()))
 		b.WriteString("  " + js(d.Key) + ": { " + strings.Join(f, ", ") + " },\n")
 	}
 	b.WriteString(`} as const satisfies Record<string, SettingDef>;

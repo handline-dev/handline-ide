@@ -30,6 +30,7 @@ function row(key: RegistryKey, value: unknown = SETTINGS[key].default): Item {
     differs: false,
     changed_by: null,
     changed_at: null,
+    effect: d.effect,
   };
 }
 
@@ -45,6 +46,7 @@ const env = (name: string, value: string): Item => ({
   differs: false,
   changed_by: null,
   changed_at: null,
+  effect: 'next_session',
 });
 
 /** The fake's sample cluster sets review needed. */

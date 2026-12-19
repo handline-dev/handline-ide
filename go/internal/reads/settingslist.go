@@ -35,11 +35,14 @@ func (e *Env) settingsList(_ *rpc.Conn, params map[string]any) (any, error) {
 // ItemView is one setting as settings.list shows it.
 func ItemView(it settingsreg.Item) map[string]any {
 	m := map[string]any{"key": it.Key, "label": it.Label, "group": it.Group, "kind": it.Kind, "scopes": it.Scopes,
-		"value": it.Value, "default": it.Default, "differs": it.Differs, "changed_by": nil, "changed_at": nil}
+		"value": it.Value, "default": it.Default, "differs": it.Differs, "changed_by": nil, "changed_at": nil, "effect": it.Effect()}
 	if it.Kind == settingsreg.Choice {
 		m["choices"] = it.Choices
 	}
-	if it.Kind == settingsreg.Int {
+	if len(it.Allowed) > 0 {
+		m["choices"] = it.Allowed
+	}
+	if it.Kind == settingsreg.Int || it.Kind == settingsreg.Number {
 		m["min"] = it.Min
 		if it.Max != 0 {
 			m["max"] = it.Max
