@@ -126,6 +126,7 @@ export class FakeDaemon {
   constructor(opts: FakeDaemonOptions = {}) {
     this.log = new EventLog(opts.retention ?? 1000);
     this.now = opts.now ?? (() => new Date());
+    this.pairing.signin.onChange = () => this.emit('people', 'people.changed', {});
     this.serveChat = opts.chat ?? true;
     this.serveBytes = opts.bytes ?? true;
     this.inbox = new FakeInbox(this, () => this.iso(), opts.inbox ?? true);

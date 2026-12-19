@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -77,6 +78,7 @@ func (d *Daemon) registerSignIn(s *rpc.Server) {
 		d.signin.pending, d.signin.err = nil, ""
 		d.signin.moved()
 		d.signin.mu.Unlock()
+		d.mainAccountChanged()
 		return map[string]any{"accepted": true}, nil
 	}})
 }
@@ -197,7 +199,7 @@ func (d *Daemon) pollSignIn(c *accountsrv.Client, dc accountsrv.DeviceCode, pub 
 // keepGrant keeps a finished sign-in and opens the relay door.
 func (d *Daemon) keepGrant(g accountsrv.Grant) error {
 	k := accountsrv.Kept{Server: d.accountServer(), Cluster: g.Cluster, Device: g.Device.ID, Key: g.Device.Key, Owner: g.Device.Owner,
-		Email: g.Account.Email, Own: true}
+		Email: g.Account.Email, Provider: accountsrv.KnownProvider(g.Account.Provider), Own: true}
 	if err := accountsrv.Save(d.cfg.Home, k); err != nil {
 		return err
 	}
@@ -210,5 +212,13 @@ func (d *Daemon) keepGrant(g accountsrv.Grant) error {
 	d.signin.err = ""
 	d.signin.moved()
 	d.signin.mu.Unlock()
+	d.mainAccountChanged()
 	return nil
+}
+
+// mainAccountChanged sends people.changed: the owner's own account on their People row came or went with the main computer's sign-in.
+func (d *Daemon) mainAccountChanged() {
+	if _, err := d.hub.Append(stream.Entry{Topic: "people", Type: "people.changed", Data: map[string]any{}}); err != nil {
+		d.cfg.Log("  stream: people.changed: %v", err)
+	}
 }

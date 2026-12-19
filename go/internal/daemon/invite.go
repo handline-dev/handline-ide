@@ -57,6 +57,9 @@ func (d *Daemon) personLeaves(person string) {
 	if err := accountsrv.ForgetInviteLink(d.cfg.Home, person); err != nil {
 		d.cfg.Log("people: the invite link of %s was not dropped: %v", person, err)
 	}
+	if err := accountsrv.ForgetPersonAccount(d.cfg.Home, person); err != nil {
+		d.cfg.Log("people: the account of %s was not dropped: %v", person, err)
+	}
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
 		return
@@ -147,10 +150,11 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 		}
 		d.joinMu.Lock() // one join at a time: two of one sign-in would both find no device to replace
 		defer d.joinMu.Unlock()
-		k, person, err := d.invited(peer, c.PeerKey)
+		k, signed, err := d.invited(peer, c.PeerKey)
 		if err != nil {
 			return nil, err
 		}
+		person := signed.Person
 		name, err := d.nameToGive(person, p)
 		if err != nil {
 			return nil, err
@@ -175,6 +179,11 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 		if err := accountsrv.ForgetInviteLink(d.cfg.Home, person); err != nil {
 			d.cfg.Log("people: the spent invite link of %s was not dropped: %v", person, err)
 		}
+		if signed.Email != "" {
+			if err := accountsrv.KeepPersonAccount(d.cfg.Home, person, accountsrv.Account{Email: signed.Email, Provider: accountsrv.KnownProvider(signed.Provider)}); err != nil {
+				d.cfg.Log("people: the account of %s was not kept: %v", person, err)
+			}
+		}
 		if replaced {
 			d.hub.Emit("device.revoked", map[string]any{"device": was}, nil, "device "+was+" replaced by "+dv.ID)
 		}
@@ -192,33 +201,33 @@ func notInvited() error {
 	return rpc.Refused("This device has no invite to this cluster: open the invite link again", "invite", "")
 }
 
-// invited is the person the account server bound the relay device peer to by their invite, whose key the device proved; refused when
-// it is no invited person's device of this cluster, or the person was removed.
-func (d *Daemon) invited(peer, key string) (accountsrv.Kept, string, error) {
+// invited is the relay device peer as the account server lists it, bound to a person by their invite, whose key the device proved;
+// refused when it is no invited person's device of this cluster, or the person was removed.
+func (d *Daemon) invited(peer, key string) (accountsrv.Kept, accountsrv.Device, error) {
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
-		return k, "", notInvited()
+		return k, accountsrv.Device{}, notInvited()
 	}
 	ds, err := accountsrv.New(k.Server).Devices(k.Key)
 	if err != nil {
-		return k, "", rpc.Refused("the account server did not answer: try again", "signin", "")
+		return k, accountsrv.Device{}, rpc.Refused("the account server did not answer: try again", "signin", "")
 	}
 	for _, a := range ds {
 		if a.ID != peer {
 			continue
 		}
 		if a.Owner || actor.KindOf(a.Person) != actor.Person || a.EncPub != key {
-			return k, "", notInvited()
+			return k, accountsrv.Device{}, notInvited()
 		}
 		_, id, _ := actor.Parse(a.Person)
 		if removed, err := team.Removed(d.db, id); errors.Is(err, team.ErrNoPerson) || removed {
-			return k, "", notInvited()
+			return k, accountsrv.Device{}, notInvited()
 		} else if err != nil {
-			return k, "", err
+			return k, accountsrv.Device{}, err
 		}
-		return k, a.Person, nil
+		return k, a, nil
 	}
-	return k, "", notInvited()
+	return k, accountsrv.Device{}, notInvited()
 }
 
 // nameToGive is the name the join gives person: "" for a person named before, who keeps their name; the name param for one not

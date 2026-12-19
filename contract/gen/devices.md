@@ -56,7 +56,7 @@ Sign this master in at the account server: Connect a device, the first time a de
 
 ### `signin.out`
 
-Sign this master out of the account server: it leaves the relay and is removed from the account's devices. The devices joined over the relay reach this master only on the same network until it signs in again.
+Sign this master out of the account server: it leaves the relay and is removed from the account's devices. Owners only (gate `role` for a member). The devices joined over the relay reach this master only on the same network until it signs in again. Nothing here is deleted: agents, tasks and AI accounts keep running, and the owner's People row carries no account until the next sign-in. A member leaves with person.leave instead.
 
 ### `device.relay`
 
