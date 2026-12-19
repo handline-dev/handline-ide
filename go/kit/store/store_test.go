@@ -29,6 +29,10 @@ func TestFreshDatabaseIsSetUpWhole(t *testing.T) {
 	if cache != -cacheKiB {
 		t.Fatalf("cache_size %d, want %d", cache, -cacheKiB)
 	}
+	var mmap int64
+	if err := db.QueryRow("PRAGMA mmap_size").Scan(&mmap); err != nil || mmap != mmapBytes {
+		t.Fatalf("mmap_size %d, want %d", mmap, mmapBytes)
+	}
 	var busy, fk int
 	db.QueryRow("PRAGMA busy_timeout").Scan(&busy)
 	db.QueryRow("PRAGMA foreign_keys").Scan(&fk)

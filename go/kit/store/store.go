@@ -26,6 +26,10 @@ const (
 	// cacheKiB is each connection's page cache. The default (2 MB) holds a sliver of a database of hundreds of MB, so every read of a list
 	// went back to the file for its pages, a syscall each, and that was most of the daemon's read time.
 	cacheKiB = 65536
+	// mmapBytes of the file are read through a memory map. In WAL any commit by another connection empties every other connection's
+	// page cache at its next read, so on a busy board most reads start cold whatever cacheKiB is; the map serves those pages from the
+	// OS's file cache without a read syscall and a copy each. It is the most SQLite maps (SQLITE_MAX_MMAP_SIZE).
+	mmapBytes = 0x7fff0000
 	// maxIdle connections stay open between reads, for idleFor: the default of 2 closed most of a burst's connections, and each one
 	// opened again parsed the schema and started with an empty cache. A warm pool can hold up to maxIdle caches (512 MB), for CPU.
 	maxIdle = 8
@@ -171,6 +175,7 @@ func open(path string, serving bool) (*sql.DB, error) {
 func dsn(path string) string {
 	return "file:" + path + "?_pragma=busy_timeout(" + strconv.Itoa(busyTimeoutMS) + ")&_pragma=journal_mode(WAL)" +
 		"&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_pragma=cache_size(-" + strconv.Itoa(cacheKiB) + ")" +
+		"&_pragma=mmap_size(" + strconv.Itoa(mmapBytes) + ")" +
 		"&_pragma=wal_autocheckpoint(" + strconv.Itoa(AutoCheckpointPages) + ")&_txlock=immediate"
 }
 
