@@ -381,12 +381,6 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		}
 		return false, fmt.Sprintf("the command of proposal %s was started already: it runs once; propose it again to run it again", pid), nil
 	}
-	if call == "approved" && prop.kind() == "run" {
-		if _, why, err := e.runFiles(prop); err != nil || why != "" {
-			finish("ROLLBACK")
-			return false, why, err
-		}
-	}
 	if err := e.recordDecision(pid, call, prop.subject(), worktrees); err != nil {
 		finish("ROLLBACK")
 		return false, err.Error(), nil

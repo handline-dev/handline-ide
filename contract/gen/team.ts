@@ -89,8 +89,6 @@ export type Proposal = {
     risks: string[];
     /** The secrets it names, each kept by the founder for runs only: the command gets them in its environment, and NAME_FILE the path of the file that keeps it; no session does. Empty for none; a card shows them before the press. */
     secrets: string[];
-    /** While it waits for the founder's approve: the secrets it names that the founder does not keep for the agent's runs yet, sorted; absent for none. An approve is refused while any is here; once secret.set keeps it (runs_only), it leaves this list with no new proposal. */
-    not_kept?: string[];
     /** Absent until the approve started it; then running, done (exit 0), failed (another exit) or stopped (its window closed first), as CommandRun.state. An open set. */
     state?: string;
     /** The run's window, as terminal.attach takes it; set once started. */
@@ -151,7 +149,7 @@ export type ProposalArgs = {
   command?: string;
   /** run: the folder it runs in; it must be a directory when proposed. A relative one is taken from the agent's worktree; kept absolute. */
   cwd?: string;
-  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept yet is accepted and listed in the run's not_kept until the founder keeps it. secret: the names asked for, each a valid secret name (as secret.set's), at most 20 with files. */
+  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names asked for, each a valid secret name (as secret.set's), at most 20 with files. */
   secrets?: string[];
   /** secret: names whose value is a file (the card offers Choose file); each is asked too, named in secrets or not. */
   files?: string[];

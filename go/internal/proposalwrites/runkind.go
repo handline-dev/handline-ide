@@ -72,8 +72,10 @@ func (e *Env) draftRun(asker, agent string, args map[string]any, prop *Prop) str
 		return fmt.Sprintf("%s has %d run proposals waiting for the owner: wait for those or withdraw one", addr.Ref(agent), open)
 	}
 	names := slices.Sorted(maps.Keys(setOf(argList(args["secrets"]))))
-	if _, _, err := team.RunSecretFiles(e.DB, e.Home, agent, names); err != nil { // one not kept yet waits for the owner to keep it
+	if _, missing, err := team.RunSecretFiles(e.DB, e.Home, agent, names); err != nil {
 		return err.Error()
+	} else if len(missing) > 0 {
+		return notKeptHint(missing, command)
 	}
 	prop.set("set.command", jsontext.Spaced(command, false, true)) // a proposal file holds no line break
 	prop.set("set.cwd", cwd)
@@ -91,15 +93,33 @@ func setOf(names []string) map[string]bool {
 	return out
 }
 
-// runFiles is the file of each secret a run proposal names, or why it cannot run yet: a secret the owner does not keep for its agent's
-// runs only.
+// notKeptHint refuses a run naming secrets not kept for its agent's runs, with the secret proposal that asks for them; one the command
+// reads as NAME_FILE is asked as a file.
+func notKeptHint(missing []string, command string) string {
+	ask, files := []string{"hl propose secret"}, []string{}
+	for _, n := range missing {
+		if strings.Contains(command, n+"_FILE") {
+			files = append(files, "--file "+n)
+		} else {
+			ask = append(ask, n)
+		}
+	}
+	ask = append(ask, files...)
+	it := "it"
+	if len(missing) > 1 {
+		it = "them"
+	}
+	return fmt.Sprintf("not kept: %s; ask for %s first: %s --runs-only", strings.Join(missing, ", "), it, strings.Join(ask, " "))
+}
+
+// runFiles is the file of each secret a run proposal names, or why it cannot run: one the owner no longer keeps for its agent's runs only.
 func (e *Env) runFiles(p *Prop) (files map[string]string, why string, err error) {
 	files, missing, err := team.RunSecretFiles(e.DB, e.Home, p.str("agent"), p.runSecrets())
 	if err != nil || len(missing) == 0 {
 		return files, "", err
 	}
-	return nil, fmt.Sprintf("proposal %s waits for secrets not kept for the runs of %s: %s; keep each in the app as a secret for runs only",
-		p.id(), addr.Ref(p.str("agent")), strings.Join(missing, ", ")), nil
+	return nil, fmt.Sprintf("not kept for the runs of %s: %s; keep each in the app as a secret for runs only",
+		addr.Ref(p.str("agent")), strings.Join(missing, ", ")), nil
 }
 
 // runCommand is the command and cwd a run proposal keeps.

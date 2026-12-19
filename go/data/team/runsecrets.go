@@ -9,7 +9,7 @@ import (
 )
 
 // RunSecretFiles is the file of each secret named that the owner keeps for agent's runs only (secrets.RunFiles), and the names not
-// kept so yet, sorted: a run proposal naming one waits for it. A temp's runs get what is kept for the agent it was hired from.
+// kept so, sorted: a run proposal naming one is refused, and an approved one fails to start. A temp's runs get what is kept for the agent it was hired from.
 func RunSecretFiles(q db.Q, home, agent string, names []string) (files map[string]string, notKept []string, err error) {
 	if len(names) == 0 {
 		return nil, nil, nil
