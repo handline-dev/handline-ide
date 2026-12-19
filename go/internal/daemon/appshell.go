@@ -231,10 +231,10 @@ func (d *Daemon) setAppChannel(node, pick string) error {
 	return d.app.setChannel(pick)
 }
 
-// setNode is setting.set of a machine's on or cpu_limit_pct, on the device that lends it.
-func (d *Daemon) setNode(node, person string, on *bool, cpuLimit *int64, actor map[string]any) error {
+// setNode is setting.set of a machine's on, cpu_limit_pct or lend, on the device that lends it.
+func (d *Daemon) setNode(node, person string, set devices.NodeSet, actor map[string]any) error {
 	if d.dev == nil {
 		return rpc.NotFoundError("no device lends machine " + node)
 	}
-	return d.dev.SetMachine(node, person, devices.NodeSet{On: on, CPULimit: cpuLimit}, actor, d.hub.Emit)
+	return d.dev.SetMachine(node, person, set, actor, d.hub.Emit)
 }

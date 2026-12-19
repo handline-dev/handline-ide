@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -445,11 +446,13 @@ func (a *at) workspaceValue(it *Item) error {
 	return nil
 }
 
-// nodeValue is the machine's switch or CPU limit, from its node row; a machine with no row is On with no limit.
+// nodeValue is the machine's switch, CPU limit or lend, from its node row; a machine with no row is On with no limit, and lends as the
+// owner's.
 func (a *at) nodeValue(it *Item) error {
 	var on bool
-	var pct sql.NullInt64
-	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct)
+	var pct, person sql.NullInt64
+	var lend sql.NullString
+	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct, lend, person FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct, &lend, &person)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -463,6 +466,19 @@ func (a *at) nodeValue(it *Item) error {
 	case "cpu_limit_pct":
 		if pct.Valid && pct.Int64 > 0 {
 			it.Value = pct.Int64
+		}
+	case LendKey:
+		owner, err := actor.Owner(a.s.DB)
+		if err != nil && !errors.Is(err, actor.ErrNoOwner) {
+			return err
+		}
+		it.Default = LendNever
+		if !person.Valid || actor.Key(actor.Person, person.Int64) == owner {
+			it.Default = LendIdle
+		}
+		it.Value = it.Default
+		if lend.Valid {
+			it.Value = lend.String
 		}
 	}
 	it.Differs = !Same(it.Value, it.Default)

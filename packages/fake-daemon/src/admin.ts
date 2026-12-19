@@ -12,6 +12,7 @@ import { deviceCall } from '#src/devicecalls.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
+import { FakeLend } from '#src/lend.ts';
 import type { FakePairing } from '#src/pairing.ts';
 import { DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
@@ -134,6 +135,14 @@ export class FakeAdmin {
   cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
   /** A seeded lent machine's node: its id, its switch and what its row says beyond the defaults, by device id. */
   private lent = new Map<string, { node: string; on: boolean; row: Lent }>();
+  /** Each machine's lend, by node id. */
+  readonly lends = new FakeLend(
+    (node) => this.personOfNode(node),
+    () => this.now(),
+  );
+  /** The person whose machine node is: the owner's for the master's own ('', local or m-fake), undefined for no machine. */
+  personOfNode = (node: string): string | undefined =>
+    ['', 'local', 'm-fake'].includes(node) ? OWNER : (this.devices.find((d) => this.lent.get(d.id)?.node === node)?.person ?? undefined);
   /** A seed's cluster name. */
   rename = (name: string) => void (this.values.cluster_name = name);
   /** hello's and node.status's cluster: its name and machines, the master's own and every one that joined, On or Off. */
@@ -148,7 +157,7 @@ export class FakeAdmin {
       return [
         {
           id: n.node,
-          person: OWNER,
+          person: d.person ?? OWNER,
           name: d.name,
           joined_at: at,
           last_seen: at,
@@ -171,8 +180,9 @@ export class FakeAdmin {
         },
       ];
     });
-  /** A seed's machine: a mac or server device switched `on` or off, and what its node row says beyond the defaults. */
-  lend(d: { id: string; name: string; kind: 'mac' | 'server'; on: boolean; connected?: boolean; lent?: Lent }) {
+  /** A seed's machine: a mac or server device switched `on` or off, its person's (the owner's when none), and what its node row says
+   * beyond the defaults. */
+  lend(d: { id: string; name: string; kind: 'mac' | 'server'; on: boolean; connected?: boolean; lent?: Lent; person?: string }) {
     const at = this.now();
     this.devices.push({
       id: d.id,
@@ -183,7 +193,7 @@ export class FakeAdmin {
       connected: d.connected ?? true,
       push: false,
       kind: d.kind,
-      person: OWNER,
+      person: d.person ?? OWNER,
     });
     this.lent.set(d.id, { node: `n-${d.id}`, on: d.on, row: d.lent ?? {} });
   }

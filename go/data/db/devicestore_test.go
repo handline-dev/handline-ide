@@ -1,6 +1,7 @@
 package db
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -300,5 +301,44 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 	m.Self = "n3"
 	if _, own := join("Mini again", "n4", "hw2"); own.Node == "n3" {
 		t.Fatal("a join took the master's own node by its machine", own)
+	}
+}
+
+// A machine's lend is set by its own person only: another person's change is refused (gate person) and leaves it; "" takes it back to
+// its person's default.
+func TestLendIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
+	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 1)",
+		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_m', 'p2', 'Mina Mac', 'h1', 1)",
+		"INSERT INTO nodes(id, person, joined_at, device, working) VALUES('n_m', 2, 1, 'dev_m', 1)",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	m := devices.New(DeviceStore{DB: db})
+	lend := func() any {
+		t.Helper()
+		var v any
+		if err := db.QueryRow("SELECT lend FROM nodes WHERE id = 'n_m'").Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	always, none := "always", ""
+	err = m.SetMachine("n_m", actor.OwnerKey, devices.NodeSet{Lend: &always}, nil, nil)
+	if !strings.Contains(fmt.Sprint(err), "only the person whose device it is") || lend() != nil {
+		t.Fatalf("the owner set another person's lend: %v %v", err, lend())
+	}
+	if err := m.SetMachine("n_m", "p2", devices.NodeSet{Lend: &always}, nil, nil); err != nil || lend() != "always" {
+		t.Fatalf("its person's own: %v %v", err, lend())
+	}
+	if err := m.SetMachine("n_m", "p2", devices.NodeSet{Lend: &none}, nil, nil); err != nil || lend() != nil {
+		t.Fatalf("back to the default: %v %v", err, lend())
 	}
 }

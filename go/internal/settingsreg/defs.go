@@ -203,6 +203,9 @@ var Defs = []Def{
 	// Devices: a machine's node row
 	Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
+	// Sharing: heavy runs of the main machine's on lent machines
+	cfg(config.Sharing.Key, "Sharing", "Sharing", only),
+	Def{Key: LendKey, Label: "Lend to the main Mac", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: LendChoices, store: storeNode},
 	// Account: one account's row
 	account("label", "Alias", Text, ""),
 	account("recover", "Usage recovery", Bool, recoverOn),
@@ -215,6 +218,20 @@ var Defs = []Def{
 	cfg(config.ProjectsFolder.Key, "New project folder", "General", only),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
+
+// LendKey is when a machine takes heavy runs from the main machine, kept on its node row and set by its own person; with no value of its
+// own it is LendIdle on the owner's machine and LendNever on another person's.
+const LendKey = "lend"
+
+// The values of lend: while the machine is idle, always, or never.
+const (
+	LendIdle   = "idle"
+	LendAlways = "always"
+	LendNever  = "never"
+)
+
+// LendChoices are lend's values.
+var LendChoices = []string{LendIdle, LendAlways, LendNever}
 
 // UpdateChannelKey is the release channel the master's Mac app updates from, as that app keeps and reports it; its default is the
 // build's own. Every other Mac's app runs the master's release, so has none.
@@ -294,6 +311,10 @@ func (d Def) bad(v any) string {
 	case "cpu_limit_pct":
 		if n, _ := asInt(v); !slices.Contains(d.Allowed, n) {
 			return "cpu_limit_pct is 25, 50 or 75; reset it for no limit"
+		}
+	case LendKey:
+		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
+			return "lend is " + orList(d.Choices) + "; reset it for its person's default"
 		}
 	case "label":
 		if s, _ := v.(string); textsafe.HasUnsafe(strings.TrimSpace(s)) || len([]rune(strings.TrimSpace(s))) > LabelMax {

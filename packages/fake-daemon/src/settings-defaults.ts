@@ -16,6 +16,7 @@ export const DEFAULTS: Settings['values'] = {
   cluster_name: 'Blue Harbor',
   network_addresses: SETTINGS.network_addresses.default,
   keep_awake: SETTINGS.keep_awake.default,
+  sharing: SETTINGS.sharing.default,
   default_model_claude: SETTINGS.model.default,
   default_effort_claude: SETTINGS.effort.default,
   default_model_codex: SETTINGS.default_model_codex.default,

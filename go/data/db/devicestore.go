@@ -198,9 +198,15 @@ func (s DeviceStore) SetClient(id, client string) error {
 
 // SetNode changes the device's node row while the device is person's; false when it is not, or has none.
 func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error) {
-	var on, cpuSet, cpu any = nil, 0, nil
+	var on, cpuSet, cpu, lendSet, lend any = nil, 0, nil, 0, nil
 	if n.On != nil {
 		on = *n.On
+	}
+	if n.Lend != nil {
+		lendSet = 1
+		if *n.Lend != "" {
+			lend = *n.Lend
+		}
 	}
 	if n.CPULimit != nil {
 		cpuSet = 1
@@ -208,8 +214,9 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 			cpu = *n.CPULimit
 		}
 	}
-	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, cpuSet, cpu, id, person)
+	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
+		lend = CASE WHEN ? THEN ? ELSE lend END
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, cpuSet, cpu, lendSet, lend, id, person)
 	if err != nil {
 		return false, err
 	}

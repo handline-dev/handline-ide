@@ -542,10 +542,12 @@ func (m *Manager) RevokeAllOf(person string) error {
 	return nil
 }
 
-// NodeSet is a change to a machine's node row: On its switch (nil keeps it), CPULimit its CPU limit in percent (nil keeps it, 0 is none).
+// NodeSet is a change to a machine's node row: On its switch (nil keeps it), CPULimit its CPU limit in percent (nil keeps it, 0 is none),
+// Lend when it takes heavy runs from the main machine (nil keeps it, "" is its person's default).
 type NodeSet struct {
 	On       *bool
 	CPULimit *int64
+	Lend     *string
 }
 
 // SetNode changes a machine's node row, the master's own included, for its own person only (person is the caller's key).
@@ -604,6 +606,9 @@ func (m *Manager) SetMachine(node, person string, n NodeSet, actor map[string]an
 	}
 	if n.CPULimit != nil {
 		what = append(what, "CPU limit changed")
+	}
+	if n.Lend != nil {
+		what = append(what, "lend changed")
 	}
 	if emit != nil {
 		emit("device.changed", m.Row(d), actor, d.Name+" "+strings.Join(what, ", "))

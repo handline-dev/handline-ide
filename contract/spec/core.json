@@ -2511,6 +2511,16 @@
       "default": "off",
       "description": "Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart."
      },
+     "sharing": {
+      "type": "string",
+      "enum": [
+       "always",
+       "busy",
+       "never"
+      ],
+      "default": "busy",
+      "description": "When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet."
+     },
      "network_addresses": {
       "oneOf": [
        {
@@ -2706,6 +2716,22 @@
        }
       ],
       "description": "Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default)."
+     },
+     "sharing": {
+      "oneOf": [
+       {
+        "type": "string",
+        "enum": [
+         "always",
+         "busy",
+         "never"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. null removes the key (back to the default)."
      },
      "network_addresses": {
       "oneOf": [
@@ -6386,7 +6412,7 @@
   },
   {
    "name": "setting.set",
-   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. A setting changes only with the founder's consent: an agent's call is refused with gate founder, saying \"ask: hl propose settings <key>=<value> [--agent|--workspace|--device|--account <name>]\", unless `comment` is the founder's comment on a task the agent holds (their order is their OK); that proposal names any setting at any scope, and the founder's Allow sets it through this call, as the founder. The founder changes any. Each value is checked by its setting's one check, which a settings proposal, a bundle's settings step and workspace.rule.set call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on and cpu_limit_pct are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. A member calls it only for on and cpu_limit_pct, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
+   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. A setting changes only with the founder's consent: an agent's call is refused with gate founder, saying \"ask: hl propose settings <key>=<value> [--agent|--workspace|--device|--account <name>]\", unless `comment` is the founder's comment on a task the agent holds (their order is their OK); that proposal names any setting at any scope, and the founder's Allow sets it through this call, as the founder. The founder changes any. Each value is checked by its setting's one check, which a settings proposal, a bundle's settings step and workspace.rule.set call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on, cpu_limit_pct and lend are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. lend (idle, always or never: when the machine takes heavy runs from the main machine) defaults to idle on the owner's machine and never on another person's; its changed_by in settings.list names who set it. The cluster's sharing (always, busy or never, default busy) is when the main machine's heavy runs go to a lent machine. A member calls it only for on, cpu_limit_pct and lend, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6419,7 +6445,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there."
+      "description": "A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct and lend are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there."
      }
     },
     {
