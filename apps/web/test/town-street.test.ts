@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '@handline/app-core/shared';
-import { BOARD, cityOf, HALL, HELP, HQ, MAIL, ROAD, SITE, type City } from '#src/town/city.ts';
+import { BOARD, cityOf, HELP, HQ, MAIL, ROAD, SETTINGS, SITE, type City } from '#src/town/city.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { cityRoom, U } from '#src/town/street.ts';
@@ -20,16 +20,16 @@ describe('cityRoom', () => {
   const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])]);
   const room = cityRoom(city, 3);
 
-  it('gives the HQ, the town hall and every house a building with a door, the founder starting at the HQ', () => {
-    expect(room.doors.map((d) => d.key).sort()).toEqual(['a', 'b', HQ, HALL].sort());
+  it('gives the HQ and every house a building with a door, the founder starting at the HQ', () => {
+    expect(room.doors.map((d) => d.key).sort()).toEqual(['a', 'b', HQ].sort());
     expect(room.entry).toEqual(room.doors.find((d) => d.key === HQ)?.at);
     expect(new Set(room.blocks.filter((b) => b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.part))).toHaveProperty(
       'size',
-      4,
+      3,
     );
-    // The town hall stands on the lot beside the HQ's, in its block.
-    expect(city.lots.slice(0, 2).map((l) => l.key)).toEqual([HQ, HALL]);
-    expect(city.lots[1].x).toBe(city.lots[0].x + 7);
+    // The HQ's square, a park, lies on the lot beside the HQ's, in its block.
+    expect(city.parks).toContain(city.square);
+    expect(city.square.x).toBe(city.lots[0].x + 7);
   });
 
   it('opens each door into a doorway as deep as its leaves are wide, empty but for its floor and dark back, the founder kept out', () => {
@@ -67,7 +67,7 @@ describe('cityRoom', () => {
   it('keeps the buildings and street things solid for the founder to walk round, and cars off the crossings', () => {
     expect(
       new Set(room.blocks.filter((b) => b.solid && b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.part)),
-    ).toHaveProperty('size', 4);
+    ).toHaveProperty('size', 3);
     const crossings = city.avenues.map((a) => [(a + ROAD) * U, (a + ROAD) * U + 2.4]);
     const cars = room.blocks.filter((b) => b.solid && b.part?.startsWith('car:'));
     expect(cars.length).toBeGreaterThan(0);
@@ -146,7 +146,7 @@ describe('the lots', () => {
   it('follow the order given, three blocks to a strip', () => {
     const city = cityOf(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => house(k, ['working'])));
     const keys = city.lots.map((l) => l.key);
-    expect(keys).toEqual([HQ, HALL, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+    expect(keys).toEqual([HQ, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
     expect(city.avenues).toHaveLength(4);
     expect(at(city, 'h')?.y).toBeGreaterThan(at(city, 'g')?.y ?? Infinity);
     expect(at(city, 'h')?.x).toBe(at(city, HQ)?.x);
@@ -166,10 +166,10 @@ describe("the town's own places", () => {
     expect(flagTop(true)).toBeGreaterThan(flagTop(false));
   });
 
-  it("stands the mailbox, the notice board and the help post on the HQ's pavement, each named and with a free spot before it", () => {
+  it("stands the mailbox, the notice board, the help post and the Settings post on the HQ's pavement, each named and with a free spot before it", () => {
     const room = cityRoom(city, 0);
     const hq = room.doors.find((d) => d.key === HQ)!;
-    for (const key of [MAIL, BOARD, HELP]) {
+    for (const key of [MAIL, BOARD, HELP, SETTINGS]) {
       const stop = room.stops.find((d) => d.key === key);
       expect(stop, key).toBeDefined();
       expect(
