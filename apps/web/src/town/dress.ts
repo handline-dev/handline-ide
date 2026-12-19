@@ -15,6 +15,7 @@ import {
   WORN,
   type Swaps,
 } from '@handline/app-core/look';
+import { tapped } from '#src/town/taps.ts';
 
 /** Where the pictures are: body/<pose>.png, the shared body in its sweater, body/<kind>/<pose>.png the same in another kind of top,
  *  heads/<name>.png, a person's head toward us, away and to the left, in the key colours of any skin, and worn/<kind>.png, what a kind of
@@ -114,7 +115,8 @@ async function headed(look: AgentLook): Promise<HTMLCanvasElement> {
 }
 
 /** The pose sheet at `url` (DIR's, as walk-front.png, or the founder's own) as look `look` wears it, at the sheet's own size: the body in their colours, their
- *  head and what it wears on its neck in each frame, and what the body holds over its head (a mug lifted to the mouth) drawn over it again. */
+ *  head and what it wears on its neck in each frame, and what the body holds over its head (a mug lifted to the mouth) drawn over it again;
+ *  a typing pose made into its frames (taps.ts). */
 export async function worn(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
   if (url === OWN_URL) return ownWorn(look);
   const pose = POSES[nameOf(url)];
@@ -131,7 +133,7 @@ export async function worn(url: string, look: AgentLook): Promise<HTMLCanvasElem
     g.restore();
     if (cover) g.drawImage(own, x, 0, CELL_W, cover, x, 0, CELL_W, cover);
   });
-  return sheet;
+  return tapped(nameOf(url), sheet);
 }
 
 /** The pose sheet at `url` as look `look` wears it, enlarged UP times. */
