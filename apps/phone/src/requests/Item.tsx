@@ -3,7 +3,7 @@ import { useNavigation, type StaticScreenProps } from '@react-navigation/native'
 import { Check, Minus, RotateCw, Undo2, X, type LucideIcon } from 'lucide-react-native';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
-import { turnKey } from '@handline/app-core/requests';
+import { proposalTitle, turnKey } from '@handline/app-core/requests';
 import { agoOrDate, isPerson, previewText, runOutcome, type RunOutcome } from '@handline/app-core/shared';
 import { foundersTurn, verdictOf, verdictWord } from '@handline/app-core/tasks';
 import {
@@ -21,10 +21,11 @@ import {
   type Choice,
 } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
-import type { Prompt, RequestsViewRow, TaskDetail } from '@handline/client';
+import type { Prompt, Proposal, RequestsViewRow, TaskDetail } from '@handline/client';
 import { EndedBar, GoneBar } from '#src/requests/EndedBar.tsx';
 import { firstWorktrees, ProposalAsk, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
+import { useSecretAsk } from '#src/requests/SecretAsk.tsx';
 import { Ask } from '#src/task/Ask.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
@@ -46,6 +47,7 @@ function Row({ row }: { row: string }) {
   const gone = at < 0 && !later.some((l) => same(l.p));
   useHeader(kept, at < 0 ? '' : `${at + 1} / ${turn.length}`);
   if (!kept) return <Screen>{loaded ? <Already /> : <Waiting failed={failed} retry={() => void retry()} />}</Screen>;
+  if (kept.source === 'proposal' && kept.proposal?.kind === 'secret') return <SecretItem p={kept.proposal} gone={gone} />;
   if (kept.source === 'proposal') return <ProposalItem p={kept} gone={gone} />;
   if (kept.source === 'prompt' && kept.agent) return <PromptItem agent={kept.agent} id={kept.id ?? null} gone={gone} />;
   if (kept.task !== null) return <TaskItem task={kept.task} row={kept} gone={gone} />;
@@ -142,6 +144,16 @@ function ProposalItem({ p, gone }: { p: RequestsViewRow; gone: boolean }) {
       <ProposalAsk p={p.proposal} worktrees={picked} pick={end ? undefined : setPicked} />
     </Whole>
   );
+}
+
+/** A secret ask: its fields and Save while it waits, then how it ended. */
+function SecretItem({ p, gone }: { p: Proposal; gone: boolean }) {
+  const nameOf = useNameOf();
+  const listed = useProposals().data?.proposals.find((x) => x.id === p.id) ?? p;
+  const end = listed.state === 'open' ? null : runOutcome(listed);
+  const { body, bar } = useSecretAsk(listed, proposalTitle(listed, nameOf), !end && !gone);
+  const ended = end ? <EndedBar icon={PROPOSAL_ICON[end.mark]} said={end.mark === 'ok' ? 'Saved' : end.word} /> : gone && <GoneBar />;
+  return <Whole bar={bar ?? ended}>{body}</Whole>;
 }
 
 /** `id`: the prompt the row is about; another one the agent stands on since is a row of its own. */

@@ -1,0 +1,112 @@
+// An agent's ask for secrets on the phone: one line per name with its field, or "kept" with Replace, and Deny or Save under it. A
+// value stays on this screen only until it is saved, then is dropped; it never reaches the agent.
+import { Check, EyeOff, KeyRound, X } from 'lucide-react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { day } from '@handline/app-core/shared';
+import { classify, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
+import type { Proposal } from '@handline/client';
+import { Button } from '#src/ui/Button.tsx';
+import { Markdown } from '#src/ui/Markdown.tsx';
+import { useTheme } from '#src/ui/theme.ts';
+import { notice } from '#src/ui/toasts.ts';
+import { Txt } from '#src/ui/Txt.tsx';
+
+type Ask = NonNullable<Proposal['secret']>;
+type Name = Ask['names'][number];
+
+/** The ask's body and its Deny and Save, which share the values typed; `answerable` off once it is answered. */
+export function useSecretAsk(p: Proposal, title: string, answerable: boolean): { body: ReactNode; bar: ReactNode } {
+  const theme = useTheme();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [replacing, setReplacing] = useState<Set<string>>(() => new Set());
+  const save = useWrite('proposal.secret_save');
+  const { asked, answer } = useProposalAnswer(p.id);
+  const names = p.secret?.names ?? [];
+  const open = (n: Name) => !n.kept_at || replacing.has(n.name);
+  // A file's text is chosen on the Mac: a phone field keeps one line.
+  const ready = names.every((n) => !open(n) || (!n.file && !!values[n.name]));
+  const busy = save.isPending || !!asked;
+  const send = () =>
+    save.mutate(
+      { proposal: p.id, subject: p.subject, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v)) },
+      { onSuccess: () => setValues({}), onError: (e) => notice(`Did not save: ${sentence(classify(e))}`) },
+    );
+  const deny = async () => {
+    const r = await answer('reject');
+    if (r.end === 'refused' && r.said) notice(r.said);
+  };
+  const line = (n: Name) => {
+    if (!answerable || !open(n))
+      return (
+        <View style={s.end}>
+          {n.kept_at && <Txt tone="muted">kept · {day(n.kept_at)}</Txt>}
+          {answerable && n.kept_at && (
+            <Pressable onPress={() => setReplacing(new Set([...replacing, n.name]))} hitSlop={8}>
+              <Txt tone="accentInk">Replace</Txt>
+            </Pressable>
+          )}
+        </View>
+      );
+    if (n.file) return <Txt tone="muted">Choose on the Mac</Txt>;
+    return (
+      <TextInput
+        accessibilityLabel={`${n.name} value`}
+        style={[s.input, { color: theme.ink, backgroundColor: theme.raised }]}
+        value={values[n.name] ?? ''}
+        onChangeText={(v) => setValues((was) => ({ ...was, [n.name]: v }))}
+        placeholder="Paste value"
+        placeholderTextColor={theme.hint}
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+    );
+  };
+  const body = (
+    <View style={s.ask}>
+      <View style={s.head}>
+        <KeyRound size={18} color={theme.wait} />
+        <Txt kind="title">{title}</Txt>
+        {names.length > 0 && names.every((n) => n.runs_only) && (
+          <View style={[s.tag, { backgroundColor: theme.raised }]}>
+            <EyeOff size={12} color={theme.muted} />
+            <Txt kind="meta" tone="muted">
+              Hidden from agent
+            </Txt>
+          </View>
+        )}
+      </View>
+      {p.reason && <Markdown text={p.reason} />}
+      <View>
+        {names.map((n) => (
+          <View key={n.name} style={[s.row, { borderColor: theme.line }]}>
+            <Txt style={s.name} numberOfLines={1}>
+              {n.name}
+            </Txt>
+            {line(n)}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+  const bar = answerable ? (
+    <View style={s.bar}>
+      <Button label="Deny" icon={X} busy={asked === 'reject'} disabled={busy} onPress={() => void deny()} style={s.fill} />
+      <Button label="Save" icon={Check} tone="primary" busy={save.isPending} disabled={busy || !ready} onPress={send} style={s.fill} />
+    </View>
+  ) : null;
+  return { body, bar };
+}
+
+const s = StyleSheet.create({
+  ask: { gap: 14 },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  name: { flex: 1, fontFamily: 'Menlo', fontSize: 14 },
+  end: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  input: { width: 170, height: 36, borderRadius: 8, paddingHorizontal: 10, fontSize: 15 },
+  fill: { flex: 1 },
+  bar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+});
