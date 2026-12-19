@@ -2,21 +2,9 @@ import { baseName } from '#src/format/path.ts';
 import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core/shared';
 import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import {
-  Copy,
-  FolderOpen,
-  GitBranch,
-  MessageCircle,
-  Pencil,
-  Pin,
-  PinOff,
-  Settings,
-  Shirt,
-  SquareArrowOutUpRight,
-  Trash2,
-} from 'lucide-react';
+import { Copy, GitBranch, MessageCircle, Pencil, Pin, PinOff, Settings, Shirt, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { OpenInItems, useOpenInApps } from '#src/AgentOpenIn.tsx';
+import { OpenInMenu, useOpenInApps } from '#src/AgentOpenIn.tsx';
 import { choose } from '#src/ui/choose.tsx';
 import { OpenItems, useOpenable } from '#src/layout/openable.tsx';
 import { agentSettingsOf } from '#src/layout/kinds.tsx';
@@ -113,16 +101,15 @@ export function AgentMenu({
     if (!held.length || answer) toast(answer ? deleteSaid(answer, word) : `${word} deleted.`);
   };
 
-  const openIn = (
-    // Opening a folder or an app needs the desktop app on a Mac; in a browser the paths can be copied.
-    <SubMenu label="Open in" icon={<FolderOpen size={14} />}>
-      {apps.length > 0 && <OpenInItems agent={name} apps={apps} />}
+  const openIn = <OpenInMenu agent={name} apps={apps} />;
+  const copyMenu = (
+    <SubMenu label="Copy" icon={<Copy size={14} />}>
       <MenuItem icon={<Copy size={14} />} disabled={!detail?.cwd} onClick={() => detail && copy(detail.cwd, 'folder path')}>
-        Copy folder path
+        Folder path
       </MenuItem>
       {detail?.worktree && (
         <MenuItem icon={<Copy size={14} />} onClick={() => copy(baseName(detail.worktree!.path), 'worktree name')}>
-          Copy worktree name
+          Worktree name
         </MenuItem>
       )}
     </SubMenu>
@@ -146,6 +133,7 @@ export function AgentMenu({
         <OpenItems opens={opens} here={onShow} />
         {openIn}
       </SubMenu>
+      {copyMenu}
       <MenuSeparator />
       {settingsItem}
     </>
@@ -153,6 +141,8 @@ export function AgentMenu({
   const ide = (
     <>
       <OpenItems opens={opens} here={onShow} />
+      {openIn}
+      {copyMenu}
       <MenuSeparator />
       {!seat && (
         <MenuItem icon={<Pencil size={14} />} disabled={renameTo.isPending} onClick={rename}>
@@ -160,7 +150,6 @@ export function AgentMenu({
         </MenuItem>
       )}
       {settingsItem}
-      {openIn}
       <MenuSeparator />
       <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} onClick={() => togglePin(name)}>
         {pinned ? 'Unpin' : 'Pin to top'}
