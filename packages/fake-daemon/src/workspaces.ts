@@ -13,7 +13,7 @@ import { SELF_NODE } from '#src/usage.ts';
 import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTeams } from '#src/teams.ts';
 import type { MoveSide } from '#src/reach.ts';
-import { movedSaid } from '#src/wsmove.ts';
+import { movedSaid, moveSides } from '#src/wsmove.ts';
 
 interface Host {
   sessions: Map<string, Session>;
@@ -334,7 +334,7 @@ export class FakeWorkspaces {
     const fails = other && `${repo.path} is the folder of workspace ${other}`;
     const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails });
     // The daemon's workspaces table has the new row at once, and its watcher says so.
-    if (!other) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    if (!other) this.changed();
     return ok(`Creating workspace ${name}.`, { operation: id });
   }
 
@@ -354,7 +354,7 @@ export class FakeWorkspaces {
       if (changed) this.modes.set(seg, mode);
       said.push(`Its sessions run in ${mode} mode unless an agent says.`);
     } else changed = this.draw(seg, lookOf(key, v), said);
-    if (changed) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    if (changed) this.changed();
     return { value: ok(changed ? said.join(' ') : `${ws.name}'s ${key} is so already.`) };
   }
 
@@ -400,7 +400,7 @@ export class FakeWorkspaces {
       this.folders.set(seg, next[0] ?? '');
       this.added.set(seg, next.slice(1));
     }
-    if (name !== ws.name || next !== paths) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    if (name !== ws.name || next !== paths) this.changed();
     return ok(said.join(' ') || `${add} is a folder of ${ws.name} already.`);
   }
 
@@ -421,20 +421,22 @@ export class FakeWorkspaces {
     return newIcon || newTint;
   }
 
+  /** A write to the workspaces table: the daemon's watcher tells both topics that read it, workspaces.list's and node.status's. */
+  private changed() {
+    this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    this.host.emit('nodes', 'nodes.changed', { data: {} });
+  }
+
   /** workspace.move: the workspace's machine is the one given at once; the copy and the wait for turns are the daemon's. An unknown
    * machine is not_found; what else it refuses, and what it says, is movedSaid's. */
   private move(p: Record<string, unknown>, ok: Ok) {
     const { seg, ws } = this.find(p.workspace);
     if (typeof p.machine !== 'string' || !p.machine) throw invalidParams("machine is a machine's node id", 'machine');
-    const to = this.host.admin.moveSide(p.machine);
-    if (!to) throw new Failure('not_found', `no machine ${p.machine}`, { what: 'machine', name: p.machine });
-    const on = this.machineOf(seg);
-    if (p.machine === on) throw refused({ gate: 'state', reason: `${ws.name} is on ${to.name} already.` });
-    const from = this.host.admin.moveSide(on) ?? { name: on, down: `${on} is offline`, offline: false, gone: false, runs: '' };
+    const { from, to } = moveSides((node) => this.host.admin.moveSide(node), ws, [this.machineOf(seg), p.machine]);
     const said = movedSaid({ ws, from, to, remote: (f) => this.host.admin.worktrees.repos.some((r) => r.path === f) });
     if (p.machine === SELF_NODE) this.machines.delete(seg);
     else this.machines.set(seg, p.machine);
-    this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    this.changed();
     return ok(said);
   }
 
@@ -475,7 +477,7 @@ export class FakeWorkspaces {
     this.machines.delete(seg);
     for (const a of agents) this.works.delete(a);
     this.starting.delete(seg);
-    this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    this.changed();
     return ok(`${name} is deleted.`);
   }
 }
