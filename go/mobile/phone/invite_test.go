@@ -139,7 +139,7 @@ func kept(id string) bool {
 }
 
 // The sign-in page sends the browser to the provider at the account server with this phone's own listener to come back to, which takes
-// only its state and answers the code once.
+// only its state, answers the code once and sends the browser on to the account server's Signed in page.
 func TestASignInPageTakesTheCodeItsBrowserBrings(t *testing.T) {
 	if _, err := startSignInPage("https://as.example", "apple"); err == nil {
 		t.Fatal("a provider the account server has not was taken")
@@ -158,14 +158,22 @@ func TestASignInPageTakesTheCodeItsBrowserBrings(t *testing.T) {
 	if q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") != base64.RawURLEncoding.EncodeToString(sum[:]) || len(p.Verifier()) != 43 {
 		t.Fatalf("the PKCE challenge %q of verifier %q", q.Get("code_challenge"), p.Verifier())
 	}
-	if got := status(t, back.String()+"?code=x&state=wrong"); got != http.StatusNotFound {
+	if got, _ := visit(t, back.String()+"?code=x&state=wrong"); got != http.StatusNotFound {
 		t.Fatalf("another state: %d", got)
 	}
-	if got := status(t, back.String()+"?code=one&state="+q.Get("state")); got != http.StatusOK {
-		t.Fatalf("the browser back: %d", got)
+	if got, to := visit(t, back.String()+"?code=one&state="+q.Get("state")); got != http.StatusFound || to != "https://as.example/v1/signin/done" {
+		t.Fatalf("the browser back: %d to %q", got, to)
 	}
 	if code, err := p.Code(); err != nil || code != "one" {
 		t.Fatalf("code %q %v", code, err)
+	}
+	failed, _ := startSignInPage("https://as.example", "google")
+	q = mustQuery(failed.URL())
+	if got, to := visit(t, q.Get("redirect_uri")+"?error=access_denied&state="+q.Get("state")); got != http.StatusFound || to != "https://as.example/v1/signin/failed" {
+		t.Fatalf("the browser back without a code: %d to %q", got, to)
+	}
+	if _, err := failed.Code(); err == nil {
+		t.Fatal("a sign-in with no code gave a code")
 	}
 	closed, _ := startSignInPage("https://as.example", "google")
 	closed.Stop()
@@ -174,12 +182,19 @@ func TestASignInPageTakesTheCodeItsBrowserBrings(t *testing.T) {
 	}
 }
 
-func status(t *testing.T, u string) int {
+// visit asks for u as a browser would, without following a redirect: the status and where it sends the browser.
+func visit(t *testing.T, u string) (int, string) {
 	t.Helper()
-	r, err := http.Get(u)
+	c := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	r, err := c.Get(u)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.Body.Close()
-	return r.StatusCode
+	return r.StatusCode, r.Header.Get("Location")
+}
+
+func mustQuery(u string) url.Values {
+	p, _ := url.Parse(u)
+	return p.Query()
 }

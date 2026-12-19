@@ -127,6 +127,7 @@ test('follow and the update check only from the window', async () => {
 
 test('the page lists, joins, signs in with an invite, leaves and takes over clusters only from the window and with the right arguments', async () => {
   const seen: unknown[] = [];
+  const finished: boolean[] = [];
   const blue = { id: 'abcd0123', name: 'Blue Harbor', daemon: 'wss://m.local:7443/rpc', token: 't', reachable: true, master: false };
   const c = new ClusterCalls(ORIGIN, {
     list: () => [blue],
@@ -141,7 +142,7 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
     },
     browserCode: async (provider) => {
       if (provider === 'github') throw new Error('Not signed in');
-      return { code: 'one-time', verifier: 'v' };
+      return { code: 'one-time', verifier: 'v', finish: (ok) => void finished.push(ok) };
     },
     decline: async (link) => void seen.push(`decline ${link}`),
     leave: async (id) => void seen.push(id),
@@ -178,6 +179,11 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   assert.deepEqual(await c.browserCode(top, 'github'), { ok: false, code: 'cannot_sign_in', message: 'Not signed in' });
   assert.equal((await c.browserCode(top, 'apple')).ok, false);
   assert.equal((await c.browserCode(evil, 'google')).ok, false);
+  assert.equal(c.browserDone(evil, { code: 'one-time', ok: true }).ok, false);
+  assert.equal(c.browserDone(top, { code: 'other', ok: true }).ok, false);
+  assert.deepEqual(c.browserDone(top, { code: 'one-time', ok: true }), { ok: true });
+  assert.equal(c.browserDone(top, { code: 'one-time', ok: true }).ok, false, 'told once');
+  assert.deepEqual(finished, [true]);
   assert.deepEqual(await c.decline(top, INVITE), { ok: true });
   assert.equal((await c.decline(top, 7)).ok, false);
   assert.equal((await c.decline(evil, INVITE)).ok, false);

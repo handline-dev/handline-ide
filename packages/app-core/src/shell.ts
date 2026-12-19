@@ -308,6 +308,8 @@ export interface ShellApi {
   browserSignIn?(
     provider: 'google' | 'github',
   ): Promise<{ ok: true; code: string; verifier: string } | Fail<'bad_request' | 'cannot_sign_in'>>;
+  /** signin.start redeemed a browserSignIn code: its browser, still waiting, is shown the Signed in page when `ok`, else the error page. */
+  browserSignInDone?(a: { code: string; ok: boolean }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Drops an invite signed in for but not joined: the sign-in this Mac kept for it goes. */
   inviteDecline?(link: string): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_decline'>>;
   /** Leaves a joined cluster: Off there first (its agents here hand over), this Mac's device revoked, its engine stopped and removed.

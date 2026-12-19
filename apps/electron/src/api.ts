@@ -104,6 +104,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     inviteSignIn: (a) => call(CHANNELS.inviteSignIn, a),
     inviteDecline: (link) => call(CHANNELS.inviteDecline, link),
     browserSignIn: (provider) => call(CHANNELS.browserSignIn, provider),
+    browserSignInDone: (a) => call(CHANNELS.browserSignInDone, a),
     leaveCluster: (id) => call(CHANNELS.leaveCluster, id),
     takeNotes: () => call(CHANNELS.takeNotes),
     onNotes: pushed(ipc, CHANNELS.notes),

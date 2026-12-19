@@ -168,7 +168,7 @@ export function serveClusters(o: {
           },
           browserCode: async () => {
             await new Promise((r) => setTimeout(r, 600));
-            return { code: 'fake-code', verifier: 'fake-verifier' };
+            return { code: 'fake-code', verifier: 'fake-verifier', finish: () => undefined };
           },
           decline: async () => {},
           leave: async (id) => {
@@ -194,6 +194,7 @@ export function serveClusters(o: {
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
   ipcMain.handle(CHANNELS.inviteSignIn, (e, arg) => calls.signIn(e, arg));
   ipcMain.handle(CHANNELS.browserSignIn, (e, arg) => calls.browserCode(e, arg));
+  ipcMain.handle(CHANNELS.browserSignInDone, (e, arg) => calls.browserDone(e, arg));
   ipcMain.handle(CHANNELS.inviteDecline, (e, arg) => calls.decline(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));
   ipcMain.handle(CHANNELS.promoteCluster, (e, arg) => calls.promote(e, arg));

@@ -54,6 +54,9 @@ new invite adds a device.
    `?error=access_denied&state=<state>`. The code works once, for 3 minutes.
 3. `POST /v1/signin/token` `{"code", "code_verifier", "device": {"kind", "enc_pub"}, "invite"?}` answers the grant below. A
    missing or wrong verifier answers `400 invalid_grant` and spends the code.
+4. The listener holds the browser until the code is redeemed, then sends it on to `GET /v1/signin/done` (Signed in) or, when
+   the sign-in did not finish or the redeem failed, `GET /v1/signin/failed`, whose Open Handline is `handline://open`.
+   On the phone the sign-in sheet closes as soon as the code arrives, so its listener sends the browser on at once.
 
 ### A machine without a browser (device code)
 

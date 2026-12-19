@@ -7,49 +7,73 @@ import type { AddressInfo } from 'node:net';
 export type Provider = 'google' | 'github';
 /** A browser sign-in's one-time code and the PKCE verifier the account server redeems it with. */
 export type BrowserCode = { code: string; verifier: string };
-
-const PAGE = (said: string) =>
-  `<!doctype html><meta charset="utf-8"><title>Handline</title><body style="font:15px system-ui;margin:3em">${said}</body>`;
+/** A browser sign-in's code; `finish` tells the browser, still waiting on the listener, whether redeeming the code signed in. */
+export type BrowserSignIn = BrowserCode & { finish: (ok: boolean) => void };
 
 /** Signs in at `server` with `provider`: resolves the one-time code and its verifier, rejects when the person did not sign in or after
- * `waitMs`. */
+ * `waitMs`. The browser is sent on to the account server's own Signed in or error page once `finish` is called, or as failed after
+ * `finishMs`. */
 export function browserSignIn(o: {
   server: string;
   provider: Provider;
   open: (url: string) => Promise<void> | void;
   waitMs?: number;
-}): Promise<BrowserCode> {
+  finishMs?: number;
+}): Promise<BrowserSignIn> {
   const route = `/${randomBytes(16).toString('hex')}`;
   const state = randomBytes(24).toString('hex');
   const verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const base = o.server.replace(/\/+$/, '');
   return new Promise((resolve, reject) => {
     let timer: NodeJS.Timeout | undefined;
-    const end = (err: Error | null, code = '') => {
+    const close = () => {
       clearTimeout(timer);
       srv.close();
       srv.closeAllConnections();
-      if (err) reject(err);
-      else resolve({ code, verifier });
+    };
+    const fail = (err: Error) => {
+      close();
+      reject(err);
+    };
+    let answered = false;
+    let codeTaken = false;
+    // The browser's request that brought the code, held until the redeem answers; a reload of that tab takes its place.
+    let held: http.ServerResponse | null = null;
+    const answer = (page: 'done' | 'failed') => {
+      if (answered) return;
+      answered = true;
+      clearTimeout(timer);
+      srv.close();
+      if (!held || held.destroyed) return srv.closeAllConnections();
+      held.writeHead(302, { location: `${base}/v1/signin/${page}`, connection: 'close' }).end(() => srv.closeAllConnections());
     };
     const srv = http.createServer((req, res) => {
       const u = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (u.pathname !== route || u.searchParams.get('state') !== state) {
+      const code = u.searchParams.get('code');
+      if (answered || u.pathname !== route || u.searchParams.get('state') !== state || (codeTaken && !code)) {
         res.writeHead(404).end();
         return;
       }
-      const code = u.searchParams.get('code');
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' });
-      res.end(PAGE(code ? 'Signed in' : 'Not signed in'));
-      end(code ? null : new Error('Not signed in'), code ?? '');
+      held = res;
+      if (!code) {
+        answer('failed');
+        reject(new Error('Not signed in'));
+        return;
+      }
+      if (codeTaken) return;
+      codeTaken = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => answer('failed'), o.finishMs ?? FINISH_MS);
+      resolve({ code, verifier, finish: (ok) => answer(ok ? 'done' : 'failed') });
     });
-    srv.on('error', (e) => end(e));
+    srv.on('error', (e) => fail(e));
     srv.listen(0, '127.0.0.1', () => {
       const back = `http://127.0.0.1:${(srv.address() as AddressInfo).port}${route}`;
       const q = new URLSearchParams({ redirect_uri: back, state, code_challenge: challenge, code_challenge_method: 'S256' });
-      timer = setTimeout(() => end(new Error('Sign-in timed out')), o.waitMs ?? WAIT_MS);
-      Promise.resolve(o.open(`${o.server.replace(/\/+$/, '')}/v1/signin/${o.provider}?${q.toString()}`)).catch((e: unknown) =>
-        end(e instanceof Error ? e : new Error(String(e))),
+      timer = setTimeout(() => fail(new Error('Sign-in timed out')), o.waitMs ?? WAIT_MS);
+      Promise.resolve(o.open(`${base}/v1/signin/${o.provider}?${q.toString()}`)).catch((e: unknown) =>
+        fail(e instanceof Error ? e : new Error(String(e))),
       );
     });
   });
@@ -57,3 +81,5 @@ export function browserSignIn(o: {
 
 /** How long a sign-in waits for the browser: the person may pick an account or sign in to the provider first. */
 const WAIT_MS = 5 * 60_000;
+/** How long the browser waits on the listener for the code's redeem before it is shown the error page. */
+const FINISH_MS = 2 * 60_000;
