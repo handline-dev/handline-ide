@@ -33,6 +33,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
 | `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
 | `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
+| `secret.mode` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role, state | decided: change secret mode |
 | `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
@@ -154,6 +155,10 @@ Keep a secret the founder put in: the cluster's with no scope named, a workspace
 ### `secret.remove`
 
 Delete a secret at its scope (on a helper, its agent's); none there is no error. A session launched after it no longer gets it (or gets a wider scope's of the same name).
+
+### `secret.mode`
+
+Move a kept secret between the agents' sessions and runs only at its scope (on a helper, its agent's), without its value: one write, so the name stays one secret there. Already in that mode alone is no change, and a name kept in both modes keeps the one asked for; none of the name kept there is refused, gate state. A session launched after it gets it as the new mode; a run proposal names it once it is runs only.
 
 ### `warning.dismiss`
 

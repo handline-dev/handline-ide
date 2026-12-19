@@ -178,3 +178,53 @@ func TestANameIsOneSecretPerOwnerSoSettingItInOneModeDropsTheOther(t *testing.T)
 		t.Fatalf("undo kept the session one: %v", v)
 	}
 }
+
+// SetMode moves a kept value to the other mode, leaving one secret of the name; already so changes nothing, and none kept is ErrNotKept.
+func TestSetModeMovesTheKeptValueWithNoCopyLeft(t *testing.T) {
+	s := newStore(t)
+	if err := s.SetMode(Agent, "a1", "KEY", ForRuns); !errors.Is(err, ErrNotKept) {
+		t.Fatalf("none kept: %v", err)
+	}
+	if err := s.Set(Agent, "a1", "KEY", "v1", ForSessions); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMode(Agent, "a1", "KEY", ForRuns); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.P.Get(NS, "run.agent.a1.KEY"); v != "v1" {
+		t.Fatalf("the runs-only one: %q", v)
+	}
+	if list, _ := s.List(); len(list) != 1 || !list[0].Runs {
+		t.Fatalf("after the move: %+v", list)
+	}
+	if err := s.SetMode(Agent, "a1", "KEY", ForRuns); err != nil {
+		t.Fatalf("already runs only: %v", err)
+	}
+	if err := s.SetMode(Agent, "a1", "KEY", ForSessions); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Values("a1", ""); v["KEY"] != "v1" {
+		t.Fatalf("back to sessions: %v", v)
+	}
+	if list, _ := s.List(); len(list) != 1 || list[0].Runs {
+		t.Fatalf("after the move back: %+v", list)
+	}
+}
+
+// A name kept in both modes, as before a name was one secret per owner, keeps the value of the mode asked for and loses the other.
+func TestSetModeOnANameKeptInBothModesKeepsTheOneAskedFor(t *testing.T) {
+	s := newStore(t)
+	if err := s.P.Put(NS, "agent.a1.KEY", "env"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.P.Put(NS, "run.agent.a1.KEY", "run"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMode(Agent, "a1", "KEY", ForRuns); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.List()
+	if v, _ := s.P.Get(NS, "run.agent.a1.KEY"); len(list) != 1 || !list[0].Runs || v != "run" {
+		t.Fatalf("after runs only: %+v %q", list, v)
+	}
+}

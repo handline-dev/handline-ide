@@ -1324,6 +1324,17 @@ export interface CoreMethods {
   runs_only?: boolean;
   request_id: RequestId;
 }; result: Accepted };
+  "secret.mode": { params: {
+  /** The secret's environment variable name. */
+  name: string;
+  /** An agent's own. */
+  agent?: Who;
+  /** A workspace's own, by its name. */
+  workspace?: string;
+  /** true keeps it for runs only (no session gets it), false gives it to the agents' sessions. */
+  runs_only: boolean;
+  request_id: RequestId;
+}; result: Accepted };
   "warning.dismiss": { params: {
   /** The warning's id: PendingRequest.id of a row whose source is machine. */
   id: string;
@@ -1446,6 +1457,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "secrets.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "secret.set": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "secret.remove": { role: "owner", callers: ["owner"], write: true, since: 1 },
+  "secret.mode": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "warning.dismiss": { role: "owner", callers: null, write: true, since: 1 },
   "screen.list": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.shot": { role: "agent", callers: ["agent"], write: false, since: 1 },
@@ -1487,7 +1499,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "warning.dismiss" | "screen.always_remove"]: { kind: WriteKind; label: string } | false } = {
+export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "secret.mode" | "warning.dismiss" | "screen.always_remove"]: { kind: WriteKind; label: string } | false } = {
   "daemon.pause": {"kind": "authored", "label": "pause new work"},
   "daemon.resume": {"kind": "authored", "label": "resume new work"},
   "run.set": {"kind": "decided", "label": "keep a shared run"},
@@ -1498,6 +1510,7 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "setting.set": {"kind": "authored", "label": "save setting"},
   "secret.set": {"kind": "decided", "label": "save secret"},
   "secret.remove": {"kind": "decided", "label": "remove secret"},
+  "secret.mode": {"kind": "decided", "label": "change secret mode"},
   "warning.dismiss": {"kind": "authored", "label": "dismiss a warning"},
   "screen.always_remove": {"kind": "authored", "label": "remove always-allowed app"},
 };

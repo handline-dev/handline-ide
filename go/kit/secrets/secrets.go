@@ -31,6 +31,9 @@ const (
 // ErrBadName is a name or scope no secret can have.
 var ErrBadName = errors.New("not a secret's name")
 
+// ErrNotKept is a secret asked of a scope and target that keep none of that name.
+var ErrNotKept = errors.New("no such secret")
+
 // Entry is a secret without its value: its name, where it is kept, whether it is kept for runs only and when it was set (unix seconds).
 type Entry struct {
 	Name, Scope, Target string
@@ -155,6 +158,31 @@ func (s Store) SetAll(scope, target string, values map[string]string, runs bool)
 		}
 	}
 	return undo, nil
+}
+
+// SetMode keeps the secret of that name at that scope and target for runs only, or for the agents' sessions, moving its value from the
+// other mode in one Set; already so, and kept in that mode alone, is no change. A name kept in both modes (as before a name was one secret
+// per owner) keeps the value of the mode asked for. ErrNotKept when none of the name is kept there. The value goes from file to file only.
+func (s Store) SetMode(scope, target, name string, runs bool) error {
+	want, err := file(scope, target, name, runs)
+	if err != nil {
+		return err
+	}
+	other, _ := file(scope, target, name, !runs) // the same name and scope, checked just above
+	value, had := s.P.Get(NS, want)
+	_, also := s.P.Get(NS, other)
+	switch {
+	case had && !also:
+		return nil
+	case !had:
+		if value, had = s.P.Get(NS, other); !had {
+			if _, serr := os.Lstat(filepath.Join(s.Folder(), other)); serr == nil {
+				return fmt.Errorf("the secret kept as %s cannot be read, so its mode is not changed", other)
+			}
+			return fmt.Errorf("%w: %s is not kept there", ErrNotKept, name)
+		}
+	}
+	return s.Set(scope, target, name, value, runs)
 }
 
 // Remove deletes it; none is no error.

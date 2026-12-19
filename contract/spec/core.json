@@ -6656,6 +6656,83 @@
    ]
   },
   {
+   "name": "secret.mode",
+   "summary": "Move a kept secret between the agents' sessions and runs only at its scope (on a helper, its agent's), without its value: one write, so the name stays one secret there. Already in that mode alone is no change, and a name kept in both modes keeps the one asked for; none of the name kept there is refused, gate state. A session launched after it gets it as the new mode; a run proposal names it once it is runs only.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "name",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The secret's environment variable name."
+     }
+    },
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "An agent's own."
+     }
+    },
+    {
+     "name": "workspace",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A workspace's own, by its name."
+     }
+    },
+    {
+     "name": "runs_only",
+     "required": true,
+     "schema": {
+      "type": "boolean",
+      "description": "true keeps it for runs only (no session gets it), false gives it to the agents' sessions."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "change secret mode"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state"
+   ],
+   "x-callers": [
+    "owner"
+   ]
+  },
+  {
    "name": "warning.dismiss",
    "summary": "Dismiss one of the daemon's warnings to the founder (a requests.view alert, a row whose source is machine) for as long as its cause lasts.",
    "paramStructure": "by-name",
