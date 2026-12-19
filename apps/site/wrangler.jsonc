@@ -5,7 +5,11 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "handline.dev", "custom_domain": true }], // local-ref-ok: the domain
+  // A custom domain makes its DNS record itself, so the zone needs no hand-made records.
+  "routes": [
+    { "pattern": "handline.dev", "custom_domain": true }, // local-ref-ok: the domain
+    { "pattern": "www.handline.dev", "custom_domain": true }, // local-ref-ok: the domain
+  ],
   // Every address serves index.html: the page reads /join/<ticket> itself.
   "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
 }
