@@ -122,6 +122,37 @@ func (e *Env) secretRemoveMethod(_ *rpc.Conn, p map[string]any) (any, error) {
 	return e.secretWrite(p, false)
 }
 
+// secretModeMethod is secret.mode: it moves a kept secret between the agents' sessions and runs only, its value never leaving the store.
+func (e *Env) secretModeMethod(_ *rpc.Conn, p map[string]any) (any, error) {
+	name, _ := p["name"].(string)
+	runs, ok := p["runs_only"].(bool)
+	if !ok {
+		return nil, rpc.BadRequestError("runs_only is true for runs only, false for the agents' sessions", "runs_only", rpc.InvalidParams)
+	}
+	scope, target, err := e.secretScope(p)
+	if err != nil {
+		return nil, err
+	}
+	secretSaveMu.Lock()
+	defer secretSaveMu.Unlock()
+	err = secrets.New(e.Home).SetMode(scope, target, name, runs)
+	switch {
+	case errors.Is(err, protected.ErrNotTheFounder):
+		return nil, rpc.Refused(err.Error(), "role", "")
+	case errors.Is(err, secrets.ErrBadName):
+		return nil, rpc.BadRequestError(err.Error(), "name", rpc.InvalidParams)
+	case errors.Is(err, secrets.ErrNotKept):
+		return nil, rpc.Refused(fmt.Sprintf("%s is not kept for the %s: keep it first", name, scope), "state", "")
+	case err != nil:
+		return nil, err
+	}
+	said := fmt.Sprintf("%s reaches the %s's sessions", name, scope)
+	if runs {
+		said = fmt.Sprintf("%s is kept for the %s's runs only", name, scope)
+	}
+	return map[string]any{"accepted": true, "said": said}, nil
+}
+
 // secretWrite keeps or deletes one secret. The method keeps no reply (Unkept): a reply kept for a retry is kept with its params.
 func (e *Env) secretWrite(p map[string]any, set bool) (any, error) {
 	name, _ := p["name"].(string)

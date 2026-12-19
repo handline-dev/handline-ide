@@ -85,6 +85,7 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("secrets.list", rpc.Method{Handler: e.secretsListMethod, Read: true})
 	s.Register("secret.set", rpc.Method{Unkept: true, Handler: e.secretSetMethod})
 	s.Register("secret.remove", rpc.Method{Unkept: true, Handler: e.secretRemoveMethod})
+	s.Register("secret.mode", rpc.Method{Handler: e.secretModeMethod})
 	s.Register("proposal.secret_save", rpc.Method{Unkept: true, Handler: e.secretSaveMethod}) // its params hold the values
 }
 
