@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Hourglass, Pause } from 'lucide-react';
-import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
+import { useAccounts, useAgentDetail, useAgents, useNameOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { type Activity, activityOf } from '@handline/app-core/shared';
 import { holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
@@ -27,10 +27,11 @@ function jobsLine(a: { background?: unknown[] }, act: string | null) {
 export function useHoldLine(agent: string) {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const me = useMe();
+  const nameOf = useNameOf();
   const act = a ? activityOf(a) : null;
   const login = useNeedsLogin(a, act);
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
-  const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
+  const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a, nameOf(agent)) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   const shownElsewhere = asked || login || a?.needs_you?.source === 'daemon';
   if (a && waits && !shownElsewhere) return { act: markActOf(a, me), line: (<WaitsFoot agent={agent} tasks={waits} />) as ReactNode };
@@ -48,7 +49,7 @@ const loadLine = (a: { status?: { reason: string; text: string } | null }) =>
     : null;
 
 /** A closed agent a message woke, until the message is typed: who, and the daemon's step. */
-const wakingLine = (a: Parameters<typeof holdLine>[0] & { name: string }) => [`Waking ${a.name}…`, holdLine(a)].filter(Boolean).join(' · ');
+const wakingLine = (a: Parameters<typeof holdLine>[0], name: string) => [`Waking ${name}…`, holdLine(a)].filter(Boolean).join(' · ');
 
 /** Over a task's comment box while its holder wakes for the comment: the chat foot's mark and words. */
 export function WakeLine({ agent }: { agent: string }) {

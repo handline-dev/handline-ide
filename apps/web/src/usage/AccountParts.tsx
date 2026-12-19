@@ -26,7 +26,7 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
       title={`Remove ${a.label}?`}
       description={
         <>
-          Type <b className="text-fg">{a.name}</b> to confirm
+          Type <b className="text-fg">{a.label}</b> to confirm
         </>
       }
       size="sm"
@@ -35,9 +35,9 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
           <Button onClick={() => close(false)}>Cancel</Button>
           <Button
             variant="danger"
-            disabled={!would || typed !== a.name}
+            disabled={!would || typed.trim() !== a.label}
             busy={remove.isPending}
-            onClick={() => remove.mutate({ account: a.name, confirm: typed }, { onSuccess: () => close(true) })}
+            onClick={() => remove.mutate({ account: a.name, confirm: a.name }, { onSuccess: () => close(true) })}
           >
             Remove
           </Button>
