@@ -4,6 +4,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, 
 import { saidNo, useAgents, useNav, useRead, useRequests } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
+import { sweepLaid } from '#src/persist/tabState.ts';
+import { PLACES } from '#src/town/placesKept.ts';
 import { useTurnCount } from '#src/requests/shared.tsx';
 import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
@@ -83,7 +85,8 @@ export function TownTab() {
   // A joined building gone back to waits for its cluster's read, rather than show the city first.
   const pending = !joined || joined.some((a) => a.pending);
   const read = mine && !!joined && !(pending && picked && splitSpace(picked).cluster);
-  const [windows, setWindows] = usePersisted<Windows>('town-places', NONE);
+  const [windows, setWindows] = usePersisted<Windows>(PLACES, NONE);
+  useEffect(() => sweepLaid(), [windows]);
   // The demo office's tour (Tour.tsx) is up in place of the town until it ends or the founder goes anywhere.
   const [touring, setTouring] = useState(false);
   // The step a Back or Forward brought, until the Nearby window has taken it up.
@@ -313,7 +316,7 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
     for (const c of takeCarried()) {
       const { agent: bare } = splitSpace(c.opens);
       if (bare.startsWith('chat:')) toAgent(agentOf(c.opens) ?? bare);
-      else show(c.opens, c.title, { from: c.from });
+      else show(c.opens, c.title, { from: c.from, tab: c.tab });
     }
   });
   useEffect(() => arrive(), []);

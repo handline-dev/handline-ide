@@ -175,12 +175,12 @@ export function webPage(tab: string) {
   };
 }
 
-/** The slot the tab's page is laid over: the newest on screen. */
-const slotOf = (tab: string) =>
-  slots
-    .get(tab)
-    ?.filter((b) => b.isConnected)
-    .at(-1);
+/** The slot the tab's page is laid over: the newest drawn, else the newest on screen. The IDE and the town show one tab each in a slot
+ *  of its own (layout/carry.ts), and the IDE's stays mounted, not drawn, under the town. */
+function slotOf(tab: string) {
+  const on = slots.get(tab)?.filter((b) => b.isConnected) ?? [];
+  return [...on].reverse().find((b) => b.checkVisibility({ visibilityProperty: true })) ?? on.at(-1);
+}
 
 /** Where the tab's page shows: an empty box its page is laid over. */
 export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null | undefined; children?: ReactNode }) {

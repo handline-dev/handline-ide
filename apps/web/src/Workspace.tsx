@@ -66,14 +66,14 @@ export function openFrom(
   const opens = carryIn(bare, agent);
   const title = labelOf(opens, nameOf);
   const { id, from: by } = made;
-  const asked = id ? askedOf({ id, opens }) : by === undefined ? askedIn(opens, agent) : { opens, from: by };
+  const asked = id ? askedOf({ id, opens, from: by }) : by === undefined ? askedIn(opens, agent) : { opens, from: by };
   // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
   const at =
     how === 'here' || how === 'tab' || ownedBy(opens)?.kind === 'screen'
-      ? panes(root).find((p) => p.tabs.some((t) => isTab(t, asked)))
+      ? (panes(root).find((p) => p.tabs.some((t) => t.id === id)) ?? panes(root).find((p) => p.tabs.some((t) => isTab(t, asked))))
       : undefined;
   if (at) {
-    dispatch({ type: 'show', ...asked, title });
+    dispatch({ type: 'show', ...asked, title, id });
     return focus(at.id);
   }
   // A plain click takes the shown tab there, as a browser's does, unless that tab or the target is live (isLiveTab) or pinned.

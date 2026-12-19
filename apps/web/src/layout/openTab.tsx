@@ -5,7 +5,7 @@ import { MAC } from '#src/ui/keys.ts';
 import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 export type How = 'here' | 'tab' | 'side' | 'below';
-/** `id`: a Web tab made already, opened under its own id. `from`: the agent a page is opened from, when that is not the one shown where
+/** `id`: a tab made already (a Web tab an agent asked for, a tab carried from the town), opened under its own id. `from`: the agent a page is opened from, when that is not the one shown where
  * it was asked; null for no agent. */
 export type Made = { id?: string; from?: string | null };
 export type Open = (opens: string, how?: How, made?: Made) => void;

@@ -2,7 +2,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { names, read, write } from '#src/persist/kv.ts';
-import { heldCount, strayTabNames, sweepTabState as sweepIds, TabId, tabIds, useTabState, viewOf } from '#src/persist/tabState.ts';
+import { laysTabs } from '#src/persist/laid.ts';
+import {
+  heldCount,
+  strayTabNames,
+  sweepLaid,
+  sweepTabState as sweepIds,
+  TabId,
+  tabIds,
+  useTabState,
+  viewOf,
+} from '#src/persist/tabState.ts';
 import { initial, panes, reduce, type Action, type Node, type Pane } from '#src/layout/tree.ts';
 
 const run = (root: Node, ...actions: Action[]) => actions.reduce(reduce, root);
@@ -104,5 +114,24 @@ describe('tab state', () => {
     sweep(root);
     expect(names('tab/')).toEqual([`tab/${live}/url`]);
     expect(read('not-a-tab', [])).toEqual(['x']);
+  });
+
+  it('a tab the IDE and the town share keeps what it stores while either layout has it', () => {
+    const ide = workspace();
+    const shared = tabOf(ide, 'tasks').t.id;
+    const usage = initial('usage') as Pane;
+    const townOnly = usage.tabs[0].id;
+    const town: Pane = { ...usage, tabs: [...usage.tabs, tabOf(ide, 'tasks').t] };
+    let ideNow = ide;
+    laysTabs('ide', () => [ideNow]);
+    laysTabs('town', () => [town]);
+    write(`tab/${shared}/url`, 'https://example.com');
+    write(`tab/${townOnly}/url`, 'https://town.dev');
+    ideNow = initial();
+    sweepLaid();
+    expect(names('tab/').sort()).toEqual([`tab/${shared}/url`, `tab/${townOnly}/url`].sort());
+    laysTabs('town', () => []);
+    sweepLaid();
+    expect(names('tab/')).toEqual([]);
   });
 });

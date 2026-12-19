@@ -52,8 +52,8 @@ export type WindowAction =
    *  window it lands in widens for the new column (columnIn). */
   | { type: 'tree'; action: Action; grow?: Grow | null }
   /** Brings up the tab that opens this wherever it is, else opens it in `pane` while a window holds it, else in a new window in the
-   *  place at `side` while it is free, else in the other place. */
-  | ({ type: 'show'; title: string; pane?: string; side?: Side } & Asked)
+   *  place at `side` while it is free, else in the other place. `id`: the tab as the IDE has it, which it is here too (tree.ts). */
+  | ({ type: 'show'; title: string; pane?: string; side?: Side; id?: string } & Asked)
   /** Into the place at `side`: a window of its own there, or tabs joining the one there. */
   | { type: 'place'; what: Moving; side: Side }
   | { type: 'width'; side: Side; w: number }
@@ -234,7 +234,7 @@ function change(w: Windows, a: WindowAction): Windows {
       }
       // Nothing is open twice in the town: what a tab bar asks to show or open comes up wherever it is open already.
       if (act.type === 'show' || (act.type === 'open' && holdsOpen(w, act)))
-        return change(w, { type: 'show', opens: act.opens, from: act.from, title: act.title });
+        return change(w, { type: 'show', opens: act.opens, from: act.from, title: act.title, id: act.id });
       if (act.type === 'move') {
         const from = sideHolding(w, act.from);
         if (from && !holds(w[from]!.root, act.to.pane))
@@ -248,14 +248,15 @@ function change(w: Windows, a: WindowAction): Windows {
     }
     case 'show': {
       const asked = { opens: a.opens, from: a.from };
-      const at = allPanes(w).find((p) => p.tabs.some((t) => isTab(t, asked)));
-      if (at) return onTree(inView(w, sideHolding(w, at.id)!), at.id, (n) => reduce(n, { type: 'show', ...asked, title: a.title }));
+      const at = allPanes(w).find((p) => p.tabs.some((t) => t.id === a.id)) ?? allPanes(w).find((p) => p.tabs.some((t) => isTab(t, asked)));
+      if (at)
+        return onTree(inView(w, sideHolding(w, at.id)!), at.id, (n) => reduce(n, { type: 'show', ...asked, title: a.title, id: a.id }));
       if (a.pane && allPanes(w).some((p) => p.id === a.pane))
-        return onTree(w, a.pane, (n) => reduce(n, { type: 'open', ...asked, title: a.title, to: { pane: a.pane! } }));
+        return onTree(w, a.pane, (n) => reduce(n, { type: 'open', ...asked, title: a.title, to: { pane: a.pane! }, id: a.id }));
       // A new thing goes to the free place or the window in view; only with neither does a hidden window come out with it.
       const side = a.side ?? 'right';
       const to = freeOf(w, side) ?? [side, other(side)].find((s) => !w[s]?.hidden) ?? side;
-      return into(w, { pane: paneOn(asked, a.title), side: to });
+      return into(w, { pane: paneOn(asked, a.title, a.id), side: to });
     }
     case 'place': {
       const from = 'tabs' in a.what ? sideHolding(w, a.what.from) : undefined;

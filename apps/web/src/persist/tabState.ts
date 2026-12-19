@@ -3,6 +3,7 @@
 // or Web tab keeps in storage goes with its tab.
 import { createContext, useContext, useState } from 'react';
 import { names, write } from '#src/persist/kv.ts';
+import { laidTrees } from '#src/persist/laid.ts';
 import { panes, type Node } from '#src/layout/tree.ts';
 import { dropWebPages, webPageTabs } from '#src/tools/webPages.tsx';
 import { sweep, webAgents } from '#src/tools/webAgents.ts';
@@ -69,4 +70,14 @@ export function sweepTabState(laid: ReadonlySet<string>) {
   webAgents.set(state);
   for (const n of strayTabNames(names('tab/'), keep)) write(n, undefined);
   dropWebPages(keep, { byPerson: true });
+}
+
+let swept: string | null = null;
+
+/** Sweeps what no layout (persist/laid.ts) has, once their tab ids change. */
+export function sweepLaid() {
+  const ids = tabIds(laidTrees());
+  if (ids === swept) return;
+  swept = ids;
+  sweepTabState(new Set(ids.split(' ')));
 }

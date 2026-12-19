@@ -12,7 +12,11 @@ const pane = (id: string, active: string, tabs: [string, string?][]): Node => ({
 describe('what the mode switch carries', () => {
   it("is every tab with something open, each tab bar's shown one last", () => {
     const tabs = openTabsOf([pane('p', 'b', [['a', 'chat:x'], ['b', 'tasks'], ['e']]), pane('q', 'c', [['c', 'usage']])]);
-    expect(tabs.map((t) => t.opens)).toEqual(['chat:x', 'tasks', 'usage']);
+    expect(tabs.map((t) => [t.opens, t.tab])).toEqual([
+      ['chat:x', 'a'],
+      ['tasks', 'b'],
+      ['usage', 'c'],
+    ]);
   });
 
   it('is given once, and nothing when the mode left had no reader', () => {

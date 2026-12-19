@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { read, write } from '#src/persist/kv.ts';
-import { sweepTabState, tabIds } from '#src/persist/tabState.ts';
+import { laysTabs } from '#src/persist/laid.ts';
+import { sweepLaid } from '#src/persist/tabState.ts';
 import { carry, chatOf, ownedBy, pages } from '#src/layout/kinds.tsx';
 import { spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { isWebTab } from '#src/layout/webTabsHere.tsx';
@@ -53,6 +54,7 @@ function fromOld(): Saved {
   return { layout: named(n, key.startsWith('page/') ? null : key) };
 }
 const load = (): Saved => read<Saved | null>(KEY, null) ?? fromOld();
+laysTabs('ide', () => [read<Saved | null>(KEY, null)?.layout ?? []].flat());
 
 /** The focused pane, else the first. */
 const focused = (s: Saved): Pane => (s.focus && findPane(s.layout, s.focus)) || panes(s.layout)[0];
@@ -100,13 +102,10 @@ export function useScreenLayout() {
   /** Tabs the last close took: no step keeps them. */
   const cut = useRef<Set<string> | null>(null);
   const last = useRef<string | null>(null);
-  const swept = useRef<string | null>(null);
   useEffect(() => {
     write(KEY, saved);
-    // A tab the layout has no more takes what it kept with it (persist/tabState); the first run sweeps what earlier ones left.
-    const tabs = tabIds([saved.layout]);
-    if (tabs !== swept.current) sweepTabState(new Set(tabs.split(' ')));
-    swept.current = tabs;
+    // A tab neither this layout nor the town's has any more takes what it kept with it (persist/tabState); the first run sweeps what earlier ones left.
+    sweepLaid();
     // The closed list and the focus are not a place: Back and Forward leave them as they are now.
     const json = JSON.stringify(saved.layout);
     const how = step.current;

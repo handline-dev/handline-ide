@@ -62,6 +62,15 @@ describe('town windows', () => {
     expect([w.right, w.left].map((x) => first(x!.root).tabs.map((t) => t.from))).toEqual([['bob'], [null]]);
   });
 
+  it('a tab the IDE carries over is the same tab here, by its id, on what the IDE has it on now', () => {
+    const page = (opens: string): WindowAction => ({ type: 'show', opens, title: 'Web', id: 'ide-tab' });
+    const w = run(NONE, page('web:https://a.dev/'));
+    expect(first(w.right!.root).tabs.map((t) => t.id)).toEqual(['ide-tab']);
+    const moved = run(w, show('chat:api', 'right'), page('web:https://a.dev/next'));
+    expect(opens(moved.right?.root)).toEqual([['web:https://a.dev/next']]);
+    expect(first(moved.right!.root).active).toBe('ide-tab');
+  });
+
   it('opens a click in the tab bar it is given while that is there', () => {
     const w = run(NONE, show('chat:api'));
     const p = first(w.right!.root);

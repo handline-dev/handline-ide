@@ -26,8 +26,9 @@ export type Action =
   | { type: 'select'; pane: string; tab: string }
   /** `id`: the tab's id when it is made already (a Web tab an agent asked for, its page laid before). */
   | ({ type: 'open'; title: string; to: Target; id?: string } & Asked)
-  /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. */
-  | ({ type: 'show'; title: string } & Asked)
+  /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. `id`: the tab as the other layout (the IDE,
+   *  the town) has it, the one page both show: it comes up first, on what that layout has it on now, and a new one takes its id. */
+  | ({ type: 'show'; title: string; id?: string } & Asked)
   | { type: 'choose'; pane: string; tab: string; opens: string; title: string }
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
   | ({ type: 'navigate'; pane: string; title: string } & Asked)
@@ -56,7 +57,7 @@ export const emptyPane = () => pane([emptyTab()]);
 /** A layout's first pane: on `opens` when given, else an Empty tab. */
 export const initial = (opens?: string, title = ''): Node => (opens ? paneOn({ opens }, title) : emptyPane());
 /** A pane of one new tab on what is asked. */
-export const paneOn = (asked: Asked, title: string): Pane => pane([newTab(asked, title)]);
+export const paneOn = (asked: Asked, title: string, id?: string): Pane => pane([newTab(asked, title, id)]);
 
 const split = (axis: 'x' | 'y', a: Node, b: Node): Split => ({ kind: 'split', id: newId(), axis, ratio: 0.5, a, b });
 const unit = (r: number) => Math.min(1, Math.max(0, r));
@@ -237,6 +238,11 @@ function change(root: Node, action: Action): Node {
       );
     }
     case 'show': {
+      const same = action.id && panes(root).find((p) => p.tabs.some((t) => t.id === action.id));
+      if (same) {
+        const now = (t: Tab): Tab => ({ ...t, ...newTab(action, action.title, t.id) });
+        return onPane(root, same.id, (p) => ({ ...p, tabs: p.tabs.map((t) => (t.id === action.id ? now(t) : t)), active: action.id! }));
+      }
       const at = panes(root).find((p) => p.tabs.some((t) => isTab(t, action)));
       if (at) return onPane(root, at.id, (p) => ({ ...p, active: p.tabs.find((t) => isTab(t, action))!.id }));
       return reduce(root, { ...action, type: 'open', to: { pane: panes(root)[0].id } });

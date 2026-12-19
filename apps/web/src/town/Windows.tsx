@@ -59,7 +59,8 @@ const NEAR_KEYS = 'near';
  *  the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at all; `narrow`: the town
  *  is as narrow as a phone. */
 type Shown = {
-  show: (opens: string, title: string, at?: { side?: Side; from?: string | null }) => void;
+  /** `tab`: the IDE's id of the tab, which it keeps here (layout/carry.ts). */
+  show: (opens: string, title: string, at?: { side?: Side; from?: string | null; tab?: string }) => void;
   pin: (opens: string, title: string, side?: Side) => void;
   shows: (opens: string) => boolean;
   keeps: (opens: string) => boolean;
@@ -235,12 +236,13 @@ export function TownWindows({
   };
   /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place away
    *  from the press. */
-  const open: Shown['show'] = (opens, title, { side, from } = {}) =>
+  const open: Shown['show'] = (opens, title, { side, from, tab } = {}) =>
     act({
       type: 'show',
       opens,
       from,
       title,
+      id: tab,
       pane: nearKeys ? undefined : panesFocus,
       side: narrow ? 'right' : (side ?? other(pressed.current)),
     });
