@@ -224,13 +224,6 @@ const secretsOf = (sessions: Map<string, Session>) => {
   return all;
 };
 
-/** The names among `names` not kept for runs only for `agent` (a temp's: its agent's), sorted; undefined for none, as run.not_kept. */
-export function notKeptForRuns(sessions: Map<string, Session>, agent: string, names: readonly string[]): string[] | undefined {
-  const kept = new Set((secretsOf(sessions).get(agentOf(sessions, agent)) ?? []).filter((s) => s.runs_only).map((s) => s.name));
-  const missing = names.filter((n) => !kept.has(n)).sort();
-  return missing.length ? missing : undefined;
-}
-
 /** One secret's place: whose, its name, and its mode. */
 export type SecretAt = { target: string; name: string; runsOnly: boolean };
 
