@@ -22,7 +22,7 @@ func TestADoneThatLinksItsOwnPullRequestWaitsForItsMerge(t *testing.T) {
 	sdb, _, run := reportEnvIn(t, home,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(9, 'ship', 'w', 'boss', 1, 'boss'), "+
 			"(10, 'elsewhere', 'w', 'boss', 1, 'boss'), (11, 'two', 'w', 'boss', 1, 'boss'), (12, 'no folder', 'mgr', 'boss', 1, 'boss'), "+
-			"(13, 'with a child', 'w', 'boss', 1, 'boss'), (14, 'the child', 'mgr', 'w', 1, 'w')",
+			"(13, 'with a child', 'w', 'boss', 1, 'boss'), (14, 'the child', 'mgr', 'w', 1, 'w'), (15, 'server', 'w', 'boss', 1, 'boss')",
 		"UPDATE tasks SET parent_task = 13 WHERE id = 14")
 	teamtest.Set(t, home, "w", "repo", repo)
 	done := func(tid string) sql.NullString {
@@ -59,6 +59,18 @@ func TestADoneThatLinksItsOwnPullRequestWaitsForItsMerge(t *testing.T) {
 		if !done(c.tid).Valid {
 			t.Errorf("T%s is not closed now", c.tid)
 		}
+	}
+
+	// a pull request of the origin of another folder of its workspace is waited on too
+	server := t.TempDir()
+	gitIn(t, server)("init", "-q")
+	gitIn(t, server)("remote", "add", "origin", "git@github.com:acme/server.git")
+	if _, err := teamtest.DB(t, home).Exec("UPDATE workspaces SET added_folders = json_array(?)", server); err != nil {
+		t.Fatal(err)
+	}
+	said(t, run("w", "task.done", "d15", `,"task":15,"evidence":"https://github.com/acme/server/pull/2"`))
+	if done("15").Valid || count(t, sdb, "SELECT COUNT(*) FROM tasks WHERE owner = 'gate' AND watch_closes = 15 AND watch_target = 'acme/server#2'") != 1 {
+		t.Fatalf("a pull request of another folder's origin: done %v", done("15"))
 	}
 }
 

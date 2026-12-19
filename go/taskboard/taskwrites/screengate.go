@@ -21,6 +21,7 @@ import (
 
 // screenRead is a finish's change as read before its handoff, with how it stands as a fix.
 type screenRead struct {
+	repo   string // the folder of the agent's workspace the change was read in: its own, else the first other one that holds it
 	change gitrun.Change
 	screen bool
 	// fix is whether the change (over the OK'd one, okTip, when there is one) only edits existing non-test screen files, in at most
@@ -116,22 +117,23 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	if !goesToLandBy(q, tid, to) {
 		return screenRead{}
 	}
-	cfg, err := team.NewRoster(home).Read(agent)
+	r := team.NewRoster(home)
+	cfg, err := r.Read(agent)
 	repo, _ := cfg["repo"].(string)
 	if err != nil || repo == "" {
 		held, _ := landok.Holds(q, "", tid, gitrun.Change{}) // no change to read: an OK covers it
 		return screenRead{held: held}
 	}
-	ch, err := gitrun.TaskChange(repo, tid)
+	repo, ch, err := taskChangeIn(append([]string{repo}, r.OtherFolders(agent)...), tid)
 	if err != nil {
-		return screenRead{screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
+		return screenRead{repo: repo, screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
 	}
 	held, _ := landok.Holds(q, repo, tid, ch) // what cannot be read holds nothing
 	if ch.ID == "" {
-		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), landed: gitrun.BaseOf(repo).Ref(), read: true, held: held}
+		return screenRead{repo: repo, change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), landed: gitrun.BaseOf(repo).Ref(), read: true, held: held}
 	}
 	ui := db.UIPackagesAt(repo, ch.Tip)
-	s := screenRead{change: ch, screen: landok.Screen(ch, ui), read: true, held: held}
+	s := screenRead{repo: repo, change: ch, screen: landok.Screen(ch, ui), read: true, held: held}
 	if cs, err := gitrun.Commits(repo, ch.Base, ch.Tip, true); err == nil {
 		for _, c := range cs {
 			s.commits = append(s.commits, c.SHA)

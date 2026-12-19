@@ -14,7 +14,7 @@ import (
 )
 
 // mergeWatch is the watch an agent's done waits on in place of closing task tid: its words link to exactly one pull request (or GitLab
-// merge request) of the origin of the folder the roster keeps for the agent acting on the task, and carry no commit or screenshots the
+// merge request) of the origin of a folder of the workspace of the agent acting on the task, and carry no commit or screenshots the
 // later close would lose. The merge then closes the task with its commit, and red CI, changes asked or a close give it back (package
 // gates). nil for any other done, which closes as it always did. unread is why the done closes now though it links to its request: the
 // origin's host is one no reader here reads (watch.UnreadHost).
@@ -30,23 +30,24 @@ func mergeWatch(q *sql.DB, home, by string, tid int64, in DoneIn) (w *db.Watch, 
 	if err != nil || t == nil || t.Ended() {
 		return nil, "", err
 	}
-	repo := team.NewRoster(home).RepoOf(t.Acting) // the folder the gate fetches when the merge comes
-	if repo == "" {
-		return nil, "", nil
-	}
-	r := gitrun.Run(repo, "remote", "get-url", "origin")
-	origin := watch.OriginRepo(r.Stdout)
-	if r.RC != 0 || origin == "" {
-		return nil, "", nil
-	}
 	var linked db.Watch
+	pr := ""
 	if len(links) == 1 {
 		if linked, err = watch.Landing(links[0]); err != nil {
 			return nil, "", nil
 		}
-		if pr, _, _ := watch.PullOf(linked); !watch.SameRepo(origin, pr) {
-			return nil, "", nil
+		pr, _, _ = watch.PullOf(linked)
+	}
+	origin := ""
+	for _, repo := range team.NewRoster(home).Repos(t.Acting) { // the folders the gate looks in when the merge comes
+		r := gitrun.Run(repo, "remote", "get-url", "origin")
+		if o := watch.OriginRepo(r.Stdout); r.RC == 0 && o != "" && (len(links) == 0 || watch.SameRepo(o, pr)) {
+			origin = o
+			break
 		}
+	}
+	if origin == "" {
+		return nil, "", nil
 	}
 	if !watch.Reads(context.Background(), origin) {
 		if host := watch.HostOf(origin); len(links) == 1 || strings.Contains(in.Words, "://"+host+"/") {

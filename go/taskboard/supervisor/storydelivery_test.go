@@ -14,7 +14,7 @@ import (
 func TestRunDeliversAStorysSubTaskWithItsBranch(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
-	main := func() string { return "main" }
+	main := func(string) (string, string) { return "main", "" }
 	tid, _ := db.NewTask(r.DB, "story part", r.k("bob"), r.k("alice"), 0, db.DefaultPriority, "", 0, "")
 	brief := "Draw the badge. " + strings.Repeat("It sits on the card's corner. ", 20)
 	rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: r.k("alice"), Target: r.k("bob"), Body: brief, Kind: "task", State: "withdrawn"})
@@ -50,7 +50,7 @@ func TestRunDeliversAStorysSubTaskWithItsBranch(t *testing.T) {
 	}
 
 	// the branch named is the default branch of the agent's repository: main for an agent with none on record, master in a master repository
-	if got := r.landsOn(r.DB, r.k("alice")); got != "main" {
+	if got, _ := r.landsOn(r.DB, r.k("alice"), branch); got != "main" {
 		t.Fatalf("no repository on record: %q", got)
 	}
 	repo := t.TempDir()
@@ -60,8 +60,28 @@ func TestRunDeliversAStorysSubTaskWithItsBranch(t *testing.T) {
 		}
 	}
 	teamtest.Set(t, r.home, "alice", "repo", repo)
-	if body := queuedBody(r.DB, row, func() string { return r.landsOn(r.DB, r.k("alice")) }); body != "Commit on branch "+branch+" (made from origin/master; if it exists, carry on from it).\n\nbare part" {
+	landsOn := func(b string) (string, string) { return r.landsOn(r.DB, r.k("alice"), b) }
+	if body := queuedBody(r.DB, row, landsOn); body != "Commit on branch "+branch+" (made from origin/master; if it exists, carry on from it).\n\nbare part" {
 		t.Fatalf("in a master repository: %q", body)
+	}
+
+	// a branch that is in another folder of the workspace is made there, from that folder's default branch, and names the folder
+	other := t.TempDir()
+	for _, args := range [][]string{{"init", "-q", "-b", "trunk"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x"}, {"branch", branch}} {
+		if g := gitrun.Run(other, args...); g.RC != 0 {
+			t.Fatalf("git %v: %+v", args, g)
+		}
+	}
+	_, err = r.DB.Exec("UPDATE workspaces SET added_folders = json_array(?)", other)
+	r.must(err)
+	if body := queuedBody(r.DB, row, landsOn); body != "Commit on branch "+branch+" in "+other+" (made from origin/trunk; if it exists, carry on from it).\n\nbare part" {
+		t.Fatalf("in another folder: %q", body)
+	}
+	if g := gitrun.Run(repo, "branch", branch); g.RC != 0 {
+		t.Fatalf("%+v", g)
+	}
+	if body := queuedBody(r.DB, row, landsOn); !strings.HasPrefix(body, "Commit on branch "+branch+" (made from origin/master;") {
+		t.Fatalf("its own folder first: %q", body)
 	}
 
 	// a task not opened as a draft goes out as its title

@@ -65,11 +65,13 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 		}
 		return true, fmt.Sprintf("%s has no land gate: its land_check does not run %s, so no push there waits for an OK", ws, Command), nil
 	}
-	cfg, err := team.NewRoster(home).Read(agent)
+	r := team.NewRoster(home)
+	cfg, err := r.Read(agent)
 	repo, _ := cfg["repo"].(string)
 	if err != nil || repo == "" {
 		return false, fmt.Sprintf("%s has no repo in the roster, so what it pushes cannot be read", agent), nil
 	}
+	repo = pushedIn(r.Repos(agent), tip)
 	if err := gitrun.Reach(repo); err != nil {
 		return false, fmt.Sprintf("%s cannot be read now: %v", repo, err), nil
 	}
@@ -111,4 +113,15 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 		lines = append(lines, Next(b.Ref()))
 	}
 	return len(lines) == 0, strings.Join(lines, "\n"), nil
+}
+
+// pushedIn is the first of repos (the agent's own folder first, then the other folders of its workspace) that holds commit tip; the
+// first one when none does, whose refusal then says so.
+func pushedIn(repos []string, tip string) string {
+	for _, r := range repos {
+		if gitrun.Run(r, "cat-file", "-e", tip+"^{commit}").RC == 0 {
+			return r
+		}
+	}
+	return repos[0]
 }

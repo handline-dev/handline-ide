@@ -161,18 +161,13 @@ func reviewWord(state string) string {
 	return ""
 }
 
-// originOf is the GitHub owner/name of the origin of the folder the roster keeps for agent, "" when there is none.
+// originOf is the GitHub owner/name of the origin of the first folder of agent's workspace that has one, its own first; "" when none has.
 func (s *Sweep) originOf(agent string) string {
-	repo := team.NewRoster(s.Home).RepoOf(agent)
-	if repo == "" {
-		return ""
-	}
-	r := gitrun.Run(repo, "remote", "get-url", "origin")
-	if r.RC != 0 {
-		return ""
-	}
-	if origin := watch.OriginRepo(r.Stdout); watch.RepoName(origin) {
-		return origin
+	for _, repo := range team.NewRoster(s.Home).Repos(agent) {
+		r := gitrun.Run(repo, "remote", "get-url", "origin")
+		if origin := watch.OriginRepo(r.Stdout); r.RC == 0 && watch.RepoName(origin) {
+			return origin
+		}
 	}
 	return ""
 }

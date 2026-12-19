@@ -10,22 +10,20 @@ import (
 	"github.com/handline/handline/go/taskboard/landok"
 )
 
-// foldRefusal is why agent's finish of task tid, its change s as read for the land_by agent, is refused where the task's workspace keeps
+// foldRefusal is why a finish of task tid, its change s as read for the land_by agent (in the folder it was read in), is refused where the task's workspace keeps
 // fold_required: a later commit of the task rewrites lines an earlier one added. "" otherwise; what cannot be read passes, as the land
 // check still reads the push.
-func foldRefusal(q db.Q, home, agent string, tid int64, s screenRead) string {
+func foldRefusal(q db.Q, tid int64, s screenRead) string {
 	if s.change.ID == "" || s.change.Base == "" {
 		return ""
 	}
 	if rules, err := rulesOf(q, tid); err != nil || !landok.Folds(rules) {
 		return ""
 	}
-	cfg, err := team.NewRoster(home).Read(agent)
-	repo, _ := cfg["repo"].(string)
-	if err != nil || repo == "" {
+	if s.repo == "" {
 		return ""
 	}
-	redos, err := gitrun.Redos(repo, s.change.Base, s.change.Tip)
+	redos, err := gitrun.Redos(s.repo, s.change.Base, s.change.Tip)
 	if err != nil {
 		return ""
 	}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 )
 
@@ -95,5 +96,25 @@ func TestAnOKThatChangedWhileTheChangeWasReadIsReady(t *testing.T) {
 	}
 	if g := e.gate(1, s, withRecord); g.kind != gateReady || g.why != "its OK changed while it was read" {
 		t.Fatalf("%+v", g)
+	}
+}
+
+// A finish's change is read in the worker's own folder, else in the first other folder of its workspace whose commits name the task;
+// the test answers are then read in that folder.
+func TestAFinishsChangeIsReadInTheFolderOfTheWorkspaceThatHoldsIt(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("go/a.go", 0, 1, "daemon")
+	e.commit(1)
+	own := t.TempDir()
+	if r := gitrun.Run(own, "init", "-q", "-b", "main"); r.RC != 0 {
+		t.Fatalf("%+v", r)
+	}
+	teamtest.Set(t, e.home, "gp/worker", "repo", own)
+	if _, err := e.d.Exec("UPDATE workspaces SET added_folders = json_array(?) WHERE name = 'gp'", e.repo); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.read(1); s.repo != e.repo || s.change.ID == "" || !s.read {
+		t.Fatalf("read in %q: %+v", s.repo, s)
 	}
 }

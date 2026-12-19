@@ -139,6 +139,10 @@ A finish handed to the land_by agent that comes before the founder (a Ready) may
 leads with it where the daemon words the Ready for the founder. A workspace's kept rule `summary_required` (Summary needed)
 refuses such a finish without it; it is off unless set. A handoff that makes no Ready keeps a summary it is given on its record.
 
+In a workspace with several folders, a task's change, the commit its done names and the merge that closes it are looked for in
+each git folder of the workspace, the acting agent's own first. A handoff to the land_by agent names its branch, and the land_by
+agent lands it from its own worktree in that branch's folder. A done whose commit is in none of them is refused, naming the folders looked in.
+
 A workspace's kept rule `fold_required` (Fold redone commits), off unless set, refuses a handoff to the land_by agent, and `hl land check`
 refuses a push, when a later commit naming a task removes or rewrites lines an earlier commit naming the same task added in the
 same range: the maker folds them (one commit per separate change) and hands off again, and the land_by agent hands such a task back.

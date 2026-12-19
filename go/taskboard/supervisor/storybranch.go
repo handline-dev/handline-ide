@@ -8,16 +8,40 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 )
 
-// landsOn is the default branch of the repository agent works in, which a branch for its work is made from; gitrun's guess when it
-// has no repository on record.
-func (e *Env) landsOn(q db.Q, agent string) string {
-	if repo := team.NewRosterOn(q, e.Home).RepoOf(agent); repo != "" {
-		return gitrun.DefaultBranch(repo)
+// landsOn is where a branch for agent's work is made: the default branch of the folder of its workspace that has branch already (its
+// own first, then the others), else of its own folder; folder is the one named when it is not its own. gitrun's guess for the base
+// when it has no repository on record.
+func (e *Env) landsOn(q db.Q, agent, branch string) (base, folder string) {
+	repos := team.NewRosterOn(q, e.Home).Repos(agent)
+	if len(repos) == 0 {
+		return gitrun.IntegrationBranch, ""
 	}
-	return gitrun.IntegrationBranch
+	for i, repo := range repos {
+		if hasBranch(repo, branch) {
+			if i == 0 {
+				return gitrun.DefaultBranch(repo), ""
+			}
+			return gitrun.DefaultBranch(repo), repo
+		}
+	}
+	return gitrun.DefaultBranch(repos[0]), ""
 }
 
-// branchLine is how a story's sub-task's agent is told where to commit it: on branch, made from base, its repository's default branch.
-func branchLine(branch, base string) string {
+// hasBranch is whether the repository at repo has branch, its own or origin's copy.
+func hasBranch(repo, branch string) bool {
+	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
+		if gitrun.Run(repo, "rev-parse", "--verify", "--quiet", ref).RC == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// branchLine is how a story's sub-task's agent is told where to commit it: on branch, made from base, the default branch of its
+// repository, in folder when that is another folder of its workspace than its own.
+func branchLine(branch, base, folder string) string {
+	if folder != "" {
+		branch += " in " + folder
+	}
 	return fmt.Sprintf("Commit on branch %s (made from origin/%s; if it exists, carry on from it)", branch, base)
 }

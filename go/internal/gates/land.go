@@ -183,13 +183,27 @@ func (s *Sweep) closingOf(gate int64, w db.Watch, evidence string) (closing, err
 		c.back = "the merge names no commit to close it with"
 		return c, nil
 	}
-	if c.repo = team.NewRoster(s.Home).RepoOf(t.Acting); c.repo == "" {
+	repos := team.NewRoster(s.Home).Repos(t.Acting)
+	if len(repos) == 0 {
 		c.back = fmt.Sprintf("%s has no repository on %s to check the merge commit in", addr.Ref(t.Acting),
 			sysres.OwnName(s.DB, s.Home))
 		return c, nil
 	}
-	if why := otherRepo(w, c.repo, t.Acting); why != "" {
+	// the folders of its workspace the merge may be in, its own first: for a pull request, those whose origin is its repository
+	var in []string
+	why := ""
+	for _, r := range repos {
+		if no := otherRepo(w, r, t.Acting); no == "" {
+			in = append(in, r)
+		} else if why == "" {
+			why = no
+		}
+	}
+	if len(in) == 0 {
 		c.back = why
+		if len(repos) > 1 {
+			c.back += "; looked in " + strings.Join(repos, ", ")
+		}
 		return c, nil
 	}
 	fetch := s.Fetch
@@ -198,21 +212,33 @@ func (s *Sweep) closingOf(gate int64, w db.Watch, evidence string) (closing, err
 	}
 	// unfetched is why the fetch was refused for good: the clone is then checked as it stands, and never fetched again to no use.
 	// failed is a fetch that may go better next time: the clone is still looked at, since it may hold the commit already.
+	// unfetched and the base are the first folder's, what the task is given back for when no folder holds the commit; a fetch that
+	// failed in any folder holds it, since that folder may be the one.
 	unfetched, failed := "", error(nil)
-	if gitrun.HasOrigin(c.repo) {
-		switch err := fetch(c.repo); {
-		case errors.Is(err, ErrTransport):
-			unfetched = err.Error()
-		case err != nil:
-			failed = err
+	var base gitrun.Base
+	for i, repo := range in {
+		uf, fl := "", error(nil)
+		if gitrun.HasOrigin(repo) {
+			switch err := fetch(repo); {
+			case errors.Is(err, ErrTransport):
+				uf = err.Error()
+			case err != nil:
+				fl = err
+			}
 		}
-	}
-	base := gitrun.BaseOf(c.repo)
-	if ok, _ := base.Reaches(c.repo, sha); ok {
-		delete(s.unlanded, gate)
-		// git is asked here, with no write open; the done reads these answers and runs no git while it holds the database
-		c.sha, c.done = sha, taskwrites.DoneIn{Task: t.ID, Sha: sha, Repo: c.repo}.Looked()
-		return c, nil
+		b := gitrun.BaseOf(repo)
+		if ok, _ := b.Reaches(repo, sha); ok {
+			delete(s.unlanded, gate)
+			// git is asked here, with no write open; the done reads these answers and runs no git while it holds the database
+			c.repo, c.sha, c.done = repo, sha, taskwrites.DoneIn{Task: t.ID, Sha: sha, Repo: repo}.Looked()
+			return c, nil
+		}
+		if failed == nil {
+			failed = fl
+		}
+		if i == 0 {
+			c.repo, unfetched, base = repo, uf, b
+		}
 	}
 	if failed != nil {
 		delete(s.unlanded, gate)
@@ -233,6 +259,9 @@ func (s *Sweep) closingOf(gate int64, w db.Watch, evidence string) (closing, err
 	if unfetched != "" {
 		c.back = fmt.Sprintf("its merge commit %s is not on %s of %s's repository, and the daemon cannot fetch that repository's origin to look again "+
 			"(%s: it fetches over %s only)", short(sha), where, addr.Ref(t.Acting), unfetched, strings.Join(fetchProtocols, ", "))
+	}
+	if len(in) > 1 {
+		c.back += "; looked in " + strings.Join(in, ", ")
 	}
 	return c, nil
 }

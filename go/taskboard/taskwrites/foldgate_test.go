@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/taskboard/landok"
 )
 
@@ -44,6 +46,22 @@ func TestAFinishWhoseCommitsRedoEachOtherIsRefusedWhereFoldRequired(t *testing.T
 	if !strings.Contains(got, "T2's commits redo each other") || !strings.Contains(got, shortID(later)+" rewrites 1 lines "+shortID(earlier)+" added in go/a.go") ||
 		!strings.Contains(got, "git reset --soft") {
 		t.Fatalf("a rewrite: %q", got)
+	}
+	// the same change in another folder of the workspace than the worker's own is refused as well
+	own := t.TempDir()
+	if r := gitrun.Run(own, "init", "-q", "-b", "main"); r.RC != 0 {
+		t.Fatalf("%+v", r)
+	}
+	teamtest.Set(t, e.home, "gp/worker", "repo", own)
+	if _, err := e.d.Exec("UPDATE workspaces SET added_folders = json_array(?) WHERE name = 'gp'", e.repo); err != nil {
+		t.Fatal(err)
+	}
+	if again := e.finish(2, noRecord); !strings.Contains(again, "T2's commits redo each other") {
+		t.Fatalf("a rewrite in another folder: %q", again)
+	}
+	teamtest.Set(t, e.home, "gp/worker", "repo", e.repo)
+	if _, err := e.d.Exec("UPDATE workspaces SET added_folders = '[]' WHERE name = 'gp'"); err != nil {
+		t.Fatal(err)
 	}
 
 	e.task(3)

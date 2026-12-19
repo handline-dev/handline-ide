@@ -80,15 +80,20 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			}
 			repo = s
 		}
-		if repo == "" && (sha != "" || in.Commit != "") {
-			repo = team.NewRoster(home).RepoOf(by)
+		var repos []string
+		switch {
+		case repo != "":
+			repos = []string{repo}
+		case sha != "" || in.Commit != "":
+			repos = team.NewRoster(home).Repos(by)
 		}
-		if (sha != "" || in.Commit != "") && repo == "" {
+		if (sha != "" || in.Commit != "") && len(repos) == 0 {
 			return nil, badParam("a sha is checked against a repo: name one", "repo")
 		}
 		// git is asked about the sha and the commit here, before the write: the transaction below holds no git process.
-		in.Sha, in.Words, in.Request, in.Repo = sha, words, request, repo
-		in = in.Looked()
+		in.Sha, in.Words, in.Request = sha, words, request
+		in = in.LookedIn(repos)
+		repo = in.Repo
 		var tests map[string]foundTest // each test answer as the task's change shows it: read before the write
 		if len(given) > 0 {
 			tests = doneTests(home, by, repo, in.looked.full, tid, given)
@@ -257,6 +262,37 @@ type shaLook struct {
 func (in DoneIn) Looked() DoneIn {
 	in.looked = lookUp(in)
 	return in
+}
+
+// LookedIn is in looked up in the first of repos that holds its sha (its commit when it names no sha), kept as its Repo: an agent's own
+// folder first, then the other folders of its workspace. Found in none, it is the first one's answer, naming the folders looked in.
+func (in DoneIn) LookedIn(repos []string) DoneIn {
+	if len(repos) == 0 {
+		return in.Looked()
+	}
+	var first DoneIn
+	for i, r := range repos {
+		in.Repo = r
+		got := in.Looked()
+		if lk := got.looked; in.Sha != "" && lk.full != "" || in.Sha == "" && lk.commitFull != "" {
+			return got
+		}
+		if i == 0 {
+			first = got
+		}
+	}
+	if len(repos) > 1 {
+		lk := *first.looked
+		looked := "; looked in " + strings.Join(repos, ", ")
+		if lk.refusal != "" {
+			lk.refusal += looked
+		}
+		if lk.commitWhy != "" {
+			lk.commitWhy += looked
+		}
+		first.looked = &lk
+	}
+	return first
 }
 
 // look is git's answers for in: the ones it carries when they answer the shas and the repo it has now, else asked here.

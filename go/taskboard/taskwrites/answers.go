@@ -146,9 +146,9 @@ func coverWhy(tid, n int64, covers []int64) string {
 	return fmt.Sprintf("T%d does not cover line %d: it covers %s", tid, n, coversWords(covers))
 }
 
-// finishTests reads the test answers of agent's handoff of task tid to its land_by agent in the change screen read.
-func finishTests(home, agent string, tid int64, screen screenRead, given []givenAnswer) map[string]foundTest {
-	repo := team.NewRoster(home).RepoOf(agent)
+// finishTests reads the test answers of a handoff of task tid to its land_by agent in the change screen read, from the folder it was read in.
+func finishTests(tid int64, screen screenRead, given []givenAnswer) map[string]foundTest {
+	repo := screen.repo
 	unread := ""
 	switch {
 	case repo == "" || !screen.read:
@@ -162,17 +162,18 @@ func finishTests(home, agent string, tid int64, screen screenRead, given []given
 // doneTests reads the test answers of agent's done of task tid in its change, read from repo (the done's, else agent's own): the change
 // not landed yet, else the commit landed, the done's sha ("" for none).
 func doneTests(home, agent, repo, landed string, tid int64, given []givenAnswer) map[string]foundTest {
+	repos := []string{repo}
 	if repo == "" {
-		repo = team.NewRoster(home).RepoOf(agent)
+		repos = team.NewRoster(home).Repos(agent)
 	}
 	var ch gitrun.Change
 	unread := ""
-	if repo == "" {
+	if len(repos) == 0 {
 		unread = "you have no repo set"
-	} else if c, err := gitrun.TaskChange(repo, tid); err != nil {
-		unread = err.Error()
+	} else if r, c, err := taskChangeIn(repos, tid); err != nil {
+		repo, unread = r, err.Error()
 	} else {
-		ch = c
+		repo, ch = r, c
 	}
 	if ch.ID == "" && unread == "" && landed != "" {
 		if c, err := gitrun.ChangeBetween(repo, landed+"^", landed); err == nil {
@@ -180,4 +181,21 @@ func doneTests(home, agent, repo, landed string, tid int64, given []givenAnswer)
 		}
 	}
 	return lookTests(repo, tid, ch, unread, given)
+}
+
+// taskChangeIn is task tid's change in the first of repos that holds one, with that repo: an agent's own folder first, then the other
+// folders of its workspace. With none it is the first repo's answer, its error included.
+func taskChangeIn(repos []string, tid int64) (string, gitrun.Change, error) {
+	var first gitrun.Change
+	var firstErr error
+	for i, r := range repos {
+		c, err := gitrun.TaskChange(r, tid)
+		if err == nil && c.ID != "" {
+			return r, c, nil
+		}
+		if i == 0 {
+			first, firstErr = c, err
+		}
+	}
+	return repos[0], first, firstErr
 }

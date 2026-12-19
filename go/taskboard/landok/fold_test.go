@@ -47,6 +47,22 @@ func TestCheckRefusesATasksCommitsThatRedoEachOtherWhereFoldRequired(t *testing.
 	if err != nil || ok || why != want {
 		t.Fatalf("Check = %v %q, %v; want %q", ok, why, err, want)
 	}
+	// pushed from another folder of the lander's workspace than its own, the push is read there
+	own := &repoEnv{t: t, d: d, repo: t.TempDir()}
+	own.git("init", "-q", "-b", "main")
+	own.write("x", "x\n")
+	own.commit("own")
+	teamtest.Set(t, home, "gp/lander", "repo", own.repo)
+	if _, err := d.Exec("UPDATE workspaces SET added_folders = json_array(?) WHERE name = 'gp'", e.repo); err != nil {
+		t.Fatal(err)
+	}
+	if ok, why, err := Check(d, home, lander, later); err != nil || ok || why != want {
+		t.Fatalf("from another folder: Check = %v %q, %v; want %q", ok, why, err, want)
+	}
+	teamtest.Set(t, home, "gp/lander", "repo", e.repo)
+	if _, err := d.Exec("UPDATE workspaces SET added_folders = '[]' WHERE name = 'gp'"); err != nil {
+		t.Fatal(err)
+	}
 	e.git("reset", "-q", "--soft", base)
 	folded := e.commit("c (T8)")
 	if ok, why, err := Check(d, home, lander, folded); err != nil || !ok || why != "no task's commits in it redo each other" {

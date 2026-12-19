@@ -121,7 +121,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		var screen screenRead // a finish's change, when it goes to the land_by agent: read before the write
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
 			screen = readScreen(c.Server().DB, home, me, tid, to)
-			if why := foldRefusal(c.Server().DB, home, me, tid, screen); why != "" {
+			if why := foldRefusal(c.Server().DB, tid, screen); why != "" {
 				return nil, refusal(why)
 			}
 		}
@@ -130,7 +130,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if actor.IsPerson(me) || actor.IsPerson(to) || !goesToLandBy(c.Server().DB, tid, to) {
 				return nil, badParam("answers go with a finish: the handoff to the land_by agent, or hl task done", "answers")
 			}
-			tests = finishTests(home, me, tid, screen, given)
+			tests = finishTests(tid, screen, given)
 		}
 		store := attachments.New(home)
 		files, err := store.AddFiles(c.Server().DB, home, me, false, paths) // read before the write: a video is large; one never linked is swept

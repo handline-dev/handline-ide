@@ -506,6 +506,15 @@ func DeskIn(q db.Q, agent, folder string) string {
 	return path
 }
 
+// Repos are the folders of its workspace a commit or branch of this agent's task is looked for in: its own first, then the others.
+func (r *Roster) Repos(name string) []string {
+	var out []string
+	if own := r.RepoOf(name); own != "" {
+		out = append(out, own)
+	}
+	return append(out, r.OtherFolders(name)...)
+}
+
 // RepoOf is the folder of its workspace this agent works in; "" when it has none.
 func (r *Roster) RepoOf(name string) string {
 	repo, _ := r.ReadRepo(name)
