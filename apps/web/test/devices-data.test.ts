@@ -44,6 +44,7 @@ const node = (id: string, o: Partial<Node> = {}): Node => ({
   on: true,
   blockers: [],
   workspaces: 1,
+  updating: null,
   ...o,
 });
 const master = node('n-master', { name: 'ron-mbp', master: true, self: true });

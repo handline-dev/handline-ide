@@ -100,7 +100,7 @@ function nodeStatus(d: CoreHost) {
   };
   const lent = d.admin.lentNodes(at);
   const newest = newestOf(lent);
-  const nodes = [{ ...mine, update_to: newest || null }, ...lent];
+  const nodes = [{ ...mine, update_to: newest || null, updating: null }, ...lent];
   return {
     master: { id: own.id, number: 1 },
     nodes,

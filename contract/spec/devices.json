@@ -456,6 +456,17 @@
       ],
       "description": "The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take."
      },
+     "updating": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/AppUpdating"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another); else phase preparing with no fraction, from the moment device.update is asked until the machine is heard on another daemon or app version than it ran (an app not heard, as one quitting to install, is none). That hold ends too when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online."
+     },
      "copy": {
       "oneOf": [
        {
@@ -493,7 +504,31 @@
      "online",
      "on",
      "blockers",
-     "workspaces"
+     "workspaces",
+     "updating"
+    ],
+    "additionalProperties": false
+   },
+   "AppUpdating": {
+    "type": "object",
+    "description": "A Mac app's update in progress: preparing (asked, not yet downloading), downloading or installing; fraction is how far that phase is, 0 to 1, when known.",
+    "properties": {
+     "phase": {
+      "type": "string",
+      "enum": [
+       "preparing",
+       "downloading",
+       "installing"
+      ]
+     },
+     "fraction": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+     }
+    },
+    "required": [
+     "phase"
     ],
     "additionalProperties": false
    }
@@ -1213,6 +1248,14 @@
       "type": "string",
       "description": "Its build's own update channel, the one it uses with none picked; '' or absent as channel."
      }
+    },
+    {
+     "name": "update",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/AppUpdating",
+      "description": "Its update in progress; absent when none runs."
+     }
     }
    ],
    "result": {
@@ -1876,7 +1919,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses) and own (its build's own); channel and own '' for a build that reads no updates or an app that quit."
+      "description": "The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own) and update (AppUpdating, absent when no update runs); channel and own '' for a build that reads no updates or an app that quit."
      }
     },
     {

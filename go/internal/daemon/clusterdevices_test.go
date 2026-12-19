@@ -187,12 +187,7 @@ func TestAnUpdateUpdatesOnlyTheMachineItIsPressedFor(t *testing.T) {
 	d, own, _, app := clusterOf(t)
 	d.nodes.UpdateWait = 50 * time.Millisecond
 	other := founderOn(t, d)
-	update := func(dev string) chan map[string]any {
-		got := make(chan map[string]any, 1)
-		line := `{"jsonrpc":"2.0","id":4,"method":"device.update","params":{"device":"` + dev + `","request_id":"u-` + dev + fmt.Sprint(time.Now().UnixNano()) + `"}}`
-		go func() { got <- other.raw(t, line) }()
-		return got
-	}
+	update := updateFrom(t, other)
 	if gate := gateOf(<-update(own)); gate != "app" {
 		t.Fatalf("no app open: gate %s", gate)
 	}
@@ -218,6 +213,89 @@ func TestAnUpdateUpdatesOnlyTheMachineItIsPressedFor(t *testing.T) {
 	// The master has an update of its own; the box's Update is the box's alone: an ask of the master's app would wait for its answer.
 	if r := <-update("box"); gateOf(r) != "build" || !strings.Contains(fmt.Sprint(r["error"]), "no heartbeat from it took the update") {
 		t.Fatalf("a lent box, by its name, no heartbeat answered: %v", r)
+	}
+}
+
+// The master's row shows its Update in progress from the moment it is asked: preparing while held, the app's own phase once it reports
+// one, and nothing once the app runs another version or the Update is refused; a lent machine's refused Update leaves it showing none.
+func TestAMachinesRowShowsItsUpdateInProgress(t *testing.T) {
+	d, own, box, app := clusterOf(t)
+	d.nodes.UpdateWait = 50 * time.Millisecond
+	other, reader := founderOn(t, d), founderOn(t, d)
+	update := updateFrom(t, other)
+	state := func(params string) {
+		t.Helper()
+		if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":`+params+`}`); r["result"] == nil {
+			t.Fatalf("app.state %s: %v", params, r)
+		}
+	}
+	updating := func(dev string) string {
+		t.Helper()
+		return fmt.Sprint(rowsByDevice(t, reader)[dev]["updating"])
+	}
+	state(`{"version":"0.42.1","ready":"0.43.0","channel":"stable"}`)
+	if got := updating(own); got != "<nil>" {
+		t.Fatalf("before an Update: %s", got)
+	}
+	got := update(own)
+	ask := app.read(t)
+	if u := updating(own); u != "map[phase:preparing]" {
+		t.Fatalf("while the app is asked: %s", u)
+	}
+	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{}}`, ask["id"]))
+	if r := <-got; r["result"] == nil {
+		t.Fatalf("the app installs: %v", r)
+	}
+	state(`{"version":"0.42.1","ready":"0.43.0","channel":"stable","update":{"phase":"downloading","fraction":0.25}}`)
+	if u := updating(own); u != "map[fraction:0.25 phase:downloading]" {
+		t.Fatalf("the app's report: %s", u)
+	}
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","update":{"phase":"downloading","fraction":2}}}`); r["error"] == nil {
+		t.Fatalf("a fraction past 1: %v", r)
+	}
+	state(`{"version":"0.42.1","ready":"0.43.0","channel":"stable"}`)
+	if u := updating(own); u != "map[phase:preparing]" {
+		t.Fatalf("the report gone, the hold kept: %s", u)
+	}
+	state(`{"version":"0.43.0","ready":"0.44.0","channel":"stable"}`)
+	if u := updating(own); u != "<nil>" {
+		t.Fatalf("the app on the new version: %s", u)
+	}
+	got = update(own)
+	ask = app.read(t)
+	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"error":{"code":-32000,"message":"no such release","data":{"code":"refused"}}}`, ask["id"]))
+	<-got
+	if u := updating(own); u != "<nil>" {
+		t.Fatalf("the app refused: %s", u)
+	}
+	if r := <-update(box); gateOf(r) != "build" {
+		t.Fatalf("the box, no heartbeat took it: %v", r)
+	}
+	if u := updating(box); u != "<nil>" {
+		t.Fatalf("the box refused: %s", u)
+	}
+	got = update(own)
+	ask = app.read(t)
+	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{}}`, ask["id"]))
+	<-got
+	app.c.Close()
+	for end := time.Now().Add(hangWait); d.app.beat() != nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the app's connection did not close")
+		}
+	}
+	if u := updating(own); u != "map[phase:preparing]" {
+		t.Fatalf("the app quit to install: %s", u)
+	}
+}
+
+// updateFrom is device.update of a device sent on c, its answer on the channel once it comes.
+func updateFrom(t *testing.T, c *client) func(dev string) chan map[string]any {
+	return func(dev string) chan map[string]any {
+		got := make(chan map[string]any, 1)
+		line := `{"jsonrpc":"2.0","id":4,"method":"device.update","params":{"device":"` + dev + `","request_id":"u-` + dev + fmt.Sprint(time.Now().UnixNano()) + `"}}`
+		go func() { got <- c.raw(t, line) }()
+		return got
 	}
 }
 

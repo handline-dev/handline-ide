@@ -31,7 +31,7 @@ test("device.update has a Mac on another build take the master's: its blocker go
   await client.subscribe(['nodes']);
   const laptop = async () => {
     const r = (await client.call('node.status', {})) as {
-      nodes: { device?: string | null; version?: string; blockers: { detail?: string }[] }[];
+      nodes: { device?: string | null; version?: string; blockers: { detail?: string }[]; updating: unknown }[];
     };
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
@@ -43,10 +43,13 @@ test("device.update has a Mac on another build take the master's: its blocker go
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
   const before = changes();
+  assert.equal((await laptop()).updating, null);
   await client.call('device.update', { device: 'd-laptop', request_id: 'du-2' });
+  assert.deepEqual((await laptop()).updating, { phase: 'preparing' });
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
   daemon.admin.nodeUpdate.back('n-d-laptop');
   assert.deepEqual((await laptop()).blockers, []);
+  assert.equal((await laptop()).updating, null);
   await until(() => changes() >= before + 1, 'nodes.changed once it runs the build');
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-3' }), (e: RpcError) => e.data?.gate === 'build');
   await assert.rejects(client.call('device.update', { device: 'd-mini', request_id: 'du-4' }), (e: RpcError) => e.data?.gate === 'build');
