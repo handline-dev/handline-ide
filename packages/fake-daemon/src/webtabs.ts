@@ -73,6 +73,8 @@ export class FakeWebTabs {
   private notify: Notify;
   /** The endpoint the app serves the demo tab on, the latest webtab.set's: a hold serves it anew. */
   private endpoint: string | null = null;
+  /** The agent using each tab. */
+  private users = new Map<string, string>();
   constructor(notify: Notify) {
     this.notify = notify;
   }
@@ -85,6 +87,11 @@ export class FakeWebTabs {
       if (this.server && this.demo) this.notify(c, 'webtab_open', { open: 'demo', agent: this.demo, url: PAGE });
     }
     if (method === 'webtab.set' && typeof p.endpoint === 'string') this.endpoint = p.endpoint;
+    // An app back after a drop names the user it last heard of: told the one this daemon knows, or none.
+    if (method === 'webtab.drop') this.users.delete(String(p.tab));
+    const user = method === 'webtab.set' ? (this.users.get(String(p.tab)) ?? null) : null;
+    if (method === 'webtab.set' && typeof p.user === 'string' && p.user !== user)
+      this.notify(c, 'webtab_user', { tab: p.tab, agent: user });
     // Given the tab, its page blank, the agent goes to its address.
     const toAgent = method === 'webtab.set' && !p.open && !!this.timer;
     if (toAgent && p.url === 'about:blank' && this.endpoint) void drive(this.endpoint, [['Page.navigate', { url: PAGE }]]);
@@ -95,6 +102,7 @@ export class FakeWebTabs {
   private play(tab: string) {
     const c = this.server;
     if (!c) return;
+    if (this.demo) this.users.set(tab, this.demo);
     this.notify(c, 'webtab_user', { tab, agent: this.demo });
     this.onTab?.(tab);
     clearInterval(this.timer);

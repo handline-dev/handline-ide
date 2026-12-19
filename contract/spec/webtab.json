@@ -68,6 +68,14 @@
      }
     },
     {
+     "name": "user",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The agent the app last heard uses this tab, named on its sets after its connection dropped until one is answered or the daemon tells the tab's user: when the daemon has another user for the tab, or none (it restarted, or let the dropped connection's tabs go), it tells the app with webtab_user."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {

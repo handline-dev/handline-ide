@@ -31,6 +31,9 @@ export class WebTabs {
   private words = 0;
   /** The agent driving each tab and the node it runs on, as the daemon said (webtab_user). */
   private users = new Map<string, { agent: string; node: string }>();
+  /** The agent each tab had when the daemon connection dropped, named in its next set until the daemon answers it or speaks of the tab:
+   * a daemon that restarted or let the tab go knows no user, and says so. */
+  private heard = new Map<string, string>();
   /** The tabs whose page the window makes anew: the daemon keeps the tab, its agent and its hold while it has no page. */
   private remaking = new Remakes();
   /** The tabs the person holds: told to the daemon once, until they go elsewhere in the app or the agent leaves the tab. */
@@ -105,6 +108,7 @@ export class WebTabs {
   /** The daemon connection dropped: who drives which tab is said again on the next serve. */
   forget(): void {
     const driven = [...this.users.keys()];
+    for (const [tab, { agent }] of this.users) this.heard.set(tab, agent);
     for (const tab of this.holds) this.d.forward({ kind: 'webtab_resumed', tab });
     this.users.clear();
     this.remaking.clear();
@@ -173,6 +177,7 @@ export class WebTabs {
       void this.rotate(n.tab);
     }
     if (n.kind === 'webtab_user') {
+      this.heard.delete(n.tab);
       const was = this.users.get(n.tab)?.agent ?? null;
       if (n.agent) this.users.set(n.tab, { agent: n.agent, node: n.node ?? this.d.node() });
       else this.users.delete(n.tab);
@@ -400,6 +405,7 @@ export class WebTabs {
     const { open, here } = h;
     delete h.open;
     delete h.here;
+    const heard = this.heard.get(tab);
     const params = {
       tab,
       url: h.page.getURL(),
@@ -410,8 +416,10 @@ export class WebTabs {
       endpoint: h.endpoint,
       request_id: rid(),
       ...(open ? { open } : {}),
+      ...(heard ? { user: heard } : {}),
     };
     const set = this.d.call('webtab.set', params);
+    if (heard) void set.then(() => this.heard.get(tab) === heard && this.heard.delete(tab)).catch(() => undefined);
     if (!here) return void set.catch(() => undefined);
     // The daemon gives the agent's page to a tab it knows: told first.
     void set
@@ -434,6 +442,7 @@ export class WebTabs {
     const kept = this.remaking.has(tab) && !closed;
     if (!h && (kept || !this.remaking.has(tab))) return;
     this.tabs.delete(tab);
+    if (!kept) this.heard.delete(tab);
     if (h) {
       this.watches.shows(tab, undefined);
       h.off();

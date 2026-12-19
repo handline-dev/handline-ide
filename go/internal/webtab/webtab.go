@@ -229,6 +229,10 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 	if was.away { // the same app come back has its tab again, and is told whose it is
 		t.retellLocked(id)
 	}
+	// An app back after a drop still shows the user it last heard of; a daemon that restarted or let the tab go knows none.
+	if heard, _ := p["user"].(string); heard != "" && heard != t.users[id] && (!was.away || t.users[id] == "") {
+		t.tellUserLocked(id, t.users[id])
+	}
 	moved := ""
 	if was.URL != address || was.Title != title || !was.Bar.equal(bar) {
 		moved = t.users[id]

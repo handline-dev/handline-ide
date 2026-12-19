@@ -18,6 +18,8 @@ export interface WebtabMethods {
   loading?: boolean;
   /** The open of the webtab_open or webtab_go notice this tab answers: a tab the app opened because an agent asked for one, or readied for the address its agent goes to. */
   open?: string;
+  /** The agent the app last heard uses this tab, named on its sets after its connection dropped until one is answered or the daemon tells the tab's user: when the daemon has another user for the tab, or none (it restarted, or let the dropped connection's tabs go), it tells the app with webtab_user. */
+  user?: string;
   request_id: RequestId;
 }; result: Accepted };
   "webtab.drop": { params: {

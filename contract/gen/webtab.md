@@ -5,7 +5,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
-| `webtab.set` | owner | yes | `tab`, `url`, `title`, `endpoint`, `can_back?`, `can_forward?`, `loading?`, `open?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
+| `webtab.set` | owner | yes | `tab`, `url`, `title`, `endpoint`, `can_back?`, `can_forward?`, `loading?`, `open?`, `user?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.drop` | owner | yes | `tab`, `closed?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.serve` | owner | yes | `stop?`, `readies?`, `used?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.open` | agent | yes | `url?`, `request_id` | `{tab, endpoint, machine, moved}` | `refused`, `bad_request` | role, state, input_holder, web_tab_away, web_tab_closed | not from the app |

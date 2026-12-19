@@ -262,6 +262,21 @@ test('a daemon connection that drops ends the endpoint of the agent driving a ta
   assert.deepEqual(t.served.slice(n), ['drop', 'serve']);
 });
 
+test('the first set after a drop names the agent the app last heard of, until the daemon answers it', async () => {
+  const t = setup();
+  const tick = () => new Promise((r) => setImmediate(r));
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  await tick();
+  const sets = () => t.calls.filter(([m]) => m === 'webtab.set').map(([, p]) => p.user);
+  const n = sets().length;
+  t.tabs.forget(); // its page is served anew, and the set of that waits for the connection to open
+  await tick();
+  t.tabs.tellAll();
+  await tick();
+  assert.deepEqual(sets().slice(n), ['gp.ann', undefined]);
+});
+
 test("a hold the window lost is told again when it loads anew, and one the daemon's drop ended is told ended", async () => {
   const t = setup();
   const tick = () => new Promise((r) => setImmediate(r));
