@@ -169,7 +169,7 @@ describe('the founder in a doorway', () => {
     act(() => root.unmount());
   });
 
-  it('walks through to the end of the doorway with a key held on a floor of squares, and what comes after still follows', () => {
+  it('walks through to the end of the doorway with a key held on a floor of squares, what comes after still follows, and the key walks it no further', () => {
     const wall = [{ x0: 0, z0: 0, x1: 6 * T, z1: T }];
     const doorway: Walk = {
       floor: squaresOf({ w: 6 * T, d: 6 * T, solid: wall, tile: T }),
@@ -184,8 +184,17 @@ describe('the founder in a doorway', () => {
     api.f.through([mid(2, 2)], then);
     key('keydown', 'ArrowRight');
     step(120);
+    expect(api.f.get()).toMatchObject({ at: mid(2, 2), moving: false });
     key('keyup', 'ArrowRight');
     expect(then).toHaveBeenCalledOnce();
+    // A click, or a new press, walks it again.
+    api.f.go(mid(2, 4));
+    step(120);
+    expect(api.f.get()?.at).toEqual(mid(2, 4));
+    key('keydown', 'ArrowRight');
+    step(30);
+    key('keyup', 'ArrowRight');
+    expect(api.f.get()?.at[0]).toBeGreaterThan(mid(2, 4)[0]);
     act(() => root.unmount());
   });
 

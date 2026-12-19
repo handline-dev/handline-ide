@@ -9,11 +9,11 @@ import { Layer } from '#src/town/Layer.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
-import { SLAB } from '#src/town/room.ts';
+import { SLAB, SQUARE } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
 import { EVENING_YARD } from '#src/town/palette.ts';
 import type { Way } from '#src/town/door.tsx';
-import { useWalker } from '#src/town/founder.tsx';
+import { useFounder, useWalker } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
@@ -213,14 +213,19 @@ function InRoom({
   const shownAt = (z: number) => (room ? within(fit * z) : wholePixels(fit * z, screen, 'nearest'));
   const { zoom, step, to, can } = useOfficeZoom(pane, shownAt);
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
-  // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
+  // The door, open into the room as the founder comes in, shuts once it is through; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
   const [swing, setSwing] = useState<{ way: Way; from?: FloorSpot; out?: boolean; crowd?: boolean } | null>(
-    cameIn ? { way: 'shut' } : null,
+    cameIn ? { way: 'held' } : null,
   );
   const cluster = useCluster();
   const kept = spaceOf(cluster, house.key);
-  const walk = useMemo(() => ({ ...drawn.ground, seat: drawn.cast.mine?.seat }), [drawn]);
+  const door = drawn.stage.door;
+  // Come in by the door, the founder starts outside it, where going out ends.
+  const walk = useMemo(
+    () => ({ ...drawn.ground, seat: drawn.cast.mine?.seat, outOf: cameIn && door ? wayOut(door)[1] : undefined }),
+    [drawn, cameIn, door],
+  );
   const founder = useWalker(walk, kept, (at, dir, me) => {
     // A key pushing into the founder's own chair sits it down there, in from the square it stands on.
     const { mine } = drawn.cast;
@@ -252,10 +257,24 @@ function InRoom({
     if (pw > 0) to(within(all) / fit);
   };
   const focus: Pair | null = near?.mid ?? room?.mid ?? null;
-  // Come in by the door, the founder faces into the room while it swings shut, the view on the founder from the start (Followed).
+  // Come in by the door, the founder faces into the room, the view on the founder from the start (Followed); once the room is on screen it
+  // walks in through the doorway and the door shuts behind it.
   useEffect(() => {
     if (cameIn) founder.turn('up');
   }, [cameIn, founder]);
+  const stepIn = useRef(cameIn && !!door);
+  const shownFirst = () => {
+    onShown?.();
+    if (!stepIn.current) return;
+    stepIn.current = false;
+    // A square past the door, clear of it once shut.
+    const [x, z] = drawn.ground.entry;
+    // With no way in it stands there at once (rush), so the door still shuts.
+    founder.rush([x, z - SQUARE], () => setSwing((s) => (s?.way === 'held' && !s.crowd ? { way: 'shut' } : s)));
+  };
+  // Past the front of the room, however it got there, the door it came in by shuts.
+  const inside = useFounder(founder, (me) => !!me && me.at[1] <= drawn.ground.entry[1] + 0.01);
+  if (swing?.way === 'held' && !swing.crowd && inside) setSwing({ way: 'shut' });
   // One whose task is finished celebrates a few seconds.
   const cheers = useCheers();
   // The front wall goes see-through while a person reaches into it.
@@ -302,7 +321,7 @@ function InRoom({
     });
   };
   const shutDoor = () => {
-    if (!swing || (swing.crowd && swing.way === 'open')) return; // held open till they are through
+    if (!swing || swing.way === 'held' || (swing.crowd && swing.way === 'open')) return; // held open till they are through
     if (swing.way !== 'open') return setSwing(null);
     // Sent somewhere else while it opened: it shuts again.
     const [me, from] = [founder.get()?.at, swing.from];
@@ -348,7 +367,7 @@ function InRoom({
                     off={off}
                     onPoint={editing ? undefined : pointAtRoom}
                     onPress={a ? press(pressOf(a, drawn.ground.toFloor)) : undefined}
-                    onShown={onShown}
+                    onShown={shownFirst}
                   >
                     <Layer drawn={drawn} scale={scale}>
                       <FloorCursor at={cursor.at} />

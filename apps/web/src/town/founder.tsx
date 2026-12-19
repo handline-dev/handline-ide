@@ -139,6 +139,13 @@ function walkerOf() {
     const g = s.ground;
     const m = s.me;
     if (!g || !m) return;
+    // Gone through the doorway it stands there: the key that walked it in must not walk it back out while the next place comes up. A
+    // walk asked of it (a click) is back in this place.
+    if (s.plan && !s.plan.through) s.out = false;
+    if (s.out && !s.plan) {
+      if (m.moving) s.me = { ...m, moving: false };
+      return emit();
+    }
     const dt = Math.min(0.1, Math.max(0, (now - s.last) / 1000));
     s.last = now;
     const dirs = [...s.held].map((k) => KEYS[k]);
@@ -352,6 +359,8 @@ function walkerOf() {
       // A repeat walks nobody on, but it must not scroll the page either.
       e.preventDefault();
       if (e.repeat) return;
+      // A new press walks it again, even one gone through a doorway into a place that never came.
+      s.out = false;
       s.held.add(e.code);
       wake();
     };
