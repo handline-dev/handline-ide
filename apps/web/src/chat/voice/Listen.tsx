@@ -1,6 +1,6 @@
 import { Pause, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { shell } from '#src/shell.ts';
+import { setUpVoice } from '#src/chat/voice/VoiceSetup.tsx';
 import { VoicePicker } from '#src/chat/voice/VoicePicker.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { listen, useNatural, useReading, useVoice } from '#src/chat/voice/voice.ts';
@@ -25,11 +25,12 @@ export function ListenButton({ id, who, text }: { id: string; who: string; text:
     if (speaking) voice.reader.pause();
     else if (paused) voice.reader.resume();
     else {
-      if (natural && !natural.asked) {
-        void shell()?.voice?.setNatural({ asked: true });
-        setPicking(true);
-      }
-      listen(voice, { id, who, line: e.currentTarget.closest('.group') }, text);
+      const line = e.currentTarget.closest('.group');
+      if (natural && !natural.asked)
+        void setUpVoice()
+          .catch(() => {}) // the voice not kept: the message is still read, in the voice the Mac has
+          .then(() => listen(voice, { id, who, line }, text));
+      else listen(voice, { id, who, line }, text);
     }
   };
   const menu = (e: MouseEvent) => {
