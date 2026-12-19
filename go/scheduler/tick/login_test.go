@@ -122,9 +122,9 @@ func TestAnUnseenErrorOnlyRetriesUntilItRepeats(t *testing.T) {
 		t.Fatalf("below the repeat count: %v %v %v", *stalls, w.calls, actions)
 	}
 	tk, w, stalls = failureWorld(t, false, "brand_new_error", RepeatN)
-	w.movePlan, w.performOK = "other", true
+	w.movePlan, w.performOK, w.labels = "other", true, map[string]string{"acct": "Work"}
 	actions := supervise(tk, "a")
-	if len(*stalls) != 1 || !strings.Contains((*stalls)[0], "4 times on acct") || !w.did("handoff a login") || !has(actions, "a: handoff (login)") {
+	if len(*stalls) != 1 || !strings.Contains((*stalls)[0], "4 times on Work") || !w.did("handoff a login") || !has(actions, "a: handoff (login)") {
 		t.Fatalf("%v %v %v", *stalls, w.calls, actions)
 	}
 }
@@ -134,7 +134,7 @@ func TestAStallNamesTheErrorAndBothWaysOut(t *testing.T) {
 	w.movePlan, w.labels = "", map[string]string{"acct": "Work"}
 	actions := supervise(tk, "a")
 	row, _ := db.GetAgentState(tk.Q, "a")
-	if !has(actions, "a: STALLED, account_on_hold on acct") || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin ||
+	if !has(actions, "a: STALLED, account_on_hold on Work") || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin ||
 		!strings.HasPrefix(row.Detail.String, "account_on_hold on Work and ") || !strings.Contains(row.Detail.String, "log Work in, or wake it") {
 		t.Fatalf("%v %+v", actions, row)
 	}

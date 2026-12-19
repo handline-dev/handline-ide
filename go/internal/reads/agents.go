@@ -303,6 +303,10 @@ func (e *Env) AgentDetailExtra(name string, origin func(recorded string) string)
 	if err != nil {
 		return nil, err
 	}
+	out["account_label"] = nil
+	if row != nil && row.Account.String != "" {
+		out["account_label"] = team.AccountLabel(e.DB, row.Account.String)
+	}
 	out["session_open"] = team.SessionModeNow(row, func(string) bool { return false }) != ""
 	if out["session_open"] == true {
 		if unused, err := db.LaunchUnprompted(e.DB, name); err != nil {

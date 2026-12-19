@@ -47,6 +47,7 @@ const BESIDE_ROW: Record<keyof AgentDetailExtra | 'input_holders' | 'cursor', tr
   mcp_servers: true,
   project_rules: true,
   macos_ask: true,
+  account_label: true,
   input_holders: true,
   cursor: true,
 };

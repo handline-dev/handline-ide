@@ -82,7 +82,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 			if n < RepeatN {
 				return false
 			}
-			why += fmt.Sprintf(" (%d times on %s with no Stop between)", n, acct)
+			why += fmt.Sprintf(" (%d times on %s with no Stop between)", n, t.Usage.Label(acct))
 		}
 		if l.Stall(t.Q, agent, acct, errType, why, at) {
 			t.logf("  %s: STALLED (%s), no launch lands on it", acct, why)
@@ -123,7 +123,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		if refused == "" {
 			t.noRoom(acct, "login", noMove)
 		}
-		*actions = append(*actions, fmt.Sprintf("%s: STALLED, %s on %s", agent, word, acct))
+		*actions = append(*actions, fmt.Sprintf("%s: STALLED, %s on %s", agent, word, name))
 		t.logf("  %s: %s", agent, detail)
 		return true
 	}

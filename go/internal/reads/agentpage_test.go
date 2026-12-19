@@ -43,3 +43,29 @@ func TestAgentGetShowsItsMCPServersWithoutArgumentsOrHeadersAndItsProjectRules(t
 		t.Fatalf("rules: %v", rules)
 	}
 }
+
+func TestAgentGetNamesTheAccountItRanOnByItsLabel(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	prAgent(t, e, "w", "")
+	key := teamtest.Key(t, e.Home, "w")
+	label := func() any {
+		t.Helper()
+		got, err := e.AgentDetailExtra(key, OriginRepo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got["account_label"]
+	}
+	if got := label(); got != nil {
+		t.Fatalf("no account: %v", got)
+	}
+	run(t, e, "UPDATE agent_state SET account = 'alpha' WHERE agent = ?", key)
+	if got := label(); got != "alpha" {
+		t.Fatalf("unlabelled: %v", got)
+	}
+	run(t, e, "INSERT INTO accounts(name, owner, created_at, folder, label) VALUES('alpha', 'p1', 0, 'f1', 'Work')")
+	if got := label(); got != "Work" {
+		t.Fatalf("labelled: %v", got)
+	}
+}

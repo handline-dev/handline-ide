@@ -67,6 +67,10 @@ background
 	if got != want {
 		t.Errorf("working:\n%s", got)
 	}
+	labelled := strings.Replace(workingView, `"account":"main",`, `"account":"main","account_label":"Work",`, 1)
+	if got := agentLines("ui", view(t, labelled), "ui", fixtureNow); got[0] != "ui   opus high   on Work" {
+		t.Errorf("labelled account: %q", got[0])
+	}
 	got = strings.Join(agentLines("ui", view(t, waitingView), "", fixtureNow), "\n")
 	if !strings.Contains(got, "needs you  Waiting for your OK (permission) 5m: Bash wants to run make") || strings.Contains(got, "task ") {
 		t.Errorf("waiting:\n%s", got)
