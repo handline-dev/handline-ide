@@ -12,6 +12,7 @@ import type { Commenting, Sender } from '#src/changes/DiffRows.tsx';
 import { REVEAL } from '#src/changes/DiffView.tsx';
 import { agentPlace, taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { sendAll } from '#src/changes/openBoxes.ts';
+import { LeaveTab } from '#src/layout/openTab.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -33,6 +34,7 @@ export function useTaskSender(task: number): Sender | null {
   const reopen = useWrite('task.reopen');
   const busy = usePending('task.comment.add').some((p) => p.task === task);
   const name = useNameOf();
+  const leave = useContext(LeaveTab);
   if (!t) return null;
   const route = taskCommentRoute(t, me, { n: Math.max(1, drafts.list.length), nameOf: name });
   const readWith = `hl task show T${task}`;
@@ -44,6 +46,7 @@ export function useTaskSender(task: number): Sender | null {
       return failed('The comments did not go')(e);
     }
     drafts.markSent(sent);
+    leave?.();
     if (route.via === 'reopen')
       await reopen.mutateAsync({ task, note: lineCommentsSummary(sent, readWith) }).catch(failed("Sent · couldn't reopen"));
   };
@@ -64,9 +67,11 @@ export function useChatSender(agent: string): Sender {
   const chat = useChatActions(agent);
   const working = useChat(agent).working.turn_running;
   const name = useNameOf()(agent);
+  const leave = useContext(LeaveTab);
   const send = (sent: LineComment[]) => {
     chat.send(lineCommentsText(sent));
     drafts.markSent(sent);
+    leave?.();
   };
   return { label: sendAllLabel(drafts.list.length, name), busy: false, send, who: name, working };
 }

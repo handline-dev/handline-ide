@@ -11,6 +11,8 @@ export type Tab = From & {
   opens?: string;
   /** false pins the tab: it cannot be closed or dragged. */
   closable?: boolean;
+  /** The tab this one took the place of (a navigate), which leaving it brings back. */
+  was?: Tab;
 };
 /** `back`: the tab `active` was opened from; closing `active` before another tab is shown returns there, else to its neighbour. */
 export type Pane = { kind: 'pane'; id: string; tabs: Tab[]; active: string; back?: string };
@@ -33,6 +35,8 @@ export type Action =
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
   | ({ type: 'navigate'; pane: string; title: string } & Asked)
   | { type: 'closeTab'; pane: string; tab: string }
+  /** The tab goes back to the one it took the place of; only for a tab that has one (`was`). */
+  | { type: 'leave'; pane: string; tab: string }
   /** Tabs of what is gone (a deleted agent or workspace): they leave as dropTabs drops them, with no reopen step. */
   | { type: 'drop'; tabs: string[] }
   | { type: 'split'; pane: string; edge: Edge | 'four' }
@@ -254,8 +258,15 @@ function change(root: Node, action: Action): Node {
       }));
     case 'navigate':
       return onPane(root, action.pane, (p) => {
-        const tab = newTab(action, action.title);
+        const was = p.tabs.find((t) => t.id === p.active);
+        const tab = { ...newTab(action, action.title), ...(was?.opens ? { was: { ...was, was: undefined } } : {}) };
         return { ...p, tabs: p.tabs.map((t) => (t.id === p.active ? tab : t)), active: tab.id };
+      });
+    case 'leave':
+      return onPane(root, action.pane, (p) => {
+        const was = p.tabs.find((t) => t.id === action.tab)?.was;
+        if (!was) return p;
+        return { ...p, tabs: p.tabs.map((t) => (t.id === action.tab ? was : t)), active: p.active === action.tab ? was.id : p.active };
       });
     case 'drop':
       return dropTabs(root, new Set(action.tabs));

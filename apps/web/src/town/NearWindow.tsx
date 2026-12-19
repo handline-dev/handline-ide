@@ -164,6 +164,7 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
                   openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
                 }
                 onChoose={(opens, title) => openHere(opens, title)}
+                onLeave={() => shutFor(near.key)}
               />
             </PaneAgent.Provider>
           </PaneTakes.Provider>

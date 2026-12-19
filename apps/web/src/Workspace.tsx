@@ -249,6 +249,7 @@ function PaneView({
                   openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
                 }
                 onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
+                onLeave={() => current && (current.was ? dispatch({ type: 'leave', pane: pane.id, tab: current.id }) : close([current.id]))}
               />
             </PaneAgent.Provider>
           </PaneTakes.Provider>
