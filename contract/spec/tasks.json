@@ -1714,7 +1714,7 @@
    },
    "CommentFile": {
     "type": "object",
-    "description": "A file a comment carries (task.comment.add files): an image, a Markdown text, or an MP4 or QuickTime video, kept on the daemon's machine like an attached image and read with attachment.get by its id.",
+    "description": "A file a comment carries (task.comment.add files): an image, a Markdown text, an MP4 or QuickTime video, or an M4A, MP3 or WAV sound (an MP4 with no video track is an M4A sound), kept on the daemon's machine like an attached image and read with attachment.get by its id.",
     "properties": {
      "id": {
       "$ref": "#/components/schemas/AttachmentId"
@@ -1724,7 +1724,8 @@
       "enum": [
        "image",
        "markdown",
-       "video"
+       "video",
+       "audio"
       ]
      },
      "name": {
@@ -1741,7 +1742,10 @@
        "image/webp",
        "text/markdown",
        "video/mp4",
-       "video/quicktime"
+       "video/quicktime",
+       "audio/mp4",
+       "audio/mpeg",
+       "audio/wav"
       ]
      },
      "bytes": {
@@ -4709,7 +4713,7 @@
       "items": {
        "type": "string"
       },
-      "description": "Absolute paths of files the comment carries (Comment.files): PNG, JPEG, GIF or WebP images, .md Markdown, at most 10 MiB each, and MP4 or MOV videos, at most 100 MiB each (an image with the same name is the video's poster, CommentFile.poster). The daemon reads each and keeps a copy under its home. An agent may name only files under its worktree, its folder or the scratch folder; the founder any. A path outside those, a file of another type, an image or video whose first bytes do not match its ending, or a .md that is not text is bad_request (field files)."
+      "description": "Absolute paths of files the comment carries (Comment.files): PNG, JPEG, GIF or WebP images, .md Markdown, at most 10 MiB each, MP4 or MOV videos and M4A, MP3 or WAV sounds, at most 100 MiB each (an image with the same name is the video's poster, CommentFile.poster; an MP4 with no video track is kept as an M4A sound). The daemon reads each and keeps a copy under its home. An agent may name only files under its worktree, its folder or the scratch folder; the founder any. A path outside those, a file of another type, an image, video or sound whose first bytes do not match its ending, or a .md that is not text is bad_request (field files)."
      }
     },
     {

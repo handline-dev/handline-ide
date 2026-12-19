@@ -440,13 +440,13 @@ export type TaskBoardRow = {
 /** What task.done must be given: sha, verdict, decision or report (default; decision when the owner is a person). */
 export type Expects = "sha" | "verdict" | "decision" | "report";
 
-/** A file a comment carries (task.comment.add files): an image, a Markdown text, or an MP4 or QuickTime video, kept on the daemon's machine like an attached image and read with attachment.get by its id. */
+/** A file a comment carries (task.comment.add files): an image, a Markdown text, an MP4 or QuickTime video, or an M4A, MP3 or WAV sound (an MP4 with no video track is an M4A sound), kept on the daemon's machine like an attached image and read with attachment.get by its id. */
 export type CommentFile = {
   id: AttachmentId;
-  kind: "image" | "markdown" | "video";
+  kind: "image" | "markdown" | "video" | "audio";
   /** The file's name as its writer gave it, with no folder. Shown to the person; never used as a path. */
   name: string;
-  mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "text/markdown" | "video/mp4" | "video/quicktime";
+  mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "text/markdown" | "video/mp4" | "video/quicktime" | "audio/mp4" | "audio/mpeg" | "audio/wav";
   bytes: number;
   /** Where the daemon keeps it; only in an agent's reads, which read it with their own file tool. */
   path?: string;
@@ -1057,7 +1057,7 @@ export interface TasksMethods {
   from?: string;
   /** With turn naming a person, from an agent: the comment carries the agent's browser page (Comment.page), refused when it has none open. While that person's turn is on top, the end of a person's hold of that page (they give it back, go idle, or send the agent a chat message) passes the turn back to the agent, with the daemon's comment "<person> gave back the page at <url>" as its note. */
   page?: boolean;
-  /** Absolute paths of files the comment carries (Comment.files): PNG, JPEG, GIF or WebP images, .md Markdown, at most 10 MiB each, and MP4 or MOV videos, at most 100 MiB each (an image with the same name is the video's poster, CommentFile.poster). The daemon reads each and keeps a copy under its home. An agent may name only files under its worktree, its folder or the scratch folder; the founder any. A path outside those, a file of another type, an image or video whose first bytes do not match its ending, or a .md that is not text is bad_request (field files). */
+  /** Absolute paths of files the comment carries (Comment.files): PNG, JPEG, GIF or WebP images, .md Markdown, at most 10 MiB each, MP4 or MOV videos and M4A, MP3 or WAV sounds, at most 100 MiB each (an image with the same name is the video's poster, CommentFile.poster; an MP4 with no video track is kept as an M4A sound). The daemon reads each and keeps a copy under its home. An agent may name only files under its worktree, its folder or the scratch folder; the founder any. A path outside those, a file of another type, an image, video or sound whose first bytes do not match its ending, or a .md that is not text is bad_request (field files). */
   files?: string[];
   request_id: RequestId;
 }; result: Accepted & {

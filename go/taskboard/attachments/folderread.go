@@ -142,6 +142,7 @@ var byEnding = map[string]string{
 	".md": "text/markdown", ".markdown": "text/markdown", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 	".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf", ".json": "application/json",
 	".html": "text/html", ".htm": "text/html", ".css": "text/css", ".mp4": "video/mp4", ".mov": "video/quicktime",
+	".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav",
 }
 
 // fileMime is a folder file's type: by its ending, else by its first bytes. Its upload's type is not kept.

@@ -2,6 +2,7 @@ package attachments
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -18,13 +19,24 @@ import (
 const Markdown = "text/markdown"
 
 var byExt = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".md": Markdown,
-	".mp4": "video/mp4", ".mov": "video/quicktime"}
+	".mp4": "video/mp4", ".mov": "video/quicktime", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav"}
 
 // videos are the video types a comment carries, checked by their first bytes, by the extension they are stored with.
 var videos = map[string]string{"video/mp4": "mp4", "video/quicktime": "mov"}
 
-// MaxVideo is the bytes of one video a comment carries.
+// audios are the sound types a comment carries, checked by their first bytes, by the extension they are stored with. An MP4 with no
+// video track is one (a voice memo saved as .mp4).
+var audios = map[string]string{"audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav"}
+
+// MaxVideo is the bytes of one video or sound a comment carries.
 const MaxVideo = 100 << 20
+
+// media is whether mime is a video or a sound, which a comment carries up to MaxVideo.
+func media(mime string) bool {
+	_, video := videos[mime]
+	_, audio := audios[mime]
+	return video || audio
+}
 
 func ext(mime string) string {
 	if mime == Markdown {
@@ -33,16 +45,20 @@ func ext(mime string) string {
 	if e, ok := videos[mime]; ok {
 		return e
 	}
+	if e, ok := audios[mime]; ok {
+		return e
+	}
 	return kinds[mime]
 }
 
-// extOf is the ending a file is stored with: its type's for an image or Markdown, else the one finish chose for it (Info.Ending).
+// extOf is the ending a file is stored with: the one finish chose for it (Info.Ending), which a file of a type it had no ending for
+// keeps when its type gets one, else its type's.
 func extOf(i Info) string {
-	if e := ext(i.Mime); e != "" {
-		return e
-	}
 	if i.Ending != "" {
 		return i.Ending
+	}
+	if e := ext(i.Mime); e != "" {
+		return e
 	}
 	return "bin"
 }
@@ -55,7 +71,7 @@ func endingFor(name string, head []byte) string {
 	switch {
 	case e == "" || len(e) > 8 || strings.Trim(e, "abcdefghijklmnopqrstuvwxyz0123456789") != "":
 		return "bin"
-	case e == "png" || e == "jpg" || e == "jpeg" || e == "gif" || e == "webp" || e == "mp4" || e == "mov":
+	case e == "png" || e == "jpg" || e == "jpeg" || e == "gif" || e == "webp" || e == "mp4" || e == "mov" || e == "m4a" || e == "mp3" || e == "wav":
 		return "bin"
 	case e == "pdf" && !bytes.HasPrefix(head, []byte("%PDF-")):
 		return "bin"
@@ -63,13 +79,20 @@ func endingFor(name string, head []byte) string {
 	return e
 }
 
-// FileMime checks an image or a video by its first bytes, not only its ending.
+// FileMime checks an image, a video or a sound by its first bytes, not only its ending; an MP4 with no video track is a sound.
 func FileMime(name string, b []byte) (string, error) {
 	mime, ok := byExt[strings.ToLower(filepath.Ext(name))]
 	_, video := videos[mime]
+	_, audio := audios[mime]
 	switch {
 	case !ok:
-		return "", badParam(name+" is not a PNG, JPEG, GIF, WebP, MP4, MOV or .md file", "files")
+		return "", badParam(name+" is not a PNG, JPEG, GIF, WebP, MP4, MOV, M4A, MP3, WAV or .md file", "files")
+	case audio:
+		if !isAudio(b, mime) {
+			return "", badParam(name+" is not "+mime+" by its first bytes", "files")
+		}
+	case mime == "video/mp4" && isVideo(b) && !hasVideoTrack(b):
+		return "audio/mp4", nil
 	case mime == Markdown:
 		if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
 			return "", badParam(name+" is not text", "files")
@@ -130,7 +153,7 @@ func (s *Store) AddFiles(q db.Q, home, by string, founder bool, paths []string) 
 	out := make([]Info, 0, len(paths))
 	for _, path := range paths {
 		max := int64(MaxImage)
-		if _, video := videos[byExt[strings.ToLower(filepath.Ext(path))]]; video {
+		if media(byExt[strings.ToLower(filepath.Ext(path))]) {
 			max = MaxVideo
 		}
 		b, err := ReadUnder(path, roots, max, "file", "files")
@@ -161,6 +184,98 @@ func isVideo(b []byte) bool {
 		return true
 	}
 	return false
+}
+
+// isAudio is whether b begins as a sound of mime does: an MP4's ftyp box, an MP3's ID3 tag or frame sync, a WAV's RIFF WAVE header.
+func isAudio(b []byte, mime string) bool {
+	switch mime {
+	case "audio/mp4":
+		return len(b) >= 8 && string(b[4:8]) == "ftyp"
+	case "audio/mpeg":
+		return bytes.HasPrefix(b, []byte("ID3")) || mpegFrame(b)
+	case "audio/wav":
+		return len(b) >= 12 && bytes.HasPrefix(b, []byte("RIFF")) && string(b[8:12]) == "WAVE"
+	}
+	return false
+}
+
+// mpegFrame is whether b begins with an MPEG audio frame header: the frame sync, a version, a layer, a bit rate and a sample rate that
+// are not reserved (so an AAC stream, whose layer bits are 00, is not one).
+func mpegFrame(b []byte) bool {
+	return len(b) >= 3 && b[0] == 0xff && b[1]&0xe0 == 0xe0 && b[1]&0x18 != 0x08 && b[1]&0x06 != 0 && b[2]>>4 != 0xf && (b[2]>>2)&3 != 3
+}
+
+// hasVideoTrack is whether an MP4 has a track whose handler is video (moov/trak/mdia/hdlr of type vide). One whose boxes on that way
+// cannot be read counts as a video, as every MP4 did before sounds were told apart.
+func hasVideoTrack(b []byte) bool {
+	moov, ok := box(b, "moov")
+	if !ok {
+		return true
+	}
+	for rest := moov; len(rest) > 0; {
+		trak, next, ok := nextBox(rest, "trak")
+		if !ok {
+			return !wellFormed(rest)
+		}
+		rest = next
+		mdia, ok := box(trak, "mdia")
+		if !ok {
+			if !wellFormed(trak) {
+				return true
+			}
+			continue
+		}
+		hdlr, ok := box(mdia, "hdlr")
+		if !ok && !wellFormed(mdia) || ok && (len(hdlr) < 12 || string(hdlr[8:12]) == "vide") {
+			return true
+		}
+	}
+	return false
+}
+
+// wellFormed is whether b is whole boxes, each size within it.
+func wellFormed(b []byte) bool {
+	for len(b) > 0 {
+		if len(b) < 8 {
+			return false
+		}
+		_, rest, ok := nextBox(b, string(b[4:8]))
+		if !ok {
+			return false
+		}
+		b = rest
+	}
+	return true
+}
+
+// box is the body of the first box of kind among the boxes b holds.
+func box(b []byte, kind string) ([]byte, bool) {
+	body, _, ok := nextBox(b, kind)
+	return body, ok
+}
+
+// nextBox is the body of the first box of kind among the boxes b holds, and the boxes after it.
+func nextBox(b []byte, kind string) (body, rest []byte, ok bool) {
+	for len(b) >= 8 {
+		size, head := uint64(binary.BigEndian.Uint32(b)), uint64(8)
+		switch size {
+		case 0: // to the end
+			size = uint64(len(b))
+		case 1: // a 64-bit size follows the kind
+			if len(b) < 16 {
+				return nil, nil, false
+			}
+			size, head = binary.BigEndian.Uint64(b[8:16]), 16
+		}
+		if size < head || size > uint64(len(b)) {
+			return nil, nil, false
+		}
+		if string(b[4:8]) == kind {
+			return b[head:size], b[size:], true
+		}
+		b = b[size:]
+	}
+	return nil, nil, false
 }
 
 // posters gives each video the image sent with it under the same name (demo.mp4 and demo.png) as its poster, the frame its thumbnail shows.
@@ -271,6 +386,9 @@ func (s *Store) FileMap(in Info, withPath bool) map[string]any {
 		kind = "markdown"
 	}
 	m := map[string]any{"id": in.ID, "kind": kind, "name": in.Name, "mime": in.Mime, "bytes": in.Bytes}
+	if _, audio := audios[in.Mime]; audio {
+		m["kind"] = "audio"
+	}
 	if _, video := videos[in.Mime]; video {
 		m["kind"], m["poster"] = "video", nil
 		if in.Poster != "" {
