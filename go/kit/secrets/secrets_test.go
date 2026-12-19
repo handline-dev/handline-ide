@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/handline/handline/go/kit/protected"
@@ -85,18 +86,18 @@ func TestASecretForRunsOnlyReachesNoSessionAndARunGetsItsFile(t *testing.T) {
 	if es, _ := s.RunsFor("a1", ""); len(es) != 1 || !es[0].Runs || es[0].Scope != Agent {
 		t.Fatalf("for runs: %+v", es)
 	}
-	files, err := s.RunFiles("a1", "", []string{"KEY"})
-	if err != nil {
+	files, notKept, err := s.RunFiles("a1", "", []string{"KEY"})
+	if err != nil || notKept != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(files["KEY"]); err != nil || string(b) != "a" {
 		t.Fatalf("a1's file: %q %v", b, err)
 	}
-	if files, _ := s.RunFiles("a9", "", []string{"KEY"}); filepath.Base(files["KEY"]) != "run.cluster.KEY" {
+	if files, _, _ := s.RunFiles("a9", "", []string{"KEY"}); filepath.Base(files["KEY"]) != "run.cluster.KEY" {
 		t.Fatalf("a9's file: %v", files)
 	}
-	if _, err := s.RunFiles("a1", "", []string{"OPEN"}); !errors.Is(err, ErrNotKept) {
-		t.Fatalf("a session's secret named for a run: %v", err)
+	if files, notKept, err := s.RunFiles("a1", "", []string{"OPEN", "KEY", "GONE"}); err != nil || len(files) != 1 || !slices.Equal(notKept, []string{"GONE", "OPEN"}) {
+		t.Fatalf("a session's secret named for a run: %v %v %v", files, notKept, err)
 	}
 	if err := s.Remove(Agent, "a1", "KEY", ForRuns); err != nil {
 		t.Fatal(err)

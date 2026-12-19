@@ -241,7 +241,8 @@ func (e *Env) instructionNow(agent, part string) (string, bool) {
 	return text, err == nil
 }
 
-// runView is a run proposal's run: its command, cwd and risk marks, and once the approve started it, the run, with its last rows once it ended.
+// runView is a run proposal's run: its command, cwd, risk marks and, while it waits for the founder, the secrets it names not kept yet; once the approve
+// started it, the run, with its last rows once it ended.
 func (e *Env) runView(p proposal) map[string]any {
 	command, cwd := p.runCommand()
 	home, _ := os.UserHomeDir()
@@ -250,7 +251,13 @@ func (e *Env) runView(p proposal) map[string]any {
 		risks = []string{}
 	}
 	v := map[string]any{"command": command, "cwd": cwd, "risks": risks, "secrets": p.runSecrets()}
-	if r, ok, err := cmdruns.OfProposalRun(e.DB, p.wireID); err == nil && ok {
+	r, ok, err := cmdruns.OfProposalRun(e.DB, p.wireID)
+	if err == nil && !ok && p.state == "open" {
+		if _, missing, err := team.RunSecretFiles(e.DB, e.Home, p.text("agent"), p.runSecrets()); err == nil && missing != nil {
+			v["not_kept"] = missing
+		}
+	}
+	if err == nil && ok {
 		v["state"], v["terminal"], v["started"] = r.State, r.Terminal, ts(r.Started)
 		if r.Ended > 0 {
 			v["ended"] = ts(r.Ended)

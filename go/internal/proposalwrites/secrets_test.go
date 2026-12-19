@@ -28,6 +28,11 @@ func TestASecretIsTheFoundersToSetAndItsValueIsInNoReplyEventOrRow(t *testing.T)
 	if m := r.call("secret.set", `{"name":"HANDLINE_AGENT","value":"x","request_id":"s9"}`); m["error"] == nil {
 		t.Fatalf("Handline's own name kept: %v", m)
 	}
+	for i, binary := range []string{`"k\u0000ey"`, `"k\ufffdey"`} { // a binary file read as text: a NUL, or a byte that is not UTF-8
+		if m := r.call("secret.set", fmt.Sprintf(`{"name":"KEY","value":%s,"runs_only":true,"request_id":"b%d"}`, binary, i)); !strings.Contains(fmt.Sprint(m["error"]), "a binary file cannot be kept") {
+			t.Fatalf("a binary value kept: %v", m)
+		}
+	}
 	for _, as := range []string{"alice", "bob"} {
 		m := r.callAs(as, "secrets.list", fmt.Sprintf(`{"agent":%q}`, as))
 		b, _ := json.Marshal(m)

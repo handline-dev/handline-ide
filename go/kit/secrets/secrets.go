@@ -206,31 +206,33 @@ func (s Store) Values(agent, ws string) (map[string]string, error) {
 	return out, nil
 }
 
-// ErrNotKept is a run naming a secret not kept for its agent's runs.
-var ErrNotKept = errors.New("not kept for this agent's runs")
-
-// RunFiles is the file of each secret named, kept for the agent's runs only at the narrowest scope: the run's command reads it there,
-// outside every session's sandbox, so the value is on no command line. A name not kept is ErrNotKept.
-func (s Store) RunFiles(agent, ws string, names []string) (map[string]string, error) {
+// RunFiles is the file of each secret named that is kept for the agent's runs only, at the narrowest scope, and the names not kept so,
+// sorted; a name no secret can have is ErrBadName. The run's command reads each file, outside every session's sandbox, so the value is on no command line.
+func (s Store) RunFiles(agent, ws string, names []string) (files map[string]string, notKept []string, err error) {
 	if len(names) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	es, err := s.RunsFor(agent, ws)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	kept := map[string]Entry{}
 	for _, e := range es {
 		kept[e.Name] = e
 	}
-	out := make(map[string]string, len(names))
+	files = make(map[string]string, len(names))
 	for _, n := range names {
+		if !nameOK(n) {
+			return nil, nil, fmt.Errorf("%w: %q is a variable name: letters, digits and _, not starting with a digit, and not HANDLINE_*", ErrBadName, n)
+		}
 		e, ok := kept[n]
 		if !ok {
-			return nil, fmt.Errorf("%w: %s", ErrNotKept, n)
+			notKept = append(notKept, n)
+			continue
 		}
 		f, _ := file(e.Scope, e.Target, e.Name, ForRuns)
-		out[n] = filepath.Join(s.Folder(), f)
+		files[n] = filepath.Join(s.Folder(), f)
 	}
-	return out, nil
+	sort.Strings(notKept)
+	return files, notKept, nil
 }

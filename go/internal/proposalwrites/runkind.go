@@ -9,13 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/kit/secrets"
-
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
@@ -76,7 +72,7 @@ func (e *Env) draftRun(asker, agent string, args map[string]any, prop *Prop) str
 		return fmt.Sprintf("%s has %d run proposals waiting for the owner: wait for those or withdraw one", addr.Ref(agent), open)
 	}
 	names := slices.Sorted(maps.Keys(setOf(argList(args["secrets"]))))
-	if _, err := e.runSecretFiles(agent, names); err != nil {
+	if _, _, err := team.RunSecretFiles(e.DB, e.Home, agent, names); err != nil { // one not kept yet waits for the owner to keep it
 		return err.Error()
 	}
 	prop.set("set.command", jsontext.Spaced(command, false, true)) // a proposal file holds no line break
@@ -95,29 +91,15 @@ func setOf(names []string) map[string]bool {
 	return out
 }
 
-// runSecretFiles is the file of each secret named that is kept for agent's runs only (secrets.RunFiles), or why one cannot be given.
-func (e *Env) runSecretFiles(agent string, names []string) (map[string]string, error) {
-	if len(names) == 0 {
-		return nil, nil
+// runFiles is the file of each secret a run proposal names, or why it cannot run yet: a secret the owner does not keep for its agent's
+// runs only.
+func (e *Env) runFiles(p *Prop) (files map[string]string, why string, err error) {
+	files, missing, err := team.RunSecretFiles(e.DB, e.Home, p.str("agent"), p.runSecrets())
+	if err != nil || len(missing) == 0 {
+		return files, "", err
 	}
-	key, err := paths.AgentKeyIn(e.DB, agent)
-	if err != nil {
-		return nil, err
-	}
-	if key, err = paths.KnowsAs(e.DB, key); err != nil { // a temp's runs get what is kept for the agent it was hired from
-		return nil, err
-	}
-	ws := ""
-	if id, ok, err := team.AgentWorkspace(e.DB, key); err != nil {
-		return nil, err
-	} else if ok {
-		ws = strconv.FormatInt(id, 10)
-	}
-	files, err := secrets.New(e.Home).RunFiles(key, ws, names)
-	if errors.Is(err, secrets.ErrNotKept) {
-		return nil, fmt.Errorf("%w: the owner keeps it in the app as a secret for runs only", err)
-	}
-	return files, err
+	return nil, fmt.Sprintf("proposal %s waits for secrets not kept for the runs of %s: %s; keep each in the app as a secret for runs only",
+		p.id(), addr.Ref(p.str("agent")), strings.Join(missing, ", ")), nil
 }
 
 // runCommand is the command and cwd a run proposal keeps.
@@ -153,9 +135,12 @@ func (e *Env) startRun(prop *Prop) (bool, string, error) {
 	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
 		return false, fmt.Sprintf("cwd %s is not a folder any more", cwd), nil
 	}
-	files, err := e.runSecretFiles(prop.str("agent"), prop.runSecrets())
+	files, why, err := e.runFiles(prop)
 	if err != nil {
 		return false, err.Error(), nil
+	}
+	if why != "" {
+		return false, why, nil
 	}
 	handle, err := e.Runs.StartRun(prop.str("agent"), cwd, command, prop.runBlock(), files)
 	if ran, rerr := e.started(prop); err != nil && rerr == nil && ran {
