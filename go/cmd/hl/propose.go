@@ -29,6 +29,8 @@ func propose(c *hlclient.Client, args []string) (int, bool) {
 		return proposalRules(c, rest)
 	case "sandbox":
 		return proposalSandbox(c, rest)
+	case "secret":
+		return proposalSecret(c, rest)
 	case "schedule":
 		return proposalSchedule(c, rest)
 	case "bundle":
@@ -258,6 +260,34 @@ func proposalSandbox(c *hlclient.Client, args []string) (int, bool) {
 	c.NoteVerbChain([]string{"propose", "sandbox"})
 	return said(c.Write("proposal.propose", map[string]any{"kind": "sandbox", "why": why,
 		"args": map[string]any{"name": me, "sets": map[string]any{"kind": kind, "value": value}}})), true
+}
+
+// proposalSecret asks the founder for secrets the asking agent lacks: `hl propose secret NAME... [--file NAME]... [--runs-only]
+// [--workspace] --why "..."`. The founder types the values in on the card; the agent is told only the names saved.
+func proposalSecret(c *hlclient.Client, args []string) (int, bool) {
+	p, ok := parse(args, []string{"--why", "--file"}, []string{"--runs-only", "--workspace"}, nil)
+	files := p.tags("--file")
+	if !ok || len(p.pos)+len(files) == 0 {
+		return 0, false
+	}
+	why, problem := proposalWhy(p)
+	if problem != "" {
+		return wrongArgs("%s", problem)
+	}
+	me := c.AskingAgent()
+	if me == "" {
+		fmt.Println(hlclient.WhoRefusal("propos"))
+		return 1, true
+	}
+	ask := map[string]any{"name": me, "secrets": p.pos, "runs_only": p.flags["--runs-only"], "scope": "agent"}
+	if len(files) > 0 {
+		ask["files"] = files
+	}
+	if p.flags["--workspace"] {
+		ask["scope"] = "workspace"
+	}
+	c.NoteVerbChain([]string{"propose", "secret"})
+	return said(c.Write("proposal.propose", map[string]any{"kind": "secret", "why": why, "args": ask})), true
 }
 
 // proposalSchedule raises a recurring message for an agent for the founder to decide: a new schedule, an edit of one (--was names it) or its removal.

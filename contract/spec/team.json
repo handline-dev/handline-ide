@@ -273,6 +273,47 @@
        "risks",
        "secrets"
       ]
+     },
+     "secret": {
+      "type": "object",
+      "description": "Kind secret only: what the agent asks for. The owner answers with proposal.secret_save; no value is ever here.",
+      "properties": {
+       "scope": {
+        "type": "string",
+        "description": "agent or workspace: where the values are kept (secret.set agent, or the asking agent's workspace). An open set: draw a word you do not know as text."
+       },
+       "names": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "file": {
+           "type": "boolean",
+           "description": "Its value is a file's text: the card offers Choose file."
+          },
+          "runs_only": {
+           "type": "boolean"
+          },
+          "kept_at": {
+           "$ref": "#/components/schemas/Timestamp",
+           "description": "When the secret kept at that scope and mode now was set; absent when none is. The card shows it kept, with Replace; its value may then be left out of the answer."
+          }
+         },
+         "required": [
+          "name",
+          "file",
+          "runs_only"
+         ]
+        }
+       }
+      },
+      "required": [
+       "scope",
+       "names"
+      ]
      }
     },
     "required": [
@@ -384,7 +425,26 @@
       "items": {
        "type": "string"
       },
-      "description": "run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept yet is accepted and listed in the run's not_kept until the founder keeps it."
+      "description": "run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept yet is accepted and listed in the run's not_kept until the founder keeps it. secret: the names asked for, each a valid secret name (as secret.set's), at most 20 with files."
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "secret: names whose value is a file (the card offers Choose file); each is asked too, named in secrets or not."
+     },
+     "runs_only": {
+      "type": "boolean",
+      "description": "secret: keep every asked secret for runs only (secret.set runs_only)."
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "agent",
+       "workspace"
+      ],
+      "description": "secret: keep them for the asking agent (the default; a temp's are its agent's) or for its workspace."
      }
     }
    },
@@ -763,7 +823,7 @@
  "methods": [
   {
    "name": "proposal.propose",
-   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default, set by the founder's approve as workspace.rule.set would, all or none; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).",
+   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default, set by the founder's approve as workspace.rule.set would, all or none; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -782,6 +842,7 @@
        "run",
        "sandbox",
        "rules",
+       "secret",
        "bundle"
       ]
      }
@@ -886,6 +947,80 @@
    "x-gates": [
     "proposal_settled"
    ]
+  },
+  {
+   "name": "proposal.secret_save",
+   "summary": "Answer a secret proposal with its values: each is kept at the asked scope and mode as secret.set keeps it, all or none, and the proposal is approved; the agent is told only the names saved. A name not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not asked is bad_request. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "proposal",
+     "required": true,
+     "schema": {
+      "type": "integer"
+     }
+    },
+    {
+     "name": "subject",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The proposal's `subject` from proposal.list. Refused if the proposal changed since."
+    },
+    {
+     "name": "values",
+     "required": true,
+     "schema": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "description": "Asked name to its value. Kept only in the protected store's secrets folder; never in a reply, log, event, database row or the proposal."
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "save secrets"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state",
+    "proposal_changed",
+    "proposal_settled"
+   ],
+   "x-callers": [
+    "owner"
+   ],
+   "description": "The write keeps no reply for a retry: a retry is judged again, and finds the proposal settled."
   },
   {
    "name": "people.list",
@@ -2251,7 +2386,7 @@
   },
   {
    "name": "proposal.decide",
-   "summary": "Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled.",
+   "summary": "Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it.",
    "paramStructure": "by-name",
    "params": [
     {

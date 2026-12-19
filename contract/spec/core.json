@@ -122,6 +122,7 @@
   "hl propose settings": "proposal.propose",
   "hl propose rules": "proposal.propose",
   "hl propose sandbox": "proposal.propose",
+  "hl propose secret": "proposal.propose",
   "hl propose withdraw": "proposal.withdraw",
   "hl propose list": "proposal.list",
   "hl team": "team.get",
@@ -6535,7 +6536,7 @@
      "required": false,
      "schema": {
       "type": "boolean",
-      "description": "Kept for runs only: in no session's environment, only in that of a run proposal's command that names it (ProposalArgs.secrets), and masked in what the agent is told of the run; a program running as the same Mac user can read it while the run is going. A secret of the same name kept for sessions is another one."
+      "description": "Kept for runs only: in no session's environment, only in that of a run proposal's command that names it (ProposalArgs.secrets), and masked in what the agent is told of the run; a program running as the same Mac user can read it while the run is going. A name is one secret at its scope: keeping it in one mode removes the same name kept there in the other mode, in the same write."
      }
     },
     {

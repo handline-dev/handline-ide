@@ -29,7 +29,7 @@ const (
 )
 
 var proposalKinds = map[string]bool{"add": true, "retire": true, "rename": true,
-	"team": true, "settings": true, "context": true, "schedule": true, "global": true, "bundle": true, "run": true, "sandbox": true, "rules": true}
+	"team": true, "settings": true, "context": true, "schedule": true, "global": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true}
 
 // proposalState is the wire word for a proposal file's state: "proposed" waits for the founder, and so does "approved", an approval whose
 // apply never finished; "applying" waits for running turns to end, "applied" is done. "enacting" and "failed" are a human's own change,
@@ -191,6 +191,9 @@ func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
 	if p.text("kind") == "run" {
 		v["run"] = e.runView(p)
 	}
+	if p.text("kind") == "secret" {
+		v["secret"] = e.secretView(p)
+	}
 	v["changes"] = e.changes(p, dry)
 	return v
 }
@@ -239,6 +242,25 @@ func (e *Env) instructionNow(agent, part string) (string, bool) {
 	}
 	text, err := db.InstructionText(e.DB, owner, part)
 	return text, err == nil
+}
+
+// secretView is a secret proposal's ask: the scope, and each name with whether its value is a file, whether it is for runs only and,
+// when the agent (or its workspace) keeps it at that scope and mode already, since when.
+func (e *Env) secretView(p proposal) map[string]any {
+	names, files, scope, runs := p.secretAsk()
+	kept := map[string]int64{}
+	if target, err := team.SecretTarget(e.DB, p.text("agent"), scope); err == nil && target != "" {
+		kept, _ = team.SecretsAt(e.Home, scope, target, runs) // one that cannot be read shows as not kept: the answer then asks its value
+	}
+	rows := make([]any, 0, len(names))
+	for _, n := range names {
+		row := map[string]any{"name": n, "file": files[n], "runs_only": runs}
+		if at, ok := kept[n]; ok {
+			row["kept_at"] = ts(at)
+		}
+		rows = append(rows, row)
+	}
+	return map[string]any{"scope": scope, "names": rows}
 }
 
 // runView is a run proposal's run: its command, cwd, risk marks and, while it waits for the founder, the secrets it names not kept yet; once the approve

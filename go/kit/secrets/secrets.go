@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -80,6 +81,12 @@ func sessionFile(scope, target, name string) (string, error) {
 	return "", fmt.Errorf("%w: %s is not a scope (cluster, workspace or agent)", ErrBadName, scope)
 }
 
+// CheckName is ErrBadName for a name no secret can have, nil for one it can.
+func CheckName(name string) error {
+	_, err := sessionFile(Cluster, "", name)
+	return err
+}
+
 func nameOK(name string) bool {
 	if name == "" || name[0] >= '0' && name[0] <= '9' || strings.HasPrefix(strings.ToUpper(name), "HANDLINE_") {
 		return false
@@ -92,16 +99,62 @@ func nameOK(name string) bool {
 	return true
 }
 
-// Set keeps value, replacing one there; runs keeps it for runs only. Only the founder's process writes: one in an agent's session is refused.
+// Set keeps value, replacing one there; runs keeps it for runs only. A name is one secret at a scope and target: the same name kept in
+// the other mode there goes in the same write. Only the founder's process writes: one in an agent's session is refused.
 func (s Store) Set(scope, target, name, value string, runs bool) error {
-	f, err := file(scope, target, name, runs)
-	if err != nil {
-		return err
+	_, err := s.SetAll(scope, target, map[string]string{name: value}, runs)
+	return err
+}
+
+// SetAll keeps every value at one scope and target, or none, each removing the same name kept in the other mode there (as Set): names
+// and values are all checked before the first write, and a write that fails puts back what the ones before it changed. undo puts every
+// one back as it was, for a caller whose next step fails.
+func (s Store) SetAll(scope, target string, values map[string]string, runs bool) (undo func() error, err error) {
+	files, others := make(map[string]string, len(values)), make(map[string]string, len(values))
+	for name, value := range values {
+		f, err := file(scope, target, name, runs)
+		if err != nil {
+			return nil, err
+		}
+		others[name], _ = file(scope, target, name, !runs) // the same name and scope, checked just above
+		if value == "" || strings.ContainsRune(value, 0) {
+			return nil, errors.New("a secret has a value, with no NUL in it")
+		}
+		files[name] = f
 	}
-	if value == "" || strings.ContainsRune(value, 0) {
-		return errors.New("a secret has a value, with no NUL in it")
+	type was struct {
+		file, value string
+		had         bool
 	}
-	return s.P.Put(NS, f, value)
+	var done []was
+	undo = func() error {
+		var errs []error
+		for _, w := range slices.Backward(done) {
+			if w.had {
+				errs = append(errs, s.P.Put(NS, w.file, w.value))
+			} else {
+				errs = append(errs, s.P.Delete(NS, w.file))
+			}
+		}
+		return errors.Join(errs...)
+	}
+	for name, f := range files {
+		for _, g := range []string{f, others[name]} {
+			old, had := s.P.Get(NS, g)
+			if _, serr := os.Lstat(filepath.Join(s.Folder(), g)); !had && serr == nil {
+				return nil, errors.Join(fmt.Errorf("the secret kept as %s cannot be read, so it is not replaced", g), undo())
+			}
+			done = append(done, was{g, old, had})
+		}
+		err := s.P.Put(NS, f, values[name])
+		if err == nil {
+			err = s.P.Delete(NS, others[name])
+		}
+		if err != nil {
+			return nil, errors.Join(err, undo())
+		}
+	}
+	return undo, nil
 }
 
 // Remove deletes it; none is no error.

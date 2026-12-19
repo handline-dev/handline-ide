@@ -105,6 +105,15 @@ func (e *Env) workspaceNames() (map[string]string, error) {
 	return out, rows.Err()
 }
 
+// valueProblem is why value cannot be kept as a secret, or "". A binary file read as text holds a NUL or the replacement character
+// where its bytes are not UTF-8: refused, not kept altered.
+func valueProblem(value string) string {
+	if strings.ContainsRune(value, 0) || strings.ContainsRune(value, utf8.RuneError) {
+		return "is not text: a binary file cannot be kept as a secret; keep its text form (a .p8 key is text)"
+	}
+	return ""
+}
+
 func (e *Env) secretSetMethod(_ *rpc.Conn, p map[string]any) (any, error) {
 	return e.secretWrite(p, true)
 }
@@ -121,15 +130,16 @@ func (e *Env) secretWrite(p map[string]any, set bool) (any, error) {
 	if set && value == "" {
 		return nil, rpc.BadRequestError("value is the secret: not empty", "value", rpc.InvalidParams)
 	}
-	// A binary file read as text holds a NUL or the replacement character where its bytes are not UTF-8: refused, not kept altered.
-	if set && (strings.ContainsRune(value, 0) || strings.ContainsRune(value, utf8.RuneError)) {
-		return nil, rpc.BadRequestError("value is not text: a binary file cannot be kept as a secret; keep its text form (a .p8 key is text)", "value", rpc.InvalidParams)
+	if why := valueProblem(value); set && why != "" {
+		return nil, rpc.BadRequestError("value "+why, "value", rpc.InvalidParams)
 	}
 	scope, target, err := e.secretScope(p)
 	if err != nil {
 		return nil, err
 	}
 	store := secrets.New(e.Home)
+	secretSaveMu.Lock() // an answer to a secret proposal that is put back never puts back over this
+	defer secretSaveMu.Unlock()
 	if set {
 		err = store.Set(scope, target, name, value, runs)
 	} else {

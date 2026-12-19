@@ -24,11 +24,11 @@ import (
 )
 
 // proposable are the kinds `hl propose` raises from a session: the roster changes, an agent's settings, schedule and sandbox list,
-// a command, and a workspace's kept rules.
-var proposable = []string{"add", "retire", "rename", "team", "context", "settings", "schedule", "run", "sandbox", "rules"}
+// a command, a workspace's kept rules, and secrets the agent lacks.
+var proposable = []string{"add", "retire", "rename", "team", "context", "settings", "schedule", "run", "sandbox", "rules", "secret"}
 
 // alone are the kinds no bundle holds.
-var alone = []string{"run", "sandbox", "rules"}
+var alone = []string{"run", "sandbox", "rules", "secret"}
 
 // maxSteps bounds a team diff.
 const maxSteps = 40
@@ -441,10 +441,14 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return e.proposeBundle(c, changes, argStr(params, "why"))
 	}
 	raisedSaid := "proposal %s raised. Nothing changes until the owner decides it; an approve is applied then, and you are told how it went."
-	if kind := argStr(params, "kind"); kind == "rules" || kind == "settings" {
+	if kind := argStr(params, "kind"); kind == "rules" || kind == "settings" || kind == "secret" {
 		draft := e.draftRules
-		if kind == "settings" {
+		switch kind {
+		case "settings":
 			draft = e.draftSettings
+		case "secret":
+			draft = e.draftSecret
+			raisedSaid = "proposal %s raised: the owner is asked for the values, and you are told the names saved, never a value."
 		}
 		prop, why, err := draft(c.Caller.Actor(), args, argStr(params, "why"))
 		if err != nil {

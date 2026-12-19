@@ -483,7 +483,7 @@ func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 	}
 	m := r.callAs("alice", "secrets.list", `{"agent":"alice"}`)
 	list, _ := m["result"].(map[string]any)["secrets"].([]any)
-	if len(list) != 2 || list[1].(map[string]any)["name"] != "ASC_KEY" || list[1].(map[string]any)["runs_only"] != true {
+	if len(list) != 1 || list[0].(map[string]any)["name"] != "ASC_KEY" || list[0].(map[string]any)["runs_only"] != true { // TOKEN kept for runs dropped the one for sessions
 		t.Fatalf("alice's list: %v", m)
 	}
 }

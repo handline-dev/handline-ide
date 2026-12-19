@@ -51,44 +51,7 @@ func TestASecretIsTheFoundersToSetAndItsValueIsInNoReplyEventOrRow(t *testing.T)
 			t.Fatalf("a reply shows the value: %s", rep)
 		}
 	}
-	rows, err := r.db.Query("SELECT name FROM sqlite_master WHERE type = 'table'")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var tables []string
-	for rows.Next() {
-		var n string
-		rows.Scan(&n)
-		tables = append(tables, n)
-	}
-	rows.Close()
-	for _, tb := range tables {
-		cols, err := r.db.Query(fmt.Sprintf("SELECT * FROM %q", tb))
-		if err != nil {
-			continue
-		}
-		names, _ := cols.Columns()
-		for cols.Next() {
-			vals := make([]any, len(names))
-			ptrs := make([]any, len(names))
-			for i := range vals {
-				ptrs[i] = &vals[i]
-			}
-			cols.Scan(ptrs...)
-			var text strings.Builder
-			for _, v := range vals {
-				if b, ok := v.([]byte); ok {
-					v = string(b)
-				}
-				fmt.Fprint(&text, v, " ")
-			}
-			if strings.Contains(text.String(), value) {
-				cols.Close()
-				t.Fatalf("table %s keeps the value", tb)
-			}
-		}
-		cols.Close()
-	}
+	noRowHolds(t, r.db, value)
 	accepted(t, r.call("secret.remove", `{"name":"TOKEN","agent":"bob","request_id":"r1"}`))
 	if v, _ := secrets.New(r.home).Values(r.who("bob"), ""); v["TOKEN"] != value {
 		t.Fatalf("after the agent's goes, the cluster's: %v", v)

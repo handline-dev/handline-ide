@@ -102,6 +102,19 @@ export type Proposal = {
     /** Once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so a card shows them after the window is gone. Absent when it kept none. */
     output?: string;
   };
+  /** Kind secret only: what the agent asks for. The owner answers with proposal.secret_save; no value is ever here. */
+  secret?: {
+    /** agent or workspace: where the values are kept (secret.set agent, or the asking agent's workspace). An open set: draw a word you do not know as text. */
+    scope: string;
+    names: {
+      name: string;
+      /** Its value is a file's text: the card offers Choose file. */
+      file: boolean;
+      runs_only: boolean;
+      /** When the secret kept at that scope and mode now was set; absent when none is. The card shows it kept, with Replace; its value may then be left out of the answer. */
+      kept_at?: Timestamp;
+    }[];
+  };
 };
 
 /** What the proposal changes, by kind (hl propose). Every kind needs name. */
@@ -138,8 +151,14 @@ export type ProposalArgs = {
   command?: string;
   /** run: the folder it runs in; it must be a directory when proposed. A relative one is taken from the agent's worktree; kept absolute. */
   cwd?: string;
-  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept yet is accepted and listed in the run's not_kept until the founder keeps it. */
+  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept yet is accepted and listed in the run's not_kept until the founder keeps it. secret: the names asked for, each a valid secret name (as secret.set's), at most 20 with files. */
   secrets?: string[];
+  /** secret: names whose value is a file (the card offers Choose file); each is asked too, named in secrets or not. */
+  files?: string[];
+  /** secret: keep every asked secret for runs only (secret.set runs_only). */
+  runs_only?: boolean;
+  /** secret: keep them for the asking agent (the default; a temp's are its agent's) or for its workspace. */
+  scope?: "agent" | "workspace";
 };
 
 export type Person = {
@@ -255,7 +274,7 @@ export type TeamChange = {
 
 export interface TeamMethods {
   "proposal.propose": { params: {
-  kind: "add" | "retire" | "rename" | "team" | "settings" | "context" | "schedule" | "run" | "sandbox" | "rules" | "bundle";
+  kind: "add" | "retire" | "rename" | "team" | "settings" | "context" | "schedule" | "run" | "sandbox" | "rules" | "secret" | "bundle";
   args: ProposalArgs;
   why?: string;
   request_id: RequestId;
@@ -264,6 +283,12 @@ export interface TeamMethods {
   } };
   "proposal.withdraw": { params: {
   proposal: number;
+  request_id: RequestId;
+}; result: Accepted };
+  "proposal.secret_save": { params: {
+  proposal: number;
+  subject: string;
+  values: { [key: string]: string };
   request_id: RequestId;
 }; result: Accepted };
   "people.list": { params: { [key: string]: unknown }; result: {
@@ -520,6 +545,7 @@ export interface TeamMethods {
 export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "proposal.propose": { role: "agent", callers: null, write: true, since: 1 },
   "proposal.withdraw": { role: "agent", callers: null, write: true, since: 1 },
+  "proposal.secret_save": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "people.list": { role: "agent", callers: null, write: false, since: 1 },
   "person.invite": { role: "owner", callers: null, write: true, since: 1 },
   "person.rename": { role: "member", callers: null, write: true, since: 1 },
@@ -561,9 +587,10 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
+  "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
   "person.invite": {"kind": "decided", "label": "invite"},
   "person.rename": {"kind": "decided", "label": "rename"},
   "person.set_look": {"kind": "decided", "label": "set look"},

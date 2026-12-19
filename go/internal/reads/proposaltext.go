@@ -170,6 +170,21 @@ func (f flat) runSecrets() []string {
 	return strings.Split(vals["secrets"], ",")
 }
 
+// secretAsk is what a secret proposal asks: its names, those whose value is a file, the scope and whether for runs only.
+func (f flat) secretAsk() (names []string, files map[string]bool, scope string, runs bool) {
+	_, vals := f.sets()
+	files = map[string]bool{}
+	for _, n := range strings.Split(vals["files"], ",") {
+		files[n] = n != ""
+	}
+	for _, n := range strings.Split(vals["names"], ",") {
+		if n != "" {
+			names = append(names, n)
+		}
+	}
+	return names, files, vals["scope"], vals["runs_only"] == "true"
+}
+
 // title is the card's head: `retire a`, `bundle 3 changes`.
 func (f flat) title() string {
 	if f.text("kind") == "bundle" {
@@ -264,6 +279,20 @@ func changeLines(it flat) []string {
 			out[i] = fmt.Sprintf("%s: %s -> %s", k, ref(k, it.text("was."+k)), ref(k, then))
 		}
 		return out
+	case "secret":
+		names, _, scope, runs := it.secretAsk()
+		_, vals := it.sets()
+		whose := addr.Ref(agent)
+		if scope == "agent" && vals["target"] != "" {
+			whose = addr.Ref(vals["target"]) // a temp's are kept for the agent it was hired from
+		}
+		if scope == "workspace" {
+			whose += "'s workspace"
+		}
+		if runs {
+			whose += ", for runs only"
+		}
+		return []string{fmt.Sprintf("keep the secrets %s for %s", strings.Join(names, ", "), whose)}
 	case "run":
 		command, cwd := it.runCommand()
 		given := ""

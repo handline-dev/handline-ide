@@ -106,3 +106,75 @@ func TestASecretForRunsOnlyReachesNoSessionAndARunGetsItsFile(t *testing.T) {
 		t.Fatalf("after remove: %+v", list)
 	}
 }
+
+func TestSetAllKeepsAllOrNoneAndUndoPutsBackWhatWasThere(t *testing.T) {
+	s := newStore(t)
+	if err := s.Set(Agent, "a1", "OLD", "was", ForRuns); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetAll(Agent, "a1", map[string]string{"NEW": "n", "bad-name": "v"}, ForRuns); !errors.Is(err, ErrBadName) {
+		t.Fatalf("a bad name: %v", err)
+	}
+	if _, err := s.SetAll(Agent, "a1", map[string]string{"NEW": "n", "EMPTY": ""}, ForRuns); err == nil {
+		t.Fatal("an empty value is kept")
+	}
+	if got, _ := s.RunsFor("a1", ""); len(got) != 1 || got[0].Name != "OLD" {
+		t.Fatalf("a refused SetAll wrote: %+v", got)
+	}
+	undo, err := s.SetAll(Agent, "a1", map[string]string{"NEW": "n", "OLD": "now"}, ForRuns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.RunsFor("a1", ""); len(got) != 2 {
+		t.Fatalf("kept: %+v", got)
+	}
+	if err := undo(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.RunsFor("a1", "")
+	if len(got) != 1 || got[0].Name != "OLD" {
+		t.Fatalf("undo: %+v", got)
+	}
+	if v, _ := s.P.Get(NS, "run.agent.a1.OLD"); v != "was" {
+		t.Fatalf("undo left %q", v)
+	}
+}
+
+func TestANameIsOneSecretPerOwnerSoSettingItInOneModeDropsTheOther(t *testing.T) {
+	s := newStore(t)
+	if err := s.Set(Agent, "a1", "KEY", "env", ForSessions); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(Agent, "a2", "KEY", "other agent", ForSessions); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(Agent, "a1", "KEY", "run", ForRuns); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.List()
+	var mine []Entry
+	for _, e := range list {
+		if e.Target == "a1" {
+			mine = append(mine, e)
+		}
+	}
+	if len(mine) != 1 || !mine[0].Runs || len(list) != 2 {
+		t.Fatalf("after a runs-only set: %+v", list)
+	}
+	undo, err := s.SetAll(Agent, "a1", map[string]string{"KEY": "env again"}, ForSessions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Values("a1", ""); v["KEY"] != "env again" {
+		t.Fatalf("back to sessions: %v", v)
+	}
+	if err := undo(); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.P.Get(NS, "run.agent.a1.KEY"); v != "run" {
+		t.Fatalf("undo left the runs-only one as %q", v)
+	}
+	if v, _ := s.Values("a1", ""); v["KEY"] != "" {
+		t.Fatalf("undo kept the session one: %v", v)
+	}
+}

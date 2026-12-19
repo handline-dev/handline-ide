@@ -98,7 +98,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 8 methods
 - [tasks](gen/tasks.md): 37 methods
-- [team](gen/team.md): 29 methods
+- [team](gen/team.md): 30 methods
 - [terminal](gen/terminal.md): 10 methods
 - [webtab](gen/webtab.md): 14 methods
 
@@ -152,6 +152,7 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl propose settings` | `proposal.propose` |
 | `hl propose rules` | `proposal.propose` |
 | `hl propose sandbox` | `proposal.propose` |
+| `hl propose secret` | `proposal.propose` |
 | `hl propose withdraw` | `proposal.withdraw` |
 | `hl propose list` | `proposal.list` |
 | `hl team` | `team.get` |

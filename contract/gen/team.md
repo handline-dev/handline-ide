@@ -7,6 +7,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `proposal.propose` | agent | yes | `kind`, `args`, `why?`, `request_id` | `Accepted & {proposal}` | `refused`, `bad_request` |  | not from the app |
 | `proposal.withdraw` | agent | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | proposal_settled | decided: withdraw |
+| `proposal.secret_save` | owner (only owner) | yes | `proposal`, `subject`, `values`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, proposal_changed, proposal_settled | decided: save secrets |
 | `people.list` | agent |  | none | `{people}` | `bad_request` |  | `people`, fed by people |
 | `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
 | `person.rename` | member | yes | `name`, `request_id` | `{accepted, handle}` | `refused`, `not_found`, `bad_request` |  | decided: rename |
@@ -37,11 +38,15 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `proposal.propose`
 
-Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default, set by the founder's approve as workspace.rule.set would, all or none; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).
+Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default, set by the founder's approve as workspace.rule.set would, all or none; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).
 
 ### `proposal.withdraw`
 
 Take back an undecided proposal, or one still applying (held for a running turn: the call waiting on it is refused and nothing is changed): its author's own, or any for the founder; another agent is refused (gate role).
+
+### `proposal.secret_save`
+
+Answer a secret proposal with its values: each is kept at the asked scope and mode as secret.set keeps it, all or none, and the proposal is approved; the agent is told only the names saved. A name not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not asked is bad_request. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is. The write keeps no reply for a retry: a retry is judged again, and finds the proposal settled.
 
 ### `people.list`
 
@@ -129,7 +134,7 @@ proposals with their diff: what waits for the founder, and what settled recently
 
 ### `proposal.decide`
 
-Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled.
+Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it.
 
 ### `proposal.apply_now`
 

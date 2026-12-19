@@ -85,6 +85,7 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("secrets.list", rpc.Method{Handler: e.secretsListMethod, Read: true})
 	s.Register("secret.set", rpc.Method{Unkept: true, Handler: e.secretSetMethod})
 	s.Register("secret.remove", rpc.Method{Unkept: true, Handler: e.secretRemoveMethod})
+	s.Register("proposal.secret_save", rpc.Method{Unkept: true, Handler: e.secretSaveMethod}) // its params hold the values
 }
 
 const decisionsNS = "proposal-decisions"
@@ -445,6 +446,13 @@ func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, er
 		}
 		return e.record(prop, ok, said, tell)
 	}
+	if prop.kind() == "secret" { // its values were kept by the owner's answer (proposal.secret_save)
+		ok, said, err := e.secretsSaved(prop)
+		if err != nil {
+			return false, "", err
+		}
+		return e.record(prop, ok, said, tell)
+	}
 	if prop.kind() == "settings" { // each pair through setting.set, which keeps its own writes
 		ok, said, err := e.applySettings(prop, founder)
 		if err != nil {
@@ -589,6 +597,9 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 			shown = prop.str("state")
 		}
 		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s is already %s", prop.id(), shown), prop)
+	}
+	if decision == "approve" && prop.kind() == "secret" {
+		return nil, rpc.Refused(fmt.Sprintf("proposal %s asks for secrets: answer it with their values (proposal.secret_save)", prop.id()), "state", "")
 	}
 	worktrees, err := worktreeAnswers(prop, params["worktrees"])
 	if err != nil {
