@@ -417,17 +417,18 @@ func TestApproverIsOnlyWhoDecided(t *testing.T) {
 	}
 }
 
-// A run is given the secrets kept for runs only that it names, and no other. One it names that is not kept for its agent's runs yet is
-// proposed all the same: the card lists it, the approve is refused with its name, and once the owner keeps it the same proposal runs.
+// A run is given the secrets kept for runs only that it names, and no other. One it names that is not kept for its agent's runs is
+// refused at propose time with the secret proposal that asks for it.
 func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	t.Setenv("HANDLINE_AGENT", "")
 	r, f, dir := runRig(t)
 	accepted(t, r.call("secret.set", `{"name":"ASC_KEY","value":"p8","runs_only":true,"request_id":"s1"}`))
 	accepted(t, r.call("secret.set", `{"name":"TOKEN","value":"t","request_id":"s2"}`))
+	command := "make upload"
 	propose := func(names string) (map[string]any, string) {
-		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"run","args":{"name":"alice","command":"make upload","cwd":%q,"secrets":[%s]},"why":"upload","request_id":"p-%d"}`,
-			dir, names, len(r.e.listing())))
+		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"run","args":{"name":"alice","command":%q,"cwd":%q,"secrets":[%s]},"why":"upload","request_id":"p-%d"}`,
+			command, dir, names, len(r.e.listing())))
 		res, _ := m["result"].(map[string]any)
 		n, _ := res["proposal"].(float64)
 		if res == nil {
@@ -440,29 +441,12 @@ func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 			t.Fatalf("named %s: %v", names, m)
 		}
 	}
-	_, waits := propose(`"TOKEN","ASC_KEY","NOPE"`)
-	n, _ := hexNum(waits)
-	v := r.e.ProposalView(waits)
-	if run := v["run"].(map[string]any); fmt.Sprint(run["not_kept"]) != "[NOPE TOKEN]" {
-		t.Fatalf("the card of a run waiting for secrets: %v", v)
+	command = "make upload KEY=$NOPE_FILE"
+	if m, pid := propose(`"TOKEN","ASC_KEY","NOPE"`); pid != "" ||
+		m["error"].(map[string]any)["message"] != "not kept: NOPE, TOKEN; ask for them first: hl propose secret TOKEN --file NOPE --runs-only" {
+		t.Fatalf("a run naming secrets not kept for runs: %v", m)
 	}
-	if m := r.decide(n, "approve", v["subject"].(string), "w1"); m["result"] != nil || !strings.Contains(fmt.Sprint(m["error"]), "for the runs of <@a1>: NOPE, TOKEN;") {
-		t.Fatalf("approved while secrets are not kept: %v", m)
-	}
-	accepted(t, r.call("secret.set", `{"name":"TOKEN","value":"t2","runs_only":true,"request_id":"s3"}`))
-	accepted(t, r.call("secret.set", `{"name":"NOPE","value":"n","runs_only":true,"request_id":"s4"}`))
-	if run := r.e.ProposalView(waits)["run"].(map[string]any); run["not_kept"] != nil {
-		t.Fatalf("still waiting once kept: %v", run)
-	}
-	if m := r.decide(n, "approve", v["subject"].(string), "w2"); m["result"] == nil {
-		t.Fatalf("not run once kept: %v", m)
-	}
-	if len(f.files) != 1 || len(f.files[0]) != 3 {
-		t.Fatalf("the waiting run's files: %v", f.files)
-	}
-	f.files = nil
-	accepted(t, r.call("secret.remove", `{"name":"TOKEN","runs_only":true,"request_id":"s5"}`))
-	accepted(t, r.call("secret.remove", `{"name":"NOPE","runs_only":true,"request_id":"s6"}`))
+	command = "make upload"
 	for i, names := range []string{`"ASC_KEY","ASC_KEY"`, ``} {
 		_, pid := propose(names)
 		n, _ := hexNum(pid)
@@ -483,7 +467,13 @@ func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 	}
 	m := r.callAs("alice", "secrets.list", `{"agent":"alice"}`)
 	list, _ := m["result"].(map[string]any)["secrets"].([]any)
-	if len(list) != 1 || list[0].(map[string]any)["name"] != "ASC_KEY" || list[0].(map[string]any)["runs_only"] != true { // TOKEN kept for runs dropped the one for sessions
+	if len(list) != 2 || list[1].(map[string]any)["name"] != "ASC_KEY" || list[1].(map[string]any)["runs_only"] != true {
 		t.Fatalf("alice's list: %v", m)
+	}
+	_, pid := propose(`"ASC_KEY"`) // removed before the approve: the run does not start
+	accepted(t, r.call("secret.remove", `{"name":"ASC_KEY","runs_only":true,"request_id":"s3"}`))
+	n, _ := hexNum(pid)
+	if m := r.decide(n, "approve", r.e.ProposalView(pid)["subject"].(string), "d9"); !strings.Contains(fmt.Sprint(m), "not kept for the runs of") || len(f.files) != 2 {
+		t.Fatalf("a run started without its secret: %v %v", m, f.files)
 	}
 }

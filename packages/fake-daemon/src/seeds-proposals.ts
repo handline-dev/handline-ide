@@ -134,19 +134,6 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     });
   },
 
-  /** A run naming two secrets not kept for its agent's runs yet: its card lists them, and an approve is refused until both are kept. */
-  'proposal-secrets': (d) => {
-    d.script.proposals.raise({
-      id: 915,
-      kind: 'run',
-      agent: ARCH,
-      title: `run in /work, with its output told to <@${ARCH}>`,
-      diff: 'run: tools/testflight.sh\ncwd: /work',
-      run: { command: 'tools/testflight.sh', cwd: '/work', risks: ['network'], secrets: ['ASC_KEY_P8', 'ASC_KEY_ID'] },
-      reason: 'The upload signs with the App Store Connect key, which only you can add.',
-      requested_by: ARCH,
-    });
-  },
   /** A context change with its file before and after, and a bundle whose steps each carry their change. */
   'proposal-context': (d) => {
     const book = d.script.proposals;
