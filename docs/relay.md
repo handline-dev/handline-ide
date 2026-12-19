@@ -25,6 +25,7 @@ Binary messages carry the devices' traffic. A frame is one byte `n` (1 to 255), 
 - Received: the id is the device the frame came from.
 - An owner machine (`role` `owner`) may send to any device of its cluster; any other device (`device` or `guest`)
   to the owner machines only.
+- A frame's payload is at most 69,632 bytes. The devices' largest transport message is 65,548 bytes (the phone too: its link is the same Go code), so they never reach it.
 
 Text messages come from the relay only, as JSON; a device sends none.
 
@@ -34,6 +35,7 @@ Text messages come from the relay only, as JSON; a device sends none.
 | `{"type": "peer", "device", "role", "up": true\|false}` | a device it may reach connected or left |
 | `{"type": "gone", "device"}` | a frame was sent to a device that is not there, or that it may not reach; the frame was dropped |
 | `{"type": "slow", "device", "retry_ms"}` | a frame was dropped by the account's rate; send again after `retry_ms` |
+| `{"type": "too_large", "device", "max_bytes"}` | a frame's payload was over `max_bytes` (69,632); the frame was dropped and nothing of it counted |
 
 ## Rate and allowance
 
