@@ -11,10 +11,11 @@ import {
 import { VERBS } from '@handline/app-core/chat';
 import { EFFORTS, useAgentDetail, useAgentOptions, useServes, useVerbRun } from '@handline/app-data';
 import { ArrowLeftRight, ChevronDown } from 'lucide-react';
+import { useRef } from 'react';
 import { EffortRow } from '#src/models/EffortRow.tsx';
 import { ModelItems } from '#src/models/ModelItems.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { MenuHeading, MenuRule } from '#src/chat/agent/menuParts.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
@@ -41,6 +42,7 @@ export function asksFirst(d: { session_open: boolean; session_unprompted?: boole
  * it there. A live session that has had a prompt first asks (a confirm), as it will hand off and start anew; "Apply now" restarts it to
  * take a waiting change at once. */
 export function ModelChip({ agent }: { agent: string }) {
+  const chip = useRef<HTMLButtonElement>(null);
   const detail = useAgentDetail(agent).data;
   const one = useSetOne(agent);
   const { served } = useServes('setting.set');
@@ -66,7 +68,7 @@ export function ModelChip({ agent }: { agent: string }) {
     if (!asksFirst(detail)) return change();
     const w = restartWords(words);
     const icon = 'model' in words ? <ArrowLeftRight /> : undefined;
-    if (await confirm({ title: w.title, message: w.message, confirmText: w.confirm, icon })) change();
+    if (chip.current && (await confirmAt(chip.current, { title: w.title, message: w.message, confirmText: w.confirm, icon }))) change();
   };
   const pickModel = (m: ToolModel) =>
     void ask({ model: modelWord(m.id, m), ...(m.tool === own ? {} : { tool: m.tool_title }) }, () => one.set('model', m.id, { agent }));
@@ -75,6 +77,7 @@ export function ModelChip({ agent }: { agent: string }) {
     <Menu
       trigger={
         <button
+          ref={chip}
           type="button"
           disabled={!served}
           title={[title, word, waits && 'from its next start'].filter(Boolean).join(' · ')}

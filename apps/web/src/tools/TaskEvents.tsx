@@ -10,9 +10,9 @@ import { useMe } from '@handline/app-react';
 import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { Check, CircleDot, Clock, Hand, Pencil, Send, Trash2, Undo2, UserRound } from 'lucide-react';
-import { createContext, useContext, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { createContext, useContext, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from 'react';
 import { Reference } from '#src/chat/ChatLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { useReadingOf } from '#src/chat/voice/Listen.tsx';
@@ -203,9 +203,9 @@ export function CommentRow({
   const edit = useWrite('task.comment.edit');
   const del = useWrite('task.comment.delete');
   const own = ownComment(i, { mine, task });
-  const remove = () =>
+  const remove = (e: MouseEvent<HTMLElement>) =>
     own &&
-    void confirm({
+    void confirmAt(e.currentTarget, {
       title: 'Delete this comment?',
       message: told.length ? `${told.map(nameOf).join(', ')} will be told` : undefined,
       confirmText: 'Delete',

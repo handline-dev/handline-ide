@@ -11,7 +11,7 @@ import { ShownTabs, useOpenTab } from '#src/layout/openTab.tsx';
 import { useOpensHere } from '#src/connection/clusters.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
 type Run = NonNullable<TranscriptItem['runs']>[number];
@@ -45,9 +45,13 @@ export function CommandRunBar({
   const now = useNow(run?.state === 'running' ? 1000 : null);
   // Wherever this block is drawn: a second click meanwhile would start it again.
   const waiting = usePending('shell.open').some((p) => p.agent === of.agent && p.block === block);
-  const start = async () => {
+  const start = async (button: HTMLElement) => {
     const risk = commandRisk(command);
-    if (risk && !(await confirm({ title: 'Run this command?', message: risk, confirmText: 'Run it', danger: true }))) return;
+    if (
+      risk &&
+      !(await confirmAt(button, { title: 'Run this command?', message: risk, confirmText: 'Run it', icon: <Play />, danger: true }))
+    )
+      return;
     let terminal: string;
     try {
       terminal = (await open.mutateAsync({ agent: of.agent, command, block })).terminal;
@@ -68,7 +72,7 @@ export function CommandRunBar({
         {run?.state === 'running' && !waiting ? (
           <OpenTerminal terminal={run.terminal} />
         ) : (
-          <Button variant="ghost" size="sm" busy={waiting} disabled={lost} onClick={() => void start()}>
+          <Button variant="ghost" size="sm" busy={waiting} disabled={lost} onClick={(e) => void start(e.currentTarget)}>
             {run ? <RotateCw size={14} /> : <Play size={14} />}
             {run ? 'Run again' : 'Run in terminal'}
           </Button>
