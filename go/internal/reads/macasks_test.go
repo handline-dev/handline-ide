@@ -75,7 +75,7 @@ func TestAMacOSWindowIsNewsOfItsAgentTaskAndMachineUntilItGoes(t *testing.T) {
 	if err != nil || len(evs) != 2 {
 		t.Fatalf("%d lines: %v", len(evs), err)
 	}
-	line, ok := ownItemOf(evs[1])
+	line, ok := ownItemOf(evs[1], func(a string) string { return a })
 	if !ok || line["kind"] != "macos_answered" || line["macos_answered"].(map[string]any)["state"] != "answered" {
 		t.Fatalf("the chat line: %v", line)
 	}

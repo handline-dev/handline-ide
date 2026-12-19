@@ -202,7 +202,7 @@ func TestUsersOfAndRemovePlan(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(users, []string{wa}) {
 		t.Fatalf("%v %v", users, err)
 	}
-	if ok, why, _ := a.RemovePlan(db, "alpha"); ok || !strings.Contains(why, "session open for "+wa+" - close it on the screen (c) first") {
+	if ok, why, _ := a.RemovePlan(db, "alpha"); ok || !strings.Contains(why, "session open for <@"+wa+"> - close it on the screen (c) first") {
 		t.Fatalf("%v %s", ok, why)
 	}
 	if ok, why, _ := a.RemovePlan(db, "nope"); ok || why != "no account 'nope'" {

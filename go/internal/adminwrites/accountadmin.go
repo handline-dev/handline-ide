@@ -129,7 +129,7 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 		if !kept {
-			return nil, refused(acct+" is another person's account: you can remove only your own", "role")
+			return nil, refused(e.accountLabel(acct)+" is another person's account: you can remove only your own", "role")
 		}
 	}
 	dry, _, err := flagParam(p, "dry_run")

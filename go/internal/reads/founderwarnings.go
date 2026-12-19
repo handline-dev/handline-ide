@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 )
 
@@ -157,7 +158,7 @@ func (e *Env) loginWarnings() ([]founderWarning, error) {
 	for _, a := range accts {
 		need, hasNeed := needs[a]
 		room, hasRoom := rooms[a]
-		title, since, worse := accountTrouble(a, need, hasNeed, room), need.Since, need.Unusable
+		title, since, worse := accountTrouble(team.AccountLabel(e.DB, a), need, hasNeed, room), need.Since, need.Unusable
 		if !hasNeed {
 			since = room.Since
 		}
@@ -170,17 +171,17 @@ func (e *Env) loginWarnings() ([]founderWarning, error) {
 }
 
 // accountTrouble is the line for an account's warning: what is wrong with it, and where its agents stand when no other account has room.
-func accountTrouble(a string, need db.LoginNeed, hasNeed bool, room db.NoRoom) string {
-	title := fmt.Sprintf("Account %s cannot be used.", a)
+func accountTrouble(label string, need db.LoginNeed, hasNeed bool, room db.NoRoom) string {
+	title := fmt.Sprintf("Account %s cannot be used.", label)
 	switch {
 	case hasNeed && need.Unusable != "":
-		title = fmt.Sprintf("Account %s cannot be used: %s.", a, need.Unusable)
+		title = fmt.Sprintf("Account %s cannot be used: %s.", label, need.Unusable)
 	case hasNeed:
-		title = fmt.Sprintf("Account %s needs a login.", a)
+		title = fmt.Sprintf("Account %s needs a login.", label)
 	case room.Kind == "ended":
-		title = fmt.Sprintf("Account %s's subscription has ended.", a)
+		title = fmt.Sprintf("Account %s's subscription has ended.", label)
 	case room.Kind == "paused":
-		title = fmt.Sprintf("Account %s is paused.", a)
+		title = fmt.Sprintf("Account %s is paused.", label)
 	}
 	switch room.Kind {
 	case "":

@@ -38,6 +38,15 @@ func agentCmd(c *hlclient.Client, args []string) (int, bool) {
 			}
 		}
 	}
+	if acct := str(v, "account"); acct != "" { // a key: name it by its label
+		if got, err := c.Call("accounts.list", nil); err == nil {
+			for _, a := range list(got, "accounts") {
+				if str(a, "name") == acct && str(a, "label") != "" {
+					v["account"] = str(a, "label")
+				}
+			}
+		}
+	}
 	turn := ""
 	if t, ok := v["task"].(obj); ok {
 		if got, err := c.Call("task.get", obj{"task": num(t, "id")}); err == nil {

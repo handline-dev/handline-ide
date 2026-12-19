@@ -212,7 +212,7 @@ func TestAccountSetWritesConfigAndRefusesWhatNeedsTheProfile(t *testing.T) {
 		t.Fatal("no such account")
 	}
 	res := r.result(r.one("account.set", `{"account":"main","label":"Work","recover":false,"cycle_end":"2030-01-31","request_id":"a3"}`))
-	if res["said"] != "alias Work; usage recovery off; main: last day 2030-01-31" {
+	if res["said"] != "alias Work; usage recovery off; Work: last day 2030-01-31" {
 		t.Fatalf("%v", res)
 	}
 	want := map[string]any{"label": "Work", "usage_recover": false, "month_cycle": true, "sub_end": "2030-01-31"}

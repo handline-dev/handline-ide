@@ -176,7 +176,7 @@ func TestAccountRemoveIsRefusedWhileAnAgentIsOnItAndWhenTheLogoutFails(t *testin
 	if _, err := r.e.DB.Exec("INSERT INTO agent_state(agent, state, updated, account) VALUES(?, 'idle', 1, 'main')", alice); err != nil {
 		t.Fatal(err)
 	}
-	if got := refusal(rm("g2")); !strings.Contains(got, "has a session open for "+alice) {
+	if got := refusal(rm("g2")); !strings.Contains(got, "has a session open for <@"+alice+">") {
 		t.Fatalf("%q", got)
 	}
 	r.e.DB.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = ?", time.Now().Unix(), alice)

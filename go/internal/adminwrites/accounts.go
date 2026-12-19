@@ -134,6 +134,10 @@ func (ch accountChange) apply(cfg *accountRow, acct string) ([]string, error) {
 			said = append(said, "alias cleared")
 		}
 	}
+	name := acct
+	if l := currentLabel(cfg, acct); l != "" {
+		name = l
+	}
 	if ch.hasRecover && ch.recover != (cfg.get("usage_recover_"+acct) != false) {
 		if ch.recover {
 			cfg.set("usage_recover_"+acct, nil)
@@ -145,11 +149,11 @@ func (ch accountChange) apply(cfg *accountRow, acct string) ([]string, error) {
 	if ch.hasEnd {
 		if ch.end == "" {
 			cfg.set("sub_end_"+acct, nil)
-			said = append(said, acct+": end day cleared")
+			said = append(said, name+": end day cleared")
 		} else {
 			cfg.set("month_cycle_"+acct, true)
 			cfg.set("sub_end_"+acct, ch.end)
-			said = append(said, fmt.Sprintf("%s: last day %s", acct, ch.end))
+			said = append(said, fmt.Sprintf("%s: last day %s", name, ch.end))
 		}
 	}
 	if ch.hasCycle {
@@ -158,23 +162,23 @@ func (ch accountChange) apply(cfg *accountRow, acct string) ([]string, error) {
 			return nil, refused("turning the month cycle on needs an end day: give cycle_end", "state")
 		}
 		cfg.set("month_cycle_"+acct, ch.cycle)
-		said = append(said, fmt.Sprintf("%s: month cycle %s", acct, map[bool]string{true: "on", false: "off"}[ch.cycle]))
+		said = append(said, fmt.Sprintf("%s: month cycle %s", name, map[bool]string{true: "on", false: "off"}[ch.cycle]))
 	}
 	if ch.hasFee && fmt.Sprint(ch.fee) != fmt.Sprint(cfg.get("plan_fee_"+acct)) {
 		cfg.set("plan_fee_"+acct, ch.fee)
 		if ch.fee == nil {
-			said = append(said, acct+": plan fee is the plan's")
+			said = append(said, name+": plan fee is the plan's")
 		} else {
-			said = append(said, fmt.Sprintf("%s: plan fee $%v a month", acct, ch.fee))
+			said = append(said, fmt.Sprintf("%s: plan fee $%v a month", name, ch.fee))
 		}
 	}
 	if ch.hasPaused && ch.paused != (cfg.get("paused_"+acct) == true) {
 		if ch.paused {
 			cfg.set("paused_"+acct, true)
-			said = append(said, acct+": paused")
+			said = append(said, name+": paused")
 		} else {
 			cfg.set("paused_"+acct, nil)
-			said = append(said, acct+": resumed")
+			said = append(said, name+": resumed")
 		}
 	}
 	return said, nil
@@ -188,15 +192,15 @@ func (e *Env) accountReadUsage(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if !usage.Metered(e.Home, acct) {
-		return nil, refused(acct+": its vendor has no limits to read", "state")
+		return nil, refused(e.accountLabel(acct)+": its vendor has no limits to read", "state")
 	}
 	if !(team.Logins{Home: e.Home, Runners: e.NodeLoggedIn}).LoggedIn(acct) {
-		return nil, refused(acct+": not logged in on any machine, or STALLED", "state")
+		return nil, refused(e.accountLabel(acct)+": not logged in on any machine, or STALLED", "state")
 	}
 	if err := usagepoll.AskRead(e.DB, acct, time.Now().Unix()); err != nil {
 		return nil, refused(err.Error(), "")
 	}
-	return wrote(c, acct+": usage is read at the next tick", nil)
+	return wrote(c, e.accountLabel(acct)+": usage is read at the next tick", nil)
 }
 
 // accountRow is AccountWrite's view of one account's row: get and set by Config's key (usage.AccountKeys), cur and changed by column.
@@ -275,7 +279,7 @@ func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, refused("the login could not be started", "")
 	}
-	return wrote(c, "login started on "+acct, map[string]any{"login_id": l.ID, "state": l.State})
+	return wrote(c, "login started on "+e.accountLabel(acct), map[string]any{"login_id": l.ID, "state": l.State})
 }
 
 // freshLogin adds to account.login's reply, once it is kept, the login's state as it is now and, while it waits, its URL (and device
@@ -308,10 +312,11 @@ func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.Logins.Cancel(id); err != nil {
 		return nil, notFound("login", id, "no such login: "+id)
 	}
+	name := e.accountLabel(l.Account) // before the removal takes its row
 	if !e.Logins.Settle(id) || !e.dropUnused(l.Account) {
 		return wrote(c, "login cancelled", nil)
 	}
-	return wrote(c, fmt.Sprintf("login cancelled; account '%s' removed, as it was never logged in", l.Account),
+	return wrote(c, fmt.Sprintf("login cancelled; account '%s' removed, as it was never logged in", name),
 		map[string]any{"account_removed": l.Account})
 }
 

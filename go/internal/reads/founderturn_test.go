@@ -160,6 +160,21 @@ func TestARefusedTaskIsAWarningOnItsRowUntilItMoves(t *testing.T) {
 	}
 }
 
+// A login warning names the account by the label the person gave it, not by its key.
+func TestALoginWarningNamesTheAccountByItsLabel(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	if _, err := e.DB.Exec(`INSERT INTO accounts(name, owner, created_at, folder, label) VALUES('alpha', 'p1', 0, 'f1', 'Work')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetLoginNeed(e.DB, "alpha", db.LoginNeed{Since: 100}); err != nil {
+		t.Fatal(err)
+	}
+	if r := answerRow(t, e, "machine", "login:alpha"); r == nil || r["title"] != "Account Work needs a login." || r["warning"].(map[string]any)["account"] != "alpha" {
+		t.Fatalf("%v", r)
+	}
+}
+
 // What the login watch keeps is a warning with the time it kept, and it leaves when the watch clears it.
 func TestAnAccountThatNeedsALoginIsAWarningWhileTheWatchKeepsIt(t *testing.T) {
 	t.Parallel()

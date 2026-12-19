@@ -1416,13 +1416,18 @@
          "machine": {
           "type": "string",
           "description": "The node id of the machine it is connected on: a runner's as its heartbeat names it."
+         },
+         "machine_name": {
+          "type": "string",
+          "description": "The machine's name (its device's); the node id when the cluster knows no such node."
          }
         },
         "required": [
          "person",
          "login",
          "name",
-         "machine"
+         "machine",
+         "machine_name"
         ]
        }
       },

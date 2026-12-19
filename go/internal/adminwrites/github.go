@@ -7,10 +7,12 @@ import (
 	"slices"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // Each person connects their own GitHub account on this machine (github.connect): their seats here commit, push and call gh as it.
@@ -123,9 +125,16 @@ func (e *Env) githubDisconnect(c *rpc.Conn, p map[string]any) (any, error) {
 func (e *Env) githubList(c *rpc.Conn, _ map[string]any) (any, error) {
 	out := []map[string]any{}
 	add := func(node string, conns map[string]github.Who) {
+		machine, _ := db.NodeName(e.DB, node, sysres.MachineName())
+		switch {
+		case machine == "" && node == e.GitHub.Self:
+			machine = sysres.OwnName(e.DB, e.Home)
+		case machine == "":
+			machine = node
+		}
 		for _, person := range slices.Sorted(maps.Keys(conns)) {
 			w := conns[person]
-			out = append(out, map[string]any{"person": person, "login": w.Login, "name": w.Name, "machine": node})
+			out = append(out, map[string]any{"person": person, "login": w.Login, "name": w.Name, "machine": node, "machine_name": machine})
 		}
 	}
 	add(e.GitHub.Self, github.Connections(e.Home))

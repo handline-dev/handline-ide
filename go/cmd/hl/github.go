@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -83,7 +84,7 @@ func githubList(c *hlclient.Client, out io.Writer) int {
 	}
 	for _, x := range list {
 		m, _ := x.(map[string]any)
-		fmt.Fprintf(out, "%v  %v  on %v\n", m["person"], m["login"], m["machine"])
+		fmt.Fprintf(out, "%v  %v  on %v\n", m["person"], m["login"], cmp.Or(m["machine_name"], m["machine"]))
 	}
 	return 0
 }

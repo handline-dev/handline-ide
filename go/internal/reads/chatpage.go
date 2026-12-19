@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/actor"
@@ -194,8 +195,9 @@ func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any
 	if err != nil {
 		return nil, err
 	}
+	label := func(a string) string { return team.AccountLabel(e.DB, a) }
 	for _, ev := range evs {
-		if item, of, ok := eventLineOf(ev); ok && of == agent {
+		if item, of, ok := eventLineOf(ev, label); ok && of == agent {
 			items = append(items, item)
 		}
 	}
@@ -226,8 +228,8 @@ func lineKinds() []string {
 // eventLineOf is an event as a line of chat.page and the agent whose chat it is in; false for one that is none. A task change is in the chat
 // of the agent that made it, whoever holds the task now, and one a person made in none; an unblocked task is in the chat of the agent told
 // to go on with it.
-func eventLineOf(ev row) (item map[string]any, agent string, ok bool) {
-	if item, ok := ownItemOf(ev); ok {
+func eventLineOf(ev row, label func(string) string) (item map[string]any, agent string, ok bool) {
+	if item, ok := ownItemOf(ev, label); ok {
 		return item, ev.str("agent"), true
 	}
 	if item, agent, ok := commentCardOf(ev); ok {

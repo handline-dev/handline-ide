@@ -877,11 +877,11 @@ func (c *Conn) writeOut(task int64, result any, err error) (any, error) {
 	return walk(generic(result), false), err
 }
 
-// whoFields are the reply fields that hold a who's key, as the contract names them; the last three are a desk's (desks.list).
+// whoFields are the reply fields that hold a who's key, as the contract names them; holder, last_agent and pinned_to are a desk's (desks.list).
 var whoFields = func() map[string]bool {
 	set := map[string]bool{}
 	for _, f := range strings.Fields(`acting agent agents asker assignee author by discarded_by edited_by from opened_by owner pushed_by
-		reporter requested_by requester target to who holder last_agent pinned_to`) {
+		reporter requested_by requester target to who holder last_agent pinned_to person`) {
 		set[f] = true
 	}
 	return set

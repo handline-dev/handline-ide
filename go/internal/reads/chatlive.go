@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/actor"
@@ -308,8 +309,9 @@ func (l *LiveChat) Events(ids []int64) ([]ChatLine, error) {
 		return nil, err
 	}
 	var out []ChatLine
+	label := func(a string) string { return team.AccountLabel(l.e.DB, a) }
 	for _, ev := range evs {
-		it, agent, ok := eventLineOf(ev)
+		it, agent, ok := eventLineOf(ev, label)
 		switch {
 		case ok && HasChat(agent):
 			out = append(out, l.item(agent, it))

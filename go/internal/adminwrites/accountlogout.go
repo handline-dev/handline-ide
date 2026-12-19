@@ -6,10 +6,23 @@ import (
 
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
+
+// accountLabel is the name the account is shown by: its label, else its key.
+func (e *Env) accountLabel(acct string) string { return team.AccountLabel(e.DB, acct) }
+
+// agentRefs is the agents keys as tokens each reader sees written out as the agent's name.
+func agentRefs(keys []string) string {
+	refs := make([]string, len(keys))
+	for i, k := range keys {
+		refs[i] = addr.Ref(k)
+	}
+	return strings.Join(refs, ", ")
+}
 
 // account.logout logs an account out of one machine with the vendor's own logout: this one when no machine is given, else the runner
 // named. The account and its logins on the other machines stay. Refused while an agent of the account has a session on that machine.
@@ -28,7 +41,7 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 		if !kept {
-			return nil, refused(acct+" is another person's account: you can log out only your own", "role")
+			return nil, refused(e.accountLabel(acct)+" is another person's account: you can log out only your own", "role")
 		}
 	}
 	if node == joined.NodeIDOf(e.Home) {
@@ -43,7 +56,7 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if len(users) > 0 {
-		return nil, refused(acct+" has a session open there for "+strings.Join(users, ", ")+": close it first", "state")
+		return nil, refused(e.accountLabel(acct)+" has a session open there for "+agentRefs(users)+": close it first", "state")
 	}
 	if node == "" {
 		run := e.Run
@@ -57,11 +70,11 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 	var no *weblogin.Refusal
 	switch {
 	case errors.Is(err, team.ErrNotLoggedInHere):
-		return nil, refused(acct+" is not logged in on "+sysres.OwnName(e.DB, e.Home), "state")
+		return nil, refused(e.accountLabel(acct)+" is not logged in on "+sysres.OwnName(e.DB, e.Home), "state")
 	case errors.As(err, &no):
 		return nil, refused(no.Reason, "state")
 	case err != nil:
 		return nil, refused(err.Error(), "state")
 	}
-	return wrote(c, "logged "+acct+" out", nil)
+	return wrote(c, "logged "+e.accountLabel(acct)+" out", nil)
 }

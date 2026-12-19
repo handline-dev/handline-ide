@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -389,7 +390,11 @@ func (a Accounts) RemovePlan(db *sql.DB, acct string) (bool, string, error) {
 		if len(users) == 1 {
 			them = "it"
 		}
-		return false, fmt.Sprintf("account '%s' has a session open for %s - close %s on the screen (c) first", acct, strings.Join(users, ", "), them), nil
+		refs := make([]string, len(users))
+		for i, u := range users {
+			refs[i] = addr.Ref(u)
+		}
+		return false, fmt.Sprintf("account '%s' has a session open for %s - close %s on the screen (c) first", AccountLabel(db, acct), strings.Join(refs, ", "), them), nil
 	}
 	return true, "", nil
 }
