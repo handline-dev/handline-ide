@@ -71,6 +71,8 @@ const town = unit(import.meta.dirname, {
     'connection/clusters.tsx',
     'connection/ClusterWord.tsx',
     'sidebar/Row.tsx',
+    // a workspace's building moved in the person's order as the sidebar moves its section
+    'sidebar/workspaceDrag.ts',
     // a new agent's chat ready to type in, and the parts of the sidebar's agent card a person's card shows
     'chat/focusAsked.ts',
     'sidebar/Beside.tsx',

@@ -1,7 +1,7 @@
 // A sidebar section: a heading under a full-width line (fold, title, marks, action), its rows, and a drop target for an agent row.
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useSyncExternalStore, type DragEvent, type ReactNode } from 'react';
+import { useSyncExternalStore, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { spring } from '#src/motion.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import type { Placing } from '#src/sidebar/workspaceDrag.ts';
@@ -50,18 +50,35 @@ export function takeRow(): string {
   return name;
 }
 
-/** `ownMenu`: the heading has a right-click menu of its own, which lists the open items itself. */
-function TitleLink({ opens, title, ownMenu, placing }: { opens: string; title: string; ownMenu: boolean; placing?: Placing }) {
+/** `ownMenu`: the heading has a right-click menu of its own, which lists the open items itself. `onOpen` hears a click open it. */
+function TitleLink({
+  opens,
+  title,
+  ownMenu,
+  placing,
+  onOpen,
+}: {
+  opens: string;
+  title: string;
+  ownMenu: boolean;
+  placing?: Placing;
+  onOpen?: () => void;
+}) {
   const open = useOpenable(opens, { menu: !ownMenu });
   const pickUp = (e: DragEvent) => {
     open.onDragStart?.(e);
     dragChip(e, title);
     placing?.onPick();
   };
+  const click = (e: MouseEvent) => {
+    open.onClick(e);
+    onOpen?.();
+  };
   return (
     <button
       type="button"
       {...open}
+      onClick={click}
       onDragStart={pickUp}
       onDragEnd={placing?.onEnd}
       className="min-w-0 truncate rounded-sm text-left outline-none hover:text-fg focus-visible:text-fg"
@@ -83,6 +100,7 @@ export function Section({
   shows,
   onFold,
   opens,
+  onOpen,
   word,
   marks,
   around,
@@ -100,6 +118,8 @@ export function Section({
   word?: ReactNode;
   /** What the title opens as a tab: a workspace's page. */
   opens?: string;
+  /** The title clicked to open it. */
+  onOpen?: () => void;
   /** Folded: header only. onFold adds the chevron. */
   folded?: boolean;
   onFold?: () => void;
@@ -126,7 +146,11 @@ export function Section({
     <div className="group @container flex h-7 items-center justify-between gap-2 px-2">
       <h2 className="flex min-w-20 items-center gap-1.5 text-xs font-medium text-muted">
         {icon}
-        {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} placing={placing} /> : <span className="truncate">{title}</span>}
+        {opens ? (
+          <TitleLink opens={opens} title={title} ownMenu={!!around} placing={placing} onOpen={onOpen} />
+        ) : (
+          <span className="truncate">{title}</span>
+        )}
         {onFold && (
           <button
             type="button"

@@ -25,6 +25,8 @@ export const STOPPED_GLOW: RGB = [208, 72, 64];
 export const SHADOW: RGB = [209 / 255, 204 / 255, 214 / 255];
 /** Behind a person in the look editor. */
 export const LOOK_BACK = css([241, 237, 226]);
+/** The dust a building going up raises: the pavement's, lit. */
+export const DUST = css([230, 226, 218]);
 export const SWATCH = { lit: css(WORKING_GLOW), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };
 /** A sign's dark board and the name on it: a building's, a team's in its room (teamSigns.ts). */
 export const SIGN: Record<'board' | 'ink', RGB> = { board: [58, 62, 72], ink: [244, 239, 226] };

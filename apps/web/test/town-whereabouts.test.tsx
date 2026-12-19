@@ -84,6 +84,16 @@ describe('what is kept of where the founder is', () => {
     localStorage.setItem(KEY, '7');
     expect((await restart()).whereabouts.get()).toMatchObject({ house: null, stood: {} });
   });
+
+  it('takes a workspace picked in the IDE out to the city, its building sought till Town has found it', async () => {
+    const { whereabouts, seekInTown } = await restart();
+    whereabouts.went('w1');
+    seekInTown('w2');
+    expect(whereabouts.get().house).toBeNull();
+    expect(whereabouts.sought()).toBe('w2');
+    whereabouts.found();
+    expect(whereabouts.sought()).toBeNull();
+  });
 });
 
 describe('the founder put back in a place', () => {

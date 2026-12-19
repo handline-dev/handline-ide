@@ -17,7 +17,7 @@ const house = (key: string, acts: Activity[]): House => {
 const covers = (b: { from: number[]; to: number[] }, x: number, z: number) => b.from[0] < x && b.to[0] > x && b.from[2] < z && b.to[2] > z;
 
 describe('cityRoom', () => {
-  const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])], 1.6);
+  const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])]);
   const room = cityRoom(city, 3);
 
   it('gives the HQ, the town hall and every house a building with a door, the founder starting at the HQ', () => {
@@ -27,9 +27,9 @@ describe('cityRoom', () => {
       'size',
       4,
     );
-    // The town hall stands beside the HQ, in its block.
+    // The town hall stands on the lot beside the HQ's, in its block.
     expect(city.lots.slice(0, 2).map((l) => l.key)).toEqual([HQ, HALL]);
-    expect(city.lots[1].x).toBe(city.lots[0].x + city.lots[0].w);
+    expect(city.lots[1].x).toBe(city.lots[0].x + 7);
   });
 
   it('opens each door into a doorway as deep as its leaves are wide, empty but for its floor and dark back, the founder kept out', () => {
@@ -58,7 +58,7 @@ describe('cityRoom', () => {
   });
 
   it('glows a window red for an agent stopped on a fault, apart from the lit ones', () => {
-    const faulty = cityRoom(cityOf([house('c', ['working', 'error', 'asleep'])], 1.6), 0);
+    const faulty = cityRoom(cityOf([house('c', ['working', 'error', 'asleep'])]), 0);
     expect(faulty.blocks.filter((b) => b.kind === 'lit' && b.colour === STOPPED_GLOW)).toHaveLength(1);
     expect(faulty.blocks.filter((b) => b.kind === 'lit' && !b.colour)).toHaveLength(1);
     expect(room.blocks.filter((b) => b.colour === STOPPED_GLOW)).toHaveLength(0);
@@ -79,30 +79,21 @@ describe('the building site for a new team', () => {
   const blockOf = (city: City, a: { x: number; y: number }) =>
     city.blocks.findIndex((b) => a.x >= b.x && a.x < b.x + b.w && a.y >= b.y && a.y < b.y + b.h);
 
-  it('is the first free lot after the last building, in its block when that has room, and no park grows over it', () => {
-    // Too wide for the HQ's block, it starts the next one, which has room for the site after it.
-    const city = cityOf(
-      [
-        house(
-          'a',
-          Array.from({ length: 8 }, (): Activity => 'working'),
-        ),
-      ],
-      1.6,
-    );
+  it('is the lot after the last building, in its block when that has a lot left, and no park grows over it', () => {
+    const ten = Array.from({ length: 10 }, (): Activity => 'resting');
+    const city = cityOf([house('a', ten), house('b', ['working'])]);
     const last = city.lots[city.lots.length - 1];
-    expect(last.key).toBe('a');
-    expect(city.site.x).toBe(last.x + last.w);
+    expect(last.key).toBe('b');
+    // A lot is as wide as the widest building.
+    expect(city.site.x).toBe(last.x + 7);
     expect(blockOf(city, city.site)).toBe(blockOf(city, last));
-    const beside = city.parks.filter((p) => blockOf(city, p) === blockOf(city, city.site));
+    const beside = city.parks.filter((p) => blockOf(city, p) === blockOf(city, city.site) && p.x > city.site.x);
     expect(beside).toHaveLength(1);
     expect(beside[0].x).toBe(city.site.x + city.site.w);
   });
 
   it('is a lot of its own, in the next block, when the last block is full', () => {
-    // Two of the widest buildings leave two tiles of their block: less than the site takes.
-    const ten = Array.from({ length: 10 }, (): Activity => 'resting');
-    const city = cityOf([house('a', ten), house('b', ten)], 1.6);
+    const city = cityOf([house('a', ['working'])]);
     const last = city.lots[city.lots.length - 1];
     const [mine, theirs] = [blockOf(city, city.site), blockOf(city, last)];
     expect(mine).toBeGreaterThanOrEqual(0);
@@ -113,14 +104,14 @@ describe('the building site for a new team', () => {
 
   it('is with one team or none, and is no workspace building', () => {
     for (const houses of [[], [house('a', ['working'])]]) {
-      const city = cityOf(houses, 1.6);
+      const city = cityOf(houses);
       expect(blockOf(city, city.site)).toBeGreaterThanOrEqual(0);
       expect(city.lots.map((l) => l.key)).not.toContain(SITE);
     }
   });
 
   it('is built with a board to name it and a spot before it to stand at, and has no door', () => {
-    const city = cityOf([house('a', ['working', 'resting', 'working'])], 1.6);
+    const city = cityOf([house('a', ['working', 'resting', 'working'])]);
     const room = cityRoom(city, 0);
     const site = room.stops.find((d) => d.key === SITE);
     expect(room.doors.map((d) => d.key)).not.toContain(SITE);
@@ -137,8 +128,33 @@ describe('the building site for a new team', () => {
   });
 });
 
+describe('the lots', () => {
+  const at = (city: City, key: string) => {
+    const lot = city.lots.find((l) => l.key === key);
+    return lot && { x: lot.x, y: lot.y };
+  };
+  const teams = (first: Activity[]) => [house('a', first), house('b', ['working']), house('c', ['working']), house('d', ['working'])];
+
+  it('keep every building where it stands when a team grows or shrinks', () => {
+    const small = cityOf(teams(['working']));
+    const twelve = Array.from({ length: 12 }, (): Activity => 'working');
+    const big = cityOf(teams(twelve));
+    for (const key of ['a', 'b', 'c', 'd']) expect(at(big, key)).toEqual(at(small, key));
+    expect(big.lots.find((l) => l.key === 'a')?.w).toBeGreaterThan(small.lots.find((l) => l.key === 'a')?.w ?? 0);
+  });
+
+  it('follow the order given, three blocks to a strip', () => {
+    const city = cityOf(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => house(k, ['working'])));
+    const keys = city.lots.map((l) => l.key);
+    expect(keys).toEqual([HQ, HALL, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+    expect(city.avenues).toHaveLength(4);
+    expect(at(city, 'h')?.y).toBeGreaterThan(at(city, 'g')?.y ?? Infinity);
+    expect(at(city, 'h')?.x).toBe(at(city, HQ)?.x);
+  });
+});
+
 describe("the town's own places", () => {
-  const city = cityOf([house('a', ['working'])], 1.6);
+  const city = cityOf([house('a', ['working'])]);
   const flagTop = (mail: boolean) =>
     Math.max(
       ...cityRoom(city, 0, { mail })
@@ -173,7 +189,7 @@ describe("the town's own places", () => {
 });
 
 describe('what is placed over the city between steps', () => {
-  const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])], 1.6);
+  const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])]);
   const built = cityRoom(city, 3);
   const room = { ...built, eyes: [0, built.w] as [number, number] };
 

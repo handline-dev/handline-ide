@@ -18,6 +18,8 @@ import { FounderName, useFounder, useWalker, type Founder } from '#src/town/foun
 import type { Way } from '#src/town/door.tsx';
 import { DOOR, SLAB } from '#src/town/room.ts';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
+import type { Moving } from '#src/town/reorder.tsx';
+import { Dust, riseLeft, useRising } from '#src/town/rising.tsx';
 import { CITY_PERSON_PX, HQ_SCREEN, type Door } from '#src/town/street.ts';
 import { WaitsBoard, WaitsPlate } from '#src/town/WaitsBoard.tsx';
 import { NEAR_PX } from '#src/town/view.ts';
@@ -30,6 +32,8 @@ export type { Sign };
 
 /** The building site's sign: what a click on it does. */
 const SITE_SIGN: Sign = { name: '+ New workspace', short: '+', sub: '', decisions: 0, more: 0, action: true };
+/** The least time the founder hurries toward a building before going in: as long as the longest rush (founder.tsx), so it gets there. */
+const HEAD_MS = 800;
 /** How long after the click that asks for it the form that adds a team opens. */
 const FORM_MS = 250;
 
@@ -49,7 +53,11 @@ export function CityView({
   city,
   cars,
   signs,
+  moving,
   left,
+  before,
+  toward,
+  onThere,
   onWalk,
   onEnter,
   onMade,
@@ -57,8 +65,15 @@ export function CityView({
   city: City;
   cars: number;
   signs: Record<string, Sign>;
+  /** A workspace's building dragged onto another moves it in the person's order. */
+  moving: (key: string) => Moving | undefined;
   /** The building the founder last came out of: it steps out of that door. None when the city is first shown. */
   left: string | null;
+  /** The building the founder stands before when the city first shows, when it came out of none. */
+  before: string | null;
+  /** A building the founder hurries to, the camera with it; `onThere` once the building is up. */
+  toward: string | null;
+  onThere: () => void;
   /** The founder walks. */
   onWalk?: () => void;
   /** The founder goes into a building. */
@@ -77,8 +92,11 @@ export function CityView({
   const walk = useMemo(() => {
     const door = drawn.doors.find((d) => d.key === left);
     // Out of a building, the founder steps out of its door, wherever it stood in the city before it went in.
-    return door ? { ...drawn.ground, outOf: door.inside } : drawn.ground;
-  }, [drawn, left]);
+    if (door) return { ...drawn.ground, outOf: door.inside };
+    const at = drawn.doors.find((d) => d.key === before);
+    return at ? { ...drawn.ground, outOf: at.out } : drawn.ground;
+  }, [drawn, left, before]);
+  const rising = useRising(drawn.doors.map((d) => d.key));
   // The door swinging, if any: one the founder came out of starts open. `live` is the latest, for walks that end after a render.
   const [swing, setSwing] = useState<Swinging | null>(() => (left ? { key: left, way: 'held' } : null));
   const live = useRef(swing);
@@ -130,6 +148,19 @@ export function CityView({
     const stop = drawn.stops.find((d) => d.key !== SITE && atDoor(d, at));
     if (stop) openOnce(stop.key);
   });
+  // Toward a building: the founder hurries there, the camera with it, and goes in once it is up, whether or not the walk got there.
+  const headed = useRef<string | null>(null);
+  const going = useRef(0);
+  useEffect(() => () => clearTimeout(going.current), []);
+  const there = useEffectEvent(() => onThere());
+  useEffect(() => {
+    const d = drawn.doors.find((d) => d.key === toward);
+    if (!d || headed.current === toward) return;
+    headed.current = toward;
+    founder.rush(d.at);
+    const wait = Math.max(riseLeft(d.key), HEAD_MS);
+    going.current = window.setTimeout(there, wait);
+  }, [toward, drawn, founder]);
   const walked = useEffectEvent(() => onWalk?.());
   useEffect(() => founder.subscribe(() => founder.get()?.moving && walked()), [founder]);
   // Away from the place it used, the founder may use it again.
@@ -265,7 +296,12 @@ export function CityView({
             scale={scale}
             onPick={pick}
             onPage={show}
+            moving={moving}
           />
+          {[...rising.keys()].map((key) => {
+            const box = drawn.boxes.get(`house:${key}`);
+            return box && <Dust key={key} box={box} />;
+          })}
           {waitsBox && scale >= 1 && <WaitsBoard box={waitsBox} scale={scale} onOpen={openRequests} />}
           {scale < 1 ? (
             <YouTag founder={founder} ground={walk} scale={scale} />

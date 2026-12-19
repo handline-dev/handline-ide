@@ -28,6 +28,7 @@ import { DropArea } from '#src/ui/dropTarget.tsx';
 import { AgentRows, type Pick } from '#src/sidebar/AgentRows.tsx';
 import { NoTeamDrop, TeamRows } from '#src/sidebar/Teams.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
+import { seekInTown } from '#src/town/mode.tsx';
 import { WorkspaceMachine } from '#src/sidebar/WorkspaceMachine.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -126,6 +127,8 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
                 }
                 onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
                 opens={workspace ? workspaceOf(workspace.key) : undefined}
+                // Town, next shown, opens at its building.
+                onOpen={workspace ? () => seekInTown(spaceOf(joined?.id ?? '', workspace.key)) : undefined}
                 around={
                   workspace && !joined
                     ? (h) => (

@@ -1,5 +1,5 @@
 // The city's layout, in tiles (street.ts builds it in metres): a grid of block strips and roads. By the HQ stands the town hall
-// (Settings); then a building per workspace, a window per agent, lead first; then the building site. The rest is park.
+// (Settings); then a building per workspace on a lot of its own, a window per agent, lead first; then the building site. The rest is park.
 import type { House } from '#src/town/model.ts';
 import type { Activity } from '@handline/app-core/shared';
 
@@ -20,7 +20,12 @@ const BUILD = 6;
 const FRONT = 2;
 export const ROAD = 3;
 const STRIP = BACK + BUILD + FRONT + ROAD;
-const LOTS = 16; // a block's width for buildings
+/** A building's lot, as wide as the widest building: one grows or shrinks with its team inside its own lot, moving no other. */
+const LOT = 7;
+const PER_BLOCK = 3;
+const LOTS = LOT * PER_BLOCK; // a block's width for buildings
+/** Blocks to a strip, the same in any window, so no building moves when the window changes shape. */
+const COLS = 3;
 const SPAN = ROAD + 1 + LOTS + 1; // an avenue, then a block with pavement each side
 const WALL = 3; // two floors of windows over the ground floor
 const HQ_WIDTH = 6;
@@ -30,7 +35,7 @@ const HALL_WIDTH = 5;
 export const CITY_PITCH = (56 * Math.PI) / 180;
 
 /** A building as wide as its team: two floors of windows between its corner columns. */
-export const widthFor = (people: number) => Math.min(7, Math.max(4, Math.ceil(people / 2) + 2));
+export const widthFor = (people: number) => Math.min(LOT, Math.max(4, Math.ceil(people / 2) + 2));
 export const seatsOf = (w: number) => 2 * (w - 2);
 
 export type Lot = { key: string; x: number; y: number; w: number; h: number; seats: Activity[]; empty: boolean; look: number };
@@ -41,27 +46,12 @@ export type City = { w: number; h: number; lots: Lot[]; site: Area; parks: Area[
 /** A small number that stays the same for a key, so a building keeps its looks. */
 const lookOf = (key: string) => [...key].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
-/** The buildings into blocks in order, as many to a block as fit. */
-function blocksOf(widths: number[]): number[][] {
-  const out: number[][] = [[]];
-  let used = 0;
-  widths.forEach((w, i) => {
-    if (used + w > LOTS) {
-      out.push([]);
-      used = 0;
-    }
-    out[out.length - 1].push(i);
-    used += w;
-  });
-  return out;
-}
-
 const sizeOf = (cols: number, strips: number) => [cols * SPAN + ROAD, strips * STRIP];
 
-/** The HQ and the town hall, then every workspace, then the building site, in blocks: the site is the first free lot after the last building, in its block
- *  when that has room and in a block of its own when it is full. As many blocks to a strip as fill a pane of this shape (width over
- *  height) at the largest scale, its depth seen foreshortened, and parks out to the pane's edges. */
-export function cityOf(houses: House[], aspect: number): City {
+/** The HQ and the town hall, then every workspace in the person's order, then the building site: a lot each, three to a block and three
+ *  blocks to a strip. A building keeps its lot while its team changes and the window resizes; only a workspace added, removed or moved
+ *  moves the lots after it. What a building leaves of its lot, when two tiles or more, is park. */
+export function cityOf(houses: House[]): City {
   const items = [
     { key: HQ, w: HQ_WIDTH, seats: [] as Activity[], empty: false },
     { key: HALL, w: HALL_WIDTH, seats: [] as Activity[], empty: false },
@@ -71,39 +61,36 @@ export function cityOf(houses: House[], aspect: number): City {
     }),
     { key: SITE, w: SITE_WIDTH, seats: [] as Activity[], empty: true },
   ];
-  const groups = blocksOf(items.map((i) => i.w));
-  let cols = 1;
-  let best = 0;
-  for (let c = 1; c <= groups.length; c++) {
-    const [w, h] = sizeOf(c, Math.ceil(groups.length / c));
-    const s = Math.min(aspect / w, 1 / (h * Math.sin(CITY_PITCH)));
-    if (s > best) [cols, best] = [c, s];
-  }
-  const [w, h] = sizeOf(cols, Math.ceil(groups.length / cols));
+  const groups = Math.ceil(items.length / PER_BLOCK);
+  const cols = Math.min(COLS, groups);
+  const [w, h] = sizeOf(cols, Math.ceil(groups / cols));
 
   const lots: Lot[] = [];
   let site: Area = { x: 0, y: 0, w: SITE_WIDTH, h: BUILD };
   const parks: Area[] = [];
   const blocks: Area[] = [];
-  const across = Math.ceil((w - ROAD) / SPAN);
   for (let s = 0; s * STRIP < h; s++)
-    for (let c = 0; c < across; c++) {
+    for (let c = 0; c < cols; c++) {
       const x0 = c * SPAN + ROAD + 1;
       const y0 = s * STRIP;
       blocks.push({ x: x0 - 1, y: y0, w: LOTS + 2, h: BACK + BUILD + FRONT });
-      const group = c < cols ? groups[s * cols + c] : undefined;
-      let x = x0;
-      for (const i of group ?? []) {
-        const it = items[i];
+      const park = (from: number, to: number) => {
+        if (to - from >= 2) parks.push({ x: from, y: y0 + BACK, w: to - from, h: BUILD });
+      };
+      const first = (s * cols + c) * PER_BLOCK;
+      let free = x0;
+      for (const [k, it] of items.slice(first, first + PER_BLOCK).entries()) {
+        const x = x0 + k * LOT;
+        park(free, x);
         const look = lookOf(it.key);
         const height = it.key === HQ ? BUILD : it.key === HALL ? WALL + 2 : WALL + 2 + (look % 2);
         if (it.key === SITE) site = { x, y: y0 + BACK, w: it.w, h: BUILD };
         else lots.push({ ...it, x, y: y0 + BACK + BUILD - height, h: height, look });
-        x += it.w;
+        free = x + it.w;
       }
-      if (x0 + LOTS - x >= 2) parks.push({ x, y: y0 + BACK, w: x0 + LOTS - x, h: BUILD });
+      park(free, x0 + LOTS);
     }
   const roads = Array.from({ length: Math.ceil(h / STRIP) }, (_, s) => s * STRIP + BACK + BUILD + FRONT);
-  const avenues = Array.from({ length: across + 1 }, (_, c) => c * SPAN);
+  const avenues = Array.from({ length: cols + 1 }, (_, c) => c * SPAN);
   return { w, h, lots, site, parks, blocks, roads, avenues };
 }

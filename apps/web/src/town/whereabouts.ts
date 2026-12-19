@@ -36,6 +36,8 @@ function saved(): Whereabouts {
 }
 
 let now = saved();
+/** A workspace picked in the IDE, whose building Town opens before; not kept past the session. */
+let sought: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let leaving: (() => void) | undefined;
 
@@ -62,8 +64,21 @@ export const whereabouts = {
   stood: (where: string, at: Stood) => set({ stood: { ...now.stood, [where]: at } }),
   /** Gone out of `where` by a door: back in, it starts at the entry. */
   left: (where: string) => set({ stood: Object.fromEntries(Object.entries(now.stood).filter(([k]) => k !== where)) }),
+  /** A workspace picked in the IDE: Town opens out in the city, before its building `house`. */
+  seek: (house: string) => {
+    sought = house;
+    if (now.house !== null) set({ house: null });
+  },
+  /** The building sought, till Town has opened before it (`found`). */
+  sought: () => sought,
+  found: () => {
+    sought = null;
+  },
   /** Looking at the city so. */
   looked: (sight: Sight) => {
     if (JSON.stringify(sight) !== JSON.stringify(now.sight)) set({ sight });
   },
 };
+
+/** A workspace picked in the IDE (its key in the town, `house`): Town, next shown, opens before its building. */
+export const seekInTown = (house: string) => whereabouts.seek(house);

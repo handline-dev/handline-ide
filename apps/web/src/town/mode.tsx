@@ -6,6 +6,7 @@ export { lookKey, lookOf, looksOf } from '@handline/app-core/look';
 export { MAIL_BUBBLE } from '#src/town/sheet.ts';
 export { SWATCH } from '#src/town/palette.ts';
 export { editLook } from '#src/town/LookEditor.tsx';
+export { seekInTown } from '#src/town/whereabouts.ts';
 // Town's place in the browser's history keeps step from the start, Town shown or not: a reload's entry forgets it, Back finds it.
 import '#src/town/history.ts';
 // The town's tabs count as laid out from the start, Town shown or not (persist/tabState sweeps what no layout has).

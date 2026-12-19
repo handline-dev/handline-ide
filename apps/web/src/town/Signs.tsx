@@ -6,6 +6,7 @@ import type { Founder, Ground } from '#src/town/founder.tsx';
 import { AtFeet } from '#src/town/walking.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
 import { DragSpot } from '#src/town/DragSpot.tsx';
+import { MoveMark, MovingGroup, type Moving } from '#src/town/reorder.tsx';
 import { isPlace } from '#src/town/places.ts';
 import type { Box } from '#src/town/people.ts';
 import { badgeWidth, platesOf, tagFont, type Measure, type Plate, type Post } from '#src/town/signs.ts';
@@ -69,6 +70,7 @@ export function Signs({
   scale,
   onPick,
   onPage,
+  moving = () => undefined,
 }: {
   doors: Door[];
   signs: Record<string, Sign>;
@@ -78,6 +80,8 @@ export function Signs({
   onPick: (door: Door, o: { twice: boolean }) => void;
   /** A sign with a page clicked. */
   onPage: (page: string, title: string) => void;
+  /** A workspace's building dragged onto another moves it in the person's order. */
+  moving?: (key: string) => Moving | undefined;
 }) {
   // Zoomed out, the HQ's places (Help, Unread, Tasks, Settings) show no plate: theirs would pile on each other by the HQ's own.
   const plated = scale >= 1 ? doors : doors.filter((d) => !isPlace(d.key));
@@ -96,10 +100,12 @@ export function Signs({
     const page = s.page;
     const drags = page ?? s.drags;
     const label = [s.name, s.sub].filter(Boolean).join(' · ');
+    const move = moving(d.key);
     return (
       // Tab reaches each building, Enter or Space goes there, as a click does; its name is its tooltip.
-      <g
+      <MovingGroup
         key={d.key}
+        moving={move}
         role="button"
         tabIndex={0}
         aria-label={label}
@@ -115,13 +121,14 @@ export function Signs({
           width={house.w + 2}
           height={house.h + 2}
           rx={2}
-          fill={s.dim ? 'var(--bg)' : 'transparent'}
-          fillOpacity={0.6}
-          stroke="transparent"
+          fill={move?.carried ? SIGN_INK : s.dim ? 'var(--bg)' : 'transparent'}
+          fillOpacity={move?.carried ? 0.3 : 0.6}
+          stroke={move?.carried ? SIGN_INK : 'transparent'}
           strokeWidth={1.5 / Math.min(1, scale)}
           className="group-hover:stroke-accent group-focus-visible:stroke-accent"
         />
-        {drags && <DragSpot box={house} opens={drags} title={s.name} />}
+        {drags && <DragSpot box={house} opens={drags} title={s.name} onStart={move?.onPick} onEnd={move?.onEnd} />}
+        {move?.side && <MoveMark box={house} side={move.side} scale={scale} />}
         {plate && (
           <g opacity={s.dim ? 0.4 : undefined}>
             <Board plate={plate} marks={marksOf(s)} action={!!s.action} />
@@ -130,7 +137,7 @@ export function Signs({
         )}
         {plate && !page && drags && <DragSpot box={plate} opens={drags} title={s.name} />}
         {plate && page && <PageSpot plate={plate} onOpen={() => onPage(page, s.name)} />}
-      </g>
+      </MovingGroup>
     );
   });
 }
