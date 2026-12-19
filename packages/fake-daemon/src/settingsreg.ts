@@ -1,6 +1,6 @@
 // The fake daemon's settings registry over a fixed set of rows, as the live one answers: settings.list at the cluster, an agent, a
 // workspace or a device, setting.set at each (Accepted), and spend.week; enough for the settings screens and Cmd-K.
-import { SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@handline/contract';
+import { ENV_SETTING, SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@handline/contract';
 import { badRequest, invalidParams, refused, unknownSetting } from '#src/errors.ts';
 import { LOOK_RULE, lookIn, lookOf } from '#src/looks.ts';
 import type { Session } from '#src/session.ts';
@@ -35,17 +35,15 @@ function row(key: RegistryKey, value: unknown = SETTINGS[key].default): Item {
 
 /** An environment variable the cluster sets, as the registry lists one (env.<NAME>). */
 const env = (name: string, value: string): Item => ({
+  ...ENV_SETTING,
   key: `env.${name}`,
   label: name,
-  group: 'Environment',
-  kind: 'text',
-  scopes: ['cluster', 'agent'],
+  scopes: [...ENV_SETTING.scopes],
   value,
   default: value,
   differs: false,
   changed_by: null,
   changed_at: null,
-  effect: 'next_session',
 });
 
 /** The fake's sample cluster sets review needed. */
@@ -118,7 +116,7 @@ function inForce(k: Kept, agent: string, { key, value }: { key: string; value: u
 function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
   if (scope === 'device') return r;
   if (scope === 'cluster') {
-    const below = r.scopes.find((x) => x === 'agent' || x === 'workspace');
+    const below = r.scopes.includes('agent') ? 'agent' : r.scopes.find((x) => x === 'workspace');
     if (!below) return r;
     const differ = [...k.own]
       .filter(([key, v]) => key.startsWith(`${below}:`) && key.endsWith(`:${r.key}`) && !same(v, r.value))
@@ -159,7 +157,10 @@ function inRange(r: Takes, v: unknown): boolean {
 
 const kindOK = (r: Takes, v: unknown) => typeOK(r, v) && inRange(r, v);
 
-/** Refuses a config.yaml value the registry does not take for key, as the live daemon does: another type names the field value, a wrong
+/** Whether the registry takes v for key (its kind, choices and bounds); true for a key it does not list. */
+export const regTakes = (key: string, v: unknown): boolean => !Object.hasOwn(SETTINGS, key) || kindOK(SETTINGS[key as RegistryKey], v);
+
+/** Refuses a value the registry does not take for key, as the live daemon does: another type names the field value, a wrong
  * choice or a number out of bounds names the key. */
 export function checkConfig(key: string, value: unknown): void {
   if (!Object.hasOwn(SETTINGS, key)) return;

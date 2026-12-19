@@ -18,8 +18,10 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   const ws = await client.call('settings.list', { workspace: 'app' });
   assert.deepEqual(
     ws.settings.map((i) => i.key),
-    ['review_required', 'summary_required', 'land_by'],
+    ['review_required', 'summary_required', 'land_by', 'env.NODE_ENV', 'env.PORT'],
   );
+  // an environment variable's cluster row names the agents with their own value, as any setting an agent keeps
+  assert.deepEqual(cluster.settings.find((i) => i.key === 'env.PORT')?.differ, ['handline.term-build']); // local-ref-ok
   const device = await client.call('settings.list', { device: '' });
   assert.deepEqual([device.scope, device.target], ['device', 'local']);
   assert.deepEqual(

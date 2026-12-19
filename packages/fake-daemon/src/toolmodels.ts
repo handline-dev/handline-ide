@@ -1,8 +1,8 @@
 // Each tool's models as agent.options lists them, and the tool a model moves an agent to (setting.set model), as the Go daemon has them.
 import type { ToolModel } from '@handline/contract';
-import { DEFAULTS } from '#src/settings-defaults.ts';
+import { DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
-const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
+const ALL = [...EFFORTS];
 const TITLES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
 
 /** Each model as tool, id, name, family, version, and whether it is on the short list. */
@@ -26,7 +26,7 @@ export const TOOL_MODELS: ToolModel[] = ROWS.map(([tool, id, name, family, versi
   family,
   version,
   efforts: ALL,
-  default_effort: 'medium',
+  default_effort: DEFAULTS.default_effort_claude as string,
   short: list === 'short',
 }));
 

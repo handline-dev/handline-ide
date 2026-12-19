@@ -1,7 +1,7 @@
 // The surface between the web app and the desktop shell (docs/electron-bridge.md): its types and the settings keys the page may set.
 // Pure, no DOM: the shell's preload and the web app both import it.
 
-import type { Methods, RegistryKey, SettingsChanges, WebTabNotice } from '@handline/client';
+import { SETTINGS, type Methods, type RegistryKey, type SettingsChanges, type WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 import type { ShellVoice } from '#src/voice-shell.ts';
 
@@ -50,7 +50,7 @@ export const PAGE_SETTINGS = [
 export type PageSettings = Pick<SettingsChanges, (typeof PAGE_SETTINGS)[number]>;
 
 /** The release channels of the Mac app. */
-export const UPDATE_CHANNELS = ['stable', 'nightly', 'canary'] as const;
+export const UPDATE_CHANNELS = SETTINGS.update_channel.choices;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
 /** The installed app and where its updates come from. */

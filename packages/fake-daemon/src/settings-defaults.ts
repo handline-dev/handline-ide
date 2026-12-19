@@ -1,26 +1,26 @@
-// The home settings' defaults, as the Go daemon has them.
-import type { Settings } from '@handline/contract';
+// The home settings' defaults: the registry's (contract/settings.gen.ts), and the fake's sample cluster name and folder.
+import { SETTINGS, type Settings } from '@handline/contract';
 
-/** Every settings value at the Go daemon's default (go/internal/reads/settings.go). */
+/** Every settings value at its default; the cluster's name and new project folder are the fake's sample ones. */
 export const DEFAULTS: Settings['values'] = {
-  dev_mode: false,
-  push_allow: true,
-  push_decide: true,
-  push_review: true,
-  push_done: true,
-  push_by_hand: true,
-  push_sound: true,
-  account_split: 'auto',
-  compact_at_task_end: false,
-  usage_policy: 'pace',
+  dev_mode: SETTINGS.dev_mode.default,
+  push_allow: SETTINGS.push_allow.default,
+  push_decide: SETTINGS.push_decide.default,
+  push_review: SETTINGS.push_review.default,
+  push_done: SETTINGS.push_done.default,
+  push_by_hand: SETTINGS.push_by_hand.default,
+  push_sound: SETTINGS.push_sound.default,
+  account_split: SETTINGS.account_split.default,
+  compact_at_task_end: SETTINGS.compact_at_task_end.default,
+  usage_policy: SETTINGS.usage_policy.default,
   cluster_name: 'Blue Harbor',
-  network_addresses: null,
-  keep_awake: 'off',
-  default_model_claude: 'sonnet',
-  default_effort_claude: 'medium',
-  default_model_codex: '',
-  default_effort_codex: 'medium',
+  network_addresses: SETTINGS.network_addresses.default,
+  keep_awake: SETTINGS.keep_awake.default,
+  default_model_claude: SETTINGS.model.default,
+  default_effort_claude: SETTINGS.effort.default,
+  default_model_codex: SETTINGS.default_model_codex.default,
+  default_effort_codex: SETTINGS.default_effort_codex.default,
   projects_folder: '/Users/me/Handline',
 };
 /** The efforts a model takes. */
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const EFFORTS: readonly string[] = SETTINGS.effort.choices;

@@ -1,9 +1,9 @@
 // The new-agent form, for the PC and the phone: its fields, the efforts to pick from, and the agent.create params the fields make.
 import { useState } from 'react';
-import type { AgentOptions } from '@handline/client';
+import { SETTINGS, type AgentOptions } from '@handline/client';
 import { useWrite } from '#src/write.ts';
 
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const EFFORTS = SETTINGS.effort.choices;
 
 /** What the form offers to pick from. Without `agent.options` the efforts are today's list and the rest is free text (models) or absent. */
 export interface NewAgentChoices {

@@ -1,6 +1,6 @@
 // The fake daemon's kept rules (docs/design/people-workspaces.md "Workspace rules"): workspace.rules and the owner's workspace.rule.set.
 // A workspace's row beats the machine default's; a key set on neither is not listed.
-import type { Actor, Workspace, WorkspaceRule } from '@handline/contract';
+import { SETTINGS, type Actor, type Workspace, type WorkspaceRule } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 import { identOf } from '#src/names.ts';
 
@@ -19,7 +19,8 @@ interface Host {
 type Ok = (said: string, extra?: object) => object;
 
 /** The permission modes, weakest first. */
-const MODES = ['plan', 'default', 'acceptEdits', 'auto'];
+const MODES: readonly string[] = SETTINGS.mode_max.choices;
+const ARRANGERS: readonly string[] = SETTINGS.office_arrange.choices;
 const names = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x !== '');
 const whole = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
 /** Each key's kind, and whether a value of it is a rule (not 0, empty or false). */
@@ -33,7 +34,11 @@ const KINDS: Record<Key, { valid: (v: unknown) => boolean; kind: string; on: (v:
   fold_required: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
   land_by: { valid: (v) => typeof v === 'string', kind: "an agent's name or key (its key is kept)", on: (v) => v !== '' },
   land_check: { valid: (v) => typeof v === 'string', kind: 'a shell command', on: (v) => v !== '' },
-  office_arrange: { valid: (v) => v === '' || v === 'lead' || v === 'team', kind: 'empty, lead or team', on: (v) => v !== '' },
+  office_arrange: {
+    valid: (v) => v === '' || ARRANGERS.includes(v as string),
+    kind: `empty, ${ARRANGERS.join(' or ')}`,
+    on: (v) => v !== '',
+  },
   office_hang: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
 };
 const isKey = (k: unknown): k is Key => typeof k === 'string' && Object.hasOwn(KINDS, k);

@@ -1,8 +1,9 @@
 // An agent's settings, as setting.set writes them at an agent.
+import { SETTINGS, type RegistryKey } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import type { Conn } from '#src/conn.ts';
 import type { Session } from '#src/session.ts';
-import { regDefault } from '#src/settingsreg.ts';
+import { regDefault, regTakes } from '#src/settingsreg.ts';
 import { HELD, hiredFrom } from '#src/tempview.ts';
 import { toolMove } from '#src/toolmodels.ts';
 
@@ -11,8 +12,8 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   model,
   effort,
   repo: '',
-  browser: 'off',
-  context_k: '300',
+  browser: SETTINGS.browser.default,
+  context_k: String(SETTINGS.context_k.default),
   sandbox: 'on',
   sandbox_allow: '',
   mode: '', // none of its own: the registry's default
@@ -20,30 +21,32 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   look: '', // the daemon gives one (looks.ts)
 });
 
-const ONE_OF: Record<string, string[]> = {
-  effort: ['low', 'medium', 'high', 'xhigh', 'max'],
-  sandbox: ['on', 'off'],
-  browser: ['off', 'chrome'],
-  mode: ['default', 'auto', 'acceptEdits', 'plan'],
-};
-const SESSION_MODES = ['terminal', 'chat'];
-const WHOLE = new Set(['context_k']);
 /** One line of sandbox_allow: `<day> <kind> <value>`, as the daemon checks it (go/data/team/sandbox.go). */
 const LABEL = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?';
 const ENTRY = new RegExp(
   `^\\d{4}-\\d{2}-\\d{2} (host (\\*\\.)?(${LABEL}\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?|command [^*\\s][^\\n]{0,299}|write (/|~/)[^\\n]+|cert)$`,
 );
 
+/** text as the registry's kind for key: a bool's on or off, an int's digits; undefined when it reads as neither. */
+function typed(key: RegistryKey, text: string): unknown {
+  const kind = SETTINGS[key].kind;
+  if (kind === 'bool') return text === 'on' ? true : text === 'off' ? false : undefined;
+  if (kind === 'int') return /^[0-9]+$/.test(text) ? Number(text) : undefined;
+  return text;
+}
+
 function check(key: string, v: unknown): string {
   if (typeof v !== 'string') throw badRequest(`${key} takes a string`, key);
-  if (!(key in defaultSettings('', ''))) throw badRequest(`${key} is not an agent setting`, key);
-  if (key === 'session_mode') {
-    if (v && !SESSION_MODES.includes(v)) throw badRequest(`session_mode must be one of ${SESSION_MODES.join(', ')}`, key);
-    return v;
-  }
-  if (ONE_OF[key] && !ONE_OF[key].includes(v)) throw badRequest(`${key} is one of ${ONE_OF[key].join(', ')}`, key);
-  if (WHOLE.has(key) && !/^[0-9]*$/.test(v)) throw badRequest(`${key} is a whole number`, key);
-  if (key === 'context_k' && !v) throw badRequest('context_k is a whole number', key);
+  if (!(key in defaultSettings('', '')) || !Object.hasOwn(SETTINGS, key)) throw badRequest(`${key} is not an agent setting`, key);
+  const d = SETTINGS[key as RegistryKey];
+  const none = v === '' && (key === 'session_mode' || key === 'mode'); // none of its own: the wider scope's
+  if (!none && !regTakes(key, typed(key as RegistryKey, v)))
+    throw badRequest(
+      'choices' in d
+        ? `${key} is one of ${d.choices.join(', ')}`
+        : `${key} takes ${d.kind === 'int' ? 'a whole number' : `a ${d.kind} value`}`,
+      key,
+    );
   if (key === 'model' && !v.trim()) throw badRequest('model is not empty', key);
   if (key === 'sandbox_allow' && v.split('\n').some((l) => l.trim() && !ENTRY.test(l.trim())))
     throw badRequest('sandbox_allow is one entry per line: <day> <host|command|write|cert> <value>', key);

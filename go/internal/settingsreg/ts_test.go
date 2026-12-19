@@ -77,7 +77,11 @@ export const SETTINGS = {
 		f = append(f, "effect: "+js(d.Effect()))
 		b.WriteString("  " + js(d.Key) + ": { " + strings.Join(f, ", ") + " },\n")
 	}
+	env, _ := envDef("env.NAME")
 	b.WriteString(`} as const satisfies Record<string, SettingDef>;
+
+/** What every environment variable (env.<NAME>) is in the registry; its label is its name and it has no default of its own. */
+export const ENV_SETTING = { group: ` + js(env.Group) + `, scopes: ` + js(env.Scopes) + `, kind: ` + js(env.Kind) + `, effect: ` + js(env.Effect()) + ` } as const;
 
 type Defs = typeof SETTINGS;
 /** A key of the registry. */

@@ -67,6 +67,9 @@ export const SETTINGS = {
   "update_channel": { label: "Update channel", group: "General", scopes: ["device"], kind: "choice", choices: ["stable","nightly","canary"], default: null, effect: "none" },
 } as const satisfies Record<string, SettingDef>;
 
+/** What every environment variable (env.<NAME>) is in the registry; its label is its name and it has no default of its own. */
+export const ENV_SETTING = { group: "Environment", scopes: ["cluster","workspace","agent"], kind: "text", effect: "next_session" } as const;
+
 type Defs = typeof SETTINGS;
 /** A key of the registry. */
 export type RegistryKey = keyof Defs;

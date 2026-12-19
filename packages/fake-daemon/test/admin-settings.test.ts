@@ -104,3 +104,19 @@ test('lease.get gives each shared run as a pool: its at_once, who holds a turn a
   assert.equal(kinds['w1:check']?.max, 2);
   client.close();
 });
+
+test("an agent's setting.set is refused at every scope, a comment or not, with the settings proposal to ask by", async () => {
+  const { client } = setup({ role: 'agent' });
+  await client.start();
+  const refused = (p: Record<string, unknown>, says: RegExp) =>
+    assert.rejects(
+      client.call('setting.set', { request_id: `r-${Math.random()}`, ...p } as never),
+      (e: RpcError) => e.gate === 'founder' && says.test(e.message),
+    );
+  await refused({ key: 'keep_awake', value: 'on' }, /hl propose settings keep_awake=<value> --why/);
+  await refused({ key: 'review_required', value: true, workspace: 'app' }, /--workspace app/);
+  await refused({ key: 'model', value: 'opus', agent: 'a1', comment: 7 }, /--agent a1/);
+  await refused({ key: 'model', reset: true, agent: 'a1' }, /a reset to what a wider scope gives/);
+  await refused({ key: 'sandbox_allow', value: '', agent: 'a1' }, /hl propose sandbox/);
+  client.close();
+});
