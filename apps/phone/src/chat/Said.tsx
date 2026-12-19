@@ -6,6 +6,7 @@ import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core/chat';
 import { maybeRanNote, previewText } from '@handline/app-core/shared';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
+import { ListenMenu, ListenPill } from '#src/chat/Listen.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
@@ -44,6 +45,7 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
       )}
       <FileLinks files={files} />
       {ran && <Output of={ran} />}
+      {!mine && !!text && <ListenPill id={`message:${m.id}`} />}
       {mine && m.receipt?.state === 'unknown' && (
         <Txt kind="meta" tone="block">
           {maybeRanNote(text)}
@@ -51,7 +53,14 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
       )}
     </View>
   );
-  if (!failed) return body;
+  if (!failed)
+    return mine || !text ? (
+      body
+    ) : (
+      <ListenMenu id={`message:${m.id}`} text={text}>
+        {body}
+      </ListenMenu>
+    );
   return (
     <View style={s.failed}>
       <View style={s.beside}>
