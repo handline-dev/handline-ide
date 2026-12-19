@@ -7,6 +7,7 @@ import { newSession } from '#src/session.ts';
 const ME = 'human';
 const AUD = 'handline.auditor'; // local-ref-ok, a fake agent's key
 const MOVED = 'handline.ui'; // local-ref-ok
+const LEAD = 'handline.lead'; // local-ref-ok
 
 /** The reader's own seat of the auditor cannot start, for the reason given: its chat shows that in the message box's place. */
 const seatWait = (wait: 'no_account' | 'machine_off' | 'not_allowed') => (d: FakeDaemon) => {
@@ -97,5 +98,43 @@ export const SEAT_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       );
       d.sessions.set(seat, hired);
     }
+  },
+  /** auditor-2 (a5, a seats-busy temp; Town: the auditor's office, at the spare table) has done two tasks before the one it holds: its
+   *  chat holds three task starts with its work between them. */
+  'temp-history': (d) => {
+    if (!d.sessions.has('a5')) SEAT_SEEDS['seats-busy'](d);
+    const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+    const start = (id: number, title: string, at: number) => {
+      if (id !== 9470) task(d, id, { id, from: LEAD, to: 'a5', title, state: 'done' });
+      d.chat.seed('a5', {
+        from: LEAD,
+        to: 'a5',
+        kind: 'task',
+        tasks: [{ id, title }],
+        body: `T${id} ${title}`,
+        at: ago(at),
+        landing: 'delivered',
+      });
+    };
+    start(9466, 'Badge colours in the sidebar', 2 * 1440);
+    d.chat.seedItem('a5', { kind: 'tool', tool: 'Read', text: 'src/sidebar/Badge.tsx', at: ago(2 * 1440 - 2) });
+    d.chat.seed('a5', {
+      from: 'a5',
+      to: LEAD,
+      body: 'The badge used the accent colour; it now takes the muted one. Handed to lander.',
+      at: ago(2 * 1440 - 9),
+      landing: 'delivered',
+    });
+    start(9468, 'Empty state on Requests', 1440);
+    d.chat.seedItem('a5', { kind: 'tool', tool: 'Edit', text: 'src/requests/Empty.tsx', at: ago(1440 - 4) });
+    d.chat.seed('a5', {
+      from: 'a5',
+      to: LEAD,
+      body: 'Requests shows one line and no card when nothing waits. Handed to lander.',
+      at: ago(1440 - 12),
+      landing: 'delivered',
+    });
+    start(9470, 'Settings page spacing', 5);
+    d.chat.seedItem('a5', { kind: 'tool', tool: 'Edit', text: 'src/settings/Section.tsx', at: ago(1) });
   },
 };
