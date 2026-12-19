@@ -1,6 +1,7 @@
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
-import { isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
-import { covered, useFloor } from '#src/ui/layers.tsx';
+import { useTabKeys } from '#src/layout/tabKeys.ts';
+import { useShortcut } from '#src/ui/shortcut.ts';
+import { useFloor } from '#src/ui/layers.tsx';
 import { useAgents, useNameOf, useTagOf, useWrite } from '@handline/app-data';
 import { HelperTag } from '#src/ui/HelperTag.tsx';
 import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, TabClose, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
@@ -358,16 +359,7 @@ export function Workspace({
     closeShells(p.tabs.filter((t) => t.id === p.active));
     dispatch({ type: 'closeTab', pane: p.id, tab: p.active });
   }, !quiet);
-  useEffect(() => {
-    if (quiet) return;
-    const reopen = (e: KeyboardEvent) => {
-      if (!isReopenChord(e) || covered()) return;
-      e.preventDefault();
-      reopenClosed(focus);
-    };
-    addEventListener('keydown', reopen);
-    return () => removeEventListener('keydown', reopen);
-  }, [focus, reopenClosed, quiet]);
+  useShortcut('app.reopen', () => reopenClosed(focus), { on: !quiet });
   // A drag region takes no drop: while a tab is dragged it steps aside, so a drop on the tab bar's free space still lands.
   useEffect(() => {
     const on = () => (document.body.dataset.dragging = '');

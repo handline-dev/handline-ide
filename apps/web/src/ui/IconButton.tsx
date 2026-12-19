@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Spinner } from '#src/ui/Loading.tsx';
+import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 
 /** Square icon-only button, 28px; `size="sm"` is 16px for inline use (a tab's close). Passes other button
  * props through, so a popover or menu can use it as its trigger. Disabled, it is dimmed and takes no hover, but keeps its tooltip.
@@ -11,14 +12,17 @@ export function IconButton({
   busy = false,
   disabled,
   children,
+  shortcut,
   ...props
-}: ComponentProps<'button'> & { label: string; size?: 'sm' | 'md'; busy?: boolean }) {
+}: ComponentProps<'button'> & { label: string; size?: 'sm' | 'md'; busy?: boolean; shortcut?: ShortcutId }) {
+  const keyed = useShortcutButton(shortcut, { disabled: disabled || busy });
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       {...props}
+      {...keyed}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       className={`grid shrink-0 place-items-center text-muted hover:bg-hover hover:text-fg ${busy ? '' : 'disabled:opacity-40'} disabled:hover:bg-transparent disabled:hover:text-muted data-[popup-open]:bg-hover data-[popup-open]:text-fg ${

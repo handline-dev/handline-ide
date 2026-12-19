@@ -4,6 +4,7 @@ import {
   asyncClickRule,
   copy,
   emptyCatchRule,
+  keysRule,
   react,
   READABILITY,
   RELATIVE_CALL,
@@ -137,6 +138,75 @@ const actions = {
   },
 };
 
+// The files that read keys themselves, past the shortcut table (packages/config/eslint/keys.js): the registry, and the text-input
+// owners (composer, editors, terminal, viewer, small fields, splitters, the town's held walk keys) that keep their own Enter, Esc and
+// arrows.
+const KEY_OWNERS = [
+  'src/ui/shortcut.ts',
+  'src/WorkspaceFolders.tsx',
+  'src/changes/CommentNotes.tsx',
+  'src/chat/Chat.tsx',
+  'src/chat/ClampedCommand.tsx',
+  'src/chat/Composer.tsx',
+  'src/chat/PermissionChoices.tsx',
+  'src/chat/Suggest.tsx',
+  'src/chat/agent/ContextRing.tsx',
+  'src/chat/voice/HoldToTalk.tsx',
+  'src/connection/clusters.tsx',
+  'src/layout/openable.tsx',
+  'src/layout/paneGrip.tsx',
+  'src/models/EffortRow.tsx',
+  'src/palette/Palette.tsx',
+  'src/requests/rows.tsx',
+  'src/settings/AgentSecrets.tsx',
+  'src/settings/ClusterList.tsx',
+  'src/settings/ProjectSetup.tsx',
+  'src/settings/RegistryRow.tsx',
+  'src/settings/RoleEditor.tsx',
+  'src/sidebar/Teams.tsx',
+  'src/sidebar/Unread.tsx',
+  'src/tools/LeaseChip.tsx',
+  'src/tools/PlanStrip.tsx',
+  'src/tools/Review.tsx',
+  'src/tools/ScreenFrameView.tsx',
+  'src/tools/TaskEvents.tsx',
+  'src/tools/TerminalTab.tsx',
+  'src/tools/WebFind.tsx',
+  'src/tools/WebTab.tsx',
+  'src/tools/pageShot.ts',
+  'src/tools/screenInput.ts',
+  'src/town/ArrangePanel.tsx',
+  'src/town/NearWindow.tsx',
+  'src/town/Signs.tsx',
+  'src/town/founder.tsx',
+  'src/town/officeView.tsx',
+  'src/town/useArrange.ts',
+  'src/ui/Markdown.tsx',
+  'src/ui/NamePicker.tsx',
+  'src/ui/NumberStepper.tsx',
+  'src/ui/SelectionBar.tsx',
+  'src/ui/Splitter.tsx',
+  'src/ui/keptScroll.ts',
+  'src/ui/layers.tsx',
+  'src/ui/modal.tsx',
+  'src/usage/AccountName.tsx',
+  'src/usage/AccountParts.tsx',
+  'src/usage/LoginCode.tsx',
+  'src/usage/LoginSteps.tsx',
+  'src/usage/Usage.tsx',
+  'src/viewer/FileBytes.tsx',
+  'src/viewer/ImageViewer.tsx',
+  'src/viewer/Stage.tsx',
+  'src/viewer/fileTarget.ts',
+  'src/workspace/WorkspaceTitle.tsx',
+];
+
+const keys = {
+  files: ['src/**/*.{ts,tsx}'],
+  plugins: { keys: { rules: { own: keysRule } } },
+  rules: { 'keys/own': ['error', { allow: KEY_OWNERS }] },
+};
+
 // app-core's entry per area (packages/app-core/package.json): the folders of each area, and the screens that truly span two.
 const area = areas(import.meta.dirname, {
   folders: {
@@ -183,5 +253,6 @@ export default [
   rules('layout'),
   copy,
   actions,
+  keys,
   ...test,
 ];

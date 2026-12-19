@@ -2,7 +2,8 @@
 // terminal's kill-line, so it opens from the sidebar's Search row and the town's Search button only). Arrows move, Enter opens the row the
 // app's one way: here, Cmd-Enter in a new tab, Option-Enter beside (layout/openTab howOf). It is a dialog, so the tab keys behind it rest.
 import { Scrim } from '#src/ui/Scrim.tsx';
-import { isPaletteChord, stepRow } from '@handline/app-core/shared';
+
+import { keyLabel, keysOf, stepRow } from '@handline/app-core/shared';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowLeft, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent as InputKey, type ChangeEvent, type RefObject } from 'react';
@@ -12,12 +13,12 @@ import { useSections } from '#src/palette/sections.tsx';
 import { closePalette, togglePalette, usePaletteOpen } from '#src/palette/store.ts';
 import { covered, dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { MAC } from '#src/ui/keys.ts';
+import { useShortcut } from '#src/ui/shortcut.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 
 /** The shortcut as the Search row and its title show it; none off a Mac. */
-export const PALETTE_KEYS = MAC ? '⌘K' : '';
+export const PALETTE_KEYS = keysOf('app.palette').map((k) => keyLabel(k))[0] ?? '';
 const ROW = 'data-palette-row';
 
 /** While it is open it is an entry of the closing stack that covers the window: nothing under it moves the window. */
@@ -31,18 +32,9 @@ export function PaletteHost() {
   const open = usePaletteOpen();
   const narrow = useNarrow();
   const popup = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Not behind Settings or a modal, as the tab keys; in Town mode what it opens lands in the town.
-      if (!isPaletteChord(e, { mac: MAC }) || (covered() && !open)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      togglePalette();
-    };
-    // Captured, so a terminal or an editor with the focus does not take the key first.
-    window.addEventListener('keydown', onKey, { capture: true });
-    return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [open]);
+  // Not behind Settings or a modal, as the tab keys; in Town mode what it opens lands in the town. Captured, so a terminal or an editor
+  // with the focus does not take the key first.
+  useShortcut('app.palette', togglePalette, { capture: true, stop: true, overCover: true, when: () => open || !covered() });
   return (
     <Dialog.Root open={open} onOpenChange={dismissesBy(closePalette)}>
       <Dialog.Portal>

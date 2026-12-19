@@ -1,7 +1,7 @@
 // Help: what the marks mean in the IDE and the town, the keys, and the town's places. A tab of its own in the IDE, a town window in the town, opened from
 // the sidebar's foot or the city's help post.
+import { keyLabel, keysOf, SHORTCUTS, type ShortcutId } from '@handline/app-core/shared';
 import type { ReactNode } from 'react';
-import { PALETTE_KEYS } from '#src/palette/Palette.tsx';
 import { MAIL_BUBBLE, SWATCH } from '#src/town/mode.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { MAC } from '#src/ui/keys.ts';
@@ -30,12 +30,15 @@ const keys = (...k: string[]) => (
   </span>
 );
 
-const TOWN: [ReactNode, string][] = [
-  [keys('←', '↑', '→', '↓'), 'Walk'],
-  [keys('W', 'A', 'S', 'D'), 'Walk'],
-  [keys('M'), 'Zoom all the way out'],
-  [keys('/'), 'Find a workspace or person'],
-];
+/** A shortcut's row from the table: its first key, and its label; none where the key does not exist on this keyboard. */
+const row = (id: ShortcutId): [ReactNode, string][] => {
+  const first = keysOf(id)[0];
+  return first ? [[keys(keyLabel(first)), SHORTCUTS[id].label]] : [];
+};
+const WALK = ['town.left', 'town.up', 'town.right', 'town.down'] as const;
+/** The walk keys, one row per set (the arrows, then WASD). */
+const walkRows = (): [ReactNode, string][] => [0, 1].map((n) => [keys(...WALK.map((id) => keyLabel(keysOf(id)[n] ?? ''))), 'Walk']);
+const TOWN: [ReactNode, string][] = [...walkRows(), ...row('town.overview'), ...row('town.find')];
 /** A state's IDE mark, then the town's sign of it where the town has one: the two share the state's colour. */
 const both = (ide: ReactNode, town?: ReactNode) => (
   <span className="flex items-center gap-2">
@@ -68,8 +71,8 @@ const START: [string, string][] = [
   ['Town', 'Bottom left: IDE > Town'],
 ];
 const APP: [ReactNode, string][] = [
-  ...(PALETTE_KEYS ? [[keys(PALETTE_KEYS), 'Search'] as [ReactNode, string]] : []),
-  [keys(MOD, 'B'), 'Sidebar'],
+  ...row('app.palette'),
+  ...row('app.sidebar'),
   [keys(`${MOD} click`), 'Open in a new tab'],
   [keys(`${ALT} click`), 'Open beside'],
 ];

@@ -1,6 +1,7 @@
 // The zoom buttons a zoomable view shows: zoom out, the percent (a click fits), zoom in, fit.
 import { Maximize, Minus, Plus } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
+import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 
 export interface ZoomControls {
   fit: () => void;
@@ -13,15 +14,20 @@ export function Tool({
   disabled,
   onClick,
   children,
+  shortcut,
 }: {
   label: string;
   on?: boolean;
   disabled?: boolean;
   onClick?: () => void;
   children: ReactNode;
+  /** Its key in the shortcut table: pressing it presses the tool. */
+  shortcut?: ShortcutId;
 }) {
+  const keyed = useShortcutButton(shortcut, { disabled });
   return (
     <button
+      {...keyed}
       type="button"
       title={label}
       aria-label={label}

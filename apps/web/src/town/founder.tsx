@@ -1,4 +1,4 @@
-import { chorded } from '@handline/app-core/shared';
+import { chorded, keysOf } from '@handline/app-core/shared';
 // The founder in its look (look.ts): standing and walking, facing down, up and left (right mirrored). It walks where a click sends it
 // or the arrow keys (WASD) push it, running with Shift; nearer room parts hide it. Its place lives outside React.
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -16,16 +16,17 @@ import { whereabouts } from '#src/town/whereabouts.ts';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
 /** By physical key, so Shift or Caps Lock never strands one held. */
-const KEYS: Record<string, Spot> = {
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  KeyW: [0, -1],
-  KeyS: [0, 1],
-  KeyA: [-1, 0],
-  KeyD: [1, 0],
-};
+/** The walk keys by the key's place (KeyW, ArrowUp), read from the shortcut table. */
+const KEYS: Record<string, Spot> = Object.fromEntries(
+  (
+    [
+      ['town.up', [0, -1]],
+      ['town.down', [0, 1]],
+      ['town.left', [-1, 0]],
+      ['town.right', [1, 0]],
+    ] as const
+  ).flatMap(([id, by]) => keysOf(id).map((k) => [/^[A-Z]$/.test(k) ? `Key${k}` : k, by as Spot])),
+);
 
 /** Where the founder walks: the grid, where it comes in, how fast it walks and how far between its two feet frames, in the ground's own
  *  unit a second; with `tile`, it walks square by square, along a side or corner to corner, on squares that wide. `outOf`: the doorway it comes in

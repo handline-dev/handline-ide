@@ -1,12 +1,5 @@
 // The command palette's decisions: what the typed text asks for, which places match it, what is kept as recent. Pure.
 import type { SearchHit } from '@handline/client';
-import { letterOf, onlyMods } from '#src/keys.ts';
-
-type Chord = { code?: string; key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
-
-/** Cmd-K, on a Mac only: elsewhere Ctrl-K is the terminal's and the editor's kill-line, so the palette opens from its button there. */
-export const isPaletteChord = (e: Chord, { mac }: { mac: boolean }): boolean => mac && onlyMods(e, { meta: true }) && letterOf(e) === 'k';
-
 /** The task a typed number names: the number alone, or after a `T` or a `#`; null for anything else. */
 export function taskNumberOf(text: string): number | null {
   const m = /^(?:t|#)?(?<n>\d{1,9})$/i.exec(text.trim());

@@ -1,0 +1,148 @@
+// Every key the app reads, in one table: the handlers match by it, Help and the hints show it, and the desktop menu builds its
+// accelerators from it. A key is written as its modifiers then its key, joined by +: Meta, Ctrl, Alt, Shift, then a letter, a digit, a
+// named key (ArrowUp, Tab, PageDown, Enter) or a symbol.
+const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
+
+/** Where a key acts: in a text field, on the focused window's content, or anywhere in the app. */
+export type Scope = 'field' | 'window' | 'app';
+
+type Entry = {
+  mac: readonly string[];
+  /** Off a Mac; none means the key does not exist there. */
+  other: readonly string[];
+  scope: Scope;
+  /** The window a window key belongs to: only keys of the same window can be active together. */
+  window?: string;
+  label: string;
+};
+
+const both = (keys: string[], other = keys.map((k) => k.replace('Meta', 'Ctrl'))) => ({ mac: keys, other });
+
+const tabs = Object.fromEntries(
+  [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`tab.${n}`, { ...both([`Meta+${n}`]), scope: 'app', label: `Tab ${n}` } satisfies Entry]),
+) as unknown as Record<`tab.${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`, Entry>;
+
+const go = (n: number, label: string): Entry => ({ mac: [`Ctrl+Meta+${n}`], other: [`Ctrl+Alt+${n}`], scope: 'app', label });
+
+export const SHORTCUTS = {
+  // Off a Mac Ctrl+K is a terminal's kill-line, so the palette has no key there.
+  'app.palette': { mac: ['Meta+K'], other: [], scope: 'app', label: 'Search' },
+  'app.sidebar': { ...both(['Meta+B']), scope: 'app', label: 'Sidebar' },
+  'app.settings': { ...both(['Meta+,']), scope: 'app', label: 'Settings' },
+  'app.close': { ...both(['Meta+W']), scope: 'app', label: 'Close' },
+  // In a terminal off a Mac, Ctrl+W deletes a word, so Close is Ctrl+Shift+W there.
+  'terminal.close': { mac: [], other: ['Ctrl+Shift+W'], scope: 'field', label: 'Close' },
+  'app.reopen': { ...both(['Meta+Shift+T']), scope: 'app', label: 'Reopen closed' },
+  'app.closeWindow': { ...both(['Meta+Shift+W']), scope: 'app', label: 'Close window' },
+  'go.agents': go(1, 'Agents'),
+  'go.requests': go(2, 'Requests'),
+  'go.tasks': go(3, 'Tasks'),
+  'go.usage': go(4, 'Usage'),
+  'tab.next': { mac: ['Ctrl+Tab', 'Ctrl+PageDown', 'Meta+Shift+]'], other: ['Ctrl+Tab', 'Ctrl+PageDown'], scope: 'app', label: 'Next tab' },
+  'tab.prev': {
+    mac: ['Ctrl+Shift+Tab', 'Ctrl+PageUp', 'Meta+Shift+['],
+    other: ['Ctrl+Shift+Tab', 'Ctrl+PageUp'],
+    scope: 'app',
+    label: 'Previous tab',
+  },
+  ...tabs,
+  'tab.last': { ...both(['Meta+9']), scope: 'app', label: 'Last tab' },
+  'web.back': { ...both(['Meta+[']), scope: 'window', window: 'web', label: 'Back' },
+  'web.forward': { ...both(['Meta+]']), scope: 'window', window: 'web', label: 'Forward' },
+  'web.address': { ...both(['Meta+L']), scope: 'window', window: 'web', label: 'Address' },
+  'web.find': { ...both(['Meta+F']), scope: 'window', window: 'web', label: 'Find' },
+  'web.reload': { ...both(['Meta+R']), scope: 'window', window: 'web', label: 'Reload' },
+  'web.zoomReset': { ...both(['Meta+0']), scope: 'window', window: 'web', label: 'Actual size' },
+  'web.zoomIn': { ...both(['Meta+=']), scope: 'window', window: 'web', label: 'Zoom in' },
+  'web.zoomOut': { ...both(['Meta+-']), scope: 'window', window: 'web', label: 'Zoom out' },
+  'requests.next': { mac: ['J'], other: ['J'], scope: 'window', window: 'requests', label: 'Next request' },
+  'requests.prev': { mac: ['K'], other: ['K'], scope: 'window', window: 'requests', label: 'Previous request' },
+  'town.up': { mac: ['ArrowUp', 'W'], other: ['ArrowUp', 'W'], scope: 'window', window: 'town', label: 'Walk up' },
+  'town.down': { mac: ['ArrowDown', 'S'], other: ['ArrowDown', 'S'], scope: 'window', window: 'town', label: 'Walk down' },
+  'town.left': { mac: ['ArrowLeft', 'A'], other: ['ArrowLeft', 'A'], scope: 'window', window: 'town', label: 'Walk left' },
+  'town.right': { mac: ['ArrowRight', 'D'], other: ['ArrowRight', 'D'], scope: 'window', window: 'town', label: 'Walk right' },
+  'town.overview': { mac: ['M'], other: ['M'], scope: 'window', window: 'town', label: 'Zoom all the way out' },
+  'town.find': { mac: ['/'], other: ['/'], scope: 'window', window: 'town', label: 'Find a workspace or person' },
+  'town.zoomIn': { mac: ['+', '='], other: ['+', '='], scope: 'window', window: 'town', label: 'Zoom in' },
+  'town.zoomOut': { mac: ['-'], other: ['-'], scope: 'window', window: 'town', label: 'Zoom out' },
+} as const satisfies Record<string, Entry>;
+
+export type ShortcutId = keyof typeof SHORTCUTS;
+
+type Key = { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
+
+const MODS = ['Meta', 'Ctrl', 'Alt', 'Shift'] as const;
+const CODES: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRight', ',': 'Comma', '/': 'Slash', '-': 'Minus', '=': 'Equal' };
+
+/** A written key as its modifiers and its main key. */
+export function parseKey(written: string): { mods: Set<(typeof MODS)[number]>; main: string } {
+  const parts = written.split('+');
+  // A lone '+' (or a chord ending in it) splits into empty parts: the main key is '+' then.
+  const main = written.endsWith('+') ? '+' : parts.pop()!;
+  return { mods: new Set(parts.filter((p): p is (typeof MODS)[number] => (MODS as readonly string[]).includes(p))), main };
+}
+
+/** Whether `e` presses the written key: a letter or a digit by its place on the keyboard (a Korean input still types KeyM), a symbol
+ *  by its key or place, a named key by name. A symbol with no modifier ignores Shift, which some layouts need to type it. */
+export function pressed(written: string, e: Key): boolean {
+  const { mods, main } = parseKey(written);
+  const bare = mods.size === 0 && !/^[A-Z0-9]$/.test(main) && main.length === 1;
+  const exact =
+    e.metaKey === mods.has('Meta') && e.ctrlKey === mods.has('Ctrl') && e.altKey === mods.has('Alt') && e.shiftKey === mods.has('Shift');
+  if (bare ? e.metaKey || e.ctrlKey || e.altKey : !exact) return false;
+  if (/^[A-Z]$/.test(main)) return e.code === `Key${main}` || (!e.code && e.key.toUpperCase() === main);
+  if (/^[0-9]$/.test(main)) return e.code === `Digit${main}` || e.key === main;
+  if (CODES[main] && e.code === CODES[main]) return !bare || e.key === main || !e.shiftKey;
+  return e.key === main;
+}
+
+/** The keys of a shortcut on this keyboard. */
+export const keysOf = (id: ShortcutId, { mac = MAC } = {}): readonly string[] => (mac ? SHORTCUTS[id].mac : SHORTCUTS[id].other);
+
+/** Whether `e` is one of the shortcut's keys. */
+export const isShortcut = (id: ShortcutId, e: Key, { mac = MAC } = {}): boolean => keysOf(id, { mac }).some((k) => pressed(k, e));
+
+const SIGN: Record<string, string> = {
+  Meta: '⌘',
+  Ctrl: '⌃',
+  Alt: '⌥',
+  Shift: '⇧',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+};
+const WORD: Record<string, string> = { Meta: 'Ctrl', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' };
+
+/** A written key as it is shown: its signs on a Mac (⌘⇧T), words elsewhere (Ctrl+Shift+T). */
+export function keyLabel(written: string, { mac = MAC } = {}): string {
+  const { mods, main } = parseKey(written);
+  const shown = SIGN[main] && main.startsWith('Arrow') ? SIGN[main] : main;
+  const order = MODS.filter((m) => mods.has(m));
+  return mac ? `${order.map((m) => SIGN[m]).join('')}${shown}` : [...order.map((m) => WORD[m]), shown].join('+');
+}
+
+/** Two written keys that the same press can match. */
+const sameKey = (a: string, b: string) => {
+  const [x, y] = [parseKey(a), parseKey(b)];
+  return x.main.toUpperCase() === y.main.toUpperCase() && x.mods.size === y.mods.size && [...x.mods].every((m) => y.mods.has(m));
+};
+
+/** Pairs of shortcuts that can be active together and share a key: app keys with every other, window keys within their window. */
+export function clashes(table: Record<string, Entry> = SHORTCUTS): [string, string, string][] {
+  const ids = Object.keys(table);
+  const out: [string, string, string][] = [];
+  ids.forEach((a, i) =>
+    ids.slice(i + 1).forEach((b) => {
+      const [x, y] = [table[a], table[b]];
+      const together = x.scope === 'app' || y.scope === 'app' || (x.window ?? '') === (y.window ?? '');
+      if (!together || x.scope === 'field' || y.scope === 'field') return;
+      for (const keys of [
+        [x.mac, y.mac],
+        [x.other, y.other],
+      ] as const)
+        for (const k of keys[0]) if (keys[1].some((l) => sameKey(k, l))) out.push([a, b, k]);
+    }),
+  );
+  return out;
+}

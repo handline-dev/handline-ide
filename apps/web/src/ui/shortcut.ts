@@ -1,0 +1,68 @@
+// The one place the app listens for keys by the shortcut table (app-core shortcuts.ts): a key acts only through an id of it, so a key
+// cannot exist without its entry, and Help and the hints read the same entry. Text-input owners (composer, editors, terminal, viewer,
+// small fields) keep their own Enter and Esc; the lint rule's allowlist names them.
+import { isShortcut, SHORTCUTS, type ShortcutId } from '@handline/app-core/shared';
+import { useContext, useEffect, useEffectEvent, useId } from 'react';
+import { PaneFocused } from '#src/layout/openTab.tsx';
+import { covered } from '#src/ui/layers.tsx';
+
+export type { ShortcutId };
+
+type Options = {
+  /** Off while false. */
+  on?: boolean;
+  /** Heard before a box, an editor or a terminal with the focus sees the key. */
+  capture?: boolean;
+  /** Keeps the key from what holds the focus too, not only from the browser. */
+  stop?: boolean;
+  /** Also while Settings or a modal covers the window (the palette closes itself so). */
+  overCover?: boolean;
+  /** A last say on this press: false lets it through untouched. */
+  when?: (e: KeyboardEvent) => boolean;
+};
+
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (!!t.closest('input, textarea, select, .cm-editor, .xterm') || t.isContentEditable);
+
+/** Whether a written key has no Cmd, Ctrl or Option: a plain letter or symbol, which a text field types instead. */
+const plain = (id: ShortcutId) => [...SHORTCUTS[id].mac, ...SHORTCUTS[id].other].every((k) => !/(Meta|Ctrl|Alt)\+/.test(k));
+
+/** Listens for keydown on the window while `on`: the registry's own listener, which every shortcut goes through. */
+export function useKeydown(fn: (e: KeyboardEvent) => void, { on = true, capture = false }: { on?: boolean; capture?: boolean } = {}) {
+  const heard = useEffectEvent(fn);
+  useEffect(() => {
+    if (!on) return;
+    const down = (e: KeyboardEvent) => heard(e);
+    addEventListener('keydown', down, { capture });
+    return () => removeEventListener('keydown', down, { capture });
+  }, [on, capture]);
+}
+
+/** Runs `run` on the shortcut's key. A window key acts only while its window has the focus; a plain key only outside a text field;
+ *  none while something covers the window, unless `overCover`. */
+export function useShortcut(
+  id: ShortcutId | undefined,
+  run: (e: KeyboardEvent) => void,
+  { on = true, capture = false, stop, overCover, when }: Options = {},
+) {
+  const focused = useContext(PaneFocused);
+  const live = on && !!id && (SHORTCUTS[id].scope !== 'window' || focused);
+  useKeydown(
+    (e) => {
+      if (!id || !isShortcut(id, e) || (plain(id) && typing(e.target)) || (!overCover && covered())) return;
+      if (when && !when(e)) return;
+      e.preventDefault();
+      if (stop) e.stopPropagation();
+      run(e);
+    },
+    { on: live, capture },
+  );
+}
+
+/** A button's `shortcut` prop: its key presses it while it is mounted and enabled. Returns the attribute to spread on the button, which
+ *  finds it again on the press. */
+export function useShortcutButton(id: ShortcutId | undefined, { disabled }: { disabled?: boolean }) {
+  const mark = useId();
+  useShortcut(id, () => document.querySelector<HTMLButtonElement>(`[data-shortcut-id="${CSS.escape(mark)}"]`)?.click(), { on: !disabled });
+  return id ? { 'data-shortcut-id': mark } : {};
+}

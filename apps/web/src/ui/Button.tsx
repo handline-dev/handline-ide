@@ -1,3 +1,4 @@
+import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
@@ -26,6 +27,8 @@ export type ButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
   progress?: number;
   /** The icon after the words, as a Continue's arrow. */
   iconEnd?: boolean;
+  /** Its key in the shortcut table: pressing it presses the button. */
+  shortcut?: ShortcutId;
   children?: ReactNode;
 } & Look;
 
@@ -41,8 +44,10 @@ export function Button({
   children: words,
   disabled,
   style,
+  shortcut,
   ...props
 }: ButtonProps) {
+  const keyed = useShortcutButton(shortcut, { disabled: disabled || spinning || progress !== undefined });
   const filling = progress !== undefined;
   const busy = spinning || filling;
   const children = iconEnd ? (
@@ -60,6 +65,7 @@ export function Button({
     <button
       type="button"
       {...props}
+      {...keyed}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       data-progress={filling || undefined}

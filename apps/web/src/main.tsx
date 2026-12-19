@@ -1,6 +1,5 @@
 import { OlderBuild } from '#src/connection/OlderBuild.tsx';
-import { letterOf } from '@handline/app-core/shared';
-import { primaryMod } from '#src/ui/keys.ts';
+import { useShortcut } from '#src/ui/shortcut.ts';
 import { setAgentGo, setAgentsGo, setPageGo } from '#src/layout/openTab.tsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
@@ -86,17 +85,11 @@ function App() {
   const toggle = () => setOpen((o) => !o);
   // Cmd+B (Ctrl+B off a Mac) toggles the sidebar; captured so a terminal does not take it, but left to the editor's bold. The town has
   // no sidebar.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const chord = letterOf(e) === 'b' && primaryMod(e) && !e.altKey && !e.shiftKey;
-      if (!chord || inTown()) return;
-      if (e.target instanceof Element && e.target.closest('.cm-editor')) return;
-      e.preventDefault();
-      setOpen((o) => !o);
-    };
-    window.addEventListener('keydown', onKey, { capture: true });
-    return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, []);
+  useShortcut('app.sidebar', () => setOpen((o) => !o), {
+    capture: true,
+    overCover: true,
+    when: (e) => !inTown() && !(e.target instanceof Element && e.target.closest('.cm-editor')),
+  });
 
   return (
     <RequestsAcross>

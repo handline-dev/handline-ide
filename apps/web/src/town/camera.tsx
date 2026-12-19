@@ -1,8 +1,8 @@
-import { chorded } from '@handline/app-core/shared';
 // The city's view: zoom and where its picture sits (zoom.ts): on the founder at every zoom. The wheel zooms at once,
 // a button or key eases there. Lives outside React, so only what draws by it follows it.
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
+import { useShortcut } from '#src/ui/shortcut.ts';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
 import { aimOf, type Middle } from '#src/town/aim.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
@@ -171,21 +171,12 @@ export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
 /** The city's own keys, while it is shown in `pane`: / calls `find` (search), M calls `toggle` (all the way out, or back), + and - call
  *  `step`, as in an office. None while the city is under an office it covers (Town.tsx, inert), whose keys they are. */
 export function useCityKeys(pane: HTMLElement | null, on: { find: () => void; toggle: () => void; step: (dir: 1 | -1) => void }) {
-  const key = useEffectEvent((e: KeyboardEvent) => {
-    if (chorded(e) || notMine(e.target) || pane?.closest('[inert]')) return;
-    const dir = e.key === '+' || e.key === '=' ? 1 : e.key === '-' ? -1 : 0;
-    if (dir) on.step(dir);
-    else if (e.repeat) return;
-    else if (e.key === '/') on.find();
-    else if (e.code === 'KeyM') on.toggle();
-    else return;
-    e.preventDefault();
-  });
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => key(e);
-    window.addEventListener('keydown', down);
-    return () => window.removeEventListener('keydown', down);
-  }, []);
+  const mine = (e: KeyboardEvent) => !notMine(e.target) && !pane?.closest('[inert]');
+  const once = (e: KeyboardEvent) => mine(e) && !e.repeat;
+  useShortcut('town.zoomIn', () => on.step(1), { overCover: true, when: mine });
+  useShortcut('town.zoomOut', () => on.step(-1), { overCover: true, when: mine });
+  useShortcut('town.find', on.find, { overCover: true, when: once });
+  useShortcut('town.overview', on.toggle, { overCover: true, when: once });
 }
 
 /** The picture placed in the pane where the camera has it, moved at each step and each turn of the wheel outside React renders; what is

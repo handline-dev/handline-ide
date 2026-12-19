@@ -1,10 +1,11 @@
-import { chorded, laterWhen, letterOf, YOUR_TURN } from '@handline/app-core/shared';
+import { laterWhen, YOUR_TURN } from '@handline/app-core/shared';
+import { useShortcut } from '#src/ui/shortcut.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
 // finished are in Tasks (Asked by me). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
-import { useContext, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
 import { useNow } from '@handline/app-react';
 import type { PendingRequest } from '@handline/client';
@@ -15,7 +16,7 @@ import { isPainted, requestClick, turnKey, turnRow, waitingOrder, type RowAim } 
 import { laterNext } from '#src/requests/taskLater.ts';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
-import { DetailOpens, PaneFocused } from '#src/layout/openTab.tsx';
+import { DetailOpens } from '#src/layout/openTab.tsx';
 import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/shared.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
@@ -140,19 +141,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
     stepRef.current = step;
   });
   // Only while its pane has the keys: not behind the town, nor from a pane beside the one in use.
-  const keys = useContext(PaneFocused);
-  useEffect(() => {
-    if (!keys) return;
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      const typing = t?.closest('input, textarea, select') || t?.isContentEditable;
-      if (typing || chorded(e) || e.shiftKey) return;
-      if (letterOf(e) === 'j') stepRef.current(1);
-      else if (letterOf(e) === 'k') stepRef.current(-1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [keys]);
+  useShortcut('requests.next', () => stepRef.current(1));
+  useShortcut('requests.prev', () => stepRef.current(-1));
   // Another cluster's row is drawn in it, so its answers and menu go there; it is not picked with this Mac's.
   const line = (x: At, until?: string) => (
     <InCluster key={keyOf(x)} id={x.cluster} dim>

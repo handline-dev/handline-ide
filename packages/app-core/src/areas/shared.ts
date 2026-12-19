@@ -19,6 +19,7 @@ export { BANG_FROM, type RunOutcome, bangOf, commandOf, commandRisk, commandStep
 export { count } from '#src/count.ts';
 export { attachmentOf, findImageRefs, withImages } from '#src/images.ts';
 export { chorded, letterOf, onlyMods } from '#src/keys.ts';
+export { type ShortcutId, SHORTCUTS, isShortcut, keyLabel, keysOf } from '#src/shortcuts.ts';
 export {
   type Mark,
   type MarkRect,
@@ -51,7 +52,7 @@ export {
 export { type ByNeed, YOUR_TURN, needParts, noNeeds, sumNeeds } from '#src/needs.ts';
 export { DEFAULT_NAV, addPin, movePin, navOf, toggleIn, togglePin } from '#src/nav.ts';
 export { OPEN_IN_APPS, type OpenInApp, folderIsHere } from '#src/open-in.ts';
-export { goMatches, hitGroups, isPaletteChord, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
+export { goMatches, hitGroups, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
 export { previewText } from '#src/preview.ts';
 export { type PullTone, pullAgainMs, pullChecks, pullChip, pullReview, pullState, pullUnavailableText } from '#src/pull.ts';
 export {

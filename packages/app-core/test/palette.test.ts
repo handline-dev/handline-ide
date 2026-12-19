@@ -1,28 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SearchHit } from '@handline/client';
-import { goMatches, hitGroups, isPaletteChord, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
-
-const key = (over: Partial<Parameters<typeof isPaletteChord>[0]>) => ({
-  code: 'KeyK',
-  key: 'k',
-  metaKey: true,
-  ctrlKey: false,
-  altKey: false,
-  shiftKey: false,
-  ...over,
-});
-
-test('the palette opens on Cmd-K on a Mac, by the key pressed, and on nothing else', () => {
-  assert.equal(isPaletteChord(key({}), { mac: true }), true);
-  assert.equal(isPaletteChord(key({ key: 'ㅏ' }), { mac: true }), true); // a Korean input types another letter on the same key
-  assert.equal(isPaletteChord(key({ code: 'KeyJ', key: 'j' }), { mac: true }), false);
-  for (const mod of ['ctrlKey', 'altKey', 'shiftKey'] as const)
-    assert.equal(isPaletteChord(key({ [mod]: true }), { mac: true }), false, mod);
-  // Off a Mac Ctrl-K is the terminal's kill-line, and Cmd is not the command key.
-  assert.equal(isPaletteChord(key({ metaKey: false, ctrlKey: true }), { mac: false }), false);
-  assert.equal(isPaletteChord(key({}), { mac: false }), false);
-});
+import { goMatches, hitGroups, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
 
 test('a task number is a bare number, or one after T or #', () => {
   assert.deepEqual(['123', ' T123 ', 't7', '#9001'].map(taskNumberOf), [123, 123, 7, 9001]); // local-ref-ok: what a person types
