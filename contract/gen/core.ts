@@ -399,6 +399,8 @@ export type SettingsValues = {
   usage_policy?: "pace" | "fast";
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. */
   keep_awake?: "off" | "on" | "working";
+  /** When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. */
+  sharing?: "always" | "busy" | "never";
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. */
   network_addresses?: string[] | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null puts back the default. */
@@ -439,6 +441,8 @@ export type SettingsChanges = {
   usage_policy?: ("pace" | "fast") | null;
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default). */
   keep_awake?: ("off" | "on" | "working") | null;
+  /** When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. null removes the key (back to the default). */
+  sharing?: ("always" | "busy" | "never") | null;
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host this machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it. null removes the key (back to the default). */
   network_addresses?: string[] | null;
   /** The cluster's new name (SettingsValues.cluster_name), trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
@@ -1271,7 +1275,7 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;
-  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
+  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct and lend are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
   device?: string;
   /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. */
   account?: string;

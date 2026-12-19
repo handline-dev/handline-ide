@@ -19,6 +19,10 @@ const (
 	AwakeOff     = "off"
 	AwakeOn      = "on"
 	AwakeWorking = "working"
+
+	ShareAlways = "always"
+	ShareBusy   = "busy"
+	ShareNever  = "never"
 )
 
 const (
@@ -67,6 +71,9 @@ var (
 	NetworkAddresses = Words{Key{Name: "network_addresses", Kind: List, Check: HostNames}}
 	// KeepAwake is when the machine is kept from idle sleep: never, while the daemon runs, or while an agent is mid-turn.
 	KeepAwake = choice("keep_awake", AwakeOff, AwakeOn, AwakeWorking)
+	// Sharing is when a heavy run of the main machine's goes to a lent machine: whenever one is free, only while the main machine is
+	// busy, or never.
+	Sharing = Word{Key{Name: "sharing", Kind: Choice, Choices: []string{ShareAlways, ShareBusy, ShareNever}, Default: ShareBusy}}
 	// DevMode: the daemon restarts itself when its own code changed.
 	DevMode = flag("dev_mode", off)
 	// ProjectsFolder is the folder a new workspace's or a clone's folder is made in when none is given.

@@ -8,6 +8,7 @@ import { agentOf, hiredFrom, keeperOf } from '#src/tempview.ts';
 import { identOf } from '#src/names.ts';
 import { effortFor } from '#src/toolmodels.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
+import type { FakeLend } from '#src/lend.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
@@ -64,10 +65,13 @@ const seed = (): Item[] => [
   row('look'),
   // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
   row('update_channel'),
+  row('sharing'),
+  // a machine's own, by its person (lend.ts)
+  row('lend'),
 ];
 
 type Scope = Item['scopes'][number];
-type Host = { sessions: Map<string, Session>; rules: FakeRules };
+type Host = { sessions: Map<string, Session>; rules: FakeRules; admin?: { lends: FakeLend } };
 /** The cluster's rows, and each agent's and workspace's own values by `<scope>:<target>:<key>`. */
 type Kept = Host & { rows: Item[]; own: Map<string, unknown> };
 const kept = new WeakMap<object, Kept>();
@@ -114,7 +118,7 @@ function inForce(k: Kept, agent: string, { key, value }: { key: string; value: u
 /** A cluster row as it reads at scope and target: its own value there, else the cluster's, which is then its default; at the
  * cluster, the agents (a rule: the workspaces) whose own value differs from it. */
 function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
-  if (scope === 'device') return r;
+  if (scope === 'device') return r.key === 'lend' && k.admin ? k.admin.lends.row(r, target) : r;
   if (scope === 'cluster') {
     const below = r.scopes.includes('agent') ? 'agent' : r.scopes.find((x) => x === 'workspace');
     if (!below) return r;
@@ -255,7 +259,7 @@ export function settingsRegCall(host: Host, method: string, p: Record<string, un
   if (secret) return secret;
   if (method === 'spend.week') return { value: spend(Math.floor(Date.now() / 1000) - 3 * 86400) };
   if (method !== 'settings.list' && method !== 'setting.set') return null;
-  const k = kept.get(host) ?? { rows: seed(), own: seedOwn(), sessions: host.sessions, rules: host.rules };
+  const k = kept.get(host) ?? { rows: seed(), own: seedOwn(), sessions: host.sessions, rules: host.rules, admin: host.admin };
   kept.set(host, k);
   if (method === 'setting.set') return { value: { accepted: true, said: set(k, p) } };
   const where = scopeOf(p);

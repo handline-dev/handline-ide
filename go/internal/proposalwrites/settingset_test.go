@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -492,18 +493,32 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 		pct    *int64
 	}
 	var got []call
-	r.e.SetNode = func(node, person string, on *bool, pct *int64, _ map[string]any) error {
-		got = append(got, call{person, on, pct})
-		var cpu any
-		if pct != nil && *pct > 0 {
-			cpu = *pct
+	var lends []*string
+	r.e.SetNode = func(node, person string, set devices.NodeSet, _ map[string]any) error {
+		if set.Lend != nil {
+			lends = append(lends, set.Lend)
+			_, err := r.db.Exec("UPDATE nodes SET lend = NULLIF(?, '') WHERE id = ?", *set.Lend, node)
+			return err
 		}
-		if on != nil {
-			_, err := r.db.Exec("UPDATE nodes SET working = ? WHERE id = ?", *on, node)
+		got = append(got, call{person, set.On, set.CPULimit})
+		var cpu any
+		if set.CPULimit != nil && *set.CPULimit > 0 {
+			cpu = *set.CPULimit
+		}
+		if set.On != nil {
+			_, err := r.db.Exec("UPDATE nodes SET working = ? WHERE id = ?", *set.On, node)
 			return err
 		}
 		_, err := r.db.Exec("UPDATE nodes SET cpu_limit_pct = ? WHERE id = ?", cpu, node)
 		return err
+	}
+	accepted(t, r.settingSet("", `"key":"lend","device":"n2","value":"never"`, "l1"))
+	if it := r.item("lend", settingsreg.Device, "n2"); it.Value != "never" || it.Default != "idle" || it.ChangedBy != actor.OwnerKey {
+		t.Fatalf("lend: %+v", it)
+	}
+	accepted(t, r.settingSet("", `"key":"lend","device":"n2","reset":true`, "l2"))
+	if it := r.item("lend", settingsreg.Device, "n2"); it.Value != "idle" || it.Differs || len(lends) != 2 || *lends[1] != "" {
+		t.Fatalf("lend reset: %+v %v", it, lends)
 	}
 	accepted(t, r.settingSet("", `"key":"on","device":"n2","value":false`, "o1"))
 	accepted(t, r.settingSet("", `"key":"cpu_limit_pct","device":"n2","value":25`, "o2"))

@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -60,7 +61,7 @@ func (e *Env) workspaceWrite(c *rpc.Conn, d settingsreg.Def, name, target string
 	})
 }
 
-// nodeWrite switches a machine On or Off or sets its CPU limit (nil: none), on its node row, for the person whose machine it is: the
+// nodeWrite switches a machine On or Off, sets its CPU limit (nil: none) or its lend (nil: its person's default), on its node row, for the person whose machine it is: the
 // caller's own, or for an agent the owner's.
 func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (any, error) {
 	if e.SetNode == nil {
@@ -79,27 +80,28 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 		}
 		person = owner
 	}
-	var on *bool
-	var pct *int64
+	var set devices.NodeSet
+	var said string
 	switch d.Key {
 	case "on":
-		b := value != false
-		on = &b
+		on := value != false
+		set.On = &on
+		said = map[bool]string{true: "switched On", false: "switched Off"}[on] + ": " + node
 	case "cpu_limit_pct":
-		n, _ := rpc.AsInt(value) // nil: 0, no limit
-		pct = &n
+		pct, _ := rpc.AsInt(value) // nil: 0, no limit
+		set.CPULimit = &pct
+		said = fmt.Sprintf("%s's CPU limit is %d%%", node, pct)
+		if pct == 0 {
+			said = node + " has no CPU limit"
+		}
+	case settingsreg.LendKey:
+		lend, _ := value.(string) // nil: "", its person's default
+		set.Lend = &lend
+		said = node + " lends " + map[string]string{"": "as its person's default", settingsreg.LendIdle: "while idle",
+			settingsreg.LendAlways: "always", settingsreg.LendNever: "never"}[lend]
 	}
-	if err := e.SetNode(node, person, on, pct, c.Caller.ActorInfo()); err != nil {
+	if err := e.SetNode(node, person, set, c.Caller.ActorInfo()); err != nil {
 		return nil, err
-	}
-	var said string
-	switch {
-	case on != nil:
-		said = map[bool]string{true: "switched On", false: "switched Off"}[*on] + ": " + node
-	case *pct == 0:
-		said = node + " has no CPU limit"
-	default:
-		said = fmt.Sprintf("%s's CPU limit is %d%%", node, *pct)
 	}
 	return deviceDone(c, node, d.Key, said)
 }

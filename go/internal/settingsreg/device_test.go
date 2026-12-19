@@ -43,3 +43,39 @@ func TestADeviceIsNamedAsAPersonSeesIt(t *testing.T) {
 		t.Fatalf("a name two machines share: %v", err)
 	}
 }
+
+// A machine lends while idle when it is the owner's and never when it is another person's, until its own value says otherwise; the
+// cluster shares when busy.
+func TestLendFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
+	home := t.TempDir()
+	d, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	for _, q := range []string{
+		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 1)",
+		"INSERT INTO nodes(id, person, joined_at, last_seen) VALUES('own', 1, 1, 1), ('mine', 2, 1, 1), ('kept', 2, 1, 1), ('bare', NULL, 1, 1)",
+		"UPDATE nodes SET lend = 'always' WHERE id = 'kept'",
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	def, _ := Lookup(LendKey)
+	s := Source{DB: d, Home: home}
+	for node, want := range map[string][3]any{"own": {LendIdle, LendIdle, false}, "bare": {LendIdle, LendIdle, false},
+		"mine": {LendNever, LendNever, false}, "kept": {LendAlways, LendNever, true}, "gone": {LendIdle, LendIdle, false}} {
+		it, err := s.Item(def, Device, node)
+		if err != nil || it.Value != want[0] || it.Default != want[1] || it.Differs != want[2] {
+			t.Errorf("%s: %v %v %v %v, want %v", node, it.Value, it.Default, it.Differs, err, want)
+		}
+	}
+	if _, why := def.Check(Device, "sometimes"); why == "" {
+		t.Error("lend took a value it has not")
+	}
+	share, _ := Lookup("sharing")
+	if it, err := s.Item(share, Cluster, ""); err != nil || it.Value != "busy" || it.Default != "busy" || it.Differs {
+		t.Errorf("sharing: %+v %v", it, err)
+	}
+}

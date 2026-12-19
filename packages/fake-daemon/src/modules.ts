@@ -14,6 +14,7 @@ import type { Conn } from '#src/conn.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
 import { badRequest, invalidParams } from '#src/errors.ts';
+import { OWNER } from '#src/names.ts';
 import { accountValue } from '#src/account-values.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
@@ -96,6 +97,16 @@ function nodeSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
   return { value: reply };
 }
 
+/** setting.set of a machine's lend, by its own person only (an agent's for the owner, once it has the owner's OK). */
+function lendSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (method !== 'setting.set' || p.key !== 'lend' || p.device == null) return null;
+  if ((p.reset === true) === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
+  const node = String(p.device);
+  const said = d.admin.lends.set(node, p.reset === true ? null : p.value, c.caller.kind === 'agent' ? OWNER : c.caller.key);
+  d.emit('nodes', 'nodes.changed');
+  return { value: ok(said) };
+}
+
 /** setting.set of an account's own value. */
 function rowSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'setting.set') return null;
@@ -152,6 +163,7 @@ const AREAS: Area[] = [
     return null;
   },
   nodeSetting,
+  lendSetting,
   rowSetting,
   fieldOrConfig,
   ({ d, method, p, ok }) => (method === 'setting.set' ? d.spaces.setting(p, ok) : null),

@@ -26,7 +26,10 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   assert.deepEqual([device.scope, device.target], ['device', 'local']);
   assert.deepEqual(
     device.settings.map((i) => [i.key, i.value, i.default]),
-    [['update_channel', null, null]],
+    [
+      ['update_channel', null, null],
+      ['lend', 'idle', 'idle'],
+    ],
   );
   client.close();
 });
