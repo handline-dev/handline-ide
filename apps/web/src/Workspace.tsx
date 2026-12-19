@@ -10,7 +10,7 @@ import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, t
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
 import { agentKind, choices, iconOf, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
-import { canSplit, isOpen, panes, whereTo, withRoom, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
+import { canSplit, canStep, isOpen, panes, whereTo, withRoom, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
 import { EmptyTab } from '#src/layout/EmptyTab.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
@@ -255,7 +255,8 @@ function PaneView({
                   }
                   onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
                   onLeave={() =>
-                    current && (current.was ? dispatch({ type: 'leave', pane: pane.id, tab: current.id }) : close([current.id]))
+                    current &&
+                    (canStep(current, -1) ? dispatch({ type: 'step', pane: pane.id, tab: current.id, by: -1 }) : close([current.id]))
                   }
                 />
               </PaneAgent.Provider>

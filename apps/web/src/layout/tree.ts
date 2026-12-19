@@ -11,8 +11,9 @@ export type Tab = From & {
   opens?: string;
   /** false pins the tab: it cannot be closed or dragged. */
   closable?: boolean;
-  /** The tab this one took the place of (a navigate), which leaving it brings back. */
-  was?: Tab;
+  /** The pages it showed before (a navigate), oldest first, and those a Back left, nearest first: each without its own. */
+  past?: Tab[];
+  ahead?: Tab[];
   /** Shown for now, until something else takes its place: drawn in italics with a pin that keeps it (`keep`). */
   preview?: boolean;
 };
@@ -37,8 +38,8 @@ export type Action =
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
   | ({ type: 'navigate'; pane: string; title: string } & Asked)
   | { type: 'closeTab'; pane: string; tab: string }
-  /** The tab goes back to the one it took the place of; only for a tab that has one (`was`). */
-  | { type: 'leave'; pane: string; tab: string }
+  /** The tab goes `by` one page through what it showed, as a browser tab's Back and Forward; none to go to leaves it as it is. */
+  | { type: 'step'; pane: string; tab: string; by: -1 | 1 }
   /** A preview tab becomes one that stays. */
   | { type: 'keep'; pane: string; tab: string }
   /** Tabs of what is gone (a deleted agent or workspace): they leave as dropTabs drops them, with no reopen step. */
@@ -48,6 +49,22 @@ export type Action =
   /** `tabs`: the tabs moved together, landing in their bar order; `tab` is the one shown after. */
   | { type: 'move'; from: string; tab: string; tabs?: string[]; to: Target }
   | { type: 'resize'; split: string; ratio: number };
+
+/** The most pages a tab keeps to go back to. */
+const MAX_PAST = 50;
+/** A tab as a page of another's history: without the history it had. */
+const page = ({ past: _p, ahead: _a, ...t }: Tab): Tab => t;
+/** Whether the tab has a page to go `by` one to. */
+export const canStep = (t: Tab | undefined, by: -1 | 1) => !!(by < 0 ? t?.past?.length : t?.ahead?.length);
+/** The tab gone `by` one page: the page it lands on, carrying the rest of the history; null with none there. */
+function stepped(t: Tab, by: -1 | 1): Tab | null {
+  if (!canStep(t, by)) return null;
+  const past = t.past ?? [];
+  const ahead = t.ahead ?? [];
+  const to = by < 0 ? past[past.length - 1] : ahead[0];
+  const left = by < 0 ? { past: past.slice(0, -1), ahead: [page(t), ...ahead] } : { past: [...past, page(t)], ahead: ahead.slice(1) };
+  return { ...to, ...(left.past.length ? { past: left.past } : {}), ...(left.ahead.length ? { ahead: left.ahead } : {}) };
+}
 
 /** Unique across reloads too: layouts are saved. */
 export const newId = uuid;
@@ -263,14 +280,16 @@ function change(root: Node, action: Action): Node {
     case 'navigate':
       return onPane(root, action.pane, (p) => {
         const was = p.tabs.find((t) => t.id === p.active);
-        const tab = { ...newTab(action, action.title), ...(was?.opens ? { was: { ...was, was: undefined } } : {}) };
+        const past = was?.opens ? [...(was.past ?? []), page(was)].slice(-MAX_PAST) : was?.past;
+        const tab = { ...newTab(action, action.title), ...(past?.length ? { past } : {}) };
         return { ...p, tabs: p.tabs.map((t) => (t.id === p.active ? tab : t)), active: tab.id };
       });
-    case 'leave':
+    case 'step':
       return onPane(root, action.pane, (p) => {
-        const was = p.tabs.find((t) => t.id === action.tab)?.was;
-        if (!was) return p;
-        return { ...p, tabs: p.tabs.map((t) => (t.id === action.tab ? was : t)), active: p.active === action.tab ? was.id : p.active };
+        const t = p.tabs.find((x) => x.id === action.tab);
+        const to = t && stepped(t, action.by);
+        if (!to) return p;
+        return { ...p, tabs: p.tabs.map((x) => (x.id === action.tab ? to : x)), active: p.active === action.tab ? to.id : p.active };
       });
     case 'keep':
       return onPane(root, action.pane, (p) => ({
@@ -358,7 +377,11 @@ export function reopen(root: Node, c: Closed, fallback: string): Node {
     const asked = { opens: tab.opens!, from: tab.from };
     if (isOpen(n, asked)) return reduce(n, { type: 'show', ...asked, title: tab.title });
     const to = there ? { pane: c.pane, index } : { pane: findPane(n, fallback) ? fallback : panes(n)[0].id };
-    return reduce(n, { type: 'open', ...asked, title: tab.title, to });
+    const opened = reduce(n, { type: 'open', ...asked, title: tab.title, to });
+    // It comes back with the pages it can go back and forward to.
+    const history = { ...(tab.past ? { past: tab.past } : {}), ...(tab.ahead ? { ahead: tab.ahead } : {}) };
+    const at = panes(opened).find((p) => p.tabs.some((t) => isTab(t, asked)));
+    return at ? onPane(opened, at.id, (p) => ({ ...p, tabs: p.tabs.map((t) => (isTab(t, asked) ? { ...t, ...history } : t)) })) : opened;
   }, root);
 }
 

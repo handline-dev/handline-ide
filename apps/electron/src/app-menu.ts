@@ -98,6 +98,8 @@ export function appMenu(a: MenuActions): MenuItemConstructorOptions[] {
         // The page owns the key (it also reaches a focused terminal); a click on the item sends the same key to it.
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', registerAccelerator: false, click: () => a.closeTab() },
         { label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', registerAccelerator: false, click: () => a.reopenTab() },
+        // In Town the same key brings back a closed window, in its place and size.
+        { label: 'Reopen Closed Window', click: () => a.reopenTab() },
         // Off a Mac Ctrl+Shift+W is the terminal's close-tab key; the window closes with Alt+F4 there (shown, left to the OS, so the role's own Ctrl+W is gone).
         {
           role: 'close',

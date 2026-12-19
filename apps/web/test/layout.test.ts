@@ -50,6 +50,24 @@ describe('layout tree', () => {
     expect(root.tabs[1].id).not.toBe(again.tabs[1].id);
   });
 
+  it('steps a tab back and forward through the pages it showed, keeping the tab of each page, and a new page drops the forward ones', () => {
+    const p = only(initialChat());
+    const first = p.tabs[0];
+    const go = (n: Node, opens: string) => run(n, { type: 'navigate', pane: p.id, opens, title: opens });
+    const step = (n: Node, by: -1 | 1) => only(run(n, { type: 'step', pane: p.id, tab: only(n).active, by }));
+    const two = go(go(p, 'tasks'), 'requests');
+    const back = step(step(two, -1), -1);
+    expect(back.tabs[0]).toEqual({
+      ...first,
+      ahead: [expect.objectContaining({ opens: 'tasks' }), expect.objectContaining({ opens: 'requests' })],
+    });
+    expect(step(back, -1)).toEqual(back);
+    const forward = step(back, 1);
+    expect(forward.tabs[0].opens).toBe('tasks');
+    expect(forward.tabs[0].past).toEqual([first]);
+    expect(only(go(forward, 'usage')).tabs[0].ahead).toBeUndefined();
+  });
+
   it('splits a pane with an Empty one, which + or a drop replaces', () => {
     const p = only(initialChat());
     let root = run(p, { type: 'split', pane: p.id, edge: 'right' });

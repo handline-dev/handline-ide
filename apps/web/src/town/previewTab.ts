@@ -46,8 +46,7 @@ export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: 
   const tree = (action: Action): WindowAction => ({ type: 'tree', action });
   const keepAt = (to: Target) => tree({ type: 'open', opens: p.tab.opens, title: p.tab.title, to });
   const id = p.tab.id;
-  if ((t?.type === 'select' || t?.type === 'closeTab' || t?.type === 'leave') && t.tab === id)
-    return { act: null, shut: t.type !== 'select' };
+  if ((t?.type === 'select' || t?.type === 'closeTab') && t.tab === id) return { act: null, shut: t.type !== 'select' };
   if (t?.type === 'keep' && t.tab === id) return { act: keepAt({ pane: p.pane }), shut: false };
   if (t?.type === 'move' && (t.tab === id || t.tabs?.includes(id))) {
     const rest = (t.tabs ?? [t.tab]).filter((x) => x !== id);

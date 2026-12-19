@@ -55,10 +55,10 @@ export function strayTabNames(kept: string[], tabs: ReadonlySet<string>): string
   });
 }
 
-/** Every tab id in `layouts`, sorted, as one string: what a sweep depends on, so one runs only when it changes. */
+/** Every tab id in `layouts`, with the pages each can go back and forward to, sorted, as one string: what a sweep depends on, so one runs only when it changes. */
 export const tabIds = (layouts: Node[]) =>
   layouts
-    .flatMap((l) => panes(l).flatMap((p) => p.tabs.map((t) => t.id)))
+    .flatMap((l) => panes(l).flatMap((p) => p.tabs.flatMap((t) => [t, ...(t.past ?? []), ...(t.ahead ?? [])].map((x) => x.id))))
     .sort()
     .join(' ');
 

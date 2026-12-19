@@ -8,6 +8,7 @@ import { isWebTab } from '#src/layout/webTabsHere.tsx';
 import { nav } from '#src/layout/nav.ts';
 import {
   CLOSED_KEPT,
+  canStep,
   closedBy,
   findPane,
   initial,
@@ -28,7 +29,6 @@ import { pageOf, type Asked } from '#src/layout/webFrom.ts';
  *  Kept per browser (persist/kv.ts), so a reload keeps it. `focus`: the pane last clicked or typed in. */
 const KEY = 'screen';
 type Saved = { layout: Node; focus?: string; closed?: Closed[] };
-const tabsOf = (n: Node) => panes(n).flatMap((p) => p.tabs.map((t) => t.id));
 
 /** Before T9453 each agent and page had a layout of its own (`layouts`, picked by `agent`). The one on screen then is kept, its
  *  tabs naming their agent (its Chat is `chat:<agent>`), and the others are let go. Read only when there is no `screen` yet, so the
@@ -91,49 +91,40 @@ export const isLiveTab = (opens?: string) => {
 };
 const pickKind = (opens?: string) => (isLiveTab(opens) ? 'kept' : splitSpace(opens ?? '').agent.startsWith('chat:') ? 'chat' : 'other');
 
-/** Layout changes that move the person somewhere: each is a step that Back and Forward walk. Closing, splitting, moving and resizing are not. */
-export const MOVES = new Set<Action['type']>(['select', 'open', 'show', 'choose', 'navigate']);
-
 export function useScreenLayout() {
   const [saved, setSaved] = useState(load);
-  // A move pushes the layout as a step (layout/nav.ts); any other change rewrites the step it is on, so Back returns to where the
-  // person was with what was open then. Restoring a step neither pushes nor rewrites.
-  const step = useRef<'push' | 'replace' | 'restore'>('replace');
-  /** Tabs the last close took: no step keeps them. */
-  const cut = useRef<Set<string> | null>(null);
-  const last = useRef<string | null>(null);
   useEffect(() => {
     write(KEY, saved);
     // A tab neither this layout nor the town's has any more takes what it kept with it (persist/tabState); the first run sweeps what earlier ones left.
     sweepLaid();
-    // The closed list and the focus are not a place: Back and Forward leave them as they are now.
-    const json = JSON.stringify(saved.layout);
-    const how = step.current;
-    step.current = 'replace';
-    if (cut.current) nav.close(cut.current);
-    cut.current = null;
-    if (how === 'restore' || json === last.current) return void (last.current = json);
-    last.current = json;
-    nav.layout(saved.layout, { push: how === 'push' });
   }, [saved]);
-  useEffect(
-    () =>
-      nav.drawLayout((layout) => {
-        step.current = 'restore';
-        setSaved((s) => ({ ...s, layout }));
-      }),
-    [],
-  );
+  // Back and Forward walk the focused pane's shown tab.
+  const now = useRef(saved);
+  useEffect(() => {
+    now.current = saved;
+    nav.refresh();
+  });
+  useEffect(() => {
+    const shownTab = () => {
+      const p = focused(now.current);
+      return { pane: p.id, tab: p.tabs.find((t) => t.id === p.active) };
+    };
+    return nav.walk({
+      can: (by) => canStep(shownTab().tab, by),
+      go: (by) => {
+        const { pane, tab } = shownTab();
+        if (!tab || !canStep(tab, by)) return false;
+        setSaved((s) => ({ ...s, layout: reduce(s.layout, { type: 'step', pane, tab: tab.id, by }) }));
+        return true;
+      },
+    });
+  }, []);
 
   const apply = (action: Action) => {
-    if (MOVES.has(action.type)) step.current = 'push';
     setSaved((s) => {
       const after = reduce(s.layout, action);
       const gone = closedBy(s.layout, after, action);
       const closed = gone ? [...(s.closed ?? []), gone].slice(-CLOSED_KEPT) : s.closed;
-      // A closed tab's state and terminal are gone: Back must not bring it back as an empty shell.
-      if (['closeTab', 'closePane', 'drop'].includes(action.type))
-        cut.current = new Set(tabsOf(s.layout).filter((id) => !tabsOf(after).includes(id)));
       const focus = s.focus && !findPane(after, s.focus) ? (neighbourOf(s.layout, s.focus)?.id ?? s.focus) : s.focus;
       return { ...s, focus, closed, layout: after };
     });
@@ -141,7 +132,6 @@ export function useScreenLayout() {
   /** What a pane already shows takes the focus there (its tab comes up); else the focused pane's shown tab goes to `opens`, as a
    *  browser tab follows a link. */
   const go = (opens: string, title: string) => {
-    step.current = 'push';
     setSaved((s) => {
       const all = panes(s.layout);
       const at =

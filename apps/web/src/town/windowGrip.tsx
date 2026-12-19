@@ -1,12 +1,12 @@
 // What a town window's tab bar does (Windows.tsx): its handle carries it to the place on the half it is let go on, or onto another tab bar;
 // by a side of the town (or thrown to it) it hides its window, at the top (or thrown up) it fills the room with the other window hidden, on the other window it swaps the two, and a filled window let
 // go on itself is back at its width. Its menu closes, moves, swaps, hides or fills (Fill); its first tab bar has the Fill button.
-import { ArrowLeftRight, Maximize2, Minimize2, PanelLeftClose, PanelRightClose, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Maximize2, Minimize2, PanelLeftClose, PanelRightClose, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from 'react';
 import { Workspace, type Dispatch, type Grip, type IconFor } from '#src/Workspace.tsx';
 import type { At, PaneDrop, Widen } from '#src/layout/paneGrip.tsx';
 import { showBox, showSwap } from '#src/ui/dnd.tsx';
-import { holds, panes, type Pane } from '#src/layout/tree.ts';
+import { canStep, holds, panes, type Pane } from '#src/layout/tree.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import {
@@ -229,14 +229,36 @@ export function useWindowGrip({
       menu,
       splits: false,
       widen,
-      extra:
-        first && !narrow ? (
-          <IconButton label={full ? 'Restore' : 'Fill'} onClick={sizeIt}>
-            {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-          </IconButton>
-        ) : undefined,
+      extra: (
+        <>
+          <TabSteps pane={pane} act={act} />
+          {first && !narrow && (
+            <IconButton label={full ? 'Restore' : 'Fill'} onClick={sizeIt}>
+              {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </IconButton>
+          )}
+        </>
+      ),
     };
   };
+}
+
+/** Back and Forward through the pages of the tab the pane shows, there only while it has one to go to. */
+function TabSteps({ pane, act }: { pane: Pane; act: (a: WindowAction) => void }) {
+  const tab = pane.tabs.find((t) => t.id === pane.active);
+  const [back, forward] = [canStep(tab, -1), canStep(tab, 1)];
+  if (!tab || (!back && !forward)) return null;
+  const step = (by: -1 | 1) => act({ type: 'tree', action: { type: 'step', pane: pane.id, tab: tab.id, by } });
+  return (
+    <span className="app-no-drag flex items-center">
+      <IconButton label="Back" disabled={!back} onClick={() => step(-1)}>
+        <ChevronLeft size={14} />
+      </IconButton>
+      <IconButton label="Forward" disabled={!forward} onClick={() => step(1)}>
+        <ChevronRight size={14} />
+      </IconButton>
+    </span>
+  );
 }
 
 /** The right window on a phone's width: a sheet under the picture, half the town's height. */

@@ -15,7 +15,7 @@ import { agentOf } from '#src/layout/screenLayout.ts';
 import { useGoesOver } from '#src/layout/openTab.tsx';
 import { takeCarried } from '#src/layout/carry.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
-import { stepTown, useTownHistory, type NearStop } from '#src/town/history.ts';
+import { useTownHistory } from '#src/town/history.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
 import { NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
@@ -73,13 +73,9 @@ export function TownTab() {
   useEffect(() => sweepLaid(), [windows]);
   // The demo office's tour (Tour.tsx) is up in place of the town until it ends or the founder goes anywhere.
   const [touring, setTouring] = useState(false);
-  // The step a Back or Forward brought, until the Nearby window has taken it up.
-  const [brought, setBrought] = useState<{ near: NearStop | null } | null>(null);
-  useTownHistory({ house: picked, windows }, (p, near) => {
+  useTownHistory(picked, (house) => {
     setTouring(false);
-    setPicked(p.house);
-    setWindows(p.windows);
-    setBrought({ near });
+    setPicked(house);
   });
   const houseOf = (key: string) => houses.find((h) => h.key === key);
   const {
@@ -138,7 +134,6 @@ export function TownTab() {
   // with the lead's chat up. Gone in anywhere before then, it is not taken there later.
   const [made, setMade] = useState<{ name: string } | null>(null);
   const enter = (key: string) => {
-    stepTown();
     setTouring(false);
     setMade(null);
     setLeft(key);
@@ -195,7 +190,6 @@ export function TownTab() {
   // An office gone, or not answering yet, shows the city. Once the founder walks there it is in the city, not called back in later.
   const letGo = () => setPicked(null);
   const backToTown = () => {
-    stepTown();
     setTouring(false);
     setPicked(null);
   };
@@ -203,7 +197,7 @@ export function TownTab() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <JoinedTowns now={now} onChange={setAway} />
       <TownBar>
-        <TownWindows iconFor={iconFor} windows={[windows, setWindows]} brought={brought} onTaken={() => setBrought(null)}>
+        <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
           <GoTo houses={workspaces && agents && !pending ? [...houses, hq] : null} enter={enter} out={backToTown} />
           <ListOr houses={houses}>
             {touring ? (

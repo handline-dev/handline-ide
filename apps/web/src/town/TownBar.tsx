@@ -1,5 +1,5 @@
-// The town's one bar over its picture, the window's own strip: Back and Forward, where the founder is (the city, or an office with its
-// menu), and what that place puts on the right. The place fills the bar's two slots from where it is drawn (InBar), so what it shows
+// The town's one bar over its picture, the window's own strip: Back and Forward through its places (history.ts), where the founder is
+// (the city, or an office with its menu), and what that place puts on the right. The place fills the bar's two slots from where it is drawn (InBar), so what it shows
 // there keeps its own state.
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { createContext, useContext, useState, type ReactNode } from 'react';
@@ -7,8 +7,7 @@ import { createPortal } from 'react-dom';
 import { CONTROLS_STRIP } from '#src/ui/layers.tsx';
 import { PALETTE_KEYS } from '#src/palette/Palette.tsx';
 import { openPalette } from '#src/palette/store.ts';
-import { nav } from '#src/layout/nav.ts';
-import { useCanGo } from '#src/town/history.ts';
+import { useTownPlaces } from '#src/town/history.ts';
 import { ShapeButton } from '#src/town/List.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
@@ -25,7 +24,7 @@ export function InBar({ side, children }: { side: keyof Slots; children: ReactNo
 export function TownBar({ children }: { children: ReactNode }) {
   const [left, setLeft] = useState<HTMLElement | null>(null);
   const [right, setRight] = useState<HTMLElement | null>(null);
-  const can = useCanGo();
+  const places = useTownPlaces();
   return (
     <>
       <div
@@ -34,10 +33,10 @@ export function TownBar({ children }: { children: ReactNode }) {
         style={{ height: CONTROLS_STRIP, paddingLeft: 'calc(16px + var(--lights-w, 0px))' }}
       >
         <span className="app-no-drag flex items-center gap-0.5">
-          <IconButton label="Back" disabled={!can.back} onClick={nav.back}>
+          <IconButton label="Back" disabled={!places.can(-1)} onClick={() => places.go(-1)}>
             <ChevronLeft size={16} />
           </IconButton>
-          <IconButton label="Forward" disabled={!can.forward} onClick={nav.forward}>
+          <IconButton label="Forward" disabled={!places.can(1)} onClick={() => places.go(1)}>
             <ChevronRight size={16} />
           </IconButton>
         </span>

@@ -1,97 +1,39 @@
-// The one owner of Back and Forward. A step is the layout on screen and, while the town is open, where the founder is in it. A move
-// pushes a step, any other change rewrites the one it is on, and Back and Forward hand a step to the screens without pushing. Kept in
-// memory only: a reload starts with the saved layout as its one step.
+// The one owner of Back and Forward (the sidebar's arrows, the mouse's side buttons, the browser's and the desktop app's Go menu):
+// the screen in front says what they walk. The IDE walks its focused pane's shown tab; the town, its focused window's tab, else its
+// places. Each tab keeps its own pages (layout/tree.ts), so nothing here keeps a step.
 import { createStore } from '#src/persist/store.ts';
-import { dropTabs, type Node } from '#src/layout/tree.ts';
-import { canMove, move, push, remap, rewrite, start, type Steps } from '#src/layout/steps.ts';
-import { anyOpen, backTop } from '#src/ui/layers.tsx';
 
-/** Where the founder is in the town (town/history.ts), which this file only keeps. */
-type Place = unknown;
-/** `visit`: which opening of the town the place is from; the town's Back stops at the first step of its own visit. */
-type TownAt = { place: Place; visit: number };
-export type Step = { layout: Node; town?: TownAt };
+export type Walker = { go: (by: -1 | 1) => boolean; can: (by: -1 | 1) => boolean };
 
-let steps: Steps<Step> | null = null;
-const changed = createStore(0);
-let town: TownAt | undefined;
-let visits = 0;
-let onLayout: ((layout: Node) => void) | null = null;
-let onTown: ((place: Place) => void) | null = null;
+/** The screens that walk, the one in front last. */
+const walkers: Walker[] = [];
+const shown = createStore({ back: false, forward: false });
 
-function set(next: Steps<Step>) {
-  steps = next;
-  changed.set(changed.get() + 1);
-}
-/** What a step shows, without the ids a close makes afresh (the Empty tab it leaves). */
-const shows = (n: Node): unknown =>
-  n.kind === 'split'
-    ? [n.axis, n.ratio, shows(n.a), shows(n.b)]
-    : [n.tabs.map((t) => t.opens ?? ''), n.tabs.findIndex((t) => t.id === n.active)];
-export const showsSame = (a: Step, b: Step) => JSON.stringify([shows(a.layout), a.town]) === JSON.stringify([shows(b.layout), b.town]);
-
-const record = (step: Step, how: { push: boolean }) => {
-  if (!steps) return set(start(step));
-  set(how.push ? push(steps, step) : rewrite(steps, step));
+const top = () => walkers[walkers.length - 1];
+const refresh = () => {
+  const w = top();
+  const now = { back: !!w?.can(-1), forward: !!w?.can(1) };
+  const was = shown.get();
+  if (was.back !== now.back || was.forward !== now.forward) shown.set(now);
 };
-function go(by: -1 | 1) {
-  if (!steps || !canMove(steps, by)) return false;
-  set(move(steps, by));
-  const step = steps.list[steps.at];
-  onLayout?.(step.layout);
-  if (step.town && onTown && town) {
-    town = { ...town, place: step.town.place };
-    onTown(step.town.place);
-  }
-  return true;
-}
 
 export const nav = {
-  /** The layout now: a push when it is a move. */
-  layout: (layout: Node, how: { push: boolean }) => record({ layout, town }, how),
-  /** Tabs closed: gone from every step, and steps that then show the same are one. */
-  close: (ids: ReadonlySet<string>) => steps && set(remap(steps, (s) => ({ ...s, layout: dropTabs(s.layout, ids) }), showsSame)),
-  /** Back closes what is open on top first (or takes its own step back). Whether it did anything. */
-  back: () => backTop() || go(-1),
-  forward: () => !anyOpen() && go(1),
-  /** The screen that draws the layout takes a step's layout; one at a time. */
-  drawLayout: (fn: (layout: Node) => void) => {
-    onLayout = fn;
-    return () => void (onLayout === fn && (onLayout = null));
-  },
-  /** The town opens at `place`: its changes go in the steps until the returned leave. */
-  enterTown: <P>(place: P, draw: (place: P) => void) => {
-    town = { place, visit: ++visits };
-    onTown = draw as (place: Place) => void;
+  /** Whether it did anything. */
+  back: () => !!top()?.go(-1),
+  forward: () => !!top()?.go(1),
+  /** The screen in front walks with `w` until the returned leave. */
+  walk: (w: Walker) => {
+    walkers.push(w);
+    refresh();
     return () => {
-      if (onTown !== (draw as unknown)) return;
-      onTown = null;
-      town = undefined;
+      const i = walkers.indexOf(w);
+      if (i >= 0) walkers.splice(i, 1);
+      refresh();
     };
   },
-  /** Where the town is now: a push when it is a step of its own. */
-  town: (place: Place, how: { push: boolean }) => {
-    if (!town || !steps) return;
-    town = { ...town, place };
-    record({ layout: steps.list[steps.at].layout, town }, how);
-  },
+  /** What a walker can go to changed. */
+  refresh,
 };
 
-const canGo = (by: -1 | 1) => !!steps && canMove(steps, by);
-/** Whether the sidebar's Back and Forward have a step to go to. */
-export function useCanGo() {
-  changed.useValue();
-  return { back: canGo(-1), forward: canGo(1) };
-}
-/** Whether the town's Back has a step of this visit to go back to. */
-export function useTownCanGo() {
-  changed.useValue();
-  const before = steps && steps.list[steps.at - 1];
-  return { back: !!town && before?.town?.visit === town.visit, forward: canGo(1) };
-}
-
-/** For tests: forget every step. */
-export function resetNav() {
-  steps = null;
-  town = undefined;
-}
+/** Whether Back and Forward have a page to go to. */
+export const useCanGo = () => shown.useValue();

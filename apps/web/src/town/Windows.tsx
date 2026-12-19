@@ -18,12 +18,11 @@ import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { useCarry } from '#src/town/carryWindow.ts';
 import { usePush } from '#src/town/pushWindow.ts';
 import { stacked } from '#src/town/columns.ts';
-import { stepTown, type NearStop } from '#src/town/history.ts';
 import { useNearTab, type NearUp } from '#src/town/nearTab.ts';
 import { atTop, SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { useOpenSide } from '#src/town/openSide.ts';
-import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
+import { useWindowWalk } from '#src/town/windowWalk.ts';
 import {
   closedIn,
   columnIn,
@@ -73,9 +72,6 @@ type Shown = {
   /** Whether the nearby window has the keys, as a window last pressed or brought up has them; `nearHold` gives them to it or takes them. */
   nearKeys: boolean;
   nearHold: (holds: boolean) => void;
-  /** The step a Back or Forward just brought, with the nearby window it keeps; `takeBrought` once the nearby window follows it. */
-  brought: { near: NearStop | null } | null;
-  takeBrought: () => void;
   /** How much of the town's right the right window takes, in px: what sits at the bottom right stays left of it. */
   rightCover: number;
   /** And of its left, the left window. */
@@ -93,8 +89,6 @@ const TownShown = createContext<Shown>({
   nearUp: () => {},
   nearKeys: false,
   nearHold: () => {},
-  brought: null,
-  takeBrought: () => {},
   rightCover: 0,
   leftCover: 0,
   clearLeft: () => {},
@@ -123,14 +117,10 @@ type SetWindows = (next: Windows | ((v: Windows) => Windows)) => void;
 export function TownWindows({
   iconFor,
   windows: [w, setW],
-  brought,
-  onTaken,
   children,
 }: {
   iconFor: IconFor;
   windows: readonly [Windows, SetWindows];
-  brought: Shown['brought'];
-  onTaken: () => void;
   children: ReactNode;
 }) {
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
@@ -139,16 +129,21 @@ export function TownWindows({
   const panesFocus = (want && paneShowing(w, want)?.id) || focusIn(w, chosen);
   // The nearby window takes the keys as it comes up or is pressed, and gives them back as a window is pressed or brought up.
   const [nearKeys, nearHold] = useState(false);
+  // The map pressed last: Back and Forward walk the town's places, not a window's tab.
+  const [onMap, setOnMap] = useState(false);
   const setFocus = (pane: string) => {
     setChosen(pane);
     setWant(null);
     nearHold(false);
+    setOnMap(false);
   };
   /** The keys go to the window what is asked comes up in, from the nearby window too. */
   const keysTo = ({ opens, from }: Asked) => {
     setWant({ opens, from });
     nearHold(false);
+    setOnMap(false);
   };
+  useWindowWalk(w, setW, onMap || nearKeys ? '' : panesFocus);
   const area = useRef<HTMLDivElement>(null);
   // On a phone's width nothing floats: the left window joins the sheet under the picture.
   const { width, narrow } = useWidth(area, () => setW(sheetOf));
@@ -169,8 +164,6 @@ export function TownWindows({
     if (!a) return;
     if (a.type === 'swap') setKeys((k) => ({ left: k.right, right: k.left }));
     const asked = a.type === 'tree' ? a.action : a;
-    // Bringing something up is a step Back returns from, as on the main screen; moving and resizing windows is not.
-    if (a.type === 'show' || a.type === 'reopen' || STEPS.has(asked.type as Action['type'])) stepTown();
     const grow = a.type === 'tree' ? growFor(a.action) : null;
     const gone = closedIn(w, a);
     placing.noteAct(w, a);
@@ -305,8 +298,7 @@ export function TownWindows({
         return setFocus(top.tab.pane);
       }
       if ('move' in d) return place({ from: d.move.pane, tabs: d.move.tabs ?? [d.move.tab], shown: d.move.tab }, side);
-      // A thing dragged in is brought up as a click brings it up: a step Back returns from, with the keys.
-      stepTown();
+      // A thing dragged in is brought up as a click brings it up, with the keys.
       place({ ...d.open, title: labelOf(d.open.opens) }, side);
       keysTo(d.open);
     },
@@ -329,8 +321,6 @@ export function TownWindows({
     // With no window left to hold them, the keys are the nearby window's.
     nearKeys: nearKeys || !panesFocus,
     nearHold,
-    brought,
-    takeBrought: onTaken,
     rightCover,
     leftCover,
     clearLeft,
@@ -345,7 +335,12 @@ export function TownWindows({
         className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${narrow ? 'flex-col' : ''}`}
       >
         {/* A press moving over the picture would select every name on it, and a tab dragged then would carry them. */}
-        <div {...{ [PANE_PLACE]: SCENE }} className="relative flex min-h-0 min-w-0 flex-1 select-none" {...sceneDrop.handlers}>
+        <div
+          {...{ [PANE_PLACE]: SCENE }}
+          onPointerDown={() => setOnMap(true)}
+          className="relative flex min-h-0 min-w-0 flex-1 select-none"
+          {...sceneDrop.handlers}
+        >
           {children}
         </div>
         {sheet && (
