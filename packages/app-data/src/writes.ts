@@ -20,7 +20,7 @@ import type {
 } from '@handline/client';
 import { edit, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter } from '#src/account-after.ts';
-import { accountRemove } from '#src/account-remove.ts';
+import { accountLoginCancel, accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
 import { classify, isRefused, isSettled } from '#src/errors.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
@@ -302,6 +302,7 @@ const askedDirty = (e: unknown) => {
 
 export const patches: Record<string, Patch> = {
   'account.remove': accountRemove,
+  'account.login_cancel': accountLoginCancel,
   ...chatWrites,
   ...runWrites,
   ...rowWrites,
