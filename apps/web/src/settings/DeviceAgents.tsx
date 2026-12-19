@@ -6,7 +6,7 @@ import { DeviceLine, END } from '#src/settings/DeviceLine.tsx';
 import { Processes } from '#src/settings/Processes.tsx';
 import { agentGroups, sumUse, type AgentRow, type Use } from '#src/settings/data/deviceAgents.ts';
 import type { Load } from '#src/settings/data/load.ts';
-import type { DeviceRow } from '#src/settings/data/devices.ts';
+import { isSpare, type DeviceRow } from '#src/settings/data/devices.ts';
 import { WorkspaceTitle } from '#src/settings/WorkspaceTitle.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
@@ -64,7 +64,7 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
           ))}
         </div>
       )}
-      {keys.length === 0 && <p className="text-sm text-muted">No agents running</p>}
+      {keys.length === 0 && <p className="text-sm text-muted">{isSpare(row) ? 'No workspace on this Mac' : 'No agents running'}</p>}
     </section>
   );
 }

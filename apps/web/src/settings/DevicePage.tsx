@@ -9,7 +9,7 @@ import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
-import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
+import { canUpdate, isSpare, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -114,6 +114,11 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             <span className="flex items-center gap-2 text-sm text-muted">
               {row.kind && KIND_WORD[row.kind]}
               {row.master && ' · Main'}
+              {isSpare(row) && (
+                <span title="Keeps a live board copy" className="rounded-full border border-border px-2 text-xs leading-5">
+                  Spare
+                </span>
+              )}
               {/* The switch says On or Off; only a state it cannot show is written. */}
               {(row.state === 'offline' || row.state === 'starting') && (
                 <>
