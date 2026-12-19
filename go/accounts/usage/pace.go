@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/states"
 )
 
 // An account's weekly pace: a token bucket on the week, refilled linearly (the week's quota is spent as the week passes) with a 10% burst
@@ -87,6 +88,15 @@ func PaceOf(st *AccountStatus, now float64) *Pace {
 
 // PaceNow is the account's pace now.
 func (e *Env) PaceNow(acct string) *Pace { return PaceOf(e.Read(acct), e.now()) }
+
+// WeekLineOf is the percent of an account's week at which agents move off it under the usage policy: fast runs the week to its limit
+// (states.WeekWallPct), pace keeps the last of it (states.MoveBeforeWeekPct).
+func WeekLineOf(cfg Config) int {
+	if config.UsagePolicy.In(cfg) == config.PolicyFast {
+		return states.WeekWallPct
+	}
+	return states.MoveBeforeWeekPct
+}
 
 // OverPace is why no extra hands start on any of accts under the usage policy: each is over its pace for the week. "" when the policy
 // is fast, or one of them is behind, ahead or of unknown pace, or there are none.

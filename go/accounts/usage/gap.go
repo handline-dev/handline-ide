@@ -45,7 +45,7 @@ func weekGap(st *AccountStatus, ld *Load) (float64, bool) {
 	return float64(max(0, LongBlock-*used))*f/(left/3600) - ld.USDPerH, true
 }
 
-// weekLastsS is how long the week takes to reach MoveBeforeWeekPct with the agents working there and agent, with what the starts its
+// weekLastsS is how long the week takes to reach its WeekLine with the agents working there and agent, with what the starts its
 // reading cannot show cost it; ok false where the week or its factor is unknown.
 func weekLastsS(st *AccountStatus, ld *Load, agent string) (float64, bool) {
 	week := st.LongTrusted()
@@ -66,7 +66,7 @@ func weekLastsS(st *AccountStatus, ld *Load, agent string) (float64, bool) {
 	if st.Long.Reset != 0 {
 		resetIn = float64(st.Long.Reset) - st.NowS()
 	}
-	return LastsS(float64(*week)+startUSD/f.Long.USDPerPct, float64(states.MoveBeforeWeekPct), rate, resetIn), true
+	return LastsS(float64(*week)+startUSD/f.Long.USDPerPct, float64(states.WeekLine(st.WeekLine)), rate, resetIn), true
 }
 
 // standingOf is the account's Standing for agent; shortLasts is how long its 5-hour window lasts to its line with agent (ShortFit), nil

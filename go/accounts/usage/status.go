@@ -88,6 +88,9 @@ type AccountStatus struct {
 	AsOf *float64
 	// Clock is the wall clock behind a nil AsOf, in unix seconds.
 	Clock func() float64
+	// WeekLine is the percent of its week at which agents move off it and a new start goes elsewhere (WeekLineOf its usage policy); 0
+	// is states.MoveBeforeWeekPct.
+	WeekLine int
 	// RefusedAt is when the vendor refused a turn on the account at a usage limit since the reading, 0 for none: newer than any figure here.
 	RefusedAt int64
 	// SubEnd is when a one-month subscription stops being usable, 0 when none.

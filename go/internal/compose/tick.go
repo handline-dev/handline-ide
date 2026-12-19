@@ -388,7 +388,7 @@ type tickUsage struct {
 
 func statusOf(st *usage.AccountStatus) tick.Status {
 	out := tick.Status{ModelID: st.ModelID, SessionID: st.SessionID, TranscriptPath: st.Transcript,
-		ShortTrusted: st.ShortTrusted(), LongTrusted: st.LongTrusted()}
+		ShortTrusted: st.ShortTrusted(), LongTrusted: st.LongTrusted(), WeekLine: st.WeekLine}
 	if used := st.TrustedCtxUsed(); used != nil {
 		n := int(*used)
 		out.TrustedCtxUsed = &n

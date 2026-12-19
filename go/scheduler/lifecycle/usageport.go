@@ -33,7 +33,7 @@ func (u *UsageAdapter) Wall(acct, agent string) *usage.Wall {
 func (u *UsageAdapter) statusOf(acct string, st *usage.AccountStatus) AccountStatus {
 	out := AccountStatus{Exists: st.Exists, Stale: st.Stale(), AgeS: st.AgeS(), ShortTrusted: st.ShortTrusted(), LongTrusted: st.LongTrusted(),
 		ShortLabel: st.Short.Label(), LongLabel: st.Long.Label(), ShortReset: st.Short.Reset, LongReset: st.Long.Reset, Unmetered: st.Unmetered,
-		Paused: u.Env.PausedWhy(acct) != ""}
+		Paused: u.Env.PausedWhy(acct) != "", WeekLine: st.WeekLine}
 	return out
 }
 

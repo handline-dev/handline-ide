@@ -264,6 +264,10 @@ func TestAnIdleAgentPastMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t *test
 	if actions := supervise(tk, "a"); !w.did("handoff a usage_early other") {
 		t.Fatalf("the week at states.MoveBeforeWeekPct did not hand it off: %v %v", actions, w.calls)
 	}
+	tk, w = setup(Status{ShortTrusted: pct(10), LongTrusted: pct(99), WeekLine: states.WeekWallPct})
+	if actions := supervise(tk, "a"); w.did("handoff") {
+		t.Fatalf("a week run to its limit is not left at 99%%: %v %v", actions, w.calls)
+	}
 	// Waiting on the note its handoff asked for, the work waits and nothing is handed off again.
 	tk, w = setup(Status{ShortTrusted: pct(92)})
 	if err := db.MarkNoteWait(tk.Q, "a", states.EarlyUsageTrigger, 10_000); err != nil {

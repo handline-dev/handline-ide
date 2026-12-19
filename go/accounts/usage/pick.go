@@ -628,14 +628,14 @@ func sortedByCandidate(reasons []Reason, names []string) []Reason {
 }
 
 // startUnfit is why an account that may take work is not a first choice for a new start, "" when it is: at or past the lines an agent
-// moves off early (states.MoveBeforePct of the 5-hour window, MoveBeforeWeekPct of the week), or its 5-hour window would not last MinStretchS
+// moves off early (states.MoveBeforePct of the 5-hour window, its WeekLine of the week), or its 5-hour window would not last MinStretchS
 // before its line with one more agent (ShortFit). Also how long that window would last.
 func startUnfit(st *AccountStatus, ld *Load, pct *int, agent string) (string, *float64) {
 	why, lasts := ShortFit(st, ld, pct, agent, states.MoveBeforePct)
 	if pct != nil && *pct >= states.MoveBeforePct {
 		why = fmt.Sprintf("%s %d%%, at or past %d%%, where agents move off", st.Short.Label(), *pct, states.MoveBeforePct)
-	} else if week := st.LongTrusted(); week != nil && *week >= states.MoveBeforeWeekPct {
-		why = fmt.Sprintf("%s %d%%, at or past %d%%, where agents move off", st.Long.Label(), *week, states.MoveBeforeWeekPct)
+	} else if week, line := st.LongTrusted(), states.WeekLine(st.WeekLine); week != nil && *week >= line {
+		why = fmt.Sprintf("%s %d%%, at or past %d%%, where agents move off", st.Long.Label(), *week, line)
 	}
 	return why, lasts
 }

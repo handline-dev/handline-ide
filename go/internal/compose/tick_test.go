@@ -544,3 +544,10 @@ func TestTheTickMovesAgentsOffAPausedAccount(t *testing.T) {
 		t.Fatal("the tick does not see which account is paused")
 	}
 }
+
+// The tick judges an early move at the week's line the account's reading carries.
+func TestTheTicksStatusCarriesTheWeekLine(t *testing.T) {
+	if got := statusOf(&usage.AccountStatus{WeekLine: states.WeekWallPct}).WeekLine; got != states.WeekWallPct {
+		t.Fatalf("%d", got)
+	}
+}

@@ -27,7 +27,7 @@ func (m *Manager) moveReason(trigger, from string) string {
 	case states.EarlyUsageTrigger:
 		w := short
 		switch {
-		case st.LongTrusted != nil && *st.LongTrusted >= states.MoveBeforeWeekPct:
+		case st.LongTrusted != nil && *st.LongTrusted >= states.WeekLine(st.WeekLine):
 			w = long
 			w.Pct = *st.LongTrusted
 		case st.ShortTrusted != nil:

@@ -8,6 +8,8 @@ type Status struct {
 	ModelID, SessionID, TranscriptPath string
 	TrustedCtxUsed                     *int
 	ShortTrusted, LongTrusted          *int
+	// WeekLine is the percent of its week at which an agent moves off the account (states.WeekLine).
+	WeekLine int
 }
 
 // AccountReading is which account an agent's usage is landing on and how that is known ("recorded", "reported" or

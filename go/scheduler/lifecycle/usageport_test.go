@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -191,5 +192,18 @@ func TestAnAccountThatRefusedATurnSinceItsReadingIsAtItsLimit(t *testing.T) {
 	env.Now = func() float64 { return float64(usageNow + 1800) }
 	if w := l.wallOf("old", "w", measured); w == nil || w.Reset != usageNow+3600 || u.Admit("old", "w", "claude").Fits {
 		t.Fatalf("a stale reading at the wall: %+v", w)
+	}
+}
+
+// The week's line an account is left at comes with its reading: under the fast policy, its limit.
+func TestTheUsageAdapterCarriesTheWeekLineOfTheUsagePolicy(t *testing.T) {
+	env := usageHome(t, map[string]map[string]any{"a": liveAccount(10, 99, 3600)})
+	u := &UsageAdapter{Env: env, Q: openDB(t)}
+	if got := u.Read("a").WeekLine; got != states.MoveBeforeWeekPct {
+		t.Fatalf("pace keeps the last of the week: %d", got)
+	}
+	env.Config = func() usage.Config { return usage.Config{config.UsagePolicy.Name: config.PolicyFast} }
+	if got := u.ReadAs("a", "x").WeekLine; got != states.WeekWallPct {
+		t.Fatalf("fast runs the week to its limit: %d", got)
 	}
 }

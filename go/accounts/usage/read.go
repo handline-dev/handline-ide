@@ -203,6 +203,7 @@ func (e *Env) Read(acct string) *AccountStatus {
 func (e *Env) ReadFile(acct, path string) *AccountStatus {
 	st := &AccountStatus{Account: acct, Clock: e.now, Short: AcctWindow{Readable: true}, Long: AcctWindow{Readable: true}}
 	cfg := e.config()
+	st.WeekLine = WeekLineOf(cfg)
 	if end, ok := cfg.EndOf(acct); ok {
 		st.SubEnd = float64(end.Unix())
 	}

@@ -59,9 +59,9 @@ var (
 	// AccountSplit is how agents are spread over accounts: SplitAuto places and moves them; SplitManual never does, and an agent stays on
 	// the account it is on and waits at its wall (a person's move still goes). Global and per agent.
 	AccountSplit = choice("account_split", SplitAuto, SplitManual)
-	// UsagePolicy is whether extra hands (a subagent, a seat) start while an account is over its pace: PolicyPace starts them only while
-	// there is room on pace; PolicyFast starts them until an account's limit. Neither holds an agent's own work or decides which account
-	// anything runs on.
+	// UsagePolicy is how far an account is run: PolicyPace starts extra hands (a subagent, a seat) only while there is room on pace, and
+	// agents move off an account short of its weekly limit; PolicyFast starts them until an account's limit, and runs its week to the
+	// limit before agents move off it, since what is left at its reset is lost. Neither holds an agent's own work.
 	UsagePolicy = choice("usage_policy", PolicyPace, PolicyFast)
 	// NetworkAddresses are the hosts the network listener serves (connection.addresses); unset serves -listen, and an empty list none.
 	NetworkAddresses = Words{Key{Name: "network_addresses", Kind: List, Check: HostNames}}

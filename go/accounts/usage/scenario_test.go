@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/kit/timefmt"
 )
 
@@ -325,18 +326,23 @@ func TestScenarioDNewStart(t *testing.T) {
 			t.Fatalf("picked %q (%v)", picked, err)
 		}
 	})
-	t.Run("D5 the lines: the 5-hour window's at states.MoveBeforePct, the week's at 98", func(t *testing.T) {
+	t.Run("D5 the lines: the 5-hour window's at states.MoveBeforePct, the week's at 98, at its limit under the fast policy", func(t *testing.T) {
 		for _, c := range []struct {
-			name        string
-			short, week int
-			over        bool
+			name, policy string
+			short, week  int
+			over         bool
 		}{
-			{"5h one under", 89, 10, false},
-			{"5h at it", 90, 10, true},
-			{"week one under", 10, 97, false},
-			{"week at 98", 10, 98, true},
+			{"5h one under", "", 89, 10, false},
+			{"5h at it", "", 90, 10, true},
+			{"week one under", "", 10, 97, false},
+			{"week at 98", "", 10, 98, true},
+			{"fast: week at 99", config.PolicyFast, 10, 99, false},
+			{"fast: 5h at it", config.PolicyFast, 90, 10, true},
 		} {
 			w := newWorld(t, map[string]acct{"a": {short: c.short, week: c.week}})
+			if c.policy != "" {
+				w.env.Config = func() Config { return Config{config.UsagePolicy.Name: c.policy} }
+			}
 			if _, why := w.pick([]string{"a"}, nil, ""); strings.Contains(why["a"], "where agents move off") != c.over {
 				t.Errorf("%s: %q", c.name, why["a"])
 			}

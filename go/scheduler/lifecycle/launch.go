@@ -53,6 +53,8 @@ type AccountStatus struct {
 	Unmetered bool
 	// Paused: the founder paused it; it takes no agent, pinned or not.
 	Paused bool
+	// WeekLine is the percent of its week at which agents move off it (states.WeekLine).
+	WeekLine int
 }
 
 // UsagePort is the accounts' usage status and load as launch reads them.

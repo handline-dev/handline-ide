@@ -204,7 +204,7 @@ func (t *Tick) handOff(agent string, trig Trigger, dest string, actions *[]strin
 	}
 }
 
-// earlyTrigger fires once the agent's account is at states.MoveBeforePct of its 5-hour window or states.MoveBeforeWeekPct of its week, and
+// earlyTrigger fires once the agent's account is at states.MoveBeforePct of its 5-hour window or its week line (states.WeekLine), and
 // MovePlan picks an account under both, which is dest; never on an assumed account.
 func (t *Tick) earlyTrigger(agent string, reading *AccountReading, st Status) (Trigger, string) {
 	if reading == nil || reading.Source == "assumed" {
@@ -212,7 +212,7 @@ func (t *Tick) earlyTrigger(agent string, reading *AccountReading, st Status) (T
 	}
 	at := func(v *int, line int) bool { return v != nil && *v >= line }
 	over := func(s Status) bool {
-		return at(s.ShortTrusted, states.MoveBeforePct) || at(s.LongTrusted, states.MoveBeforeWeekPct)
+		return at(s.ShortTrusted, states.MoveBeforePct) || at(s.LongTrusted, states.WeekLine(s.WeekLine))
 	}
 	if !over(st) || !t.Handoff.Movable(states.EarlyUsageTrigger) {
 		return Trigger{}, ""
@@ -223,7 +223,7 @@ func (t *Tick) earlyTrigger(agent string, reading *AccountReading, st Status) (T
 	}
 	why := fmt.Sprintf("5h window %d%% >= %d", *st.ShortTrusted, states.MoveBeforePct)
 	if !at(st.ShortTrusted, states.MoveBeforePct) {
-		why = fmt.Sprintf("weekly window %d%% >= %d", *st.LongTrusted, states.MoveBeforeWeekPct)
+		why = fmt.Sprintf("weekly window %d%% >= %d", *st.LongTrusted, states.WeekLine(st.WeekLine))
 	}
 	return Trigger{true, states.EarlyUsageTrigger, why}, dest
 }

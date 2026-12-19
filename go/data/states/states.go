@@ -41,13 +41,25 @@ const (
 	// EarlyUsageTrigger is a handoff short of the wall, at MoveBeforePct: a move to an account with room, never a wait for a reset.
 	EarlyUsageTrigger = "usage_early"
 	// MoveBeforePct is the percent of its account's 5-hour window at which an idle agent with work waiting moves to an account with room
-	// before it reaches the wall, and past which a new start goes elsewhere when another account fits; MoveBeforeWeekPct is its week's.
+	// before it reaches the wall, and past which a new start goes elsewhere when another account fits; MoveBeforeWeekPct is its week's
+	// under the pace usage policy (WeekLine).
 	MoveBeforePct     = 90
 	MoveBeforeWeekPct = 98
+	// WeekWallPct is the week's line under the fast usage policy: the week is run to its limit, since what is left of it at its reset
+	// is lost, and a turn that meets the wall moves on as at any wall.
+	WeekWallPct = 100
 	// CompactAskedKind is the event session.compact writes: the tick hands the agent off as for a full context until a handoff or a new
 	// session comes after it.
 	CompactAskedKind = "compact_asked"
 )
+
+// WeekLine is line, the percent of its week at which an account is left for another, or MoveBeforeWeekPct when none was given.
+func WeekLine(line int) int {
+	if line == 0 {
+		return MoveBeforeWeekPct
+	}
+	return line
+}
 
 // ParkReason is why the daemon parked or queued row, from the column its writer set.
 func ParkReason(row *db.AgentState) verdict.ParkReason {
