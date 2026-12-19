@@ -45,9 +45,6 @@ type Env struct {
 	Missing func() map[string]string
 	// Drops is this machine's drops folder; nil takes no dropped file.
 	Drops *drops.Store
-	// Where is the name of machine node ("" for this daemon's own) and whether it is the one the caller of c is on; nil serves no
-	// terminal.where.
-	Where func(c *rpc.Conn, node string) (machine string, here bool, err error)
 
 	mu    sync.Mutex
 	link  *ControlLink
@@ -98,9 +95,6 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("shell.close", rpc.Method{Handler: e.shellClose})
 	if e.Missing != nil {
 		s.Register("tools.install", rpc.Method{Handler: e.toolsInstall})
-	}
-	if e.Where != nil {
-		s.Register("terminal.where", rpc.Method{Handler: e.where})
 	}
 	if e.Holds != nil {
 		s.Register("terminal.input", rpc.Method{Handler: e.input})

@@ -11,7 +11,7 @@ import (
 )
 
 // A file the owner drops on a shell or command window that runs on another machine than their app is uploaded to that machine
-// (attachment.put's destination drop) and kept in its drops folder (kit/drops); terminal.where tells the app which windows those are.
+// (attachment.put's destination drop) and kept in its drops folder (kit/drops).
 
 // Drop takes a chunk of a file the owner dropped on shell or command window handle: kept in this machine's drops folder for a window
 // here, sent over its link to the runner for a window there.
@@ -125,16 +125,3 @@ func (e *Env) localHost() term.Backend {
 	return b
 }
 
-// where is terminal.where: the machine a terminal runs on, and whether that is the caller's own (Where).
-func (e *Env) where(c *rpc.Conn, params map[string]any) (any, error) {
-	handle, _, err := e.handleOf(map[string]any{"terminal": params["terminal"]})
-	if err != nil {
-		return nil, err
-	}
-	node, _, _ := e.onRunner(handle)
-	machine, here, err := e.Where(c, node)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"terminal": handle, "machine": machine, "here": here}, nil
-}

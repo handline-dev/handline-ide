@@ -130,19 +130,6 @@ func TestADropOnARunnersWindowGoesToTheRunner(t *testing.T) {
 	}
 }
 
-// terminal.where names the machine of a window and whether it is the caller's.
-func TestTerminalWhere(t *testing.T) {
-	r, _, _ := shellRig(t)
-	r.e.Where = func(_ *rpc.Conn, node string) (string, bool, error) { return "machine of " + node, node == "", nil }
-	got, err := r.e.where(person("casey"), map[string]any{"terminal": "%1"})
-	if m, _ := got.(map[string]any); err != nil || m["machine"] != "machine of " || m["here"] != true || m["terminal"] != "%1" {
-		t.Fatalf("a window here: %v %v", got, err)
-	}
-	if _, err := r.e.where(person("casey"), map[string]any{"terminal": "%9"}); err == nil {
-		t.Fatal("a handle the host does not list")
-	}
-}
-
 type callRelay struct {
 	node, method string
 	params       map[string]any

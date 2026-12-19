@@ -90,14 +90,6 @@ export type ToolInstalling = {
   host: string;
 };
 
-export type TerminalWhere = {
-  terminal: string;
-  /** The machine's name. */
-  machine: string;
-  /** The terminal runs on the caller's own machine. */
-  here: boolean;
-};
-
 export interface TerminalMethods {
   "terminal.attach": { params: {
   agent?: Who;
@@ -130,10 +122,6 @@ export interface TerminalMethods {
   "terminal.open": { params: {
   agent: Who;
 }; result: TerminalOpening };
-  "terminal.where": { params: {
-  /** A terminal handle, as terminal.attach takes it. */
-  terminal: string;
-}; result: TerminalWhere };
   "shell.open": { params: {
   agent?: Who;
   command?: string;
@@ -162,7 +150,6 @@ export const TERMINAL_METHODS: { [K in keyof TerminalMethods]: { role: Role; cal
   "terminal.resize": { role: "member", callers: null, write: true, since: 1 },
   "terminal.input": { role: "member", callers: null, write: true, since: 1 },
   "terminal.open": { role: "member", callers: null, write: false, since: 1 },
-  "terminal.where": { role: "member", callers: null, write: false, since: 1 },
   "shell.open": { role: "owner", callers: null, write: true, since: 1 },
   "shell.close": { role: "owner", callers: null, write: true, since: 1 },
   "tools.install": { role: "owner", callers: null, write: true, since: 1 },
@@ -170,11 +157,10 @@ export const TERMINAL_METHODS: { [K in keyof TerminalMethods]: { role: Role; cal
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TERMINAL_APP_CACHE: { [K in "terminal.attach" | "terminal.history" | "terminal.open" | "terminal.where" | "terminal.detach"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TERMINAL_APP_CACHE: { [K in "terminal.attach" | "terminal.history" | "terminal.open" | "terminal.detach"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "terminal.attach": false,
   "terminal.history": false,
   "terminal.open": false,
-  "terminal.where": false,
   "terminal.detach": false,
 };
 

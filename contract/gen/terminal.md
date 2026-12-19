@@ -10,7 +10,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `terminal.resize` | member | yes | `terminal`, `cols`, `rows`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, input_holder | uncached: resize |
 | `terminal.input` | member | yes | `terminal`, `data`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, terminal_lock, input_holder, unsupported | uncached: key |
 | `terminal.open` | member |  | `agent` | `TerminalOpening` | `not_found`, `bad_request`, `refused` | role, owner, unsupported | not cached |
-| `terminal.where` | member |  | `terminal` | `TerminalWhere` | `not_found`, `bad_request` |  | not cached |
 | `shell.open` | owner | yes | `agent?`, `command?`, `block?`, `request_id` | `ShellOpening` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: open shell |
 | `shell.close` | owner | yes | `terminal`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: close shell |
 | `tools.install` | owner | yes | `tool`, `request_id` | `ToolInstalling` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: install tool |
@@ -35,10 +34,6 @@ Raw keystrokes or pasted bytes into the terminal, from the input holder only. A 
 ### `terminal.open`
 
 Where an agent's terminal is and how to attach to it, for the one button that opens it when the agent needs you. With agent, a person opens the terminal of their own seat of another person's agent; another person's seat's terminal is refused (gate owner). Answers where the agent's own terminal is: the host (`tmux`), its handle, and `attach`, the command a client on the daemon's machine runs to see and answer it (`argv`, null when the host has no command; the client then uses `host` and `terminal`). It types nothing and answers nothing; the person at the terminal answers the dialog, which is the point (see x-dialogs). `focused` is true when the host was also asked to bring the terminal to the front (tmux select-window; best effort, false when it could not). Callers: the founder and a paired device (member); an agent is refused, gate role. An agent that is not registered is not_found (agent); one with no terminal, a structured agent among them, a closed one (it keeps the handle it had) and one whose terminal the host no longer lists are not_found (terminal). A device on another machine than the daemon's gets the same answer; `attach` names a local socket, so it is useful only where the daemon runs, and `local` says whether the caller is there (true for the unix socket, false over the network).
-
-### `terminal.where`
-
-Which machine a terminal runs on, and whether it is the caller's own: a file dropped on a shell or command window there is pasted by its path, elsewhere uploaded first (attachment.put, destination drop). `machine` is the name of the machine the terminal runs on, as Settings > Devices shows it; `here` is true when that is the machine the caller is on: the daemon's own over its unix socket, else the machine the caller's device joined as (an app on a lent Mac uses that Mac's device). A phone or a browser is on no machine: `here` is false. A handle the host does not list is not_found (terminal).
 
 ### `shell.open`
 

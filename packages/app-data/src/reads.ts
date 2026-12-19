@@ -74,8 +74,6 @@ export const NOT_QUERIES = [
   'desks.list',
   // The terminal's address (member); no screen reads it.
   'terminal.open',
-  // Which machine a terminal window runs on: asked when a file is dropped on it, never kept.
-  'terminal.where',
   // `hl inbox` and `hl read`: an agent's queue and one request whole. The app draws the founder's inbox from inbox.list.
   'inbox.queue',
   'request.read',

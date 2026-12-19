@@ -96,7 +96,6 @@ func (d *Daemon) wireTerminals() {
 	d.nodes.GitHubChanged = d.githubChanged
 	d.nodes.PushesChanged = d.nodesChanged
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
-	d.tchan.Where = d.terminalWhere
 	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged}
 	d.tchan.Holds = d.holds
 	d.webtabs = cfg.WebTabs
