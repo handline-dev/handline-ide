@@ -32,11 +32,10 @@ var leftoverDelivery = "(requests.kind = 'task' AND EXISTS (SELECT 1 FROM task_r
 	"WHERE l.request_id = requests.id AND t.done_evidence IS NULL AND t.discarded_by IS NULL " +
 	"AND requests.target IN (t.owner, " + ActingSQL("t") + ")))"
 
-// heldDelivery is a task delivery that landed unanswered: the task its target still holds, kept in its queue.
-const heldDelivery = "(requests.state = 'landed' AND requests.kind = 'task' AND requests.queue_order IS NOT NULL " +
-	"AND EXISTS (SELECT 1 FROM task_requests l JOIN tasks t ON t.id = l.task_id " +
-	"WHERE l.request_id = requests.id AND t.owner = requests.target " +
-	"AND t.done_evidence IS NULL AND t.discarded_by IS NULL))"
+// heldDeliveries is the task deliveries to the target (?1) that landed unanswered: the task they carry, open, it still holds, kept in its
+// queue. They are found from the open tasks it owns, not among every request it was ever sent.
+const heldDeliveries = "SELECT " + requestCols + " FROM requests WHERE id IN (SELECT l.request_id FROM tasks t JOIN task_requests l ON l.task_id = t.id " +
+	"WHERE t.owner = ?1 AND t.done_evidence IS NULL AND t.discarded_by IS NULL) AND target = ?1 AND state = 'landed' AND kind = 'task' AND queue_order IS NOT NULL"
 
 // Request is one requests row, with the Reason GetRequest adds.
 type Request struct {
@@ -210,7 +209,8 @@ func ChainMembers(q Q, chainID string) ([]*Request, error) {
 
 // QueuedFor is what the target has in line, by queue_order.
 func QueuedFor(q Q, target string) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND (state = 'queued' OR "+heldDelivery+") AND NOT "+leftoverDelivery+" ORDER BY queue_order, id", target)
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ?1 AND state = 'queued' AND NOT "+leftoverDelivery+
+		" UNION ALL "+heldDeliveries+" AND NOT "+leftoverDelivery+" ORDER BY queue_order, id", target)
 }
 
 // QueuedAwaiting is the requests queued for target that nothing has closed or landed, oldest first: the rows the stuck findings read.
