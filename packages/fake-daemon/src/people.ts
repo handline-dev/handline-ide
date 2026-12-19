@@ -31,12 +31,13 @@ export class FakePeople {
 
   list = (): { people: Person[] } => ({ people: this.people.filter((p) => !p.removed || p.display_name !== '') });
 
-  /** people.list as caller reads it: a person's own account on their own row, every one to an owner. */
+  /** people.list as caller reads it: a person's own account on their own row, every one to an owner. A member connection's caller key is
+   * the owner's, which is not its own row. */
   listFor(caller: string, role: string): { people: Person[] } {
     return {
       people: this.list().people.map((p) => {
         const account = this.accountOf(p.key);
-        return account && (role === 'owner' || p.key === caller) ? { ...p, account } : p;
+        return account && (role === 'owner' || (p.key === caller && caller !== OWNER)) ? { ...p, account } : p;
       }),
     };
   }

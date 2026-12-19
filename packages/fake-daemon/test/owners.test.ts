@@ -48,3 +48,17 @@ test("a member adds an account and logs it in, and is refused another person's a
   member.close();
   s.client.close();
 });
+
+test("a member connection reads no account on the owner's row while the main is signed in", async () => {
+  const s = setup();
+  await s.client.start();
+  await s.client.call('signin.start', { code: 'ok' });
+  const member = second(s.daemon, s.net, { role: 'member' });
+  await member.start();
+  const accounts = async (c: typeof member) =>
+    (await c.call('people.list', {})).people.flatMap((p) => (p.account ? [[p.key, p.account.email]] : []));
+  assert.deepEqual(await accounts(s.client), [['human', 'owner@example.com']]);
+  assert.deepEqual(await accounts(member), []);
+  member.close();
+  s.client.close();
+});
