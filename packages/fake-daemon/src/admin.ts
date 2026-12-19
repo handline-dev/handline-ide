@@ -187,6 +187,8 @@ export class FakeAdmin {
     });
     this.lent.set(d.id, { node: `n-${d.id}`, on: d.on, row: d.lent ?? {} });
   }
+  /** A joined machine's name, its device's; the node id for any other. */
+  nodeName = (node: string): string => this.devices.find((d) => this.lent.get(d.id)?.node === node)?.name ?? node;
   /** The pushes from `node` that waited for `person`'s GitHub go through once it is connected there; whether any did. */
   githubConnected(node: string, person: string): boolean {
     const row = [...this.lent.values()].find((n) => n.node === node)?.row;

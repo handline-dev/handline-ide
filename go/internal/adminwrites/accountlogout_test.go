@@ -82,7 +82,7 @@ func TestAccountLogoutIsRefusedWhileAnAgentOfItRunsOnThatMachine(t *testing.T) {
 			params = `{"account":"main","machine":"` + machine + `","request_id":"r` + machine + `"}`
 		}
 		m := r.one("account.logout", params)
-		if r.code(m) != "refused" || !strings.Contains(r.reason(m), "session open there for "+agent) || strings.Contains(r.reason(m), ", ") {
+		if r.code(m) != "refused" || !strings.Contains(r.reason(m), "session open there for <@"+agent+">") || strings.Contains(r.reason(m), ", ") {
 			t.Fatalf("on %q: %v", machine, m)
 		}
 	}

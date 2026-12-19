@@ -16,6 +16,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -285,7 +286,7 @@ func (a Accounts) RemovePreview(q *sql.DB, acct string) (would bool, lines []str
 	if !ok {
 		return false, []string{"would refuse: " + why}, nil
 	}
-	lines = []string{fmt.Sprintf("would remove account '%s':", acct)}
+	lines = []string{fmt.Sprintf("would remove account '%s':", AccountLabel(q, acct))}
 	if argv, _ := a.LogoutArgv(acct); len(argv) > 0 {
 		lines = append(lines, "  log it out with `"+strings.Join(argv, " ")+"`")
 	} else {
@@ -303,7 +304,7 @@ func (a Accounts) RemovePreview(q *sql.DB, acct string) (would bool, lines []str
 			rows.Close()
 			return false, nil, err
 		}
-		on = append(on, n)
+		on = append(on, addr.Ref(n))
 	}
 	rows.Close()
 	if len(on) > 0 {
@@ -340,6 +341,7 @@ func (a Accounts) RemoveOfRemoved(q *sql.DB, acct string, run func(argv []string
 
 func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map[string]string) int,
 	plan func(q *sql.DB, acct string) (bool, string, error), elsewhere map[string][]string) (string, error) {
+	name := AccountLabel(q, acct)
 	ok, why, err := plan(q, acct)
 	if err != nil {
 		return "", err
@@ -365,7 +367,7 @@ func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map
 	if argv, env := a.LogoutArgv(acct); len(argv) > 0 {
 		if code := run(argv, env); code != 0 || a.LoggedIn(acct) {
 			return "", &RemoveRefused{fmt.Sprintf("logout failed - '%s' is still logged in, so it stays. Run `%s` with %s=%s and try again.",
-				acct, strings.Join(argv, " "), ConfigDirEnv(AccountVendor(a.Home, acct)), mustConfigDir(a.Home, acct))}
+				name, strings.Join(argv, " "), ConfigDirEnv(AccountVendor(a.Home, acct)), mustConfigDir(a.Home, acct))}
 		}
 	}
 	os.Remove(marker)
@@ -395,12 +397,21 @@ func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map
 		return "", err
 	}
 	if err := os.RemoveAll(dir); err != nil {
-		return "", fmt.Errorf("account '%s' is off the roster, but its folder %s was not deleted: %w", acct, dir, err)
+		return "", fmt.Errorf("account '%s' is off the roster, but its folder %s was not deleted: %w", name, dir, err)
 	}
-	return fmt.Sprintf("removed account '%s' (logged out, folder deleted)", acct), nil
+	return fmt.Sprintf("removed account '%s' (logged out, folder deleted)", name), nil
 }
 
 func mustConfigDir(home, acct string) string {
 	d, _ := AccountConfigDir(home, acct)
 	return d
+}
+
+// AccountLabel is the name the account is shown by: the label its row keeps, else its key.
+func AccountLabel(q db.Q, acct string) string {
+	var label sql.NullString
+	if err := q.QueryRow("SELECT label FROM accounts WHERE name = ?", acct).Scan(&label); err == nil && strings.TrimSpace(label.String) != "" {
+		return label.String
+	}
+	return acct
 }

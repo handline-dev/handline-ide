@@ -7,7 +7,7 @@ import { SELF_NODE } from '#src/usage.ts';
 type Login = { login_id: string; state: 'waiting' | 'done' | 'failed' | 'cancelled'; machine: string; account?: string };
 type Host = {
   emit(topic: Topic, type: string, f?: { data?: Record<string, unknown> }): void;
-  admin: { githubConnected(node: string, person: string): boolean };
+  admin: { githubConnected(node: string, person: string): boolean; nodeName(node: string): string };
 };
 
 export class FakeGithub {
@@ -28,7 +28,10 @@ export class FakeGithub {
     switch (method) {
       case 'github.list': {
         const login = this.logins.get(caller);
-        return { connections: this.connections.map((c) => ({ ...c })), ...(login ? { login: { ...login } } : {}) };
+        return {
+          connections: this.connections.map((c) => ({ ...c, machine_name: this.host.admin.nodeName(c.machine) })),
+          ...(login ? { login: { ...login } } : {}),
+        };
       }
       case 'github.connect':
         return this.connect({ caller, machine: typeof p.machine === 'string' ? p.machine : SELF_NODE, ok });

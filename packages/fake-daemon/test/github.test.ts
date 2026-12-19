@@ -4,7 +4,7 @@ import { FakeGithub } from '#src/github.ts';
 import { SELF_NODE } from '#src/usage.ts';
 
 const ok = (said: string, extra?: object) => ({ accepted: true, said, ...extra });
-const admin = { githubConnected: () => false };
+const admin = { githubConnected: () => false, nodeName: (node: string) => (node === SELF_NODE ? 'Mac mini' : node) };
 const by = { caller: 'p2', ok };
 
 test('github.connect waits, then connects the caller and says people.changed at each move; a cancel ends a waiting login', async () => {
@@ -16,7 +16,7 @@ test('github.connect waits, then connects the caller and says people.changed at 
   assert.throws(() => g.call('github.connect', {}, by), { code: 'refused' });
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(g.call('github.list', {}, by), {
-    connections: [{ person: 'p2', login: 'octo-fake', name: 'Octo Fake', machine: SELF_NODE }],
+    connections: [{ person: 'p2', login: 'octo-fake', name: 'Octo Fake', machine: SELF_NODE, machine_name: 'Mac mini' }],
     login: { login_id: started.login_id, state: 'done', machine: SELF_NODE, account: 'octo-fake' },
   });
   g.loginMs = 10_000;

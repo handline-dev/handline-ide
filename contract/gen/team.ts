@@ -345,6 +345,8 @@ export interface TeamMethods {
       name: string;
       /** The node id of the machine it is connected on: a runner's as its heartbeat names it. */
       machine: string;
+      /** The machine's name (its device's); the node id when the cluster knows no such node. */
+      machine_name: string;
     }[];
     /** The caller's latest GitHub login since the daemon started; absent when there is none. */
     login?: {

@@ -57,7 +57,7 @@ func (e *Env) mayUseAccount(c *rpc.Conn, acct string) error {
 		return err
 	}
 	if !kept {
-		return refused(acct+" is another person's account: you can log in only your own", "role")
+		return refused(e.accountLabel(acct)+" is another person's account: you can log in only your own", "role")
 	}
 	return nil
 }

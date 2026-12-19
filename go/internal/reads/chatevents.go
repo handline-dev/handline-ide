@@ -67,7 +67,7 @@ var ownKinds = []string{"moved_account", db.MoveFailedKind, team.ToolMovedKind, 
 // ownItemOf is an ownKinds event as a transcript item: account_moved (cause manual for a person's move, policy for the daemon's; an
 // event written before moves kept a reason reads one from its trigger), move_failed, tool_moved, concurrent_work or macos_answered; false
 // for any other event.
-func ownItemOf(ev row) (map[string]any, bool) {
+func ownItemOf(ev row, label func(string) string) (map[string]any, bool) {
 	p := decodeObject(ev.str("payload"))
 	id, at := itemID(ev.i("ts"), itemTask, ev.i("id")), ts(ev["ts"])
 	switch ev.str("kind") {
@@ -80,7 +80,7 @@ func ownItemOf(ev row) (map[string]any, bool) {
 		resumed, _ := p["resumed"].(bool)
 		reason := text(p["reason"])
 		if reason == "" {
-			reason = states.MovedWhy(text(p["trigger"]), text(p["from"]))
+			reason = states.MovedWhy(text(p["trigger"]), label(text(p["from"])))
 		}
 		return map[string]any{"id": id, "at": at, "kind": "account_moved", "account_moved": map[string]any{"from": text(p["from"]),
 			"to": text(p["to"]), "cause": cause, "note_written": written, "resumed": resumed, "reason": reason}}, true
