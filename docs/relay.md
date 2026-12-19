@@ -15,6 +15,9 @@ and the app.
   simply connects again.
 - The connection lasts while its token does: the first frame after the token's `exp` closes it with code `4001`,
   and the device connects again with a new token. A cluster the account server does not know gets `401`.
+- When the account server removes a device (or a person, which ends their devices), the relay closes that device's
+  connection at once with code `4003` and answers a connect with its id `403 {"error": "removed"}` until the longest token it could
+  hold has ended (24 h). The other devices are not touched. A new allowance reaches the open connections the same way.
 
 ## Frames
 
