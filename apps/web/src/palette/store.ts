@@ -1,5 +1,6 @@
 // The palette's two small stores: whether it is open, and what was on screen lately (kept per browser, a convenience of this viewer).
 import { withRecent } from '@handline/app-core/shared';
+import { placeOf } from '#src/layout/address.ts';
 import { opened, shellHandle } from '#src/layout/kinds.tsx';
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';
@@ -10,7 +11,7 @@ export const closePalette = () => open.set(false);
 export const togglePalette = () => open.set(!open.get());
 export const usePaletteOpen = open.useValue;
 
-const KEY = 'palette:recent';
+const KEY = 'palette:recent-places';
 const stored = read<unknown>(KEY, []);
 const recent = createStore<string[]>(Array.isArray(stored) ? stored.filter((o): o is string => typeof o === 'string') : []);
 
@@ -25,7 +26,8 @@ const kept = (opens: string) => {
 const current = createStore<string | undefined>(undefined);
 
 /** Notes what the focused tab shows, newest first. */
-export function noteRecent(opens: string | undefined) {
+export function noteRecent(address: string | undefined) {
+  const opens = address === undefined ? undefined : placeOf(address);
   current.set(opens);
   if (!opens || !kept(opens) || recent.get()[0] === opens) return;
   const next = withRecent(recent.get(), opens);

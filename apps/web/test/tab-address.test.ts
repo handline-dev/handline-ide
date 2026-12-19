@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { mountKey, requestsOf, requestsRoute, sameTab } from '#src/layout/address.ts';
+import { mountKey, placeOf, requestsOf, requestsRoute, sameTab } from '#src/layout/address.ts';
 import { reduce, type Node } from '#src/layout/tree.ts';
 import { chosenFor, keep, type Chosen } from '#src/requests/chosen.ts';
 
 const row = (key: string, task: number | null = 1): Chosen => ({ key, at: 0, task, cluster: '' });
 
 describe('tab address', () => {
+  it('a place is the address without its inner route', () => {
+    expect(placeOf('requests/7')).toBe('requests');
+    expect(placeOf('requests')).toBe('requests');
+    expect(placeOf('task:3')).toBe('task:3');
+  });
+
   it('carries the chosen request row and gives it back', () => {
     for (const key of ['turn:task:12', 'east/decided:5', '/hr:3']) expect(requestsRoute(requestsOf(key))).toBe(key);
     expect(requestsOf(null)).toBe('requests');
