@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Node } from '@handline/client';
-import { canUpdate, deviceRows, hasUpdate, isStale, updateSaid } from '#src/settings/data/devices.ts';
+import { canUpdate, deviceRows, hasUpdate, isStale } from '#src/settings/data/devices.ts';
 import { failedLine } from '#src/ui/toastFailed.ts';
 import { pairingFrom } from '#src/settings/data/pair.ts';
 
@@ -168,17 +168,6 @@ describe('hasUpdate', () => {
     expect(hasUpdate(row([own], behind))).toBe(true);
     expect(hasUpdate(row([], behind))).toBe(false);
     expect(hasUpdate(row([own], { ...behind, update_to: null }))).toBe(false);
-  });
-});
-
-describe('updateSaid', () => {
-  it('says the devices updating, each refusal with its reason, or that none had an update', () => {
-    expect(updateSaid({ updated: [{ name: 'Mac mini' }], refused: [{ name: 'Air', reason: 'it is offline' }] })).toEqual([
-      { text: 'Updating Mac mini', tone: 'info' },
-      { text: 'Air was not updated: it is offline', tone: 'warning' },
-    ]);
-    expect(updateSaid({ updated: [{ name: 'A' }, { name: 'B' }] })[0]?.text).toBe('Updating A, B');
-    expect(updateSaid({ updated: [], refused: [] })).toEqual([{ text: 'Nothing to update', tone: 'info' }]);
   });
 });
 

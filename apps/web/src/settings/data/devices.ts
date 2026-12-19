@@ -66,19 +66,6 @@ export const toFix = (r: DeviceRow) => r.blockers.find((b) => !passesByItself(b)
 /** Its own person updates a Mac on another build that does not take the master's by itself, or whose app has a newer version ready. */
 export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.updating) || !!r.appReady);
 
-type Named = { name?: string };
-export type UpdateSaid = { text: string; tone: 'info' | 'warning' };
-
-/** What an Update press came to, one toast each: the devices updating, each refusal with its reason, or that none had an update. */
-export function updateSaid({ updated = [], refused = [] }: { updated?: Named[]; refused?: (Named & { reason?: string })[] }): UpdateSaid[] {
-  const said: UpdateSaid[] = [];
-  if (updated.length) said.push({ text: `Updating ${updated.map((u) => u.name ?? 'a device').join(', ')}`, tone: 'info' });
-  for (const r of refused)
-    said.push({ text: `${r.name ?? 'A device'} was not updated: ${r.reason ?? 'no reason given'}`, tone: 'warning' });
-  if (!said.length) said.push({ text: 'Nothing to update', tone: 'info' });
-  return said;
-}
-
 const RUNNER_KINDS: ReadonlySet<string> = new Set(['mac', 'server']);
 
 function stateOf(on: boolean, { online, heard }: { online: boolean; heard: boolean }): State {
@@ -241,8 +228,7 @@ export function useDevices() {
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
     update: (row: DeviceRow) =>
       said(() => update.mutateAsync({ device: row.id })).then(() => {
-        const [told] = updateSaid({ updated: [{ name: row.name }] });
-        if (told) toast(told.text, { tone: told.tone });
+        toast(`Updating ${row.name}`, { tone: 'info' });
       }),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
