@@ -11,6 +11,7 @@ import { leftovers, rmBundle, STAGING, swapBundle } from '#src/swap.ts';
 import { isMisplaced, moveToApplications, takeUpdateAfterMove } from '#src/app-place.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { quitQuietly } from '#src/ask.ts';
+import { keepWindowLook } from '#src/relaunch-window.ts';
 import { findRelease, findVersion, isChannel, ymlFile, type UpdateChannel } from '#src/update-channel.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
 import type { Follow } from '#src/pkg-follow.ts';
@@ -75,6 +76,7 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
     // The daemon keeps running through the swap; the relaunched app restarts it on the new bundle's handlined, a build of its own.
     swapAndRestart: async (staged) => {
       swapBundle(installedApp(), staged);
+      keepWindowLook();
       app.relaunch();
       quitQuietly(app);
     },

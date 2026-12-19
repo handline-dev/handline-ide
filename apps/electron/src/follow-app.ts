@@ -6,6 +6,7 @@ import path from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { relaunchCommand } from '#src/relaunch.ts';
 import { quitQuietly } from '#src/ask.ts';
+import { keepWindowLook } from '#src/relaunch-window.ts';
 import { BINS_NEXT, comparePage, Follower, peekMain, watchMain, WEB_NEXT } from '#src/follow.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
@@ -43,6 +44,7 @@ export function followMain(o: { dir: string; window: () => BrowserWindow | null;
     relaunch: () => {
       const c = relaunchCommand(process.pid, path.join(o.dir, 'apps', 'electron'));
       spawn(c.file, c.args, { detached: true, stdio: 'ignore' }).unref();
+      keepWindowLook();
       quitQuietly(app);
     },
   });
