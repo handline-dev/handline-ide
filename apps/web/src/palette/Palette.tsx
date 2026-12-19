@@ -114,8 +114,8 @@ function Panel({ narrow }: { narrow: boolean }) {
           role="combobox"
           aria-expanded
           aria-controls="palette-list"
-          aria-label="Go to or search"
-          placeholder="Go to, task number, or search"
+          aria-label="Agent, task number, or search"
+          placeholder="Agent, task number, or search"
           maxLength={200}
           spellCheck={false}
           autoComplete="off"
@@ -125,7 +125,7 @@ function Panel({ narrow }: { narrow: boolean }) {
       </div>
       <div ref={list} id="palette-list" role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto py-1">
         {sections.map((s, k) => (
-          <div key={s.title} role="group" aria-label={s.title} className="py-1">
+          <div key={k} role="group" aria-label={s.title} className="py-1">
             <div className="px-4 py-1 text-xs font-medium text-muted">{s.title}</div>
             {s.entries.map((entry, j) => {
               const i = firstOf[k] + j;
@@ -144,7 +144,7 @@ function Row({ entry, index, selected, onPoint }: { entry: Entry; index: number;
   const open = useOpenable(entry.opens, {
     here: entry.here,
     onOpen: () => {
-      closePalette();
+      if (!entry.stays) closePalette();
       entry.then?.();
     },
   });
@@ -160,7 +160,7 @@ function Row({ entry, index, selected, onPoint }: { entry: Entry; index: number;
       <span className="flex min-w-0 items-center gap-2">
         <span className="grid size-4 shrink-0 place-items-center text-muted">{entry.icon}</span>
         <span className="min-w-0 truncate text-fg">{entry.label}</span>
-        {entry.hint && <span className="ml-auto shrink-0 pl-2 text-xs text-muted">{entry.hint}</span>}
+        {entry.hint && <span className="shrink-0 truncate text-xs text-muted">{entry.hint}</span>}
       </span>
       {entry.note && <span className="truncate pl-6 text-xs text-muted">{entry.note}</span>}
     </div>

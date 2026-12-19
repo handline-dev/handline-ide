@@ -1,6 +1,6 @@
 // The places the palette goes to, from what the app's navigation already knows: the pages, the settings' sections and rows, the agents
 // and the workspaces of this Mac.
-import { byWorkspace, activityOf } from '@handline/app-core/shared';
+import { byWorkspace } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav, useRead } from '@handline/app-data';
 import { Building2, CodeXml, Settings2 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -11,7 +11,6 @@ import { goAgent, goPage } from '#src/layout/openTab.tsx';
 import { openSettings, SECTIONS } from '#src/settings/open.ts';
 import { isAgentDefault } from '#src/settings/AgentDefaults.tsx';
 import { sectionWord } from '#src/settings/SettingsMenu.tsx';
-import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 
 /** One row of the palette that opens something. `opens`: the tab it is, for a new tab or one beside (null: it opens no tab);
  * `here`: what a plain Enter or click does, the focused tab going there as it does from the sidebar. */
@@ -25,11 +24,13 @@ export type Entry = {
   note?: ReactNode;
   opens: string | null;
   here: () => void;
+  /** The palette stays open after it: a row that changes what the palette lists. */
+  stays?: boolean;
   /** Runs after any open: bringing a comment into view once its task is drawn. */
   then?: () => void;
 };
-/** A place also answers to its other words: a workspace's name beside its agent. */
-export type Place = Entry & { label: string; words?: string };
+/** A place also answers to its other words: a workspace's name beside its agent. `kind` names the heading it is found under. */
+export type Place = Entry & { label: string; words?: string; kind?: 'agent' | 'workspace' };
 
 /** A tab as an entry: the focused tab goes to it. */
 export function tabEntry(opens: string, nameOf: (key: string) => string): Place {
@@ -76,7 +77,8 @@ export function usePlaces(): Place[] {
   const agents: Place[] = groups.flatMap(({ workspace, agents: inIt }) =>
     inIt.map((a) => ({
       key: `agent:${a.key}`,
-      icon: <ActivityIcon act={activityOf(a)} cacheUntil={a.cache_until} />,
+      kind: 'agent' as const,
+      icon: iconOf('chat'),
       label: a.name,
       hint: workspace?.name,
       words: workspace?.name,
@@ -84,7 +86,11 @@ export function usePlaces(): Place[] {
       here: () => goAgent(a.key),
     })),
   );
-  const workspaces: Place[] = dir.workspaces.map((w) => ({ ...tabEntry(workspaceOf(w.key), nameOf), hint: 'Workspace' }));
+  const workspaces: Place[] = dir.workspaces.map((w) => ({
+    ...tabEntry(workspaceOf(w.key), nameOf),
+    kind: 'workspace' as const,
+    hint: 'Workspace',
+  }));
   const settings: Place[] = SECTIONS.filter((section) => section !== 'workspace').map((section) => ({
     key: `settings:${section}`,
     icon: <Settings2 size={14} />,
