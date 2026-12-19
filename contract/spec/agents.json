@@ -1675,6 +1675,17 @@
        }
       ],
       "description": "The agent's newest row of macOS permission windows with one still up, or null."
+     },
+     "account_label": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The name the account the agent last ran on is shown by: its label, else its key; set while account is null at rest. null when it has run on none. A rename shows with the agent's next change."
      }
     },
     "required": [
@@ -1686,7 +1697,8 @@
      "account_pick",
      "prompt",
      "cwd",
-     "macos_ask"
+     "macos_ask",
+     "account_label"
     ],
     "description": "What agent.get adds to an agent's row (AgentView): its worktree, session, terminal, open prompt and settings."
    },

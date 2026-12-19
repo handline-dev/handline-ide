@@ -450,10 +450,10 @@ func TestAWalledWakeNamesTheAccountThatFreesFirst(t *testing.T) {
 	if got := r.l.NoRoom("ann"); !strings.HasPrefix(got, "no account can take one more agent - waiting for b's") {
 		t.Fatal(got)
 	}
-	// Each account's reason from the pick is named, before the account that frees first.
-	r.l.Ports.Usage = fakeUsage{by: map[string]AccountStatus{"a": walled(97, 2000), "b": walled(99, 1000)},
+	// Each account's reason from the pick is named, by its label, before the account that frees first.
+	r.l.Ports.Usage = fakeUsage{by: map[string]AccountStatus{"a": walled(97, 2000), "b": walled(99, 1000)}, names: map[string]string{"a": "Work"},
 		reasons: []usage.Reason{{Account: "a", Why: "5h usage at the wall (97%)"}, {Account: "b", Why: "5h usage at the wall (99%)"}}}
-	if got := r.l.NoRoom("ann"); !strings.HasPrefix(got, "no account can take one more agent (a: 5h usage at the wall (97%); b: 5h usage at the wall (99%)) - waiting for b's") {
+	if got := r.l.NoRoom("ann"); !strings.HasPrefix(got, "no account can take one more agent (Work: 5h usage at the wall (97%); b: 5h usage at the wall (99%)) - waiting for b's") {
 		t.Fatal(got)
 	}
 	// One person-chosen account says what stands against it.

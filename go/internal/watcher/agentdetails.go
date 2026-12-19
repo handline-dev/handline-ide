@@ -17,8 +17,8 @@ import (
 // it changes, so a client keeps an open agent.get current without reading it again; agent.changed brings the row. A look works the
 // detail out again only for the agents whose rows moved in the tables keyed by agent, and for every agent when another table it reads
 // moved or an open prompt or input hold ran out its time (reads.Env.DetailDue). What is read outside the named tables shows with the
-// agent's next change of its rows: the branch and project rules (disk), the cluster's sandbox default and input hold limit (files), and
-// whether its session has had a prompt (events of kinds that are not counted). Its first look says nothing.
+// agent's next change of its rows: the branch and project rules (disk), the cluster's sandbox default and input hold limit (files),
+// whether its session has had a prompt (events of kinds that are not counted), and its account's label (accounts keeps no changes). Its first look says nothing.
 type AgentDetails struct {
 	Reads   *reads.Env
 	seen    map[string]string // by agent: the detail last sent

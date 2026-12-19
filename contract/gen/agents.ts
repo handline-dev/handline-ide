@@ -468,6 +468,8 @@ export type AgentDetailExtra = {
   }[];
   /** The agent's newest row of macOS permission windows with one still up, or null. */
   macos_ask: MacAsk | null;
+  /** The name the account the agent last ran on is shown by: its label, else its key; set while account is null at rest. null when it has run on none. A rename shows with the agent's next change. */
+  account_label: string | null;
 };
 
 /** The data of an agent.detail event: what agent.get adds to the agent's row changed, and here it is whole, as agent.get reads now. A client puts it, with the rows agent.changed brings, in place of its cached agent.get and does not read that again. Fields read from disk (worktree.branch, project_rules) change with the agent's next event. */
