@@ -100,7 +100,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
             <ClaudeNotice />
             <Installing tool="codex" />
             <span className="flex-1" />
-            <AddAccount names={accounts.map((a) => a.name)} onAdded={openAdded} />
+            <AddAccount onAdded={openAdded} />
           </div>
           <div className="flex flex-col border-t border-border">
             {q.isPending && <RowsLoading rows={6} />}
@@ -129,17 +129,12 @@ export function AccountsTab({ focus }: { focus?: string }) {
   );
 }
 
-/** One click adds an account of the picked tool under a free name and starts its login. Codex is installed first where it is missing. */
-function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: string) => void }) {
+/** One click adds an account of the picked tool and starts its login. The daemon names it: a name picked here from a list not yet showing
+ *  the last add would be one already taken. Codex is installed first where it is missing. */
+function AddAccount({ onAdded }: { onAdded: (name: string) => void }) {
   const add = useWrite('account.add', 'new');
-  const free = () => {
-    let n = names.length + 1;
-    while (names.includes(`account-${n}`)) n++;
-    return `account-${n}`;
-  };
   const addAccount = (vendor: 'claude' | 'codex') => {
-    const name = free();
-    add.mutate({ account: name, vendor }, { onSuccess: () => onAdded(name) });
+    add.mutate({ vendor }, { onSuccess: (r) => onAdded(r.account) });
   };
   const github = useConnectGithub();
   const codexMissing = useMissing('codex') !== null;
