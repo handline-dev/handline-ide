@@ -1,20 +1,20 @@
 // Settings > People: each person with their @handle, role and devices, the invite links still open, and Add person.
-import { Check, Copy, Ellipsis, Link2, Pencil, Trash2, UserPlus, X } from 'lucide-react';
+import { Check, Copy, Ellipsis, Link2, Trash2, UserPlus, X } from 'lucide-react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
-import { confirm, prompt } from '#src/ui/modal.tsx';
+import { confirm } from '#src/ui/modal.tsx';
 import { useCopy } from '#src/ui/copy.ts';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openAddPerson } from '#src/settings/AddPerson.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
+import { OwnPersonLine } from '#src/settings/OwnPersonLine.tsx';
 import { useNow } from '@handline/app-react';
 import { clockTime, day } from '@handline/app-core/shared';
 import { useClusterName } from '#src/connection/clusters.tsx';
 import { usePeople, usePeopleWrites, inviteState, type PersonRow } from '#src/settings/data/people.ts';
-import { useRead } from '@handline/app-data';
 import type { Person } from '@handline/client';
 
 const ROW = 'flex items-center gap-3 border-b border-border py-2.5 text-sm';
@@ -29,14 +29,7 @@ const made = (iso: string, now: number) =>
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`);
 const macsWord = (n: number) => (n === 1 ? 'Their 1 Mac leaves' : n ? `Their ${n} Macs leave` : 'Their Macs leave');
 
-/** The Handline account this Mac is signed in with; nothing when it is not. */
-function SignedInEmail() {
-  const s = useRead('signin.status', {}).data;
-  return s?.signed_in && typeof s.email === 'string' ? <span className="w-0 flex-1 truncate text-muted">{s.email}</span> : null;
-}
-
 function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
-  const rename = () => void prompt({ title: 'Your name', initial: p.display_name, submitText: 'Save', icon: <Check />, run: w.rename });
   const other: Person['role'] = p.role === 'owner' ? 'member' : 'owner';
   const cluster = useClusterName()?.name || 'the cluster';
   const askRemove = () =>
@@ -56,23 +49,28 @@ function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnTy
       icon: <Trash2 />,
       run: () => w.remove(p.key),
     });
+  if (p.you)
+    return (
+      <OwnPersonLine
+        p={p}
+        row={ROW}
+        cols={{ role: ROLE_COL, info: INFO_COL, actions: ACTIONS }}
+        role={ROLE[p.role]}
+        info={devicesWord(p.devices)}
+        w={w}
+      />
+    );
   return (
     <li className={ROW}>
       <span className={NAME}>
         <PersonFace name={p.display_name} />
         <span className="truncate font-medium">{p.display_name}</span>
         {p.handle && <span className="truncate text-muted">@{p.handle}</span>}
-        {p.you && <span className="rounded border border-border px-1.5 text-xs text-muted">You</span>}
-        {p.you && <SignedInEmail />}
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
       <span className={INFO_COL}>{devicesWord(p.devices)}</span>
       <span className={ACTIONS}>
-        {p.you ? (
-          <IconButton label="Rename" onClick={rename}>
-            <Pencil size={14} />
-          </IconButton>
-        ) : owner ? (
+        {owner ? (
           <Menu
             align="end"
             trigger={

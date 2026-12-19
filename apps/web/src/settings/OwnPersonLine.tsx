@@ -1,0 +1,142 @@
+// Settings > People, your own row: the You badge and ring, the Handline account you signed in with under your name, and Sign out
+// (an owner) or Leave (a member); signed out, Sign in with Google or GitHub, the same sign-in as Connect a device.
+import { Check, LogOut, Pencil } from 'lucide-react';
+import { useWrite } from '@handline/app-data';
+import { Button } from '#src/ui/Button.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { confirm, prompt } from '#src/ui/modal.tsx';
+import { PersonFace, YouBadge } from '#src/settings/PersonFace.tsx';
+import { GitHubMark, GoogleMark } from '#src/settings/SignInButtons.tsx';
+import { useMasterSignIn } from '#src/settings/data/signIn.ts';
+import { useClusterName } from '#src/connection/clusters.tsx';
+import type { PersonRow, usePeopleWrites } from '#src/settings/data/people.ts';
+import { uuid } from '#src/ui/uuid.ts';
+
+const MARK = 'inline-flex size-3.5 shrink-0';
+// The devices and actions columns with the gap between them (w-36 + gap-3 + w-36), so Owner stays where it is on the other rows.
+const WIDE = 'flex w-75 shrink-0 items-center justify-end gap-1';
+
+/** Under your name: the provider's mark and the email, or that you are not signed in. */
+function AccountLine({ p }: { p: PersonRow }) {
+  if (!p.account) return <span className="truncate text-xs text-muted">Not signed in · this network only</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      {p.account.provider && <span className={MARK}>{p.account.provider === 'github' ? <GitHubMark /> : <GoogleMark />}</span>}
+      <span className="truncate">{p.account.email}</span>
+    </span>
+  );
+}
+
+function SignOut({ email }: { email: string }) {
+  const out = useWrite('signin.out');
+  const ask = () =>
+    void confirm({
+      title: `Sign out ${email}?`,
+      message: (
+        <ul className="list-disc pl-5">
+          <li>{'Phones and devices on other networks disconnect' /* copy-ok: the approved design's words */}</li>
+          <li>{"People who joined by invite can't reach the cluster" /* copy-ok: the approved design's words */}</li>
+          <li>{'Agents, tasks and AI accounts keep running here' /* copy-ok: the approved design's words */}</li>
+          <li>{'Another account starts a new cluster online: devices join again' /* copy-ok: the approved design's words */}</li>
+        </ul>
+      ),
+      confirmText: 'Sign out',
+      danger: true,
+      icon: <LogOut />,
+      run: () => out.mutateAsync({ request_id: uuid() }),
+    });
+  return (
+    <Button size="sm" variant="ghost" icon={<LogOut />} onClick={ask}>
+      Sign out
+    </Button>
+  );
+}
+
+function Leave() {
+  const leave = useWrite('person.leave');
+  const cluster = useClusterName()?.name || 'the cluster';
+  const ask = () =>
+    void confirm({
+      title: `Leave ${cluster}?`,
+      confirmText: 'Leave',
+      danger: true,
+      icon: <LogOut />,
+      run: () => leave.mutateAsync({ request_id: uuid() }),
+    });
+  return (
+    <Button size="sm" variant="ghost" icon={<LogOut />} onClick={ask}>
+      Leave
+    </Button>
+  );
+}
+
+function SignIn() {
+  const signin = useMasterSignIn();
+  return (
+    <span className="flex items-center gap-1">
+      {signin.code && <code className="text-xs text-muted tabular-nums">{signin.code}</code>}
+      <Button
+        size="sm"
+        icon={<GoogleMark />}
+        busy={signin.waiting === 'google'}
+        disabled={!!signin.waiting}
+        onClick={() => void signin.signIn('google')}
+      >
+        Sign in
+      </Button>
+      <Button
+        size="sm"
+        icon={<GitHubMark />}
+        busy={signin.waiting === 'github'}
+        disabled={!!signin.waiting}
+        onClick={() => void signin.signIn('github')}
+      >
+        Sign in
+      </Button>
+    </span>
+  );
+}
+
+export function OwnPersonLine({
+  p,
+  row,
+  cols,
+  role,
+  info,
+  w,
+}: {
+  p: PersonRow;
+  row: string;
+  /** The list's column classes, so your row lines up with the others. */
+  cols: { role: string; info: string; actions: string };
+  role: string;
+  info: string;
+  w: ReturnType<typeof usePeopleWrites>;
+}) {
+  const rename = () => void prompt({ title: 'Your name', initial: p.display_name, submitText: 'Save', icon: <Check />, run: w.rename });
+  const owner = p.role === 'owner';
+  return (
+    <li className={row}>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <PersonFace name={p.display_name} you />
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-medium">{p.display_name}</span>
+            {p.handle && <span className="truncate text-muted">@{p.handle}</span>}
+            <YouBadge />
+          </span>
+          <AccountLine p={p} />
+        </span>
+      </span>
+      <span className={cols.role}>{role}</span>
+      {/* Signed out, the two Sign in buttons take the devices column too. */}
+      {owner && !p.account ? null : <span className={cols.info}>{info}</span>}
+      <span className={owner && !p.account ? WIDE : cols.actions}>
+        {!owner ? <Leave /> : p.account ? <SignOut email={p.account.email} /> : <SignIn />}
+        <IconButton label="Rename" onClick={rename}>
+          <Pencil size={14} />
+        </IconButton>
+      </span>
+    </li>
+  );
+}

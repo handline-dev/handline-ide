@@ -259,7 +259,7 @@ function Asker({ person }: { person: string | null | undefined }) {
   const name = nameOf(person);
   return (
     <span title={name} className="mr-3 flex w-7 shrink-0 items-center gap-2 text-sm @md:w-28">
-      <PersonFace name={name} />
+      <PersonFace name={name} you={isPerson(person, me)} />
       <span className="sr-only @md:not-sr-only @md:truncate">{isPerson(person, me) ? 'You' : name}</span>
     </span>
   );

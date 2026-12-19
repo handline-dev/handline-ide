@@ -125,7 +125,7 @@ function AccountLink({ b, cluster }: { b: Blocker; cluster: string }) {
     b.cause === 'rule' && b.workspace
       ? { label: 'Workspace', go: { section: 'workspace' as const, workspace: b.workspace, cluster } }
       : b.cause === 'paused' || b.cause === 'pinned_paused' || b.cause === 'no_credits'
-        ? { label: 'Accounts', go: { section: 'accounts' as const, account: b.account, cluster } }
+        ? { label: 'AI accounts', go: { section: 'accounts' as const, account: b.account, cluster } }
         : null;
   if (!to) return null;
   return (
