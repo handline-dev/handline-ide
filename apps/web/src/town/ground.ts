@@ -70,7 +70,8 @@ export function onSquares(room: Room, solid: readonly Rect[], tile: number): { r
 
 /** `room` without the visitors `left`, its first visitor's tag telling them as more waiting. */
 function withoutLeft(room: Room, left: ReadonlySet<string>): Room {
-  const more = (p: Person): Person => (p.visit?.tag ? { ...p, visit: { ...p.visit, more: (p.visit.more ?? 0) + left.size } } : p);
+  const more = (p: Person): Person =>
+    p.visit?.more !== undefined ? { ...p, visit: { ...p.visit, more: (p.visit.more ?? 0) + left.size } } : p;
   return {
     ...room,
     people: room.people.filter((p) => !left.has(p.key)).map(more),

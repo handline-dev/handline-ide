@@ -169,17 +169,22 @@ export const linedNames = (d: Drawn, { walking, font, hires = true }: { walking:
 function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<string>, font: number): NameLabel[] {
   return [
     ...names
-      .filter((n) => !walking.has(n.person.key) && n.person.visit?.tag !== '')
-      .map((n) => ({
-        item: { key: `name:${n.person.key}`, fill: NAME_INK },
-        x: n.x,
-        y: n.up ? n.y - font : n.y,
-        up: n.up,
-        lead: n.person.helper ? badgeLead(font) : undefined,
-        // A visitor's page shows in its own office.
-        after: n.person.pages?.length && !n.person.visit ? font * (GLOBE + GLOBE_GAP) : 0,
-        text: n.person.visit ? visitTag(n.person.visit) : (n.person.tag ?? n.person.name),
-      })),
+      .filter((n) => !walking.has(n.person.key))
+      .map((n) => {
+        const text = n.person.visit ? visitTag(n.person.visit) : (n.person.tag ?? n.person.name);
+        return {
+          item: { key: `name:${n.person.key}`, fill: NAME_INK },
+          x: n.x,
+          y: n.up ? n.y - font : n.y,
+          up: n.up,
+          lead: n.person.helper ? badgeLead(font) : undefined,
+          // A visitor's page shows in its own office.
+          after: n.person.pages?.length && !n.person.visit ? font * (GLOBE + GLOBE_GAP) : 0,
+          text,
+          // A visitor squeezed in line keeps its own name, cutting its office's: those are who wait.
+          tail: n.person.visit ? text.slice((n.person.team ?? '').length) : undefined,
+        };
+      }),
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),
     ...(mine ? [{ item: { key: 'you', fill: NAME_INK }, x: mine.name[0], y: mine.name[1], text: 'You' }] : []),

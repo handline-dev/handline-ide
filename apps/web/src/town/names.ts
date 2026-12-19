@@ -2,7 +2,7 @@
 // that would run into the one before it drops to a second line, and one wider than two desks is cut short with an ellipsis.
 
 /** A label centred on x with its top at y, `text` as it is written. */
-export type Placed<T> = { item: T; x: number; y: number; text: string; lead?: number };
+export type Placed<T> = { item: T; x: number; y: number; text: string; lead?: number; tail?: string };
 
 /** How much of a name's height its second line drops. */
 const LINE = 1.15;
@@ -10,10 +10,10 @@ const LINE = 1.15;
 const GAP = 0.5;
 
 /** Lays out labels of `font` size, each centred at its x under its seat, or with `up` over its sitter, its second line above the first;
- *  `width` measures a text, `lead` is room a label takes before its text (a badge) and `after` room it keeps right of it (a mark beside
- *  the name). Labels whose tops are within a font of each other share a row. */
+ *  `width` measures a text, `lead` is room a label takes before its text (a badge), `after` room it keeps right of it (a mark beside
+ *  the name), and `tail` the end of its text a cut keeps. Labels whose tops are within a font of each other share a row. */
 export function lineUp<T>(
-  labels: { item: T; x: number; y: number; text: string; up?: boolean; lead?: number; after?: number }[],
+  labels: { item: T; x: number; y: number; text: string; up?: boolean; lead?: number; after?: number; tail?: string }[],
   font: number,
   width: (text: string) => number,
 ) {
@@ -33,7 +33,7 @@ export function lineUp<T>(
       // No wider than reaches halfway to the seat after next, so two lines always have room for every name.
       const near = Math.min(l.x - (row[i - 1]?.x ?? -Infinity), (row[i + 1]?.x ?? Infinity) - l.x);
       const lead = l.lead ?? 0;
-      const whole = cut(l.text, 2 * near - gap - lead, width);
+      const whole = cut(l, 2 * near - gap - lead, width);
       const w = width(whole) + lead;
       const line = ends.findIndex((end) => end + gap <= l.x - w / 2);
       if (line >= 0) {
@@ -43,7 +43,7 @@ export function lineUp<T>(
       }
       // Seats closer on one side than the other: the line that ends first takes it, cut to fit after its last name.
       const k = ends[0] <= ends[1] ? 0 : 1;
-      const text = cut(whole, 2 * (l.x - ends[k] - gap) - lead, width);
+      const text = cut({ text: whole, tail: l.tail }, 2 * (l.x - ends[k] - gap) - lead, width);
       ends[k] = l.x + (width(text) + lead) / 2 + (l.after ?? 0);
       out.push({ ...l, y: l.y + (l.up ? -1 : 1) * k * font * LINE, text });
     }
@@ -51,11 +51,15 @@ export function lineUp<T>(
   return out;
 }
 
-/** The longest start of a text, with an ellipsis, no wider than `room`; at least its first letter. */
-export function cut(text: string, room: number, width: (text: string) => number): string {
+/** The longest start of a text, with an ellipsis, then its `tail`, no wider than `room`; at least its first letter, or with a tail
+ *  that leaves no room for two, the tail alone, cut as any text. */
+export function cut(label: string | { text: string; tail?: string }, room: number, width: (text: string) => number): string {
+  const { text, tail = '' } = typeof label === 'string' ? { text: label } : label;
   if (width(text) <= room) return text;
-  const letters = [...text];
-  const first = (n: number) => `${letters.slice(0, n).join('')}…`;
+  // Cut down to the tail already, it is cut as any text.
+  const kept = text.length > tail.length && text.endsWith(tail) ? tail : '';
+  const letters = [...text.slice(0, text.length - kept.length)];
+  const first = (n: number) => `${letters.slice(0, n).join('')}…${kept}`;
   for (let n = letters.length - 1; n > 1; n--) if (width(first(n)) <= room) return first(n);
-  return first(1);
+  return kept ? cut(kept.trim(), room, width) : first(1);
 }

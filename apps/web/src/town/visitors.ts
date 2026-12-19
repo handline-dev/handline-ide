@@ -1,5 +1,5 @@
 // Who waits on the founder from another office comes to the office the founder is in and stands in line by its door: the longest waiting
-// first, up to STANDING at once, packed shoulder to shoulder along the front wall, the first's name tag saying how many more wait.
+// first, up to STANDING at once, side by side along the front wall, each tagged, the first's tag saying how many more wait.
 // Answered, it walks out and the line steps up.
 import type { House, Person } from '#src/town/model.ts';
 import { SQUARE, type Room } from '#src/town/room.ts';
@@ -24,8 +24,8 @@ export function withVisitors(houses: House[], asking: readonly Asking[]): House[
     const shown = from.slice(0, STANDING);
     const more = from.length - shown.length;
     const visitors = shown.map(({ person, house }, i): Person => {
-      // One tag for the line, under its first: a tag under one standing behind would fall on the face of one before it.
-      const visit = i === 0 ? { tag: `${house.name} ${person.name}`, more } : { tag: '' };
+      const tag = `${house.name} ${person.name}`;
+      const visit = i === 0 ? { tag, more } : { tag };
       return { ...person, activity: 'you', team: house.name, visit };
     });
     return { ...h, visitors };

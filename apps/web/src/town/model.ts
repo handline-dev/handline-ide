@@ -46,8 +46,8 @@ export type Person = {
   tag?: string;
   /** The web pages it has open (its browser screen): its monitor shows a page and a globe by its name opens it. */
   pages?: AgentScreen[];
-  /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none;
-   *  `more`, how many more wait than stand, said on the first's tag. */
+  /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says;
+   *  `more`, on the first in line only, how many more wait than stand. */
   visit?: { tag: string; more?: number };
 };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */

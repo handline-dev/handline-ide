@@ -28,17 +28,17 @@ describe('who comes to an office to wait on the founder', () => {
   ];
   const visits = (h: House | undefined) => (h?.visitors ?? []).map((v) => [v.key, v.visit && visitTag(v.visit), v.activity, v.team]);
 
-  it('is everyone of another office who asks, once each, the oldest ask first, three at most, the first saying how many more', () => {
+  it('is everyone of another office who asks, once each, the oldest ask first, three at most, each tagged, the first saying how many more', () => {
     const [a, b, , hq] = withVisitors(houses, asking);
     expect(visits(b)).toEqual([
       ['a1', 'A a1 +1 more', 'you', 'A'],
-      ['c1', '', 'you', 'C'],
-      ['c2', '', 'you', 'C'],
+      ['c1', 'C c1', 'you', 'C'],
+      ['c2', 'C c2', 'you', 'C'],
     ]);
     expect(visits(a)).toEqual([
       ['c1', 'C c1', 'you', 'C'],
-      ['b1', '', 'you', 'B'],
-      ['c2', '', 'you', 'C'],
+      ['b1', 'B b1', 'you', 'B'],
+      ['c2', 'C c2', 'you', 'C'],
     ]);
     // The HQ has every decision on its desk already.
     expect(hq.visitors).toBeUndefined();
@@ -58,7 +58,7 @@ describe('who comes to an office to wait on the founder', () => {
 });
 
 describe('the line by the door', () => {
-  const visitors = ['x', 'y', 'z'].map((k) => ({ ...person(k), activity: 'you' as const, visit: { tag: '' } }));
+  const visitors = ['x', 'y', 'z'].map((k) => ({ ...person(k), activity: 'you' as const, visit: { tag: `W ${k}` } }));
   const plan = planOf({ house: house('w', ['w1', 'w2']) });
   const stage = (line: Person[]): Stage => {
     const fitted = inLine(plan, line);
@@ -90,7 +90,7 @@ describe('the line by the door', () => {
   });
 
   const T = SQUARE;
-  const asked = visitors.map((v, i) => (i ? v : { ...v, visit: { tag: 'W x' } }));
+  const asked = visitors.map((v, i) => (i ? v : { ...v, visit: { tag: 'W x', more: 0 } }));
   const lineIn = (w: number, door: number, solid: { x0: number; z0: number; x1: number; z1: number }[]) => {
     const room = { ...plan, w: w * T, d: 5 * T, entry: [(door + 0.5) * T, 4.5 * T] as [number, number], places: [], people: [] };
     return onSquares(inLine(room, asked), solid, T).room;
@@ -116,6 +116,6 @@ describe('the line by the door', () => {
     const stand = { x0: 3.45 * T, z0: 4.45 * T, x1: 3.55 * T, z1: 4.55 * T };
     const lined = lineIn(4, 1, [stand]);
     expect(lined.places.map((p) => Math.floor(p.x / T))).toEqual([0, 2]);
-    expect(lined.people.filter((p) => p.visit).map((p) => p.visit && visitTag(p.visit))).toEqual(['W x +1 more', '']);
+    expect(lined.people.filter((p) => p.visit).map((p) => p.visit && visitTag(p.visit))).toEqual(['W x +1 more', 'W y']);
   });
 });

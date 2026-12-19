@@ -80,4 +80,10 @@ describe('cut', () => {
     expect(cut('research', 5, width)).toBe('rese…');
     expect(cut('research', 0, width)).toBe('r…');
   });
+
+  it('keeps the tail whole, cutting before it, and the tail alone, cut if need be, when two letters before it do not fit', () => {
+    expect(cut({ text: 'handline architect', tail: ' architect' }, 14, width)).toBe('han… architect');
+    expect(cut({ text: 'handline architect', tail: ' architect' }, 12, width)).toBe('architect');
+    expect(cut({ text: 'handline architect', tail: ' architect' }, 5, width)).toBe('arch…');
+  });
 });
