@@ -41,7 +41,15 @@
       "expo-sqlite",
       "expo-asset",
       "expo-sharing",
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Handline hears you while you hold the microphone button.",
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ]
   }
 }

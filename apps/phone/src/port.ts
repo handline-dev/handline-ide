@@ -61,6 +61,9 @@ const leaving = new Set<() => void>();
 /** Sends what still waits for its Undo time, before another cluster is shown. */
 export const leaveNow = () => leaving.forEach((run) => run());
 
+/** AVFoundation reads a file's type from its extension: these types' subtype is not it. */
+const EXTENSIONS: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a' };
+
 export const phonePort: Port = {
   kept: { read, write },
   files: {
@@ -87,7 +90,7 @@ export const phonePort: Port = {
         : [],
   },
   picture: (file) => {
-    const f = cacheFile(file, `picture.${file.mime.split('/')[1] ?? 'bin'}`);
+    const f = cacheFile(file, `picture.${EXTENSIONS[file.mime] ?? file.mime.split('/')[1] ?? 'bin'}`);
     return { url: f.uri, free: () => f.exists && f.parentDirectory.delete() };
   },
   openUrl: (url) => void Linking.openURL(url),
