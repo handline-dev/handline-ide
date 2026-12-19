@@ -36,10 +36,17 @@ function paperDesk({ put, x, z, tag, n }: { put: Put; x: number; z: number; tag:
   }
 }
 
-/** A team's board just inside its `door`, right of it, before the front wall's `floor`, facing out: two posts and a cork panel with papers
- *  pinned on it, on short legs. Who reads it stands behind it (people.ts). */
+/** How far right of a doorway's right edge a team's board stands, how far before the line it stands at, and how wide it is. */
+const [BOARD_RIGHT, BOARD_IN, BOARD_W] = [0.08, 0.3, 0.5];
+
+/** The team's board's arguments that stand its middle at x, its panel at z. */
+export const boardAt = (x: number, z: number) => ({ door: x - BOARD_W / 2 - DOOR_W - BOARD_RIGHT, floor: z + BOARD_IN });
+
+/** A team's board right of the doorway at `door`, just before the line `floor` (the front wall's, inside its door), facing out: two
+ *  posts and a cork panel with papers pinned on it, on short legs. Who reads it stands behind it (people.ts). */
 export const teamBoard = piece('teamBoard', function teamBoard({ put, door, floor }: { put: Put; door: number; floor: number }) {
-  const [x0, x1, z] = [door + DOOR_W + 0.08, door + DOOR_W + 0.58, floor - 0.3];
+  const x0 = door + DOOR_W + BOARD_RIGHT;
+  const [x1, z] = [x0 + BOARD_W, floor - BOARD_IN];
   const post = { colour: [92, 84, 76] as [number, number, number], tag: TEAM_BOARD, part: TEAM_BOARD };
   for (const x of [x0, x1 - 0.04]) put({ from: [x, 0, z - 0.03], to: [x + 0.04, 0.95, z + 0.03], kind: 'thing', ...post, solid: true });
   put({ from: [x0, 0.4, z], to: [x1, 0.9, z + 0.04], kind: 'thing', colour: [176, 132, 88], tag: TEAM_BOARD, part: TEAM_BOARD });
@@ -126,10 +133,20 @@ function emptyDesk({ put, x, z, down, tag }: { put: Put; x: number; z: number; d
   F.chair({ put, x: x + 0.225, z: z + 0.3, tag });
 }
 
-/** The founder's desk at (x, z), with a paper for every decision waiting and an empty chair. */
-export const founderDesk = piece('founderDesk', function founderDesk({ put, x, z }: { put: Put; x: number; z: number }) {
-  paperDesk({ put, x, z, tag: MY_DESK, n: put.ctx?.decisions ?? 0 });
-  F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit: false });
-  F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP });
-  F.chair({ put, x: x + 0.225, z: z + 0.3, tag: MY_CHAIR });
-});
+/** The founder's desk at (x, z), with a paper for every decision waiting and an empty chair; `down`: its chair across it, facing the camera. */
+export const founderDesk = piece(
+  'founderDesk',
+  function founderDesk({ put, x, z, down = false }: { put: Put; x: number; z: number; down?: boolean }) {
+    paperDesk({ put, x, z, tag: MY_DESK, n: put.ctx?.decisions ?? 0 });
+    if (down) {
+      const far = z - F.DESK_D;
+      F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP });
+      F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
+      F.chair({ put, x: x + 0.225, z: far, tag: MY_CHAIR, turned: true });
+      return;
+    }
+    F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit: false });
+    F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP });
+    F.chair({ put, x: x + 0.225, z: z + 0.3, tag: MY_CHAIR });
+  },
+);

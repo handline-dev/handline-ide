@@ -10,7 +10,8 @@ import { uuid } from '#src/ui/uuid.ts';
  *  SHEET.walk. */
 export type Sheet = { url: string; cell: readonly [number, number]; size: readonly [number, number]; tall?: number };
 /** Seated in the founder's chair: its head starts `head` down its cell, and nothing of it under the seat, `seat` metres high. */
-export type Sitting = { chair: string; head: number; seat: number };
+/** `down`: across its desk, facing the camera. */
+export type Sitting = { chair: string; head: number; seat: number; down?: boolean };
 
 const HEADS = new Set([OWN.head, ...PEOPLE.map((p) => p.head)]);
 

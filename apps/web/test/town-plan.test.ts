@@ -4,7 +4,7 @@ import type { House, Person } from '#src/town/model.ts';
 import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
 import { hasMeeting, planOf } from '#src/town/plan.ts';
 import { planWide } from '#src/town/planWide.ts';
-import { HIRE_DESK, MY_DESK, seatName, SQUARE, WALLS, type Room } from '#src/town/room.ts';
+import { HIRE_DESK, MY_CHAIR, MY_DESK, seatName, SQUARE, WALLS, type Room } from '#src/town/room.ts';
 import { footprints } from '#src/town/scene3d.ts';
 import { seatOf } from '#src/town/moves.ts';
 import { fittedRoom } from '#src/town/fit.ts';
@@ -272,7 +272,7 @@ describe('planWide by team', () => {
       }
   });
 
-  it('seats a room of three or fewer in one row, and the lead in no team beside the founder', () => {
+  it('seats a room of three or fewer in one row, and the lead in no team beside the founder, both facing the door', () => {
     const room = planWide({ house: teamed([2, 3, 4], 2), rows: 1 });
     const zOf = (tag: string) => room.blocks.find((k) => k.tag === tag && k.part?.startsWith('desk:'))!.from[2];
     for (const [t, n] of [
@@ -287,6 +287,8 @@ describe('planWide by team', () => {
     expect(zOf('desk:n0')).toBeCloseTo(mine.from[2]);
     expect(xOf(room, 'desk:n0')).toBeLessThan(mine.from[0]);
     expect(xOf(room, 'desk:n1')).not.toBeCloseTo(xOf(room, 'desk:n0'));
+    expect(room.blocks.find((k) => k.tag === MY_CHAIR)!.to[2]).toBeLessThanOrEqual(mine.from[2]);
+    expect(room.places.find((p) => p.person.key === 'n0')?.down).toBe(true);
   });
 
   it('keeps an office with no teams as it was', () => {

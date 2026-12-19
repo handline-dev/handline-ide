@@ -25,9 +25,9 @@ const step = (n: number) => {
 const key = (type: 'keydown' | 'keyup', code: string) => dispatchEvent(new KeyboardEvent(type, { code }));
 
 const api = {} as { f: Founder };
-function Probe({ walk, where = 'room' }: { walk: Walk; where?: string }) {
+function Probe({ walk, where = 'room', facing = 'up' }: { walk: Walk; where?: string; facing?: 'up' | 'down' }) {
   const f = useWalker(walk, where, (at, dir, me) => {
-    if (pushesInto({ tile: T, at, dir, seat })) me.sit(seat, at);
+    if (pushesInto({ tile: T, at, dir, seat })) me.sit(seat, at, facing);
   });
   Object.assign(api, { f });
   return null;
@@ -83,6 +83,25 @@ describe('the founder pushed into its chair by a key', () => {
     expect(api.f.get()).toMatchObject({ at: seat, seated: true });
     press('ArrowDown');
     expect([mid(1, 3), mid(2, 3)]).toContainEqual(api.f.get()?.at);
+    act(() => root.unmount());
+  });
+
+  it('facing the camera across its desk, gets up behind it, and the side it came in by toward the desk', () => {
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={ground} where="across" facing="down" />));
+    const press = (code: string) => {
+      key('keydown', code);
+      step(2);
+      key('keyup', code);
+      step(60);
+    };
+    press('ArrowLeft');
+    expect(api.f.get()).toMatchObject({ at: seat, seated: true, facing: 'down' });
+    press('ArrowDown');
+    expect(api.f.get()?.at).toEqual(mid(3, 2));
+    press('ArrowLeft');
+    press('ArrowUp');
+    expect([mid(1, 1), mid(2, 1)]).toContainEqual(api.f.get()?.at);
     act(() => root.unmount());
   });
 
@@ -224,7 +243,7 @@ describe('the founder in a doorway', () => {
     api.f.turn('up');
     api.f.hop();
     expect(api.f.get()).toMatchObject({ facing: 'down', hop: expect.any(Number) });
-    api.f.sit(seat, mid(3, 2));
+    api.f.sit(seat, mid(3, 2), 'up');
     step(120);
     const seated = api.f.get();
     expect(seated?.seated).toBe(true);

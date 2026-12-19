@@ -230,7 +230,7 @@ function InRoom({
     // A key pushing into the founder's own chair sits it down there, in from the square it stands on.
     const { mine } = drawn.cast;
     const tile = drawn.ground.tile;
-    if (mine && tile && pushesInto({ tile, at, dir, seat: mine.seat })) return me.sit(mine.seat, at);
+    if (mine && tile && pushesInto({ tile, at, dir, seat: mine.seat })) return me.sit(mine.seat, at, mine.down ? 'down' : 'up');
     const [[x, z], [, dz]] = [at, dir];
     const entry = drawn.ground.entry;
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
