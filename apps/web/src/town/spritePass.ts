@@ -9,7 +9,6 @@ import { dressed, UP } from '#src/town/dress.ts';
 import { bindOn, cornersOf, programOf, readyOf, unpack, type LeanBy } from '#src/town/gl.ts';
 import { SEE_THROUGH } from '#src/town/palette.ts';
 import { WALK_URLS } from '#src/town/poses.ts';
-import { beatAt } from '#src/town/monitors.tsx';
 import { OWN, lookKey } from '@handline/app-core/look';
 
 /** The depth taken where nothing is drawn, in metres. */
@@ -137,9 +136,8 @@ export type Frame = { size: [number, number]; scale: number; ratio: number; lean
  *  tags' numbers. */
 export type Room = { info: WebGLTexture | null; flags: WebGLTexture | null; tags: ReadonlyMap<string, number> };
 
-/** What one drawing of the people takes: `beat`, the time (ms, performance.now) a working screen's light on someone beats at
- *  (monitors.tsx beatAt); null steady. */
-type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number; beat?: number | null };
+/** What one drawing of the people takes. */
+type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number };
 
 /** The frame of `frames` shown at `now` (ms), and when the next one is due. With `idle`, it holds the first frame and plays the `n` once
  *  in each stretch of about `idle` ms, at a point in it that looks random, its own for each stretch and `phase`. */
@@ -232,7 +230,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
   };
   /** Draws `sprites`, back to front, at `now` (ms, Date.now), over what the canvas holds. `moving` while one of them still moves (a cheer),
    *  `next` when one steps to its next frame (ms, Date.now; Infinity for none). */
-  const draw = ({ sprites, room, frame, now, beat = null }: Drawing): { moving: boolean; next: number } => {
+  const draw = ({ sprites, room, frame, now }: Drawing): { moving: boolean; next: number } => {
     const { size, scale, ratio, lean, origin } = frame;
     const [w0, h0] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     gl.useProgram(program);
@@ -267,8 +265,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
       rule(s, room, frame);
       const g = s.glow;
       gl.uniform4f(where('glow'), g?.cx ?? 0, g?.cy ?? 0, g?.rx ?? 0, g?.ry ?? 0);
-      const bright = g?.beat && beat !== null ? beatAt(s.key, beat) : 1;
-      gl.uniform3f(where('light'), ...(SCREEN.map((c) => c * bright) as [number, number, number]));
+      gl.uniform3f(where('light'), ...SCREEN);
       gl.uniform3f(where('dark'), ...(s.dark ?? NO_DARK));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

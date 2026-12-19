@@ -53,9 +53,8 @@ export type Look = {
   off: Off;
 };
 
-/** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through, a
- *  working screen's light on a face as bright as its beat at `beat` (ms, performance.now; null steady). `moving` while one of the
- *  people still moves, `next` when one steps to its next frame (ms, Date.now). */
+/** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through.
+ *  `moving` while one of the people still moves, `next` when one steps to its next frame (ms, Date.now). */
 function paint({
   gl,
   renderer,
@@ -63,7 +62,6 @@ function paint({
   built: b,
   look,
   wallAlpha,
-  beat,
 }: {
   gl: WebGL2RenderingContext;
   renderer: THREE.WebGLRenderer;
@@ -71,7 +69,6 @@ function paint({
   built: Built;
   look: Look;
   wallAlpha: number;
-  beat: number | null;
 }) {
   const [w, h] = look.canvas;
   if (gl.canvas.width !== w || gl.canvas.height !== h) renderer.setSize(w, h, KEEP_CSS_SIZE);
@@ -95,7 +92,7 @@ function paint({
   copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.shadows, shade: SHADOW, screens });
   const room = { info, flags: b.flags, tags: b.plan.tags };
   const sprites = darkened(look.sprites, b.inside.lights, look.evening);
-  const drawn = people.draw({ sprites, room, frame: at, now: Date.now(), beat });
+  const drawn = people.draw({ sprites, room, frame: at, now: Date.now() });
   const rows = look.wallRows;
   if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
   // three.js takes no VAO bound as its own, so none is left bound.
@@ -132,10 +129,6 @@ function beatRoom(b: Built, look: Partial<Look>, now: number | null) {
   b.beat = step;
   return true;
 }
-
-/** Whether a working screen's light in `b`, on the room or on a face, beats at `now` (as beatStep). */
-const beating = (b: Built, look: Partial<Look>, now: number | null) =>
-  b.beat !== null || (now !== null && !!look.sprites?.some((s) => s.glow?.beat));
 
 /** The front wall's see-through, a step further toward `goal` at `now`; true while it is still on its way. */
 function fadeOf(wall: { alpha: number; at: number }, goal: number, now: number) {
@@ -217,11 +210,11 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: 
 
   /** Onto the canvas: the room, the people in it, the front wall over them. True while something on it still moves; a person's next frame
    *  and the working screens' next beat are drawn when they are due. */
-  const drawCanvas = (b: Built, now: number, beat: number | null) => {
+  const drawCanvas = (b: Built, now: number) => {
     const fading = fadeOf(wall, look.seeThrough ? SEE_THROUGH : 1, now);
-    const { moving, next } = paint({ gl, renderer, passes: { copy, people }, built: b, look: look as Look, wallAlpha: wall.alpha, beat });
+    const { moving, next } = paint({ gl, renderer, passes: { copy, people }, built: b, look: look as Look, wallAlpha: wall.alpha });
     clearTimeout(later);
-    const wait = Math.min(next - Date.now(), beating(b, look, beat) ? BEAT_MS - (now % BEAT_MS) : Infinity);
+    const wait = Math.min(next - Date.now(), b.beat !== null ? BEAT_MS - (now % BEAT_MS) : Infinity);
     if (wait < Infinity) later = setTimeout(schedule, Math.max(0, wait));
     return moving || fading;
   };
@@ -237,7 +230,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: 
     if (!built || !passes || built.plan !== plan) return;
     const beat = stillWanted() ? null : now;
     drawRoom(built, eye, beat);
-    if (drawCanvas(built, now, beat)) schedule();
+    if (drawCanvas(built, now)) schedule();
     if (first) {
       first = false;
       shown?.();

@@ -26,7 +26,7 @@ import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
 import { PEOPLE, lookOf, looksOf } from '@handline/app-core/look';
 import { tagsOf } from '#src/town/projected.ts';
-import { byRow, IS, type Glow, type Rule } from '#src/town/cover.ts';
+import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
 import { DESK_D, DESK_TOP, OUT_SEAT, SOFA_D, SOFA_SEAT, SOFA_TOP, SOFA_W } from '#src/town/furniture.ts';
 import { AHEAD, DESK_EDGE, figureOf, headOver, posed, STANDING, type PoseName, type Posed } from '#src/town/poses.ts';
@@ -82,7 +82,7 @@ export type Figure = {
   rule: Rule;
   cut?: number;
   /** The light of its screen on it, seen from behind across its desk (spritePass.ts). */
-  glow?: Glow;
+  glow?: Shadow;
 };
 /** Where a mark over a person goes: the middle of its head's top, or of its chair's when nobody sits at its desk. */
 export type Head = { key: string; x: number; y: number };
@@ -275,7 +275,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       const drawing = facingUs(place, frame.toPixel, byRowAt);
       // Across its desk its screen faces away: its light on the face over it says it is on.
       const lit = place.down && LIT.includes(p.activity);
-      const glow = lit && { ...glowAt(frame.toPixel, place), ...(atWork(p.activity) && { beat: true }) };
+      const glow = lit && glowAt(frame.toPixel, place);
       const seen = draw(glow ? { ...drawing, more: { ...drawing.more, glow } } : drawing);
       const at = table
         ? { at: [place.x, place.z - TABLE_UP] as [number, number] }

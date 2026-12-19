@@ -61,9 +61,6 @@ export function byRow({
   return { a: low - b * feet - less, b };
 }
 
-/** A screen's light on someone: brightening and dimming with its work while `beat` (monitors.tsx beatAt). */
-export type Glow = Shadow & { beat?: boolean };
-
 /** A person drawn: cell `cell` (sheet pixels) of the sheet at `url` in `box` (picture pixels), mirrored when `flip`, only its top `shown`
  *  picture rows, hopping from `hop` (ms, Date.now) for a cheer, hidden by the room as `rule` says (never, without one). `frames`: the cell
  *  steps right through `n` cells, one each `ms`, from `phase` ms in; with `idle`, once now and then (spritePass.ts frameAt). */
@@ -82,7 +79,7 @@ export type Sprite = {
   rule?: Rule;
   frames?: { n: number; ms: number; phase: number; idle?: number };
   /** A light on it from its middle out (`cx`, `cy`, `rx`, `ry`, in picture pixels), fading in steps. */
-  glow?: Glow;
+  glow?: Shadow;
   /** Where it stands on the floor (x, z metres), for the lights after dark on it. */
   at?: readonly [number, number];
   /** What its colours are multiplied by, a little over 1 at most: the dark and the lights where it stands (nightLight.ts). */

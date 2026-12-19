@@ -1,9 +1,11 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { coffeeTable } from '#src/town/furniture.ts';
 import { mirrored } from '#src/town/layout.ts';
 import { lightOn, lightsOf, MAX_LIGHTS, NIGHT_IN, PACKED, type Light } from '#src/town/nightLight.ts';
 import { drawPiece } from '#src/town/pieces.ts';
 import { pen, WALLS, type Block, type Room } from '#src/town/room.ts';
+import { geometryOf, sceneOf } from '#src/town/scene3d.ts';
 
 type At = [number, number, number];
 const lamp = (at: At, more: Partial<Light> = {}): Block => ({
@@ -61,6 +63,19 @@ describe('the lights after dark', () => {
 
   it('says whose work each beats with', () => {
     expect(lightsOf([lamp([0, 1, 0]), lamp([5, 1, 0], { beat: 'studio.api' })]).beats).toEqual([undefined, 'studio.api']);
+  });
+
+  it('beats only on the room: the people keep a steady light', () => {
+    const room = { w: 6, d: 4, blocks: [lamp([0.2, 1, 0.2]), lamp([3, 1, 2], { beat: 'studio.api' })] };
+    const built = sceneOf(geometryOf(room), 0);
+    const steady = built.lights.slice();
+    const mesh = built.scene.children.find((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+    const roomLights = () => (mesh?.material as THREE.ShaderMaterial).uniforms.uLights.value.map((v: THREE.Vector4) => v.toArray()).flat();
+    const before = roomLights();
+    built.beat(() => 1.5);
+    expect(built.lights).toEqual(steady);
+    expect(roomLights()).not.toEqual(before);
+    built.dispose();
   });
 
   it('draws the strongest when there are more than the shader has room for', () => {

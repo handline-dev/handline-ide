@@ -266,7 +266,9 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
   const uIndoor = { value: new THREE.Vector4() };
   const uLights = { value: Array.from({ length: (MAX_LIGHTS * PACKED) / 4 }, () => new THREE.Vector4()) };
   const uLightCount = { value: lights.pieces.length };
-  /** The lights as they stand now: each off its place as its piece stands (null gone), and as bright as its beat has it. */
+  /** The lights as they stand now, each off its place as its piece stands (null gone): `steady` for the people, who keep one light, and
+   *  `lit` as bright as its beat has it, for the room. */
+  const steady = lights.packed.slice();
   const lit = lights.packed.slice();
   const offs: ([number, number] | null)[] = lights.pieces.map(() => [0, 0]);
   const gains = lights.pieces.map(() => 1);
@@ -274,8 +276,11 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
     offs.forEach((by, i) => {
       const [dx, dz] = by ?? [0, 0];
       const shift = [dx, 0, dz, 0, 0, 0, 0, 0, dx, dz, dx, dz];
-      for (let k = 0; k < PACKED; k++) lit[i * PACKED + k] = lights.packed[i * PACKED + k] * (k >= 4 && k < 7 ? gains[i] : 1) + shift[k];
-      if (by === null) lit[i * PACKED + 3] = GONE;
+      for (let k = 0; k < PACKED; k++) {
+        steady[i * PACKED + k] = lights.packed[i * PACKED + k] + shift[k];
+        lit[i * PACKED + k] = lights.packed[i * PACKED + k] * (k >= 4 && k < 7 ? gains[i] : 1) + shift[k];
+      }
+      if (by === null) steady[i * PACKED + 3] = lit[i * PACKED + 3] = GONE;
     });
     for (let i = 0; i < lit.length / 4; i++) uLights.value[i].fromArray(lit, i * 4);
   };
@@ -379,7 +384,7 @@ export function sceneOf({ attributes, meta, extent, lights }: Geometry, lift: nu
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, lights: lit, use, swing, daylight, stand, beats, beat, lifted, dispose };
+  return { scene, meta, lights: steady, use, swing, daylight, stand, beats, beat, lifted, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

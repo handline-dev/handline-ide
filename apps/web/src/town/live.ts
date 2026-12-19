@@ -63,7 +63,7 @@ const SHADE = /* glsl */ `
 export type Live = {
   /** What each object id in the drawing is. */
   meta: Meta[];
-  /** Its lights after dark as they stand now, packed (nightLight.ts). */
+  /** Its lights after dark as they stand now, packed (nightLight.ts), without the working screens' beat. */
   lights: Float32Array;
   /** Has the graphics card compile every program a drawing through `view` takes, without waiting on it, while still `wanted`; resolves
    *  once they are ready or no longer wanted. */
