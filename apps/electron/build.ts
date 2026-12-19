@@ -16,6 +16,8 @@ const common: BuildOptions = {
 
 await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs' });
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs' });
+// The natural voice's worker, run as a utility process (src/voice/natural-app.ts).
+await build({ ...common, entryPoints: ['src/voice/natural-worker.ts'], outfile: 'dist/voice-worker.cjs' });
 
 // The build id the app and the daemon are compared by: the 12-char git sha of the checkout (src/build-id.ts reads it).
 let sha = 'unknown';
@@ -26,7 +28,7 @@ try {
 }
 fs.writeFileSync('dist/build.json', JSON.stringify({ sha }) + '\n');
 
-// The speech helper a checkout's app runs (src/voice-app.ts); the installed app carries its own (package.ts). Built again only when its
+// The speech helper a checkout's app runs (src/voice/app.ts); the installed app carries its own (package.ts). Built again only when its
 // sources changed; a Mac without the Swift compiler runs without speech.
 if (process.platform === 'darwin') {
   const out = 'dist/handline-voice';

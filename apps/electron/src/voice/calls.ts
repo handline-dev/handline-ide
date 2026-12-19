@@ -4,6 +4,7 @@
 import type { Fail } from '@handline/app-core/shared';
 import type { ShellVoiceEvent } from '@handline/app-core/voice';
 import { bad, fromWindow, type Sender } from '#src/bridge.ts';
+import { isSpeed, PRESETS, type NaturalState, type NaturalVoice, type Prefs } from '#src/voice/natural.ts';
 
 export interface VoiceChild {
   write(line: string): void;
@@ -22,6 +23,8 @@ export interface VoiceDeps {
   send(e: ShellVoiceEvent): void;
   openExternal(url: string): Promise<void>;
   voicesMs?: number;
+  /** The natural voice (natural.ts): it reads what it handles, the helper the rest. */
+  natural?: Pick<NaturalVoice, 'state' | 'set' | 'handles' | 'say' | 'pause' | 'resume' | 'hush' | 'download' | 'cancel' | 'remove'>;
 }
 
 type Done = { ok: true } | Fail<'bad_request' | 'unavailable'>;
@@ -49,6 +52,16 @@ function isSay(arg: unknown): arg is Say {
   const voice = a.voice === null || (typeof a.voice === 'string' && a.voice.length <= MAX_VOICE);
   const lang = typeof a.lang === 'string' && LANG.test(a.lang);
   return exact && text && voice && lang;
+}
+
+function isPrefs(arg: unknown): Partial<Prefs> | null {
+  const a = (arg ?? {}) as Record<string, unknown>;
+  if (typeof arg !== 'object' || !Object.keys(a).length || Object.keys(a).some((k) => !['voice', 'speed', 'asked'].includes(k)))
+    return null;
+  if (a.voice !== undefined && a.voice !== 'system' && !PRESETS.includes(a.voice as never)) return null;
+  if (a.speed !== undefined && !isSpeed(a.speed)) return null;
+  if (a.asked !== undefined && a.asked !== true) return null;
+  return a;
 }
 
 export class ShellVoiceCalls {
@@ -101,7 +114,14 @@ export class ShellVoiceCalls {
     const no = this.refuse(e);
     if (no) return no;
     if (!isSay(arg)) return bad(`say takes { n, text (at most ${MAX_TEXT}), voice (an id or null), lang }`);
-    const r = this.op({ op: 'say', ...arg });
+    const natural = this.d.natural;
+    if (natural?.handles(arg.lang)) {
+      if (this.child) this.op({ op: 'hush' });
+      natural.say(arg, (error) => this.d.send({ ev: 'said', n: arg.n, ...(error ? { error } : {}) }));
+      return { ok: true };
+    }
+    natural?.hush();
+    const r = this.op({ op: 'say', ...arg, speed: natural?.state().speed ?? 1 });
     if (r.ok) this.saying.add(arg.n);
     return r;
   }
@@ -111,7 +131,36 @@ export class ShellVoiceCalls {
     if (no) return no;
     if (what !== 'pause' && what !== 'resume' && what !== 'hush') return bad('speech takes pause, resume or hush');
     if (what === 'hush') this.saying.clear();
-    return this.op({ op: what });
+    if (what === 'pause') this.d.natural?.pause();
+    else if (what === 'resume') this.d.natural?.resume();
+    else this.d.natural?.hush();
+    return this.child ? this.op({ op: what }) : { ok: true };
+  }
+
+  natural(e: Sender): { ok: true; natural: NaturalState } | Fail<'bad_request' | 'unavailable'> {
+    const no = this.refuse(e) ?? this.noNatural();
+    if (no) return no;
+    return { ok: true, natural: this.d.natural!.state() };
+  }
+
+  setNatural(e: Sender, arg: unknown): Done {
+    const no = this.refuse(e) ?? this.noNatural();
+    if (no) return no;
+    const p = isPrefs(arg);
+    if (!p) return bad(`setNatural takes { voice (system or ${PRESETS.join(', ')}), speed (0.8 to 1.5), asked (true) }, any of them`);
+    this.d.natural!.set(p);
+    return { ok: true };
+  }
+
+  naturalModel(e: Sender, what: unknown): Done {
+    const no = this.refuse(e) ?? this.noNatural();
+    if (no) return no;
+    const n = this.d.natural!;
+    if (what === 'download') void n.download();
+    else if (what === 'cancel') n.cancel();
+    else if (what === 'remove') n.remove();
+    else return bad('naturalModel takes download, cancel or remove');
+    return { ok: true };
   }
 
   async openSettings(e: Sender, what: unknown): Promise<Done> {
@@ -132,6 +181,7 @@ export class ShellVoiceCalls {
 
   /** The page went away (a reload, a closed window): its hold and its reading end with it. */
   reset(): void {
+    this.d.natural?.hush();
     if (!this.child) return;
     this.saying.clear();
     this.listening = false;
@@ -143,6 +193,10 @@ export class ShellVoiceCalls {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     if (this.d.platform !== 'darwin' || !this.d.helper) return { ok: false, code: 'unavailable', message: 'no speech on this device' };
     return null;
+  }
+
+  private noNatural(): Fail<'unavailable'> | null {
+    return this.d.natural ? null : { ok: false, code: 'unavailable', message: 'no natural voice in this build' };
   }
 
   private op(cmd: Record<string, unknown>): Done {

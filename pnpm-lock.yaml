@@ -87,6 +87,10 @@ importers:
       happy-dom:
         specifier: ^18
         version: 18.0.1
+    optionalDependencies:
+      sherpa-onnx-darwin-arm64:
+        specifier: 2.0.4
+        version: 2.0.4
 
   apps/phone:
     dependencies:
@@ -6092,6 +6096,11 @@ packages:
   shell-quote@1.12.0:
     resolution: {integrity: sha512-PcByqNyT/38F2kDNi006HAMRJaULuBzq/FOsw3qdZvX/GA9W/jamDaRskgHjubHiftXK5sIFxLNkvrXUwcof6Q==}
     engines: {node: '>= 0.4'}
+
+  sherpa-onnx-darwin-arm64@2.0.4:
+    resolution: {integrity: sha512-s4NckU2HXB+cdWVELMnSGcTEzPUXB4lHGipESIuCWnUdsLWE68YmGuxczykgaWqci5uHFp2Szd19YRcjsSAv4Q==}
+    cpu: [arm64]
+    os: [darwin]
 
   siginfo@2.0.0:
     resolution: {integrity: sha512-ybx0WO1/8bSBLEWXZvEd7gMW3Sn3JFlW3TvX1nREbDLRNQNaeNN8WK0meBwPdAaOI7TtRRRJn/Es1zhrrCHu7g==}
@@ -13054,6 +13063,9 @@ snapshots:
   shebang-regex@3.0.0: {}
 
   shell-quote@1.12.0: {}
+
+  sherpa-onnx-darwin-arm64@2.0.4:
+    optional: true
 
   siginfo@2.0.0: {}
 

@@ -49,7 +49,7 @@ import { readBuildSha } from '#src/build-id.ts';
 import { removeOldService } from '#src/old-service.ts';
 import { cliState, keepCliLinked, linkCli } from '#src/cli.ts';
 import { followGestures } from '#src/history-gestures.ts';
-import { handleVoice } from '#src/voice-app.ts';
+import { handleVoice } from '#src/voice/app.ts';
 
 const env = (k: string) => process.env[`HANDLINE_${k}`];
 /** The same rule the daemon uses: the environment's, else ~/.handline. */

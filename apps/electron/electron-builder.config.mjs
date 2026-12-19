@@ -1,6 +1,7 @@
 // The installable app, one architecture at a time (package.ts passes --arm64 or --x64). A Developer ID (CSC_LINK and CSC_KEY_PASSWORD, or CSC_NAME;
 // APPLE_API_KEY, _ID and _ISSUER to notarize) lets macOS keep a permission, screen recording among them, across an update: an ad-hoc signature
 // (ad-hoc-sign.mjs, with no certificate) names the exact build.
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import process from 'node:process';
 
@@ -28,6 +29,8 @@ export default {
     { from: `${bin}/Handline Agent.app`, to: 'bin/Handline Agent.app' },
     // The speech helper (tools/build-voice.sh): push-to-talk and reading aloud with macOS's own speech (src/voice-app.ts).
     { from: `${bin}/handline-voice`, to: 'bin/handline-voice' },
+    // The natural voice's addon and its dylibs (package.ts copies them on Apple silicon); the model itself downloads on first use.
+    ...(fs.existsSync(`${bin}/sherpa`) ? [{ from: `${bin}/sherpa`, to: 'bin/sherpa' }] : []),
     { from: `${bin}/licenses`, to: 'licenses' },
   ],
   // The link page's Open in the Handline app opens handline://pair links in this app (main.ts open-url).

@@ -31,8 +31,9 @@ final class Reader: NSObject, @preconcurrency AVSpeechSynthesizerDelegate {
     }
   }
 
-  func say(n: Int, text: String, voice: String?, lang: String) {
+  func say(n: Int, text: String, voice: String?, lang: String, speed: Double) {
     let u = AVSpeechUtterance(string: text)
+    u.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(speed))
     u.voice = voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? AVSpeechSynthesisVoice(language: lang)
     said[ObjectIdentifier(u)] = n
     synth.speak(u)
@@ -74,7 +75,7 @@ func wire() -> (([String: Any]) -> Void) {
     case "say":
       reader.say(
         n: cmd["n"] as? Int ?? 0, text: cmd["text"] as? String ?? "", voice: cmd["voice"] as? String,
-        lang: cmd["lang"] as? String ?? "en-US")
+        lang: cmd["lang"] as? String ?? "en-US", speed: cmd["speed"] as? Double ?? 1)
     case "pause": reader.pause()
     case "resume": reader.resume()
     case "hush": reader.hush()

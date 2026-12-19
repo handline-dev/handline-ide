@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ShellVoiceEvent } from '@handline/app-core/voice';
 import type { Sender } from '#src/bridge.ts';
-import { ShellVoiceCalls, type VoiceChild } from '#src/voice.ts';
+import { ShellVoiceCalls, type VoiceChild } from '#src/voice/calls.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
 const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
@@ -44,7 +44,7 @@ test('calls pass to the helper, started once, and its events go to the window', 
   assert.deepEqual(v.written, [
     { op: 'listen', lang: 'ko-KR' },
     { op: 'stop' },
-    { op: 'say', n: 1, text: '안녕하세요.', voice: null, lang: 'ko-KR' },
+    { op: 'say', n: 1, text: '안녕하세요.', voice: null, lang: 'ko-KR', speed: 1 },
     { op: 'pause' },
   ]);
   assert.deepEqual(v.calls.language(top), { ok: true, language: 'en-KR' });

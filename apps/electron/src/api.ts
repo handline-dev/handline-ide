@@ -146,6 +146,9 @@ function voiceApi(ipc: Ipc, call: ReturnType<typeof invoker>): ShellVoice {
     say: (a) => call(CHANNELS.voiceSay, a),
     speech: (what) => call(CHANNELS.voiceSpeech, what),
     openSettings: (what) => call(CHANNELS.voiceSettings, what),
+    natural: () => call(CHANNELS.voiceNatural),
+    setNatural: (p) => call(CHANNELS.voiceSetNatural, p),
+    naturalModel: (what) => call(CHANNELS.voiceNaturalModel, what),
     onEvent(f) {
       listeners.add(f);
       return () => void listeners.delete(f);

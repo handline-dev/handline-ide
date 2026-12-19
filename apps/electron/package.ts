@@ -32,6 +32,15 @@ for (const arch of archs) {
   run({ cmd: 'bash', args: ['tools/build-tmux.sh', goarch, bin] });
   run({ cmd: 'bash', args: ['tools/build-agent-start.sh', goarch, bin] });
   run({ cmd: 'bash', args: ['tools/build-voice.sh', goarch, bin] });
+  // The natural voice's addon (src/voice/natural-app.ts), on Apple silicon only: sherpa-onnx ships no other Mac build we carry.
+  const sherpa = path.join(bin, 'sherpa');
+  fs.rmSync(sherpa, { recursive: true, force: true });
+  if (arch === 'arm64') {
+    const from = path.join(top, 'node_modules', 'sherpa-onnx-darwin-arm64');
+    fs.mkdirSync(sherpa, { recursive: true });
+    for (const f of ['sherpa-onnx.node', 'libsherpa-onnx-c-api.dylib', 'libonnxruntime.dylib'])
+      fs.copyFileSync(path.join(from, f), path.join(sherpa, f));
+  }
   const out = path.join(release, arch);
   run({
     cmd: 'pnpm',

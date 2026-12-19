@@ -4,12 +4,19 @@ import fs from 'node:fs';
 import { createInterface } from 'node:readline';
 import { app, ipcMain, shell, type WebContents } from 'electron';
 import { CHANNELS } from '#src/bridge.ts';
-import { ShellVoiceCalls, type VoiceChild } from '#src/voice.ts';
+import { ShellVoiceCalls, type VoiceChild } from '#src/voice/calls.ts';
+import { naturalVoice } from '#src/voice/natural-app.ts';
 
 /** `helper` is the bundle's handline-voice, or the one build.ts made beside main.cjs in a checkout; without it every call answers
  * unavailable. */
 export function handleVoice(origin: string, helper: string, window: () => WebContents | null): void {
+  const natural = naturalVoice((s) => window()?.send(CHANNELS.voiceEvent, { ev: 'natural', natural: s }));
+  app.on('will-quit', () => {
+    natural.hush();
+    natural.stopWorker();
+  });
   const calls = new ShellVoiceCalls(origin, {
+    natural,
     platform: process.platform,
     helper: fs.existsSync(helper) ? helper : null,
     start(file): VoiceChild {
@@ -58,4 +65,7 @@ export function handleVoice(origin: string, helper: string, window: () => WebCon
   });
   ipcMain.handle(CHANNELS.voiceSpeech, (e, what) => calls.speech(e, what));
   ipcMain.handle(CHANNELS.voiceSettings, (e, what) => calls.openSettings(e, what));
+  ipcMain.handle(CHANNELS.voiceNatural, (e) => calls.natural(e));
+  ipcMain.handle(CHANNELS.voiceSetNatural, (e, arg) => calls.setNatural(e, arg));
+  ipcMain.handle(CHANNELS.voiceNaturalModel, (e, what) => calls.naturalModel(e, what));
 }

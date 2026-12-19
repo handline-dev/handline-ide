@@ -75,6 +75,9 @@ export const CHANNELS = {
   voiceSpeech: 'handline:voiceSpeech',
   voiceSettings: 'handline:voiceSettings',
   voiceEvent: 'handline:voiceEvent',
+  voiceNatural: 'handline:voiceNatural',
+  voiceSetNatural: 'handline:voiceSetNatural',
+  voiceNaturalModel: 'handline:voiceNaturalModel',
 } as const;
 
 /** The part of an IPC event this checks: the frame that sent it. */

@@ -1,11 +1,28 @@
-// The Mac app's speech as window.handline.voice gives it (apps/electron/src/voice.ts), and the speaker and listener the reader and
+// The Mac app's speech as window.handline.voice gives it (apps/electron/src/voice/calls.ts), and the speaker and listener the reader and
 // dictation run on, made from it.
 import type { Fail } from '#src/shell.ts';
 import type { Heard, Listener, Refused } from '#src/voice-dictation.ts';
 import type { Speaker } from '#src/voice-reader.ts';
 import type { VoiceInfo } from '#src/voice-text.ts';
 
-export type ShellVoiceEvent = Heard | { ev: 'said'; n: number; error?: string };
+/** The natural voice's ten presets: five female, five male. */
+type NaturalPreset = 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'M1' | 'M2' | 'M3' | 'M4' | 'M5';
+/** Its model on this Mac: not here, coming (bytes), here, or a download that failed. */
+type NaturalModel =
+  { state: 'none' } | { state: 'downloading'; got: number; total: number } | { state: 'ready' } | { state: 'failed'; message: string };
+/** The voice picked on this Mac (the system's or a natural preset), its speed (0.8 to 1.5), whether the first Listen offered the natural
+ *  voice, whether the person agreed to the model's licence as it is now (a download agrees to it), whether this Mac can run it (Apple
+ *  silicon), and its model. */
+interface NaturalVoiceState {
+  voice: 'system' | NaturalPreset;
+  speed: number;
+  asked: boolean;
+  agreed: boolean;
+  available: boolean;
+  model: NaturalModel;
+}
+
+export type ShellVoiceEvent = Heard | { ev: 'said'; n: number; error?: string } | { ev: 'natural'; natural: NaturalVoiceState };
 
 type Done = Promise<{ ok: true } | Fail<'bad_request' | 'unavailable'>>;
 
@@ -20,6 +37,12 @@ export interface ShellVoice {
   say(a: { n: number; text: string; voice: string | null; lang: string }): Done;
   speech(what: 'pause' | 'resume' | 'hush'): Done;
   openSettings(what: Refused): Done;
+  natural(): Promise<{ ok: true; natural: NaturalVoiceState } | Fail<'bad_request' | 'unavailable'>>;
+  /** Picks the voice or speed, or notes the first Listen asked; read-aloud goes on through say. */
+  setNatural(p: Partial<Pick<NaturalVoiceState, 'voice' | 'speed' | 'asked'>>): Done;
+  /** Downloads this Mac's model, the person having agreed to its licence (kept with the date); its state comes as natural events.
+   *  Or stops a download, or deletes the model. */
+  naturalModel(what: 'download' | 'cancel' | 'remove'): Done;
   onEvent(f: (e: ShellVoiceEvent) => void): () => void;
 }
 
@@ -59,7 +82,7 @@ export function shellListener(v: ShellVoice): Listener {
   const ears = new Set<(e: Heard) => void>();
   const tell = (e: Heard) => ears.forEach((f) => f(e));
   v.onEvent((e) => {
-    if (e.ev !== 'said') tell(e);
+    if (e.ev !== 'said' && e.ev !== 'natural') tell(e);
   });
   const call = (p: Done, refused: (message: string) => Heard) =>
     void p.then((r) => {
