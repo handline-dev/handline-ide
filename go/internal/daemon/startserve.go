@@ -95,7 +95,6 @@ func (d *Daemon) wireTerminals() {
 	d.ghLogins.Self, d.ghLogins.Remote = d.nodes.Self, nodes.GitHubLogins{R: d.nodes}
 	d.nodes.GitHubChanged = d.githubChanged
 	d.nodes.PushesChanged = d.nodesChanged
-	d.nodes.AppProgressed = d.updateMoved
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
 	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged}
 	d.tchan.Holds = d.holds
@@ -181,7 +180,7 @@ func (d *Daemon) wireDevices() {
 			}
 		}
 	}
-	d.dev.Update, d.dev.UpdateTo, d.dev.Press, d.dev.Renamed = d.updateDevice, d.updateTo, d.pressUpdate, d.nodesChanged
+	d.dev.Update, d.dev.Renamed = d.updateDevice, d.nodesChanged
 	d.dev.Switched = func(string) { d.pauseChanged(true) } // a machine switched On lets what no device On held go at once
 	d.dev.MakeMaster = d.makeMaster
 	d.dev.PushPlatforms = d.push.Platforms
@@ -329,7 +328,7 @@ func (d *Daemon) runLoops() {
 	go d.putBackLoop()
 	if d.dev != nil {
 		d.wg.Add(1)
-		go d.clusterUpdateLoop()
+		go d.stepLoop()
 	}
 	d.wg.Add(1)
 	go func() { // the runners' copy of the shared skills, commands and subagents

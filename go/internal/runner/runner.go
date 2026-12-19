@@ -183,6 +183,7 @@ type Runner struct {
 	again        chan struct{}
 	againOnce    sync.Once
 	againExe     string
+	app          appAsk // the master's latest app_update, for the shell
 	// left is closed once the master removed this machine and its home goes back to a board of its own (Left).
 	left     chan struct{}
 	leftOnce sync.Once
@@ -1310,6 +1311,7 @@ func (r *Runner) tellTurn(agent string) {
 	case r.turnSent <- struct{}{}:
 	default:
 	}
+	r.appTurnChanged()
 }
 
 // sendTurns sends each marked agent's turn as the tracker holds it when it is sent, one at a time: a newer view is never overtaken by

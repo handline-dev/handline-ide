@@ -24,8 +24,6 @@ type NodeFacts struct {
 	RAMTotal          int64       // its memory in bytes, 0 when not read
 	Agents            *NodeAgents // the agents with a session there
 	UpdateTo          string      // the version its Update installs, "" when it runs the newest it can take
-	// Updating is whether a cluster update under way waits for it.
-	Updating bool
 }
 
 // NodeApp is the Mac app around a machine's daemon: its version, and the newer one its channel has, "" for none.
@@ -51,7 +49,6 @@ func (f NodeFacts) on(row map[string]any, mine bool) {
 	row["update_to"] = orNone(f.UpdateTo)
 	row["version"], row["battery"], row["app"] = orNone(f.Version), orNull(f.Battery), orNull(f.App)
 	row["cpu_hour_pct"], row["mem_pct"] = orNull(f.CPUHour), orNull(f.Mem)
-	row["updating"] = f.Updating
 }
 
 // orNone is v, nil for its zero.
@@ -142,12 +139,8 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	if e.NodeNewest != nil {
 		newest = e.NodeNewest()
 	}
-	var update any
-	if e.ClusterUpdate != nil {
-		update = e.ClusterUpdate()
-	}
 	out := map[string]any{"master": map[string]any{"id": self, "number": number}, "nodes": nodes,
-		"cluster": map[string]any{"name": settingsreg.ClusterName(e.DB), "machines": len(nodes)}, "newest": newest, "update": update}
+		"cluster": map[string]any{"name": settingsreg.ClusterName(e.DB), "machines": len(nodes)}, "newest": newest}
 	return out, rs.Err()
 }
 

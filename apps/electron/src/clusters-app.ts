@@ -234,7 +234,6 @@ function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
     install: a.install,
     windowOpen: a.windowOpen,
     page: (version) => (repo ? versionPage(repo, version) : ''),
-    askMaster: () => clusters.updateAll(),
     kept: keptFile(keptPath()),
   });
   const look = () => {

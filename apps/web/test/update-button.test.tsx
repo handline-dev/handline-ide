@@ -2,10 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ShellUpdate } from '@handline/app-core/shared';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { ClusterUpdateStep } from '#src/settings/data/devices.ts';
-const cluster = vi.hoisted(() => ({ step: undefined as ClusterUpdateStep | undefined }));
-vi.mock('#src/settings/data/devices.ts', () => ({ useClusterUpdateStep: () => cluster.step }));
-import { UpdateRow, useShellUpdate, useUpdateShare } from '#src/sidebar/UpdateButton.tsx';
+import { ownShare, UpdateRow, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
 const view = (phase: ShellUpdate['phase'], over: Partial<ShellUpdate> = {}): ShellUpdate => ({
   phase,
@@ -21,7 +18,7 @@ let root: Root | null = null;
 let box: HTMLDivElement;
 function Probe() {
   const u = useShellUpdate();
-  const share = useUpdateShare(u);
+  const share = ownShare(u);
   return u ? <UpdateRow u={u} share={share} /> : null;
 }
 const buttons = () => [...box.querySelectorAll('button')];
@@ -91,25 +88,10 @@ test('a ready update names no version and links its changes; the version shows w
   expect(box.querySelector('a')).toBeNull();
   s.send(view('preparing', { version: '0.1.9', page }));
   expect(box.querySelector('h2')?.textContent).toBe('Updating to 0.1.9');
-  s.send(view('preparing', { version: '0.1.9', page, chain: 'mac' }));
-  expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['Main computer', 'This Mac']);
 });
 
-test('an update through the master fills by the cluster update, and this Mac alone by its own download', () => {
+test("an update fills by this Mac's own download", () => {
   const s = fakeShell();
-  const mini = { id: 'n-mini', name: 'Mac mini', here: false, share: 0.62, state: 'moving' as const, main: false, afterMain: false };
-  const here = { id: 'n-here', name: 'MacBook', here: true, share: 0, state: 'moving' as const, main: false, afterMain: false };
-  const lines = () => [...box.querySelectorAll('li')].map((x) => x.textContent);
-  cluster.step = { done: 0, total: 2, fraction: 0.31, machines: [mini, here] };
-  const at = (over: Partial<ShellUpdate>) => {
-    s.send(view('preparing', { version: '0.1.9', ...over }));
-    return buttons().at(-1)?.textContent;
-  };
-  expect(at({ step: 'Updating the main computer', chain: 'master' })).toBe('Updating 0/2 · 31%');
-  expect(lines()).toEqual(['Mac mini62%', 'This Mac0%']);
-  cluster.step = { done: 1, total: 2, fraction: 0.62, machines: [{ ...mini, share: 1, state: 'arrived' }, here] };
-  expect(at({ step: 'Downloading', fraction: 0.24, chain: 'mac' })).toBe('Updating 1/2 · 62%');
-  expect(lines()).toEqual(['Mac mini100%', 'This Mac24%']);
-  cluster.step = undefined;
-  expect(at({ step: 'Downloading', fraction: 0.4 })).toBe('Updating 40%');
+  s.send(view('preparing', { version: '0.1.9', step: 'Downloading', fraction: 0.4 }));
+  expect(buttons().at(-1)?.textContent).toBe('Updating 40%');
 });

@@ -188,13 +188,11 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.OwnLogins = func() map[string]bool { return d.ownLook().logins }
 	d.nodes.Gate = &d.master.writes
 	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
-	d.app.machine, d.app.readyChanged, d.app.progressed = d.ownName, d.nodesChanged, d.updateMoved
+	d.app.machine, d.app.readyChanged = d.ownName, d.nodesChanged
 	if err := d.readNumber(); err != nil {
 		return err
 	}
-	d.unplace = gitrun.Place(d.nodes.Where) // git reads of a project on a runner go there
-	d.nodes.AppNewer = d.newestVersion
-	d.nodes.Updating = d.updatingTo
+	d.unplace = gitrun.Place(d.nodes.Where)      // git reads of a project on a runner go there
 	if exe, err := os.Executable(); err == nil { // a runner of this platform on another version is handed this build
 		if d.nodes.Build, err = nodes.OpenBuild(paths.Resolved(exe)); err != nil {
 			cfg.Log("the build this main computer runs is not handed to its runners: %v", err)

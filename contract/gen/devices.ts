@@ -79,8 +79,6 @@ export type Node = {
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
   cpu_limit_pct?: (25 | 50 | 75) | null;
-  /** A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release; not one that cannot take them. */
-  updating?: boolean;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
   /** Its memory in use now, in percent. null while offline or not measured. */
@@ -218,23 +216,6 @@ export interface DevicesMethods {
   device: string;
   request_id: RequestId;
 }; result: Accepted };
-  "devices.update_all": { params: {
-  request_id: RequestId;
-}; result: {
-    /** The machines whose update was handed over. */
-    updated: {
-      device: string;
-      name: string;
-      /** The master's own machine: its app was asked to install the cluster's newest. */
-      master: boolean;
-    }[];
-    /** The machines that did not take it, and why, as device.update refuses. */
-    refused: {
-      device: string;
-      name: string;
-      reason: string;
-    }[];
-  } };
   "app.state": { params: {
   version: string;
   /** The newer version its update channel has downloaded; '' or absent for none. */
@@ -277,30 +258,6 @@ export interface DevicesMethods {
     cluster: Cluster;
     /** The newest Handline release in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and the master's app installs it by itself once no window is open there. */
     newest: string;
-    /** The cluster update an Update started (device.update, devices.update_all, from any machine): kept by the master, through its own restart, until every machine online at the press runs to. It ends with the ones that did not as failed: one that cannot take the build once the others are there, any other after 15 minutes; the last that gave up stays until the next press. null for none. nodes.changed is told at each change. */
-    update: {
-      /** The release it takes every machine to: the cluster's newest at the press. */
-      to: string;
-      started: string;
-      /** It ended without every machine: failed names the ones that did not get there and why. An update every machine got through is gone. */
-      ended: boolean;
-      /** How many of its machines got to it. */
-      done: number;
-      /** Its machines: the master and each one online at the press. */
-      total: number;
-      /** How far it is, 0 to 100: each machine that got to it counts whole, each other by the most of its update download it told since the press. It never goes back: not when an app quits to install, a heartbeat tells none, or the master starts again. */
-      pct: number;
-      /** Each of its machines with its own share of pct: 0 until it tells a download, 100 once it has all of it or got there. Absent from a daemon that does not send it. */
-      machines?: {
-        node: string;
-        pct: number;
-      }[];
-      failed: {
-        node: string;
-        name: string;
-        reason: string;
-      }[];
-    } | null;
   } };
   "node.forward": { params: {
   /** The agent whose session made the call, as the runner proved it. */
@@ -378,7 +335,7 @@ export interface DevicesMethods {
     forget_jobs?: string[];
     /** The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */
     cluster?: string;
-    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it); install, when the app runs an older one: now (its row's Update, device.update, or a cluster update on that release), idle (the owner's Mac, once no Handline window is open there), or none (it waits for an Update); newer, the version the master's own Update installs, which a person's Update on that Mac asks of the master (devices.update_all); updating, the version a cluster update under way takes every machine to, '' for none: the app shows its update under way until it runs it. The app starts again on it; sessions there go on. */
+    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), idle (by itself once no agent turn runs there and no Handline window is open), or due (by itself once no agent turn runs there, windows open or not: its Handline is too old for the master). The runner holds idle and due back as none while an agent turn runs there. The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
   } };
   "node.tokens": { params: {
@@ -473,7 +430,6 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.relay": { role: "member", callers: null, write: true, since: 1 },
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
   "device.update": { role: "agent", callers: null, write: true, since: 1 },
-  "devices.update_all": { role: "agent", callers: null, write: true, since: 1 },
   "app.state": { role: "owner", callers: null, write: false, since: 1 },
   "device.make_master": { role: "owner", callers: null, write: true, since: 1 },
   "device.rename": { role: "owner", callers: null, write: true, since: 1 },
@@ -517,7 +473,7 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "signin.start": {"kind": "decided", "label": "sign in"},
@@ -525,7 +481,6 @@ export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "sign
   "device.relay": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},
   "device.update": {"kind": "decided", "label": "update"},
-  "devices.update_all": {"kind": "decided", "label": "update all"},
   "device.make_master": {"kind": "decided", "label": "make master"},
   "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,

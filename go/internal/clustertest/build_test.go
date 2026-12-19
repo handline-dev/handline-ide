@@ -70,7 +70,7 @@ func TestALentMacRunsTheMastersBuild(t *testing.T) {
 }
 
 // A runner on another build than the master's whose wire meets the master's takes new sessions, and while a turn runs there it stays
-// on its own build instead of starting again on the master's.
+// on its own build instead of starting again on the master's, and its Mac app is told the master's release without installing it.
 func TestARunnerOnAnotherBuildTakesWorkWhileItsWireMeetsTheMasters(t *testing.T) {
 	t.Parallel()
 	c, q, root, folder := chatRowsCluster(t)
@@ -93,8 +93,11 @@ func TestARunnerOnAnotherBuildTakesWorkWhileItsWireMeetsTheMasters(t *testing.T)
 		var n int
 		return q.QueryRow("SELECT COUNT(*) FROM hook_applied WHERE agent = 'a90'").Scan(&n) == nil && n > 0
 	})
+	if err := os.WriteFile(runner.AppFile(r.Home), []byte(`{"version":"0.8.0","channel":"stable"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	from := logSize(r)
-	c.Master.RunOn(BuildAs(t, "newer1"))
+	c.Master.RunOn(BuildAs(t, "0.9.0+newer1"))
 	if err := c.Master.Restart(); err != nil {
 		t.Fatal(err)
 	}
@@ -108,5 +111,13 @@ func TestARunnerOnAnotherBuildTakesWorkWhileItsWireMeetsTheMasters(t *testing.T)
 	}
 	if !runsOn(r, filepath.Join(Build(t), "handlined")) || logSays(r, "taking its build") {
 		t.Fatal("the runner took the master's build while a turn ran there")
+	}
+	var told []byte
+	waitFor(t, "the app told the master's release", func() bool {
+		told, _ = os.ReadFile(runner.AppUpdateFile(r.Home))
+		return len(told) > 0
+	})
+	if string(told) != `{"version":"0.9.0"}` {
+		t.Fatalf("while a turn runs the app is told %s", told)
 	}
 }

@@ -18,8 +18,6 @@ export interface UpdateView {
   page: string;
   /** The offered update is downloaded: its restart installs it at once. */
   downloaded: boolean;
-  /** An update that goes through the master first, and its step: the master's, then this Mac's; absent for any other. */
-  chain?: 'master' | 'mac';
   /** The version this app was updated to at its last restart, shown once; '' for none. */
   updated?: string;
 }
@@ -91,13 +89,12 @@ export class UpdateFlow {
     this.listeners.push(f);
   }
   /** The offer stays on the view while it is being installed or failed, so what it changes can still be read. */
-  private set(view: Omit<UpdateView, 'version' | 'page' | 'downloaded' | 'chain' | 'updated'>): void {
+  private set(view: Omit<UpdateView, 'version' | 'page' | 'downloaded' | 'updated'>): void {
     this.cancelRetry();
     if (view.phase !== 'ready' && view.phase !== 'later') this.readyVersion = '';
     const offer = view.phase === 'idle' ? { version: '', page: '' } : { version: this.view.version, page: this.view.page };
     const next = { ...offer, ...view };
-    const chain = view.phase === 'idle' ? undefined : this.view.chain;
-    this.view = { ...next, downloaded: this.got(next.version), chain, updated: this.view.updated };
+    this.view = { ...next, downloaded: this.got(next.version), updated: this.view.updated };
     for (const f of this.listeners) f();
   }
   private got = (version: string) => version !== '' && version === this.gotVersion;
@@ -108,13 +105,6 @@ export class UpdateFlow {
     const downloaded = this.got(this.view.version);
     if (downloaded === this.view.downloaded) return;
     this.view = { ...this.view, downloaded };
-    for (const f of this.listeners) f();
-  }
-
-  /** The update under way goes through the master first; `step` is where it is now. Ends with the update (idle). */
-  chained(step: 'master' | 'mac'): void {
-    if (this.view.chain === step) return;
-    this.view = { ...this.view, chain: step };
     for (const f of this.listeners) f();
   }
 

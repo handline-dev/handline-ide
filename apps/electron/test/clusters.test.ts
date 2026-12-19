@@ -460,20 +460,19 @@ test("each engine's home says what this app runs, has ready and reads, and gives
   c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable', progress: 40 });
   assert.equal(app().progress, 40, "the download's progress goes up in the heartbeat");
   assert.equal(c.masterAsk(), null);
-  const asked = { version: '0.1.17', install: 'idle', newer: '0.1.18', updating: '0.1.18' };
+  const asked = { version: '0.1.17', install: 'idle' };
   fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify(asked));
   assert.deepEqual(c.masterAsk()?.ask, asked);
   fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify({ version: '0.1.17', install: 'soon' }));
-  assert.deepEqual(c.masterAsk()?.ask, { version: '0.1.17', install: '', newer: '', updating: '' });
+  assert.deepEqual(c.masterAsk()?.ask, { version: '0.1.17', install: '' });
   fs.writeFileSync(path.join(home, 'app-update.json'), '{nope');
   assert.equal(c.masterAsk(), null);
 });
 
-test("the own home, once joined, says what this app runs and gives back what its master asks, and Update goes through the shell's own connection", async () => {
+test("the own home, once joined, says what this app runs and gives back what its master asks, with the shell's own connection", async () => {
   const w = world();
   fs.mkdirSync(w.d.home, { recursive: true });
   let own: Joined | null = null;
-  const calls: string[] = [];
   const join = {
     takes: async () => !own,
     join: async () => {
@@ -482,12 +481,7 @@ test("the own home, once joined, says what this app runs and gives back what its
     },
     leave: async () => void (own = null),
   } as unknown as OwnJoin;
-  const client = {
-    call: async (method: string) => {
-      calls.push(method);
-      return { updated: ['n-air'], refused: [] };
-    },
-  } as unknown as Pick<MasterLink, 'call'>;
+  const client = { call: async () => ({}) } as unknown as Pick<MasterLink, 'call'>;
   const c = new Clusters({ ...w.d, own: { join, joined: () => own, obeys: () => false, client: () => client } });
   const appJson = path.join(w.d.home, 'app.json');
   c.tellApp({ version: '0.1.16', ready: '', channel: 'stable', own: 'stable' });
@@ -499,14 +493,11 @@ test("the own home, once joined, says what this app runs and gives back what its
   c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
   assert.equal(c.masterAsk(), null);
-  await assert.rejects(c.updateAll(), /The main computer does not answer/);
-  const asked = { version: '0.1.17', install: 'now', newer: '', updating: '0.1.17' };
+  const asked = { version: '0.1.17', install: 'now' };
   fs.writeFileSync(path.join(w.d.home, 'app-update.json'), JSON.stringify(asked));
   const m = c.masterAsk();
   assert.deepEqual(m?.ask, asked);
   assert.equal(m?.link, client);
-  await c.updateAll();
-  assert.deepEqual(calls, ['devices.update_all']);
   await c.leave('');
   assert.deepEqual([fs.existsSync(appJson), c.masterAsk()], [false, null]);
   fs.writeFileSync(path.join(w.d.home, 'app-update.json'), JSON.stringify(asked)); // a runner that outlived the leave kept one

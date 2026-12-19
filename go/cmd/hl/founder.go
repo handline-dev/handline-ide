@@ -18,8 +18,8 @@ func line(v any) string { return textsafe.Oneline(fmt.Sprint(v)) }
 // The founder's own verbs left in hl, each for what no app can do yet.
 
 // device is `hl device pair`: the code that pairs a first device when no paired app can make one, and its link, on the address the
-// daemon picks. The daemon refuses it to an agent session. `hl device update` updates a machine of the cluster or all of them, an
-// agent's too. `hl device rename` gives a device a new name. Listing and revoking devices are the app's.
+// daemon picks. The daemon refuses it to an agent session. `hl device update` updates a machine of the cluster, an agent's
+// too. `hl device rename` gives a device a new name. Listing and revoking devices are the app's.
 func device(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) >= 2 && args[0] == "join" {
 		p, ok := parse(args[2:], []string{"--name", "--code", "--code-verifier"}, []string{"--sign-in-only"}, nil)

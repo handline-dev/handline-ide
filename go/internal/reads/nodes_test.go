@@ -33,10 +33,10 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null`
 	}
-	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false`
-	want := `{"cluster":{"machines":4,"name":""},"newest":"","update":null,"master":{"id":"` + id + `","number":1},"nodes":[` +
+	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null`
+	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
 		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none("dev_b") + `},` +
@@ -49,7 +49,7 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 		if node != "bbbb" {
 			return NodeFacts{Online: node == id, Version: version.Sha}
 		}
-		return NodeFacts{Version: "older1", App: &NodeApp{Version: "0.1.16", Ready: "0.1.17"}, Mem: &mem, Updating: true}
+		return NodeFacts{Version: "older1", App: &NodeApp{Version: "0.1.16", Ready: "0.1.17"}, Mem: &mem}
 	}
 	v, err = e.nodeStatus(nil, nil)
 	if err != nil {
@@ -64,7 +64,7 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	if json.Unmarshal(b, &got) != nil || len(got.Nodes) != 4 || got.Nodes[1].Version == nil || *got.Nodes[1].Version != version.Sha || got.Nodes[2].Version == nil || *got.Nodes[2].Version != "older1" {
 		t.Fatalf("a runner's version is its heartbeat's: %s", b)
 	}
-	for _, want := range []string{`"app":{"version":"0.1.16","ready":"0.1.17"}`, `"mem_pct":93`, `"updating":true`} {
+	for _, want := range []string{`"app":{"version":"0.1.16","ready":"0.1.17"}`, `"mem_pct":93`} {
 		if strings.Count(string(b), want) != 1 {
 			t.Fatalf("a machine's facts are its own row's, want one %s: %s", want, b)
 		}

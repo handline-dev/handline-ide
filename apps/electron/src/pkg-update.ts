@@ -110,13 +110,8 @@ export class SelfUpdater implements PkgUpdater {
   /** While this app follows a master (pkg-follow.ts), its own channel offers nothing. The first ask can come during any wait, and what the view
    * shows by then is the master's: a channel read asks again after its last wait and then does nothing. */
   private following: () => boolean;
-  /** A person's Update, put to the master (this Mac's own daemon) as a cluster update first: true when it took it, and then it has
-   * this app install through app.update. */
-  private press?: () => Promise<boolean>;
   /** The release offered last, which app.update installs when it asks for its version. */
   private offered: Latest | null = null;
-  /** A cluster press waits for its daemon: a second press asks nothing. */
-  private pressing = false;
   /** The newer version the channel had at the last check, offered or not ('' for none), and who is told when it changes. */
   known = '';
   private knownSubs: (() => void)[] = [];
@@ -133,7 +128,6 @@ export class SelfUpdater implements PkgUpdater {
     find,
     findVersion = async () => null,
     following = () => false,
-    press,
     auto = false,
     aheadOn = () => false,
   }: {
@@ -143,7 +137,6 @@ export class SelfUpdater implements PkgUpdater {
     find: (channel: string) => Promise<Release | null>;
     findVersion?: (version: string) => Promise<Release | null>;
     following?: () => boolean;
-    press?: () => Promise<boolean>;
     auto?: boolean;
     aheadOn?: () => boolean;
   }) {
@@ -153,7 +146,6 @@ export class SelfUpdater implements PkgUpdater {
     this.find = find;
     this.findVersion = findVersion;
     this.following = following;
-    this.press = press;
     this.auto = auto;
     this.ahead = new Ahead({
       on: () => aheadOn() && !this.going && !ports.misplaced(),
@@ -228,8 +220,6 @@ export class SelfUpdater implements PkgUpdater {
   async lookNow(): Promise<UpdateLooked> {
     if (this.following()) return 'none';
     if (this.going || this.flow.view.phase === 'preparing') return 'installing';
-    if (this.pressing) return 'installing';
-    if (await this.clusterPress()) return 'installing';
     try {
       const at = await this.locate();
       if (!at) return 'none';
@@ -291,28 +281,11 @@ export class SelfUpdater implements PkgUpdater {
   private offer(latest: Latest): void {
     if (this.going) return; // pressed while the check read: the install's own view stands
     this.offered = latest;
-    const restart = () => void (this.press ? this.pressed(latest) : this.install(latest));
+    const restart = () => void this.install(latest);
     this.flow.ready({ restart, version: latest.version, page: releasePage(this.base()) });
   }
 
-  /** The offered update's button: the master's cluster update when it takes it, else this app alone. */
-  private async pressed(latest: Latest): Promise<void> {
-    if (this.pressing) return;
-    if ((await this.clusterPress()) || this.following()) return;
-    await this.install(latest);
-  }
-
-  private async clusterPress(): Promise<boolean> {
-    if (!this.press) return false;
-    this.pressing = true;
-    try {
-      return await this.press();
-    } finally {
-      this.pressing = false;
-    }
-  }
-
-  /** app.update of the offered version: installs it here, as the cluster update asks. */
+  /** app.update of the offered version: installs it here, as the master's daemon asks. */
   installOffered(version: string): boolean {
     if (this.offered?.version !== version) return false;
     void this.install(this.offered);

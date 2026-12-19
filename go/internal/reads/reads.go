@@ -63,8 +63,6 @@ type Env struct {
 	Node func(node string) NodeFacts
 	// NodeCopy is how far a runner's copy of the board is (nodes.Registry.CopyOf), nil for one that keeps none; nil shows none.
 	NodeCopy func(node string) any
-	// ClusterUpdate is node.status's update: the cluster update under way or the last that gave up, nil for none; nil shows none.
-	ClusterUpdate func() any
 	// NodeNewest is the newest Handline version known in the cluster when newer than the master's build, "" otherwise; nil knows none.
 	NodeNewest func() string
 	// MacApps is a device's Mac app as it reported itself (the update channel it uses and its build's own), false when none is open

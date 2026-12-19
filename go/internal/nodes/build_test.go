@@ -79,32 +79,9 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	}
 }
 
-// A runner stays off the master's build for good when it refused it, or is on another platform with no Mac app to bring it.
-func TestWhatCannotTakeTheMastersBuild(t *testing.T) {
-	r := registry(t)
-	r.Version, r.Build = "0.43.0+1a2b3c4", buildOf(t)
-	app := func(v string) *runner.App { return &runner.App{Version: v, Channel: "stable"} }
-	for _, c := range []struct {
-		name string
-		beat runner.Beat
-		want string
-	}{
-		{"on it", runner.Beat{Version: r.Version, Platform: "plan9/mips"}, ""},
-		{"same platform", runner.Beat{Version: "v0", Platform: runner.Platform()}, ""},
-		{"another platform", runner.Beat{Version: "v0", Platform: "plan9/mips"}, "install Handline there"},
-		{"another platform, its app behind", runner.Beat{Version: "v0", Platform: "plan9/mips", App: app("0.42.0")}, ""},
-		{"another platform, its app there and its engine starting", runner.Beat{Version: "v0", Platform: "plan9/mips", App: app("0.43.0")}, ""},
-		{"it refused the build", runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}, "refused the main computer's build: its sha256 is x"},
-		{"it refused the build, its app behind", runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "x", App: app("0.42.0")}, ""},
-	} {
-		if got := r.CannotTake(c.beat); (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
-		}
-	}
-}
 
 // A lent Mac's app is told the master's release, never its own channel's newest, and follows when the master moves: at once once its
-// Update was asked, when idle if it is the owner's, else only told; the ask ends once it runs it. Each answer says the master's newer.
+// Update was asked, else by itself; the ask ends once it runs it.
 func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
@@ -116,15 +93,13 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 		}
 	}
 	r.Version, r.Build = "0.1.16+1a2b3c4", buildOf(t)
-	newer := "0.1.20"
-	r.AppNewer = func() string { return newer }
 	appUpdate := func(b runner.Beat) *runner.AppUpdate {
 		u, _ := r.appUpdate("n1", b)
 		return u
 	}
 	beat := runner.Beat{Version: r.Version, Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Ready: "0.1.18", Channel: "canary"}}
 	r.beats["n1"] = heard{at: now, beat: beat}
-	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Newer: "0.1.20"}) {
+	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: runner.InstallIdle}) {
 		t.Fatalf("another person's Mac, not asked: %+v", u)
 	}
 	if got := r.UpdateTo(beat); got != "0.1.16" {
@@ -133,7 +108,7 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	if _, err := r.ask("n1", noWait); err != nil {
 		t.Fatalf("Update of an app behind the master, on the master's build: %v", err)
 	}
-	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "now", Newer: "0.1.20"}) {
+	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "now"}) {
 		t.Fatalf("asked: %+v", u)
 	}
 	if u := appUpdate(beat); u == nil || u.Install != "now" {
@@ -148,8 +123,7 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	if r.updates["n1"] {
 		t.Fatal("the master's build was asked for a machine that runs it")
 	}
-	installed := runner.Beat{Version: r.Version, Platform: runner.Platform(), App: &runner.App{Version: "0.1.16", Channel: "canary"}}
-	newer = ""
+	installed := runner.Beat{Version: r.Version, Wire: runner.Wire, MinWire: runner.MinWire, Platform: runner.Platform(), App: &runner.App{Version: "0.1.16", Channel: "canary"}}
 	if u := appUpdate(installed); u == nil || *u != (runner.AppUpdate{Version: "0.1.16"}) || r.appAsks["n1"] != "" {
 		t.Fatalf("installed: %+v, asked %q", u, r.appAsks["n1"])
 	}
@@ -174,9 +148,9 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	}
 }
 
-// An app ahead of the master is never taken back; a cluster update on the master's release has a lent Mac take the master's build and
-// release at once, another person's too, and each answer names it; one on a release the master does not run yet only names it.
-func TestALentMacNeverGoesBackAndTakesAClusterUpdateAtOnce(t *testing.T) {
+// An app ahead of the master is never taken back; another person's lent Mac behind installs the master's release by itself (idle), or
+// windows open or not when its wire is below the master's floor (due), and is offered no build unasked.
+func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
@@ -187,9 +161,7 @@ func TestALentMacNeverGoesBackAndTakesAClusterUpdateAtOnce(t *testing.T) {
 		}
 	}
 	r.Version, r.Build = "0.1.16+1a2b3c4", buildOf(t)
-	updating := ""
-	r.Updating = func() string { return updating }
-	ahead := runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.18", Channel: "stable"}}
+	ahead := runner.Beat{Version: "v0", Wire: runner.Wire, MinWire: runner.MinWire, Platform: runner.Platform(), App: &runner.App{Version: "0.1.18", Channel: "stable"}}
 	r.beats["n1"] = heard{at: now, beat: ahead}
 	if u, _ := r.appUpdate("n1", ahead); u == nil || u.Install != "" || r.UpdateTo(ahead) != r.Version {
 		t.Fatalf("an app ahead of the master: %+v, its Update %q", u, r.UpdateTo(ahead))
@@ -198,23 +170,17 @@ func TestALentMacNeverGoesBackAndTakesAClusterUpdateAtOnce(t *testing.T) {
 		t.Fatalf("an Update of an app ahead asks only the build: %v, app %q", err, r.appAsks["n1"])
 	}
 	delete(r.updates, "n1")
-	behind := runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Channel: "stable"}}
-	updating = "0.1.18" // the master has yet to get there
-	if u, _ := r.appUpdate("n1", behind); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Updating: "0.1.18"}) {
-		t.Fatalf("before the master runs it: %+v", u)
+	behind := runner.Beat{Version: "v0", Wire: runner.Wire, MinWire: runner.MinWire, Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Channel: "stable"}}
+	if u, _ := r.appUpdate("n1", behind); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: runner.InstallIdle}) {
+		t.Fatalf("within the wire window: %+v", u)
 	}
 	if o := r.offer("n1", behind); o != nil {
-		t.Fatalf("the master's old build offered during its own update: %+v", o)
+		t.Fatalf("another person's machine offered the build unasked: %+v", o)
 	}
-	updating = "0.1.16"
-	if u, _ := r.appUpdate("n1", behind); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "now", Updating: "0.1.16"}) {
-		t.Fatalf("once the master runs it: %+v", u)
-	}
-	if o := r.offer("n1", behind); o == nil {
-		t.Fatal("the master's build not offered at once in its cluster update")
-	}
-	if u, _ := r.appUpdate("n1", ahead); u == nil || u.Install != "" {
-		t.Fatalf("an app ahead in a cluster update on the master's release: %+v", u)
+	old := behind
+	old.Wire, old.MinWire = 0, 0
+	if u, _ := r.appUpdate("n1", old); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: runner.InstallDue}) {
+		t.Fatalf("below the floor: %+v", u)
 	}
 	r.beats["n2"] = heard{at: now.Add(-OfflineAfter - time.Second), beat: behind}
 	if got := r.AppVersions(); len(got) != 1 || got[0] != "0.1.18" {

@@ -78,14 +78,12 @@ main computer.
    computer's OS and architecture takes the main computer's own build (`node.build.read`, sha256 checked) and starts again on it:
    a machine of the owner's by itself once no agent turn runs there, within the window or below the floor alike; another
    person's at its row's Update (`device.update`), which it takes at once.
-   **One build per cluster, and never back:** the cluster goes up to its newest release (the main computer's build, what the
-   main computer's channel has, what each Mac's app runs). The main computer goes there first, by itself once no window is open
-   on it; the Mac app of a lent Mac then installs the main computer's release, never its own channel's newest and never an older
-   one, as its engine does; only the main computer's Mac picks an update channel. Any Update a person presses on any Mac (the
-   status bar's, the tray's, Settings', Devices') starts one cluster update (`devices.update_all`): the main computer keeps it
-   through its own restart (`node.status` update) and every Mac shows it under way until it runs that version. A machine
-   that cannot take it (another platform with no Mac app, or a build it refused) is not waited for; it is named with why
-   once the others are there, as is any that did not get there in 15 minutes.
+   **Each machine follows the main computer, never ahead and never back:** the main computer goes up to the cluster's newest
+   release (its build, what its channel has, what each Mac's app runs) by itself once no window is open on it; only the main
+   computer's Mac picks an update channel. The Mac app of a lent Mac, any person's, installs the main computer's release by
+   itself once no agent turn runs there and no window is open on it, or windows open or not when it is below the floor
+   (`node.heartbeat`'s `app_update`), never its own channel's newest. An Update updates the machine it is pressed for alone:
+   on a lent Mac it installs the main computer's release there at once.
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
    made on the main computer's own unless the person picks another (`workspace.create` and `folder.clone` take `machine`; the folder
    check, the new folder, git init and the clone run there, over `runner.project`). Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and

@@ -452,7 +452,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       .then(() => following?.start());
     const checking = setInterval(() => void updater.check().catch(() => undefined), 30_000);
     app.on('quit', () => clearInterval(checking));
-    lookRelease = startReleases({ origin, flow, idle: idleOf(composer), channel, follow, release, client, settings, current });
+    lookRelease = startReleases({ origin, flow, idle: idleOf(composer), channel, follow, release, settings, current });
 
     const desk = new Desk(client, deskPorts({ own, background, open: (nav) => void openTo(openWindow, live, nav) }), () =>
       clusters.masters(),

@@ -440,14 +440,6 @@ export class Clusters {
     return null;
   }
 
-  /** Update pressed here: the master that asks updates every machine, this Mac with them. */
-  async updateAll(): Promise<void> {
-    const m = this.masterAsk();
-    if (!m) throw new Error('The main computer does not answer');
-    const r = await m.link.call('devices.update_all', {});
-    if (r.updated.length === 0) throw new Error(r.refused[0] ? `${r.refused[0].name}: ${r.refused[0].reason}` : 'nothing to update');
-  }
-
   /** The cluster's name, as its master's hello gives it, kept for when it does not answer. */
   private learnName(id: string, link: MasterLink): void {
     const name = (link.hello?.capabilities as { cluster_name?: unknown } | undefined)?.cluster_name;

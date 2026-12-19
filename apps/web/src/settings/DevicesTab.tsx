@@ -3,15 +3,15 @@
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { usePending, useServes, useSettings, useWrite } from '@handline/app-data';
+import { usePending, useServes, useSettings } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
+import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
+import { Check, ChevronRight, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
@@ -20,16 +20,7 @@ import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
-import { toast } from '#src/ui/toast.tsx';
-import {
-  hasUpdate,
-  MASTER,
-  updateSaid,
-  useClusterUpdateStep,
-  useDevices,
-  useUpdateFailures,
-  type DeviceRow,
-} from '#src/settings/data/devices.ts';
+import { hasUpdate, MASTER, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -71,18 +62,9 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
 function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   const lit = useLitDevice({ id: r.id, here: r.here });
   const busy = [`on:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
-  const pct = r.node?.updating ? q.clusterUpdate?.machines?.find((m) => m.node === r.node?.id)?.pct : undefined;
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
-      <ClusterRow
-        r={r}
-        open={open}
-        busy={busy}
-        updating={q.pending === `update:${r.id}`}
-        share={pct === undefined ? undefined : pct / 100}
-        lit={lit}
-        update={() => q.update(r)}
-      />
+      <ClusterRow r={r} open={open} busy={busy} updating={q.pending === `update:${r.id}`} lit={lit} update={() => q.update(r)} />
     </ContextMenu>
   );
 }
@@ -93,9 +75,6 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const [open, setOpen] = useState<string | null>(start ?? null);
   const [showOld, setShowOld] = useState(false);
   const keep = useKeepPlace(showOld);
-  const all = useWrite('devices.update_all');
-  useUpdateFailures(q.clusterUpdate);
-  const step = useClusterUpdateStep();
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name ?? '';
@@ -105,14 +84,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
   const joinedId = cluster || (ownJoined ? '' : null);
   const old = q.rows.filter((r) => r.stale);
-  // A promise, not mutate's callbacks: what was refused is said wherever the person is by then.
-  const updateAll = () =>
-    void all.mutateAsync({}).then(
-      (r) => updateSaid(r).forEach((s) => toast(s.text, { tone: s.tone })),
-      () => {},
-    );
   const behind = q.rows.some((r) => r.online && hasUpdate(r));
-  const moving = q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.to : ''; // loading until every machine gets there
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">
       <ClusterHead />
@@ -140,29 +112,11 @@ export function DevicesTab({ open: start }: { open?: string }) {
     >
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
-        {q.newest || behind || moving ? (
-          <Button
-            variant="primary"
-            icon={step ? <Spinner /> : <Download />}
-            busy={all.isPending || !!moving}
-            progress={step?.fraction}
-            onClick={updateAll}
-          >
-            {step ? (
-              <span className="tabular-nums">{`Updating ${step.done}/${step.total}`}</span>
-            ) : moving || q.newest ? (
-              `Update to ${(moving || q.newest).split('+')[0]}`
-            ) : (
-              'Update all'
-            )}
-          </Button>
-        ) : (
-          q.rows.length > 0 && (
-            <span className="flex items-center gap-1 text-sm text-success">
-              <Check size={14} />
-              Latest
-            </span>
-          )
+        {!q.newest && !behind && q.rows.length > 0 && (
+          <span className="flex items-center gap-1 text-sm text-success">
+            <Check size={14} />
+            Latest
+          </span>
         )}
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}

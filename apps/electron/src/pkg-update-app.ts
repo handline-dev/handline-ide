@@ -89,10 +89,8 @@ export function startPkgUpdate(o: {
   idle: () => Promise<boolean>;
   channel: ChannelPick;
   ahead: () => boolean;
-  /** While this Mac follows a master, a person's look asks the master to update first. */
+  /** While this Mac follows a master, a person's look installs the master's release here. */
   follow: Pick<Follow, 'following' | 'press'>;
-  /** A person's Update on the master's own Mac, as a cluster update of its daemon (devices.update_all): true when it took it. */
-  press: () => Promise<boolean>;
 }): {
   look: () => void;
   /** A person's look: what it found, null for a build with no release to read. */
@@ -138,7 +136,6 @@ export function startPkgUpdate(o: {
     },
     findVersion: (version) => findVersion({ repo: pkg.repo, version, arch, json: apiJson }),
     following: () => o.follow.following(),
-    press: o.press,
     auto: moved,
     aheadOn: o.ahead,
   });

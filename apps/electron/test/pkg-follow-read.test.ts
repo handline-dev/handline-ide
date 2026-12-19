@@ -7,10 +7,10 @@ import { SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
 const tick = () => new Promise((res) => setTimeout(res, 5));
-const ask = (version: string): MasterAsk => ({ version, install: '', newer: '', updating: '' });
+const ask = (version: string): MasterAsk => ({ version, install: '' });
 
 /** A real updater and Follow whose channel reads are held until `open` or `shut`; the app is at 0.1.40, its channel at 0.1.50. */
-function heldReads(o: { auto?: boolean; ahead?: boolean; press?: () => Promise<boolean> } = {}) {
+function heldReads(o: { auto?: boolean; ahead?: boolean } = {}) {
   const calls: string[] = [];
   const flow = new UpdateFlow(Date.now, () => () => undefined);
   let gate: { open: () => void; shut: () => void } | null = null;
@@ -41,13 +41,14 @@ function heldReads(o: { auto?: boolean; ahead?: boolean; press?: () => Promise<b
     following: () => f.following(),
     auto: o.auto,
     aheadOn: () => o.ahead ?? false,
-    press: o.press,
   });
   const f = new Follow({
     current: '0.1.40',
     flow,
-    install: (v) => u.installVersion(v),
-    askMaster: async () => void calls.push('ask master'),
+    install: (v) => {
+      calls.push(`install ${v}`);
+      return u.installVersion(v);
+    },
     windowOpen: () => true,
     page: (v) => `page of ${v}`,
   });
@@ -120,25 +121,9 @@ test('a check still reading, or asking whether the app is idle, when the master 
   assert.deepEqual([r.shown(), r.u.known], [['ready', '0.1.45'], '']);
 });
 
-test("the channel offer's press still asking its daemon when the master first asks installs nothing", async () => {
-  const r = heldReads({
-    press: async () => {
-      r.f.take(ask('0.1.45'));
-      return false;
-    },
-  });
-  const checked = r.u.check();
-  await tick();
-  r.open();
-  await checked;
-  r.flow.act('restart');
-  await tick();
-  assert.deepEqual([r.calls, r.shown()], [[], ['ready', '0.1.45']]);
-});
-
-test("a channel offer of the version the master asks for becomes the master's: its press asks the master, and one put off stays so", async () => {
+test("a channel offer of the version the master asks for becomes the master's: its press installs the master's release, and one put off stays so", async () => {
   for (const act of ['restart', 'later'] as const) {
-    const r = heldReads({ press: async () => false });
+    const r = heldReads();
     const checked = r.u.check();
     await tick();
     r.open();
@@ -147,7 +132,7 @@ test("a channel offer of the version the master asks for becomes the master's: i
     r.f.take(ask('0.1.50'));
     assert.deepEqual(r.shown(), [act === 'later' ? 'later' : 'ready', '0.1.50']);
     r.flow.act('restart');
-    assert.deepEqual(r.calls, ['ask master']);
+    assert.deepEqual(r.calls, ['install 0.1.50']);
   }
 });
 
