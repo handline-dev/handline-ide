@@ -18,11 +18,11 @@ func TestAProposalIsAnyOwnersToDecide(t *testing.T) {
 	}
 	n, v := proposeRules(t, r, "bob", `{"land_by":"kid"}`)
 	pid, subject := fmt.Sprintf("%08x", n), fmt.Sprint(v["subject"])
-	member := rpc.Caller{Kind: "device", Key: "p2", Person: "p2", Role: "member"}
+	member := rpc.Caller{Kind: "device", Key: "p2", Person: "p2", Role: "member", Info: map[string]any{"device": "d2"}}
 	if ok, said, err := r.e.decide(pid, "approved", member, "", subject, nil, tellNobody); ok || err != nil || !strings.Contains(said, "an owner's to decide") {
 		t.Fatalf("a member decided: %v %q %v", ok, said, err)
 	}
-	owner := rpc.Caller{Kind: "device", Key: "p3", Person: "p3", Role: "owner"}
+	owner := rpc.Caller{Kind: "device", Key: "p3", Person: "p3", Role: "owner", Info: map[string]any{"device": "d3"}}
 	if ok, said, err := r.e.decide(pid, "approved", owner, "", subject, nil, tellNobody); !ok || err != nil {
 		t.Fatalf("a second owner was refused: %q %v", said, err)
 	}

@@ -11,14 +11,13 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // setting.set is the one write of a setting at any scope, by the registry. A setting changes only with the owner's consent: an agent's
-// change takes the owner's OK (a proposal, whose Allow writes it here as the owner, or a comment of theirs that orders it). reset puts
+// change takes the owner's OK (a proposal, whose Allow, or a comment of theirs it names, writes it here as the owner). reset puts
 // the value back to its default at that scope.
 
 func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
@@ -64,7 +63,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := e.consented(c, d, cur, name, reset, p["comment"]); err != nil {
+	if err := e.consented(c, d, cur, name, reset); err != nil {
 		return nil, err
 	}
 	if d.Store() == "app" && cur.Value == nil {
@@ -83,54 +82,20 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	return e.settingWrite(c, rid, d, scope, name, target, cur, value)
 }
 
-// consented refuses an agent's change, unless comment is the owner's on a task the agent holds: a person's own change (an owner's, or a
-// member's own machine) is theirs to make.
-func (e *Env) consented(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name string, reset bool, comment any) error {
+// consented refuses an agent's change: it asks with a settings proposal, which the owner's Allow, or their comment it names, applies. A
+// person's own change (an owner's, or a member's own machine) is theirs to make.
+func (e *Env) consented(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name string, reset bool) error {
 	if c.Caller.Role != "agent" {
 		return nil
 	}
-	if comment != nil {
-		mid, ok := rpc.AsInt(comment)
-		if !ok || mid <= 0 {
-			return rpc.BadRequestError("comment is a comment's number", "comment", rpc.InvalidParams)
-		}
-		m, err := db.GetComment(e.DB, mid)
-		if err != nil {
-			return err
-		}
-		var holder string
-		var open bool
-		if m != nil {
-			err := e.DB.QueryRow("SELECT owner, done_at IS NULL AND discarded_at IS NULL FROM tasks WHERE id = ?", m.TaskID).Scan(&holder, &open)
-			if err != nil && err != sql.ErrNoRows {
-				return err
-			}
-		}
-		var byOwner bool
-		if m != nil {
-			var err error
-			if byOwner, err = addr.IsOwner(e.DB, m.Author); err != nil {
-				return err
-			}
-		}
-		switch {
-		case m == nil:
-			return rpc.NotFoundError(fmt.Sprintf("no comment %d", mid))
-		case !byOwner:
-			return rpc.Refused(fmt.Sprintf("comment %d is not an owner's: only an owner's own comment is their OK", mid), "founder", "")
-		case holder != c.Caller.Key || !open:
-			return rpc.Refused(fmt.Sprintf("comment %d is not on an open task you hold: name the owner's comment on your task", mid), "founder", "")
-		}
-		return nil
-	}
-	const orComment = "name the owner's comment on your task that orders it (--comment <id>)"
-	switch {
-	case reset: // a settings proposal carries a value: taking a scope's own value away has only the owner's order
-		return rpc.Refused("a setting changes only with the owner's OK; a reset to what a wider scope gives: "+orComment, "founder", "")
-	case d.Key == "sandbox_allow":
-		return rpc.Refused("a setting changes only with the owner's OK; ask: hl propose sandbox <kind> [<value>] --why \"...\", or "+orComment, "founder", "")
+	const orComment = " (--comment <id> names the owner's comment on your task that orders it)"
+	if d.Key == "sandbox_allow" {
+		return rpc.Refused("a setting changes only with the owner's OK; ask: hl propose sandbox <kind> [<value>] --why \"...\""+orComment, "founder", "")
 	}
 	ask := "hl propose settings " + d.Key + "=<value>"
+	if reset {
+		ask = "hl propose settings --reset " + d.Key
+	}
 	if cur.Scope != settingsreg.Cluster {
 		if name == "" {
 			name = cur.Target // a device named by none: this machine's node id
@@ -140,7 +105,7 @@ func (e *Env) consented(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, na
 		}
 		ask += " --" + cur.Scope + " " + cmp.Or(name, "<name>")
 	}
-	return rpc.Refused(fmt.Sprintf("a setting changes only with the owner's OK; ask: %s --why \"...\", or %s", ask, orComment), "founder", "")
+	return rpc.Refused(fmt.Sprintf("a setting changes only with the owner's OK; ask: %s --why \"...\"%s", ask, orComment), "founder", "")
 }
 
 // settingWrite writes value (nil: back to the default) where d is kept, through the write that keeps it.
@@ -226,36 +191,44 @@ func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (
 
 // agentWrite writes one of an agent's own fields, and keeps who asked for the restart that applies it.
 func (e *Env) agentWrite(c *rpc.Conn, agent, key string, value any) (any, error) {
-	moves := ""
-	if key == "model" {
-		to, why, err := e.toolMove(e.roster(), agent, value)
+	by := c.Caller.Actor()
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		said, why, err := e.fieldWrite(team.NewRosterOn(tx, e.Home), tx, agent, agent, key, value, by)
 		if err != nil {
 			return nil, err
 		}
 		if why != "" {
 			return nil, rpc.Refused("not saved: "+why, "", "")
 		}
+		return map[string]any{"accepted": true, "said": "saved: " + said}, nil
+	})
+}
+
+// fieldWrite writes one of agent's own fields through r and keeps on q who changed it and who asked for the restart that applies it,
+// under key ("" for an agent the same team diff adds: nothing is kept); setting.set and a team diff's settings step both write by it.
+func (e *Env) fieldWrite(r *team.Roster, q db.Q, agent, key, field string, value any, by string) (said, why string, err error) {
+	moves := ""
+	if field == "model" {
+		to, why, err := e.toolMove(r, agent, value)
+		if why != "" || err != nil {
+			return "", why, err
+		}
 		if to != "" {
 			moves = "; it moves to " + team.ToolTitle(to)
 		}
 	}
-	why, err := e.roster().SetField(agent, key, value)
-	if err != nil {
-		return nil, err
+	if why, err := r.SetField(agent, field, value); why != "" || err != nil {
+		return "", why, err
 	}
-	if why != "" {
-		return nil, rpc.Refused("not saved: "+why, "", "")
+	if key != "" {
+		if err := db.SetMeta(q, db.SettingsByMeta(key), by); err != nil {
+			return "", "", err
+		}
+		if err := settingsreg.Record(q, settingsreg.Agent, key, field, by, time.Now().Unix()); err != nil {
+			return "", "", err
+		}
 	}
-	by := c.Caller.Actor()
-	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		if err := db.SetMeta(tx, db.SettingsByMeta(agent), by); err != nil {
-			return nil, err
-		}
-		if err := settingsreg.Record(tx, settingsreg.Agent, agent, key, by, time.Now().Unix()); err != nil {
-			return nil, err
-		}
-		return map[string]any{"accepted": true, "said": fmt.Sprintf("saved: %s %s%s", key, settingsreg.TextOf(value), moves)}, nil
-	})
+	return fmt.Sprintf("%s %s%s", field, settingsreg.TextOf(value), moves), "", nil
 }
 
 // toolMove is the tool model moves agent to, "" for its own or a model of no known tool (SetField refuses that); why refuses a tool agent

@@ -38,7 +38,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `proposal.propose`
 
-Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default, set by the founder's approve as workspace.rule.set would, all or none; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).
+Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default; never in a bundle); sandbox and rules draft kind settings, applied as any settings proposal is, run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).
 
 ### `proposal.withdraw`
 

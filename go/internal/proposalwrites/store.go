@@ -22,8 +22,8 @@ import (
 // ItemKinds are the changes one proposal can ask for; a bundle holds several. StepOrder is the order a team diff is applied in: agents exist
 // before anything names them, and the standing context of what is left is last.
 var (
-	itemKinds = []string{"add", "retire", "rename", "team", "settings", "context", "schedule", "global", "run", "sandbox", "rules", "secret"}
-	stepOrder = []string{"team", "add", "rename", "settings", "schedule", "retire", "context", "global"}
+	itemKinds = []string{"add", "retire", "rename", "team", "settings", "context", "schedule", "run", "sandbox", "rules", "secret"}
+	stepOrder = []string{"team", "add", "rename", "settings", "schedule", "retire", "context"}
 )
 
 const bundle = "bundle"
@@ -112,11 +112,16 @@ func (p *Prop) id() string   { return p.str("id") }
 func (p *Prop) kind() string { return p.str("kind") }
 
 // sets are the `set.<key>` values of the proposal.
-func (p *Prop) sets() map[string]string {
+func (p *Prop) sets() map[string]string { return p.prefixed("set.") }
+
+// resets are the keys a settings proposal puts back to their default at its scope, each to that default's text as the card showed it.
+func (p *Prop) resets() map[string]string { return p.prefixed("reset.") }
+
+func (p *Prop) prefixed(prefix string) map[string]string {
 	out := map[string]string{}
 	for _, x := range p.pairs {
-		if strings.HasPrefix(x.Key, "set.") {
-			out[x.Key[4:]] = fmt.Sprint(x.Val)
+		if k, ok := strings.CutPrefix(x.Key, prefix); ok {
+			out[k] = fmt.Sprint(x.Val)
 		}
 	}
 	return out
@@ -187,7 +192,7 @@ func (p *Prop) subject() string {
 	for _, x := range p.pairs {
 		shown := strings.HasPrefix(x.Key, "was.") || p.kind() == "rules" && strings.HasPrefix(x.Key, "then.") // what the card says
 		where := p.kind() == "settings" && (x.Key == "scope" || x.Key == "name")                              // which agent, workspace, device or account it sets
-		if shown || where || strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || itemKey.MatchString(x.Key) {
+		if shown || where || strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || strings.HasPrefix(x.Key, "reset.") || x.Key == addSandbox || x.Key == "comment" || itemKey.MatchString(x.Key) {
 			fields[x.Key] = x.Val
 		}
 	}

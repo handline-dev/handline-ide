@@ -514,26 +514,6 @@ func (e *Env) doSchedule(p step) (bool, string, error) {
 	return true, fmt.Sprintf("%s's schedules: %s done", addr.Ref(agent), st["action"]), nil
 }
 
-// doGlobal sets one global switch.
-func (e *Env) doGlobal(p step) (bool, string, error) {
-	switchName, value := p.str("agent"), p.sets()["value"]
-	var set func(get func(string) any, set func(string, any))
-	switch switchName {
-	case "dev-mode":
-		if value != "on" && value != "off" {
-			return false, switchName + " takes on or off", nil
-		}
-		on := value == "on"
-		set = func(_ func(string) any, put func(string, any)) { put("dev_mode", on) }
-	default:
-		return false, switchName + " is not a global switch", nil
-	}
-	if err := adminwrites.EditConfig(e.Home, set); err != nil {
-		return false, "", err
-	}
-	return true, fmt.Sprintf("%s set to %s", switchName, value), nil
-}
-
 // quote is s in single quotes, or Go-quoted when it holds a quote, backslash or line break, as a refusal quotes a name.
 func quote(s string) string {
 	if strings.ContainsAny(s, "'\\\n\r\t") {

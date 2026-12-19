@@ -625,11 +625,6 @@ func TestContextScheduleGlobalAndSettingsAreAppliedAsProposed(t *testing.T) {
 	if res := r.decide(id, "approve", p.subject(), "f2"); !strings.Contains(r.settingsText("alice"), "morning") {
 		t.Fatalf("scheduled: %v\n%s", res, r.settingsText("alice"))
 	}
-	p, id = r.propose("aaaa0009", "kind", "global", "agent", "dev-mode", "set.value", "on")
-	r.decide(id, "approve", p.subject(), "f3")
-	if !strings.Contains(r.file("config.yaml"), "dev_mode: true") {
-		t.Fatalf("%q", r.file("config.yaml"))
-	}
 	p, id = r.propose("aaaa000a", "kind", "settings", "agent", "alice", "scope", "agent", "name", "alice", "set.effort", "high", "was.effort", team.DefaultEffort)
 	res := r.decide(id, "approve", p.subject(), "f4")
 	if res["result"] == nil || !strings.Contains(r.settingsText("alice"), "effort: high") {
@@ -1565,7 +1560,7 @@ func refusalOf(m map[string]any) string {
 	return msg
 }
 
-// setting.set keeps who made an agent's change, for the restart that applies it: the founder, or the agent on itself.
+// Who made an agent's change is kept for the restart that applies it: the founder, or the agent whose proposal it was.
 func TestAgentSetKeepsWhoMadeTheChange(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -1584,7 +1579,8 @@ func TestAgentSetKeepsWhoMadeTheChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok, _ := dbpkg.AddComment(r.db, tid, actor.OwnerKey, "raise your effort")
-	if res := r.settingSet("alice", fmt.Sprintf(`"key":"effort","agent":"alice","value":"high","comment":%d`, ok), "b2"); res["result"] == nil || by() != r.who("alice") {
+	ask := fmt.Sprintf(`{"kind":"settings","args":{"agent":"alice","sets":{"effort":"high"},"comment":%d},"why":"asked","request_id":"b2"}`, ok)
+	if res := r.callAs("alice", "proposal.propose", ask); res["result"] == nil || by() != r.who("alice") {
 		t.Fatalf("%v %q", res, by())
 	}
 }

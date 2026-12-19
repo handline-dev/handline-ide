@@ -111,20 +111,51 @@ func (f flat) items() []flat {
 	return out
 }
 
+// settingsLines are a settings change as the card reads it: each pair old -> new, the sandbox entry it adds in words, and each reset with
+// the default it falls back to.
+func settingsLines(it flat, agent string) []string {
+	keys, vals := it.sets()
+	resets, defaults := it.resets()
+	if len(keys)+len(resets) == 0 && !it.truthy("add.sandbox_allow") {
+		return []string{"change the settings of " + addr.Ref(agent)}
+	}
+	out := make([]string, len(keys), len(keys)+len(resets))
+	for i, k := range keys {
+		if _, had := it.m["was."+k]; had { // the value it had when proposed
+			out[i] = fmt.Sprintf("%s: %s -> %s", k, orStr(it.text("was."+k), "(none)"), orStr(vals[k], "(none)"))
+			continue
+		}
+		out[i] = fmt.Sprintf("set %s of %s to %s", k, addr.Ref(agent), orStr(vals[k], "(none)"))
+	}
+	if it.truthy("add.sandbox_allow") {
+		kind, value, _ := strings.Cut(it.text("add.sandbox_allow"), " ")
+		out = append(out, team.SandboxEntry{Kind: kind, Value: value}.Phrase())
+	}
+	for _, k := range resets {
+		out = append(out, fmt.Sprintf("%s: %s -> default %s", k, orStr(it.text("was."+k), "(none)"), orStr(defaults[k], "(none)")))
+	}
+	return out
+}
+
 // sets are the `set.<key>` fields, key to text, in file order.
-func (f flat) sets() ([]string, map[string]string) {
+func (f flat) sets() ([]string, map[string]string) { return f.prefixed("set.") }
+
+// resets are a settings proposal's `reset.<key>` fields, key to the text of the default it goes back to, in file order.
+func (f flat) resets() ([]string, map[string]string) { return f.prefixed("reset.") }
+
+func (f flat) prefixed(prefix string) ([]string, map[string]string) {
 	var keys []string
 	vals := map[string]string{}
 	for _, k := range f.keys {
-		if strings.HasPrefix(k, "set.") {
-			keys = append(keys, k[4:])
-			vals[k[4:]] = f.text(k)
+		if key, ok := strings.CutPrefix(k, prefix); ok {
+			keys = append(keys, key)
+			vals[key] = f.text(k)
 		}
 	}
 	return keys, vals
 }
 
-var stepOrder = []string{"team", "add", "rename", "settings", "schedule", "retire", "context", "global"}
+var stepOrder = []string{"team", "add", "rename", "settings", "schedule", "retire", "context"}
 
 func stepIndex(kind string) int {
 	for i, k := range stepOrder {
@@ -231,19 +262,7 @@ func changeLines(it flat) []string {
 		}
 		return []string{line}
 	case "settings":
-		keys, vals := it.sets()
-		if len(keys) == 0 {
-			return []string{"change the settings of " + addr.Ref(agent)}
-		}
-		out := make([]string, len(keys))
-		for i, k := range keys {
-			if _, had := it.m["was."+k]; had { // the value it had when proposed
-				out[i] = fmt.Sprintf("%s: %s -> %s", k, orStr(it.text("was."+k), "(none)"), orStr(vals[k], "(none)"))
-				continue
-			}
-			out[i] = fmt.Sprintf("set %s of %s to %s", k, addr.Ref(agent), orStr(vals[k], "(none)"))
-		}
-		return out
+		return settingsLines(it, agent)
 	case "context":
 		keys, _ := it.sets()
 		if len(keys) == 0 {
@@ -367,7 +386,7 @@ func (f flat) subject() string {
 	for _, k := range f.keys {
 		shown := strings.HasPrefix(k, "was.") || f.text("kind") == "rules" && strings.HasPrefix(k, "then.")
 		where := f.text("kind") == "settings" && (k == "scope" || k == "name")
-		if shown || where || strings.HasPrefix(k, "repo.") || strings.HasPrefix(k, "set.") || itemKey.MatchString(k) {
+		if shown || where || strings.HasPrefix(k, "repo.") || strings.HasPrefix(k, "set.") || strings.HasPrefix(k, "reset.") || k == "add.sandbox_allow" || k == "comment" || itemKey.MatchString(k) {
 			fields[k] = f.get(k)
 		}
 	}

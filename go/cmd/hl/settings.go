@@ -12,7 +12,7 @@ import (
 
 var scopeOpts = []string{"--agent", "--workspace", "--device", "--account"}
 
-// settingsCmd lists, sets and resets settings at one scope: `hl settings [--changed]`, `hl settings set <key> <value> [--comment <id>]`,
+// settingsCmd lists, sets and resets settings at one scope: `hl settings [--changed]`, `hl settings set <key> <value>`,
 // `hl settings reset <key>`, each with at most one of --agent, --workspace, --device and --account (none: the cluster). A workspace's icon is an
 // icon name or a picture's path, which goes as the app's upload does.
 func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
@@ -20,7 +20,7 @@ func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) > 0 && (args[0] == "set" || args[0] == "reset" || args[0] == "list") {
 		sub, rest = args[0], args[1:]
 	}
-	p, ok := parse(rest, append([]string{"--comment"}, scopeOpts...), []string{"--changed"}, nil)
+	p, ok := parse(rest, scopeOpts, []string{"--changed"}, nil)
 	if !ok {
 		return 0, false
 	}
@@ -60,13 +60,6 @@ func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 				}
 			}
 			params["value"] = v
-		}
-		if v, given := p.opt("--comment"); given {
-			n, ok := integer(v)
-			if !ok {
-				return wrongArgs("--comment is the founder's comment number")
-			}
-			params["comment"] = n
 		}
 		c.NoteVerbChain([]string{"settings", sub})
 		return said(c.Write("setting.set", params)), true

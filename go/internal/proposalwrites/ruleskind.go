@@ -1,7 +1,6 @@
 package proposalwrites
 
 import (
-	"slices"
 	"strings"
 	"unicode"
 
@@ -9,12 +8,12 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
-// A rules proposal is an agent's ask for kept rules of a workspace, or of the machine default (`hl propose rules`): the founder's OK
-// sets each pair as workspace.rule.set would, by the founder, all or none. Its agent field is the workspace's key, or team.MachineName.
+// A rules proposal was an agent's ask for kept rules of a workspace, or of the machine default: the founder's OK sets each pair as
+// workspace.rule.set would, by the founder, all or none. Its agent field is the workspace's key, or team.MachineName. `hl propose rules`
+// drafts a settings proposal now; doRules applies one raised before that.
 
 // ruleOf is text as a rule's value for ruleValue, nil (clear it) for empty text.
 func ruleOf(key, text string) any {
@@ -22,67 +21,6 @@ func ruleOf(key, text string) any {
 		return nil
 	}
 	return team.RuleFromText(key, text)
-}
-
-// draftRules is the rules proposal args ask for, or why there is none.
-func (e *Env) draftRules(by string, args map[string]any, why string) (*Prop, string, error) {
-	if why = strings.TrimSpace(why); why == "" {
-		return nil, "say why: the owner is being asked to decide, not to rubber-stamp", nil
-	}
-	ws, about := int64(team.MachineRules), team.MachineName
-	name := argStr(args, "name")
-	if k, err := paths.WorkspaceKeyIn(e.DB, team.MachineName); err != nil {
-		return nil, "", err
-	} else if k != "" && name == team.MachineName {
-		return nil, "a workspace is named machine: name it by its key, " + k, nil
-	}
-	if name != team.MachineName {
-		w, err := e.workspaceOf(map[string]any{"workspace": name})
-		if err != nil {
-			return nil, "", err // "no workspace <name>", as workspace.rule.set says it
-		}
-		ws, about = w.id, w.key
-	}
-	raw, _ := args["sets"].(map[string]any)
-	if len(raw) == 0 {
-		return nil, "name the rules to change, key to value", nil
-	}
-	prop, err := newProp("rules", about, by, why)
-	if err != nil {
-		return nil, "", err
-	}
-	keys := make([]string, 0, len(raw))
-	for k := range raw {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
-		text, isText := raw[k].(string)
-		if !isText {
-			return nil, k + " is text, as `hl propose rules` writes it", nil
-		}
-		if why := textShown(k, text); why != "" {
-			return nil, why, nil
-		}
-		value, _, why, err := e.ruleValue(e.DB, ws, k, ruleOf(k, text))
-		if err != nil || why != "" {
-			return nil, why, err
-		}
-		c, err := ruleChange(e.DB, ws, k, value)
-		if err != nil {
-			return nil, "", err
-		}
-		if c.same {
-			continue
-		}
-		prop.set("set."+k, c.set)
-		prop.set("was."+k, c.was)
-		prop.set("then."+k, c.then)
-	}
-	if len(prop.sets()) == 0 {
-		return nil, team.Nothing + ": it is already so", nil
-	}
-	return prop, "", nil
 }
 
 // textShown is why text would not read on the card as what is kept, or "".

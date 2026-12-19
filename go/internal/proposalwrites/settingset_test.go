@@ -241,7 +241,7 @@ func TestAnAgentsChangeOfAnySettingTakesTheOwnersOK(t *testing.T) {
 		}
 	}
 	for i, c := range [][2]string{{`"key":"icon","workspace":"bob","value":"rocket"`, "ask: hl propose settings icon=<value> --workspace bob --why"},
-		{`"key":"review_required","reset":true`, "a reset to what a wider scope gives: name the owner's comment"},
+		{`"key":"review_required","reset":true`, "ask: hl propose settings --reset review_required --why"},
 		{`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, "ask: hl propose sandbox <kind>"}} {
 		if d := errOf(t, r.settingSet("alice", c[0], fmt.Sprintf("ask%d", i))); !strings.Contains(fmt.Sprint(d["reason"]), c[1]) {
 			t.Errorf("%s: the ask: %v", c[0], d)
@@ -264,7 +264,9 @@ func TestAnAgentsChangeOfAnySettingTakesTheOwnersOK(t *testing.T) {
 	}
 }
 
-func TestTheFoundersCommentThatOrdersTheChangeIsItsOK(t *testing.T) {
+// The owner's comment on an open task the agent holds approves one settings proposal that names it, applied at once; setting.set from
+// an agent takes no comment.
+func TestAnOwnersCommentApprovesOneSettingsProposalOnce(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "c0"))
@@ -279,24 +281,75 @@ func TestTheFoundersCommentThatOrdersTheChangeIsItsOK(t *testing.T) {
 	theirs, _ := db.AddComment(r.db, tid, actor.OwnerKey, "turn bob's sandbox off")
 	agents, _ := db.AddComment(r.db, tid, r.who("bob"), "turn it off")
 	elsewhere, _ := db.AddComment(r.db, other, actor.OwnerKey, "turn it off")
-	off := `"key":"sandbox","agent":"bob","value":false`
+	ask := func(mid int64, rid string) map[string]any {
+		return r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"settings","args":{"agent":"bob","sets":{"sandbox":"off"},"comment":%d},"why":"asked","request_id":%q}`, mid, rid))
+	}
 	for i, mid := range []int64{agents, elsewhere} {
-		if d := errOf(t, r.settingSet("alice", fmt.Sprintf(`%s,"comment":%d`, off, mid), fmt.Sprintf("c%d", i+1))); d["code"] != "refused" || d["gate"] != "founder" {
+		if d := errOf(t, ask(mid, fmt.Sprintf("c%d", i+1))); d["gate"] != "founder" {
 			t.Errorf("comment %d: %v", mid, d)
 		}
 	}
 	if _, err := r.db.Exec("UPDATE tasks SET done_at = 1 WHERE id = ?", tid); err != nil {
 		t.Fatal(err)
 	}
-	if d := errOf(t, r.settingSet("alice", fmt.Sprintf(`%s,"comment":%d`, off, theirs), "c4")); d["gate"] != "founder" {
+	if d := errOf(t, ask(theirs, "c4")); d["gate"] != "founder" {
 		t.Errorf("a comment on a finished task: %v", d)
 	}
 	if _, err := r.db.Exec("UPDATE tasks SET done_at = NULL WHERE id = ?", tid); err != nil {
 		t.Fatal(err)
 	}
-	accepted(t, r.settingSet("alice", fmt.Sprintf(`%s,"comment":%d`, off, theirs), "c3"))
+	if d := errOf(t, r.settingSet("alice", fmt.Sprintf(`"key":"sandbox","agent":"bob","value":false,"comment":%d`, theirs), "c5")); d["gate"] != "founder" {
+		t.Errorf("setting.set took a comment from an agent: %v", d)
+	}
+	m := ask(theirs, "c6")
+	res, _ := m["result"].(map[string]any)
+	if res == nil || !strings.Contains(fmt.Sprint(res["said"]), "applied") {
+		t.Fatalf("not applied: %v", m)
+	}
 	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != r.who("alice") {
 		t.Fatalf("not written: %+v", it)
+	}
+	n, _ := res["proposal"].(float64)
+	if v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n))); v["state"] != "approved" || v["comment"] != theirs {
+		t.Fatalf("%v", v)
+	}
+	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "c7"))
+	if err := os.Remove(r.e.path(fmt.Sprintf("%08x", int64(n)))); err != nil { // a draft file is any agent's to delete
+		t.Fatal(err)
+	}
+	if d := errOf(t, ask(theirs, "c8")); !strings.Contains(fmt.Sprint(d["reason"]), "a comment approves one proposal") {
+		t.Errorf("a comment approved a second proposal: %v", d)
+	}
+}
+
+// A reset asks for a setting's own value at its scope to go, so the wider one applies; the card shows the default it falls back to.
+func TestASettingsProposalResetsAKeyToItsDefault(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	accepted(t, r.settingSet("", `"key":"effort","agent":"bob","value":"high"`, "c0"))
+	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{},"resets":["effort"]},"why":"back","request_id":"r1"}`)
+	res, _ := m["result"].(map[string]any)
+	if res == nil {
+		t.Fatalf("not raised: %v", m)
+	}
+	n, _ := res["proposal"].(float64)
+	v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
+	def := r.item("effort", settingsreg.Agent, "bob").Default
+	if v["diff"] != fmt.Sprintf("effort: high -> default %v", def) {
+		t.Fatalf("%v", v)
+	}
+	if d := r.decide(int64(n), "approve", fmt.Sprint(v["subject"]), "r2"); d["result"] == nil {
+		t.Fatalf("%v", d)
+	}
+	if it := r.item("effort", settingsreg.Agent, "bob"); it.Differs {
+		t.Fatalf("not reset: %+v", it)
+	}
+	for says, args := range map[string]string{"named twice": `"sets":{"effort":"low"},"resets":["effort"]`, "already so": `"resets":["effort"]`,
+		"hl propose secret OPENAI_API_KEY": `"sets":{"OPENAI_API_KEY":"x"}`} {
+		m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob",`+args+`},"why":"w","request_id":"`+says+`"}`)
+		if !strings.Contains(refusalOf(m), says) {
+			t.Errorf("%s: %v", says, m)
+		}
 	}
 }
 
@@ -738,5 +791,27 @@ func TestAProposalSetsTheModelBeforeTheEffort(t *testing.T) {
 	p.set("set.role", "r")
 	if got := p.setPairs(); len(got) != 3 || got[0][0] != "model" || got[1][0] != "effort" || got[2][0] != "role" {
 		t.Fatalf("pairs %v, want model first and the rest as written", got)
+	}
+}
+
+// A bundle's settings step writes an agent's field as setting.set does: the change kept as the proposer's, and the restart named for it.
+func TestABundlesSettingsStepWritesAsSettingSetDoes(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	m := r.callAs("alice", "proposal.propose", `{"kind":"bundle","args":{"name":"1","changes":[{"kind":"settings","name":"bob","sets":{"effort":"high"}}]},"why":"w","request_id":"b1"}`)
+	res, _ := m["result"].(map[string]any)
+	if res == nil {
+		t.Fatalf("not raised: %v", m)
+	}
+	n, _ := res["proposal"].(float64)
+	v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
+	if d := r.decide(int64(n), "approve", fmt.Sprint(v["subject"]), "b2"); d["result"] == nil {
+		t.Fatalf("%v", d)
+	}
+	if it := r.item("effort", settingsreg.Agent, "bob"); it.Value != "high" || it.ChangedBy != r.who("alice") {
+		t.Fatalf("%+v", it)
+	}
+	if by, _, err := db.Meta(r.db, db.SettingsByMeta(r.who("bob"))); err != nil || by != r.who("alice") {
+		t.Fatalf("the restart names %q: %v", by, err)
 	}
 }

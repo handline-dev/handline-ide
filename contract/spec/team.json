@@ -101,6 +101,10 @@
       "type": "string",
       "description": "The founder's note on the decision (why it was rejected, say), as proposal.decide took it. Absent when the founder gave none or it is still open."
      },
+     "comment": {
+      "type": "integer",
+      "description": "The owner's comment that approved it, when an agent named it as their OK (proposal.propose comment); absent for one the owner decided on its card."
+     },
      "task": {
       "type": "integer",
       "description": "The task its asking agent was doing when it asked, on any kind; task.get's timeline shows a run proposal there as a run row. Absent when the agent was doing none, or the founder asked."
@@ -131,6 +135,13 @@
          "type": "string"
         },
         "description": "`set <key>`: each agent setting asked for, key to value."
+       },
+       "resets": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "settings: each key put back to its default at the proposal's scope, key to the default's text."
        },
        "effort": {
         "type": "string"
@@ -171,7 +182,7 @@
         },
         "agent": {
          "type": "string",
-         "description": "The step's subject as the proposal names it, as Proposal.agent does: an agent's name, or for team and global the name they set."
+         "description": "The step's subject as the proposal names it, as Proposal.agent does: an agent's name, or for team the name it sets."
         },
         "diff": {
          "type": "string",
@@ -390,7 +401,18 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused."
+      "description": "settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what workspace.rule.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest."
+     },
+     "resets": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "settings: keys to put back to their default at the scope, so the wider scope's value applies; the card shows the default each falls back to. A key in sets too, one with no default (repo, cluster_name) or one at its default already is refused."
+     },
+     "comment": {
+      "type": "integer",
+      "description": "settings, rules, sandbox: the owner's comment on an open task the asking agent holds that orders the change: the proposal is applied at once, as approved by that comment, which approves this one proposal only (one named by an earlier proposal is refused, gate founder, as is another's comment or one on a task the agent does not hold or that is closed)."
      },
      "changes": {
       "type": "array",
@@ -888,7 +910,7 @@
  "methods": [
   {
    "name": "proposal.propose",
-   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default, set by the founder's approve as workspace.rule.set would, all or none; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).",
+   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default; never in a bundle); sandbox and rules draft kind settings, applied as any settings proposal is, run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).",
    "paramStructure": "by-name",
    "params": [
     {

@@ -164,8 +164,9 @@ func kindWord(kind string) string {
 // --device|--account <name>] --why "..."` (no scope: the cluster), applied through setting.set once the founder OKs it. It is how an agent
 // asks for a change it may not make itself; which keys there are and what values they take the daemon says.
 func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, append([]string{"--why"}, scopeOpts...), nil, nil)
-	if !ok || len(p.pos) < 1 {
+	p, ok := parse(args, append([]string{"--why", "--reset", "--comment"}, scopeOpts...), nil, nil)
+	resets := p.tags("--reset")
+	if !ok || len(p.pos)+len(resets) < 1 {
 		return 0, false
 	}
 	why, problem := proposalWhy(p)
@@ -179,13 +180,13 @@ func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 		}
 	}
 	words := p.pos
-	if !strings.Contains(words[0], "=") { // the agent, named first
+	if len(words) > 0 && !strings.Contains(words[0], "=") { // the agent, named first
 		if len(hargs) > 0 {
 			return wrongArgs("name the agent first or one scope option, not both")
 		}
 		hargs["agent"], words = words[0], words[1:]
 	}
-	if len(words) == 0 {
+	if len(words)+len(resets) == 0 {
 		return 0, false
 	}
 	sets, problem := keyValues(words)
@@ -193,6 +194,16 @@ func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 		return wrongArgs("%s", problem)
 	}
 	hargs["sets"] = sets
+	if len(resets) > 0 {
+		hargs["resets"] = resets
+	}
+	if v, given := p.opt("--comment"); given {
+		n, ok := integer(v)
+		if !ok {
+			return wrongArgs("--comment is the owner's comment number")
+		}
+		hargs["comment"] = n
+	}
 	if c.AskingAgent() == "" {
 		fmt.Println(hlclient.WhoRefusal("propos"))
 		return 1, true

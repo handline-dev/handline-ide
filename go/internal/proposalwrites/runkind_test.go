@@ -231,7 +231,7 @@ func TestASecondApproveThatRacedTheFirstLeavesItApplied(t *testing.T) {
 	}
 }
 
-// `hl propose sandbox` raises an ask for one entry of the agent's sandbox list; approved, it is added and the rest kept.
+// `hl propose sandbox` drafts a settings proposal of the agent's sandbox list with one entry added; approved, it is added and the rest kept.
 func TestAnAgentAsksForOneSandboxEntryAndTheFounderApprovesIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -263,7 +263,7 @@ func TestAnAgentAsksForOneSandboxEntryAndTheFounderApprovesIt(t *testing.T) {
 	}
 	n, _ := res["proposal"].(float64)
 	v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
-	if v["kind"] != "sandbox" || v["state"] != "open" || v["diff"] != "run pnpm install outside the sandbox" || v["reason"] != "the build installs" {
+	if v["kind"] != "settings" || v["state"] != "open" || v["diff"] != "run pnpm install outside the sandbox" || v["reason"] != "the build installs" {
 		t.Fatalf("%v", v)
 	}
 	if strings.Contains(r.settingsText("alice"), "pnpm install") {

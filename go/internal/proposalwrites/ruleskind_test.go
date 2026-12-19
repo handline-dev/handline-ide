@@ -2,17 +2,15 @@ package proposalwrites
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/addr"
 )
 
-// proposeRules raises a rules proposal as alice and answers its number and what proposal.list shows of it.
+// proposeRules raises `hl propose rules` as alice and answers its number and what proposal.list shows of it.
 func proposeRules(t *testing.T, r *rig, name, sets string) (int64, map[string]any) {
 	t.Helper()
 	m := r.callAs("alice", "proposal.propose", `{"kind":"rules","args":{"name":"`+name+`","sets":`+sets+`},"why":"one agent lands","request_id":"p`+name+sets[2:8]+fmt.Sprint(len(sets))+`"}`)
@@ -24,7 +22,8 @@ func proposeRules(t *testing.T, r *rig, name, sets string) (int64, map[string]an
 	return int64(n), r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
 }
 
-func TestARulesProposalIsSetByTheFoundersApprove(t *testing.T) {
+// `hl propose rules` drafts a settings proposal at the workspace: an empty value is a reset, and the owner's Allow sets them all.
+func TestHlProposeRulesDraftsASettingsProposalAtTheWorkspace(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	_, kid := bobWithKid(t, r)
@@ -32,38 +31,33 @@ func TestARulesProposalIsSetByTheFoundersApprove(t *testing.T) {
 	if m := r.call("workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"r1"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
-	n, v := proposeRules(t, r, "bob", `{"land_by":"kid","land_check":"hl land check","agent_cap":"","tools_deny":"WebFetch, Bash","review_required":"true"}`)
-	wsKey := teamtest.WorkspaceKey(t, r.home, "bob")
-	want := "agent_cap: 2 -> (none)\nland_by: (none) -> " + addr.Ref(kid) + "\nland_check: (none) -> hl land check\n" +
-		"review_required: (none) -> true\ntools_deny: (none) -> WebFetch, Bash"
-	if v["kind"] != "rules" || v["agent"] != wsKey || v["state"] != "open" || v["diff"] != want {
+	n, v := proposeRules(t, r, "bob", `{"land_by":"kid","land_check":"hl land check","agent_cap":"","review_required":"true"}`)
+	want := "land_by: (none) -> kid\nland_check: (none) -> hl land check\nreview_required: (none) -> on\nagent_cap: 2 -> default (none)"
+	if v["kind"] != "settings" || v["agent"] != "workspace bob" || v["state"] != "open" || v["diff"] != want {
 		t.Fatalf("%v", v)
 	}
 	if k := rule(t, r, ws, "land_by"); k != nil {
 		t.Fatalf("set before the founder decided: %+v", k)
 	}
-	if d := r.callAs("alice", "proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"approve","subject":"%v","request_id":"own"}`, n, v["subject"])); d["error"] == nil {
-		t.Fatalf("its author approved it: %v", d)
-	}
 	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "rd"); d["result"] == nil {
 		t.Fatalf("%v", d)
 	}
-	for key, want := range map[string]string{"land_by": kid, "land_check": "hl land check", "tools_deny": "WebFetch, Bash", "review_required": "true"} {
+	for key, want := range map[string]string{"land_by": kid, "land_check": "hl land check", "review_required": "true"} {
 		if k := rule(t, r, ws, key); k == nil || team.RuleText(k.Value) != want || k.Source != "workspace" || k.SetBy != actor.OwnerKey {
 			t.Errorf("%s: %+v", key, k)
 		}
 	}
 	if k := rule(t, r, ws, "agent_cap"); k != nil {
-		t.Errorf("an empty value clears the rule: %+v", k)
+		t.Errorf("a reset clears the rule: %+v", k)
 	}
 }
 
-func TestARulesProposalOfTheMachineDefault(t *testing.T) {
+func TestHlProposeRulesOfTheMachineDefaultIsAtTheCluster(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
 	n, v := proposeRules(t, r, "machine", `{"agent_cap":"4"}`)
-	if v["agent"] != "machine" || v["diff"] != "agent_cap: (none) -> 4" {
+	if v["kind"] != "settings" || v["agent"] != "cluster" || v["diff"] != "agent_cap: (none) -> 4" {
 		t.Fatalf("%v", v)
 	}
 	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "md"); d["result"] == nil {
@@ -75,64 +69,42 @@ func TestARulesProposalOfTheMachineDefault(t *testing.T) {
 	}
 }
 
-// What workspace.rule.set would refuse is refused when proposed, in the same words.
-func TestARulesProposalOfWhatCannotBeSetIsRefused(t *testing.T) {
+// What workspace.rule.set would refuse is refused when proposed, and nothing is written down.
+func TestHlProposeRulesOfWhatCannotBeSetIsRefused(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
-	for i, c := range []struct{ name, key, text, value string }{
-		{"bob", "land_nope", "x", `"x"`},
-		{"bob", "land_nope", "", `null`},
-		{"bob", "agent_cap", "x", `"x"`},
-		{"bob", "agent_cap", "-1", `-1`},
-		{"bob", "review_required", "yes", `"yes"`},
-		{"bob", "mode_max", "bypass", `"bypass"`},
-		{"bob", "accounts", "nobody", `["nobody"]`},
-		{"bob", "land_by", "nobody", `"nobody"`},
-		{"bob", "land_by", "human", `"human"`},
-		{"nope", "agent_cap", "1", `1`},
+	for says, sets := range map[string]string{
+		"not a kept rule": `{"land_nope":"x"}`, "agent_cap takes": `{"agent_cap":"x"}`, "review_required takes": `{"review_required":"yes"}`,
+		"no account nobody": `{"accounts":"nobody"}`, "no agent nobody": `{"land_by":"nobody"}`, "already so": `{"agent_cap":""}`,
+		"name the rules": `{}`, "cannot show": `{"land_check":"a\nb"}`,
 	} {
-		set := r.call("workspace.rule.set", fmt.Sprintf(`{"workspace":%q,"key":%q,"value":%s,"request_id":"s%d"}`, c.name, c.key, c.value, i))
-		ask := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"rules","args":{"name":%q,"sets":{%q:%q}},"why":"w","request_id":"a%d"}`, c.name, c.key, c.text, i))
-		if refusalOf(ask) == "" || refusalOf(ask) != refusalOf(set) {
-			t.Errorf("%+v: proposed %q, set %q", c, refusalOf(ask), refusalOf(set))
-		}
-	}
-	for says, params := range map[string]string{
-		"already so":        `{"kind":"rules","args":{"name":"bob","sets":{"agent_cap":""}},"why":"w","request_id":"b1"}`,
-		"say why":           `{"kind":"rules","args":{"name":"bob","sets":{"agent_cap":"1"}},"why":" ","request_id":"b2"}`,
-		"name the rules":    `{"kind":"rules","args":{"name":"bob","sets":{}},"why":"w","request_id":"b3"}`,
-		"cannot show":       `{"kind":"rules","args":{"name":"bob","sets":{"land_check":"a\nb"}},"why":"w","request_id":"b4"}`,
-		"never in a bundle": `{"kind":"bundle","args":{"name":"1","changes":[{"kind":"rules","name":"bob","sets":{"agent_cap":"1"}}]},"why":"w","request_id":"b5"}`,
-		"no workspace ":     `{"kind":"rules","args":{"name":"kid","sets":{"agent_cap":"1"}},"why":"w","request_id":"b6"}`,
-	} {
-		if m := r.callAs("alice", "proposal.propose", params); !strings.Contains(refusalOf(m), says) {
+		m := r.callAs("alice", "proposal.propose", `{"kind":"rules","args":{"name":"bob","sets":`+sets+`},"why":"w","request_id":"a`+says+`"}`)
+		if !strings.Contains(refusalOf(m), says) {
 			t.Errorf("%s: %v", says, m)
 		}
+	}
+	if m := r.callAs("alice", "proposal.propose", `{"kind":"rules","args":{"name":"nope","sets":{"agent_cap":"1"}},"why":"w","request_id":"b1"}`); refusalOf(m) == "" {
+		t.Errorf("no workspace: %v", m)
 	}
 	if props := r.e.listing(); len(props) != 0 {
 		t.Fatalf("%d proposals written down", len(props))
 	}
 }
 
-// A pair that can no longer be set when approved leaves every pair unset.
-func TestARulesProposalIsSetWholeOrNotAtAll(t *testing.T) {
+// A rules proposal raised before `hl propose rules` drafted settings is still set by the owner's Allow.
+func TestAPendingRulesProposalIsStillSet(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
-	ws, _, _ := team.WorkspaceID(r.db, "bob")
-	n, v := proposeRules(t, r, "bob", `{"agent_cap":"3","land_by":"kid"}`)
-	if _, err := r.db.Exec("DELETE FROM agents WHERE name = 'kid'"); err != nil {
-		t.Fatal(err)
-	}
-	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "wd"); !strings.Contains(refusalOf(d), "no agent") {
+	wsKey := teamtest.WorkspaceKey(t, r.home, "bob")
+	p, n := r.propose("aaaa0001", "kind", "rules", "agent", wsKey, "set.agent_cap", "3", "was.agent_cap", "", "then.agent_cap", "3")
+	if d := r.decide(n, "approve", p.subject(), "old"); d["result"] == nil {
 		t.Fatalf("%v", d)
 	}
-	if k := rule(t, r, ws, "agent_cap"); k != nil {
-		t.Fatalf("the pair before it stayed: %+v", k)
-	}
-	if v := r.e.ProposalView(fmt.Sprintf("%08x", n)); v["state"] != "open" || v["error"] == nil {
-		t.Fatalf("%v", v)
+	ws, _, _ := team.WorkspaceID(r.db, "bob")
+	if k := rule(t, r, ws, "agent_cap"); k == nil || k.Value != int64(3) {
+		t.Fatalf("%+v", k)
 	}
 }
 
@@ -149,51 +121,14 @@ func TestALandByRuleIsKeptAsTheAgentsKey(t *testing.T) {
 	}
 }
 
-// The draft is a file any agent may write: an edit of what it sets or of what the card shows is never set.
-func TestAnEditedRulesProposalIsNotSet(t *testing.T) {
-	t.Parallel()
-	for i, edit := range [][2]string{
-		{"was.land_check: ", "was.land_check: ls #"},
-		{"set.land_check: make check", "set.land_check: null"},
-		{"set.land_check: make check", `set.land_check: "rm\u202ex"`},
-		{"then.land_check: make check", "then.land_check: make"},
-		{"set.land_by: ", "set.land_by: kid #"},
-	} {
-		r := newRig(t)
-		bobWithKid(t, r)
-		n, v := proposeRules(t, r, "bob", `{"land_by":"kid","land_check":"make check"}`)
-		path := r.e.path(fmt.Sprintf("%08x", n))
-		b, err := os.ReadFile(path)
-		if err != nil || !strings.Contains(string(b), edit[0]) {
-			t.Fatalf("%v %s", err, b)
-		}
-		if err := os.WriteFile(path, []byte(strings.Replace(string(b), edit[0], edit[1], 1)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		now := r.e.ProposalView(fmt.Sprintf("%08x", n))
-		if now["subject"] == v["subject"] {
-			t.Errorf("%q: the digest did not change", edit)
-		}
-		r.decide(n, "approve", fmt.Sprint(now["subject"]), fmt.Sprintf("e%d", i))
-		ws, _, _ := team.WorkspaceID(r.db, "bob")
-		if a, b := rule(t, r, ws, "land_check"), rule(t, r, ws, "land_by"); a != nil || b != nil {
-			t.Errorf("%q: set %+v %+v", edit, a, b)
-		}
-	}
-}
-
-// A rule changed since is not overwritten, and a clear shows the machine's value it leaves in force.
-func TestARulesProposalThatIsNoLongerTrueIsNotSet(t *testing.T) {
+// A rule changed since the ask is not overwritten.
+func TestARulesAskThatIsNoLongerTrueIsNotSet(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
 	ws, _, _ := team.WorkspaceID(r.db, "bob")
 	r.call("workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"1"}`)
-	r.call("workspace.rule.set", `{"key":"agent_cap","value":9,"request_id":"2"}`)
 	n, v := proposeRules(t, r, "bob", `{"agent_cap":""}`)
-	if v["diff"] != "agent_cap: 2 -> 9 (machine default)" {
-		t.Fatalf("%v", v)
-	}
 	r.call("workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":4,"request_id":"3"}`)
 	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "n"); !strings.Contains(refusalOf(d), "raise it again") {
 		t.Fatalf("%v", d)

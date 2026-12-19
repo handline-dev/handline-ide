@@ -53,7 +53,6 @@
   "internal/proposalwrites/run.go": {"reads": 1, "writes": 0},
   "internal/proposalwrites/runkind.go": {"reads": 1, "writes": 0},
   "internal/proposalwrites/secrets.go": {"reads": 1, "writes": 0},
-  "internal/proposalwrites/settingset.go": {"reads": 1, "writes": 0},
   "internal/proposalwrites/workspace.go": {"reads": 3, "writes": 1},
   "internal/proposalwrites/workspacerules.go": {"reads": 1, "writes": 0},
   "internal/screen/screen.go": {"reads": 2, "writes": 0},

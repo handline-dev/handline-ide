@@ -167,7 +167,6 @@ func TestProposalDiffIsOneChangePerLineInTheSpecsWords(t *testing.T) {
 		{"schedule edit", "kind: schedule\nagent: old\nset.action: edit\nset.cron: \"0 8 * * 1\"\nset.message: review\nset.cron_was: \"0 9 * * 1\"\nset.message_was: look\n",
 			"change old's schedule every Monday at 09:00: look\n  to every Monday at 08:00: review"},
 		{"schedule remove", "kind: schedule\nagent: old\nset.action: remove\nset.cron_was: \"0 9 * * 1\"\nset.message_was: look\n", "stop old's schedule every Monday at 09:00: look"},
-		{"global", "kind: global\nagent: dev-mode\nset.value: \"on\"\n", "global dev-mode"},
 		{"bundle, in the order it is applied", "kind: bundle\nagent: x\ni1.kind: retire\ni1.agent: old\ni2.kind: add\ni2.agent: new\ni3.kind: rename\ni3.agent: a\ni3.to: b\n",
 			"register new\nrename a to b\nretire old"},
 	}
@@ -230,23 +229,19 @@ func TestHrListCutsAnErrorAt400Characters(t *testing.T) {
 	}
 }
 
-func TestHrListServesAScheduleAndAGlobalProposalWithTheirWords(t *testing.T) {
+func TestHrListServesAScheduleProposalWithItsWords(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	putProposal(t, e, "0000000d", "id: \"0000000d\"\nkind: schedule\nagent: old\nrequested_by: boss\nwhy: w\ncreated: 5\nstate: proposed\nset.action: add\nset.cron: \"30 9 * * 1-5\"\nset.message: morning\n")
-	putProposal(t, e, "0000000e", "id: \"0000000e\"\nkind: global\nagent: dev-mode\nrequested_by: boss\nwhy: w\ncreated: 6\nstate: proposed\nset.value: \"on\"\n")
 	got, err := e.proposalList(nil, map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	list := got.(map[string]any)["proposals"].([]any)
-	if len(list) != 2 {
-		t.Fatalf("both are listed: %v", list)
+	if len(list) != 1 {
+		t.Fatalf("it is listed: %v", list)
 	}
 	if d := list[0].(map[string]any)["diff"]; d != "schedule every weekday at 09:30: morning for old" {
-		t.Fatalf("%q", d)
-	}
-	if d := list[1].(map[string]any)["diff"].(string); d != "global dev-mode" {
 		t.Fatalf("%q", d)
 	}
 }

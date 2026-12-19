@@ -10,8 +10,8 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// A sandbox proposal is an agent's ask for one entry of its sandbox_allow list (`hl propose sandbox <kind> [<value>]`): the founder's
-// OK adds that entry on the day of the OK and keeps every other.
+// A sandbox proposal was an agent's ask for one entry of its sandbox_allow list: the founder's OK adds that entry on the day of the OK and
+// keeps every other. `hl propose sandbox` drafts a settings proposal now (sandboxAsSettings); doSandbox applies one raised before that.
 
 // sandboxAskProblem is why sets is not one entry agent may ask for, or "".
 func (e *Env) sandboxAskProblem(agent string, sets map[string]string) string {

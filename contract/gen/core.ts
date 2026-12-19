@@ -1319,8 +1319,6 @@ export interface CoreMethods {
   value?: unknown;
   /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */
   reset?: boolean;
-  /** The founder's comment that orders this change, on a task the caller holds: their OK for an agent's change. */
-  comment?: number;
   request_id: RequestId;
 }; result: Accepted };
   "secrets.list": { params: {

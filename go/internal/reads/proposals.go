@@ -30,7 +30,7 @@ const (
 )
 
 var proposalKinds = map[string]bool{"add": true, "retire": true, "rename": true,
-	"team": true, "settings": true, "context": true, "schedule": true, "global": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true}
+	"team": true, "settings": true, "context": true, "schedule": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true}
 
 // proposalState is the wire word for a proposal file's state: "proposed" waits for the founder, and so does "approved", an approval whose
 // apply never finished; "applying" waits for running turns to end, "applied" is done. "enacting" and "failed" are a human's own change,
@@ -173,6 +173,9 @@ func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
 	if t, _ := p.get("task").(int64); t > 0 {
 		v["task"] = t
 	}
+	if n, _ := p.get("comment").(int64); n > 0 {
+		v["comment"] = n
+	}
 	asked := map[string]any{}
 	for _, k := range []string{"vendor", "model", "effort", "team", "repo", "to"} {
 		if p.truthy(k) {
@@ -185,6 +188,13 @@ func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
 			sets[k] = vals[k]
 		}
 		asked["sets"] = sets
+	}
+	if keys, defaults := p.resets(); len(keys) > 0 && p.text("kind") == "settings" {
+		resets := map[string]any{}
+		for _, k := range keys {
+			resets[k] = defaults[k]
+		}
+		asked["resets"] = resets
 	}
 	if len(asked) > 0 && p.text("kind") != "bundle" {
 		v["asked"] = asked

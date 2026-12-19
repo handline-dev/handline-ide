@@ -42,6 +42,8 @@ export type Proposal = {
   reason?: string;
   /** The founder's note on the decision (why it was rejected, say), as proposal.decide took it. Absent when the founder gave none or it is still open. */
   note?: string;
+  /** The owner's comment that approved it, when an agent named it as their OK (proposal.propose comment); absent for one the owner decided on its card. */
+  comment?: number;
   /** The task its asking agent was doing when it asked, on any kind; task.get's timeline shows a run proposal there as a run row. Absent when the agent was doing none, or the founder asked. */
   task?: number;
   /** The fields the proposal asks for (vendor, model, effort, team, repo, to, then each `set <key>`). Every value is text from an agent (same rule as `reason`); optional, and a key it did not ask for is absent. Absent for kind bundle: its `diff` carries the changes. members, repos, relation, response and context texts are in `diff` only. */
@@ -54,6 +56,8 @@ export type Proposal = {
     to?: string;
     /** `set <key>`: each agent setting asked for, key to value. */
     sets?: { [key: string]: string };
+    /** settings: each key put back to its default at the proposal's scope, key to the default's text. */
+    resets?: { [key: string]: string };
     effort?: string;
   };
   error?: string | null;
@@ -62,7 +66,7 @@ export type Proposal = {
   changes?: {
     /** The step's kind, as Proposal.kind words it. */
     kind: string;
-    /** The step's subject as the proposal names it, as Proposal.agent does: an agent's name, or for team and global the name they set. */
+    /** The step's subject as the proposal names it, as Proposal.agent does: an agent's name, or for team the name it sets. */
     agent: string;
     /** This step's lines of Proposal.diff. */
     diff: string;
@@ -136,8 +140,12 @@ export type ProposalArgs = {
   members?: string[];
   /** team: repo by member. */
   repos?: { [key: string]: string };
-  /** settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused. */
+  /** settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what workspace.rule.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest. */
   sets?: { [key: string]: string };
+  /** settings: keys to put back to their default at the scope, so the wider scope's value applies; the card shows the default each falls back to. A key in sets too, one with no default (repo, cluster_name) or one at its default already is refused. */
+  resets?: string[];
+  /** settings, rules, sandbox: the owner's comment on an open task the asking agent holds that orders the change: the proposal is applied at once, as approved by that comment, which approves this one proposal only (one named by an earlier proposal is refused, gate founder, as is another's comment or one on a task the agent does not hold or that is closed). */
+  comment?: number;
   /** bundle: the steps, at most 40, each judged against the roster the earlier ones leave. name is then ignored (send the count, `3 changes`). */
   changes?: { [key: string]: unknown }[];
   /** schedule: add a schedule to `name`, edit one of its (give was_cron for which; cron and message are then the new ones, a missing one stays), or remove one (was_cron). */

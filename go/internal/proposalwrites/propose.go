@@ -255,14 +255,6 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 			return nil, why
 		}
 	}
-	if kind == "sandbox" {
-		if paths.WhoKey(e.Home, actor) != name {
-			return nil, "an agent asks for its own sandbox only"
-		}
-		if why := e.sandboxAskProblem(name, sets); why != "" {
-			return nil, why
-		}
-	}
 	if kind == "context" {
 		if len(sets) == 0 {
 			return nil, "name role, base or rules, with the whole new text"
@@ -404,6 +396,11 @@ func newProp(kind, agent, actor, why string) (*Prop, error) {
 
 // raised writes the proposal down outside the transaction; the Effect only records the reply.
 func (e *Env) raised(c *rpc.Conn, prop *Prop, said string) (any, error) {
+	return e.raisedAs(c, prop, said, nil)
+}
+
+// raisedAs is raised; approver, the owner whose comment an agent named as their OK, decides it at once, as the owner's own ask is.
+func (e *Env) raisedAs(c *rpc.Conn, prop *Prop, said string, approver *rpc.Caller) (any, error) {
 	if c.Caller.Role == "agent" {
 		// The task the agent is doing as it asks, so the task's conversation shows the ask where it was made.
 		if tid, err := db.DoingTask(e.DB, c.Caller.Actor()); err != nil {
@@ -415,11 +412,15 @@ func (e *Env) raised(c *rpc.Conn, prop *Prop, said string) (any, error) {
 	if err := e.save(prop); err != nil {
 		return refuse("could not write the proposal down, so nothing was raised: %v", err)
 	}
-	if c.Caller.Role == "owner" {
+	who := c.Caller
+	if approver != nil {
+		who = *approver
+	}
+	if who.Role == "owner" {
 		// The founder's own change is applied at once: the gate stops an agent changing the roster on its own, and asking the founder to approve
 		// what they just typed is ceremony. It goes through decide, so the approval is on record as any other's; a failed apply stays listed.
 		const tellProposer = false
-		done, applied, err := e.decide(prop.id(), "approved", c.Caller, "", prop.subject(), nil, tellProposer)
+		done, applied, err := e.decide(prop.id(), "approved", who, "", prop.subject(), nil, tellProposer)
 		if err != nil {
 			return nil, err
 		}
@@ -440,30 +441,24 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		changes, _ := args["changes"].([]any)
 		return e.proposeBundle(c, changes, argStr(params, "why"))
 	}
-	raisedSaid := "proposal %s raised. Nothing changes until the owner decides it; an approve is applied then, and you are told how it went."
-	if kind := argStr(params, "kind"); kind == "rules" || kind == "settings" || kind == "secret" {
-		draft := e.draftRules
-		switch kind {
-		case "settings":
-			draft = e.draftSettings
-		case "secret":
-			draft = e.draftSecret
-			raisedSaid = "proposal %s raised: the owner is asked for the values, and you are told the names saved, never a value."
-		}
-		prop, why, err := draft(c.Caller.Actor(), args, argStr(params, "why"))
+	switch kind := argStr(params, "kind"); kind {
+	case "rules", "sandbox", "settings":
+		return e.proposeSettings(c, kind, args, argStr(params, "why"))
+	case "secret":
+		prop, why, err := e.draftSecret(c.Caller.Actor(), args, argStr(params, "why"))
 		if err != nil {
 			return nil, err
 		}
 		if why != "" {
 			return refuse("%s", why)
 		}
-		return e.raised(c, prop, fmt.Sprintf(raisedSaid, prop.id()))
+		return e.raised(c, prop, fmt.Sprintf("proposal %s raised: the owner is asked for the values, and you are told the names saved, never a value.", prop.id()))
 	}
 	prop, why := e.draft(c.Caller.Actor(), argStr(params, "kind"), args, argStr(params, "why"), paths.ListAgents(e.Home))
 	if why != "" {
 		return refuse("%s", why)
 	}
-	return e.raised(c, prop, fmt.Sprintf(raisedSaid, prop.id()))
+	return e.raised(c, prop, fmt.Sprintf(raisedWords, prop.id()))
 }
 
 // proposeBundle is proposal.propose of kind bundle: a whole team diff, each step judged against the roster the steps before it leave, in the order they are applied.
