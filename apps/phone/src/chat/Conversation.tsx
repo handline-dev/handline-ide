@@ -40,7 +40,7 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   }, [nav, agent]);
   const prompt = useAgentDetail(agent).data?.prompt;
   const a = usePromptAnswer(agent, prompt ?? NONE);
-  const name = useNameOf()(agent);
+  const tag = useTagOf()(agent);
   // One chat whether a prompt stands or not, so its list keeps its place and its box the keyboard.
   if (!prompt) return <Talk agent={agent} />;
   const ask = (
@@ -52,17 +52,18 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
     <Talk
       agent={agent}
       foot={ask}
-      answer={<PromptBar p={prompt} a={a} name={name} />}
-      writes={prompt.kind !== 'question' || !!prompt.multi || !prompt.options.length}
+      // A question's own words go in the chat's box, which answers it: the bar keeps Allow and Deny, and a several-choice Submit.
+      answer={prompt.kind === 'question' && !prompt.multi ? undefined : <PromptBar p={prompt} a={a} name={tag} />}
+      placeholder={prompt.kind === 'permission' ? undefined : `Answer ${tag}…`}
     />
   );
 }
 
-/** `answer` stands above the box, or in its place when `writes` is false. */
-function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: ReactNode; answer?: ReactNode; writes?: boolean }) {
+/** `answer` stands above the box; `placeholder` names the box while it answers a question. */
+function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: ReactNode; answer?: ReactNode; placeholder?: string }) {
   const chat = useChat(agent);
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
-  const { send, retry, discard } = useChatActions(agent);
+  const { send, retry, discard, sendNow, cancel } = useChatActions(agent);
   const run = useVerbRun(agent);
   const name = useTagOf()(agent);
   const nameOf = useNameOf();
@@ -84,6 +85,9 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
   const live = chat.working.turn_running ? chat.working : undefined;
   const last = rows.at(-1);
   const liveRow = live && last && 'kind' in last && last.kind === 'record' ? last : null;
+  const typed = new Set(
+    lines.rows.flatMap((r) => ('events' in r || r.kind !== 'message' || !r.message.answers ? [] : [r.message.answers])),
+  );
   const files = useMemo(() => ({ agent }), [agent]);
   const post = (text: string, attachments: string[]) => {
     send(text, { attachments });
@@ -98,7 +102,7 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
   const box = (
     <Composer
       box={agent}
-      placeholder={`Message ${name === nameOf(agent) ? name : `helper ${name}`}`}
+      placeholder={placeholder ?? `Message ${name === nameOf(agent) ? name : `helper ${name}`}`}
       stop={live && (() => run(VERBS.interrupt))}
       onSend={post}
     />
@@ -108,7 +112,7 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
       bar={
         <>
           {answer}
-          {(writes || !answer) && box}
+          {box}
         </>
       }
     >
@@ -126,7 +130,13 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
             getItemType={(r) => ('events' in r ? 'card' : r.kind)}
             renderItem={({ item }) => (
               <View style={s.row}>
-                <Row r={item} lines={lines} live={item === liveRow ? live : undefined} resend={{ retry, discard }} />
+                <Row
+                  r={item}
+                  lines={lines}
+                  live={item === liveRow ? live : undefined}
+                  resend={{ retry, discard, sendNow, cancel }}
+                  typed={typed}
+                />
               </View>
             )}
             onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}

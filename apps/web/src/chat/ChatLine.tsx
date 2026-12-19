@@ -18,6 +18,7 @@ import { SentComments } from '#src/chat/SentComments.tsx';
 import { readSentComments } from '#src/changes/sentComments.ts';
 import { NotSent } from '#src/chat/NotSent.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
+import { HeldLine } from '#src/chat/HeldLine.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Quotable } from '#src/ui/Quotable.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
@@ -91,7 +92,7 @@ export function ChatLine({
   if (e.kind === 'item' && answeredQuestion(e.item))
     return (
       <motion.div data-id={key} {...fade}>
-        <AnsweredLine i={e.item} />
+        <AnsweredLine i={e.item} arrived={fades} />
       </motion.div>
     );
   // A command with no message to fold into: typed at the terminal, or sent before messages recorded their landing.
@@ -142,6 +143,9 @@ export function ChatLine({
       : undefined;
   const m = e.kind === 'message' ? e.message : null;
   const failed = mine && m?.state === 'failed';
+  // Mine, not yet with the agent (behind an open prompt or a running turn): a dashed bubble that turns solid in place when it goes.
+  const sent = !!m && m.id > 0 && !failed;
+  const held = mine && sent && tickLevel(m) === 0;
   const side = mine && !bang ? 'items-end' : 'items-start';
   const sentComments = mine ? readSentComments(text) : null;
   // Its command fences run in the agent's terminal: an agent's reply item, or a message in this chat.
@@ -172,7 +176,7 @@ export function ChatLine({
                 />
               ) : (
                 <div
-                  className={`max-w-150 min-w-0 text-base text-fg ${images.length ? 'mt-2' : ''} ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}
+                  className={`max-w-150 min-w-0 text-base text-fg ${images.length ? 'mt-2' : ''} ${mine ? `rounded-xl border px-4 py-2 transition-colors ${held ? 'border-dashed border-muted' : 'border-transparent bg-selected'}` : ''}`}
                 >
                   {sentComments ? (
                     <SentComments agent={agent} {...sentComments} />
@@ -194,6 +198,8 @@ export function ChatLine({
       )}
       {failed ? (
         <NotSent agent={agent} id={m.id} reason={m.sending_reason} />
+      ) : held ? (
+        <HeldLine agent={agent} id={m.id} />
       ) : (
         // On hover: the agent's [buttons] time; mine: read or not, time, [buttons].
         <div

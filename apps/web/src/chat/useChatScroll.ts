@@ -161,6 +161,14 @@ export function useChatScroll({
     bottom: () => dispatch({ type: 'bottom' }),
     /** Something below the lines took room from the stream or gave it back (a card above the composer): a reader at the bottom stays there. */
     resized: () => dispatch({ type: 'grew' }),
+    /** Brings `el` (it has a data-id) to the middle of the view and keeps it there while older pages land above it. */
+    show: (el: HTMLElement) => {
+      const box = stream.current;
+      if (!box) return;
+      state.current = { mode: 'free', newer: 0 };
+      el.scrollIntoView({ block: 'center' });
+      place.current = { id: el.dataset.id!, off: el.getBoundingClientRect().top - box.getBoundingClientRect().top };
+    },
     /** A jump to an old message is leaving the bottom: the view is the reader's from here. */
     leave: () => {
       state.current = { mode: 'free', newer: 0 };

@@ -6,6 +6,7 @@ import { agentTerminal } from '@handline/app-core/agents';
 import { knownUpTo, lastSaidBy, screenToOpen } from '@handline/app-core/chat';
 import { turnMinutes, restartingLine } from '@handline/app-core/shared';
 import {
+  useAgentDetail,
   useAgents,
   useChat,
   useChatActions,
@@ -15,6 +16,7 @@ import {
   useVerbRun,
   useChatRows,
   useDraft,
+  useTagOf,
 } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
 import { useNearEnd } from '@handline/app-react/near-end';
@@ -36,6 +38,7 @@ import { HeldCard } from '#src/chat/agent/HeldCard.tsx';
 import { PauseCard } from '#src/chat/PauseCard.tsx';
 import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
 import { PromptCard } from '#src/chat/PromptCard.tsx';
+import { AnsweringLine, useOutOfView } from '#src/chat/AnsweringLine.tsx';
 import { MacAskLine } from '#src/chat/MacAskLine.tsx';
 import { useProposalCards } from '#src/chat/ProposalCard.tsx';
 import { takeToChat } from '#src/chat/toChat.ts';
@@ -111,7 +114,14 @@ export function Chat({ agent }: { agent: string }) {
   const alongside = useAlongside(agent);
   const row = useAgents().data?.agents.find((a) => a.key === agent);
   // The stream's scroll hears of a send through this, once the stream is drawn.
-  const stream = useRef<{ sent: () => void }>(null);
+  const stream = useRef<StreamHandle>(null);
+  const prompt = useAgentDetail(agent).data?.prompt;
+  const asking = !!prompt && prompt.kind !== 'permission';
+  // A reply or an attachment makes the message one the daemon holds, not the question's answer (chat.send).
+  const attached = attach.uploads.length + attach.folders.length + attach.marked.count > 0;
+  const answers = asking && !reply && !attached;
+  const tagOf = useTagOf();
+  const [questionAway, setQuestionAway] = useState(false);
   const loading = (
     <Shell>
       <ChatSkeleton />
@@ -142,7 +152,7 @@ export function Chat({ agent }: { agent: string }) {
           )}
         >
           <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to reply' }}>
-            <Stream ref={stream} agent={agent} onReply={(r) => setReply(r)} />
+            <Stream ref={stream} agent={agent} onReply={(r) => setReply(r)} onQuestionAway={setQuestionAway} />
           </MarkReply.Provider>
         </Boundary>
       ) : read.status === 'error' ? (
@@ -175,9 +185,11 @@ export function Chat({ agent }: { agent: string }) {
             onStop={stop}
             commands={commands}
             focusOn={reply}
+            placeholder={answers ? `Answer ${tagOf(agent)}…` : undefined}
             above={
-              alongside.length || reply ? (
+              alongside.length || reply || (asking && questionAway) ? (
                 <>
+                  {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
                   {alongside.length > 0 && <AlongsideStrip running={alongside} />}
                   {reply && (
                     <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
@@ -210,7 +222,19 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 /** The chat's lines, oldest first. Suspends until the first page is in; an older page is read near the top without suspending. */
-function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) => void; ref: Ref<{ sent: () => void }> }) {
+type StreamHandle = { sent: () => void; toQuestion: () => void };
+
+function Stream({
+  agent,
+  onReply,
+  onQuestionAway,
+  ref,
+}: {
+  agent: string;
+  onReply: (r: Reply) => void;
+  onQuestionAway: (away: boolean) => void;
+  ref: Ref<StreamHandle>;
+}) {
   // The lines the daemon lists for this agent's chat.
   const chat = useChatSuspense(agent);
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
@@ -240,7 +264,24 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   // older pages or images land (the legacy chat's scroll, shared logic in app-core).
   const shown = useFilled({ agent, chat, stream });
   const scroll = useChatScroll({ stream, content, ready: shown, agent, reading: chat.holdPlace });
-  useImperativeHandle(ref, () => ({ sent: scroll.sent }), [scroll.sent]);
+  // The open prompt sits among the lines at the time it was asked; it keeps that place while it folds away once answered.
+  const prompt = useAgentDetail(agent).data?.prompt;
+  const [askedAt, setAskedAt] = useState<string | null>(null);
+  if (prompt && prompt.since !== askedAt) setAskedAt(prompt.since);
+  // Held as state: the card's element is drawn anew when its place among the lines is first known.
+  const [question, setQuestion] = useState<HTMLDivElement | null>(null);
+  const away = useOutOfView(stream, question);
+  useEffect(() => onQuestionAway(away && !!prompt), [away, prompt, onQuestionAway]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      sent: scroll.sent,
+      toQuestion: () => {
+        if (question) scroll.show(question);
+      },
+    }),
+    [scroll, question],
+  );
   // Lines added at the end (not an older page landing at the top): counted from the last line known.
   const last = useRef<string | null>(null);
   useEffect(() => {
@@ -299,9 +340,24 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
             {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
-            <ChatRows lines={shownLines} agent={agent} known={known} onReply={onReply} live={live} cards={cards} />
-            {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
-            <PromptCard agent={agent} />
+            <ChatRows
+              lines={shownLines}
+              agent={agent}
+              known={known}
+              onReply={onReply}
+              live={live}
+              cards={[
+                cards,
+                {
+                  at: askedAt,
+                  node: (
+                    <div key="prompt" ref={setQuestion} data-id="prompt">
+                      <PromptCard agent={agent} />
+                    </div>
+                  ),
+                },
+              ]}
+            />
             <MacAskLine agent={agent} />
             {/* The dots' row is always there, so turning them on or off does not move the chat. */}
             {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}

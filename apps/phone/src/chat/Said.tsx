@@ -1,10 +1,11 @@
 // A message or a reply in a chat: the person's on the right in a bubble, the agent's as plain text.
 import { AlertCircle, ArrowRight, CalendarClock, CornerDownRight, RotateCw, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { saidBy } from '#src/clusters.ts';
 import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core/chat';
-import { maybeRanNote, previewText } from '@handline/app-core/shared';
-import { useDirectory, useNameOf } from '@handline/app-data';
+import { maybeRanNote, previewText, tickLevel } from '@handline/app-core/shared';
+import { useAgentDetail, useDirectory, useNameOf } from '@handline/app-data';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
 import { ListenMenu, ListenPill } from '#src/chat/Listen.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
@@ -25,6 +26,8 @@ const wordsOf = (m: ChatMessage) =>
 interface Resend {
   retry: (id: number) => void;
   discard: (id: number) => void;
+  sendNow: (id: number) => void;
+  cancel: (id: number) => Promise<unknown>;
 }
 
 export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolean; resend: Resend; ran?: TranscriptItem }) {
@@ -33,12 +36,20 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
   const files = m.attachments ?? [];
   const pictures = files.filter((f) => f.mime.startsWith('image/')).map((f) => f.id);
   const failed = m.state === 'failed';
+  // Mine, not yet with the agent (behind an open prompt or a running turn): dashed until it goes.
+  const held = mine && !failed && m.id > 0 && tickLevel(m) === 0;
   const answers = m.parent != null ? m.parent_text : m.parent_item?.text;
   const body = (
     <View style={[s.said, mine && s.mine, mine && !failed && s.width]}>
       {answers !== undefined && <Answers text={answers} />}
       {(!!text || pictures.length > 0) && (
-        <View style={[s.said, mine && [s.bubble, { backgroundColor: theme.accentWash }], failed && s.faint]}>
+        <View
+          style={[
+            s.said,
+            mine && [s.bubble, held ? [s.held, { borderColor: theme.muted }] : { backgroundColor: theme.accentWash }],
+            failed && s.faint,
+          ]}
+        >
           {!!text && <Markdown text={text} />}
           <Thumbs ids={pictures} width={120} />
         </View>
@@ -46,6 +57,7 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
       <FileLinks files={files} />
       {ran && <Output of={ran} />}
       {!mine && !!text && <ListenPill id={`message:${m.id}`} />}
+      {held && <Held agent={m.to} id={m.id} resend={resend} />}
       {mine && m.receipt?.state === 'unknown' && (
         <Txt kind="meta" tone="block">
           {maybeRanNote(text)}
@@ -71,6 +83,26 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
         <Small label="Retry" icon={RotateCw} onPress={() => resend.retry(m.id)} />
         <Small label="Discard" icon={Trash2} onPress={() => resend.discard(m.id)} />
       </View>
+    </View>
+  );
+}
+
+/** Under a held message: what it waits for, and Send now or Cancel. */
+function Held({ agent, id, resend }: { agent: string; id: number; resend: Resend }) {
+  const prompt = useAgentDetail(agent).data?.prompt;
+  const nameOf = useNameOf();
+  const why = prompt?.kind === 'permission' ? 'Waits for Allow or Deny' : `Waits for ${nameOf(agent)}'s turn`;
+  return (
+    <View style={s.resend}>
+      <Txt kind="meta" tone="muted" style={s.why}>
+        {why}
+      </Txt>
+      <Small label="Send now" icon={ArrowRight} onPress={() => resend.sendNow(id)} />
+      <Small
+        label="Cancel"
+        icon={Trash2}
+        onPress={() => void resend.cancel(id).catch((e: unknown) => Alert.alert("Couldn't cancel", saidBy(e)))}
+      />
     </View>
   );
 }
@@ -152,6 +184,8 @@ const s = StyleSheet.create({
   width: { maxWidth: '86%' },
   bubble: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
   faint: { opacity: 0.55 },
+  held: { borderWidth: 1, borderStyle: 'dashed' },
+  why: { alignSelf: 'center' },
   failed: { gap: 8, alignItems: 'flex-end' },
   beside: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '92%' },
   resend: { flexDirection: 'row', gap: 8 },

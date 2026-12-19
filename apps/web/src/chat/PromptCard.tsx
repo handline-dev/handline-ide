@@ -4,15 +4,14 @@ import { checkedKeys, promptHead } from '@handline/app-core/shared';
 import { useAgentDetail, usePromptAnswer } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert, SquareTerminal } from 'lucide-react';
+import { Check, MessageCircleQuestion, ShieldAlert, SquareTerminal } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
 import { withAgent } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useState, type ReactNode } from 'react';
 import { spring } from '#src/motion.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
-import { Input } from '#src/ui/Field.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { PermissionChoices } from '#src/chat/PermissionChoices.tsx';
 import { AppIcon } from '#src/ui/AppIcon.tsx';
@@ -136,11 +135,6 @@ export function PromptBox({
             {a.label(o)}
           </Button>
         ))}
-        {a.question && !a.typing && (
-          <Button variant="ghost" onClick={() => a.setTyping(true)}>
-            Other…
-          </Button>
-        )}
         {a.cancel && (
           <Button variant="ghost" disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key)}>
             Cancel
@@ -149,10 +143,6 @@ export function PromptBox({
       </div>
     );
   const iconLook = `mt-0.5 shrink-0 ${ended ? 'text-muted' : 'text-warning'}`;
-  const submitText = (e: SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (a.text.trim()) send({ text: a.text.trim() });
-  };
   return (
     <div className="mt-2 flex flex-col rounded-lg border border-border p-3 text-sm">
       <div className="flex gap-2.5">
@@ -198,20 +188,6 @@ export function PromptBox({
       <div className="-mx-1 -mb-1">
         <Unfold open={!ended} className="flex flex-col gap-3 px-1 pt-3 pb-1 empty:hidden">
           {shown}
-          {a.typing && (
-            <form className="flex gap-2 pl-6" onSubmit={submitText}>
-              <Input autoFocus value={a.text} onChange={(e) => a.setText(e.target.value)} placeholder="Your answer" />
-              <Button
-                type="submit"
-                variant="primary"
-                icon={<SendHorizontal />}
-                disabled={!a.text.trim() || locked}
-                busy={typeof sending === 'object' && !Array.isArray(sending)}
-              >
-                Send
-              </Button>
-            </form>
-          )}
         </Unfold>
       </div>
       <Unfold open={!!ended} className="pt-3 pl-6">

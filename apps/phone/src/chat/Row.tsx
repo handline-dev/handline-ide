@@ -19,6 +19,7 @@ import { isPerson, promptHead, runCommand, runOutcome } from '@handline/app-core
 import { useAccounts, useNameOf, type useChatRows } from '@handline/app-data';
 import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
+import type { ComponentProps } from 'react';
 import { Steps } from '#src/chat/Steps.tsx';
 import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -32,14 +33,16 @@ interface Props {
   r: ChatRow;
   lines: Pick<Lines, 'me' | 'tasks' | 'bash'>;
   live?: Working;
-  resend: { retry: (id: number) => void; discard: (id: number) => void };
+  resend: ComponentProps<typeof Message>['resend'];
+  /** The prompt items a message of the person's answered: their words show once, as that message. */
+  typed: ReadonlySet<number>;
 }
 
-export function Row({ r, lines, live, resend }: Props) {
+export function Row({ r, lines, live, resend, typed }: Props) {
   if ('events' in r) return <Tasks card={r} tasks={lines.tasks} />;
   if (r.kind === 'record') return <Steps r={r} live={live} />;
   if (r.kind === 'proposal') return <Asked p={r.proposal} />;
-  if (r.kind === 'item') return <Item i={r.item} />;
+  if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} />;
   const mine = isPerson(r.message.from, lines.me);
   if (!mine && !isPerson(r.message.to, lines.me)) return <Aside m={r.message} />;
   return <Message m={r.message} mine={mine} resend={resend} ran={lines.bash.get(r.message.id)} />;
@@ -52,7 +55,7 @@ const MAC_STATE: Record<NonNullable<TranscriptItem['macos_answered']>['state'], 
   denied: 'Denied',
 };
 
-function Item({ i }: { i: TranscriptItem }) {
+function Item({ i, typed }: { i: TranscriptItem; typed: boolean }) {
   const nameOf = useNameOf();
   const accounts = useAccounts().data?.accounts;
   if (i.session) return <Quiet icon={i.session.resumed ? RotateCw : FoldVertical} text={compactionLabel(i.session)} />;
@@ -67,11 +70,7 @@ function Item({ i }: { i: TranscriptItem }) {
     const { name, state } = i.macos_answered;
     return <Quiet icon={AppWindowMac} text={`${name} · ${MAC_STATE[state]}`} />;
   }
-  if (answeredQuestion(i)) {
-    const question = i.prompt ? promptHead(i.prompt).question : null;
-    const answer = i.answer?.label === 'Answered' && i.answer.note ? i.answer.note : i.answer?.label;
-    return <Quiet icon={MessageCircleQuestion} text={[question, answer ?? 'Answered'].filter(Boolean).join(' · ')} />;
-  }
+  if (answeredQuestion(i)) return <Answered i={i} typed={typed} />;
   if (i.kind === 'bash')
     return (
       <View style={s.run}>
@@ -80,6 +79,25 @@ function Item({ i }: { i: TranscriptItem }) {
       </View>
     );
   return <Markdown text={i.text ?? ''} />;
+}
+
+/** A question once answered: its words in a quiet line; a choice picked on the card follows as the person's bubble, and words typed
+ * in the box are their own message, so it says no answer then. */
+function Answered({ i, typed }: { i: TranscriptItem; typed: boolean }) {
+  const theme = useTheme();
+  const question = i.prompt ? promptHead(i.prompt).question : null;
+  const picked = !typed && i.answer?.label === 'Answered' && i.answer.note ? i.answer.note : null;
+  const answer = typed || picked ? null : (i.answer?.label ?? 'Answered');
+  return (
+    <View style={s.answered}>
+      <Quiet icon={MessageCircleQuestion} text={[question, answer].filter(Boolean).join(' · ')} />
+      {picked && (
+        <View style={[s.picked, { backgroundColor: theme.accentWash }]}>
+          <Txt>{picked}</Txt>
+        </View>
+      )}
+    </View>
+  );
 }
 
 /** Something that happened to the conversation, in the middle between two hairlines. */
@@ -160,6 +178,8 @@ function Tasks({ card, tasks }: { card: TaskCard; tasks: Lines['tasks'] }) {
 }
 
 const s = StyleSheet.create({
+  answered: { gap: 12 },
+  picked: { alignSelf: 'flex-end', maxWidth: '86%', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
   fill: { flex: 1 },
   run: { gap: 8 },
   end: { flexDirection: 'row', alignItems: 'center', gap: 6 },

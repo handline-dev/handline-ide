@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { moveNoteAfter } from '#src/chat/agent/AccountSwitch.tsx';
 import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
+import { TypedAnswers } from '#src/chat/AnsweredLine.tsx';
 import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { ChatTasks, TaskActivity } from '#src/chat/TaskActivity.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
@@ -40,8 +41,8 @@ export function ChatRows({
   cards,
 }: {
   lines: ReturnType<typeof useChatRows>;
-  /** Cards drawn where `at` falls among the rows, after every row said before it. */
-  cards?: { at: string | null; node: ReactNode };
+  /** Cards drawn where each `at` falls among the rows, after every row said before it; one with no `at` goes after all rows. */
+  cards?: { at: string | null; node: ReactNode }[];
   /** While a turn runs, its minutes, shown on the last row when that row is the turn's record. */
   live?: string;
   agent: string;
@@ -52,13 +53,15 @@ export function ChatRows({
   const joined = joinedCards(rows);
   // A Chat agent has no terminal: its chat shows every step, not one folded line.
   const steps = useAgentDetail(agent).data?.settings?.session_mode_in_force === 'chat';
-  const cardsAt = cards?.at;
-  const after = cardsAt ? rows.findIndex((r) => ('events' in r ? (r.events.at(-1)?.at ?? '') : r.at) > cardsAt) : -1;
+  const rowAt = (r: ChatRow) => ('events' in r ? (r.events.at(-1)?.at ?? '') : r.at);
+  const slots = (cards ?? []).map((c) => ({ node: c.node, after: c.at ? rows.findIndex((r) => rowAt(r) > c.at!) : -1 }));
+  const typed = new Set(rows.flatMap((r) => ('events' in r || r.kind !== 'message' || !r.message.answers ? [] : [r.message.answers])));
+  const before = (i: number) => slots.filter((c) => c.after === i).map((c) => c.node);
   return (
     // No presence around the rows: a sent row's key changes when the daemon numbers it, and a presence would draw both for a frame.
-    <>
+    <TypedAnswers.Provider value={typed}>
       {rows.map((r, i, all) => [
-        i === after && cards?.node,
+        ...before(i),
         'events' in r ? (
           <motion.div
             key={r.id}
@@ -98,7 +101,7 @@ export function ChatRows({
           />
         ),
       ])}
-      {after < 0 && cards?.node}
-    </>
+      {before(-1)}
+    </TypedAnswers.Provider>
   );
 }
