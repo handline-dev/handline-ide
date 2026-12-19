@@ -384,6 +384,12 @@ func SetQuote(q Q, rid int64, quote string) error {
 	return err
 }
 
+// SetAnswersPrompt records that message rid answered the question of prompt row prompt.
+func SetAnswersPrompt(q Q, rid, prompt int64) error {
+	_, err := q.Exec("UPDATE requests SET answers_prompt = ? WHERE id = ?", prompt, rid)
+	return err
+}
+
 // MarkFounderSaid records that a founder's own message is said through the inbox, not typed: its agent could not be typed at.
 func MarkFounderSaid(q Q, rid int64) error {
 	_, err := q.Exec("UPDATE requests SET founder_auth = 2 WHERE id = ? AND founder_auth = 1", rid)
