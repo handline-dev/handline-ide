@@ -65,6 +65,8 @@ export type Crowd = {
 
 /** Metres a second; a little slower than the founder. */
 export const SPEED = 2;
+/** Longer than this between two frames (ms), the screen was not being drawn. */
+const UNSEEN_MS = 1000;
 /** Seconds one stands at a teammate's desk, the paper in hand, before it lies there, and then empty-handed before it goes on. */
 const [HAND_OVER, LAID] = [0.5, 0.4];
 /** Whether the first paper of `errand` is still in hand. */
@@ -135,6 +137,12 @@ export function crowdOf(): Crowd {
   let [frame, last] = [0, 0];
   const emit = () => all.forEach((l) => l());
   const tick = (now: number) => {
+    // No frame drawn for a while: the window was hidden or covered, and whoever was on the way is where they were going.
+    if (now - last > UNSEEN_MS) {
+      [movers, frame] = [new Map(), 0];
+      emit();
+      return;
+    }
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     const next = new Map<string, Mover>();

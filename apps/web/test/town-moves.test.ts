@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PEOPLE } from '@handline/app-core/look';
 import type { Activity } from '@handline/app-core/shared';
 import { crowdOf, SPEED, stepped, toDesks, type Mover, type Stage } from '#src/town/crowd.ts';
@@ -200,6 +200,31 @@ describe('a person whose place changes', () => {
     crowd.place(stageOf(three));
     expect(said([a, c, d])).toBe('c,d');
     crowd.place(null);
+  });
+
+  it('is in its new seat at once when the window comes back after its walk began unseen', async () => {
+    let next: FrameRequestCallback = () => {};
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => {
+      next = f;
+      return 1;
+    });
+    // A frame module of its own, with no frame asked for yet.
+    vi.resetModules();
+    const fresh = await import('#src/town/crowd.ts');
+    const crowd = fresh.crowdOf();
+    const [before, after] = [
+      laid([person('a', 'working'), person('b', 'resting')]),
+      laid([person('a', 'resting'), person('b', 'working')]),
+    ];
+    crowd.place(stageOf(before));
+    crowd.place(stageOf(after));
+    const start = performance.now();
+    next(start + 16);
+    expect([...crowd.get().keys()].sort()).toEqual(['a', 'b']);
+    next(start + 5000);
+    expect(crowd.get().size).toBe(0);
+    crowd.place(null);
+    vi.unstubAllGlobals();
   });
 
   it('goes out of the door looking as it did, though gone from the team', () => {
