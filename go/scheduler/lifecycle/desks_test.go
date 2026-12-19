@@ -3,10 +3,14 @@ package lifecycle
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 )
 
@@ -115,5 +119,49 @@ func TestAClosedAgentWhoseWorktreeWasDeletedWhileItSleptIsWokenAndResumes(t *tes
 	if err != nil || !ok || len(desks.asked) != 1 || len(sp.cmds) != 1 || !strings.Contains(sp.cmds[0], "--resume sess-1") ||
 		sp.startedIn[0] != "a@/gone/a-1a2b3c" {
 		t.Fatalf("%v %q %v; asked %v, started %v %v", ok, said, err, desks.asked, sp.startedIn, sp.cmds)
+	}
+}
+
+func (f *fakeDesks) TakeBeside(agent, repo, _ string) (worktreepool.Taken, string, error) {
+	f.asked = append(f.asked, agent+"@"+repo+" beside")
+	return worktreepool.Taken{}, "", nil
+}
+
+// An agent of a workspace with several folders gets its own desk in each other git folder, on its main desk's branch name, and its
+// launch gives those desks beside its own (a plain folder as it is), with each repository's .git writable in the sandbox.
+func TestAnAgentGetsItsOwnDeskInEachOtherGitFolderOfItsWorkspace(t *testing.T) {
+	r := newLaunchRig(t)
+	real := func(p string) string { r, _ := filepath.EvalSymlinks(p); return r } // the pool keeps a folder by its real path
+	app, _ := repoWithOrigin(t)
+	server, _ := repoWithOrigin(t)
+	app, server, notes := real(app), real(server), real(t.TempDir())
+	if _, err := r.l.Q.Exec("UPDATE workspaces SET folder = ?, added_folders = ? WHERE name = 'ann'",
+		app, `["`+server+`","`+notes+`"]`); err != nil {
+		t.Fatal(err)
+	}
+	s := &Spawns{Q: r.l.Q, Host: &fakeHost{handle: "t7"}, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}, Roster: r.l.Roster}
+	s.Desks = &worktreepool.Pool{DB: r.l.Q,
+		Base:   func(g gitrun.Git, repo, _ string) (string, string, error) { return PickBase(g, repo, "main") },
+		Branch: func(agent string) string { return agent + "-work" }}
+	ok, said, err := s.SpawnWith("ann", app, SpawnOpts{})
+	if !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	desk := team.DeskIn(r.l.Q, "ann", server)
+	if filepath.Dir(desk) != worktreepaths.Dir(server) || !strings.Contains(said, "made "+desk) {
+		t.Fatalf("its own desk of the server: %q, said %q", desk, said)
+	}
+	if b := gitrun.Run(desk, "symbolic-ref", "--short", "HEAD").Stdout; strings.TrimSpace(b) != "ann-work" {
+		t.Fatalf("on its main desk's branch name: %q", b)
+	}
+	if strings.Contains(said, "no desk of its own") {
+		t.Fatalf("a plain folder is no failure: %q", said)
+	}
+	if got := r.l.addDirs(r.site(), "ann", nil); !slices.Equal(got, []string{desk, notes}) {
+		t.Fatalf("the desk in place of the shared checkout, the plain folder as it is: %v", got)
+	}
+	allow := r.l.SandboxAllowWrite("ann")
+	if !slices.Contains(allow, filepath.Join(app, ".git")) || !slices.Contains(allow, filepath.Join(server, ".git")) || len(allow) != 2 {
+		t.Fatalf("each repository's .git: %v", allow)
 	}
 }

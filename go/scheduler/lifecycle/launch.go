@@ -1978,15 +1978,20 @@ func (p LaunchPort) ChooseAccount(_ db.Q, agent string) bool {
 
 func (p LaunchPort) NoRoom(agent string) string { return p.L.NoRoom(agent) }
 
-// SandboxAllowWrite are the folders a sandboxed session of agent may write beyond its worktrees and its cache folder: its repo's .git,
-// where a worktree's commits and refs live (the CLI's sandbox keeps .git/hooks and .git/config read-only within it).
+// SandboxAllowWrite are the folders a sandboxed session of agent may write beyond its worktrees and its cache folder: the .git of its
+// repo and of each other git folder of its workspace, where a worktree's commits and refs live (the CLI's sandbox keeps .git/hooks and
+// .git/config read-only within it).
 func (l *Launcher) SandboxAllowWrite(agent string) []string {
-	if repo := l.Roster.RepoOf(agent); repo != "" {
-		if fi, err := os.Stat(filepath.Join(repo, ".git")); err == nil && fi.IsDir() {
-			return []string{filepath.Join(repo, ".git")}
+	var out []string
+	for _, repo := range append([]string{l.Roster.RepoOf(agent)}, l.Roster.OtherFolders(agent)...) {
+		if repo == "" {
+			continue
+		}
+		if fi, err := os.Stat(filepath.Join(expandUser(repo), ".git")); err == nil && fi.IsDir() {
+			out = append(out, filepath.Join(expandUser(repo), ".git"))
 		}
 	}
-	return nil
+	return out
 }
 
 // SandboxCacheDir is agent's own build caches, made here. Any sandboxed session may write the whole home (the shared settings allow it),

@@ -173,9 +173,11 @@ type Typing interface {
 	TakeTerminal(agent string) (release func(), ok bool)
 }
 
-// Desks is the worktree pool as a start and a wake use it (worktreepool.Pool.TakeFrom; base "" is the repo's default branch).
+// Desks is the worktree pool as a start and a wake use it (worktreepool.Pool.TakeFrom; base "" is the repo's default branch), and
+// the agent's own desk in each other folder of its workspace (TakeBeside).
 type Desks interface {
 	TakeFrom(agent, repo, base string) (worktreepool.Taken, string, error)
+	TakeBeside(agent, repo, branch string) (worktreepool.Taken, string, error)
 }
 
 // Manager is the session lifecycle: closing and waking an agent's session, and the folder-trust prompt a wake can meet.

@@ -249,3 +249,18 @@ func TestNoteOfIsTheAgentsOwnNoteOutOfARecord(t *testing.T) {
 		t.Errorf("a record with no note: %q", got)
 	}
 }
+
+// An agent of a workspace with several folders has a desk in each: the record shows each of them.
+func TestCaptureShowsTheAgentsDeskInEachOtherFolder(t *testing.T) {
+	w := newWorld(t)
+	teamtest.Seed(t, w.Home, "ann")
+	repo, server, desk := gitRepo(t), gitRepo(t), gitRepo(t)
+	w.exec("UPDATE workspaces SET folder = ?, added_folders = ? WHERE name = 'ann'", repo, `["`+server+`"]`)
+	realServer, _ := filepath.EvalSymlinks(server) // the pool keeps a repo by its real path
+	w.exec("INSERT INTO worktree_folders(path, repo, holder) VALUES(?,?,?)", desk, realServer, "ann")
+	w.agent("ann", "IDLE", "alpha", repo)
+	text, _, err := w.Capture("ann", "")
+	if err != nil || !strings.Contains(text, "worktree: "+repo+"\n") || !strings.Contains(text, "worktree: "+desk+"\n") {
+		t.Fatalf("%v\n%s", err, text)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -111,7 +112,48 @@ func (w at) plain(folder string) bool {
 
 // TakeFrom is Take with a new folder and a new branch started from base ("" the repo's default branch). A plain folder (no git) is
 // no pool: it is taken as it is, with no branch, and base is not read.
-func (p *Pool) TakeFrom(agent, repo, base string) (t Taken, why string, err error) {
+func (p *Pool) TakeFrom(agent, repo, base string) (Taken, string, error) {
+	return p.in(agent, repo, func(w at, repo string, folders []Folder) (t Taken, why string, err error) {
+		last, branch, err := p.agentRow(agent)
+		if err != nil {
+			return t, "", err
+		}
+		own := last != "" && w.exists(last) && !w.known(folders, last)
+		if err := w.err(); err != nil {
+			return t, "", err
+		}
+		if own {
+			// a folder outside the pool (the repository's own checkout, or one elsewhere) stays the agent's: the pool makes worktrees only
+			return Taken{Path: last, Branch: w.head(last), How: "own"}, "", nil
+		}
+		if t, why, err = p.take(w, agent, repo, base, last, branch, folders); err != nil || why != "" || t.How == "plain folder" {
+			return t, why, err
+		}
+		return t, "", p.setAgent(agent, t.Path, t.Branch)
+	})
+}
+
+// TakeBeside is agent's own desk in repo, another folder of its workspace than the one it works in: the one it holds there as it left
+// it, else a new one on branch (the name of its branch in its main desk, a new one from repo's default branch; its own name when another
+// checkout of repo has branch, as the repository's own has its default). It is held by agent as its main desk is, and never recorded as
+// the folder it works in. A plain folder is taken as it is.
+func (p *Pool) TakeBeside(agent, repo, branch string) (Taken, string, error) {
+	return p.in(agent, repo, func(w at, repo string, folders []Folder) (Taken, string, error) {
+		if branch != "" && w.checkedOut(repo, branch) {
+			branch = ""
+		}
+		return p.take(w, agent, repo, "", "", branch, folders)
+	})
+}
+
+// checkedOut is whether a checkout of repo has branch.
+func (w at) checkedOut(repo, branch string) bool {
+	r := w.d.Git(repo, gitRead, "worktree", "list", "--porcelain")
+	return slices.Contains(strings.Split(r.Stdout, "\n"), "branch refs/heads/"+branch)
+}
+
+// in runs take over repo's folders on the machine of agent's project, holding that machine's pool, after the gone ones are forgotten.
+func (p *Pool) in(agent, repo string, take func(w at, repo string, folders []Folder) (Taken, string, error)) (t Taken, why string, err error) {
 	w, why := p.disk(agent)
 	if why != "" {
 		return t, why, nil
@@ -128,18 +170,12 @@ func (p *Pool) TakeFrom(agent, repo, base string) (t Taken, why string, err erro
 	if err != nil {
 		return t, "", err
 	}
-	last, branch, err := p.agentRow(agent)
-	if err != nil {
-		return t, "", err
-	}
-	own := last != "" && w.exists(last) && !w.known(folders, last)
-	if err := w.err(); err != nil {
-		return t, "", err
-	}
-	if own {
-		// a folder outside the pool (the repository's own checkout, or one elsewhere) stays the agent's: the pool makes worktrees only
-		return Taken{Path: last, Branch: w.head(last), How: "own"}, "", nil
-	}
+	return take(w, repo, folders)
+}
+
+// take is agent's desk among repo's folders (the one it holds, preferring last; made again when gone, else a new one), with branch
+// checked out there, held by agent; a plain repo is taken as it is.
+func (p *Pool) take(w at, agent, repo, base, last, branch string, folders []Folder) (t Taken, why string, err error) {
 	if w.plain(repo) { // no repo to make a worktree of: the agent works in the folder itself, on no branch
 		return Taken{Path: repo, How: "plain folder"}, "", nil
 	}
@@ -186,11 +222,8 @@ func (p *Pool) TakeFrom(agent, repo, base string) (t Taken, why string, err erro
 	if err := w.err(); err != nil {
 		return t, "", err
 	}
-	if _, err := p.DB.Exec("UPDATE worktree_folders SET holder = ?, last_agent = ?, last_used = ? WHERE path = ?",
-		agent, agent, p.now(), t.Path); err != nil {
-		return t, "", err
-	}
-	return t, "", p.setAgent(agent, t.Path, t.Branch)
+	_, err = p.DB.Exec("UPDATE worktree_folders SET holder = ?, last_agent = ?, last_used = ? WHERE path = ?", agent, agent, p.now(), t.Path)
+	return t, "", err
 }
 
 // mine is the folder agent holds among folders, the one it records first; nil when it holds none: another agent's folder is never its.

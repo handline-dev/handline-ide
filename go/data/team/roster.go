@@ -483,6 +483,29 @@ func (r *Roster) OtherFolders(name string) []string {
 	return out
 }
 
+// OtherDesks are its OtherFolders as its session gets them: each as the agent's own desk there when the worktree pool gave it one,
+// else the folder itself (a plain folder, or a desk not made yet).
+func (r *Roster) OtherDesks(name string) []string {
+	var out []string
+	for _, f := range r.OtherFolders(name) {
+		if d := DeskIn(r.DB, name, f); d != "" {
+			f = d
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// DeskIn is the desk agent holds in the repository at folder, "" for none: the one recorded first, as the pool takes it.
+func DeskIn(q db.Q, agent, folder string) string {
+	var path string
+	if err := q.QueryRow("SELECT path FROM worktree_folders WHERE holder = ? AND repo = ? ORDER BY last_used, path LIMIT 1",
+		agent, real(folder)).Scan(&path); err != nil {
+		return ""
+	}
+	return path
+}
+
 // RepoOf is the folder of its workspace this agent works in; "" when it has none.
 func (r *Roster) RepoOf(name string) string {
 	repo, _ := r.ReadRepo(name)

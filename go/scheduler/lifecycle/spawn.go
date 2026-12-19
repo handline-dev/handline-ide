@@ -299,6 +299,7 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	if why != "" {
 		return false, fmt.Sprintf("%s: no desk to start in - %s", addr.Ref(agent), why), nil
 	}
+	t.Said = append(t.Said, takeBeside(s.Desks, s.Roster, agent, t.Branch)...)
 	wt := t.Path
 	s.Trust(agent, wt)
 	handle, failed := s.Host.OpenTerminal(cmd, wt, agent, agent)
@@ -327,4 +328,24 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 		return false, strings.Join(append(lines, "  WARNING: "+problem), "\n"), nil
 	}
 	return true, strings.Join(lines, "\n"), nil
+}
+
+// takeBeside takes agent's own desk in each other folder of its workspace, on branch (its main desk's), which its session then gets in
+// place of the shared checkout (team.Roster.OtherDesks); what to tell of each. One that cannot be taken is told, and the session gets
+// that folder as it is.
+func takeBeside(desks Desks, roster *team.Roster, agent, branch string) (said []string) {
+	if roster == nil {
+		return nil
+	}
+	for _, f := range roster.OtherFolders(agent) {
+		t, why, err := desks.TakeBeside(agent, expandUser(f), branch)
+		if err != nil {
+			why = err.Error()
+		}
+		if why != "" {
+			said = append(said, fmt.Sprintf("no desk of its own in %s, so it gets the folder itself - %s", f, why))
+		}
+		said = append(said, t.Said...)
+	}
+	return said
 }

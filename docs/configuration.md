@@ -18,7 +18,7 @@ All state is under `~/.handline` (or `$HANDLINE_HOME`).
 Workspaces and agents are rows in `db.sqlite`, written when you create them in the app. A workspace
 has a default folder and may have more (Add folder in its settings); a folder is one workspace's. Each agent works in one
 of them, the default unless it names another, in its own worktree of it (`<name>-<hex>` beside the folder, made at its first
-start and never lent, so its conversation resumes there), on its own branch, and reaches the workspace's other folders too. Change an agent's settings in the
+start and never lent, so its conversation resumes there), on its own branch, and reaches the workspace's other folders too: each git one through its own worktree there, made on a branch of the same name, and a plain one as it is. Change an agent's settings in the
 app: `vendor`, `model`, `effort`, `chrome`, `mcp_config`, and the
 founder-only `mode` (`default`, `auto`, `acceptEdits` or `plan`; bypass is not supported) and sandbox.
 Which account an agent is on is recorded by the daemon and changed in the app's agent settings.

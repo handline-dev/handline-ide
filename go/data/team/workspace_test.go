@@ -152,6 +152,15 @@ func TestAWorkspaceHoldsSeveralFoldersAndEachAgentWorksInOne(t *testing.T) {
 	if got := r.OtherFolders("shop/server"); strings.Join(got, ",") != web+","+filepath.Clean(notes) {
 		t.Fatalf("it reads the others: %v", got)
 	}
+	desk := filepath.Join(t.TempDir(), "server-1a2b3c")
+	for _, row := range [][]any{{desk, real(web), "shop/server"}, {"/elsewhere", real(web), "shop/ui"}} {
+		if _, err := r.DB.Exec("INSERT INTO worktree_folders(path, repo, holder) VALUES(?,?,?)", row...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := r.OtherDesks("shop/server"); strings.Join(got, ",") != desk+","+filepath.Clean(notes) {
+		t.Fatalf("its own desk in a git folder, a folder with none as it is: %v", got)
+	}
 	var own sql.NullString
 	r.DB.QueryRow("SELECT folder FROM agents WHERE name = 'ui'").Scan(&own)
 	if own.Valid {

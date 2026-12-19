@@ -32,20 +32,65 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	repo := filepath.Join(t.TempDir(), "proj")
+	r := &rig{t: t, db: d, at: 1000}
+	r.repo = r.newRepo("proj")
+	r.pool = &Pool{DB: d,
+		Base:   func(gitrun.Git, string, string) (string, string, error) { return "main", "local main", nil },
+		Branch: func(agent string) string { return agent + "-work" },
+		Now:    func() time.Time { r.at++; return time.Unix(r.at, 0) }}
+	return r
+}
+
+// newRepo is a new repository named name with one commit on main.
+func (r *rig) newRepo(name string) string {
+	repo := filepath.Join(r.t.TempDir(), name)
 	os.MkdirAll(repo, 0o755)
-	r := &rig{t: t, db: d, repo: canonical(repo), at: 1000}
 	r.git(repo, "init", "-q", "-b", "main")
 	r.git(repo, "config", "user.email", "t@example.com")
 	r.git(repo, "config", "user.name", "t")
 	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644)
 	r.git(repo, "add", "a.txt")
 	r.git(repo, "commit", "-q", "-m", "first")
-	r.pool = &Pool{DB: d,
-		Base:   func(gitrun.Git, string, string) (string, string, error) { return "main", "local main", nil },
-		Branch: func(agent string) string { return agent + "-work" },
-		Now:    func() time.Time { r.at++; return time.Unix(r.at, 0) }}
-	return r
+	return canonical(repo)
+}
+
+func TestADeskBesideIsTheAgentsOwnOnItsMainBranchNameAndLeavesItsMainDeskOnRecord(t *testing.T) {
+	r := newRig(t)
+	main := r.take("alice")
+	server := r.newRepo("server")
+	beside, why, err := r.pool.TakeBeside("alice", server, main.Branch)
+	if err != nil || why != "" {
+		t.Fatal(err, why)
+	}
+	if beside.How != "new" || filepath.Dir(beside.Path) != canonical(worktreepaths.Dir(server)) || beside.Branch != main.Branch {
+		t.Fatalf("a new desk of the other repo on the same branch name: %+v", beside)
+	}
+	if r.holder(beside.Path) != "alice" {
+		t.Fatalf("held by its agent: %q", r.holder(beside.Path))
+	}
+	var wt, branch string
+	if err := r.db.QueryRow("SELECT worktree, branch FROM agent_state WHERE agent = 'alice'").Scan(&wt, &branch); err != nil {
+		t.Fatal(err)
+	}
+	if wt != main.Path || branch != main.Branch {
+		t.Fatalf("the folder it works in stays its main desk: %s %s", wt, branch)
+	}
+	if again, _, _ := r.pool.TakeBeside("alice", server, main.Branch); again.Path != beside.Path || again.How != "held" {
+		t.Fatalf("the next launch takes the same desk: %+v", again)
+	}
+	if other, _, _ := r.pool.TakeBeside("bob", server, "bob-work"); other.Path == beside.Path {
+		t.Fatalf("never another agent's: %+v", other)
+	}
+	if r.take("alice").Path != main.Path {
+		t.Fatal("its main desk is still the one it takes")
+	}
+	if got, why, _ := r.pool.TakeBeside("carol", server, "main"); why != "" || got.Branch != "carol-work" {
+		t.Fatalf("a branch the repository's own checkout has gives its own name: %+v %s", got, why)
+	}
+	plain := t.TempDir()
+	if got, _, _ := r.pool.TakeBeside("alice", plain, main.Branch); got.Path != canonical(plain) || got.How != "plain folder" {
+		t.Fatalf("a plain folder as it is: %+v", got)
+	}
 }
 
 func (r *rig) git(dir string, args ...string) string {

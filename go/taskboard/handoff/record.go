@@ -350,6 +350,12 @@ func (e *Env) noteLines(agent string) ([]string, error) {
 	return lines, nil
 }
 
+// part is lines of the record, and what could not be read for them.
+type part struct {
+	got []string
+	gap string
+}
+
 // Capture is the record, and what could not be read for it (empty when it is whole). closedSession is the id of a session that has
 // already ended: its transcript is then looked up by id instead of read from the live snapshot.
 func (e *Env) Capture(agent, closedSession string) (string, []string, error) {
@@ -381,10 +387,14 @@ func (e *Env) Capture(agent, closedSession string) (string, []string, error) {
 		return "", nil, err
 	}
 	wt, wtGap := worktreeLines(worktree)
-	for _, part := range []struct {
-		got []string
-		gap string
-	}{{sess, gap}, {wt, wtGap}} {
+	parts := []part{{sess, gap}, {wt, wtGap}}
+	for _, f := range team.NewRosterOn(e.DB, e.Home).OtherFolders(agent) { // its desk in each other folder of its workspace
+		if desk := team.DeskIn(e.DB, agent, f); desk != "" {
+			got, gap := worktreeLines(desk)
+			parts = append(parts, part{got, gap})
+		}
+	}
+	for _, part := range parts {
 		lines = append(lines, part.got...)
 		if part.gap != "" {
 			missing = append(missing, part.gap)

@@ -412,7 +412,7 @@ func (m *Manager) takeDesk(agent string) (desk, why string) {
 		m.refreshView(agent)
 		return "", why
 	}
-	for _, s := range t.Said {
+	for _, s := range append(t.Said, takeBeside(m.Desks, m.Roster, agent, t.Branch)...) {
 		m.Log("  %s: %s", agent, s)
 	}
 	return t.Path, ""
