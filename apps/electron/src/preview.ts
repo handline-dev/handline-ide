@@ -31,6 +31,7 @@ import { sizeOf, TabSizes } from '#src/web-size.ts';
 import { listenSocks } from '#src/port-socks.ts';
 import { OWN, PARTITION, WebMachines } from '#src/web-machines.ts';
 import { OwnGuard } from '#src/web-own.ts';
+import { keepSessionCookies } from '#src/web-cookies.ts';
 import { doorOf, machineDeps, type DoorDeps } from '#src/web-doors.ts';
 import { openDoor } from '#src/port-tunnel.ts';
 
@@ -174,6 +175,7 @@ function machineSessions(doors: DoorDeps, own: OwnGuard, downloads: (s: Electron
       if (!guarded.has(partition)) {
         guarded.add(partition);
         noPermissions(s);
+        keepSessionCookies(s.cookies);
         s.webRequest.onBeforeRequest((r, answer) => own.machine(r, answer));
         downloads(s);
       }
@@ -294,6 +296,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     });
   const mine = session.fromPartition(PARTITION);
   downloads(mine);
+  keepSessionCookies(mine.cookies);
   mine.webRequest.onBeforeRequest((r, answer) => own.own(r, answer)); // no filter: its patterns cannot name 127.x
   const all = machineSessions(doors, own, downloads);
   machines = all;
