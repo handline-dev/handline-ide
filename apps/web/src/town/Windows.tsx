@@ -2,7 +2,7 @@
 // overlap. A tab, link or tab bar let go on the picture goes to the place on that half, joining the window there; on another tab bar it
 // joins that one, and at a side with no room it widens the window. On a phone's width the right one is a sheet below.
 import { AnimatePresence } from 'framer-motion';
-import { createContext, useContext, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { type IconFor } from '#src/Workspace.tsx';
 import { opensIn } from '#src/connection/clusters.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
@@ -21,6 +21,7 @@ import { stacked } from '#src/town/columns.ts';
 import { stepTown, type NearStop } from '#src/town/history.ts';
 import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
+import { useOpenSide } from '#src/town/openSide.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
 import {
   closedIn,
@@ -35,7 +36,6 @@ import {
   nearIn,
   placedWidth,
   holdsOpen,
-  other,
   paneShowing,
   reduceWindows,
   sheetOf,
@@ -55,7 +55,7 @@ const SCENE = 'scene';
 /** What has the keys while the nearby window holds them: no pane of a window. */
 const NEAR_KEYS = 'near';
 
-/** `show` opens something, a page from agent `from`, a new window going to `side` when given, else away from the press; `pin` keeps something in a window, at
+/** `show` opens something, a page from agent `from`, a new window going to `side` when given, else where openSide.ts puts it; `pin` keeps something in a window, at
  *  the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at all; `narrow`: the town
  *  is as narrow as a phone. */
 type Shown = {
@@ -148,8 +148,7 @@ export function TownWindows({
   const area = useRef<HTMLDivElement>(null);
   // On a phone's width nothing floats: the left window joins the sheet under the picture.
   const { width, narrow } = useWidth(area, () => setW(sheetOf));
-  // Where the town was last pressed: a window opened by that press goes to the place on the other side.
-  const pressed = useRef<Side>('left');
+  const placing = useOpenSide(area);
   // What closed lately, newest last, for Cmd+Shift+T: not a place, so Back and Forward leave it as it is.
   const [closed, setClosed] = useState<ClosedWin[]>([]);
   // Each window keeps its key as the two swap, so it slides across with what it shows; the one carried slides over the other.
@@ -164,6 +163,7 @@ export function TownWindows({
     if (a.type === 'show' || a.type === 'reopen' || STEPS.has(asked.type as Action['type'])) stepTown();
     const grow = a.type === 'tree' ? growFor(a.action) : null;
     const gone = closedIn(w, a);
+    placing.noteAct(w, a);
     if (gone) setClosed((c) => [...c, gone].slice(-CLOSED_KEPT));
     setW((v) => reduceWindows(v, grow && a.type === 'tree' ? { ...a, grow } : a));
     // The keys follow what is brought up, and a tab picked by key keeps them in its pane.
@@ -234,8 +234,8 @@ export function TownWindows({
       window: { left, top: r.top + GAP, width: next.w, height: r.height - 2 * GAP },
     };
   };
-  /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place away
-   *  from the press. */
+  /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place
+   *  openSide.ts picks. */
   const open: Shown['show'] = (opens, title, { side, from, tab } = {}) =>
     act({
       type: 'show',
@@ -244,7 +244,7 @@ export function TownWindows({
       title,
       id: tab,
       pane: nearKeys ? undefined : panesFocus,
-      side: narrow ? 'right' : (side ?? other(pressed.current)),
+      side: narrow ? 'right' : (side ?? placing.sideFor(w, (s) => placedWidth({ width, w, min, side: s, what: { opens, title } }))),
     });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
   useOpensOver((opens, _how, made) => open(opens, labelOf(opens), { from: made?.from }));
@@ -307,16 +307,13 @@ export function TownWindows({
     rightCover,
     leftCover,
   };
-  const notePress = (e: PointerEvent<HTMLDivElement>) => {
-    pressed.current = e.clientX < rect().left + rect().width / 2 ? 'left' : 'right';
-  };
   const sheet = narrow && w.right;
   return (
     <TownShown.Provider value={shown}>
       <div
         ref={area}
         {...{ [DROP_AREA]: '' }}
-        onPointerDownCapture={notePress}
+        onPointerDownCapture={placing.notePress}
         className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${narrow ? 'flex-col' : ''}`}
       >
         <div {...{ [PANE_PLACE]: SCENE }} className="relative flex min-h-0 min-w-0 flex-1" {...sceneDrop.handlers}>

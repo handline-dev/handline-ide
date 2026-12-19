@@ -9,6 +9,7 @@ import {
   WIN_MOST,
   WIN_W,
   chatsShown,
+  clearAt,
   closedIn,
   columnIn,
   focusIn,
@@ -21,6 +22,7 @@ import {
   pushedIn,
   reduceWindows,
   sheetOf,
+  shutBy,
   widthsIn,
   type WindowAction,
   type Windows,
@@ -439,6 +441,27 @@ describe('reopening a close', () => {
     expect(run(three, shut).left).toBeNull();
     const back = run(three, shut, { type: 'reopen', closed: gone });
     expect(opens(back.left?.root)).toEqual([['chat:a', 'chat:b', 'chat:c']]);
+  });
+});
+
+describe('where a window was closed', () => {
+  it('names the place only when its window goes', () => {
+    const one = run(NONE, show('chat:api', 'left'));
+    const pane = first(one.left!.root).id;
+    const two = run(one, { type: 'show', opens: 'tasks', title: 'tasks', pane });
+    const closeTab = (w: Windows): WindowAction => ({ type: 'tree', action: { type: 'closeTab', pane, tab: first(w.left!.root).active } });
+    expect(shutBy(two, closeTab(two))).toBeNull();
+    expect(shutBy(one, closeTab(one))).toBe('left');
+    expect(shutBy(two, { type: 'closeTabs', pane, tabs: first(two.left!.root).tabs.map((t) => t.id) })).toBe('left');
+    expect(shutBy(two, { type: 'swap' })).toBeNull();
+  });
+
+  it('keeps clear of what lies outside a window there, a point inside it not', () => {
+    const town = { left: 100, right: 1100 };
+    const at = (side: 'left' | 'right', left: number, right = left) => clearAt({ town, side, wide: 480, spans: [{ left, right }] });
+    expect([at('left', 100 + GAP + 480), at('left', 590, 620), at('left', 300)]).toEqual([true, false, false]);
+    expect([at('right', 100, 1100 - GAP - 480), at('right', 1000)]).toEqual([true, false]);
+    expect(clearAt({ town, side: 'right', wide: 480, spans: [] })).toBe(true);
   });
 });
 

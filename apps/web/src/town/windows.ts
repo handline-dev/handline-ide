@@ -310,6 +310,23 @@ export function closedIn(w: Windows, a: WindowAction): ClosedWin | null {
   return closed && { side, w: win.w, closed };
 }
 
+/** The place whose window `a` closes: the last of its tabs closed. */
+export function shutBy(w: Windows, a: WindowAction): Side | null {
+  const tree = a.type === 'tree' ? a.action : null;
+  const pane = a.type === 'closeTabs' ? a.pane : tree?.type === 'closeTab' || tree?.type === 'closePane' ? tree.pane : null;
+  const side = pane ? sideHolding(w, pane) : undefined;
+  return side && !reduceWindows(w, a)[side] ? side : null;
+}
+
+/** Left and right edges on screen, in px. */
+export type Span = { left: number; right: number };
+
+/** Whether a window `wide` px at `side` of a town spanning `town` keeps clear of each of `spans`; a span with no width is a point. */
+export function clearAt({ town, side, wide, spans }: { town: Span; side: Side; wide: number; spans: Span[] }): boolean {
+  const [left, right] = side === 'left' ? [town.left + GAP, town.left + GAP + wide] : [town.right - GAP - wide, town.right - GAP];
+  return spans.every((span) => span.right <= left || span.left >= right);
+}
+
 /** The tabs `ids` of pane `pane` as one close; a terminal, whose shell goes with it, is not kept. */
 function closedTabs(w: Windows, pane: string, ids: string[]): ClosedWin | null {
   const side = sideHolding(w, pane);
