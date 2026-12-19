@@ -56,6 +56,16 @@ func TestThePushAddressReachesEveryJoinedCluster(t *testing.T) {
 	}
 }
 
+// A push address iOS gives after the picked cluster's hello was answered reaches its master on that connection.
+func TestAPushAddressAfterTheHelloReachesThePickedCluster(t *testing.T) {
+	m := startMaster(t)
+	c, n := newPhone()
+	join(t, c, m)
+	hello(t, c, n)
+	c.SetPushToken("ab12", sandbox)
+	waitFor(t, "the address at the picked cluster", m.pushOf)
+}
+
 // An answer to an item that no longer waits says so, on a connection of its own to a cluster that is not picked.
 func TestAnAnswerToWhatNoLongerWaitsSaysSo(t *testing.T) {
 	a, b := startMaster(t), startMaster(t)

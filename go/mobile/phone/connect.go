@@ -42,6 +42,7 @@ type link struct {
 	ask                 chan struct{} // the network changed: a relayed link asks the direct door now
 	over                chan struct{} // closed once the connection ended
 	hello               atomic.Pointer[string]
+	ready               atomic.Bool // the master answered its hello
 }
 
 // Connect opens a connection to the master of the cluster id and answers its id; what the master says goes to the Receiver. It is
@@ -343,6 +344,7 @@ func (c *Client) own(l *link, b []byte) bool {
 				c.named(l.cluster, r.Result.Capabilities.Cluster.Name)
 				_, has := accountsrv.Load(l.cluster)
 				l.askPlace(!has)
+				l.ready.Store(true)
 				l.givePush(c.pushParams())
 			}
 		}

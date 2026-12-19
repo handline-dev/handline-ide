@@ -20,11 +20,20 @@ const answerWait = 20 * time.Second
 const pushID = "phone:push"
 
 // SetPushToken keeps the push address iOS gave this phone (hex), sandbox for a development build, and gives it to the master of every
-// joined cluster but the picked one, whose connection gives it after its hello.
+// joined cluster: the picked one's on its connection, at once when its hello was answered, else after it.
 func (c *Client) SetPushToken(token string, sandbox bool) {
 	c.mu.Lock()
 	c.push = &pushToken{Token: token, Sandbox: sandbox}
+	var live []*link
+	for _, l := range c.links {
+		if l.ready.Load() {
+			live = append(live, l)
+		}
+	}
 	c.mu.Unlock()
+	for _, l := range live {
+		go l.givePush(c.pushParams())
+	}
 	list, err := c.joined()
 	if err != nil {
 		return
