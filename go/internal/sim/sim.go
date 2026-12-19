@@ -28,6 +28,7 @@ type Device struct {
 	ID       string // the simulator's UDID, the emulator's name
 	Name     string
 	Booted   bool
+	BootedAt time.Time // when it last booted, zero when the platform does not say
 }
 
 // Booted is a device an agent is using: kept under the home while it is.
@@ -36,7 +37,7 @@ type Booted struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Agent    string `json:"agent"`
-	Adopted  bool   `json:"adopted,omitempty"`   // it was running before: left running when the agent stops
+	Adopted  bool   `json:"adopted,omitempty"`   // it was running before the agent's session: left running when the agent stops
 	Port     int    `json:"port,omitempty"`      // the iOS driver's port
 	Serve    int    `json:"serve,omitempty"`     // the process running the iOS driver
 	Serial   string `json:"serial,omitempty"`    // the adb serial
@@ -77,6 +78,14 @@ type Env struct {
 	Run func(name string, args ...string) ([]byte, error)
 	// Job is the pid of the background job (hl detach) this runs under, 0 for none: a boot under it is held until the job ends.
 	Job int
+	// Session is when the agent's session this runs in began, zero when it cannot be told. A device found running that booted since is
+	// the session's own (its build booted it) and ends with its use; one running from before (a person's) is left running.
+	Session time.Time
+}
+
+// adopts is whether a boot of d leaves it running when the agent's use ends: it was running before the agent's session began.
+func (e *Env) adopts(d Device) bool {
+	return d.Booted && (e.Session.IsZero() || d.BootedAt.IsZero() || d.BootedAt.Before(e.Session.Truncate(time.Second)))
 }
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {
@@ -223,7 +232,7 @@ func (e *Env) Pick(agent, want string) (*Booted, error) {
 	return nil, fmt.Errorf("you have %d devices (%s): name one with --device", len(mine), strings.Join(names, ", "))
 }
 
-// Reap shuts down the devices agent booted; one that was running before it came is left as it was, and one watched says a person is
+// Reap shuts down the devices agent booted; one that was running before its session began is left as it was, and one watched says a person is
 // looking at, or one held by a job of the agent's still running, stays held.
 func (e *Env) Reap(agent string, watched func(*Booted) bool) {
 	for _, b := range e.All() {
@@ -318,16 +327,20 @@ func (e *Env) Boot(agent, want string) (*Booted, error) {
 			job, jobStart = e.Job, p.Start
 		}
 	}
-	claim := &Booted{Platform: d.Platform, ID: d.ID, Name: d.Name, Agent: agent, Adopted: d.Booted, Booting: os.Getpid(), Job: job,
+	claim := &Booted{Platform: d.Platform, ID: d.ID, Name: d.Name, Agent: agent, Adopted: e.adopts(d), Booting: os.Getpid(), Job: job,
 		JobStart: jobStart, Since: time.Now().Unix()}
 	if err := e.claim(claim); err != nil {
 		return nil, err
 	}
 	b, err := e.backend(d.Platform).boot(d, agent)
 	if err != nil {
+		if d.Booted && !claim.Adopted { // the session's own device ends with the boot that failed, as one it booted does
+			_ = e.backend(d.Platform).shutdown(claim)
+		}
 		e.forget(claim)
 		return nil, err
 	}
+	b.Adopted = claim.Adopted
 	b.Job, b.JobStart, b.Since = job, jobStart, time.Now().Unix()
 	if err := e.save(b); err != nil {
 		_ = e.backend(b.Platform).shutdown(b)
@@ -363,7 +376,7 @@ func (e *Env) Find(want string) (Device, error) {
 	return hit[0], nil
 }
 
-// Shutdown stops the device and forgets it once it is off, as it is when it was off already: a device that was running before it was booted here is only let go.
+// Shutdown stops the device and forgets it once it is off, as it is when it was off already: a device that was running before the agent's session began is only let go.
 func (e *Env) Shutdown(b *Booted) error {
 	if err := e.backend(b.Platform).shutdown(b); err != nil {
 		if ds, lerr := e.backend(b.Platform).list(); lerr != nil || slices.ContainsFunc(ds, b.On) {

@@ -37,7 +37,10 @@ func (i *ios) list() ([]Device, error) {
 		return nil, errors.New(noXcode)
 	}
 	var doc struct {
-		Devices map[string][]struct{ UDID, Name, State string } `json:"devices"`
+		Devices map[string][]struct {
+			UDID, Name, State string
+			LastUsedAt        string `json:"lastUsedAt"` // its last boot
+		} `json:"devices"`
 	}
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		return nil, err
@@ -48,7 +51,8 @@ func (i *ios) list() ([]Device, error) {
 			continue
 		}
 		for _, d := range list {
-			ds = append(ds, Device{Platform: "ios", ID: d.UDID, Name: d.Name, Booted: d.State == "Booted"})
+			at, _ := time.Parse(time.RFC3339, d.LastUsedAt) // one it cannot read is zero: the device counts as running from before
+			ds = append(ds, Device{Platform: "ios", ID: d.UDID, Name: d.Name, Booted: d.State == "Booted", BootedAt: at})
 		}
 	}
 	return ds, nil
