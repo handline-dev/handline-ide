@@ -1,10 +1,13 @@
 // An office's menu, from its name in the town's bar: the offices, each with its agents, the one shown checked and another gone to when
-// picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx) and its name.
-import { Building2, ChevronDown, History, Pencil, Sofa } from 'lucide-react';
+// picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx), its name and its Settings, in a town window.
+import { Building2, ChevronDown, History, Pencil, Settings, Sofa } from 'lucide-react';
+import { useCluster } from '#src/connection/clusters.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
+import { aimSettingsWindow } from '#src/settings/open.ts';
 import { DENSITIES, type Density } from '#src/town/fit.ts';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
+import { useTownShown } from '#src/town/Windows.tsx';
 import { useWorkspaceActions } from '#src/workspace/WorkspaceMenu.tsx';
 
 /** An office's layout, kept per office. */
@@ -40,6 +43,12 @@ export function RoomMenu({
   // A phone only looks at an office: arranging one takes a pointer and room.
   const narrow = useNarrow();
   const { rename } = useWorkspaceActions(team);
+  const { show } = useTownShown();
+  const cluster = useCluster();
+  const settings = () => {
+    aimSettingsWindow(cluster, { section: 'workspace', workspace: team });
+    show('preferences', 'Settings');
+  };
   if (fixed) return <span className="truncate font-medium">{name}</span>;
   const arrange = narrow ? undefined : onArrange;
   const list = offices?.list ?? [];
@@ -85,6 +94,9 @@ export function RoomMenu({
       )}
       <MenuItem icon={<Pencil size={14} />} onClick={rename}>
         Rename…
+      </MenuItem>
+      <MenuItem icon={<Settings size={14} />} onClick={settings}>
+        Settings…
       </MenuItem>
     </Menu>
   );

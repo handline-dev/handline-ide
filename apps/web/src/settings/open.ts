@@ -45,3 +45,18 @@ export const settingsTarget = () => target;
 export const useSettingsOpen = open.useValue;
 export const settingsOpen = open.get;
 export const useSettingsOpening = openings.useValue;
+
+/** Settings in a town window, one per cluster ('' this Mac's): where its tab opens next, and a count of the openings, so one while it
+ *  shows starts it again there. The window takes the target once; opened again without one, it shows the section it was last on. */
+type Aim = { to: SettingsTarget; n: number };
+const NO_AIM: Aim = { to: {}, n: 0 };
+const windowAims = createStore<Record<string, Aim>>({});
+export const aimSettingsWindow = (cluster: string, to: SettingsTarget) => {
+  const all = windowAims.get();
+  windowAims.set({ ...all, [cluster]: { to: { ...to, cluster }, n: (all[cluster]?.n ?? 0) + 1 } });
+};
+export const useSettingsWindowAim = (cluster: string) => windowAims.useValue()[cluster] ?? NO_AIM;
+export const settingsWindowTaken = (cluster: string) => {
+  const all = windowAims.get();
+  windowAims.set({ ...all, [cluster]: { ...(all[cluster] ?? NO_AIM), to: {} } });
+};
