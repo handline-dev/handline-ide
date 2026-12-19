@@ -103,7 +103,7 @@ export function Inside(props: Props) {
   const room = spaceOf(cluster, house.key);
   const [chosen, setDensity] = useDensity(room);
   const density = demo ? (shown ?? 'wide') : chosen;
-  const [layout, reroll] = useLayout(room, density === 'roomy' && hasMeeting(house.people.length));
+  const [layout, reroll] = useLayout(room, density === 'roomy' && hasMeeting(house));
   const [history, setHistory] = useState(false);
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);

@@ -1,12 +1,13 @@
-// A team's office as rooms: team rooms of up to six desks left, a hall with the founder's desk ahead of the door, and on the right a
-// glass meeting room, the lounge and a kitchen. Empty slots become nooks so no floor stays bare (a compact office is room.ts). Its
-// layout (layout.ts) may mirror it, reorder rooms, recolour it and swap the floor's ends.
+// A team's office as rooms: team rooms of up to six desks left, each team in its own when it has teams, a hall with the founder's desk
+// ahead of the door, and on the right a glass meeting room, the lounge and a kitchen. Empty slots become nooks so no floor stays bare (a
+// compact office is room.ts). Its layout (layout.ts) may mirror it, reorder rooms, recolour it and swap the floor's ends.
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
 import * as D from '#src/town/desks.ts';
 import { makingOf, type Context } from '#src/town/pieces.ts';
 import { layoutOf, mirrored, type Colours, type Layout, type Section } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
+import { groupsOf, type Group } from '#src/town/byTeam.ts';
 import { placeOf } from '#src/town/steady.ts';
 import {
   crew,
@@ -71,9 +72,25 @@ export function wall({ put, along, at, a, b, gap }: { put: Put; along: 'x' | 'z'
   }
 }
 
-const roomsOf = (people: number) => Math.max(1, Math.ceil((people + 1) / (2 * PER)));
-/** Whether an office of `people` has a meeting room: a team of one room has none, its lounge coming first. */
-export const hasMeeting = (people: number) => roomsOf(people) > 1;
+/** The desks of each team room as seats (places in the office's seat order, the hire desk, `people`, last): by team when `groups`, each
+ *  team in rooms of its own and those in no team last with the hire desk, else everyone in as few rooms as hold them; at most two rows
+ *  to a room, the desks shared out evenly. */
+function roomSeatsOf(people: number, groups: Group[] | null): number[][] {
+  const all = Array.from({ length: people + 1 }, (_, i) => i);
+  const lists = groups ? groups.map((g) => (g.name === null ? [...g.seats, people] : g.seats)) : [all];
+  const out = lists.flatMap((seats) => {
+    const rooms = Math.max(1, Math.ceil(seats.length / (2 * PER)));
+    const each = Math.ceil(seats.length / rooms);
+    return Array.from({ length: rooms }, (_, k) => seats.slice(k * each, (k + 1) * each));
+  });
+  // Everyone in a team: the hire desk takes a spare desk in the last team's room rather than a room of its own.
+  const [last, before] = [out.at(-1), out.at(-2)];
+  if (before && last?.length === 1 && before.length < 2 * PER) return [...out.slice(0, -2), [...before, ...last]];
+  return out;
+}
+const roomsFor = (people: Person[], house: House) => roomSeatsOf(people.length, groupsOf(house, people));
+/** Whether `house`'s office has a meeting room: a team of one room has none, its lounge coming first. */
+export const hasMeeting = (house: House) => roomsFor(crew(house), house).length > 1;
 
 /** `extra`: squares the hall is widened by, so the picture comes out as wide as the screen (fit.ts). */
 export function planOf({
@@ -91,7 +108,8 @@ export function planOf({
   const { colours } = layout;
   const people = crew(house);
   // Resting while its prompt cache lives, an agent stays at its desk with its chair turned to the camera; after, it goes to a sofa.
-  const rooms = roomsOf(people.length);
+  const roomSeats = roomsFor(people, house);
+  const rooms = roomSeats.length;
   const rows = rooms > 1 ? 2 : 1;
   const cols = Math.ceil(rooms / rows);
   const leftW = cols * ROOM_W;
@@ -99,7 +117,7 @@ export function planOf({
   const hall = leftW;
   const rx = hall + hallW;
   const w = rx + RIGHT_W;
-  const meets = hasMeeting(people.length);
+  const meets = rooms > 1;
   const fixed = (meets ? MEETING_D : 0) + LOUNGE_TOP + KITCHEN_D;
   // Each has its own sofa seat, in team order, so one getting up moves nobody else; there are sofas for the whole team, so the office
   // keeps its shape as people rest.
@@ -114,15 +132,16 @@ export function planOf({
   const ctx: Context = { people, dark, places, decisions: house.turn };
   const { blocks, put } = pen(ctx, { record: true });
 
-  // The desks shared out evenly over the rooms, the hire desk counted.
-  const each = Math.ceil((people.length + 1) / rooms);
   const slot = (room: number, j: number) => {
     const [col, row] = [Math.floor(room / rows), room % rows];
     const x0 = col * ROOM_W;
     const z0 = row * (ROOM_D + CORRIDOR);
     return { x: x0 + SIDE + (j % PER) * PITCH, z: z0 + (j < PER ? ROW1 : ROW2) };
   };
-  const spot = (i: number) => slot(Math.floor(i / each), i % each);
+  const spot = (i: number) => {
+    const r = roomSeats.findIndex((seats) => seats.includes(i));
+    return slot(r, roomSeats[r].indexOf(i));
+  };
 
   // The team rooms: a rug under the desks, a low shelf at each end of the back wall; the door in the front wall, before the
   // desks, onto the corridor or the floor under the rooms.

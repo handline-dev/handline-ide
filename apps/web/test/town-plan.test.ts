@@ -4,6 +4,7 @@ import type { House, Person } from '#src/town/model.ts';
 import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
 import { hasMeeting, planOf } from '#src/town/plan.ts';
 import { planWide } from '#src/town/planWide.ts';
+import { signsOf } from '#src/town/teamSigns.ts';
 import { HIRE_DESK, MY_DESK, seatName, SQUARE, WALLS, type Room } from '#src/town/room.ts';
 import { footprints } from '#src/town/scene3d.ts';
 import { seatOf } from '#src/town/moves.ts';
@@ -72,7 +73,7 @@ describe('planOf', () => {
       [3, false],
       [12, true],
     ] as const) {
-      expect(hasMeeting(n)).toBe(meeting);
+      expect(hasMeeting(team(n))).toBe(meeting);
       const seen = new Set<number>();
       for (let r = 0; r < 1; r += 1 / 256) seen.add(rerolled(0, meeting, () => r));
       const looks = new Set([...seen].map((k) => blocks(k, n)));
@@ -287,6 +288,25 @@ describe('planWide by team', () => {
     expect(zOf('desk:n0')).toBeCloseTo(mine.from[2]);
     expect(xOf(room, 'desk:n0')).toBeLessThan(mine.from[0]);
     expect(xOf(room, 'desk:n1')).not.toBeCloseTo(xOf(room, 'desk:n0'));
+  });
+
+  it('lays Roomy by team too, and names the rooms of any office by who has a desk in each', () => {
+    const roomy = teamed([3, 8], 2);
+    const room = planOf({ house: roomy });
+    expect(signsOf(room, roomy).map((s) => s.text)).toEqual(['T1', 'T2', 'T2']);
+    walkable(room, 'roomy by team');
+    // Everyone in one small team: the hire desk joins its room, no room of its own.
+    expect([hasMeeting(teamed([3], 0)), hasMeeting(teamed([6], 0)), hasMeeting(teamed([3], 1))]).toEqual([false, true, true]);
+    // The rooms Wide names as it lays them out, named the same by their desks.
+    const wide = planWide({ house: teamed([3, 5, 2], 4), rows: 1 });
+    expect(signsOf(wide, teamed([3, 5, 2], 4)).map(({ text, z }) => [text, z])).toEqual(wide.signs!.map(({ text, z }) => [text, z]));
+    // One of a room of two moved to another team: a tie, so the room shows no name.
+    const two = teamed([2], 0);
+    const laid = planOf({ house: two });
+    const moved = laid.people.map((p, i) => (i ? { ...p, teamId: 2 } : p));
+    const teams = [...two.teams!, { id: 2, name: 'T2' }];
+    expect(signsOf(laid, { teams }).map((s) => s.text)).toEqual(['T1']);
+    expect(signsOf({ ...laid, people: moved }, { teams })).toEqual([]);
   });
 
   it('keeps an office with no teams as it was', () => {

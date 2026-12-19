@@ -19,7 +19,7 @@ import { leavesOf, type Hinged } from '#src/town/swing.ts';
 import type { Stage } from '#src/town/crowd.ts';
 import { desksOf, doorOf, seatsOf } from '#src/town/moves.ts';
 import type { Screen } from '#src/town/monitors.tsx';
-import { lettering, signBlocks } from '#src/town/teamSigns.ts';
+import { lettering, signBlocks, signsOf } from '#src/town/teamSigns.ts';
 import { highestOn, touches } from '#src/town/officeShape.ts';
 import type { Block } from '#src/town/room.ts';
 import { keptRoom } from '#src/town/kept.ts';
@@ -116,7 +116,9 @@ export function officeOf({ house, dark, density, layout, arranged }: Input) {
   // One picture size from every place.
   const bare: Room = { ...fitted, eyes: [0, fitted.w] };
   const size = viewOf(bare);
-  const range = bare.signs ? { ...bare, blocks: [...bare.blocks, ...signBlocks(bare.signs, size, lettering())] } : bare;
+  // An office laid out by team names its rooms as it lays them out; any other, an arranged one too, by who has a desk in each.
+  const signs = bare.signs ?? signsOf(bare, house);
+  const range = signs.length ? { ...bare, blocks: [...bare.blocks, ...signBlocks(signs, size, lettering())] } : bare;
   const wallBlocks = range.blocks.filter(inFront);
   const insideBlocks = range.blocks.filter((b) => !inFront(b));
   const doors = leaves ? [{ tag: DOOR, leaves }] : [];

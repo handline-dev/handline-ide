@@ -1,13 +1,48 @@
 // Each team's name on a sign on its room's back wall, part of the room as its walls are: its board under the room's light, what stands nearer
 // in front of it. Its letters, as bright at night as by day, are raised dots one picture pixel big, as the rest of the office's art is.
 import { cut } from '#src/town/names.ts';
-import { WALL_H, type Block } from '#src/town/room.ts';
+import { WALL_H, WALLS, type Block, type Room } from '#src/town/room.ts';
+import type { House } from '#src/town/model.ts';
 import { SIGN, type RGB } from '#src/town/palette.ts';
 import type { View } from '#src/town/view.ts';
 
 /** A team's name for the wall whose face is at z, its sign's middle at `mid`, `w` metres wide at most; `rug`, the colour
  *  of its room's carpet. */
 export type TeamSign = { text: string; mid: number; w: number; z: number; rug: RGB };
+
+/** The team that most of `teams` are in (null for one in no team); none on a tie or when those in no team are most. */
+function mostOf(teams: (number | null)[]): number | null {
+  const counts = new Map<number | null, number>();
+  for (const t of teams) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const [first, second] = [...counts].sort((a, b) => b[1] - a[1]);
+  return first && first[0] !== null && first[1] !== second?.[1] ? first[0] : null;
+}
+
+/** The team signs of `room` as it stands, an arranged one too: a carpet most of whose desks are one team's carries that team's name on
+ *  the wall behind it. A carpet with no desk, a tie, or more desks of no team than of any one carries none. */
+export function signsOf(room: Pick<Room, 'blocks' | 'people'>, house: Pick<House, 'teams'>): TeamSign[] {
+  const names = new Map((house.teams ?? []).map((t) => [t.id, t.name]));
+  if (!names.size) return [];
+  const desks = room.people.flatMap((p) => {
+    const top = room.blocks.find((b) => b.tag === `desk:${p.key}` && b.part?.startsWith('desk:'));
+    const team = p.teamId !== undefined && names.has(p.teamId) ? p.teamId : null;
+    return top ? [{ team, x: (top.from[0] + top.to[0]) / 2, z: (top.from[2] + top.to[2]) / 2 }] : [];
+  });
+  const walls = room.blocks.filter((b) => b.kind === 'wall' && b.part === WALLS);
+  const rugs = room.blocks.filter((b) => b.kind === 'rug' && b.colour);
+  // A rug lying on a carpet is part of that carpet's room.
+  const inside = (a: Block, b: Block, axis: 0 | 2) => a.from[axis] >= b.from[axis] && a.to[axis] <= b.to[axis];
+  const within = (a: Block, b: Block) => a !== b && inside(a, b, 0) && inside(a, b, 2);
+  return rugs.flatMap((rug) => {
+    if (rugs.some((other) => within(rug, other))) return [];
+    const [x0, z0, x1, z1] = [rug.from[0], rug.from[2], rug.to[0], rug.to[2]];
+    const team = mostOf(desks.filter((d) => d.x > x0 && d.x < x1 && d.z > z0 && d.z < z1).map((d) => d.team));
+    const mid = (x0 + x1) / 2;
+    const behind = walls.filter((w) => w.to[2] <= z0 + 1e-3 && w.from[0] < mid && w.to[0] > mid).map((w) => w.to[2]);
+    if (team === null || !behind.length) return [];
+    return [{ text: names.get(team)!, mid, w: x1 - x0, z: Math.max(...behind), rug: rug.colour! }];
+  });
+}
 
 /** A name drawn in dots: each run of them along a row, `x` and `y` from its top left; `w` by `h` dots in all. */
 export type Dots = { w: number; h: number; runs: { x: number; y: number; n: number }[] };
