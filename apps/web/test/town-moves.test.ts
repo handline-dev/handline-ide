@@ -70,13 +70,16 @@ describe('a person whose place changes', () => {
     expect(steps(route.slice(1, -1)).every((p) => freeAt(now.floor, p))).toBe(true);
   });
 
-  it('walks square by square between getting up and sitting down: one square up, down, left or right at a time', () => {
+  it('walks square by square between getting up and sitting down: one square along a side or corner to corner at a time', () => {
     const a = changesOf(was.seats, now.seats).find((c) => c.key === 'a')!;
     const way = routeOf({ floor: now.floor, door: now.door, from: a.from, to: a.to }).slice(1, -1);
     expect(way.length).toBeGreaterThan(2);
     for (const [i, p] of way.entries()) {
       for (const v of p) expect(v / SQUARE - 0.5 - Math.round(v / SQUARE - 0.5)).toBeCloseTo(0);
-      if (i) expect(Math.abs(p[0] - way[i - 1][0]) + Math.abs(p[1] - way[i - 1][1])).toBeCloseTo(SQUARE);
+      if (!i) continue;
+      const [dx, dz] = [Math.abs(p[0] - way[i - 1][0]), Math.abs(p[1] - way[i - 1][1])];
+      expect(Math.max(dx, dz)).toBeCloseTo(SQUARE);
+      expect(Math.min(dx, dz) < 1e-9 || Math.abs(Math.min(dx, dz) - SQUARE) < 1e-9).toBe(true);
     }
   });
 

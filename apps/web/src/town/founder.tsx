@@ -6,7 +6,7 @@ import type { Box } from '#src/town/people.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import type { AgentLook } from '@handline/client';
-import { founderHead, founderPose, STANDING } from '#src/town/poses.ts';
+import { facingAlong, founderHead, founderPose, STANDING } from '#src/town/poses.ts';
 import { MY_CHAIR } from '#src/town/room.ts';
 import { standOf } from '#src/town/squares.ts';
 import { covered } from '#src/ui/layers.tsx';
@@ -28,7 +28,7 @@ const KEYS: Record<string, Spot> = {
 };
 
 /** Where the founder walks: the grid, where it comes in, how fast it walks and how far between its two feet frames, in the ground's own
- *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. `outOf`: the doorway it comes in
+ *  unit a second; with `tile`, it walks square by square, along a side or corner to corner, on squares that wide. `outOf`: the doorway it comes in
  *  out of, whatever `entry` is and wherever it last stood. `seat`: where it sits in its own chair. */
 export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number; outOf?: Spot; seat?: Spot };
 /** An office's ground: its walk, and where a floor spot or a point lands in the picture. */
@@ -64,10 +64,6 @@ export type Founder = {
   subscribe: (l: () => void) => () => void;
 };
 
-const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
-  if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';
-  return dz < 0 ? 'up' : dz > 0 ? 'down' : was;
-};
 /** Keys typed into a field, anywhere in a floating window or in a menu, are theirs, not the founder's; and while a form or a panel is
  *  open over the town (a modal, a popover, Settings over the town's own layer), every key is that one's. */
 export const notMine = (t: EventTarget | null) =>
@@ -145,7 +141,14 @@ function walkerOf() {
     put: null as Walker | null,
     ground: null as Walk | null,
     /** `speed`: a rush's own, in place of the walk's; `through`: a walk through a doorway, which nothing cuts short. */
-    plan: null as { path: Spot[]; then?: () => void; speed?: number; through?: boolean } | null,
+    /** `keyed`: a square's step held keys planned: from where, the keys' way, and the way between the squares' middles. */
+    plan: null as {
+      path: Spot[];
+      then?: () => void;
+      speed?: number;
+      through?: boolean;
+      keyed?: { from: Spot; dir: Spot; way: Spot };
+    } | null,
     /** Where the founder gets up to from the chair it sits in. */
     side: null as Spot | null,
     held: new Set<string>(),
@@ -200,7 +203,11 @@ function walkerOf() {
       s.plan = { path: [out ?? outOf(g.floor, m.at)] };
     }
     let next: Walker;
-    // Square by square, a held key plans the next square whenever the founder stands on one.
+    // Square by square, a held key plans the next square whenever the founder stands on one. A second key pressed just after the first
+    // (both meant at once) plans that step again while the founder is not yet halfway.
+    const set = s.plan?.keyed;
+    const cornerNow = !!(dir[0] && dir[1]) && !!set && (set.dir[0] !== dir[0] || set.dir[1] !== dir[1]);
+    if (g.tile && set && cornerNow && Math.hypot(m.at[0] - set.from[0], m.at[1] - set.from[1]) < g.tile / 2) s.plan = null;
     const walking = !!s.plan?.path.length || !!s.plan?.through;
     if (g.tile && (dir[0] || dir[1]) && !off && !walking) {
       const to = tileStep({ floor: g.floor, tile: g.tile, at: m.at, dir });
@@ -208,11 +215,13 @@ function walkerOf() {
       const on = mid && Math.hypot(mid[0] - m.at[0], mid[1] - m.at[1]) < 1e-6;
       // Off a square's middle (out of a chair, in by the door), it goes on the way the key says, never back to a square behind it.
       const ahead = (p: Spot) => (p[0] - m.at[0]) * dir[0] + (p[1] - m.at[1]) * dir[1] > 0;
-      if (!on && mid) s.plan = { path: [ahead(mid) || !to ? mid : to] };
-      else if (to) s.plan = { path: [to] };
+      // It faces the way from the middle of the square it sets off from to the one it goes to.
+      const keyedTo = (p: Spot) => ({ path: [p], keyed: { from: m.at, dir, way: mid ? ([p[0] - mid[0], p[1] - mid[1]] as Spot) : dir } });
+      if (!on && mid) s.plan = keyedTo(ahead(mid) || !to ? mid : to);
+      else if (to) s.plan = keyedTo(to);
       else {
         bump.current?.(m.at, dir, founder);
-        if (m.moving || m.facing !== facingOf(dir, m.facing)) s.me = { ...m, facing: facingOf(dir, m.facing), moving: false };
+        if (m.moving || m.facing !== facingAlong(dir, m.facing)) s.me = { ...m, facing: facingAlong(dir, m.facing), moving: false };
         emit();
         return;
       }
@@ -222,7 +231,7 @@ function walkerOf() {
     if ((dir[0] || dir[1]) && !off && keyed) {
       s.plan = null;
       const at = step({ floor: g.floor, at: m.at, dir, dist: reach(g.speed, dt, { running: s.running }) });
-      const facing = facingOf(dir, m.facing);
+      const facing = facingAlong(dir, m.facing);
       if (at === m.at) {
         // Against a wall it stands, facing the way held, and looks for a way on each frame the key stays held.
         bump.current?.(m.at, dir, founder);
@@ -243,7 +252,9 @@ function walkerOf() {
         const [tx, tz] = path[0];
         const [dx, dz] = [tx - at[0], tz - at[1]];
         const left = Math.hypot(dx, dz);
-        facing = facingOf([dx, dz], facing);
+        // A step held keys planned faces the way between the squares, though it set off a little to one side of its square's middle.
+        const way = s.plan.keyed?.way;
+        facing = facingAlong(way && (way[0] || way[1]) ? way : [dx, dz], facing);
         const go = Math.min(rest, left);
         if (left <= rest) path.shift();
         at = left <= rest ? [tx, tz] : [at[0] + (dx / left) * go, at[1] + (dz / left) * go];

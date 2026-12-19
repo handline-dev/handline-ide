@@ -263,7 +263,7 @@ export function nearestTile(f: Floor, tile: number, at: Spot): Spot | null {
 
 /** The next square's middle one `tile` along `dir` (its larger part) from the square `at` is in, when that square is free and the way to it
  *  is clear; else null. */
-export function tileStep({ floor: f, tile, at, dir: [dx, dz] }: { floor: Floor; tile: number; at: Spot; dir: Spot }): Spot | null {
+function straightStep({ floor: f, tile, at, dir: [dx, dz] }: { floor: Floor; tile: number; at: Spot; dir: Spot }): Spot | null {
   const [mx, mz] = tileMiddle(tile, at);
   const [sx, sz] = Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
   if (!sx && !sz) return null;
@@ -275,32 +275,72 @@ export function tileStep({ floor: f, tile, at, dir: [dx, dz] }: { floor: Floor; 
   return tileFree(f, tile, [Math.floor(next[0] / tile), Math.floor(next[1] / tile)]) && clear(f, [mx, mz], next) ? next : null;
 }
 
-/** The squares' middles of the shortest walk square by square (up, down, left or right only) from the square `from` is in to the one
- *  `to` is in; null when none. */
+/** The next square's middle from the square `at` is in, the way `dir` points: corner to corner when it points as much across as down
+ *  and the squares round both ways to that one are free, so it never cuts a corner; else one square along its larger part, or, blocked
+ *  there, along its other part; null when none of them is free. */
+export function tileStep({ floor, tile, at, dir: [dx, dz] }: { floor: Floor; tile: number; at: Spot; dir: Spot }): Spot | null {
+  const step = (from: Spot, dir: Spot) => straightStep({ floor, tile, at: from, dir });
+  if (!dx || !dz) return step(at, [dx, dz]);
+  const [across, down]: Spot[] = [
+    [Math.sign(dx), 0],
+    [0, Math.sign(dz)],
+  ];
+  const [a, b] = [step(at, across), step(at, down)];
+  const corner = a && b && step(a, down);
+  if (Math.abs(dx) === Math.abs(dz) && corner && step(b, across)) return corner;
+  return Math.abs(dx) >= Math.abs(dz) ? (a ?? b) : (b ?? a);
+}
+
+/** Corner to corner, or along a side, from one square to the next. */
+const TILE_STEPS: Spot[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+];
+
+/** The squares' middles of the shortest walk square by square (along a side, or corner to corner as tileStep allows) from the square
+ *  `from` is in to the one `to` is in; null when none. */
 export function tilePath({ floor: f, tile, from, to }: { floor: Floor; tile: number; from: Spot; to: Spot }): Spot[] | null {
   const start = tileMiddle(tile, from);
   const goal = tileMiddle(tile, to);
   // By the square a middle is in: a middle's own sum lands either side of a whole number.
   const key = ([x, z]: Spot) => `${Math.floor(x / tile)},${Math.floor(z / tile)}`;
-  const prev = new Map<string, Spot | null>([[key(start), null]]);
-  const queue: Spot[] = [start];
-  for (let i = 0; i < queue.length; i++) {
-    const at = queue[i];
-    if (key(at) === key(goal)) {
+  const spots = [start];
+  const ids = new Map([[key(start), 0]]);
+  const cost = [0];
+  const prev = [-1];
+  const done: boolean[] = [];
+  const open = heap();
+  open.push(0, 0);
+  while (open.size()) {
+    const i = open.pop();
+    if (done[i]) continue; // pushed again when a cheaper way to it turned up; the older entry is stale
+    done[i] = true;
+    if (key(spots[i]) === key(goal)) {
       const out: Spot[] = [];
-      for (let p: Spot | null = at; p; p = prev.get(key(p)) ?? null) out.unshift(p);
+      for (let j = i; j !== -1; j = prev[j]) out.unshift(spots[j]);
       return out;
     }
-    for (const d of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as Spot[]) {
-      const next = tileStep({ floor: f, tile, at, dir: d });
-      if (!next || prev.has(key(next))) continue;
-      prev.set(key(next), at);
-      queue.push(next);
+    for (const d of TILE_STEPS) {
+      const next = tileStep({ floor: f, tile, at: spots[i], dir: d });
+      // Blocked corner to corner, tileStep goes along a side: that is another of the steps.
+      if (!next || (d[0] && d[1] && (next[0] === spots[i][0] || next[1] === spots[i][1]))) continue;
+      const g = cost[i] + (d[0] && d[1] ? Math.SQRT2 : 1);
+      let j = ids.get(key(next));
+      if (j === undefined) {
+        j = spots.push(next) - 1;
+        ids.set(key(next), j);
+        cost[j] = Infinity;
+      }
+      if (done[j] || g >= cost[j]) continue;
+      cost[j] = g;
+      prev[j] = i;
+      open.push(j, g);
     }
   }
   return null;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { standOf } from '#src/town/squares.ts';
+import { facingAlong } from '#src/town/poses.ts';
 import { floorOf, freeAt, nearestTile, pathTo, reach, squaresOf, step, tilePath, tileStep } from '#src/town/walk.ts';
 
 // A 4 x 3 m room with a table across its middle, open only along the left wall.
@@ -54,12 +55,32 @@ describe('walking in an office', () => {
 
 describe('squares', () => {
   const open = floorOf({ w: 3, d: 3, solid: [], cell: 0.05, body: 0, top: 0 });
-  it('walks square by square, up, down, left or right, from the square it stands in', () => {
+  it('walks square by square, along a side or corner to corner, from the square it stands in', () => {
     expect(tilePath({ floor: open, tile: 0.5, from: [0.1, 0.1], to: [1.3, 0.6] })).toEqual([
       [0.25, 0.25],
       [0.75, 0.25],
-      [1.25, 0.25],
       [1.25, 0.75],
+    ]);
+  });
+  it('shows its side walking corner to corner, whatever a hair of rounding says', () => {
+    expect(facingAlong([-0.367, 0.367 + 1e-12], 'up')).toBe('left');
+    expect(facingAlong([0.5, -0.5], 'down')).toBe('right');
+    expect(facingAlong([0.1, 0.5], 'left')).toBe('down');
+    expect(facingAlong([0, 0], 'up')).toBe('up');
+  });
+  it('steps corner to corner only with both squares round the corner free and no wall on its edges', () => {
+    expect(tileStep({ floor: open, tile: 0.5, at: [0.75, 0.75], dir: [1, 1] })).toEqual([1.25, 1.25]);
+    expect(tileStep({ floor: open, tile: 0.5, at: [0.75, 0.75], dir: [-1, -1] })).toEqual([0.25, 0.25]);
+    // A desk on the square to the right: no corner cut past it, it goes down instead.
+    const desk = floorOf({ w: 3, d: 3, solid: [{ x0: 1, z0: 0.5, x1: 1.5, z1: 1 }], cell: 0.05, body: 0, top: 0 });
+    expect(tileStep({ floor: desk, tile: 0.5, at: [0.75, 0.75], dir: [1, 1] })).toEqual([0.75, 1.25]);
+    // A thin wall on the edge below: it goes right instead.
+    const wall = squaresOf({ w: 2, d: 2, solid: [{ x0: 0, z0: 0.94, x1: 0.5, z1: 1.06 }], tile: 0.5 });
+    expect(tileStep({ floor: wall, tile: 0.5, at: [0.25, 0.75], dir: [1, 1] })).toEqual([0.75, 0.75]);
+    expect(tilePath({ floor: desk, tile: 0.5, from: [0.75, 0.75], to: [1.25, 1.25] })).toEqual([
+      [0.75, 0.75],
+      [0.75, 1.25],
+      [1.25, 1.25],
     ]);
   });
   it('goes round a wall and finds no way through a closed one', () => {

@@ -5,7 +5,7 @@ import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentLook } from '@handline/client';
 import type { House, Person } from '#src/town/model.ts';
 import { visitTag } from '#src/town/visitors.ts';
-import { type Facing } from '#src/town/poses.ts';
+import { facingAlong, type Facing } from '#src/town/poses.ts';
 import { lookOf, looksOf } from '@handline/app-core/look';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { crew, LIT } from '#src/town/room.ts';
@@ -80,11 +80,6 @@ const nameOf = (p: Person | undefined) => (p?.visit && visitTag(p.visit)) || p?.
 /** One not walking yet. */
 const STILL = { at: [0, 0] as Spot, path: [], facing: 'down' as const, walked: 0, leaving: false };
 
-const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
-  if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';
-  return dz < 0 ? 'up' : dz > 0 ? 'down' : was;
-};
-
 /** A mover `dt` seconds on: along its turns, dropping each it reaches. */
 export function stepped(m: Mover, dt: number): Mover {
   let [at, path, facing, left] = [m.at, m.path, m.facing, SPEED * dt];
@@ -92,7 +87,7 @@ export function stepped(m: Mover, dt: number): Mover {
     const [tx, tz] = path[0];
     const [dx, dz] = [tx - at[0], tz - at[1]];
     const far = Math.hypot(dx, dz);
-    if (far > 0) facing = facingOf([dx, dz], facing);
+    if (far > 0) facing = facingAlong([dx, dz], facing);
     if (far <= left) {
       [at, path, left] = [path[0], path.slice(1), left - far];
       continue;

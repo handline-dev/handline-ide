@@ -9,6 +9,12 @@ import { FIGURES, KIND_FIGURES, OWN, headOf } from '@handline/app-core/look';
 export type PoseName = 'walk' | 'sit' | 'type' | 'sip' | 'chair' | 'sofa';
 export type View = 'front' | 'side' | 'back';
 export type Facing = 'down' | 'up' | 'left' | 'right';
+/** The way one walking along (dx, dz) faces, `was` when it goes nowhere. Corner to corner it shows its side, as nothing is drawn of it
+ *  facing a corner: a hair's rounding of the two parts does not turn it. */
+export const facingAlong = ([dx, dz]: readonly [number, number], was: Facing): Facing => {
+  if (dx && Math.abs(dx) * (1 + 1e-6) >= Math.abs(dz)) return dx < 0 ? 'left' : 'right';
+  return dz < 0 ? 'up' : dz > 0 ? 'down' : was;
+};
 /** Each facing's way on the floor, (x, z). */
 export const AHEAD: Record<Facing, [number, number]> = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
 
