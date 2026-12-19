@@ -10,6 +10,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { playVideo } from '#src/viewer/VideoPlayer.tsx';
 import { ImageViewer, type Picture } from '#src/viewer/ImageViewer.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
+import { SoundChip } from '#src/chat/SoundChip.tsx';
 
 /** Where a picture marked up from a chat or a task goes: the box below, as a marked chip (chat/marked.tsx). */
 export const MarkReply = createContext<{ marked: Marked; label: string } | null>(null);
@@ -55,6 +56,7 @@ export function FileKindIcon({ name, mime, size = 20 }: { name: string; mime?: s
 }
 
 const FOLDER = 'inode/directory';
+const isSound = (mime: string | null | undefined) => !!mime?.startsWith('audio/');
 const isPicture = (mime: string | null | undefined) => !mime || mime.startsWith('image/');
 
 /** Every place's attachments: a picture as a thumbnail (opens the viewer), a video as its poster, any other file as a chip that saves it; `small` halves thumbnails. */
@@ -74,6 +76,13 @@ export function MessageImages({ images, small = false }: { images: Shown[]; smal
             {files.map((a) =>
               a.mime === FOLDER ? (
                 <FolderChip key={a.id} id={a.id} name={a.name} bytes={a.size} />
+              ) : isSound(a.mime) ? (
+                <SoundChip
+                  key={a.id}
+                  id={a.id}
+                  name={a.name}
+                  fallback={<FileChip id={a.id} name={a.name} mime={a.mime} bytes={a.size} />}
+                />
               ) : (
                 <FileChip key={a.id} id={a.id} name={a.name} mime={a.mime} bytes={a.size} />
               ),

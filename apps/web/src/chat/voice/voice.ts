@@ -1,6 +1,7 @@
 // The Mac app's one reader and one dictation (app-core voice), made once on window.handline.voice; none in a plain browser.
 import { voiceOfShell, type DictationState, type ReaderState, type Voice } from '@handline/app-core/voice';
 import { useSyncExternalStore } from 'react';
+import { takeSound } from '#src/chat/sound.ts';
 import { shell } from '#src/shell.ts';
 
 let made: Voice | null = null;
@@ -77,5 +78,6 @@ let current: Reading | null = null;
 /** Reads `text` aloud, stopping whatever was being read. */
 export function listen(voice: Voice, r: Omit<Reading, 'first'>, text: string) {
   current = { ...r, first: '' };
+  takeSound(null);
   void voice.reader.speak(r.id, text);
 }
