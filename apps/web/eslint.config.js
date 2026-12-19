@@ -50,6 +50,8 @@ const town = unit(import.meta.dirname, {
     'layout/',
     'persist/',
     'format/',
+    // the app's theme, which the town's day and evening follow
+    'theme.ts',
     // the work screens' tab bars it floats, and the panels and actions it embeds
     'Workspace.tsx',
     'NewWorkspace.tsx',

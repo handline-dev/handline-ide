@@ -3,6 +3,10 @@ const dark = matchMedia('(prefers-color-scheme: dark)');
 const apply = () => document.documentElement.classList.toggle('dark', dark.matches);
 apply();
 dark.addEventListener('change', apply);
+/** Whether the app draws in its dark theme now. */
+export const isDark = (): boolean => dark.matches;
+/** `f` called each time the app's theme changes, after its colours did. */
+export const onThemeChange = (f: () => void): void => dark.addEventListener('change', f);
 // Another app in front: the whole window draws in the unfocused colours (styles.css .unfocused). The shell's word on it counts over the
 // document's, which has no focus either while a web tab's page has it.
 let told: boolean | null = null;
