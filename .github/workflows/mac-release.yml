@@ -158,6 +158,13 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
       - run: pnpm install --frozen-lockfile
+      # The speech module calls the macOS 26 SDK's speech APIs (behind @available); the image's default Xcode is older.
+      - name: Use Xcode 26
+        run: |
+          xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)"
+          [ -n "$xcode" ] || { echo "no Xcode 26 on this runner image"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
       # With the Developer ID secrets the app is signed and notarized (electron-builder.config.mjs); without them (a fork) it is signed ad hoc.
       - name: Build the app
         env:
