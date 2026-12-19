@@ -155,7 +155,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     keepSecret(d.script.sessions, { target: BUILD, name: 'OPENAI_API_KEY', runsOnly: false });
     const names = ['OPENAI_API_KEY', 'RUNWARE_API_KEY', 'SENTRY_DSN'].map((name) => ({ name, file: false, runs_only: false }));
     book.raise({
-      id: 921,
+      id: 915,
       kind: 'secret',
       agent: BUILD,
       title: `secrets for <@${BUILD}>`,
@@ -171,7 +171,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     const before = '# architect\nDesigns the daemon.\n- Review every plan.';
     const after = '# architect\nDesigns the daemon and the app.\n- Review every plan.\n- Keep briefs short.';
     book.raise({
-      id: 909,
+      id: 918,
       kind: 'context',
       agent: ARCH,
       title: `context ${ARCH}`,
@@ -180,7 +180,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       reason: 'The role now covers the app too.',
     });
     book.raise({
-      id: 910,
+      id: 919,
       kind: 'bundle',
       agent: '2 changes',
       title: 'bundle 2 changes',
@@ -236,7 +236,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
   'proposal-held': (d) => {
     const book = d.script.proposals;
     book.raise({
-      id: 904,
+      id: 916,
       kind: 'settings',
       agent: 'handline.auditor',
       title: 'settings handline.auditor',
@@ -343,7 +343,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     });
     // A command run the founder allowed: the daemon's title is the command, which names an agent by its id.
     book.raise({
-      id: 908,
+      id: 917,
       kind: 'run',
       agent: AUD,
       title: `run in /work, with its output told to <@${AUD}>`,

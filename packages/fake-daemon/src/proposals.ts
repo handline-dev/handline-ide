@@ -36,6 +36,7 @@ export class FakeProposals {
   }
   /** A proposal an agent raised: stored open and announced on the proposals topic. */
   raise(p: Partial<Proposal> & { id: number; title: string; diff: string }): Proposal {
+    if (this.proposals.some((x) => x.id === p.id)) throw new Error(`proposal ${p.id} is already raised`);
     const full: Proposal = {
       agent: 'handline.x',
       state: 'open',
