@@ -1,4 +1,4 @@
-// An agent's secrets: each by name with when it was set and Replace; a value is pasted in or read from a file and saved, never shown back.
+// An agent's secrets: each by name with when it was set and Edit (a new value, or Hide from agent switched); a value is pasted in or read from a file and saved, never shown back.
 import { useRead, useWrite } from '@handline/app-data';
 import { Check, EyeOff, File as FileIcon, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
@@ -41,7 +41,7 @@ export function Secrets({ agent }: { agent: string }) {
 
 type Secret = { name: string; runs_only: boolean; set_at: string };
 
-/** A kept secret: when it was set, Replace, and a trash that asks in the row before it removes. */
+/** A kept secret: when it was set, Edit, and a trash that asks in the row before it removes. */
 function Saved({ agent, secret: s, replace }: { agent: string; secret: Secret; replace: () => void }) {
   const remove = useWrite('secret.remove');
   const [asking, setAsking] = useState(false);
@@ -73,7 +73,7 @@ function Saved({ agent, secret: s, replace }: { agent: string; secret: Secret; r
       label={named(s.name)}
       end={
         <span className="flex items-center gap-1">
-          <Button onClick={replace}>Replace</Button>
+          <Button onClick={replace}>Edit</Button>
           <IconButton label={`Remove ${s.name}`} className="size-7 rounded-md" onClick={() => setAsking(true)}>
             <Trash2 size={14} />
           </IconButton>
@@ -110,6 +110,7 @@ function Paste({
   runsOnly?: boolean;
 }) {
   const set = useWrite('secret.set');
+  const mode = useWrite('secret.mode');
   const [value, setValue] = useState('');
   const [file, setFile] = useState<string>();
   const [runs, setRuns] = useState(runsOnly);
@@ -118,18 +119,19 @@ function Paste({
     setValue('');
     setFile(undefined);
   };
-  const save = () =>
-    value &&
-    NAME.test(name) &&
-    set.mutate(
-      { agent, name, value, runs_only: runs },
-      {
-        onSuccess: () => {
-          clear();
-          done?.();
-        },
-      },
-    );
+  // Editing a kept secret: an empty value keeps it, and only the checkbox moving switches its mode, with no retype.
+  const editing = cancelable && !!name;
+  const moved = editing && runs !== runsOnly;
+  const finish = () => {
+    clear();
+    done?.();
+  };
+  const save = () => {
+    if (!NAME.test(name)) return;
+    if (value) return set.mutate({ agent, name, value, runs_only: runs }, { onSuccess: finish });
+    // A refusal is reported, and the list put back, by the write layer itself.
+    if (moved) mode.mutate({ agent, name, runs_only: runs }, { onSuccess: finish });
+  };
   const pick = async (input: HTMLInputElement) => {
     const f = input.files?.[0];
     input.value = '';
@@ -149,7 +151,7 @@ function Paste({
             type="password"
             autoComplete="off"
             aria-label={`${name || 'Secret'} value`}
-            placeholder="Paste value"
+            placeholder={editing ? 'Keep current value' : 'Paste value'}
             value={value}
             className="pr-8"
             onChange={(e) => setValue(e.target.value)}
@@ -177,7 +179,13 @@ function Paste({
             Cancel
           </Button>
         )}
-        <Button variant="primary" icon={<Check />} busy={set.isPending} disabled={!value || !NAME.test(name)} onClick={save}>
+        <Button
+          variant="primary"
+          icon={<Check />}
+          busy={set.isPending || mode.isPending}
+          disabled={!(value || moved) || !NAME.test(name)}
+          onClick={save}
+        >
           Save
         </Button>
       </span>
