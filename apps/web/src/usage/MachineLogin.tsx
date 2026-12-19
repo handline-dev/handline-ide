@@ -9,10 +9,21 @@ import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { openLoginCode } from '#src/usage/LoginCode.tsx';
 
-/** `node` is the device's node id; `here` runs the login on this daemon's own machine; `vendor` is whose login is missing. */
-export function MachineLogin({ node, here, vendor = 'claude' }: { node: string | undefined; here: boolean; vendor?: string }) {
+/** `node` is the device's node id; `here` runs the login on this daemon's own machine; `vendor` is whose login is missing; `account`, when
+ * given, is the one account it logs in. */
+export function MachineLogin({
+  node,
+  here,
+  vendor = 'claude',
+  account,
+}: {
+  node: string | undefined;
+  here: boolean;
+  vendor?: string;
+  account?: string;
+}) {
   const machine = here ? undefined : node;
-  const accounts = (useAccounts().data?.accounts ?? []).filter((a) => a.vendor === vendor);
+  const accounts = (useAccounts().data?.accounts ?? []).filter((a) => (account ? a.name === account : a.vendor === vendor));
   const login = useWrite('account.login');
   const started = login.data;
   const name = login.variables?.account;

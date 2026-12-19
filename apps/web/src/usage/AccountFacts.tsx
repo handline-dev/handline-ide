@@ -10,7 +10,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
-import { MachinesOf } from '#src/connection/PlaceWord.tsx';
+import { MachineChips } from '#src/usage/MachineChips.tsx';
 import { StopTime } from '#src/usage/StopTime.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
@@ -85,9 +85,9 @@ export function AccountFacts({
             {ends && <span className="shrink-0">{`${a.email ? '· ' : ''}ends ${ends}`}</span>}
           </span>
         )}
-        {bars && <MachinesOf ids={a.machines ?? []} lead="Logged in on" />}
         {note}
       </div>
+      {bars && <MachineChips ids={a.machines ?? []} />}
       {bars && !out && (
         <div className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-2">
           <div className="min-w-24 flex-1">

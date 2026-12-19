@@ -9,6 +9,7 @@ import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
+import { DeviceAccounts } from '#src/settings/DeviceAccounts.tsx';
 import { canUpdate, isSpare, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -129,6 +130,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             </span>
           </div>
           <Blockers row={row} q={q} />
+          <DeviceAccounts row={row} />
           {row.master && <MachineSections row={row} />}
           {!row.master && row.runner && <LentSections row={row} />}
         </div>
