@@ -17,7 +17,7 @@ import { Input } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
-import { useEscape } from '#src/ui/useEscape.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 
 type Piece = OfficeLayout['pieces'][number];
 
@@ -49,7 +49,7 @@ export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer:
   const most = mostOf(piece.kind);
   const holds = holdsOf(piece.kind);
   const canAdd = viewer.hangs && pins.length < most && holds.length > 0;
-  useEscape(() => (adding ? setAdding(null) : onClose()));
+  useLayer({ close: () => (adding ? setAdding(null) : onClose()) });
   const picked = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.currentTarget.files?.[0];
     e.currentTarget.value = '';

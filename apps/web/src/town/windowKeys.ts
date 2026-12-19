@@ -2,15 +2,14 @@
 // the keys handles them itself, in its tab bars (Workspace.tsx).
 import { useEffect } from 'react';
 import { isReopenChord } from '#src/layout/tabKeys.ts';
-
-const behindModal = () => !!document.querySelector('[role="dialog"], [role="alertdialog"]');
+import { covered } from '#src/ui/layers.tsx';
 
 /** `on`: no tab bar holds the keys; `reopen`: opens the last close again. */
 export function useLooseKeys({ reopen, on }: { reopen: () => void; on: boolean }) {
   useEffect(() => {
     if (!on) return;
     const key = (e: KeyboardEvent) => {
-      if (behindModal() || !isReopenChord(e)) return;
+      if (covered() || !isReopenChord(e)) return;
       e.preventDefault();
       reopen();
     };

@@ -9,7 +9,7 @@ import type { AgentLook } from '@handline/client';
 import { founderHead, founderPose, STANDING } from '#src/town/poses.ts';
 import { MY_CHAIR } from '#src/town/room.ts';
 import { standOf } from '#src/town/squares.ts';
-import { layersOpen } from '#src/layout/windowLayer.tsx';
+import { covered } from '#src/ui/layers.tsx';
 import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
@@ -69,8 +69,7 @@ const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
 /** Keys typed into a field, anywhere in a floating window or in a menu, are theirs, not the founder's; and while a form or a panel is
  *  open over the town (a modal, a popover, Settings over the town's own layer), every key is that one's. */
 export const notMine = (t: EventTarget | null) =>
-  layersOpen() > 1 ||
-  !!document.querySelector('[role="dialog"], [role="alertdialog"]') ||
+  covered() ||
   (t instanceof HTMLElement &&
     (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !!t.closest('[data-no-walk], [role="menu"]')));
 const sameFloor = (a: Floor, b: Floor) =>

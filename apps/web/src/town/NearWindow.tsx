@@ -9,10 +9,9 @@ import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { PaneAgent, PaneFocused, PaneTakes } from '#src/layout/openTab.tsx';
-import { isCloseChord } from '#src/layout/tabKeys.ts';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { useEscape } from '#src/ui/useEscape.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 import { Face } from '#src/town/face.tsx';
 import { notMine, type Founder } from '#src/town/founder.tsx';
 import { dropNear, keeping, keepNear, stepTown, type NearStop } from '#src/town/history.ts';
@@ -73,8 +72,8 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
   }, [key]);
   const open = !!near && !pinned && shut !== near.key;
   const root = useRef<HTMLDivElement>(null);
-  // Last, as in a tab bar: a key the chat takes first (closing a list) does not shut the window.
-  useEscape(() => near && shutFor(near.key), { on: open });
+  // Esc and Cmd-W shut it, last, as in a tab bar: a key the chat takes first (closing a list) does not shut the window.
+  useLayer({ close: () => near && shutFor(near.key), on: open, escOnly: !nearKeys });
   useEnterTypes(root, open);
   useEscapeWalks(root, open);
   const floats = open && !narrow;
@@ -90,7 +89,6 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
     hold(!!showing);
     return () => hold(false);
   }, [showing]);
-  useCloseKey(open && nearKeys, () => near && shutFor(near.key));
   const stop = near && { key: near.key, opens: near.opens, title: near.title, side: nearBox.side };
   /** Back to a step left from it, the founder gone from its thing since: that comes up as a window in its place. */
   const land = useEffectEvent((s: NearStop) => {
@@ -173,21 +171,6 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       </div>
     </div>
   );
-}
-
-/** While `on`, Cmd+W (Ctrl+W elsewhere) shuts it, as it closes a window's tab; nothing closes behind a modal. */
-function useCloseKey(on: boolean, close: () => void) {
-  const shut = useEffectEvent(close);
-  useEffect(() => {
-    if (!on) return;
-    const down = (e: KeyboardEvent) => {
-      if (!isCloseChord(e) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
-      e.preventDefault();
-      shut();
-    };
-    addEventListener('keydown', down);
-    return () => removeEventListener('keydown', down);
-  }, [on]);
 }
 
 /** What Enter presses on its own, and so keeps. */

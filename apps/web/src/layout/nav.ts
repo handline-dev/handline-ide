@@ -4,7 +4,7 @@
 import { createStore } from '#src/persist/store.ts';
 import { dropTabs, type Node } from '#src/layout/tree.ts';
 import { canMove, move, push, remap, rewrite, start, type Steps } from '#src/layout/steps.ts';
-import { closeTop, modalOpen } from '#src/ui/backCloses.ts';
+import { anyOpen, backTop } from '#src/ui/layers.tsx';
 
 /** Where the founder is in the town (town/history.ts), which this file only keeps. */
 type Place = unknown;
@@ -51,9 +51,9 @@ export const nav = {
   layout: (layout: Node, how: { push: boolean }) => record({ layout, town }, how),
   /** Tabs closed: gone from every step, and steps that then show the same are one. */
   close: (ids: ReadonlySet<string>) => steps && set(remap(steps, (s) => ({ ...s, layout: dropTabs(s.layout, ids) }), showsSame)),
-  /** Back closes the open modal on top first (or takes its own step back). Whether it did anything. */
-  back: () => closeTop() || go(-1),
-  forward: () => !modalOpen() && go(1),
+  /** Back closes what is open on top first (or takes its own step back). Whether it did anything. */
+  back: () => backTop() || go(-1),
+  forward: () => !anyOpen() && go(1),
   /** The screen that draws the layout takes a step's layout; one at a time. */
   drawLayout: (fn: (layout: Node) => void) => {
     onLayout = fn;

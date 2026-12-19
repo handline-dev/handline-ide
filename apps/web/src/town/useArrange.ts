@@ -283,7 +283,7 @@ export function useArrangeKeys(a: Arranging | null) {
     if (!a || notMine(e.target) || chorded(e)) return;
     const by = NUDGE[e.key];
     const remove = e.key === 'Delete' || e.key === 'Backspace';
-    // With nothing to put down or let go, Escape closes what is open over the office (useEscape).
+    // With nothing to put down or let go, Escape closes what is open over the office (ui/layers.tsx).
     const escape = e.key === 'Escape' && !!(a.carried || a.picked);
     if (!by && !remove && !escape && !WALK.has(e.code)) return;
     e.preventDefault();

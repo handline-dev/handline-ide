@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useNameOf, useRead } from '@handline/app-data';
 import { InCluster, useJoined } from '#src/connection/clusters.tsx';
 import { GeneralTab } from '#src/settings/GeneralTab.tsx';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
 import { AccountsTab } from '#src/usage/AccountsTab.tsx';
@@ -21,14 +21,12 @@ import { AgentPage } from '#src/settings/AgentPage.tsx';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { Bot } from 'lucide-react';
 import { usePersisted } from '#src/persist/kv.ts';
-import { LayerDragStrip, useWindowLayer } from '#src/layout/windowLayer.tsx';
-import { useBackCloses } from '#src/ui/backCloses.ts';
+import { LayerDragStrip, useLayer } from '#src/ui/layers.tsx';
 import { closeSettings, isSection, settingsTarget, useSettingsOpen, useSettingsOpening, type Section } from '#src/settings/open.ts';
 
 export function Settings() {
   const open = useSettingsOpen();
   const opening = useSettingsOpening();
-  useBackCloses(open, closeSettings);
   return (
     <AnimatePresence>
       {open && (
@@ -48,7 +46,7 @@ export function Settings() {
 }
 
 function Frame() {
-  useWindowLayer({ drag: true });
+  useLayer({ close: closeSettings, cover: 'drag' });
   const [to] = useState(settingsTarget);
   const [saved, save] = usePersisted<Section>('settings:section', 'general');
   const [savedWs, saveWs] = usePersisted<string>('settings:workspace', '');
@@ -80,11 +78,6 @@ function Frame() {
   const [chosen, setCluster] = useState(to.cluster ?? '');
   const cluster = joined.some((j) => j.id === chosen) ? chosen : '';
   const local = section === 'general' || section === 'notifications' || section === 'onboarding';
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && closeSettings();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Over the menu, not above it: its grey runs up to the window's top edge. */}

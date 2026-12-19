@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
-import { CONTROLS_STRIP } from '#src/layout/windowLayer.tsx';
+import { CONTROLS_STRIP } from '#src/ui/layers.tsx';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
 
 const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {

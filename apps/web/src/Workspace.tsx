@@ -1,5 +1,6 @@
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
-import { isCloseChord, isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
+import { isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
+import { covered, useFloor } from '#src/ui/layers.tsx';
 import { useAgents, useTagOf, useWrite } from '@handline/app-data';
 import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
@@ -342,28 +343,23 @@ export function Workspace({
     (pane, tab) => dispatch({ type: 'select', pane, tab }),
     !quiet,
   );
+  // Cmd-W with nothing open over the page (ui/layers.tsx).
+  useFloor(() => {
+    const all = panes(root);
+    const p = all.find((x) => x.id === focus) ?? all[0];
+    closeShells(p.tabs.filter((t) => t.id === p.active));
+    dispatch({ type: 'closeTab', pane: p.id, tab: p.active });
+  }, !quiet);
   useEffect(() => {
     if (quiet) return;
-    const close = (e: KeyboardEvent) => {
-      if (!isCloseChord(e) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return; // nothing closes behind a modal
-      const all = panes(root);
-      const p = all.find((x) => x.id === focus) ?? all[0];
-      e.preventDefault();
-      closeShells(p.tabs.filter((t) => t.id === p.active));
-      dispatch({ type: 'closeTab', pane: p.id, tab: p.active });
-    };
     const reopen = (e: KeyboardEvent) => {
-      if (!isReopenChord(e) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (!isReopenChord(e) || covered()) return;
       e.preventDefault();
       reopenClosed(focus);
     };
     addEventListener('keydown', reopen);
-    addEventListener('keydown', close);
-    return () => {
-      removeEventListener('keydown', close);
-      removeEventListener('keydown', reopen);
-    };
-  }, [root, focus, dispatch, closeShells, reopenClosed, quiet]);
+    return () => removeEventListener('keydown', reopen);
+  }, [focus, reopenClosed, quiet]);
   // A drag region takes no drop: while a tab is dragged it steps aside, so a drop on the tab bar's free space still lands.
   useEffect(() => {
     const on = () => (document.body.dataset.dragging = '');

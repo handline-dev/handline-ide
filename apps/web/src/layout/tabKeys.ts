@@ -1,5 +1,6 @@
 import { letterOf, onlyMods } from '@handline/app-core/shared';
 import { MAC, primaryMod } from '#src/ui/keys.ts';
+import { covered } from '#src/ui/layers.tsx';
 // The keys that move between a pane's tabs, as browsers and editors have them. Pure: the key and the pane give the tab to show.
 import { useEffect } from 'react';
 
@@ -38,7 +39,7 @@ export function useTabKeys(
     const step = (e: KeyboardEvent) => {
       const p = getPane();
       const tab = tabKeyTarget(e, p);
-      if (!tab || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (!tab || covered()) return;
       e.preventDefault();
       e.stopPropagation();
       select(p.id, tab);

@@ -14,7 +14,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
-import { useEscape } from '#src/ui/useEscape.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 
 /** The history of `workspace`'s office; `bottom`: how much of the pane's bottom it keeps clear of; `undoes`: whoever looks may take a change
  *  of the office back, told to `onUndone`; the owner may take back a change to the teams. */
@@ -38,7 +38,7 @@ export function OfficeHistory({
   const office = useUndo(workspace, onUndone);
   const team = useTeamsUndo(workspace);
   const owner = useHello()?.role === 'owner' && !narrow;
-  useEscape(onClose);
+  useLayer({ close: onClose });
   // A daemon that keeps no teams' changes has none to show.
   const teamChanges = teams.isError ? [] : teams.data?.changes;
   const all = read.data?.changes && teamChanges && historyOf(read.data.changes, teamChanges);

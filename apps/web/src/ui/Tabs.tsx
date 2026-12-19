@@ -1,4 +1,4 @@
-import { useEscape } from '#src/ui/useEscape.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 import { howOf, type How } from '#src/layout/openTab.tsx';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
@@ -133,7 +133,7 @@ export function TabBar({
   }
   const shown = new Set(pick.picked.length > 1 ? pick.picked.filter((id) => ids.includes(id)) : []);
   // Escape lets go of the pick.
-  useEscape(() => setPick(noPick), { on: shown.size > 0 });
+  useLayer({ close: () => setPick(noPick), on: shown.size > 0 });
   const click = (id: string, e: React.MouseEvent) => {
     const next = clickPick({ p: pick, ids, active, id, m: { add: e.metaKey || e.ctrlKey, range: e.shiftKey } });
     setPick(next);

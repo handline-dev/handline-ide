@@ -11,7 +11,7 @@ import '#src/town/history.ts';
 import { lazy } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
-import { useWindowLayer } from '#src/layout/windowLayer.tsx';
+import { useLayer } from '#src/ui/layers.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 
 // Town mode (layout/appMode.ts): the town over the whole app in place of the sidebar and the tabs, the bottom bar staying; its own bar
@@ -23,7 +23,8 @@ export function TownMode() {
 }
 
 function Full() {
-  useWindowLayer({ drag: true });
+  // A mode, not a thing to close: it only covers, and the keys go to what is open in it.
+  useLayer({ cover: 'drag' });
   return (
     // A web page laid over a slot in Town comes just over this layer (tools/webPages.tsx), still under the menus and dialogs (z-50).
     <div data-layer-z={40} className="fixed inset-x-0 top-0 bottom-7 z-40 flex flex-col bg-bg">

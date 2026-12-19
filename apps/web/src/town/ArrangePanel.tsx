@@ -36,7 +36,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { useEscape } from '#src/ui/useEscape.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 
 /** How wide the panel is, in layout pixels. */
 const PANEL_W = 240;
@@ -86,7 +86,7 @@ export function ArrangePanel({
   onClose: () => void;
 }) {
   const { leftCover } = useTownShown();
-  useEscape(onClose);
+  useLayer({ close: onClose });
   return (
     <div
       className="pointer-events-none absolute top-3 bottom-3 z-10 flex flex-col"

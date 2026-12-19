@@ -4,7 +4,7 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CONTROLS_STRIP } from '#src/layout/windowLayer.tsx';
+import { CONTROLS_STRIP } from '#src/ui/layers.tsx';
 import { PALETTE_KEYS } from '#src/palette/Palette.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { nav } from '#src/layout/nav.ts';

@@ -1,4 +1,4 @@
-import { useEscape } from '#src/ui/useEscape.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import {
   cloneElement,
@@ -53,7 +53,7 @@ export function HoverCard({
       document.removeEventListener('pointerdown', outside);
     };
   }, [pinned, id]);
-  useEscape(() => setPinned(false), { on: pinned });
+  useLayer({ close: () => setPinned(false), on: pinned });
   const shown = pin
     ? cloneElement(trigger, {
         'data-pin': id,

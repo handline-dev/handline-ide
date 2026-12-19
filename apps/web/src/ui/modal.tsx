@@ -1,20 +1,29 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { listeners } from '#src/persist/store.ts';
 import { ArrowLeft, Check, X } from 'lucide-react';
-import { useState, useSyncExternalStore, type ReactNode, type SubmitEvent, type KeyboardEvent } from 'react';
-import { useWindowLayer } from '#src/layout/windowLayer.tsx';
+import { useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent, type KeyboardEvent, type RefObject } from 'react';
+import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
-import { useBackCloses } from '#src/ui/backCloses.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { guarded, useSelectWhen } from '#src/ui/guard.ts';
 import { HeldFooter, HeldLine, useHeldChange, type Held } from '#src/ui/HeldWait.tsx';
 
-/** A modal is a full-screen layer: nothing under it moves the window. */
-function Layer({ open, onBack }: { open: boolean; onBack: () => void }) {
-  useWindowLayer({ open });
-  useBackCloses(open, onBack);
+/** A modal is an entry of the closing stack that covers the window: nothing under it moves the window. Esc, Cmd-W and Back dismiss it;
+ * one that must be answered stays. */
+function Layer({
+  open,
+  dismiss,
+  mustAnswer,
+  root,
+}: {
+  open: boolean;
+  dismiss: () => void;
+  mustAnswer: boolean;
+  root: RefObject<HTMLElement | null>;
+}) {
+  useLayer({ on: open, close: dismiss, mustAnswer, cover: 'still', root });
   return null;
 }
 
@@ -99,37 +108,39 @@ export function openModal<R>(render: (close: Close<R>) => ReactNode, options: Mo
 export function ModalHost() {
   const list = useSyncExternalStore(subscribe, () => entries);
   const narrow = useNarrow();
-  const top = [...list].reverse().find((e) => e.open)?.id;
-  return list.map((e) => {
-    const dismissTop = (open: boolean) => {
-      // Only the top modal takes Esc and outside clicks; one under it would see the top's backdrop as outside.
-      if (!open && e.id === top && e.options.dismissible !== false) void close(e.id, undefined);
-    };
-    return (
-      <Dialog.Root
-        key={e.id}
-        open={e.open}
-        disablePointerDismissal={e.options.dismissible === false}
-        onOpenChange={dismissTop}
-        onOpenChangeComplete={(open) => {
-          if (!open) set(entries.filter((x) => x.id !== e.id));
-        }}
-      >
-        <Dialog.Portal>
-          {/* Back closes it as Esc would; one that must be answered stays. */}
-          <Layer open={e.open} onBack={() => (e.options.dismissible === false ? undefined : void close(e.id, undefined))} />
-          <Backdrop narrow={narrow}>{wrap(e.scope, e.node)}</Backdrop>
-        </Dialog.Portal>
-      </Dialog.Root>
-    );
-  });
+  return list.map((e) => <Shown key={e.id} e={e} narrow={narrow} />);
 }
 
-function Backdrop({ narrow, children }: { narrow: boolean; children: ReactNode }) {
+function Shown({ e, narrow }: { e: Entry; narrow: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const mustAnswer = e.options.dismissible === false;
+  const dismiss = () => void close(e.id, undefined);
+  return (
+    <Dialog.Root
+      open={e.open}
+      disablePointerDismissal={mustAnswer}
+      onOpenChange={dismissesBy(() => !mustAnswer && dismiss())}
+      onOpenChangeComplete={(open) => {
+        if (!open) set(entries.filter((x) => x.id !== e.id));
+      }}
+    >
+      <Dialog.Portal>
+        <Layer open={e.open} dismiss={dismiss} mustAnswer={mustAnswer} root={root} />
+        <Backdrop narrow={narrow} viewport={root}>
+          {wrap(e.scope, e.node)}
+        </Backdrop>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Backdrop({ narrow, viewport, children }: { narrow: boolean; viewport?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   return (
     <>
       <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-      <Dialog.Viewport className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>{children}</Dialog.Viewport>
+      <Dialog.Viewport ref={viewport} className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
+        {children}
+      </Dialog.Viewport>
     </>
   );
 }

@@ -16,10 +16,9 @@ import { ChevronLeft, ChevronRight, Copy, Download, PenLine, SendHorizontal, Und
 import { Button } from '#src/ui/Button.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { copy } from '#src/ui/copy.ts';
 import { toast } from '#src/ui/toast.tsx';
-import { useEscape } from '#src/ui/useEscape.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 import { bake } from '#src/viewer/bake.ts';
 import { Stage, type StageControls } from '#src/viewer/Stage.tsx';
 import { Tool, ZoomTools } from '#src/viewer/ZoomTools.tsx';
@@ -161,10 +160,9 @@ export function ImageViewer({
     else toast("Couldn't copy the picture", { tone: 'warning' });
   };
 
-  useWindowLayer();
-  // Two Esc layers: the open note over the viewer, so Esc closes the note first and the viewer next.
-  useEscape(onClose, { root });
-  useEscape(() => dispatch({ type: 'open', id: null }), { on: marks.open !== null, root });
+  // Two entries: the open note over the viewer, so Esc closes the note first and the viewer next.
+  useLayer({ close: onClose, cover: 'still', root });
+  useLayer({ close: () => dispatch({ type: 'open', id: null }), on: marks.open !== null, root });
   return createPortal(
     <div
       ref={root}

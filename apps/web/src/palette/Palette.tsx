@@ -4,13 +4,12 @@
 import { isPaletteChord, stepRow } from '@handline/app-core/shared';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowLeft, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent as InputKey, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as InputKey, type ChangeEvent, type RefObject } from 'react';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { useWindowLayer } from '#src/layout/windowLayer.tsx';
 import type { Entry } from '#src/palette/places.tsx';
 import { useSections } from '#src/palette/sections.tsx';
 import { closePalette, togglePalette, usePaletteOpen } from '#src/palette/store.ts';
-import { useSettingsOpen } from '#src/settings/open.ts';
+import { covered, dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { MAC } from '#src/ui/keys.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -18,13 +17,11 @@ import { useNarrow } from '#src/ui/narrow.ts';
 
 /** The shortcut as the Search row and its title show it; none off a Mac. */
 export const PALETTE_KEYS = MAC ? '⌘K' : '';
-const PALETTE = 'data-palette';
 const ROW = 'data-palette-row';
 
-/** While it is open it is a full-screen layer: nothing under it moves the window. It takes no history entry, as a modal does for
- * Back to close it: the palette's whole use is to go somewhere, and each going would leave that entry behind, in Forward's way. */
-function Layer() {
-  useWindowLayer();
+/** While it is open it is an entry of the closing stack that covers the window: nothing under it moves the window. */
+function Layer({ root }: { root: RefObject<HTMLElement | null> }) {
+  useLayer({ close: closePalette, cover: 'still', root });
   return null;
 }
 
@@ -32,13 +29,11 @@ function Layer() {
 export function PaletteHost() {
   const open = usePaletteOpen();
   const narrow = useNarrow();
-  // Settings covers what the palette goes about in: the key rests under it. In Town mode what it opens lands in the town.
-  const covered = useSettingsOpen();
+  const popup = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isPaletteChord(e, { mac: MAC }) || covered) return;
-      // Not behind another dialog, as the tab keys.
-      if (document.querySelector(`[role="dialog"]:not([${PALETTE}]), [role="alertdialog"]`)) return;
+      // Not behind Settings or a modal, as the tab keys; in Town mode what it opens lands in the town.
+      if (!isPaletteChord(e, { mac: MAC }) || (covered() && !open)) return;
       e.preventDefault();
       e.stopPropagation();
       togglePalette();
@@ -46,15 +41,15 @@ export function PaletteHost() {
     // Captured, so a terminal or an editor with the focus does not take the key first.
     window.addEventListener('keydown', onKey, { capture: true });
     return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [covered]);
+  }, [open]);
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => !next && closePalette()}>
+    <Dialog.Root open={open} onOpenChange={dismissesBy(closePalette)}>
       <Dialog.Portal>
-        <Layer />
+        <Layer root={popup} />
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <Dialog.Viewport className={`fixed inset-0 z-50 flex items-start justify-center ${narrow ? '' : 'px-4 pt-24 pb-8'}`}>
           <Dialog.Popup
-            {...{ [PALETTE]: '' }}
+            ref={popup}
             aria-label="Search"
             className={`flex w-full flex-col bg-bg text-fg outline-none transition duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 ${
               narrow ? 'h-full' : 'max-h-full max-w-2xl rounded-lg border border-border shadow-popover'
