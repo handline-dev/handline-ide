@@ -232,9 +232,9 @@ function change(w: Windows, a: WindowAction): Windows {
         const next = change(w, { type: 'tree', action: act });
         return grownBy({ w, side: to, grow: a.grow }, next);
       }
-      // Nothing is open twice in the town: what a tab bar asks to show or open comes up wherever it is open already.
-      if (act.type === 'show' || (act.type === 'open' && holdsOpen(w, act)))
-        return change(w, { type: 'show', opens: act.opens, from: act.from, title: act.title, id: act.id });
+      // Nothing is open twice in the town: what a tab bar asks to show or open comes up wherever it is open already, a tab by its id first.
+      const held = act.type === 'open' && (holdsOpen(w, act) || (!!act.id && allPanes(w).some((p) => p.tabs.some((t) => t.id === act.id))));
+      if (act.type === 'show' || held) return change(w, { type: 'show', opens: act.opens, from: act.from, title: act.title, id: act.id });
       if (act.type === 'move') {
         const from = sideHolding(w, act.from);
         if (from && !holds(w[from]!.root, act.to.pane))

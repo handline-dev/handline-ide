@@ -117,7 +117,7 @@ export function Names({
   const root = useRef<SVGGElement>(null);
   // Lined up again from each place the camera passes, outside React renders: where each goes, and how much of it fits.
   useNewest(office, (d) => {
-    const lined = new Map(lineUp(labels(d), font, (t) => textWidth(t, font)).map((l) => [l.item.key, l]));
+    const lined = new Map(linedNames(d, { walking, font, hires }).map((l) => [l.item.key, l]));
     for (const el of root.current?.querySelectorAll<SVGGElement>('[data-at]') ?? []) {
       const l = lined.get(el.dataset.at ?? '');
       el.style.display = l ? '' : 'none';
@@ -157,6 +157,14 @@ export function Names({
 /** A name where it falls, `lead` the room its Helper badge takes before it (lineUp). */
 type NameLabel = Parameters<typeof lineUp<{ key: string; fill: string }>>[0][number];
 
+/** The names of `drawn` lined up as they are drawn (names.ts), `font` picture pixels tall, each keyed `name:<agent>`; those walking left out. */
+export const linedNames = (d: Drawn, { walking, font, hires = true }: { walking: ReadonlySet<string>; font: number; hires?: boolean }) =>
+  lineUp(
+    labelsOf(d, walking, font).filter((l) => hires || l.item.key !== 'hire'),
+    font,
+    (t) => textWidth(t, font),
+  );
+
 /** The names of `drawn` where they fall, those walking left out: theirs move with them. */
 function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<string>, font: number): NameLabel[] {
   return [
@@ -168,6 +176,8 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
         y: n.up ? n.y - font : n.y,
         up: n.up,
         lead: n.person.helper ? badgeLead(font) : undefined,
+        // A visitor's page shows in its own office.
+        after: n.person.pages?.length && !n.person.visit ? font * (GLOBE + GLOBE_GAP) : 0,
         text: n.person.visit ? visitTag(n.person.visit) : (n.person.tag ?? n.person.name),
       })),
     // In the accent colour: something to do, not somebody.
@@ -262,6 +272,8 @@ export function useThroughDoor(crowd: Crowd, door: Door | undefined): 'in' | 'ou
   });
 }
 
+/** The globe right of the name of one with a web page open (Globes.tsx): its size and its space from the name, in name heights. */
+export const [GLOBE, GLOBE_GAP] = [14 / 11, 4 / 11];
 /** A name's size in picture pixels: 11px on screen. */
 export const nameSize = (scale: number) => 11 / scale;
 /** The size an office is drawn at, whatever the pane: a person NEAR_PX tall. */

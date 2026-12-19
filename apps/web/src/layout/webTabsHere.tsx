@@ -1,5 +1,6 @@
 // A layout's side of the Web tabs agents use: the tab marked while one drives it, and closed when its agent lets go of it.
 import { useEffect, useSyncExternalStore } from 'react';
+import { inTown } from '#src/layout/appMode.ts';
 import { panes, type Action, type Node } from '#src/layout/tree.ts';
 import { webAgents } from '#src/tools/webAgents.ts';
 
@@ -17,8 +18,9 @@ export function useWebTabCloses(root: Node, dispatch: (a: Action) => void) {
 }
 
 const layouts = new Set<(tab: string) => boolean>();
-/** Brings up the Web tab `tab` where it is, as the chat's screen button asks; false when no layout open here holds it. */
-export const revealWebTab = (tab: string) => [...layouts].some((select) => select(tab));
+/** Brings up the Web tab `tab` where it is, as the chat's screen button asks; false when no layout open here holds it. In Town, false:
+ *  the IDE's layout behind it would take the tab out of sight, and an open there brings the tab up in a town window by its id. */
+export const revealWebTab = (tab: string) => !inTown() && [...layouts].some((select) => select(tab));
 
 /** Lets revealWebTab select a Web tab of this layout. */
 export function useWebTabReveal(root: Node, dispatch: (a: Action) => void) {

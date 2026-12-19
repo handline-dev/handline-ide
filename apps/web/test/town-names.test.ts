@@ -27,6 +27,13 @@ describe('lineUp', () => {
     expect(overlap(out)).toBe(false);
   });
 
+  it('keeps the room a mark right of a name takes clear of the next name', () => {
+    const names = bench(['web', 'api'], 6);
+    expect(lineUp(names, 2, width)[1].y).toBe(0);
+    const out = lineUp([{ ...names[0], after: 3 }, names[1]], 2, width);
+    expect(out[1].y).toBeGreaterThan(0);
+  });
+
   it('lays out a bench of long names with none covering another', () => {
     const out = lineUp(bench(['daemon-tasks-2', 'daemon-core-3', 'daemon-usage-2', 'research-3'], 6), 2, width);
     expect(out.some((l) => l.text.endsWith('…'))).toBe(true);

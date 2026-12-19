@@ -247,7 +247,7 @@ export function TownWindows({
       side: narrow ? 'right' : (side ?? placing.sideFor(w, (s) => placedWidth({ width, w, min, side: s, what: { opens, title } }))),
     });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
-  useOpensOver((opens, _how, made) => open(opens, labelOf(opens), { from: made?.from }));
+  useOpensOver((opens, _how, made) => open(opens, labelOf(opens), { from: made?.from, tab: made?.id }));
   // Gone to the IDE, the windows' tabs open there as its own.
   useCarryOut('town', () => openTabsOf(SIDES.flatMap((s) => w[s]?.root ?? [])));
   const place = (what: Moving, side: Side) => act({ type: 'place', what, side: narrow ? 'right' : side });

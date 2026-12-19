@@ -10,10 +10,10 @@ const LINE = 1.15;
 const GAP = 0.5;
 
 /** Lays out labels of `font` size, each centred at its x under its seat, or with `up` over its sitter, its second line above the first;
- *  `width` measures a text, and `lead` is room a label takes before its text (a badge). Labels whose tops are within a font of each
- *  other share a row. */
+ *  `width` measures a text, `lead` is room a label takes before its text (a badge) and `after` room it keeps right of it (a mark beside
+ *  the name). Labels whose tops are within a font of each other share a row. */
 export function lineUp<T>(
-  labels: { item: T; x: number; y: number; text: string; up?: boolean; lead?: number }[],
+  labels: { item: T; x: number; y: number; text: string; up?: boolean; lead?: number; after?: number }[],
   font: number,
   width: (text: string) => number,
 ) {
@@ -37,14 +37,14 @@ export function lineUp<T>(
       const w = width(whole) + lead;
       const line = ends.findIndex((end) => end + gap <= l.x - w / 2);
       if (line >= 0) {
-        ends[line] = l.x + w / 2;
+        ends[line] = l.x + w / 2 + (l.after ?? 0);
         out.push({ ...l, y: l.y + (l.up ? -1 : 1) * line * font * LINE, text: whole });
         continue;
       }
       // Seats closer on one side than the other: the line that ends first takes it, cut to fit after its last name.
       const k = ends[0] <= ends[1] ? 0 : 1;
       const text = cut(whole, 2 * (l.x - ends[k] - gap) - lead, width);
-      ends[k] = l.x + (width(text) + lead) / 2;
+      ends[k] = l.x + (width(text) + lead) / 2 + (l.after ?? 0);
       out.push({ ...l, y: l.y + (l.up ? -1 : 1) * k * font * LINE, text });
     }
   }

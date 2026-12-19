@@ -274,7 +274,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     if (table || (place.how === 'desk' && place.chair && place.turned)) {
       const drawing = facingUs(place, frame.toPixel, byRowAt);
       // Across its desk its screen faces away: its light on the face over it says it is on.
-      const lit = place.down && LIT.includes(p.activity);
+      const lit = place.down && (LIT.includes(p.activity) || !!p.pages?.length);
       const glow = lit && glowAt(frame.toPixel, place);
       const seen = draw(glow ? { ...drawing, more: { ...drawing.more, glow } } : drawing);
       const at = table

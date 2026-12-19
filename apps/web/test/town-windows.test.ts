@@ -111,6 +111,19 @@ describe('town windows', () => {
     expect(chatsShown(opened)).toEqual(new Set(['api', 'web']));
   });
 
+  it('an open of a tab held already, by its id, brings that tab up, never a second tab with its id', () => {
+    const w = run(
+      NONE,
+      { type: 'show', opens: 'web:https://a.test/start', title: 'Web', side: 'right', id: 'page' },
+      put('chat:web', 'left'),
+    );
+    const l = first(w.left!.root);
+    const action = { type: 'open', opens: 'web:https://a.test/now', title: 'Web', to: { pane: l.id }, id: 'page' } as const;
+    const opened = run(w, { type: 'tree', action });
+    expect(opens(opened.left?.root)).toEqual([['chat:web']]);
+    expect(panes(opened.right!.root).flatMap((p) => p.tabs.map((t) => t.id))).toEqual(['page']);
+  });
+
   it('gives the keys to a pane that is there, else the first on screen', () => {
     const w = run(NONE, show('chat:api', 'right'), show('task:7', 'left'));
     const [l, r] = [first(w.left!.root).id, first(w.right!.root).id];

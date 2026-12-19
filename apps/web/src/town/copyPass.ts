@@ -3,7 +3,7 @@
 // screen's pixels, found by their object ids, show the frame of the moment of what its agent does (monitors.tsx).
 import { FLAGS_W, IS } from '#src/town/cover.ts';
 import { bindOn, cornersOf, programOf, readyOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
-import { DARK, DIM, KIND_NUMBER, LINES, PAGE, type ScreenAt } from '#src/town/monitors.tsx';
+import { DARK, DIM, KIND_NUMBER, LINES, PAGE, WEB, type ScreenAt } from '#src/town/monitors.tsx';
 
 /** The most shadows a picture darkens. */
 const SHADOWS = 64;
@@ -15,11 +15,18 @@ const VERTEX = `#version 300 es
 in vec2 corner;
 void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
 
-/** A screen's frame `f` at (x, y) of a screen w by h: 0 blank, 1 ink, 2 the cursor (the sums of monitors.tsx). */
+/** A screen's frame `f` at (x, y) of a screen w by h: 0 blank, 1 ink, 2 the cursor, 3 a page's address strip (the sums of
+ *  monitors.tsx). */
 const PAINTER = `
 int lengthOf(int line, int w) { return max(3, (w * (455 + 55 * ((line * 7919) % 13)) + 650) / 1300); }
 bool ink(int line, int x, int w) { return x >= 1 && x < lengthOf(line, w) && (x + line * 3) % 6 != 5; }
 int painted(int kind, int f, int x, int y, int w, int h) {
+  if (kind == ${KIND_NUMBER.page}) {
+    int strip = max(1, h / 5);
+    if (y < strip) return 3;
+    int row = y - strip - 1;
+    return row >= 0 && row % 2 == 0 && ink(row / 2, x, w) ? 1 : 0;
+  }
   if (kind != ${KIND_NUMBER.type}) return ((y + f) % 2 == 0 && ink(((y + f) / 2) % ${LINES}, x, w)) ? 1 : 0;
   int rows = max(1, (h + 1) / 2);
   int line = 0;
@@ -77,8 +84,9 @@ void screen(ivec2 p, ivec2 r) {
     int kind = screenAt[k].y;
     int ink = painted(kind, screenAt[k].z, q.x, q.y, screenBox[k].z, screenBox[k].w);
     bool terminal = kind == ${KIND_NUMBER.terminal};
-    float s = ink == 2 ? ${(DIM * DIM).toFixed(4)} : ink == 1 ? (terminal ? 1.0 : ${DIM.toFixed(4)}) : (terminal ? ${DARK.toFixed(4)} : 1.0);
+    float s = ink == 2 ? ${(DIM * DIM).toFixed(4)} : ink >= 1 ? (terminal ? 1.0 : ${DIM.toFixed(4)}) : (terminal ? ${DARK.toFixed(4)} : 1.0);
     float page = kind == ${KIND_NUMBER.type} && ink == 0 ? ${PAGE.toFixed(4)} : 0.0;
+    if (kind == ${KIND_NUMBER.page}) page = ink == 0 ? ${WEB[0].toFixed(4)} : ink == 3 ? ${WEB[1].toFixed(4)} : ${WEB[2].toFixed(4)};
     colour = vec4(glow * s + (1.0 - glow * s) * page, 1.0);
     return;
   }

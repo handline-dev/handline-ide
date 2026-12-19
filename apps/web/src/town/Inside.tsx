@@ -17,7 +17,8 @@ import { useFounder, useWalker } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
-import { MotionsOf } from '#src/town/monitors.tsx';
+import { KindsOf, screenKind } from '#src/town/monitors.tsx';
+import { Globes } from '#src/town/Globes.tsx';
 import { stageLooks, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { useErrands } from '#src/town/errands.ts';
 import { fitAround, litFrame, roomFit } from '#src/town/pan.ts';
@@ -289,7 +290,7 @@ function InRoom({
   } else if (through && (!swing || (swing.crowd && swing.way === 'shut'))) setSwing({ way: 'open', out: through === 'out', crowd: true });
   else if (!through && swing?.crowd && swing.way === 'open') setSwing({ way: 'shut', out: swing.out, crowd: true });
   // How each moves and what its screen shows, from the newest people: the drawing is not made again for it.
-  const motions = new Map(house.people.map((p) => [p.key, p.motion ?? null]));
+  const kinds = new Map(house.people.map((p) => [p.key, screenKind(p.motion, { page: !!p.pages?.length })]));
   const things = thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) });
   // As they stand when a walk ends, not when it was clicked.
   const thingsNow = useRef(things);
@@ -345,7 +346,7 @@ function InRoom({
         >
           {pw > 0 && (
             <>
-              <MotionsOf value={motions}>
+              <KindsOf value={kinds}>
                 <div
                   className="relative"
                   style={{ width: drawn.w * scale, height: drawn.h * scale }}
@@ -393,8 +394,9 @@ function InRoom({
                     </>
                   )}
                 </div>
-              </MotionsOf>
+              </KindsOf>
               {!demo && !editing && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
+              {!demo && !editing && !previewed && <Globes house={house} crowd={crowd} scale={scale} />}
               {held?.arranged && !editing && <Told held={held} scale={scale} undoes={undoes} />}
               {held && pinned && !editing && (
                 <Hanging

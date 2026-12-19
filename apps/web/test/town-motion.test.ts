@@ -101,4 +101,10 @@ describe('screens', () => {
       'scroll',
     ]);
   });
+
+  it('show a still page while a web page is open, whatever the agent does', () => {
+    const page = { page: true };
+    expect([screenKind('writing', page), screenKind(null, page)]).toEqual(['page', 'page']);
+    expect(framesOf('page', 20)).toBe(1);
+  });
 });

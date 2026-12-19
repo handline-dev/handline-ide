@@ -1,6 +1,6 @@
 // What the town draws, from what the app already reads: a house per workspace with its lead and its people, and how many of the founder's
 // turn the daemon counts in it.
-import type { AgentLook, AgentView, PendingRequest, Workspace } from '@handline/client';
+import type { AgentLook, AgentScreen, AgentView, PendingRequest, Workspace } from '@handline/client';
 import { activityOf, type Activity, EMPTY_DIRECTORY, nameOf, withSeats } from '@handline/app-core/shared';
 import { holdLine, waitsOf } from '#src/layout/agentList.ts';
 import type { Waited } from '#src/ui/waitWords.ts';
@@ -44,6 +44,8 @@ export type Person = {
   helper?: boolean;
   /** What its name tag says in the HQ, among people of every office: its office's name and its own. */
   tag?: string;
+  /** The web pages it has open (its browser screen): its monitor shows a page and a globe by its name opens it. */
+  pages?: AgentScreen[];
   /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none;
    *  `more`, how many more wait than stand, said on the first's tag. */
   visit?: { tag: string; more?: number };
@@ -97,6 +99,7 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
   motion: motionOf(townActivity(a), a.doing?.text, { background: backgroundWork(a) }),
   unread: a.founder_unread ?? 0,
   waits: waitsOf(a),
+  pages: (a.screens ?? []).filter((s) => s.source === 'browser'),
 });
 
 /** The town from workspaces.list, agents.list and the founder's turn with its count by workspace (requests.view), at `now`. */

@@ -85,7 +85,9 @@ export const workDesk = piece(
     const sits = placeOf(p) === 'desk' || turned;
     const chair = `chair:${p.key}`;
     paperDesk({ put, x, z, tag: `desk:${p.key}`, n: p.queue });
-    const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);
+    // A web page open lights its screen with the page, whatever it does.
+    const page = !!p.pages?.length;
+    const lit = (page || LIT.includes(p.activity)) && !ctx.dark.has(p.key);
     const working = lit && atWork(p.activity);
     if (down) {
       // Across its desk, facing the camera: the screen's back toward us, the chair on the desk's far side, the sitter on its seat; resting,
@@ -101,7 +103,15 @@ export const workDesk = piece(
         ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - ACROSS_SEAT, how: 'desk', chair, turned: true, down: true, pulled });
       return;
     }
-    F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit, ...(working && { tag: screenOf(p.key), beat: p.key }) });
+    F.screen({
+      put,
+      x: x + 0.17,
+      z: z - 0.2,
+      y: F.DESK_TOP,
+      lit,
+      ...((working || (lit && page)) && { tag: screenOf(p.key) }),
+      ...(working && { beat: p.key }),
+    });
     F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP, mouse: 0.34 });
     // In front of the plant, when it has one.
     if (sits) F.deskLamp({ put, x: x + 0.03, z: z - (deco === 'plant' ? 0.15 : 0.36), y: F.DESK_TOP });
