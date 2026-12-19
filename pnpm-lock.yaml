@@ -150,6 +150,9 @@ importers:
       expo-sharing:
         specifier: ~58.0.24
         version: 58.0.24(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.2.18)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
+      expo-speech:
+        specifier: ~58.0.4
+        version: 58.0.4(expo@58.1.3)
       expo-sqlite:
         specifier: ~58.0.19
         version: 58.0.19(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.2.18)(react@19.3.0))(react@19.3.0)
@@ -4328,6 +4331,11 @@ packages:
       expo: '*'
       react: '*'
       react-native: '*'
+
+  expo-speech@58.0.4:
+    resolution: {integrity: sha512-AOwi6VkWfLh4OVUlK1bpvMqTgXHVMqcb+sqBu+mHfiCp4DZpsdDC7JGJEterXz7jdF9qPFwqwrtIarA2EaDHuQ==}
+    peerDependencies:
+      expo: '*'
 
   expo-sqlite@58.0.19:
     resolution: {integrity: sha512-h9BHTXQFdl/u41W6J8ftFQcxCn2D8AWSdi3hBDOeoMc+da+emEVWwQZJ98z8Q4LPyYt/icgYcHUAmr3FfIghyg==}
@@ -10952,6 +10960,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
       - typescript
+
+  expo-speech@58.0.4(expo@58.1.3):
+    dependencies:
+      expo: 58.1.3(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.2.18)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
 
   expo-sqlite@58.0.19(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.7)(@types/react@19.2.18)(react@19.3.0))(react@19.3.0):
     dependencies:

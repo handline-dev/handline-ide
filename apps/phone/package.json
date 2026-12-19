@@ -41,6 +41,7 @@
     "expo-image": "~58.0.19",
     "expo-image-picker": "~58.0.10",
     "expo-sharing": "~58.0.24",
+    "expo-speech": "~58.0.4",
     "expo-sqlite": "~58.0.19",
     "fast-png": "^8.0.0",
     "lucide-react-native": "^1.52.0",

@@ -15,7 +15,8 @@ export default {
   electronVersion: createRequire(import.meta.url)('electron/package.json').version,
   productName: 'Handline',
   directories: { output: 'release' },
-  files: ['dist/**', 'assets/**', 'package.json'],
+  // A checkout's speech helper (build.ts) stays out: the bundle carries the one built for its architecture.
+  files: ['dist/**', '!dist/handline-voice', 'assets/**', 'package.json'],
   // The web build, and the daemon, CLI and tmux that `tools/build-darwin.sh` and `tools/build-tmux.sh` made: main.ts finds them under Resources when the app is packaged.
   extraResources: [
     { from: '../web/dist', to: 'web' },
@@ -25,6 +26,8 @@ export default {
     { from: `${bin}/tmux`, to: 'bin/tmux' },
     // Handline Agent, the helper every agent's program starts through so macOS asks for it under its own name (tools/build-agent-start.sh).
     { from: `${bin}/Handline Agent.app`, to: 'bin/Handline Agent.app' },
+    // The speech helper (tools/build-voice.sh): push-to-talk and reading aloud with macOS's own speech (src/voice-app.ts).
+    { from: `${bin}/handline-voice`, to: 'bin/handline-voice' },
     { from: `${bin}/licenses`, to: 'licenses' },
   ],
   // The link page's Open in the Handline app opens handline://pair links in this app (main.ts open-url).
@@ -44,6 +47,11 @@ export default {
     notarize: developerId,
     entitlements: developerId ? 'assets/entitlements.mac.plist' : undefined,
     entitlementsInherit: developerId ? 'assets/entitlements.mac.plist' : undefined,
+    // What macOS shows when the speech helper, which runs as the app's child, first asks.
+    extendInfo: {
+      NSMicrophoneUsageDescription: 'Handline hears you while you hold the microphone button.',
+      NSSpeechRecognitionUsageDescription: 'Handline turns what you say into text on this Mac.',
+    },
   },
   dmg: { sign: false, artifactName: 'Handline-${version}-${arch}.${ext}' },
   // A release build (.github/workflows/mac-release.yml) names its repo and channel: electron-builder writes latest-mac.yml beside the zip

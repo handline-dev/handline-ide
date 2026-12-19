@@ -11,7 +11,8 @@
     "./requests": "./src/areas/requests.ts",
     "./shared": "./src/areas/shared.ts",
     "./tasks": "./src/areas/tasks.ts",
-    "./usage": "./src/areas/usage.ts"
+    "./usage": "./src/areas/usage.ts",
+    "./voice": "./src/areas/voice.ts"
   },
   "imports": {
     "#src/*": "./src/*"

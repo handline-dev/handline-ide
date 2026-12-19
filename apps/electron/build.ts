@@ -1,6 +1,7 @@
 // Bundles the main process to dist/main.cjs and the preload to dist/preload.cjs: Electron runs CommonJS, and our packages are TypeScript source.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import process from 'node:process';
 import { build, type BuildOptions } from 'esbuild';
 
 const common: BuildOptions = {
@@ -24,3 +25,18 @@ try {
   /* not a git checkout: the build has no id, and no mismatch is told */
 }
 fs.writeFileSync('dist/build.json', JSON.stringify({ sha }) + '\n');
+
+// The speech helper a checkout's app runs (src/voice-app.ts); the installed app carries its own (package.ts). Built again only when its
+// sources changed; a Mac without the Swift compiler runs without speech.
+if (process.platform === 'darwin') {
+  const out = 'dist/handline-voice';
+  const sources = ['../../tools/voice/main.swift', '../phone/modules/handline-link/ios/Dictation.swift', '../../tools/build-voice.sh'];
+  const built = fs.existsSync(out) ? fs.statSync(out).mtimeMs : 0;
+  if (sources.some((f) => fs.statSync(f).mtimeMs > built)) {
+    try {
+      execFileSync('bash', ['../../tools/build-voice.sh', process.arch === 'x64' ? 'amd64' : 'arm64', 'dist'], { stdio: 'inherit' });
+    } catch {
+      console.warn('build: the speech helper did not build; the app runs without speech');
+    }
+  }
+}

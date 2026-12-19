@@ -67,6 +67,14 @@ export const CHANNELS = {
   note: 'handline:note',
   macAccess: 'handline:macAccess',
   fixMacAccess: 'handline:fixMacAccess',
+  voiceLanguage: 'handline:voiceLanguage',
+  voiceListen: 'handline:voiceListen',
+  voiceEnd: 'handline:voiceEnd',
+  voiceVoices: 'handline:voiceVoices',
+  voiceSay: 'handline:voiceSay',
+  voiceSpeech: 'handline:voiceSpeech',
+  voiceSettings: 'handline:voiceSettings',
+  voiceEvent: 'handline:voiceEvent',
 } as const;
 
 /** The part of an IPC event this checks: the frame that sent it. */

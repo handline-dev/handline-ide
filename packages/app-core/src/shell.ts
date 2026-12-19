@@ -3,6 +3,7 @@
 
 import type { Methods, RegistryKey, SettingsChanges, WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
+import type { ShellVoice } from '#src/voice-shell.ts';
 
 /** A daemon notice to the app that serves web tabs, or the shell's own word. webtab_person is anyone's use of a tab an agent drives, from
  * a watch too; webtab_pressed only the person's on this Mac, on any tab. window_focus is the system's: the window cannot tell a press in a
@@ -142,6 +143,8 @@ export interface ShellDaemon {
 export interface ShellApi {
   /** Present when the shell is there; a change that breaks a call makes it 2. */
   api: 1;
+  /** Speech on the device: push-to-talk dictation and reading aloud. Its calls answer unavailable off a Mac or without the helper. */
+  voice?: ShellVoice;
   /** The least size the window may be resized to, so the layout's panes keep their minimum. Absent from a shell without windows. */
   minSize?(s: { width: number; height: number }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Open a path a message holds in the default app, or reveal it when it is something that runs. Absent in a shell that lacks it. */

@@ -48,6 +48,7 @@ import { readBuildSha } from '#src/build-id.ts';
 import { removeOldService } from '#src/old-service.ts';
 import { cliState, keepCliLinked, linkCli } from '#src/cli.ts';
 import { followGestures } from '#src/history-gestures.ts';
+import { handleVoice } from '#src/voice-app.ts';
 
 const env = (k: string) => process.env[`HANDLINE_${k}`];
 /** The same rule the daemon uses: the environment's, else ~/.handline. */
@@ -218,6 +219,7 @@ function handleDevices(origin: string): void {
   ipcMain.handle(CHANNELS.deviceSwipe, (e, arg) => devices.swipe(e, arg));
   ipcMain.handle(CHANNELS.deviceText, (e, arg) => devices.text(e, arg));
   handleMacAccess(origin);
+  handleVoice(origin, carried?.voice ?? path.join(import.meta.dirname, 'handline-voice'), () => live()?.webContents ?? null);
 }
 
 /** This Mac's own relay door, which the shell's connection and the window may reach its master through. */

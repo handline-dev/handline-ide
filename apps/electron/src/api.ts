@@ -1,5 +1,6 @@
 // window.handline as the page sees it, made from the preload's ipcRenderer (docs/electron-bridge.md). Calls return a result and never throw.
 import type { NavigateTo, ShellApi, ShellWebTabNotice, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
+import type { ShellVoice, ShellVoiceEvent } from '@handline/app-core/voice';
 import { CHANNELS } from '#src/bridge.ts';
 
 export interface Ipc {
@@ -120,6 +121,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
       cb(full);
       return () => void fullListeners.delete(cb);
     },
+    voice: voiceApi(ipc, call),
     settingsGet: (a) => call(CHANNELS.settingsGet, a ?? {}),
     settingsSet: (a) => call(CHANNELS.settingsSet, a),
     onNavigate(cb) {
@@ -128,6 +130,25 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
       return () => {
         if (listener === cb) listener = null;
       };
+    },
+  };
+}
+
+/** window.handline.voice: each call its own channel, the helper's events on one. */
+function voiceApi(ipc: Ipc, call: ReturnType<typeof invoker>): ShellVoice {
+  const listeners = new Set<(e: ShellVoiceEvent) => void>();
+  ipc.on(CHANNELS.voiceEvent, (_e, v) => listeners.forEach((f) => f(v as ShellVoiceEvent)));
+  return {
+    language: () => call(CHANNELS.voiceLanguage),
+    listen: (lang) => call(CHANNELS.voiceListen, lang),
+    end: (how) => call(CHANNELS.voiceEnd, how),
+    voices: () => call(CHANNELS.voiceVoices),
+    say: (a) => call(CHANNELS.voiceSay, a),
+    speech: (what) => call(CHANNELS.voiceSpeech, what),
+    openSettings: (what) => call(CHANNELS.voiceSettings, what),
+    onEvent(f) {
+      listeners.add(f);
+      return () => void listeners.delete(f);
     },
   };
 }

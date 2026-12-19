@@ -31,6 +31,7 @@ for (const arch of archs) {
   run({ cmd: 'bash', args: ['tools/build-darwin.sh', version, goarch, bin] });
   run({ cmd: 'bash', args: ['tools/build-tmux.sh', goarch, bin] });
   run({ cmd: 'bash', args: ['tools/build-agent-start.sh', goarch, bin] });
+  run({ cmd: 'bash', args: ['tools/build-voice.sh', goarch, bin] });
   const out = path.join(release, arch);
   run({
     cmd: 'pnpm',

@@ -1,0 +1,189 @@
+// The shell's side of window.handline.voice: the page's calls checked and passed to handline-voice (tools/voice), the helper that
+// hears and speaks with macOS's own speech, and its events sent back to the page. The helper starts at the first call and is started
+// again after it exits; a reading it leaves unfinished is told as an error.
+import type { Fail } from '@handline/app-core/shared';
+import type { ShellVoiceEvent } from '@handline/app-core/voice';
+import { bad, fromWindow, type Sender } from '#src/bridge.ts';
+
+export interface VoiceChild {
+  write(line: string): void;
+  onLine(f: (line: string) => void): void;
+  onExit(f: () => void): void;
+}
+
+export interface VoiceDeps {
+  platform: string;
+  /** The helper's path; null when this build has none. */
+  helper: string | null;
+  start(path: string): VoiceChild;
+  /** The system's preferred languages, first first. */
+  languages(): string[];
+  /** Sends an event to the app window. */
+  send(e: ShellVoiceEvent): void;
+  openExternal(url: string): Promise<void>;
+  voicesMs?: number;
+}
+
+type Done = { ok: true } | Fail<'bad_request' | 'unavailable'>;
+
+const LANG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8}){0,3}$/;
+const MAX_TEXT = 4000;
+const MAX_VOICE = 200;
+const PANE = {
+  microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+  speech: 'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
+} as const;
+const EVENTS = new Set(['started', 'partial', 'final', 'level', 'ended', 'denied', 'failed', 'said']);
+
+interface Say {
+  n: number;
+  text: string;
+  voice: string | null;
+  lang: string;
+}
+
+function isSay(arg: unknown): arg is Say {
+  const a = (arg ?? {}) as Record<string, unknown>;
+  const exact = Object.keys(a).sort().join(',') === 'lang,n,text,voice' && Number.isSafeInteger(a.n);
+  const text = typeof a.text === 'string' && a.text.length <= MAX_TEXT;
+  const voice = a.voice === null || (typeof a.voice === 'string' && a.voice.length <= MAX_VOICE);
+  const lang = typeof a.lang === 'string' && LANG.test(a.lang);
+  return exact && text && voice && lang;
+}
+
+export class ShellVoiceCalls {
+  private child: VoiceChild | null = null;
+  private saying = new Set<number>();
+  private listening = false;
+  private wantVoices: ((v: unknown) => void)[] = [];
+  private origin: string;
+  private d: VoiceDeps;
+
+  constructor(origin: string, d: VoiceDeps) {
+    this.origin = origin;
+    this.d = d;
+  }
+
+  language(e: Sender): { ok: true; language: string } | Fail<'bad_request' | 'unavailable'> {
+    const no = this.refuse(e);
+    if (no) return no;
+    return { ok: true, language: this.d.languages().find((l) => LANG.test(l)) ?? 'en-US' };
+  }
+
+  listen(e: Sender, lang: unknown): Done {
+    const no = this.refuse(e);
+    if (no) return no;
+    if (typeof lang !== 'string' || !LANG.test(lang)) return bad('listen takes a language tag such as ko-KR');
+    this.listening = true;
+    return this.op({ op: 'listen', lang });
+  }
+
+  end(e: Sender, how: unknown): Done {
+    const no = this.refuse(e);
+    if (no) return no;
+    if (how !== 'stop' && how !== 'cancel') return bad('end takes stop or cancel');
+    return this.op({ op: how });
+  }
+
+  async voices(e: Sender): Promise<{ ok: true; voices: unknown[] } | Fail<'bad_request' | 'unavailable'>> {
+    const no = this.refuse(e);
+    if (no) return no;
+    const sent = this.op({ op: 'voices' });
+    if (!sent.ok) return sent;
+    const voices = await new Promise<unknown>((resolve) => {
+      this.wantVoices.push(resolve);
+      setTimeout(() => resolve(null), this.d.voicesMs ?? 5000);
+    });
+    return Array.isArray(voices) ? { ok: true, voices } : { ok: false, code: 'unavailable', message: 'the voices did not come' };
+  }
+
+  say(e: Sender, arg: unknown): Done {
+    const no = this.refuse(e);
+    if (no) return no;
+    if (!isSay(arg)) return bad(`say takes { n, text (at most ${MAX_TEXT}), voice (an id or null), lang }`);
+    const r = this.op({ op: 'say', ...arg });
+    if (r.ok) this.saying.add(arg.n);
+    return r;
+  }
+
+  speech(e: Sender, what: unknown): Done {
+    const no = this.refuse(e);
+    if (no) return no;
+    if (what !== 'pause' && what !== 'resume' && what !== 'hush') return bad('speech takes pause, resume or hush');
+    if (what === 'hush') this.saying.clear();
+    return this.op({ op: what });
+  }
+
+  async openSettings(e: Sender, what: unknown): Promise<Done> {
+    const no = this.refuse(e);
+    if (no) return no;
+    if (what !== 'microphone' && what !== 'speech') return bad('openSettings takes microphone or speech');
+    try {
+      await this.d.openExternal(PANE[what]);
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        code: 'unavailable',
+        message: `System Settings did not open: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /** The page went away (a reload, a closed window): its hold and its reading end with it. */
+  reset(): void {
+    if (!this.child) return;
+    this.saying.clear();
+    this.listening = false;
+    this.op({ op: 'cancel' });
+    this.op({ op: 'hush' });
+  }
+
+  private refuse(e: Sender): Fail<'bad_request' | 'unavailable'> | null {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    if (this.d.platform !== 'darwin' || !this.d.helper) return { ok: false, code: 'unavailable', message: 'no speech on this device' };
+    return null;
+  }
+
+  private op(cmd: Record<string, unknown>): Done {
+    try {
+      this.started().write(JSON.stringify(cmd) + '\n');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, code: 'unavailable', message: `speech did not start: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  }
+
+  private started(): VoiceChild {
+    if (this.child) return this.child;
+    const child = this.d.start(this.d.helper!);
+    this.child = child;
+    child.onLine((line) => {
+      if (this.child === child) this.heard(line);
+    });
+    child.onExit(() => {
+      if (this.child !== child) return;
+      this.child = null;
+      for (const n of this.saying) this.d.send({ ev: 'said', n, error: 'speech stopped' });
+      this.saying.clear();
+      if (this.listening) this.d.send({ ev: 'failed', message: 'speech stopped' });
+      this.listening = false;
+      this.wantVoices.splice(0).forEach((f) => f(null));
+    });
+    return child;
+  }
+
+  private heard(line: string): void {
+    let e: Record<string, unknown>;
+    try {
+      e = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (e.ev === 'voices') return this.wantVoices.splice(0).forEach((f) => f(e.voices));
+    if (typeof e.ev !== 'string' || !EVENTS.has(e.ev)) return;
+    if (e.ev === 'said') this.saying.delete(e.n as number);
+    if (e.ev === 'ended' || e.ev === 'denied' || (e.ev === 'failed' && this.listening)) this.listening = false;
+    this.d.send(e as ShellVoiceEvent);
+  }
+}
