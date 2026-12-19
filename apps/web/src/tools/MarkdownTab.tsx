@@ -1,4 +1,5 @@
 import { classify, sentence, useDocCalls, useRead, useServes } from '@handline/app-data';
+import { useKept } from '@handline/app-react';
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import {
@@ -59,8 +60,8 @@ export function MarkdownTab({
   const [path, setPath] = usePersisted(`tab/${tab}/path`, start);
   const [mode, setMode] = usePersisted<Mode>(`tab/${tab}/mode`, 'markdown');
   // The file the editor was opened on: a new file keeps its editor when it is named, so what was written stays.
-  const [opened, setOpened] = useState(path);
-  const [typed, setTyped] = useState(path);
+  const [opened, setOpened] = useKept('markdown:opened', path);
+  const [typed, setTyped] = useKept('markdown:typed', path);
   const [status, setStatus] = useState<SyncStatus>('loading');
   // Why the file could not be opened: it stands in the editor's place.
   const [unread, setUnread] = useState<unknown>(null);

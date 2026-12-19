@@ -1,6 +1,7 @@
 // A board, an easel or a screen clicked in an office: what hangs on it, who hung it and when, each opened the app's way; Add hangs a
 // link, a page of the app, a file or a picture; its hanger or the founder takes one down; the founder's Lock and "Shared with the team".
 // On a phone it only shows and opens.
+import { useKept } from '@handline/app-react';
 import { useReadAttachment } from '@handline/app-data';
 import { AppWindow, Check, Eye, File, Image, Link2, Lock, Plus, X, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
@@ -42,7 +43,7 @@ export type Viewer = {
 
 /** The pins of `piece` and what may be done with them. */
 export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer: Viewer; h: Hanging; onClose: () => void }) {
-  const [adding, setAdding] = useState<'link' | 'page' | null>(null);
+  const [adding, setAdding] = useKept<'link' | 'page' | null>('hang:adding', null);
   const files = useRef<HTMLInputElement>(null);
   const [fileKind, setFileKind] = useState<'file' | 'picture'>('file');
   const pins = piece.pins ?? [];
@@ -136,8 +137,13 @@ function AddRef({
   /** Whether a hang of this address is on its way (the office change's own pending). */
   sending: (ref: string) => boolean;
 }) {
-  const [ref, setRef] = useState('');
-  const [title, setTitle] = useState('');
+  const [ref, setRef, dropRef] = useKept(`hang:${kind}:ref`, '');
+  const [title, setTitle, dropTitle] = useKept(`hang:${kind}:title`, '');
+  const done = () => {
+    dropRef();
+    dropTitle();
+    onDone();
+  };
   // The address sent, so the button stays busy while it is on its way whatever the field holds meanwhile.
   const [sent, setSent] = useState<string | null>(null);
   const sending = sent !== null && sendingRef(sent);
@@ -146,7 +152,7 @@ function AddRef({
     if (!ref.trim() || why || sending) return;
     setSent(ref.trim());
     const ok = await onHang(ref.trim(), title.trim());
-    if (ok) onDone();
+    if (ok) done();
   };
   const send = (e: FormEvent) => {
     e.preventDefault();

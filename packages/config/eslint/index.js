@@ -5,5 +5,5 @@ export { copy, copyRule } from '#eslint/copy.js';
 export { limits } from '#eslint/limits.js';
 export { areas, RELATIVE_CALL, unit } from '#eslint/boundaries.js';
 export { READABILITY } from '#eslint/readability.js';
-export { alertRule, asyncClickRule, emptyCatchRule } from '#eslint/actions.js';
+export { alertRule, asyncClickRule, emptyCatchRule, keptRule } from '#eslint/actions.js';
 export { keysRule } from '#eslint/keys.js';

@@ -63,7 +63,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNow } from '@handline/app-react';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 
 /** The send fields that put a message under the one it answers: a message, or an item of the agent's. */
 function replyTo(to: { kind: string; id: number; quote?: string } | null) {
@@ -110,7 +110,7 @@ export function Chat({ agent }: { agent: string }) {
   });
   useEffect(() => takeToChat(agent, (m, send) => marked.current.add(m, send)), [agent]);
   // The message the next one replies to, picked by Reference or Quote.
-  const [reply, setReply] = useTabState<Reply | null>('reply', null);
+  const [reply, setReply] = useKept<Reply | null>('reply', null);
   const alongside = useAlongside(agent);
   const row = useAgents().data?.agents.find((a) => a.key === agent);
   // The stream's scroll hears of a send through this, once the stream is drawn.

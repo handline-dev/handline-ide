@@ -56,6 +56,7 @@ export function WebFind({ tab, asked, onClose }: { tab: string; asked: number; o
           className="h-7"
           placeholder="Find in page"
           aria-label="Find in page"
+          // eslint-disable-next-line kept/use-kept -- a search box starts empty each time it opens
           value={text}
           onChange={(e) => change(e.target.value)}
           onFocus={(e) => e.target.select()}

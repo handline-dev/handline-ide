@@ -1,5 +1,6 @@
 // Add person: the sign-in when this master is not signed in yet and the owner's own name, each the first time only; then the role, then
 // the invite link to send.
+import { useKept } from '@handline/app-react';
 import type { Person } from '@handline/client';
 import { ArrowRight, Check, Copy, Link2, ShieldCheck, User } from 'lucide-react';
 import { useEffect, useState, type SubmitEvent } from 'react';
@@ -21,7 +22,7 @@ const ROLES = [
 ];
 
 function NameStep({ next }: { next: () => void }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useKept('add-person:name', '');
   const w = usePeopleWrites();
   const call = useAction();
   const typed = name.trim();
@@ -46,7 +47,7 @@ function NameStep({ next }: { next: () => void }) {
 }
 
 function RoleStep({ made }: { made: (link: string) => void }) {
-  const [role, setRole] = useState<Person['role']>('member');
+  const [role, setRole] = useKept<Person['role']>('add-person:role', 'member');
   const w = usePeopleWrites();
   const call = useAction();
   return (

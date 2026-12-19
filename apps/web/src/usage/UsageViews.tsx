@@ -14,7 +14,7 @@ import { AccountName } from '#src/usage/AccountName.tsx';
 import { Bot, ChartColumn, ChevronRight, Cpu, Info, KeyRound } from 'lucide-react';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useState, type ReactNode } from 'react';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 
 /** The colours that tell agents apart in a stack (the chart series). */
 const SERIES = ['bg-series-1', 'bg-series-2', 'bg-series-3', 'bg-series-4', 'bg-series-5', 'bg-series-6'];
@@ -120,7 +120,7 @@ const size = (u: Use) => u.cost;
  * and under it each agent with its total and a row per account it ran on. A team opens and closes. */
 export function ByAgent({ win }: { win: Win }) {
   const { loaded, use } = usePlanned(win);
-  const [shut, setShut] = useTabState<string[]>('shut', []);
+  const [shut, setShut] = useKept<string[]>('shut', []);
   const keep = useKeepPlace(shut);
   const dir = useDirectory();
   type Agent = Use & { name: string; accounts: { account: string; use: Use }[]; machines: Set<string> };

@@ -1,9 +1,10 @@
 import { baseName } from '#src/format/path.ts';
 // A project's setup: the files copied and the script run in every new worktree an agent gets, and how the last one went.
+import { useKept } from '@handline/app-react';
 import { classify, sentence, useWrite } from '@handline/app-data';
 import { RpcError, type Repo } from '@handline/client';
 import { Check, TriangleAlert } from 'lucide-react';
-import { useState, type KeyboardEvent, type SubmitEvent, type ChangeEvent } from 'react';
+import { type KeyboardEvent, type SubmitEvent, type ChangeEvent } from 'react';
 import { agoOrDate } from '@handline/app-core/shared';
 import { Button } from '#src/ui/Button.tsx';
 import { Field } from '#src/ui/Field.tsx';
@@ -22,8 +23,13 @@ export function setupSummary(s: Repo['setup']): string {
 }
 
 export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void }) {
-  const [copy, setCopy] = useState(repo.setup.copy.join('\n'));
-  const [script, setScript] = useState(repo.setup.script);
+  const [copy, setCopy, dropCopy] = useKept(`setup-copy:${repo.path}`, repo.setup.copy.join('\n'));
+  const [script, setScript, dropScript] = useKept(`setup-script:${repo.path}`, repo.setup.script);
+  const leave = () => {
+    dropCopy();
+    dropScript();
+    close();
+  };
   const save = useWrite('repo.set');
   const fail = save.error ? classify(save.error) : null;
   const field = save.error instanceof RpcError ? save.error.data?.field : undefined;
@@ -40,7 +46,7 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
-    save.mutate({ path: repo.path, copy: paths, script: script.trim() }, { onSuccess: close });
+    save.mutate({ path: repo.path, copy: paths, script: script.trim() }, { onSuccess: leave });
   };
   const editCopy = (e: ChangeEvent<HTMLTextAreaElement>) => {
     setCopy(e.target.value);
@@ -63,7 +69,7 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
         <Button type="submit" variant="primary" icon={<Check />} disabled={!changed} busy={save.isPending}>
           Save
         </Button>
-        <Button onClick={close}>Cancel</Button>
+        <Button onClick={leave}>Cancel</Button>
       </div>
     </form>
   );

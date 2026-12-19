@@ -1,7 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { listeners } from '#src/persist/store.ts';
 import { ArrowLeft, Check, X } from 'lucide-react';
-import { useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent, type KeyboardEvent, type RefObject } from 'react';
+import { KeptScope, kept, useKept } from '@handline/app-react';
+import { useRef, useSyncExternalStore, type ReactNode, type SubmitEvent, type KeyboardEvent, type RefObject } from 'react';
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -116,19 +117,22 @@ function Shown({ e, narrow }: { e: Entry; narrow: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const mustAnswer = e.options.dismissible === false;
   const dismiss = () => void close(e.id, undefined);
+  // What its fields kept (useKept) goes as it closes.
+  const gone = (open: boolean) => {
+    if (!open) set(entries.filter((x) => x.id !== e.id));
+    if (!open) kept.dropScope(`modal:${e.id}`);
+  };
   return (
     <Dialog.Root
       open={e.open}
       disablePointerDismissal={mustAnswer}
       onOpenChange={dismissesBy(() => !mustAnswer && dismiss())}
-      onOpenChangeComplete={(open) => {
-        if (!open) set(entries.filter((x) => x.id !== e.id));
-      }}
+      onOpenChangeComplete={gone}
     >
       <Dialog.Portal>
         <Layer open={e.open} dismiss={dismiss} mustAnswer={mustAnswer} root={root} />
         <Backdrop narrow={narrow} viewport={root}>
-          {wrap(e.scope, e.node)}
+          <KeptScope.Provider value={`modal:${e.id}`}>{wrap(e.scope, e.node)}</KeptScope.Provider>
         </Backdrop>
       </Dialog.Portal>
     </Dialog.Root>
@@ -347,7 +351,7 @@ function PromptBody({
   long: boolean;
   run?: (value: string) => Promise<unknown>;
 }) {
-  const [value, setValue] = useState(initial);
+  const [value, setValue] = useKept('prompt', initial);
   const call = useAction();
   const line = useSelectWhen<HTMLInputElement>(!long);
   // A second Enter while the call runs sends nothing more.

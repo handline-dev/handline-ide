@@ -1,4 +1,5 @@
 // A browser's own bar: Back, Forward, Reload or Stop, the address to type, and a loading line. The Web tab and an agent's browser screen share it.
+import { useKept } from '@handline/app-react';
 import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react';
 import { useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -40,8 +41,8 @@ export function BrowserBar({
   /** After the address (the page's own tools). */
   children?: ReactNode;
 }) {
-  const [typed, setTyped] = useState(at);
-  const [seen, setSeen] = useState(at);
+  const [typed, setTyped] = useKept('browser:typed', at);
+  const [seen, setSeen] = useKept('browser:seen', at);
   const [seenAsked, setSeenAsked] = useState(asked);
   if (at !== seen) {
     setSeen(at);

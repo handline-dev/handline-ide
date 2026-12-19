@@ -2,6 +2,7 @@
 import { withImages } from '@handline/app-core/shared';
 import { knownAttachments, useAgents, useNameOf, useWrite } from '@handline/app-data';
 import { ArrowRight, ChevronDown, Paperclip, Plus } from 'lucide-react';
+import { useKept } from '@handline/app-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { FolderChip, UploadChip, useAttachments } from '#src/chat/attachments.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -25,9 +26,10 @@ export function NewTaskButton({ agent, onGiven }: { agent: string | null; onGive
 }
 
 function NewTask({ agent, close }: { agent: string | null; close: (given?: boolean) => void }) {
-  const [to, setTo] = useState(agent);
-  const [title, setTitle] = useState('');
-  const [details, setDetails] = useState('');
+  const [to, setTo] = useKept('new-task:to', agent);
+  // Kept as the files are: closed without giving, the next New task opens with them.
+  const [title, setTitle, dropTitle] = useKept('new-task:title', '', { persist: true });
+  const [details, setDetails, dropDetails] = useKept('new-task:body', '', { persist: true });
   const [requestId] = useState(() => `new-task:${crypto.randomUUID()}`);
   const attach = useAttachments('new-task');
   const picker = useRef<HTMLInputElement>(null);
@@ -53,6 +55,8 @@ function NewTask({ agent, close }: { agent: string | null; close: (given?: boole
       {
         onSuccess: () => {
           attach.clear();
+          dropTitle();
+          dropDetails();
           close(true);
         },
         onSettled: () => {

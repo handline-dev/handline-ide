@@ -11,7 +11,7 @@ import { ChevronDown } from 'lucide-react';
 import { DiffView, REVEAL, type ViewFile } from '#src/changes/DiffView.tsx';
 import { useFocused } from '#src/layout/focus.ts';
 import type { Commenting } from '#src/changes/DiffRows.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { diffFiles, fileEstimate, noted } from '@handline/app-core/tasks';
 import { BarSlot, CommentBar, useTaskSender } from '#src/changes/CommentBar.tsx';
@@ -181,7 +181,7 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
   const ended = (sentAt: number) => !changes.commit && changes.commits.some((c) => Date.parse(c.at) > sentAt);
   // The commit the diff says it is of, not the one picked: while a pick loads, the diff before it is still the one on screen.
   const commenting = { drafts, boxes, view: changes.commit ?? 'all', commit: changes.commit ?? undefined, send, ended };
-  const [shut, setShut] = useTabState<string[]>(`shut:${task}:${commenting.view}`, []);
+  const [shut, setShut] = useKept<string[]>(`shut:${task}:${commenting.view}`, []);
   // A file asked for from elsewhere (a story's done line shown by a test in it) comes to the top, opened.
   const box = useRef<HTMLDivElement>(null);
   const show = (file: string) => {

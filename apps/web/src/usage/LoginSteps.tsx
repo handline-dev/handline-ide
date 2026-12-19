@@ -1,7 +1,8 @@
 // Adding an account in two numbered steps: open the login page, then paste its code (Claude) or type the shown code there (Codex, GitHub).
+import { useKept } from '@handline/app-react';
 import { useAccounts, useGithub, useWrite, why } from '@handline/app-data';
 import { Check, ExternalLink } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -47,7 +48,7 @@ function AccountSteps({ title, account, started, close }: { title: string; accou
   const row = useAccounts().data?.accounts.find((x) => x.name === account)?.login;
   const login = row?.login_id === started.login_id ? row : undefined;
   useLoginEnd(login?.state, close, () => cancel.mutate({ login_id: started.login_id }));
-  const [code, setCode] = useState('');
+  const [code, setCode] = useKept('login:code', '');
   const failed = login?.state === 'failed';
   const error = failed ? `Login failed: ${login.reason ?? ''}` : why(sendCode.error);
   if (started.device_code)

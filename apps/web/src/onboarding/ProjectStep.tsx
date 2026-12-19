@@ -1,7 +1,7 @@
 // The project step: a folder on this Mac, a repository copied from GitHub, or an empty start; the last step makes the workspace from it.
+import { useKept } from '@handline/app-react';
 import { useRead, useRepos } from '@handline/app-data';
 import { Check, Download, Folder, FolderOpen, Plus } from 'lucide-react';
-import { useState } from 'react';
 import { baseName, tilde } from '#src/format/path.ts';
 import { Installing, useInstall, useMissing } from '#src/install/install.tsx';
 import { setPicked, usePicked, type Picked } from '#src/onboarding/data/picked.ts';
@@ -22,10 +22,10 @@ export function ProjectStep() {
   const place = useMasterWord();
   const repos = useRepos().data?.repos ?? [];
   const folders = [...repos.map((r) => ({ path: r.path, name: r.name })), ...(recent.data?.folders ?? [])];
-  const [kind, setKind] = useState<Kind>(was?.kind ?? 'folder');
-  const [folder, setFolder] = useState(was?.kind === 'folder' ? { path: was.path, name: was.name } : null);
-  const [url, setUrl] = useState(was?.kind === 'clone' ? was.url : '');
-  const [name, setName] = useState(was?.kind === 'empty' ? was.name : '');
+  const [kind, setKind] = useKept<Kind>('onboarding:kind', was?.kind ?? 'folder');
+  const [folder, setFolder] = useKept('onboarding:folder', was?.kind === 'folder' ? { path: was.path, name: was.name } : null);
+  const [url, setUrl] = useKept('onboarding:url', was?.kind === 'clone' ? was.url : '');
+  const [name, setName] = useKept('onboarding:name', was?.kind === 'empty' ? was.name : '');
   const sel = folder ?? folders[0] ?? null;
   const noGit = useMissing('git') !== null;
   const git = useInstall('git');

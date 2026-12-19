@@ -1,5 +1,6 @@
 // The last step: the first thing to do, then Start makes the one workspace from what the project step picked and opens its lead's chat
 // in the mode picked, its first task sent.
+import { useKept } from '@handline/app-react';
 import { useCreateProgress, useDirectory, useRead, useRepos, useWrite } from '@handline/app-data';
 import { Play, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -33,8 +34,8 @@ export function AgentStep() {
     { title: 'Suggest 3 things to do', note: 'Changes nothing', task: LOOK_AROUND },
     factCards(facts.data)[0] ?? { title: 'Find and fix what is broken', note: '', task: FIX },
   ];
-  const [card, setCard] = useState(0);
-  const [own, setOwn] = useState('');
+  const [card, setCard] = useKept('onboarding:card', 0);
+  const [own, setOwn] = useKept('onboarding:own', '');
   const task = own.trim() || cards[card].task;
   const pickCard = (i: number) => {
     setCard(i);

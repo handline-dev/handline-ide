@@ -3,7 +3,7 @@
 import { useContext } from 'react';
 import { requestsOf } from '#src/layout/address.ts';
 import { TabRoute } from '#src/layout/openTab.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 
 /** An agent's ask with no task: whose, which, and when it was asked. */
 export type AskedPrompt = { agent: string; id: string; at: string };
@@ -33,9 +33,9 @@ export function chosenFor(kept: Kept, routed: string | null, { routes }: { route
 
 export function useChosen(routed: string | null) {
   const route = useContext(TabRoute);
-  const [kept, setKept] = useTabState<Kept>('chosen-rows', { first: null, rows: [] });
+  const [kept, setKept] = useKept<Kept>('chosen-rows', { first: null, rows: [] });
   // Without an address (a Town window), whether a narrow pane shows the chosen row in the list's place is kept with the tab.
-  const [opened, setOpened] = useTabState('row-open', !OPEN);
+  const [opened, setOpened] = useKept('row-open', !OPEN);
   return {
     /** A row was chosen: a pane too narrow for both shows it in the list's place. */
     open: route ? routed !== null : opened,

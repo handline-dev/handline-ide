@@ -7,7 +7,7 @@ import { PromptBox } from '#src/chat/PromptCard.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import { Ended } from '#src/ui/Ended.tsx';
 import { Name } from '#src/ui/Face.tsx';
 
@@ -18,7 +18,7 @@ export function PromptView({ agent, id, at }: { agent: string; id: string; at: s
   const detail = useAgentDetail(agent).data;
   const now = detail?.prompt?.id === id ? detail.prompt : null;
   // The daemon gives only the open prompt, so the one shown is kept with the tab for when it ends.
-  const [kept, keep] = useTabState<Prompt | null>(`prompt:${id}`, null);
+  const [kept, keep] = useKept<Prompt | null>(`prompt:${id}`, null);
   if (now && now !== kept) keep(now);
   const p = now ?? kept;
   return (

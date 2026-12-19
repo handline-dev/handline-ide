@@ -31,7 +31,12 @@ vi.mock('#src/shell-values.ts', async () => {
       ),
   };
 });
-vi.mock('@handline/app-react', () => ({ useStore: () => ({}), useSelected: () => null, DaemonProvider: () => null }));
+vi.mock('@handline/app-react', async (real) => ({
+  ...(await real<object>()),
+  useStore: () => ({}),
+  useSelected: () => null,
+  DaemonProvider: () => null,
+}));
 vi.mock('@handline/app-data', async (real) => ({
   ...(await real<typeof AppData>()),
   useQueries: () => ({}),

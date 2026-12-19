@@ -4,7 +4,7 @@ import { anchorOf, movedDrafts, placedRow, type DiffFile, type LineComment } fro
 import { useEffect, useEffectEvent } from 'react';
 import type { Commenting, Picked } from '#src/changes/DiffRows.tsx';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 
 /** Whether a box has the focus: `opened` by a press and about to take it, `held`, or not. */
 export type Active = 'opened' | 'held' | false;
@@ -48,8 +48,8 @@ const without = <T>(all: Record<string, T>, key: string) => Object.fromEntries(O
 export const boxId = (view: string, path: string) => `${view}:${path}`;
 
 export function useOpenBoxes(drafts: LineDrafts): OpenBoxes {
-  const [news, setNews] = useTabState<Record<string, NewBox>>(`comment-boxes:${drafts.key}`, {});
-  const [edits, setEdits] = useTabState<Record<string, Written>>(`comment-edits:${drafts.key}`, {});
+  const [news, setNews] = useKept<Record<string, NewBox>>(`comment-boxes:${drafts.key}`, {});
+  const [edits, setEdits] = useKept<Record<string, Written>>(`comment-edits:${drafts.key}`, {});
   const list = (view: string) => Object.values(news).filter((b) => b.on.view === view);
   const drop = (id: string) => setNews((all) => without(all, id));
   const dropEdit = (id: string) => setEdits((all) => without(all, id));

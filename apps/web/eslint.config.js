@@ -5,6 +5,7 @@ import {
   copy,
   emptyCatchRule,
   keysRule,
+  keptRule,
   react,
   READABILITY,
   RELATIVE_CALL,
@@ -244,6 +245,13 @@ const area = areas(import.meta.dirname, {
   },
 });
 
+// What an input shows is kept with useKept when its tab is left (packages/config/eslint/actions.js).
+const kept = {
+  files: ['src/**/*.tsx'],
+  plugins: { kept: { rules: { 'use-kept': keptRule } } },
+  rules: { 'kept/use-kept': 'error' },
+};
+
 export default [
   ...react(import.meta.dirname),
   ...town.imports,
@@ -254,5 +262,6 @@ export default [
   copy,
   actions,
   keys,
+  kept,
   ...test,
 ];

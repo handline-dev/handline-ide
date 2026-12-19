@@ -362,6 +362,7 @@ function EditBox({ text, onSave, onCancel }: { text: string; onSave: (text: stri
       <textarea
         autoFocus
         aria-label="Edit comment"
+        // eslint-disable-next-line kept/use-kept -- saved or dropped on blur, so leaving the tab leaves nothing unsaved
         value={draft}
         rows={Math.min(8, draft.split('\n').length + 1)}
         onChange={(e) => setDraft(e.target.value)}

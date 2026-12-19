@@ -20,7 +20,7 @@ import { useRefs } from '#src/ui/refs.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, grouped, look } from '#src/ui/taskLook.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import { DayReport } from '#src/tools/DayReport.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
 import { NewTaskButton } from '#src/tools/NewTask.tsx';
@@ -52,10 +52,10 @@ const HELD_SHOWN = false;
  * A row opens the task in this pane. */
 /** `named`: the tab names its agent (one's desk in the town opened it), so it lists what that agent holds. */
 export function TasksTab({ agent, named = false }: { agent: string | null; named?: boolean }) {
-  const [kept, setShow] = useTabState<Show | 'open'>('show', named ? 'holds' : 'mine');
+  const [kept, setShow] = useKept<Show | 'open'>('show', named ? 'holds' : 'mine');
   const show: Show = kept === 'open' ? 'mine' : kept;
-  const [only, setOnly] = useTabState('only', ONLY_ITS_OWN);
-  const [held, setHeld] = useTabState('held', HELD_SHOWN);
+  const [only, setOnly] = useKept('only', ONLY_ITS_OWN);
+  const [held, setHeld] = useKept('held', HELD_SHOWN);
   const owner = agent && only ? agent : undefined;
   const open = isOpen(show);
   const params = show === 'closed' ? { state: 'closed', order: 'closed' as const, owner } : { state: open ? 'open' : show, owner };

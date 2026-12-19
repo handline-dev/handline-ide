@@ -101,6 +101,7 @@ function Panel({ narrow }: { narrow: boolean }) {
         )}
         <input
           ref={box}
+          // eslint-disable-next-line kept/use-kept -- a search box starts empty each time it opens
           value={query}
           onChange={search}
           onKeyDown={onKeyDown}

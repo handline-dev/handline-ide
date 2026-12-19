@@ -1,14 +1,21 @@
-// Where each scroll area was left, so going to another tab or agent and coming back finds it where it was. Kept per page load,
+// Where each scroll area was left, so going to another tab or agent and coming back finds it where it was. Kept per page load with the app's other kept values,
 // by a name the area gives (`chat:<agent>`, `task:<id>`, ...). A plain area keeps its offset; the chat keeps the line a reader
 // was on (useChatScroll), since its lines load after it mounts and an offset alone would land elsewhere.
+import { kept as store } from '@handline/app-react';
 import { useLayoutEffect, type RefObject } from 'react';
 
 export type KeptLine = { id: string; off: number };
-const kept = new Map<string, number | KeptLine | 'end'>();
+type Place = number | KeptLine | 'end';
+/** Held with every other kept value (useKept), under `scroll/<name>`. */
+const kept = {
+  get: (key: string) => store.get<Place>(`scroll/${key}`),
+  set: (key: string, v: Place) => store.set(`scroll/${key}`, v),
+  delete: (key: string) => store.drop(`scroll/${key}`),
+};
 
 export const keptScroll = {
   get: (key: string) => kept.get(key),
-  set: (key: string, v: number | KeptLine | 'end') => void kept.set(key, v),
+  set: (key: string, v: Place) => kept.set(key, v),
   /** A mark read once: what was kept under `key`, which is then gone. */
   take: (key: string) => {
     const v = kept.get(key);

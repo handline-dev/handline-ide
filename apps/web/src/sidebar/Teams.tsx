@@ -93,6 +93,7 @@ function NameField({ start, onDone }: { start: string; onDone: (name: string | n
     <input
       autoFocus
       aria-label="Team name"
+      // eslint-disable-next-line kept/use-kept -- saved or dropped on blur, so leaving the tab leaves nothing unsaved
       value={name}
       onChange={(e) => setName(e.target.value)}
       onKeyDown={key}

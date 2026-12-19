@@ -2,7 +2,7 @@
 // office's layout, one the town makes or the one arranged by hand; then the furniture itself as the town draws it, all of it, one group of it or what a search finds, each named under the pointer. One
 // pressed goes with the pointer to the floor, where it shows as it would stand (ArrangeFloor). Escape closes it as Close does.
 import { useOfficeReset, useOfficeRestore } from '@handline/app-data';
-import { useHello } from '@handline/app-react';
+import { useHello, useKept } from '@handline/app-react';
 import { OFFICE_CATALOG } from '@handline/client';
 import {
   Archive,
@@ -199,8 +199,8 @@ function Layouts({ a, workspace, shape }: { a: Arranging; workspace: string; sha
 /** The kinds to put in: one pressed is carried to the floor, put down where it is let go or clicked. */
 function Furniture({ a }: { a: Arranging }) {
   const pictures = useKindPictures();
-  const [group, setGroup] = useState<Kind['group'] | null>(null);
-  const [find, setFind] = useState('');
+  const [group, setGroup] = useKept<Kind['group'] | null>('arrange:group', null);
+  const [find, setFind] = useKept('arrange:find', '');
   // The kind under the pointer, and where over the panel its name goes.
   const box = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<{ name: string; x: number; y: number } | null>(null);
