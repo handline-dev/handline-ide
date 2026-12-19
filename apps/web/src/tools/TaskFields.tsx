@@ -6,7 +6,7 @@ import { useAgents, useDirectory, useNameOf, useRead, useWrite } from '@handline
 import { useMe } from '@handline/app-react';
 import { ChevronDown, Flag, Hourglass, Timer, User } from 'lucide-react';
 import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
-import { SubTag } from '#src/ui/SubTag.tsx';
+import { HelperTag } from '#src/ui/HelperTag.tsx';
 import { useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -69,7 +69,7 @@ function Assignee({ t, open, seat }: { t: TaskDetail; open: boolean; seat: Seat 
   const who = (
     <>
       <Who k={t.to} />
-      {seat && <SubTag className="ml-1" />}
+      {seat && <HelperTag className="ml-1" />}
     </>
   );
   return (

@@ -1,6 +1,6 @@
 import { useIsFocused, useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
 import {
@@ -11,10 +11,12 @@ import {
   useChatRows,
   useNameOf,
   usePromptAnswer,
+  useTagOf,
   useVerbRun,
 } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
+import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Row, rowKey } from '#src/chat/Row.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
@@ -62,7 +64,8 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
   const { send, retry, discard } = useChatActions(agent);
   const run = useVerbRun(agent);
-  const name = useNameOf()(agent);
+  const name = useTagOf()(agent);
+  const nameOf = useNameOf();
   useChatReadMarks(agent, chat, { focused: useIsFocused() });
   const list = useRef<FlashListRef<ChatRow>>(null);
   const near = useRef(true);
@@ -76,7 +79,8 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
     ];
     return () => on.forEach((x) => x.remove());
   }, []);
-  const rows = lines.rows.filter(shown);
+  const [opened, setOpened] = useState(false);
+  const rows = (lines.earlier && !opened ? lines.rows.slice(lines.earlier.from) : lines.rows).filter(shown);
   const live = chat.working.turn_running ? chat.working : undefined;
   const last = rows.at(-1);
   const liveRow = live && last && 'kind' in last && last.kind === 'record' ? last : null;
@@ -91,7 +95,14 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
     near.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR;
     chat.holdPlace(!near.current);
   };
-  const box = <Composer box={agent} placeholder={`Message ${name}`} stop={live && (() => run(VERBS.interrupt))} onSend={post} />;
+  const box = (
+    <Composer
+      box={agent}
+      placeholder={`Message ${name === nameOf(agent) ? name : `helper ${name}`}`}
+      stop={live && (() => run(VERBS.interrupt))}
+      onSend={post}
+    />
+  );
   return (
     <Screen
       bar={
@@ -122,7 +133,12 @@ function Talk({ agent, foot, answer, writes = true }: { agent: string; foot?: Re
             onScrollBeginDrag={() => (byHand.current = true)}
             scrollEventThrottle={64}
             onScroll={scrolled}
-            ListHeaderComponent={chat.loadingOlder ? <ActivityIndicator style={s.older} /> : null}
+            ListHeaderComponent={
+              <>
+                {chat.loadingOlder && <ActivityIndicator style={s.older} />}
+                {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
+              </>
+            }
             ListEmptyComponent={
               !live && !foot ? (
                 <Txt tone="muted" style={s.none}>

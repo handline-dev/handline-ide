@@ -9,6 +9,7 @@ vi.mock('@handline/app-data', async (real) => ({
   ...(await real<object>()),
   useAgents: () => ({ data: { agents: [] } }),
   useNameOf: () => (k: string) => k,
+  useTagOf: () => (k: string) => k,
   useOwnerOf: () => (k: string) => k,
   useUploadImage: () => async () => ({ id: 'x' }),
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),

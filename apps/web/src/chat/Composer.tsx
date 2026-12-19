@@ -23,7 +23,7 @@ import { readDropped } from '#src/ui/fileDrop.tsx';
 import { takeFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useHoldToTalk } from '#src/chat/voice/HoldToTalk.tsx';
-import { useNameOf } from '@handline/app-data';
+import { useNameOf, useTagOf } from '@handline/app-data';
 
 /** The box a message is written in: grows to a cap, Enter sends, Shift+Enter breaks a line; attach and `leading` left, `trailing` and
  *  send right. While the agent works with nothing written, send is Stop (Esc too). A leading `!` is bash mode (orange border, Bash
@@ -95,7 +95,9 @@ export function Composer({
   }, [agent]);
   const talk = useHoldToTalk({ box, draft, setDraft });
   const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, home: agent });
-  const word = useNameOf()(agent);
+  const tag = useTagOf()(agent);
+  const name = useNameOf()(agent);
+  const word = tag === name ? tag : `helper ${tag}`;
   // A command keeps its `!` in the draft, first, whatever came before it; the box shows it as the chip.
   const bash = draft.startsWith('!');
   const write = (v: string) => setDraft(/^\s+!/.test(v) ? v.trimStart() : v);

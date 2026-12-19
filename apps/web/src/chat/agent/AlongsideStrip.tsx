@@ -9,7 +9,7 @@ import { useNow } from '@handline/app-react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
-import { SubTag } from '#src/ui/SubTag.tsx';
+import { HelperTag } from '#src/ui/HelperTag.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { look, STATE, type Lookable } from '#src/ui/taskLook.tsx';
 
@@ -37,7 +37,7 @@ function Row({ task, at, who, runs, doing, now, onWorking }: Running & { now: nu
         <span className="grid size-4 shrink-0 place-items-center">
           {working ? <ActivityIcon act="working" /> : <s.icon size={14} className="text-muted" aria-label={s.word} />}
         </span>
-        {who === 'sub' && <SubTag />}
+        {who === 'sub' && <HelperTag />}
         <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
         <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
         {working && <span className="shrink-0 text-xs text-muted tabular-nums">{agoOrDate(at, now)}</span>}

@@ -1,3 +1,4 @@
+import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
@@ -216,6 +217,8 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
   const { entries, rows } = lines;
+  const [opened, setOpened] = useState(false);
+  const shownLines = lines.earlier && !opened ? { ...lines, rows: rows.slice(lines.earlier.from) } : lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const heldOff = view?.held_on != null && view.held_on.silent_since !== null;
   // A compaction, a move or a restart under way takes the turn's row; a message sent meanwhile waits for the new session.
@@ -295,7 +298,8 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               </div>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
-            <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} cards={cards} />
+            {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
+            <ChatRows lines={shownLines} agent={agent} known={known} onReply={onReply} live={live} cards={cards} />
             {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
             <PromptCard agent={agent} />
             <MacAskLine agent={agent} />
