@@ -80,9 +80,10 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 		return nil
 	}
 	r.mu.Lock()
-	asked := r.updates[node]
+	now := r.updates[node]
 	r.mu.Unlock()
-	if !asked && !r.updatingOn(Release(r.Version)) { // the owner's machines follow by themselves; another person's takes it at its own person's Update
+	now = now || r.updatingOn(Release(r.Version))
+	if !now { // the owner's machines follow by themselves, once no turn runs there; another person's takes it at its own person's Update
 		if owner, err := r.ownerNode(node); err != nil || !owner {
 			return nil
 		}
@@ -94,7 +95,7 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 		}
 		return nil
 	}
-	return &runner.BuildOffer{Version: r.Version, Files: files}
+	return &runner.BuildOffer{Version: r.Version, Files: files, Now: now}
 }
 
 // appUpdate is the app_update a heartbeat's answer names to node, nil for none (no Mac app that reads updates there, or a master that

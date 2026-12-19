@@ -333,8 +333,12 @@ export interface DevicesMethods {
   rows: { [key: string]: unknown }[];
 }; result: { [key: string]: unknown } };
   "node.heartbeat": { params: {
-  /** The runner's Handline version: one that is not the master's takes no new session. */
+  /** The runner's Handline version, shown and used for its updates. */
   version: string;
+  /** What the runner speaks on its link to the master; one whose wire is below the master's min_wire, or whose min_wire is above the master's wire, takes no new session. */
+  wire?: number;
+  /** The oldest wire the runner still serves. */
+  min_wire?: number;
   /** Its GOOS/GOARCH (darwin/arm64): the master hands its own build only to a runner of the same. */
   platform?: string;
   /** The machine's boot: another one means it restarted. */

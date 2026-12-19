@@ -1,13 +1,16 @@
 package clustertest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/joined"
 )
 
 // logSays is whether n's log has s.
@@ -64,4 +67,46 @@ func TestALentMacRunsTheMastersBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the runner started on the kept build", func() bool { return runsOn(r, kept) })
+}
+
+// A runner on another build than the master's whose wire meets the master's takes new sessions, and while a turn runs there it stays
+// on its own build instead of starting again on the master's.
+func TestARunnerOnAnotherBuildTakesWorkWhileItsWireMeetsTheMasters(t *testing.T) {
+	t.Parallel()
+	c, q, root, folder := chatRowsCluster(t)
+	r := c.Runners[0]
+	node := joined.NodeIDOf(r.Home)
+	start := func(name string) {
+		t.Helper()
+		opened := func() bool { _, err := os.Stat(filepath.Join(root, name+".jsonl")); return err == nil }
+		for i, end := 0, time.Now().Add(MoveWait); !opened(); i++ { // again until a heartbeat has named the runner's login
+			if time.Now().After(end) {
+				t.Fatalf("%s did not start on the runner", name)
+			}
+			_, err := c.Master.Call("session.start", map[string]any{"agent": name, "repo": folder, "request_id": fmt.Sprint("start-", name, i)})
+			t.Logf("%s's start: %v", name, err)
+			time.Sleep(PollEvery)
+		}
+	}
+	start("chatty") // its turn runs until its input ends
+	waitFor(t, "chatty's turn", func() bool {
+		var n int
+		return q.QueryRow("SELECT COUNT(*) FROM hook_applied WHERE agent = 'a90'").Scan(&n) == nil && n > 0
+	})
+	from := logSize(r)
+	c.Master.RunOn(BuildAs(t, "newer1"))
+	if err := c.Master.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the runner linked to the master on another build", func() bool {
+		return strings.Contains(logPast(r, from), "runner: linked to the main computer at")
+	})
+	start("typist")
+	var on string
+	if err := q.QueryRow("SELECT node FROM node_sessions WHERE agent = 'a91'").Scan(&on); err != nil || on != node {
+		t.Fatalf("typist's session is on %q, not the runner's %q: %v", on, node, err)
+	}
+	if !runsOn(r, filepath.Join(Build(t), "handlined")) || logSays(r, "taking its build") {
+		t.Fatal("the runner took the master's build while a turn ran there")
+	}
 }

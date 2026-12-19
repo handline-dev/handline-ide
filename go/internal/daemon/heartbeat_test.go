@@ -225,8 +225,8 @@ func rescuedOnMove(t *testing.T, home, origin, pushed string) {
 	})
 }
 
-// A runner on another Handline version than the master's takes no new session until it is updated.
-func TestARunnerOnAnotherVersionTakesNoWork(t *testing.T) {
+// A runner on another Handline version than the master's, its wire the same, takes a new session.
+func TestARunnerOnAnotherVersionWithTheSameWireTakesWork(t *testing.T) {
 	master, node, home, _, r := masterWithRunner(t, nil)
 	r.Close()
 	r2, err := runner.Start(runner.Config{Home: home, Sha: "0ld", Master: joinedMaster(t, home), Term: runnerTerm(home), HL: "true",
@@ -243,13 +243,12 @@ func TestARunnerOnAnotherVersionTakesNoWork(t *testing.T) {
 			t.Fatal("the old runner's heartbeat never came")
 		}
 	}
-	why := master.nodes.Takes(node)
-	if !strings.Contains(why, "update to take work") {
-		t.Fatalf("a runner on another version takes work: %q", why)
+	if why := master.nodes.Takes(node); why != "" {
+		t.Fatalf("a runner on another version, the same wire, takes no work: %q", why)
 	}
 	rn, _ := master.nodes.Runner(node)
-	if _, err := rn.Open("bob", home, "true"); err == nil {
-		t.Fatal("a runner on another version opened a session")
+	if _, err := rn.Open("bob", home, "true"); err != nil {
+		t.Fatalf("a runner on another version, the same wire, opened no session: %v", err)
 	}
 }
 

@@ -37,7 +37,7 @@ func TestALoginElsewhereIsRefusedWithAPlainReason(t *testing.T) {
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0"}}
 	r.links["n1"] = nil
-	if got := reason("n1"); !strings.Contains(got, "cannot log in another person's account: update it first") {
+	if got := reason("n1"); got != "box runs a Handline too old to log in another person's account: update it first" {
 		t.Fatal(got)
 	}
 	old := loginErr("box", rpc.BadRequestError("no such method: runner.login.start", "method", rpc.NoSuchMethod))

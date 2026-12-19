@@ -440,8 +440,8 @@ func (r *Registry) IsOn(node string) (bool, error) {
 }
 
 // Takes is "" when a new session may open on node now, else why not: its person set it to Off, it is down (State) or its link is not
-// back yet, or it is on another Handline version than the master. The one answer to whether a machine can take a session, whatever the
-// agent: placement adds the agent's accounts, its CLI and the machine's load.
+// back yet, or its Handline is too old or too new for the master's (VersionWhy). The one answer to whether a machine can take a
+// session, whatever the agent: placement adds the agent's accounts, its CLI and the machine's load.
 func (r *Registry) Takes(node string) string {
 	on, err := r.IsOn(node)
 	if err != nil && node == r.Self { // a failed read holds nothing
@@ -466,24 +466,36 @@ func (r *Registry) Takes(node string) string {
 	return r.VersionWhy(node)
 }
 
-// VersionWhy is why node takes no session for the Handline version its newest heartbeat names, another than the master's; "" on the
-// master's own, and before a heartbeat.
+// VersionWhy is why node takes no session for the Handline its newest heartbeat names: one whose wire does not meet the master's
+// (runner.Compatible); "" for any other version, on the master's own, and before a heartbeat.
 func (r *Registry) VersionWhy(node string) string {
 	if node == r.Self {
 		return ""
 	}
 	b, _, _ := r.Heard(node)
 	switch {
-	case b.Version == "":
+	case b.Version == "" || b.Version == r.Version || runner.Compatible(b.Wire, b.MinWire):
 		return ""
-	case r.Version != "" && b.Version != r.Version && b.BuildRefused != "":
-		return fmt.Sprintf("it runs Handline %s, not the main computer's %s, and refused the main computer's build: %s", short(b.Version), short(r.Version), b.BuildRefused)
-	case r.Version != "" && b.Version != r.Version && r.offer(node, b) != nil:
-		return fmt.Sprintf("it runs Handline %s, not the main computer's %s: it is starting again on the main computer's build", short(b.Version), short(r.Version))
-	case r.Version != "" && b.Version != r.Version:
-		return fmt.Sprintf("it runs Handline %s, not the main computer's %s: update to take work", short(b.Version), short(r.Version))
+	case b.MinWire > runner.Wire:
+		return fmt.Sprintf("it runs Handline %s, too new for this main computer: update the main computer for it to take work", short(b.Version))
+	case b.BuildRefused != "":
+		return fmt.Sprintf("it runs Handline %s, too old for this main computer, and refused the main computer's build: %s", short(b.Version), b.BuildRefused)
+	case r.offer(node, b) != nil:
+		return fmt.Sprintf("it runs Handline %s, too old for this main computer: it starts again on the main computer's build once no agent turn runs there", short(b.Version))
 	}
-	return ""
+	return fmt.Sprintf("it runs Handline %s, too old for this main computer: update it to take work", short(b.Version))
+}
+
+// WireWhy is why node cannot do what (a phrase: "log in another person's account") that needs wire, its call's runner.Wire*: its newest
+// heartbeat names an older Wire. "" when it speaks wire, and on the master's own.
+func (r *Registry) WireWhy(node string, wire int, what string) string {
+	if node == r.Self {
+		return ""
+	}
+	if b, _, _ := r.Heard(node); b.Wire >= wire {
+		return ""
+	}
+	return fmt.Sprintf("%s runs a Handline too old to %s: update it first", r.nodeName(node), what)
 }
 
 func short(sha string) string {
@@ -580,7 +592,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	meter := r.meterFolders(node, b, accounts)
-	reply := map[string]any{"stop": stop, "meter": meter}
+	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire}
 	if asks := r.readAsks(meter, accounts); len(asks) > 0 {
 		reply["read"] = asks
 	}

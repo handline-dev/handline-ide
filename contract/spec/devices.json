@@ -1951,7 +1951,23 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The runner's Handline version: one that is not the master's takes no new session."
+      "description": "The runner's Handline version, shown and used for its updates."
+     }
+    },
+    {
+     "name": "wire",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "What the runner speaks on its link to the master; one whose wire is below the master's min_wire, or whose min_wire is above the master's wire, takes no new session."
+     }
+    },
+    {
+     "name": "min_wire",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The oldest wire the runner still serves."
      }
     },
     {

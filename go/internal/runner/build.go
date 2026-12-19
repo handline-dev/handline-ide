@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/atomicfile"
 )
@@ -26,10 +27,12 @@ type BuildFile struct {
 	Sum  string `json:"sum"`
 }
 
-// BuildOffer is the master's build a heartbeat's answer names to a runner it wants on it: its version and files.
+// BuildOffer is the master's build a heartbeat's answer names to a runner it wants on it: its version and files. Now is set when a
+// person's Update asked for it: it is taken while a turn runs here too.
 type BuildOffer struct {
 	Version string      `json:"version"`
 	Files   []BuildFile `json:"files"`
+	Now     bool        `json:"now,omitempty"`
 }
 
 // Platform is this build's GOOS/GOARCH: a master's build runs only on a runner of the same.
@@ -61,9 +64,10 @@ func (r *Runner) AgainExe() string {
 }
 
 // takeBuild fetches the build o names over the link, checks each file's size and sha256, keeps it in BuildDir and has main start again
-// on it. One at a time; a build refused is not fetched again until this daemon starts again, and its reason goes up in each heartbeat.
+// on it, once no agent turn runs here unless o is Now: an offer while one runs is left for a later heartbeat's answer. One at a time; a
+// build refused is not fetched again until this daemon starts again, and its reason goes up in each heartbeat.
 func (r *Runner) takeBuild(o BuildOffer) {
-	if o.Version == r.cfg.Sha || !r.fetching.CompareAndSwap(false, true) {
+	if o.Version == r.cfg.Sha || (!o.Now && r.turnRuns()) || !r.fetching.CompareAndSwap(false, true) {
 		return
 	}
 	r.mu.Lock()
@@ -76,8 +80,7 @@ func (r *Runner) takeBuild(o BuildOffer) {
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		r.cfg.Log("runner: the main computer runs Handline %s: taking its build", o.Version)
-		if err := fetchBuild(r.cfg.Home, o, r.readPiece); err != nil {
+		if err := r.keepBuild(o); err != nil {
 			var bad *badBuild
 			if !errors.As(err, &bad) { // the link ended, or the disk: the next heartbeat's answer tries again
 				r.cfg.Log("runner: the main computer's build %s did not arrive: %v", o.Version, err)
@@ -92,12 +95,36 @@ func (r *Runner) takeBuild(o BuildOffer) {
 			r.beatSoon()
 			return
 		}
+		if !o.Now && r.turnRuns() { // one started while it came: the next heartbeat's answer starts again on it once none runs
+			r.fetching.Store(false)
+			return
+		}
 		r.mu.Lock()
 		r.againExe = KeptBuild(r.cfg.Home, o.Version)
 		r.mu.Unlock()
 		r.cfg.Log("runner: took the main computer's build %s: starting again on it", o.Version)
 		r.againOnce.Do(func() { close(r.again) })
 	}()
+}
+
+// keepBuild has o's build in BuildDir: fetched, unless it is kept there already.
+func (r *Runner) keepBuild(o BuildOffer) error {
+	if KeptBuild(r.cfg.Home, o.Version) != "" {
+		return nil
+	}
+	r.cfg.Log("runner: the main computer runs Handline %s: taking its build", o.Version)
+	return fetchBuild(r.cfg.Home, o, r.readPiece)
+}
+
+// turnRuns is whether an agent turn runs in a session here, as its hooks last said.
+func (r *Runner) turnRuns() bool {
+	r.mu.Lock()
+	agents := make([]string, 0, len(r.sessions))
+	for a := range r.sessions {
+		agents = append(agents, a)
+	}
+	r.mu.Unlock()
+	return slices.ContainsFunc(agents, func(a string) bool { return r.turns.State(a) == turns.Working })
 }
 
 // badBuild is a build that came whole but is not what the master named: refused until this daemon starts again.

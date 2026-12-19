@@ -1,0 +1,19 @@
+package runner
+
+// Wire is what this build speaks on the link between a master and its runners: the node.* and runner.* calls, the Beat and the shapes
+// a launch sends. A change a new master needs of a runner (a new runner.* call, a field it relies on) raises it, and the master's caller
+// checks the runner's (Registry.WireWhy) and refuses plainly; a change an older peer cannot follow (a call removed or renamed, a meaning
+// changed, a field now required) raises MinWire to it too.
+const Wire = 1
+
+// MinWire is the oldest peer Wire this build still serves.
+const MinWire = 1
+
+// WireForeignLogin is the Wire from which a runner knows a login's foreign flag (an account not its person's takes no folder of its own).
+const WireForeignLogin = 1
+
+// Compatible is whether a build speaking wire, serving peers from min, and one of this build work together: each one's Wire is at least
+// the other's MinWire. A build too old to say its Wire says 0, and is not.
+func Compatible(wire, min int) bool { return meet(Wire, MinWire, wire, min) }
+
+func meet(aWire, aMin, bWire, bMin int) bool { return aWire >= bMin && bWire >= aMin }

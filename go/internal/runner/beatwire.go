@@ -12,7 +12,10 @@ const BeatEvery = 15 * time.Second
 
 // Beat is what a runner's heartbeat says of it.
 type Beat struct {
-	Version  string `json:"version"`
+	Version string `json:"version"`
+	// Wire and MinWire are this build's (wire.go): the master gives work to a runner Compatible with it, whatever its Version.
+	Wire     int    `json:"wire"`
+	MinWire  int    `json:"min_wire"`
 	Platform string `json:"platform"` // GOOS/GOARCH: a master hands its build only to a runner of its own
 	// BuildRefused is why this runner refused the master's build (a sha256 that did not match), "" when it did not.
 	BuildRefused string        `json:"build_refused,omitempty"`

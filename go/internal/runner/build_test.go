@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // offerOf is an offer of version v whose files hold data, and a read that serves them in pieces of 3 bytes.
@@ -76,5 +77,43 @@ func TestASessionGoesOnThroughTheStartAgain(t *testing.T) {
 	sessions, _ := again.Beat()["sessions"].([]any)
 	if len(sessions) != 1 || fmt.Sprint(sessions[0]) != "map[agent:bob handle:%1]" || len(tm.closed) != 0 {
 		t.Fatalf("after the start again: %+v, closed %v", again.Beat()["sessions"], tm.closed)
+	}
+}
+
+// The master's build is started again on only once no agent turn runs here, unless a person's Update asked for it now: an offer while a
+// turn runs is left for a later heartbeat's answer.
+func TestTheMastersBuildIsTakenOnlyWhenNoTurnRunsOrOnUpdate(t *testing.T) {
+	for _, update := range []bool{false, true} {
+		home := t.TempDir()
+		r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "claude"}); err != nil {
+			t.Fatal(err)
+		}
+		o, read := offerOf("v9", map[string]string{"handlined": "daemon nine", "hl": "cli nine"})
+		if err := fetchBuild(home, o, read); err != nil { // kept already: the take reads nothing over the link
+			t.Fatal(err)
+		}
+		o.Now = update
+		r.turns.Hook("bob", "UserPromptSubmit", map[string]any{}, 1)
+		r.takeBuild(o)
+		if !update {
+			if r.fetching.Load() {
+				t.Fatal("taken while a turn runs")
+			}
+			r.turns.Hook("bob", "Stop", map[string]any{}, 2)
+			r.takeBuild(o)
+		}
+		select {
+		case <-r.Again():
+		case <-time.After(10 * time.Second):
+			t.Fatalf("update %v: not started again", update)
+		}
+		if r.AgainExe() != KeptBuild(home, "v9") {
+			t.Fatalf("started again on %q", r.AgainExe())
+		}
 	}
 }

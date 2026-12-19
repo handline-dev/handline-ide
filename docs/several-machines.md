@@ -57,7 +57,7 @@ main computer.
 4. **What stops a machine:** `node.status` lists every machine, On or Off, with its load, agents and version from its
    newest heartbeat, the main computer's own as any other's; `devices.list` keeps only what was paired. `blockers` is the answer
    placement gives each agent whose workspace is there, one row a reason with the agents it stops: no login of their
-   vendor, their CLI not installed, another Handline version than the main computer's, none of their accounts able to start, the
+   vendor, their CLI not installed, a Handline too old (or too new) for the main computer's, none of their accounts able to start, the
    CPU limit, a move under way; and a repo whose last push failed. A machine is refused On only by a row that stops every
    agent of the team (`all`).
 5. **Accounts:** a runner uses the accounts logged in on it; the main computer's logins are never copied. An account
@@ -70,9 +70,14 @@ main computer.
 6. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:
    its load, its accounts with their newest usage readings and sessions, the sessions it runs with the servers each agent's
    processes listen on (an agent's view lists them from it), what it has (agent CLIs,
-   MCP servers, Xcode and simulators) and its Handline version. A runner on another version takes no
-   work. One of the main computer's OS and architecture takes the main computer's own build (`node.build.read`, sha256 checked) and
-   starts again on it: at once on a machine of the owner's, else at its row's Update (`device.update`).
+   MCP servers, Xcode and simulators), its Handline version and its wire (`go/internal/runner/wire.go`: `Wire`, what it speaks on
+   the link to the main computer, and `MinWire`, the oldest it still serves; the answer carries the main computer's). A runner on
+   another version takes work like any machine while the two are compatible, each one's `Wire` at least the other's `MinWire`;
+   below that floor it takes no new session, and what runs there finishes. A call a newer main computer needs of a runner checks
+   that runner's `Wire` and is refused plainly ("update it first") while the runner takes all other work. One of the main
+   computer's OS and architecture takes the main computer's own build (`node.build.read`, sha256 checked) and starts again on it:
+   a machine of the owner's by itself once no agent turn runs there, within the window or below the floor alike; another
+   person's at its row's Update (`device.update`), which it takes at once.
    **One build per cluster, and never back:** the cluster goes up to its newest release (the main computer's build, what the
    main computer's channel has, what each Mac's app runs). The main computer goes there first, by itself once no window is open
    on it; the Mac app of a lent Mac then installs the main computer's release, never its own channel's newest and never an older
@@ -90,7 +95,7 @@ main computer.
    the path, and with that machine offline the read says so ("MacBook Air is offline"). Its files are read and written
    there the same way (`fileon`, over `runner.file`): the file view and editor, the shared docs and their watch, the @ menu's
    file list, and the untracked files of the Desk diff.
-   **Move to** (`workspace.move`, both machines On and online, the target on the main computer's version) moves a project: its agents' new turns are held, the move waits
+   **Move to** (`workspace.move`, both machines On and online, the target's wire compatible with the main computer's) moves a project: its agents' new turns are held, the move waits
    until none has a turn running (up to 10 minutes), closes each session at its prompt and lets it go from that machine, copies
    the folders whole and each worktree as git keeps it plus its uncommitted changes (git-ignored files of a worktree stay behind)
    to the same paths on the target, and sets `machine`; the agents' next sessions start there from their handoffs. A path already

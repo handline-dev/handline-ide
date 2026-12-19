@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -19,7 +20,7 @@ type Logins struct{ R *Registry }
 // Start is refused, with a plain reason, for a machine that is offline (or was never heard) or runs a Handline from before the call. A
 // login on another person's machine spends no one's plan but the account's (account.login says who may log in where), but it must not
 // take a folder of that machine's own: the runner is told the account is not its person's (foreign), and refuses a folder its master's
-// login did not make. A runner on another version than this master's may not know that, so it is refused one.
+// login did not make. A runner whose wire is older than that flag's is refused one.
 func (l Logins) Start(node, account, vendor string) (weblogin.Login, error) {
 	name := l.R.nodeName(node)
 	if !l.R.State(node).Up {
@@ -29,9 +30,8 @@ func (l Logins) Start(node, account, vendor string) (weblogin.Login, error) {
 	if err != nil {
 		return weblogin.Login{}, err
 	}
-	b, _, _ := l.R.Heard(node)
-	if !kept && l.R.Version != "" && b.Version != l.R.Version {
-		return weblogin.Login{}, &weblogin.Refusal{Reason: name + " runs another Handline than this one, so it cannot log in another person's account: update it first"}
+	if why := l.R.WireWhy(node, runner.WireForeignLogin, "log in another person's account"); !kept && why != "" {
+		return weblogin.Login{}, &weblogin.Refusal{Reason: why}
 	}
 	folder := account
 	if vendor != team.DefaultVendor {

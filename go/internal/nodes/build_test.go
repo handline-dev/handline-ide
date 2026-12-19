@@ -32,7 +32,7 @@ func buildOf(t *testing.T) *Build {
 }
 
 // A runner of the master's platform on another version is offered the master's build if it is the owner's, another person's only
-// once its Update was asked; another platform never, and keeps "update to take work".
+// once its Update was asked, and then to take at once; another platform never, and keeps "update it to take work".
 func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
@@ -47,24 +47,24 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform()}}
 	r.links["n1"] = nil
 	o := r.offer("n1", r.beats["n1"].beat)
-	if o == nil || o.Version != "v1" || len(o.Files) != 2 || o.Files[0].Name != "handlined" || o.Files[0].Size != int64(len("the handlined")) {
+	if o == nil || o.Version != "v1" || o.Now || len(o.Files) != 2 || o.Files[0].Name != "handlined" || o.Files[0].Size != int64(len("the handlined")) {
 		t.Fatalf("the owner's: %+v", o)
 	}
-	if why := r.Takes("n1"); !strings.Contains(why, "starting again on the main computer's build") {
+	if why := r.Takes("n1"); !strings.HasSuffix(why, "too old for this main computer: it starts again on the main computer's build once no agent turn runs there") {
 		t.Fatalf("the owner's, taking it: %q", why)
 	}
 	r.DB.Exec("UPDATE nodes SET person = 2 WHERE id = 'n1'")
 	if o := r.offer("n1", r.beats["n1"].beat); o != nil {
 		t.Fatalf("another person's machine: %+v", o)
 	}
-	if why := r.Takes("n1"); !strings.Contains(why, "update to take work") {
+	if why := r.Takes("n1"); !strings.Contains(why, "update it to take work") {
 		t.Fatalf("another person's machine: %q", why)
 	}
 	if _, err := r.ask("n1", noWait); err != nil {
 		t.Fatal(err)
 	}
-	if o := r.offer("n1", r.beats["n1"].beat); o == nil {
-		t.Fatal("another person's, Update asked: no offer")
+	if o := r.offer("n1", r.beats["n1"].beat); o == nil || !o.Now {
+		t.Fatalf("another person's, Update asked: %+v", o)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: "plan9/mips"}}
 	if o := r.offer("n1", r.beats["n1"].beat); o != nil {

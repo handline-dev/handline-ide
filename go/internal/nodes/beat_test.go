@@ -81,7 +81,24 @@ func TestReclaimOfTakesBackOnlyTheAgentsNamed(t *testing.T) {
 	}
 }
 
-// What a runner says decides whether it takes a new session: heard within 60 s, on the master's version, and On. The master's own
+// A call that needs a wire is refused, by the machine's name, to a runner whose heartbeat names an older one, and goes to one that
+// speaks it and to the master's own.
+func TestWireWhyRefusesOnlyAnOlderWire(t *testing.T) {
+	r := registry(t)
+	r.beats["n1"] = heard{beat: runner.Beat{Version: "v0", Wire: 2}}
+	if why := r.WireWhy("n1", 3, "do it"); why != "box runs a Handline too old to do it: update it first" {
+		t.Fatalf("older: %q", why)
+	}
+	if why := r.WireWhy("n1", 2, "do it"); why != "" {
+		t.Fatalf("speaks it: %q", why)
+	}
+	r.Self = "m0"
+	if why := r.WireWhy("m0", 3, "do it"); why != "" {
+		t.Fatalf("the master's own: %q", why)
+	}
+}
+
+// What a runner says decides whether it takes a new session: heard within 60 s, on a version whose wire meets the master's, and On. The master's own
 // machine takes one while it is On.
 func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 	r := registry(t)
@@ -96,8 +113,16 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 		t.Fatalf("linked, no heartbeat yet: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0"}}
-	if why := r.Takes("n1"); !strings.Contains(why, "update to take work") {
-		t.Fatalf("another version: %q", why)
+	if why := r.Takes("n1"); why != "it runs Handline v0, too old for this main computer: update it to take work" {
+		t.Fatalf("another version too old to say its wire: %q", why)
+	}
+	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Wire: runner.MinWire, MinWire: runner.MinWire}}
+	if why := r.Takes("n1"); why != "" {
+		t.Fatalf("another version, its wire meeting the master's: %q", why)
+	}
+	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v2", Wire: runner.Wire + 1, MinWire: runner.Wire + 1}}
+	if why := r.Takes("n1"); !strings.Contains(why, "too new for this main computer: update the main computer") {
+		t.Fatalf("a newer version that serves no master of this wire: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1"}}
 	if why := r.Takes("n1"); why != "" {
