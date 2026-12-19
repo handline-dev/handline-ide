@@ -69,8 +69,6 @@ type Registry struct {
 	GitHubChanged func()
 	// PushesChanged, when set, is told a runner's heartbeat named other failed pushes than its last.
 	PushesChanged func()
-	// AppProgressed, when set, is told a runner's heartbeat named another download percent of its Mac app than its last.
-	AppProgressed func()
 	// Own, when set, is the master's own heartbeat, made when asked (Heard) and never among the runners' kept ones. It is asked with no
 	// lock of the registry held.
 	Own func() runner.Beat
@@ -82,11 +80,6 @@ type Registry struct {
 	Build *Build
 	// UpdateWait is how long an Update waits for the heartbeat answer that hands it over (UpdateNode); 0 is DefaultUpdateWait.
 	UpdateWait time.Duration
-	// AppNewer, when set, is the version the master's own Update installs, "" for none: each lent Mac's app is told it (AppUpdate.Newer).
-	AppNewer func() string
-	// Updating, when set, is the version a cluster update under way takes every machine to, "" for none: a lent machine takes the
-	// master's build and release at once once the master runs it.
-	Updating func() string
 	// Placer, when set, says whether each session can open on its workspace's machine (package placement).
 	Placer interface {
 		Where(agent string) (node, held string)

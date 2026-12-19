@@ -1,7 +1,7 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
-import { loadOf, masterDevice, newestOf, updateEach } from '#src/deviceload.ts';
-import { FakeClusterUpdate } from '#src/clusterupdate.ts';
+import { loadOf, masterDevice } from '#src/deviceload.ts';
+import { FakeNodeUpdate } from '#src/nodeupdate.ts';
 import { blockersOf, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
@@ -85,8 +85,8 @@ export class FakeAdmin {
   /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
   /** The agents whose workspace is on a node: the only ones its node.status blockers name. */
   private agentsOn: (node: string) => string[];
-  /** The cluster update an Update started. */
-  readonly clusterUpdate: FakeClusterUpdate;
+  /** A lent machine's Update. */
+  readonly nodeUpdate: FakeNodeUpdate;
   constructor({
     now,
     on,
@@ -113,14 +113,7 @@ export class FakeAdmin {
       (m) => this.reach(m),
     );
     this.prefs = new FakePrefs(host, now);
-    this.clusterUpdate = new FakeClusterUpdate(
-      now,
-      () => host.emit('nodes', 'nodes.changed', { data: {} }),
-      () =>
-        [...this.lent.values()].flatMap((n) =>
-          n.row.online === false ? [] : [{ node: n.node, current: (n.row.version ?? MASTER_VERSION) === MASTER_VERSION }],
-        ),
-    );
+    this.nodeUpdate = new FakeNodeUpdate(() => host.emit('nodes', 'nodes.changed', { data: {} }));
   }
 
   /** Whether the daemon lists this method. */
@@ -169,7 +162,6 @@ export class FakeAdmin {
           blockers: blockersOf(n.row, this.agentsOn(n.node)),
           version,
           update_to: version === MASTER_VERSION ? null : MASTER_VERSION,
-          updating: this.clusterUpdate.updating(n.node),
         },
       ];
     });
@@ -214,11 +206,6 @@ export class FakeAdmin {
         return this.overrides.read(this.settings(), p.agent);
       case 'lease.get':
         return this.leases();
-      case 'devices.update_all': // each lent machine on another build
-        return updateEach(
-          this.devices.filter((d) => (this.lent.get(d.id)?.row.version ?? MASTER_VERSION) !== MASTER_VERSION),
-          (id) => this.deviceCall('device.update', { device: id }, accepted),
-        );
       case 'run.list':
         return { runs: this.runs, presets: ['@build-test', '@simulator', '@browser'] };
       case 'run.set': {
@@ -291,7 +278,7 @@ export class FakeAdmin {
         lent: this.lent,
         pairing: this.pairing,
         accepted,
-        update: (n) => this.clusterUpdate.start(n, newestOf(this.lentNodes(this.now())) || MASTER_VERSION),
+        update: (n) => this.nodeUpdate.start(n),
       },
       method,
       p,

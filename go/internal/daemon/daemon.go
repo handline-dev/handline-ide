@@ -117,7 +117,7 @@ type Config struct {
 	Watch bool
 	// HealthEvery is how often DaemonStatus.health is looked at for a change to tell; 0 is healthEvery.
 	HealthEvery time.Duration
-	// UpdateEvery is how often the cluster update is stepped (and the master's Auto update looked at); 0 is clusterUpdateEvery.
+	// UpdateEvery is how often the master's Auto update is looked at; 0 is stepEvery.
 	UpdateEvery time.Duration
 	// Load, when set, is the process tracker shared with the agent views (its servers) and the load gate (its machine), run whether or
 	// not Watch is; the daemon gives it the database and the panes. Nil makes one for Watch.
@@ -210,7 +210,7 @@ type Daemon struct {
 	dev       *devices.Manager // nil unless the network listener is on
 	backs     portBacks        // the /port relays waiting for their runner's back-dial
 	app       appShell         // the Mac app around this daemon, as its shell tells it
-	upd       updates          // the cluster update
+	upd       updates          // the master's Auto update
 	looks     ownLooks         // what the master's own heartbeat looks up on this machine
 	blocks    ownBlocks        // what stops agents on this machine, as nodes.changed last told it
 	up        upWatch          // each lent machine's Up as nodes.changed last told it
@@ -524,7 +524,6 @@ func (d *Daemon) readsEnv() reads.Env {
 		renv.Node = d.nodeFacts
 		renv.NodeLoggedIn = d.nodes.LoggedIn
 		renv.NodeNewest = d.newestVersion
-		renv.ClusterUpdate = d.updateView
 	}
 	if d.nodes != nil && d.nodes.Copy != nil {
 		renv.NodeCopy = d.nodes.CopyOf

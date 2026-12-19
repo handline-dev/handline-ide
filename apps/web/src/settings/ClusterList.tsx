@@ -8,7 +8,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { MachineMarks } from '#src/settings/MachineItem.tsx';
 import { shell } from '#src/shell.ts';
-import { furthest, ownShare, updateReady, updatingLabel, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { ownShare, updateReady, updatingLabel, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
 const HOT = 80;
 const GRID = 'flex items-center gap-2';
@@ -31,7 +31,6 @@ export function ClusterRow({
   update,
   busy,
   updating,
-  share,
   lit,
 }: {
   r: DeviceRow;
@@ -40,8 +39,6 @@ export function ClusterRow({
   busy: boolean;
   /** Its Update is on its way to the daemon. */
   updating: boolean;
-  /** How much of the cluster update under way it has done (0-1); undefined when none waits for it. */
-  share: number | undefined;
   /** Lit for a moment: it just joined. */
   lit: boolean;
 }) {
@@ -61,9 +58,9 @@ export function ClusterRow({
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
-  // A cluster update waits for it, or this Mac's app is at its own update, which the daemon may not count.
-  const moving = n?.updating === true || (r.here && shellUpdate?.phase === 'preparing');
-  const done = furthest(share, r.here ? ownShare(shellUpdate) : undefined);
+  // This Mac's app is at its own update.
+  const moving = r.here && shellUpdate?.phase === 'preparing';
+  const done = ownShare(shellUpdate);
   return (
     <div
       data-device={r.id}

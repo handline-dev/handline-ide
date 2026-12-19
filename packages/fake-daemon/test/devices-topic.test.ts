@@ -31,40 +31,23 @@ test("device.update has a Mac on another build take the master's: its blocker go
   await client.subscribe(['nodes']);
   const laptop = async () => {
     const r = (await client.call('node.status', {})) as {
-      nodes: { device?: string | null; version?: string; updating?: boolean; blockers: { detail?: string }[] }[];
+      nodes: { device?: string | null; version?: string; blockers: { detail?: string }[] }[];
     };
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
-  assert.match((await laptop()).blockers[0]?.detail ?? '', /^Runs Handline .*: it is starting again on the main computer's build$/);
+  assert.match(
+    (await laptop()).blockers[0]?.detail ?? '',
+    /^Runs Handline 0\.41\.0, too old for this main computer: update it to take work$/,
+  );
   await client.call('setting.set', { key: 'cluster_name', value: 'Home', request_id: 'du-1' });
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
   const before = changes();
   await client.call('device.update', { device: 'd-laptop', request_id: 'du-2' });
-  const pressed = (await client.call('node.status', {})) as {
-    update: { to: string; ended: boolean; failed: unknown[]; machines: { node: string; pct: number }[] } | null;
-  };
-  assert.deepEqual(pressed.update && { ...pressed.update, started: undefined, machines: undefined }, {
-    to: '0.44.0',
-    ended: false,
-    failed: [],
-    started: undefined,
-    done: 4,
-    total: 5,
-    pct: 88,
-    machines: undefined,
-  });
-  assert.deepEqual(
-    pressed.update?.machines.filter((m) => m.pct < 100),
-    [{ node: 'n-d-laptop', pct: 40 }],
-  );
-  assert.equal((await laptop()).updating, true);
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
-  daemon.admin.clusterUpdate.back('n-d-laptop');
-  assert.equal((await laptop()).updating, false);
+  daemon.admin.nodeUpdate.back('n-d-laptop');
   assert.deepEqual((await laptop()).blockers, []);
-  assert.equal(((await client.call('node.status', {})) as { update: unknown }).update, null);
-  await until(() => changes() >= before + 2, 'nodes.changed at the press and the end');
+  await until(() => changes() >= before + 1, 'nodes.changed once it runs the build');
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-3' }), (e: RpcError) => e.data?.gate === 'build');
   await assert.rejects(client.call('device.update', { device: 'd-mini', request_id: 'du-4' }), (e: RpcError) => e.data?.gate === 'build');
   client.close();
@@ -84,24 +67,6 @@ test('a push GitHub refused the key for names who connects GitHub to clear it, a
   await client.call('github.connect', { machine: 'n-d-air', request_id: 'gp-1' });
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
   assert.equal(await push(), undefined);
-  client.close();
-});
-
-test('devices.update_all says of each machine it updated whether it is the master, and its update shows until they come back', async () => {
-  const { daemon, client } = setup();
-  applySeeds(daemon, 'devices');
-  await client.start();
-  const r = (await client.call('devices.update_all', {})) as { updated: { device: string; master: boolean }[] };
-  assert.deepEqual(r.updated, [{ device: 'd-laptop', name: 'MacBook', master: false }]);
-  const s = (await client.call('node.status', {})) as {
-    update: { ended: boolean } | null;
-    nodes: { device?: string; updating?: boolean }[];
-  };
-  assert.equal(s.update?.ended, false);
-  assert.deepEqual(
-    s.nodes.filter((n) => n.updating).map((n) => n.device),
-    ['d-laptop'],
-  );
   client.close();
 });
 
@@ -158,29 +123,5 @@ test('device.rename gives a device the one name node.status shows, and refuses a
     (e: RpcError) => e.data?.gate === 'name',
   );
   await assert.rejects(client.call('device.rename', { device: 'd-mini', name: ' ', request_id: 'dr-3' }));
-  client.close();
-});
-
-test('an update of two Macs plays out from 0 to done, its pct never going back', async () => {
-  const { daemon, client } = setup();
-  applySeeds(daemon, 'update2');
-  daemon.admin.clusterUpdate.playStepMs = 5;
-  await client.start();
-  await client.call('devices.update_all', {});
-  const seen: { done: number; total: number; pct: number }[] = [];
-  for (let i = 0; ; i++) {
-    assert.ok(i < 400, 'the update did not end');
-    const u = ((await client.call('node.status', {})) as { update: { done: number; total: number; pct: number } | null }).update;
-    if (!u) break;
-    seen.push({ done: u.done, total: u.total, pct: u.pct });
-    await new Promise((r) => setTimeout(r, 2));
-  }
-  assert.deepEqual([seen[0].done, seen[0].total], [1, 3], 'the master counts as there from the press');
-  assert.ok(seen[0].pct >= 33 && seen[0].pct < 50, 'it starts at the master and the first download');
-  assert.ok(
-    seen.some((u) => u.done === 2 && u.total === 3 && u.pct >= 66 && u.pct < 100),
-    'one Mac back, the other downloading',
-  );
-  for (let i = 1; i < seen.length; i++) assert.ok(seen[i].pct >= seen[i - 1].pct, `pct went back: ${JSON.stringify(seen)}`);
   client.close();
 });

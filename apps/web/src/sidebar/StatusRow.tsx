@@ -4,7 +4,7 @@ import { shownLeft } from '@handline/app-core/usage';
 import { usePace } from '#src/usage/usePace.ts';
 import { Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
-import { UpdateButton, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -132,12 +132,9 @@ function Reason({ level, text, kind, machine }: { level: Level; text: string; ki
   );
 }
 
-/** Whether the link to the daemon is gone: once it is lost, as the answers go off then too (a restart is ridden out, not said). Never
- *  while the lost link is a step of an update through the master. */
+/** Whether the link to the daemon is gone: once it is lost, as the answers go off then too (a restart is ridden out, not said). */
 function useMasterGone(): boolean {
-  const u = useShellUpdate();
-  const lost = useSelected((s) => s.lost);
-  return lost && !(u?.chain && u.phase === 'preparing');
+  return useSelected((s) => s.lost);
 }
 
 /** While the link is gone, the one place that says so: whom it cannot reach and until when what shows is true. */

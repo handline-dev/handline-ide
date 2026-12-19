@@ -25,7 +25,7 @@ import (
 )
 
 // heartbeats sends node.heartbeat while the master is reached: at once when the link comes up, the sessions here change or the Mac
-// app's download percent moves (a cluster update's progress), then BeatEvery after each answer, so one is in flight at a time and a
+// app's download percent moves, then BeatEvery after each answer, so one is in flight at a time and a
 // slow network delays the next instead of stacking them.
 func (r *Runner) heartbeats() {
 	defer r.wg.Done()

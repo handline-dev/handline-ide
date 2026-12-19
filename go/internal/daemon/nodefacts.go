@@ -9,7 +9,7 @@ import (
 // nodeFacts is what node.status says of node from its newest heartbeat, the master's own as any other's, and the hour before.
 func (d *Daemon) nodeFacts(node string) reads.NodeFacts {
 	now := d.nodes.Now()
-	f := reads.NodeFacts{Online: d.nodes.State(node).Up, Updating: d.nodeUpdating(node), UpdateTo: d.updateTo(node)}
+	f := reads.NodeFacts{Online: d.nodes.State(node).Up, UpdateTo: d.updateTo(node)}
 	if pct, ok := d.nodes.BusyHour(node, now); ok {
 		f.CPUHour = percent(pct, 100)
 	}
@@ -62,14 +62,6 @@ func percent(part, whole float64) *int {
 // memPct is b's memory in use in percent, nil when it read none.
 func memPct(b runner.Beat) *int {
 	return percent(float64(b.Load.RAMTotal-b.Load.RAMFree), float64(b.Load.RAMTotal))
-}
-
-// downloaded is how much of its update download b's Mac app told is done, 0 to 100, nil when it told none.
-func downloaded(b runner.Beat) *int {
-	if b.App == nil || b.App.Progress == nil {
-		return nil
-	}
-	return pctOf(float64(*b.App.Progress))
 }
 
 // updateTo is the version an Update of node installs, "" for none: the cluster's newest on the master, the master's own on another.

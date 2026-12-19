@@ -14,7 +14,7 @@ export type DeviceHost = {
   lent: Map<string, { node: string; row: Lent }>;
   pairing: FakePairing;
   accepted: Accepted;
-  /** device.update's cluster update of the lent machine. */
+  /** device.update of the lent machine. */
   update: (n: { node: string; row: Lent }) => void;
 };
 

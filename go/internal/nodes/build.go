@@ -73,8 +73,8 @@ func (b *Build) Close() {
 }
 
 // offer is the build a heartbeat's answer names to node, nil when it starts on none now: the master serves none, the runner is on the
-// master's build already or on another platform, or neither its Update nor a cluster update the master got through (which takes
-// every machine, another person's too) asked it and it is not the owner's.
+// master's build already or on another platform, or its Update did not ask it and it is not the owner's. Another person's Mac follows
+// the master by itself through its app instead (appUpdate).
 func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	if r.Build == nil || r.Version == "" || beat.Version == r.Version || beat.Platform != r.Build.Platform {
 		return nil
@@ -82,7 +82,6 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	r.mu.Lock()
 	now := r.updates[node]
 	r.mu.Unlock()
-	now = now || r.updatingOn(Release(r.Version))
 	if !now { // the owner's machines follow by themselves, once no turn runs there; another person's takes it at its own person's Update
 		if owner, err := r.ownerNode(node); err != nil || !owner {
 			return nil
@@ -99,10 +98,10 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 }
 
 // appUpdate is the app_update a heartbeat's answer names to node, nil for none (no Mac app that reads updates there, or a master that
-// runs no release): the master's release, which its app installs when it runs an older one, at once once its row's Update or a
-// cluster update on that release asked for it, or on the owner's Mac by itself once no window is open there; the
-// version the master's own Update installs; and the cluster update's version while one is under way. An app ahead of the master stays:
-// the master goes up to it instead. handed is whether an Update's ask is answered: the app is told to install now, or runs the release.
+// runs no release): the master's release, which its app installs when it runs an older one: at once once its row's Update asked for
+// it, else by itself once no agent turn runs there (the runner holds it back while one runs) and no window is open, or windows open or
+// not when its Handline is too old for the master's. An app ahead of the master stays: the master goes up to it instead. handed is
+// whether an Update's ask is answered: the app is told to install now, or runs the release.
 func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, handed bool) {
 	rel := Release(r.Version)
 	r.mu.Lock()
@@ -115,21 +114,16 @@ func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, h
 		return nil, false
 	}
 	u = &runner.AppUpdate{Version: rel}
-	if r.AppNewer != nil {
-		u.Newer = r.AppNewer()
-	}
-	if r.Updating != nil {
-		u.Updating = r.Updating()
-	}
 	switch {
 	case !Newer(rel, b.App.Version):
 		return u, asked
-	case asked || r.updatingOn(rel):
-		u.Install = "now"
+	case asked:
+		u.Install = runner.InstallNow
 		return u, true
-	}
-	if owner, err := r.ownerNode(node); err == nil && owner {
-		u.Install = "idle"
+	case b.Version != "" && b.Version != r.Version && b.Wire < runner.MinWire: // below the master's floor
+		u.Install = runner.InstallDue
+	default:
+		u.Install = runner.InstallIdle
 	}
 	return u, false
 }
@@ -228,20 +222,6 @@ func (r *Registry) UpdateTo(b runner.Beat) string {
 	return r.appBehind(b)
 }
 
-// CannotTake is why a runner last heard as b stays off the master's build whatever it is asked: it refused the build, or it is on
-// another platform with no Mac app to bring it. "" when it runs the build or can still get to it.
-func (r *Registry) CannotTake(b runner.Beat) string {
-	switch {
-	case b.Version == r.Version || r.appBehind(b) != "":
-		return ""
-	case b.BuildRefused != "":
-		return "it refused the main computer's build: " + b.BuildRefused
-	case b.App != nil && b.App.Channel != "":
-		return ""
-	}
-	return r.buildRefused(b)
-}
-
 // buildRefused is why node, last heard as b, cannot take the master's build, "" when it can.
 func (r *Registry) buildRefused(b runner.Beat) string {
 	switch {
@@ -285,13 +265,4 @@ func (r *Registry) buildRead(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"data": buf[:n]}, nil
-}
-
-// updatingOn is whether a cluster update is under way that the master on release rel has got through: it runs its version or a newer.
-func (r *Registry) updatingOn(rel string) bool {
-	if rel == "" || r.Updating == nil {
-		return false
-	}
-	to := r.Updating()
-	return to != "" && !Newer(to, rel)
 }

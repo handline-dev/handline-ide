@@ -615,34 +615,3 @@ func TestAHeartbeatNamesTheAgentsWithJobsThatAreGone(t *testing.T) {
 		t.Fatalf("an answer with none gone: %v", reply)
 	}
 }
-
-// A runner's heartbeat that names another download percent of its Mac app than its last tells AppProgressed, one with the same does not.
-func TestARunnersMovedAppDownloadIsTold(t *testing.T) {
-	r := registry(t)
-	link := &rpc.Conn{}
-	r.links["n1"] = link
-	told := 0
-	r.AppProgressed = func() { told++ }
-	for _, c := range []struct {
-		app  map[string]any
-		want int
-	}{
-		{nil, 0},
-		{map[string]any{"version": "0.1.0"}, 0},
-		{map[string]any{"version": "0.1.0", "progress": 10}, 1},
-		{map[string]any{"version": "0.1.0", "progress": 10}, 1},
-		{map[string]any{"version": "0.1.0", "progress": 15}, 2},
-		{nil, 3},
-	} {
-		beat := map[string]any{"version": "v1", "platform": runner.Platform()}
-		if c.app != nil {
-			beat["app"] = c.app
-		}
-		if _, err := r.heartbeat(link, beat); err != nil {
-			t.Fatal(err)
-		}
-		if told != c.want {
-			t.Fatalf("after %v: told %d times, want %d", c.app, told, c.want)
-		}
-	}
-}

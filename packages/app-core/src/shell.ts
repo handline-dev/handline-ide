@@ -110,8 +110,6 @@ export interface ShellUpdate {
   page?: string;
   /** The offered update is downloaded: its restart installs it at once. */
   downloaded: boolean;
-  /** An update that goes through the master first, and its step: the master's, then this Mac's; absent for any other. */
-  chain?: 'master' | 'mac';
   /** The version this app was updated to at its last restart, shown once; absent or '' for none. */
   updated?: string;
 }

@@ -29,7 +29,6 @@ type appShell struct {
 	wait         time.Duration // how long app.update may take to answer; 0 is appUpdateWait
 	machine      func() string // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
 	readyChanged func()        // called when the version it has ready changes, as the master's Update offer reads it; nil for none
-	progressed   func()        // called when its download percent changes, as a cluster update's progress reads it; nil for none
 }
 
 // where is the name of the app's machine: a refusal reaches the app on any machine of the cluster, so it names the one meant.
@@ -67,14 +66,10 @@ func (a *appShell) register(s *rpc.Server) {
 		root := c.Root()
 		a.mu.Lock()
 		first, moved, notify := a.conn != root, a.ready != ready, a.readyChanged
-		progressed, onProgress := !equalPct(a.progress, progress), a.progressed
 		a.conn, a.version, a.ready, a.channel, a.own, a.progress = root, version, ready, channel, own, progress
 		a.mu.Unlock()
 		if moved && notify != nil {
 			notify()
-		}
-		if progressed && onProgress != nil {
-			onProgress()
 		}
 		if first {
 			root.OnClose(func() { // an app gone has nothing to install
@@ -99,11 +94,6 @@ func (a *appShell) readyVersion() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.ready
-}
-
-// equalPct is whether two percents an app told are the same, none included.
-func equalPct(a, b *int) bool {
-	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 // pctOf is a percent an app told, kept within 0 to 100.

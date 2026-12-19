@@ -1,7 +1,6 @@
 // Settings > Devices: one list of every device, the master's own Mac first. A Mac's or a server's row joins its paired device (devices.list)
 // with its node (node.status: On or Off, online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
-import { read, write } from '#src/persist/kv.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
 import { useAgents, usePending, useRead, useWrite, why } from '@handline/app-data';
 import { passesByItself } from '@handline/app-core/devices';
@@ -10,7 +9,6 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { useEffect } from 'react';
 
 export const STALE_DAYS = 30;
 export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.now()): boolean =>
@@ -232,8 +230,6 @@ export function useDevices() {
     rows,
     /** The cluster's newest version when newer than the master's build, else ''. */
     newest: nodes.data?.newest ?? '',
-    /** The cluster update an Update started: under way until ended, or the last that gave up; null for none. */
-    clusterUpdate: nodes.data?.update ?? null,
     pushPlatforms: list.data?.push_platforms ?? [],
     setOn,
     /** The share of the machine's CPU new sessions may push it to; null for no limit. */
@@ -264,59 +260,4 @@ export function useAgentDevice(agent: string): { name: string; online: boolean; 
   if (!n) return null;
   const push = n.blockers.find((b) => b.kind === 'push');
   return { name: n.name, online: n.online, since: n.last_seen, push: push ? [push.text, push.detail].filter(Boolean).join(': ') : null };
-}
-
-const FAILED_SEEN = 'update-failed-seen';
-
-/** Each machine a cluster update gave up on, said once as a toast: the update's start is kept once told. */
-export function useUpdateFailures(u: { started: string; ended: boolean; failed: { name: string; reason: string }[] } | null): void {
-  useEffect(() => {
-    if (!u?.ended || read(FAILED_SEEN, '') === u.started) return;
-    write(FAILED_SEEN, u.started);
-    for (const f of u.failed) toast(`${f.name} was not updated: ${f.reason}`, { tone: 'warning' });
-  }, [u]);
-}
-
-/** One machine of the cluster update under way: how much of it is done (0-1), and whether it got there, is on its way, or cannot
- * take the version (stuck). */
-export interface UpdateMachine {
-  id: string;
-  name: string;
-  here: boolean;
-  share: number;
-  state: 'arrived' | 'moving' | 'stuck';
-  /** The main computer, which the update takes first. */
-  main: boolean;
-  /** It waits for the main computer, which has not got there yet. */
-  afterMain: boolean;
-}
-
-/** How far a cluster update is: the machines it got to, all it takes, the whole's fill (0-1), and each machine (none from a daemon that
- * does not say). */
-export interface ClusterUpdateStep {
-  done: number;
-  total: number;
-  fraction: number;
-  machines: UpdateMachine[];
-}
-
-/** Each device the update takes, in the rows' order. One no longer waited for got there only with its whole share. */
-export function updateMachines(rows: DeviceRow[], told: { node: string; pct: number }[]): UpdateMachine[] {
-  const machines = rows.flatMap((r) => {
-    const m = told.find((x) => x.node === r.node?.id);
-    if (!m) return [];
-    const state: UpdateMachine['state'] = r.node?.updating ? 'moving' : m.pct === 100 ? 'arrived' : 'stuck';
-    return [{ id: m.node, name: r.name, here: r.here, share: m.pct / 100, state, main: r.master, afterMain: false }];
-  });
-  const main = machines.find((m) => m.main);
-  const waiting = !!main && main.state !== 'arrived';
-  return machines.map((m) => ({ ...m, afterMain: waiting && !m.main && m.state !== 'arrived' }));
-}
-
-/** The cluster update under way as the daemon counts it, undefined for none. The Cluster page's Update all and the status bar's update
- * read it. */
-export function useClusterUpdateStep(): ClusterUpdateStep | undefined {
-  const { clusterUpdate: u, rows } = useDevices();
-  if (!u || u.ended) return undefined;
-  return { done: u.done, total: u.total, fraction: u.pct / 100, machines: updateMachines(rows, u.machines ?? []) };
 }

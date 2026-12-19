@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,7 +11,6 @@ import (
 
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -29,7 +27,7 @@ func clusterOf(t *testing.T) (d *Daemon, own, box string, app *client) {
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	cfg := tlsConfig(t, dir)
 	cfg.SocketFile, cfg.Auth = filepath.Join(dir, "d.sock"), fakeAuth{key: "k"}
-	cfg.UpdateEvery = time.Hour // each test steps the cluster update itself
+	cfg.UpdateEvery = time.Hour // each test steps Auto itself
 	cfg.Load = &procload.Tracker{
 		Table:   func() ([]procload.Raw, error) { return nil, nil },
 		Listen:  func() ([]procload.Listener, error) { return nil, nil },
@@ -183,20 +181,17 @@ func orNilStr(s string) any {
 	return s
 }
 
-// The master's own Update asks its Mac app on the connection app.state came on and answers with the app's answer. While it has an
-// update, an Update of a lent machine and Update all update the master alone, the others following it; else a lent machine's Update
-// waits for its heartbeat and is refused when none takes it.
-func TestUpdateAsksTheMasterFirstThenALentMachineThroughItsHeartbeat(t *testing.T) {
-	d, own, box, app := clusterOf(t)
+// An Update updates the machine it is pressed for: the master's own asks its Mac app on the connection app.state came on and answers
+// with the app's answer; a lent machine's waits for its heartbeat, the master's app never asked, and is refused when none takes it.
+func TestAnUpdateUpdatesOnlyTheMachineItIsPressedFor(t *testing.T) {
+	d, own, _, app := clusterOf(t)
 	d.nodes.UpdateWait = 50 * time.Millisecond
 	other := founderOn(t, d)
-	call := func(line string) chan map[string]any {
+	update := func(dev string) chan map[string]any {
 		got := make(chan map[string]any, 1)
+		line := `{"jsonrpc":"2.0","id":4,"method":"device.update","params":{"device":"` + dev + `","request_id":"u-` + dev + fmt.Sprint(time.Now().UnixNano()) + `"}}`
 		go func() { got <- other.raw(t, line) }()
 		return got
-	}
-	update := func(dev string) chan map[string]any {
-		return call(`{"jsonrpc":"2.0","id":4,"method":"device.update","params":{"device":"` + dev + `","request_id":"u-` + dev + fmt.Sprint(time.Now().UnixNano()) + `"}}`)
 	}
 	if gate := gateOf(<-update(own)); gate != "app" {
 		t.Fatalf("no app open: gate %s", gate)
@@ -216,32 +211,13 @@ func TestUpdateAsksTheMasterFirstThenALentMachineThroughItsHeartbeat(t *testing.
 	if r := answer(update(own), `"result":{}`); r["result"].(map[string]any)["accepted"] != true {
 		t.Fatalf("the app installs: %v", r)
 	}
-	if r := answer(update("box"), `"result":{}`); r["result"].(map[string]any)["accepted"] != true {
-		t.Fatalf("a lent box's Update, the master first: %v", r)
-	}
 	r := answer(update(own), `"error":{"code":-32000,"message":"no such release","data":{"code":"refused"}}`)
 	if gate := gateOf(r); gate != "app" || fmt.Sprint(r["error"].(map[string]any)["message"]) != "the Mac app did not install 0.43.0: no such release" {
 		t.Fatalf("the app refuses: %v", r)
 	}
-	start := time.Now()
-	r = answer(update("box"), `"error":{"code":-32000,"message":"no such release","data":{"code":"refused"}}`)
-	if gateOf(r) != "app" || !strings.Contains(fmt.Sprint(r["error"]), "no such release") || time.Since(start) < d.nodes.UpdateWait {
-		t.Fatalf("a lent box's Update, the master refusing: the box waits for its heartbeat to take the present release, the master's reason said: %v", r)
-	}
-	all := answer(call(`{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all"}}`), `"result":{}`)["result"].(map[string]any)
-	if fmt.Sprint(all["updated"]) != "[map[device:"+own+" master:true name:this mac]]" || len(all["refused"].([]any)) != 0 {
-		t.Fatalf("update all, the master alone: %v", all)
-	}
-
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"","channel":"stable"}}`); r["result"] == nil {
-		t.Fatalf("app.state: %v", r)
-	}
+	// The master has an update of its own; the box's Update is the box's alone: an ask of the master's app would wait for its answer.
 	if r := <-update("box"); gateOf(r) != "build" || !strings.Contains(fmt.Sprint(r["error"]), "no heartbeat from it took the update") {
 		t.Fatalf("a lent box, by its name, no heartbeat answered: %v", r)
-	}
-	all = (<-call(`{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all2"}}`))["result"].(map[string]any)
-	if len(all["updated"].([]any)) != 0 || len(all["refused"].([]any)) != 1 || all["refused"].([]any)[0].(map[string]any)["device"] != box {
-		t.Fatalf("update all, the master on its newest: %v", all)
 	}
 }
 
@@ -338,264 +314,20 @@ func TestTheClustersNewestVersionIsTheMastersUpdate(t *testing.T) {
 	}
 }
 
-// An Update starts a cluster update to the cluster's newest release, which node.status shows and the master keeps in meta: each
-// machine online at the press is updating until it runs it, and the update ends once none is, or gives up after its wait naming the
-// ones that did not get there. An Update that updated nothing starts none. With none under way, Auto has the master's app install the
-// cluster's newest once no window is open there.
-func TestAClusterUpdateIsKeptUntilEveryMachineRunsItsVersion(t *testing.T) {
+// With a newer release in the cluster, Auto has the master's app install it once no window is open there.
+func TestAutoHasTheMastersAppInstallTheClustersNewestWhenIdle(t *testing.T) {
 	d, _, _, app := clusterOf(t)
-	other := founderOn(t, d)
-	status := func() map[string]any {
-		return other.raw(t, `{"jsonrpc":"2.0","id":6,"method":"node.status","params":{}}`)["result"].(map[string]any)
-	}
-	updating := func() map[string]bool {
-		out := map[string]bool{}
-		for _, n := range status()["nodes"].([]any) {
-			row := n.(map[string]any)
-			out[row["id"].(string)] = row["updating"] == true
-		}
-		return out
-	}
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"}}`); r["result"] == nil {
-		t.Fatalf("app.state: %v", r)
-	}
-	box := runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: "0.42.0", Channel: "stable"}}
-	d.nodes.Hear("n-box", box, time.Now())
-	got := make(chan map[string]any, 1)
-	go func() {
-		got <- other.raw(t, `{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all"}}`)
-	}()
-	ask := app.read(t)
-	if fmt.Sprint(ask["params"]) != "map[version:0.43.0]" {
-		t.Fatalf("the master's app asked: %v", ask)
-	}
-	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{}}`, ask["id"]))
-	<-got
-	u, _ := status()["update"].(map[string]any)
-	if u == nil || u["to"] != "0.43.0" || u["ended"] != false || !updating()[d.nodes.Self] || !updating()["n-box"] {
-		t.Fatalf("pressed: %v, updating %v", u, updating())
-	}
-	pct := func() any { return status()["update"].(map[string]any)["pct"] }
-	if got := pct(); got != float64(0) {
-		t.Fatalf("no download told yet: %v", got)
-	}
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable","progress":140}}`); r["result"] == nil {
-		t.Fatalf("app.state: %v", r)
-	}
-	box.App.Progress = new(int)
-	*box.App.Progress = 65
-	d.nodes.Hear("n-box", box, time.Now())
-	if got := pct(); got != float64(82) {
-		t.Fatalf("the master's download from app.state (kept within 100), the box's from its heartbeat: %v", got)
-	}
-	box.App.Progress = nil
-	var kept string
-	if err := d.db.QueryRow("SELECT value FROM meta WHERE name = ?", clusterUpdateKey).Scan(&kept); err != nil || !strings.Contains(kept, `"to":"0.43.0"`) {
-		t.Fatalf("kept for the master's restart: %q %v", kept, err)
-	}
-	d.nodes.Version = "0.43.0+5d6e7f8" // the master started again on it
-	d.stepUpdate(time.Now())
-	if up := updating(); up[d.nodes.Self] || !up["n-box"] || status()["update"] == nil {
-		t.Fatalf("the master on it, the box not: %v", up)
-	}
-	box.App.Version, box.Version = "0.43.0", d.nodes.Version
-	d.nodes.Hear("n-box", box, time.Now())
-	d.stepUpdate(time.Now())
-	if u := status()["update"]; u != nil || updating()["n-box"] {
-		t.Fatalf("every machine on it: %v", u)
-	}
-	r := other.raw(t, `{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all2"}}`)
-	if u := status()["update"]; u != nil || len(r["result"].(map[string]any)["updated"].([]any)) != 0 {
-		t.Fatalf("an Update with nothing to update: %v, %v", u, r)
-	}
-
-	box.App.Version = "0.42.0"
-	d.nodes.Hear("n-box", box, time.Now())
-	d.pressUpdate()
-	d.nodes.Version = "0.43.1+9a8b7c6" // the master went past it: not left waiting
-	if updating()[d.nodes.Self] {
-		t.Fatal("a master past the update's version is updating")
-	}
 	d.nodes.Version = "0.43.0+5d6e7f8"
-	d.stepUpdate(time.Now().Add(clusterUpdateWait))
-	u, _ = status()["update"].(map[string]any)
-	if u == nil || u["ended"] != true || fmt.Sprint(u["failed"]) != "[map[name:box node:n-box reason:it did not get to 0.43.0 in 15 minutes]]" ||
-		updating()["n-box"] {
-		t.Fatalf("given up: %v", u)
-	}
-
 	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.43.0","ready":"0.44.0","channel":"stable"}}`); r["result"] == nil {
 		t.Fatalf("app.state: %v", r)
 	}
-	done := make(chan struct{})
-	go func() { d.stepUpdate(time.Now()); close(done) }()
-	ask = app.read(t)
+	done := d.autoUpdate(time.Now())
+	ask := app.read(t)
 	if fmt.Sprint(ask["params"]) != "map[idle:true version:0.44.0]" {
 		t.Fatalf("Auto's ask of the master's app: %v", ask)
 	}
 	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"error":{"code":-32000,"message":"a window is open","data":{"code":"refused"}}}`, ask["id"]))
 	<-done
-}
-
-// A master that refuses its own update leaves the cluster update on its present release, so the machines behind it still take it; an
-// Update that updated nothing leaves none, and an undo never drops a later press's.
-func TestAMasterRefusingItsUpdateKeepsTheClusterUpdateOnItsRelease(t *testing.T) {
-	d, _, _, app := clusterOf(t)
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"}}`); r["result"] == nil {
-		t.Fatalf("app.state: %v", r)
-	}
-	undo, present := d.pressUpdate()
-	if u := d.clusterUpdate(); u == nil || u.To != "0.43.0" {
-		t.Fatalf("pressed: %+v", u)
-	}
-	present()
-	if u := d.clusterUpdate(); u == nil || u.To != "0.42.1" || d.updatingTo() != "0.42.1" {
-		t.Fatalf("the master refused: %+v", u)
-	}
-	undo()
-	if u := d.clusterUpdate(); u != nil {
-		t.Fatalf("undone: %+v", u)
-	}
-	undo, _ = d.pressUpdate()
-	d.pressUpdate()
-	undo()
-	if d.clusterUpdate() == nil {
-		t.Fatal("an undo dropped a later press")
-	}
-}
-
-// A cluster update's pct never goes back: a machine's share is the most it told since the press, kept through its app quitting to
-// install, a heartbeat that tells none and the master starting again, and a machine that got there counts whole. machines says each
-// one's own.
-func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
-	d, _, _, app := clusterOf(t)
-	state := func(progress string) {
-		t.Helper()
-		if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"`+progress+`}}`); r["result"] == nil {
-			t.Fatalf("app.state: %v", r)
-		}
-	}
-	state("")
-	hear := func(version string, progress *int) { // a fresh App each time: the registry keeps the one it hears
-		d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: version, Channel: "stable", Progress: progress}},
-			time.Now())
-	}
-	hear("0.42.0", nil)
-	d.pressUpdate()
-	last := -1
-	step := func(what string, wantDone, wantPct, wantMaster, wantBox int) {
-		t.Helper()
-		u, _ := founderOn(t, d).raw(t, `{"jsonrpc":"2.0","id":6,"method":"node.status","params":{}}`)["result"].(map[string]any)["update"].(map[string]any)
-		if u == nil || u["done"] != float64(wantDone) || u["total"] != float64(2) || u["pct"] != float64(wantPct) {
-			t.Fatalf("%s: %v, want %d of 2 done at %d%%", what, u, wantDone, wantPct)
-		}
-		each := map[string]any{}
-		for _, m := range u["machines"].([]any) {
-			each[m.(map[string]any)["node"].(string)] = m.(map[string]any)["pct"]
-		}
-		if want := map[string]any{d.nodes.Self: float64(wantMaster), "n-box": float64(wantBox)}; !maps.Equal(each, want) {
-			t.Fatalf("%s: each machine's share %v, want %v", what, each, want)
-		}
-		if p := int(u["pct"].(float64)); p < last {
-			t.Fatalf("%s: pct went back from %d to %d", what, last, p)
-		} else {
-			last = p
-		}
-	}
-	step("pressed", 0, 0, 0, 0)
-	state(`,"progress":10`)
-	var kept string
-	if err := d.db.QueryRow("SELECT value FROM meta WHERE name = ?", clusterUpdateKey).Scan(&kept); err != nil ||
-		!strings.Contains(kept, `"shares":{"`+d.nodes.Self+`":10}`) {
-		t.Fatalf("app.state's percent kept with the update at once: %q %v", kept, err)
-	}
-	step("the master's download at 10", 0, 5, 10, 0)
-	state(`,"progress":100`)
-	step("the master's download done", 0, 50, 100, 0)
-	hear("0.42.0", new(20))
-	step("the box's download at 20", 0, 60, 100, 20)
-	hear("0.42.0", new(5))
-	step("the box's download begun again", 0, 60, 100, 20)
-	app.c.Close() // the master's app quits to install
-	deadline := time.Now().Add(hangWait)
-	for d.app.beat() != nil && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	step("the master's app gone", 0, 60, 100, 20)
-
-	cfg := d.cfg
-	d.Close()
-	var err error
-	if d, err = Start(cfg); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(d.Close)
-	d.nodes.Version = "0.43.0+5d6e7f8" // the master started again on it, the box not heard since
-	step("the master replaced", 1, 60, 100, 20)
-	hear("0.42.0", nil)
-	step("a heartbeat that tells no download", 1, 60, 100, 20)
-	hear("0.42.0", new(80))
-	step("the box's download at 80", 1, 90, 100, 80)
-	d.nodes.Hear("n-box", runner.Beat{Version: d.nodes.Version, App: &runner.App{Version: "0.43.0", Channel: "stable"}}, time.Now())
-	step("the box on it", 2, 100, 100, 100)
-}
-
-// A machine that cannot take the build is not waited for, nor counted as there: once the others are through, the update ends with it
-// among the failed and why.
-func TestAClusterUpdateEndsNamingAMachineThatCannotTakeTheBuild(t *testing.T) {
-	d, _, _, app := clusterOf(t)
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"}}`); r["result"] == nil {
-		t.Fatalf("app.state: %v", r)
-	}
-	d.nodes.Build = &nodes.Build{Platform: runner.Platform()}
-	for _, c := range []struct {
-		name, want string
-		beat       runner.Beat
-	}{
-		{"another platform", "it is plan9/mips, not the main computer's " + runner.Platform() + ": install Handline there",
-			runner.Beat{Version: "v0", Platform: "plan9/mips"}},
-		{"a build it refused", "it refused the main computer's build: its sha256 is x",
-			runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}},
-	} {
-		d.nodes.Version = "0.42.1+1a2b3c4"
-		d.nodes.Hear("n-box", c.beat, time.Now())
-		d.pressUpdate()
-		d.stepUpdate(time.Now())
-		if u := d.clusterUpdate(); u == nil || u.Ended != 0 || !d.nodeUpdating("n-box") {
-			t.Fatalf("%s, the master not there yet: %+v", c.name, u)
-		}
-		d.nodes.Version = "0.43.0+5d6e7f8"
-		d.nodes.Hear("n-box", runner.Beat{}, time.Now()) // it has only said hello to the master started again
-		d.stepUpdate(time.Now())
-		if !d.nodeUpdating("n-box") {
-			t.Fatalf("%s was judged before its first heartbeat: %+v", c.name, d.clusterUpdate())
-		}
-		d.nodes.Hear("n-box", c.beat, time.Now())
-		if d.nodeUpdating("n-box") {
-			t.Fatalf("%s is shown as updating", c.name)
-		}
-		d.stepUpdate(time.Now())
-		u := d.clusterUpdate()
-		if u == nil || u.Ended == 0 || len(u.Failed) != 1 || u.Failed[0].Node != "n-box" || u.Failed[0].Reason != c.want {
-			t.Fatalf("%s: %+v, want ended with %q", c.name, u, c.want)
-		}
-		if done, total, _ := u.progress(); done != 1 || total != 2 {
-			t.Fatalf("%s: %d of %d there", c.name, done, total)
-		}
-	}
-}
-
-// A lent Mac whose app is past the version has nothing to wait for: no update takes an app back.
-func TestAClusterUpdateCountsAMacPastItsVersionAsThere(t *testing.T) {
-	d, _, _, _ := clusterOf(t)
-	d.nodes.Build, d.nodes.Version = &nodes.Build{Platform: runner.Platform()}, "0.43.0+5d6e7f8"
-	d.nodes.Hear("n-box", runner.Beat{Version: "0.44.0-beta.1+9a8b7c6", Platform: "plan9/mips",
-		App: &runner.App{Version: "0.44.0-beta.1", Channel: "beta"}}, time.Now())
-	d.pressUpdate()
-	d.stepUpdate(time.Now())
-	if u := d.clusterUpdate(); u != nil && (u.Ended == 0 || len(u.Failed) != 0) || d.nodeUpdating("n-box") {
-		t.Fatalf("%+v", u)
-	}
 }
 
 // An account folder with no login left in it is no account of the master's own heartbeat, so its agents are told to log in.

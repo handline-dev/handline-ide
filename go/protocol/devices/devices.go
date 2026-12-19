@@ -157,11 +157,6 @@ type Manager struct {
 	Switched func(node string)
 	// Renamed, when set, is told that a device's name changed: node.status names each machine by its device.
 	Renamed func()
-	// UpdateTo, when set, is the version an Update of the machine node installs, "" when it runs the newest it can take.
-	UpdateTo func(node string) string
-	// Press, when set, starts the cluster update an Update asks for (every machine to the cluster's newest version); undo drops it when
-	// the Update updated nothing, and present takes it to the master's present release when the master refused its own.
-	Press func() (undo, present func())
 }
 
 // MaxConnsPerDevice is how many connections one paired device may hold open at once. A client that leaks sockets fills the daemon's

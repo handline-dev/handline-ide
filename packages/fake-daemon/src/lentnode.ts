@@ -5,6 +5,8 @@ import type { Node, Timestamp } from '@handline/contract';
 export const MASTER_VERSION = '0.43.0';
 /** The fake master's node id, on its own node.status row. */
 export const MASTER_NODE = 'm-fake';
+/** The oldest Handline the fake master still gives work to: an older one is below the floor of its wire. */
+export const FLOOR_VERSION = '0.42.0';
 
 type Blocker = Node['blockers'][number];
 
@@ -22,13 +24,20 @@ export type Lent = Partial<{
   app: { version: string; ready: string } | null;
 }>;
 
-/** What a machine on another Handline version runs, and what ends that; '' on the master's. */
+const nums = (v: string) => (v.split('+')[0] ?? '').split('.').map(Number);
+const older = (a: string, b: string) => {
+  const [x, y] = [nums(a), nums(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+  return false;
+};
+
+/** What a machine too old for the master runs, and what ends that; '' on any version the master still gives work to. */
 export function otherVersion(version: string): string {
-  if (version === MASTER_VERSION) return '';
-  return `Handline ${version}, not the main computer's ${MASTER_VERSION}: it is starting again on the main computer's build`;
+  if (!older(version, FLOOR_VERSION)) return '';
+  return `Handline ${version}, too old for this main computer: update it to take work`;
 }
 
-/** node.status blockers of a lent machine: another build stops every agent whose workspace is on it, then what its seed says. */
+/** node.status blockers of a lent machine: a build too old stops every agent whose workspace is on it, then what its seed says. */
 export function blockersOf(row: Lent, agents: string[]): Blocker[] {
   const seeded = (row.blockers ?? []).map((b) => ({ agents: [], all: false, ...b }));
   const runs = otherVersion(row.version ?? MASTER_VERSION);

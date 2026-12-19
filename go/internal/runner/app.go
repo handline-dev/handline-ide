@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -22,16 +23,21 @@ type App struct {
 	Progress *int `json:"progress,omitempty"`
 }
 
-// AppUpdate is the master's release, which the app runs when it runs an older one, never one of its own channel's: Install says when
-// ("now" for its row's Update or a cluster update, "idle" for by itself once no window is open, "" at a person's Update); Newer is the
-// version the master's own Update installs, "" for none; Updating is the version a cluster update under way takes every machine to,
-// "" for none.
+// AppUpdate is the master's release, which the app runs when it runs an older one, never one of its own channel's nor one newer than
+// the master's: Install says when (InstallNow, InstallIdle, InstallDue, or "" at a person's Update).
 type AppUpdate struct {
-	Version  string `json:"version"`
-	Install  string `json:"install,omitempty"`
-	Newer    string `json:"newer,omitempty"`
-	Updating string `json:"updating,omitempty"`
+	Version string `json:"version"`
+	Install string `json:"install,omitempty"`
 }
+
+// When an app installs the master's release: at once (its row's Update); by itself once no agent turn runs here and no window of it is
+// open; or by itself once no agent turn runs here, windows open or not, as its Handline is too old for the master's. The runner keeps
+// idle and due as "" while a turn runs.
+const (
+	InstallNow  = "now"
+	InstallIdle = "idle"
+	InstallDue  = "due"
+)
 
 // AppFile is where the shell writes App; AppUpdateFile is where the runner keeps the master's AppUpdate for it.
 func AppFile(home string) string       { return filepath.Join(home, "app.json") }
@@ -58,16 +64,50 @@ func appProgressOf(home string) int {
 	return -1
 }
 
-// keepAppUpdate keeps the answer's app_update for the shell whole, or removes the one kept when the answer names none: the file says
-// what the latest answer said, so a master no longer reached or an Update no longer asked is not acted on.
+// appAsk is the master's latest app_update, kept so a turn starting or ending here writes the shell's file again at once.
+type appAsk struct {
+	mu  sync.Mutex
+	ask *AppUpdate // nil for none
+}
+
+// keepAppUpdate keeps the answer's app_update for the shell, or removes the one kept when the answer names none: the file says what
+// the latest answer said, so a master no longer reached or an Update no longer asked is not acted on.
 func (r *Runner) keepAppUpdate(raw any) {
-	file := AppUpdateFile(r.cfg.Home)
 	var u AppUpdate
-	if b, err := json.Marshal(raw); raw == nil || err != nil || json.Unmarshal(b, &u) != nil || u.Version == "" {
+	b, err := json.Marshal(raw)
+	r.app.mu.Lock()
+	defer r.app.mu.Unlock()
+	if raw == nil || err != nil || json.Unmarshal(b, &u) != nil || u.Version == "" {
+		r.app.ask = nil
+	} else {
+		r.app.ask = &u
+	}
+	r.writeAppUpdate()
+}
+
+// appTurnChanged writes the shell's file again once a turn here started or ended, so an install by itself neither goes in mid-turn
+// nor waits for the next heartbeat answer.
+func (r *Runner) appTurnChanged() {
+	r.app.mu.Lock()
+	defer r.app.mu.Unlock()
+	if r.app.ask != nil && r.app.ask.Install != InstallNow && r.app.ask.Install != "" {
+		r.writeAppUpdate()
+	}
+}
+
+// writeAppUpdate writes the kept ask for the shell, an install by itself held back as none while an agent turn runs here; r.app.mu is
+// held.
+func (r *Runner) writeAppUpdate() {
+	file := AppUpdateFile(r.cfg.Home)
+	if r.app.ask == nil {
 		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
 			r.cfg.Log("runner: %s was not cleared: %v", filepath.Base(file), err)
 		}
 		return
+	}
+	u := *r.app.ask
+	if u.Install != InstallNow && r.turnRuns() {
+		u.Install = ""
 	}
 	b, _ := json.Marshal(u)
 	if was, err := os.ReadFile(file); err == nil && bytes.Equal(was, b) {
