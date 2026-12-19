@@ -8,6 +8,13 @@ type Align = 'start' | 'center' | 'end';
 export const floatingSurface =
   'rounded-md border border-border bg-bg text-fg shadow-popover outline-none origin-(--transform-origin) transition duration-100 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0';
 
+/** The point from a floating panel to what opened it, the same on every one that points. */
+export function PopoverArrow() {
+  return (
+    <P.Arrow className="-bottom-1.25 size-2.5 rotate-45 border-r border-b border-border bg-bg data-[side=bottom]:-top-1.25 data-[side=bottom]:rotate-225" />
+  );
+}
+
 /** A panel anchored to `trigger`. Opens on click, closes on outside click or Escape, keeps to the viewport. */
 export function Popover({
   trigger,
@@ -24,7 +31,7 @@ export function Popover({
   /** Held by the caller, to close it from inside (a choice made). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** The bar it opens from: it floats above the bar, inset from the window's edge; its item is tinted while open and the panel points at it. */
+  /** The bar it opens from: it floats above the bar, inset from the window's edge; its item is tinted while open. */
   corner?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
@@ -38,7 +45,7 @@ export function Popover({
         <P.Positioner
           side={side}
           align={align}
-          sideOffset={corner ? 10 : 4}
+          sideOffset={10}
           collisionPadding={8}
           // In the corner it never flips: at page zoom the bar ends a fraction of a pixel past the window, which would flip it to the left.
           collisionAvoidance={corner ? { side: 'none', align: 'shift', fallbackAxisSide: 'none' } : undefined}
@@ -46,9 +53,7 @@ export function Popover({
         >
           <P.Popup className={`${floatingSurface} text-sm`}>
             <div className={`p-3 ${corner ? 'max-h-(--available-height) overflow-y-auto' : ''}`}>{children}</div>
-            {corner && (
-              <P.Arrow className="-bottom-1.25 size-2.5 rotate-45 border-r border-b border-border bg-bg data-[side=bottom]:-top-1.25 data-[side=bottom]:rotate-225" />
-            )}
+            <PopoverArrow />
           </P.Popup>
         </P.Positioner>
       </P.Portal>

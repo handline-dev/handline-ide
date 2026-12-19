@@ -1,9 +1,10 @@
-import { Check, Copy, Ellipsis, Pencil, Plus, Settings, Trash2, X } from 'lucide-react';
+import { Check, Copy, Ellipsis, Pencil, Plus, Settings, Trash2, Undo2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { alert, confirm, ModalFrame, openModal, prompt } from '#src/ui/modal.tsx';
 import { Tab, TabBar, type TabItem } from '#src/ui/Tabs.tsx';
 import { uuid } from '#src/ui/uuid.ts';
@@ -55,6 +56,18 @@ function Sheet() {
         danger: true,
       }),
     );
+  const giveBackAt = (el: HTMLElement) =>
+    show(
+      confirmAt(el, {
+        title: 'Give back with no answer?',
+        message: 'architect goes on without one',
+        confirmText: 'Give back',
+        icon: <Undo2 size={14} />,
+        run: () => new Promise((_, no) => setTimeout(() => no(new Error('Refused: the task is closed')), 800)),
+      }),
+    );
+  const deleteAt = (el: HTMLElement) =>
+    show(confirmAt(el, { title: 'Delete this tab?', confirmText: 'Delete', icon: <Trash2 size={14} />, danger: true }));
   const askName = () =>
     show(
       openModal<string>(
@@ -162,6 +175,8 @@ function Sheet() {
       <Section title="Modal (await → result)">
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={confirmDelete}>confirm</Button>
+          <Button onClick={(e) => giveBackAt(e.currentTarget)}>confirmAt</Button>
+          <Button onClick={(e) => deleteAt(e.currentTarget)}>confirmAt danger</Button>
           <Button onClick={() => show(prompt({ title: 'Rename', initial: 'Agent handline' }))}>prompt</Button>
           <Button onClick={() => show(alert({ title: 'Saved' }).then(() => 'alert closed'))}>alert</Button>
           <Button onClick={askName}>custom + guard + stack</Button>

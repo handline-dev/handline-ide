@@ -1,0 +1,97 @@
+import { Popover as P } from '@base-ui/react/popover';
+import { Check } from 'lucide-react';
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { listeners } from '#src/persist/store.ts';
+import { Button, useAction } from '#src/ui/Button.tsx';
+import { floatingSurface, PopoverArrow } from '#src/ui/Popover.tsx';
+import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
+import { modalText } from '#src/ui/modal.tsx';
+
+type Options = {
+  title: ReactNode;
+  message?: ReactNode;
+  confirmText?: string;
+  cancelText?: string;
+  /** The opening action's own icon, drawn before the confirm's word. */
+  icon?: ReactNode;
+  danger?: boolean;
+  /** The call the confirm makes: the popover stays, its button turning, until it ends; a refusal keeps it open. */
+  run?: () => Promise<unknown>;
+};
+
+type Entry = Options & { id: number; anchor: HTMLElement; open: boolean; resolve: (ok: boolean) => void };
+
+let entries: Entry[] = [];
+let nextId = 0;
+const { emit, subscribe } = listeners();
+const set = (next: Entry[]) => {
+  entries = next;
+  emit();
+};
+
+function close(id: number, answer: 'yes' | 'no') {
+  const e = entries.find((x) => x.id === id);
+  if (!e?.open) return;
+  e.resolve(answer === 'yes');
+  set(entries.map((x) => (x.id === id ? { ...x, open: false } : x)));
+}
+
+/** confirm() as a small popover at the pressed control, for a yes/no with no choice in it. */
+export function confirmAt(anchor: HTMLElement, options: Options): Promise<boolean> {
+  // A press on the control while its popover is up closes it (an outside press), and its click must not open it again.
+  const shown = entries.find((x) => x.anchor === anchor);
+  if (shown) {
+    close(shown.id, 'no');
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => set([...entries, { ...options, id: ++nextId, anchor, open: true, resolve }]));
+}
+
+export function ConfirmAtHost() {
+  const list = useSyncExternalStore(subscribe, () => entries);
+  return list.map((e) => <ConfirmAt key={e.id} entry={e} />);
+}
+
+function ConfirmAt({ entry: e }: { entry: Entry }) {
+  const call = useAction();
+  const cancel = () => close(e.id, 'no');
+  const yes = () => (e.run ? void call.go(e.run).then((ok) => ok && close(e.id, 'yes')) : close(e.id, 'yes'));
+  const dismiss = () => !call.busy && cancel();
+  const root = useRef<HTMLDivElement>(null);
+  useLayer({ on: e.open, close: dismiss, root });
+  useEffect(() => {
+    if (!e.open || e.anchor.classList.contains('bg-selected')) return;
+    e.anchor.classList.add('bg-selected');
+    return () => e.anchor.classList.remove('bg-selected');
+  }, [e.open, e.anchor]);
+  const icon = e.icon ?? (e.danger ? undefined : <Check />);
+  return (
+    <P.Root
+      open={e.open}
+      onOpenChange={dismissesBy(dismiss)}
+      onOpenChangeComplete={(open) => !open && set(entries.filter((x) => x.id !== e.id))}
+    >
+      <P.Portal>
+        <P.Positioner anchor={e.anchor} side="top" align="end" sideOffset={10} collisionPadding={8} className="z-50">
+          <P.Popup
+            ref={root}
+            finalFocus={() => e.anchor}
+            className={`${floatingSurface} flex w-max max-w-80 min-w-60 flex-col gap-1 p-3 text-sm`}
+          >
+            <P.Title className="font-semibold">{e.title}</P.Title>
+            {e.message && <P.Description className="text-muted">{e.message}</P.Description>}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button disabled={call.busy} onClick={cancel}>
+                {e.cancelText ?? modalText.cancel}
+              </Button>
+              <Button variant={e.danger ? 'danger' : 'primary'} icon={icon} autoFocus busy={call.busy} onClick={yes}>
+                {e.confirmText ?? modalText.ok}
+              </Button>
+            </div>
+            <PopoverArrow />
+          </P.Popup>
+        </P.Positioner>
+      </P.Portal>
+    </P.Root>
+  );
+}

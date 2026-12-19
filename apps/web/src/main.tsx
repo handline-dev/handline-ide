@@ -14,6 +14,7 @@ import { InstallPoll } from '#src/install/install.tsx';
 import { instant, spring } from '#src/motion.ts';
 import { Sidebar, SidebarControls, sidebarWidth } from '#src/Sidebar.tsx';
 import { ModalHost } from '#src/ui/modal.tsx';
+import { ConfirmAtHost } from '#src/ui/confirmAt.tsx';
 import { Navigations, useNavigationsUp } from '#src/layout/Navigations.tsx';
 import { ZoneHighlight } from '#src/ui/dnd.tsx';
 import { OpenMenuHost } from '#src/layout/openable.tsx';
@@ -195,6 +196,7 @@ createRoot(document.getElementById('root')!).render(
     <>
       <Gallery />
       <ModalHost />
+      <ConfirmAtHost />
       <ToastHost />
     </>
   ) : (
@@ -210,6 +212,7 @@ createRoot(document.getElementById('root')!).render(
         <ZoneHighlight />
         <Navigations />
         <ModalHost />
+        <ConfirmAtHost />
         <StoreToasts />
         <ToastNames />
         <OlderBuild />

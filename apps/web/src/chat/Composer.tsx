@@ -70,7 +70,7 @@ export function Composer({
   /** A word on the send button beside its arrow (Answer while the box answers the founder's turn). */
   sendLabel?: string;
   /** Send with nothing written or going up runs this, with its label on the button, instead of staying disabled. */
-  onEmpty?: { label: string; icon: LucideIcon; run: () => void };
+  onEmpty?: { label: string; icon: LucideIcon; run: (button: HTMLElement) => void };
   /** The box takes the focus each time this changes to something: a reply picked. */
   focusOn?: unknown;
 }) {
@@ -82,6 +82,7 @@ export function Composer({
   const bakeMarked = useBakeMarked();
   const [baking, setBaking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const send = useRef<HTMLButtonElement>(null);
   // Height follows the text, and the box's width; the cap is max-h-60.
   useFitHeight(box, draft);
   useEffect(() => {
@@ -117,7 +118,7 @@ export function Composer({
   const label = bash ? undefined : (empty?.label ?? sendLabel);
   const submit = () => {
     if (suggest.command(draft)) return;
-    if (empty) return empty.run();
+    if (empty) return send.current && empty.run(send.current);
     if (!ready) return;
     // A command goes alone: what is attached stays in the box for the next message.
     if (bash) {
@@ -270,6 +271,7 @@ export function Composer({
           </button>
         ) : (
           <button
+            ref={send}
             type="submit"
             aria-label={bash ? 'Run' : (label ?? 'Send')}
             title={bash ? 'Run (Enter)' : (label ?? 'Send')}

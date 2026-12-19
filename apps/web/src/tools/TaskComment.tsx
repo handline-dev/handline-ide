@@ -23,7 +23,7 @@ import { Composer } from '#src/chat/Composer.tsx';
 import { WakeLine } from '#src/chat/agent/HoldBar.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { AssignPicker } from '#src/tools/TaskFields.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { useMe } from '@handline/app-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Page } from '#src/ui/Page.tsx';
@@ -107,11 +107,12 @@ export function CommentBox({
   const lost = useLost();
   const verdict = useAnswer(t);
   const backing = useSendBackOpen(t.id) && !!t.review?.ready;
-  const giveBack = () =>
-    confirm({
-      title: other ? `Give back ${nameOf(other)}'s turn?` : 'Give it back with no answer?',
+  const giveBack = (button: HTMLElement) =>
+    confirmAt(button, {
+      title: other ? `Give back ${nameOf(other)}'s turn?` : 'Give back with no answer?',
       message: `${nameOf(t.turns?.at(-1)?.by ?? '')} goes on without ${other ? `an answer from ${nameOf(other)}` : 'one'}`,
       confirmText: 'Give back',
+      icon: <Undo2 />,
       run: () => back.giveAsync(t.id),
     });
   const read = useWrite('inbox.mark_read');
@@ -226,7 +227,7 @@ export function CommentBox({
         commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
         sendLabel={backing ? SEND_BACK.label : answering ? 'Answer' : undefined}
-        onEmpty={passable && !backing && !lost ? { label: 'Give back', icon: Undo2, run: () => void giveBack() } : undefined}
+        onEmpty={passable && !backing && !lost ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button) } : undefined}
         locked={back.pending || (backing && lost)}
         focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
         above={
