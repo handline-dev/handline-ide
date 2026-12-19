@@ -154,6 +154,7 @@ export class FakeAccounts {
     // gamma's pace is its last weekly reading, kept until the week resets though the login has lapsed: it is far over the line.
     this.add({
       name: 'gamma',
+      label: 'side',
       login_state: 'needs_login',
       email: 'gamma.work@example.com',
       five_hour: null,

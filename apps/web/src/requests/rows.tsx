@@ -29,6 +29,7 @@ import { useLost } from '#src/connection/lost.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
 import { alertWords, WARN, WARN_WORD } from '#src/requests/warnings.ts';
+import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
@@ -299,6 +300,7 @@ export function TurnLine({
   chosen?: boolean;
 }) {
   const nameOf = useNameOf();
+  const accountLabel = useAccountLabel();
   const refs = useRefs();
   const preview = usePreview();
   const cluster = useCluster();
@@ -344,7 +346,7 @@ export function TurnLine({
           ? proposalTitle(proposal, nameOf)
           : head
             ? refs(head.title)
-            : (peek && p.warning && alertWords(p.warning, nameOf)) || refs(p.title)
+            : (peek && p.warning && alertWords(p.warning, nameOf, accountLabel)) || refs(p.title)
       }
       icon={full ? subjectIcon(p) : turnIcon(p)}
       {...(full && {
