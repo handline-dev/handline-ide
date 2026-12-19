@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -226,5 +227,49 @@ func TestSetModeOnANameKeptInBothModesKeepsTheOneAskedFor(t *testing.T) {
 	list, _ := s.List()
 	if v, _ := s.P.Get(NS, "run.agent.a1.KEY"); len(list) != 1 || !list[0].Runs || v != "run" {
 		t.Fatalf("after runs only: %+v %q", list, v)
+	}
+}
+
+// Change makes an answer's sets, removes and mode changes at once, one secret per name after; a mode of a name not kept fails it all,
+// with nothing changed, and undo puts every file back.
+func TestChangeSetsRemovesAndMovesAllOrNone(t *testing.T) {
+	s := newStore(t)
+	for f, v := range map[string]string{"agent.a1.OLD": "old", "agent.a1.MOVE": "move", "run.agent.a1.BACK": "back", "agent.a1.REPLACE": "r1"} {
+		if err := s.P.Put(NS, f, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := func() map[string]string {
+		out := map[string]string{}
+		list, _ := s.List()
+		for _, e := range list {
+			f, _ := file(e.Scope, e.Target, e.Name, e.Runs)
+			out[f], _ = s.P.Get(NS, f)
+		}
+		return out
+	}
+	start := files()
+	if _, err := s.Change(Agent, "a1", map[string]string{"NEW": "n"}, ForRuns, []string{"OLD"}, map[string]bool{"NONE": true}); !errors.Is(err, ErrNotKept) {
+		t.Fatalf("a mode of a name not kept: %v", err)
+	}
+	if got := files(); fmt.Sprint(got) != fmt.Sprint(start) {
+		t.Fatalf("a failed change changed %v to %v", start, got)
+	}
+	if _, err := s.Change(Agent, "a1", map[string]string{"OLD": "x"}, ForRuns, []string{"OLD"}, nil); !errors.Is(err, ErrBadName) {
+		t.Fatalf("a name twice: %v", err)
+	}
+	undo, err := s.Change(Agent, "a1", map[string]string{"NEW": "n", "REPLACE": "r2"}, ForRuns, []string{"OLD"}, map[string]bool{"MOVE": true, "BACK": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"run.agent.a1.NEW": "n", "run.agent.a1.REPLACE": "r2", "run.agent.a1.MOVE": "move", "agent.a1.BACK": "back"}
+	if got := files(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("after the change: %v", got)
+	}
+	if err := undo(); err != nil {
+		t.Fatal(err)
+	}
+	if got := files(); fmt.Sprint(got) != fmt.Sprint(start) {
+		t.Fatalf("after undo: %v, want %v", got, start)
 	}
 }

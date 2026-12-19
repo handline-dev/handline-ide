@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -183,6 +184,105 @@ func (s Store) SetMode(scope, target, name string, runs bool) error {
 		}
 	}
 	return s.Set(scope, target, name, value, runs)
+}
+
+// Change makes one answer's changes at one scope and target, all or none: set keeps each value for runs only or for the sessions (runs),
+// remove deletes each name in both modes, and mode keeps each name's kept value in the mode it gives (true for runs only). A name is in
+// one of them only. Every file is read before the first write, and a write that fails puts back what the ones before it changed; undo
+// puts all back, for a caller whose next step fails. ErrNotKept for a mode of a name not kept there. A value goes from file to file only.
+func (s Store) Change(scope, target string, set map[string]string, runs bool, remove []string, mode map[string]bool) (undo func() error, err error) {
+	final := map[string]*string{} // by file; nil deletes it
+	seen := map[string]bool{}
+	both := func(name string) (this, other string, err error) {
+		if seen[name] {
+			return "", "", fmt.Errorf("%w: %s is changed twice", ErrBadName, name)
+		}
+		seen[name] = true
+		if this, err = file(scope, target, name, ForSessions); err != nil {
+			return "", "", err
+		}
+		other, _ = file(scope, target, name, ForRuns)
+		return this, other, nil
+	}
+	for name, value := range set {
+		env, run, err := both(name)
+		if err != nil {
+			return nil, err
+		}
+		if value == "" || strings.ContainsRune(value, 0) {
+			return nil, errors.New("a secret has a value, with no NUL in it")
+		}
+		final[env], final[run] = &value, nil
+		if runs {
+			final[env], final[run] = nil, &value
+		}
+	}
+	for _, name := range remove {
+		env, run, err := both(name)
+		if err != nil {
+			return nil, err
+		}
+		final[env], final[run] = nil, nil
+	}
+	for name, toRuns := range mode {
+		env, run, err := both(name)
+		if err != nil {
+			return nil, err
+		}
+		want, from := env, run
+		if toRuns {
+			want, from = run, env
+		}
+		value, had := s.P.Get(NS, want)
+		if !had {
+			if value, had = s.P.Get(NS, from); !had {
+				for _, f := range []string{want, from} {
+					if _, serr := os.Lstat(filepath.Join(s.Folder(), f)); serr == nil {
+						return nil, fmt.Errorf("the secret kept as %s cannot be read, so its mode is not changed", f)
+					}
+				}
+				return nil, fmt.Errorf("%w: %s is not kept there", ErrNotKept, name)
+			}
+		}
+		final[want], final[from] = &value, nil
+	}
+	type was struct {
+		value string
+		had   bool
+	}
+	before := make(map[string]was, len(final))
+	for f := range final {
+		old, had := s.P.Get(NS, f)
+		if _, serr := os.Lstat(filepath.Join(s.Folder(), f)); !had && serr == nil {
+			return nil, fmt.Errorf("the secret kept as %s cannot be read, so it is not changed", f)
+		}
+		before[f] = was{old, had}
+	}
+	var done []string
+	undo = func() error {
+		var errs []error
+		for _, f := range slices.Backward(done) {
+			if w := before[f]; w.had {
+				errs = append(errs, s.P.Put(NS, f, w.value))
+			} else {
+				errs = append(errs, s.P.Delete(NS, f))
+			}
+		}
+		return errors.Join(errs...)
+	}
+	for _, f := range slices.Sorted(maps.Keys(final)) {
+		var err error
+		if v := final[f]; v != nil {
+			err = s.P.Put(NS, f, *v)
+		} else {
+			err = s.P.Delete(NS, f)
+		}
+		done = append(done, f)
+		if err != nil {
+			return nil, errors.Join(err, undo())
+		}
+	}
+	return undo, nil
 }
 
 // Remove deletes it; none is no error.

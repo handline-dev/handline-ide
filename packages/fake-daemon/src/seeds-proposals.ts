@@ -140,7 +140,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
    * two are kept already, so its card offers Replace on those. */
   'proposal-secret-asks': (d) => {
     const book = d.script.proposals;
-    const runs = (name: string, { file = false } = {}) => ({ name, file, runs_only: true });
+    const runs = (name: string, { file = false } = {}) => ({ name, op: 'add' as const, file, runs_only: true });
     book.raise({
       id: 920,
       kind: 'secret',
@@ -153,7 +153,12 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     });
     const BUILD = 'handline.term-build'; // local-ref-ok: a fixture agent name
     keepSecret(d.script.sessions, { target: BUILD, name: 'OPENAI_API_KEY', runsOnly: false });
-    const names = ['OPENAI_API_KEY', 'RUNWARE_API_KEY', 'SENTRY_DSN'].map((name) => ({ name, file: false, runs_only: false }));
+    const names = ['OPENAI_API_KEY', 'RUNWARE_API_KEY', 'SENTRY_DSN'].map((name) => ({
+      name,
+      op: 'add' as const,
+      file: false,
+      runs_only: false,
+    }));
     book.raise({
       id: 915,
       kind: 'secret',

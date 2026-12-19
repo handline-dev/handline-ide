@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/secrets"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -244,23 +245,42 @@ func (e *Env) instructionNow(agent, part string) (string, bool) {
 	return text, err == nil
 }
 
-// secretView is a secret proposal's ask: the scope, and each name with whether its value is a file, whether it is for runs only and,
-// when the agent (or its workspace) keeps it at that scope and mode already, since when.
+// secretView is a secret proposal's ask: the scope, and each name with its change (op add, remove or mode), whether its value is a file,
+// the mode it is kept in after (runs_only; a remove's, the mode kept now), a mode change's mode before (from_runs_only) and, when the
+// agent (or its workspace) keeps it already (an add in its mode, a move in its mode before), since when.
 func (e *Env) secretView(p proposal) map[string]any {
-	names, files, scope, runs := p.secretAsk()
-	kept := map[string]int64{}
-	if target, err := team.SecretTarget(e.DB, p.text("agent"), scope); err == nil && target != "" {
-		kept, _ = team.SecretsAt(e.Home, scope, target, runs) // one that cannot be read shows as not kept: the answer then asks its value
-	}
-	rows := make([]any, 0, len(names))
-	for _, n := range names {
-		row := map[string]any{"name": n, "file": files[n], "runs_only": runs}
-		if at, ok := kept[n]; ok {
-			row["kept_at"] = ts(at)
+	ask := p.secretAsk()
+	kept := map[bool]map[string]int64{false: {}, true: {}}
+	if target, err := team.SecretTarget(e.DB, p.text("agent"), ask.scope); err == nil && target != "" {
+		for _, runs := range []bool{false, true} { // one that cannot be read shows as not kept: the answer then asks its value
+			if at, err := team.SecretsAt(e.Home, ask.scope, target, runs); err == nil {
+				kept[runs] = at
+			}
 		}
-		rows = append(rows, row)
 	}
-	return map[string]any{"scope": scope, "names": rows}
+	rows := make([]any, 0, len(ask.adds)+len(ask.remove)+len(ask.toRuns)+len(ask.toEnv))
+	row := func(n, op string, runs, keptIn bool) map[string]any { // keptIn: the mode whose kept one it names
+		r := map[string]any{"name": n, "op": op, "file": ask.files[n], "runs_only": runs}
+		if at, ok := kept[keptIn][n]; ok {
+			r["kept_at"] = ts(at)
+		}
+		rows = append(rows, r)
+		return r
+	}
+	for _, n := range ask.adds {
+		row(n, "add", ask.runs, ask.runs)
+	}
+	for _, n := range ask.toRuns {
+		row(n, "mode", secrets.ForRuns, secrets.ForSessions)["from_runs_only"] = false
+	}
+	for _, n := range ask.toEnv {
+		row(n, "mode", secrets.ForSessions, secrets.ForRuns)["from_runs_only"] = true
+	}
+	for _, n := range ask.remove {
+		_, runs := kept[true][n]
+		row(n, "remove", runs, runs)
+	}
+	return map[string]any{"scope": ask.scope, "names": rows}
 }
 
 // runView is a run proposal's run: its command, cwd and risk marks, and once the approve started it, the run, with its last rows once it ended.

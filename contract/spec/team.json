@@ -269,7 +269,7 @@
      },
      "secret": {
       "type": "object",
-      "description": "Kind secret only: what the agent asks for. The owner answers with proposal.secret_save; no value is ever here.",
+      "description": "Kind secret only: what the agent asks to change: names to add, kept names to delete, kept names to move between its sessions and runs only. The owner answers with proposal.secret_save; no value is ever here.",
       "properties": {
        "scope": {
         "type": "string",
@@ -283,20 +283,35 @@
           "name": {
            "type": "string"
           },
+          "op": {
+           "type": "string",
+           "enum": [
+            "add",
+            "remove",
+            "mode"
+           ],
+           "description": "add: keep it, with the value the answer gives (or the one kept already); remove: delete the kept one; mode: move the kept one to runs_only, its value staying in the store."
+          },
           "file": {
            "type": "boolean",
            "description": "Its value is a file's text: the card offers Choose file."
           },
           "runs_only": {
-           "type": "boolean"
+           "type": "boolean",
+           "description": "The mode it is kept in after the answer; a remove's, the mode it is kept in now."
           },
           "kept_at": {
            "$ref": "#/components/schemas/Timestamp",
-           "description": "When the secret kept at that scope and mode now was set; absent when none is. The card shows it kept, with Replace; its value may then be left out of the answer."
+           "description": "When the one kept now was set (an add's in its mode, a mode change's in its mode before, a remove's); absent when none is. An add kept already shows kept, with Replace; its value may then be left out of the answer."
+          },
+          "from_runs_only": {
+           "type": "boolean",
+           "description": "A mode change only: the mode it is kept in now."
           }
          },
          "required": [
           "name",
+          "op",
           "file",
           "runs_only"
          ]
@@ -418,7 +433,7 @@
       "items": {
        "type": "string"
       },
-      "description": "run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names asked for, each a valid secret name (as secret.set's), at most 20 with files."
+      "description": "run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names to add, each a valid secret name (as secret.set's), at most 20 with files, remove, to_runs and to_env; a name once among them."
      },
      "files": {
       "type": "array",
@@ -429,7 +444,28 @@
      },
      "runs_only": {
       "type": "boolean",
-      "description": "secret: keep every asked secret for runs only (secret.set runs_only)."
+      "description": "secret: keep every added secret for runs only (secret.set runs_only)."
+     },
+     "remove": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "secret: kept names to delete, each kept at the scope in either mode; one not kept is refused."
+     },
+     "to_runs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "secret: kept names to move to runs only, each kept for the sessions now; one not kept, or kept for runs only alone, is refused."
+     },
+     "to_env": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "secret: kept names to move to the sessions, each kept for runs only now; one not kept, or kept for the sessions alone, is refused."
      },
      "scope": {
       "type": "string",
@@ -943,7 +979,7 @@
   },
   {
    "name": "proposal.secret_save",
-   "summary": "Answer a secret proposal with its values: each is kept at the asked scope and mode as secret.set keeps it, all or none, and the proposal is approved; the agent is told only the names saved. A name not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not asked is bad_request. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is.",
+   "summary": "Answer a secret proposal: each added name is kept at the asked scope and mode as secret.set keeps it, each removed name is deleted as secret.remove does, and each moved name changes mode as secret.mode does, all or none, and the proposal is approved; the agent is told only what was done to which names. values carries the added names only: one not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not added is bad_request. A moved name no longer kept is refused, gate state. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -968,7 +1004,8 @@
       "type": "object",
       "additionalProperties": {
        "type": "string"
-      }
+      },
+      "description": "Each added name to its value; {} when the ask adds none or every added one is kept already."
      },
      "description": "Asked name to its value. Kept only in the protected store's secrets folder; never in a reply, log, event, database row or the proposal."
     },

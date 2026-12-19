@@ -46,7 +46,7 @@ Take back an undecided proposal, or one still applying (held for a running turn:
 
 ### `proposal.secret_save`
 
-Answer a secret proposal with its values: each is kept at the asked scope and mode as secret.set keeps it, all or none, and the proposal is approved; the agent is told only the names saved. A name not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not asked is bad_request. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is. The write keeps no reply for a retry: a retry is judged again, and finds the proposal settled.
+Answer a secret proposal: each added name is kept at the asked scope and mode as secret.set keeps it, each removed name is deleted as secret.remove does, and each moved name changes mode as secret.mode does, all or none, and the proposal is approved; the agent is told only what was done to which names. values carries the added names only: one not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not added is bad_request. A moved name no longer kept is refused, gate state. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is. The write keeps no reply for a retry: a retry is judged again, and finds the proposal settled.
 
 ### `people.list`
 

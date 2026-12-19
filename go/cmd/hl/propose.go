@@ -262,12 +262,13 @@ func proposalSandbox(c *hlclient.Client, args []string) (int, bool) {
 		"args": map[string]any{"name": me, "sets": map[string]any{"kind": kind, "value": value}}})), true
 }
 
-// proposalSecret asks the founder for secrets the asking agent lacks: `hl propose secret NAME... [--file NAME]... [--runs-only]
-// [--workspace] --why "..."`. The founder types the values in on the card; the agent is told only the names saved.
+// proposalSecret asks the founder to change the asking agent's secrets: `hl propose secret [NAME]... [--file NAME]... [--runs-only]
+// [--remove NAME]... [--to-runs NAME]... [--to-env NAME]... [--workspace] --why "..."`. The founder types the added values in on the
+// card; the agent is told only what was done to which names.
 func proposalSecret(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--why", "--file"}, []string{"--runs-only", "--workspace"}, nil)
-	files := p.tags("--file")
-	if !ok || len(p.pos)+len(files) == 0 {
+	p, ok := parse(args, []string{"--why", "--file", "--remove", "--to-runs", "--to-env"}, []string{"--runs-only", "--workspace"}, nil)
+	files, remove, toRuns, toEnv := p.tags("--file"), p.tags("--remove"), p.tags("--to-runs"), p.tags("--to-env")
+	if !ok || len(p.pos)+len(files)+len(remove)+len(toRuns)+len(toEnv) == 0 {
 		return 0, false
 	}
 	why, problem := proposalWhy(p)
@@ -280,8 +281,10 @@ func proposalSecret(c *hlclient.Client, args []string) (int, bool) {
 		return 1, true
 	}
 	ask := map[string]any{"name": me, "secrets": p.pos, "runs_only": p.flags["--runs-only"], "scope": "agent"}
-	if len(files) > 0 {
-		ask["files"] = files
+	for k, names := range map[string][]any{"files": files, "remove": remove, "to_runs": toRuns, "to_env": toEnv} {
+		if len(names) > 0 {
+			ask[k] = names
+		}
 	}
 	if p.flags["--workspace"] {
 		ask["scope"] = "workspace"

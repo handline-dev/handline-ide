@@ -170,19 +170,32 @@ func (f flat) runSecrets() []string {
 	return strings.Split(vals["secrets"], ",")
 }
 
-// secretAsk is what a secret proposal asks: its names, those whose value is a file, the scope and whether for runs only.
-func (f flat) secretAsk() (names []string, files map[string]bool, scope string, runs bool) {
+// secretAsk is what a secret proposal asks: the names to add, those whose value is a file, the scope, whether the adds are for runs
+// only, and the kept names to delete and to move to runs only and to the sessions.
+type secretAsk struct {
+	adds, remove, toRuns, toEnv []string
+	files                       map[string]bool
+	scope                       string
+	runs                        bool
+}
+
+func (f flat) secretAsk() secretAsk {
 	_, vals := f.sets()
-	files = map[string]bool{}
-	for _, n := range strings.Split(vals["files"], ",") {
-		files[n] = n != ""
-	}
-	for _, n := range strings.Split(vals["names"], ",") {
-		if n != "" {
-			names = append(names, n)
+	list := func(k string) []string {
+		var out []string
+		for _, n := range strings.Split(vals[k], ",") {
+			if n != "" {
+				out = append(out, n)
+			}
 		}
+		return out
 	}
-	return names, files, vals["scope"], vals["runs_only"] == "true"
+	files := map[string]bool{}
+	for _, n := range list("files") {
+		files[n] = true
+	}
+	return secretAsk{adds: list("names"), remove: list("remove"), toRuns: list("to_runs"), toEnv: list("to_env"), files: files,
+		scope: vals["scope"], runs: vals["runs_only"] == "true"}
 }
 
 // title is the card's head: `retire a`, `bundle 3 changes`.
@@ -280,19 +293,33 @@ func changeLines(it flat) []string {
 		}
 		return out
 	case "secret":
-		names, _, scope, runs := it.secretAsk()
+		ask := it.secretAsk()
 		_, vals := it.sets()
 		whose := addr.Ref(agent)
-		if scope == "agent" && vals["target"] != "" {
+		if ask.scope == "agent" && vals["target"] != "" {
 			whose = addr.Ref(vals["target"]) // a temp's are kept for the agent it was hired from
 		}
-		if scope == "workspace" {
+		if ask.scope == "workspace" {
 			whose += "'s workspace"
 		}
-		if runs {
-			whose += ", for runs only"
+		var out []string
+		if len(ask.adds) > 0 {
+			runs := ""
+			if ask.runs {
+				runs = ", for runs only"
+			}
+			out = append(out, fmt.Sprintf("keep the secrets %s for %s%s", strings.Join(ask.adds, ", "), whose, runs))
 		}
-		return []string{fmt.Sprintf("keep the secrets %s for %s", strings.Join(names, ", "), whose)}
+		if len(ask.toRuns) > 0 {
+			out = append(out, fmt.Sprintf("move %s of %s to runs only", strings.Join(ask.toRuns, ", "), whose))
+		}
+		if len(ask.toEnv) > 0 {
+			out = append(out, fmt.Sprintf("move %s of %s to its sessions", strings.Join(ask.toEnv, ", "), whose))
+		}
+		if len(ask.remove) > 0 {
+			out = append(out, fmt.Sprintf("delete %s of %s", strings.Join(ask.remove, ", "), whose))
+		}
+		return out
 	case "run":
 		command, cwd := it.runCommand()
 		given := ""

@@ -158,6 +158,86 @@ func TestTheOwnersValuesAreKeptAllOrNoneAndInNoRowEventOrReply(t *testing.T) {
 	}
 }
 
+// One ask may add, delete and move: a delete or move of a name not kept, or a move to the mode it is in alone, is refused when proposed;
+// the card lists each name's change; the answer makes them all, or none, one secret per name after, with no value in a row, event or
+// reply; and the agent is told what was done to which names.
+func TestAMixedAskAddsDeletesAndMovesAllOrNone(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	r := newRig(t)
+	const added, moved = "sk-added-never-shown", "sk-moved-never-shown"
+	accepted(t, r.call("secret.set", `{"name":"OLD","agent":"alice","value":"old","request_id":"k1"}`))
+	accepted(t, r.call("secret.set", fmt.Sprintf(`{"name":"MOVE","agent":"alice","value":%q,"request_id":"k2"}`, moved)))
+	accepted(t, r.call("secret.set", `{"name":"BACK","agent":"alice","value":"back","runs_only":true,"request_id":"k3"}`))
+	for name, c := range map[string]struct{ args, want string }{
+		"a delete not kept":     {`{"name":"alice","remove":["NONE"]}`, "NONE is not kept"},
+		"a move not kept":       {`{"name":"alice","to_runs":["NONE"]}`, "NONE is not kept"},
+		"a move to its mode":    {`{"name":"alice","to_env":["MOVE"]}`, "MOVE is kept for your sessions already"},
+		"a name twice":          {`{"name":"alice","secrets":["OLD"],"remove":["OLD"]}`, "OLD is named twice"},
+		"a runs move to itself": {`{"name":"alice","to_runs":["BACK"]}`, "BACK is kept for runs only already"},
+	} {
+		if m, id := r.askSecrets("bad-"+name, c.args); id != 0 || !strings.Contains(fmt.Sprint(m["error"]), c.want) {
+			t.Errorf("%s: %v", name, m)
+		}
+	}
+	_, id := r.askSecrets("p1", `{"name":"alice","secrets":["NEW"],"remove":["OLD"],"to_runs":["MOVE"],"to_env":["BACK"]}`)
+	v := r.secretView(id)
+	got := map[string]string{}
+	for _, row := range v["secret"].(map[string]any)["names"].([]any) {
+		m := row.(map[string]any)
+		got[m["name"].(string)] = fmt.Sprintf("%v %v %v %v", m["op"], m["runs_only"], m["from_runs_only"], m["kept_at"] != nil)
+	}
+	want := map[string]string{"NEW": "add false <nil> false", "OLD": "remove false <nil> true", "MOVE": "mode true false true", "BACK": "mode false true true"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("the card's names: %v", got)
+	}
+	alice := r.who("alice")
+	if v["diff"] != "keep the secrets NEW for <@"+alice+">\nmove MOVE of <@"+alice+"> to runs only\nmove BACK of <@"+alice+"> to its sessions\ndelete OLD of <@"+alice+">" {
+		t.Fatalf("the card's lines: %q", v["diff"])
+	}
+	subject := v["subject"].(string)
+	if m := r.saveSecrets(id, subject, `{"MOVE":"x"}`, "bad-value"); !strings.Contains(fmt.Sprint(m["error"]), "MOVE was not asked") {
+		t.Fatalf("a value for a moved name: %v", m)
+	}
+	accepted(t, r.call("secret.remove", `{"name":"BACK","agent":"alice","runs_only":true,"request_id":"gone"}`))
+	if m := r.saveSecrets(id, subject, fmt.Sprintf(`{"NEW":%q}`, added), "gone"); !strings.Contains(fmt.Sprint(m["error"]), "BACK is no longer kept") {
+		t.Fatalf("a move of a name gone meanwhile: %v", m)
+	}
+	list := func() string {
+		es, _ := secrets.New(r.home).List()
+		var out []string
+		for _, e := range es {
+			out = append(out, fmt.Sprintf("%s:%v", e.Name, e.Runs))
+		}
+		return strings.Join(out, " ")
+	}
+	if l := list(); l != "MOVE:false OLD:false" {
+		t.Fatalf("a refused answer changed the secrets: %s", l)
+	}
+	accepted(t, r.call("secret.set", `{"name":"BACK","agent":"alice","value":"back","runs_only":true,"request_id":"k4"}`))
+	m := r.saveSecrets(id, subject, fmt.Sprintf(`{"NEW":%q}`, added), "ok")
+	accepted(t, m)
+	if l := list(); l != "BACK:false NEW:false MOVE:true" {
+		t.Fatalf("after the answer: %s", l)
+	}
+	if f, _, _ := secrets.New(r.home).RunFiles(alice, "", []string{"MOVE"}); f["MOVE"] == "" {
+		t.Fatalf("MOVE is not kept for runs: %v", f)
+	}
+	r.e.Say.Wait()
+	var told string
+	if err := r.db.QueryRow("SELECT body FROM requests WHERE target = ? ORDER BY id DESC LIMIT 1", alice).Scan(&told); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(told, "saved: NEW (in your next session); moved to runs only: MOVE; moved to your sessions: BACK (in your next session); deleted: OLD") {
+		t.Fatalf("the agent is told: %q", told)
+	}
+	b, _ := json.Marshal(m)
+	if strings.Contains(string(b), added) || strings.Contains(string(b), moved) {
+		t.Fatalf("the reply shows a value: %s", b)
+	}
+	noRowHolds(t, r.db, added, moved)
+}
+
 func TestADeniedAskKeepsNothingAndTheAgentIsToldSo(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	t.Setenv("HANDLINE_AGENT", "")
@@ -298,5 +378,36 @@ func TestATempsSecretsAreKeptForItsAgentAndTheCardSaysSo(t *testing.T) {
 	accepted(t, r.saveSecrets(int64(n), v["subject"].(string), `{"KEY":"v"}`, "s1"))
 	if got, _ := secrets.New(r.home).Values(alice, ""); got["KEY"] != "v" {
 		t.Fatalf("kept for the agent: %v", got)
+	}
+}
+
+// An ask the agent edits to the cluster's scope, read so by the owner, changes no cluster secret: an ask is for the agent or its workspace.
+func TestAnAskEditedToTheClusterScopeChangesNothing(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	r := newRig(t)
+	accepted(t, r.call("secret.set", `{"name":"KEY","value":"cluster","request_id":"k1"}`))
+	ws, err := team.SecretTarget(r.db, r.who("alice"), secrets.Workspace)
+	if err != nil || ws == "" {
+		t.Fatalf("alice's workspace: %q %v", ws, err)
+	}
+	if err := secrets.New(r.home).Set(secrets.Workspace, ws, "KEY", "team", secrets.ForSessions); err != nil {
+		t.Fatal(err)
+	}
+	_, id := r.askSecrets("p1", `{"name":"alice","remove":["KEY"],"scope":"workspace"}`)
+	p, err := r.e.load(fmt.Sprintf("%08x", id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.set("set.scope", secrets.Cluster) // the target stays the workspace's, which a cluster scope also reads
+	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
+	subject := r.secretView(id)["subject"].(string)
+	if m := r.saveSecrets(id, subject, `{}`, "s1"); !strings.Contains(fmt.Sprint(m["error"]), "not the cluster") {
+		t.Fatalf("a cluster ask answered: %v", m)
+	}
+	if v, _ := secrets.New(r.home).P.Get(secrets.NS, "cluster.KEY"); v != "cluster" {
+		t.Fatalf("the cluster's KEY: %q", v)
 	}
 }

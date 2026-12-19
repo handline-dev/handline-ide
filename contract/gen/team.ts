@@ -100,17 +100,22 @@ export type Proposal = {
     /** Once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so a card shows them after the window is gone. Absent when it kept none. */
     output?: string;
   };
-  /** Kind secret only: what the agent asks for. The owner answers with proposal.secret_save; no value is ever here. */
+  /** Kind secret only: what the agent asks to change: names to add, kept names to delete, kept names to move between its sessions and runs only. The owner answers with proposal.secret_save; no value is ever here. */
   secret?: {
     /** agent or workspace: where the values are kept (secret.set agent, or the asking agent's workspace). An open set: draw a word you do not know as text. */
     scope: string;
     names: {
       name: string;
+      /** add: keep it, with the value the answer gives (or the one kept already); remove: delete the kept one; mode: move the kept one to runs_only, its value staying in the store. */
+      op: "add" | "remove" | "mode";
       /** Its value is a file's text: the card offers Choose file. */
       file: boolean;
+      /** The mode it is kept in after the answer; a remove's, the mode it is kept in now. */
       runs_only: boolean;
-      /** When the secret kept at that scope and mode now was set; absent when none is. The card shows it kept, with Replace; its value may then be left out of the answer. */
+      /** When the one kept now was set (an add's in its mode, a mode change's in its mode before, a remove's); absent when none is. An add kept already shows kept, with Replace; its value may then be left out of the answer. */
       kept_at?: Timestamp;
+      /** A mode change only: the mode it is kept in now. */
+      from_runs_only?: boolean;
     }[];
   };
 };
@@ -149,12 +154,18 @@ export type ProposalArgs = {
   command?: string;
   /** run: the folder it runs in; it must be a directory when proposed. A relative one is taken from the agent's worktree; kept absolute. */
   cwd?: string;
-  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names asked for, each a valid secret name (as secret.set's), at most 20 with files. */
+  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names to add, each a valid secret name (as secret.set's), at most 20 with files, remove, to_runs and to_env; a name once among them. */
   secrets?: string[];
   /** secret: names whose value is a file (the card offers Choose file); each is asked too, named in secrets or not. */
   files?: string[];
-  /** secret: keep every asked secret for runs only (secret.set runs_only). */
+  /** secret: keep every added secret for runs only (secret.set runs_only). */
   runs_only?: boolean;
+  /** secret: kept names to delete, each kept at the scope in either mode; one not kept is refused. */
+  remove?: string[];
+  /** secret: kept names to move to runs only, each kept for the sessions now; one not kept, or kept for runs only alone, is refused. */
+  to_runs?: string[];
+  /** secret: kept names to move to the sessions, each kept for runs only now; one not kept, or kept for the sessions alone, is refused. */
+  to_env?: string[];
   /** secret: keep them for the asking agent (the default; a temp's are its agent's) or for its workspace. */
   scope?: "agent" | "workspace";
 };
@@ -286,6 +297,7 @@ export interface TeamMethods {
   "proposal.secret_save": { params: {
   proposal: number;
   subject: string;
+  /** Each added name to its value; {} when the ask adds none or every added one is kept already. */
   values: { [key: string]: string };
   request_id: RequestId;
 }; result: Accepted };
