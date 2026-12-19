@@ -41,6 +41,13 @@ describe('the lights after dark', () => {
     expect(away).toBeGreaterThan(dark);
   });
 
+  it("small, lights only a face turned toward it: a sitter shades their chair's back from their screen", () => {
+    const packed = lightsOf([lamp([0, 0.45, 0], { reach: 0.75 })]).packed;
+    const [toward, away] = [-0.3, 0.3].map((z) => lightOn(packed, [0, 0.45, z], [0, 0, 1])[0]);
+    expect(toward).toBeGreaterThan(dark);
+    expect(away).toBe(dark);
+  });
+
   it('goes through no wall, along x or z', () => {
     const blocks = [lamp([0, 1, 0]), sideWall([0.5, 0, -1], [0.6, 1, 1]), wall([-1, 0, 0.5], [1, 1, 0.6])];
     expect(redAt(blocks, [0.8, 1, 0])).toBe(dark);

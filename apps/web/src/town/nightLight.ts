@@ -70,11 +70,16 @@ export function lightsOf(blocks: readonly Block[]): Lights {
   return { packed: out, pieces: lit.map((l) => l.piece), beats: lit.map((l) => l.beat) };
 }
 
-/** How much of a light a face turned away from it still takes: a light's glow fills a small room. */
+/** How much of a lamp's light a face turned away from it still takes: its glow fills a small room. */
 const AWAY = 0.3;
-/** How much of a light coming from `d` a face turned `n` takes. */
-const facingOf = (n: readonly number[], d: readonly number[]) =>
-  AWAY + (1 - AWAY) * Math.max((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / Math.max(Math.hypot(...d), 1e-4), 0);
+/** A light reaching less than this (a screen, a desk lamp) is too small to fill a room, and the one sitting before it shades what is
+ *  behind them (their chair's back): it lights only what faces it. */
+const SMALL_REACH = 1;
+/** How much of the light packed at `i` a face turned away from it takes. */
+const awayOf = (lights: Float32Array, i: number) => (lights[i + 3] < SMALL_REACH ? 0 : AWAY);
+/** How much of a light coming from `d` a face turned `n` takes, `away` of it turned away. */
+const facingOf = (n: readonly number[], d: readonly number[], away: number) =>
+  away + (1 - away) * Math.max((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / Math.max(Math.hypot(...d), 1e-4), 0);
 /** The step a light `q` (0 at its reach, 1 at its middle) is drawn at, on a face taking `facing` of it. */
 const stepOf = (q: number, facing: number) => Math.floor(q * q * facing * STEPS + 0.5) / STEPS;
 
@@ -90,7 +95,7 @@ export function lightOn(lights: Float32Array, at: [number, number, number], n?: 
     const d = [lights[i] - at[0], lights[i + 1] - at[1], lights[i + 2] - at[2]];
     const r = Math.hypot(...d) / lights[i + 3];
     if (r >= 1) continue;
-    const g = stepOf(1 - r * r, n ? facingOf(n, d) : 1) * STRENGTH;
+    const g = stepOf(1 - r * r, n ? facingOf(n, d, awayOf(lights, i)) : 1) * STRENGTH;
     for (let c = 0; c < 3; c++) out[c] += lights[i + 4 + c] * g;
   }
   return out.map((v) => Math.min(v, 1.2)) as RGB;
@@ -113,7 +118,8 @@ export const NIGHT_GLSL = /* glsl */ `
       vec3 d = l.xyz - w;
       float r = length(d) / l.w;
       if (r >= 1.0) continue;
-      float facing = ${AWAY.toFixed(2)} + ${(1 - AWAY).toFixed(2)} * max(dot(n, d / max(length(d), 1e-4)), 0.0);
+      float away = l.w < ${SMALL_REACH.toFixed(1)} ? 0.0 : ${AWAY.toFixed(2)};
+      float facing = away + (1.0 - away) * max(dot(n, d / max(length(d), 1e-4)), 0.0);
       float g = floor((1.0 - r * r) * (1.0 - r * r) * facing * ${STEPS.toFixed(1)} + 0.5) / ${STEPS.toFixed(1)};
       sum += uLights[i * 3 + 1].rgb * g * ${STRENGTH.toFixed(2)};
     }
