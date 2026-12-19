@@ -1,15 +1,17 @@
 // Package worktreeprune is the one rule for which worktrees are done with (tools/prune_worktrees.py runs it too): a worktree goes only
-// when its branch is merged into the repository's default branch (gitrun.Base: origin's copy of it when the clone has one, since a
-// push moves that and not the clone's own branch, else the local one), it has no uncommitted or untracked file, and no agent works in
+// when its branch has landed on the repository's default branch (gitrun.Base: origin's copy of it when the clone has one, since a
+// push moves that and not the clone's own branch, else the local one), merged or rebased onto it (Landed), it has no uncommitted or untracked file, and no agent works in
 // it. The default branch's own, a locked one and one on no branch stay. Removing one leaves its branch: `git branch -d` takes that.
 // Origin's copy is as the clone last heard it (the agents' own fetch and push write it); a prune and a retire both take its word,
 // since a push is how work lands: asking again at a retire would ask about every branch that landed by a push.
 package worktreeprune
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -137,13 +139,34 @@ func WhyKept(wt Worktree, agents map[string]bool, here string) string {
 	if wt.Branch == base.Branch {
 		return base.Branch
 	}
-	if ok, _ := base.Reaches(wt.Path, "refs/heads/"+wt.Branch); !ok {
+	if !Landed(base, wt.Path, "refs/heads/"+wt.Branch) {
 		return wt.Branch + notMerged + base.Branch
 	}
 	if st := gitrun.Run(wt.Path, "status", "--porcelain"); st.RC != 0 || strings.TrimSpace(st.Stdout) != "" {
 		return uncommitted
 	}
 	return ""
+}
+
+// Landed is whether rev's work is on base: base has rev, or every commit of rev that base lacks has its patch there already (git cherry:
+// a branch landed by a rebase). A rev with only merges beyond base is not.
+func Landed(base gitrun.Base, path, rev string) bool {
+	if ok, _ := base.Reaches(path, rev); ok {
+		return true
+	}
+	if base.FullRef() == "" {
+		return false
+	}
+	r := gitrun.Run(path, "cherry", base.FullRef(), rev)
+	if r.RC != 0 || strings.TrimSpace(r.Stdout) == "" {
+		return false
+	}
+	for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
+		if !strings.HasPrefix(line, "-") {
+			return false
+		}
+	}
+	return true
 }
 
 // The answers for a worktree that holds work, as agent.retire takes them (worktree).
@@ -159,7 +182,7 @@ const OnNoBranch = "on no branch"
 // uncommitted.
 func DetachedWork(path string) string {
 	base := gitrun.BaseOf(path)
-	if ok, _ := base.Reaches(path, "HEAD"); !ok {
+	if ok, _ := base.Reaches(path, "HEAD"); !ok { // no branch keeps a commit landed by its patch alone, which git cherry matches ignoring whitespace
 		return "HEAD" + notMerged + base.Branch
 	}
 	if st := gitrun.Run(path, "status", "--porcelain"); st.RC != 0 || strings.TrimSpace(st.Stdout) != "" {
@@ -271,9 +294,14 @@ const SizePrefix = "worktree_size:"
 // SizeEvery is how often the worktrees' sizes are measured, in seconds: a walk of a worktree with its dependencies takes a while.
 const SizeEvery = int64(3600)
 
-// Size is the bytes the files under path take on disk, as du counts them.
+// Size is the bytes the files under path take on disk, as du counts them, less every node_modules folder: pnpm makes those clones of its
+// store, whose blocks every worktree shares, and du counts a clone in full each time.
 func Size(path string) (int64, error) {
-	out, err := exec.Command("du", "-sk", path).Output()
+	skip := "--exclude=node_modules"
+	if runtime.GOOS == "darwin" {
+		skip = "-Inode_modules"
+	}
+	out, err := exec.CommandContext(context.Background(), "du", "-sk", skip, path).Output()
 	if err != nil {
 		return 0, err
 	}

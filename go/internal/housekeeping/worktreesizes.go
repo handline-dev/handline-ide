@@ -2,6 +2,7 @@ package housekeeping
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,7 +89,7 @@ func WorktreePaths(q db.Q) ([]string, error) {
 	}
 	out := make([]string, 0, len(agents))
 	for p := range agents {
-		if !gitrun.Elsewhere(p) { // du runs here
+		if _, err := os.Stat(p); err == nil && !gitrun.Elsewhere(p) { // du runs here, and a folder the clean took is not measured
 			out = append(out, p)
 		}
 	}

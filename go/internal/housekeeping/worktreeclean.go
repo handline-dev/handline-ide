@@ -1,0 +1,108 @@
+package housekeeping
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/worktreeprune"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/scheduler/worktreepaths"
+	"github.com/handline/handline/go/scheduler/worktreepool"
+)
+
+const (
+	// WorktreeCleanEvery is how often the worktrees nobody needs are looked for, and TempIdle how long a temp's session must have been
+	// closed before its folder goes.
+	WorktreeCleanEvery = int64(3600)
+	TempIdle           = int64(24 * 3600)
+)
+
+// WorktreeClean removes, on this machine, the worktrees nobody needs that hold nothing worktreeprune.WhyKept would keep (uncommitted or
+// untracked files, commits not landed, a lock, another agent working there): the folder and the row of one whose holder agent is gone,
+// and only the folder of an idle temp's, which the pool makes again at the same path when the temp wakes. A pinned folder stays.
+type WorktreeClean struct {
+	Log     func(string)
+	checked int64
+}
+
+// Check runs at most every WorktreeCleanEvery seconds.
+func (c *WorktreeClean) Check(q db.Q, now int64) error {
+	if c.checked != 0 && now-c.checked < WorktreeCleanEvery {
+		return nil
+	}
+	c.checked = now
+	spares, err := team.SpareWorktrees(q, now-TempIdle)
+	if err != nil {
+		return err
+	}
+	for _, s := range spares {
+		if gitrun.Elsewhere(s.Path) {
+			continue
+		}
+		if err := c.clean(q, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// clean removes s's folder when nothing keeps it, and the row of a gone holder's.
+func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree) error {
+	if _, err := os.Stat(s.Path); os.IsNotExist(err) {
+		if !s.Gone {
+			return nil
+		}
+		gitrun.Run(s.Repo, "worktree", "prune")
+		return c.forget(q, s)
+	}
+	all := worktreeprune.List(s.Path)
+	wt, ok := worktreeprune.Find(all, s.Path)
+	if !ok || worktreeprune.Real(all[0].Path) == worktreeprune.Real(s.Path) {
+		return nil
+	}
+	others, err := othersWorktrees(q, s.Holder)
+	if err != nil {
+		return err
+	}
+	why := worktreeprune.WhyKept(wt, others, "")
+	if why == worktreeprune.OnNoBranch {
+		why = worktreeprune.DetachedWork(s.Path)
+	}
+	if why != "" {
+		return nil
+	}
+	if ok, why := worktreeprune.Remove(s.Path); !ok {
+		c.Log(fmt.Sprintf("worktree clean: %s stays: %s", s.Path, why))
+		return nil
+	}
+	if !s.Gone {
+		c.Log(fmt.Sprintf("worktree clean: removed %s, its temp idle over a day", s.Path))
+		return nil
+	}
+	return c.forget(q, s)
+}
+
+func (c *WorktreeClean) forget(q db.Q, s team.SpareWorktree) error {
+	if err := worktreepool.Forget(q, s.Path); err != nil {
+		return err
+	}
+	c.Log(fmt.Sprintf("worktree clean: removed %s, its agent is gone", s.Path))
+	return nil
+}
+
+// othersWorktrees are the real paths of the worktrees every agent but holder records as the one it works in.
+func othersWorktrees(q db.Q, holder string) (map[string]bool, error) {
+	recorded, err := team.WorktreesBut(q, holder)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, wt := range recorded {
+		if p := worktreepaths.RecordedPath(wt); p != "" {
+			out[worktreeprune.Real(p)] = true
+		}
+	}
+	return out, nil
+}

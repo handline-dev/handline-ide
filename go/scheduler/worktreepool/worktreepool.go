@@ -248,7 +248,7 @@ func (p *Pool) unmake(w at, repo string, t Taken) {
 	}
 	w.d.Git(repo, gitLimit, "worktree", "remove", "--force", t.Path)
 	if t.How == "new" {
-		p.DB.Exec("DELETE FROM worktree_folders WHERE path = ?", t.Path)
+		_ = Forget(p.DB, t.Path) // the next take's forgetGone drops a row left behind
 	}
 }
 
@@ -482,11 +482,17 @@ func (p *Pool) forgetGone(w at, repo string) error {
 			w.d.Git(repo, gitRead, "worktree", "prune")
 			pruned = true
 		}
-		if _, err := p.DB.Exec("DELETE FROM worktree_folders WHERE path = ?", f.Path); err != nil {
+		if err := Forget(p.DB, f.Path); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// Forget takes the folder at path out of the pool.
+func Forget(q db.Q, path string) error {
+	_, err := q.Exec("DELETE FROM worktree_folders WHERE path = ?", path)
+	return err
 }
 
 // List is repo's desks ("" for every repo's), the one used longest ago first.

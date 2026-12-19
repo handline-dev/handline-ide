@@ -191,7 +191,11 @@ func TestAWorktreeMergedOnOriginIsDoneWithWhileTheLocalBranchIsBehind(t *testing
 			t.Errorf("%s: merged, files, commits %v %d %d", branch, merged, files, commits)
 		}
 		// and a commit on the local branch alone, which no push has moved to origin's copy, is not merged yet
-		gitrun.Run(main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "not pushed")
+		if err := os.WriteFile(filepath.Join(main, "local.txt"), []byte(branch), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitrun.Run(main, "add", "local.txt")
+		gitrun.Run(main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "not pushed")
 		gitrun.Run(wts["merged"], "merge", "-q", "--ff-only", branch)
 		merged, _ := Find(List(main), wts["merged"])
 		if why := WhyKept(merged, nil, ""); why != "merged is not merged into "+branch {
@@ -200,11 +204,19 @@ func TestAWorktreeMergedOnOriginIsDoneWithWhileTheLocalBranchIsBehind(t *testing
 	}
 }
 
-// Size is bytes, at least what the files hold.
+// Size is bytes, at least what the files hold, with nothing of a node_modules folder at any depth.
 func TestSizeIsTheBytesUnderThePath(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "f"), make([]byte, 64<<10), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	for _, deps := range []string{"node_modules", "apps/web/node_modules"} {
+		if err := os.MkdirAll(filepath.Join(dir, deps), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, deps, "big"), make([]byte, 4<<20), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if n, err := Size(dir); err != nil || n < 64<<10 || n > 1<<20 {
 		t.Fatalf("size %d %v, want 64 KiB or a little more", n, err)
