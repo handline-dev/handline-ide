@@ -956,7 +956,9 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		if hide, err = e.tempTalk(); err != nil {
 			return nil, err
 		}
-		comments = slices.DeleteFunc(comments, func(m row) bool { return hide.comment(m.i("id"), m.str("author"), m.str("body")) })
+		if comments, err = e.withoutTempTalk(comments); err != nil {
+			return nil, err
+		}
 	}
 	ms := make([]any, len(comments))
 	for i, m := range comments {

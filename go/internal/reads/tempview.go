@@ -1,6 +1,9 @@
 package reads
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
@@ -10,47 +13,65 @@ import (
 // tempTalk tells what a person's view of a task leaves out: the talk between an agent and its own temps, which agents still read.
 type tempTalk struct {
 	hired map[string]string // temp's key -> the key of the agent it was hired from
-	shown map[int64]bool    // comments put before a person: a Ready's, or one a turn to a person carries
 }
 
-// tempTalk is loadTempTalk, read once for one answer (oneAnswer). Its maps are only read.
+// tempTalk is the temps of every agent (team.Temps), read once for one answer (oneAnswer). Its map is only read.
 func (e *Env) tempTalk() (tempTalk, error) {
 	if e.once != nil && e.once.temps != nil {
 		return *e.once.temps, nil
 	}
-	t, err := loadTempTalk(e.DB)
+	m, err := team.Temps(e.DB)
+	t := tempTalk{hired: m}
 	if err == nil && e.once != nil {
 		e.once.temps = &t
 	}
 	return t, err
 }
 
-func loadTempTalk(q db.Q) (tempTalk, error) {
-	m, err := team.Temps(q)
-	if err != nil || len(m) == 0 {
-		return tempTalk{hired: m}, err
+// shownSQL is the events that put a comment before a person, a Ready's or a turn's, of the comments named after it: the events_shown_comment
+// index holds them by comment, so no other event's payload is read.
+const shownSQL = "SELECT kind, COALESCE(json_extract(payload, '$.to'), '') AS \"to\", COALESCE(json_extract(payload, '$.agent'), '') AS agent, " +
+	shownComment + " AS comment FROM events WHERE kind IN ('" + db.ReadyKind + "', 'task_turn_push', 'task_turn_ask') AND " + shownComment + " IN "
+
+const shownComment = "CASE WHEN json_valid(payload) THEN json_extract(payload, '$.comment') END"
+
+// withoutTempTalk is comments, rows with an id, an author and a body, less the talk between an agent and its own temps: a temp's, or an
+// agent's that names only its own temps, unless it was put before a person.
+func (e *Env) withoutTempTalk(comments []row) ([]row, error) {
+	t, err := e.tempTalk()
+	if err != nil || len(t.hired) == 0 {
+		return comments, err
 	}
-	rows, err := query(q, "SELECT kind, COALESCE(json_extract(payload, '$.to'), '') AS \"to\", COALESCE(json_extract(payload, '$.agent'), '') AS agent, "+
-		"json_extract(payload, '$.comment') AS comment FROM events WHERE kind IN (?, 'task_turn_push', 'task_turn_ask') AND json_valid(payload) "+
-		"AND json_extract(payload, '$.comment') > 0", db.ReadyKind)
-	if err != nil {
-		return tempTalk{}, err
+	var talk []any
+	for _, m := range comments {
+		if t.talk(m.str("author"), m.str("body")) {
+			talk = append(talk, m.i("id"))
+		}
+	}
+	if len(talk) == 0 {
+		return comments, nil
 	}
 	shown := map[int64]bool{}
-	for _, r := range rows {
-		switch r.str("kind") {
-		case "task_turn_push":
-			if !actor.IsPerson(r.str("to")) {
-				continue
-			}
-		case "task_turn_ask":
-			if !actor.IsPerson(r.str("agent")) {
-				continue
-			}
+	for chunk := range slices.Chunk(talk, 500) {
+		rows, err := query(e.DB, shownSQL+"("+strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+")", chunk...)
+		if err != nil {
+			return nil, err
 		}
-		shown[r.i("comment")] = true
+		for _, r := range rows {
+			switch r.str("kind") {
+			case "task_turn_push":
+				if !actor.IsPerson(r.str("to")) {
+					continue
+				}
+			case "task_turn_ask":
+				if !actor.IsPerson(r.str("agent")) {
+					continue
+				}
+			}
+			shown[r.i("comment")] = true
+		}
 	}
-	return tempTalk{hired: m, shown: shown}, nil
+	return slices.DeleteFunc(comments, func(m row) bool { return !shown[m.i("id")] && t.talk(m.str("author"), m.str("body")) }), nil
 }
 
 // between is whether a and b are an agent and one of its own temps, either way.
@@ -58,11 +79,8 @@ func (t tempTalk) between(a, b string) bool {
 	return a != "" && b != "" && (t.hired[a] == b || t.hired[b] == a)
 }
 
-// comment is whether comment id by author is such talk: a temp's, or an agent's that names only its own temps, unless it was put before a person.
-func (t tempTalk) comment(id int64, author, body string) bool {
-	if t.shown[id] {
-		return false
-	}
+// talk is whether a comment by author is such talk, unless it was put before a person: a temp's, or an agent's that names only its own temps.
+func (t tempTalk) talk(author, body string) bool {
 	if t.hired[author] != "" {
 		return true
 	}

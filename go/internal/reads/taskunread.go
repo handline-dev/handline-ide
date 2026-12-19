@@ -37,15 +37,11 @@ func (e *Env) unreadBy(where string, args ...any) (map[int64]unread, error) {
 	if err != nil || len(rows) == 0 {
 		return map[int64]unread{}, err
 	}
-	hide, err := e.tempTalk()
-	if err != nil {
+	if rows, err = e.withoutTempTalk(rows); err != nil {
 		return nil, err
 	}
 	out := map[int64]unread{}
 	for _, r := range rows {
-		if hide.comment(r.i("id"), r.str("author"), r.str("body")) {
-			continue
-		}
 		u := out[r.i("task_id")]
 		if u.n == 0 {
 			u.first = r.i("id")
