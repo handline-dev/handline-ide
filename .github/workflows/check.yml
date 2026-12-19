@@ -117,6 +117,24 @@ jobs:
       - if: steps.plan.outputs.kind == 'go'
         run: tools/check.sh --group contract "$BASE"
 
+  # This tree's master with a runner on the newest release (tools/skew.sh), on each push to main: a change that breaks the release's
+  # runners without raising MinWire turns it red.
+  skew:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/**/go.sum
+      - timeout-minutes: 6 # a hung package mirror fails here, not at the job's 30 minutes
+        run: tools/ci-tmux.sh # the terminal tests drive a real tmux; git and python3 are on the image
+      - run: tools/check.sh --group skew "$BASE"
+
   # golangci-lint on the packages the change touches, holding only the lines it adds or edits.
   go-lint:
     runs-on: ubuntu-latest

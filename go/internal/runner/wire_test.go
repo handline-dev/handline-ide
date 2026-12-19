@@ -1,6 +1,10 @@
 package runner
 
-import "testing"
+import (
+	"os"
+	"strconv"
+	"testing"
+)
 
 // Two builds work together while each one's Wire is at least the other's MinWire, whichever side is newer; raising MinWire past a
 // peer's Wire parts them, and a build too old to say its Wire (0) meets none.
@@ -25,5 +29,20 @@ func TestWiresMeetWhileEachIsAtLeastTheOthersFloor(t *testing.T) {
 	}
 	if MinWire > Wire || !Compatible(Wire, MinWire) {
 		t.Fatalf("Wire %d, MinWire %d: a build meets its own", Wire, MinWire)
+	}
+}
+
+// This build's Wire is never below the newest release's (tools/skew.sh sets HANDLINE_SKEW_WIRE from it): a wire only goes up.
+func TestWireIsNotBelowTheLastReleases(t *testing.T) {
+	v := os.Getenv("HANDLINE_SKEW_WIRE")
+	if v == "" {
+		t.Skip("HANDLINE_SKEW_WIRE is not set: tools/check.sh --group skew reads it from the newest release")
+	}
+	last, err := strconv.Atoi(v)
+	if err != nil {
+		t.Fatalf("HANDLINE_SKEW_WIRE: %v", err)
+	}
+	if Wire < last {
+		t.Fatalf("Wire %d is below the newest release's %d", Wire, last)
 	}
 }

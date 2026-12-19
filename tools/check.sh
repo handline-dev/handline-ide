@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every check CI runs, as named groups; CI's jobs only set up and call `tools/check.sh --group <name>`, so local green is CI green.
-# Usage: tools/check.sh [--group apps|files|go|go-lint|contract|fakes|secrets|app-smoke] [--shard <go-shard.sh name>] [--plan] [<base>]
+# Usage: tools/check.sh [--group apps|files|go|go-lint|contract|fakes|secrets|app-smoke|skew] [--shard <go-shard.sh name>] [--plan] [<base>]
 # (base: origin/main when it exists, else main). The last line is `check.sh: PASS` or `check.sh: FAIL <groups>`.
 # A local run with no group does the quick checks first (files, lint of the changed files, duplicate code, layers) and stops there when one
 # fails, before the long suites; CHECK_ALL=1 runs everything anyway.
@@ -22,7 +22,7 @@ done
 if [ $# -ge 1 ]; then base="$1"
 elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main
 else base=main; fi
-case "$group" in ""|apps|files|go|go-lint|contract|fakes|secrets|app-smoke) ;; *) echo "tools/check.sh: no group '$group'" >&2; exit 2 ;; esac
+case "$group" in ""|apps|files|go|go-lint|contract|fakes|secrets|app-smoke|skew) ;; *) echo "tools/check.sh: no group '$group'" >&2; exit 2 ;; esac
 needs_node() { [ -d node_modules ] || { echo "tools/check.sh: no node_modules for the $1 checks: run  pnpm install --frozen-lockfile" >&2; return 1; }; }
 # A step's output only when it fails.
 quiet() { local out; out="$("$@" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }; }
@@ -62,7 +62,7 @@ fi
 
 want() { [ -z "$group" ] || [ "$group" = "$1" ]; }
 # A Go group has nothing to run for a change that is not Go.
-golike() { [ "$kind" = go ] && { want go || want go-lint || want contract || want fakes; }; }
+golike() { [ "$kind" = go ] && { want go || want go-lint || want contract || want fakes || [ "$group" = skew ]; }; }
 gotest() {
     if [ -n "${GITHUB_ACTIONS:-}" ]; then tools/leakcheck.py run --dir "$RUNNER_TEMP/hlc" tools/test-go.sh "$@"
     else tools/test-go.sh "$@"; fi
@@ -163,6 +163,12 @@ group_contract() {
 
 group_fakes() { gotest --fakes; }
 
+# This tree's master with a runner on the newest release (tools/skew.sh): CI runs it on each push to main, and only when asked.
+group_skew() {
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then tools/leakcheck.py run --dir "$RUNNER_TEMP/hlc" tools/skew.sh
+    else tools/skew.sh; fi
+}
+
 # The app on a scratch home through a follow restart, a quit and a kill -9. Not a CI job: it needs a Mac.
 group_smoke() { [ "$(uname -s)" = Darwin ] || { echo "tools/check.sh: app-smoke needs a Mac" >&2; return 1; }; node tools/app-smoke.mjs; }
 
@@ -213,6 +219,7 @@ else
     [ "$kind" = go ] && want contract && { group_contract || fail contract; }
     [ "$kind" = go ] && want go && { group_go || fail go; }
     [ "$kind" = go ] && want fakes && { group_fakes || fail fakes; }
+    [ "$group" = skew ] && { group_skew || fail skew; }
 fi
 [ -n "${run:-}" ] && { tools/leakcheck.py end "$run" || fail leakcheck; }
 [ ${#failed[@]} = 0 ]

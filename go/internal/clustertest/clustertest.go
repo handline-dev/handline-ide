@@ -21,6 +21,7 @@ type Opts struct {
 	Flags     []string
 	Env       []string
 	RunnerBin string // the runners' handlined and hl, "" for Build's
+	Bin       string // the master's handlined and hl, "" for Build's
 }
 
 // Build is the folder of the handlined and hl built from this tree, which tools/test-go.sh builds into a folder named by their hash and
@@ -65,6 +66,9 @@ func moduleDir() (string, error) {
 func Start(t testing.TB, o Opts) *cluster.Cluster {
 	t.Helper()
 	bin := Build(t)
+	if o.Bin != "" {
+		bin = o.Bin
+	}
 	root, err := os.MkdirTemp("", "hlc") // not t.TempDir(): a test's name can take a socket path past its 104 bytes
 	if err != nil {
 		t.Fatal(err)
