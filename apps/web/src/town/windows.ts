@@ -59,6 +59,9 @@ export type WindowAction =
   | { type: 'width'; side: Side; w: number }
   /** Gives the window at `side` all the room, the other folded unless it is hidden; none: both are back at their widths. */
   | { type: 'fill'; side: Side | null }
+  /** A tab bar or tab let go at the town's top: the window at `side` gets all the room and the other slides out past its side; `tab`: the
+   *  tab of its pane `pane` it shows then. */
+  | { type: 'top'; side: Side; tab?: { pane: string; tab: string } }
   /** Slides the window at `side` out past that side, or back in at its width. */
   | { type: 'hide'; side: Side }
   | { type: 'unhide'; side: Side }
@@ -278,6 +281,14 @@ function change(w: Windows, a: WindowAction): Windows {
       if (!a.side || !w[a.side]) return unfilled(w);
       const beside = w[other(a.side)];
       return { ...inView(w, a.side), fill: a.side, folded: beside && !beside.hidden ? other(a.side) : null };
+    }
+    case 'top': {
+      if (!w[a.side]) return w;
+      const beside = other(a.side);
+      const hid = w[beside] ? change(w, { type: 'hide', side: beside }) : w;
+      const tab = a.tab;
+      const shown = tab ? onTree(hid, tab.pane, (n) => reduce(n, { type: 'select', ...tab })) : hid;
+      return change(shown, { type: 'fill', side: a.side });
     }
     case 'hide': {
       const win = w[a.side];

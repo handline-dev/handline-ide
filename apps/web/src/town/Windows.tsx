@@ -19,7 +19,7 @@ import { useCarry } from '#src/town/carryWindow.ts';
 import { usePush } from '#src/town/pushWindow.ts';
 import { stacked } from '#src/town/columns.ts';
 import { stepTown, type NearStop } from '#src/town/history.ts';
-import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
+import { atTop, SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { useOpenSide } from '#src/town/openSide.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
@@ -269,14 +269,30 @@ export function TownWindows({
     halfOf: (x) => (x < rect().left + rect().width / 2 ? 'left' : 'right'),
   });
   const tree = (a: Action) => act({ type: 'tree', action: a });
-  // A tab or a link dragged onto the picture goes to the place on the half it is let go on, outlined while held.
+  /** What a tab carried to the town's top does let go there: its window gets all the room, showing it; null: it is let go elsewhere. */
+  const toppedBy = (e: DragEvent, { pane, tab }: TabMove) => {
+    const side = sideOf(w, pane);
+    return side && !narrow && atTop({ x: e.clientX, y: e.clientY }, rect()) ? ({ type: 'top', side, tab: { pane, tab } } as const) : null;
+  };
+  // A tab or a link dragged onto the picture goes to the place on the half it is let go on, outlined while held; a tab at the top fills.
   const sceneDrop = useDropTarget({
     accepts: isTabDrag,
-    onOver: (e) => showBox(boxOf(narrow ? 'right' : halfAt(e, e.currentTarget as HTMLElement))),
+    onOver: (e) => {
+      const tabs = carriedTabs();
+      const top = tabs && toppedBy(e, tabs);
+      const filled = top && reduceWindows(w, top);
+      if (filled) return showBox(boxIn(filled, top.side));
+      showBox(boxOf(narrow ? 'right' : halfAt(e, e.currentTarget as HTMLElement)));
+    },
     onDrop: (e: DragEvent) => {
       const d = readTabDrag(e);
       if (!d) return;
       const side = halfAt(e, e.currentTarget as HTMLElement);
+      const top = 'move' in d && toppedBy(e, d.move);
+      if (top) {
+        act(top);
+        return setFocus(top.tab.pane);
+      }
       if ('move' in d) return place({ from: d.move.pane, tabs: d.move.tabs ?? [d.move.tab], shown: d.move.tab }, side);
       // A thing dragged in is brought up as a click brings it up: a step Back returns from, with the keys.
       stepTown();
