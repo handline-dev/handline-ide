@@ -145,3 +145,13 @@ test("a task's text names only finished, kept images; an agent only one a task a
   agent.close();
   s.client.close();
 });
+
+test('a comment file of a sound type comes back as kind audio, as the live daemon answers', () => {
+  const { daemon } = setup();
+  const mp3 = daemon.uploads.add('memo.mp3', Buffer.from('ID3xxxx'), 'audio/mpeg');
+  assert.equal(daemon.uploads.commentFile(mp3.id).kind, 'audio');
+  assert.equal(daemon.uploads.addCommentFile('memo.wav', 'audio/wav', Buffer.from('RIFFxxxxWAVE')).kind, 'audio');
+  const m4a = daemon.uploads.addCommentFile('memo.m4a', 'audio/mp4', Buffer.from('xxxxftypM4A '));
+  assert.equal(daemon.uploads.commentFile(m4a.id).kind, 'audio');
+  assert.equal(daemon.uploads.addCommentFile('a.png', 'image/png', PNG).kind, 'image');
+});

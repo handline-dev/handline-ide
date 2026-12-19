@@ -73,7 +73,7 @@ export class FakeAttachments {
 
   /** A file a comment carries (an image or Markdown), kept as the daemon keeps one; a test passes the returned id as task.comment.add `files`. */
   addCommentFile(name: string, mime: CommentFile['mime'], data: Buffer): CommentFile {
-    const file: CommentFile = { id: newId(), kind: mime === 'text/markdown' ? 'markdown' : 'image', name, mime, bytes: data.length };
+    const file: CommentFile = { id: newId(), kind: kindOf(mime), name, mime, bytes: data.length };
     this.files.set(file.id, { ...file, mime: mime, data, sent: true });
     return file;
   }
@@ -84,7 +84,7 @@ export class FakeAttachments {
     if (!f) throw new Failure('not_found', 'That file is gone.');
     const mime = f.mime as CommentFile['mime'];
     if (mime.startsWith('video/')) return { id, kind: 'video', name: f.name, mime, bytes: f.bytes, poster: null };
-    return { id, kind: mime === 'text/markdown' ? 'markdown' : 'image', name: f.name, mime, bytes: f.bytes };
+    return { id, kind: kindOf(mime), name: f.name, mime, bytes: f.bytes };
   }
 
   put(p: Record<string, unknown>): { upload: string; received: number; attachment?: Attachment } {
@@ -256,6 +256,9 @@ export class FakeAttachments {
     );
   }
 }
+
+const kindOf = (mime: CommentFile['mime']): Exclude<CommentFile['kind'], 'video'> =>
+  mime === 'text/markdown' ? 'markdown' : mime.startsWith('audio/') ? 'audio' : 'image';
 
 /** A write's params with image data swapped for its digest: what the replay store keeps to tell a retry from a different call. */
 export const keptParams = (p: Record<string, unknown>): Record<string, unknown> =>
