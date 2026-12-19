@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/peer"
 	"golang.org/x/sys/unix"
 )
 
@@ -39,6 +40,8 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 	agent := hlclient.Agent() // the session's key: a name a rename has given away since would share another's device
 	if agent == "" {
 		agent = "founder"
+	} else {
+		e.Session = sessionStart(os.Getppid())
 	}
 	if os.Getenv(jobEnv) != "" { // a job hl detach started leads its own session, so the session's id is the job's pid
 		if sid, err := unix.Getsid(0); err == nil {
@@ -266,4 +269,24 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		return fail(err)
 	}
 	return 0, true
+}
+
+// sessionStart is when the agent's session began: the start of the nearest process from pid up that has a terminal, the agent's own CLI
+// (the commands it runs have none). Zero when no such process is found, as under a job hl detach started.
+func sessionStart(pid int) time.Time {
+	for range 64 {
+		if pid <= 1 {
+			return time.Time{}
+		}
+		if peer.Terminal(pid) != "" {
+			at, _ := peer.Started(pid)
+			return at
+		}
+		p, ok := peer.Lookup(pid)
+		if !ok {
+			return time.Time{}
+		}
+		pid = p.PPid
+	}
+	return time.Time{}
 }
