@@ -85,6 +85,8 @@ export class FakeAdmin {
   /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
   /** The agents whose workspace is on a node: the only ones its node.status blockers name. */
   private agentsOn: (node: string) => string[];
+  /** node.status workspaces of a node. */
+  readonly workspacesOn: (node: string) => number;
   /** A lent machine's Update. */
   readonly nodeUpdate: FakeNodeUpdate;
   constructor({
@@ -93,6 +95,7 @@ export class FakeAdmin {
     host,
     pairing,
     agentsOn,
+    workspacesOn,
     agentOf,
   }: {
     now: () => Timestamp;
@@ -100,11 +103,13 @@ export class FakeAdmin {
     host: PrefsHost;
     pairing: FakePairing;
     agentsOn: (node: string) => string[];
+    workspacesOn: (node: string) => number;
     agentOf: (agent: string) => string;
   }) {
     this.overrides = new Overrides(agentOf);
     this.pairing = pairing;
     this.agentsOn = agentsOn;
+    this.workspacesOn = workspacesOn;
     this.now = now;
     this.on = on;
     this.worktrees = new FakeWorktrees(
@@ -159,7 +164,8 @@ export class FakeAdmin {
           ...loadOf(i + 1, { online }),
           ...n.row,
           online,
-          blockers: blockersOf(n.row, this.agentsOn(n.node)),
+          blockers: this.workspacesOn(n.node) ? blockersOf(n.row, this.agentsOn(n.node)) : [],
+          workspaces: this.workspacesOn(n.node),
           version,
           update_to: version === MASTER_VERSION ? null : MASTER_VERSION,
         },

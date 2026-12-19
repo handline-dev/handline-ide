@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	teams "github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 )
 
@@ -39,10 +40,10 @@ const (
 )
 
 // Blockers is what stops the agents of team, by key, on node: the answer each one's start gets (unfit, full, Hold), read as if the machine
-// were On and linked. None for a runner not heard from yet.
+// were On and linked. None for a runner not heard from yet, nor for one no workspace is on, where no agent starts.
 func (p *Placer) Blockers(node string, team []string) []Blocker {
 	b, _, heard := p.Reg.Heard(node)
-	if node != p.Reg.Self && (!heard || b.Version == "") {
+	if node != p.Reg.Self && (!heard || b.Version == "" || !p.holdsWorkspace(node)) {
 		return []Blocker{}
 	}
 	rows := &blockers{list: []Blocker{}}
@@ -86,6 +87,16 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 	}
 	slices.SortStableFunc(rows.list, func(a, b Blocker) int { return cmp.Compare(a.order(), b.order()) })
 	return rows.list
+}
+
+// holdsWorkspace is whether a workspace is on node, a member; one whose workspaces cannot be read counts as holding one.
+func (p *Placer) holdsWorkspace(node string) bool {
+	n, err := teams.WorkspacesOn(p.DB, node)
+	if err != nil {
+		p.log("placement: the workspaces on %s could not be read: %v", node, err)
+		return true
+	}
+	return n > 0
 }
 
 // markAll marks one row when none of needs could start on node: of the rows that stop an agent there now, the one whose reason holds the

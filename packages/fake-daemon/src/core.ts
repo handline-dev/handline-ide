@@ -89,6 +89,7 @@ function nodeStatus(d: CoreHost) {
     online: true,
     on: d.admin.masterOn,
     blockers: [],
+    workspaces: d.admin.workspacesOn(MASTER_NODE),
     device: 'd-master',
     cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
     cpu_hour_pct: 34,

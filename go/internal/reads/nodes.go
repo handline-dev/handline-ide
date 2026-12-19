@@ -77,6 +77,10 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	if c != nil {
 		owner, reader = c.Caller.Role == "owner", devices.PersonOf(c)
 	}
+	held, err := workspacesByNode(e.DB, self)
+	if err != nil {
+		return nil, err
+	}
 	rs, err := e.DB.QueryContext(context.Background(), `SELECT n.id, n.person, d.name, n.joined_at, n.last_seen, n.master_number, n.working, n.device,
 		n.cpu_limit_pct, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
 	if err != nil {
@@ -111,7 +115,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self, "on": on, "blockers": []any{},
-			"device": nil, "cpu_limit_pct": nil, "door": nil}
+			"workspaces": held[id], "device": nil, "cpu_limit_pct": nil, "door": nil}
 		var f NodeFacts
 		if e.Node != nil {
 			f = e.Node(id)
@@ -141,6 +145,25 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	}
 	out := map[string]any{"master": map[string]any{"id": self, "number": number}, "nodes": nodes,
 		"cluster": map[string]any{"name": settingsreg.ClusterName(e.DB), "machines": len(nodes)}, "newest": newest}
+	return out, rs.Err()
+}
+
+// workspacesByNode is how many workspaces are on each machine, by node id, the master's own (self) holding those with none named.
+func workspacesByNode(db *sql.DB, self string) (map[string]int, error) {
+	rs, err := db.QueryContext(context.Background(), "SELECT COALESCE(NULLIF(machine, ''), ?), COUNT(*) FROM workspaces GROUP BY 1", self)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := map[string]int{}
+	for rs.Next() {
+		var node string
+		var n int
+		if err := rs.Scan(&node, &n); err != nil {
+			return nil, err
+		}
+		out[node] = n
+	}
 	return out, rs.Err()
 }
 

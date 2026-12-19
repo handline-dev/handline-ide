@@ -29,11 +29,7 @@ test("a lent machine's blockers name the agents whose workspace is on it", async
     (await blockers('Studio')).map((b) => [b.kind, b.agents, b.all]),
     [['account', [DOCS], false]],
   );
-  assert.deepEqual(
-    (await blockers('MacBook')).map((b) => [b.kind, b.agents, b.all]),
-    [['version', [], true]],
-    'on another build, and no workspace is there',
-  );
+  assert.deepEqual(await blockers('MacBook'), [], 'on another build, but no workspace is there');
   daemon.spaces.putOn('handline', 'n-d-laptop');
   assert.equal((await blockers('MacBook'))[0]?.agents?.length, 3);
   const ws = (await client.call('workspaces.list', {})).workspaces;
