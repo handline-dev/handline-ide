@@ -58,3 +58,33 @@ test('an approve whose apply fails is refused with its sentence and leaves the p
   assert.equal(now.settled, null);
   client.close();
 });
+
+test('a run naming secrets not kept for its runs lists them and refuses an approve, as the daemon does, until each is kept for runs only', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'proposal-secrets');
+  await client.start();
+  const read = async () => (await client.call('proposal.list', {})).proposals.find((x) => x.id === 915)!;
+  const p = await read();
+  assert.deepEqual(p.run?.not_kept, ['ASC_KEY_ID', 'ASC_KEY_P8']);
+  const approve = () => client.call('proposal.decide', { proposal: p.id, decision: 'approve', subject: p.subject });
+  await assert.rejects(
+    approve(),
+    (e: RpcError) =>
+      e.code === 'refused' &&
+      e.message ===
+        'proposal 915 waits for secrets not kept for the runs of <@handline.architect>: ASC_KEY_ID, ASC_KEY_P8; keep each in the app as a secret for runs only', // local-ref-ok: a fixture agent name
+  );
+  const set = (name: string, { runs_only }: { runs_only: boolean }) =>
+    client.call('secret.set', { agent: p.agent, name, value: 'v', runs_only, request_id: `${name}${runs_only}` });
+  await set('ASC_KEY_P8', { runs_only: true });
+  await set('ASC_KEY_ID', { runs_only: false }); // kept for sessions is not kept for runs
+  assert.deepEqual((await read()).run?.not_kept, ['ASC_KEY_ID']);
+  await assert.rejects(approve(), (e: RpcError) => e.code === 'refused' && /: ASC_KEY_ID;/.test(e.message));
+  await set('ASC_KEY_ID', { runs_only: true });
+  assert.equal((await read()).run?.not_kept, undefined);
+  await approve();
+  const ran = await read();
+  assert.equal(ran.state, 'approved');
+  assert.equal(ran.run?.state, 'running');
+  client.close();
+});

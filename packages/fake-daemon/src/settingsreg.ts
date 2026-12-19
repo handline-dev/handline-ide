@@ -214,13 +214,24 @@ function spend(since: number): Methods['spend.week']['result'] {
 /** Secret names, set times and whether kept for runs only, by `<agent>`, a helper's under its agent; a value is taken and dropped, as the live
  * daemon never answers one. A name kept for sessions and the same name kept for runs only are two secrets. */
 const secrets = new WeakMap<object, Map<string, { name: string; runs_only: boolean; set_at: string }[]>>();
+const secretsOf = (sessions: Map<string, Session>) => {
+  const all =
+    secrets.get(sessions) ??
+    new Map([['handline.term-build', [{ name: 'RUNWARE_API_KEY', runs_only: false, set_at: '2026-11-12T09:00:00Z' }]]]); // local-ref-ok
+  secrets.set(sessions, all);
+  return all;
+};
+
+/** The names among `names` not kept for runs only for `agent` (a temp's: its agent's), sorted; undefined for none, as run.not_kept. */
+export function notKeptForRuns(sessions: Map<string, Session>, agent: string, names: readonly string[]): string[] | undefined {
+  const kept = new Set((secretsOf(sessions).get(agentOf(sessions, agent)) ?? []).filter((s) => s.runs_only).map((s) => s.name));
+  const missing = names.filter((n) => !kept.has(n)).sort();
+  return missing.length ? missing : undefined;
+}
 
 function secretCall(host: { sessions: Map<string, Session> }, method: string, p: Record<string, unknown>): { value: unknown } | null {
   if (method !== 'secrets.list' && method !== 'secret.set' && method !== 'secret.remove') return null;
-  const all =
-    secrets.get(host) ??
-    new Map([['handline.term-build', [{ name: 'RUNWARE_API_KEY', runs_only: false, set_at: '2026-11-12T09:00:00Z' }]]]); // local-ref-ok
-  secrets.set(host, all);
+  const all = secretsOf(host.sessions);
   const agent = agentOf(host.sessions, String(p.agent ?? ''));
   const runsOnly = p.runs_only === true;
   const mine = (all.get(agent) ?? []).filter((s) => s.name !== p.name || s.runs_only !== runsOnly || method === 'secrets.list');

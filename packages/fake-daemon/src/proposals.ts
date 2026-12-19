@@ -6,6 +6,7 @@ import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER } from '#src/names.ts';
+import { notKeptForRuns } from '#src/settingsreg.ts';
 
 const WAITING = new Set(['open']);
 /** A run window's session: no agent's, as the window is the person's. */
@@ -166,8 +167,17 @@ function checkWorktrees(w: unknown, prop: Proposal) {
   }
 }
 
+/** As the daemon's view: an open run not started yet lists the secrets it names that are not kept for its agent's runs. */
+function withNotKept(sessions: Map<string, Session>, p: Proposal): Proposal {
+  const { run } = p;
+  if (p.kind !== 'run' || !run || run.state || !WAITING.has(p.state)) return p;
+  const not_kept = notKeptForRuns(sessions, p.agent, run.secrets ?? []);
+  if (!not_kept) return p;
+  return { ...p, run: { ...run, not_kept } };
+}
+
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
-  'proposal.list': (h) => ({ proposals: h.script.proposals.proposals }),
+  'proposal.list': (h) => ({ proposals: h.script.proposals.proposals.map((p) => withNotKept(h.script.sessions, p)) }),
   'proposal.decide': (h) => {
     const { p, script } = h;
     const book = script.proposals;
@@ -180,6 +190,11 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     checkWorktrees(p.worktrees, prop);
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', 'the proposal changed after you read it', prop);
+    const missing = p.decision === 'approve' ? withNotKept(script.sessions, prop).run?.not_kept : undefined;
+    if (missing) {
+      const why = `proposal ${prop.id} waits for secrets not kept for the runs of <@${prop.agent}>: ${missing.join(', ')}; keep each in the app as a secret for runs only`;
+      throw new Failure('refused', why, { reason: why });
+    }
     const note = typeof p.note === 'string' && p.note.trim() ? p.note : undefined;
     if (p.decision === 'reject') book.settle({ p: prop, state: 'rejected', error: null, note });
     else if (book.failApply.has(prop.id)) {
