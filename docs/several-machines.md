@@ -217,3 +217,22 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   origin than this door's or an owner's machine's (or, on a back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
   cluster, or a back-dial id nobody waits for, 409 another program on that port and address, 502 nothing answers at the
   port, 503 the runner is offline, 504 no back-dial in time.
+
+## 9. A command run on another machine (`lease.run`, `go/internal/lentrun`)
+
+- **What goes:** a session on the main computer runs `hl use <run> -- <command>`, and the command runs on another machine of the
+  cluster at the session's worktree as it is now: HEAD, or one commit on HEAD holding its uncommitted and untracked files git does
+  not ignore (made in an index of its own, so the worktree's index and branch stay). That machine keeps one scratch clone per repo
+  (`<home>/lent/<key>`, one key for every worktree of a repo), which the main computer sends what it lacks as an incremental git
+  bundle over the link (no GitHub login there). The clone checks out exactly that commit and drops untracked files git does not
+  ignore; ignored ones (installed packages, build caches) stay for the next run. One run at a time uses a clone.
+- **Prepare:** by what the repo holds. A lockfile at its top that changed since the clone's last install gets its own installer's
+  frozen install (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lock`); Go needs nothing. Tools are found on the login
+  shell's PATH of that Mac's user. The caller's environment stays on the main computer, since it holds the session's keys: a
+  variable the command needs goes in its argv, as `env NAME=value <command>`.
+- **What comes back:** the output, as it comes, and the exit code, in the caller's `hl use`; once the command ends, what it changed,
+  added or removed in files git does not ignore is applied to the caller's worktree. What the install changed does not come back.
+- **Home:** the machine not linked or going away mid-run, lacking the command or the installer, or the command exiting 127: the
+  caller's `hl use` says why in one line and runs the command here, once. A caller that stops stops the run there.
+- **Kept:** each run is a `lent_run` event: the machine, wall minutes, exit, and why it went home.
+- **Placement:** for now only `HANDLINE_RUN_ON=<machine name or node id>` in the caller's environment places a run.

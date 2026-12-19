@@ -729,6 +729,7 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		}
 		return r.answerFor(node, home, res), nil
 	}})
+	s.Register("lease.run", rpc.Method{Waits: true, Handler: r.leaseRun})
 	s.Register("node.heartbeat", rpc.Method{Handler: r.heartbeat})
 	s.Register("node.launch", rpc.Method{Waits: true, Handler: r.launch})
 	s.Register("node.copy.pull", rpc.Method{Handler: r.copyPull})

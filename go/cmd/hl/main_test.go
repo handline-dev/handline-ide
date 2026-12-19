@@ -205,6 +205,11 @@ func (r *rig) daemon(results map[string]string) (calls func() []map[string]any) 
 					}
 					res = then
 				}
+				for ok && strings.HasPrefix(res, "notice ") { // "notice <json>\n" lines go before the answer, as a streaming call's do
+					line, rest, _ := strings.Cut(strings.TrimPrefix(res, "notice "), "\n")
+					_, _ = conn.Write([]byte(line + "\n"))
+					res = rest
+				}
 				if ok && strings.HasPrefix(res, "error:") {
 					answer = `"error":{"code":-32000,"message":` + strconv.Quote(res[6:]) + `,"data":{"code":"refused"}}`
 				} else if rest, refused := strings.CutPrefix(res, "error["); ok && refused {
