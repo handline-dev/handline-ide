@@ -1,6 +1,6 @@
 // A drawing on the graphics card shown on the canvas at the screen's pixels, nearest-neighbour, so it stays crisp at any zoom; the shadows
 // under those standing and the working agents' screens, placed from where the camera stood, lean to where it stands now (pan.ts). A
-// screen's pixels, found by their object ids, show the frame of the moment of what its agent does, as bright as its beat (monitors.tsx).
+// screen's pixels, found by their object ids, show the frame of the moment of what its agent does (monitors.tsx).
 import { FLAGS_W, IS } from '#src/town/cover.ts';
 import { bindOn, cornersOf, programOf, readyOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
 import { DARK, DIM, KIND_NUMBER, LINES, PAGE, type ScreenAt } from '#src/town/monitors.tsx';
@@ -10,10 +10,6 @@ const SHADOWS = 64;
 /** The most moving screens a picture shows. The shadows and screens take about 130 uniform vectors in all, under the 224 a fragment
  *  shader is sure of: raise either only with the other lowered. */
 const SCREENS = 32;
-/** How much of its beat a working screen's picture takes (monitors.tsx beatAt): less than the light it gives off, so its lines still read. */
-const PANEL_BEAT = 0.5;
-/** A beat sent as a whole number, of this. */
-const BEAT_ONE = 1000;
 
 const VERTEX = `#version 300 es
 in vec2 corner;
@@ -83,8 +79,7 @@ void screen(ivec2 p, ivec2 r) {
     bool terminal = kind == ${KIND_NUMBER.terminal};
     float s = ink == 2 ? ${(DIM * DIM).toFixed(4)} : ink == 1 ? (terminal ? 1.0 : ${DIM.toFixed(4)}) : (terminal ? ${DARK.toFixed(4)} : 1.0);
     float page = kind == ${KIND_NUMBER.type} && ink == 0 ? ${PAGE.toFixed(4)} : 0.0;
-    float beat = mix(1.0, float(screenAt[k].w) / ${BEAT_ONE.toFixed(1)}, ${PANEL_BEAT.toFixed(2)});
-    colour = vec4((glow * s + (1.0 - glow * s) * page) * beat, 1.0);
+    colour = vec4(glow * s + (1.0 - glow * s) * page, 1.0);
     return;
   }
 }
@@ -172,7 +167,7 @@ export function copyPassOf(gl: WebGL2RenderingContext) {
       );
       gl.uniform4iv(
         where('screenAt'),
-        screens.flatMap((s) => [s.tag, KIND_NUMBER[s.kind], s.frame, Math.round(s.bright * BEAT_ONE)]),
+        screens.flatMap((s) => [s.tag, KIND_NUMBER[s.kind], s.frame, 0]),
       );
     }
     const rows = copy.rows;
