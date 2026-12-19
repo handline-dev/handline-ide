@@ -439,7 +439,7 @@ func TestAShellAndACommandOfAnAgentOnARunnerOpenThereAndAnOfflineOneSaysSo(t *te
 }
 
 // A run given secrets reads each from its file in its own shell, before its command: the variable holds the file's bytes exactly, the
-// recorded command is the one proposed, and a file it cannot read stops the run before the command.
+// recorded command is the one proposed, NAME_FILE is the file's path, and a file it cannot read stops the run before the command.
 func TestARunReadsTheSecretsItNamesInItsOwnShell(t *testing.T) {
 	r, h, wt := shellRig(t)
 	dir := t.TempDir()
@@ -447,7 +447,7 @@ func TestARunReadsTheSecretsItNamesInItsOwnShell(t *testing.T) {
 	if err := os.WriteFile(key, []byte("-----BEGIN KEY-----\nabc $HOME `x`\n-----END KEY-----\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	command := `printf '%s|%s' "$ASC_KEY" "${OTHER-unset}"`
+	command := `printf '%s|%s|%s' "$ASC_KEY" "${OTHER-unset}" "$(sh -c 'echo "$ASC_KEY_FILE"')"`
 	if _, err := r.e.StartRun(r.ann, wt, command, cmdruns.ProposalBlock(9), map[string]string{"ASC_KEY": key}); err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +459,7 @@ func TestARunReadsTheSecretsItNamesInItsOwnShell(t *testing.T) {
 		t.Fatalf("the value is on the command line: %q", sent)
 	}
 	out, err := exec.Command("/bin/sh", "-c", sent).Output()
-	if want := "-----BEGIN KEY-----\nabc $HOME `x`\n-----END KEY-----\n|unset"; err != nil || string(out) != want {
+	if want := "-----BEGIN KEY-----\nabc $HOME `x`\n-----END KEY-----\n|unset|" + key; err != nil || string(out) != want {
 		t.Fatalf("ran: %q %v", out, err)
 	}
 	gone := secretsPrelude(map[string]string{"ASC_KEY": filepath.Join(dir, "none")}) + "echo ran"

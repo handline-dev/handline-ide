@@ -203,14 +203,14 @@ func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block, secretFi
 }
 
 // secretsPrelude is the sh lines that put each secret in the command's environment, read from its file (name to path) by the window's
-// shell, which no session's sandbox confines: the value is on no command line. A file it cannot read (a window opened on another computer)
-// ends the run before the command, saying which.
+// shell, which no session's sandbox confines: the value is on no command line. NAME_FILE is that file's path, for a command that takes a
+// key as a path. A file it cannot read (a window opened on another computer) ends the run before the command, saying which.
 func secretsPrelude(files map[string]string) string {
 	var b strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		path := "'" + strings.ReplaceAll(files[name], "'", `'\''`) + "'"
-		fmt.Fprintf(&b, "%s=\"$(cat -- %s && printf x)\" || { echo 'secret %s cannot be read where this window runs' >&2; exit 1; }; export %s=\"${%s%%x}\"\n",
-			name, path, name, name, name)
+		fmt.Fprintf(&b, "%s=\"$(cat -- %s && printf x)\" || { echo 'secret %s cannot be read where this window runs' >&2; exit 1; }; export %s=\"${%s%%x}\" %s_FILE=%s\n",
+			name, path, name, name, name, name, path)
 	}
 	return b.String()
 }

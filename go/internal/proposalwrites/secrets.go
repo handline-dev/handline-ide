@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
@@ -117,8 +118,12 @@ func (e *Env) secretWrite(p map[string]any, set bool) (any, error) {
 	name, _ := p["name"].(string)
 	value, _ := p["value"].(string)
 	runs, _ := p["runs_only"].(bool)
-	if set && (value == "" || strings.ContainsRune(value, 0)) {
-		return nil, rpc.BadRequestError("value is the secret: not empty, and no NUL", "value", rpc.InvalidParams)
+	if set && value == "" {
+		return nil, rpc.BadRequestError("value is the secret: not empty", "value", rpc.InvalidParams)
+	}
+	// A binary file read as text holds a NUL or the replacement character where its bytes are not UTF-8: refused, not kept altered.
+	if set && (strings.ContainsRune(value, 0) || strings.ContainsRune(value, utf8.RuneError)) {
+		return nil, rpc.BadRequestError("value is not text: a binary file cannot be kept as a secret; keep its text form (a .p8 key is text)", "value", rpc.InvalidParams)
 	}
 	scope, target, err := e.secretScope(p)
 	if err != nil {

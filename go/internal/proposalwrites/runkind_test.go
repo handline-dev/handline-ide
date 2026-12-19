@@ -417,7 +417,8 @@ func TestApproverIsOnlyWhoDecided(t *testing.T) {
 	}
 }
 
-// A run is given the secrets kept for runs only that it names, and no other: one it names must be kept for its agent's runs.
+// A run is given the secrets kept for runs only that it names, and no other. One it names that is not kept for its agent's runs yet is
+// proposed all the same: the card lists it, the approve is refused with its name, and once the owner keeps it the same proposal runs.
 func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	t.Setenv("HANDLINE_AGENT", "")
@@ -434,11 +435,34 @@ func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 		}
 		return m, fmt.Sprintf("%08x", int64(n))
 	}
-	for _, names := range []string{`"NOPE"`, `"TOKEN"`, `"ASC_KEY","TOKEN"`} {
-		if m, pid := propose(names); pid != "" || !strings.Contains(fmt.Sprint(m["error"]), "secret for runs only") {
+	for _, names := range []string{`"1X"`, `"HANDLINE_AGENT"`, `"A;rm"`, `"ASC_KEY","a b"`} {
+		if m, pid := propose(names); pid != "" || !strings.Contains(fmt.Sprint(m["error"]), "is a variable name") {
 			t.Fatalf("named %s: %v", names, m)
 		}
 	}
+	_, waits := propose(`"TOKEN","ASC_KEY","NOPE"`)
+	n, _ := hexNum(waits)
+	v := r.e.ProposalView(waits)
+	if run := v["run"].(map[string]any); fmt.Sprint(run["not_kept"]) != "[NOPE TOKEN]" {
+		t.Fatalf("the card of a run waiting for secrets: %v", v)
+	}
+	if m := r.decide(n, "approve", v["subject"].(string), "w1"); m["result"] != nil || !strings.Contains(fmt.Sprint(m["error"]), "for the runs of <@a1>: NOPE, TOKEN;") {
+		t.Fatalf("approved while secrets are not kept: %v", m)
+	}
+	accepted(t, r.call("secret.set", `{"name":"TOKEN","value":"t2","runs_only":true,"request_id":"s3"}`))
+	accepted(t, r.call("secret.set", `{"name":"NOPE","value":"n","runs_only":true,"request_id":"s4"}`))
+	if run := r.e.ProposalView(waits)["run"].(map[string]any); run["not_kept"] != nil {
+		t.Fatalf("still waiting once kept: %v", run)
+	}
+	if m := r.decide(n, "approve", v["subject"].(string), "w2"); m["result"] == nil {
+		t.Fatalf("not run once kept: %v", m)
+	}
+	if len(f.files) != 1 || len(f.files[0]) != 3 {
+		t.Fatalf("the waiting run's files: %v", f.files)
+	}
+	f.files = nil
+	accepted(t, r.call("secret.remove", `{"name":"TOKEN","runs_only":true,"request_id":"s5"}`))
+	accepted(t, r.call("secret.remove", `{"name":"NOPE","runs_only":true,"request_id":"s6"}`))
 	for i, names := range []string{`"ASC_KEY","ASC_KEY"`, ``} {
 		_, pid := propose(names)
 		n, _ := hexNum(pid)
