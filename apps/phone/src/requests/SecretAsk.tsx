@@ -1,8 +1,9 @@
 // An agent's ask for secrets on the phone: one line per name with its field, or "kept" with Replace, and Deny or Save under it. A
 // value stays on this screen only until it is saved, then is dropped; it never reaches the agent.
-import { Check, EyeOff, KeyRound, X } from 'lucide-react-native';
+import { Check, EyeOff, KeyRound, ArrowRight, Trash2, X } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { secretVerb } from '@handline/app-core/requests';
 import { day } from '@handline/app-core/shared';
 import { classify, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
@@ -23,7 +24,8 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
   const save = useWrite('proposal.secret_save');
   const { asked, answer } = useProposalAnswer(p.id);
   const names = p.secret?.names ?? [];
-  const open = (n: Name) => !n.kept_at || replacing.has(n.name);
+  const open = (n: Name) => n.op === 'add' && (!n.kept_at || replacing.has(n.name));
+  const deletes = p.secret ? secretVerb(p.secret) === 'delete' : false;
   // A file's text is chosen on the Mac: a phone field keeps one line.
   const ready = names.every((n) => !open(n) || (!n.file && !!values[n.name]));
   const busy = save.isPending || !!asked;
@@ -37,6 +39,21 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
     if (r.end === 'refused' && r.said) notice(r.said);
   };
   const line = (n: Name) => {
+    if (n.op === 'mode')
+      return (
+        <View style={s.end}>
+          <Txt tone="muted">{n.runs_only ? 'Agent env' : 'Hidden from agent'}</Txt>
+          <ArrowRight size={14} color={theme.muted} />
+          <Txt>{n.runs_only ? 'Hidden from agent' : 'Agent env'}</Txt>
+        </View>
+      );
+    if (n.op === 'remove')
+      return (
+        <View style={s.end}>
+          <Trash2 size={14} color={theme.block} />
+          <Txt tone="block">Delete</Txt>
+        </View>
+      );
     if (!answerable || !open(n))
       return (
         <View style={s.end}>
@@ -93,7 +110,15 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
   const bar = answerable ? (
     <View style={s.bar}>
       <Button label="Deny" icon={X} busy={asked === 'reject'} disabled={busy} onPress={() => void deny()} style={s.fill} />
-      <Button label="Save" icon={Check} tone="primary" busy={save.isPending} disabled={busy || !ready} onPress={send} style={s.fill} />
+      <Button
+        label={deletes ? 'Delete' : 'Save'}
+        icon={deletes ? Trash2 : Check}
+        tone={deletes ? 'danger' : 'primary'}
+        busy={save.isPending}
+        disabled={busy || !ready}
+        onPress={send}
+        style={s.fill}
+      />
     </View>
   ) : null;
   return { body, bar };

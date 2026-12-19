@@ -3,7 +3,7 @@
 // answers its Requests row gives. Once answered here, the card turns into how it ended.
 import { Refs } from '#src/ui/refs.tsx';
 import { byCreated, groupSameChange } from '@handline/app-core/chat';
-import { proposalTitle } from '@handline/app-core/requests';
+import { proposalTitle, secretVerb } from '@handline/app-core/requests';
 import { useNameOf, useProposals, useRequests } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
@@ -180,7 +180,9 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
 /** How a card's proposals ended: allowed when any was, else how the first ended. */
 function outcome(group: Proposal[]) {
   const allowed = group.filter((x) => x.state === 'approved').length;
-  const done = group[0].kind === 'secret' ? 'saved' : 'allowed';
+  const ask = group[0].kind === 'secret' ? group[0].secret : undefined;
+  const deleted = !!ask && secretVerb(ask) === 'delete';
+  const done = deleted ? 'deleted' : ask ? 'saved' : 'allowed';
   if (allowed) return { mark: 'ok', Icon: CircleCheck, tone: 'text-success', word: group.length > 1 ? `${done} ${allowed}` : done };
   const s = group[0].state;
   if (s === 'rejected') return { mark: 'denied', Icon: Ban, tone: 'text-muted', word: 'denied' };

@@ -62,6 +62,19 @@ test('a secret ask is called by how many values it asks for', () => {
     proposalTitle(ask(1), (k) => k),
     'Add a secret',
   );
+  const ops = (...list: string[]) => ({ ...ask(0), secret: { names: list.map((op) => ({ op })) } });
+  assert.equal(
+    proposalTitle(ops('remove', 'remove'), (k) => k),
+    'Delete 2 secrets',
+  );
+  assert.equal(
+    proposalTitle(ops('mode'), (k) => k),
+    'Change a secret',
+  );
+  assert.equal(
+    proposalTitle(ops('add', 'remove', 'mode'), (k) => k),
+    'Change 3 secrets',
+  );
 });
 
 test('every step kind the contract names has a title alone and with others', () => {

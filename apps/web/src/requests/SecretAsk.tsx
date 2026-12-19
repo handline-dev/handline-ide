@@ -1,9 +1,10 @@
-// A secret ask's body, the same in the chat card and on Requests: one line per name with its field, or "kept" with Replace, and
-// Deny or Save. A value stays in this card only until it is saved, then is dropped; it never reaches the agent.
+// A secret ask's body, the same in the chat card and on Requests: one line per name, by what it asks (a field or "kept" with Replace to
+// add, the mode it moves between, or Delete), and Deny or Save (Delete when every line deletes). A value stays in this card only until it is saved, then is dropped; it never reaches the agent.
 import { classify, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
+import { secretVerb } from '@handline/app-core/requests';
 import { day } from '@handline/app-core/shared';
 import type { Proposal } from '@handline/client';
-import { Check, File as FileIcon, X } from 'lucide-react';
+import { ArrowRight, Check, File as FileIcon, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -20,8 +21,9 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
   const save = useWrite('proposal.secret_save');
   const { asked, answer } = useProposalAnswer(p.id);
   const lost = useLost();
-  const open = (n: Name) => !n.kept_at || replacing.has(n.name);
+  const open = (n: Name) => n.op === 'add' && (!n.kept_at || replacing.has(n.name));
   const ready = ask.names.every((n) => !open(n) || !!values[n.name]);
+  const deletes = secretVerb(ask) === 'delete';
   const busy = save.isPending || !!asked;
   const put = (name: string, value: string, file?: string) => {
     setValues((v) => ({ ...v, [name]: value }));
@@ -46,7 +48,14 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
         {ask.names.map((n) => (
           <div key={n.name} className="flex min-h-10 items-center gap-3 border-b border-border py-1">
             <span className="min-w-0 flex-1 truncate font-mono">{n.name}</span>
-            {!answerable ? (
+            {n.op === 'mode' ? (
+              <ModeChange to={n.runs_only} />
+            ) : n.op === 'remove' ? (
+              <span className="flex items-center gap-1.5 text-danger">
+                <Trash2 size={14} />
+                Delete
+              </span>
+            ) : !answerable ? (
               n.kept_at && <span className="text-muted">kept · {day(n.kept_at)}</span>
             ) : open(n) ? (
               <Field n={n} value={values[n.name] ?? ''} file={files[n.name]} put={put} />
@@ -64,12 +73,30 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
           <Button disabled={lost || busy} busy={asked === 'reject'} onClick={() => void deny()}>
             Deny
           </Button>
-          <Button variant="primary" icon={<Check />} disabled={lost || !ready || busy} busy={save.isPending} onClick={send}>
-            Save
+          <Button
+            variant={deletes ? 'danger' : 'primary'}
+            icon={deletes ? <Trash2 /> : <Check />}
+            disabled={lost || !ready || busy}
+            busy={save.isPending}
+            onClick={send}
+          >
+            {deletes ? 'Delete' : 'Save'}
           </Button>
         </div>
       )}
     </div>
+  );
+}
+
+/** A mode change: where it is kept now, muted, an arrow, and where it goes. */
+function ModeChange({ to }: { to: boolean }) {
+  const mode = (runsOnly: boolean) => (runsOnly ? 'Hidden from agent' : 'Agent env');
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="text-muted">{mode(!to)}</span>
+      <ArrowRight size={14} className="text-muted" aria-label="to" />
+      <span className="text-fg">{mode(to)}</span>
+    </span>
   );
 }
 

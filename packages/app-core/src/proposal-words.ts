@@ -9,7 +9,7 @@ type P = {
   title: string;
   diff: string;
   changes?: readonly { kind: string; agent: string }[] | null;
-  secret?: { names: readonly unknown[] } | null;
+  secret?: { names: readonly { op?: string }[] } | null;
 };
 
 const PHRASE: Record<string, (who: string) => string> = {
@@ -59,6 +59,16 @@ const OWN: Record<string, (diff: string) => string> = {
 
 /** "Change ui's prompt"; a bundle by its steps ("Retire bite, routine and soma, change 2 prompts"); a kind not known keeps the
  *  daemon's title. */
+/** What a secret ask does as a whole: every name added, every name deleted, or a mix (a mode change among them). */
+export function secretVerb(ask: { names: readonly { op?: string }[] }): 'add' | 'delete' | 'change' {
+  const ops = new Set(ask.names.map((n) => n.op ?? 'add'));
+  if (ops.size === 1 && ops.has('add')) return 'add';
+  if (ops.size === 1 && ops.has('remove')) return 'delete';
+  return 'change';
+}
+
+const SECRET_VERB = { add: 'Add', delete: 'Delete', change: 'Change' } as const;
+
 export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { chatOf?: string } = {}): string {
   const own = opts.chatOf !== undefined && p.agent === opts.chatOf && p.kind ? OWN[p.kind] : undefined;
   if (own) return own(p.diff);
@@ -70,8 +80,11 @@ export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { cha
     );
     return parts.length ? parts.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ') : p.title;
   }
-  // A secret ask is called by how many values it asks for.
-  if (p.kind === 'secret' && p.secret) return p.secret.names.length === 1 ? 'Add a secret' : `Add ${p.secret.names.length} secrets`;
+  // A secret ask is called by what it does and to how many: all adds Add, all deletes Delete, a mix Change.
+  if (p.kind === 'secret' && p.secret) {
+    const n = p.secret.names.length;
+    return `${SECRET_VERB[secretVerb(p.secret)]} ${n === 1 ? 'a secret' : `${n} secrets`}`;
+  }
   // A sandbox ask's one line is what it lets the agent do: "Let web reach pypi.org".
   if (p.kind === 'sandbox' && p.diff.trim()) return `Let ${nameOf(p.agent)} ${p.diff.trim()}`;
   const phrase = p.kind ? PHRASE[p.kind] : undefined;

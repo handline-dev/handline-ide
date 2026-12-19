@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type Theme } from '#src/ui/theme.ts';
 
-type Tone = 'primary' | 'plain' | 'overCamera';
+type Tone = 'primary' | 'danger' | 'plain' | 'overCamera';
 const look = (t: Theme, tone: Tone): { ground: string; ink: string } => {
   if (tone === 'primary') return { ground: t.accent, ink: t.accentInk };
+  if (tone === 'danger') return { ground: t.block, ink: '#ffffff' };
   if (tone === 'overCamera') return { ground: '#ffffff33', ink: '#ffffff' };
   return { ground: t.raised, ink: t.ink };
 };
