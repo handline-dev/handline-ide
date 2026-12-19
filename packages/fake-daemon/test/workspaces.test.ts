@@ -360,6 +360,18 @@ test('workspace.move: an unknown machine is not_found; a target on another versi
   client.close();
 });
 
+test('workspace.move tells nodes.changed as well as workspaces.changed, since node.status counts the workspaces on each machine', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  const types: string[] = [];
+  client.onEvent((e) => types.push(e.type));
+  await client.subscribe(['nodes', 'workspaces']);
+  await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-nodes' });
+  await until(() => types.includes('nodes.changed') && types.includes('workspaces.changed'), 'both topics told');
+  client.close();
+});
+
 test('workspace.move off a machine offline over a minute takes it from its remote, naming a folder with none; a main folder with none is refused', async () => {
   const { client, daemon } = setup();
   await client.start();

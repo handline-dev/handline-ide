@@ -2,8 +2,17 @@
 // a target on another Handline version, is refused and the workspace stays where it was, except a lent machine offline for over a
 // minute, which it leaves from its remote.
 import type { Workspace } from '@handline/contract';
-import { refused } from '#src/errors.ts';
+import { Failure, refused } from '#src/errors.ts';
 import type { MoveSide } from '#src/reach.ts';
+
+/** The two sides of moving ws off machine on to machine: an unknown target is not_found, and the machine it is on already refused. */
+export function moveSides(moveSide: (node: string) => MoveSide | undefined, ws: Workspace, [on, machine]: [string, string]) {
+  const to = moveSide(machine);
+  if (!to) throw new Failure('not_found', `no machine ${machine}`, { what: 'machine', name: machine });
+  if (machine === on) throw refused({ gate: 'state', reason: `${ws.name} is on ${to.name} already.` });
+  const from = moveSide(on) ?? { name: on, down: `${on} is offline`, offline: false, gone: false, runs: '' };
+  return { from, to };
+}
 
 /** The move's answer from machine from to machine to; remote is whether a folder has a remote to clone it from. */
 export function movedSaid({ ws, from, to, remote }: { ws: Workspace; from: MoveSide; to: MoveSide; remote: (folder: string) => boolean }) {
