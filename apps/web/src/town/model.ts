@@ -40,6 +40,8 @@ export type Person = {
   unread?: number;
   /** Its temps at work on a task, who sit at a spare table (helpers.ts). */
   helpers?: Person[];
+  /** An agent's temp, one of its agent's `helpers`: its name carries the Helper badge. */
+  helper?: boolean;
   /** What its name tag says in the HQ, among people of every office: its office's name and its own. */
   tag?: string;
   /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none;
@@ -121,7 +123,7 @@ export function townOf({
     const helpers = withSeats(a, lent.get(a.key) ?? []).beside.map((s) => {
       // Named as its agent with its own number, as its tab is (useTagOf), on its tag, card and windows alike.
       const tag = nameOf({ ...EMPTY_DIRECTORY, agents: [a, s], numbered: true }, s.key, a.workspace);
-      return { ...personOf(s, now, team), ...(tag !== a.name ? { name: tag } : {}) };
+      return { ...personOf(s, now, team), helper: true, ...(tag !== a.name ? { name: tag } : {}) };
     });
     const own = personOf(a, now, team);
     if (!helpers.length) return own;

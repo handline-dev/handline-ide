@@ -26,6 +26,8 @@ export type Mover = {
   /** What it is drawn as (dress.ts). */
   look: AgentLook;
   name: string;
+  /** An agent's temp, whose name carries the Helper badge. */
+  helper?: boolean;
   leaving: boolean;
   errand?: Errand;
 };
@@ -170,7 +172,8 @@ export function crowdOf(): Crowd {
       const from = now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null);
       const as = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
       const look = looks.get(as) ?? looksWere.get(as) ?? now?.look ?? lookOf({ key });
-      const m = { ...(now ?? STILL), look, name: nameOf(people.get(key)) ?? now?.name ?? key };
+      const who = people.get(key);
+      const m = { ...(now ?? STILL), look, name: nameOf(who) ?? now?.name ?? key, helper: who?.helper ?? now?.helper };
       next.set(key, headed({ s, key, m, from }));
     }
     movers = next;
@@ -186,8 +189,14 @@ export function crowdOf(): Crowd {
     if (now?.errand) movers = new Map(movers).set(from, { ...now, errand: { ...now.errand, papers: [...now.errand.papers, paper] } });
     else {
       const look = stageLooks(s).get(from) ?? lookOf({ key: from });
-      const name = nameOf(s.people.find((p) => p.key === from)) ?? from;
-      const m = { ...(now ?? STILL), look, name, errand: { papers: [paper], wait: HAND_OVER + LAID } };
+      const who = s.people.find((p) => p.key === from);
+      const m = {
+        ...(now ?? STILL),
+        look,
+        name: nameOf(who) ?? from,
+        helper: who?.helper,
+        errand: { papers: [paper], wait: HAND_OVER + LAID },
+      };
       movers = new Map(movers).set(from, headed({ s, key: from, m, from: now ? standingAt(s.floor, now.at) : seat }));
     }
     emit();

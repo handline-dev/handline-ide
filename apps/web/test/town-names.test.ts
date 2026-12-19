@@ -50,6 +50,17 @@ describe('lineUp', () => {
     expect(overlap(out)).toBe(false);
   });
 
+  it('counts the room a badge takes before a name, so a badged name drops or is cut as if it were that much longer', () => {
+    const out = lineUp(
+      bench(['web', 'api'], 6).map((l, i) => ({ ...l, lead: i ? 5 : undefined })),
+      2,
+      width,
+    );
+    expect(out[1].y).toBeGreaterThan(out[0].y);
+    const cutShort = lineUp([{ item: 0, x: 0, y: 0, text: 'helper-name', lead: 8 }, ...bench(['a', 'b'], 6).slice(1)], 2, width);
+    expect(cutShort[0].text.endsWith('…')).toBe(true);
+  });
+
   it('lays out each bench on its own', () => {
     const out = lineUp([...bench(['long-name-a', 'b'], 10, 0), ...bench(['long-name-c', 'd'], 10, 50)], 2, width);
     expect(out.map((l) => l.y)).toEqual([0, 0, 50, 50]);

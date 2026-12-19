@@ -3,6 +3,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { Ground } from '#src/town/founder.tsx';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
+import { badgeLead, HelperBadge } from '#src/town/nameBadge.tsx';
 import { OVER_CHAIR, type Box } from '#src/town/people.ts';
 import type { Spot } from '#src/town/walk.ts';
 import { byRow, onlyBy, UNDER, type Sprite } from '#src/town/cover.ts';
@@ -80,20 +81,24 @@ export function AtFeet({
   );
 }
 
-/** A walker's name, to go under its feet (AtFeet), as each agent's name is. */
-export function WalkerName({ text, size, halo }: { text: string; size: number; halo: number }) {
+/** A walker's name, to go under its feet (AtFeet), as each agent's name is; a helper's with its badge before it. */
+export function WalkerName({ text, size, halo, helper }: { text: string; size: number; halo: number; helper?: boolean }) {
   return (
-    <text
-      y={1 + size}
-      textAnchor="middle"
-      fontSize={size}
-      fontWeight={600}
-      fill={NAME_INK}
-      stroke={NAME_HALO}
-      strokeWidth={halo}
-      paintOrder="stroke"
-    >
-      {text}
-    </text>
+    <>
+      <text
+        x={helper ? badgeLead(size) / 2 : 0}
+        y={1 + size}
+        textAnchor="middle"
+        fontSize={size}
+        fontWeight={600}
+        fill={NAME_INK}
+        stroke={NAME_HALO}
+        strokeWidth={halo}
+        paintOrder="stroke"
+      >
+        {text}
+      </text>
+      {helper && <HelperBadge name={text} top={1} font={size} />}
+    </>
   );
 }
