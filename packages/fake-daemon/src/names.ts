@@ -14,6 +14,7 @@ export const PEOPLE: Person[] = [
     role: 'owner',
     removed: false,
     invited_until: null,
+    invited_at: null,
     look: { head: 'hood', top: 'teal', bottom: 'navy', kind: 'jacket' },
   },
 ];

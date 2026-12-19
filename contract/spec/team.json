@@ -425,6 +425,17 @@
       ],
       "description": "Set while they are invited and have not joined: until when their invite link works (person.invite). null once they joined, and for a person added before."
      },
+     "invited_at": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set while they are invited and have not joined: when person.invite made their invite. null otherwise."
+     },
      "invite_link": {
       "type": "string",
       "description": "The invite link person.invite gave last, while they are invited and have not joined; to an owner only."
@@ -440,7 +451,8 @@
      "handle",
      "role",
      "removed",
-     "invited_until"
+     "invited_until",
+     "invited_at"
     ]
    },
    "Workspace": {

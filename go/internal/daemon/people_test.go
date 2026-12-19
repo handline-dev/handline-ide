@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -180,11 +181,13 @@ func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 	again := rpcAs(owner, "person.invite", `{"request_id":"inv"}`)["result"].(map[string]any)
 	link, _ := inv["link"].(string)
 	if inv["person"] != "p2" || again["person"] != "p2" || again["link"] == link || !strings.HasPrefix(link, JoinPage) ||
-		!strings.Contains(link, "#") || !strings.Contains(link, "from=Sam+Lee") || !strings.Contains(link, "role=member") || inv["expires_at"] == nil {
+		!strings.Contains(link, "#") || !strings.Contains(link, "from=Sam+Lee") || !strings.Contains(link, "role=member") || inv["expires_at"] == nil ||
+		!strings.Contains(link, "until="+untilOf(t, inv["expires_at"])) {
 		t.Fatalf("invite %v, its retry %v", inv, again)
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
-	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil || p["handle"] != nil || p["invite_link"] != again["link"] {
+	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil || p["invited_at"] == nil || p["invited_at"] == p["invited_until"] || p["handle"] != nil ||
+		p["invite_link"] != again["link"] {
 		t.Fatalf("the invited person before they joined: %v", p)
 	}
 	var kept, links int
@@ -267,7 +270,7 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 		t.Fatalf("Mina's devices: %v", list)
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
-	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" || p["invited_until"] != nil || p["invite_link"] != nil ||
+	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" || p["invited_until"] != nil || p["invited_at"] != nil || p["invite_link"] != nil ||
 		accountsrv.InviteLink(d.cfg.Home, "p2") != "" {
 		t.Fatalf("Mina once joined: %v", p)
 	}
@@ -458,4 +461,15 @@ func TestAPersonPicksTheirOwnLook(t *testing.T) {
 	if got := looks(); got[kimKey] != nil {
 		t.Fatalf("a cleared look: %v", got)
 	}
+}
+
+// untilOf is the unix seconds of the RFC 3339 time v.
+func untilOf(t *testing.T, v any) string {
+	t.Helper()
+	s, _ := v.(string)
+	at, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		t.Fatalf("expires_at %v: %v", v, err)
+	}
+	return strconv.FormatInt(at.Unix(), 10)
 }

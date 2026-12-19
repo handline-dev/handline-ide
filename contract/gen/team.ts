@@ -152,6 +152,8 @@ export type Person = {
   removed: boolean;
   /** Set while they are invited and have not joined: until when their invite link works (person.invite). null once they joined, and for a person added before. */
   invited_until: Timestamp | null;
+  /** Set while they are invited and have not joined: when person.invite made their invite. null otherwise. */
+  invited_at: Timestamp | null;
   /** The invite link person.invite gave last, while they are invited and have not joined; to an owner only. */
   invite_link?: string;
   /** What the person is drawn as in the Town, in the same form as an agent's look; they pick it themself (person.set_look). Absent until picked. */

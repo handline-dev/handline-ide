@@ -32,7 +32,14 @@ export class FakePeople {
   /** A seed's person who joined. */
   add(p: { display_name: string; role: Person['role'] }): string {
     const key = `p${this.next++}`;
-    this.people.push({ key, ...p, handle: handleOf(p.display_name, this.handles()), removed: false, invited_until: null });
+    this.people.push({
+      key,
+      ...p,
+      handle: handleOf(p.display_name, this.handles()),
+      removed: false,
+      invited_until: null,
+      invited_at: null,
+    });
     return key;
   }
 
@@ -42,11 +49,21 @@ export class FakePeople {
         if (this.find(caller)?.handle == null) throw refused({ gate: 'own_name', reason: 'name yourself first (person.rename)' });
         if (!this.signedIn()) throw refused({ gate: 'signin', reason: 'this main computer is not signed in at the account server' });
         const key = `p${this.next++}`;
-        const until = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
+        const made = this.now();
+        const until = new Date(made.getTime() + INVITE_DAYS * 86_400_000).toISOString();
         const role = p.role === 'owner' ? 'owner' : 'member';
         const ticket = key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
         const link = `https://handline.dev/join/${ticket}`;
-        this.people.push({ key, display_name: '', handle: null, role, removed: false, invited_until: until, invite_link: link });
+        this.people.push({
+          key,
+          display_name: '',
+          handle: null,
+          role,
+          removed: false,
+          invited_until: until,
+          invited_at: made.toISOString(),
+          invite_link: link,
+        });
         return { accepted: true, person: key, link, expires_at: until };
       }
       case 'person.rename': {
@@ -87,6 +104,7 @@ export class FakePeople {
         who.removed = true;
         who.invited_until = null;
         delete who.invite_link;
+        who.invited_at = null;
         return { accepted: true, said: 'Removed.' };
       }
     }

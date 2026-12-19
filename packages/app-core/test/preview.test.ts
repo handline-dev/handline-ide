@@ -5,7 +5,7 @@ import { previewText } from '#src/preview.ts';
 
 const dir: Directory = {
   agents: [{ key: 'a10', name: 'ui', workspace: 'w1' }],
-  people: [{ key: 'p1', display_name: 'Sam', handle: null, role: 'owner', removed: false, invited_until: null }],
+  people: [{ key: 'p1', display_name: 'Sam', handle: null, role: 'owner', removed: false, invited_until: null, invited_at: null }],
   workspaces: [],
 };
 
