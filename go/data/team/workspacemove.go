@@ -65,3 +65,10 @@ func NodeOn(q db.Q, node string) (on, found bool, err error) {
 	}
 	return on, err == nil, err
 }
+
+// WorkspacesOn is how many workspaces name machine node; the master's own also holds those that name none, which this does not count.
+func WorkspacesOn(q db.Q, node string) (int, error) {
+	var n int
+	err := q.QueryRow("SELECT COUNT(*) FROM workspaces WHERE machine = ?", node).Scan(&n)
+	return n, err
+}

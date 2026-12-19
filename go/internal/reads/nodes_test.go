@@ -27,6 +27,7 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 		t.Fatal(err)
 	}
 	run(t, e, "UPDATE nodes SET device = 'dev_m' WHERE id = '"+id+"'")
+	run(t, e, "INSERT INTO workspaces(name, folder, created_at, machine) VALUES('none', '/a', 1, NULL), ('blank', '/b', 1, ''), ('lent', '/c', 1, 'bbbb')")
 	v, err := e.nodeStatus(nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -37,10 +38,10 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
-		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
-		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
-		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none("dev_b") + `},` +
-		`{"id":"cccc","person":"p1","name":"off","joined_at":"1970-01-01T00:01:10Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_c") + `}]}`
+		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"workspaces":2,"door":null,` + self + `},` +
+		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_a") + `},` +
+		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"workspaces":1,"door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none("dev_b") + `},` +
+		`{"id":"cccc","person":"p1","name":"off","joined_at":"1970-01-01T00:01:10Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_c") + `}]}`
 	if !sameJSON(string(b), want) {
 		t.Fatalf("%s", b)
 	}

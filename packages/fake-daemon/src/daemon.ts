@@ -138,6 +138,7 @@ export class FakeDaemon {
       host: this,
       pairing: this.pairing,
       agentsOn: (node) => [...this.sessions.keys()].filter((a) => this.spaces.machineOf(a) === node),
+      workspacesOn: (node) => this.spaces.list().filter((w) => w.machine === node).length,
       agentOf: (a) => agentOf(this.sessions, a),
     });
     this.chat = new FakeChat(

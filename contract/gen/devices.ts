@@ -52,7 +52,7 @@ export type Node = {
   online: boolean;
   /** Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included. */
   on: boolean;
-  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from. */
+  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from, and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts. */
   blockers: {
     /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed, until one there goes through; account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
     kind: "login" | "cli" | "version" | "push" | "account" | "load" | "moving";
@@ -75,6 +75,8 @@ export type Node = {
     /** No agent of the team can start there. At most one row has it, the first. */
     all?: boolean;
   }[];
+  /** How many workspaces are on it (workspace.move): agents start only on their workspace's machine, so a machine with none runs no agent. The master's own row also counts those named on no machine. */
+  workspaces: number;
   /** The paired device (devices.list id) it is; null before it has one. */
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */

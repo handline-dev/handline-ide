@@ -247,7 +247,12 @@
        ],
        "additionalProperties": false
       },
-      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from."
+      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from, and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts."
+     },
+     "workspaces": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many workspaces are on it (workspace.move): agents start only on their workspace's machine, so a machine with none runs no agent. The master's own row also counts those named on no machine."
      },
      "device": {
       "oneOf": [
@@ -487,7 +492,8 @@
      "self",
      "online",
      "on",
-     "blockers"
+     "blockers",
+     "workspaces"
     ],
     "additionalProperties": false
    }

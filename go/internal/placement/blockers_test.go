@@ -56,19 +56,32 @@ var (
 )
 
 // A machine is stopped by what stops the agents whose workspace is there, and by what stops every agent of the team when none could
-// start there.
+// start there; a machine no workspace is on is stopped by nothing, as no agent starts there.
 func TestBlockersAreWhatStopsEachAgentsStart(t *testing.T) {
 	p, _, _ := rig(t)
 	all := mixed(t, p)
-	none := []string{}
+	beat(p, both)
+	blocks(t, "no login at all, no workspace there", p.Blockers("r1", all))
+	beat(p, nil, claude, codex)
+	blocks(t, "no CLI at all, no workspace there", p.Blockers("r1", all))
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = NULL")
+	p.Reg.Hear("m0", runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"codex"}}}, p.Reg.Now())
+	if got := p.Blockers("m0", all); len(got) == 0 {
+		t.Fatal("the master, its workspaces naming no machine, lost its blockers")
+	}
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+
+	storetest.Exec(t, p.DB, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(3, 'empty', '/empty', 1, 'r1')")
+	beat(p, both)
+	blocks(t, "no login at all, a workspace with no agent there", p.Blockers("r1", all),
+		Blocker{Kind: nodes.WhyLogin, Text: "No Claude login", Vendor: "claude", Agents: []string{}, All: true})
+	beat(p, nil, claude, codex)
+	blocks(t, "no CLI at all, a workspace with no agent there", p.Blockers("r1", all),
+		Blocker{Kind: BlockCLI, Text: "claude not installed", Vendor: "claude", Agents: []string{}, All: true})
 	beat(p, both, codex)
 	blocks(t, "a Codex login alone, none of its agents' workspaces there", p.Blockers("r1", all))
 	beat(p, []string{"claude"}, claude)
 	blocks(t, "no codex, the Codex agent elsewhere", p.Blockers("r1", all))
-	beat(p, both)
-	blocks(t, "no login at all", p.Blockers("r1", all), Blocker{Kind: nodes.WhyLogin, Text: "No Claude login", Vendor: "claude", Agents: none, All: true})
-	beat(p, nil, claude, codex)
-	blocks(t, "no CLI at all", p.Blockers("r1", all), Blocker{Kind: BlockCLI, Text: "claude not installed", Vendor: "claude", Agents: none, All: true})
 
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 2")
 	beat(p, both, codex)
