@@ -1,10 +1,10 @@
-// The HQ's screen: what waits for the founder (waits.ts), the largest thing in the city. The count in a red disc, how many of each kind,
-// the first few by title and how many more; a click opens Requests. Close up it fills the screen street.ts builds; zoomed out it is a
-// plate over it of the count and the kinds alone, as large on screen at any zoom and over the people.
+// The HQ's screen: what waits for the founder (waits.ts), the largest thing in the city. The count in a red disc, the first few by title
+// and how many more; a click opens Requests. Close up it fills the screen street.ts builds; zoomed out it is a plate over it of the count
+// and the title alone, as large on screen at any zoom and over the people.
 import { proposalTitle } from '@handline/app-core/requests';
 import { useNameOf } from '@handline/app-data';
 import type { ReactNode } from 'react';
-import { useAllRequests, useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
+import { useAllRequests, useTurnCount } from '#src/requests/shared.tsx';
 import { leadOf } from '#src/requests/rows.tsx';
 import { YOUR_TURN } from '@handline/app-core/shared';
 import { useRefs } from '#src/ui/refs.tsx';
@@ -39,12 +39,12 @@ function useWaits(): Waits | null {
   const all = useAllRequests();
   const nameOf = useNameOf();
   const refs = useRefs();
-  const counted = { count: useTurnCount(), by: useTurnByNeed() };
+  const count = useTurnCount();
   const own = all?.find((a) => a.cluster === '')?.data;
   if (!all || !own?.loaded || own.failed) return null;
   return waitsOf(
     all.map((a) => a.data.turn),
-    counted,
+    count,
     {
       titleOf: (p) => refs(p.proposal ? proposalTitle(p.proposal, nameOf) : p.title),
       // A proposal has no lead in Requests, where its icon says what it is; the board has no icons.
@@ -107,28 +107,17 @@ function Head({ waits, u, pad }: { waits: Waits; u: number; pad: number }) {
 export function WaitsBoard({ box, scale, onOpen }: { box: Box; scale: number; onOpen: () => void }) {
   const waits = useWaits();
   if (!waits) return null;
-  const parts = waits.summary ? waits.summary.split(' · ') : [];
-  const linesAt = (u: number) => wrap(parts, { size: u * 0.95, room: box.w - u * 1.8 });
-  // Each line the kinds take beyond the first makes the board's unit smaller, so all of it still fits.
-  const first = Math.min(box.h / 12.2, box.w / 15);
-  const u = Math.min(box.h / (12.2 + 1.3 * Math.max(0, linesAt(first).length - 1)), box.w / 15);
-  const lines = linesAt(u);
+  const u = Math.min(box.h / 12.2, box.w / 15);
   const pad = u * 0.9;
   const font = u * 0.95;
   const line = u * 1.35;
-  const sumY = pad + 3 * u + u * 1.3;
-  const head = sumY + (lines.length - 1) * u * 1.3 + u * 0.5;
+  const head = pad + 3 * u + u * 0.8;
   // The titles line up after the widest task number shown, when any is.
   const leads = waits.top.map((t) => t.lead).filter(Boolean);
   const leadW = leads.length ? Math.max(...leads.map((l) => widthOf(l, font, 600))) + u * 0.6 : 0;
   return (
     <Frame box={box} u={u} plate={false} scale={scale} onOpen={onOpen}>
       <Head waits={waits} u={u} pad={pad} />
-      {lines.map((l, i) => (
-        <text key={l} x={pad} y={sumY + i * u * 1.3} fontSize={font} fontWeight={600} fill={SIGN_INK} opacity={0.7}>
-          {l}
-        </text>
-      ))}
       {waits.top.map((t, i) => (
         <g key={`${t.lead}:${i}`} transform={`translate(${pad} ${head + i * line + font})`}>
           <text fontSize={font} fontWeight={600} fill={SIGN_INK} opacity={0.6}>
@@ -148,38 +137,19 @@ export function WaitsBoard({ box, scale, onOpen }: { box: Box; scale: number; on
   );
 }
 
-/** `parts` joined with dots into lines no wider than `room` at `size`, as many to a line as fit. */
-function wrap(parts: string[], { size, room }: { size: number; room: number }): string[] {
-  const lines: string[] = [];
-  for (const p of parts) {
-    const last = lines.at(-1);
-    if (last && widthOf(`${last} · ${p}`, size, 600) <= room) lines[lines.length - 1] = `${last} · ${p}`;
-    else lines.push(p);
-  }
-  return lines;
-}
-
-/** Zoomed out: the count, the title and the kinds on a plate as wide as the title, rising from the screen's bottom left so the founder
+/** Zoomed out: the count and the title on a plate, rising from the screen's bottom left so the founder
  *  before the HQ stays in sight, kept inside the picture `w` by `h`. */
 export function WaitsPlate({ box, w, h, scale, onOpen }: { box: Box; w: number; h: number; scale: number; onOpen: () => void }) {
   const waits = useWaits();
   if (!waits) return null;
   const u = PLATE_U / scale;
   const pad = u * 0.8;
-  const font = u * 0.95;
-  const title = pad + 3 * u + u * 0.7 + widthOf(YOUR_TURN, u * 1.45, 800);
-  const lines = wrap(waits.summary ? waits.summary.split(' · ') : [], { size: font, room: title - pad });
-  const bw = Math.max(title, ...lines.map((l) => pad + widthOf(l, font, 600))) + pad;
-  const bh = pad * 2 + 3 * u + lines.length * u * 1.3;
+  const bw = pad + 3 * u + u * 0.7 + widthOf(YOUR_TURN, u * 1.45, 800) + pad;
+  const bh = pad * 2 + 3 * u;
   const at = { x: Math.max(0, Math.min(box.x, w - bw)), y: Math.max(0, Math.min(box.y + box.h - bh, h - bh)), w: bw, h: bh };
   return (
     <Frame box={at} u={u} plate scale={scale} onOpen={onOpen}>
       <Head waits={waits} u={u} pad={pad} />
-      {lines.map((l, i) => (
-        <text key={l} x={pad} y={pad + 3 * u + (i + 1) * u * 1.3 - u * 0.2} fontSize={font} fontWeight={600} fill={SIGN_INK} opacity={0.7}>
-          {l}
-        </text>
-      ))}
     </Frame>
   );
 }

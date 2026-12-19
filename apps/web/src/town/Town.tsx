@@ -39,7 +39,6 @@ const MAX_CARS = 8;
 const COVER_MS = 2000;
 /** Whose another cluster's building is: its name, as the sidebar says it. */
 const placeOf = (a: Away) => (a.online ? a.name : `${a.name} · offline`);
-const statusOf = (h: House) => (h.working ? `${h.working} of ${h.people.length} at work` : 'Lights off');
 /** The pane's width over its height, kept as it resizes, null till it is first measured; a callback ref, so it follows the pane back from an
  *  office. */
 function useAspect(): [(el: HTMLDivElement | null) => void, number | null] {
@@ -165,7 +164,7 @@ export function TownTab() {
     const out: Record<string, Sign> = {
       [HQ]: {
         name: 'Your HQ',
-        sub: `Your turn ${allTurn}`,
+        sub: '',
         // What waits for the founder is on its screen (WaitsBoard.tsx), not as a count.
         decisions: 0,
         more: 0,
@@ -180,7 +179,7 @@ export function TownTab() {
       out[h.key] = {
         name: h.name,
         page: opensIn(cluster, workspaceOf(bare)),
-        sub: from && !from.online ? 'Offline' : statusOf(h),
+        sub: from && !from.online ? 'Offline' : '',
         place: from && several ? placeOf(from) : undefined,
         decisions: h.turn,
         more: lot ? Math.max(0, h.people.length - seatsOf(lot.w)) : 0,
@@ -188,7 +187,7 @@ export function TownTab() {
       };
     }
     return out;
-  }, [houses, away, city, allTurn]);
+  }, [houses, away, city]);
 
   const lookAround = () => {
     setToured(true);

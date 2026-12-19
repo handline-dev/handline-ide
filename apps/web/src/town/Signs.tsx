@@ -97,7 +97,7 @@ export function Signs({
     const drags = page ?? s.drags;
     const label = [s.name, s.sub].filter(Boolean).join(' · ');
     return (
-      // Tab reaches each building, Enter or Space goes there, as a click does; its name and line are its tooltip.
+      // Tab reaches each building, Enter or Space goes there, as a click does; its name is its tooltip.
       <g
         key={d.key}
         role="button"
@@ -108,7 +108,7 @@ export function Signs({
         onDoubleClick={() => onPick(d, { twice: true })}
         onKeyDown={(e) => pressed(e) && onPick(d, { twice: false })}
       >
-        <title>{label}</title>
+        <title>{s.name}</title>
         <rect
           x={house.x - 1}
           y={house.y - 1}
