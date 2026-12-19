@@ -1,10 +1,12 @@
 // An agent's secrets: each by name with when it was set and Replace; a value is pasted in or read from a file and saved, never shown back.
 import { useRead, useWrite } from '@handline/app-data';
-import { Check, File as FileIcon } from 'lucide-react';
+import { Check, EyeOff, File as FileIcon, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { day } from '@handline/app-core/shared';
 import { Button } from '#src/ui/Button.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Input, control } from '#src/ui/Field.tsx';
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -21,27 +23,79 @@ export function Secrets({ agent }: { agent: string }) {
   const own = list.filter((s) => s.scope === 'agent');
   return (
     <Section title="Secrets">
-      {own.map((s) =>
-        replacing === keyOf(s) ? (
-          <Row key={keyOf(s)} label={named(s.name)}>
-            <Paste agent={agent} name={s.name} runsOnly={s.runs_only} done={() => setReplacing(undefined)} cancelable />
-          </Row>
-        ) : (
-          <Row key={keyOf(s)} label={named(s.name)} end={<Button onClick={() => setReplacing(keyOf(s))}>Replace</Button>}>
-            <span className="text-muted">
-              Set {day(s.set_at)}
-              {s.runs_only && ' · Runs only'}
-            </span>
-          </Row>
-        ),
-      )}
-      <NewSecret agent={agent} />
+      <div className="@container">
+        {own.map((s) =>
+          replacing === keyOf(s) ? (
+            <Row key={keyOf(s)} label={named(s.name)}>
+              <Paste agent={agent} name={s.name} runsOnly={s.runs_only} done={() => setReplacing(undefined)} cancelable />
+            </Row>
+          ) : (
+            <Saved key={keyOf(s)} agent={agent} secret={s} replace={() => setReplacing(keyOf(s))} />
+          ),
+        )}
+        <NewSecret agent={agent} />
+      </div>
     </Section>
   );
 }
 
+type Secret = { name: string; runs_only: boolean; set_at: string };
+
+/** A kept secret: when it was set, Replace, and a trash that asks in the row before it removes. */
+function Saved({ agent, secret: s, replace }: { agent: string; secret: Secret; replace: () => void }) {
+  const remove = useWrite('secret.remove');
+  const [asking, setAsking] = useState(false);
+  if (asking)
+    return (
+      <Row
+        label={named(s.name)}
+        end={
+          <span className="flex items-center gap-2">
+            <Button onClick={() => setAsking(false)}>Cancel</Button>
+            <Button
+              variant="danger"
+              icon={<Trash2 />}
+              busy={remove.isPending}
+              onClick={() =>
+                remove.mutate({ agent, name: s.name, runs_only: s.runs_only }, { onError: (e) => toastFailed("Couldn't remove", e) })
+              }
+            >
+              Remove
+            </Button>
+          </span>
+        }
+      >
+        <span className="text-muted">Remove this secret?</span>
+      </Row>
+    );
+  return (
+    <Row
+      label={named(s.name)}
+      end={
+        <span className="flex items-center gap-1">
+          <Button onClick={replace}>Replace</Button>
+          <IconButton label={`Remove ${s.name}`} className="size-7 rounded-md" onClick={() => setAsking(true)}>
+            <Trash2 size={14} />
+          </IconButton>
+        </span>
+      }
+    >
+      <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-muted">
+        <span className="truncate">Set {day(s.set_at)}</span>
+        {s.runs_only && (
+          <>
+            <span aria-hidden>·</span>
+            <EyeOff size={13} aria-label="Hidden from agent" className="shrink-0" />
+            <span className="hidden truncate @[520px]:inline">Hidden from agent</span>
+          </>
+        )}
+      </span>
+    </Row>
+  );
+}
+
 /** A value pasted, or a file's contents (a .p8 is several lines, which a password box drops), saved by Save or Enter; the box
- * empties once it is kept. Runs only starts as the secret's own when it is replaced. */
+ * empties once it is kept. Hide from agent starts as the secret's own when it is replaced. */
 function Paste({
   agent,
   name,
@@ -85,7 +139,7 @@ function Paste({
   };
   return (
     <>
-      <div className="relative w-64">
+      <div className="relative min-w-0 flex-1 basis-full @[520px]:basis-auto">
         {file ? (
           <span className={`${fileBox} flex items-center`}>
             <span className="truncate">{file}</span>
@@ -115,7 +169,7 @@ function Paste({
       </div>
       <label className="flex shrink-0 items-center gap-1.5 text-sm">
         <input type="checkbox" checked={runs} onChange={(e) => setRuns(e.target.checked)} />
-        Runs only
+        Hide from agent
       </label>
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {done && name && cancelable && (
@@ -131,22 +185,19 @@ function Paste({
   );
 }
 
-/** A new secret: its name typed in the label's place, then its value. */
+/** A new secret: its name typed in the label's place, then its value; narrower than 520px the name, the value and the rest stack. */
 function NewSecret({ agent }: { agent: string }) {
   const [name, setName] = useState('');
   return (
-    <Row
-      label={named(
-        <input
-          aria-label="Secret name"
-          placeholder="Add secret"
-          value={name}
-          onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
-          className="w-full bg-transparent font-mono text-fg outline-none placeholder:text-muted"
-        />,
-      )}
-    >
+    <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-border py-1.5 text-sm @[520px]:flex-nowrap @[520px]:gap-4">
+      <input
+        aria-label="Secret name"
+        placeholder="Add secret"
+        value={name}
+        onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
+        className={`${control} basis-full font-mono @[520px]:w-52 @[520px]:shrink-0 @[520px]:basis-auto @[520px]:border-transparent @[520px]:bg-transparent @[520px]:px-0`}
+      />
       <Paste agent={agent} name={name} done={() => setName('')} />
-    </Row>
+    </div>
   );
 }
