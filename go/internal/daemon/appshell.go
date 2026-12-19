@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -25,7 +24,6 @@ type appShell struct {
 	ready        string
 	channel      string
 	own          string
-	progress     *int          // how much of its update download is done, 0 to 100; nil while it downloads none
 	wait         time.Duration // how long app.update may take to answer; 0 is appUpdateWait
 	machine      func() string // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
 	readyChanged func()        // called when the version it has ready changes, as the master's Update offer reads it; nil for none
@@ -57,16 +55,10 @@ func (a *appShell) register(s *rpc.Server) {
 		ready, _ := p["ready"].(string)
 		channel, _ := p["channel"].(string)
 		own, _ := p["own"].(string)
-		var progress *int
-		if n, ok := p["progress"].(json.Number); ok {
-			if f, err := n.Float64(); err == nil {
-				progress = pctOf(f)
-			}
-		}
 		root := c.Root()
 		a.mu.Lock()
 		first, moved, notify := a.conn != root, a.ready != ready, a.readyChanged
-		a.conn, a.version, a.ready, a.channel, a.own, a.progress = root, version, ready, channel, own, progress
+		a.conn, a.version, a.ready, a.channel, a.own = root, version, ready, channel, own
 		a.mu.Unlock()
 		if moved && notify != nil {
 			notify()
@@ -77,7 +69,7 @@ func (a *appShell) register(s *rpc.Server) {
 				gone := a.conn == root
 				moved, notify := gone && a.ready != "", a.readyChanged
 				if gone {
-					a.conn, a.ready, a.channel, a.own, a.progress = nil, "", "", "", nil
+					a.conn, a.ready, a.channel, a.own = nil, "", "", ""
 				}
 				a.mu.Unlock()
 				if moved && notify != nil {
@@ -96,12 +88,6 @@ func (a *appShell) readyVersion() string {
 	return a.ready
 }
 
-// pctOf is a percent an app told, kept within 0 to 100.
-func pctOf(f float64) *int {
-	p := int(min(max(f, 0), 100))
-	return &p
-}
-
 // beat is the app as the master's own heartbeat says it, nil when none is open.
 func (a *appShell) beat() *runner.App {
 	a.mu.Lock()
@@ -109,7 +95,7 @@ func (a *appShell) beat() *runner.App {
 	if a.conn == nil {
 		return nil
 	}
-	return &runner.App{Version: a.version, Ready: a.ready, Channel: a.channel, Own: a.own, Progress: a.progress}
+	return &runner.App{Version: a.version, Ready: a.ready, Channel: a.channel, Own: a.own}
 }
 
 // macApp is the channel the app uses and its build's own; false when no app is open.

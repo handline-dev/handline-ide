@@ -457,8 +457,6 @@ test("each engine's home says what this app runs, has ready and reads, and gives
   assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'stable', own: 'stable' }); // a join after the app said it
   c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
-  c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable', progress: 40 });
-  assert.equal(app().progress, 40, "the download's progress goes up in the heartbeat");
   assert.equal(c.masterAsk(), null);
   const asked = { version: '0.1.17', install: 'idle' };
   fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify(asked));

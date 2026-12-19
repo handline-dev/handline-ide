@@ -12,7 +12,7 @@ import { ClusterCalls, CHANNELS, fromWindow } from '#src/bridge.ts';
 import type { ShellCluster, UpdateLooked } from '@handline/app-core/shared';
 import { Clusters } from '#src/clusters.ts';
 import { engineEnv } from '#src/engine-cmd.ts';
-import { downloadPct, pctToTell, type UpdateFlow } from '#src/update-flow.ts';
+import type { UpdateFlow } from '#src/update-flow.ts';
 import { Follow } from '#src/pkg-follow.ts';
 import { packagedRelease } from '#src/pkg-update-app.ts';
 import { versionPage } from '#src/update-channel.ts';
@@ -217,11 +217,9 @@ const keptFile = (file: string) => ({
 /** Each runner home tells its master what this app runs, has ready and reads, again at each heartbeat for a home that became a runner
  * meanwhile; while a master asks (node.heartbeat's app_update), this app follows it. Quitting says nothing is ready and no channel. */
 function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
-  let progress: number | undefined;
   const tell = () => {
-    progress = pctToTell(progress, downloadPct(a.flow.view));
     const own = a.channel.own ?? '';
-    clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own, progress });
+    clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own });
   };
   a.flow.onChange(tell);
   a.channel.onChange(tell);

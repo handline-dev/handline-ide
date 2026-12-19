@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 )
 
 // App is the Mac app around this runner, as its shell wrote it.
@@ -19,8 +18,6 @@ type App struct {
 	// Channel is the update channel it uses, Own its build's own; both "" for a build that reads no updates or an app that quit.
 	Channel string `json:"channel,omitempty"`
 	Own     string `json:"own,omitempty"`
-	// Progress is how much of its update download is done, 0 to 100, while it downloads or holds a downloaded update; nil otherwise.
-	Progress *int `json:"progress,omitempty"`
 }
 
 // AppUpdate is the master's release, which the app runs when it runs an older one, never one of its own channel's nor one newer than
@@ -51,17 +48,6 @@ func appOf(home string) *App {
 		return nil
 	}
 	return &a
-}
-
-// appWatchEvery is how often the heartbeat looks at app.json for a moved download percent, which the app writes in steps of 5.
-const appWatchEvery = time.Second
-
-// appProgressOf is the download percent the app around the runner of home told, -1 for none.
-func appProgressOf(home string) int {
-	if a := appOf(home); a != nil && a.Progress != nil {
-		return *a.Progress
-	}
-	return -1
 }
 
 // appAsk is the master's latest app_update, kept so a turn starting or ending here writes the shell's file again at once.

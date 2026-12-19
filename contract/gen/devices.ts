@@ -224,8 +224,6 @@ export interface DevicesMethods {
   channel?: string;
   /** Its build's own update channel, the one it uses with none picked; '' or absent as channel. */
   own?: string;
-  /** How much of its update download is done, in percent, while it downloads or holds a downloaded update; absent otherwise. */
-  progress?: number;
 }; result: { [key: string]: unknown } };
   "device.make_master": { params: {
   device: string;

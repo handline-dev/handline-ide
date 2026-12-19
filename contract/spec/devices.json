@@ -1207,16 +1207,6 @@
       "type": "string",
       "description": "Its build's own update channel, the one it uses with none picked; '' or absent as channel."
      }
-    },
-    {
-     "name": "progress",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 100,
-      "description": "How much of its update download is done, in percent, while it downloads or holds a downloaded update; absent otherwise."
-     }
     }
    ],
    "result": {

@@ -3,7 +3,7 @@
 // only while no window is open; app.set_channel is setting.set of this Mac's channel.
 import type { UpdateLooked } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
-import { downloadPct, pctToTell, type UpdateFlow } from '#src/update-flow.ts';
+import type { UpdateFlow } from '#src/update-flow.ts';
 import { askedChannel, type ChannelPick } from '#src/channel-pick.ts';
 
 /** Serves the app's state, app.update and app.set_channel on client, which it returns. */
@@ -23,11 +23,9 @@ export function serveAppState(
   },
 ): DaemonClient {
   let told: string | null = null;
-  let progress: number | undefined;
   const tell = (again: boolean) => {
     const ready = a.flow.readyVersion || a.known();
-    progress = pctToTell(progress, downloadPct(a.flow.view));
-    const state = { version: a.version, ready, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '', progress };
+    const state = { version: a.version, ready, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' };
     const key = JSON.stringify(state);
     if (!again && key === told) return;
     told = key;
