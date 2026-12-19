@@ -110,10 +110,11 @@ func SessionContext(q db.Q, session string, before int64) (int64, error) {
 	return n, err
 }
 
-// FirstCalls is the context the first main call of each agent session begun after since read, tokens.
+// FirstCalls is the context the first main call of each agent session begun after since read, tokens. The window is a small part of
+// token_calls: +session keeps the planner from walking the whole table in its key's order to group, so it reads the window by ts.
 func FirstCalls(q db.Q, since int64) ([]int64, error) {
 	return db.IDs(q, "SELECT f.ctx FROM (SELECT session, inp + cc + cr AS ctx, MIN(ts) FROM token_calls WHERE side = 0 AND agent <> '' "+
-		"AND ts > ? GROUP BY session) f WHERE NOT EXISTS (SELECT 1 FROM token_calls p WHERE p.session = f.session AND p.ts <= ?)", since, since)
+		"AND ts > ? GROUP BY +session) f WHERE NOT EXISTS (SELECT 1 FROM token_calls p WHERE p.session = f.session AND p.ts <= ?)", since, since)
 }
 
 // FirstSessionStart is the source (startup, resume) and session id of agent's first SessionStart at or after since, the one a start
