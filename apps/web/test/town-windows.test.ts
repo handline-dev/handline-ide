@@ -242,6 +242,20 @@ describe('a window that fills the room', () => {
     expect(paneShowing(full, { opens: 'chat:api' })).toBeUndefined();
   });
 
+  it('let go at the top, it fills with the other slid out past its side, showing the tab let go there', () => {
+    const more = run(two, show('chat:web', 'right'));
+    const p = first(more.right!.root);
+    const topped = run(more, { type: 'top', side: 'right', tab: { pane: p.id, tab: p.tabs[0].id } });
+    expect(topped).toMatchObject({ fill: 'right', folded: null, left: { hidden: true } });
+    expect(first(topped.right!.root).active).toBe(p.tabs[0].id);
+    expect(wide(1200, topped)).toEqual({ left: 520, right: 1200 - 2 * GAP - EDGE });
+    expect(run(NONE, show('a'), { type: 'top', side: 'right' })).toMatchObject({ fill: 'right', left: null });
+    expect(run(full, { type: 'top', side: 'left' })).toMatchObject({ fill: 'left', folded: null, right: { hidden: true } });
+    const hid = run(two, { type: 'hide', side: 'left' }, { type: 'top', side: 'right' });
+    expect(hid).toMatchObject({ fill: 'right', left: { hidden: true } });
+    expect(run(NONE, show('a', 'left'), { type: 'top', side: 'right' }).left?.hidden).toBeFalsy();
+  });
+
   it('moved whole to the free place still fills it', () => {
     const big = run(NONE, show('tasks', 'left'), { type: 'fill', side: 'left' });
     expect(run(big, { type: 'place', what: all(big.left!.root), side: 'right' }).fill).toBe('right');

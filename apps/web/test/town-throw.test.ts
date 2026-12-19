@@ -28,6 +28,17 @@ describe('a window thrown by its grip', () => {
     expect(aim({ x: 2, y: 2 })).toBeNull();
   });
 
+  it('fills the room thrown up, wherever let go; slower, mostly sideways or down, as let go there', () => {
+    const at = { x: 500, y: 300 };
+    const aim = (speed: { x: number; y: number }) => aimOf({ w, side: 'right', at, drop: null, town, halfOf, speed });
+    expect(aim({ x: 0.2, y: -2 })).toEqual({ fill: true });
+    expect(aim({ x: 0, y: -1 })).toBeNull();
+    expect(aim({ x: 0, y: 2 })).toBeNull();
+    expect(aim({ x: 1.5, y: -2 })).toBeNull();
+    const onPane = { pane: 'p', zone: 'center', bar: false } as const;
+    expect(aimOf({ w, side: 'right', at, drop: onPane, town, halfOf, speed: { x: 0, y: -2 } })).toBeNull();
+  });
+
   it("fills the room let go at the town's top, above the tab bars and clear of the sides' hide zones", () => {
     const aim = (x: number, y: number) => aimOf({ w, side: 'right', at: { x, y }, drop: null, town, halfOf });
     expect(aim(500, 2)).toEqual({ fill: true });
