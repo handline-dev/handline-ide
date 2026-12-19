@@ -3,7 +3,7 @@ import { isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
 import { covered, useFloor } from '#src/ui/layers.tsx';
 import { useAgents, useNameOf, useTagOf, useWrite } from '@handline/app-data';
 import { HelperTag } from '#src/ui/HelperTag.tsx';
-import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, TabClose, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
@@ -241,18 +241,22 @@ function PaneView({
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="@container relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
         <PaneFocused.Provider value={!quiet && (focused || root.kind === 'pane')}>
           <PaneTakes.Provider value={() => onFocus(pane.id)}>
-            <PaneAgent.Provider value={whoKey}>
-              <TabBody
-                tab={current}
-                cluster={there}
-                who={who}
-                onOpen={(opens, how, made) =>
-                  openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
-                }
-                onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
-                onLeave={() => current && (current.was ? dispatch({ type: 'leave', pane: pane.id, tab: current.id }) : close([current.id]))}
-              />
-            </PaneAgent.Provider>
+            <TabClose.Provider value={current ? () => close([current.id]) : undefined}>
+              <PaneAgent.Provider value={whoKey}>
+                <TabBody
+                  tab={current}
+                  cluster={there}
+                  who={who}
+                  onOpen={(opens, how, made) =>
+                    openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
+                  }
+                  onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
+                  onLeave={() =>
+                    current && (current.was ? dispatch({ type: 'leave', pane: pane.id, tab: current.id }) : close([current.id]))
+                  }
+                />
+              </PaneAgent.Provider>
+            </TabClose.Provider>
           </PaneTakes.Provider>
         </PaneFocused.Provider>
         {current && !current.opens && (

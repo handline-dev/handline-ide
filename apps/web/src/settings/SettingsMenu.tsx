@@ -36,7 +36,7 @@ export interface MenuProps {
   setCluster: (c: string) => void;
 }
 
-export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: MenuProps) {
+export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWindow = false }: MenuProps & { inWindow?: boolean }) {
   const onboarding = useOnboarding();
   // A member gives work and lends machines; folders and agent defaults are an owner's.
   const owner = useHello()?.role !== 'member';
@@ -60,13 +60,15 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: Me
   return (
     <nav
       aria-label="Settings"
-      className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface px-2 pb-3"
-      style={{ paddingTop: `calc(${CONTROLS_STRIP} + 6px)` }}
+      className={`flex shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface px-2 pb-3 ${inWindow ? 'w-48 pt-3 @max-[480px]:hidden' : 'w-56'}`}
+      style={inWindow ? undefined : { paddingTop: `calc(${CONTROLS_STRIP} + 6px)` }}
     >
-      <button type="button" onClick={closeSettings} className={`mb-3 ${ITEM} text-muted hover:bg-hover/30 hover:text-fg`}>
-        <ArrowLeft size={14} />
-        Back to app
-      </button>
+      {!inWindow && (
+        <button type="button" onClick={closeSettings} className={`mb-3 ${ITEM} text-muted hover:bg-hover/30 hover:text-fg`}>
+          <ArrowLeft size={14} />
+          Back to app
+        </button>
+      )}
       <div className={HEAD}>This app</div>
       {item('general')}
       {item('notifications')}

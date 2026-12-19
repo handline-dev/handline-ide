@@ -14,7 +14,6 @@ import { labelOf, opened, workspaceOf } from '#src/layout/kinds.tsx';
 import { agentOf } from '#src/layout/screenLayout.ts';
 import { useGoesOver } from '#src/layout/openTab.tsx';
 import { takeCarried } from '#src/layout/carry.ts';
-import { openSettings } from '#src/settings/open.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { stepTown, useTownHistory, type NearStop } from '#src/town/history.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
@@ -325,8 +324,7 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
       const { cluster, agent: bare } = splitSpace(kind);
       const ws = opened(bare, 'ws');
       const team = ws && spaceOf(cluster, ws);
-      if (kind === 'preferences') openSettings();
-      else if (team && houses?.some((h) => h.key === team)) enter(team);
+      if (team && houses?.some((h) => h.key === team)) enter(team);
       else show(kind, label);
     },
     agents: out,

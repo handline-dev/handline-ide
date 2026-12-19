@@ -31,6 +31,8 @@ export const FilesOf = createContext<string | null>(null);
 export const PaneFocused = createContext(true);
 /** Gives the pane a view is drawn in the keys, for a press it does not see itself (one in a web page laid over it); nothing outside one. */
 export const PaneTakes = createContext<() => void>(() => {});
+/** Closes the tab on screen in this pane, as its × does. */
+export const TabClose = createContext<(() => void) | undefined>(undefined);
 /** What every pane of the workspace shows now (its active tab's `opens`); empty outside a workspace. */
 export const ShownTabs = createContext<ReadonlySet<string>>(new Set());
 /** Leaves the tab on screen: back to what it took the place of, else closed. Given only to a diff's own tab. */

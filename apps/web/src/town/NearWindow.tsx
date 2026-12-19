@@ -8,7 +8,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
-import { PaneAgent, PaneFocused, PaneTakes } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, PaneTakes, TabClose } from '#src/layout/openTab.tsx';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
@@ -156,16 +156,18 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
         <PaneFocused.Provider value={nearKeys}>
           <PaneTakes.Provider value={() => nearHold(true)}>
             <PaneAgent.Provider value={agent}>
-              <TabBody
-                tab={tab}
-                cluster={cluster}
-                who={agentOf(near.opens)}
-                onOpen={(opens, _how, made) =>
-                  openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
-                }
-                onChoose={(opens, title) => openHere(opens, title)}
-                onLeave={() => shutFor(near.key)}
-              />
+              <TabClose.Provider value={() => shutFor(near.key)}>
+                <TabBody
+                  tab={tab}
+                  cluster={cluster}
+                  who={agentOf(near.opens)}
+                  onOpen={(opens, _how, made) =>
+                    openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
+                  }
+                  onChoose={(opens, title) => openHere(opens, title)}
+                  onLeave={() => shutFor(near.key)}
+                />
+              </TabClose.Provider>
             </PaneAgent.Provider>
           </PaneTakes.Provider>
         </PaneFocused.Provider>
