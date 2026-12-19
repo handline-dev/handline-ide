@@ -23,7 +23,6 @@ function row(key: RegistryKey, value: unknown = SETTINGS[key].default): Item {
     ...(d.choices && { choices: [...d.choices] }),
     ...(d.min !== undefined && { min: d.min }),
     ...(d.max !== undefined && { max: d.max }),
-    ...(d.widens && { widens: d.widens }),
     ...('surface' in d && { surface: true }),
     value,
     default: value,

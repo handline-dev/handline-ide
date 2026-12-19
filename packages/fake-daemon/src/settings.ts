@@ -20,8 +20,6 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   look: '', // the daemon gives one (looks.ts)
 });
 
-/** The keys an agent may change on itself; the rest are the founder's. */
-export const OWN_KEYS = new Set(['model', 'effort', 'context_k', 'look']);
 const ONE_OF: Record<string, string[]> = {
   effort: ['low', 'medium', 'high', 'xhigh', 'max'],
   sandbox: ['on', 'off'],
@@ -73,10 +71,10 @@ export function setAgentField(h: {
   tools?: string[];
 }): void {
   const { s, keeper, caller, key } = h;
-  if (caller.kind === 'agent' && !OWN_KEYS.has(key))
+  if (caller.kind === 'agent')
     throw refused({
       gate: 'founder',
-      reason: `${key} widens what an agent may do, which takes the founder's OK: ask with \`hl propose settings ${key}=<value> --agent ${s.fx.name} --why "..."\``,
+      reason: `a setting changes only with the owner's OK; ask: hl propose settings ${key}=<value> --agent ${s.fx.name} --why "...", or name the owner's comment on your task that orders it (--comment <id>)`,
     });
   const v = h.value === null ? (regDefault(key) ?? defaultSettings('', '')[key]) : h.value; // a reset: the registry's default
   let text = String(v);

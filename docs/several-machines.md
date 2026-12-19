@@ -42,7 +42,7 @@ main computer.
    cluster the own home joined removes only its credential, and the daemon starts again on the board it set aside. A phone
    or a browser joins too, and has no switch.
 2. **On · Off**, one switch per Mac or server, the main computer's own machine included, set by that device's person, or
-   switched Off by an agent (the `on` setting, `hl settings set on false --device <node>`; turning it On takes the founder's OK). On takes new work. Off starts nothing new there: a turn in progress finishes, and the next
+   switched Off (the `on` setting, `hl settings set on false --device <node>`; an agent's change takes the founder's OK, as every setting's does). On takes new work. Off starts nothing new there: a turn in progress finishes, and the next
    session of an agent of a workspace on that machine waits until it is On again. The main computer's own machine Off keeps the
    board. Its sessions are taken back only when its device is revoked, its person leaves the cluster, or a person moves
    its workspace off it while it is offline (section 3).
@@ -99,7 +99,7 @@ main computer.
    to the same paths on the target, and sets `machine`; the agents' next sessions start there from their handoffs. A path already
    there, or a copy that fails, leaves the project where it was. The old folders are removed once the first session there started.
 8. **How much it gives:** a CPU limit per device, the main computer's own included: 25, 50 or 75 % of the whole machine, or no
-   limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). Nothing
+   limit (the default), set by its person (the `cpu_limit_pct` setting; an agent's change takes the founder's OK). Nothing
    new starts on a machine at or over it (section 7).
 
 ## 2. Agents and sessions

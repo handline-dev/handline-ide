@@ -24,67 +24,6 @@ func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
 		if !slices.Contains([]string{Bool, Int, Number, Choice, Text, List}, d.Kind) || (d.Kind == Choice) != (len(d.Choices) > 0) {
 			t.Errorf("%s: kind %s with choices %v", d.Key, d.Kind, d.Choices)
 		}
-		if d.Widens == Raise && d.Kind != Choice && d.Kind != Int {
-			t.Errorf("%s: raise needs choices", d.Key)
-		}
-	}
-}
-
-func TestWidensFrom(t *testing.T) {
-	def := func(key string) Def {
-		d, ok := Lookup(key)
-		if !ok {
-			t.Fatalf("no %s", key)
-		}
-		return d
-	}
-	cases := []struct {
-		key       string
-		old, next any
-		want      bool
-	}{
-		{team.RuleReviewRequired, true, false, true},
-		{team.RuleReviewRequired, false, true, false},
-		{team.RuleReviewRequired, true, nil, true},
-		{"mode", "plan", "auto", true},
-		{"mode", "auto", "plan", false},
-		{"mode_max", "default", nil, true}, // no cap
-		{"mode_max", nil, "plan", false},
-		{"tools_deny", []any{"A", "B"}, []any{"A"}, true},
-		{"tools_deny", []any{"A"}, []any{"A", "B"}, false},
-		{"accounts", []any{"x"}, []any{"x", "y"}, true},
-		{"accounts", []any{"x", "y"}, []any{"x"}, false},
-		{"accounts", []any{"x"}, nil, true}, // no rule: every account
-		{"accounts", nil, []any{"x"}, false},
-		{"sandbox_allow", "2026-01-01 host a.org", "2026-01-01 host a.org\n2026-02-01 host b.org", true},
-		{"sandbox_allow", "2026-01-01 host a.org\n2026-02-01 host b.org", "2026-02-01 host b.org", false},
-		{"land_check", "hl land check", "", true},
-		{"land_check", "hl land check", "true", true}, // any change of the guard
-		{"tools_deny", []any{"Bash", "WebFetch"}, []any{"Bash", "Bash"}, true},
-		{"browser", "off", "chrome", true},
-		{"repo", "/a", "/b", true},
-		{"model", "opus", "sonnet", false},
-		{"context_k", int64(300), 500, false},
-		{"on", false, true, true},
-		{"on", true, false, false},
-		{"cpu_limit_pct", int64(25), 50, true},
-		{"cpu_limit_pct", int64(50), nil, true}, // no limit
-		{"cpu_limit_pct", nil, 75, false},
-		{"cpu_limit_pct", int64(75), 25, false},
-		{"push_sound", true, false, true},
-		{"push_sound", false, true, true},
-		{"icon", "", "rocket", false},
-		{"tint", nil, 3, false},
-		{"session_mode", "chat", "terminal", false},
-		{"paused", true, false, true},
-		{"paused", false, true, false},
-		{"label", "", "Work", false},
-		{"plan_fee", nil, 20.5, false},
-	}
-	for _, c := range cases {
-		if got := def(c.key).WidensFrom(c.old, c.next); got != c.want {
-			t.Errorf("%s %v -> %v: %v, want %v", c.key, c.old, c.next, got, c.want)
-		}
 	}
 }
 

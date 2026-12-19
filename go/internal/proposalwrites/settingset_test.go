@@ -46,35 +46,35 @@ func accepted(t *testing.T, res map[string]any) {
 	}
 }
 
-func TestAnAgentChangesAValueDirectlyRecordedWithItsNameAndResetUndoesIt(t *testing.T) {
+func TestAChangeIsRecordedWithWhoMadeItAndResetUndoesIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	accepted(t, r.settingSet("alice", `"key":"dev_mode","value":true`, "s1"))
+	accepted(t, r.settingSet("", `"key":"dev_mode","value":true`, "s1"))
 	it := r.item("dev_mode", settingsreg.Cluster, "")
-	if it.Value != true || !it.Differs || it.ChangedBy != r.who("alice") || it.ChangedAt == 0 {
+	if it.Value != true || !it.Differs || it.ChangedBy != actor.OwnerKey || it.ChangedAt == 0 {
 		t.Fatalf("cluster: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"compact_at_task_end","agent":"bob","value":true`, "s2"))
-	if it := r.item("compact_at_task_end", settingsreg.Agent, "bob"); it.Value != true || !it.Differs || it.ChangedBy != r.who("alice") {
+	accepted(t, r.settingSet("", `"key":"compact_at_task_end","agent":"bob","value":true`, "s2"))
+	if it := r.item("compact_at_task_end", settingsreg.Agent, "bob"); it.Value != true || !it.Differs || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("another agent's: %+v", it)
 	}
 	if it := r.item("compact_at_task_end", settingsreg.Cluster, ""); len(it.Differ) != 1 || it.Differ[0] != r.who("bob") {
 		t.Fatalf("the cluster's differ: %+v", it.Differ)
 	}
-	accepted(t, r.settingSet("bob", `"key":"compact_at_task_end","agent":"bob","reset":true`, "s3"))
-	if it := r.item("compact_at_task_end", settingsreg.Agent, "bob"); it.Value != false || it.Differs || it.ChangedBy != r.who("bob") {
+	accepted(t, r.settingSet("", `"key":"compact_at_task_end","agent":"bob","reset":true`, "s3"))
+	if it := r.item("compact_at_task_end", settingsreg.Agent, "bob"); it.Value != false || it.Differs || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("reset: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"effort","agent":"bob","value":"high"`, "s4"))
-	accepted(t, r.settingSet("alice", `"key":"effort","agent":"bob","reset":true`, "s5"))
+	accepted(t, r.settingSet("", `"key":"effort","agent":"bob","value":"high"`, "s4"))
+	accepted(t, r.settingSet("", `"key":"effort","agent":"bob","reset":true`, "s5"))
 	if it := r.item("effort", settingsreg.Agent, "bob"); it.Value != it.Default || it.Differs {
 		t.Fatalf("a field's reset: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"agent_cap","value":3`, "s6"))
-	if it := r.item("agent_cap", settingsreg.Cluster, ""); !settingsreg.Same(it.Value, 3) || it.ChangedBy != r.who("alice") {
+	accepted(t, r.settingSet("", `"key":"agent_cap","value":3`, "s6"))
+	if it := r.item("agent_cap", settingsreg.Cluster, ""); !settingsreg.Same(it.Value, 3) || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("a rule: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"agent_cap","reset":true`, "s7"))
+	accepted(t, r.settingSet("", `"key":"agent_cap","reset":true`, "s7"))
 	if it := r.item("agent_cap", settingsreg.Cluster, ""); it.Value != nil || it.Differs {
 		t.Fatalf("a rule's reset: %+v", it)
 	}
@@ -120,7 +120,7 @@ func TestADevicesUpdateChannelIsWhatItsMacAppReportsAndSetAsksTheApp(t *testing.
 		t.Fatalf("no app open: %+v", it)
 	}
 	for i, p := range []string{`"value":"nightly"`, `"reset":true`} {
-		if d := errOf(t, r.settingSet("alice", `"key":"update_channel","device":"",`+p, fmt.Sprint("c0", i))); d["gate"] != "app" {
+		if d := errOf(t, r.settingSet("", `"key":"update_channel","device":"",`+p, fmt.Sprint("c0", i))); d["gate"] != "app" {
 			t.Fatalf("%s with no app open: %v", p, d)
 		}
 	}
@@ -128,12 +128,12 @@ func TestADevicesUpdateChannelIsWhatItsMacAppReportsAndSetAsksTheApp(t *testing.
 	if it := r.item("update_channel", settingsreg.Device, ""); it.Value != "stable" || it.Default != "stable" || it.Differs {
 		t.Fatalf("the build's own: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"update_channel","device":"","value":"nightly"`, "c1"))
+	accepted(t, r.settingSet("", `"key":"update_channel","device":"","value":"nightly"`, "c1"))
 	it := r.item("update_channel", settingsreg.Device, "")
-	if it.Value != "nightly" || !it.Differs || it.ChangedBy != r.who("alice") || app.picks[it.Target] != "nightly" {
+	if it.Value != "nightly" || !it.Differs || it.ChangedBy != actor.OwnerKey || app.picks[it.Target] != "nightly" {
 		t.Fatalf("set: %+v %v", it, app.picks)
 	}
-	accepted(t, r.settingSet("alice", `"key":"update_channel","device":"","reset":true`, "c2"))
+	accepted(t, r.settingSet("", `"key":"update_channel","device":"","reset":true`, "c2"))
 	if it := r.item("update_channel", settingsreg.Device, ""); it.Value != "stable" || it.Differs || len(app.picks) != 0 {
 		t.Fatalf("reset: %+v %v", it, app.picks)
 	}
@@ -225,36 +225,41 @@ func TestAnAgentsModeIsShownUnderItsWorkspacesCap(t *testing.T) {
 	}
 }
 
-// Each change that widens an agent's power, and the same setting moved the other way, which an agent makes on its own.
-func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
+// Every change an agent makes of a setting, at any scope and in either direction, takes the owner's OK; the owner's own is written.
+func TestAnAgentsChangeOfAnySettingTakesTheOwnersOK(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	for i, p := range []string{`"key":"sandbox","agent":"bob","value":true`, `"key":"review_required","value":true`, `"key":"mode","agent":"bob","value":"plan"`,
-		`"key":"tools_deny","value":["WebFetch"]`, `"key":"mode_max","value":"default"`} {
-		accepted(t, r.settingSet("alice", p, fmt.Sprintf("n%d", i))) // narrowing is an agent's to do
-	}
-	widen := []string{`"key":"sandbox","agent":"bob","value":false`, `"key":"review_required","value":false`,
-		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`,
-		`"key":"review_required","reset":true`, `"key":"mode","agent":"bob","value":"acceptEdits"`, `"key":"mode_max","value":"auto"`,
-		`"key":"mode_max","reset":true`, `"key":"tools_deny","value":[]`, `"key":"browser","agent":"bob","value":"chrome"`,
-		`"key":"push_sound","value":false`}
-	for i, p := range widen {
-		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
-			t.Errorf("%s: an agent widened an agent's power: %v", p, d)
+	changes := []string{`"key":"sandbox","agent":"bob","value":true`, `"key":"review_required","value":true`, `"key":"mode","agent":"bob","value":"plan"`,
+		`"key":"tools_deny","value":["WebFetch"]`, `"key":"sandbox","agent":"bob","value":false`, `"key":"review_required","reset":true`,
+		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, `"key":"push_sound","value":false`,
+		`"key":"effort","agent":"alice","value":"high"`, `"key":"icon","workspace":"bob","value":"rocket"`, `"key":"env.TOKEN","value":"x"`}
+	for i, p := range changes {
+		d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("a%d", i)))
+		if d["code"] != "refused" || d["gate"] != "founder" || !strings.Contains(fmt.Sprint(d["reason"]), "only with the owner's OK") {
+			t.Errorf("%s: an agent changed a setting on its own: %v", p, d)
 		}
 	}
-	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != true {
+	for i, c := range [][2]string{{`"key":"icon","workspace":"bob","value":"rocket"`, "ask: hl propose settings icon=<value> --workspace bob --why"},
+		{`"key":"review_required","reset":true`, "a reset to what a wider scope gives: name the owner's comment"},
+		{`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, "ask: hl propose sandbox <kind>"}} {
+		if d := errOf(t, r.settingSet("alice", c[0], fmt.Sprintf("ask%d", i))); !strings.Contains(fmt.Sprint(d["reason"]), c[1]) {
+			t.Errorf("%s: the ask: %v", c[0], d)
+		}
+	}
+	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Differs {
 		t.Fatalf("a refused change was written: %+v", it)
 	}
-	for i, p := range widen[:2] {
-		accepted(t, r.settingSet("", p, fmt.Sprintf("f%d", i+1))) // the founder's own
+	for i, p := range changes[:4] {
+		accepted(t, r.settingSet("", p, fmt.Sprintf("f%d", i)))
 	}
-	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != actor.OwnerKey {
-		t.Fatalf("the founder's change: %+v", it)
+	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != true || it.ChangedBy != actor.OwnerKey {
+		t.Fatalf("the owner's change: %+v", it)
 	}
-	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "f9"))
-	if d := errOf(t, r.settingSet("alice", `"key":"sandbox","agent":"bob","reset":true`, "w99")); d["gate"] != "founder" {
-		t.Errorf("a reset to the default off widens too: %v", d)
+	if d := errOf(t, r.settingSet("alice", `"key":"effort","agent":"alice","value":"high"`, "own")); !strings.Contains(fmt.Sprint(d["reason"]), "--agent alice/lead") {
+		t.Errorf("the ask names the agent by name: %v", d)
+	}
+	if d := errOf(t, r.settingSet("alice", `"key":"dev_mode","value":true`, "cl")); !strings.Contains(fmt.Sprint(d["reason"]), "dev_mode=<value> --why") {
+		t.Errorf("a cluster value's ask names no scope: %v", d)
 	}
 }
 
@@ -456,25 +461,25 @@ func TestTheClusterDifferListsAHelperOnlyForItsOwnValue(t *testing.T) {
 	}
 }
 
-// An agent sets its own look, of the parts there are only, and a reset takes it away for the daemon to give one again.
-func TestAnAgentSetsItsLookAndResetClearsIt(t *testing.T) {
+// An agent's look is set of the parts there are only, and a reset takes it away for the daemon to give one again.
+func TestALookIsSetOfItsPartsAndResetClearsIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	if d := errOf(t, r.settingSet("bob", `"key":"look","agent":"bob","value":"nobody/teal/navy"`, "l1")); d["code"] == nil {
 		t.Fatalf("a head nobody has: %v", d)
 	}
-	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","value":"beanie/teal/navy"`, "l2"))
+	accepted(t, r.settingSet("", `"key":"look","agent":"bob","value":"beanie/teal/navy"`, "l2"))
 	if it := r.item("look", settingsreg.Agent, "bob"); it.Value != "beanie/teal/navy" || !it.Differs {
 		t.Fatalf("set: %+v", it)
 	}
-	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","reset":true`, "l3"))
+	accepted(t, r.settingSet("", `"key":"look","agent":"bob","reset":true`, "l3"))
 	if it := r.item("look", settingsreg.Agent, "bob"); it.Value != nil || it.Differs {
 		t.Fatalf("reset: %+v", it)
 	}
 }
 
-// A machine's on and cpu_limit_pct are settings: an agent switches it Off and lowers its limit for the owner, turning it On or raising
-// the limit takes the founder's OK, and a member sets nothing else.
+// A machine's on and cpu_limit_pct are settings the owner sets; an agent's change of either takes the owner's OK, and a member sets
+// nothing else.
 func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -500,22 +505,25 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 		_, err := r.db.Exec("UPDATE nodes SET cpu_limit_pct = ? WHERE id = ?", cpu, node)
 		return err
 	}
-	accepted(t, r.settingSet("alice", `"key":"on","device":"n2","value":false`, "o1"))
-	accepted(t, r.settingSet("alice", `"key":"cpu_limit_pct","device":"n2","value":25`, "o2"))
+	accepted(t, r.settingSet("", `"key":"on","device":"n2","value":false`, "o1"))
+	accepted(t, r.settingSet("", `"key":"cpu_limit_pct","device":"n2","value":25`, "o2"))
 	if len(got) != 2 || got[0].person != actor.OwnerKey || *got[0].on || *got[1].pct != 25 {
 		t.Fatalf("written: %+v", got)
 	}
-	if m := r.settingSet("alice", `"key":"on","device":"n2","value":false`, "o3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") || len(got) != 2 {
+	if m := r.settingSet("", `"key":"on","device":"n2","value":false`, "o3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") || len(got) != 2 {
 		t.Fatalf("Off again is no change: %v %+v", m, got)
 	}
-	if it := r.item("on", settingsreg.Device, "n2"); it.Value != false || !it.Differs || it.ChangedBy != r.who("alice") {
+	if it := r.item("on", settingsreg.Device, "n2"); it.Value != false || !it.Differs || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("on: %+v", it)
 	}
 	for i, p := range []string{`"key":"on","device":"n2","value":true`, `"key":"on","device":"n2","reset":true`,
-		`"key":"cpu_limit_pct","device":"n2","value":75`, `"key":"cpu_limit_pct","device":"n2","reset":true`} {
+		`"key":"cpu_limit_pct","device":"n2","value":75`, `"key":"cpu_limit_pct","device":"n2","value":50`, `"key":"cpu_limit_pct","device":"n2","reset":true`} {
 		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i))); d["gate"] != "founder" {
 			t.Errorf("%s: %v", p, d)
 		}
+	}
+	if d := errOf(t, r.settingSet("alice", `"key":"on","device":"n2","value":false`, "w9")); !strings.Contains(fmt.Sprint(d["reason"]), "on=<value> --device n2 --why") {
+		t.Errorf("the ask names the machine: %v", d)
 	}
 	if d := errOf(t, r.settingSet("alice", `"key":"cpu_limit_pct","device":"n2","value":40`, "b1")); d["code"] != "bad_request" {
 		t.Errorf("a limit it does not take: %v", d)
@@ -531,54 +539,57 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	}
 }
 
-// An account's row is set at the account scope, with account.set's checks; an agent may pause it but not resume it without the
-// founder's OK, and a reset puts each value back.
-func TestAnAccountsValuesAreSettingsAndResumingWidens(t *testing.T) {
+// An account's row is set at the account scope, with account.set's checks; an agent's pause or resume takes the owner's OK, and a
+// reset puts each value back.
+func TestAnAccountsValuesAreSettingsTheOwnerSets(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	if err := os.MkdirAll(teamtest.AccountDir(t, r.home, "main"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	accepted(t, r.settingSet("alice", `"key":"label","account":"main","value":"Work"`, "a1"))
-	if it := r.item("label", settingsreg.Account, "main"); it.Value != "Work" || !it.Differs || it.ChangedBy != r.who("alice") {
+	accepted(t, r.settingSet("", `"key":"label","account":"main","value":"Work"`, "a1"))
+	if it := r.item("label", settingsreg.Account, "main"); it.Value != "Work" || !it.Differs || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("label: %+v", it)
 	}
-	if res := r.settingSet("bob", `"key":"label","account":"main","value":"Work "`, "a1b"); !strings.Contains(fmt.Sprint(res["result"]), "is so already") ||
-		r.item("label", settingsreg.Account, "main").ChangedBy != r.who("alice") {
+	if res := r.settingSet("", `"key":"label","account":"main","value":"Work "`, "a1b"); !strings.Contains(fmt.Sprint(res["result"]), "is so already") ||
+		r.item("label", settingsreg.Account, "main").ChangedBy != actor.OwnerKey {
 		t.Fatalf("a label equal once trimmed changed it: %v", res)
 	}
-	accepted(t, r.settingSet("alice", `"key":"cycle_end","account":"main","value":"2030-01-31"`, "a2"))
+	accepted(t, r.settingSet("", `"key":"cycle_end","account":"main","value":"2030-01-31"`, "a2"))
 	if it := r.item("cycle", settingsreg.Account, "main"); it.Value != true {
 		t.Fatalf("an end day turns the cycle on: %+v", it)
 	}
-	if res := r.settingSet("bob", `"key":"cycle_end","account":"main","value":"2030-01-31"`, "a2b"); !strings.Contains(fmt.Sprint(res["result"]), "is so already") ||
-		r.item("cycle_end", settingsreg.Account, "main").ChangedBy != r.who("alice") {
+	if res := r.settingSet("", `"key":"cycle_end","account":"main","value":"2030-01-31"`, "a2b"); !strings.Contains(fmt.Sprint(res["result"]), "is so already") ||
+		r.item("cycle_end", settingsreg.Account, "main").ChangedBy != actor.OwnerKey {
 		t.Fatalf("the same value again changed it: %v", res)
 	}
-	accepted(t, r.settingSet("alice", `"key":"cycle_end","account":"main","reset":true`, "a2c"))
-	if it := r.item("cycle", settingsreg.Account, "main"); it.Value != false || it.ChangedBy != r.who("alice") {
+	accepted(t, r.settingSet("", `"key":"cycle_end","account":"main","reset":true`, "a2c"))
+	if it := r.item("cycle", settingsreg.Account, "main"); it.Value != false || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("no last day leaves the cycle on: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"plan_fee","account":"main","value":19.5`, "a3"))
+	accepted(t, r.settingSet("", `"key":"plan_fee","account":"main","value":19.5`, "a3"))
 	if it := r.item("plan_fee", settingsreg.Account, "main"); !settingsreg.Same(it.Value, 19.5) {
 		t.Fatalf("plan fee: %+v", it)
 	}
 	for _, bad := range []string{`"key":"cycle_end","account":"main","value":"soon"`, `"key":"plan_fee","account":"main","value":-1`,
 		`"key":"label","account":"main","value":"two\nlines"`, `"key":"label","account":"nobody","value":"X"`} {
-		if res := r.settingSet("alice", bad, "bad"); res["error"] == nil {
+		if res := r.settingSet("", bad, "bad"); res["error"] == nil {
 			t.Errorf("accepted %s", bad)
 		}
 	}
-	accepted(t, r.settingSet("alice", `"key":"paused","account":"main","value":true`, "a4"))
-	if res := r.settingSet("alice", `"key":"paused","account":"main","value":false`, "a5"); !strings.Contains(fmt.Sprint(res["error"]), "takes the owner's OK") {
+	if res := r.settingSet("alice", `"key":"paused","account":"main","value":true`, "a4a"); !strings.Contains(fmt.Sprint(res["error"]), "--account main --why") {
+		t.Fatalf("an agent paused an account: %v", res)
+	}
+	accepted(t, r.settingSet("", `"key":"paused","account":"main","value":true`, "a4"))
+	if res := r.settingSet("alice", `"key":"paused","account":"main","value":false`, "a5"); !strings.Contains(fmt.Sprint(res["error"]), "only with the owner's OK") {
 		t.Fatalf("an agent resumed an account: %v", res)
 	}
-	if res := r.settingSet("alice", `"key":"paused","account":"main","reset":true`, "a5b"); !strings.Contains(fmt.Sprint(res["error"]), "takes the owner's OK") {
+	if res := r.settingSet("alice", `"key":"paused","account":"main","reset":true`, "a5b"); !strings.Contains(fmt.Sprint(res["error"]), "only with the owner's OK") {
 		t.Fatalf("an agent resumed an account by a reset: %v", res)
 	}
 	accepted(t, r.settingSet("", `"key":"paused","account":"main","reset":true`, "a6"))
-	accepted(t, r.settingSet("alice", `"key":"label","account":"main","reset":true`, "a7"))
-	accepted(t, r.settingSet("alice", `"key":"plan_fee","account":"main","reset":true`, "a8"))
+	accepted(t, r.settingSet("", `"key":"label","account":"main","reset":true`, "a7"))
+	accepted(t, r.settingSet("", `"key":"plan_fee","account":"main","reset":true`, "a8"))
 	for _, k := range []string{"paused", "label", "plan_fee"} {
 		if it := r.item(k, settingsreg.Account, "main"); it.Differs {
 			t.Errorf("%s after its reset: %+v", k, it)
@@ -586,8 +597,8 @@ func TestAnAccountsValuesAreSettingsAndResumingWidens(t *testing.T) {
 	}
 }
 
-// A change an agent may not make is the one its refusal says to ask for: that ask raises a proposal, and the founder's Allow sets it.
-func TestAWideningChangeIsAskedAsTheRefusalSaysAndSetByTheFoundersAllow(t *testing.T) {
+// An agent's change is asked as its refusal says: that ask raises a proposal, and the founder's Allow sets it.
+func TestAnAgentsChangeIsAskedAsTheRefusalSaysAndSetByTheFoundersAllow(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "f0"))

@@ -64,7 +64,7 @@
   "lease_order": "lease.take: no lease is free, and the agent holds a hold, or the calling process runs under a lease of a kind after the asked one in the order port, then the shared runs by name; nothing waits and nothing ran.",
   "lease_wait": "lease.take: no lease is free, so the agent's current task now waits on a gate task for one and comes back by itself when a lease is reserved for it; hl use exits 75 and nothing ran.",
   "not_git": "The folder is in no git checkout: a workspace's folder is one. The owner makes it one (git init) or chooses another folder.",
-  "founder": "A change that widens an agent's power (a setting's `widens` direction), asked by an agent with no comment of the founder's that orders it.",
+  "founder": "A setting change asked by an agent with no comment of the founder's that orders it: the agent asks with `hl propose settings`.",
   "web_tab_away": "webtab.open, webtab.use, webtab.mine: the app the agent's web tab is on is gone and may come back, or (webtab.open) did not ready the tab for the address in time. The reason names its machine.",
   "web_tab_closed": "webtab.open, webtab.mine: the person closed the agent's web tab. webtab.open opens a new one."
  },
@@ -3795,7 +3795,7 @@
         }
        ]
       },
-      "description": "Kind choice: the values it takes, weakest first where widens is raise. Kind int: the only whole numbers it takes, when not every one from min to max (cpu_limit_pct)."
+      "description": "Kind choice: the values it takes. Kind int: the only whole numbers it takes, when not every one from min to max (cpu_limit_pct)."
      },
      "effect": {
       "type": "string",
@@ -3813,18 +3813,6 @@
      "max": {
       "type": "integer",
       "description": "Kind int or number: the greatest value; absent for no bound."
-     },
-     "widens": {
-      "type": "string",
-      "enum": [
-       "off",
-       "on",
-       "raise",
-       "add",
-       "remove",
-       "any"
-      ],
-      "description": "The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), on (false to true), raise (up choices or to a higher number, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make."
      },
      "surface": {
       "type": "boolean",
@@ -6302,7 +6290,7 @@
   },
   {
    "name": "setting.set",
-   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with `hl propose settings <key>=<value> [--agent|--workspace|--device|--account <name>]`, which names any setting at any scope; the founder's Allow sets it through this call, as the founder. The founder changes any. Each value is checked by its setting's one check, which a settings proposal, a bundle's settings step and workspace.rule.set call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on and cpu_limit_pct are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. A member calls it only for on and cpu_limit_pct, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
+   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. A setting changes only with the founder's consent: an agent's call is refused with gate founder, saying \"ask: hl propose settings <key>=<value> [--agent|--workspace|--device|--account <name>]\", unless `comment` is the founder's comment on a task the agent holds (their order is their OK); that proposal names any setting at any scope, and the founder's Allow sets it through this call, as the founder. The founder changes any. Each value is checked by its setting's one check, which a settings proposal, a bundle's settings step and workspace.rule.set call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on and cpu_limit_pct are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. A member calls it only for on and cpu_limit_pct, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6311,7 +6299,7 @@
      "schema": {
       "type": "string",
       "x-setting-key": true,
-      "description": "A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. Any change of a variable widens (it steers the CLI outside the sandbox), so an agent's takes the founder's OK."
+      "description": "A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. An agent's change takes the founder's OK, as every setting's does."
      }
     },
     {
@@ -6343,7 +6331,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. paused from true to false widens (agents may spend on it again)."
+      "description": "An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee."
      }
     },
     {
@@ -6366,7 +6354,7 @@
      "required": false,
      "schema": {
       "type": "integer",
-      "description": "The founder's comment that orders this change, on a task the caller holds: their OK for a widening change."
+      "description": "The founder's comment that orders this change, on a task the caller holds: their OK for an agent's change."
      }
     },
     {

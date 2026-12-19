@@ -48,9 +48,6 @@ func ItemView(it settingsreg.Item) map[string]any {
 			m["max"] = it.Max
 		}
 	}
-	if it.Widens != "" {
-		m["widens"] = it.Widens
-	}
 	if it.Surface {
 		m["surface"] = true
 	}

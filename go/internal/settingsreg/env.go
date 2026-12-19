@@ -20,8 +20,7 @@ func envDef(key string) (Def, bool) {
 	if name == "" {
 		return Def{}, false
 	}
-	// Any change widens: a variable steers the CLI and the tools under it (a proxy, NODE_OPTIONS, PATH), outside the sandbox's reach.
-	return Def{Key: key, Label: name, Group: EnvGroup, Scopes: envScopes, Kind: Text, Widens: Any, store: storeEnv}, true
+	return Def{Key: key, Label: name, Group: EnvGroup, Scopes: envScopes, Kind: Text, store: storeEnv}, true
 }
 
 // envLayers are the variables at scope's target and each wider scope, widest first.

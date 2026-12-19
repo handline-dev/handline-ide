@@ -728,29 +728,22 @@ func errOf(t *testing.T, res map[string]any) map[string]any {
 	return d
 }
 
-func TestAnAgentSetsAnyAgentsFieldsButOneThatWidensItsPower(t *testing.T) {
+func TestAnAgentsChangeOfAnAgentsFieldsTakesTheOwnersOK(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	if res := r.setFields("alice", "alice", `{"effort":"high","context_k":"120"}`, "ag1"); res["result"] == nil {
-		t.Fatalf("an agent's own keys: %v", res)
+	for i, c := range [][2]string{{"alice", `{"effort":"high","context_k":"120"}`}, {"bob", `{"effort":"low","mode":"plan"}`}, {"alice", `{"sandbox":"off"}`}} {
+		if d := errOf(t, r.setFields("alice", c[0], c[1], fmt.Sprintf("ag%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
+			t.Errorf("%s of %s: an agent changed it on its own: %v", c[1], c[0], d)
+		}
 	}
-	if res := r.setFields("alice", "bob", `{"effort":"low","mode":"plan"}`, "ag2"); res["result"] == nil {
-		t.Fatalf("another agent's keys that widen nothing: %v", res)
+	if strings.Contains(r.settingsText("bob"), "effort: low") {
+		t.Fatalf("a refused change was written:\n%s", r.settingsText("bob"))
+	}
+	if res := r.setFields("", "bob", `{"effort":"low","mode":"plan"}`, "ag-f"); res["result"] == nil {
+		t.Fatalf("the owner: %v", res)
 	}
 	if !strings.Contains(r.settingsText("bob"), "effort: low") || !strings.Contains(r.settingsText("bob"), "mode: plan") {
 		t.Fatalf("not written:\n%s", r.settingsText("bob"))
-	}
-	if res := r.setFields("", "alice", `{"sandbox":"on","mode":"plan"}`, "ag0"); res["result"] == nil {
-		t.Fatalf("the founder: %v", res)
-	}
-	alice := r.settingsText("alice")
-	for i, v := range []string{`{"sandbox":"off"}`, `{"mode":"auto"}`, `{"browser":"chrome"}`} {
-		if d := errOf(t, r.setFields("alice", "alice", v, fmt.Sprintf("ag-f%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
-			t.Errorf("%s: an agent widened its power: %v", v, d)
-		}
-	}
-	if r.settingsText("alice") != alice {
-		t.Fatalf("a refused change was written:\n%s", r.settingsText("alice"))
 	}
 }
 
@@ -1585,7 +1578,12 @@ func TestAgentSetKeepsWhoMadeTheChange(t *testing.T) {
 	if res := r.setFields("", "alice", `{"model":"opus"}`, "b1"); res["result"] == nil || by() != actor.OwnerKey {
 		t.Fatalf("%v %q", res, by())
 	}
-	if res := r.setFields("alice", "alice", `{"effort":"high"}`, "b2"); res["result"] == nil || by() != r.who("alice") {
+	tid, err := dbpkg.NewTask(r.db, "t", r.who("alice"), actor.OwnerKey, 0, 2, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, _ := dbpkg.AddComment(r.db, tid, actor.OwnerKey, "raise your effort")
+	if res := r.settingSet("alice", fmt.Sprintf(`"key":"effort","agent":"alice","value":"high","comment":%d`, ok), "b2"); res["result"] == nil || by() != r.who("alice") {
 		t.Fatalf("%v %q", res, by())
 	}
 }

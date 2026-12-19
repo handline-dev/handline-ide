@@ -1,5 +1,4 @@
-// Package settingsreg is the one list of every setting: its key, scopes, default, kind, label and group, and which change of it widens
-// what an agent may do. The screens, hl, the search and Changed/Reset all read it (settings.list); setting.set writes by it.
+// Package settingsreg is the one list of every setting: its key, scopes, default, kind, label and group. The screens, hl, the search and Changed/Reset all read it (settings.list); setting.set writes by it.
 package settingsreg
 
 import (
@@ -38,7 +37,7 @@ const (
 	storeAcct   = "account"   // the account's row (accounts)
 )
 
-// Kinds of value. Int has Min and Max; Choice has Choices, weakest first where Widens is Raise.
+// Kinds of value. Int has Min and Max; Choice has Choices.
 const (
 	Bool   = config.Bool
 	Int    = "int"
@@ -46,16 +45,6 @@ const (
 	Text   = config.Text
 	List   = config.List
 	Number = "number" // Int's bounds, with a fraction
-)
-
-// Widening changes: the one direction of a change that widens an agent's own power, which only the founder's OK lets an agent make.
-const (
-	Off    = "off"    // true to false
-	On     = "on"     // false to true
-	Raise  = "raise"  // up Choices or to a higher number, or to no value (no cap)
-	Add    = "add"    // a list entry that was not there
-	Remove = "remove" // a list entry taken out
-	Any    = "any"    // any change
 )
 
 // Def is one setting.
@@ -72,7 +61,6 @@ type Def struct {
 	Allowed []int64
 	// Default is the built-in value; nil when it follows another setting or is no value.
 	Default any
-	Widens  string
 	// Surface is whether the owner's screens show it; the rest stay reachable through hl and an agent.
 	Surface bool
 	// valueCheck is the check a config value of this kind gets (configValue); "" checks by Kind.
@@ -143,19 +131,14 @@ func ranged(d Def, min, max int64) Def {
 	return d
 }
 
-func widens(d Def, how string) Def {
-	d.Widens = how
-	return d
-}
-
 func surface(d Def) Def {
 	d.Surface = true
 	return d
 }
 
-// The phone notifications are the founder's own: any change of one takes their OK.
+// The phone notifications are the founder's own.
 func push(f config.Flag, label string) Def {
-	return widens(cfg(f.Key, label, "Notifications", only), Any)
+	return cfg(f.Key, label, "Notifications", only)
 }
 
 func field(key, label, group string, kind string, def any) Def {
@@ -175,32 +158,31 @@ var Defs = []Def{
 	cfg(config.NewModel["codex"].Key, "Codex model", "Cost", only),
 	cfg(config.NewEffort["codex"].Key, "Codex effort", "Cost", only),
 	// Review
-	surface(widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off)),
-	surface(widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off)),
-	widens(rule(team.RuleFoldRequired, "Fold redone commits", "Review", Bool), Off),
+	surface(rule(team.RuleReviewRequired, "Review needed", "Review", Bool)),
+	surface(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool)),
+	rule(team.RuleFoldRequired, "Fold redone commits", "Review", Bool),
 	rule(team.RuleLandBy, "Merged by", "Review", Text),
-	widens(rule(team.RuleLandCheck, "Merge check", "Review", Text), Any),
-	// No office_arrange is the narrowest (only the founder), so any change of either widens.
-	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
-	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
+	rule(team.RuleLandCheck, "Merge check", "Review", Text),
+	choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...),
+	rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool),
 	// Claude Code
-	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
-	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),
-	widens(rule(team.RuleToolsDeny, "Denied tools", "Claude Code", List), Remove),
-	widens(choice(field("browser", "Browser", "Claude Code", Choice, "off"), team.BrowserModes...), Raise),
+	choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...),
+	choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...),
+	rule(team.RuleToolsDeny, "Denied tools", "Claude Code", List),
+	choice(field("browser", "Browser", "Claude Code", Choice, "off"), team.BrowserModes...),
 	// Sandbox
-	widens(field("sandbox", "Sandbox", "Sandbox", Bool, nil), Off),
-	widens(field("sandbox_allow", "Sandbox allows", "Sandbox", Text, ""), Add),
+	field("sandbox", "Sandbox", "Sandbox", Bool, nil),
+	field("sandbox_allow", "Sandbox allows", "Sandbox", Text, ""),
 	// Compaction
 	surface(cfg(config.CompactAtTaskEnd.Key, "Compact at task end", "Compaction", both)),
 	// Sessions
 	{Key: "session_mode", Label: "Session mode", Group: "Sessions", Scopes: []string{Workspace, Agent}, Kind: Choice, Choices: team.SessionModes,
 		Default: "", store: storeField},
-	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
+	field("repo", "Repository", "Sessions", Text, nil),
 	// Accounts
 	cfg(config.AccountSplit.Key, "Account split", "Accounts", both),
 	cfg(config.UsagePolicy.Key, "Usage policy", "Accounts", only),
-	widens(rule(team.RuleAccounts, "Accounts", "Accounts", List), Add),
+	rule(team.RuleAccounts, "Accounts", "Accounts", List),
 	// Load
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
 	// Cluster
@@ -219,12 +201,12 @@ var Defs = []Def{
 	{Key: "icon", Label: "Icon", Group: "Workspace", Scopes: ws, Kind: Text, Default: "", store: storeWS},
 	{Key: "tint", Label: "Tint", Group: "Workspace", Scopes: ws, Kind: Int, Max: team.WorkspaceTints - 1, store: storeWS},
 	// Devices: a machine's node row
-	widens(Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode}, On),
-	widens(Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode}, Raise),
+	Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
+	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
 	// Account: one account's row
 	account("label", "Alias", Text, ""),
 	account("recover", "Usage recovery", Bool, recoverOn),
-	widens(account("paused", "Paused", Bool, pausedOff), Off),
+	account("paused", "Paused", Bool, pausedOff),
 	account("cycle", "Month cycle", Bool, cycleOff),
 	account("cycle_end", "Last day of the cycle", Text, nil),
 	ranged(account("plan_fee", "Plan fee", Number, nil), 0, usage.MaxFee),

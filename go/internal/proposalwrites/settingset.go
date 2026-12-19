@@ -17,9 +17,9 @@ import (
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// setting.set is the one write of a setting at any scope, by the registry: an agent changes any value, except one change that widens an
-// agent's power, which takes the founder's OK (a proposal, or a comment of theirs that orders it). reset puts the value back to its
-// default at that scope.
+// setting.set is the one write of a setting at any scope, by the registry. A setting changes only with the owner's consent: an agent's
+// change takes the owner's OK (a proposal, whose Allow writes it here as the owner, or a comment of theirs that orders it). reset puts
+// the value back to its default at that scope.
 
 func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	bad := func(message, field string) error { return rpc.BadRequestError(message, field, rpc.InvalidParams) }
@@ -64,11 +64,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := value
-	if reset {
-		next = cur.Default
-	}
-	if err := e.widenOK(c, d, cur, name, next, p["comment"]); err != nil {
+	if err := e.consented(c, d, cur, name, reset, p["comment"]); err != nil {
 		return nil, err
 	}
 	if d.Store() == "app" && cur.Value == nil {
@@ -87,9 +83,10 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	return e.settingWrite(c, rid, d, scope, name, target, cur, value)
 }
 
-// widenOK refuses an agent's change that widens an agent's power, unless comment is the founder's on a task the agent holds.
-func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name string, next, comment any) error {
-	if c.Caller.Role != "agent" || !d.WidensFrom(cur.Value, next) { // a person's own change: the founder's, or a member's own machine
+// consented refuses an agent's change, unless comment is the owner's on a task the agent holds: a person's own change (an owner's, or a
+// member's own machine) is theirs to make.
+func (e *Env) consented(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name string, reset bool, comment any) error {
+	if c.Caller.Role != "agent" {
 		return nil
 	}
 	if comment != nil {
@@ -126,23 +123,24 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name
 		}
 		return nil
 	}
+	const orComment = "name the owner's comment on your task that orders it (--comment <id>)"
+	switch {
+	case reset: // a settings proposal carries a value: taking a scope's own value away has only the owner's order
+		return rpc.Refused("a setting changes only with the owner's OK; a reset to what a wider scope gives: "+orComment, "founder", "")
+	case d.Key == "sandbox_allow":
+		return rpc.Refused("a setting changes only with the owner's OK; ask: hl propose sandbox <kind> [<value>] --why \"...\", or "+orComment, "founder", "")
+	}
 	ask := "hl propose settings " + d.Key + "=<value>"
 	if cur.Scope != settingsreg.Cluster {
 		if name == "" {
-			name = cur.Target
+			name = cur.Target // a device named by none: this machine's node id
 		}
 		if ws, n, err := paths.AgentNamed(e.DB, name); err == nil && n != "" && cur.Scope == settingsreg.Agent { // a key: hl takes the name
 			name = ws + "/" + n
 		}
-		ask += " --" + cur.Scope + " " + name
+		ask += " --" + cur.Scope + " " + cmp.Or(name, "<name>")
 	}
-	return rpc.Refused(fmt.Sprintf("%s %s widens what an agent may do, which takes the owner's OK: ask with `%s --why \"...\"`, or name the owner's comment that orders it (--comment <id>)",
-		d.Key, whatWidens(d), ask), "founder", "")
-}
-
-func whatWidens(d settingsreg.Def) string {
-	return map[string]string{settingsreg.Off: "turned off", settingsreg.On: "turned on", settingsreg.Raise: "raised", settingsreg.Add: "with an entry added",
-		settingsreg.Remove: "with an entry taken out", settingsreg.Any: "changed"}[d.Widens]
+	return rpc.Refused(fmt.Sprintf("a setting changes only with the owner's OK; ask: %s --why \"...\", or %s", ask, orComment), "founder", "")
 }
 
 // settingWrite writes value (nil: back to the default) where d is kept, through the write that keeps it.

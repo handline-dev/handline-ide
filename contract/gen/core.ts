@@ -761,7 +761,7 @@ export type SettingItem = {
   kind: "bool" | "int" | "number" | "choice" | "text" | "list";
   /** Every scope the setting is kept at. */
   scopes: ("cluster" | "workspace" | "agent" | "device" | "account")[];
-  /** Kind choice: the values it takes, weakest first where widens is raise. Kind int: the only whole numbers it takes, when not every one from min to max (cpu_limit_pct). */
+  /** Kind choice: the values it takes. Kind int: the only whole numbers it takes, when not every one from min to max (cpu_limit_pct). */
   choices?: (string | number)[];
   /** What a change does to a running session: next_session, a launch reads it, so it applies from the session's next fresh start (a person's change starts one at an idle moment); told, a kept rule the session is told of in a message; none, it is read as it goes and nothing waits on a session. */
   effect: "next_session" | "told" | "none";
@@ -769,8 +769,6 @@ export type SettingItem = {
   min?: number;
   /** Kind int or number: the greatest value; absent for no bound. */
   max?: number;
-  /** The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), on (false to true), raise (up choices or to a higher number, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make. */
-  widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
   /** The owner's settings screens show it; absent: it is set through hl or an agent. */
   surface?: boolean;
   /** The value in force at this scope: its own, or what it follows. */
@@ -1267,7 +1265,7 @@ export interface CoreMethods {
   account?: string;
 }; result: SettingsList };
   "setting.set": { params: {
-  /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. Any change of a variable widens (it steers the CLI outside the sandbox), so an agent's takes the founder's OK. */
+  /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. An agent's change takes the founder's OK, as every setting's does. */
   key: SettingKey;
   /** An agent's own values. */
   agent?: Who;
@@ -1275,13 +1273,13 @@ export interface CoreMethods {
   workspace?: string;
   /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
   device?: string;
-  /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. paused from true to false widens (agents may spend on it again). */
+  /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. */
   account?: string;
   /** The new value, of the setting's kind. Required unless reset. */
   value?: unknown;
   /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */
   reset?: boolean;
-  /** The founder's comment that orders this change, on a task the caller holds: their OK for a widening change. */
+  /** The founder's comment that orders this change, on a task the caller holds: their OK for an agent's change. */
   comment?: number;
   request_id: RequestId;
 }; result: Accepted };

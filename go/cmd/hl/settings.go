@@ -159,9 +159,6 @@ func settingsList(c *hlclient.Client, scope map[string]any, changed bool) int {
 		if d := anyList(m["differ"]); len(d) > 0 {
 			line += fmt.Sprintf("  %d differ", len(d))
 		}
-		if w, _ := m["widens"].(string); w != "" {
-			line += "  [" + w + ": the founder's OK]"
-		}
 		fmt.Println(line)
 	}
 	return 0

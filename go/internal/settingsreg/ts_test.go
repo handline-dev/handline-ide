@@ -49,7 +49,6 @@ export type SettingDef = {
   min?: number;
   max?: number;
   default: unknown;
-  widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
   surface?: true;
   effect: "next_session" | "told" | "none";
 };
@@ -72,9 +71,6 @@ export const SETTINGS = {
 			}
 		}
 		f = append(f, "default: "+js(d.Default))
-		if d.Widens != "" {
-			f = append(f, "widens: "+js(d.Widens))
-		}
 		if d.Surface {
 			f = append(f, "surface: true")
 		}

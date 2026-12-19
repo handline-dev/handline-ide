@@ -1,8 +1,8 @@
 // One setting of the registry (settings.list) as a flat row: its name, its control by kind, and at the right either how many agents
-// differ (opening their list) or a lock when agents cannot loosen it on their own.
+// differ (opening their list).
 import { effortLabel } from '@handline/app-core/shared';
 import { useNameOf, useWrite, type ReadResult } from '@handline/app-data';
-import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ModelSelect } from '#src/models/ModelSelect.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
@@ -85,11 +85,6 @@ export function RegistryRow({
         {differ.length} {differ.length === 1 ? 'agent differs' : 'agents differ'}
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
       </button>
-    ) : s.widens ? (
-      <span className="flex items-center gap-1 text-xs text-muted">
-        <Lock size={12} aria-hidden />
-        Agents can't change
-      </span>
     ) : undefined;
   return (
     <>

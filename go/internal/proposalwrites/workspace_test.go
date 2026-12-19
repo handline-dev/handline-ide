@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/wslock"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -302,14 +303,14 @@ func TestSettingSetSetsAWorkspacesSessionMode(t *testing.T) {
 	if it := r.item("session_mode", settingsreg.Workspace, "bob"); it.Value != "chat" || it.Differs {
 		t.Fatalf("the default: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"session_mode","workspace":"bob","value":"terminal"`, "m1"))
-	if it := r.item("session_mode", settingsreg.Workspace, "bob"); mode() != "terminal" || !it.Differs || it.ChangedBy != r.who("alice") {
+	accepted(t, r.settingSet("", `"key":"session_mode","workspace":"bob","value":"terminal"`, "m1"))
+	if it := r.item("session_mode", settingsreg.Workspace, "bob"); mode() != "terminal" || !it.Differs || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("%q %+v", mode(), it)
 	}
 	if d := errOf(t, r.settingSet("alice", `"key":"session_mode","workspace":"bob","value":"tty"`, "m2")); d["code"] != "bad_request" || mode() != "terminal" {
 		t.Fatalf("%v %q", d, mode())
 	}
-	accepted(t, r.settingSet("alice", `"key":"session_mode","workspace":"bob","reset":true`, "m3"))
+	accepted(t, r.settingSet("", `"key":"session_mode","workspace":"bob","reset":true`, "m3"))
 	if mode() != "chat" {
 		t.Fatalf("reset: %q", mode())
 	}
@@ -327,16 +328,16 @@ func TestSettingSetSetsAndClearsAWorkspacesIcon(t *testing.T) {
 		}
 		return icon, tint
 	}
-	accepted(t, r.settingSet("alice", `"key":"icon","workspace":"bob","value":"rocket"`, "i1"))
+	accepted(t, r.settingSet("", `"key":"icon","workspace":"bob","value":"rocket"`, "i1"))
 	accepted(t, r.settingSet("", `"key":"tint","workspace":"bob","value":3`, "i2"))
 	if icon, tint := look(); icon != "rocket" || tint != (sql.NullInt64{Int64: 3, Valid: true}) {
 		t.Fatalf("set: %q %v", icon, tint)
 	}
-	if m := r.settingSet("alice", `"key":"icon","workspace":"bob","value":"rocket"`, "i3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") {
+	if m := r.settingSet("", `"key":"icon","workspace":"bob","value":"rocket"`, "i3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") {
 		t.Fatalf("the same icon is no change: %v", m)
 	}
 	img := "data:image/png;base64,iVBORw0KGgo="
-	if m := r.settingSet("alice", `"key":"icon","workspace":"bob","value":"`+img+`"`, "i4"); !strings.Contains(fmt.Sprint(m["result"]), "an uploaded image") {
+	if m := r.settingSet("", `"key":"icon","workspace":"bob","value":"`+img+`"`, "i4"); !strings.Contains(fmt.Sprint(m["result"]), "an uploaded image") {
 		t.Fatalf("image: %v", m)
 	}
 	if icon, _ := look(); icon != img {
@@ -350,8 +351,8 @@ func TestSettingSetSetsAndClearsAWorkspacesIcon(t *testing.T) {
 			t.Fatalf("%s: %v", bad, d)
 		}
 	}
-	accepted(t, r.settingSet("alice", `"key":"icon","workspace":"bob","reset":true`, "i5"))
-	accepted(t, r.settingSet("alice", `"key":"tint","workspace":"bob","reset":true`, "i6"))
+	accepted(t, r.settingSet("", `"key":"icon","workspace":"bob","reset":true`, "i5"))
+	accepted(t, r.settingSet("", `"key":"tint","workspace":"bob","reset":true`, "i6"))
 	if icon, tint := look(); icon != "" || tint.Valid {
 		t.Fatalf("cleared: %q %v", icon, tint)
 	}
