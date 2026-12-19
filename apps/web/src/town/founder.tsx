@@ -48,7 +48,7 @@ export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean
 const RUSH_S = 0.8;
 
 /** The founder's walk in one place: `go` walks to a spot and then does `then`; `turn` turns it where it stands; `sit` walks it beside a desk chair (to `left`, or as far on its right when that side is nearer and
- * free) and sideways into the chair at `seat`, getting up that side again when it walks on, or the way a key points; `get` and `subscribe` follow where it is. */
+ * free) and sideways into the chair at `seat`, facing its desk that way (up, or down across it), getting up that side again when it walks on, or the way a key points; `get` and `subscribe` follow where it is. */
 export type Founder = {
   /** On squares (an office), it stops on the free square nearest `to`. */
   go: (to: Spot, then?: () => void) => void;
@@ -59,7 +59,7 @@ export type Founder = {
   turn: (facing: Facing) => void;
   /** Standing still, it turns to face us and hops (a click on it). */
   hop: () => void;
-  sit: (seat: Spot, left: Spot) => void;
+  sit: (seat: Spot, left: Spot, facing: 'up' | 'down') => void;
   get: () => Walker | null;
   subscribe: (l: () => void) => () => void;
 };
@@ -196,7 +196,7 @@ function walkerOf() {
     // there one square the way the key points, else (toward the desk, or hemmed in) back out the side it came in by.
     const off = !freeAt(g.floor, m.at);
     if (off && (dir[0] || dir[1]) && !s.plan) {
-      const t = m.seated && dir[1] >= 0 ? (g.tile ?? 0) : 0;
+      const t = m.seated && (m.facing === 'down' ? dir[1] <= 0 : dir[1] >= 0) ? (g.tile ?? 0) : 0;
       const p: Spot = [m.at[0] + Math.sign(dir[0]) * t, m.at[1] + Math.sign(dir[1]) * t];
       const near = t ? nearestTile(g.floor, t, p) : null;
       const out = near && Math.hypot(near[0] - p[0], near[1] - p[1]) < t ? near : null;
@@ -330,7 +330,7 @@ function walkerOf() {
       s.me = { ...s.me, facing: 'down', hop: Date.now() };
       emit();
     },
-    sit: (seat, left) => {
+    sit: (seat, left, facing) => {
       if (s.plan?.through || (s.me?.seated && s.me.at[0] === seat[0] && s.me.at[1] === seat[1])) return;
       // In from the nearer side: `left`, or the same distance on the chair's right when that is free floor and closer.
       const right: Spot = [2 * seat[0] - left[0], left[1]];
@@ -347,7 +347,7 @@ function walkerOf() {
             if (!s.me) return;
             // A key held since it pushed the founder in does not get it straight up: a new press does.
             s.held.clear();
-            s.me = { ...s.me, facing: 'up', seated: true };
+            s.me = { ...s.me, facing, seated: true };
             emit();
           },
         };
@@ -440,7 +440,7 @@ export const founderBox = (ground: Ground, at: Spot): Box => boxOn(ground, STAND
 export function founderSprite(me: Walker | null, ground: Ground, look: AgentLook): Sprite | null {
   if (!me) return null;
   const pose = founderPose(look, me.facing, me.moving ? Math.floor(me.walked / ground.stride) : 0);
-  const sit = me.seated ? { chair: MY_CHAIR, head: founderHead(look), seat: SEAT } : undefined;
+  const sit = me.seated ? { chair: MY_CHAIR, head: founderHead(look), seat: SEAT, down: me.facing === 'down' } : undefined;
   return { ...walkerSprite('founder', ground, { ...pose, at: me.at, sit, see: true }), look, hop: me.hop, hops: 1 };
 }
 

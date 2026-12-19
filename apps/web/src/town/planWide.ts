@@ -3,10 +3,11 @@
 // Only a row's last room takes what the row lacks of the longest, so little floor stands bare.
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
+import * as D from '#src/town/desks.ts';
 import { makingOf, type Context } from '#src/town/pieces.ts';
 import { layoutOf, type Colours, type Layout } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
-import { CORRIDOR, desks, DOORWAY, founderDesk, HALL, PITCH, shell, SIDE, TILE, wall } from '#src/town/plan.ts';
+import { CORRIDOR, desks, DOORWAY, HALL, PITCH, shell, SIDE, TILE, wall } from '#src/town/plan.ts';
 import { bookcase, kit, type KitAt } from '#src/town/kit.ts';
 import { groupsOf, type Group } from '#src/town/byTeam.ts';
 import type { Facing } from '#src/town/poses.ts';
@@ -40,6 +41,10 @@ const ROOM_D = sq(9);
 const POD = sq(5);
 /** By team, every room is this much deeper, its desks as much farther from its back wall: the names over them leave the sign there clear. */
 const SIGN_D = SQUARE;
+/** The founder's desk's front, and the lead's beside it, from the hall's inner end: they face the door, their chairs clear of the corridor. */
+const MINE_IN = sq(3);
+/** The team's board's panel, before their desks' fronts: who reads it stands behind it, clear of the desks. */
+const BOARD_OUT = sq(3);
 const WIDTH = { meeting: sq(10), lounge: sq(10), kitchen: sq(12), hall: HALL };
 type Kind = keyof typeof WIDTH | 'team';
 /** Seats to a lounge group: a two-seat sofa on each side of a coffee table, facing it. */
@@ -210,6 +215,7 @@ export function planWide({
   const ctx: Context = { people, dark, places, decisions: house.turn };
   const { blocks, put } = pen(ctx, { record: true });
   let door = 0;
+  let hallTop = 0;
   const teams: { x: number; z: number; seats: number[] }[] = [];
   const signs: TeamSign[] = [];
   let lounges = 0;
@@ -226,6 +232,7 @@ export function planWide({
       if (box.kind === 'hall') {
         if (r === rows - 1) {
           door = onSquare(x + box.w / 2) - DOOR_W / 2;
+          hallTop = z;
           F.carpet({ put, x0: x + 0.15, z0: floor - 0.6, x1: x + box.w - 0.15, z1: d, colour: TILE });
         }
       } else {
@@ -259,9 +266,12 @@ export function planWide({
       x += box.w;
     });
   });
+  // The founder's desk at the hall's inner end, its left square the door's, facing the door, the lead's on its left: the two see who comes
+  // in and nobody walks into their chairs.
+  const mine = { x: door + DOOR_W / 2 - CHAIR_MID / 2, z: hallTop + MINE_IN };
   // Each person's desk in turn, the team rooms filled one after another.
   const spot = (seat: number) => {
-    if (hallLead && !seat) return { x: door + DOOR_W / 2 - CHAIR_MID / 2 - PITCH, z: floor - sq(3) };
+    if (hallLead && !seat) return { x: mine.x - PITCH, z: mine.z, down: true };
     const t = teams.find((r) => r.seats.includes(seat)) ?? teams[teams.length - 1];
     const i = t.seats.indexOf(seat);
     // Desks in pairs face to face: one across the pair facing the camera, the next facing the back wall. So the hire desk, after the last,
@@ -273,7 +283,9 @@ export function planWide({
     return i % 2 ? { x, z: front } : { x, z: front - SQUARE, down: true };
   };
   desks({ put, people, spot });
-  founderDesk({ put, at: { door, floor } });
+  D.founderDesk({ put, ...mine, down: true });
+  // Before the lead's desk, on the founder's left, so the way from the door to the founder stays open.
+  D.teamBoard({ put, ...D.boardAt(mine.x - PITCH / 2, mine.z + BOARD_OUT) });
   const box = shell(w, d, door);
   const made = makingOf(put, box);
   const entry: [number, number] = [door + DOOR_W / 2, d - SQUARE / 2];

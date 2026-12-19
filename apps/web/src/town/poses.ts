@@ -88,6 +88,10 @@ export function founderPose(look: AgentLook, facing: Facing, step: number): Pick
 export const founderHead = (look: AgentLook): number =>
   (look.head === OWN.head ? OWN_TOP : figureOf({ name: 'walk-back', flip: false }, { ...look, kind: undefined }).top) / CELL[1];
 
+/** How far over a desk's far edge the top of a front walking cell stands for its body to be where one sitting across that desk has its,
+ *  in sheet pixels. */
+export const OVER_DESK = DESK_EDGE - figureOf({ name: 'sit-front', flip: false }).top + figureOf({ name: 'walk-front', flip: false }).top;
+
 /** Where look `look`'s figure is in `pose`'s first frame, in sheet pixels: its top row and its columns from `left` to before `right`, as
  *  drawn (mirrored when the pose is). Without a look, the middle look's top: where any look's body is placed from. */
 export function figureOf({ name, flip }: Pick<Posed, 'name' | 'flip'>, look?: AgentLook): { top: number; left: number; right: number } {

@@ -9,6 +9,9 @@ import type { Spot } from '#src/town/walk.ts';
 import { byRow, onlyBy, UNDER, type Sprite } from '#src/town/cover.ts';
 import type { Sheet, Sitting } from '#src/town/look.ts';
 import { SHEET } from '#src/town/sheet.ts';
+import { OVER_DESK } from '#src/town/poses.ts';
+import { DESK_TOP } from '#src/town/furniture.ts';
+import { ACROSS_SEAT } from '#src/town/room.ts';
 
 /** The box of a cell of `sheet` with its feet at floor spot `at`; a cell keeps one empty row under the feet. */
 export function boxOn(ground: Pick<Ground, 'toPixel' | 'sprite'>, sheet: Sheet, [x, z]: Spot): Box {
@@ -28,10 +31,17 @@ export function walkerSprite(
 ): Sprite {
   const [x, z] = at;
   const stood = boxOn(ground, sheet, at);
+  const [cw, ch] = sheet.cell;
+  if (sit?.down) {
+    // Across its desk, its body as high over the desk's far edge as a seated agent's facing us, the desk hiding what is under that edge.
+    const edge = ground.toPixel(x, DESK_TOP, z + ACROSS_SEAT)[1];
+    const y = edge - (stood.h / ch) * OVER_DESK;
+    const rule = byRow({ toPixel: ground.toPixel, depthOf: ground.depthOf, at: [x, z + 0.1], less: 0.05 });
+    return { key, url: sheet.url, cell: { x: col * cw, y: 0, w: cw, h: ch }, box: { ...stood, y }, flip, at, shown: edge - y, rule };
+  }
   const top = sit ? (ground.boxOf?.(sit.chair)?.y ?? null) : null;
   // Seated, head and shoulders over the chair's back as a seated agent's are.
   const box = sit && top !== null ? { ...stood, y: top - OVER_CHAIR - stood.h * sit.head } : stood;
-  const [cw, ch] = sheet.cell;
   return {
     key,
     url: sheet.url,
