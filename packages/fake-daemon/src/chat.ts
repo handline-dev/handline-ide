@@ -1,7 +1,7 @@
 // The fake daemon's chat: messages with landing state, the transcript and the working line, on the chat topic.
 // A sent message lands one tick at a time (typed, delivered, then the agent's turn and its reply) so a UI sees every state; `tick` is driven by the daemon's own.
 import { Failure, invalidParams, refused } from '#src/errors.ts';
-import type { Attachment, ImagePart, TextPart, TranscriptItem } from '@handline/contract';
+import type { Attachment, ImagePart, Prompt, TextPart, TranscriptItem } from '@handline/contract';
 import { deliveryOf, receiptPatch, uuidFor } from '#src/delivery.ts';
 import { ChatFailure, ChatStore, IDLE } from '#src/chatstore.ts';
 
@@ -65,6 +65,24 @@ export class FakeChat extends ChatStore {
         () => this.reply(id),
       );
     return { request: id, ...(receipt && { receipt: this.find(id).receipt }) };
+  }
+  /** A person's words that answered the agent's open question: its card settles with them as the note, and the message is kept landed,
+   * never delivered, naming that card in `answers`. */
+  answered(agent: string, { body, person, prompt, by }: { body: string; person: string; prompt: Prompt; by: string }): number {
+    const at = this.now();
+    const answer = { label: 'Answered', note: body, by, at };
+    const items = this.thread(agent).items;
+    let card = items.find((i) => i.kind === 'prompt' && i.prompt?.id === prompt.id);
+    if (card) Object.assign(card, { open: false, answer });
+    else {
+      const id = this.seedItem(agent, { kind: 'prompt', open: false, prompt, answer, at: prompt.since });
+      card = items.find((i) => i.id === id)!;
+    }
+    this.tellItem(agent, card);
+    const id = this.seed(agent, { body, from: person, to: agent, at, delivered_at: null, typed_at: null, answers: card.id });
+    Object.assign(this.find(id), { state: 'done' });
+    this.tell(this.find(id));
+    return id;
   }
   /** chat.send's parent_item: a reply of this agent's transcript; the stored quote is its first 300 code points. */
   private replyItem(p: Record<string, unknown>): { id: number; text: string } | null {

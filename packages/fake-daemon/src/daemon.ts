@@ -23,6 +23,7 @@ import { FakeTasks } from '#src/tasks.ts';
 import { FakeAttachments } from '#src/attachments.ts';
 import { FakeChat } from '#src/chat.ts';
 import { chatMethod } from '#src/chatcall.ts';
+import { answerQuestion } from '#src/chatanswer.ts';
 import { search } from '#src/search.ts';
 import { HANDLERS } from '#src/handlers.ts';
 import { Script } from '#src/script.ts';
@@ -387,8 +388,11 @@ export class FakeDaemon {
       return ok(`runs in window ${run.terminal}`, run);
     }
     if (method === 'chat.send') {
-      // A message to an agent with no open session starts one: nobody wakes an agent by hand.
       const s = agent();
+      const { chat, inbox, script } = this;
+      const request = answerQuestion({ s, p, person: c.caller.key, actor, chat, inbox, script });
+      if (request !== null) return ok(`answered the question ${s.fx.name} asked`, { request });
+      // A message to an agent with no open session starts one: nobody wakes an agent by hand.
       if (!s.open) this.script.startSession(s, actor, { wake: false });
     }
     if (method === 'search') return search([...this.tasks.all()], this.chat.drawn(), p);
