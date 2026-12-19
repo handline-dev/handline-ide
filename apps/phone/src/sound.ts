@@ -13,6 +13,8 @@ export interface Sound {
   duration: number;
   /** Plays from where it stopped, or from the start once it has ended; pauses while playing. */
   toggle(): void;
+  /** Pauses it if it plays; safe to call from outside its screen. */
+  pause(): void;
   seek(seconds: number): void;
 }
 
@@ -20,7 +22,8 @@ export interface Sound {
 export function useSound(url: string | null): Sound {
   const player = useAudioPlayer(url);
   const status = useAudioPlayerStatus(player);
-  const ended = status.duration > 0 && status.currentTime >= status.duration;
+  // expo-audio may stop a little short of the end, so the last tenth of a second counts as ended.
+  const ended = status.duration > 0 && status.currentTime >= status.duration - 0.1;
   const toggle = useCallback(() => {
     if (player.playing) return player.pause();
     const mode = setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'doNotMix' }).catch(() => undefined);
@@ -29,6 +32,9 @@ export function useSound(url: string | null): Sound {
       player.play();
     });
   }, [player, ended]);
+  const pause = useCallback(() => {
+    if (player.playing) player.pause();
+  }, [player]);
   const seek = useCallback((seconds: number) => void player.seekTo(seconds), [player]);
-  return { loaded: status.isLoaded, playing: status.playing, at: status.currentTime, duration: status.duration, toggle, seek };
+  return { loaded: status.isLoaded, playing: status.playing, at: status.currentTime, duration: status.duration, toggle, pause, seek };
 }

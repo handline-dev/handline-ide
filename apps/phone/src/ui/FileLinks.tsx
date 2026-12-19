@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useReadAttachment, why } from '@handline/app-data';
 import { cacheFile } from '#src/port.ts';
+import { SoundLink } from '#src/ui/SoundLink.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -14,11 +15,19 @@ export interface Attached {
   mime: string;
 }
 
-/** Attached files that are no picture: each opens iOS's share sheet, which also looks inside. */
+/** Attached files that are no picture: each opens iOS's share sheet, which also looks inside; a sound plays in place. */
 export const FileLinks = ({ files }: { files: Attached[] }) =>
   files
     .filter((f) => !f.mime.startsWith('image/'))
-    .map((f) => (f.mime === FOLDER ? <FolderName key={f.id} name={f.name} /> : <FileLink key={f.id} f={f} />));
+    .map((f) =>
+      f.mime === FOLDER ? (
+        <FolderName key={f.id} name={f.name} />
+      ) : f.mime.startsWith('audio/') ? (
+        <SoundLink key={f.id} id={f.id} name={f.name} fallback={<FileLink f={f} />} />
+      ) : (
+        <FileLink key={f.id} f={f} />
+      ),
+    );
 
 const FOLDER = 'inode/directory';
 
