@@ -1,6 +1,6 @@
 # Terms
 
-Effective December 17, 2026
+Effective December 19, 2026
 
 These terms are between you and PIOTEE LLC, a Wyoming limited liability company at
 440 N Barranca Ave #3696, Covina, CA 91723, USA ("we"). Contact: [support@handline.dev](mailto:support@handline.dev).
