@@ -1,4 +1,5 @@
 // The second step of New workspace: its name, offered from the tile, the folder or the repository, and where it works; Create makes it.
+import { useKept } from '@handline/app-react';
 import { useDirectory, useRead, useWrite, why } from '@handline/app-data';
 import { ArrowLeft, FolderOpen, Plus } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -53,7 +54,7 @@ function useCreating(operation: string | null, name: string, onMade: (m: Made) =
 
 export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () => void; onMade: (m: Made) => void }) {
   const taken = useTakenNames();
-  const [typed, setTyped] = useState(() => freeName(draft.base, taken));
+  const [typed, setTyped] = useKept('new-workspace:name', freeName(draft.base, taken));
   const [operation, setOperation] = useState<string | null>(null);
   const create = useWrite('workspace.create');
   const clone = useWrite('folder.clone');

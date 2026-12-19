@@ -8,7 +8,7 @@ import { useLost } from '#src/connection/lost.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { LATER_NOW, LaterItems, LaterMenu } from '#src/requests/LaterMenu.tsx';
 import { OpenItems } from '#src/layout/openable.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { ContextMenu, Menu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
@@ -54,7 +54,7 @@ export function NoPick({ off, children }: { off?: boolean; children: ReactNode }
 /** Holds the picked rows of one Requests view; the Alerts popover has none, so its rows only open. */
 export function PickProvider({ children }: { children: ReactNode }) {
   // Kept with the tab, as its open row is: leaving Requests and coming back keeps what was checked.
-  const [picked, setPicked] = useTabState('picked', new Map<string, Picked>());
+  const [picked, setPicked] = useKept('picked', new Map<string, Picked>());
   const rowBusy = useRowBusy();
   const [hint, setHint] = useState<ReadonlySet<string> | null>(null);
   const list = useRef<HTMLDivElement>(null);

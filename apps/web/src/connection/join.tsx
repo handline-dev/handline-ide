@@ -1,6 +1,7 @@
 // Join with a link: the link and Join; an invite (opened from its page, or pasted) shows its cluster, who invites and the role, then Sign in,
 // the name and Join, or Not now (the invite stays) or Decline invite. Joined, it lands on that cluster's own page.
 
+import { useKept } from '@handline/app-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
 import { KeyRound } from 'lucide-react';
@@ -63,10 +64,10 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     toast(`Joined ${c.name}`);
     goPage(spaceOf(c.id, 'welcome'), c.name);
   };
-  const [link, setLink] = useState(given);
-  const [step, setStep] = useState(isInvite(given) ? 1 : 0);
+  const [link, setLink] = useKept('join:link', given);
+  const [step, setStep] = useKept('join:step', isInvite(given) ? 1 : 0);
   useClipboardInvite(!given, (v) => setLink((l) => l || v));
-  const [name, setName] = useState('');
+  const [name, setName] = useKept('join:name', '');
   const call = useAction();
   const signin = useInviteSignIn(link, step === 1, (email) => {
     setName(nameFromEmail(email));

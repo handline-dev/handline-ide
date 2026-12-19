@@ -7,7 +7,7 @@ import { GitBranch } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { useFocused } from '#src/layout/focus.ts';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import { BarSlot, CommentBar, useChatSender } from '#src/changes/CommentBar.tsx';
 import { Elsewhere, File } from '#src/changes/DiffFile.tsx';
 import { placeSent } from '#src/changes/DiffRows.tsx';
@@ -37,9 +37,9 @@ export function Changes({ agent }: { agent: string }) {
   const noPulls = useWorktrees({ owner: agent }).data?.prs_unavailable;
   // The branch the worktree merges into, as its row names it: main in most repos, master or another where the repo says so.
   const base = row?.base || 'main';
-  const [against, setAgainst] = useTabState<'head' | 'base'>('against', 'base');
+  const [against, setAgainst] = useKept<'head' | 'base'>('against', 'base');
   // The files folded shut; the rest are open. A fold drops the paths no longer in the diff, so the list never outgrows it.
-  const [shut, setShut] = useTabState<string[]>('shut', []);
+  const [shut, setShut] = useKept<string[]>('shut', []);
   const diff = useRead('worktree.diff', { path, against }, { enabled: path !== '', refetchMs: AGAIN_MS });
   const drafts = useLineDrafts(agentPlace(agent));
   const boxes = useOpenBoxes(drafts);

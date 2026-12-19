@@ -1,5 +1,6 @@
 // Pairing this browser: the code from `hl device pair`, or a link from Settings › Devices › Connect a device (`#pair=<code>`), whose page
 // first offers the Handline app, which opens the same link as handline://, or this browser, which pairs by itself.
+import { useKept } from '@handline/app-react';
 import { type Invite, invite as inviteOf } from '@handline/app-core/devices';
 import type { KV } from '@handline/app-core/shared';
 import { webSocketTransport } from '@handline/client';
@@ -60,7 +61,7 @@ function PairForm({
   onPaired: (token: string) => void;
   invite: string | null;
 }) {
-  const [text, setText] = useState(invite ?? '');
+  const [text, setText] = useKept('pair:code', invite ?? '');
   const [busy, setBusy] = useState(!!invite);
   const pair = (code: string) =>
     pairWith({ url, pasted: code, store: storage, open: webSocketTransport, name: deviceName() }).then(onPaired, (e: unknown) => {

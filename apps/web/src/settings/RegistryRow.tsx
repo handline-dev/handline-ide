@@ -185,6 +185,7 @@ function Typed({ s, busy, put }: { s: SettingItem; busy: boolean; put: (v: unkno
     <div className={s.kind === 'int' ? 'w-24' : 'w-64'}>
       <Input
         aria-label={s.label}
+        // eslint-disable-next-line kept/use-kept -- saved or dropped on blur, so leaving the tab leaves nothing unsaved
         value={text}
         inputMode={s.kind === 'int' ? 'numeric' : undefined}
         disabled={busy}

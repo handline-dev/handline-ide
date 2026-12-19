@@ -4,7 +4,7 @@ import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useAgentContext, useAgentMemory, useWrite } from '@handline/app-data';
 import { AnimatePresence } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useKept } from '@handline/app-react';
 import { Block } from '#src/settings/Meter.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -20,15 +20,21 @@ const preview = (text: string) => text.replace(/\n\s*\n+/g, '\n').trim();
 export function Role({ agent }: { agent: string }) {
   const context = useAgentContext(agent).data;
   const set = useWrite('agent.context.set', agent);
-  const [open, setOpen] = useState<Part>();
+  const [open, setOpen] = useKept<Part | undefined>(`context-open:${agent}`, undefined);
   const keep = useKeepPlace(open);
   if (!context) return null;
-  const save = (part: Part, text: string) => {
-    if (text.trim() === (context[part]?.text ?? '').trim()) return setOpen(undefined);
+  const save = (part: Part, text: string, saved: () => void) => {
+    if (text.trim() === (context[part]?.text ?? '').trim()) {
+      saved();
+      return setOpen(undefined);
+    }
     set.mutate(
       { agent, [part]: text },
       {
-        onSuccess: () => setOpen((o) => (o === part ? undefined : o)),
+        onSuccess: () => {
+          saved();
+          setOpen((o) => (o === part ? undefined : o));
+        },
       },
     );
   };
@@ -59,9 +65,10 @@ export function Role({ agent }: { agent: string }) {
             <AnimatePresence initial={false}>
               {open === part && (
                 <RoleEditor
+                  name={`context-draft:${agent}:${part}`}
                   initial={context[part]?.text ?? ''}
                   busy={set.isPending}
-                  save={(text) => save(part, text)}
+                  save={(text, saved) => save(part, text, saved)}
                   close={() => setOpen(undefined)}
                 />
               )}

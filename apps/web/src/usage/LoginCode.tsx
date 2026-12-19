@@ -1,8 +1,9 @@
 // The code step every login shares, on this Mac or another machine: the login page opens in the browser and a modal takes its code.
+import { useKept } from '@handline/app-react';
 import { loginRunning } from '@handline/app-core/usage';
 import { useAccounts, useWrite, why } from '@handline/app-data';
 import { Check } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
@@ -22,7 +23,7 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
   const cancelLogin = useRef(() => cancel.mutate({ login_id: loginId }));
   // Closed any way but a sent code or an ended login (Esc, Cancel): the login ends too.
   useEffect(() => () => void (finished.current || cancelLogin.current()), []);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useKept('login:code', '');
   const a = useAccounts().data?.accounts.find((x) => x.name === name);
   const ended = a?.login?.login_id === loginId && !loginRunning(a);
   useEffect(() => {

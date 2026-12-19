@@ -3,7 +3,7 @@
 import { fileGroups } from '@handline/app-core/tasks';
 import { MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import type { ViewFile } from '#src/changes/DiffView.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
@@ -19,7 +19,7 @@ export function FileIndex({
   current: number;
   onPick: (i: number) => void;
 }) {
-  const [filter, setFilter] = useTabState('file-filter', '');
+  const [filter, setFilter] = useKept('file-filter', '');
   const groups = fileGroups(
     files.map((f) => f.path),
     filter,

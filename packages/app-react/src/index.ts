@@ -95,3 +95,5 @@ export function useNow(ms: number | null = 60_000): number {
   }, [ms]);
   return now;
 }
+export { keptStore } from '#src/keptStore.ts';
+export { KeptScope, type KeptOptions, type KeptStorage, kept, sweepKept, useKept, setKeptStorage } from '#src/kept.ts';

@@ -157,3 +157,42 @@ export const asyncClickRule = {
     };
   },
 };
+
+// A value typed or picked in an input is kept when its tab is left only through useKept (@handline/app-react); plain useState loses it
+// on a tab switch. keptRule refuses useState whose value an input, a text area, a select or a field component shows.
+const FIELD = /^(input|textarea|select)$|(Input|Field|Area|Select|Picker|Stepper)$/;
+const SHOWN = new Set(['value', 'checked', 'defaultValue']);
+
+const elementName = (n) => (n.type === 'JSXIdentifier' ? n.name : n.type === 'JSXMemberExpression' ? n.property.name : '');
+
+const fromUseState = (variable) =>
+  variable?.defs.some((d) => {
+    const init = d.node.type === 'VariableDeclarator' ? d.node.init : null;
+    const callee = init?.type === 'CallExpression' ? init.callee : null;
+    const named = callee?.type === 'Identifier' ? callee.name : callee?.type === 'MemberExpression' ? callee.property.name : '';
+    return d.node.id.type === 'ArrayPattern' && d.node.id.elements[0]?.name === variable.name && named === 'useState';
+  });
+
+export const keptRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: { kept: 'Keep what an input shows with useKept (@handline/app-react), so leaving the tab does not lose it.' },
+  },
+  create(context) {
+    return {
+      JSXAttribute(node) {
+        if (!SHOWN.has(node.name.name) || node.value?.type !== 'JSXExpressionContainer') return;
+        if (!FIELD.test(elementName(node.parent.name))) return;
+        const expr = node.value.expression;
+        if (expr.type !== 'Identifier') return;
+        let scope = context.sourceCode.getScope(node);
+        while (scope) {
+          const variable = scope.set.get(expr.name);
+          if (variable) return void (fromUseState(variable) && context.report({ node, messageId: 'kept' }));
+          scope = scope.upper;
+        }
+      },
+    };
+  },
+};

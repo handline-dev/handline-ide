@@ -1,4 +1,5 @@
 import { baseName } from '#src/format/path.ts';
+import { useKept } from '@handline/app-react';
 import { useRead, useRepos } from '@handline/app-data';
 import { ArrowRight, FolderGit2, FolderOpen, GitBranch, Plus } from 'lucide-react';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
@@ -16,7 +17,7 @@ export const nameOf = (folder: string) => workspaceNameOf(baseName(folder));
 
 /** Where no folder picker is (a browser): the folder typed. */
 function Typed({ go }: { go: (folder: string) => void }) {
-  const [folder, setFolder] = useState('');
+  const [folder, setFolder] = useKept('new-workspace:folder', '');
   const ready = !!folder.trim();
   const submitFolder = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -38,7 +39,7 @@ function Typed({ go }: { go: (folder: string) => void }) {
 
 /** Clone: the repository's address; it is cloned on the machine the name step picks, and the team is made on it. */
 function Clone({ go }: { go: (url: string) => void }) {
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useKept('new-workspace:url', '');
   const ready = !!url.trim();
   const submitClone = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();

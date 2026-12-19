@@ -61,6 +61,7 @@ export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
           <input
             autoFocus
             aria-label="Workspace name"
+            // eslint-disable-next-line kept/use-kept -- saved or dropped on blur, so leaving the tab leaves nothing unsaved
             value={typed}
             ref={box}
             onChange={(e) => setTyped(asName(e.target.value))}

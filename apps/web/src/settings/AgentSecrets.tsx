@@ -1,6 +1,7 @@
 // An agent's secrets: each by name with when it was set and Replace; a value is pasted in or read from a file and saved, never shown back.
 import { useRead, useWrite } from '@handline/app-data';
 import { Check, File as FileIcon } from 'lucide-react';
+import { useKept } from '@handline/app-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { day } from '@handline/app-core/shared';
@@ -24,7 +25,7 @@ export function Secrets({ agent }: { agent: string }) {
       {own.map((s) =>
         replacing === keyOf(s) ? (
           <Row key={keyOf(s)} label={named(s.name)}>
-            <Paste agent={agent} name={s.name} runsOnly={s.runs_only} done={() => setReplacing(undefined)} cancelable />
+            <Paste agent={agent} slot={keyOf(s)} name={s.name} runsOnly={s.runs_only} done={() => setReplacing(undefined)} cancelable />
           </Row>
         ) : (
           <Row key={keyOf(s)} label={named(s.name)} end={<Button onClick={() => setReplacing(keyOf(s))}>Replace</Button>}>
@@ -44,25 +45,33 @@ export function Secrets({ agent }: { agent: string }) {
  * empties once it is kept. Runs only starts as the secret's own when it is replaced. */
 function Paste({
   agent,
+  slot,
   name,
   done,
   cancelable = false,
   runsOnly = false,
 }: {
   agent: string;
+  /** Which row's draft this is: the secret it replaces, or new. */
+  slot: string;
   name: string;
   done?: () => void;
   cancelable?: boolean;
   runsOnly?: boolean;
 }) {
   const set = useWrite('secret.set');
-  const [value, setValue] = useState('');
-  const [file, setFile] = useState<string>();
-  const [runs, setRuns] = useState(runsOnly);
+  const [value, setValue, dropValue] = useKept(`secret:${agent}:${slot}:value`, '', { secret: true });
+  const [file, setFile, dropFile] = useKept<string | undefined>(`secret:${agent}:${slot}:file`, undefined, { secret: true });
+  const [runs, setRuns, dropRuns] = useKept(`secret:${agent}:${slot}:runs`, runsOnly);
   const picker = useRef<HTMLInputElement>(null);
   const clear = () => {
-    setValue('');
-    setFile(undefined);
+    dropValue();
+    dropFile();
+  };
+  const leave = () => {
+    clear();
+    dropRuns();
+    done?.();
   };
   const save = () =>
     value &&
@@ -70,10 +79,7 @@ function Paste({
     set.mutate(
       { agent, name, value, runs_only: runs },
       {
-        onSuccess: () => {
-          clear();
-          done?.();
-        },
+        onSuccess: leave,
       },
     );
   const pick = async (input: HTMLInputElement) => {
@@ -99,7 +105,7 @@ function Paste({
             value={value}
             className="pr-8"
             onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => (e.key === 'Escape' ? done?.() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
+            onKeyDown={(e) => (e.key === 'Escape' ? leave() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
           />
         )}
         <button
@@ -119,7 +125,7 @@ function Paste({
       </label>
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {done && name && cancelable && (
-          <Button variant="ghost" onClick={done}>
+          <Button variant="ghost" onClick={leave}>
             Cancel
           </Button>
         )}
@@ -133,7 +139,7 @@ function Paste({
 
 /** A new secret: its name typed in the label's place, then its value. */
 function NewSecret({ agent }: { agent: string }) {
-  const [name, setName] = useState('');
+  const [name, setName, dropName] = useKept(`secret:${agent}:new:name`, '');
   return (
     <Row
       label={named(
@@ -146,7 +152,7 @@ function NewSecret({ agent }: { agent: string }) {
         />,
       )}
     >
-      <Paste agent={agent} name={name} done={() => setName('')} />
+      <Paste agent={agent} slot="new" name={name} done={dropName} />
     </Row>
   );
 }

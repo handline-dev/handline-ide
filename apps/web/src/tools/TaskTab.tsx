@@ -55,7 +55,7 @@ import { TaskLoading } from '#src/tools/TaskLoading.tsx';
 import { Clamped } from '#src/ui/Clamped.tsx';
 import { Disclosure, SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 
 const CLOSED = ['done', 'discarded'];
 
@@ -95,7 +95,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   useTaskSeen(id);
   const scroller = useRef<HTMLDivElement>(null);
   // The comment the box below answers, picked by Reply or a comment's Reference.
-  const [replyTo, setReplyTo] = useTabState<TaskReply | null>('reply', null);
+  const [replyTo, setReplyTo] = useKept<TaskReply | null>('reply', null);
   // Files dropped anywhere on the task go with the next comment, as in the chat.
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);

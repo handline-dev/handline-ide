@@ -7,6 +7,9 @@
     ".": "./src/index.ts",
     "./near-end": "./src/near-end.ts"
   },
+  "imports": {
+    "#src/*": "./src/*"
+  },
   "scripts": {
     "typecheck": "tsc -p .",
     "lint": "eslint ."

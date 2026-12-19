@@ -28,7 +28,7 @@ import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
@@ -72,7 +72,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   // measure decides both columns: a CSS container query beside it reads the unrounded width and could hide the detail it makes room for.
   const box = useRef<HTMLDivElement>(null);
   // The list's width beside the task, dragged on the handle between them; kept with the tab.
-  const [listWidth, setListWidth] = useTabState('list-width', 416);
+  const [listWidth, setListWidth] = useKept('list-width', 416);
   const boxWidth = useSize(box, (el) => el.clientWidth, Infinity);
   const split = boxWidth >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pick = usePick();

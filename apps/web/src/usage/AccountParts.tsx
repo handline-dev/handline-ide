@@ -1,8 +1,9 @@
 import { Check } from 'lucide-react';
 // The modals of an opened account row: Rename and Remove.
+import { useKept } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { useNameOf, useWrite } from '@handline/app-data';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
@@ -17,7 +18,7 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
   const nameOf = useNameOf();
   const plan = useWrite('account.remove', a.name);
   const remove = useWrite('account.remove', a.name);
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useKept('account:remove-typed', '');
   const { mutate: dryRun } = plan;
   useEffect(() => dryRun({ account: a.name, dry_run: true }), [dryRun, a.name]);
   const would = plan.data?.would_remove === true;
@@ -68,7 +69,7 @@ export function renameAccount(a: Account) {
 
 function RenameModal({ account: a, close }: { account: Account; close: Close<void> }) {
   const save = useSetOne(a.name);
-  const [label, setLabel] = useState(a.label);
+  const [label, setLabel] = useKept('account:label', a.label);
   const submit = () => {
     if (save.isPending) return;
     if (label.trim() === a.label) return close();

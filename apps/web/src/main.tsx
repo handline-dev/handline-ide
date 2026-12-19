@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Connect } from '#src/connection/Connect.tsx';
+import { TabId } from '#src/persist/tabState.ts';
 import { InCluster, SpaceCluster, splitSpace, useJoined, useJoinedReady } from '#src/connection/clusters.tsx';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
 import { Gallery } from '#src/Gallery.tsx';
@@ -167,8 +168,12 @@ function App() {
         <StatusRow />
       </div>
       {/* Settings after the town, which it covers when opened from there (the bottom bar, a person's card). */}
-      <TownMode />
-      <Settings />
+      <TabId.Provider value="town">
+        <TownMode />
+      </TabId.Provider>
+      <TabId.Provider value="settings">
+        <Settings />
+      </TabId.Provider>
       <PaletteHost />
       {/* Fixed top-left; right of the Mac window buttons in the shell (shellInsets.ts). Last in the page: the shell
           takes the last region drawn where drag strips and this overlap. */}

@@ -1,5 +1,6 @@
 // A workspace's folders: each with its git or plain mark, the default tagged, the agents working in it, its worktree setup and
 // worktrees, a remove on hover; Add folder at the end.
+import { useKept } from '@handline/app-react';
 import { useAgents, useNameOf, useRead, useRepos, useWrite } from '@handline/app-data';
 import { Folder, FolderPlus, GitBranch, Plus, X } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -24,7 +25,7 @@ export function AddFolder({
   row?: string;
 }) {
   const set = useWrite('workspace.set');
-  const [typing, setTyping] = useState<string | null>(null);
+  const [typing, setTyping] = useKept<string | null>(`add-folder:${wsKey}`, null);
   const send = (path: string) =>
     set.mutate(
       { workspace: wsKey, add_folder: path },

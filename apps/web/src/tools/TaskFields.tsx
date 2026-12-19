@@ -3,7 +3,7 @@ import { ownerOf } from '@handline/app-core/shared';
 import { assignGroups } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { useAgents, useDirectory, useNameOf, useRead, useWrite } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
+import { useMe, useKept } from '@handline/app-react';
 import { ChevronDown, Flag, Hourglass, Timer, User } from 'lucide-react';
 import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
 import { HelperTag } from '#src/ui/HelperTag.tsx';
@@ -118,7 +118,7 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
   const clockNow = useLeft(t);
   const edit = useWrite('task.edit');
   const [shown, setShown] = useState(false);
-  const [typed, setTyped] = useState(value ?? '');
+  const [typed, setTyped] = useKept(`time-box:${id}`, value ?? '');
   const [custom, setCustom] = useState(false);
   const ok = !!typed && DURATION.test(typed.trim());
   const save = (b: string) => {

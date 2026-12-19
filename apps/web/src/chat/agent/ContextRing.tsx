@@ -143,6 +143,7 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
               autoFocus
               inputMode="numeric"
               aria-label="Context limit, in thousands of tokens"
+              // eslint-disable-next-line kept/use-kept -- saved or dropped on blur, so leaving the tab leaves nothing unsaved
               value={typed}
               onFocus={(e) => e.target.select()}
               onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}

@@ -8,7 +8,7 @@ import { type ReactNode } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
+import { useKept } from '@handline/app-react';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 
 // @sort-keys
@@ -57,7 +57,7 @@ export function foldTurn<T extends { p: PendingRequest; cluster: string }>(rows:
 const SHUT_AT_FIRST = false;
 
 export function GroupRow({ kind, rows, children }: { kind: string; rows: PendingRequest[]; children: ReactNode }) {
-  const [open, setOpen] = useTabState(`group-open:${kind}`, SHUT_AT_FIRST);
+  const [open, setOpen] = useKept(`group-open:${kind}`, SHUT_AT_FIRST);
   const busy = usePending('proposal.decide').find((w) => rows.some((p) => Number(p.id) === w.proposal))?.decision;
   const act = useRowActions();
   const lost = useLost();
