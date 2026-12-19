@@ -167,6 +167,7 @@ export function ZoneHighlight() {
       removeEventListener('drop', ended);
     };
   }, []);
+  // Over a web page laid over Town's layer (layer 40, page 41, its marks 42), which would hide the drop place under it; under menus (z-50).
   return (
     <>
       <motion.div
@@ -174,13 +175,13 @@ export function ZoneHighlight() {
         initial={false}
         animate={{ ...box, opacity: on ? 1 : 0 }}
         transition={{ ...(glide ? spring : { duration: 0 }), opacity: { duration: 0.1 } }}
-        className={`pointer-events-none fixed z-40 rounded-md ${wide ? 'bg-accent/30' : 'border-2 border-accent bg-accent/10'}`}
+        className={`pointer-events-none fixed z-45 rounded-md ${wide ? 'bg-accent/30' : 'border-2 border-accent bg-accent/10'}`}
       />
       {on && second && (
         <div
           aria-hidden
           style={second}
-          className="pointer-events-none fixed z-40 rounded-md border-2 border-dashed border-accent bg-accent/10"
+          className="pointer-events-none fixed z-45 rounded-md border-2 border-dashed border-accent bg-accent/10"
         />
       )}
     </>
