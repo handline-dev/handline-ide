@@ -28,9 +28,10 @@ import (
 
 // Register adds the chat writes to the server's table.
 // tell is what follows a task the writes open or settle once it has committed; runs is the terminal host's side of the founder's `!`
-// messages (nil: none); spoke is told each person's chat message that went to an agent (nil: no one is).
-func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Runner, spoke func(c *rpc.Conn, agent string)) {
-	w := &writes{e, tell, attachments.New(e.Home), runs, spoke}
+// messages (nil: none); spoke is told each person's chat message that went to an agent (nil: no one is); answers answers the question an
+// agent waits on with a person's message (nil: none is).
+func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Runner, spoke func(c *rpc.Conn, agent string), answers Answerer) {
+	w := &writes{e, tell, attachments.New(e.Home), runs, spoke, answers}
 	s.Register("chat.send", rpc.Method{Waits: true, Handler: w.send, Refresh: w.refreshSend})
 	s.Register("chat.send_now", rpc.Method{Waits: true, Handler: w.sendNow})
 	s.Register("chat.cancel", rpc.Method{Waits: true, Handler: w.cancel})
@@ -43,11 +44,12 @@ func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Run
 }
 
 type writes struct {
-	e      *supervisor.Env
-	tell   taskwrites.Teller
-	images *attachments.Store
-	runs   Runner
-	spoke  func(c *rpc.Conn, agent string)
+	e       *supervisor.Env
+	tell    taskwrites.Teller
+	images  *attachments.Store
+	runs    Runner
+	spoke   func(c *rpc.Conn, agent string)
+	answers Answerer
 }
 
 // said tells spoke a person's message to agent that went.
@@ -284,6 +286,12 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	body = strings.TrimSpace(textsafe.Text(body))
 	if cmdruns.IsCommand(body) && c.Caller.Role == "owner" { // a command runs on the daemon's machine: the founder's, as shell.open
 		return w.sendCommand(c, p, agent, body)
+	}
+	if actor.IsPerson(c.Caller.Actor()) && len(ids)+len(refs) == 0 && parent == 0 && len(attachments.Refs(body)) == 0 {
+		if out, handled, err := w.sendAnswer(c, agent, body); handled || err != nil {
+			w.said(c, agent, err)
+			return out, err
+		}
 	}
 	if w.runs != nil && actor.IsPerson(c.Caller.Actor()) {
 		if err := w.runs.SettleRuns(); err != nil { // a command that just ended rides on this message, not a later one

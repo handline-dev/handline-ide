@@ -648,3 +648,31 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 		t.Fatalf("bob's search: %v", where)
 	}
 }
+
+// A person's message that answered a question names the prompt's line, so the app draws the answer once, as the person's line.
+func TestAMessageThatAnsweredAQuestionNamesThePromptLine(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	for _, q := range []string{
+		"INSERT INTO prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at, answered_at, answer_ok, " +
+			"answer_label, answer_note) VALUES(7, '" + bob + "', 'question', 'f', 'Which work?', '[]', '{\"source\":\"stream\"}', 5, 5, 6, 6, 1, 'Answered', 'that one')",
+		"INSERT INTO requests(id, ts, requester, target, body, state, kind, answers_prompt) VALUES(1, 6, 'p1', '" + bob + "', 'that one', 'landed', 'say', 7)",
+		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 7, 'p1', '" + bob + "', 'thanks', 'queued', 'say')",
+	} {
+		if _, err := e.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	messages, items := chatOf(t, e, bob)
+	var prompt any
+	for _, it := range items {
+		if it["kind"] == "prompt" {
+			prompt = it["id"]
+		}
+	}
+	if len(messages) != 2 || prompt == nil || messages[0]["answers"] != prompt || messages[1]["answers"] != nil {
+		t.Fatalf("answers %v and %v, prompt line %v", messages[0]["answers"], messages[1]["answers"], prompt)
+	}
+}
