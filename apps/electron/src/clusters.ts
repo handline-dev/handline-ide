@@ -12,7 +12,7 @@ import { removedNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
-import type { BrowserCode, Provider } from '#src/browser-signin.ts';
+import type { BrowserCode, BrowserSignIn, Provider } from '#src/browser-signin.ts';
 import type { AppUpdating } from '#src/app-state.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
@@ -42,7 +42,7 @@ export interface ClusterDeps {
   /** `hl device leave` on an engine's home: the person's membership at the account server ends from this Mac. */
   leaveMembership(home: string): Promise<void>;
   /** The one-time code and its verifier a browser sign-in at `server` with `provider` gives (browser-signin.ts). */
-  browserCode(server: string, provider: Provider): Promise<BrowserCode>;
+  browserCode(server: string, provider: Provider): Promise<BrowserSignIn>;
   /** What the engine's home joined (joined.ts joinedOf), or, made that cluster's master, itself at its port; null for neither. */
   joined(home: string, port: number | undefined): Joined | null;
   /** The engine's protected store, removed with its home on Leave. */
@@ -217,10 +217,13 @@ export class Clusters {
     }
     if (!provider) return '';
     const got = await this.d.browserCode(i.server, provider);
-    fs.mkdirSync(home, { recursive: true });
     try {
-      return await this.d.signIn(link, home, got);
+      fs.mkdirSync(home, { recursive: true });
+      const email = await this.d.signIn(link, home, got);
+      got.finish(true);
+      return email;
     } catch (e) {
+      got.finish(false);
       this.remove(home);
       throw e;
     }

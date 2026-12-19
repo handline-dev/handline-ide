@@ -48,6 +48,7 @@ func startSignInPage(server, provider string) (*SignInPage, error) {
 		return nil, fmt.Errorf("no sign-in with %q", provider)
 	}
 	route, state := random(16), random(24)
+	base := strings.TrimRight(server, "/")
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -61,12 +62,12 @@ func startSignInPage(server, provider string) (*SignInPage, error) {
 			return
 		}
 		code := q.Get("code")
-		said := "Signed in"
+		page := "done"
 		if code == "" {
-			said = "Not signed in"
+			page = "failed"
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Handline</title><body style="font:17px system-ui;margin:3em">%s</body>`, said)
+		// The browser goes on to the account server's own page, so every sign-in page looks the same.
+		http.Redirect(w, r, base+"/v1/signin/"+page, http.StatusFound)
 		select {
 		case p.got <- code:
 		default:
@@ -74,7 +75,7 @@ func startSignInPage(server, provider string) (*SignInPage, error) {
 	})}
 	go func() { _ = p.srv.Serve(ln) }()
 	back := fmt.Sprintf("http://%s/%s", ln.Addr(), route)
-	p.url = fmt.Sprintf("%s/v1/signin/%s?%s", strings.TrimRight(server, "/"), provider, url.Values{"redirect_uri": {back}, "state": {state},
+	p.url = fmt.Sprintf("%s/v1/signin/%s?%s", base, provider, url.Values{"redirect_uri": {back}, "state": {state},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"}}.Encode())
 	return p, nil
 }

@@ -33,6 +33,7 @@ function world() {
   const removed = new Map<string, string[]>();
   const notes: string[] = [];
   const signIns: { home: string; code?: string }[] = [];
+  const finished: boolean[] = [];
   const membershipsLeft: string[] = [];
   let codes = 0;
   const d: ClusterDeps = {
@@ -45,7 +46,11 @@ function world() {
       signIns.push({ home, code: got && `${got.code} ${got.verifier}` });
       return 'mina.k@example.com';
     },
-    browserCode: async (server, provider) => ({ code: `${server}|${provider}|${++codes}`, verifier: 'v' }),
+    browserCode: async (server, provider) => ({
+      code: `${server}|${provider}|${++codes}`,
+      verifier: 'v',
+      finish: (ok) => void finished.push(ok),
+    }),
     leaveMembership: async (home) => void membershipsLeft.push(home),
     join: async (link, home, name) => {
       if (refuse) throw new Error(refuse);
@@ -131,6 +136,7 @@ function world() {
   return {
     d,
     signIns,
+    finished,
     membershipsLeft,
     kept: () => kept,
     engines,
@@ -520,6 +526,7 @@ test("an invite signs in on a home of its own, found again by its ticket, and jo
   const home = w.signIns[0].home;
   assert.equal(path.dirname(home), `${w.d.home}-clusters`);
   assert.equal(w.signIns[0].code, 'https://accounts.test|github|1 v');
+  assert.deepEqual(w.finished, [true], 'the browser is told the code signed in');
   assert.equal(await c.signInInvite(INVITE), 'mina.k@example.com', 'the sheet opened again finds the kept sign-in');
   assert.deepEqual(w.signIns[1], { home, code: undefined });
   const got = await c.join({ link: INVITE, name: 'Mina K' });
@@ -550,6 +557,7 @@ test('a refused invite sign-in leaves no home behind', async () => {
   const c = new Clusters(w.d);
   w.refuse('invalid_invite');
   await assert.rejects(c.signInInvite(INVITE, 'google'), /invalid_invite/);
+  assert.deepEqual(w.finished, [false], 'the browser is shown the error page');
   assert.equal(fs.existsSync(`${w.d.home}-clusters`) && fs.readdirSync(`${w.d.home}-clusters`).length > 0, false);
 });
 

@@ -2,7 +2,7 @@
 // Electron's own objects are injected, so this runs under node.
 import { PAGE_SETTINGS, type Fail, type ShellCluster, type ShellDaemon, type UpdateLooked } from '@handline/app-core/shared';
 import type { Methods } from '@handline/client';
-import type { BrowserCode } from '#src/browser-signin.ts';
+import type { BrowserCode, BrowserSignIn } from '#src/browser-signin.ts';
 import type { CliState } from '#src/cli.ts';
 import type { TokenAgain } from '#src/grant.ts';
 import { UPDATE_ACTS, type UpdateAct, type UpdateView } from '#src/update-flow.ts';
@@ -31,6 +31,7 @@ export const CHANNELS = {
   inviteSignIn: 'handline:inviteSignIn',
   inviteDecline: 'handline:inviteDecline',
   browserSignIn: 'handline:browserSignIn',
+  browserSignInDone: 'handline:browserSignInDone',
   leaveCluster: 'handline:leaveCluster',
   takeNotes: 'handline:takeNotes',
   notes: 'handline:notes',
@@ -157,7 +158,7 @@ export interface ClusterDeps {
   /** An invite link's sign-in: the email kept for it, else with a provider a new browser sign-in; '' with neither. */
   signIn(link: string, provider?: 'google' | 'github'): Promise<string>;
   /** A browser sign-in at the own master's account server with `provider`: the one-time code it comes back with. */
-  browserCode(provider: 'google' | 'github'): Promise<BrowserCode>;
+  browserCode(provider: 'google' | 'github'): Promise<BrowserSignIn>;
   /** Drops an invite this Mac signed in for but did not join: the sign-in kept for it goes. */
   decline(link: string): Promise<void>;
   /** Leaves that cluster; rejects with a sentence when it cannot. */
@@ -167,6 +168,8 @@ export interface ClusterDeps {
 }
 
 type Promoted = { number: number; handed_over: boolean };
+/** How long a browser sign-in's code waits for browserDone; its browser itself stops waiting sooner (browser-signin.ts). */
+const REDEEM_MS = 5 * 60_000;
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v);
 
 const OFFER_KEYS = ['link', 'address', 'code', 'name'];
@@ -176,6 +179,8 @@ const MAX_OFFER = 2048;
 export class ClusterCalls {
   private origin: string;
   private d: ClusterDeps;
+  /** The browser sign-ins whose code the page redeems now, by code: each one's browser waits for browserDone. */
+  private redeeming = new Map<string, (ok: boolean) => void>();
   constructor(origin: string, d: ClusterDeps) {
     this.origin = origin;
     this.d = d;
@@ -214,10 +219,23 @@ export class ClusterCalls {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     if (arg !== 'google' && arg !== 'github') return bad("browserSignIn takes 'google' or 'github'");
     try {
-      return { ok: true, ...(await this.d.browserCode(arg)) };
+      const { code, verifier, finish } = await this.d.browserCode(arg);
+      this.redeeming.set(code, finish);
+      setTimeout(() => this.redeeming.delete(code), REDEEM_MS).unref();
+      return { ok: true, code, verifier };
     } catch (err) {
       return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
     }
+  }
+  /** The page redeemed a browser sign-in's code: its browser is shown the Signed in page when that signed in, else the error page. */
+  browserDone(e: Sender, arg: unknown): Reply | Fail<'bad_request'> {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    const o = (typeof arg === 'object' && arg !== null ? arg : {}) as Record<string, unknown>;
+    const finish = typeof o.code === 'string' ? this.redeeming.get(o.code) : undefined;
+    if (!finish || typeof o.ok !== 'boolean') return bad('browserSignInDone takes { code, ok } of a browser sign-in');
+    this.redeeming.delete(o.code as string);
+    finish(o.ok);
+    return { ok: true };
   }
   async decline(e: Sender, arg: unknown): Promise<Reply | Fail<'cannot_decline'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');

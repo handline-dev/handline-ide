@@ -7,7 +7,14 @@ import { Refused } from '#src/ui/toastFailed.ts';
 const browserCode = async (p: Provider): Promise<BrowserCode> => {
   const r = await shell()!.browserSignIn!(p);
   if (!r.ok) throw new Refused(r.message);
-  return { code: r.code, verifier: r.verifier };
+  const code = r.code;
+  const finish = (ok: boolean) =>
+    void shell()!
+      .browserSignInDone?.({ code, ok })
+      .catch(() => {
+        // A finish that does not reach the shell only leaves the browser on its wait, which ends by itself on the error page.
+      });
+  return { code, verifier: r.verifier, finish };
 };
 
 export function useMasterSignIn() {

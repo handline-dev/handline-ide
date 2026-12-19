@@ -330,7 +330,7 @@ if (!app.requestSingleInstanceLock({ background })) {
   app.quit();
 } else {
   app.on('second-instance', (...[, , , data]) => (data as { background?: boolean } | undefined)?.background || show());
-  // A pairing link the app is opened with (the link page's Open in the Handline app); only the built app claims handline://.
+  // A handline:// link the app is opened with (open-link.ts); only the built app claims handline://.
   const links = new OpenLinks();
   app.on('open-url', (e, url) => {
     e.preventDefault();
@@ -430,7 +430,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       followGestures(win, webAct);
       await board.load(win);
     };
-    links.serve((url) => void openTo(openWindow, live, { screen: 'join', id: url, event: 'open-url' }));
+    links.serve((url) => void (url ? openTo(openWindow, live, { screen: 'join', id: url, event: 'open-url' }) : openWindow()));
     setMenu(openWindow, () => live()?.webContents, webAct);
     // The app lives in the tray: closing the last window leaves it running.
     app.on('activate', () => void openWindow());

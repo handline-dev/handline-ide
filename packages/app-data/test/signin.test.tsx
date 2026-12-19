@@ -17,11 +17,12 @@ it('a browser sign-in gives signin.start its code and reads signed in, with no c
     return m === 'signin.status' || m === 'signin.start' ? status(signedIn) : {};
   });
   const asked: Provider[] = [];
+  const finished: boolean[] = [];
   const v = probe(() =>
     useSignIn({
       browserCode: async (p) => {
         asked.push(p);
-        return { code: 'one-time', verifier: 'v' };
+        return { code: 'one-time', verifier: 'v', finish: (ok) => finished.push(ok) };
       },
     }),
   );
@@ -30,6 +31,7 @@ it('a browser sign-in gives signin.start its code and reads signed in, with no c
   await act(() => v.get().signIn('github'));
   await until(() => v.get().state === 'in', 'signed in');
   expect(asked).toEqual(['github']);
+  expect(finished, 'the browser is told the code signed in').toEqual([true]);
   expect(c.calls.find((x) => x.method === 'signin.start')?.params).toEqual({ code: 'one-time', code_verifier: 'v' });
   expect(v.get().code).toBeNull();
   expect(v.get().waiting).toBeNull();
@@ -49,6 +51,18 @@ it('a browser sign-in the person did not finish says why and starts nothing at t
   await act(() => v.get().signIn('google'));
   await until(() => v.get().error === 'Not signed in', 'the reason');
   expect(c.calls.some((x) => x.method === 'signin.start')).toBe(false);
+});
+
+it('a browser code the master could not redeem shows the browser the error page and says why here', async () => {
+  const signedIn = false;
+  const c = stubClient((m) => (m === 'signin.start' ? status(signedIn, 'invalid_grant') : m === 'signin.status' ? status(signedIn) : {}));
+  const finished: boolean[] = [];
+  const v = probe(() => useSignIn({ browserCode: async () => ({ code: 'c', verifier: 'v', finish: (ok) => finished.push(ok) }) }));
+  await mount(openStore(c), v.node);
+  await until(() => v.get().state === 'out', 'signed out');
+  await act(() => v.get().signIn('google'));
+  await until(() => v.get().error === 'invalid_grant', 'the reason');
+  expect(finished).toEqual([false]);
 });
 
 it("with no browser sign-in of the app's own, the code's page opens outside the app", async () => {

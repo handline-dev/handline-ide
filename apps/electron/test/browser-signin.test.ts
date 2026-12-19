@@ -4,26 +4,34 @@ import { createHash } from 'node:crypto';
 import { browserSignIn } from '#src/browser-signin.ts';
 import { inviteId, inviteOf, ownServer, signedInAs } from '#src/invite.ts';
 
-/** Opens the browser as the account server would send it back: to redirect_uri with `back`'s query and the state (or `state`). */
-const comeBack = (back: Record<string, string>, state?: string) => async (url: string) => {
+/** Opens the browser as the account server would send it back: to redirect_uri with `back`'s query and the state; `page` gets where
+ * the listener then sends the browser on to. */
+const comeBack = (back: Record<string, string>, page?: (to: Promise<string | null>) => void) => async (url: string) => {
   const u = new URL(url);
-  const q = new URLSearchParams({ ...back, state: state ?? u.searchParams.get('state')! });
+  const q = new URLSearchParams({ ...back, state: u.searchParams.get('state')! });
   const wrong = await fetch(`${u.searchParams.get('redirect_uri')}?${new URLSearchParams({ code: 'x', state: 'other' })}`);
   assert.equal(wrong.status, 404, 'a wrong state is not taken');
-  await fetch(`${u.searchParams.get('redirect_uri')}?${q}`);
+  const res = fetch(`${u.searchParams.get('redirect_uri')}?${q}`, { redirect: 'manual' });
+  page?.(res.then((r) => (r.status === 302 ? r.headers.get('location') : null)));
+  if (!page) await res;
 };
 
 test('the browser comes back to the loopback listener with the code; its address and the provider page are as the server reads them', async () => {
   let opened = '';
+  let to: Promise<string | null> = Promise.resolve(null);
   const got = await browserSignIn({
     server: 'https://accounts.test/',
     provider: 'github',
     open: (url) => {
       opened = url;
-      return comeBack({ code: 'c0de' })(url);
+      return comeBack({ code: 'c0de' }, (p) => {
+        to = p;
+      })(url);
     },
   });
   assert.equal(got.code, 'c0de');
+  got.finish(true);
+  assert.equal(await to, 'https://accounts.test/v1/signin/done', 'the browser waits for the redeem, then sees the Signed in page');
   const u = new URL(opened);
   assert.match(got.verifier, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(u.searchParams.get('code_challenge'), createHash('sha256').update(got.verifier).digest('base64url'));
@@ -33,12 +41,60 @@ test('the browser comes back to the loopback listener with the code; its address
   assert.ok(u.searchParams.get('state')!.length <= 128);
 });
 
-test('a sign-in not finished, or not come back in time, is refused', async () => {
+test('a sign-in not finished, not redeemed, or not come back in time, is refused and its browser shown the error page', async () => {
+  let to: Promise<string | null> = Promise.resolve(null);
   await assert.rejects(
-    browserSignIn({ server: 'https://a.test', provider: 'google', open: comeBack({ error: 'access_denied' }) }),
+    browserSignIn({
+      server: 'https://a.test',
+      provider: 'google',
+      open: comeBack({ error: 'access_denied' }, (p) => {
+        to = p;
+      }),
+    }),
     /Not signed in/,
   );
+  assert.equal(await to, 'https://a.test/v1/signin/failed');
+  const refused = await browserSignIn({
+    server: 'https://a.test',
+    provider: 'google',
+    open: comeBack({ code: 'c' }, (p) => {
+      to = p;
+    }),
+  });
+  refused.finish(false);
+  assert.equal(await to, 'https://a.test/v1/signin/failed');
+  const unheard = await browserSignIn({
+    server: 'https://a.test',
+    provider: 'google',
+    finishMs: 20,
+    open: comeBack({ code: 'c' }, (p) => {
+      to = p;
+    }),
+  });
+  assert.equal(await to, 'https://a.test/v1/signin/failed', 'a redeem that never says is shown as failed');
+  unheard.finish(true);
   await assert.rejects(browserSignIn({ server: 'https://a.test', provider: 'google', open: () => undefined, waitMs: 20 }), /timed out/);
+});
+
+test('a reload of the waiting tab gets the answer, and a tab closed while waiting still closes the listener', async () => {
+  let back = '';
+  const got = await browserSignIn({
+    server: 'https://a.test',
+    provider: 'github',
+    open: (url) => {
+      const u = new URL(url);
+      back = `${u.searchParams.get('redirect_uri')}?${new URLSearchParams({ code: 'c', state: u.searchParams.get('state')! })}`;
+      const gone = new AbortController();
+      void fetch(back, { signal: gone.signal }).catch(() => undefined);
+      setTimeout(() => gone.abort(), 20);
+    },
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  const reload = fetch(back, { redirect: 'manual' });
+  await new Promise((r) => setTimeout(r, 20));
+  got.finish(true);
+  assert.equal((await reload).headers.get('location'), 'https://a.test/v1/signin/done');
+  await assert.rejects(fetch(back), 'the listener is closed');
 });
 
 test('an invite link reads its ticket and account server; anything else is no invite', () => {
