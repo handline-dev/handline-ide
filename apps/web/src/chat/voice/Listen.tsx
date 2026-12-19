@@ -1,7 +1,9 @@
 import { Pause, Volume2 } from 'lucide-react';
-import { useEffect, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { shell } from '#src/shell.ts';
+import { VoicePicker } from '#src/chat/voice/VoicePicker.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { listen, useReading, useVoice } from '#src/chat/voice/voice.ts';
+import { listen, useNatural, useReading, useVoice } from '#src/chat/voice/voice.ts';
 
 /** Where message `id` is in the reader: speaking, paused or not being read. */
 export function useReadingOf(id: string) {
@@ -14,12 +16,25 @@ export function useReadingOf(id: string) {
 export function ListenButton({ id, who, text }: { id: string; who: string; text: string }) {
   const voice = useVoice();
   const { speaking, paused, reading } = useReadingOf(id);
+  const natural = useNatural();
+  const at = useRef<HTMLSpanElement>(null);
+  const [picking, setPicking] = useState(false);
   useMarkSentence(speaking || paused ? reading.sentence : null, speaking || paused ? (reading.line ?? null) : null);
   if (!voice) return null;
   const press = (e: MouseEvent<HTMLButtonElement>) => {
     if (speaking) voice.reader.pause();
     else if (paused) voice.reader.resume();
-    else listen(voice, { id, who, line: e.currentTarget.closest('.group') }, text);
+    else {
+      if (natural && !natural.asked) {
+        void shell()?.voice?.setNatural({ asked: true });
+        setPicking(true);
+      }
+      listen(voice, { id, who, line: e.currentTarget.closest('.group') }, text);
+    }
+  };
+  const menu = (e: MouseEvent) => {
+    e.preventDefault();
+    setPicking(true);
   };
   const button = (
     <IconButton
@@ -30,10 +45,17 @@ export function ListenButton({ id, who, text }: { id: string; who: string; text:
       {speaking ? <Pause size={14} /> : <Volume2 size={14} />}
     </IconButton>
   );
-  if (!speaking && !paused) return button;
+  const picker = <VoicePicker anchor={at} open={picking} onOpenChange={setPicking} />;
+  if (!speaking && !paused)
+    return (
+      <span ref={at} onContextMenu={menu} className="inline-flex">
+        {button}
+        {picker}
+      </span>
+    );
   const share = reading.totalMs > 0 ? Math.min(1, reading.elapsedMs / reading.totalMs) : 0;
   return (
-    <span className="relative grid size-7 place-items-center">
+    <span ref={at} onContextMenu={menu} className="relative grid size-7 place-items-center">
       <svg className="pointer-events-none absolute inset-0 -rotate-90" viewBox="0 0 28 28" aria-hidden>
         <circle cx="14" cy="14" r="13" fill="none" strokeWidth="2" className="stroke-border" />
         <circle
@@ -50,6 +72,7 @@ export function ListenButton({ id, who, text }: { id: string; who: string; text:
         />
       </svg>
       {button}
+      {picker}
     </span>
   );
 }

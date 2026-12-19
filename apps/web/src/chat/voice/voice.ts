@@ -1,5 +1,5 @@
 // The Mac app's one reader and one dictation (app-core voice), made once on window.handline.voice; none in a plain browser.
-import { voiceOfShell, type DictationState, type ReaderState, type Voice } from '@handline/app-core/voice';
+import { voiceOfShell, type DictationState, type ReaderState, type ShellVoiceEvent, type Voice } from '@handline/app-core/voice';
 import { useSyncExternalStore } from 'react';
 import { takeSound } from '#src/chat/sound.ts';
 import { shell } from '#src/shell.ts';
@@ -81,3 +81,23 @@ export function listen(voice: Voice, r: Omit<Reading, 'first'>, text: string) {
   takeSound(null);
   void voice.reader.speak(r.id, text);
 }
+
+/** The natural voice as the Mac tells it: the voice picked, speed, licence, model; null in a plain browser or before the first answer. */
+export type Natural = Extract<ShellVoiceEvent, { ev: 'natural' }>['natural'];
+let natural: Natural | null = null;
+const onNatural = (f: () => void) => {
+  const v = shell()?.voice;
+  if (!v) return () => {};
+  if (!natural)
+    void v.natural().then((r) => {
+      if (!r.ok) return;
+      natural = r.natural;
+      f();
+    });
+  return v.onEvent((e) => {
+    if (e.ev !== 'natural') return;
+    natural = e.natural;
+    f();
+  });
+};
+export const useNatural = (): Natural | null => useSyncExternalStore(onNatural, () => natural);
