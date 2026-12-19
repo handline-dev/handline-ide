@@ -33,6 +33,8 @@ type rig struct {
 	home string
 	env  *supervisor.Env
 	runs Runner
+	// answers is the prompts' side of a message that answers a question; nil, none is answered.
+	answers Answerer
 
 	spokeMu sync.Mutex
 	spoke   []string
@@ -62,7 +64,7 @@ func (r *rig) server(agent string) *rpc.Server {
 		r.spokeMu.Lock()
 		r.spoke = append(r.spoke, agent)
 		r.spokeMu.Unlock()
-	})
+	}, r.answers)
 	return s
 }
 

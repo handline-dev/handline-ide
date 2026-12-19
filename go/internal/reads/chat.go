@@ -52,7 +52,8 @@ const openedTask = "(kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l JOI
 	"AND r2.id > requests.id AND r2.requester = requests.requester AND r2.kind = 'task' AND r2." + reachedSQL + ")))"
 
 const requestSelect = "SELECT id, ref, ts, state_at, requester, target, state, body, " +
-	"delivered_at, typed_at, landed_at, parent_id, quote, kind, " +
+	"delivered_at, typed_at, landed_at, parent_id, quote, kind, answers_prompt, " +
+	"(SELECT first_seen FROM prompt_blocks WHERE id = requests.answers_prompt) AS answers_seen, " +
 	"(SELECT group_concat(task_id) FROM task_requests WHERE request_id = requests.id) AS tasks, " +
 	"(SELECT t.title FROM tasks t JOIN task_requests q ON q.task_id = t.id WHERE q.request_id = requests.id ORDER BY t.id LIMIT 1) AS task_title, " +
 	"(SELECT MIN(task_id) FROM task_requests WHERE request_id = requests.id) AS task_id FROM requests"
@@ -211,6 +212,9 @@ func (c *chat) messageOf(r row, f *msgFacts) map[string]any {
 		"parent": r.intOrNil("parent_id"), "kind": orEmpty(r["kind"]), "tasks": tasks}
 	if r["quote"] != nil {
 		m["quote"] = r.str("quote")
+	}
+	if r.set("answers_seen") {
+		m["answers"] = itemID(r.i("answers_seen"), itemPrompt, r.i("answers_prompt"))
 	}
 	if words := f.parents[r.i("id")]; words != "" {
 		m["parent_text"] = words

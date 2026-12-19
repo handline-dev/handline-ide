@@ -44,6 +44,8 @@ export type ChatMessage = {
   parent: number | null;
   /** The words of the parent message this one quotes, when it was sent with quote: as chat.send kept them, whitespace collapsed. Absent with no quote. */
   quote?: string;
+  /** For a person's message that answered the question its agent waited on (chat.send): the id of that kind prompt item, whose answer note holds the same words. The app draws the words once, as this message, and the question settled where it was asked. Absent on any other message. */
+  answers?: number;
   kind: string;
   tasks: {
     id: number;
