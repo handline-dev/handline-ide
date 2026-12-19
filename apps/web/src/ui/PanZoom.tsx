@@ -55,10 +55,14 @@ export function PanZoom({
         const p = local(ox, oy);
         zoomTo(s, p.x, p.y);
       },
-      onWheel: ({ event, delta: [, dy], pinching }) => {
+      // A scroll pans; Cmd + wheel zooms. A pinch, and Ctrl + wheel, arrive as onPinch.
+      onWheel: ({ event, delta: [dx, dy], pinching }) => {
         if (pinching || event.ctrlKey) return;
-        const p = local(event.clientX, event.clientY);
-        zoomTo(at.s * Math.exp(-dy * 0.002), p.x, p.y);
+        if (event.metaKey) {
+          const p = local(event.clientX, event.clientY);
+          return zoomTo(at.s * Math.exp(-dy * 0.002), p.x, p.y);
+        }
+        setView((v) => ({ ...(v ?? at), x: (v ?? at).x - dx, y: (v ?? at).y - dy }));
       },
     },
     {
