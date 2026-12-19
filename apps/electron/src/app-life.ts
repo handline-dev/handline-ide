@@ -8,12 +8,17 @@ import type { Settings, SettingsFile } from '#src/mode.ts';
 import type { TrayFollow, TrayUpdate } from '#src/tray.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { electronAsk, type Own } from '#src/own.ts';
+import type { Kept } from '#src/relaunch-look.ts';
 
-/** Hands Open at login to the system, and says whether this run was opened at login: then it keeps to the tray (no window, no dock icon)
- * until `shown` is called, when the person opens the window. */
-export function loginLaunch(openAtLogin: boolean, background: boolean): { hidden: () => boolean; shown: () => void } {
+/** Hands Open at login to the system, and says whether this run was opened at login, or relaunched from one still in the tray: then it
+ * keeps to the tray (no window, no dock icon) until `shown` is called, when the person opens the window. */
+export function loginLaunch(
+  openAtLogin: boolean,
+  background: boolean,
+  relaunched: Kept | null,
+): { hidden: () => boolean; shown: () => void } {
   applyOpenAtLogin(app, { packaged: app.isPackaged, on: openAtLogin });
-  let hidden = openedAtLogin(app, { packaged: app.isPackaged });
+  let hidden = openedAtLogin(app, { packaged: app.isPackaged }) || relaunched?.dock === false;
   if (hidden) app.setActivationPolicy('accessory');
   return {
     hidden: () => hidden,

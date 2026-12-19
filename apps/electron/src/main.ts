@@ -24,6 +24,7 @@ import { handleMacAccess } from '#src/mac-access-app.ts';
 import { handlePreview } from '#src/preview.ts';
 import { followMain } from '#src/follow-app.ts';
 import { keepPlace, savedFrame, savedRoute } from '#src/window-place.ts';
+import { keepWindowLook, relaunchedLook, showings } from '#src/relaunch-window.ts';
 import { createWindow } from '#src/app-window.ts';
 import type { Follower } from '#src/follow.ts';
 import { SettingsFile, type Link } from '#src/mode.ts';
@@ -259,6 +260,7 @@ function makeUpdater(composer: Composer, flow: UpdateFlow): Updater {
       idle: idleOf(composer),
       // The daemon keeps running; the relaunched app adopts it, or starts it again when it is of another build.
       restart: async () => {
+        keepWindowLook();
         app.relaunch();
         quitQuietly(app);
       },
@@ -334,6 +336,8 @@ if (!app.requestSingleInstanceLock({ background })) {
   });
   if (app.isPackaged) app.setAsDefaultProtocolClient('handline');
   if (background) app.setActivationPolicy('accessory'); // no dock icon, and the app never becomes the active one
+  const relaunched = relaunchedLook({ background, window: live });
+  const showing = showings(relaunched, show, live);
   void app.whenReady().then(async () => {
     // An unpackaged app shows Electron's icon in the dock until it is told otherwise.
     app.dock?.setIcon(APP_ICON);
@@ -343,7 +347,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const current = settings.read();
     const channel = new ChannelPick(settings, current, builtChannel());
     flow.skipping(current.skippedVersion ?? '', (v) => settings.write({ ...settings.read(), skippedVersion: v }));
-    const login = loginLaunch(current.openAtLogin, background);
+    const login = loginLaunch(current.openAtLogin, background, relaunched);
     // The device token, the layouts and the settings are kept per page origin, so the page keeps one port from launch to launch.
     const web = await pageServer();
     const origin = new URL(web.url).origin;
@@ -419,7 +423,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       login.shown();
       if (win && !win.isDestroyed()) return show();
       const frame = background ? null : savedFrame();
-      win = createWindow({ origin, onReady: show, frame, icon: APP_ICON, background });
+      win = createWindow({ origin, onReady: showing(), frame, icon: APP_ICON, background });
       if (!background) keepPlace(win);
       followGestures(win, webAct);
       await board.load(win);
@@ -436,8 +440,9 @@ if (!app.requestSingleInstanceLock({ background })) {
     if (!env('HOME')) await removeOldService().catch((e: Error) => console.warn(`the old daemon service was not removed: ${e.message}`));
     const updater = makeUpdater(composer, flow);
     askBeforeQuit(own, settings);
-    // The window opens at once and shows the daemon starting; the page reconnects once it answers. At login there is no window.
-    const opening = login.hidden() || background ? Promise.resolve() : openWindow();
+    // The window opens at once and shows the daemon starting; the page reconnects once it answers. At login there is no window, nor
+    // after a relaunch from a run whose window was closed, hidden or minimized.
+    const opening = login.hidden() || background || relaunched?.look === 'hidden' ? Promise.resolve() : openWindow();
     const tellToken = () => {
       const fresh = own.freshToken();
       if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh, own.pairFailure());
