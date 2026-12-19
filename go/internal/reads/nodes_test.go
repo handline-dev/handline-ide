@@ -34,9 +34,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null`
 	}
-	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null`
+	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"workspaces":2,"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_a") + `},` +

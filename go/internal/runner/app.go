@@ -16,8 +16,53 @@ type App struct {
 	Version string `json:"version"`
 	Ready   string `json:"ready,omitempty"` // the newer version its update channel offers (installing it downloads it first), "" for none
 	// Channel is the update channel it uses, Own its build's own; both "" for a build that reads no updates or an app that quit.
-	Channel string `json:"channel,omitempty"`
-	Own     string `json:"own,omitempty"`
+	Channel string       `json:"channel,omitempty"`
+	Own     string       `json:"own,omitempty"`
+	Update  *AppUpdating `json:"update,omitempty"` // its update in progress, nil when none runs
+}
+
+// AppUpdating is a Mac app's update in progress: Phase preparing, downloading or installing, and Fraction how far that phase is (0 to 1)
+// when known.
+type AppUpdating struct {
+	Phase    string   `json:"phase"`
+	Fraction *float64 `json:"fraction,omitempty"`
+}
+
+// Valid is whether u is one the contract allows: a known phase, and a fraction, when given, from 0 to 1.
+func (u *AppUpdating) Valid() bool {
+	known := u.Phase == "preparing" || u.Phase == "downloading" || u.Phase == "installing"
+	return known && (u.Fraction == nil || *u.Fraction >= 0 && *u.Fraction <= 1)
+}
+
+// UpdatingOf is v, an rpc param (its numbers json.Number or float64), as an AppUpdating, false when it is not a valid one.
+func UpdatingOf(v any) (*AppUpdating, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	for k := range m {
+		if k != "phase" && k != "fraction" {
+			return nil, false
+		}
+	}
+	phase, _ := m["phase"].(string)
+	u := &AppUpdating{Phase: phase}
+	if f, given := m["fraction"]; given && f != nil {
+		var x float64
+		switch n := f.(type) {
+		case float64:
+			x = n
+		case json.Number:
+			var err error
+			if x, err = n.Float64(); err != nil {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+		u.Fraction = &x
+	}
+	return u, u.Valid()
 }
 
 // AppUpdate is the master's release, which the app runs when it runs an older one, never one of its own channel's nor one newer than

@@ -168,6 +168,7 @@ export class FakeAdmin {
           workspaces: this.workspacesOn(n.node),
           version,
           update_to: version === MASTER_VERSION ? null : MASTER_VERSION,
+          updating: this.nodeUpdate.updating(n.node),
         },
       ];
     });

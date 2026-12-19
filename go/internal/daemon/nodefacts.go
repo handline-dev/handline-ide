@@ -14,6 +14,17 @@ func (d *Daemon) nodeFacts(node string) reads.NodeFacts {
 		f.CPUHour = percent(pct, 100)
 	}
 	b, _, ok := d.nodes.Heard(node)
+	var app string
+	var report *runner.AppUpdating
+	if b.App != nil {
+		app = b.App.Version
+		if f.Online { // a machine gone quiet mid-update says nothing of it now
+			report = b.App.Update
+		}
+	}
+	if u := d.updates.updating(node, b.Version, app, report, now); u != nil {
+		f.Updating = &reads.NodeUpdating{Phase: u.Phase, Fraction: u.Fraction}
+	}
 	if !ok {
 		return f
 	}

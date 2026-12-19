@@ -214,6 +214,7 @@ type Daemon struct {
 	looks     ownLooks         // what the master's own heartbeat looks up on this machine
 	blocks    ownBlocks        // what stops agents on this machine, as nodes.changed last told it
 	up        upWatch          // each lent machine's Up as nodes.changed last told it
+	updates   updateHolds      // the machines an accepted Update shows as updating
 	nodes     *nodes.Registry  // the runners linked to this master
 	unplace   func()           // stops git reads going to a runner's project folders
 	master    *mastership      // whether this master holds its writes, and must start again

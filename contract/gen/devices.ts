@@ -116,12 +116,20 @@ export type Node = {
   } | null;
   /** The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take. */
   update_to?: string | null;
+  /** Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another); else phase preparing with no fraction, from the moment device.update is asked until the machine is heard on another daemon or app version than it ran (an app not heard, as one quitting to install, is none). That hold ends too when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online. */
+  updating: AppUpdating | null;
   /** Its copy of the board: when it last held all of the master's; null for a machine that keeps none (another person's, or one that has not pulled). Not on the master's own row. */
   copy?: {
     matched_at: Timestamp;
     /** Seconds since its copy last held all of the master's. */
     behind_s: number;
   } | null;
+};
+
+/** A Mac app's update in progress: preparing (asked, not yet downloading), downloading or installing; fraction is how far that phase is, 0 to 1, when known. */
+export type AppUpdating = {
+  phase: "preparing" | "downloading" | "installing";
+  fraction?: number;
 };
 
 export interface DevicesMethods {
@@ -226,6 +234,8 @@ export interface DevicesMethods {
   channel?: string;
   /** Its build's own update channel, the one it uses with none picked; '' or absent as channel. */
   own?: string;
+  /** Its update in progress; absent when none runs. */
+  update?: AppUpdating;
 }; result: { [key: string]: unknown } };
   "device.make_master": { params: {
   device: string;
@@ -318,7 +328,7 @@ export interface DevicesMethods {
   build_refused?: string;
   /** What each folder the master's last answer listed (folders) is cloned from, by folder: its origin's URL with any password cut and, but over ssh, the user too; '' for none another machine can reach. A folder git could not read is left out. The master keeps them on the workspace, and a move off this machine while it is offline clones from them. */
   origins?: { [key: string]: string };
-  /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses) and own (its build's own); channel and own '' for a build that reads no updates or an app that quit. */
+  /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own) and update (AppUpdating, absent when no update runs); channel and own '' for a build that reads no updates or an app that quit. */
   app?: { [key: string]: unknown };
   /** Each agent with detached jobs (hl detach) recorded on this machine: the answer names those no longer agents (forget_jobs). */
   jobs?: string[];

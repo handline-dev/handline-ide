@@ -1,9 +1,11 @@
 package daemon
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 
@@ -24,9 +26,10 @@ type appShell struct {
 	ready        string
 	channel      string
 	own          string
-	wait         time.Duration // how long app.update may take to answer; 0 is appUpdateWait
-	machine      func() string // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
-	readyChanged func()        // called when the version it has ready changes, as the master's Update offer reads it; nil for none
+	updating     *runner.AppUpdating // its update in progress, nil when none runs
+	wait         time.Duration       // how long app.update may take to answer; 0 is appUpdateWait
+	machine      func() string       // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
+	readyChanged func()              // called when the version it has ready or its update in progress changes, as node.status reads them; nil for none
 }
 
 // where is the name of the app's machine: a refusal reaches the app on any machine of the cluster, so it names the one meant.
@@ -55,10 +58,17 @@ func (a *appShell) register(s *rpc.Server) {
 		ready, _ := p["ready"].(string)
 		channel, _ := p["channel"].(string)
 		own, _ := p["own"].(string)
+		var update *runner.AppUpdating
+		if v, given := p["update"]; given && v != nil {
+			var ok bool
+			if update, ok = runner.UpdatingOf(v); !ok {
+				return nil, rpc.BadRequestError("update is {phase: preparing, downloading or installing, fraction: 0 to 1}", "update", rpc.InvalidParams)
+			}
+		}
 		root := c.Root()
 		a.mu.Lock()
-		first, moved, notify := a.conn != root, a.ready != ready, a.readyChanged
-		a.conn, a.version, a.ready, a.channel, a.own = root, version, ready, channel, own
+		first, moved, notify := a.conn != root, a.ready != ready || !reflect.DeepEqual(a.updating, update), a.readyChanged
+		a.conn, a.version, a.ready, a.channel, a.own, a.updating = root, version, ready, channel, own, update
 		a.mu.Unlock()
 		if moved && notify != nil {
 			notify()
@@ -67,9 +77,9 @@ func (a *appShell) register(s *rpc.Server) {
 			root.OnClose(func() { // an app gone has nothing to install
 				a.mu.Lock()
 				gone := a.conn == root
-				moved, notify := gone && a.ready != "", a.readyChanged
+				moved, notify := gone && (a.ready != "" || a.updating != nil), a.readyChanged
 				if gone {
-					a.conn, a.ready, a.channel, a.own = nil, "", "", ""
+					a.conn, a.ready, a.channel, a.own, a.updating = nil, "", "", "", nil
 				}
 				a.mu.Unlock()
 				if moved && notify != nil {
@@ -95,7 +105,7 @@ func (a *appShell) beat() *runner.App {
 	if a.conn == nil {
 		return nil
 	}
-	return &runner.App{Version: a.version, Ready: a.ready, Channel: a.channel, Own: a.own}
+	return &runner.App{Version: a.version, Ready: a.ready, Channel: a.channel, Own: a.own, Update: a.updating}
 }
 
 // macApp is the channel the app uses and its build's own; false when no app is open.
@@ -203,15 +213,48 @@ func (d *Daemon) ownName() string { return sysres.OwnName(d.db, d.cfg.Home) }
 // updateDevice is device.update: the master's own machine through its Mac app, a lent one through its heartbeat.
 func (d *Daemon) updateDevice(device string) error {
 	var node string
-	if err := d.db.QueryRow("SELECT id FROM nodes WHERE device = ?", device).Scan(&node); errors.Is(err, sql.ErrNoRows) {
+	err := d.db.QueryRowContext(context.Background(), "SELECT id FROM nodes WHERE device = ?", device).Scan(&node)
+	if errors.Is(err, sql.ErrNoRows) {
 		return rpc.Refused("only a Mac or a server that joined takes the main computer's build", "kind", "")
 	} else if err != nil {
 		return err
 	}
+	daemon, app := d.versionsOn(node)
+	d.updates.begin(node, daemon, app, time.Now())
+	d.nodesChanged()
 	if node == d.nodes.Self {
-		return d.app.update(d.newestVersion())
+		err = d.app.update(d.newestVersion())
+	} else {
+		err = d.nodes.UpdateNode(node)
 	}
-	return d.nodes.UpdateNode(node)
+	answer := updateRefused
+	if err == nil {
+		answer = updateAccepted
+	}
+	d.updates.end(node, answer)
+	d.nodesChanged()
+	if err == nil { // a hold that runs out says so, as nothing else may tell the master's own row
+		time.AfterFunc(updateHoldFor, func() {
+			select {
+			case <-d.stop:
+			default:
+				d.nodesChanged()
+			}
+		})
+	}
+	return err
+}
+
+// versionsOn is the daemon and Mac app versions node was last heard on, "" for one not heard.
+func (d *Daemon) versionsOn(node string) (daemon, app string) {
+	b, _, ok := d.nodes.Heard(node)
+	if !ok {
+		return "", ""
+	}
+	if b.App != nil {
+		app = b.App.Version
+	}
+	return b.Version, app
 }
 
 // macApp is node's Mac app as it reported itself, false for none open: only the master's own machine picks a channel, as every

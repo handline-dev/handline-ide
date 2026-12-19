@@ -23,6 +23,11 @@ export class FakeNodeUpdate {
     this.changed();
   }
 
+  /** node.status's updating of `node`: preparing while it starts again on the master's build, else null. */
+  updating(node: string): { phase: 'preparing' } | null {
+    return this.waits.has(node) ? { phase: 'preparing' } : null;
+  }
+
   /** `node` runs the master's build again: at restartMs, or at once from a test. */
   back(node: string): void {
     const arrive = this.waits.get(node);

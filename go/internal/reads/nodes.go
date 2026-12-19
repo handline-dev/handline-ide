@@ -24,6 +24,13 @@ type NodeFacts struct {
 	RAMTotal          int64       // its memory in bytes, 0 when not read
 	Agents            *NodeAgents // the agents with a session there
 	UpdateTo          string      // the version its Update installs, "" when it runs the newest it can take
+	Updating          *NodeUpdating
+}
+
+// NodeUpdating is a machine's Mac app update in progress: its phase, and how far that phase is (0 to 1) when known.
+type NodeUpdating struct {
+	Phase    string   `json:"phase"`
+	Fraction *float64 `json:"fraction,omitempty"`
 }
 
 // NodeApp is the Mac app around a machine's daemon: its version, and the newer one its channel has, "" for none.
@@ -46,7 +53,7 @@ func (f NodeFacts) on(row map[string]any, mine bool) {
 		f.CPU, f.Cores, f.RAMTotal, f.Agents = nil, 0, 0, nil
 	}
 	row["cpu_pct"], row["cores"], row["ram_total"], row["agents"] = orNull(f.CPU), orNone(f.Cores), orNone(f.RAMTotal), orNull(f.Agents)
-	row["update_to"] = orNone(f.UpdateTo)
+	row["update_to"], row["updating"] = orNone(f.UpdateTo), orNull(f.Updating)
 	row["version"], row["battery"], row["app"] = orNone(f.Version), orNull(f.Battery), orNull(f.App)
 	row["cpu_hour_pct"], row["mem_pct"] = orNull(f.CPUHour), orNull(f.Mem)
 }
