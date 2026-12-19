@@ -5,7 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { MachinesOf, useMachines } from '#src/connection/PlaceWord.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { openGithubSteps } from '#src/usage/LoginSteps.tsx';
 
 /** Starts the person's GitHub login and opens its page and code in the steps dialog. One left waiting (its dialog went with a closed
@@ -41,8 +41,8 @@ export function GithubRows() {
   const machines = useMachines();
   const disconnect = useWrite('github.disconnect');
   const mine = (useGithub().data?.connections ?? []).filter((c) => c.person === me);
-  const remove = ({ login, machine }: { login: string; machine: string }) =>
-    void confirm({
+  const remove = (anchor: HTMLElement, { login, machine }: { login: string; machine: string }) =>
+    void confirmAt(anchor, {
       title: `Remove ${login} on ${machines.name(machine)}?`,
       confirmText: 'Remove',
       danger: true,
@@ -61,7 +61,7 @@ export function GithubRows() {
         </span>
         <MachinesOf ids={[c.machine]} lead="Logged in on" />
       </div>
-      <Button variant="ghost" className="text-danger" onClick={() => remove(c)}>
+      <Button variant="ghost" className="text-danger" onClick={(e) => remove(e.currentTarget, c)}>
         <Trash2 size={13} />
         Remove
       </Button>

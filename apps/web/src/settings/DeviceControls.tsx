@@ -1,10 +1,11 @@
 // A device's On/Off switch, its state as a shape and a word. Shared by the Cluster list, a device's page and the device list.
-import { Circle, CircleDot, Globe, Laptop, Loader, Server, Smartphone, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Circle, CircleDot, Globe, Laptop, Loader, Power, Server, Smartphone, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { ago, clockOrDay } from '@handline/app-core/shared';
 import { isPaired, type DeviceRow, type State } from '#src/settings/data/devices.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { failedLine, toastFailed } from '#src/ui/toastFailed.ts';
@@ -69,11 +70,22 @@ export const refused = (e: unknown) => void toastFailed('Did not change', e);
 export const OFF_TEXT = 'Agents finish the turn, then move';
 
 /** Switching a device Off asks first; the last one On says that nothing new starts anywhere. */
-export function confirmOff({ name, last, run }: { name: string; last: boolean; run: () => Promise<unknown> }) {
-  void confirm({
+export function confirmOff({
+  anchor,
+  name,
+  last,
+  run,
+}: {
+  anchor: HTMLElement | null;
+  name: string;
+  last: boolean;
+  run: () => Promise<unknown>;
+}) {
+  void askAt(anchor, {
     title: `Turn ${name} off?`,
     message: last ? 'None left on · nothing new starts' : OFF_TEXT,
     confirmText: 'Turn off',
+    icon: <Power />,
     run,
   });
 }
@@ -91,7 +103,8 @@ export function OnSwitch({
   /** It is the only device On: Off asks as All devices does. */
   last?: boolean;
 }) {
-  const flip = (on: boolean) => (on ? void setOn(true).catch(refused) : confirmOff({ name: row.name, last, run: () => setOn(false) }));
+  const flip = (on: boolean, el: HTMLElement) =>
+    on ? void setOn(true).catch(refused) : confirmOff({ anchor: el, name: row.name, last, run: () => setOn(false) });
   return (
     <Toggle
       on={!!row.on}
@@ -101,9 +114,6 @@ export function OnSwitch({
     />
   );
 }
-
-const again = 'Connect again to use it';
-const youAgain = 'This device too · connect it again';
 
 /** Runs `write` on each row in turn, past any that fail, then says in one toast how many failed and why the first did. */
 export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise<unknown>, what: string) {
@@ -115,15 +125,30 @@ export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise
   toast(`${failed.length} of ${rows.length} not ${what}: ${failedLine('', failed[0]).slice(2)}`, { tone: 'warning' });
 }
 
-export function confirmRevoke(rows: DeviceRow[], revoke: (id: string) => Promise<unknown>, done?: () => void) {
+/** A popover at the pressed control; a row's context menu has none, so it asks in the centred window. */
+const askAt = (anchor: HTMLElement | null, options: Parameters<typeof confirm>[0]) =>
+  anchor ? confirmAt(anchor, options) : confirm(options);
+
+export function confirmRevoke({
+  anchor,
+  rows,
+  revoke,
+  done,
+}: {
+  anchor: HTMLElement | null;
+  rows: DeviceRow[];
+  revoke: (id: string) => Promise<unknown>;
+  done?: () => void;
+}) {
   const one = rows.length === 1 ? rows[0] : null;
   const here = rows.some((r) => r.here);
   // This device goes last, so the others are revoked before it loses its access.
   const order = [...rows.filter((r) => !r.here), ...rows.filter((r) => r.here)];
-  void confirm({
+  void askAt(anchor, {
     title: one ? `Remove ${one.name}?` : `Remove ${rows.length} devices?`,
-    message: `${one ? one.name : `The ${rows.length} devices`} ${one ? 'loses its' : 'lose their'} access at once. ${here ? youAgain : one ? again : again.replace('it', 'them')}`,
+    message: here && one ? 'This Mac loses access at once' : one ? 'It loses access at once' : 'They lose access at once',
     confirmText: 'Remove',
+    icon: <Trash2 />,
     danger: true,
     run: async () => {
       await eachOf(order, (r) => revoke(r.id), 'removed');

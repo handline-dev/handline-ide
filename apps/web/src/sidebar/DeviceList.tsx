@@ -1,12 +1,12 @@
 // The device chip's list: All devices (the hold) on top, then each computer of the cluster with its state and switch (its name opens its page), then Connect a device and the Cluster page.
 import { useServes } from '@handline/app-data';
-import { Layers, MoreHorizontal, Plus, Server, TriangleAlert } from 'lucide-react';
+import { Layers, MoreHorizontal, Plus, Power, Server, TriangleAlert } from 'lucide-react';
 import { KIND_ICON, OnSwitch, refused } from '#src/settings/DeviceControls.tsx';
 import { useDevices, useHold, useStartsHeld, toFix, type DeviceRow } from '#src/settings/data/devices.ts';
 import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 export function DeviceList({ close }: { close: () => void }) {
@@ -25,13 +25,14 @@ export function DeviceList({ close }: { close: () => void }) {
     close();
     openSettings({ section: 'devices' });
   };
-  const flipAll = (on: boolean) =>
+  const flipAll = (on: boolean, el: HTMLElement) =>
     on
       ? void hold(false).catch(refused)
-      : void confirm({
+      : void confirmAt(el, {
           title: 'Turn all devices off?',
           message: 'Nothing new starts · turns finish',
           confirmText: 'Turn off',
+          icon: <Power />,
           run: () => hold(true),
         });
   return (

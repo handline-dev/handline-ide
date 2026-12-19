@@ -3,14 +3,15 @@ import type { Methods } from '@handline/client';
 // wait their turn (hl use). Agents set them; the founder sees them here and may add, change or remove any.
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import { Check, Clock, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { WorkspaceTitle } from '#src/settings/WorkspaceTitle.tsx';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { ModalFrame, confirm, openModal, type Close } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
+import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 
 type Run = Methods['run.list']['result']['runs'][number];
 type Draft = { name: string; scope: string; cmds: string; at_once: number; why: string };
@@ -46,8 +47,8 @@ export function SharedRuns() {
       <RunForm run={run} scopes={scopes} scopeWord={scopeWord} presets={list.data?.presets ?? []} save={save} close={close} />
     ));
   };
-  const drop = (run: Run) =>
-    confirm({
+  const drop = (anchor: HTMLElement, run: Run) =>
+    confirmAt(anchor, {
       title: `Remove ${run.name}?`,
       message: 'Paused turns run to their end',
       confirmText: 'Remove',
@@ -78,7 +79,7 @@ export function SharedRuns() {
             {runs
               .filter((r) => r.scope === sc)
               .map((r) => (
-                <RunLine key={r.name} run={r} edit={() => edit(r)} drop={() => void drop(r)} />
+                <RunLine key={r.name} run={r} edit={() => edit(r)} drop={(anchor) => void drop(anchor, r)} />
               ))}
           </div>
         ))}
@@ -87,7 +88,8 @@ export function SharedRuns() {
 }
 
 /** A run on one line: its commands, who runs it and who waits now, how many may at once, and Edit and Remove in its menu. */
-function RunLine({ run, edit, drop }: { run: Run; edit: () => void; drop: () => void }) {
+function RunLine({ run, edit, drop }: { run: Run; edit: () => void; drop: (anchor: HTMLElement) => void }) {
+  const menu = useRef<HTMLButtonElement>(null);
   const nameOf = useNameOf();
   const [first, ...more] = run.waiting;
   const waits = first && (more.length ? `${run.waiting.length} wait` : `${nameOf(first.agent)} waits`);
@@ -107,7 +109,7 @@ function RunLine({ run, edit, drop }: { run: Run; edit: () => void; drop: () => 
       <Menu
         align="end"
         trigger={
-          <IconButton label={`More for ${run.name}`} className="size-7 rounded-md">
+          <IconButton ref={menu} label={`More for ${run.name}`} className="size-7 rounded-md">
             <Ellipsis size={16} />
           </IconButton>
         }
@@ -115,7 +117,7 @@ function RunLine({ run, edit, drop }: { run: Run; edit: () => void; drop: () => 
         <MenuItem icon={<Pencil size={14} />} onClick={edit}>
           Edit
         </MenuItem>
-        <MenuItem icon={<Trash2 size={14} />} danger onClick={drop}>
+        <MenuItem icon={<Trash2 size={14} />} danger onClick={() => menu.current && drop(menu.current)}>
           Remove
         </MenuItem>
       </Menu>

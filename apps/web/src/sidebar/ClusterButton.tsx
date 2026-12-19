@@ -1,6 +1,6 @@
 // The status bar's bottom-left: this device and its state; a click opens the device list, with the clusters this Mac joined below it.
 import { Laptop, Layers, MoreHorizontal, Network, TriangleAlert } from 'lucide-react';
-import { useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { InCluster, useClusterName, useJoined, useOnline, useOwnJoined, type Joined } from '#src/connection/clusters.tsx';
 import { useDevices, useStartsHeld } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
@@ -72,6 +72,7 @@ function JoinedRow({ id, cluster, open }: { id: string; cluster?: Joined; open: 
   const said = useClusterName();
   const name = said?.name || cluster?.name || '';
   const on = useOnline(cluster);
+  const more = useRef<HTMLButtonElement>(null);
   const Icon = !on ? TriangleAlert : (said?.machines ?? 1) > 1 ? Network : Laptop;
   return (
     <div className="group flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-hover/30">
@@ -83,12 +84,12 @@ function JoinedRow({ id, cluster, open }: { id: string; cluster?: Joined; open: 
         side="bottom"
         align="start"
         trigger={
-          <button type="button" aria-label={`${name}: more`} className="rounded text-muted hover:text-fg">
+          <button ref={more} type="button" aria-label={`${name}: more`} className="rounded text-muted hover:text-fg">
             <MoreHorizontal size={14} />
           </button>
         }
       >
-        <MenuItem danger onClick={() => void leave(id, name)}>
+        <MenuItem danger onClick={() => more.current && void leave(more.current, id, name)}>
           Leave
         </MenuItem>
       </Menu>

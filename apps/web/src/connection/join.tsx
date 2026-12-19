@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, LogOut } from 'lucide-react';
 import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { spaceOf } from '#src/connection/clusters.tsx';
@@ -17,7 +17,8 @@ import { Field, Input } from '#src/ui/Field.tsx';
 import { PersonPreview } from '#src/settings/PersonFace.tsx';
 import { SignInButtons, type Provider } from '#src/settings/SignInButtons.tsx';
 import { handlePreview, nameFromEmail } from '@handline/app-core/devices';
-import { confirm, openModal } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
+import { openModal } from '#src/ui/modal.tsx';
 import { StepModal } from '#src/ui/StepModal.tsx';
 
 /** Join with a link; `link` given (a link the app was opened with) is filled in, and joins only once the person presses Join. */
@@ -204,11 +205,12 @@ function useInviteSignIn(link: string, showing: boolean, signedIn: (email: strin
 }
 
 /** Asks, then has this Mac leave cluster `id` ('' for the one its own home joined). */
-export const leaveCluster = (id: string, name: string) =>
-  confirm({
+export const leaveCluster = (anchor: HTMLElement, id: string, name: string) =>
+  confirmAt(anchor, {
     title: `Leave ${name}?`,
     message: id ? `Stops running ${name}'s agents here` : `Back to this Mac's own board`,
     confirmText: 'Leave',
+    icon: <LogOut />,
     danger: true,
     run: async () => {
       const r = await shell()?.leaveCluster?.(id);

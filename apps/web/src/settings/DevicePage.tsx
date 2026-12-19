@@ -1,6 +1,7 @@
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useServes } from '@handline/app-data';
 import { BatteryMedium, Ellipsis, Pencil, Plug } from 'lucide-react';
+import { useRef } from 'react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
 import { DeviceResources } from '#src/settings/DeviceResources.tsx';
@@ -37,6 +38,7 @@ function LentSections({ row }: { row: DeviceRow }) {
 }
 
 export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back: () => void }) {
+  const more = useRef<HTMLButtonElement>(null);
   const Icon = KIND_ICON[row.kind ?? 'desktop'];
   const owner = useServes('device.make_master').served;
   const renames = useServes('device.rename').served;
@@ -90,7 +92,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                     side="bottom"
                     align="end"
                     trigger={
-                      <IconButton label={`More for ${row.name}`} className="size-7 rounded-md">
+                      <IconButton ref={more} label={`More for ${row.name}`} className="size-7 rounded-md">
                         <Ellipsis size={16} />
                       </IconButton>
                     }
@@ -98,12 +100,15 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                     {row.runner && row.mine && (owner || (row.here && cluster)) && (
                       <MenuItem
                         disabled={q.pending !== null || row.state === 'offline' || !row.on}
-                        onClick={() => confirmMakeMaster(row.name, () => q.makeMaster(row))}
+                        onClick={() => more.current && confirmMakeMaster(more.current, row.name, () => q.makeMaster(row))}
                       >
                         Make main…
                       </MenuItem>
                     )}
-                    <MenuItem danger onClick={() => confirmRevoke([row], (id) => q.revoke(id).then(back))}>
+                    <MenuItem
+                      danger
+                      onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
+                    >
                       Remove…
                     </MenuItem>
                   </Menu>

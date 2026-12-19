@@ -2,12 +2,13 @@
 // making this Mac the master of a joined cluster (the desktop shell's promoteCluster).
 import { useRead } from '@handline/app-data';
 import type { Node } from '@handline/client';
+import { Crown } from 'lucide-react';
 import { createContext, useContext, useEffect } from 'react';
 import { useCluster, useJoined } from '#src/connection/clusters.tsx';
 import { shell } from '#src/shell.ts';
 import { Refused } from '#src/ui/toastFailed.ts';
 import { useShellDaemonValue } from '#src/shell-values.ts';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 
 /** The master last joined: its name ('' before one was), and whether the owner has more than one machine. */
 export const MasterName = createContext({ name: '', several: false });
@@ -31,11 +32,12 @@ export async function promoteHere(id: string) {
 }
 
 /** A device's Make master, asked once. */
-export function confirmMakeMaster(name: string, run: () => Promise<unknown>) {
-  void confirm({
+export function confirmMakeMaster(anchor: HTMLElement, name: string, run: () => Promise<unknown>) {
+  void confirmAt(anchor, {
     title: `Make ${name} the main computer?`,
     message: `Board moves to ${name} · brief pause`,
     confirmText: 'Make main',
+    icon: <Crown />,
     run,
   });
 }

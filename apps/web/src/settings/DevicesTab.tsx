@@ -37,7 +37,9 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
         <>
           <MenuSeparator />
           {r.on ? (
-            <MenuItem onClick={() => confirmOff({ name: r.name, last: q.onCount === 1, run: () => q.setOn(r, { on: false }) })}>
+            <MenuItem
+              onClick={() => confirmOff({ anchor: null, name: r.name, last: q.onCount === 1, run: () => q.setOn(r, { on: false }) })}
+            >
               Turn off
             </MenuItem>
           ) : (
@@ -50,7 +52,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
       {!r.master && (
         <>
           <MenuSeparator />
-          <MenuItem danger onClick={() => confirmRevoke([r], q.revoke)}>
+          <MenuItem danger onClick={() => confirmRevoke({ anchor: null, rows: [r], revoke: q.revoke })}>
             Remove…
           </MenuItem>
         </>
@@ -103,7 +105,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
             Connect a device
           </Button>
           {joinedId !== null && (
-            <Button icon={<LogOut />} onClick={() => void leaveCluster(joinedId, clusterName)}>
+            <Button icon={<LogOut />} onClick={(e) => void leaveCluster(e.currentTarget, joinedId, clusterName)}>
               Leave
             </Button>
           )}
@@ -135,7 +137,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
               <ChevronRight size={14} className={showOld ? 'rotate-90' : ''} />
               {old.length} not seen for over 30 days
             </button>
-            <Button disabled={q.pending !== null} onClick={() => confirmRevoke(old, q.revoke)}>
+            <Button disabled={q.pending !== null} onClick={(e) => confirmRevoke({ anchor: e.currentTarget, rows: old, revoke: q.revoke })}>
               Remove all {old.length}
             </Button>
           </div>
