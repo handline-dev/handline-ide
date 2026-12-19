@@ -400,7 +400,7 @@ type Runner struct {
 // Open opens a terminal on the runner in folder, typing command at its shell, as agent's session, and keeps that the session is there.
 func (r *Runner) Open(agent, folder, command string) (string, error) {
 	if why := r.reg.Takes(r.node); why != "" {
-		return "", rpc.Refused(fmt.Sprintf("node %s takes no new session: %s", r.node, why), "node", "")
+		return "", rpc.Refused(fmt.Sprintf("%s takes no new session: %s", r.reg.NodeName(r.node), why), "node", "")
 	}
 	r.reg.mu.Lock()
 	if r.reg.opening[r.node] == nil {

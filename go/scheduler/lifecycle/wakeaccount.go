@@ -33,7 +33,7 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 		to, _ := owed["to"].(string)
 		by, _ := owed["by"].(string)
 		if v := m.Launch.CanChoose(agent, to); !v.OK {
-			return landing{}, fmt.Sprintf("%s %s - waiting to start %s there (moved by %s)", m.name(to), v.Why, agent, by)
+			return landing{}, fmt.Sprintf("%s %s - waiting to start %s there (moved by %s)", m.name(to), v.Why, agentName(m.Q, agent), agentName(m.Q, by))
 		}
 		if session != "" {
 			m.recordUnlessKept(agent, session, "moved with no handoff")

@@ -31,6 +31,7 @@ import (
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/access"
+	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
@@ -767,10 +768,10 @@ func (l *Launcher) noRoom(m machine, agent string) string {
 			return "no account is registered - add one in the app's Accounts page first"
 		}
 		if allowed, rule := l.accountsRule(agent); allowed != nil {
-			return "no account its workspace's rule " + rule.Words() + " names is logged in" + onRunner(m.node)
+			return "no account its workspace's rule " + rule.Words() + " names is logged in" + l.onRunner(m.node)
 		}
 		if m.node != "" {
-			return "no account is logged in" + onRunner(m.node) + ". A human logs in there once (Handline never touches credentials)"
+			return "no account is logged in" + l.onRunner(m.node) + ". A human logs in there once (Handline never touches credentials)"
 		}
 		cmd, _ := l.Ports.Accounts.LoginCommand(named[0])
 		return fmt.Sprintf("no account is logged in. A human has to do this once (Handline never touches credentials):\n\n  %s\n", cmd)
@@ -789,10 +790,17 @@ func (l *Launcher) noRoom(m machine, agent string) string {
 	return why
 }
 
-// onRunner is " on node <node>" for a runner, "" for this machine.
-func onRunner(node string) string {
+// agentName is key as a person reads it, @ and its name, written out now: a refusal and a wait are stored and shown as they are, so
+// a <@key> left in them would reach a screen that renders none. A word that is no key stays as it is.
+func agentName(q db.Q, key string) string { return addr.Render(q, addr.Who{}, addr.Ref(key)) }
+
+// onRunner is " on <its machine's name>" for a runner, " on node <node>" when it has none, "" for this machine.
+func (l *Launcher) onRunner(node string) string {
 	if node == "" {
 		return ""
+	}
+	if name, err := db.NodeName(l.Q, node, sysres.MachineName()); err == nil && name != "" {
+		return " on " + name
 	}
 	return " on node " + node
 }

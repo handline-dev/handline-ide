@@ -131,11 +131,11 @@ func TestAnUnseenErrorOnlyRetriesUntilItRepeats(t *testing.T) {
 
 func TestAStallNamesTheErrorAndBothWaysOut(t *testing.T) {
 	tk, w, _ := failureWorld(t, false, "account_on_hold", 1)
-	w.movePlan = ""
+	w.movePlan, w.labels = "", map[string]string{"acct": "Work"}
 	actions := supervise(tk, "a")
 	row, _ := db.GetAgentState(tk.Q, "a")
 	if !has(actions, "a: STALLED, account_on_hold on acct") || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin ||
-		!strings.Contains(row.Detail.String, "log acct in, or wake it") {
+		!strings.HasPrefix(row.Detail.String, "account_on_hold on Work and ") || !strings.Contains(row.Detail.String, "log Work in, or wake it") {
 		t.Fatalf("%v %+v", actions, row)
 	}
 }

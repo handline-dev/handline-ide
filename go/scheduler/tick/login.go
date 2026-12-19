@@ -112,10 +112,11 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 	if dest == "" {
 		// Nothing is waiting out a window here, so a retry loop would only fail again: the agent is shown as stopped, and the
 		// reconciler's lift releases it once the account's stall ends.
-		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's Accounts page", word, acct, loginStallWords, noMove, acct)
+		name := t.Usage.Label(acct)
+		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's Accounts page", word, name, loginStallWords, noMove, name)
 		var facts map[string]string
 		if refused != "" {
-			detail = fmt.Sprintf("%s on %s and %s (%s)", word, acct, loginStallWords, noMove)
+			detail = fmt.Sprintf("%s on %s and %s (%s)", word, name, loginStallWords, noMove)
 			facts = map[string]string{"cause": CreditsStall, "model": refused, "account": acct, "why": noMove}
 		}
 		check(db.SetStalled(t.Q, agent, string(verdict.StuckLogin), cut(detail, 300), facts))
@@ -126,7 +127,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		t.logf("  %s: %s", agent, detail)
 		return true
 	}
-	ok := t.Handoff.PerformHandoff(t.Q, agent, Trigger{true, kind, fmt.Sprintf("%s on %s: %s", word, acct, why)}, dest)
+	ok := t.Handoff.PerformHandoff(t.Q, agent, Trigger{true, kind, fmt.Sprintf("%s on %s: %s", word, t.Usage.Label(acct), why)}, dest)
 	suffix := ""
 	if !ok {
 		suffix = " -> degraded"

@@ -42,6 +42,8 @@ type Host interface {
 type Usage interface {
 	AccountReading(q db.Q, agent string) (AccountReading, bool)
 	ReadForAgent(agent, acct string) Status
+	// Label is the account's name as a person sees it, the key when it has none.
+	Label(acct string) string
 	// ContextLimit is the agent's context threshold, held to a share of the model's context window.
 	ContextLimit(agent, modelID string) int
 	// AtLimit is the limit the agent's last turn ended on, nil when it did not.

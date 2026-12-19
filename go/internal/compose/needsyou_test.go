@@ -274,7 +274,8 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	set := func(state, kind, detail string, args ...string) {
 		js := any(nil)
 		if len(args) == 2 {
-			js = `{"` + args[0] + `":"` + args[1] + `"}`
+			b, _ := json.Marshal(map[string]string{args[0]: args[1]})
+			js = string(b)
 		}
 		if _, err := d.Exec("UPDATE agent_state SET state = ?, stall_kind = NULLIF(?, ''), detail = ?, stall_args = ?, updated = 1700 WHERE agent = 'worker'", state, kind, detail, js); err != nil {
 			t.Fatal(err)
@@ -312,9 +313,9 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 		}
 	}
 	for why, text := range map[string]string{
-		"could not send the launch command: node cbe5b4619359618b is not linked to this main computer": "Could not start: its machine (MacBook Air) is offline.",
-		"account 'x' is not logged in on node cbe5b4619359618b.":                                       "Could not start: its account is not logged in on MacBook Air.",
-		"could not type into %1: no server running on /private/tmp/tmux-501/handline-85e06073":         "Could not start: its terminal is gone.",
+		"could not send the launch command: node cbe5b4619359618b is not linked to this main computer":                      "Could not start: its machine (MacBook Air) is offline.",
+		"account 'Work' is not logged in on MacBook Air.\nA human logs in there once (Handline never touches credentials).": "Could not start: account 'Work' is not logged in on MacBook Air.",
+		"could not type into %1: no server running on /private/tmp/tmux-501/handline-85e06073":                              "Could not start: its terminal is gone.",
 		"the terminal did not open":                                 "Could not start: the terminal did not open.",
 		"node 0123456789abcdef is not linked to this main computer": "Could not start: its machine is offline.",
 		"node 0123456789abcdef is not linked to this master":        "Could not start: its machine is offline.",

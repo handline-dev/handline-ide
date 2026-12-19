@@ -75,7 +75,7 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 		// agent it could not heal. One card for the event, and it goes when the dialog closes or the trouble does. A closed agent has it
 		// too: its starts for waiting work are what failed.
 		if row.State == states.Stalled {
-			if n := stallNeed(q, row); n != nil {
+			if n := stallNeed(q, row, p.accountLabel); n != nil {
 				return n
 			}
 		}
@@ -174,7 +174,7 @@ func answeredAt(q db.Q, agent string) int64 {
 
 // stallNeed is the card for a stall the daemon raised itself, one of six kinds: the title and the sentence under it are fixed here, from the
 // stalled row's detail, so the two paths that raise a dialog stall (the launch's and the sender's) say the same thing. nil for a stall it has no card for.
-func stallNeed(q db.Q, row *db.AgentState) *agentview.NeedsYou {
+func stallNeed(q db.Q, row *db.AgentState, label func(acct string) string) *agentview.NeedsYou {
 	need := func(kind, title, text string) *agentview.NeedsYou {
 		return &agentview.NeedsYou{Kind: kind, Source: "daemon", Since: row.Updated, Title: title, Text: text}
 	}
@@ -208,34 +208,41 @@ func stallNeed(q db.Q, row *db.AgentState) *agentview.NeedsYou {
 			return nil
 		}
 		n := need("credits", "Its model can't run on any account",
-			facts["account"]+" has no usage credits for "+facts["model"]+", and no other account can take it.")
+			label(facts["account"])+" has no usage credits for "+facts["model"]+", and no other account can take it.")
 		n.Detail = facts["why"]
 		return n
 	}
 	return nil
 }
 
-// onNode finds the runner a launcher's reason names: "node <id> is not linked", "not logged in on node <id>".
+// accountLabel is the account's name as a person sees it, the key when it has none or the lifecycle is not wired.
+func (p *Parts) accountLabel(acct string) string {
+	if p.LC == nil || p.LC.usage == nil {
+		return acct
+	}
+	return p.LC.usage.LabelOf(acct)
+}
+
+// onNode finds the runner a launcher's reason names: "node <id> is not linked".
 var onNode = regexp.MustCompile(`\bnode ([0-9a-f]{6,})\b`)
 
-// startFailedText is a failed start in a person's words, from the launcher's reason why: its machine offline, its account not logged in
-// there, its terminal gone; any other reason is said as it is. The reason itself goes in the card's detail too.
+// startFailedText is a failed start in a person's words, from the launcher's reason why: its machine offline, its terminal gone; any
+// other reason is said as its first line. The reason itself goes in the card's detail too.
 func startFailedText(q db.Q, why string) string {
-	machine, on := "its machine", "its machine"
+	machine := "its machine"
 	if m := onNode.FindStringSubmatch(why); m != nil {
 		if n, _ := db.NodeName(q, m[1], sysres.MachineName()); n != "" {
-			machine, on = "its machine ("+n+")", n
+			machine = "its machine (" + n + ")"
 		}
 	}
 	switch {
 	case strings.Contains(why, "is not linked to this main computer"), strings.Contains(why, "is not linked to this master"): // the second: a stall kept from before the wording changed
 		return fmt.Sprintf("Could not start: %s is offline.", machine)
-	case strings.Contains(why, "is not logged in on node"):
-		return fmt.Sprintf("Could not start: its account is not logged in on %s.", on)
 	case strings.Contains(why, "no server running"), strings.Contains(why, "is not alive"):
 		return "Could not start: its terminal is gone."
 	case why == "":
 		return "Could not start."
 	}
-	return "Could not start: " + strings.TrimSuffix(why, ".") + "."
+	first, _, _ := strings.Cut(why, "\n") // the lines under it say how to fix it, for the Details fold
+	return "Could not start: " + strings.TrimSuffix(first, ".") + "."
 }

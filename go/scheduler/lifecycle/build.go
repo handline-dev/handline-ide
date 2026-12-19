@@ -97,11 +97,11 @@ func (l *Launcher) checkAgent(agent string) (cli.Agent, error) {
 	if key, err := paths.AgentKeyIn(l.Q, agent); err != nil {
 		return nil, err
 	} else if key == "" {
-		return nil, refuse("agent '%s' is not registered: no agent row has it", agent)
+		return nil, refuse("%s is not registered: no agent row has it", agentName(l.Q, agent))
 	}
 	drv, err := l.Ports.Vendors.ForAgent(agent)
 	if err != nil {
-		return nil, refuse("agent '%s': %v", agent, err)
+		return nil, refuse("%s: %v", agentName(l.Q, agent), err)
 	}
 	return drv, nil
 }
@@ -109,7 +109,7 @@ func (l *Launcher) checkAgent(agent string) (cli.Agent, error) {
 // chooseAccount is the machine the launch runs on and the account it runs on there, held for it; a launch with no account is refused.
 func (l *Launcher) chooseAccount(node, agent string, resuming bool, account string) (machine, string, error) {
 	if why := l.leftOut(agent, account); why != "" {
-		return machine{}, "", refuse("agent '%s': account '%s' %s", agent, account, why)
+		return machine{}, "", refuse("%s: account '%s' %s", agentName(l.Q, agent), l.Ports.Usage.Label(account), why)
 	}
 	m := l.machineAt(node)
 	acct, err := l.place(m, agent, resuming, account)
@@ -118,9 +118,9 @@ func (l *Launcher) chooseAccount(node, agent string, resuming bool, account stri
 	}
 	if acct == "" {
 		if resuming && l.Ports.CurrentAccount(l.Q, agent) == "" {
-			return machine{}, "", refuse("agent '%s' has no recorded session to resume", agent)
+			return machine{}, "", refuse("%s has no recorded session to resume", agentName(l.Q, agent))
 		}
-		return machine{}, "", refuse("agent '%s': %s", agent, l.noRoom(m, agent))
+		return machine{}, "", refuse("%s: %s", agentName(l.Q, agent), l.noRoom(m, agent))
 	}
 	return m, acct, nil
 }
@@ -131,15 +131,15 @@ func (l *Launcher) checkAccount(drv cli.Agent, agent, acct string) error {
 	if key, err := paths.AccountKeyIn(l.Q, acct); err != nil {
 		return fmt.Errorf("account %s: %w", acct, err)
 	} else if key == "" {
-		return refuse("account '%s' is not registered: no account row has it", acct)
+		return refuse("account '%s' is not registered: no account row has it", l.Ports.Usage.Label(acct))
 	}
 	// Without its config dir the session would run on whatever account the environment names, the user's own at worst.
 	if _, err := team.AccountConfigDir(l.Home, acct); err != nil {
-		return refuse("account '%s': %v", acct, err)
+		return refuse("account '%s': %v", l.Ports.Usage.Label(acct), err)
 	}
 	// The last line before an exec: whatever chose this account, a session is this vendor's binary pointed at that account's credentials.
 	if theirs := l.Ports.Vendors.AccountVendor(acct); theirs != drv.Name() {
-		return refuse("agent '%s' is a %s agent and account '%s' is a %s account - refusing to start it there.", agent, drv.Name(), acct, theirs)
+		return refuse("%s is a %s agent and account '%s' is a %s account - refusing to start it there.", agentName(l.Q, agent), drv.Name(), l.Ports.Usage.Label(acct), theirs)
 	}
 	return nil
 }
@@ -176,17 +176,17 @@ func (l *Launcher) mayRun(site *Site, m machine, agent, acct string, force bool)
 	p := l.Ports
 	if !l.loggedInOn(m, acct) {
 		if site.Node != "" {
-			return refuse("account '%s' is not logged in on node %s.\nA human logs in there once (Handline never touches credentials).", acct, site.Node)
+			return refuse("account '%s' is not logged in%s.\nA human logs in there once (Handline never touches credentials).", p.Usage.Label(acct), l.onRunner(site.Node))
 		}
 		login, _ := p.Accounts.LoginCommand(acct)
-		return refuse("account '%s' is not logged in.\nA human has to do this once (Handline never touches credentials):\n\n  %s\n", acct, login)
+		return refuse("account '%s' is not logged in.\nA human has to do this once (Handline never touches credentials):\n\n  %s\n", p.Usage.Label(acct), login)
 	}
 	if w := p.Usage.Wall(acct, agent); w != nil && !force {
 		reset := "None"
 		if w.Reset != 0 {
 			reset = fmt.Sprint(w.Reset)
 		}
-		return refuse("account '%s' is at %d%% of the %s limit - refusing to start.\nresets at %s; use --force to override", acct, w.Pct, w.Label, reset)
+		return refuse("account '%s' is at %d%% of the %s limit - refusing to start.\nresets at %s; use --force to override", p.Usage.Label(acct), w.Pct, w.Label, reset)
 	}
 	// A stale reading not at the wall does not block a launch: the session about to start is the only thing that writes a fresh one.
 	if st := p.Usage.Read(acct); st.Exists && st.Stale {
@@ -225,7 +225,7 @@ func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase
 	// Always pass effort explicitly: left unset it comes from whatever the environment carries.
 	b.effort = l.effortOf(cfg)
 	if !slices.Contains(team.ValidEffort, b.effort) {
-		return b, refuse("agent '%s' has effort=%s; must be one of %s", agent, quote(b.effort), strings.Join(team.ValidEffort, ", "))
+		return b, refuse("%s has effort=%s; must be one of %s", agentName(l.Q, agent), quote(b.effort), strings.Join(team.ValidEffort, ", "))
 	}
 	b.effort = l.Roster.LaunchEffort(drv.Name(), cfg)
 

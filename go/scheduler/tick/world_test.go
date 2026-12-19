@@ -54,6 +54,7 @@ type world struct {
 	restartSaid string
 	present     bool
 	statusOf    map[string]Status // ReadForAgent by account, status when absent
+	labels      map[string]string // Label by account, the key when absent
 }
 
 func (w *world) call(format string, a ...any) { w.calls = append(w.calls, fmt.Sprintf(format, a...)) }
@@ -98,6 +99,12 @@ func (u wUsage) ReadForAgent(_, acct string) Status {
 		return st
 	}
 	return u.w.status
+}
+func (u wUsage) Label(acct string) string {
+	if l, ok := u.w.labels[acct]; ok {
+		return l
+	}
+	return acct
 }
 func (u wUsage) ContextLimit(string, string) int { return u.w.ctxLimit }
 func (u wUsage) AtLimit(db.Q, string) *Limit     { return u.w.atLimit }
