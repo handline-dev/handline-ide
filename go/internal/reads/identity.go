@@ -91,7 +91,7 @@ func lookView(l team.Look) map[string]any {
 
 // peopleList is people.list: every person, by key.
 func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
-	rs, err := e.DB.QueryContext(context.Background(), "SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at, COALESCE(look, '') FROM people ORDER BY id")
+	rs, err := e.DB.QueryContext(context.Background(), "SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at, created_at, COALESCE(look, '') FROM people ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -103,19 +103,21 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		var handle sql.NullString
 		var removed bool
 		var invited sql.NullInt64
+		var created int64
 		var look string
-		if err := rs.Scan(&id, &name, &handle, &role, &removed, &invited, &look); err != nil {
+		if err := rs.Scan(&id, &name, &handle, &role, &removed, &invited, &created, &look); err != nil {
 			return nil, err
 		}
-		var h, until any
+		var h, until, at any
 		if handle.Valid {
 			h = handle.String
 		}
 		if invited.Valid {
 			until = time.Unix(invited.Int64, 0).UTC().Format("2006-01-02T15:04:05Z")
+			at = time.Unix(created, 0).UTC().Format("2006-01-02T15:04:05Z")
 		}
 		key := actor.Key(actor.Person, id)
-		person := map[string]any{"key": key, "display_name": name, "handle": h, "role": role, "removed": removed, "invited_until": until}
+		person := map[string]any{"key": key, "display_name": name, "handle": h, "role": role, "removed": removed, "invited_until": until, "invited_at": at}
 		if l, ok := team.ParseLook(look); ok {
 			person["look"] = lookView(l)
 		}

@@ -32,7 +32,14 @@ export class FakePeople {
   /** A seed's person who joined. */
   add(p: { display_name: string; role: Person['role'] }): string {
     const key = `p${this.next++}`;
-    this.people.push({ key, ...p, handle: handleOf(p.display_name, this.handles()), removed: false, invited_until: null });
+    this.people.push({
+      key,
+      ...p,
+      handle: handleOf(p.display_name, this.handles()),
+      removed: false,
+      invited_until: null,
+      invited_at: null,
+    });
     return key;
   }
 
@@ -42,9 +49,18 @@ export class FakePeople {
         if (this.find(caller)?.handle == null) throw refused({ gate: 'own_name', reason: 'name yourself first (person.rename)' });
         if (!this.signedIn()) throw refused({ gate: 'signin', reason: 'this main computer is not signed in at the account server' });
         const key = `p${this.next++}`;
-        const until = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
+        const made = this.now();
+        const until = new Date(made.getTime() + INVITE_DAYS * 86_400_000).toISOString();
         const role = p.role === 'owner' ? 'owner' : 'member';
-        this.people.push({ key, display_name: '', handle: null, role, removed: false, invited_until: until });
+        this.people.push({
+          key,
+          display_name: '',
+          handle: null,
+          role,
+          removed: false,
+          invited_until: until,
+          invited_at: made.toISOString(),
+        });
         const ticket = key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
         return { accepted: true, person: key, link: `https://handline.dev/join/${ticket}`, expires_at: until };
       }
@@ -84,6 +100,7 @@ export class FakePeople {
         if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the cluster stays' });
         who.removed = true;
         who.invited_until = null;
+        who.invited_at = null;
         return { accepted: true, said: 'Removed.' };
       }
     }

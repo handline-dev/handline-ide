@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,8 +23,8 @@ import (
 const JoinPage = "https://handline.dev/join/"
 
 // invitePerson makes person's invite at the account server and its link: the join page with the ticket, and in the fragment, which
-// the server never sees, who invites, the cluster's name, the role person is invited as and the account server when it is not
-// Handline's own.
+// the server never sees, who invites, the cluster's name, the role person is invited as, until when the invite works (unix seconds)
+// and the account server when it is not Handline's own.
 func (d *Daemon) invitePerson(person, inviter, role string) (string, time.Time, error) {
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
@@ -33,7 +34,7 @@ func (d *Daemon) invitePerson(person, inviter, role string) (string, time.Time, 
 	if err != nil {
 		return "", time.Time{}, rpc.Refused("the account server made no invite: "+err.Error(), "signin", "")
 	}
-	q := url.Values{"from": {inviter}, "cluster": {settingsreg.ClusterName(d.db)}, "role": {role}}
+	q := url.Values{"from": {inviter}, "cluster": {settingsreg.ClusterName(d.db)}, "role": {role}, "until": {strconv.FormatInt(exp, 10)}}
 	if k.Server != accountsrv.Production {
 		q.Set("as", k.Server)
 	}
