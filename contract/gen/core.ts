@@ -1546,7 +1546,7 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "setting.set": {"kind": "authored", "label": "save setting"},
   "secret.set": {"kind": "decided", "label": "save secret"},
   "secret.remove": {"kind": "decided", "label": "remove secret"},
-  "secret.mode": {"kind": "decided", "label": "change secret mode"},
+  "secret.mode": {"kind": "authored", "label": "change secret mode"},
   "warning.dismiss": {"kind": "authored", "label": "dismiss a warning"},
   "screen.always_remove": {"kind": "authored", "label": "remove always-allowed app"},
 };

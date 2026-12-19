@@ -34,7 +34,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
 | `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
 | `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
-| `secret.mode` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role, state | decided: change secret mode |
+| `secret.mode` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role, state | authored: change secret mode |
 | `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |

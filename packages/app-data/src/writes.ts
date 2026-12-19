@@ -327,6 +327,20 @@ export const patches: Record<string, Patch> = {
   },
   // A secret's value is never cached or shown: its list is read again for the name and the time.
   'secret.set': { touches: (d) => [qk.resource(d, 'secrets.list')] },
+  'secret.remove': { touches: (d) => [qk.resource(d, 'secrets.list')] },
+  // The mode shows at once on the agent's list; a refusal puts the list back, and the read after settles it.
+  'secret.mode': {
+    touches: (d) => [qk.resource(d, 'secrets.list')],
+    patch: (c, p) => {
+      const { agent, name, runs_only } = as<{ agent?: string; name: string; runs_only: boolean }>(p);
+      if (!agent) return;
+      edit<List<'secrets', { name: string; scope: string; runs_only: boolean }>>({
+        qc: c.qc,
+        key: keyOf(c.d, 'secrets.list', { agent }),
+        fn: listOf('secrets', (l) => l.map((x) => (x.name === name && x.scope === 'agent' ? { ...x, runs_only } : x))),
+      });
+    },
+  },
   // It has no feed: the agent page reads it again.
   'agent.context.set': { touches: (d) => [qk.allContexts(d)] },
   // A project's setup is in repos.list, which has no feed; a refusal naming a field is shown under that field.

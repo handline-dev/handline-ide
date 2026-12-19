@@ -6904,7 +6904,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "change secret mode"
    },
    "x-since": 1,

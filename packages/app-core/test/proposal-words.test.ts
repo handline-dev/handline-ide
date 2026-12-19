@@ -46,6 +46,24 @@ test('a bundle is called by its steps', () => {
   assert.equal(proposalTitle(retire, nameOf), 'Retire b, r, s and 1 more');
 });
 
+test('a secret ask is called by how many values it asks for', () => {
+  const ask = (n: number) => ({
+    kind: 'secret',
+    agent: 'a1',
+    title: 'secret',
+    diff: '',
+    secret: { names: Array.from({ length: n }, () => ({})) },
+  });
+  assert.equal(
+    proposalTitle(ask(3), (k) => k),
+    'Add 3 secrets',
+  );
+  assert.equal(
+    proposalTitle(ask(1), (k) => k),
+    'Add a secret',
+  );
+});
+
 test('every step kind the contract names has a title alone and with others', () => {
   const spec = readFileSync(new URL('../../../contract/spec/team.json', import.meta.url), 'utf8');
   const said = /What the proposal does: (?<kinds>.*?) or bundle/.exec(spec)?.groups?.kinds ?? '';

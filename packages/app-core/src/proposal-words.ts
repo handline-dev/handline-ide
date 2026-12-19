@@ -3,7 +3,14 @@ import { effortWord } from '#src/effort-word.ts';
 
 // What an HR proposal is called in a list: a plain phrase per kind with the agent's name, not the daemon's `<kind> <agent>`. Pure.
 
-type P = { kind?: string; agent: string; title: string; diff: string; changes?: readonly { kind: string; agent: string }[] | null };
+type P = {
+  kind?: string;
+  agent: string;
+  title: string;
+  diff: string;
+  changes?: readonly { kind: string; agent: string }[] | null;
+  secret?: { names: readonly unknown[] } | null;
+};
 
 const PHRASE: Record<string, (who: string) => string> = {
   add: (who) => `Add agent ${who}`,
@@ -63,6 +70,8 @@ export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { cha
     );
     return parts.length ? parts.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ') : p.title;
   }
+  // A secret ask is called by how many values it asks for.
+  if (p.kind === 'secret' && p.secret) return p.secret.names.length === 1 ? 'Add a secret' : `Add ${p.secret.names.length} secrets`;
   // A sandbox ask's one line is what it lets the agent do: "Let web reach pypi.org".
   if (p.kind === 'sandbox' && p.diff.trim()) return `Let ${nameOf(p.agent)} ${p.diff.trim()}`;
   const phrase = p.kind ? PHRASE[p.kind] : undefined;

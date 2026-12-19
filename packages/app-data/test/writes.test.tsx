@@ -17,6 +17,7 @@ import {
   type Key,
   type WriteMethod,
 } from '#src/index.ts';
+import { keyOf } from '#src/reads.ts';
 import { DAEMON as D, mount, openStore, probe, refuse, sleep, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -176,6 +177,12 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['task.discard', { task: 7 }, taskSeed, true],
   ['teams.change', { workspace: 'w1', op: { op: 'make', name: 'Core', agents: ['a'] } }, teamSeed, true],
   ['desk.pin', { desk: '/desk-1', to: 'a' }, [[qk.desks(D, '/r'), { desks: [{ path: '/desk-1', pinned_to: '' }] }]], true],
+  [
+    'secret.mode',
+    { agent: 'a1', name: 'X', runs_only: true },
+    [[keyOf(D, 'secrets.list', { agent: 'a1' }), { secrets: [{ name: 'X', scope: 'agent', runs_only: false }] }]],
+    true,
+  ],
   ['lesson.remove', { id: 1 }, [[qk.lessons(D, 'a'), { items: [{ id: 1 }, { id: 2 }] }]], true],
   ['agent.memory.remove', { agent: 'a', name: 'x.md' }, [[qk.memory(D, 'a'), { notes: [{ file: 'x.md' }] }]], true],
   ['screen.always_remove', { bundle: 'com.a' }, [[qk.resource(D, 'screen.always'), { apps: [{ bundle: 'com.a' }] }]], true],
