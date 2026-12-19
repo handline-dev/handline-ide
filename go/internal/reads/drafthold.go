@@ -22,8 +22,8 @@ type waitEdge struct{ on, at int64 }
 // waitEdgesOf reads the board's wait edges.
 func (e *Env) waitEdgesOf() (*waitEdges, error) {
 	w := &waitEdges{blockers: map[int64][]waitEdge{}, children: map[int64][]waitEdge{}}
-	rows, err := query(e.DB, "SELECT b.task_id, b.blocks_on, b.created_at FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE "+
-		"t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY b.task_id, b.blocks_on")
+	rows, err := query(e.DB, "SELECT b.task_id, b.blocks_on, b.created_at FROM task_blocks b WHERE b.blocks_on IN (SELECT id FROM tasks WHERE "+
+		db.OpenSQL+") ORDER BY b.task_id, b.blocks_on")
 	if err != nil {
 		return nil, err
 	}
