@@ -186,6 +186,12 @@ export type Person = {
   invited_at: Timestamp | null;
   /** The invite link person.invite gave last, while they are invited and have not joined; to an owner only. */
   invite_link?: string;
+  /** The person's own Handline account, as the account server named it: for the owner, the main computer's sign-in (absent while it is signed out, signin.out); for a person who joined by an invite, the account they joined with. To that person and to owners only. */
+  account?: {
+    email: string;
+    /** The sign-in it went through; absent when the account server did not say. */
+    provider?: "google" | "github";
+  };
   /** What the person is drawn as in the Town, in the same form as an agent's look; they pick it themself (person.set_look). Absent until picked. */
   look?: AgentLook;
 };

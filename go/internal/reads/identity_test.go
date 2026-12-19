@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
@@ -41,7 +42,7 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 	if !sameJSON(ws, `{"workspaces":[`+want+`,`+lab+`]}`) {
 		t.Errorf("workspaces.list %s", ws)
 	}
-	people := got(func() (any, error) { return e.peopleList(nil, nil) })
+	people := got(func() (any, error) { return e.peopleList(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "a7"}}, nil) })
 	var p struct{ People []map[string]any }
 	json.Unmarshal([]byte(people), &p)
 	if len(p.People) == 0 || p.People[0]["key"] != "p1" || p.People[0]["role"] != "owner" || p.People[0]["handle"] != nil {

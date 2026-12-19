@@ -126,8 +126,9 @@ func (c *Client) StartSignIn(kind string) (DeviceCode, error) {
 // Grant is a finished sign-in: the account, its cluster and this device with its key, which is shown once.
 type Grant struct {
 	Account struct {
-		ID    string `json:"id"`
-		Email string `json:"email"`
+		ID       string `json:"id"`
+		Email    string `json:"email"`
+		Provider string `json:"provider"` // google or github: the one this sign-in went through; "" from a server that does not say
 	} `json:"account"`
 	Cluster string `json:"cluster"`
 	Device  struct {
@@ -181,6 +182,9 @@ type Device struct {
 	Owner  bool   `json:"owner"`
 	Person string `json:"person"` // the invited person it is bound to; "" for the owner's devices
 	EncPub string `json:"enc_pub"`
+	// Email and Provider are the account that signed the device in, as an owner machine reads them; "" from a server that does not say.
+	Email    string `json:"email"`
+	Provider string `json:"provider"`
 }
 
 // Devices lists the cluster's devices.

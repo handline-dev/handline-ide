@@ -19,13 +19,14 @@ const grantName, staticName = "grant", "static"
 
 // Kept is this home's place at the account server: the server, its cluster, and this device with its key.
 type Kept struct {
-	Server  string `json:"server"`
-	Cluster string `json:"cluster"`
-	Device  string `json:"device"`
-	Key     string `json:"key"`
-	Owner   bool   `json:"owner"`
-	Email   string `json:"email,omitempty"` // the account's, on the machine that signed in
-	Own     bool   `json:"own,omitempty"`   // this home signed in as a master: not a place a cluster it joined gave it
+	Server   string `json:"server"`
+	Cluster  string `json:"cluster"`
+	Device   string `json:"device"`
+	Key      string `json:"key"`
+	Owner    bool   `json:"owner"`
+	Email    string `json:"email,omitempty"`    // the account's, on the machine that signed in
+	Provider string `json:"provider,omitempty"` // google or github, which that sign-in went through, when the server said
+	Own      bool   `json:"own,omitempty"`      // this home signed in as a master: not a place a cluster it joined gave it
 }
 
 // Load is home's grant; false when it has none.
@@ -139,3 +140,46 @@ func ForgetInviteLink(home, person string) error {
 }
 
 func inviteName(person string) string { return "invite-" + person }
+
+// Account is a person's own Handline account as the account server named it: its email and the provider they signed in with.
+type Account struct {
+	Email    string `json:"email"`
+	Provider string `json:"provider,omitempty"`
+}
+
+// KnownProvider is p when it is a provider the app draws (google, github); "" for anything else.
+func KnownProvider(p string) string {
+	if p == "google" || p == "github" {
+		return p
+	}
+	return ""
+}
+
+// KeepPersonAccount keeps the account a joined person signed in with, beside the grant, where no session reads it.
+func KeepPersonAccount(home, person string, a Account) error {
+	b, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	return protected.New(home).Put(NS, accountName(person), string(b))
+}
+
+// PersonAccount is person's kept account; false when none is kept.
+func PersonAccount(home, person string) (Account, bool) {
+	raw, ok := protected.New(home).Get(NS, accountName(person))
+	if !ok {
+		return Account{}, false
+	}
+	var a Account
+	if json.Unmarshal([]byte(raw), &a) != nil || a.Email == "" {
+		return Account{}, false
+	}
+	return a, true
+}
+
+// ForgetPersonAccount drops person's kept account once they are gone.
+func ForgetPersonAccount(home, person string) error {
+	return protected.New(home).Delete(NS, accountName(person))
+}
+
+func accountName(person string) string { return "account-" + person }

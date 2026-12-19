@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -91,6 +92,10 @@ func lookView(l team.Look) map[string]any {
 
 // peopleList is people.list: every person, by key.
 func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
+	mainOwner, mainAccount, err := e.mainAccount()
+	if err != nil {
+		return nil, err
+	}
 	rs, err := e.DB.QueryContext(context.Background(), "SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at, created_at, COALESCE(look, '') FROM people ORDER BY id")
 	if err != nil {
 		return nil, err
@@ -121,6 +126,19 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		if l, ok := team.ParseLook(look); ok {
 			person["look"] = lookView(l)
 		}
+		if !removed && (c.Caller.Key == key || c.Caller.Allows("owner")) {
+			a, ok := mainAccount, key == mainOwner
+			if !ok {
+				a, ok = accountsrv.PersonAccount(e.Home, key)
+			}
+			if ok {
+				account := map[string]any{"email": a.Email}
+				if a.Provider != "" {
+					account["provider"] = a.Provider
+				}
+				person["account"] = account
+			}
+		}
 		if until != nil && c.Caller.Allows("owner") {
 			if link := accountsrv.InviteLink(e.Home, key); link != "" {
 				person["invite_link"] = link
@@ -129,6 +147,20 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		people = append(people, person)
 	}
 	return map[string]any{"people": people}, rs.Err()
+}
+
+// mainAccount is the main computer's own sign-in and the person it is the account of, its first owner; "" while it is signed out.
+// Anyone else's account is the one kept at their join.
+func (e *Env) mainAccount() (string, accountsrv.Account, error) {
+	k, ok := accountsrv.Load(e.Home)
+	if !ok || !k.Own || k.Email == "" {
+		return "", accountsrv.Account{}, nil
+	}
+	owner, err := actor.Owner(e.DB)
+	if errors.Is(err, actor.ErrNoOwner) {
+		return "", accountsrv.Account{}, nil
+	}
+	return owner, accountsrv.Account{Email: k.Email, Provider: k.Provider}, err
 }
 
 // workspacesList is workspaces.list: every workspace, by key, with its lead's key, the key of the agent that would lead it once the lead

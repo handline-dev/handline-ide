@@ -26,6 +26,7 @@ type Device struct {
 	ID, Kind, Key, EncPub string
 	Owner                 bool
 	Person                string // the invited person a sign-in with their invite bound it to
+	Email, Provider       string // the account that signed it in
 }
 
 // Server is the account server and its relay.
@@ -85,7 +86,10 @@ func Start() *Server {
 		}
 		owner := b.Device.Kind == "desktop" // a desktop that signs in is an owner machine
 		d := s.add(b.Device.Kind, owner, b.Device.EncPub)
-		reply(w, 200, map[string]any{"account": map[string]any{"id": "acct1", "email": "owner@example.com"}, "cluster": "c1",
+		s.mu.Lock()
+		d.Email, d.Provider = "owner@example.com", "google"
+		s.mu.Unlock()
+		reply(w, 200, map[string]any{"account": map[string]any{"id": "acct1", "email": d.Email, "provider": d.Provider}, "cluster": "c1",
 			"device": map[string]any{"id": d.ID, "key": d.Key, "owner": d.Owner, "person": nil}})
 	})
 	mux.HandleFunc("GET /v1/devices", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, _ *Device) {
@@ -96,7 +100,8 @@ func Start() *Server {
 			if d.Person != "" {
 				person = d.Person
 			}
-			out = append(out, map[string]any{"id": d.ID, "kind": d.Kind, "owner": d.Owner, "person": person, "enc_pub": d.EncPub})
+			out = append(out, map[string]any{"id": d.ID, "kind": d.Kind, "owner": d.Owner, "person": person, "enc_pub": d.EncPub,
+				"email": d.Email, "provider": d.Provider})
 		}
 		s.mu.Unlock()
 		reply(w, 200, map[string]any{"devices": out})
@@ -242,9 +247,9 @@ func (s *Server) invited(w http.ResponseWriter, invite, kind, encPub string) {
 	}
 	d := s.add(kind, notOwner, encPub)
 	s.mu.Lock()
-	d.Person = person
+	d.Person, d.Email, d.Provider = person, "mina.k@example.com", "github"
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"account": map[string]any{"id": "acct-" + person, "email": "mina.k@example.com"}, "cluster": "c1",
+	reply(w, 200, map[string]any{"account": map[string]any{"id": "acct-" + person, "email": d.Email, "provider": d.Provider}, "cluster": "c1",
 		"device": map[string]any{"id": d.ID, "key": d.Key, "owner": false, "person": person}})
 }
 

@@ -7,12 +7,14 @@ import { invalidParams } from '#src/errors.ts';
 /** How long the fake's person takes to approve the device code. */
 export const APPROVE_MS = 3000;
 const CODE_TTL_MS = 15 * 60_000;
-const EMAIL = 'owner@example.com';
+export const EMAIL = 'owner@example.com';
 
 type Pending = { user_code: string; verify_url: string; expires_at: string };
 
 export class FakeSignIn {
   signedIn = false;
+  /** Told when signedIn moves: the owner's People row carries the main's account. */
+  onChange: () => void = () => {};
   private pending: Pending | null = null;
   private approval: ReturnType<typeof setTimeout> | null = null;
   private waiters: (() => void)[] = [];
@@ -70,7 +72,9 @@ export class FakeSignIn {
     if (this.approval) clearTimeout(this.approval);
     this.approval = null;
     this.pending = null;
+    const moved = this.signedIn !== signedIn;
     this.signedIn = signedIn;
+    if (moved) this.onChange();
     const w = this.waiters;
     this.waiters = [];
     for (const f of w) f();

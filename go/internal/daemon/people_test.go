@@ -274,6 +274,8 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 		accountsrv.InviteLink(d.cfg.Home, "p2") != "" {
 		t.Fatalf("Mina once joined: %v", p)
 	}
+	accounts(t, owner, map[string]string{"p1": "owner@example.com google", "p2": "mina.k@example.com github"})
+	accounts(t, mina, map[string]string{"p2": "mina.k@example.com github"})
 	if r := rpcAs(mina, "person.rename", `{"name":"Sam Lee","request_id":"rn"}`)["result"].(map[string]any); r["handle"] != "sam-lee-2" {
 		t.Fatalf("a name whose handle is taken: %v", r)
 	}
@@ -281,6 +283,49 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 		t.Fatalf("a rename names the caller only: %v", r)
 	}
 	removeMina(t, d, as, owner, mina)
+	accounts(t, owner, map[string]string{"p1": "owner@example.com google"})
+	if _, kept := accountsrv.PersonAccount(d.cfg.Home, "p2"); kept {
+		t.Fatal("Mina's account is kept after she was removed")
+	}
+}
+
+// accounts checks the Handline account each person row carries in c's people.list, as "email provider" by person key: only the rows
+// in want carry one.
+func accounts(t *testing.T, c *wsClient, want map[string]string) {
+	t.Helper()
+	got := map[string]string{}
+	for _, p := range rpcAs(c, "people.list", `{}`)["result"].(map[string]any)["people"].([]any) {
+		if a, ok := p.(map[string]any)["account"].(map[string]any); ok {
+			got[p.(map[string]any)["key"].(string)] = a["email"].(string) + " " + a["provider"].(string)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("the accounts people.list shows: %v, want %v", got, want)
+	}
+}
+
+// Only an owner signs the main computer out; after it the owner's row carries no account, and a member never sees the owner's.
+func TestOnlyAnOwnerSignsTheMainOut(t *testing.T) {
+	d, _ := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := pairCode(d.dev)
+	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	_, code = member(t, d, "Kim")
+	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	accounts(t, owner, map[string]string{"p1": "owner@example.com google"})
+	accounts(t, kim, map[string]string{})
+	if r := rpcAs(kim, "signin.out", `{"request_id":"out-kim"}`); gate(r) != "role" {
+		t.Fatalf("a member signed the main out: %v", r)
+	}
+	if r := rpcAs(owner, "signin.out", `{"request_id":"out"}`); r["result"] == nil {
+		t.Fatalf("the owner's sign out: %v", r)
+	}
+	if _, signedIn := accountsrv.Load(d.cfg.Home); signedIn {
+		t.Fatal("the main is still signed in")
+	}
+	accounts(t, owner, map[string]string{})
 }
 
 // A person who joined by an invite leaves by themself: their own device ends the membership at the account server, and person.leave

@@ -4,6 +4,7 @@ import type { Person } from '@handline/contract';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { LOOK_RULE, lookIn } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
+import { EMAIL } from '#src/signin.ts';
 
 const INVITE_DAYS = 7;
 
@@ -18,6 +19,7 @@ function handleOf(name: string, taken: Set<string>): string {
 export class FakePeople {
   private people: Person[] = PEOPLE.map((p) => ({ ...p }));
   private next = 2;
+  private accounts = new Map<string, NonNullable<Person['account']>>(); // a joined person's own sign-in; the owner's is the main's
 
   private readonly signedIn: () => boolean;
   private readonly now: () => Date;
@@ -28,6 +30,21 @@ export class FakePeople {
   }
 
   list = (): { people: Person[] } => ({ people: this.people.filter((p) => !p.removed || p.display_name !== '') });
+
+  /** people.list as caller reads it: a person's own account on their own row, every one to an owner. */
+  listFor(caller: string, role: string): { people: Person[] } {
+    return {
+      people: this.list().people.map((p) => {
+        const account = this.accountOf(p.key);
+        return account && (role === 'owner' || p.key === caller) ? { ...p, account } : p;
+      }),
+    };
+  }
+
+  private accountOf(key: string): Person['account'] {
+    if (key !== OWNER) return this.accounts.get(key);
+    return this.signedIn() ? { email: EMAIL, provider: 'google' } : undefined;
+  }
 
   /** A seed's person who joined. */
   add(p: { display_name: string; role: Person['role'] }): string {
@@ -40,6 +57,7 @@ export class FakePeople {
       invited_until: null,
       invited_at: null,
     });
+    this.accounts.set(key, { email: `${this.find(key)?.handle ?? key}@example.com`, provider: 'github' });
     return key;
   }
 
@@ -102,6 +120,7 @@ export class FakePeople {
         if (!who) throw refused({ gate: 'person', reason: 'no such person' });
         if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the cluster stays' });
         who.removed = true;
+        this.accounts.delete(who.key);
         who.invited_until = null;
         delete who.invite_link;
         who.invited_at = null;

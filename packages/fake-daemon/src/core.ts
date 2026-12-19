@@ -164,7 +164,7 @@ export function coreCall({
           })),
       };
     case 'people.list':
-      return d.people.list();
+      return d.people.listFor(c.caller.key, c.role);
     case 'person.invite':
     case 'person.rename':
     case 'person.set_look':
