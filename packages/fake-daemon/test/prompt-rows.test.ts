@@ -77,3 +77,11 @@ test('a prompt the fixtures put in the inbox is answered as a session’s own, o
   );
   client.close();
 });
+
+test('a prompt both its session and its inbox item carry is one row, so (kind, id) names one item', async () => {
+  const { daemon, client, rows } = await prompts();
+  SEEDS['prompt-asks'](daemon);
+  const ids = (await rows()).map(([id]) => id);
+  assert.deepEqual([...ids].sort(), ['ask-plain', 'ask-question', 'ask-reason', 'p1']);
+  client.close();
+});

@@ -6,10 +6,11 @@ import type { Pending } from '#src/taskcomments.ts';
 /** A prompt's one line: its command, tool or reason, the first it has. */
 export const promptTitle = (p: Prompt): string => p.command || p.tool || p.reason || 'needs your answer';
 
-/** The sessions' own prompts and those a seed put in the inbox. */
+/** The sessions' own prompts and those a seed put in the inbox, one row per prompt id: a session's prompt its inbox item also carries is one ask. */
 export function promptRows(sessions: Iterable<Pick<Session, 'prompt'>>, inbox: Prompt[]): Pending[] {
-  const open = [...[...sessions].flatMap((s) => s.prompt ?? []), ...inbox];
-  return open.map((prompt) => ({
+  const open = new Map<string, Prompt>();
+  for (const prompt of [...[...sessions].flatMap((s) => s.prompt ?? []), ...inbox]) if (!open.has(prompt.id)) open.set(prompt.id, prompt);
+  return [...open.values()].map((prompt) => ({
     task: null,
     title: promptTitle(prompt),
     kind: prompt.kind === 'permission' ? 'allow' : 'decide',
