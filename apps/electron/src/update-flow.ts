@@ -27,12 +27,25 @@ export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', '
 /** A Later is asked about again after this long (an update that is still waiting is raised once a day, never as a second window). */
 export const REMIND_MS = 24 * 3_600_000;
 
-/** A failure in plain words; the raw text stays in the log (Details). */
-export function plainReason(raw: string): string {
+/** The longest reason a notice shows. */
+const REASON_MAX = 80;
+
+/** What a failure at a known step says when its cause has no plain words. */
+const STEP_FAILED: Readonly<Record<string, string>> = {
+  Downloading: 'Download stopped',
+  Checking: 'Preparing the download failed',
+  Restarting: 'Restart failed',
+};
+
+/** A failure in plain words; the raw text stays in the log (Details). A cause with no plain words names the step it stopped at, or with
+ *  none its own first line: the notice already says the update did not finish. */
+export function plainReason(raw: string, step = ''): string {
   if (/ENOSPC|no space left/i.test(raw)) return 'Disk full';
   if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN/.test(raw)) return 'No internet';
   if (/EACCES|EPERM|permission denied/i.test(raw)) return 'Not allowed to write files';
-  return 'Update did not finish';
+  if (step) return STEP_FAILED[step] ?? `${step} stopped`;
+  const line = (raw.split('\n').find((l) => l.trim()) ?? '').trim().replace(/^Error:\s*/, '');
+  return line.length > REASON_MAX ? `${line.slice(0, REASON_MAX - 1)}…` : line || 'Stopped with no reason given';
 }
 
 /** A failed update is tried again after this long, twice as long after each failure in a row, up to RETRY_MAX_MS. */
@@ -146,7 +159,8 @@ export class UpdateFlow {
     this.about(version, page);
     this.retryFn = retry;
     this.log = log || reason;
-    this.set({ phase: 'failed', step: '', fraction: 0, reason: plainReason(reason) });
+    const step = this.view.phase === 'preparing' ? this.view.step : '';
+    this.set({ phase: 'failed', step: '', fraction: 0, reason: plainReason(reason, step) });
     this.cancelRetry = this.after(again, Math.min(RETRY_MS * 2 ** this.failures++, RETRY_MAX_MS));
   }
   /** The app runs outside Applications and could not move there itself: the retry moves it. Not retried by the timer. */

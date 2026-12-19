@@ -11,7 +11,7 @@ test('preparing, ready, failed and idle each say so to the listeners, with the s
   f.failed({ reason: 'vite failed', retry: () => undefined, log: 'log text' });
   f.idle();
   f.idle(); // already idle: nothing to say
-  assert.deepEqual(seen, ['preparing|Building (2 of 3)|', 'ready||', 'failed||Update did not finish', 'idle||']);
+  assert.deepEqual(seen, ['preparing|Building (2 of 3)|', 'ready||', 'failed||vite failed', 'idle||']);
   assert.equal(f.log, 'log text');
 });
 
@@ -20,6 +20,20 @@ test('a failure reads in plain words; the raw text is kept for Details', () => {
   f.failed({ reason: 'ENOSPC: no space left on device, rename /x/apps/web/dist', retry: () => undefined });
   assert.equal(f.view.reason, 'Disk full');
   assert.match(f.log, /ENOSPC/);
+});
+
+test('a failure with no plain words names the step it stopped at, else its own first line, never the notice words again', () => {
+  const f = new UpdateFlow();
+  f.preparing('Downloading', 0.4);
+  f.failed({ reason: 'socket hang up', retry: () => undefined });
+  assert.equal(f.view.reason, 'Download stopped');
+  f.preparing('Building (2 of 3)', 0.66);
+  f.failed({ reason: 'exit 1', retry: () => undefined });
+  assert.equal(f.view.reason, 'Building (2 of 3) stopped');
+  f.ready({ restart: () => undefined });
+  f.failed({ reason: 'Error: bad_request: no such method: devices.update_all\n  at call', retry: () => undefined });
+  assert.equal(f.view.reason, 'bad_request: no such method: devices.update_all');
+  assert.match(f.log, /at call/);
 });
 
 test('restart and retry run what the source gave, only in the phase that has them; later only puts off a ready update', () => {

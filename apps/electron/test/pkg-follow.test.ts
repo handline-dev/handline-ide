@@ -181,7 +181,7 @@ test('a failed install is not asked at each beat', async () => {
   await tick();
   assert.deepEqual(gone.installs, ['0.1.45']);
   assert.equal(gone.flow.view.phase, 'failed');
-  assert.match(gone.flow.view.reason, /did not finish/);
+  assert.equal(gone.flow.view.reason, 'Release 0.1.45 unreadable');
   assert.equal(await gone.f.press(), 'failed', 'a press waits for its retry');
   gone.f.take(null); // it stopped following: the failure's timer must not install the old release
   assert.equal(gone.flow.view.phase, 'idle');
