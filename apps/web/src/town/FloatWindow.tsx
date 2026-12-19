@@ -8,6 +8,7 @@ import { iconOf } from '#src/layout/kinds.tsx';
 import { holds, panes, type Tab } from '#src/layout/tree.ts';
 import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
 import { CARRIED } from '#src/layout/paneGrip.tsx';
+import { holdEdge } from '#src/ui/dragThrough.ts';
 import type { Shift } from '#src/town/carryWindow.ts';
 
 /** How far a closed window sits off its place toward its side, and how blurred, in px. */
@@ -114,43 +115,46 @@ export function FloatWindow({
         bottom: up,
         willChange: 'opacity',
       }}
-      className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}
+      className={`absolute flex ${lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}
     >
-      <div
-        inert={hidden}
-        className={
-          folded
-            ? `invisible absolute inset-y-0 flex ${side === 'left' ? 'left-0' : 'right-0'}`
-            : // A web page is laid over the app, not cut by the town's edge: out of sight, it is hidden and goes on working.
-              `flex min-w-0 flex-1 ${veiled ? '[&_[data-web-slot]]:invisible' : ''}`
-        }
-        style={folded ? { width: win.w } : undefined}
-      >
-        <Workspace
-          root={win.root}
-          agent={null}
-          focus={focus}
-          onFocus={onFocus}
-          dispatch={dispatch}
-          reopenClosed={reopen}
-          quiet={!mine}
-          iconFor={iconFor}
-          grip={grip}
-        />
+      <div className="relative flex min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-bg shadow-xl">
+        <div
+          inert={hidden}
+          className={
+            folded
+              ? `invisible absolute inset-y-0 flex ${side === 'left' ? 'left-0' : 'right-0'}`
+              : // A web page is laid over the app, not cut by the town's edge: out of sight, it is hidden and goes on working.
+                `flex min-w-0 flex-1 ${veiled ? '[&_[data-web-slot]]:invisible' : ''}`
+          }
+          style={folded ? { width: win.w } : undefined}
+        >
+          <Workspace
+            root={win.root}
+            agent={null}
+            focus={focus}
+            onFocus={onFocus}
+            dispatch={dispatch}
+            reopenClosed={reopen}
+            quiet={!mine}
+            iconFor={iconFor}
+            grip={grip}
+          />
+        </div>
+        {hidden ? (
+          <button
+            type="button"
+            aria-label={`Show the ${side} window`}
+            title={panes(win.root)
+              .flatMap((p) => p.tabs.map((t) => t.title))
+              .join('\n')}
+            onClick={onUnhide}
+            className="absolute inset-0 z-30 cursor-pointer outline-none hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+          />
+        ) : folded ? (
+          <Strip tabs={panes(win.root).flatMap((p) => p.tabs)} side={side} iconFor={iconFor} onOpen={onUnfold} />
+        ) : null}
       </div>
-      {hidden ? (
-        <button
-          type="button"
-          aria-label={`Show the ${side} window`}
-          title={panes(win.root)
-            .flatMap((p) => p.tabs.map((t) => t.title))
-            .join('\n')}
-          onClick={onUnhide}
-          className="absolute inset-0 z-30 cursor-pointer outline-none hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
-        />
-      ) : folded ? (
-        <Strip tabs={panes(win.root).flatMap((p) => p.tabs)} side={side} iconFor={iconFor} onOpen={onUnfold} />
-      ) : (
+      {hidden || folded ? null : (
         <Edge side={side} width={width} least={least} most={most} onDrag={onDrag} onOff={onDragOff} onDone={onWidth} />
       )}
     </motion.div>
@@ -226,42 +230,79 @@ function Edge({
   onOff: () => void;
   onDone: (w: number) => void;
 }) {
-  const from = useRef<{ x: number; w: number } | null>(null);
+  const from = useRef<{ x: number; w: number; letGo: () => void } | null>(null);
+  const [held, setHeld] = useState(false);
+  // Pages let the pointer through from when it comes over the edge: one let through only at the press still takes a quick first move.
+  const over = useRef(false);
   const gone = useEffectEvent(() => {
-    if (from.current) onOff();
+    if (from.current || over.current) holdEdge(false);
+    if (!from.current) return;
+    removeEventListener('blur', from.current.letGo);
+    document.body.style.cursor = '';
+    onOff();
   });
   useEffect(() => () => gone(), []);
   const drag = (e: PointerEvent) => {
     const s = from.current;
     if (!s) return;
+    if (!e.buttons) return s.letGo(); // let go where no release reached the app (over a page)
     const d = e.clientX - s.x;
     const asked = Math.max(Math.min(least, s.w), side === 'left' ? s.w + d : s.w - d);
     width.set(Math.min(most, asked));
     onDrag(width.get());
   };
-  const startResize = (e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    from.current = { x: e.clientX, w: width.get() };
-    document.body.style.cursor = 'col-resize';
-  };
   const endResize = () => {
     const s = from.current;
     if (!s) return;
     from.current = null;
+    removeEventListener('blur', s.letGo);
+    holdEdge(over.current);
+    setHeld(false);
     document.body.style.cursor = '';
     if (width.get() !== s.w)
       onDone(width.get()); // a press alone leaves a filled window filled
     else onOff();
   };
+  const startResize = (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget;
+    const id = e.pointerId;
+    el.setPointerCapture(id);
+    // The app losing focus mid-drag (a switch to another app) ends the drag where it is.
+    const letGo = () => {
+      endResize();
+      if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+    };
+    addEventListener('blur', letGo);
+    from.current = { x: e.clientX, w: width.get(), letGo };
+    holdEdge(true);
+    setHeld(true);
+    document.body.style.cursor = 'col-resize';
+  };
+  const enter = () => {
+    over.current = true;
+    holdEdge(true);
+  };
+  const leave = () => {
+    over.current = false;
+    if (!from.current) holdEdge(false);
+  };
+  // Straddles the window's border, mostly outside it: inside, a web page laid over the window would take the press.
   return (
     <div
       aria-hidden
       onPointerDown={startResize}
       onPointerMove={drag}
       onLostPointerCapture={endResize}
-      className={`absolute inset-y-0 z-20 w-1.5 cursor-col-resize hover:bg-accent/40 ${side === 'left' ? 'right-0' : 'left-0'}`}
-    />
+      onPointerEnter={enter}
+      onPointerLeave={leave}
+      data-held={held || undefined}
+      className={`group absolute inset-y-0 z-20 w-2 cursor-col-resize ${side === 'left' ? '-right-1.25' : '-left-1.25'}`}
+    >
+      <span
+        className={`pointer-events-none absolute inset-y-1.5 w-0.5 rounded-full bg-accent opacity-0 transition-opacity group-hover:opacity-100 group-data-held:opacity-100 ${side === 'left' ? 'right-1' : 'left-1'}`}
+      />
+    </div>
   );
 }

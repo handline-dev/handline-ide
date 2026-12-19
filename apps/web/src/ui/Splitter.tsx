@@ -1,4 +1,5 @@
-import { useState, type RefObject, type PointerEvent, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject, type PointerEvent, type KeyboardEvent } from 'react';
+import { holdEdge } from '#src/ui/dragThrough.ts';
 
 const RESIZE = { x: 'col-resize', y: 'row-resize' } as const;
 
@@ -24,17 +25,37 @@ export function Splitter({
   label: string;
 }) {
   const [dragging, setDragging] = useState(false);
+  // Web pages let the pointer through from when it comes over the handle, so a quick first move is not taken by one.
+  const near = useRef({ over: false, held: false });
   const drag = (on: boolean) => {
+    near.current.held = on;
     setDragging(on);
     document.body.style.userSelect = on ? 'none' : '';
     document.body.style.cursor = on ? RESIZE[axis] : '';
+    holdEdge(on || near.current.over);
     onDragging?.(on);
   };
+  const hover = (over: boolean) => {
+    near.current.over = over;
+    if (!near.current.held) holdEdge(over);
+  };
+  const gone = useEffectEvent(() => {
+    const { over, held } = near.current;
+    if (held) Object.assign(document.body.style, { userSelect: '', cursor: '' });
+    if (over || held) holdEdge(false);
+  });
+  useEffect(() => () => gone(), []);
   const fromPointer = (e: React.PointerEvent) => {
     const r = container.current?.getBoundingClientRect();
     if (!r) return;
     if (axis === 'x') onMove(e.clientX - r.left, r.width);
     else onMove(e.clientY - r.top, r.height);
+  };
+  const followPointer = (e: PointerEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    // Let go where no release reached the app (over a web page).
+    if (!e.buttons) e.currentTarget.releasePointerCapture(e.pointerId);
+    else fromPointer(e);
   };
   const back = axis === 'x' ? 'ArrowLeft' : 'ArrowUp';
   const fwd = axis === 'x' ? 'ArrowRight' : 'ArrowDown';
@@ -56,7 +77,9 @@ export function Splitter({
       tabIndex={0}
       onPointerDown={startDrag}
       onLostPointerCapture={() => drag(false)}
-      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && fromPointer(e)}
+      onPointerMove={followPointer}
+      onPointerEnter={() => hover(true)}
+      onPointerLeave={() => hover(false)}
       onKeyDown={stepOnKey}
       data-dragging={dragging || undefined}
       className={`group relative z-20 shrink-0 bg-border outline-none ${

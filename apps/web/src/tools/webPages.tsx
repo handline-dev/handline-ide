@@ -9,6 +9,7 @@ import { PaneTakes } from '#src/layout/openTab.tsx';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
 import { askedOn, awayEnded, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
+import { dragsThrough, onDragsThrough } from '#src/ui/dragThrough.ts';
 import { heldHere, hereFailed, takeGiven } from '#src/tools/webHere.ts';
 import { setRemote, usePartition, type On } from '#src/tools/webSession.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
@@ -229,9 +230,6 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
 /** On the place a web tab's page is laid over: a page whose place is hidden is hidden too. */
 export const WEB_SLOT = 'data-web-slot';
 
-/** While a tab is dragged, the pages let it through to the drop places under them. */
-let dragging = false;
-
 /** Lays each page over the newest slot of its tab on screen, or hides it; one loop for every page, writing only what changed. */
 const last = new Map<string, string>();
 function place() {
@@ -251,7 +249,7 @@ function place() {
     // The marks are drawn outside their pane, so they take its quiet colours from here.
     const quiet = !!slot?.closest('.unfocused');
     const key = shown
-      ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height},${failed},${z},${quiet}`
+      ? `${r.left},${r.top},${r.width},${r.height},${dragsThrough()},${size?.width},${size?.height},${failed},${z},${quiet}`
       : `off,${driven}`;
     if (last.get(tab) === key) continue;
     last.set(tab, key);
@@ -263,7 +261,7 @@ function place() {
     const over = { zIndex: String(z) };
     Object.assign(el.style, {
       ...hiding({ shown: seen, driven }),
-      pointerEvents: seen && !dragging ? 'auto' : 'none',
+      pointerEvents: seen && !dragsThrough() ? 'auto' : 'none',
       ...box,
       ...edge,
       ...over,
@@ -281,17 +279,7 @@ function place() {
 export function WebPages() {
   const all = useSyncExternalStore(subscribe, snapshot);
   useEffect(() => {
-    const on = () => (dragging = true);
-    // A drag that ends outside the window may send no dragend: the next press or leaving the window ends it.
-    const off = () => (dragging = false);
-    const ons = [
-      ['dragstart', on],
-      ['dragend', off],
-      ['drop', off],
-      ['pointerdown', off],
-      ['blur', off],
-    ] as const;
-    for (const [e, f] of ons) addEventListener(e, f, { capture: true });
+    const off1 = onDragsThrough(place);
     let frame = 0;
     const loop = () => {
       place();
@@ -308,7 +296,7 @@ export function WebPages() {
       off2?.();
       off3();
       off4();
-      for (const [e, f] of ons) removeEventListener(e, f, { capture: true });
+      off1();
     };
   }, []);
   return (
