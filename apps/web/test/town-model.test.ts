@@ -129,6 +129,7 @@ describe('townOf', () => {
     });
     const [a] = t.houses[0].people;
     expect([a.activity, a.motion, a.helpers?.map((h) => h.key)]).toEqual(['working', 'running', ['a-2']]);
+    expect([a.helper, a.helpers?.map((h) => h.helper)]).toEqual([undefined, [true]]);
   });
 });
 

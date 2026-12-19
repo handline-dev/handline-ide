@@ -25,6 +25,7 @@ import { useLook } from '#src/town/look.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { useOfficeGL } from '#src/town/OfficePicture.tsx';
 import { NEAR_PX, PERSON_PX } from '#src/town/view.ts';
+import { badgeAt, badgeLead, HelperBadge, textWidth } from '#src/town/nameBadge.tsx';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
 
@@ -125,6 +126,7 @@ export function Names({
       // The text node React made, so React's own updates still reach it.
       const text = el.querySelector('text')?.firstChild;
       if (text && text.nodeValue !== l.text) text.nodeValue = l.text;
+      el.querySelector('[data-badge]')?.setAttribute('transform', badgeAt(l.text, font));
     }
   });
   const follow = (l: () => void) => {
@@ -140,20 +142,23 @@ export function Names({
           at={() => crowd.get().get(key)?.at ?? null}
           follow={follow}
         >
-          <WalkerName text={crowd.get().get(key)?.name ?? key} size={font} halo={font * HALO} />
+          <WalkerName text={crowd.get().get(key)?.name ?? key} size={font} halo={font * HALO} helper={crowd.get().get(key)?.helper} />
         </AtFeet>
       ))}
       {labels(drawn).map((l) => (
         <g key={l.item.key} data-at={l.item.key}>
-          <Label x={0} y={0} font={font} text={l.text} fill={l.item.fill} />
+          <Label font={font} text={l.text} fill={l.item.fill} helper={!!l.lead} />
         </g>
       ))}
     </g>
   );
 }
 
+/** A name where it falls, `lead` the room its Helper badge takes before it (lineUp). */
+type NameLabel = Parameters<typeof lineUp<{ key: string; fill: string }>>[0][number];
+
 /** The names of `drawn` where they fall, those walking left out: theirs move with them. */
-function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<string>, font: number) {
+function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<string>, font: number): NameLabel[] {
   return [
     ...names
       .filter((n) => !walking.has(n.person.key) && n.person.visit?.tag !== '')
@@ -162,6 +167,7 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
         x: n.x,
         y: n.up ? n.y - font : n.y,
         up: n.up,
+        lead: n.person.helper ? badgeLead(font) : undefined,
         text: n.person.visit ? visitTag(n.person.visit) : (n.person.tag ?? n.person.name),
       })),
     // In the accent colour: something to do, not somebody.
@@ -259,35 +265,31 @@ export function useThroughDoor(crowd: Crowd, door: Door | undefined): 'in' | 'ou
 export const nameSize = (scale: number) => 11 / scale;
 /** The size an office is drawn at, whatever the pane: a person NEAR_PX tall. */
 export const OFFICE_SCALE = NEAR_PX / PERSON_PX;
-let measurer: { ctx: CanvasRenderingContext2D | null; family: string } | null = null;
-/** How wide a name is drawn at `font` picture pixels. */
-function textWidth(text: string, font: number): number {
-  measurer ??= { ctx: document.createElement('canvas').getContext('2d'), family: getComputedStyle(document.body).fontFamily };
-  if (!measurer.ctx) return text.length * font * 0.62;
-  measurer.ctx.font = `600 ${font}px ${measurer.family}`;
-  return measurer.ctx.measureText(text).width;
-}
 
 /** A name's halo, for its size. */
 const HALO = 2.5 / 11;
 
-/** A name under a person or desk, `font` picture pixels tall, in the names' ink unless `fill` gives another. */
-export function Label({ x, y, font, text, fill = NAME_INK }: { x: number; y: number; font: number; text: string; fill?: string }) {
+/** A name under a person or desk, centred on 0 with its top at 0, `font` picture pixels tall, in the names' ink unless `fill` gives
+ *  another; a helper's with its badge before it, after it in the page so the name is the first text. */
+function Label({ font, text, fill = NAME_INK, helper }: { font: number; text: string; fill?: string; helper?: boolean }) {
   return (
-    <text
-      x={x}
-      y={y + font}
-      textAnchor="middle"
-      fontSize={font}
-      fontWeight={600}
-      fill={fill}
-      stroke={NAME_HALO}
-      strokeWidth={font * HALO}
-      paintOrder="stroke"
-      className="pointer-events-none"
-    >
-      {text}
-    </text>
+    <>
+      <text
+        x={helper ? badgeLead(font) / 2 : 0}
+        y={font}
+        textAnchor="middle"
+        fontSize={font}
+        fontWeight={600}
+        fill={fill}
+        stroke={NAME_HALO}
+        strokeWidth={font * HALO}
+        paintOrder="stroke"
+        className="pointer-events-none"
+      >
+        {text}
+      </text>
+      {helper && <HelperBadge name={text} top={0} font={font} />}
+    </>
   );
 }
 
