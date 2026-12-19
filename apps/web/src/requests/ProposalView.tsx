@@ -8,6 +8,7 @@ import { agoOrDate, runOutcome, type RunOutcome } from '@handline/app-core/share
 import { Check, Minus, X, type LucideIcon } from 'lucide-react';
 import { Ended } from '#src/ui/Ended.tsx';
 import { Name } from '#src/ui/Face.tsx';
+import { SecretTags } from '#src/requests/SecretTags.tsx';
 
 const END_ICON: Partial<Record<RunOutcome['mark'], LucideIcon>> = { ok: Check, running: Check, denied: X };
 
@@ -26,7 +27,10 @@ export function ProposalView({ id }: { id: number }) {
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-5 text-sm">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg font-semibold text-fg">{proposalTitle(p, nameOf)}</h1>
+            <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-fg">
+              {proposalTitle(p, nameOf)}
+              {p.state === 'open' && <SecretTags p={p} />}
+            </h1>
             <p className="text-xs text-muted">
               {p.requested_by && (
                 <>

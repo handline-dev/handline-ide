@@ -82,6 +82,8 @@ export function ProposalAnswers({
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
     else if (r.said && !(refusalOnRow && r.onStep)) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
   };
+  // A secret ask is answered on its card, where its values are typed.
+  if (listed?.kind === 'secret') return null;
   // A run he started stays on his turn while it runs: how far it is, and its Stop.
   if (listed?.run?.state === 'running')
     return (

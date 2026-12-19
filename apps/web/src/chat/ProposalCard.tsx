@@ -22,6 +22,7 @@ import {
   Trash2,
   UserPlus,
   Globe,
+  KeyRound,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -31,6 +32,7 @@ import { Ago } from '#src/ui/Ago.tsx';
 import { instant, spring } from '#src/motion.ts';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
+import { SecretTags } from '#src/requests/SecretTags.tsx';
 
 /** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. `since`:
  *  when the person last wrote in this chat (ms); one settled after it still shows how it ended, as a run request does. */
@@ -83,6 +85,7 @@ const KIND_ICON: Record<string, typeof Lightbulb> = {
   retire: Trash2,
   rename: Pencil,
   team: FolderPlus,
+  secret: KeyRound,
 };
 
 type CardProps = {
@@ -110,7 +113,10 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
         {end ? <end.Icon size={16} className={end.tone} /> : <Kind size={16} className="text-warning" />}
       </Swap>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="font-medium text-fg">{title}</p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-fg">
+          {title}
+          {!end && <SecretTags p={p} />}
+        </p>
         <AnimatePresence initial={false}>
           {end && (
             <Grow key="end">
@@ -153,7 +159,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
             <div className="flex justify-end gap-2 max-sm:*:flex-1">
               {group.length > 1 ? (
                 <GroupAnswers group={group} left={left} />
-              ) : (
+              ) : p.kind === 'secret' ? null : (
                 <ProposalAnswers id={p.id} worktrees={worktreesOf(p, answers)} refusalOnRow />
               )}
             </div>
@@ -174,7 +180,8 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
 /** How a card's proposals ended: allowed when any was, else how the first ended. */
 function outcome(group: Proposal[]) {
   const allowed = group.filter((x) => x.state === 'approved').length;
-  if (allowed) return { mark: 'ok', Icon: CircleCheck, tone: 'text-success', word: group.length > 1 ? `allowed ${allowed}` : 'allowed' };
+  const done = group[0].kind === 'secret' ? 'saved' : 'allowed';
+  if (allowed) return { mark: 'ok', Icon: CircleCheck, tone: 'text-success', word: group.length > 1 ? `${done} ${allowed}` : done };
   const s = group[0].state;
   if (s === 'rejected') return { mark: 'denied', Icon: Ban, tone: 'text-muted', word: 'denied' };
   return { mark: 'other', Icon: Minus, tone: 'text-muted', word: s === 'withdrawn' ? 'did not answer: withdrawn' : s };
