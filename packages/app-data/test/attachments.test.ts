@@ -15,6 +15,7 @@ import {
   knownAttachments,
   rememberAttachment,
   uploadFolder,
+  uploadDrop,
   uploadImage,
   urlOf,
   whyNotImage,
@@ -23,6 +24,23 @@ import { freed } from '#test/port.ts';
 
 const file = (n: number) => new Blob([new Uint8Array(n)], { type: 'image/png' });
 const A = { id: 'a1', name: 'x.png', mime: 'image/png' as const, bytes: 0 };
+
+describe('uploadDrop', () => {
+  it('names the drop and its window on every chunk and ends with the path the last one gives', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const call = async (_m: string, p: Record<string, unknown>) => {
+      calls.push(p);
+      const received = ((p.offset as number) ?? 0) + atob(p.data as string).length;
+      return { upload: 'u1', received, ...(received >= (p.bytes as number) ? { path: '/drops/x/k.p8' } : {}) };
+    };
+    const got = await uploadDrop({ call, terminal: 't1', file: file(CHUNK + 10), name: 'k.p8', mime: 'application/octet-stream' });
+    expect(got).toBe('/drops/x/k.p8');
+    expect(calls.map((c) => [c.destination, c.terminal])).toEqual([
+      ['drop', 't1'],
+      ['drop', 't1'],
+    ]);
+  });
+});
 
 describe('uploadImage', () => {
   it('sends 512 KiB chunks, each with its own operation id, and ends with the attachment', async () => {

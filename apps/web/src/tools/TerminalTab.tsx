@@ -23,6 +23,7 @@ import {
   type PaneTerm,
 } from '#src/terminal/core.ts';
 import { traceResize } from '#src/terminal/trace.ts';
+import { useTerminalDrop } from '#src/terminal/TerminalDrop.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
@@ -294,6 +295,10 @@ function BytesTab({
     };
   }, [store, agent, shell, key, hasTerminal, attempt, take, release, follows]);
 
+  const dropHandlers = useTerminalDrop(shell, (text) => {
+    const v = live.current?.view;
+    if (v) store.client.bytes.input(v, utf8.encode(text)).catch((e: unknown) => setRefused(reasonOf(e)));
+  });
   const skeleton = useSkeleton(hasTerminal && state === 'attaching' && !everLive);
   const note = !hasTerminal ? '' : state === 'failed' ? failure : NOTE[state];
 
@@ -302,6 +307,7 @@ function BytesTab({
       <div
         className={`terminal xterm-pane relative flex min-h-0 min-w-0 flex-1 flex-col bg-term-bg${state === 'stale' || !hasTerminal ? ' dim [&_.xterm-host]:opacity-55' : ''}`}
         title={title}
+        {...dropHandlers}
       >
         <div
           className={`xterm-host min-h-0 min-w-0 flex-1 overflow-hidden px-2.5 py-2 ${follows ? BOTTOM : '[&>div]:h-full'}`}

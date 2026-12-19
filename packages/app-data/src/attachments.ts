@@ -72,7 +72,24 @@ export type Upload = {
   into?: { folder: string; rel_path: string };
 };
 
-export async function uploadImage({ call, file, name, mime, onProgress = () => {}, signal, into }: Upload): Promise<Attachment> {
+export async function uploadImage(upload: Upload): Promise<Attachment> {
+  return (await putChunks(upload, {})).attachment!;
+}
+
+/** A file dropped on a shell or command window on another machine: sent to that machine (attachment.put, destination drop) and
+ * answered with its path there. */
+export async function uploadDrop(upload: Omit<Upload, 'into'> & { terminal: string }): Promise<string> {
+  const { terminal, ...rest } = upload;
+  return (await putChunks(rest, { destination: 'drop', terminal })).path!;
+}
+
+type Put = { upload: string; received: number; attachment?: Attachment; path?: string };
+
+/** The chunks of one file, `every` sent with each; resolves with the last reply, the one that names the attachment or the path. */
+async function putChunks(
+  { call, file, name, mime, onProgress = () => {}, signal, into }: Upload,
+  every: Record<string, string>,
+): Promise<Put> {
   const bytes = file.size;
   let offset = 0;
   let upload: string | undefined;
@@ -84,11 +101,12 @@ export async function uploadImage({ call, file, name, mime, onProgress = () => {
       mime,
       bytes,
       data,
+      ...every,
       ...(offset ? { offset } : (into ?? {})),
       ...(upload ? { upload } : {}),
       request_id: newOperationId(),
     };
-    let r: { upload: string; received: number; attachment?: Attachment } | undefined;
+    let r: Put | undefined;
     for (let tries = 0; !r; tries++) {
       if (signal?.aborted) throw new Error('cancelled');
       try {
@@ -106,7 +124,7 @@ export async function uploadImage({ call, file, name, mime, onProgress = () => {
     upload = r.upload;
     offset = r.received;
     onProgress(offset, bytes);
-    if (r.attachment) return r.attachment;
+    if (r.attachment || r.path) return r;
   }
 }
 
@@ -160,6 +178,13 @@ export async function uploadFolder({
 export function useUploadImage() {
   const put = useWrite('attachment.put');
   return (upload: Omit<Upload, 'call' | 'into'>) => uploadImage({ ...upload, call: (_m, p) => put.mutateAsync(p as never) });
+}
+
+/** `uploadDrop` through the write door. */
+export function useUploadDrop() {
+  const put = useWrite('attachment.put');
+  return (upload: Omit<Upload, 'call' | 'into'> & { terminal: string }) =>
+    uploadDrop({ ...upload, call: (_m, p) => put.mutateAsync(p as never) });
 }
 
 /** A file inside a folder attachment, as one id every read here takes: the folder's id, a slash, the file's path in it. */
