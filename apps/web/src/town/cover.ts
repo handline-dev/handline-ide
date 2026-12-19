@@ -84,6 +84,8 @@ export type Sprite = {
   glow?: Shadow;
   /** Where it stands on the floor (x, z metres), for the lights after dark on it. */
   at?: readonly [number, number];
+  /** Seen from the back: the lights before it (its screen) fall on the side turned away from the camera. */
+  back?: boolean;
   /** What its colours are multiplied by, a little over 1 at most: the dark and the lights where it stands (nightLight.ts). */
   dark?: readonly [number, number, number];
 };

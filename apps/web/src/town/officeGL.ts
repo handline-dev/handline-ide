@@ -103,13 +103,15 @@ function paint({
 
 /** How high on someone the lights after dark are taken, in metres: about its face, seated. */
 const FACE_Y = 0.45;
+/** The way what is seen of a person from the back faces: toward the camera, in front of the room. */
+const TOWARD_CAMERA = [0, 0, 1] as const;
 
 /** `sprites` darkened `evening` of the way by the dark and the `lights` where each stands. */
 function darkened(sprites: readonly Sprite[], lights: Float32Array, evening: number): readonly Sprite[] {
   if (evening <= 0) return sprites;
   return sprites.map((s) => {
     if (!s.at) return s;
-    const lit = lightOn(lights, [s.at[0], FACE_Y, s.at[1]]);
+    const lit = lightOn(lights, [s.at[0], FACE_Y, s.at[1]], s.back ? TOWARD_CAMERA : undefined);
     return { ...s, dark: lit.map((v) => 1 + (v - 1) * evening) as [number, number, number] };
   });
 }

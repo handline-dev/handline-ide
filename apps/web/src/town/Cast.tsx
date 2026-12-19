@@ -205,6 +205,7 @@ function figureSprites({ person, look, box, pose, cut, rule, glow, x, z }: Figur
       rule,
       glow,
       at: [x, z],
+      back: pose.name.endsWith('-back'),
     },
   ];
 }
