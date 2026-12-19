@@ -30,7 +30,6 @@ import { useScreenRatio } from '#src/town/officeView.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { whyOf, type Arranging } from '#src/town/useArrange.ts';
 import { Button } from '#src/ui/Button.tsx';
-import { choose } from '#src/ui/choose.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -127,15 +126,6 @@ function Layouts({ a, workspace, shape }: { a: Arranging; workspace: string; sha
       () => a.forget(),
       (e: unknown) => toast(whyOf(e), { tone: 'warning' }),
     );
-  const askReset = () =>
-    void choose({
-      title: 'Reset office',
-      choices: [{ value: true, label: 'Reset', variant: 'danger' }],
-      run: async () => {
-        await reset.mutateAsync({ workspace });
-        a.forget();
-      },
-    });
   // Another layout of an arranged office sets the arrangement aside, which only its owner may.
   const pick = (d: Density) => {
     if (d === density && !arranged) return;
@@ -168,7 +158,7 @@ function Layouts({ a, workspace, shape }: { a: Arranging; workspace: string; sha
             </Button>
           )}
           {owner && arranged && (
-            <Button size="sm" variant="ghost" icon={<RotateCcw />} busy={reset.isPending} onClick={askReset}>
+            <Button size="sm" variant="ghost" icon={<RotateCcw />} busy={reset.isPending} onClick={() => void setAside()}>
               Reset
             </Button>
           )}
