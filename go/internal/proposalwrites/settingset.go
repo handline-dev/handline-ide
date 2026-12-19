@@ -50,16 +50,10 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	case reset && (d.Key == "cluster_name" || d.Key == "repo"):
 		return nil, bad(key+" has no default to go back to", "reset")
 	}
-	if !reset && !d.KindOK(value) {
-		return nil, bad(fmt.Sprintf("%s takes a %s value", key, d.Kind), "value")
-	}
-	if at := d.StoreAt(scope); !reset && slices.Contains([]string{"workspace", "node", "account"}, at) {
-		if why := d.Bad(value); why != "" {
-			return nil, bad(why, "value")
+	if !reset {
+		if _, why := d.Check(scope, value); why != "" {
+			return nil, bad(why, d.RefusalField(scope, value))
 		}
-	}
-	if v, _ := value.(string); d.Store() == "env" && strings.ContainsRune(v, 0) {
-		return nil, bad("a variable's value holds no NUL", "value") // exec refuses it, and every launch in its scope with it
 	}
 	src := e.Settings
 	target, err := src.Target(scope, name)
@@ -218,10 +212,7 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 
 // appWrite has the device's Mac app use the channel value (nil: its build's own), and keeps who changed it once the app took it.
 func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (any, error) {
-	pick, _ := value.(string)
-	if value != nil && !slices.Contains(d.Choices, pick) {
-		return nil, rpc.BadRequestError(fmt.Sprintf("%s is one of %s", d.Key, strings.Join(d.Choices, ", ")), "value", rpc.InvalidParams)
-	}
+	pick, _ := value.(string) // checked by setting.set (Def.Check)
 	if e.SetAppChannel == nil {
 		return nil, rpc.Refused("this daemon reaches no Mac app", "app", "")
 	}

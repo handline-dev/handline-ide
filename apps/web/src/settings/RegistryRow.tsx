@@ -121,7 +121,7 @@ function Control({
   }
   const now = s.value == null ? '' : String(s.value);
   if (s.key === 'model') return <ModelSelect label={s.label} agent={agent} value={now} disabled={busy} onPick={put} />;
-  const list = s.kind === 'choice' ? (s.choices ?? []) : choices;
+  const list = s.kind === 'choice' ? (s.choices ?? []).map(String) : choices;
   if (list) {
     return (
       <div className="w-40">

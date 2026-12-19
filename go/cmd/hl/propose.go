@@ -242,7 +242,7 @@ func proposalRules(c *hlclient.Client, args []string) (int, bool) {
 // --why "..."`. The founder's OK adds it and keeps the rest.
 func proposalSandbox(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--why"}, nil, nil)
-	if !ok || len(p.pos) < 1 || !slices.Contains(team.SandboxKinds, p.pos[0]) || (p.pos[0] == team.SandboxCert) != (len(p.pos) == 1) {
+	if !ok || len(p.pos) < 1 {
 		return 0, false
 	}
 	why, problem := proposalWhy(p)
@@ -250,9 +250,6 @@ func proposalSandbox(c *hlclient.Client, args []string) (int, bool) {
 		return wrongArgs("%s", problem)
 	}
 	kind, value := p.pos[0], strings.Join(p.pos[1:], " ")
-	if why := team.SandboxEntryProblem(kind, value); why != "" {
-		return wrongArgs("%s", why)
-	}
 	me := c.AskingAgent()
 	if me == "" {
 		fmt.Println(hlclient.WhoRefusal("propos"))

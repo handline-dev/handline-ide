@@ -53,6 +53,9 @@ var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax,
 // atNextStart are the rules a running session keeps until its next start.
 var atNextStart = []string{RuleToolsDeny, RuleModeMax}
 
+// RuleAtNextStart is whether a running session keeps rule key until its next start; it is told of every other rule's change.
+func RuleAtNextStart(key string) bool { return slices.Contains(atNextStart, key) }
+
 // KeptRule is one rule in force for a workspace: its value (int64, []string, string or bool) and where it comes from.
 type KeptRule struct {
 	Key    string

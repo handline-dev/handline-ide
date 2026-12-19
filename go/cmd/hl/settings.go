@@ -47,21 +47,12 @@ func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 		if sub == "reset" {
 			params["reset"] = true
 		} else {
-			kind, found, err := settingKind(c, scope, p.pos[0])
+			kind, err := settingKind(c, scope, p.pos[0])
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "could not read the settings: %v\n", err)
 				return 1, true
 			}
-			if !found && strings.HasPrefix(p.pos[0], "env.") {
-				kind, found = "text", true // a variable not set yet
-			}
-			if !found {
-				return wrongArgs("%s is not a setting here: hl settings lists them", p.pos[0])
-			}
-			v, ok := settingArg(kind, p.pos[1])
-			if !ok {
-				return wrongArgs("%s is a %s setting; %q is not one", p.pos[0], kind, p.pos[1])
-			}
+			v := settingArg(kind, p.pos[1])
 			if st, err := os.Stat(p.pos[1]); p.pos[0] == "icon" && !iconName.MatchString(p.pos[1]) && err == nil && st.Mode().IsRegular() {
 				if v, err = iconFromFile(p.pos[1]); err != nil {
 					fmt.Fprintf(os.Stderr, "icon: %v\n", err)
@@ -97,38 +88,40 @@ func listSettings(c *hlclient.Client, scope map[string]any) ([]map[string]any, e
 	return out, nil
 }
 
-// settingKind is key's kind at scope, as settings.list says.
-func settingKind(c *hlclient.Client, scope map[string]any, key string) (string, bool, error) {
+// settingKind is key's kind at scope, as settings.list says; "" for a key it does not list, which setting.set refuses or takes as text.
+func settingKind(c *hlclient.Client, scope map[string]any, key string) (string, error) {
 	items, err := listSettings(c, scope)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	for _, m := range items {
 		if m["key"] == key {
 			k, _ := m["kind"].(string)
-			return k, true, nil
+			return k, nil
 		}
 	}
-	return "", false, nil
+	return "", nil
 }
 
-// settingArg is text as a value of kind: true/false (on/off) for a bool, a whole number, a comma list, else the text.
-func settingArg(kind, text string) (any, bool) {
+// settingArg is text in the shape of kind: true/false (on/off) for a bool, a number, a comma list; else, and for text that is none of
+// kind, the text itself, which setting.set refuses with why.
+func settingArg(kind, text string) any {
 	switch kind {
 	case "bool":
 		switch text {
 		case "true", "on":
-			return true, true
+			return true
 		case "false", "off":
-			return false, true
+			return false
 		}
-		return nil, false
 	case "int":
-		n, err := strconv.ParseInt(text, 10, 64)
-		return n, err == nil
+		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+			return n
+		}
 	case "number":
-		f, err := strconv.ParseFloat(text, 64)
-		return f, err == nil
+		if f, err := strconv.ParseFloat(text, 64); err == nil {
+			return f
+		}
 	case "list":
 		out := []any{}
 		for _, s := range strings.Split(text, ",") {
@@ -136,9 +129,9 @@ func settingArg(kind, text string) (any, bool) {
 				out = append(out, s)
 			}
 		}
-		return out, true
+		return out
 	}
-	return text, true
+	return text
 }
 
 func settingsList(c *hlclient.Client, scope map[string]any, changed bool) int {

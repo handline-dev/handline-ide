@@ -2,9 +2,7 @@ package adminwrites
 
 import (
 	"database/sql"
-	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -14,24 +12,12 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
-	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // SettingsSet's keys: the founder's timings and switches, config.yaml's own names, written in one step so nothing is written if any key is refused.
 // A key set to null is removed (back to the default).
-
-const (
-	cname  = "cluster name"
-	hosts  = config.HostNames
-	model  = config.ModelName
-	effort = config.EffortName
-	folder = config.Folder
-)
-
-// HostsMax is how many hosts network_addresses may name.
-const HostsMax = 16
 
 // settingOf is the setting config.yaml keeps globally under key, as the registry lists it.
 func settingOf(key string) (settingsreg.Def, bool) {
@@ -45,93 +31,6 @@ func settingOf(key string) (settingsreg.Def, bool) {
 
 // perAgent is whether key has a per-agent value SettingsSet writes to the agent's row.
 func perAgent(key string) bool { return slices.Contains(settingsreg.AgentConfigKeys(), key) }
-
-// hostList is v as a list of hosts: at most HostsMax, each named once, none blank.
-func hostList(v any) ([]any, bool) {
-	l, ok := v.([]any)
-	if !ok || len(l) > HostsMax {
-		return nil, false
-	}
-	seen := map[string]bool{}
-	out := []any{}
-	for _, h := range l {
-		s, ok := h.(string)
-		if !ok || strings.TrimSpace(s) == "" || textsafe.HasUnsafe(s) || seen[s] {
-			return nil, false
-		}
-		seen[s] = true
-		out = append(out, s)
-	}
-	return out, true
-}
-
-// settingValue is v if it is what key takes, as the value to write.
-func settingValue(key string, v any) (any, error) {
-	d, _ := settingOf(key)
-	kind := d.Check
-	if kind == "" {
-		kind = d.Kind
-	}
-	switch kind {
-	case settingsreg.Bool:
-		if b, ok := v.(bool); ok {
-			return b, nil
-		}
-	case settingsreg.Choice:
-		if m, ok := v.(string); ok && slices.Contains(d.Choices, m) {
-			return m, nil
-		}
-	case hosts:
-		if l, ok := hostList(v); ok {
-			return l, nil
-		}
-	case model:
-		if s, ok := v.(string); ok && config.ValidModel(s) {
-			return s, nil
-		}
-	case effort:
-		if s, ok := v.(string); ok && slices.Contains(team.ValidEffort, s) {
-			return s, nil
-		}
-	case folder:
-		if s, ok := v.(string); ok && filepath.IsAbs(s) && !textsafe.HasUnsafe(s) {
-			return filepath.Clean(s), nil
-		}
-	case cname:
-		if n, ok := clusterName(v); ok {
-			return n, nil
-		}
-	case settingsreg.Int:
-		if n, ok := rpc.AsInt(v); ok && n >= d.Min && (d.Max == 0 || n <= d.Max) {
-			return n, nil
-		}
-	}
-	what := map[string]string{settingsreg.Bool: "true or false",
-		cname:  fmt.Sprintf("a name of 1 to %d characters on one line", ClusterNameMax),
-		hosts:  fmt.Sprintf("a list of at most %d different hosts from connection.addresses", HostsMax),
-		folder: "an absolute folder path",
-		model:  fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", config.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
-		settingsreg.Choice: orList(d.Choices), settingsreg.Int: wholeNumber(d.Min, d.Max)}[kind]
-	if kind == cname { // a cluster always has a name
-		return nil, badParam(fmt.Sprintf("%s is %s", key, what), key)
-	}
-	return nil, badParam(fmt.Sprintf("%s is %s, or null", key, what), key)
-}
-
-// orList is choices as words: "a, b or c".
-func orList(choices []string) string {
-	if len(choices) < 2 {
-		return strings.Join(choices, "")
-	}
-	return strings.Join(choices[:len(choices)-1], ", ") + " or " + choices[len(choices)-1]
-}
-
-func wholeNumber(lo, hi int64) string {
-	if hi == 0 {
-		return fmt.Sprintf("a whole number, at least %d", lo)
-	}
-	return fmt.Sprintf("a whole number from %d to %d", lo, hi)
-}
 
 func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	changes, ok := p["changes"].(map[string]any)
@@ -147,14 +46,15 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	values := map[string]any{}
 	for _, key := range keys {
 		v := changes[key]
-		if _, known := settingOf(key); !known {
+		d, known := settingOf(key)
+		if !known {
 			return nil, badParam(key+" is not a setting", "changes")
 		}
-		if v != nil || key == db.ClusterNameKey {
-			w, err := settingValue(key, v)
-			if err != nil {
-				return nil, err
-			}
+		w, why := d.Check(settingsreg.Cluster, v)
+		if why != "" {
+			return nil, badParam(why, key)
+		}
+		if w != nil {
 			values[key] = w
 		}
 		if p["agent"] != nil && !perAgent(key) {

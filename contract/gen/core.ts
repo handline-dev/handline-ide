@@ -761,8 +761,10 @@ export type SettingItem = {
   kind: "bool" | "int" | "number" | "choice" | "text" | "list";
   /** Every scope the setting is kept at. */
   scopes: ("cluster" | "workspace" | "agent" | "device" | "account")[];
-  /** Kind choice: the values it takes, weakest first where widens is raise. */
-  choices?: string[];
+  /** Kind choice: the values it takes, weakest first where widens is raise. Kind int: the only whole numbers it takes, when not every one from min to max (cpu_limit_pct). */
+  choices?: (string | number)[];
+  /** What a change does to a running session: next_session, a launch reads it, so it applies from the session's next fresh start (a person's change starts one at an idle moment); told, a kept rule the session is told of in a message; none, it is read as it goes and nothing waits on a session. */
+  effect: "next_session" | "told" | "none";
   /** Kind int or number: the least value. */
   min?: number;
   /** Kind int or number: the greatest value; absent for no bound. */

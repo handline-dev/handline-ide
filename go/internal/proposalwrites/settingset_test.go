@@ -166,6 +166,35 @@ func TestSettingSetRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 	}
 }
 
+// Every writer of a setting refuses through the registry's one check, in its words: a context limit below its bound (which only the
+// registry knows) on setting.set, a settings proposal and a bundle's settings step, a mode_max no mode has on workspace.rule.set.
+func TestEveryWriterRefusesThroughTheOneCheck(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	d, _ := settingsreg.Lookup("context_k")
+	_, says := d.Check(settingsreg.Agent, int64(5))
+	if says == "" {
+		t.Fatal("the registry takes a context limit of 5")
+	}
+	if m := r.settingSet("", `"key":"context_k","agent":"bob","value":5`, "c0"); refusalOf(m) != says {
+		t.Errorf("setting.set: %v", m)
+	}
+	if m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"context_k":"5"}},"why":"w","request_id":"c1"}`); !strings.Contains(fmt.Sprint(m), says) {
+		t.Errorf("a settings proposal: %v", m)
+	}
+	if m := r.callAs("alice", "proposal.propose", `{"kind":"bundle","args":{"name":"1","changes":[{"kind":"settings","name":"bob","sets":{"context_k":"5"}}]},"why":"w","request_id":"c2"}`); !strings.Contains(fmt.Sprint(m), says) {
+		t.Errorf("a bundle's settings step: %v", m)
+	}
+	mm, _ := settingsreg.Lookup(team.RuleModeMax)
+	_, says = mm.Check(settingsreg.Workspace, "bypass")
+	if m := r.call("workspace.rule.set", `{"key":"mode_max","value":"bypass","request_id":"c3"}`); says == "" || refusalOf(m) != says {
+		t.Errorf("workspace.rule.set: %v", m)
+	}
+	if it := r.item("context_k", settingsreg.Agent, "bob"); settingsreg.Same(it.Value, 5) {
+		t.Fatalf("written: %+v", it)
+	}
+}
+
 // An agent's mode is shown as its sessions start with it: held down to its workspace's mode_max, set after the agent was made.
 func TestAnAgentsModeIsShownUnderItsWorkspacesCap(t *testing.T) {
 	t.Parallel()
