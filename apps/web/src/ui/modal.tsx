@@ -5,6 +5,7 @@ import { useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEven
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
+import { Scrim } from '#src/ui/Scrim.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { guarded, useSelectWhen } from '#src/ui/guard.ts';
@@ -137,7 +138,7 @@ function Shown({ e, narrow }: { e: Entry; narrow: boolean }) {
 function Backdrop({ narrow, viewport, children }: { narrow: boolean; viewport?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   return (
     <>
-      <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+      <Scrim />
       <Dialog.Viewport ref={viewport} className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
         {children}
       </Dialog.Viewport>

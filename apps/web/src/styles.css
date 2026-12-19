@@ -24,6 +24,8 @@
   /* Words on a warning fill (the bar while the master cannot be reached): dark in both schemes, as the fill is light in both. */
   --color-warning-fg: oklch(0.2 0 0);
   --color-success: var(--success);
+  /* The dim behind a dialog: black at a fixed alpha in both schemes, so it darkens over a dark theme too. */
+  --color-scrim: oklch(0 0 0 / 0.5);
   /* An agent's state, one colour each wherever it shows (the IDE marks, the Help legend; the town's windows match them in palette.ts). */
   --color-working: var(--success);
   --color-waiting: var(--warning);

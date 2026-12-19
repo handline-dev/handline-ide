@@ -1,5 +1,6 @@
 // The setup: the first screen picks the mode (ModePick.tsx), then three steps in a modal over it, each with Later; Continue on the setup
 // card and in Settings reopens it where it stopped.
+import { Scrim } from '#src/ui/Scrim.tsx';
 import { Dialog } from '@base-ui/react/dialog';
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { closeOnboarding, useOnboarding, useOnboardingOpen } from '#src/onboarding/data/progress.ts';
@@ -25,7 +26,7 @@ export function Onboarding() {
       <Dialog.Root open={open} onOpenChange={dismissesBy(() => void closeOnboarding())}>
         <Dialog.Portal>
           <Layer open={open} step={ob.step} goTo={ob.goTo} root={root} />
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Scrim />
           <Dialog.Viewport ref={root} className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
             <Body ob={ob} />
           </Dialog.Viewport>

@@ -1,6 +1,7 @@
 // The command palette: one box that goes to a place or finds what was agreed. Cmd-K on a Mac opens and closes it (elsewhere Ctrl-K is the
 // terminal's kill-line, so it opens from the sidebar's Search row and the town's Search button only). Arrows move, Enter opens the row the
 // app's one way: here, Cmd-Enter in a new tab, Option-Enter beside (layout/openTab howOf). It is a dialog, so the tab keys behind it rest.
+import { Scrim } from '#src/ui/Scrim.tsx';
 import { isPaletteChord, stepRow } from '@handline/app-core/shared';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowLeft, Search } from 'lucide-react';
@@ -46,7 +47,7 @@ export function PaletteHost() {
     <Dialog.Root open={open} onOpenChange={dismissesBy(closePalette)}>
       <Dialog.Portal>
         <Layer root={popup} />
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Scrim />
         <Dialog.Viewport className={`fixed inset-0 z-50 flex items-start justify-center ${narrow ? '' : 'px-4 pt-24 pb-8'}`}>
           <Dialog.Popup
             ref={popup}
