@@ -240,10 +240,23 @@ export function keepSecret(sessions: Map<string, Session>, { target, name, runsO
   all.set(target, [...mine, { name, runs_only: runsOnly, set_at: new Date().toISOString() }]);
 }
 
+/** secret.mode: the kept secret of that name moves to the other mode, its value kept; already so is no change, and none kept is refused. */
+function secretMode(sessions: Map<string, Session>, agent: string, p: Record<string, unknown>): { value: unknown } {
+  if (typeof p.runs_only !== 'boolean') throw badRequest("runs_only is true for runs only, false for the agents' sessions", 'runs_only');
+  const name = String(p.name);
+  const mine = secretsOf(sessions).get(agent) ?? [];
+  if (!mine.some((s) => s.name === name)) throw refused({ gate: 'state', reason: `${name} is not kept for the agent: keep it first` });
+  if (!mine.some((s) => s.name === name && s.runs_only === p.runs_only) || mine.filter((s) => s.name === name).length > 1)
+    keepSecret(sessions, { target: agent, name, runsOnly: p.runs_only });
+  const said = p.runs_only ? `${name} is kept for the agent's runs only` : `${name} reaches the agent's sessions`;
+  return { value: { accepted: true, said } };
+}
+
 function secretCall(host: { sessions: Map<string, Session> }, method: string, p: Record<string, unknown>): { value: unknown } | null {
-  if (method !== 'secrets.list' && method !== 'secret.set' && method !== 'secret.remove') return null;
+  if (!['secrets.list', 'secret.set', 'secret.remove', 'secret.mode'].includes(method)) return null;
   const all = secretsOf(host.sessions);
   const agent = agentOf(host.sessions, String(p.agent ?? ''));
+  if (method === 'secret.mode') return secretMode(host.sessions, agent, p);
   const runsOnly = p.runs_only === true;
   const mine = all.get(agent) ?? [];
   if (method === 'secrets.list') return { value: { secrets: mine.map((s) => ({ ...s, scope: 'agent', target: agent })) } };
