@@ -73,3 +73,47 @@ func MachinesInCluster(q db.Q, self string) ([]string, error) {
 		return id, rows.Scan(&id)
 	})
 }
+
+// ErrNotLoggedInHere is an account LogOutHere finds with no login on this machine.
+var ErrNotLoggedInHere = errors.New("not logged in here")
+
+// LogOutHere logs account acct out of this machine with the vendor's own logout, run by run as Remove's is, whatever its login state reads
+// (a stalled login still holds its credential). The account, its folder and its logins on other machines stay.
+func (a Accounts) LogOutHere(acct string, run func(argv []string, env map[string]string) int) error {
+	dir, err := AccountConfigDir(a.Home, acct)
+	if err != nil {
+		return err
+	}
+	vendor := AccountVendor(a.Home, acct)
+	if in, known := CredentialPresent(vendor, dir); known && !in {
+		return ErrNotLoggedInHere
+	}
+	argv := facts(vendor).LogoutArgv()
+	if len(argv) == 0 {
+		return fmt.Errorf("%s has no logout command, so %s stays logged in", vendor, acct)
+	}
+	run(argv, a.EnvFor(acct, "")) // its exit says little; the credential after says
+	if in, known := CredentialPresent(vendor, dir); in || !known {
+		return fmt.Errorf("the logout of %s failed, so it is still logged in", acct)
+	}
+	return nil
+}
+
+// UsersOn are the agents of UsersOf whose session is on machine node, "" for this one (an agent with no session on a runner).
+func (a Accounts) UsersOn(q *sql.DB, acct, node string) ([]string, error) {
+	users, err := a.UsersOf(q, acct)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, agent := range users {
+		var on string
+		if err := q.QueryRowContext(context.Background(), "SELECT node FROM node_sessions WHERE agent = ?", agent).Scan(&on); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if on == node {
+			out = append(out, agent)
+		}
+	}
+	return out, nil
+}

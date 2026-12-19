@@ -14,6 +14,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `accounts.discover` | owner |  | none | `{found}` | `refused` |  | not cached |
 | `account.adopt` | owner | yes | `vendor`, `source`, `account?`, `request_id` | `Accepted & {account}` | `refused`, `not_found`, `bad_request` | role, state | decided: use this login |
 | `account.remove` | member | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` | role, state | decided: remove |
+| `account.logout` | member | yes | `account`, `machine?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: log out |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
 | `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
 | `report.day` | agent (only agent, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |
@@ -55,6 +56,10 @@ Make a codex account that uses a codex login already on this Mac (accounts.disco
 ### `account.remove`
 
 Log an account out and take it off the roster; dry_run names what would happen. The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).
+
+### `account.logout`
+
+Log an account out of one machine; the account and its logins on the other machines stay. Runs the vendor's own logout for the account on that machine only. Once done, accounts.list `machines` leaves that machine out: this daemon's own at once (its login_state is needs_login), a runner by the heartbeat it sends at once. Refused (gate `state`) while an agent of the account has a session open on that machine, when the account is not logged in there, when that machine is offline or holds the login as its own (a folder no login from this daemon made), and when the logout fails. An owner logs out any account; a member only one kept for them (gate `role`).
 
 ### `stats.get`
 

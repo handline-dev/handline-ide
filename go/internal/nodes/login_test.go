@@ -183,3 +183,35 @@ func TestARunnersAccountsAreUnknownUntilItsFirstHeartbeat(t *testing.T) {
 		t.Fatalf("a heartbeat naming none: %v", got)
 	}
 }
+
+// Logging an account out of one runner is refused, with a plain reason, before anything is asked of it: the runner offline, not heard
+// yet, or with no heartbeat naming the account logged in, though a login of it was begun there.
+func TestALogoutOfOneRunnerIsRefusedWhereNothingIsLoggedIn(t *testing.T) {
+	r := registry(t)
+	now := time.Now()
+	r.SetClock(func() time.Time { return now })
+	storetest.Exec(t, r.DB, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('my-cx', 'p1', 0, 'f1')")
+	if _, err := team.NewLoginFolder(r.DB, "n1", "my-cx"); err != nil {
+		t.Fatal(err)
+	}
+	reason := func(node string) string {
+		t.Helper()
+		var no *weblogin.Refusal
+		if err := (Logins{R: r}).LogOutOn(node, "my-cx"); !errors.As(err, &no) {
+			t.Fatalf("%s: not a refusal: %v", node, err)
+		}
+		return no.Reason
+	}
+	if got := reason("n9"); !strings.Contains(got, "is offline") {
+		t.Fatal(got)
+	}
+	r.beats["n1"] = heard{at: now}
+	r.links["n1"] = nil
+	if got := reason("n1"); !strings.Contains(got, "has not been heard from yet") {
+		t.Fatal(got)
+	}
+	r.Hear("n1", runner.Beat{Version: "v1"}, now)
+	if got := reason("n1"); got != "my-cx is not logged in on box" {
+		t.Fatal(got)
+	}
+}

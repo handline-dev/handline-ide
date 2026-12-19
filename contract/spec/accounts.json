@@ -2419,6 +2419,64 @@
    ]
   },
   {
+   "name": "account.logout",
+   "summary": "Log an account out of one machine; the account and its logins on the other machines stay.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "account",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "machine",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The machine to log it out of, as a node id (node.status `id`); this daemon's own when absent."
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "log out"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "Runs the vendor's own logout for the account on that machine only. Once done, accounts.list `machines` leaves that machine out: this daemon's own at once (its login_state is needs_login), a runner by the heartbeat it sends at once. Refused (gate `state`) while an agent of the account has a session open on that machine, when the account is not logged in there, when that machine is offline or holds the login as its own (a folder no login from this daemon made), and when the logout fails. An owner logs out any account; a member only one kept for them (gate `role`).",
+   "x-gates": [
+    "role",
+    "state"
+   ]
+  },
+  {
    "name": "stats.get",
    "summary": "Counts over a window, and each agent's use of each account's weekly limit.",
    "paramStructure": "by-name",

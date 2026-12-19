@@ -50,6 +50,7 @@ var specMethods = []SpecMethod{
 	{Name: "accounts.discover", Role: "owner", Write: false, Since: 1, Callers: nil, Params: []SpecParam{}, Result: ""},
 	{Name: "account.adopt", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "vendor", Type: "string", Required: true}, {Name: "source", Type: "string", Required: true}, {Name: "account", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: ""},
 	{Name: "account.remove", Role: "member", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "account", Type: "string", Required: true}, {Name: "dry_run", Type: "bool", Required: false}, {Name: "confirm", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: ""},
+	{Name: "account.logout", Role: "member", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "account", Type: "string", Required: true}, {Name: "machine", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "stats.get", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "window", Type: "string", Required: true}}, Result: "Stats"},
 	{Name: "spend.week", Role: "agent", Write: false, Since: 1, Callers: []string{"agent", "owner"}, Params: []SpecParam{}, Result: "SpendWeek"},
 	{Name: "report.day", Role: "agent", Write: false, Since: 1, Callers: []string{"agent", "owner"}, Params: []SpecParam{{Name: "day", Type: "string", Required: false}}, Result: "DayReport"},

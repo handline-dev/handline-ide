@@ -179,7 +179,7 @@ export class FakeAccounts {
     call: { p: Record<string, unknown>; accepted: (said: string, extra?: object) => unknown },
   ): unknown {
     const { p, accepted } = call;
-    const verb = { 'account.login': 'log in', 'account.remove': 'remove' }[method];
+    const verb = { 'account.login': 'log in', 'account.logout': 'log out', 'account.remove': 'remove' }[method];
     if (verb && this.kept.get(String(p.account)) !== member)
       throw new Failure('refused', `${String(p.account)} is another person's account: you can ${verb} only your own`, {
         reason: 'role',
@@ -218,6 +218,8 @@ export class FakeAccounts {
       }
       case 'account.remove':
         return this.remove(p, accepted);
+      case 'account.logout':
+        return this.logout(p, accepted);
       case 'account.read_usage':
         this.readUsage(p);
         return accepted('Usage is read at the next tick.');
@@ -395,6 +397,26 @@ export class FakeAccounts {
     this.kept.delete(r.name);
     this.removed(r.name);
     return accepted('Removed.');
+  }
+
+  /** One machine's logout: the account and its other machines stay. The fake's sessions all run here, so only this machine's is refused
+   * while an agent is on the account. */
+  private logout(p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
+    const r = this.find(p.account);
+    const machine = typeof p.machine === 'string' && p.machine !== SELF_NODE ? p.machine : undefined;
+    const here = machine === undefined;
+    if (here ? r.login_state !== 'ok' : !r.machines.includes(machine))
+      throw new Failure('refused', `${r.name} is not logged in there`, { reason: 'not_logged_in', gate: 'state' });
+    const on = here ? this.agentsOn(r.name) : [];
+    if (on.length)
+      throw new Failure('refused', `${r.name} has a session open there for ${on.join(', ')}`, {
+        reason: 'agents_on_account',
+        gate: 'state',
+      });
+    if (here) r.login_state = 'needs_login';
+    else r.machines = r.machines.filter((m) => m !== machine);
+    this.emit(this.view(r));
+    return accepted(`Logged ${r.name} out.`);
   }
 
   /** person.remove: the accounts kept for the person are logged out and gone. */

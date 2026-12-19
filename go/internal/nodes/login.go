@@ -96,12 +96,41 @@ func (l Logins) LogOut(acct string) error {
 	for node, folders := range there {
 		name := l.R.nodeName(node)
 		for _, folder := range folders {
-			if err := l.R.logOutFolder(node, folder); err != nil {
+			if _, err := l.R.logOutFolder(node, folder); err != nil {
 				errs = append(errs, fmt.Errorf("%s did not log %s out: %w", name, acct, loginErr(name, err)))
 			}
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// LogOutOn logs board account acct out of runner node alone, as LogOut does on each: its logins on the other machines and the account
+// stay. Refused, with a plain reason, for a machine offline or not heard from since this master started, one where it is not logged in,
+// and a login of the machine's own, which only that machine logs out.
+func (l Logins) LogOutOn(node, acct string) error {
+	name := l.R.nodeName(node)
+	if !l.R.State(node).Up {
+		return &weblogin.Refusal{Reason: name + " is offline: log " + acct + " out there once it is back"}
+	}
+	folders, heard, err := l.R.foldersOf(node, acct)
+	switch {
+	case err != nil:
+		return err
+	case !heard:
+		return &weblogin.Refusal{Reason: name + " has not been heard from yet: try again in a moment"}
+	case !slices.Contains(l.R.LoggedIn()[acct], node): // a folder its heartbeat does not name logged in is gone, or holds no login yet
+		return &weblogin.Refusal{Reason: acct + " is not logged in on " + name}
+	}
+	for _, folder := range folders {
+		left, err := l.R.logOutFolder(node, folder)
+		if err != nil {
+			return loginErr(name, err)
+		}
+		if left {
+			return &weblogin.Refusal{Reason: acct + " is logged in on " + name + " by a login of its own: log it out there"}
+		}
+	}
+	return nil
 }
 
 // logOutPlan is, by runner up now, the folders of acct LogOut asks it to log out, and why it cannot be sure of the others.
@@ -242,7 +271,7 @@ func (r *Registry) logOutFirst(node, folder string) error {
 	if left, err := team.LogoutsLeft(r.DB, node); err != nil || !slices.Contains(left, folder) { // another call did it meanwhile
 		return err
 	}
-	if err := r.logOutFolder(node, folder); err != nil {
+	if _, err := r.logOutFolder(node, folder); err != nil {
 		return loginErr(r.nodeName(node), err)
 	}
 	leave, err := r.enter()
@@ -253,15 +282,18 @@ func (r *Registry) logOutFirst(node, folder string) error {
 	return team.LoggedOutThere(r.DB, node, folder)
 }
 
-// logOutFolder has node log account folder out with the vendor's own logout and delete it (runner.login.logout).
-func (r *Registry) logOutFolder(node, folder string) error {
-	if _, err := r.Call(node, "runner.login.logout", map[string]any{"account": folder}); err != nil {
-		return err
+// logOutFolder has node log account folder out with the vendor's own logout and delete it (runner.login.logout); left is a folder no
+// login of this master's made, the machine's own, which it leaves logged in.
+func (r *Registry) logOutFolder(node, folder string) (left bool, err error) {
+	got, err := r.Call(node, "runner.login.logout", map[string]any{"account": folder})
+	if err != nil {
+		return false, err
 	}
 	r.mu.Lock()
 	delete(r.logins, node+"/"+folder)
 	r.mu.Unlock()
-	return nil
+	left, _ = got["left"].(bool)
+	return left, nil
 }
 
 // loginErr is a runner's answer to a login call as weblogin takes it: its refusal as a plain reason, a login it does not know as

@@ -166,3 +166,14 @@ test('codex is a missing tool only while it is not installed and an account uses
   assert.deepEqual(await missing(), []);
   client.close();
 });
+
+test('a logout of one machine leaves the account logged in on the other', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const beta = () => daemon.accounts.list().accounts.find((a) => a.name === 'beta')!;
+  await client.call('account.logout', { account: 'beta', machine: RUNNER_NODE, request_id: 'o1' });
+  assert.deepEqual([beta().login_state, beta().machines.includes(RUNNER_NODE)], ['ok', false]);
+  const again = await client.call('account.logout', { account: 'beta', machine: RUNNER_NODE, request_id: 'o2' }).catch((e: RpcError) => e);
+  assert.equal((again as RpcError).data?.gate, 'state');
+  client.close();
+});

@@ -287,6 +287,7 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 		env.Machine, env.GitHubOn, env.NodeLoggedIn = d.nodes.Project, d.nodes.GitHub, d.nodes.LoggedIn
 		logins := nodes.Logins{R: d.nodes}
 		env.LogOutElsewhere, env.LoginsElsewhere, env.LogOutLeft = logins.LogOut, logins.Of, logins.LogOutLeft
+		env.LogOutOn = logins.LogOutOn
 	}
 	return env
 }

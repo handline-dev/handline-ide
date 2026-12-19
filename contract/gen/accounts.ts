@@ -524,6 +524,11 @@ export interface AccountsMethods {
     /** Dry run only: what it would do, line by line, or the one line that says why it would refuse. */
     plan?: string[];
   } };
+  "account.logout": { params: {
+  account: string;
+  machine?: string;
+  request_id: RequestId;
+}; result: Accepted };
   "stats.get": { params: {
   window: "24h" | "7d";
 }; result: Stats };
@@ -554,6 +559,7 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "accounts.discover": { role: "owner", callers: null, write: false, since: 1 },
   "account.adopt": { role: "owner", callers: null, write: true, since: 1 },
   "account.remove": { role: "member", callers: null, write: true, since: 1 },
+  "account.logout": { role: "member", callers: null, write: true, since: 1 },
   "stats.get": { role: "member", callers: null, write: false, since: 1 },
   "spend.week": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "report.day": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
@@ -573,7 +579,7 @@ export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" |
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
+export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove" | "account.logout"]: { kind: WriteKind; label: string } | false } = {
   "account.read_usage": {"kind": "decided", "label": "read usage"},
   "account.add": {"kind": "decided", "label": "add account"},
   "account.login": {"kind": "decided", "label": "log in"},
@@ -581,4 +587,5 @@ export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" |
   "account.login_code": {"kind": "decided", "label": "send code"},
   "account.adopt": {"kind": "decided", "label": "use this login"},
   "account.remove": {"kind": "decided", "label": "remove"},
+  "account.logout": {"kind": "decided", "label": "log out"},
 };
