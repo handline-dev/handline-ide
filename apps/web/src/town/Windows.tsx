@@ -316,7 +316,8 @@ export function TownWindows({
         onPointerDownCapture={placing.notePress}
         className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${narrow ? 'flex-col' : ''}`}
       >
-        <div {...{ [PANE_PLACE]: SCENE }} className="relative flex min-h-0 min-w-0 flex-1" {...sceneDrop.handlers}>
+        {/* A press moving over the picture would select every name on it, and a tab dragged then would carry them. */}
+        <div {...{ [PANE_PLACE]: SCENE }} className="relative flex min-h-0 min-w-0 flex-1 select-none" {...sceneDrop.handlers}>
           {children}
         </div>
         {sheet && (
