@@ -72,6 +72,7 @@ function setup(over: Partial<ChromeDeps> = {}) {
     openExternal: (url) => void did.push(`external ${url}`),
     copyText: (t) => void did.push(`copied ${t}`),
     bar: (tab, act) => void did.push(`bar ${tab} ${act}`),
+    closeKey: (p) => void did.push(`close-key ${p.id}`),
     mac: true,
     ...over,
   };
@@ -126,6 +127,16 @@ test("a reload key reloads the page and goes no further; the page's own keys and
   assert.deepEqual(agent.did, []);
 });
 
+test("the person's Cmd-W in a tab's page goes to the app page, never to the web page; an agent's goes to the page", () => {
+  const t = setup();
+  assert.equal(t.key({ key: 'w', meta: true }), true);
+  assert.equal(t.key({ key: 'w', meta: true, shift: true }), false);
+  assert.deepEqual(t.did, ['close-key 7']);
+  const agent = setup({ acting: () => true });
+  assert.equal(agent.key({ key: 'w', meta: true }), false);
+  assert.deepEqual(agent.did, []);
+});
+
 test("the menu offers what is under the pointer: a link's, an image's, a field's or the selection's items, else the page's", () => {
   const t = setup();
   const items = (p: Partial<MenuParams>) => menuItems({ tab: 'tab1', page: t.page, p: params(p), d: dOf(t) });
@@ -168,6 +179,7 @@ function dOf(t: ReturnType<typeof setup>): ChromeDeps {
     openExternal: (url) => void t.did.push(`external ${url}`),
     copyText: (text) => void t.did.push(`copied ${text}`),
     bar: (tab, act) => void t.did.push(`bar ${tab} ${act}`),
+    closeKey: () => {},
     mac: true,
   };
 }

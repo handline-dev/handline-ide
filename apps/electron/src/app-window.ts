@@ -1,11 +1,12 @@
 // The app window, and what keeps it on the app's own origin.
 import os from 'node:os';
 import path from 'node:path';
-import { BrowserWindow, powerMonitor, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, powerMonitor, shell, type WebContents } from 'electron';
 import { CHANNELS } from '#src/bridge.ts';
 import { isDebugWindow } from '#src/debug-window.ts';
 import { guardWebviews } from '#src/preview.ts';
 import type { Frame } from '#src/window-place.ts';
+import { closeRuleForAll } from '#src/window-close.ts';
 
 /** The app window: the page gets window.handline and nothing else, and the window never leaves the loopback origin. */
 export function createWindow({
@@ -21,6 +22,7 @@ export function createWindow({
   icon: string;
   background: boolean;
 }): BrowserWindow {
+  closeRuleForAll(app, { origin, mac: os.platform() === 'darwin' });
   const w = new BrowserWindow({
     ...(frame ? { x: frame.x, y: frame.y } : {}),
     width: frame?.width ?? 1280,

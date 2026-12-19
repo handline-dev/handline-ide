@@ -2,6 +2,7 @@
 // window, and the keys the page leaves alone (find, address bar, back, forward, zoom), which reach the app menu only then. An agent's
 // input gets none of it: its keys reach the page as sent, and its right-click opens no menu on the person's screen.
 import { showable } from '#src/web-address.ts';
+import { closeChord } from '#src/window-close.ts';
 
 /** The part of Electron's context-menu params this reads. */
 export interface MenuParams {
@@ -98,6 +99,8 @@ export interface ChromeDeps {
   copyText(text: string): void;
   /** Hands find or the address bar to the tab's bar in the window. */
   bar(tab: string, act: BarAct): void;
+  /** Hands the person's Cmd-W in the page to the app page that holds it, whose stack decides what closes. */
+  closeKey(page: ChromePage): void;
   mac: boolean;
 }
 
@@ -165,13 +168,19 @@ export function reloadKey(input: KeyInput, { mac }: { mac: boolean }): 'reload' 
   return null;
 }
 
-/** Follows the person's right-clicks and reload keys on tab's page; answers what stops following. */
+/** Follows the person's right-clicks, reload keys and Cmd-W on tab's page; answers what stops following. */
 export function followChrome(tab: string, page: ChromePage, d: ChromeDeps): () => void {
   const onMenu = (_e: unknown, p: MenuParams) => {
     if (!d.elsewhere(tab)) d.popup(page, menuItems({ tab, page, p, d }));
   };
   const onKey = (e: { preventDefault(): void }, input: KeyInput) => {
-    const act = d.acting(page) ? null : reloadKey(input, { mac: d.mac });
+    if (d.acting(page)) return;
+    // Cmd-W is the app's, never the page's, as in a browser: the page does not see it.
+    if (closeChord(input, { mac: d.mac })) {
+      e.preventDefault();
+      return d.closeKey(page);
+    }
+    const act = reloadKey(input, { mac: d.mac });
     if (!act) return;
     e.preventDefault();
     if (act === 'reload') page.reload();

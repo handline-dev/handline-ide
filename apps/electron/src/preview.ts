@@ -236,6 +236,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     openExternal: (url) => void shell.openExternal(url).catch(() => undefined),
     copyText: (text) => clipboard.writeText(text),
     bar: (tab, act) => forward({ kind: 'webtab_key', tab, act }),
+    closeKey: (page) => closeIn((page as WebContents).hostWebContents),
     mac: process.platform === 'darwin',
   });
   toTab = (page, url) => {
@@ -326,6 +327,15 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     windowAct(win, act);
   };
 }
+
+/** Presses Cmd-W (Ctrl-W off the Mac) in the app page as a key of its own document, wherever the window's focus is now. */
+function closeIn(host: WebContents | null): void {
+  if (!host || host.isDestroyed()) return;
+  void host.executeJavaScript(CLOSE_PRESS(process.platform === 'darwin' ? 'metaKey' : 'ctrlKey')).catch(() => undefined);
+}
+const CLOSE_PRESS = (mod: 'metaKey' | 'ctrlKey') => `/* copy-ok: a script */ document.body.dispatchEvent(
+	new KeyboardEvent("keydown", {key: "w", code: "KeyW", ${mod}: true, bubbles: true, cancelable: true}),
+)`;
 
 /** The clusters this Mac is in now: a left one's machine sessions go (web-machines.ts keep). */
 export const keepMachines = (clusters: ReadonlySet<string>) => machines?.keep(clusters);
