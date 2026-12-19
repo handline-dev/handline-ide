@@ -45,9 +45,10 @@ function laptopAt({ blocks, put }: ReturnType<typeof pen>, key: string, chair: C
   deskLamp({ put, x: x0 + LAPTOP.w + 0.04, z: z0, y });
 }
 
-/** `room` with each agent's temps at work seated at its tables, a laptop open before each and a lamp by it; a temp with no chair left
- *  is not drawn. A temp keeps the chair it had while that chair is still there, so one going home moves nobody. */
-export function withHelpers(room: Room): Room {
+/** `room` with each agent's temps at work seated at its tables, a laptop open before each and a lamp by it, but for those in `away` (not
+ *  sat down yet); a temp with no chair left is not drawn. A temp keeps the chair it had while that chair is still there, so one going
+ *  home moves nobody. */
+export function withHelpers(room: Room, away: ReadonlySet<string> = new Set()): Room {
   // In key order, so a temp's chair does not hang on the order the agents come in.
   const wanted = room.people
     .flatMap((p) => (p.helpers ?? []).map((h) => ({ helper: h, of: p.key })))
@@ -82,7 +83,7 @@ export function withHelpers(room: Room): Room {
     const chair = chosen.get(helper.key);
     if (!chair) continue;
     places.push({ person: helper, x: chair.x, z: chair.z - INTO_SEAT, how: 'table', of });
-    laptopAt(drawn, helper.key, chair);
+    if (!away.has(helper.key)) laptopAt(drawn, helper.key, chair);
     sat.set(of, (sat.get(of) ?? new Map<string, Chair>()).set(helper.key, chair));
   }
   return { ...room, places: [...room.places, ...places], blocks: [...room.blocks, ...drawn.blocks] };

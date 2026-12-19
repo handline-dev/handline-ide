@@ -193,6 +193,20 @@ describe('a person whose place changes', () => {
     cached.place(null);
   });
 
+  it("keeps a temp's laptop away till it sits at its table: new to the office, then walking there", () => {
+    const people = [{ ...person('a', 'resting'), helpers: [person('t1', 'working')] }];
+    const without = stageOf(laid(people));
+    expect([toDesks(people, new Map(), null), toDesks(people, new Map(), without)]).toEqual(['', 't1']);
+    const room = withHelpers(planOf({ house: house(people) }));
+    const floor = squaresOf({ w: room.w, d: room.d, solid: footprints(room.blocks), tile: SQUARE });
+    const seated: Stage = { ...without, seats: seatsOf(room, floor) };
+    const walking = new Map([['t1', { coming: true } as Mover]]);
+    const errand = new Map([['t1', {} as Mover]]);
+    expect([walking, errand, new Map()].map((m) => toDesks(people, m, seated))).toEqual(['t1', '', '']);
+    expect(withHelpers(planOf({ house: house(people) }), new Set(['t1'])).blocks.some((b) => b.part === 'laptop:t1')).toBe(false);
+    expect(room.blocks.some((b) => b.part === 'laptop:t1')).toBe(true);
+  });
+
   it('says who moves up a desk as a teammate ahead of it leaves, before the office is laid out so', () => {
     const crowd = crowdOf();
     const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((k) => person(k, 'working'));

@@ -25,7 +25,7 @@ import type { Block } from '#src/town/room.ts';
 import { keptRoom } from '#src/town/kept.ts';
 import { keptOfLayout, offered, type OfficeLayout } from '#src/town/offer.ts';
 
-/** What an office is drawn from: `dark`, the keys, comma-joined, whose screens stay dark till they sit; `arranged`, the layout the
+/** What an office is drawn from: `dark`, the keys, comma-joined, whose screens stay dark (a temp's laptop not out) till they sit; `arranged`, the layout the
  *  founder arranged at its version, which it is drawn from instead of the density and layout, null when nobody has. */
 export type Input = {
   house: House;
@@ -93,7 +93,7 @@ export function officeOf({ house, dark, density, layout, arranged }: Input) {
   const laid = generated
     ? (made?.room ?? generated)
     : keptRoom({ kept: keptOfLayout(arranged!.layout), house, dark: darkSet, ids: arranged!.layout.pieces.map((p) => p.id) });
-  const yard = yardOf(withHelpers(laid));
+  const yard = yardOf(withHelpers(laid, darkSet));
   const fitted = inLine(yard, house.visitors ?? []);
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.
   const { room, solid } = onSquares(fitted, footprints(fitted.blocks), SQUARE);

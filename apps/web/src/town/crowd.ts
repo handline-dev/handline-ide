@@ -28,6 +28,8 @@ export type Mover = {
   name: string;
   /** An agent's temp, whose name carries the Helper badge. */
   helper?: boolean;
+  /** Come in by the door to a seat it had none of before, not yet sat. */
+  coming?: boolean;
   leaving: boolean;
   errand?: Errand;
 };
@@ -176,7 +178,8 @@ export function crowdOf(): Crowd {
       const as = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
       const look = looks.get(as) ?? looksWere.get(as) ?? now?.look ?? lookOf({ key });
       const who = people.get(key);
-      const m = { ...(now ?? STILL), look, name: nameOf(who) ?? now?.name ?? key, helper: who?.helper ?? now?.helper };
+      const coming = now ? now.coming : !was.seats.has(key);
+      const m = { ...(now ?? STILL), look, name: nameOf(who) ?? now?.name ?? key, helper: who?.helper ?? now?.helper, coming };
       next.set(key, headed({ s, key, m, from }));
     }
     movers = next;
@@ -238,14 +241,14 @@ export function useWalking(c: Crowd): ReadonlySet<string> {
   return useMemo(() => new Set(keys ? keys.split('\n') : []), [keys]);
 }
 
-/** Who of `people`, an office's in the order of its desks, has a screen to light at its desk and does not sit at it yet on `stage`,
- *  comma-joined by key: walking to it, not at a desk, or at the one it had before someone ahead of it left. Nobody before the office is
- *  first drawn. */
+/** Who of `people` (by desk order) has a screen to light at its desk and does not sit at it yet on `stage`, walking to it, not at a
+ *  desk, or at one it had before someone ahead left; and which of their temps, new to its table, has not sat yet, its laptop not out:
+ *  comma-joined by key. Nobody before the office is first drawn. */
 export const toDesks = (people: readonly Person[], movers: Movers, stage: Stage | null): string => {
   const sits = (key: string, i: number) =>
     !movers.has(key) && stage?.people[i]?.key === key && !!stage.seats.get(key)?.id.startsWith('desk:');
-  return people
-    .filter((p, i) => stage && LIT.includes(p.activity) && !sits(p.key, i))
+  const temps = people.flatMap((p) => p.helpers ?? []).filter((h) => stage && (!stage.seats.has(h.key) || movers.get(h.key)?.coming));
+  return [...people.filter((p, i) => stage && LIT.includes(p.activity) && !sits(p.key, i)), ...temps]
     .map((p) => p.key)
     .sort()
     .join(',');
