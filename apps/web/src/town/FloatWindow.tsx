@@ -13,6 +13,8 @@ import type { Shift } from '#src/town/carryWindow.ts';
 
 /** How far a closed window sits off its place toward its side, and how blurred, in px. */
 const [SHUT_BY, SHUT_BLUR] = [36, 12];
+/** How far past its side a window slid away goes, its shadow out of view too, in px. */
+const AWAY_BY = 48;
 /** Open: no blur left at the end, as a filter would place its fixed children (the Quote button) by the window, not the viewport. */
 const OPEN = { opacity: 1, x: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } };
 
@@ -27,6 +29,7 @@ export function FloatWindow({
   least,
   most,
   folded,
+  slidOut,
   focus,
   onFocus,
   dispatch,
@@ -56,6 +59,8 @@ export function FloatWindow({
   most: number;
   /** Drawn as a strip: its tabs are kept as they are, not drawn, so a web page in it hides too (tools/webPages.tsx). */
   folded: boolean;
+  /** Slid all the way out past its side, kept as it is till it comes back. */
+  slidOut: boolean;
   focus: string;
   onFocus: (pane: string) => void;
   dispatch: Dispatch;
@@ -84,7 +89,7 @@ export function FloatWindow({
   }, [wide, width, cap]);
   const drawn = useTransform(() => Math.min(width.get(), cap.get()));
   const hidden = !!win.hidden;
-  const { offset, veiled } = useSlide({ side, town, wide, width, hidden });
+  const { offset, veiled } = useSlide({ side, town, wide, width, hidden, slidOut });
   // Moved by left and top, not a transform: a fixed child (the Quote button) stays placed by the viewport.
   const across = useTransform(() => offset.get() + (side === 'left' ? 1 : -1) * (shift?.x.get() ?? 0));
   const down = useTransform(() => GAP + (shift?.y.get() ?? 0));
@@ -117,7 +122,7 @@ export function FloatWindow({
       }}
       className={`absolute flex ${lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}
     >
-      <div className="relative flex min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-bg shadow-xl">
+      <div inert={slidOut} className="relative flex min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-bg shadow-xl">
         <div
           inert={hidden}
           className={
@@ -154,42 +159,44 @@ export function FloatWindow({
           <Strip tabs={panes(win.root).flatMap((p) => p.tabs)} side={side} iconFor={iconFor} onOpen={onUnfold} />
         ) : null}
       </div>
-      {hidden || folded ? null : (
+      {hidden || folded || slidOut ? null : (
         <Edge side={side} width={width} least={least} most={most} onDrag={onDrag} onOff={onDragOff} onDone={onWidth} />
       )}
     </motion.div>
   );
 }
 
-/** How far the window is from its side of the town `town` px wide: GAP, or with EDGE px in view when it is hidden. Moved to the other side,
- *  it starts where it was (`width`: as wide as it is drawn now) and slides there; with reduced motion it is there at once. `veiled`: it is
- *  hidden or still sliding back, so its web pages, laid over the app and not cut by the town's edge, stay hidden. */
+/** How far the window is from its side of the town `town` px wide: GAP, EDGE px in view when hidden, out of view when `slidOut`. Moved to
+ *  the other side, it starts where it was (`width`: as wide as it is drawn now) and slides there; with reduced motion it is there at once.
+ *  `veiled`: it is out of view or sliding back, so its web pages, laid over the app and not cut by the town's edge, stay hidden. */
 function useSlide({
   side,
   town,
   wide,
   width,
   hidden,
+  slidOut,
 }: {
   side: Side;
   town: number;
   wide: number;
   width: MotionValue<number>;
   hidden: boolean;
+  slidOut: boolean;
 }) {
-  const to = hidden ? EDGE - wide : GAP;
+  const to = slidOut ? -wide - AWAY_BY : hidden ? EDGE - wide : GAP;
   const offset = useMotionValue(to);
-  const [out, setOut] = useState(hidden);
+  const [out, setOut] = useState(hidden || slidOut);
   const was = useRef(side);
   const still = useReducedMotion();
   useLayoutEffect(() => {
     if (was.current !== side) offset.set(town - width.get() - offset.get());
     was.current = side;
     const glide = animate(offset, to, still ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' });
-    void glide.then(() => setOut(hidden));
+    void glide.then(() => setOut(hidden || slidOut));
     return () => glide.stop();
-  }, [side, to, town, width, hidden, still, offset]);
-  return { offset, veiled: hidden || out };
+  }, [side, to, town, width, hidden, slidOut, still, offset]);
+  return { offset, veiled: hidden || slidOut || out };
 }
 
 /** A folded window: its tabs' icons down a strip, one button that opens it again. */

@@ -1,5 +1,5 @@
-// Arranging an office, in a panel at its left: Undo, Redo and Close; the office's layout and the way back to the town's own arrangement;
-// then the furniture itself as the town draws it, all of it, one group of it or what a search finds, each named under the pointer. One
+// Arranging an office, in a panel at its left that its grip moves, the town's left window slid out meanwhile: Undo, Redo and Close; the
+// office's layout, one the town makes or the one arranged by hand; then the furniture itself as the town draws it, all of it, one group of it or what a search finds, each named under the pointer. One
 // pressed goes with the pointer to the floor, where it shows as it would stand (ArrangeFloor). Escape closes it as Close does.
 import { useOfficeReset, useOfficeRestore } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
@@ -20,13 +20,21 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import type { Kind } from '#src/town/arrange.ts';
 import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { useKindPictures, type KindPictures } from '#src/town/kindPictures.ts';
 import { ROOM_CSS } from '#src/town/palette.ts';
 import { useScreenRatio } from '#src/town/officeView.tsx';
+import { useMovedPanel } from '#src/town/panelGrip.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { whyOf, type Arranging } from '#src/town/useArrange.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -38,7 +46,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
 
 /** How wide the panel is, in layout pixels. */
-const PANEL_W = 240;
+const PANEL_W = 272;
 
 const TILES = { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gridAutoRows: 64 };
 const PIXELATED = { imageRendering: 'pixelated' } as const;
@@ -70,6 +78,8 @@ export type OfficeShape = {
   aside: boolean;
   /** Another arrangement of a roomy office. */
   onReroll: () => void;
+  /** The office stays as the daemon keeps it, not a layout just picked: Custom was picked, or setting the arrangement aside failed. */
+  onKept: () => void;
 };
 
 /** The panel while `workspace`'s office is arranged; `onClose` ends arranging. */
@@ -84,18 +94,24 @@ export function ArrangePanel({
   shape: OfficeShape;
   onClose: () => void;
 }) {
-  const { leftCover } = useTownShown();
+  const { clearLeft } = useTownShown();
   useLayer({ close: onClose });
+  useLayoutEffect(() => {
+    clearLeft(true);
+    return () => clearLeft(false);
+  }, [clearLeft]);
+  const box = useRef<HTMLDivElement>(null);
+  const { by, grip } = useMovedPanel('arrange', box);
   return (
-    <div
-      className="pointer-events-none absolute top-3 bottom-3 z-10 flex flex-col"
-      // Its height is its content's, up to the pane's.
-      style={{ left: 12 + leftCover, width: PANEL_W }}
-    >
+    <div className="pointer-events-none absolute inset-3 z-10">
       <div
+        ref={box}
         data-no-walk
-        className="pointer-events-auto flex max-h-full min-h-0 flex-col gap-2 rounded-lg border border-border bg-bg p-2 text-sm"
+        // Its height is its content's, up to the pane's. Placed by left and top: a transform would place its fixed children by it.
+        className="pointer-events-auto absolute flex max-h-full min-h-0 flex-col gap-2 rounded-lg border border-border bg-bg p-2 pt-3 text-sm"
+        style={{ left: by.x, top: by.y, width: PANEL_W }}
       >
+        {grip}
         <div className="flex shrink-0 items-center gap-0.5 pl-1">
           <span className="flex-1 font-medium">Arrange</span>
           <IconButton label="Undo" disabled={!a.canUndo} busy={a.undoing} onPointerDown={leaveKeys} onClick={a.undo}>
@@ -115,59 +131,66 @@ export function ArrangePanel({
   );
 }
 
-/** The layouts, and under them what goes back to an arrangement the town makes or the one set aside. */
+/** A layout the town makes, or the arrangement made by hand. */
+type Choice = Density | 'mine';
+const MINE = [...DENSITIES, 'mine'] as const;
+const wordOf = (c: Choice) => (c === 'mine' ? 'Custom' : WORD[c]);
+
+/** The layouts, Custom among them while an arrangement by hand is there or set aside, and under them Shuffle on Roomy or Reset on Custom. */
 function Layouts({ a, workspace, shape }: { a: Arranging; workspace: string; shape: OfficeShape }) {
-  const { density, onDensity, arranged, aside, onReroll } = shape;
+  const { density, onDensity, arranged, aside, onReroll, onKept } = shape;
   const owner = useHello()?.role === 'owner';
   const reset = useOfficeReset(workspace);
   const restore = useOfficeRestore(workspace);
-  const setAside = () =>
-    reset.mutateAsync({ workspace }).then(
+  const held: Choice = arranged ? 'mine' : density;
+  // The choice pressed shows at once, until the office as read has it.
+  const [pressed, setPressed] = useState<Choice | null>(null);
+  if (pressed && pressed === held) setPressed(null);
+  const value = pressed ?? held;
+  const after = (sent: Promise<unknown>) =>
+    sent.then(
       () => a.forget(),
-      (e: unknown) => toast(whyOf(e), { tone: 'warning' }),
+      (e: unknown) => {
+        setPressed(null);
+        onKept();
+        toast(whyOf(e), { tone: 'warning' });
+      },
     );
-  // Another layout of an arranged office sets the arrangement aside, which only its owner may.
-  const pick = (d: Density) => {
-    if (d === density && !arranged) return;
-    onDensity(d);
-    if (arranged) void setAside();
+  // Custom brings the arrangement set aside back; another layout of an arranged office sets it aside. Both are only its owner's.
+  const pick = (c: Choice) => {
+    if (c === value) return;
+    if (c === 'mine') {
+      onKept();
+      setPressed(c);
+      return void after(restore.mutateAsync({ workspace }));
+    }
+    onDensity(c);
+    // Brought back and not read yet, it is arranged all the same.
+    if (!arranged && pressed !== 'mine') return setPressed(null);
+    setPressed(c);
+    void after(reset.mutateAsync({ workspace }));
   };
-  const bringBack = () =>
-    restore.mutateAsync({ workspace }).then(
-      () => a.forget(),
-      (e: unknown) => toast(whyOf(e), { tone: 'warning' }),
-    );
-  const reroll = !arranged && density === 'roomy';
-  const back = owner && aside && !arranged;
+  const mine = arranged || (owner && aside);
   return (
     <div className="flex shrink-0 flex-col gap-1.5">
-      <Segmented
+      <Segmented<Choice>
         label="Layout"
         fill
-        value={density}
-        options={DENSITIES}
-        word={(d) => WORD[d]}
-        disabled={(arranged && !owner) || reset.isPending}
+        value={value}
+        options={mine ? MINE : DENSITIES}
+        word={wordOf}
+        disabled={(arranged && !owner) || reset.isPending || restore.isPending}
         onChange={pick}
       />
-      {(reroll || (owner && arranged) || back) && (
-        <div className="flex items-center gap-1">
-          {reroll && (
-            <Button size="sm" variant="ghost" icon={<Dices />} onClick={onReroll}>
-              Another layout
-            </Button>
-          )}
-          {owner && arranged && (
-            <Button size="sm" variant="ghost" icon={<RotateCcw />} busy={reset.isPending} onClick={() => void setAside()}>
-              Reset
-            </Button>
-          )}
-          {back && (
-            <Button size="sm" variant="ghost" icon={<Undo2 />} busy={restore.isPending} onClick={() => void bringBack()}>
-              Back to my arrangement
-            </Button>
-          )}
-        </div>
+      {value === 'roomy' && (
+        <Button size="sm" variant="ghost" icon={<Dices />} className="self-start" onClick={onReroll}>
+          Shuffle
+        </Button>
+      )}
+      {value === 'mine' && arranged && owner && (
+        <Button size="sm" variant="ghost" icon={<RotateCcw />} className="self-start" busy={reset.isPending} onClick={() => pick(density)}>
+          Reset
+        </Button>
       )}
     </div>
   );

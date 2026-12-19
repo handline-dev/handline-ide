@@ -24,7 +24,7 @@ export function useKeptOffice(workspace: string, on: boolean) {
 }
 
 /** Offers `drawn`, the town's drawing of an office nobody arranged, when it differs from what the daemon holds (`held`); the founder's
- *  alone, as the daemon takes it from nobody else. Each drawing is offered once. */
+ *  alone, as the daemon takes it from nobody else. Each drawing is offered once. Returns the last one offered, unless it was refused. */
 export function useOfferOffice({
   workspace,
   held,
@@ -37,7 +37,7 @@ export function useOfferOffice({
   const owner = useHello()?.role === 'owner';
   const offer = useWrite('office.offer');
   const sent = useRef<OfficeLayout | null>(null);
-  const { mutate } = offer;
+  const { mutate, variables, isError } = offer;
   useEffect(() => {
     const unarranged = owner && held !== null && !held.arranged;
     const fresh = drawn && sent.current !== drawn && !sameLayout(drawn, held?.layout ?? null);
@@ -45,4 +45,22 @@ export function useOfferOffice({
     sent.current = drawn;
     mutate({ workspace, layout: drawn });
   }, [owner, held, drawn, workspace, mutate]);
+  return isError ? null : (variables?.layout ?? null);
+}
+
+/** Whether the daemon holds `offer`, the town's drawing of an office nobody arranged, and no drawing `sent` before it is still on its way,
+ *  so arranging goes on from it. One not its owner offers nothing and goes on from what the daemon holds. */
+export function holdsDrawn({
+  held,
+  offer,
+  sent,
+  owner,
+}: {
+  held: { arranged: boolean; layout: OfficeLayout | null } | null;
+  offer: OfficeLayout | null;
+  sent: OfficeLayout | null;
+  owner: boolean;
+}) {
+  if (!offer || !held || held.arranged) return false;
+  return !owner || (sameLayout(offer, held.layout) && (!sent || sameLayout(sent, held.layout)));
 }

@@ -115,6 +115,12 @@ function chipAt(chip: HTMLElement | null, text: string, p: At): HTMLElement {
   return el;
 }
 
+/** The handle's place and look, at the top of the middle of what it moves; a floating panel's (town/panelGrip.tsx) too. */
+export const GRIP =
+  'app-no-drag absolute top-0 left-1/2 z-10 flex h-3 w-10 -translate-x-1/2 cursor-grab touch-none items-center justify-center gap-0.5 rounded-b-md outline-none hover:bg-hover focus-visible:bg-hover active:cursor-grabbing';
+
+export const GripDots = () => [0, 1, 2].map((i) => <span key={i} className="size-1 rounded-full bg-muted" />);
+
 export function PaneGrip({
   label,
   onDrop,
@@ -217,7 +223,7 @@ export function PaneGrip({
         type="button"
         aria-label={hint}
         title={hint}
-        className="app-no-drag absolute top-0 left-1/2 z-10 flex h-3 w-10 -translate-x-1/2 cursor-grab touch-none items-center justify-center gap-0.5 rounded-b-md outline-none hover:bg-hover focus-visible:bg-hover active:cursor-grabbing"
+        className={GRIP}
         onPointerDown={pressGrip}
         onPointerMove={dragGrip}
         onPointerUp={(e) => end({ x: e.clientX, y: e.clientY }, e.timeStamp)}
@@ -226,9 +232,7 @@ export function PaneGrip({
         onContextMenu={openMenuOnRightClick}
         onKeyDown={openMenuOnKey}
       >
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="size-1 rounded-full bg-muted" />
-        ))}
+        <GripDots />
       </button>
       {menu && (
         <MenuAt anchor={button} open={open} onOpenChange={setOpen}>

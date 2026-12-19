@@ -79,6 +79,8 @@ type Shown = {
   rightCover: number;
   /** And of its left, the left window. */
   leftCover: number;
+  /** Slides the left window out of the town while `out`, and back as it was (arranging an office wants the room). */
+  clearLeft: (out: boolean) => void;
 };
 const TownShown = createContext<Shown>({
   show: () => {},
@@ -94,6 +96,7 @@ const TownShown = createContext<Shown>({
   takeBrought: () => {},
   rightCover: 0,
   leftCover: 0,
+  clearLeft: () => {},
 });
 /** Opens a tab in the town's windows (a person clicked, the founder's desk), says what a tab bar shows now and whether it is a phone's. */
 export const useTownShown = () => useContext(TownShown);
@@ -185,7 +188,8 @@ export function TownWindows({
   const push = usePush({ width, w, min, act });
   // What floats over the town keeps clear of the windows at their own widths while one fills the room.
   const clearOf = w.fill ? widthsIn(width, unfilled(w), min) : wides;
-  const coverOf = (side: Side) => (w[side]?.hidden ? EDGE : w[side] ? clearOf[side] + GAP : 0);
+  const [cleared, clearLeft] = useState(false);
+  const coverOf = (side: Side) => (side === 'left' && cleared ? 0 : w[side]?.hidden ? EDGE : w[side] ? clearOf[side] + GAP : 0);
   /** The box on screen of the window at `side` once what is carried is let go there. */
   const boxOf = (side: Side) => {
     const r = rect();
@@ -306,6 +310,7 @@ export function TownWindows({
     takeBrought: onTaken,
     rightCover,
     leftCover,
+    clearLeft,
   };
   const sheet = narrow && w.right;
   return (
@@ -344,6 +349,7 @@ export function TownWindows({
                     least={leastOf(win, min)}
                     most={mostIn({ width, w, side, min })}
                     folded={w.folded === side}
+                    slidOut={cleared && side === 'left'}
                     focus={focus}
                     onFocus={setFocus}
                     dispatch={tree}

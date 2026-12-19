@@ -39,7 +39,7 @@ import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
-import { useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
+import { holdsDrawn, useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
 import { ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
 import { ArrangePanel, type OfficeShape } from '#src/town/ArrangePanel.tsx';
@@ -49,6 +49,7 @@ import { Told } from '#src/town/Told.tsx';
 import { wayOut } from '#src/town/moves.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
 import type { Office as KeptOffice } from '@handline/client';
+import { useHello } from '@handline/app-react';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
 import { usePan } from '#src/town/arrangePan.ts';
 
@@ -112,11 +113,30 @@ export function Inside(props: Props) {
   const { arranged, held } = useKeptOffice(house.key, kept);
   // Arranged, the office is drawn from the layout the daemon holds, so its pieces are the ones a change names.
   const [arranging, setArranging] = useState(false);
-  const editing: Held | null = arranging && held?.layout ? { version: held.version, layout: held.layout } : null;
+  // A layout picked while arranging is drawn as the town fits it until the daemon holds that drawing, and arranged from there.
+  const [picked, setPicked] = useState(false);
+  const editing: Held | null = arranging && !picked && held?.layout ? { version: held.version, layout: held.layout } : null;
   const given = useErrands(crowd, steady);
   const { office, drawn } = useOffice({ house: given, dark: desks, density, layout, arranged: editing ?? arranged, where: room });
-  useOfferOffice({ workspace: house.key, held, drawn: kept ? drawn?.plan.offer : null });
-  const shape: OfficeShape = { density, onDensity: setDensity, arranged: !!arranged, aside: !!held?.aside, onReroll: reroll };
+  const offer = kept ? (drawn?.plan.offer ?? null) : null;
+  const sent = useOfferOffice({ workspace: house.key, held, drawn: offer });
+  const owner = useHello()?.role === 'owner';
+  if (picked && (!arranging || holdsDrawn({ held, offer, sent, owner }))) setPicked(false);
+  const fit = () => arranging && setPicked(true);
+  const shape: OfficeShape = {
+    density,
+    onDensity: (d: Density) => {
+      setDensity(d);
+      fit();
+    },
+    onReroll: () => {
+      reroll();
+      fit();
+    },
+    onKept: () => setPicked(false),
+    arranged: !!arranged,
+    aside: !!held?.aside,
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InBar side="left">
@@ -147,6 +167,7 @@ export function Inside(props: Props) {
           drawn={drawn}
           held={held}
           editing={editing}
+          open={arranging}
           shape={shape}
           history={history}
           onHistory={setHistory}
@@ -172,6 +193,7 @@ function InRoom({
   drawn,
   held,
   editing,
+  open,
   shape,
   history,
   onHistory,
@@ -183,6 +205,8 @@ function InRoom({
   drawn: Drawn;
   held: KeptOffice | null;
   editing: Held | null;
+  /** Arranging: its panel is open, the founder does not walk and what is clicked in the office waits. */
+  open: boolean;
   shape: OfficeShape;
   history: boolean;
   onHistory: (open: boolean) => void;
@@ -244,7 +268,7 @@ function InRoom({
   // Arranged, the founder does not walk: a drag on the bare floor moves the view.
   const { hold, press } = usePan({
     pane,
-    on: !!editing,
+    on: open,
     start: () => founder.get()?.at ?? drawn.ground.entry,
     ground: drawn.ground,
     size: [drawn.plan.frame.w, drawn.plan.frame.d],
@@ -366,7 +390,7 @@ function InRoom({
                     scale={scale}
                     seeThrough={seeThrough}
                     off={off}
-                    onPoint={editing ? undefined : pointAtRoom}
+                    onPoint={open ? undefined : pointAtRoom}
                     onPress={a ? press(pressOf(a, drawn.ground.toFloor)) : undefined}
                     onShown={shownFirst}
                   >
@@ -395,10 +419,10 @@ function InRoom({
                   )}
                 </div>
               </KindsOf>
-              {!demo && !editing && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
-              {!demo && !editing && !previewed && <Globes house={house} crowd={crowd} scale={scale} />}
-              {held?.arranged && !editing && <Told held={held} scale={scale} undoes={undoes} />}
-              {held && pinned && !editing && (
+              {!demo && !open && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
+              {!demo && !open && !previewed && <Globes house={house} crowd={crowd} scale={scale} />}
+              {held?.arranged && !open && <Told held={held} scale={scale} undoes={undoes} />}
+              {held && pinned && !open && (
                 <Hanging
                   key={pinned}
                   held={held}
@@ -413,7 +437,7 @@ function InRoom({
           )}
         </Followed>
         {!near && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
-        {!demo && !editing && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} />}
+        {!demo && !open && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} />}
         {held && history && (
           <OfficeHistory
             workspace={house.key}
@@ -423,7 +447,7 @@ function InRoom({
             onClose={() => onHistory(false)}
           />
         )}
-        {a && editing && <ArrangePanel a={a} workspace={house.key} shape={shape} onClose={done} />}
+        {open && <ArrangePanel a={arranging} workspace={house.key} shape={shape} onClose={done} />}
       </div>
     </OfficeNow>
   );
