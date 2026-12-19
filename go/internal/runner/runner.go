@@ -47,9 +47,11 @@ import (
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/atomicfile"
+	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/peer"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/authority"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/protocol/sessiontoken"
@@ -163,6 +165,7 @@ type Runner struct {
 		at  time.Time
 	}
 	streams *termchan.Streams   // the master's bytes attaches, ended with the link they go up
+	drops   *drops.Store        // the files the owner dropped on windows here (runner.drop)
 	chat    chats               // the master's reads of the Chat holders here, ended with the link they go up
 	screens *screenpipe.Streams // the master's watches of its agents' screens, ended the same way
 	// rescuing is the agents whose session's rescue runs now; rescueFails how many times each one's push failed.
@@ -260,6 +263,8 @@ func Start(cfg Config) (*Runner, error) {
 		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
+	r.drops = drops.New(protected.RootFor(cfg.Home))
+	r.sweepDrops() // the windows of what is left from before this start are gone or ended
 	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
 	control := termchan.NewControlLink(cfg.Control, true)
 	r.streams = termchan.NewStreams(func() *termchan.ControlLink { return control })

@@ -464,6 +464,10 @@ export interface ChatMethods {
   folder?: AttachmentId;
   /** The file's path inside the folder, `/` between parts: no empty, `.` or `..` part, no leading `/`. folder and rel_path go together, only on the chunk at offset 0: one without the other, or either on a later chunk, is bad_request with that field; a path the folder already holds is bad_request, field rel_path. */
   rel_path?: string;
+  /** `drop`: the file was dropped on a shell or command window, named by terminal, that runs on another machine than the app; it is kept on that machine where no agent can read it, and the last chunk's reply says its path there. Absent: a chat attachment. */
+  destination?: "drop";
+  /** With destination drop, on every chunk: the window's handle, as terminal.attach takes it. */
+  terminal?: string;
   request_id: RequestId;
 }; result: Accepted & {
     upload: string;
@@ -471,6 +475,8 @@ export interface ChatMethods {
     received: number;
     /** Only on the chunk that completes the file. */
     attachment?: Attachment;
+    /** With destination drop, only on the chunk that completes the file: its absolute path on the window's machine, to type into the window. */
+    path?: string;
   } };
   "attachment.folder": { params: {
   /** The folder's name as dropped, shown to the person. */

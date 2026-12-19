@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 
+	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -67,6 +68,9 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 	if in.Data, err = base64.StdEncoding.DecodeString(data); err != nil {
 		return nil, badParam("data is not base64", "data")
 	}
+	if dest, given := p["destination"]; given && dest != nil {
+		return s.dropped(c, p, in)
+	}
 	var out *PutOut
 	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		var err error
@@ -80,6 +84,25 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 		return r, nil
 	})
 	return res, err
+}
+
+// dropped is attachment.put with destination drop: the chunk goes to the window named, on whichever machine it runs (Drop).
+func (s *Store) dropped(c *rpc.Conn, p map[string]any, in PutIn) (any, error) {
+	if dest, _ := p["destination"].(string); dest != "drop" {
+		return nil, badParam("destination is drop, or absent for a chat attachment", "destination")
+	}
+	terminal, _ := p["terminal"].(string)
+	switch {
+	case terminal == "":
+		return nil, badParam("terminal is the handle of the window the file was dropped on", "terminal")
+	case in.Folder != "":
+		return nil, badParam("a drop is one file: no folder", "folder")
+	case in.Rel != "":
+		return nil, badParam("a drop is one file: no rel_path", "rel_path")
+	case s.Drop == nil:
+		return nil, rpc.Refused("this daemon takes no dropped file", "unsupported", "")
+	}
+	return s.Drop(c, terminal, drops.Chunk{Name: in.Name, Bytes: in.Bytes, Offset: in.Offset, Upload: in.Upload, Data: in.Data})
 }
 
 func (s *Store) folder(c *rpc.Conn, p map[string]any) (any, error) {

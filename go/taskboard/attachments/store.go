@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/kit/policy"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -78,6 +79,9 @@ type Store struct {
 	Now func() time.Time
 	// Log says each file of a folder that was refused, and why; nil logs nothing.
 	Log func(format string, a ...any)
+	// Drop takes a chunk of a file dropped on a shell or command window (attachment.put's destination drop), on the machine the window
+	// runs on; nil refuses every drop.
+	Drop func(c *rpc.Conn, terminal string, in drops.Chunk) (map[string]any, error)
 }
 
 // New is the store under home.

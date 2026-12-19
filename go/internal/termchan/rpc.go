@@ -9,7 +9,9 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
@@ -41,6 +43,11 @@ type Env struct {
 	Relay Relay
 	// Missing is what tools.install may run, read at the call: each fix by its tool (reads.Env.Installable); nil serves no tools.install.
 	Missing func() map[string]string
+	// Drops is this machine's drops folder; nil takes no dropped file.
+	Drops *drops.Store
+	// Where is the name of machine node ("" for this daemon's own) and whether it is the one the caller of c is on; nil serves no
+	// terminal.where.
+	Where func(c *rpc.Conn, node string) (machine string, here bool, err error)
 
 	mu    sync.Mutex
 	link  *ControlLink
@@ -53,7 +60,7 @@ type Env struct {
 
 // New is the terminal channel over db, reading the terminals of backend().
 func New(db *sql.DB, home string, backend func() term.Backend) *Env {
-	e := &Env{DB: db, Home: home, Backend: backend, login: map[string]bool{}, restore: map[string][2]int{}, unheld: map[string][2]int{}, conns: map[*rpc.Conn]*attaches{}, Bytes: NewBytesHub()}
+	e := &Env{DB: db, Home: home, Backend: backend, Drops: drops.New(protected.RootFor(home)), login: map[string]bool{}, restore: map[string][2]int{}, unheld: map[string][2]int{}, conns: map[*rpc.Conn]*attaches{}, Bytes: NewBytesHub()}
 	e.Hub = NewHub(e.host)
 	return e
 }
@@ -91,6 +98,9 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("shell.close", rpc.Method{Handler: e.shellClose})
 	if e.Missing != nil {
 		s.Register("tools.install", rpc.Method{Handler: e.toolsInstall})
+	}
+	if e.Where != nil {
+		s.Register("terminal.where", rpc.Method{Handler: e.where})
 	}
 	if e.Holds != nil {
 		s.Register("terminal.input", rpc.Method{Handler: e.input})

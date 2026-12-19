@@ -70,12 +70,18 @@ func (e *Env) RunsAnswered() (map[string]term.PaneRun, func(handle string) bool)
 	return e.PaneRuns(), nil
 }
 
-// Tail is the last rows a run window shows of its command's output (term.Runs.RunOutput); nil when the host cannot say.
+// Tail is the last rows a run window shows of its command's output (term.Runs.RunOutput), with the files dropped on it masked (a runner
+// masks its own); nil when the host cannot say.
 func (e *Env) Tail(handle string, rows int) []string {
-	if r, ok := e.Backend().(term.Runs); ok {
-		return r.RunOutput(handle, rows)
+	r, ok := e.Backend().(term.Runs)
+	if !ok {
+		return nil
 	}
-	return nil
+	out := r.RunOutput(handle, rows)
+	if _, _, remote := e.onRunner(handle); !remote && e.Drops != nil {
+		out = e.Drops.Mask(handle, out)
+	}
+	return out
 }
 
 // shellOf is the agent a shell pane was opened beside, "" for any other pane.
@@ -193,6 +199,7 @@ func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block, secretFi
 				}
 			}
 			h.CloseTerminal(r.Terminal, true)
+			e.closedWindow(r.Terminal)
 		}
 	}
 	if err := e.underShellLimit(host, agent, cwd, ended); err != nil {
@@ -372,6 +379,7 @@ func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 	agent := e.shellOf(handle)
 	if agent == "" {
 		if e.gone(handle) {
+			e.closedWindow(handle)
 			return gone, nil
 		}
 		return nil, notFound("no shell "+handle, "terminal", handle)
@@ -382,10 +390,12 @@ func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if ok, why := h.CloseTerminal(handle, true); !ok {
 		if e.gone(handle) { // it ended between the look and the close
+			e.closedWindow(handle)
 			return gone, nil
 		}
 		return nil, rpc.Refused("shell "+handle+" was not closed: "+why, "state", "")
 	}
+	e.closedWindow(handle)
 	if agent == homeShell {
 		return map[string]any{"accepted": true, "said": "shell " + handle + " closed"}, nil
 	}
@@ -410,6 +420,7 @@ func (e *Env) CloseRun(r cmdruns.Run) error {
 	if ok, why := h.CloseTerminal(handle, true); !ok {
 		return rpc.Refused("window "+handle+" was not closed: "+why, "state", "")
 	}
+	e.closedWindow(handle)
 	return nil
 }
 

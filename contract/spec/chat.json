@@ -292,7 +292,7 @@
       "items": {
        "$ref": "#/components/schemas/CommandRun"
       },
-      "description": "The runs of this message's command blocks, one per block, oldest start first. Absent when none was started. Phone and PC draw 'Running \u00b7 4s', 'Done \u00b7 exit 0 \u00b7 3s', 'Failed \u00b7 exit 1 \u00b7 3s' or 'Stopped' from it."
+      "description": "The runs of this message's command blocks, one per block, oldest start first. Absent when none was started. Phone and PC draw 'Running · 4s', 'Done · exit 0 · 3s', 'Failed · exit 1 · 3s' or 'Stopped' from it."
      },
      "part": {
       "type": "integer",
@@ -2023,6 +2023,25 @@
      }
     },
     {
+     "name": "destination",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "drop"
+      ],
+      "description": "`drop`: the file was dropped on a shell or command window, named by terminal, that runs on another machine than the app; it is kept on that machine where no agent can read it, and the last chunk's reply says its path there. Absent: a chat attachment."
+     }
+    },
+    {
+     "name": "terminal",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "With destination drop, on every chunk: the window's handle, as terminal.attach takes it."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -2050,6 +2069,10 @@
         "attachment": {
          "$ref": "#/components/schemas/Attachment",
          "description": "Only on the chunk that completes the file."
+        },
+        "path": {
+         "type": "string",
+         "description": "With destination drop, only on the chunk that completes the file: its absolute path on the window's machine, to type into the window."
         }
        },
        "required": [
@@ -2080,9 +2103,11 @@
    ],
    "x-gates": [
     "role",
-    "limit"
+    "limit",
+    "state",
+    "unsupported"
    ],
-   "description": "See x-attachments. A chunk whose offset is not `received` is bad_request, field offset, and the reply's data says what the daemon holds, so a client that lost a reply resumes from there; the same request_id and params replays as for every write and writes nothing. When received reaches bytes the daemon checks an image type (PNG, JPEG, GIF, WebP) by the first bytes, takes any other file as sent, and answers with `attachment`; a size over 10 MiB, an unsent total over its limit or too many open uploads is refused, gate limit, and the partial upload is dropped. An upload id that is unknown or expired is not_found. With folder, the file is one of that folder's (x-attachments, folders) and the reply's attachment is the folder as it is now; a folder unknown or expired is not_found, what attachment, and one over 2000 files is refused, gate limit. A folder's file is kept as sent: no image check by its first bytes, no 10 MiB cap (only the unsent total), and an empty one is taken as a single empty chunk (bytes 0). Every refusal of a folder's file names its rel_path first, and the daemon logs it."
+   "description": "See x-attachments. A chunk whose offset is not `received` is bad_request, field offset, and the reply's data says what the daemon holds, so a client that lost a reply resumes from there; the same request_id and params replays as for every write and writes nothing. When received reaches bytes the daemon checks an image type (PNG, JPEG, GIF, WebP) by the first bytes, takes any other file as sent, and answers with `attachment`; a size over 10 MiB, an unsent total over its limit or too many open uploads is refused, gate limit, and the partial upload is dropped. An upload id that is unknown or expired is not_found. With folder, the file is one of that folder's (x-attachments, folders) and the reply's attachment is the folder as it is now; a folder unknown or expired is not_found, what attachment, and one over 2000 files is refused, gate limit. A folder's file is kept as sent: no image check by its first bytes, no 10 MiB cap (only the unsent total), and an empty one is taken as a single empty chunk (bytes 0). Every refusal of a folder's file names its rel_path first, and the daemon logs it. With destination drop (a file dropped on a shell or command window): owner only, as typing there is (refused, gate role); the window must be an open shell or command window of the terminal given (not_found, what terminal, for an agent's own terminal or a handle no such window has; refused, gate state, for a command that has ended or a machine not reached); the file is one, up to 100 MiB (refused above, gate limit, the size in the reason), of any type, never an attachment, and folder and rel_path are bad_request. Its chunks go to the window's machine, the file keeps its own name in a folder of its own there, and the reply has no attachment: the last one has path. It is removed when the window closes (a command window stays after its command ends, until it is closed or run again), and the run's output an agent is told of masks the text of a small one (up to 64 KiB), so the window's own output does not show it; a command can still copy it elsewhere."
   },
   {
    "name": "attachment.folder",
@@ -2307,7 +2332,11 @@
    },
    "x-role": "member",
    "x-write": false,
-   "x-app-cache": {"resource": "attachment-files", "id": "id", "feed": null},
+   "x-app-cache": {
+    "resource": "attachment-files",
+    "id": "id",
+    "feed": null
+   },
    "x-since": 1,
    "errors": [
     {

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/peer"
 	"github.com/handline/handline/go/kit/protected"
@@ -344,9 +345,10 @@ func (t *Tokens) Chain(pid int) []Ancestor {
 }
 
 // HiddenFolders are the key folders a session must not read: the founder's key and the app's device token beside it, the founder's
-// secrets, and the device tokens a home keeps for its masters.
+// secrets, the device tokens a home keeps for its masters, and the files a person dropped on a window here from another machine.
 func (t *Tokens) HiddenFolders() []string {
-	return []string{filepath.Join(t.Store.Root, FounderNS), filepath.Join(t.Store.Root, secrets.NS), filepath.Join(t.Store.Root, RelayNS), filepath.Join(t.Store.Root, joined.NS)}
+	return []string{filepath.Join(t.Store.Root, FounderNS), filepath.Join(t.Store.Root, secrets.NS), filepath.Join(t.Store.Root, RelayNS), filepath.Join(t.Store.Root, joined.NS),
+		filepath.Join(t.Store.Root, drops.NS)}
 }
 
 // EnsureKeyFolders makes the folders exist before a launch hides them; quietly nothing when the store is unwritable.
@@ -355,6 +357,7 @@ func (t *Tokens) EnsureKeyFolders() {
 	_ = t.Store.Ensure(secrets.NS)
 	_ = t.Store.Ensure(RelayNS)
 	_ = t.Store.Ensure(joined.NS)
+	_ = t.Store.Ensure(drops.NS)
 }
 
 func newKey() string {

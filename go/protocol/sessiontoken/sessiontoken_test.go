@@ -120,11 +120,12 @@ func TestTheFounderKey(t *testing.T) {
 	}
 }
 
-// A session is kept from every folder that holds a key or a device token, and each is there to hide before a launch names it.
+// A session is kept from every folder that holds a key, a device token or a dropped file, and each is there to hide before a launch
+// names it.
 func TestTheHiddenFoldersHoldEveryKeyAndToken(t *testing.T) {
 	tk := tokens(t, nil)
 	tk.EnsureKeyFolders()
-	for i, ns := range []string{FounderNS, "secrets", RelayNS, "master"} {
+	for i, ns := range []string{FounderNS, "secrets", RelayNS, "master", "drops"} {
 		dir := filepath.Join(tk.Store.Root, ns)
 		if got := tk.HiddenFolders(); i >= len(got) || got[i] != dir {
 			t.Fatalf("%s is not hidden: %v", ns, got)

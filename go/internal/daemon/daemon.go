@@ -425,6 +425,9 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) {
 			store := attachments.New(d.cfg.Home)
 			store.Log = d.cfg.Log
+			if d.tchan != nil {
+				store.Drop = d.tchan.Drop
+			}
 			attachments.Register(s, store, func(topic, typ string, data map[string]any) error {
 				_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
 				return err

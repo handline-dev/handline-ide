@@ -1,9 +1,12 @@
 package runner
 
 import (
+	"encoding/base64"
 	"errors"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/internal/termchan"
+	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -11,7 +14,7 @@ import (
 
 // windowCalls are the runner.* calls of shells and command windows, which windows serves.
 var windowCalls = map[string]bool{"runner.shell.open": true, "runner.run.open": true, "runner.windows": true, "runner.run.output": true,
-	"runner.window.close": true}
+	"runner.window.close": true, "runner.drop": true}
 
 func (r *Runner) windows(method string, p map[string]any) (any, error) {
 	str := func(k string) string { s, _ := p[k].(string); return s }
@@ -48,9 +51,11 @@ func (r *Runner) windows(method string, p map[string]any) (any, error) {
 		if n, isInt := rpc.AsInt(p["rows"]); isInt && n > 0 {
 			rows = int(n)
 		}
-		return map[string]any{"rows": append([]string{}, runs.RunOutput(str("handle"), rows)...)}, nil
+		return map[string]any{"rows": append([]string{}, r.drops.Mask(str("handle"), runs.RunOutput(str("handle"), rows))...)}, nil
 	case "runner.window.close":
 		return r.closeWindow(str("handle"))
+	case "runner.drop":
+		return r.drop(p)
 	}
 	return nil, rpc.BadRequestError("no such method: "+method, "method", rpc.NoSuchMethod)
 }
@@ -105,5 +110,27 @@ func (r *Runner) closeWindow(handle string) (any, error) {
 	if ok, why := r.cfg.Term.CloseTerminal(handle, wholeWindow); !ok {
 		return nil, rpc.Refused("could not close "+handle+": "+why, "terminal", "")
 	}
+	_ = r.drops.Remove(handle)
 	return map[string]any{"accepted": true}, nil
+}
+
+// drop takes a chunk of a file the owner dropped on a shell or command window here, which the master sends on (termchan.Env.Drop).
+func (r *Runner) drop(p map[string]any) (any, error) {
+	in := drops.Chunk{}
+	in.Name, _ = p["name"].(string)
+	in.Upload, _ = p["upload"].(string)
+	in.Bytes, _ = rpc.AsInt(p["bytes"])
+	in.Offset, _ = rpc.AsInt(p["offset"])
+	data, _ := p["data"].(string)
+	var err error
+	if in.Data, err = base64.StdEncoding.DecodeString(data); err != nil {
+		return nil, rpc.BadRequestError("data is not base64", "data", rpc.InvalidParams)
+	}
+	handle, _ := p["handle"].(string)
+	return termchan.DropInto(r.drops, r.cfg.Term, handle, in)
+}
+
+// sweepDrops removes the drops of the windows here that closed.
+func (r *Runner) sweepDrops() {
+	r.drops.Sweep(func() map[string]bool { return termchan.OpenWindows(r.cfg.Term) })
 }

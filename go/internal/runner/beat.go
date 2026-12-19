@@ -29,6 +29,7 @@ import (
 func (r *Runner) heartbeats() {
 	defer r.wg.Done()
 	for r.beatDue(time.After(BeatEvery)) {
+		r.sweepDrops()
 		if err := r.SendBeat(); err != nil {
 			r.cfg.Log("runner: the heartbeat did not reach the main computer: %v", err)
 		}

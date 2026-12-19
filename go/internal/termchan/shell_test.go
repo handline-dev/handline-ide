@@ -28,6 +28,7 @@ type shellHost struct {
 	tags   map[string]string       // handle -> the tag CreateRun gave its window
 	blind  bool                    // the host cannot list its panes
 	away   bool                    // the machine of every run did not answer
+	out    []string                // what every run window shows
 }
 
 func newShellHost(h *fakeHost) *shellHost { return &shellHost{fakeHost: h, panes: map[string]string{}} }
@@ -231,7 +232,7 @@ func (h *shellHost) PaneRuns() map[string]term.PaneRun { return h.ended }
 func (h *shellHost) PaneRunsAnswered() (map[string]term.PaneRun, func(string) bool) {
 	return h.ended, func(string) bool { return !h.away }
 }
-func (h *shellHost) RunOutput(string, int) []string { return nil }
+func (h *shellHost) RunOutput(string, int) []string { return h.out }
 
 func TestShellOpenWithACommandRunsItAndRecordsTheRunOfItsBlock(t *testing.T) {
 	r, h, wt := shellRig(t)
