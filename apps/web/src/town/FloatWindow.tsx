@@ -10,6 +10,11 @@ import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
 import { CARRIED } from '#src/layout/paneGrip.tsx';
 import type { Shift } from '#src/town/carryWindow.ts';
 
+/** How far a closed window sits off its place toward its side, and how blurred, in px. */
+const [SHUT_BY, SHUT_BLUR] = [36, 12];
+/** Open: no blur left at the end, as a filter would place its fixed children (the Quote button) by the window, not the viewport. */
+const OPEN = { opacity: 1, x: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } };
+
 export function FloatWindow({
   win,
   side,
@@ -86,17 +91,20 @@ export function FloatWindow({
   const mine = holds(win.root, focus);
   // The other window has the keys: this one draws in the unfocused colours, as a pane beside the focused one does.
   const away = !!focus && !mine;
+  const still = useReducedMotion();
+  // Opening, it comes in a little from its side out of a blur; closing, it goes back the same way, easing in so the start shows.
+  const shut = still ? { opacity: 0 } : { opacity: 0, x: (side === 'left' ? -1 : 1) * SHUT_BY, filter: `blur(${SHUT_BLUR}px)` };
   return (
     <motion.div
       data-no-walk
       {...(carried ? { [CARRIED]: '' } : {})}
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.14, ease: 'easeOut' }}
+      initial={shut}
+      animate={OPEN}
+      exit={{ ...shut, transition: { duration: 0.3, ease: [0.4, 0, 0.6, 1] } }}
+      transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
       onPointerDownCapture={() => onFocus(focus && mine ? focus : panes(win.root)[0].id)}
       // A layer of its own, which the town moving under it does not paint again. By opacity, not transform: a fixed child (the Quote button)
-      // stays placed by the viewport.
+      // stays placed by the viewport, but while it opens or closes.
       // Both sides named: swapped, it is placed from the other one, and a side left out would keep its old value.
       style={{
         left: side === 'left' ? across : 'auto',
