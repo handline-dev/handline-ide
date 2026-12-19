@@ -1,9 +1,8 @@
 // Requests' list sections: a heading with a box that picks every row of it, over rows that open and close their height.
-import { AnimatePresence, motion } from 'framer-motion';
-import { Children, isValidElement, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { pickAllState, pickGroup, type Picked } from '@handline/app-core/requests';
 import { ChevronRight } from 'lucide-react';
-import { spring } from '#src/motion.ts';
+import { GrowList } from '#src/ui/Grow.tsx';
 import { usePick } from '#src/requests/RowMenu.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { UnreadDot } from '#src/ui/Dot.tsx';
@@ -13,23 +12,7 @@ import { UnreadDot } from '#src/ui/Dot.tsx';
 export function Rows({ children }: { children?: ReactNode }) {
   return (
     <div className="flex flex-col">
-      <AnimatePresence initial={false}>
-        {Children.map(children, (c) =>
-          isValidElement(c) ? (
-            <motion.div
-              key={c.key}
-              layout="position"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={spring}
-              className="overflow-hidden"
-            >
-              {c}
-            </motion.div>
-          ) : null,
-        )}
-      </AnimatePresence>
+      <GrowList>{children}</GrowList>
     </div>
   );
 }

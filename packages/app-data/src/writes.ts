@@ -14,6 +14,7 @@ import type {
   Prefs,
   Prompt,
   Proposal,
+  RequestsView,
   Settings,
   SettingsList,
   Task,
@@ -23,6 +24,7 @@ import { accountAfter } from '#src/account-after.ts';
 import { accountLoginCancel, accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
 import { classify, isRefused, isSettled } from '#src/errors.ts';
+import { viewAfterLater } from '#src/later-view.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
 import { officeVersion } from '#src/office-version.ts';
 import { keyOf, qk } from '#src/reads.ts';
@@ -271,7 +273,7 @@ const settings: Record<string, Patch> = {
     },
   },
   'prefs.set': {
-    touches: (d) => [qk.prefs(d)],
+    touches: (d) => [qk.prefs(d), qk.resource(d, 'requests.view')],
     patch: (c, p) => {
       const { nav } = as<{ changes: { nav: NavPrefsChanges } }>(p).changes;
       edit<Prefs>({
@@ -286,6 +288,9 @@ const settings: Record<string, Patch> = {
           return { ...s, nav: { ...navOf(s), ...rest, ...(later && { later: merged }) } };
         },
       });
+      const later = nav.later;
+      if (later)
+        edit<RequestsView>({ qc: c.qc, key: qk.resource(c.d, 'requests.view'), fn: (v) => viewAfterLater(v, later, Date.parse(c.now)) });
     },
   },
 };

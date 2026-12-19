@@ -3,11 +3,23 @@ import { AnimatePresence, PresenceContext, motion, useReducedMotion } from 'fram
 import { Children, isValidElement, type ReactNode } from 'react';
 import { instant, spring } from '#src/motion.ts';
 
-/** One block that grows in and shrinks out; put it under an AnimatePresence. `appear` grows it on its first draw too. */
-export function Grow({ children, className, appear = true }: { children: ReactNode; className?: string; appear?: boolean }) {
+/** One block that grows in and shrinks out; put it under an AnimatePresence. `appear` grows it on its first draw too; `move`
+ *  slides it to its new place when the rows around it come or go. */
+export function Grow({
+  children,
+  className,
+  appear = true,
+  move = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  appear?: boolean;
+  move?: boolean;
+}) {
   const still = useReducedMotion();
   return (
     <motion.div
+      layout={move && !still ? 'position' : false}
       initial={appear ? { height: 0, opacity: 0 } : false}
       animate={{ height: 'auto', opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
@@ -19,13 +31,14 @@ export function Grow({ children, className, appear = true }: { children: ReactNo
   );
 }
 
-/** A keyed list whose rows already there when it is drawn just show, and each row added later grows in. */
+/** A keyed list whose rows already there when it is drawn just show, each row added later grows in, a row removed shrinks out,
+ *  and the rest slide to their new places: every list a person acts on draws its rows through it. */
 export function GrowList({ children, rowClassName }: { children: ReactNode; rowClassName?: string }) {
   return (
     <AnimatePresence initial={false}>
       {Children.toArray(children).map((c) =>
         isValidElement(c) ? (
-          <Grow key={c.key} className={rowClassName}>
+          <Grow key={c.key} className={rowClassName} move>
             {c}
           </Grow>
         ) : null,

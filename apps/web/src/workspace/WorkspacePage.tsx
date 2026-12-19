@@ -11,6 +11,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { Team } from '#src/workspace/Team.tsx';
+import { GrowList, Unfold } from '#src/ui/Grow.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { WorkspaceTitle } from '#src/workspace/WorkspaceTitle.tsx';
 
@@ -59,18 +60,19 @@ function Overview({ ws }: { ws: Workspace }) {
       </section>
       <section>
         <Heading n={n}>Your turn</Heading>
-        {needs.length ? (
-          <PickProvider>
-            <div className="flex flex-col text-sm">
+        <PickProvider>
+          <div className="flex flex-col text-sm">
+            <GrowList>
               {needs.slice(0, SHOWN).map((p) => (
-                <TurnLine key={`${p.task}:${p.id}`} p={p} />
+                <TurnLine key={`${p.source ?? ''}:${p.id ?? p.task ?? p.items[0]}`} p={p} />
               ))}
-              {n > SHOWN && <AllRequests more={n - SHOWN} />}
-            </div>
-          </PickProvider>
-        ) : (
+            </GrowList>
+            {n > SHOWN && <AllRequests more={n - SHOWN} />}
+          </div>
+        </PickProvider>
+        <Unfold open={!needs.length}>
           <p className="py-2 text-sm text-muted">Nothing for you here</p>
-        )}
+        </Unfold>
       </section>
     </div>
   );
