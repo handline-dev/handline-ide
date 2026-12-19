@@ -7,6 +7,7 @@ import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER } from '#src/names.ts';
 import { notKeptForRuns } from '#src/settingsreg.ts';
+import { refuseApprove, withKept } from '#src/secret-asks.ts';
 
 const WAITING = new Set(['open']);
 /** A run window's session: no agent's, as the window is the person's. */
@@ -177,7 +178,9 @@ function withNotKept(sessions: Map<string, Session>, p: Proposal): Proposal {
 }
 
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
-  'proposal.list': (h) => ({ proposals: h.script.proposals.proposals.map((p) => withNotKept(h.script.sessions, p)) }),
+  'proposal.list': ({ script: { proposals, sessions } }) => ({
+    proposals: proposals.proposals.map((p) => withKept(sessions, withNotKept(sessions, p))),
+  }),
   'proposal.decide': (h) => {
     const { p, script } = h;
     const book = script.proposals;
@@ -187,6 +190,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.subject != null && typeof p.subject !== 'string') throw badRequest('subject is the digest proposal.list showed', 'subject');
     if (p.decision === 'approve' && !p.subject) throw badRequest('an approve names the subject proposal.list showed', 'subject');
     if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
+    if (p.decision === 'approve') refuseApprove(prop);
     checkWorktrees(p.worktrees, prop);
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', 'the proposal changed after you read it', prop);

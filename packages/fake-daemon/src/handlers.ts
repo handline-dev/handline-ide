@@ -9,6 +9,7 @@ import type { FakeInbox } from '#src/inbox.ts';
 import { answerLabel } from '#src/scriptcore.ts';
 import { replyOf, runParams, startRun, stopRun } from '#src/runs.ts';
 import { PROPOSAL_HANDLERS, teamOf } from '#src/proposals.ts';
+import { SECRET_ASK_HANDLERS } from '#src/secret-asks.ts';
 import { STRIP_HANDLERS } from '#src/strip.ts';
 import {
   DAEMON_HOLDER,
@@ -75,6 +76,7 @@ function paneOfAnAgent(byTerminal: Call['byTerminal'], handle: string): boolean 
 
 const BASE: Record<string, (h: Call) => unknown> = {
   ...PROPOSAL_HANDLERS,
+  ...SECRET_ASK_HANDLERS,
   ...STRIP_HANDLERS,
   'team.get': ({ script }) => teamOf([...script.sessions.values()]),
   'session.start': (h) => {

@@ -213,8 +213,8 @@ function spend(since: number): Methods['spend.week']['result'] {
   };
 }
 
-/** Secret names, set times and whether kept for runs only, by `<agent>`, a helper's under its agent; a value is taken and dropped, as the live
- * daemon never answers one. A name kept for sessions and the same name kept for runs only are two secrets. */
+/** Secret names, set times and whether kept for runs only, by `<agent>` (a helper's under its agent) or `workspace:<key>`; a value is
+ * taken and dropped, as the live daemon never answers one. A name is one secret: keeping it in one mode drops it in the other. */
 const secrets = new WeakMap<object, Map<string, { name: string; runs_only: boolean; set_at: string }[]>>();
 const secretsOf = (sessions: Map<string, Session>) => {
   const all =
@@ -231,15 +231,35 @@ export function notKeptForRuns(sessions: Map<string, Session>, agent: string, na
   return missing.length ? missing : undefined;
 }
 
+/** One secret's place: whose, its name, and its mode. */
+export type SecretAt = { target: string; name: string; runsOnly: boolean };
+
+/** When `name` kept for `target` in that mode was set; undefined when it is not kept. */
+export const keptAt = (sessions: Map<string, Session>, { target, name, runsOnly }: SecretAt): string | undefined =>
+  secretsOf(sessions)
+    .get(target)
+    ?.find((s) => s.name === name && s.runs_only === runsOnly)?.set_at;
+
+/** Keeps `name` for `target` as secret.set does, the same name in the other mode going. */
+export function keepSecret(sessions: Map<string, Session>, { target, name, runsOnly }: SecretAt): void {
+  const all = secretsOf(sessions);
+  const mine = (all.get(target) ?? []).filter((s) => s.name !== name);
+  all.set(target, [...mine, { name, runs_only: runsOnly, set_at: new Date().toISOString() }]);
+}
+
 function secretCall(host: { sessions: Map<string, Session> }, method: string, p: Record<string, unknown>): { value: unknown } | null {
   if (method !== 'secrets.list' && method !== 'secret.set' && method !== 'secret.remove') return null;
   const all = secretsOf(host.sessions);
   const agent = agentOf(host.sessions, String(p.agent ?? ''));
   const runsOnly = p.runs_only === true;
-  const mine = (all.get(agent) ?? []).filter((s) => s.name !== p.name || s.runs_only !== runsOnly || method === 'secrets.list');
+  const mine = all.get(agent) ?? [];
   if (method === 'secrets.list') return { value: { secrets: mine.map((s) => ({ ...s, scope: 'agent', target: agent })) } };
-  if (method === 'secret.set') mine.push({ name: String(p.name), runs_only: runsOnly, set_at: new Date().toISOString() });
-  all.set(agent, mine);
+  if (method === 'secret.set') keepSecret(host.sessions, { target: agent, name: String(p.name), runsOnly });
+  else
+    all.set(
+      agent,
+      mine.filter((s) => s.name !== p.name || s.runs_only !== runsOnly),
+    );
   return { value: { accepted: true, said: `${String(p.name)} ${method === 'secret.set' ? 'saved' : 'removed'}` } };
 }
 

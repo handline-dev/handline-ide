@@ -2,11 +2,13 @@
 import type { Proposal } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { newSession } from '#src/session.ts';
+import { keepSecret } from '#src/settingsreg.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
 const ARCH = 'handline.architect';
 const AUD = 'handline.auditor';
+const CLIENT = 'handline.client'; // local-ref-ok: a fixture agent name
 
 export const PROPOSAL_SEEDS: Record<string, Seed> = {
   /** Proposals: a new agent (team, model), a setting change old -> new, one to reject, a command to run (one asked on a task), and a sandbox ask. */
@@ -145,6 +147,35 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       run: { command: 'tools/testflight.sh', cwd: '/work', risks: ['network'], secrets: ['ASC_KEY_P8', 'ASC_KEY_ID'] },
       reason: 'The upload signs with the App Store Connect key, which only you can add.',
       requested_by: ARCH,
+    });
+  },
+  /** Secret asks: client asks for the App Store Connect key (a file) and its two ids for runs only; term-build asks for three of which
+   * two are kept already, so its card offers Replace on those. */
+  'proposal-secret-asks': (d) => {
+    const book = d.script.proposals;
+    const runs = (name: string, { file = false } = {}) => ({ name, file, runs_only: true });
+    book.raise({
+      id: 920,
+      kind: 'secret',
+      agent: CLIENT,
+      title: `secrets for <@${CLIENT}>`,
+      diff: 'secrets: ASC_ISSUER_ID, ASC_KEY_ID, ASC_KEY_P8 (file)\nfor runs only',
+      secret: { scope: 'agent', names: [runs('ASC_ISSUER_ID'), runs('ASC_KEY_ID'), runs('ASC_KEY_P8', { file: true })] },
+      reason: 'The TestFlight upload signs with the App Store Connect API key.',
+      requested_by: CLIENT,
+    });
+    const BUILD = 'handline.term-build'; // local-ref-ok: a fixture agent name
+    keepSecret(d.script.sessions, { target: BUILD, name: 'OPENAI_API_KEY', runsOnly: false });
+    const names = ['OPENAI_API_KEY', 'RUNWARE_API_KEY', 'SENTRY_DSN'].map((name) => ({ name, file: false, runs_only: false }));
+    book.raise({
+      id: 921,
+      kind: 'secret',
+      agent: BUILD,
+      title: `secrets for <@${BUILD}>`,
+      diff: 'secrets: OPENAI_API_KEY, RUNWARE_API_KEY, SENTRY_DSN',
+      secret: { scope: 'agent', names },
+      reason: 'The image tests call both model APIs and report to Sentry.',
+      requested_by: BUILD,
     });
   },
   /** A context change with its file before and after, and a bundle whose steps each carry their change. */
