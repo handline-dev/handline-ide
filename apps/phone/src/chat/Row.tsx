@@ -14,8 +14,9 @@ import {
 } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { answeredQuestion, compactionLabel, type ChatRow, type TaskCard } from '@handline/app-core/chat';
+import { accountLabel } from '@handline/app-core/usage';
 import { isPerson, promptHead, runCommand, runOutcome } from '@handline/app-core/shared';
-import { useNameOf, type useChatRows } from '@handline/app-data';
+import { useAccounts, useNameOf, type useChatRows } from '@handline/app-data';
 import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
 import { Steps } from '#src/chat/Steps.tsx';
@@ -53,9 +54,11 @@ const MAC_STATE: Record<NonNullable<TranscriptItem['macos_answered']>['state'], 
 
 function Item({ i }: { i: TranscriptItem }) {
   const nameOf = useNameOf();
+  const accounts = useAccounts().data?.accounts;
   if (i.session) return <Quiet icon={i.session.resumed ? RotateCw : FoldVertical} text={compactionLabel(i.session)} />;
-  if (i.account_moved) return <Quiet icon={ArrowLeftRight} text={`Moved to ${i.account_moved.to}`} />;
-  if (i.move_failed) return <Quiet icon={CircleAlert} text={`Did not move to ${i.move_failed.to} · ${i.move_failed.reason}`} />;
+  if (i.account_moved) return <Quiet icon={ArrowLeftRight} text={`Moved to ${accountLabel(accounts, i.account_moved.to)}`} />;
+  if (i.move_failed)
+    return <Quiet icon={CircleAlert} text={`Did not move to ${accountLabel(accounts, i.move_failed.to)} · ${i.move_failed.reason}`} />;
   if (i.tool_moved) {
     const { to, by } = i.tool_moved;
     return <Quiet icon={ArrowLeftRight} text={[`Moved to ${to}`, by && nameOf(by)].filter(Boolean).join(' · ')} />;

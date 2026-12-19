@@ -50,7 +50,7 @@ export function agentGroups({
     const cpu = (r: Row & { total?: Use }) => (r.total ?? r.use)?.cpu_pct ?? -1;
     return x === y ? cpu(b) - cpu(a) || a.name.localeCompare(b.name) : x - y;
   };
-  const rowOf = (key: string): Row => ({ key, name: agentOf(key).name, use: use.get(key) });
+  const rowOf = (key: string): Row => ({ key, name: nameOf(key), use: use.get(key) });
   const tops = [...new Set([...keys.filter((k) => !known.get(k)?.hired_from), ...helpersOf.keys()])];
   return byWorkspace({ workspaces: [...directory.workspaces] }, tops.map(agentOf)).map((g) => {
     const rows = g.agents

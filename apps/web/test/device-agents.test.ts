@@ -17,7 +17,14 @@ const cpu = (pcts: Record<string, number>) => new Map(Object.entries(pcts).map((
 const groups = (
   pcts: Record<string, number>,
   { held = null, keys = agents.map((a) => a.key) }: { held?: string[] | null; keys?: string[] } = {},
-) => agentGroups({ directory: { agents, workspaces }, keys, use: cpu(pcts), nameOf: () => 'a removed agent', held });
+) =>
+  agentGroups({
+    directory: { agents, workspaces },
+    keys,
+    use: cpu(pcts),
+    nameOf: (key) => agents.find((a) => a.key === key)?.name ?? 'a removed agent',
+    held,
+  });
 const names = (gs: ReturnType<typeof groups>) =>
   gs.map((g) => [g.workspace?.name ?? null, g.rows.map((r) => [r.name, ...r.helpers.map((h) => h.name)].join(' > '))]);
 

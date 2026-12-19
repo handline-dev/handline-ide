@@ -11,6 +11,7 @@ import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Face as Figure, looksOf } from '#src/town/mode.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { useAccountLabel } from '#src/usage/AccountName.tsx';
 
 // @sort-keys
 const DOT: Record<Activity, string> = {
@@ -93,6 +94,7 @@ export function Mark({ who: key, mine = false, size = 24 }: { who: string; mine?
 /** What hovering an agent shows: its face and name, its state, the task it holds and the account it runs on. */
 export function AgentCard({ who }: { who: string }) {
   const nameOf = useNameOf();
+  const accountLabel = useAccountLabel();
   const agent = useAgents().data?.agents.find((a) => a.key === who);
   const act = useActivity(who);
   if (!agent) return null;
@@ -108,7 +110,7 @@ export function AgentCard({ who }: { who: string }) {
           <span className="text-muted">T{agent.task.id}</span> {agent.task.title}
         </span>
       )}
-      {agent.account && <span className="text-muted">{nameOf(agent.account)}</span>}
+      {agent.account && <span className="text-muted">{accountLabel(agent.account)}</span>}
     </div>
   );
 }
