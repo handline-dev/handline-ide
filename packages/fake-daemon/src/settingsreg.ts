@@ -240,6 +240,15 @@ export function keepSecret(sessions: Map<string, Session>, { target, name, runsO
   all.set(target, [...mine, { name, runs_only: runsOnly, set_at: new Date().toISOString() }]);
 }
 
+/** Deletes `name` kept for `target`, in both modes. */
+export function dropSecret(sessions: Map<string, Session>, { target, name }: Omit<SecretAt, 'runsOnly'>): void {
+  const all = secretsOf(sessions);
+  all.set(
+    target,
+    (all.get(target) ?? []).filter((s) => s.name !== name),
+  );
+}
+
 /** secret.mode: the kept secret of that name moves to the other mode, its value kept; already so is no change, and none kept is refused. */
 function secretMode(sessions: Map<string, Session>, agent: string, p: Record<string, unknown>): { value: unknown } {
   if (typeof p.runs_only !== 'boolean') throw badRequest("runs_only is true for runs only, false for the agents' sessions", 'runs_only');

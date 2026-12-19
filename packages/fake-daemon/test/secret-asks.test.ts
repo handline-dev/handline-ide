@@ -42,6 +42,41 @@ test('a secret ask is answered with its values: a missing one is refused, an app
   client.close();
 });
 
+test('a mixed ask shows each change and its save adds, moves and deletes as the daemon does', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'proposal-secret-asks');
+  await client.start();
+  const agent = 'handline.architect'; // local-ref-ok: a fixture agent name
+  const ask = (await client.call('proposal.list', {})).proposals.find((p) => p.id === 925)!;
+  assert.deepEqual(
+    ask.secret?.names.map((n) => [n.name, n.op, n.runs_only, n.from_runs_only, !!n.kept_at]),
+    [
+      ['OPENAI_API_KEY', 'add', false, undefined, false],
+      ['SENTRY_DSN', 'mode', true, false, true],
+      ['NPM_TOKEN', 'mode', false, true, true],
+      ['GITHUB_TOKEN', 'remove', false, undefined, true],
+    ],
+  );
+  const save = (values: Record<string, string>) => client.call('proposal.secret_save', { proposal: ask.id, subject: ask.subject, values });
+  await assert.rejects(
+    save({ SENTRY_DSN: 'x', OPENAI_API_KEY: 'k' }),
+    (e: RpcError) => e.code === 'bad_request' && /not asked/.test(e.message),
+  );
+  await assert.rejects(save({}), (e: RpcError) => e.code === 'bad_request' && /OPENAI_API_KEY/.test(e.message));
+  const done = await save({ OPENAI_API_KEY: 'k' });
+  assert.equal(
+    done.said,
+    'saved: OPENAI_API_KEY (in your next session); moved to runs only: SENTRY_DSN; moved to your sessions: NPM_TOKEN (in your next session); deleted: GITHUB_TOKEN',
+  );
+  const { secrets } = await client.call('secrets.list', { agent });
+  assert.deepEqual(secrets.map((s) => [s.name, s.runs_only]).sort(), [
+    ['NPM_TOKEN', false],
+    ['OPENAI_API_KEY', false],
+    ['SENTRY_DSN', true],
+  ]);
+  client.close();
+});
+
 test('secret.set keeps one secret per name: the same name in the other mode goes', async () => {
   const { client } = setup();
   await client.start();

@@ -137,7 +137,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
   },
 
   /** Secret asks: client asks for the App Store Connect key (a file) and its two ids for runs only; term-build asks for three of which
-   * two are kept already, so its card offers Replace on those. */
+   * two are kept already, so its card offers Replace on those; architect asks to add one, move two between modes and delete one. */
   'proposal-secret-asks': (d) => {
     const book = d.script.proposals;
     const runs = (name: string, { file = false } = {}) => ({ name, op: 'add' as const, file, runs_only: true });
@@ -168,6 +168,35 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       secret: { scope: 'agent', names },
       reason: 'The image tests call both model APIs and report to Sentry.',
       requested_by: BUILD,
+    });
+    for (const [name, runsOnly] of [
+      ['GITHUB_TOKEN', false],
+      ['SENTRY_DSN', false],
+      ['NPM_TOKEN', true],
+    ] as const)
+      keepSecret(d.script.sessions, { target: ARCH, name, runsOnly });
+    book.raise({
+      id: 925,
+      kind: 'secret',
+      agent: ARCH,
+      title: `secrets for <@${ARCH}>`,
+      diff: [
+        `keep the secrets OPENAI_API_KEY for <@${ARCH}>`,
+        `move SENTRY_DSN of <@${ARCH}> to runs only`,
+        `move NPM_TOKEN of <@${ARCH}> to its sessions`,
+        `delete GITHUB_TOKEN of <@${ARCH}>`,
+      ].join('\n'),
+      secret: {
+        scope: 'agent',
+        names: [
+          { name: 'OPENAI_API_KEY', op: 'add', file: false, runs_only: false },
+          { name: 'SENTRY_DSN', op: 'mode', file: false, runs_only: true, from_runs_only: false },
+          { name: 'NPM_TOKEN', op: 'mode', file: false, runs_only: false, from_runs_only: true },
+          { name: 'GITHUB_TOKEN', op: 'remove', file: false, runs_only: false },
+        ],
+      },
+      reason: 'Only the release run reports to Sentry, the sessions publish to npm, and the GitHub token is the app login now.',
+      requested_by: ARCH,
     });
   },
   /** A context change with its file before and after, and a bundle whose steps each carry their change. */
