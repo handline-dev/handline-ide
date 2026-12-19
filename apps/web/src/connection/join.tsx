@@ -1,10 +1,15 @@
 // Join with a link: the link and Join; an invite (opened from its page, or pasted) shows its cluster, who invites and the role, then Sign in,
-// the name and Join or Decline; a Mac joins On. Joined, it lands on that cluster's Cluster page with its own row lit.
+// the name and Join, or Not now (the invite stays) or Decline invite. Joined, it lands on that cluster's own page.
 
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
+import { KeyRound } from 'lucide-react';
 import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
+import { spaceOf } from '#src/connection/clusters.tsx';
+import { goPage } from '#src/layout/openTab.tsx';
+import { joining } from '#src/onboarding/data/progress.ts';
+import { Button } from '#src/ui/Button.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { Refused, toastFailed } from '#src/ui/toastFailed.ts';
 import { useAction } from '#src/ui/Button.tsx';
@@ -17,7 +22,9 @@ import { StepModal } from '#src/ui/StepModal.tsx';
 
 /** Join with a link; `link` given (a link the app was opened with) is filled in, and joins only once the person presses Join. */
 export function joinWithLink(link?: string): Promise<void> {
-  return openModal<boolean>((close) => <JoinFlow link={link ?? ''} close={() => close(true)} />).then(() => undefined);
+  // The first screen waits behind the invite: one opened from a link goes straight to it, with no own-board setup first.
+  joining({ open: true });
+  return openModal<boolean>((close) => <JoinFlow link={link ?? ''} close={() => close(true)} />).then(() => joining({ open: false }));
 }
 
 /** A person invite (https://handline.dev/join/<ticket>), which signs in and names its person before the join; a pairing link does not. */
@@ -29,6 +36,7 @@ const inviteFacts = (link: string) => {
   const role = q.get('role');
   return {
     cluster: q.get('cluster'),
+    from: q.get('from'),
     line: [
       q.get('from') && `Invited by ${q.get('from')}`,
       (role === 'owner' || role === 'member') && (role === 'owner' ? 'Owner' : 'Member'),
@@ -45,12 +53,19 @@ const titleOf = (link: string, step: number, cluster: string | null) =>
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
     close();
-    if (c.id) toast(`Joined ${c.name}`); // the own home's join loads the page again, and the shell says it on the new one
-    openSettings({ section: 'devices', cluster: c.id });
-    lightDevice(HERE);
+    joining({ open: false, joined: true });
+    if (!c.id) {
+      // The own home's join loads the page again, and the shell says it on the new one.
+      openSettings({ section: 'devices', cluster: c.id });
+      lightDevice(HERE);
+      return;
+    }
+    toast(`Joined ${c.name}`);
+    goPage(spaceOf(c.id, 'welcome'), c.name);
   };
   const [link, setLink] = useState(given);
   const [step, setStep] = useState(isInvite(given) ? 1 : 0);
+  useClipboardInvite(!given, (v) => setLink((l) => l || v));
   const [name, setName] = useState('');
   const call = useAction();
   const signin = useInviteSignIn(link, step === 1, (email) => {
@@ -94,18 +109,33 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
         {
           body: (
             <form onSubmit={submit} className="flex flex-col gap-3 pb-1">
-              <Input autoFocus value={link} onChange={(e) => paste(e.target.value)} aria-label="Link" placeholder="Link" />
+              <Field label="Invite link">
+                <Input autoFocus value={link} onChange={(e) => paste(e.target.value)} />
+              </Field>
             </form>
           ),
-          next: { label: isInvite(link) ? 'Next' : 'Join', onClick: join, disabled: !link.trim(), busy: call.busy },
+          next: { label: 'Join', onClick: join, disabled: !link.trim(), busy: call.busy },
         },
         {
           body: (
-            <div className="pb-1">
+            <div className="flex flex-col gap-3 pb-1">
+              {facts.from && (
+                <span className="flex items-center gap-1.5 text-xs text-muted">
+                  <KeyRound size={12} />
+                  {facts.from} sees the name and email you sign in with {/* copy-ok: the approved join design's words */}
+                </span>
+              )}
               <SignInButtons code={null} url={null} signIn={signin.go} waiting={signin.waiting} />
+              <span className="flex items-center justify-between pt-2">
+                <Button variant="ghost" onClick={close}>
+                  Not now
+                </Button>
+                <button type="button" onClick={decline} className="text-xs text-muted hover:text-fg">
+                  Decline invite
+                </button>
+              </span>
             </div>
           ),
-          back: { label: 'Decline', onClick: decline },
         },
         {
           body: (
@@ -122,6 +152,19 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
       ]}
     />
   );
+}
+
+/** On opening with no link, an invite link already copied fills the field. */
+function useClipboardInvite(on: boolean, found: (link: string) => void) {
+  const fill = useRef(found);
+  useEffect(() => void (fill.current = found));
+  useEffect(() => {
+    if (!on) return;
+    void navigator.clipboard
+      ?.readText()
+      .then((t) => isInvite(t) && fill.current(t.trim()))
+      .catch(() => {}); // the clipboard refused (no permission or focus): the field stays empty to paste in
+  }, [on]);
 }
 
 /** An invite's sign-in: on showing, the one this Mac kept for the link already (the sheet closed after it), else the provider pressed. */

@@ -220,7 +220,7 @@ li::marker {
   flex-direction: column;
   align-items: center;
   width: 100%;
-  max-width: 380px;
+  max-width: 420px;
   padding: 36px var(--sp-6) 28px;
   background: var(--bg-0);
   border: 1px solid var(--line);
@@ -245,34 +245,74 @@ li::marker {
   font: 600 22px/30px var(--sans);
 }
 .join-role {
-  margin: var(--sp-2) 0 0;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: var(--bg-2);
-  color: var(--ink-2);
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-3);
   font: 400 var(--fs-sm)/20px var(--sans);
 }
-.join-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.join-steps {
+  list-style: none;
   width: 100%;
-  margin-top: 28px;
+  margin: var(--sp-5) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
 }
-.join-actions .button {
+.join-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.join-n {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+  font: 400 var(--fs-sm)/1 var(--sans);
 }
-.join-actions .download {
-  margin-top: 0;
-}
-.join-actions .split {
+.join-step {
   flex: 1;
+  white-space: nowrap;
+  font-size: var(--fs-md);
 }
-/* The label is centred in the whole button, as the one above, not in the part left of the chevron. */
-.join-actions .split-main {
+.button.small {
+  height: 32px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-md);
+}
+.button.quiet {
+  background: var(--bg-0);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+.join-link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  margin-top: var(--sp-4);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+}
+.join-link code {
   flex: 1;
-  justify-content: center;
-  padding-left: calc(var(--sp-4) + 36px);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--ink-2);
+  font: 400 var(--fs-sm) var(--mono, monospace);
+}
+.join-link .button.small {
+  height: 28px;
 }
 
 footer {

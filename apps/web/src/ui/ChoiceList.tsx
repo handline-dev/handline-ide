@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 export interface ChoiceRow<T extends string> {
   value: T;
   label: ReactNode;
+  /** At the row's start, so the choices are told apart at a glance. */
+  icon?: ReactNode;
   /** A second line under the label. */
   detail?: ReactNode;
   /** Small tags after the label (what kind the choice is). */
@@ -39,6 +41,7 @@ export function ChoiceList<T extends string>({
             onClick={() => onPick(r.value)}
             className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${i ? 'border-t border-border' : ''} ${on ? 'bg-selected' : 'hover:bg-hover/30'}`}
           >
+            {r.icon && <span className="flex size-4 shrink-0 items-center justify-center text-muted [&>svg]:size-4">{r.icon}</span>}
             <span className={`flex min-w-0 flex-1 flex-col ${r.dim ? 'opacity-50' : ''}`}>
               <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-fg">{r.label}</span>

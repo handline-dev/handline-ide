@@ -15,6 +15,7 @@ import {
   MessageSquare,
   MessageSquareDot,
   Monitor,
+  Network,
   Plus,
   SquareTerminal,
   type LucideIcon,
@@ -43,6 +44,7 @@ const kinds: Record<string, KindInfo> = {
   preferences: tab('Settings', SlidersHorizontal),
   help: tab('Help', CircleHelp),
   unread: tab('Unread', MessageSquareDot),
+  welcome: tab('Cluster', Network),
 };
 
 /** An agent's chat: `chat:<name>`. */

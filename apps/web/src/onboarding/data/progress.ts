@@ -2,6 +2,7 @@
 // (steps.ts); this browser keeps only that it has opened once, the step it was closed on, that the mode was picked and a hidden card.
 import { useAccounts, useAgents, useAnswered, useFoundLogins, usePending, useRepos, useStatus, useWrite } from '@handline/app-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
 import { setAppMode, type AppMode } from '#src/layout/appMode.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
@@ -17,6 +18,7 @@ const permission = (): NotificationPermission | 'unsupported' =>
 let kept: Kept = { ...FRESH, ...read<Partial<Kept>>(KEY, {}) };
 let open = false;
 let picking = false;
+let inviting = false;
 let notify = permission();
 const { emit, subscribe } = listeners();
 const keep = (patch: Partial<Kept>) => {
@@ -53,7 +55,13 @@ export const pickMode = (mode: AppMode, step: number) => {
   openOnboarding(step);
 };
 export const useOnboardingOpen = () => useSyncExternalStore(subscribe, () => open);
-export const useModePickOpen = () => useSyncExternalStore(subscribe, () => picking);
+/** While Join with a link is open the first screen waits behind it; a join made ends it, as the cluster joined is the board then. */
+export const joining = ({ open: on, joined = false }: { open: boolean; joined?: boolean }) => {
+  inviting = on;
+  if (joined) picking = false;
+  emit();
+};
+export const useModePickOpen = () => useSyncExternalStore(subscribe, () => picking && !inviting);
 const useKept = () => useSyncExternalStore(subscribe, () => kept);
 const useNotify = () => useSyncExternalStore(subscribe, () => notify);
 
@@ -61,6 +69,7 @@ export const resetOnboardingForTest = () => {
   kept = { ...FRESH };
   open = false;
   picking = false;
+  inviting = false;
   notify = permission();
   write(KEY, undefined);
   emit();
@@ -82,6 +91,10 @@ export function useOnboarding() {
   const doneCount = STEPS.filter((s) => done[s]).length;
   const allDone = doneCount === STEPS.length;
   const resumeStep = resumeAt(done, k.step);
+  // A Mac in a joined cluster works on that cluster's board: its own board's setup is not asked of it.
+  const others = useJoined().length > 0;
+  const ownJoined = useOwnJoined();
+  const joined = others || ownJoined;
   // The first screen opens by itself once; an install that already has agents is not walked through it.
   const fresh = loaded && !k.opened && !allDone && !agents.data?.agents.length;
   useEffect(() => {
@@ -101,7 +114,7 @@ export function useOnboarding() {
     /** The step Continue opens. */
     resumeStep,
     goTo: (step: number) => keep({ step: clamp(step) }),
-    cardVisible: loaded && k.opened && !allDone && !k.cardHidden,
+    cardVisible: loaded && k.opened && !allDone && !k.cardHidden && !joined, // eslint-disable-line no-restricted-syntax -- each part is one named flag
     hideCard: () => keep({ cardHidden: true }),
     notify: perm,
     askNotify: async () => {

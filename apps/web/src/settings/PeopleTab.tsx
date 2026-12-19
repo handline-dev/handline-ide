@@ -11,6 +11,8 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openAddPerson } from '#src/settings/AddPerson.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
 import { useNow } from '@handline/app-react';
+import { clockTime, day } from '@handline/app-core/shared';
+import { useClusterName } from '#src/connection/clusters.tsx';
 import { usePeople, usePeopleWrites, inviteState, type PersonRow } from '#src/settings/data/people.ts';
 import { useRead } from '@handline/app-data';
 import type { Person } from '@handline/client';
@@ -22,7 +24,10 @@ const INFO_COL = 'w-36 shrink-0 text-muted';
 const ACTIONS = 'flex w-36 shrink-0 items-center justify-end gap-1';
 const ROLE = { owner: 'Owner', member: 'Member' } as const;
 
+const made = (iso: string, now: number) =>
+  new Date(iso).toDateString() === new Date(now).toDateString() ? `made today ${clockTime(iso)}` : `made ${day(iso)}`;
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`);
+const macsWord = (n: number) => (n === 1 ? 'Their 1 Mac leaves' : n ? `Their ${n} Macs leave` : 'Their Macs leave');
 
 /** The Handline account this Mac is signed in with; nothing when it is not. */
 function SignedInEmail() {
@@ -33,8 +38,24 @@ function SignedInEmail() {
 function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
   const rename = () => void prompt({ title: 'Your name', initial: p.display_name, submitText: 'Save', icon: <Check />, run: w.rename });
   const other: Person['role'] = p.role === 'owner' ? 'member' : 'owner';
+  const cluster = useClusterName()?.name || 'the cluster';
   const askRemove = () =>
-    void confirm({ title: `Remove ${p.display_name}?`, confirmText: 'Remove', danger: true, icon: <Trash2 />, run: () => w.remove(p.key) });
+    void confirm({
+      title: `Remove ${p.display_name}?`,
+      message: (
+        <ul className="list-disc pl-5">
+          <li>
+            {macsWord(p.devices)} {cluster}
+          </li>
+          <li>{'Their AI accounts are logged out and removed' /* copy-ok: what person.remove does, in the approved design's words */}</li>
+          <li>Agents and tasks stay</li>
+        </ul>
+      ),
+      confirmText: 'Remove',
+      danger: true,
+      icon: <Trash2 />,
+      run: () => w.remove(p.key),
+    });
   return (
     <li className={ROW}>
       <span className={NAME}>
@@ -84,6 +105,7 @@ function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<
           <Link2 size={14} />
         </span>
         <span className="truncate">Invite link</span>
+        {p.invited_at && <span className="truncate text-muted">{made(p.invited_at, now)}</span>}
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
       <span className={INFO_COL}>{left}</span>

@@ -1,5 +1,7 @@
 // The first screen of a fresh install: Town and IDE side by side as pictures; one click picks the mode, and the setup steps open over it.
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Link2 } from 'lucide-react';
+import { joinWithLink } from '#src/connection/join.tsx';
+import { shell } from '#src/shell.ts';
 import type { AppMode } from '#src/layout/appMode.ts';
 import { useLayer } from '#src/ui/layers.tsx';
 import { pickMode, useModePickOpen } from '#src/onboarding/data/progress.ts';
@@ -48,6 +50,15 @@ function Screen({ resumeStep }: { resumeStep: number }) {
           </div>
         ))}
       </div>
+      {shell()?.joinCluster && (
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <Link2 size={14} />
+          Got an invite?
+          <Button size="sm" onClick={() => void joinWithLink()}>
+            Join with a link
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

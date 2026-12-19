@@ -226,7 +226,7 @@ const commands = {
               [
                 'packages/fake-daemon/src/serve.ts',
                 '--seed',
-                'second-cluster',
+                'second-cluster,people',
                 '--ws',
                 String(port),
                 '--socket',
