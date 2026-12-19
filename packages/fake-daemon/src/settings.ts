@@ -64,18 +64,12 @@ export function setAgentField(h: {
   s: Session;
   /** Whose settings keep it: s, or the agent s was hired from (keeperOf). */
   keeper: Session;
-  caller: Conn['caller'];
   key: string;
   value: unknown;
   /** The tools the agent may move to (agent.options tools); a model of another refuses. */
   tools?: string[];
 }): void {
-  const { s, keeper, caller, key } = h;
-  if (caller.kind === 'agent')
-    throw refused({
-      gate: 'founder',
-      reason: `a setting changes only with the owner's OK; ask: hl propose settings ${key}=<value> --agent ${s.fx.name} --why "...", or name the owner's comment on your task that orders it (--comment <id>)`,
-    });
+  const { s, keeper, key } = h;
   const v = h.value === null ? (regDefault(key) ?? defaultSettings('', '')[key]) : h.value; // a reset: the registry's default
   let text = String(v);
   if (typeof v === 'boolean') text = v ? 'on' : 'off';
@@ -92,3 +86,19 @@ export function setAgentField(h: {
 
 /** An agent's own field, as setting.set takes it at an agent. */
 export const isAgentField = (key: string) => key !== 'look' && key in defaultSettings('', '');
+
+const OR_COMMENT = "name the owner's comment on your task that orders it (--comment <id>)";
+
+/** setting.set from an agent, at any scope: refused with gate founder, as the live daemon refuses it before any write. */
+export function refuseAgentSetting(caller: Conn['caller'], p: Record<string, unknown>): void {
+  if (caller.kind !== 'agent') return;
+  const owners = "a setting changes only with the owner's OK";
+  if (p.reset === true) throw refused({ gate: 'founder', reason: `${owners}; a reset to what a wider scope gives: ${OR_COMMENT}` });
+  const key = String(p.key);
+  if (key === 'sandbox_allow')
+    throw refused({ gate: 'founder', reason: `${owners}; ask: hl propose sandbox <kind> [<value>] --why "...", or ${OR_COMMENT}` });
+  const scope = (['agent', 'account', 'device', 'workspace'] as const).find((k) => p[k] != null);
+  const name = scope === 'agent' ? String(p.agent).replace('.', '/') : String(p[scope ?? '']); // hl names an agent workspace/name
+  const at = scope ? ` --${scope} ${name}` : '';
+  throw refused({ gate: 'founder', reason: `${owners}; ask: hl propose settings ${key}=<value>${at} --why "...", or ${OR_COMMENT}` });
+}

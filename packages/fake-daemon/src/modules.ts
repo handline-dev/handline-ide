@@ -19,7 +19,7 @@ import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
 import { screenCall, type FakeCaptures } from '#src/screen.ts';
 import { checkConfig, regKnows, settingsRegCall } from '#src/settingsreg.ts';
-import { isAgentField, setAgentField } from '#src/settings.ts';
+import { isAgentField, refuseAgentSetting, setAgentField } from '#src/settings.ts';
 import { keeperOf } from '#src/tempview.ts';
 import { toolsOf } from '#src/toolmodels.ts';
 import { DEFAULTS } from '#src/settings-defaults.ts';
@@ -108,7 +108,7 @@ function rowSetting({ d, method, p, ok }: Call): { value: unknown } | null {
 }
 
 /** setting.set of an agent's own field or a config.yaml value (at an agent, its own): the registry's rows follow where they list it. */
-function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null {
+function fieldOrConfig({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'setting.set' || p.workspace != null || p.device != null || p.account != null) return null;
   const key = String(p.key);
   const value = p.reset === true ? null : p.value;
@@ -116,7 +116,7 @@ function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null
   if (s && isAgentField(key)) {
     const tools = toolsOf(d.accounts.list().accounts, s.settings.vendor ?? 'claude');
     const keeper = d.sessions.get(keeperOf(d.sessions, s.fx.name, key)) ?? s;
-    setAgentField({ s, keeper, caller: c.caller, key, value, tools });
+    setAgentField({ s, keeper, key, value, tools });
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
     if (p.reset !== true) checkConfig(key, value);
@@ -147,6 +147,10 @@ function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
 
 const AREAS: Area[] = [
   github,
+  ({ c, method, p }) => {
+    if (method === 'setting.set') refuseAgentSetting(c.caller, p);
+    return null;
+  },
   nodeSetting,
   rowSetting,
   fieldOrConfig,
