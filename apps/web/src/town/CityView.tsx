@@ -26,6 +26,7 @@ import { NEAR_PX } from '#src/town/view.ts';
 import { leanBy } from '#src/town/pan.ts';
 import { ZoomPill } from '#src/town/officeView.tsx';
 import { useSize } from '#src/ui/useSize.ts';
+import { useLookAround } from '#src/town/lookAround.ts';
 import type { Spot } from '#src/town/walk.ts';
 
 export type { Sign };
@@ -48,6 +49,23 @@ const atDoor = (d: Door, [x, z]: Spot) => x > d.x0 && x < d.x1 && z > Math.min(d
 const CLOSE = NEAR_PX / CITY_PERSON_PX;
 /** A door swinging; `from` is where the founder stood when it began to open. */
 type Swinging = { key: string; way: Way; from?: Spot };
+
+/** Toward a building: the founder hurries there, the camera with it, and goes in (`onThere`) once it is up, whether or not the walk got
+ *  there. */
+function useHeadFor(founder: Founder, doors: readonly Door[], { toward, onThere }: { toward: string | null; onThere: () => void }) {
+  const headed = useRef<string | null>(null);
+  const going = useRef(0);
+  useEffect(() => () => clearTimeout(going.current), []);
+  const there = useEffectEvent(() => onThere());
+  useEffect(() => {
+    const d = doors.find((d) => d.key === toward);
+    if (!d || headed.current === toward) return;
+    headed.current = toward;
+    founder.rush(d.at);
+    const wait = Math.max(riseLeft(d.key), HEAD_MS);
+    going.current = window.setTimeout(there, wait);
+  }, [toward, doors, founder]);
+}
 
 export function CityView({
   city,
@@ -148,19 +166,7 @@ export function CityView({
     const stop = drawn.stops.find((d) => d.key !== SITE && atDoor(d, at));
     if (stop) openOnce(stop.key);
   });
-  // Toward a building: the founder hurries there, the camera with it, and goes in once it is up, whether or not the walk got there.
-  const headed = useRef<string | null>(null);
-  const going = useRef(0);
-  useEffect(() => () => clearTimeout(going.current), []);
-  const there = useEffectEvent(() => onThere());
-  useEffect(() => {
-    const d = drawn.doors.find((d) => d.key === toward);
-    if (!d || headed.current === toward) return;
-    headed.current = toward;
-    founder.rush(d.at);
-    const wait = Math.max(riseLeft(d.key), HEAD_MS);
-    going.current = window.setTimeout(there, wait);
-  }, [toward, drawn, founder]);
+  useHeadFor(founder, drawn.doors, { toward, onThere });
   const walked = useEffectEvent(() => onWalk?.());
   useEffect(() => founder.subscribe(() => founder.get()?.moving && walked()), [founder]);
   // Away from the place it used, the founder may use it again.
@@ -175,6 +181,13 @@ export function CityView({
   );
   // The whole town is the city's ground in the pane, the lawn round it left to run past the pane's edges.
   const [x0, x1] = drawn.shape.side(drawn.shape.bottom);
+  // A drag looks round the city till the founder moves.
+  const away = useLookAround({
+    pane,
+    founder,
+    on: true,
+    view: () => ({ ground: walk, scale: camera.scale(), size: [town.room.w, town.room.d] }),
+  });
   const { camera, level, scale, can, farthest } = useCamera({
     founder,
     size: [Math.ceil(x1 - x0), Math.ceil(drawn.shape.bottom - drawn.shape.top)],
@@ -183,6 +196,7 @@ export function CityView({
     middle: town.frame.middle,
     span: [0, town.room.w],
     close: CLOSE,
+    away,
   });
   // The camera stands across from what the pane's middle shows, wherever the founder is.
   const aimed = useSyncExternalStore(camera.subscribe, () => stepOf(camera.eye(), town.room.w));

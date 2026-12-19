@@ -7,6 +7,7 @@ import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, typ
 import { aimOf, type Middle } from '#src/town/aim.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import { leanBy } from '#src/town/pan.ts';
+import type { Look } from '#src/town/lookAround.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
 
 /** How the picture changes as the camera moves across (aim.ts): where its middle-depth points are, the camera's `span` (metres), and
@@ -122,6 +123,7 @@ export function useCamera({
   middle,
   span,
   close,
+  away,
 }: {
   founder: Founder;
   size: Pair;
@@ -131,6 +133,8 @@ export function useCamera({
   span: Pair;
   /** The close-up's scale. */
   close: number;
+  /** The floor point a drag moved the view to, held instead of the founder (lookAround.ts). */
+  away?: Look;
 }) {
   const [camera] = useState(cameraOf);
   const [m0, m1, s0, s1] = [...middle, ...span];
@@ -139,12 +143,13 @@ export function useCamera({
     if (pw <= 0 || ph <= 0) return;
     const at = (eye: number) => {
       const { toPixel, shape } = look(eye);
-      const me = founder.get();
-      return { spot: me ? toPixel(me.at[0], 0, me.at[1]) : null, shape };
+      const me = away?.hold() ?? founder.get()?.at;
+      return { spot: me ? toPixel(me[0], 0, me[1]) : null, shape };
     };
     camera.look({ size: [w, h], pane: [pw, ph], aim: { middle: [m0, m1], span: [s0, s1], at }, close });
-    return founder.subscribe(camera.moved);
-  }, [camera, founder, look, m0, m1, s0, s1, w, h, pw, ph, close]);
+    const offs = [founder.subscribe(camera.moved), ...(away ? [away.subscribe(camera.moved)] : [])];
+    return () => offs.forEach((off) => off());
+  }, [camera, founder, look, away, m0, m1, s0, s1, w, h, pw, ph, close]);
   useEffect(() => camera.leave, [camera]);
   const level = useSyncExternalStore(camera.subscribe, camera.level);
   const range = rangeOf([w, h], [pw, ph], close);

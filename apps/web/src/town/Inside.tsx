@@ -52,23 +52,11 @@ import type { Office as KeptOffice } from '@handline/client';
 import { useHello } from '@handline/app-react';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
 import { usePan } from '#src/town/arrangePan.ts';
+import { useLookAround } from '#src/town/lookAround.ts';
+import { useSize } from '#src/ui/useSize.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
 const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
-
-/** The pane's size, kept as it resizes. */
-function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<[number, number]>([0, 0]);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const seen = new ResizeObserver(([e]) => setSize([e.contentRect.width, e.contentRect.height]));
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, []);
-  return [ref, size];
-}
 
 /** No piece off from where it is drawn. */
 const NONE_OFF: Off = new Map();
@@ -212,7 +200,8 @@ function InRoom({
   onHistory: (open: boolean) => void;
   onDone: () => void;
 }) {
-  const [pane, [pw, ph]] = useSize();
+  const pane = useRef<HTMLDivElement>(null);
+  const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   // Arranged, a piece stands where it was put before the picture is laid out again; otherwise it moves with the people at it.
   const off = editing && held?.layout ? offOf(drawn.plan.stood, held.layout) : NONE_OFF;
   const arranging = useArrange({ workspace: house.key, held: editing });
@@ -275,9 +264,16 @@ function InRoom({
     scale,
     free: () => !arranging.carried,
   });
+  // Outside Arrange, a drag looks round the office till the founder moves.
+  const look = useLookAround({
+    pane,
+    founder,
+    on: !editing && !demo,
+    view: () => ({ ground: drawn.ground, scale, size: [drawn.plan.frame.w, drawn.plan.frame.d] }),
+  });
   // Fit: the whole room in the pane round what the view holds, the founder or, arranged, the floor point it was moved to.
   const fitAll = () => {
-    const at = hold ?? founder.get()?.at ?? drawn.ground.entry;
+    const at = hold ?? look.hold() ?? founder.get()?.at ?? drawn.ground.entry;
     const all = fitAround(drawn.shape, drawn.ground.toPixel(at[0], 0, at[1]), [pw, ph]);
     if (pw > 0) to(within(all) / fit);
   };
@@ -362,6 +358,7 @@ function InRoom({
           room={roomOf(drawn)}
           newest={{ room: () => roomOf(office.shown() ?? drawn), follow: office.subscribe }}
           hold={hold}
+          look={look}
           size={[pw, ph]}
           scale={scale}
           still={demo}

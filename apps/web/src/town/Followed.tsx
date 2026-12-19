@@ -2,6 +2,7 @@
 // the founder moves the room and tells whoever follows it (the office's canvas) in the frame the founder moved in.
 import { createContext, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
 import type { Founder } from '#src/town/founder.tsx';
+import type { Look } from '#src/town/lookAround.ts';
 import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
 import { placementOf, type Placement, type Room } from '#src/town/pan.ts';
@@ -55,9 +56,11 @@ export function Followed(props: {
   onEye?: (eye: number) => void;
   /** A floor point the view follows instead of the founder: the room's middle while it is arranged. */
   hold?: Pair | null;
+  /** Else, the floor point a drag moved the view to (lookAround.ts). */
+  look?: Look;
   children: ReactNode;
 }) {
-  const { pane, founder, room, scale, still = false } = props;
+  const { pane, founder, room, scale, look, still = false } = props;
   const [pw, ph] = props.size;
   const [placing] = useState(placingOf);
   const box = useRef<HTMLDivElement>(null);
@@ -72,7 +75,7 @@ export function Followed(props: {
   useLayoutEffect(() => {
     if (!room || pw <= 0) return;
     const place = () => {
-      const me: Pair | null = hx !== undefined && hz !== undefined ? [hx, hz] : (founder.get()?.at ?? null);
+      const me: Pair | null = hx !== undefined && hz !== undefined ? [hx, hz] : (look?.hold() ?? founder.get()?.at ?? null);
       const at: Pair | null = fx === undefined || fy === undefined ? null : [fx, fy];
       const now = roomNow() ?? room;
       const on = { room: now, pane: [pw, ph] as Pair, scale };
@@ -84,9 +87,9 @@ export function Followed(props: {
     };
     place();
     if (still) return;
-    const offs = [founder.subscribe(place), ...(follow ? [follow(place)] : [])];
+    const offs = [founder.subscribe(place), ...(follow ? [follow(place)] : []), ...(look ? [look.subscribe(place)] : [])];
     return () => offs.forEach((off) => off());
-  }, [placing, founder, room, follow, pw, ph, scale, still, fx, fy, hx, hz]);
+  }, [placing, founder, room, follow, look, pw, ph, scale, still, fx, fy, hx, hz]);
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_YARD);
   const pinScroll = (e: UIEvent<HTMLDivElement>) => {
