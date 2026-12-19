@@ -217,4 +217,19 @@ describe('the founder in a doorway', () => {
     expect(api.f.get()?.at).toEqual(ground.entry);
     act(() => back.unmount());
   });
+
+  it('hops facing us when clicked standing, and not while seated', () => {
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={ground} />));
+    api.f.turn('up');
+    api.f.hop();
+    expect(api.f.get()).toMatchObject({ facing: 'down', hop: expect.any(Number) });
+    api.f.sit(seat, mid(3, 2));
+    step(120);
+    const seated = api.f.get();
+    expect(seated?.seated).toBe(true);
+    api.f.hop();
+    expect(api.f.get()).toBe(seated);
+    act(() => root.unmount());
+  });
 });

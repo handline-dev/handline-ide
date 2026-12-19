@@ -1,5 +1,5 @@
 // The founder's right-click menu, standing still in the city or an office: Change look opens the look editor on its own look (look.ts),
-// kept on the board, as an agent's menu does. A plain click does nothing yet.
+// kept on the board, as an agent's menu does. A plain click turns it to face us and hop.
 // Over the picture at the founder's box (Targets.tsx), with a mark there, sitting or walking too, that a new window keeps clear of.
 import { Shirt } from 'lucide-react';
 import { useEffectEvent, useLayoutEffect, useRef } from 'react';
@@ -57,7 +57,8 @@ export function MyLook({
             type="button"
             aria-label="You"
             title="You"
-            className="pointer-events-auto absolute rounded-sm outline-accent hover:outline focus-visible:outline"
+            onClick={founder.hop}
+            className="pointer-events-auto absolute cursor-pointer rounded-sm outline-accent hover:outline focus-visible:outline"
           />
         </ContextMenu>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byRow, FLAGS_W, flagsOf, hopAt, IS } from '#src/town/cover.ts';
+import { byRow, FLAGS_W, flagsOf, hopAt, hopsLast, IS } from '#src/town/cover.ts';
 import { CHEER_MS } from '#src/town/cheers.ts';
 import type { Meta } from '#src/town/scene3d.ts';
 
@@ -50,5 +50,12 @@ describe('what hides a person', () => {
     // Up near the middle of the first hop, down again between hops.
     expect(hopAt(CHEER_MS * 0.05)).toBeCloseTo(-4, 0);
     expect(hopAt(CHEER_MS * 0.25)).toBe(0);
+  });
+
+  it('hops one round for a click: the same two hops, then stands still', () => {
+    expect(hopsLast(1)).toBe(CHEER_MS / 3);
+    expect(hopAt(hopsLast(1) * 0.15, 1)).toBeCloseTo(-4, 0);
+    expect(hopAt(hopsLast(1) * 0.45, 1)).toBeCloseTo(-4, 0);
+    expect(hopAt(hopsLast(1) * 1.15, 1)).toBe(0);
   });
 });

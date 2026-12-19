@@ -62,7 +62,7 @@ export function byRow({
 }
 
 /** A person drawn: cell `cell` (sheet pixels) of the sheet at `url` in `box` (picture pixels), mirrored when `flip`, only its top `shown`
- *  picture rows, hopping from `hop` (ms, Date.now) for a cheer, hidden by the room as `rule` says (never, without one). `frames`: the cell
+ *  picture rows, hopping from `hop` (ms, Date.now) for a cheer or a click on the founder, hidden by the room as `rule` says (never, without one). `frames`: the cell
  *  steps right through `n` cells, one each `ms`, from `phase` ms in; with `idle`, once now and then (spritePass.ts frameAt). */
 export type Sprite = {
   key: string;
@@ -76,6 +76,8 @@ export type Sprite = {
   shown?: number;
   flip?: boolean;
   hop?: number;
+  /** How many rounds it hops for: a cheer's three, without. */
+  hops?: number;
   rule?: Rule;
   frames?: { n: number; ms: number; phase: number; idle?: number };
   /** A light on it from its middle out (`cx`, `cy`, `rx`, `ry`, in picture pixels), fading in steps. */
@@ -86,10 +88,16 @@ export type Sprite = {
   dark?: readonly [number, number, number];
 };
 
-/** How far up a cheering person is, in picture pixels, `ms` into the cheer: three times through it, two hops of 4 in its first 60%. */
-export function hopAt(ms: number): number {
-  if (!(ms >= 0) || ms >= CHEER_MS) return 0;
-  const t = ((ms * 3) / CHEER_MS) % 1;
+/** How many rounds of hops a cheer is. */
+const CHEER_ROUNDS = 3;
+/** How long `rounds` rounds of hops take, in ms. */
+export const hopsLast = (rounds = CHEER_ROUNDS) => (rounds * CHEER_MS) / CHEER_ROUNDS;
+
+/** How far up a hopping person is, in picture pixels, `ms` into its hops: `rounds` times (a cheer's three) two hops of 4 in each round's
+ *  first 60%. */
+export function hopAt(ms: number, rounds = CHEER_ROUNDS): number {
+  if (!(ms >= 0) || ms >= hopsLast(rounds)) return 0;
+  const t = (ms / hopsLast(1)) % 1;
   const ease = (u: number) => 1 - (1 - u) * (1 - u);
   if (t >= 0.6) return 0;
   const u = (t % 0.3) / 0.15;

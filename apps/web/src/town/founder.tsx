@@ -42,8 +42,8 @@ export type Ground = Walk & {
   /** Where the object tagged `tag` is on the picture, without looking at its pixels. */
   boxOf?: (tag: string) => Box | null;
 };
-/** `seated`: in a desk chair, facing the desk. */
-export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean; seated?: boolean };
+/** `seated`: in a desk chair, facing the desk. `hop`: when it began hopping where it stands (ms, Date.now). */
+export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean; seated?: boolean; hop?: number };
 /** The longest a rush (Founder.rush) takes, in seconds. */
 const RUSH_S = 0.8;
 
@@ -57,6 +57,8 @@ export type Founder = {
   /** Walks straight along `path`, off free floor too (through a doorway), and then does `then`; nothing else walks it on till then. */
   through: (path: Spot[], then: () => void) => void;
   turn: (facing: Facing) => void;
+  /** Standing still, it turns to face us and hops (a click on it). */
+  hop: () => void;
   sit: (seat: Spot, left: Spot) => void;
   get: () => Walker | null;
   subscribe: (l: () => void) => () => void;
@@ -94,6 +96,43 @@ function startIn(where: string, { entry, outOf }: Walk): Walker | null {
   if (outOf) return standing(outOf);
   const was = whereabouts.get().stood[where];
   return was && sameSpot(was.entry, entry) ? { ...standing(was.at), facing: was.facing, seated: was.seated } : null;
+}
+
+/** What of the founder's walk the keys change: the keys held, Shift, and whether it has gone out through a doorway. */
+type Keyed = { held: Set<string>; running: boolean; out: boolean; ground: Walk | null };
+
+/** Walks the founder by the keys while on, at a run while Shift is down; `wake` starts its walk and `stop` ends it. A key held from
+ *  before (it walked the founder into this place) only repeats here: it does not walk the founder on. Returns the end of listening. */
+function listenKeys(s: Keyed, { wake, stop }: { wake: () => void; stop: () => void }) {
+  const down = (e: KeyboardEvent) => {
+    s.running = e.shiftKey;
+    if (!KEYS[e.code] || !s.ground || notMine(e.target) || chorded(e)) return;
+    // A repeat walks nobody on, but it must not scroll the page either.
+    e.preventDefault();
+    if (e.repeat) return;
+    // A new press walks it again, even one gone through a doorway into a place that never came.
+    s.out = false;
+    s.held.add(e.code);
+    wake();
+  };
+  const up = (e: KeyboardEvent) => {
+    s.running = e.shiftKey;
+    s.held.delete(e.code);
+  };
+  const blur = () => {
+    s.running = false;
+    s.held.clear();
+  };
+  window.addEventListener('keydown', down);
+  window.addEventListener('keyup', up);
+  window.addEventListener('blur', blur);
+  return () => {
+    stop();
+    s.held.clear();
+    window.removeEventListener('keydown', down);
+    window.removeEventListener('keyup', up);
+    window.removeEventListener('blur', blur);
+  };
 }
 
 /** The founder's state and its frame loop, which runs only while the founder moves. */
@@ -275,6 +314,11 @@ function walkerOf() {
       s.me = { ...s.me, facing };
       emit();
     },
+    hop: () => {
+      if (!s.me || s.me.moving || s.me.seated) return;
+      s.me = { ...s.me, facing: 'down', hop: Date.now() };
+      emit();
+    },
     sit: (seat, left) => {
       if (s.plan?.through || (s.me?.seated && s.me.at[0] === seat[0] && s.me.at[1] === seat[1])) return;
       // In from the nearer side: `left`, or the same distance on the chair's right when that is free floor and closer.
@@ -350,39 +394,7 @@ function walkerOf() {
       if (s.out) whereabouts.left(where);
     };
   };
-  /** Walks the founder by the keys while on, at a run while Shift is down. A key held from before (it walked the founder into this place)
-   *  only repeats here: it does not walk the founder on. */
-  const listen = () => {
-    const down = (e: KeyboardEvent) => {
-      s.running = e.shiftKey;
-      if (!KEYS[e.code] || !s.ground || notMine(e.target) || chorded(e)) return;
-      // A repeat walks nobody on, but it must not scroll the page either.
-      e.preventDefault();
-      if (e.repeat) return;
-      // A new press walks it again, even one gone through a doorway into a place that never came.
-      s.out = false;
-      s.held.add(e.code);
-      wake();
-    };
-    const up = (e: KeyboardEvent) => {
-      s.running = e.shiftKey;
-      s.held.delete(e.code);
-    };
-    const blur = () => {
-      s.running = false;
-      s.held.clear();
-    };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    window.addEventListener('blur', blur);
-    return () => {
-      stop();
-      s.held.clear();
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-      window.removeEventListener('blur', blur);
-    };
-  };
+  const listen = () => listenKeys(s, { wake, stop });
   const onBump = (f?: Bump) => {
     bump.current = f;
   };
@@ -418,7 +430,7 @@ export function founderSprite(me: Walker | null, ground: Ground, look: AgentLook
   if (!me) return null;
   const pose = founderPose(look, me.facing, me.moving ? Math.floor(me.walked / ground.stride) : 0);
   const sit = me.seated ? { chair: MY_CHAIR, head: founderHead(look), seat: SEAT } : undefined;
-  return { ...walkerSprite('founder', ground, { ...pose, at: me.at, sit, see: true }), look };
+  return { ...walkerSprite('founder', ground, { ...pose, at: me.at, sit, see: true }), look, hop: me.hop, hops: 1 };
 }
 
 /** `text` under the founder's feet, as each agent's name is: 11 pixels on screen at `scale`. */

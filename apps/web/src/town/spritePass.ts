@@ -2,9 +2,8 @@
 // the room's own drawing of ids and depths stands in front of it (cover.ts), not drawn, so the room shows through; a wall in front of the
 // founder lets it show faintly.
 import type { AgentLook } from '@handline/client';
-import { CHEER_MS } from '#src/town/cheers.ts';
 import { SCREEN_LIT } from '#src/town/furniture.ts';
-import { FLAGS_W, hopAt, type Sprite } from '#src/town/cover.ts';
+import { FLAGS_W, hopAt, hopsLast, type Sprite } from '#src/town/cover.ts';
 import { dressed, UP } from '#src/town/dress.ts';
 import { bindOn, cornersOf, programOf, readyOf, unpack, type LeanBy } from '#src/town/gl.ts';
 import { SEE_THROUGH } from '#src/town/palette.ts';
@@ -253,8 +252,8 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
       if (!sheet) continue;
       bindOn(gl, 0, sheet.t);
       gl.uniform1f(where('up'), sheet.up);
-      const up = s.hop === undefined ? 0 : hopAt(now - s.hop);
-      moving ||= s.hop !== undefined && now - s.hop < CHEER_MS;
+      const up = s.hop === undefined ? 0 : hopAt(now - s.hop, s.hops);
+      moving ||= s.hop !== undefined && now - s.hop < hopsLast(s.hops);
       const shown = Math.max(0, Math.min(s.box.h, s.shown ?? s.box.h));
       gl.uniform4f(where('box'), s.box.x, s.box.y + up, s.box.w, shown);
       const step = s.frames ? frameAt(s.frames, now) : { col: 0, until: Infinity };
