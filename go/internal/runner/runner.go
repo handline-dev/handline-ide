@@ -168,6 +168,7 @@ type Runner struct {
 	drops   *drops.Store        // the files the owner dropped on windows here (runner.drop)
 	chat    chats               // the master's reads of the Chat holders here, ended with the link they go up
 	screens *screenpipe.Streams // the master's watches of its agents' screens, ended the same way
+	lent    lentRuns            // the commands the master's sessions run here, ended the same way
 	// rescuing is the agents whose session's rescue runs now; rescueFails how many times each one's push failed.
 	rescuing    map[string]bool
 	rescueFails map[string]int
@@ -676,6 +677,8 @@ func (r *Runner) linkOnce() (up bool, err error) {
 			return r.attach(p, l.Notify)
 		case "runner.chat.read":
 			return r.chatRead(p, l.Notify)
+		case "runner.lent.run":
+			return r.lentRun(p, l.Notify, l)
 		}
 		if method == "runner.screen.attach" {
 			id, _ := p["stream"].(string)
@@ -740,6 +743,7 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	r.streams.DetachAll()
 	r.chatDetachAll()
 	r.screens.DetachAll()
+	r.lent.stop("")
 	return true, err
 }
 
@@ -829,6 +833,9 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		r.streams.Detach(str("stream"))
 		r.chatDetach(str("stream"))
 		r.screens.Detach(str("stream"))
+		if s := str("stream"); s != "" {
+			r.lent.stop(s)
+		}
 		return map[string]any{"accepted": true}, nil
 	case "runner.screen.input":
 		if err := r.screens.Input(str("stream"), p["event"]); err != nil {
@@ -915,6 +922,12 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.setAside(p)
 	case "runner.port.open":
 		return r.portOpen(p)
+	case "runner.lent.have":
+		return r.lentHave(p)
+	case "runner.lent.put":
+		return r.lentPut(p)
+	case "runner.lent.patch":
+		return r.lentPatch(p)
 	}
 	return nil, rpc.BadRequestError("no such method: "+method, "method", rpc.NoSuchMethod)
 }

@@ -1,0 +1,257 @@
+package nodes
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/lentrun"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// leaseRun is lease.run: a command of a session here, run on another machine of the cluster at the session's worktree as it is now.
+// Its output reaches the caller as lease.run.output notices while it runs, and what it changed in files git does not ignore comes back
+// into the worktree. When it cannot run there (the machine is offline or goes away, or lacks the command's tool) the answer is home,
+// one line saying why, and the caller runs it here. Each run is kept as a lent_run event: the machine, its minutes and its exit.
+func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
+	agent, _ := p["agent"].(string)
+	on, _ := p["on"].(string)
+	dir, _ := p["dir"].(string)
+	var argv []string
+	list, _ := p["argv"].([]any)
+	for _, a := range list {
+		if s, ok := a.(string); ok {
+			argv = append(argv, s)
+		}
+	}
+	if agent == "" || on == "" || !filepath.IsAbs(dir) || len(argv) == 0 || len(argv) != len(list) {
+		return nil, rpc.BadRequestError("lease.run takes an agent, a machine, an absolute dir and an argv", "argv", rpc.InvalidParams)
+	}
+	node, name := r.lentNode(on)
+	if node == "" {
+		return nil, rpc.NotFoundError("no machine of the cluster is named " + on)
+	}
+	began := time.Now()
+	out := r.runOn(c, node, name, dir, argv)
+	minutes := math.Round(time.Since(began).Minutes()*10) / 10
+	home, _ := out["home"].(string)
+	exit, _ := out["exit"].(int)
+	if _, err := db.AddEvent(r.DB, agent, "lent_run", db.KV{K: "node", V: node}, db.KV{K: "machine", V: name},
+		db.KV{K: "minutes", V: minutes}, db.KV{K: "exit", V: exit}, db.KV{K: "home", V: home}); err != nil && r.Log != nil {
+		r.Log("lease.run: the run of %s on %s could not be kept: %v", agent, name, err)
+	}
+	select {
+	case <-c.Done():
+		return nil, errors.New("the caller hung up")
+	default:
+	}
+	out["machine"], out["minutes"] = name, minutes
+	return out, nil
+}
+
+// lentNode is the linked machine on names (its id or the name a person gave it) and its name; "" when none is.
+func (r *Registry) lentNode(on string) (node, name string) {
+	for _, n := range r.Linked() {
+		if name := r.NodeName(n); n == on || name == on {
+			return n, name
+		}
+	}
+	return "", ""
+}
+
+// runOn runs argv on node at dir's worktree as it is now: the answer's exit, files and changes, or its home.
+func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map[string]any {
+	homeAs := func(format string, a ...any) map[string]any {
+		return map[string]any{"home": "on " + name + ", " + fmt.Sprintf(format, a...)}
+	}
+	if node == r.Self || r.Elsewhere(c.Caller.Key) {
+		return homeAs("nothing runs for a session that is not on the main computer")
+	}
+	top, rel, err := lentrun.Top(dir)
+	if err != nil {
+		return homeAs("nothing runs outside a git worktree: %v", err)
+	}
+	project, err := lentrun.Project(top)
+	if err != nil {
+		return homeAs("%v", err)
+	}
+	commit, err := lentrun.Snapshot(top)
+	if err != nil {
+		return homeAs("the worktree could not be taken as a commit: %v", err)
+	}
+	tmp, err := os.MkdirTemp("", "hlrun")
+	if err != nil {
+		return homeAs("%v", err)
+	}
+	defer os.RemoveAll(tmp)
+	if err := r.sendCommit(node, project, top, commit, filepath.Join(tmp, "run.bundle"), filepath.Base(tmp)); err != nil {
+		return homeAs("its clone could not take the worktree: %v", err)
+	}
+	end := r.streamRun(c, node, name, map[string]any{"project": project, "commit": commit, "dir": rel, "argv": argv})
+	if end == nil {
+		return map[string]any{"home": "the caller hung up"}
+	}
+	if home, _ := end["home"].(string); home != "" {
+		if _, gone := end["gone"]; gone {
+			return map[string]any{"home": home}
+		}
+		return homeAs("%s", home)
+	}
+	exit, _ := rpc.AsInt(end["exit"])
+	files, _ := rpc.AsInt(end["files"])
+	out := map[string]any{"exit": int(exit), "files": int(files)}
+	if why, _ := end["changes"].(string); why != "" {
+		out["changes"] = why
+	} else if files > 0 {
+		if why := r.bringBack(node, project, fmt.Sprint(end["stream"]), top, filepath.Join(tmp, "run.patch")); why != "" {
+			out["changes"] = why
+		}
+	}
+	return out
+}
+
+// bringBack applies what node's run stream changed to the worktree at top: "" once done, else why not, naming where the patch is kept
+// when it was read but did not apply.
+func (r *Registry) bringBack(node, project, stream, top, patch string) string {
+	if err := r.takePatch(node, project, stream, patch); err != nil {
+		return err.Error()
+	}
+	err := lentrun.Apply(top, patch)
+	if err == nil {
+		return ""
+	}
+	if kept, kerr := lentrun.Keep(top, patch); kerr == nil {
+		return fmt.Sprintf("%v; the patch is kept at %s for git apply", err, kept)
+	}
+	return err.Error()
+}
+
+// sendCommit sends node's clone of project what commit lacks there, as a bundle in pieces.
+func (r *Registry) sendCommit(node, project, top, commit, file, send string) error {
+	got, err := r.Call(node, "runner.lent.have", map[string]any{"project": project})
+	if err != nil {
+		return err
+	}
+	var have []string
+	list, _ := got["have"].([]any)
+	for _, h := range list {
+		if s, ok := h.(string); ok {
+			have = append(have, s)
+		}
+	}
+	sent, err := lentrun.Bundle(top, commit, have, file)
+	if err != nil || !sent {
+		return err
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	buf := make([]byte, CopyChunk)
+	for off := int64(0); off < st.Size(); {
+		n, err := f.ReadAt(buf, off)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		last := off+int64(n) >= st.Size()
+		if _, err := r.Call(node, "runner.lent.put", map[string]any{"project": project, "send": send, "data": buf[:n],
+			"first": off == 0, "last": last}); err != nil {
+			return err
+		}
+		off += int64(n)
+	}
+	return nil
+}
+
+// AliveEvery is how often the caller of a run elsewhere hears that it still runs, output or not.
+const AliveEvery = time.Minute
+
+// streamRun starts the run on node and passes its output on to the caller in order, as it comes: the end notice, with gone set when
+// the machine went away first; nil when the caller hung up, which stops the run there.
+func (r *Registry) streamRun(c *rpc.Conn, node, name string, params map[string]any) map[string]any {
+	var mu sync.Mutex
+	var queue []map[string]any
+	wake := make(chan struct{}, 1)
+	push := func(n map[string]any) { // on the link's loop: the caller's slowness never holds it
+		mu.Lock()
+		queue = append(queue, n)
+		mu.Unlock()
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+	gone := func() { push(map[string]any{"end": true, "gone": true, "home": name + " went away mid-run"}) }
+	_, id, stop, err := r.Stream(node, "runner.lent.run", params, push, gone)
+	if err != nil {
+		return map[string]any{"home": "it could not start: " + err.Error()}
+	}
+	defer stop()
+	alive := time.NewTicker(AliveEvery)
+	defer alive.Stop()
+	for {
+		select {
+		case <-wake:
+		case <-alive.C:
+			if !c.SendRaw([]byte(`{"jsonrpc":"2.0","method":"lease.run.alive","params":{}}`)) {
+				return nil
+			}
+			continue
+		case <-c.Done():
+			return nil
+		}
+		mu.Lock()
+		got := queue
+		queue = nil
+		mu.Unlock()
+		for _, n := range got {
+			if end, _ := n["end"].(bool); end {
+				n["stream"] = id
+				return n
+			}
+			b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "lease.run.output",
+				"params": map[string]any{"fd": n["fd"], "data": n["data"]}})
+			if err == nil && !c.SendRaw(b) {
+				return nil
+			}
+		}
+	}
+}
+
+// takePatch reads the changes of node's run stream into file, piece by piece.
+func (r *Registry) takePatch(node, project, stream, file string) error {
+	f, err := os.Create(file)
+	if err != nil {
+		return err
+	}
+	for off := 0; ; {
+		got, err := r.Call(node, "runner.lent.patch", map[string]any{"project": project, "stream": stream, "offset": off})
+		if err != nil {
+			return errors.Join(err, f.Close())
+		}
+		data, err := base64.StdEncoding.DecodeString(fmt.Sprint(got["data"]))
+		if err == nil {
+			_, err = f.Write(data)
+		}
+		if err != nil {
+			return errors.Join(err, f.Close())
+		}
+		off += len(data)
+		if eof, _ := got["eof"].(bool); eof {
+			return f.Close()
+		}
+	}
+}

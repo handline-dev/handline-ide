@@ -1,0 +1,77 @@
+package clustertest
+
+import (
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/kit/joined"
+)
+
+// lease.run over the real link: the master sends its worktree, an uncommitted change in it, to the runner, the command's output streams
+// back to the caller, its changed file comes back into the worktree and the run is kept; a runner that goes away mid-run answers home.
+func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testing.T) {
+	t.Parallel()
+	c := Start(t, Opts{})
+	q := board(t, c)
+	for _, s := range []string{"INSERT INTO workspaces(id, name, folder, created_at) VALUES(91, 'shop', '/nowhere/shop', 1)",
+		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(91, 91, 'bob', 'p1', 1)"} {
+		if _, err := q.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runner := joined.NodeIDOf(c.Runners[0].Home)
+	waitFor(t, "runner online", func() bool { r := row(c.Master, runner); return r != nil && r["online"] == true })
+	repo, _ := filepath.EvalSymlinks(t.TempDir())
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "config", "user.name", "Test")
+	gitIn(t, repo, "config", "user.email", "test@example.invalid")
+	put(t, filepath.Join(repo, "gen.sh"), "cat a.txt\necho made > out.txt\necho warn >&2\nexit 3\n", 0o644)
+	put(t, filepath.Join(repo, "a.txt"), "a\n", 0o644)
+	gitIn(t, repo, "add", "-A")
+	gitIn(t, repo, "commit", "-q", "-m", "first")
+	put(t, filepath.Join(repo, "a.txt"), "uncommitted\n", 0o644)
+
+	run := func(argv ...any) (map[string]any, string, error) {
+		var mu sync.Mutex
+		var out strings.Builder
+		got, err := c.Master.Client().CallNotified("lease.run", map[string]any{"agent": "bob", "on": runner, "dir": repo, "argv": argv},
+			func(method string, p map[string]any) {
+				b, _ := base64.StdEncoding.DecodeString(p["data"].(string))
+				mu.Lock()
+				out.Write(b)
+				mu.Unlock()
+			})
+		mu.Lock()
+		defer mu.Unlock()
+		return got, out.String(), err
+	}
+	got, out, err := run("sh", "gen.sh")
+	if err != nil || got["exit"] != float64(3) || got["files"] != float64(1) || got["home"] != nil {
+		t.Fatalf("%v %v", got, err)
+	}
+	if out != "uncommitted\nwarn\n" {
+		t.Fatalf("output %q", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "out.txt")); string(b) != "made\n" {
+		t.Fatalf("out.txt %q", b)
+	}
+	var kept int
+	if err := q.QueryRow("SELECT count(*) FROM events WHERE kind = 'lent_run' AND json_extract(payload, '$.node') = ? AND json_extract(payload, '$.exit') = 3",
+		runner).Scan(&kept); err != nil || kept != 1 {
+		t.Fatalf("kept %d %v", kept, err)
+	}
+
+	go func() {
+		time.Sleep(2 * time.Second)
+		_ = c.Runners[0].Kill()
+	}()
+	got, _, err = run("sleep", "8")
+	if home, _ := got["home"].(string); err != nil || !strings.Contains(home, "went away mid-run") {
+		t.Fatalf("%v %v", got, err)
+	}
+}

@@ -923,6 +923,27 @@ export interface CoreMethods {
     /** A port lease: the port, given to the command as $HL_PORT. */
     port?: number;
   } };
+  "lease.run": { params: {
+  agent: Who;
+  /** The machine: its node id or the name a person gave it. */
+  on: string;
+  /** The absolute folder the command runs in, inside the session's worktree. */
+  dir: string;
+  argv: string[];
+}; result: {
+    /** The machine's name. */
+    machine: string;
+    /** Wall minutes, to a tenth. */
+    minutes: number;
+    /** The command's exit code, as it ran there; absent with home. */
+    exit?: number;
+    /** Files the run changed, added or removed that came back. */
+    files?: number;
+    /** Why what the run changed could not be brought back. */
+    changes?: string;
+    /** Why it did not run there: the caller runs it here. */
+    home?: string;
+  } };
   "lease.release": { params: {
   agent: Who;
   lease?: number;
@@ -1426,6 +1447,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "daemon.pause": { role: "owner", callers: null, write: true, since: 1 },
   "daemon.resume": { role: "owner", callers: null, write: true, since: 1 },
   "lease.take": { role: "agent", callers: null, write: false, since: 1 },
+  "lease.run": { role: "agent", callers: null, write: false, since: 1 },
   "lease.release": { role: "agent", callers: null, write: false, since: 1 },
   "lease.extend": { role: "agent", callers: null, write: false, since: 1 },
   "lease.get": { role: "agent", callers: null, write: false, since: 1 },
@@ -1458,13 +1480,14 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
   "unsubscribe": false,
   "daemon.status": {"resource": "status", "feed": "status"},
   "lease.take": false,
+  "lease.run": false,
   "lease.release": false,
   "lease.extend": false,
   "lease.get": {"resource": "leases", "feed": null},

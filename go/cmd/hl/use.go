@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/leases"
 )
 
@@ -150,6 +151,12 @@ func useCmd(c *hlclient.Client, args []string) (int, bool) {
 		if hold {
 			fmt.Printf("holding %s (lease %d) until hl use --release or this turn's end\n", what, lease)
 			return 0, true
+		}
+	}
+	if on, _ := paths.Getenv("RUN_ON"); on != "" && !slices.Contains(kinds, leases.Port) { // the test hook that places a run
+		if code, ran := runOn(c, agent, on, command); ran {
+			giveBack()
+			return code, true
 		}
 	}
 	code := run(command, env...)

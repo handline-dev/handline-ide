@@ -219,6 +219,8 @@ const (
 
 type reply struct {
 	ID     int             `json:"id"`
+	Method string          `json:"method"` // a notice: no id, no answer
+	Params map[string]any  `json:"params"`
 	Result json.RawMessage `json:"result"`
 	Error  *struct {
 		Message string         `json:"message"`
@@ -241,7 +243,7 @@ func (r *reply) err() error {
 // refuses. A call the daemon dropped as it stopped is asked again of the daemon that comes back, within RestartWait; when none does,
 // the drop is the error, as whether it was done is not known.
 func (c *Client) Call(method string, params map[string]any) (map[string]any, error) {
-	res, err := c.call(method, params, nil)
+	res, err := c.call(method, params, nil, nil)
 	rid, _ := params["request_id"].(string)
 	if err == nil || c.RestartWait <= 0 || rid == "" || !BrokenOff(err) {
 		return res, err
@@ -252,15 +254,47 @@ func (c *Client) Call(method string, params map[string]any) (map[string]any, err
 		if conn == nil {
 			return nil, dropped
 		}
-		if res, err = c.call(method, params, conn); err == nil || !BrokenOff(err) {
+		if res, err = c.call(method, params, conn, nil); err == nil || !BrokenOff(err) {
 			return res, err
 		}
 	}
 	return nil, dropped
 }
 
-// call is one ask on conn, or on a fresh connection when conn is nil.
-func (c *Client) call(method string, params map[string]any, conn net.Conn) (map[string]any, error) {
+// KeepEvery is how often a streaming call tells the daemon it is still there.
+const KeepEvery = 10 * time.Minute
+
+// CallNotified is Call once, with each notice the daemon sends before its answer passed to on, in order: a call whose answer comes
+// after what it streams (lease.run). Its Deadline bounds the silence between two notices, not the call. Not asked again of a daemon
+// that restarts, since it acts.
+func (c *Client) CallNotified(method string, params map[string]any, on func(method string, params map[string]any)) (map[string]any, error) {
+	return c.call(method, params, nil, on)
+}
+
+// writeOut writes out to conn and its error to wrote; with keep, an empty line follows every KeepEvery until ended, which keeps the
+// daemon reading past its idle limit while the call streams.
+func writeOut(conn net.Conn, out []byte, wrote chan<- error, ended <-chan struct{}, keep bool) {
+	_, err := conn.Write(out)
+	wrote <- err
+	if !keep || err != nil {
+		return
+	}
+	t := time.NewTicker(KeepEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ended:
+			return
+		case <-t.C:
+			if _, err := conn.Write([]byte("\n")); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// call is one ask on conn, or on a fresh connection when conn is nil; on, when set, takes the notices.
+func (c *Client) call(method string, params map[string]any, conn net.Conn, on func(string, map[string]any)) (map[string]any, error) {
 	if conn == nil {
 		var err error
 		if conn, err = c.Connect(); err != nil {
@@ -303,8 +337,9 @@ func (c *Client) call(method string, params map[string]any, conn net.Conn) (map[
 	}
 	// Written beside the reading: the daemon answers the hello before it reads the request, and a request and a hello reply each
 	// bigger than the socket's buffer would otherwise leave both sides writing until the deadline.
-	wrote := make(chan error, 1)
-	go func() { _, err := conn.Write(out); wrote <- err }()
+	wrote, ended := make(chan error, 1), make(chan struct{})
+	defer close(ended)
+	go writeOut(conn, out, wrote, ended, on != nil)
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 0, 64<<10), 64<<20)
 	for sc.Scan() {
@@ -315,6 +350,11 @@ func (c *Client) call(method string, params map[string]any, conn net.Conn) (map[
 		var r reply
 		if err := json.Unmarshal([]byte(line), &r); err != nil {
 			return nil, fmt.Errorf("the daemon sent what is not JSON: %w", err)
+		}
+		if r.Method != "" && on != nil {
+			_ = conn.SetDeadline(time.Now().Add(deadline)) // a streaming call's deadline is how long it may go silent
+			on(r.Method, r.Params)
+			continue
 		}
 		// An error on the connection, the hello or the call ends the call: no answer follows it.
 		if err := r.err(); err != nil && (r.ID == connID || r.ID == helloID || r.ID == callID) {

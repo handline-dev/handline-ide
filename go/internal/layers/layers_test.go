@@ -106,6 +106,7 @@ var layer = map[string]int{
 	"scheduler/worktreelock": 0,
 	"fileon":                 0,
 	"projectdir":             0,
+	"lentrun":                0,
 	"fileon/fileontest":      0,
 	"jobadopt":               0,
 	"holepunch":              0,

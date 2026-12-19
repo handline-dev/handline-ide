@@ -210,3 +210,38 @@ func TestUseExtendSaysWhereEachLeaseNowRuns(t *testing.T) {
 		t.Fatalf("calls %v", got)
 	}
 }
+
+// A run placed on another machine writes its output here as it comes and exits as it did there; nothing runs here.
+func TestUsePlacedElsewhereStreamsTheRunAndExitsAsItDid(t *testing.T) {
+	r := newRig(t)
+	calls := r.daemon(map[string]string{"lease.take": `{"lease":4,"waited_s":0}`, "lease.release": `{"released":1}`,
+		"lease.run": `notice {"jsonrpc":"2.0","method":"lease.run.output","params":{"fd":1,"data":"cmFuIHRoZXJlCg=="}}` + "\n" +
+			`notice {"jsonrpc":"2.0","method":"lease.run.output","params":{"fd":2,"data":"Ym9vbQo="}}` + "\n" +
+			`{"exit":3,"files":1,"machine":"Air","minutes":0.4}`})
+	out, errs, code := r.run(append(asAgent, "HANDLINE_RUN_ON=Air"), "use", "check", "--", "sh", "-c", "echo here")
+	if code != 3 || out != "ran there\n" || errs != "boom\n" {
+		t.Fatalf("%q %q %d", out, errs, code)
+	}
+	got := calls()
+	if len(got) != 3 || got[1]["method"] != "lease.run" || got[2]["method"] != "lease.release" {
+		t.Fatalf("calls %v", got)
+	}
+	if p := got[1]["params"].(map[string]any); p["on"] != "Air" || fmt.Sprint(p["argv"]) != "[sh -c echo here]" || p["dir"] == "" {
+		t.Fatalf("run %v", p)
+	}
+}
+
+// A run that cannot go there, or is refused, runs here once and says why in one line.
+func TestUseThatCannotRunElsewhereRunsHereOnce(t *testing.T) {
+	for _, answer := range []string{`{"home":"on Air, there is no go","machine":"Air","minutes":0}`, `error:no machine of the cluster is named Air`} {
+		r := newRig(t)
+		calls := r.daemon(map[string]string{"lease.take": `{"lease":4,"waited_s":0}`, "lease.release": `{"released":1}`, "lease.run": answer})
+		out, errs, code := r.run(append(asAgent, "HANDLINE_RUN_ON=Air"), "use", "check", "--", "sh", "-c", "echo here; exit 2")
+		if code != 2 || out != "here\n" || strings.Count(errs, "running it here") != 1 {
+			t.Fatalf("%s: %q %q %d", answer, out, errs, code)
+		}
+		if got := calls(); len(got) != 3 {
+			t.Fatalf("calls %v", got)
+		}
+	}
+}

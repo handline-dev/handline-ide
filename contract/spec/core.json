@@ -4584,6 +4584,101 @@
    ]
   },
   {
+   "name": "lease.run",
+   "summary": "hl use runs its command on another machine of the cluster for a session on the main computer: the session's worktree as it is now (uncommitted and untracked files that git does not ignore as one commit on HEAD) goes to that machine's scratch clone of the repo, which receives what it lacks as an incremental git bundle and checks out exactly that commit, installing the repo's packages with its own lockfile's frozen install when the lockfile changed since its last run. The command's output comes back as lease.run.output notices ({fd, data base64}) while it runs; once it ends, what it changed, added or removed in files git does not ignore is applied to the worktree, and ignored files stay there.",
+   "description": "When it cannot run there (the machine is not linked or goes away mid-run, lacks the command or the installer on its login PATH, the command exits 127, or the caller's session is not on the main computer) the answer is home, one line saying why, and hl use runs the command here once. Each run is kept as a lent_run event: the machine, wall minutes, exit and any home. A caller that hangs up stops the run there. The caller's environment is not sent, since it holds the session's keys: a variable the command needs goes in argv (env NAME=value command). The caller hears lease.run.alive each minute while it runs, and keeps the call open with an empty line every 10 minutes. For now hl use places a run only when HANDLINE_RUN_ON names the machine.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "on",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The machine: its node id or the name a person gave it."
+     }
+    },
+    {
+     "name": "dir",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The absolute folder the command runs in, inside the session's worktree."
+     }
+    },
+    {
+     "name": "argv",
+     "required": true,
+     "schema": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "machine",
+      "minutes"
+     ],
+     "properties": {
+      "machine": {
+       "type": "string",
+       "description": "The machine's name."
+      },
+      "minutes": {
+       "type": "number",
+       "minimum": 0,
+       "description": "Wall minutes, to a tenth."
+      },
+      "exit": {
+       "type": "integer",
+       "description": "The command's exit code, as it ran there; absent with home."
+      },
+      "files": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "Files the run changed, added or removed that came back."
+      },
+      "changes": {
+       "type": "string",
+       "description": "Why what the run changed could not be brought back."
+      },
+      "home": {
+       "type": "string",
+       "description": "Why it did not run there: the caller runs it here."
+      }
+     }
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ]
+  },
+  {
    "name": "lease.release",
    "summary": "Gives back the caller's lease, or with no lease every one it holds of kind (of every kind when kind is absent); the first ask waiting gets it.",
    "paramStructure": "by-name",
