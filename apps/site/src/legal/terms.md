@@ -36,6 +36,10 @@ A cluster is the computers, phones and people that work together in one Handline
 
 - Agents run on tools made by others, such as Claude Code and Codex. We do not provide or sell access to them. You install them,
   sign in with your own account, pay their makers, and follow their terms, including their limits on sharing an account.
+- If you add more than one account, you choose whether Handline places agents on them for you. It is off until you turn it on.
+  Before you do, check that each maker's terms allow it for that account; you turn it on at your own risk. A maker may limit,
+  suspend or close an account under its own terms. That is between you and them, and we are not liable for it or for any loss it
+  causes you, such as lost access, plan fees or work.
 - Agents can be wrong. They can change or delete files, run commands, spend your plan or money, and send things to other services. Keep
   backups, set their permissions with care, and check their work before you rely on it.
 - You are responsible for what you ask agents to do and for what you do with the result. We claim no rights in your work or in
