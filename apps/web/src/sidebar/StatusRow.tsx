@@ -69,7 +69,7 @@ export function StatusRow() {
     >
       <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
       <Reason level={s.level} text={s.text} kind={s.kind} machine={s.machine} />
-      <ModeSwitch bar={bar} />
+      <ModeSwitch />
       <span className="min-w-0 flex-1 truncate">
         {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
         <button

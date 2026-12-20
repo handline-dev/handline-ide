@@ -32,7 +32,7 @@ daemon sends it for the app to show.
    | Waiting on           | it waits on another task or agent                                           | blocked, queued, parked                     |
    | Stopped              | it hit a fault and needs a look                                             | needs attention, stuck, failed              |
    | Idle                 | on, with nothing to do                                                      | on, resting, finished its turn              |
-   | Asleep               | no session; it wakes on its next task                                       | sleeping, parked                            |
+   | Asleep               | its prompt cache has ended, session closed or not; the next reply is slower | sleeping, parked                            |
    | device               | a computer in the cluster; "this Mac" marks only the one in front           | machine, computer                           |
    | Main                 | the device that holds the board; "the main computer" in a sentence          | master, main device                         |
    | workspace            | a team of agents and its folder; "office" only in Town's picture            | team, project, office board                 |

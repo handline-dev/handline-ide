@@ -65,11 +65,14 @@ export function Choice({
   note,
   picked,
   onPick,
+  aside,
   children,
 }: {
   icon: ReactNode;
   name: ReactNode;
   note?: ReactNode;
+  /** A short count at the row's right end. */
+  aside?: ReactNode;
   picked: boolean;
   onPick?: () => void;
   children?: ReactNode;
@@ -85,10 +88,11 @@ export function Choice({
         className={`flex items-center gap-3 px-3 py-2.5 text-left ${picked || !onPick ? '' : 'hover:bg-hover/30'}`}
       >
         <span className="flex size-4 shrink-0 items-center justify-center text-muted [&>svg]:size-4">{icon}</span>
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-fg">{name}</span>
           {note && <span className="truncate text-xs text-muted">{note}</span>}
         </span>
+        {aside && <span className="shrink-0 text-xs text-muted">{aside}</span>}
       </button>
       {picked && children && <div className="flex flex-col gap-2 px-3 pb-3">{children}</div>}
     </div>

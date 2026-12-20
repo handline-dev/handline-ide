@@ -33,6 +33,7 @@ import { instant, spring } from '#src/motion.ts';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { SecretTags } from '#src/requests/SecretTags.tsx';
+import { InRequests } from '#src/chat/InRequests.tsx';
 
 /** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. `since`:
  *  when the person last wrote in this chat (ms); one settled after it still shows how it ended, as a run request does. */
@@ -140,6 +141,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
           )}
         </AnimatePresence>
       </div>
+      {!end && <InRequests className="mt-0.5 self-start" />}
       {end && <ChevronRight size={14} className={`mt-1 shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />}
     </div>
   );

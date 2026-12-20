@@ -10,6 +10,7 @@ import { Ago } from '#src/ui/Ago.tsx';
 import { RunCard } from '#src/chat/RunCard.tsx';
 import { RunSecrets } from '#src/chat/RunSecrets.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
+import { InRequests } from '#src/chat/InRequests.tsx';
 
 /** `who` names the asker where several speak (a task page); its own chat leaves it out. */
 export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }) {
@@ -27,6 +28,7 @@ export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }
               <Ago at={at} />
             </time>
           </span>
+          {!end && <InRequests className="ml-auto self-center" />}
         </span>
         {end ? (
           <RunCard end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} secrets={p.run?.secrets} />

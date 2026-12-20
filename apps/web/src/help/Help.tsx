@@ -68,7 +68,29 @@ const START: [string, string][] = [
   ['Give work', 'Tasks > New task'],
   ['New agent', '+ on a workspace heading'],
   ['New workspace', '+ New workspace, under the agents'],
-  ['Town', 'Bottom left: IDE > Town'],
+  ['Town', 'Bottom left: IDE | Town'],
+];
+/** Each Handline word beside the one a person knows from Claude Code or GitHub. */
+const FROM_CLAUDE: [string, string][] = [
+  ['Agent', 'claude session, kept'],
+  ['Lead', 'main session'],
+  ['Helper', 'subagent'],
+  ['What it learned', 'CLAUDE.md line'],
+  ['Your preferences', 'personal CLAUDE.md'],
+  ['Conversation summarized', '/compact'],
+  ['Allow / Deny', 'permission prompt'],
+  ['AI account', '/login'],
+  ['Idle', 'prompt cache warm'],
+  ['Asleep', 'prompt cache ended'],
+];
+const FROM_GITHUB: [string, string][] = [
+  ['Workspace', 'repository'],
+  ['Task', 'issue, assigned'],
+  ['Draft', 'draft issue'],
+  ['Requests', 'review queue'],
+  ['Your turn', 'review requested'],
+  ['Ready', 'pull request'],
+  ['Approve / Send back', 'Approve / Request changes'],
 ];
 const APP: [ReactNode, string][] = [
   ...row('app.palette'),
@@ -77,13 +99,13 @@ const APP: [ReactNode, string][] = [
   [keys(`${ALT} click`), 'Open beside'],
 ];
 
-function Section({ title, rows }: { title: string; rows: [ReactNode, string][] }) {
+function Section({ title, rows, wide = false }: { title: string; rows: [ReactNode, ReactNode][]; wide?: boolean }) {
   return (
     <section className="flex flex-col gap-1.5 border-b border-border py-4 last:border-b-0">
       <h2 className="text-xs font-medium text-muted">{title}</h2>
       {rows.map(([mark, word], i) => (
         <div key={i} className="flex items-center gap-3 text-sm">
-          <span className="flex w-28 shrink-0 items-center">{mark}</span>
+          <span className={`flex shrink-0 items-center ${wide ? 'w-44' : 'w-28'}`}>{mark}</span>
           {word}
         </div>
       ))}
@@ -91,11 +113,21 @@ function Section({ title, rows }: { title: string; rows: [ReactNode, string][] }
   );
 }
 
+const Words = ({ title, rows }: { title: string; rows: [string, string][] }) => (
+  <Section
+    wide
+    title={title}
+    rows={rows.map(([ours, known]) => [<span className="font-medium">{ours}</span>, <span className="font-mono text-muted">{known}</span>])}
+  />
+);
+
 export function Help() {
   return (
     <ScrollFade keep="help" className="min-h-0 flex-1">
       <Page>
         <Section title="Start" rows={START.map(([what, where]) => [<span className="font-medium">{what}</span>, where])} />
+        <Words title="Words · from Claude Code" rows={FROM_CLAUDE} />
+        <Words title="Words · from GitHub" rows={FROM_GITHUB} />
         <Section title="Marks" rows={MARKS} />
         <Section title="In the IDE" rows={APP} />
         <Section title="In the town" rows={TOWN} />

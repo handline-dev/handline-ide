@@ -2,8 +2,8 @@
 // in the mode picked, its first task sent.
 import { useKept } from '@handline/app-react';
 import { useCreateProgress, useDirectory, useRead, useRepos, useWrite } from '@handline/app-data';
-import { Play, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CircleDot, FileDiff, FlaskConical, ListTodo, Play, Sparkles, Wrench } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { clonedPath, keepCloned, setStarting, useStarting } from '#src/onboarding/data/starting.ts';
 import { goAgent } from '#src/layout/openTab.tsx';
 import { askFocus } from '#src/chat/focusAsked.ts';
@@ -11,13 +11,19 @@ import { repoName } from '#src/NewWorkspace.tsx';
 import { freeName } from '#src/newTeam.ts';
 import { setPicked, usePicked, type Picked } from '#src/onboarding/data/picked.ts';
 import { closeOnboarding, useAiTools } from '#src/onboarding/data/progress.ts';
-import { factCards, LOOK_AROUND, workspaceNameOf } from '#src/onboarding/firstTask.ts';
+import { factCards, LOOK_AROUND, workspaceNameOf, type FactKind } from '#src/onboarding/firstTask.ts';
 import { Choice, StepView } from '#src/onboarding/StepView.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useTakenNames } from '#src/workspace/NameStep.tsx';
 
 const FIX = 'Find what is broken here and fix it.'; // copy-ok: the agent's task
+const KIND_ICON: Record<FactKind, ReactNode> = {
+  tests: <FlaskConical />,
+  issue: <CircleDot />,
+  todos: <ListTodo />,
+  uncommitted: <FileDiff />,
+};
 const baseOf = (p: Picked) =>
   p.kind === 'folder' ? workspaceNameOf(p.name) : p.kind === 'clone' ? workspaceNameOf(repoName(p.url)) : p.name;
 
@@ -30,15 +36,22 @@ export function AgentStep() {
   const account = ai.rows.find((r) => r.state === 'ready')?.account ?? undefined;
   const taken = useTakenNames();
   const facts = useRead('repo.facts', { path: picked?.kind === 'folder' ? picked.path : '' }, { enabled: picked?.kind === 'folder' });
-  const cards = [
-    { title: 'Suggest 3 things to do', note: 'Changes nothing', task: LOOK_AROUND },
-    factCards(facts.data)[0] ?? { title: 'Find and fix what is broken', note: '', task: FIX },
+  const offered = factCards(facts.data);
+  const cards: { title: string; note: string; task: string; icon: ReactNode; more?: number }[] = [
+    { title: 'Suggest 3 things to do', note: 'Changes nothing', task: LOOK_AROUND, icon: <Sparkles /> },
+    ...(offered.length
+      ? offered.map((c) => ({ ...c, icon: KIND_ICON[c.kind] }))
+      : [{ title: 'Find and fix what is broken', note: '', task: FIX, icon: <Wrench /> }]),
   ];
-  const [card, setCard] = useKept('onboarding:card', 0);
+  const [cardTask, setCardTask] = useKept('onboarding:card', LOOK_AROUND);
+  const card = Math.max(
+    0,
+    cards.findIndex((c) => c.task === cardTask),
+  );
   const [own, setOwn] = useKept('onboarding:own', '');
   const task = own.trim() || cards[card].task;
   const pickCard = (i: number) => {
-    setCard(i);
+    setCardTask(cards[i].task);
     setOwn('');
   };
   const create = useWrite('workspace.create');
@@ -76,9 +89,10 @@ export function AgentStep() {
             key={c.title}
             picked={!own.trim() && card === i}
             onPick={busy ? undefined : () => pickCard(i)}
-            icon={<Sparkles />}
+            icon={c.icon}
             name={c.title}
             note={c.note || undefined}
+            aside={c.more ? `+${c.more} ${c.more === 1 ? 'issue' : 'issues'}` : undefined}
           />
         ))}
       </div>

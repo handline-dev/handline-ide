@@ -15,6 +15,7 @@ import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { uuid } from '#src/ui/uuid.ts';
+import { openSettings } from '#src/settings/open.ts';
 import { AccountName, useAccountLabel } from '#src/usage/AccountName.tsx';
 
 const useSwitch = (agent: string) => useAgents().data?.agents.find((a) => a.key === agent);
@@ -62,7 +63,7 @@ export function MoveSteps({ agent }: { agent: string }) {
 }
 
 /** While the agent waits at its limit: one line with the wait and the account with the most room to switch to now, the others in its
- * menu by the room left in their tighter window; with no other account, the wait alone. */
+ * menu by the room left in their tighter window; with no other account, the wait, the account's name opening its settings. */
 export function SwitchWait({ agent }: { agent: string }) {
   const label = useAccountLabel();
   const a = useSwitch(agent);
@@ -80,9 +81,18 @@ export function SwitchWait({ agent }: { agent: string }) {
   return (
     <div className="mb-2 flex min-w-0 flex-col gap-2 text-sm">
       {!best && (
-        <div role="status" className="flex items-center gap-1.5 text-xs text-muted" title={until}>
-          <Clock size={14} className="shrink-0" />
-          {wait}
+        <div role="status" className="flex min-h-7 min-w-0 items-center gap-2 px-1 text-muted" title={until}>
+          <Clock size={14} className="shrink-0 text-warning" />
+          <span className="min-w-0 truncate">
+            <button
+              type="button"
+              onClick={() => openSettings({ section: 'accounts', account: s.from })}
+              className="text-accent hover:underline"
+            >
+              {label(s.from)}
+            </button>
+            {s.until ? ` at its limit · resets ${clockTime(s.until)}` : ' at its limit'}
+          </span>
         </div>
       )}
       {/* The wait is not the end: whenever another account is there, the line offers it. */}
