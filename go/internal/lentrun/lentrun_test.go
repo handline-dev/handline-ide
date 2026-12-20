@@ -81,7 +81,7 @@ func TestASnapshotGoesOverABundleAndTheNextBundleSendsOnlyWhatIsNew(t *testing.T
 		t.Fatalf("a new clone has %v %v", have, err)
 	}
 	full := filepath.Join(t.TempDir(), "full.bundle")
-	if sent, err := Bundle(top, sha, have, full); err != nil || !sent {
+	if sent, err := Bundle(top, []string{sha}, have, full); err != nil || !sent {
 		t.Fatalf("bundle: %v %v", sent, err)
 	}
 	if err := Fetch(clone, full); err != nil {
@@ -100,7 +100,7 @@ func TestASnapshotGoesOverABundleAndTheNextBundleSendsOnlyWhatIsNew(t *testing.T
 	if have, _ = Have(clone); len(have) != 1 || have[0] != sha {
 		t.Fatalf("have %v; want %s", have, sha)
 	}
-	if sent, err := Bundle(top, sha, have, filepath.Join(t.TempDir(), "same.bundle")); err != nil || sent {
+	if sent, err := Bundle(top, []string{sha}, have, filepath.Join(t.TempDir(), "same.bundle")); err != nil || sent {
 		t.Fatalf("a commit the clone has: sent %v %v", sent, err)
 	}
 	if refs := run(t, top, "for-each-ref", Ref); refs != "" {
@@ -117,7 +117,7 @@ func nextBundle(t *testing.T, top, clone string, have []string) {
 		t.Fatal(err)
 	}
 	small := filepath.Join(t.TempDir(), "next.bundle")
-	if sent, err := Bundle(top, next, have, small); err != nil || !sent {
+	if sent, err := Bundle(top, []string{next}, have, small); err != nil || !sent {
 		t.Fatalf("next bundle: %v %v", sent, err)
 	}
 	if prereq := run(t, top, "bundle", "list-heads", small); !strings.Contains(prereq, next) {
@@ -148,7 +148,7 @@ func TestWhatARunChangesComesBackAndIgnoredFilesStay(t *testing.T) {
 	if err := Clone(clone); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Bundle(top, sha, nil, bundle); err != nil {
+	if _, err := Bundle(top, []string{sha}, nil, bundle); err != nil {
 		t.Fatal(err)
 	}
 	if err := Fetch(clone, bundle); err != nil {

@@ -13,6 +13,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -122,23 +124,32 @@ func treeOf(dir string) (string, error) {
 	return git(dir, env, nil, "write-tree")
 }
 
-// Bundle writes to file what commit needs that none of have holds, from the repo at top, and says whether there was anything to send;
-// a have this repo does not hold is left out of the reckoning.
-func Bundle(top, commit string, have []string, file string) (bool, error) {
-	ref := Ref + key(file)
-	args := []string{"bundle", "create", "-q", file, ref}
-	for _, h := range have {
-		if h == commit {
-			return false, nil
+// Bundle writes to file what tips need that none of have holds, from the repo at top, and says whether there was anything to send; a
+// have this repo does not hold is left out of the reckoning. Each tip the clone lacks is named under Ref there, so the next bundle
+// leaves it out.
+func Bundle(top string, tips, have []string, file string) (bool, error) {
+	args := []string{"bundle", "create", "-q", file}
+	var refs []string
+	for i, tip := range tips {
+		if slices.Contains(have, tip) || slices.Contains(tips[:i], tip) {
+			continue
 		}
+		ref := Ref + key(file) + "-" + strconv.Itoa(i)
+		if _, err := git(top, nil, nil, "update-ref", ref, tip); err != nil {
+			return false, errors.Join(err, unname(top, refs))
+		}
+		refs = append(refs, ref)
+	}
+	defer func() { _ = unname(top, refs) }()
+	if len(refs) == 0 {
+		return false, nil
+	}
+	args = append(args, refs...)
+	for _, h := range have {
 		if _, err := git(top, nil, nil, "cat-file", "-e", h+"^{commit}"); err == nil {
 			args = append(args, "^"+h)
 		}
 	}
-	if _, err := git(top, nil, nil, "update-ref", ref, commit); err != nil {
-		return false, err
-	}
-	defer func() { _, _ = git(top, nil, nil, "update-ref", "-d", ref) }()
 	if _, err := git(top, nil, nil, args...); err != nil {
 		if strings.Contains(err.Error(), "empty bundle") { // every object is in an ancestor of a have
 			return false, nil
@@ -146,6 +157,16 @@ func Bundle(top, commit string, have []string, file string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// unname takes the names Bundle gave its tips in the repo at top away again.
+func unname(top string, refs []string) error {
+	var errs []error
+	for _, ref := range refs {
+		_, err := git(top, nil, nil, "update-ref", "-d", ref)
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // Clone is the scratch clone at dir, made empty when it is not there yet.
@@ -160,13 +181,20 @@ func Clone(dir string) error {
 	return err
 }
 
-// Have is the commits the clone at dir keeps named, for the main computer to leave out of its next bundle.
+// Have is the commits the clone at dir keeps named, its base's branches too (SetBase), each once, for the main computer to leave out of
+// its next bundle.
 func Have(dir string) ([]string, error) {
-	out, err := git(dir, nil, nil, "for-each-ref", "--format=%(objectname)", Ref)
+	out, err := git(dir, nil, nil, "for-each-ref", "--format=%(objectname)", Ref, "refs/heads/", "refs/remotes/origin/")
 	if err != nil || out == "" {
 		return nil, err
 	}
-	return strings.Split(out, "\n"), nil
+	var have []string
+	for _, sha := range strings.Split(out, "\n") {
+		if !slices.Contains(have, sha) {
+			have = append(have, sha)
+		}
+	}
+	return have, nil
 }
 
 // Fetch takes bundle into the clone at dir and keeps the Kept newest commits named.

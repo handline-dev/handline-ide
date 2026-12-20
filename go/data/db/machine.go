@@ -74,6 +74,13 @@ func TurnNodeOnIfNone(q Q, node string) (bool, error) {
 	return n > 0, err
 }
 
+// NodeIDs is every machine of the cluster, linked now or not, in id order.
+func NodeIDs(q Q) ([]string, error) {
+	return Collect[string](q.Query("SELECT id FROM nodes ORDER BY id"))(func(rs *sql.Rows) (id string, err error) {
+		return id, rs.Scan(&id)
+	})
+}
+
 // NodeName is a machine's one name, its device's. A node row with no device is only ever the master's own before it has one: it is
 // named own, the name the computer gives itself (sysres.MachineName). "" when there is no such node.
 func NodeName(q Q, node, own string) (string, error) {

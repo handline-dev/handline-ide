@@ -156,7 +156,8 @@ func TestProgressNamesNoOneWithoutAnAgent(t *testing.T) {
 }
 
 // daemon answers the rig's runs over socketpairs, no socket file being bound: each method answers its result (an
-// object, `{}` when none is given), or its error when the result starts with "error:" (a refusal by gate g with "error[g]:"); a key
+// object, `{}` when none is given), or its error when the result starts with "error:" (a refusal by gate g with "error[g]:", an error of code c with
+// "error{c}:"); a key
 // "method:kind" answers only the calls with that kind. calls is
 // every message received, hello included.
 func (r *rig) daemon(results map[string]string) (calls func() []map[string]any) {
@@ -210,7 +211,10 @@ func (r *rig) daemon(results map[string]string) (calls func() []map[string]any) 
 					_, _ = conn.Write([]byte(line + "\n"))
 					res = rest
 				}
-				if ok && strings.HasPrefix(res, "error:") {
+				if rest, coded := strings.CutPrefix(res, "error{"); ok && coded {
+					code, msg, _ := strings.Cut(rest, "}:")
+					answer = `"error":{"code":-32000,"message":` + strconv.Quote(msg) + `,"data":{"code":` + strconv.Quote(code) + `}}`
+				} else if ok && strings.HasPrefix(res, "error:") {
 					answer = `"error":{"code":-32000,"message":` + strconv.Quote(res[6:]) + `,"data":{"code":"refused"}}`
 				} else if rest, refused := strings.CutPrefix(res, "error["); ok && refused {
 					gate, msg, _ := strings.Cut(rest, "]:")

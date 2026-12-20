@@ -163,6 +163,7 @@ func (r *Runner) lentRun(p map[string]any, notify func(string, map[string]any) b
 	if err != nil || len(argv) == 0 || stream == "" || commit == "" || (wd != clone && !strings.HasPrefix(wd, clone+string(filepath.Separator))) {
 		return nil, rpc.BadRequestError("a run is a stream, a commit, a dir under its clone and an argv", "argv", rpc.InvalidParams)
 	}
+	ask := lentAskOf(p)
 	ctx, cancel := context.WithCancel(context.Background())
 	r.mu.Lock() // Close waits on wg once stopped is set: none is added after; a link's end stops what was started on it before
 	if r.stopped || (on != nil && r.link != on) {
@@ -183,7 +184,7 @@ func (r *Runner) lentRun(p map[string]any, notify func(string, map[string]any) b
 			notify("runner.output", map[string]any{"stream": stream, "end": true, "stopped": true, "exit": -1})
 			return
 		}
-		end := r.lentWork(ctx, clone, wd, commit, stream, argv, func(fd int, b []byte) {
+		end := r.lentWork(ctx, clone, wd, commit, stream, argv, ask, func(fd int, b []byte) {
 			notify("runner.output", map[string]any{"stream": stream, "fd": fd, "data": b})
 		})
 		end["stream"], end["end"] = stream, true
@@ -239,17 +240,21 @@ func (l *lentRuns) stop(stream string) {
 	}
 }
 
-// lentWork checks the commit out, installs the repo's packages when its lockfile changed, runs argv in wd and writes what it changed:
+// lentWork checks the commit out and names its base, installs the repo's packages when its lockfile changed, runs argv in wd and writes what it changed:
 // the end notice's fields. A tool missing here ends with home, the reason the run goes back to the main computer.
-func (r *Runner) lentWork(ctx context.Context, clone, wd, commit, stream string, argv []string, say func(int, []byte)) map[string]any {
+func (r *Runner) lentWork(ctx context.Context, clone, wd, commit, stream string, argv []string, ask lentAsk, say func(int, []byte),
+) map[string]any {
 	if err := lentrun.Checkout(clone, commit); err != nil {
 		return map[string]any{"home": "its commit could not be checked out: " + err.Error()}
+	}
+	if err := lentrun.SetBase(clone, ask.base); err != nil {
+		return map[string]any{"home": "its base branches could not be named: " + err.Error()}
 	}
 	path := loginPath
 	if r.lent.pathOf != nil {
 		path = r.lent.pathOf
 	}
-	env := runEnv(path())
+	env := ask.env(runEnv(path()))
 	if _, err := lookPath(argv[0], wd, env); err != nil {
 		return map[string]any{"home": "there is no " + argv[0]}
 	}

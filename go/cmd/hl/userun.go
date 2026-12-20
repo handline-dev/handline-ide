@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -14,7 +15,7 @@ const runOnWait = 5 * time.Minute
 
 // runOn runs command on machine on through the main computer (lease.run), or where the sharing policy places it when on is "", its
 // output written here as it comes, and is its exit code. False when it did not run there: the caller runs it here, once, after a line
-// saying why unless the policy placed it here.
+// saying why unless the policy placed it here. A machine on names that is not in the cluster is refused: nothing runs.
 func runOn(c *hlclient.Client, agent, on string, command []string) (int, bool) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -43,6 +44,11 @@ func runOn(c *hlclient.Client, agent, on string, command []string) (int, bool) {
 				os.Stdout.Write(data)
 			}
 		})
+	var rpcErr *hlclient.RPCError
+	if on != "" && errors.As(err, &rpcErr) && rpcErr.Code == "not_found" { // a run asked for elsewhere never goes local unsaid
+		fmt.Fprintf(os.Stderr, "hl use: %s; nothing ran\n", rpcErr.Message)
+		return 1, true
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hl use: %v; running it here\n", err)
 		return 0, false

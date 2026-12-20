@@ -15,8 +15,9 @@ class ReleaseNotesTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
-        # Outside any hook's or person's git settings. The hook's identity check asks gh for the account: a stub answers.
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        # Outside any hook's or person's git settings. The hook's identity check asks gh for the account: a stub answers, so an
+        # identity this run was sent (a run on a lent Mac) is not passed on.
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "HANDLINE_PUSH_IDENTITY"}
         self.env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "PATH": f"{self.dir}/bin:{os.environ['PATH']}"}
         email = "1+a@users.noreply.github.com"
         (self.dir / "bin").mkdir()

@@ -12,7 +12,8 @@ Exit 0: clean. Exit 1: findings, one per line as `where: kind: text`, then what 
 A path in tools/localrefs.allow is skipped whole; a line holding `local-ref-ok` is skipped.
 Only added lines are read, so old text never blocks a new change. `log` reads each commit's author
 and committer email as well as its message. A commit's email passes only when it is the pushing GitHub
-account's own noreply address, ID: a workflow passes it from its event; without it, `gh api user` says it.
+account's own noreply address, ID: a workflow passes it from its event; without it HANDLINE_PUSH_IDENTITY, which a run on a lent Mac
+gets from the clone it runs for, and without that `gh api user` says it.
 In a Markdown file, an id that is an argument of an `hl ...` command on its line is the product's
 own syntax, not a local id, and passes.
 A commit subject may end with the tasks it is for, "(T<n>)" or "(T<n>, T<m>)": the daemon finds a task's change by it.
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import fnmatch
 import getpass
+import os
 import re
 import subprocess
 import sys
@@ -226,7 +228,13 @@ def scan_emails(emails: list[tuple[str, str]], where: str, identity: str) -> lis
 
 
 def pushing_identity() -> str:
-    """The noreply address of the GitHub account gh is logged in as; exits with gh's reason when it cannot say."""
+    """The noreply address of the GitHub account gh is logged in as, or HANDLINE_PUSH_IDENTITY when it is set; exits with the reason
+    when neither says one."""
+    sent = os.environ.get("HANDLINE_PUSH_IDENTITY", "")
+    if sent:
+        if not sent.endswith("@users.noreply.github.com"):
+            sys.exit("localrefs: HANDLINE_PUSH_IDENTITY is not a noreply address")
+        return sent
     try:
         r = subprocess.run(["gh", "api", "user", "--jq", '"\\(.id)+\\(.login)@users.noreply.github.com"'],
                            capture_output=True, text=True, timeout=30)

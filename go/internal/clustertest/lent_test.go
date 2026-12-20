@@ -81,6 +81,12 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 		t.Fatalf("kept %d %v", kept, err)
 	}
 
+	_, err = c.Master.Client().CallNotified("lease.run", map[string]any{"agent": "bob", "on": "nowhere", "dir": repo, "argv": []any{"true"}},
+		func(string, map[string]any) {})
+	if err == nil || !strings.Contains(err.Error(), `no machine of the cluster is named "nowhere"; it has "`) {
+		t.Fatalf("a machine the cluster lacks: %v", err)
+	}
+
 	<-heard // the first run's
 	go func() {
 		<-heard

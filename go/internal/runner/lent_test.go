@@ -49,7 +49,7 @@ func newLentRig(t *testing.T, files map[string]string) *lentRig {
 }
 
 // send sends the worktree as it is now, its bundle in two pieces, and is its commit.
-func (g *lentRig) send() string {
+func (g *lentRig) send(also ...string) string {
 	g.t.Helper()
 	commit, err := lentrun.Snapshot(g.top)
 	if err != nil {
@@ -60,7 +60,7 @@ func (g *lentRig) send() string {
 		g.t.Fatal(err)
 	}
 	file := filepath.Join(g.t.TempDir(), "b.bundle")
-	if sent, err := lentrun.Bundle(g.top, commit, got.(map[string]any)["have"].([]string), file); err != nil || !sent {
+	if sent, err := lentrun.Bundle(g.top, append([]string{commit}, also...), got.(map[string]any)["have"].([]string), file); err != nil || !sent {
 		return commit
 	}
 	b, _ := os.ReadFile(file)
@@ -76,6 +76,12 @@ func (g *lentRig) send() string {
 
 // run runs argv at commit as stream and waits for its end notice.
 func (g *lentRig) run(stream, commit string, argv ...any) map[string]any {
+	g.t.Helper()
+	return g.runAs(stream, commit, nil, argv...)
+}
+
+// runAs is run with the caller's base and identity params added.
+func (g *lentRig) runAs(stream, commit string, caller map[string]any, argv ...any) map[string]any {
 	g.t.Helper()
 	notify := func(method string, p map[string]any) bool {
 		g.mu.Lock()
@@ -93,8 +99,11 @@ func (g *lentRig) run(stream, commit string, argv ...any) map[string]any {
 		}
 		return true
 	}
-	if _, err := g.r.lentRun(map[string]any{"project": g.project, "stream": stream, "commit": commit, "dir": ".", "argv": argv},
-		notify, nil); err != nil {
+	params := map[string]any{"project": g.project, "stream": stream, "commit": commit, "dir": ".", "argv": argv}
+	for k, v := range caller {
+		params[k] = v
+	}
+	if _, err := g.r.lentRun(params, notify, nil); err != nil {
 		g.t.Fatal(err)
 	}
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {

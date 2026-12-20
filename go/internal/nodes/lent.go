@@ -9,6 +9,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,7 +50,7 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		name = r.NodeName(node)
 	} else if node, name = r.lentNode(on); node == "" {
-		return nil, rpc.NotFoundError("no machine of the cluster is named " + on)
+		return r.notLinked(on)
 	} else {
 		end = r.running(node)
 	}
@@ -72,14 +74,38 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 	return out, nil
 }
 
-// lentNode is the linked machine on names (its id or the name a person gave it) and its name; "" when none is.
+// lentNode is the linked machine on names (its id or the name a person gave it, sameName) and its name; "" when none is.
 func (r *Registry) lentNode(on string) (node, name string) {
 	for _, n := range r.Linked() {
-		if name := r.NodeName(n); n == on || name == on {
+		if name := r.NodeName(n); n == on || sameName(name, on) {
 			return n, name
 		}
 	}
 	return "", ""
+}
+
+// notLinked answers a run on a machine no link is to now: home when the cluster has a machine of that name (it sleeps or reconnects), so
+// the caller runs it here after one line; not_found, naming the cluster's machines, when none has the name, so nothing runs.
+func (r *Registry) notLinked(on string) (any, error) {
+	ids, err := db.NodeIDs(r.DB)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, id := range ids {
+		name := r.NodeName(id)
+		if id == on || sameName(name, on) {
+			return map[string]any{"machine": name, "minutes": 0, "home": "on " + name + ", it is not linked now"}, nil
+		}
+		names = append(names, strconv.Quote(name))
+	}
+	return nil, rpc.NotFoundError("no machine of the cluster is named " + strconv.Quote(on) + "; it has " + strings.Join(names, ", "))
+}
+
+// sameName is whether two machine names are one: every Unicode space as one ASCII space, case ignored. macOS writes a no-break space in
+// a name such as MacBook Air, which a person types as a plain one.
+func sameName(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
 // runOn runs argv on node at dir's worktree as it is now: the answer's exit, files and changes, or its home.
@@ -107,10 +133,13 @@ func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map
 		return homeAs("%v", err)
 	}
 	defer os.RemoveAll(tmp)
-	if err := r.sendCommit(node, project, top, commit, filepath.Join(tmp, "run.bundle"), filepath.Base(tmp)); err != nil {
+	base := lentrun.BaseOf(top)
+	tips := append([]string{commit}, base.Commits()...)
+	if err := r.sendCommit(node, project, top, tips, filepath.Join(tmp, "run.bundle"), filepath.Base(tmp)); err != nil {
 		return homeAs("its clone could not take the worktree: %v", err)
 	}
-	end := r.streamRun(c, node, name, map[string]any{"project": project, "commit": commit, "dir": rel, "argv": argv})
+	end := r.streamRun(c, node, name, map[string]any{"project": project, "commit": commit, "dir": rel, "argv": argv,
+		"base": map[string]any{"refs": base.Refs, "origin_head": base.OriginHead}, "identity": lentrun.Identity(top)})
 	if end == nil {
 		return map[string]any{"home": "the caller hung up"}
 	}
@@ -149,8 +178,8 @@ func (r *Registry) bringBack(node, project, stream, top, patch string) string {
 	return err.Error()
 }
 
-// sendCommit sends node's clone of project what commit lacks there, as a bundle in pieces.
-func (r *Registry) sendCommit(node, project, top, commit, file, send string) error {
+// sendCommit sends node's clone of project what tips lack there, as a bundle in pieces.
+func (r *Registry) sendCommit(node, project, top string, tips []string, file, send string) error {
 	got, err := r.Call(node, "runner.lent.have", map[string]any{"project": project})
 	if err != nil {
 		return err
@@ -162,7 +191,7 @@ func (r *Registry) sendCommit(node, project, top, commit, file, send string) err
 			have = append(have, s)
 		}
 	}
-	sent, err := lentrun.Bundle(top, commit, have, file)
+	sent, err := lentrun.Bundle(top, tips, have, file)
 	if err != nil || !sent {
 		return err
 	}

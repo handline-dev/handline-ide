@@ -154,6 +154,15 @@ def processes(run: Path) -> list[str]:
             if mentions(line, run) and str(os.getpid()) != line.split()[0]]
 
 
+def stores(run: Path, protected: Path = PROTECTED) -> list[Path]:
+    """The entries of the real protected store named after a home under run: run's whole path, so another directory whose name
+    starts with the slot's (a past scheme's /tmp/hlc-0i9-x beside /tmp/hlc.0, both -tmp-hlc-0...) is not taken for it."""
+    if not protected.is_dir():
+        return []
+    mark = slug(run.resolve())
+    return [p for p in sorted(protected.iterdir()) if p.name == mark or p.name.startswith(mark + "-")]
+
+
 def tmux_servers(run: Path) -> list[str]:
     left = []
     for sock in sorted(run.glob("tmux-*/*")):
@@ -182,9 +191,7 @@ def end(run: Path, interrupted: bool = False) -> int:
     found += [f"tmux server: {s}" for s in tmux_servers(run)]
     if not interrupted:
         found += [f"temp file: {p}" for p in sorted((run / "tmp").iterdir()) if p.name != "node-compile-cache"]
-    mark = slug(run.resolve())
-    if PROTECTED.is_dir():
-        found += [f"real protected store: {p}" for p in sorted(PROTECTED.iterdir()) if mark in p.name]
+    found += [f"real protected store: {p}" for p in stores(run)]
     if found:
         print(f"tools/leakcheck.py: the run left {len(found)} thing(s) behind:", file=sys.stderr)
         for line in found:

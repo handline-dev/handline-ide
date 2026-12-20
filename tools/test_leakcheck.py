@@ -126,6 +126,17 @@ class Mentions(unittest.TestCase):
         self.assertFalse(leakcheck.mentions("tmux -S /tmp/hlc.01/s", slot))
 
 
+    def test_a_protected_store_is_the_runs_only_under_its_whole_path(self):
+        with tempfile.TemporaryDirectory() as base:
+            protected = Path(base) / "protected"
+            run = Path(base) / "hlc.0"
+            run.mkdir()
+            mark = leakcheck.slug(run.resolve())
+            for name in (mark + "-tmp-home", mark + "i9-goyo-tmp-home", mark + "1-tmp-home", "-other" + mark + "-tmp-home"):
+                (protected / name).mkdir(parents=True)
+            self.assertEqual([p.name for p in leakcheck.stores(run, protected)], [mark + "-tmp-home"])
+
+
 class SweepKept(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp()).resolve()

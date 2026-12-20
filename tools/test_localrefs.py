@@ -61,6 +61,16 @@ class Emails(unittest.TestCase):
             self.assertEqual(r.returncode, want, (env, r.stderr))
 
 
+    def test_the_identity_a_lent_run_is_sent_stands_for_gh_and_must_be_a_noreply(self):
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "localrefs.py")
+        env = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": ME, "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": ME,
+               "PATH": "/usr/bin:/bin"}  # no gh on it: the sent identity is the only answer
+        for sent, want in ((ME, 0), ("8+someone@users.noreply.github.com", 1), ("me@corp.test", 1)):
+            r = subprocess.run([sys.executable, script, "ident"], env={**env, "HANDLINE_PUSH_IDENTITY": sent}, capture_output=True, text=True)
+            self.assertEqual(r.returncode, want, (sent, r.stderr))
+        self.assertIn("not a noreply address", r.stderr)
+
+
 class Diff(unittest.TestCase):
     def test_a_mention_in_prose_is_refused(self):
         got = localrefs.scan_diff(diff("docs/a.md", "a comment naming @human opens an ask", "write `@human`"), [])

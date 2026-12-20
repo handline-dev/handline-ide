@@ -109,6 +109,7 @@ func TestOriginHeadIsNamedOnlyWhenItNamesNoBranchOfOrigin(t *testing.T) {
 		tgit(t, clone, "push", "-q", "origin", def+":trunk")
 		tgit(t, clone, "remote", "set-head", "origin", "trunk")
 		tgit(t, bare, "branch", "-D", "trunk")
+		tgit(t, clone, "config", "remote.origin.followRemoteHEAD", "never") // a fetch of git 2.50 points a dangling origin/HEAD back at the remote's own; 2.54 does not
 		tgit(t, clone, "fetch", "-q", "--prune", "origin")
 		if got := originHeadOf(clone); got != "origin/trunk" {
 			t.Fatalf("%s: the name of a branch that is gone: %q", def, got)

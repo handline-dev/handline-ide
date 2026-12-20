@@ -233,7 +233,7 @@ func TestUsePlacedElsewhereStreamsTheRunAndExitsAsItDid(t *testing.T) {
 
 // A run that cannot go there, or is refused, runs here once and says why in one line.
 func TestUseThatCannotRunElsewhereRunsHereOnce(t *testing.T) {
-	for _, answer := range []string{`{"home":"on Air, there is no go","machine":"Air","minutes":0}`, `error:no machine of the cluster is named Air`} {
+	for _, answer := range []string{`{"home":"on Air, there is no go","machine":"Air","minutes":0}`, `error:the main computer is restarting`} {
 		r := newRig(t)
 		calls := r.daemon(map[string]string{"lease.take": `{"lease":4,"waited_s":0}`, "lease.release": `{"released":1}`, "lease.run": answer})
 		out, errs, code := r.run(append(asAgent, "HANDLINE_RUN_ON=Air"), "use", "check", "--", "sh", "-c", "echo here; exit 2")
@@ -243,6 +243,21 @@ func TestUseThatCannotRunElsewhereRunsHereOnce(t *testing.T) {
 		if got := calls(); len(got) != 3 {
 			t.Fatalf("calls %v", got)
 		}
+	}
+}
+
+// A run asked for on a machine the cluster does not have is refused with the machines it has: nothing runs.
+func TestUseOnAMachineNotInTheClusterRunsNowhere(t *testing.T) {
+	r := newRig(t)
+	why := `no machine of the cluster is named "Air"; it has "Mac mini"`
+	calls := r.daemon(map[string]string{"lease.take": `{"lease":4,"waited_s":0}`, "lease.release": `{"released":1}`,
+		"lease.run": "error{not_found}:" + why})
+	out, errs, code := r.run(append(asAgent, "HANDLINE_RUN_ON=Air"), "use", "check", "--", "sh", "-c", "echo here")
+	if code != 1 || out != "" || errs != "hl use: "+why+"; nothing ran\n" {
+		t.Fatalf("%q %q %d", out, errs, code)
+	}
+	if got := calls(); len(got) != 3 || got[2]["method"] != "lease.release" {
+		t.Fatalf("calls %v", got)
 	}
 }
 
