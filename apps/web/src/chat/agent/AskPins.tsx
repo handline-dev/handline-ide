@@ -1,4 +1,5 @@
 // Over the chat's message box: the agent's tasks that wait on the viewer, each with what it asks, so it is seen without a scroll.
+import { useAskLine } from '#src/ui/refs.tsx';
 import { useAgents, useTask } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { ChevronRight } from 'lucide-react';
@@ -34,10 +35,8 @@ export function AskPins({ agent }: { agent: string }) {
 function AskPin({ task }: { task: number }) {
   const opens = useOpenable(taskOf(task), { onOpen: () => goToTurnOf(task) });
   const t = useTask(task).data;
-  const ask = t?.turns
-    ?.at(-1)
-    ?.ask?.split('\n')
-    .find((l) => l.trim());
+  const line = useAskLine();
+  const ask = line(t?.turns?.at(-1)?.ask);
   return (
     <li>
       <button

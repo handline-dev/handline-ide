@@ -15,6 +15,12 @@ export function usePreview(): (text: string | null | undefined) => string {
   return useCallback((text: string | null | undefined) => previewText(dir, text), [dir]);
 }
 
+/** A turn's ask as a list shows it under its task: its first line, a leading mention of the viewer dropped. */
+export function useAskLine(): (ask: string | null | undefined) => string {
+  const dir = useDirectory();
+  return useCallback((ask: string | null | undefined) => previewText(dir, ask, { asked: true }), [dir]);
+}
+
 /** A daemon string with its <@key> tokens as names. */
 export function Refs({ text }: { text: string | null | undefined }) {
   const refs = useRefs();

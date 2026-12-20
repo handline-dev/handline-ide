@@ -1,5 +1,6 @@
 // Why an agent at rest waits: one line at its chat's foot, rows in its hover cards, both naming the tasks in one order (waitOrder); and
 // what it asks the viewer, a row per task with its ask.
+import { useAskLine } from '#src/ui/refs.tsx';
 import { useNameOf, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import { isPerson, isPersonKey, type LaterAt, laterWhen } from '@handline/app-core/shared';
@@ -127,15 +128,9 @@ export function WaitsRows({ agent, tasks }: { agent: string; tasks: readonly Wai
 /** How many asks a hover card lists before "+N more". */
 const ASK_ROWS = 2;
 
-/** The first line with words of what a task's open turn asks the viewer `me`, as the Tasks list shows it after "Your turn:"; none
- *  while the turn on top is not theirs. */
-export const askOf = (t: Task | undefined, me: string): string | undefined =>
-  t?.turns?.length && isPerson(t.acting ?? '', me)
-    ? t.turns
-        ?.at(-1)
-        ?.ask?.split('\n')
-        .find((l) => l.trim())
-    : undefined;
+/** What a task's open turn asks the viewer `me`, as `line` writes it; none while the turn on top is not theirs. */
+export const askOf = (t: Task | undefined, me: string, line: (ask: string | undefined) => string): string | undefined =>
+  t?.turns?.length && isPerson(t.acting ?? '', me) ? line(t.turns.at(-1)?.ask) || undefined : undefined;
 
 /** A hover card's "Your turn · N": a row per task on the viewer, its number and title over its ask; a click opens it at the ask. */
 export function AsksRows({ tasks }: { tasks: readonly Waited[] }) {
@@ -158,7 +153,8 @@ export function AsksRows({ tasks }: { tasks: readonly Waited[] }) {
 function AskRow({ id, task }: { id: number; task: Task | undefined }) {
   const opens = useOpenable(taskOf(id), { onOpen: () => goToTurnOf(id) });
   const me = useMe();
-  const ask = askOf(task, me);
+  const line = useAskLine();
+  const ask = askOf(task, me, line);
   return (
     <button
       type="button"

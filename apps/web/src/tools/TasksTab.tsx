@@ -16,7 +16,7 @@ import { Across, InCluster, type Of } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Page } from '#src/ui/Page.tsx';
-import { useRefs } from '#src/ui/refs.tsx';
+import { useAskLine, useRefs } from '#src/ui/refs.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, grouped, look } from '#src/ui/taskLook.tsx';
@@ -286,18 +286,14 @@ function Row({
   const s = look(t, me);
   const lease = useLeaseWaits().get(t.id);
   const refs = useRefs();
+  const askLine = useAskLine();
   const now = useNow(60_000);
   const words = waitWords(t, kids, now);
   const held: ReactNode = lease ? <LeaseChip wait={lease} task={t.id} /> : typeof words === 'string' ? refs(words) : words;
   const yours = foundersTurn(t, me);
   // The assignee is left out while the list is already that agent's.
   const chain = turnChain(t, me, nameOf);
-  const ask = yours
-    ? t.turns
-        ?.at(-1)
-        ?.ask?.split('\n')
-        .find((l) => l.trim())
-    : undefined;
+  const ask = yours ? askLine(t.turns?.at(-1)?.ask) || undefined : undefined;
   const detail = ask
     ? [`${t.waiting?.on === 'later' ? 'Later' : 'Your turn'}: ${ask}`]
     : [

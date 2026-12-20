@@ -36,3 +36,12 @@ test('no text is an empty line', () => {
   assert.equal(previewText(dir, null), '');
   assert.equal(previewText(dir, undefined), '');
 });
+
+test("a turn's ask line drops a leading mention of the viewer and names any other", () => {
+  const me = { ...dir, me: 'p1' };
+  assert.equal(previewText(me, '\n<@p1> The story, as I read it\nmore', { asked: true }), 'The story, as I read it');
+  assert.equal(previewText(me, '<@human>: Pick one', { asked: true }), 'Pick one');
+  assert.equal(previewText(me, '<@a10> and <@p1> agree', { asked: true }), '@ui and @You agree');
+  assert.equal(previewText(dir, '<@p1> Look', { asked: true }), '@Sam Look');
+  assert.equal(previewText(me, undefined, { asked: true }), '');
+});
