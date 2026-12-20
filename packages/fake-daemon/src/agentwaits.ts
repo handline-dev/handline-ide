@@ -28,7 +28,7 @@ export function waitsOn({
     return 'queued';
   };
   const found: Waited[] = [];
-  const add = (t: Row, holder: string, held: number) => {
+  const add = (t: Row, holder: string | null, held: number) => {
     if (!found.some((f) => f.task === t.id))
       found.push({ task: t.id, state: stateOf(t), acting: holder === 'gate' ? null : holder, for: held });
   };
@@ -48,7 +48,7 @@ export function waitsOn({
     if (!on.length) return null;
     for (const id of on) {
       const b = live.find((r) => r.id === id)!;
-      const holder = b.state === 'draft' && acting(b) === b.to ? FOUNDER : acting(b);
+      const holder = b.state === 'draft' && acting(b) === b.to ? null : acting(b); // a draft with no turn on it waits on no one
       if (holder !== agent) add(b, holder, t.id);
     }
   }

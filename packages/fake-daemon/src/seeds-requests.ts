@@ -16,7 +16,7 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       { task: 1787, reason: 'needs the list' },
     ];
   },
-  /** A founder's turn that holds a task up, and a draft queued work waits on, which is no row of theirs. */
+  /** A founder's turn that holds a task up, and a draft queued work waits on with no turn on it, which is no row of theirs: its opener's. */
   'held-turn': (d) => {
     const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
     d.tasks.seed({
@@ -27,8 +27,8 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       state: 'draft',
       status: {
         state: 'waiting',
-        reason: 'you',
-        text: 'waits for you to run it: T3951 waits on it', // local-ref-ok: a fixture task number
+        reason: 'opener',
+        text: 'draft: architect has not queued it',
         until: null,
         since: ago(19 * 60),
         tasks: [],

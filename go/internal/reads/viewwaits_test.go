@@ -72,9 +72,9 @@ func TestAgentViewSaysWhatItsHeldTasksWaitOn(t *testing.T) {
 	}
 
 	e, bob, amy = setup(t)
-	// bob's child 7 is amy's draft: it waits for the founder to run it.
+	// bob's child 7 is amy's draft with no turn on it: nothing asks for its Run, so it waits on no one.
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, parent_task) VALUES(7, 'g', ?, ?, 1, 1)", amy, bob)
-	if got := waits(t, e, bob); got != "map[holder:p1 more:0 task:7]" {
+	if got := waits(t, e, bob); got != "map[holder:<nil> more:0 task:7]" {
 		t.Fatalf("a draft child: %s", got)
 	}
 	// amy acts on bob's 1 as a turn, and it waits on her draft: her own 2 and 3 wait on nothing.
@@ -84,7 +84,7 @@ func TestAgentViewSaysWhatItsHeldTasksWaitOn(t *testing.T) {
 	}
 	run(t, e, "UPDATE tasks SET done_evidence = 'x' WHERE id IN (2, 3)")
 	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(?, json_object('name', ?, 'state', 'idle'), 0)`, amy, amy)
-	if got := waits(t, e, amy); got != "map[holder:p1 more:0 task:7]" {
+	if got := waits(t, e, amy); got != "map[holder:<nil> more:0 task:7]" {
 		t.Fatalf("the turn's agent waits on what the task waits on: %s", got)
 	}
 	run(t, e, `UPDATE agent_view SET view = json_set(view, '$.state', 'running') WHERE agent = ?`, amy)
@@ -137,7 +137,10 @@ func TestAgentViewListsEveryTaskItWaitsOn(t *testing.T) {
 			t.Fatalf("%s: %q, founder %v; want %q, founder %v", when, got, w["founder"], want, founder)
 		}
 	}
-	check("three drafts and a queued task", onPerson, "62 draft p1 for 19", "63 draft p1 for 19", "64 draft p1 for 19", "61 queued "+lander+" for 70")
+	check("three drafts with no turn and a queued task", onAgents, "62 draft <nil> for 19", "63 draft <nil> for 19", "64 draft <nil> for 19", "61 queued "+lander+" for 70")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(63, 1, 'p1', 'run it?', ?, 1)", lead)
+	check("the founder's turn on a draft", onPerson, "62 draft <nil> for 19", "63 draft p1 for 19", "64 draft <nil> for 19", "61 queued "+lander+" for 70")
+	run(t, e, "DELETE FROM task_turns")
 
 	run(t, e, "UPDATE tasks SET queued_by = 'p1', sent_at = 1 WHERE id IN (62, 63, 64)")
 	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'WORKING', 0, 62), (?, 'WORKING', 0, 61)", town, lander)

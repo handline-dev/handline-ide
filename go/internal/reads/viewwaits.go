@@ -159,7 +159,7 @@ func (e *Env) heldWaits(agent string, tasks []row, on map[int64][]int64, byID ma
 			return nil
 		}
 		for _, x := range on[t.i("id")] {
-			if h := e.blockerHolder(byID[x], b); h != agent {
+			if h := blockerHolder(byID[x], b); h != agent {
 				add(x, h, t.i("id"))
 			}
 		}
@@ -170,10 +170,11 @@ func (e *Env) heldWaits(agent string, tasks []row, on map[int64][]int64, byID ma
 	return w
 }
 
-// blockerHolder is who a blocker waits on: a draft with no turn on it waits for the founder to run it, any other task on who acts on it.
-func (e *Env) blockerHolder(t row, b *board) string {
+// blockerHolder is who a blocker waits on: a draft with no turn on it waits on no one, as nothing asks for its Run (a person's turn on its
+// story is counted where the story is held); any other task waits on who acts on it.
+func blockerHolder(t row, b *board) string {
 	if b.state(t) == "draft" && actingOf(t) == t.str("owner") {
-		return e.For("").person() // the stream logs this row once, as the owner reads it
+		return ""
 	}
 	return actingOf(t)
 }

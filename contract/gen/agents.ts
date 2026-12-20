@@ -89,7 +89,7 @@ export type AgentView = {
   waits_on?: {
     /** The first task the agent's held tasks wait on: a task one of them is blocked by or is the parent of, or a held task on another's turn. */
     task: number;
-    /** The key of the agent or person acting on that task now (p1 for the founder's turn), the founder's for a draft with no turn on it, which waits for them to run it; null when none does. */
+    /** The key of the agent or person acting on that task now (p1 for the founder's turn); null when none does, as for a draft with no turn on it, which nothing asks to run. */
     holder: (AgentRef | PersonRef) | null;
     /** How many other tasks they wait on. */
     more: number;
@@ -105,7 +105,7 @@ export type AgentView = {
       /** Present while the cluster's owner has the task put off, as its For you items carry it (every item on the task put off; the task's own item says until when; a draft waited on for its Run takes its story's, whose item asks for the Run): it is not their turn until then. Absent once the put-off ends, and from a daemon that does not send it. agent.changed sends it again when the person puts it off or brings it back; the apps return it on their clock at until. */
       later?: Later;
     }[];
-    /** Whether any of tasks waits on a person: its state is waiting, or a person is its acting (a draft with no turn on it, a person's turn, a person's own task). Absent from a daemon that does not send it. */
+    /** Whether any of tasks waits on a person: its state is waiting, or a person is its acting (a person's turn, a person's own task). Absent from a daemon that does not send it. */
     founder?: boolean;
   } | null;
   /** The steps done and in all of `task`, as its holder last gave them with a progress note (Task.todo); null without a task or a count. agent.changed sends it again when the count moves. Absent from a daemon that does not serve it. */

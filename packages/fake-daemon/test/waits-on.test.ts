@@ -37,15 +37,15 @@ test('waits_on names the first task an idle agent’s held tasks all wait on, as
     await waits(),
     {
       task: 9102,
-      holder: FOUNDER,
+      holder: null,
       more: 1,
       tasks: [
-        { task: 9102, state: 'draft', acting: FOUNDER, for: 9101 },
+        { task: 9102, state: 'draft', acting: null, for: 9101 },
         { task: 9103, state: 'queued', acting: 'other', for: 9101 },
       ],
-      founder: true,
+      founder: false,
     },
-    'a draft with no turn waits for the founder to run it',
+    'a draft with no turn waits on no one',
   );
   daemon.tasks.find(9102).state = 'done';
   daemon.tasks.find(9103).state = 'done';

@@ -322,7 +322,7 @@
             "type": "null"
            }
           ],
-          "description": "The key of the agent or person acting on that task now (p1 for the founder's turn), the founder's for a draft with no turn on it, which waits for them to run it; null when none does."
+          "description": "The key of the agent or person acting on that task now (p1 for the founder's turn); null when none does, as for a draft with no turn on it, which nothing asks to run."
          },
          "more": {
           "type": "integer",
@@ -384,7 +384,7 @@
          },
          "founder": {
           "type": "boolean",
-          "description": "Whether any of tasks waits on a person: its state is waiting, or a person is its acting (a draft with no turn on it, a person's turn, a person's own task). Absent from a daemon that does not send it."
+          "description": "Whether any of tasks waits on a person: its state is waiting, or a person is its acting (a person's turn, a person's own task). Absent from a daemon that does not send it."
          }
         },
         "required": [

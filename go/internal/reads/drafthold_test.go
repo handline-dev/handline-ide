@@ -118,7 +118,8 @@ func TestAWarningAboutADraftWaitsUntilItIsQueued(t *testing.T) {
 	}
 }
 
-// The task page still says what waits on a draft, as only the founder runs it; one nothing waits on is its opener's.
+// The task page says what waits on a draft a turn asks the founder to run, as only the founder runs it; one with no turn on it, or one
+// nothing waits on, is its opener's.
 func TestADraftsStatusSaysWhatWaitsOnIt(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -126,6 +127,7 @@ func TestADraftsStatusSaysWhatWaitsOnIt(t *testing.T) {
 		"(1, 'draft', 'bob', 'p1', 10, NULL, NULL), (2, 'waits', 'amy', 'amy', 20, 'amy', 40), (3, 'waits too', 'amy', 'amy', 20, 'amy', 30), "+
 		"(4, 'alone', 'bob', 'amy', 10, NULL, NULL), (5, 'draft too', 'bob', 'p1', 10, NULL, NULL), (6, 'waits alone', 'amy', 'amy', 20, 'amy', 40)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 50), (3, 2, 60), (6, 5, 70)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'run it?', 'bob', 1)")
 	got, err := e.Tasks([]int64{1, 4, 5})
 	if err != nil {
 		t.Fatal(err)
@@ -136,8 +138,15 @@ func TestADraftsStatusSaysWhatWaitsOnIt(t *testing.T) {
 	if s := fmt.Sprint(got[4]["status"]); !strings.Contains(s, "draft: amy has not queued it") {
 		t.Fatalf("nothing waits: its opener's: %s", s)
 	}
-	if s := fmt.Sprint(got[5]["status"]); !strings.Contains(s, "waits for you to run it: T6 waits on it") {
-		t.Fatalf("one task waits: %s", s)
+	if s := fmt.Sprint(got[5]["status"]); !strings.Contains(s, "draft: Owner has not queued it") {
+		t.Fatalf("a task waits but no turn asks for its Run: its opener's: %s", s)
+	}
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(5, 1, 'amy', 'look', 'bob', 1)")
+	if got, err = e.Tasks([]int64{5}); err != nil {
+		t.Fatal(err)
+	}
+	if s := fmt.Sprint(got[5]["status"]); !strings.Contains(s, "has not queued it") {
+		t.Fatalf("an agent's turn asks the founder nothing: %s", s)
 	}
 }
 
