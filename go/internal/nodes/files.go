@@ -36,14 +36,16 @@ type Hold struct {
 // LaunchFunc builds the launch hl launch on node asks for agent (session.launch_prepare's params): a refusal is an *rpc.Error.
 type LaunchFunc func(node, agent string, params map[string]any) (*Launched, error)
 
-// SharedItems are the shared files every claude account sees, under shared/.claude (team's shared items, plugins left out: each machine
-// keeps its own).
-var SharedItems = []string{"settings.json", "CLAUDE.md", "skills", "agents", "commands"}
+// sharedByVendor is the shared files the accounts see, by vendor, under shared/<vendor's config folder> (team's shared items, plugins
+// left out: each machine keeps its own). Codex accounts link Claude's skills and commands, so only its own AGENTS.md is listed for it.
+var sharedByVendor = map[string][]string{team.DefaultVendor: {"settings.json", "CLAUDE.md", "skills", "agents", "commands"}, "codex": {"AGENTS.md"}}
 
 func (r *Registry) sharedItems() []string {
 	var out []string
-	for _, it := range SharedItems {
-		out = append(out, filepath.Join(r.Home, "shared", team.ConfigDirName(team.DefaultVendor), it))
+	for vendor, items := range sharedByVendor {
+		for _, it := range items {
+			out = append(out, filepath.Join(r.Home, "shared", team.ConfigDirName(vendor), it))
+		}
 	}
 	return out
 }

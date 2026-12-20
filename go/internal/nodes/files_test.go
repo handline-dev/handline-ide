@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/handline/handline/go/internal/homefiles"
@@ -28,5 +29,16 @@ func TestPathsUnderTheMastersHomeAreTheRunnersAndAttachmentsAreFound(t *testing.
 	}
 	if got := swap(`["Read(//m/hm/k/**)","Read(/x/m/hm)"]`, "/m/hm", "/r/h"); got != `["Read(//r/h/k/**)","Read(/x/m/hm)"]` {
 		t.Fatalf("a permission rule's path: %q", got)
+	}
+}
+
+// The shared items a runner is sent hold the Codex instructions a person brought, beside the Claude ones, so a Codex agent launched on a
+// runner reads them too.
+func TestTheSharedItemsHoldTheCodexInstructions(t *testing.T) {
+	got := (&Registry{Home: "/m/home"}).sharedItems()
+	for _, want := range []string{"/m/home/shared/.claude/CLAUDE.md", "/m/home/shared/.claude/skills", "/m/home/shared/.codex/AGENTS.md"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("%s is not among the shared items: %q", want, got)
+		}
 	}
 }

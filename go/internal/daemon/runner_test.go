@@ -228,6 +228,8 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 	write(skill, "skill-v1")
 	mcp := `{"mcpServers":{"gone":{"command":"zz-not-on-this-runner"},"web":{"url":"https://x.example/mcp"}}}`
 	write(paths.MCPConfig(mhome), mcp)
+	codexInstructions := filepath.Join(mhome, "shared", ".codex", "AGENTS.md")
+	write(codexInstructions, "codex-instructions-3")
 	write(attached, "attached-7")
 	var asked map[string]any
 	master.nodes.Launch = func(n, agent string, params map[string]any) (*nodes.Launched, error) {
@@ -272,6 +274,9 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(paths.MCPConfig(rhome)); string(b) != mcp {
 		t.Fatalf("the runner's MCP config: %s", b)
+	}
+	if b, _ := os.ReadFile(strings.Replace(codexInstructions, mhome, rhome, 1)); string(b) != "codex-instructions-3" {
+		t.Fatalf("the runner's Codex instructions: %q", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(rdir, "memory", "new.md")); strings.TrimSpace(string(b)) != "up-9" {
 		t.Fatalf("the session did not write its memory on the runner: %q", b)
