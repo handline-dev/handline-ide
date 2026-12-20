@@ -16,6 +16,9 @@ about the software, the licence wins. You can use the software without our servi
 
 By signing in, you agree to these terms. If you use the service for a company, you confirm you may agree for it.
 
+We offer the service in the United States. You can sign in from anywhere, but a paid plan is sold only to a billing address in the
+United States.
+
 ## 2. Your account
 
 - You sign in with Google or GitHub. Keep that account safe. You are responsible for what is done on the devices you connect.
@@ -64,6 +67,8 @@ amount, past which it is slower. We may change limits to keep the service workin
 ## 7. Price
 
 The service is free today. If we start to charge for something you use, we will tell you first, and you will pay only if you choose to.
+A paid plan is sold only to a billing address in the United States. A purchase with a billing address anywhere else is cancelled
+and refunded.
 
 ## 8. Changes and ending
 
@@ -88,8 +93,8 @@ Some places do not allow these limits. Nothing here removes rights you have as a
 
 ## 11. Law
 
-The law of Wyoming, United States, applies, and the state and federal courts in Wyoming hear disputes. If you are a consumer, you keep the protection of the law
-where you live and may bring a claim there.
+The law of Wyoming, United States, applies, and the state and federal courts in Wyoming hear disputes. If you are a consumer, you keep any protection,
+including where you may bring a claim, that the law where you live gives you and does not let an agreement take away.
 
 ## 12. The rest
 

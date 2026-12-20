@@ -151,7 +151,7 @@ Handline. A server without Stripe keys answers both with `503 not_configured`.
 Stripe calls `POST /stripe/webhook`, signed. A subscription's event sets the account's plan from the subscription
 as Stripe has it then: active while it is active, trialing or past due (Stripe retrying the card), with the end of its
 period as the renewal date; a plan a newer subscription keeps active is not ended by an older one ending. A completed
-checkout whose billing country is not one where Stripe files the tax is cancelled at once and refunded.
+checkout whose billing country is not the United States is cancelled at once and refunded.
 
 The plan sets the allowance a relay token carries (see Allowance).
 

@@ -78,9 +78,8 @@ websites you or your agents open, and git hosts such as GitHub have their own pr
 - Deleted data can stay in our host's automatic database backups for up to 7 days.
 - What is on your own computers is yours to delete. We cannot reach it.
 
-You can use these rights wherever you live. Depending on where you live, you may also have the right to object to or limit our use of
-your data, to take it elsewhere, and to complain to your local data protection authority. We will not treat you worse for using
-a right.
+You can use these rights wherever you live. The law where you live may give you more, such as the right to object to or limit our
+use of your data, or to take it elsewhere; write to us and we will honour it. We will not treat you worse for using a right.
 
 ## Why we may use your data
 
