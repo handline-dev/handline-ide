@@ -3,8 +3,7 @@ import type { Account, Window } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
 import { useAccounts, useAgentDetail, usePending, useServes, useWrite } from '@handline/app-data';
-import { ArrowLeftRight, Ban, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, KeyRound } from 'lucide-react';
-import { useAccountPin } from '#src/chat/agent/accountPin.ts';
+import { ArrowLeftRight, Ban, ChevronDown, ChevronRight, Gauge, TriangleAlert, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { CardAction, chip, MenuFact, MenuHeading, MenuRule } from '#src/chat/agent/menuParts.tsx';
 import { focusIn } from '#src/layout/focus.ts';
@@ -67,7 +66,6 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
         </>
       )}
       <MenuRule />
-      <PinItem agent={agent} />
       <MoveTo agent={agent} account={account} />
       <CardAction icon={<Gauge size={14} />} {...usage}>
         Open usage
@@ -140,18 +138,6 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
           );
         })}
     </>
-  );
-}
-
-/** "Pin to this account": the agent stays on this account at a limit and waits for its reset, instead of moving. */
-function PinItem({ agent }: { agent: string }) {
-  const pin = useAccountPin(agent);
-  if (!pin.ready) return null;
-  return (
-    <CardAction icon={<Pin size={14} />} aria-pressed={pin.pinned} disabled={pin.saving} onClick={() => pin.set(!pin.pinned)}>
-      <span className="flex-1 text-left">Pin to this account</span>
-      {pin.pinned && <Check size={14} className="text-accent" aria-hidden />}
-    </CardAction>
   );
 }
 

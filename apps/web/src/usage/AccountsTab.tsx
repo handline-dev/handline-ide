@@ -11,7 +11,7 @@ import { removeAccount, renameAccount } from '#src/usage/AccountParts.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import type { Account } from '@handline/client';
 import { loginRunning } from '@handline/app-core/usage';
-import { olderCall, useAccounts, useAccountUsage, useSettings, useWrite } from '@handline/app-data';
+import { olderCall, useAccounts, useAccountUsage, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ChevronDown, ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
@@ -27,49 +27,8 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
 import { Refs } from '#src/ui/refs.tsx';
-import { Toggle } from '#src/ui/Toggle.tsx';
+import { PlacementSetting } from '#src/usage/Placement.tsx';
 import { UsePolicy } from '#src/usage/UsePolicy.tsx';
-
-/** Whether the daemon places and moves agents across the accounts (auto, the default) or leaves them where the person put them, waiting
- * at a wall for its reset (manual): the daemon's account_split setting. */
-function SplitSetting() {
-  const settings = useSettings();
-  const save = useSetOne();
-  const manual = (settings.data?.values as Record<string, unknown> | undefined)?.account_split === 'manual';
-  return (
-    <AutoSwitch
-      name="Split work across accounts"
-      manual={manual}
-      ready={settings.isSuccess}
-      save={save}
-      pick={(v) => save.set('account_split', v)}
-    />
-  );
-}
-
-/** A setting of two choices, Auto and Manual, as a switch that is on for Auto. */
-function AutoSwitch({
-  name,
-  manual,
-  ready,
-  save,
-  pick,
-}: {
-  name: string;
-  manual: boolean;
-  ready: boolean;
-  save: { isPending: boolean };
-  pick: (v: 'auto' | 'manual') => void;
-}) {
-  return (
-    <section className="flex items-center justify-between gap-6 px-4 py-3">
-      <div className="min-w-0">
-        <h3 className="text-sm text-fg">{name}</h3>
-      </div>
-      <Toggle label={name} on={!manual} disabled={!ready || save.isPending} onChange={(on) => pick(on ? 'auto' : 'manual')} />
-    </section>
-  );
-}
 
 /** `focus`: an account whose card opens and scrolls into view. */
 export function AccountsTab({ focus }: { focus?: string }) {
@@ -121,7 +80,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
           <h2 className="pt-6 text-base font-semibold text-fg">Settings</h2>
           <div className="flex flex-col divide-y divide-border border-y border-border">
             <UsePolicy />
-            <SplitSetting />
+            <PlacementSetting />
           </div>
         </div>
       </Page>

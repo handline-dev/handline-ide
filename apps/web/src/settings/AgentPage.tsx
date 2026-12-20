@@ -5,10 +5,9 @@ import type { ReactNode } from 'react';
 import { useLessons, useWrite } from '@handline/app-data';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Block, Setting } from '#src/settings/Meter.tsx';
+import { Block } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { Toggle } from '#src/ui/Toggle.tsx';
 import { Memory, Role } from '#src/settings/AgentContext.tsx';
 import { AllowRules } from '#src/settings/AllowRules.tsx';
 import { Sandbox } from '#src/settings/SandboxBlock.tsx';
@@ -16,7 +15,6 @@ import { Schedules } from '#src/settings/Schedules.tsx';
 import { AgentReach, AgentValues } from '#src/settings/AgentSettings.tsx';
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
-import { useAccountPin } from '#src/chat/agent/accountPin.ts';
 
 /** Lessons shown before the rest fold into "N more". */
 const SHOWN = 8;
@@ -33,7 +31,6 @@ export function AgentPage({ agent, bar }: { agent: string; bar?: ReactNode }) {
       <Lessons agent={agent} />
       <Schedules agent={agent} />
       <AllowRules agent={agent} />
-      <AccountPin agent={agent} />
       <Sandbox agent={agent} />
       <AgentReach agent={agent} />
     </SettingsPage>
@@ -85,19 +82,6 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
           {all ? 'Fewer' : `${items.length - SHOWN} more`}
         </button>
       )}
-    </Block>
-  );
-}
-
-/** Whether the daemon may move the agent to another account near a limit, or it stays on its own and waits for the reset. */
-function AccountPin({ agent }: { agent: string }) {
-  const pin = useAccountPin(agent);
-  if (!pin.ready) return null;
-  return (
-    <Block title="Account">
-      <Setting title="Pin to this account">
-        <Toggle label="Pin to this account" on={pin.pinned} disabled={pin.saving} onChange={pin.set} />
-      </Setting>
     </Block>
   );
 }

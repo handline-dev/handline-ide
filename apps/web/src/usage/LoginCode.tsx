@@ -3,10 +3,11 @@ import { useKept } from '@handline/app-react';
 import { loginRunning } from '@handline/app-core/usage';
 import { useAccounts, useWrite, why } from '@handline/app-data';
 import { Check } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
+import { PlacementAsk } from '#src/usage/Placement.tsx';
 
 type Started = { url: string; login_id: string };
 
@@ -26,26 +27,34 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
   const [code, setCode] = useKept('login:code', '');
   const a = useAccounts().data?.accounts.find((x) => x.name === name);
   const ended = a?.login?.login_id === loginId && !loginRunning(a);
+  // The account's person still to say how their agents are placed: the dialog stays past the code, and asks once the login is done.
+  const placing = !!a?.placement_ask;
+  const [asking, setAsking] = useState(false);
+  const ask = asking || (ended && a?.login?.state === 'done' && placing);
+  if (ask && !asking) setAsking(true);
   useEffect(() => {
     if (!ended) return;
     finished.current = true;
-    close(true);
-  }, [ended, close]);
+    if (!ask) close(true);
+  }, [ended, ask, close]);
   const submit = () => {
     if (!code.trim()) return;
     sendCode.mutate(
       { login_id: loginId, code: code.trim() },
       {
         onSuccess: () => {
+          if (placing) return;
           finished.current = true;
           close(true);
         },
       },
     );
   };
+  const title = `Log in to ${a?.label ?? name}`;
+  if (ask) return <PlacementAsk title={title} account={name} close={() => close(true)} />;
   return (
     <ModalFrame
-      title={`Log in to ${a?.label ?? name}`}
+      title={title}
       description={
         <>
           Finish in the opened browser tab{a?.email ? ` as ${a.email}` : ''}, then paste its code{' '}
@@ -58,7 +67,13 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" icon={<Check />} disabled={!code.trim()} busy={sendCode.isPending} onClick={submit}>
+          <Button
+            variant="primary"
+            icon={<Check />}
+            disabled={!code.trim()}
+            busy={sendCode.isPending || (sendCode.isSuccess && !ended)}
+            onClick={submit}
+          >
             Submit
           </Button>
         </>
@@ -69,7 +84,7 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
           autoFocus
           autoComplete="off"
           value={code}
-          disabled={sendCode.isPending}
+          disabled={sendCode.isPending || sendCode.isSuccess}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
         />

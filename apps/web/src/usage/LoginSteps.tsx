@@ -2,11 +2,12 @@
 import { useKept } from '@handline/app-react';
 import { useAccounts, useGithub, useWrite, why } from '@handline/app-data';
 import { Check, ExternalLink } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
+import { PlacementAsk } from '#src/usage/Placement.tsx';
 
 type Started = { url: string; login_id: string; device_code?: string };
 
@@ -24,8 +25,9 @@ export function openGithubSteps(title: string, started: Started) {
 
 type EndState = 'waiting' | 'code_sent' | 'done' | 'failed' | 'cancelled' | undefined;
 
-/** Closes the dialog once the login is done or cancelled; a failed one stays, to say why. Closed while the login runs, it ends the login. */
-function useLoginEnd(state: EndState, close: Close<true>, cancel: () => void) {
+/** Closes the dialog once the login is done or cancelled; a failed one stays, to say why. Closed while the login runs, it ends the login.
+ * `stay`: a done login that leaves the dialog open, for the placement ask. */
+function useLoginEnd(state: EndState, close: Close<true>, { cancel, stay = false }: { cancel: () => void; stay?: boolean }) {
   const now = useRef({ state, cancel });
   useEffect(() => {
     now.current = { state, cancel };
@@ -38,17 +40,23 @@ function useLoginEnd(state: EndState, close: Close<true>, cancel: () => void) {
     [],
   );
   useEffect(() => {
-    if (state === 'done' || state === 'cancelled') close(true);
-  }, [state, close]);
+    if ((state === 'done' && !stay) || state === 'cancelled') close(true);
+  }, [state, close, stay]);
 }
 
 function AccountSteps({ title, account, started, close }: { title: string; account: string; started: Started; close: Close<true> }) {
   const sendCode = useWrite('account.login_code', account);
   const cancel = useWrite('account.login_cancel', account);
-  const row = useAccounts().data?.accounts.find((x) => x.name === account)?.login;
+  const added = useAccounts().data?.accounts.find((x) => x.name === account);
+  const row = added?.login;
   const login = row?.login_id === started.login_id ? row : undefined;
-  useLoginEnd(login?.state, close, () => cancel.mutate({ login_id: started.login_id }));
+  // Asked once the login ends, while the account's person has no placement of their own; kept up until they answer.
+  const [asking, setAsking] = useState(false);
+  const ask = asking || (login?.state === 'done' && !!added?.placement_ask);
+  if (ask && !asking) setAsking(true);
+  useLoginEnd(login?.state, close, { cancel: () => cancel.mutate({ login_id: started.login_id }), stay: ask });
   const [code, setCode] = useKept('login:code', '');
+  if (ask) return <PlacementAsk title={title} account={account} close={() => close(true)} />;
   const failed = login?.state === 'failed';
   const error = failed ? `Login failed: ${login.reason ?? ''}` : why(sendCode.error);
   if (started.device_code)
@@ -87,7 +95,7 @@ function GithubSteps({ title, started, close }: { title: string; started: Starte
   const cancel = useWrite('github.connect_cancel');
   const row = useGithub().data?.login;
   const login = row?.login_id === started.login_id ? row : undefined;
-  useLoginEnd(login?.state, close, () => cancel.mutate({ login_id: started.login_id }));
+  useLoginEnd(login?.state, close, { cancel: () => cancel.mutate({ login_id: started.login_id }) });
   const failed = login?.state === 'failed';
   return (
     <Steps

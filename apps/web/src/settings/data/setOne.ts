@@ -2,7 +2,7 @@
 import { useWrite } from '@handline/app-data';
 import type { SettingKey, SettingValue } from '@handline/client';
 
-export type Scope = { agent?: string; workspace?: string; device?: string; account?: string };
+export type Scope = { agent?: string; workspace?: string; device?: string; account?: string; person?: string };
 
 /** target: writes for the same one (an account's name) go in order. */
 export function useSetOne(target?: string) {
