@@ -13,6 +13,8 @@ export type Tab = From & {
   closable?: boolean;
   /** The tab this one took the place of (a navigate), which leaving it brings back. */
   was?: Tab;
+  /** Shown for now, until something else takes its place: drawn in italics with a pin that keeps it (`keep`). */
+  preview?: boolean;
 };
 /** `back`: the tab `active` was opened from; closing `active` before another tab is shown returns there, else to its neighbour. */
 export type Pane = { kind: 'pane'; id: string; tabs: Tab[]; active: string; back?: string };
@@ -37,6 +39,8 @@ export type Action =
   | { type: 'closeTab'; pane: string; tab: string }
   /** The tab goes back to the one it took the place of; only for a tab that has one (`was`). */
   | { type: 'leave'; pane: string; tab: string }
+  /** A preview tab becomes one that stays. */
+  | { type: 'keep'; pane: string; tab: string }
   /** Tabs of what is gone (a deleted agent or workspace): they leave as dropTabs drops them, with no reopen step. */
   | { type: 'drop'; tabs: string[] }
   | { type: 'split'; pane: string; edge: Edge | 'four' }
@@ -268,6 +272,11 @@ function change(root: Node, action: Action): Node {
         if (!was) return p;
         return { ...p, tabs: p.tabs.map((t) => (t.id === action.tab ? was : t)), active: p.active === action.tab ? was.id : p.active };
       });
+    case 'keep':
+      return onPane(root, action.pane, (p) => ({
+        ...p,
+        tabs: p.tabs.map((t) => (t.id === action.tab ? { ...t, preview: undefined } : t)),
+      }));
     case 'drop':
       return dropTabs(root, new Set(action.tabs));
     case 'closeTab': {

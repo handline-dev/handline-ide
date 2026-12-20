@@ -9,6 +9,7 @@ import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { PaneAgent, PaneFocused, PaneTakes, TabClose } from '#src/layout/openTab.tsx';
+import { PANE_BODY } from '#src/layout/paneGrip.tsx';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
@@ -74,14 +75,17 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
   const root = useRef<HTMLDivElement>(null);
   // Esc and Cmd-W shut it, last, as in a tab bar: a key the chat takes first (closing a list) does not shut the window.
   useLayer({ close: () => near && shutFor(near.key), on: open, escOnly: !nearKeys });
-  useEnterTypes(root, open);
-  useEscapeWalks(root, open);
-  const floats = open && !narrow;
-  const report = useEffectEvent(nearUp);
+  // Where no place is free, it is a preview tab in a window's tab bar (nearTab.ts), which then holds its box.
+  const tabbed = open && !narrow && !!nearBox.pane;
+  const box = () => (tabbed ? document.querySelector<HTMLElement>(`[${PANE_BODY}="${CSS.escape(nearBox.pane ?? '')}"]`) : root.current);
+  useEnterTypes(box, open);
+  useEscapeWalks(box, open);
+  const upKey = open && !narrow ? near.key : null;
+  const report = useEffectEvent((up: boolean) => nearUp(up && near ? { ...near, shut: () => shutFor(near.key) } : null));
   useEffect(() => {
-    report(floats);
+    report(!!upKey);
     return () => report(false);
-  }, [floats]);
+  }, [upKey, near?.opens, near?.title]);
   // Up, or turned to someone else, it has the keys as a window brought up has them; gone, it gives them back.
   const hold = useEffectEvent(nearHold);
   const showing = open ? near.key : null;
@@ -113,7 +117,7 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
     if (near && !key && was.pinned === near.key) dropNear(near.key);
   });
   useLayoutEffect(() => follow(), [near?.key, key, showing, brought]);
-  if (!open) return null;
+  if (!open || tabbed) return null;
   const p = near.person;
   const openHere = (opens: string, title: string, from?: string | null) => {
     stepTown();
@@ -124,7 +128,7 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
   const look = p && looks.get(p.key);
   const agent = agentOf(opensIn(here, near.opens));
   const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: opensIn(here, near.opens) });
-  const box = narrow
+  const frame = narrow
     ? 'inset-x-0 bottom-0 h-1/2 border-t'
     : `rounded-md border shadow-xl ${nearBox.side === 'left' ? 'left-4' : 'right-4'} top-4 bottom-4`;
   return (
@@ -133,7 +137,7 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       data-no-walk
       onPointerDownCapture={() => nearHold(true)}
       onFocusCapture={() => nearHold(true)}
-      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${box} ${nearKeys ? '' : 'unfocused'}`}
+      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${frame} ${nearKeys ? '' : 'unfocused'}`}
       // A layer of its own, as a floating window's (FloatWindow.tsx).
       style={{ width: narrow ? undefined : nearBox.width, willChange: 'opacity' }}
     >
@@ -180,36 +184,38 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
 const PRESSABLE = 'button, a, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])';
 
 /** While `on`, Enter pressed while walking (on nothing that takes it) puts the caret in the box of the window in `root`. */
-function useEnterTypes(root: React.RefObject<HTMLDivElement | null>, on: boolean) {
+function useEnterTypes(root: () => HTMLElement | null, on: boolean) {
+  const find = useEffectEvent(root);
   useEffect(() => {
     if (!on) return;
     const down = (e: KeyboardEvent) => {
       const plain = e.key === 'Enter' && !e.isComposing && !e.shiftKey && !chorded(e);
       if (!plain || notMine(e.target)) return;
       if (e.target instanceof Element && e.target.closest(PRESSABLE)) return;
-      const box = root.current?.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
+      const box = find()?.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
       if (!box) return;
       e.preventDefault();
       box.focus();
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
-  }, [root, on]);
+  }, [on]);
 }
 
 /** While `on`, Esc in the box of the window in `root` gives the keys back to walking, before the box hears it: here it never stops the
  *  agent at work (its stop button does) or shuts the window. */
-function useEscapeWalks(root: React.RefObject<HTMLDivElement | null>, on: boolean) {
+function useEscapeWalks(root: () => HTMLElement | null, on: boolean) {
+  const find = useEffectEvent(root);
   useEffect(() => {
-    const el = root.current;
-    if (!on || !el) return;
+    if (!on) return;
+    // Found as the key comes: a tab bar's body is drawn anew as its window splits or joins.
     const down = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || !(e.target instanceof HTMLTextAreaElement)) return;
+      if (e.key !== 'Escape' || e.isComposing || !(e.target instanceof HTMLTextAreaElement) || !find()?.contains(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       e.target.blur();
     };
-    el.addEventListener('keydown', down, { capture: true });
-    return () => el.removeEventListener('keydown', down, { capture: true });
-  }, [root, on]);
+    document.addEventListener('keydown', down, { capture: true });
+    return () => document.removeEventListener('keydown', down, { capture: true });
+  }, [on]);
 }

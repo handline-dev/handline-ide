@@ -19,6 +19,7 @@ import { useCarry } from '#src/town/carryWindow.ts';
 import { usePush } from '#src/town/pushWindow.ts';
 import { stacked } from '#src/town/columns.ts';
 import { stepTown, type NearStop } from '#src/town/history.ts';
+import { useNearTab, type NearUp } from '#src/town/nearTab.ts';
 import { atTop, SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { useOpenSide } from '#src/town/openSide.ts';
@@ -33,7 +34,6 @@ import {
   leastOf,
   grownAs,
   mostIn,
-  nearIn,
   placedWidth,
   holdsOpen,
   paneShowing,
@@ -65,10 +65,11 @@ type Shown = {
   shows: (opens: string) => boolean;
   keeps: (opens: string) => boolean;
   narrow: boolean;
-  /** Where the nearby window floats, `width` px wide: the free place, the right first, else over the right window. */
-  nearBox: { side: Side; width: number };
-  /** The nearby window says whether it floats over the town now, so what sits at the bottom right stays clear of it. */
-  nearUp: (up: boolean) => void;
+  /** Where the nearby window goes (nearIn): floating `width` px wide, or as a preview tab in tab bar `pane`. */
+  nearBox: { side: Side; width: number; pane?: string };
+  /** The nearby window says what it shows now, so it is drawn as a preview tab where it does not float, and what sits at the bottom
+   *  right stays clear of it where it does. */
+  nearUp: (up: NearUp | null) => void;
   /** Whether the nearby window has the keys, as a window last pressed or brought up has them; `nearHold` gives them to it or takes them. */
   nearKeys: boolean;
   nearHold: (holds: boolean) => void;
@@ -111,6 +112,7 @@ export function ShownIn({ cluster, children }: { cluster: string; children: Reac
     pin: (opens, title, side) => up.pin(at(opens), title, side),
     shows: (opens) => up.shows(at(opens)),
     keeps: (opens) => up.keeps(at(opens)),
+    nearUp: (near) => up.nearUp(near && { ...near, opens: at(near.opens) }),
   };
   return <TownShown.Provider value={shown}>{children}</TownShown.Provider>;
 }
@@ -137,7 +139,6 @@ export function TownWindows({
   const panesFocus = (want && paneShowing(w, want)?.id) || focusIn(w, chosen);
   // The nearby window takes the keys as it comes up or is pressed, and gives them back as a window is pressed or brought up.
   const [nearKeys, nearHold] = useState(false);
-  const focus = nearKeys ? NEAR_KEYS : panesFocus;
   const setFocus = (pane: string) => {
     setChosen(pane);
     setWant(null);
@@ -151,6 +152,10 @@ export function TownWindows({
   const area = useRef<HTMLDivElement>(null);
   // On a phone's width nothing floats: the left window joins the sheet under the picture.
   const { width, narrow } = useWidth(area, () => setW(sheetOf));
+  const min = paneMin.useValue();
+  const nearTab = useNearTab({ w, width, min, narrow, keyed: sideOf(w, panesFocus) });
+  // As a preview tab, it has the keys in its tab bar.
+  const focus = nearKeys ? (nearTab.preview?.pane ?? NEAR_KEYS) : panesFocus;
   const placing = useOpenSide(area);
   // What closed lately, newest last, for Cmd+Shift+T: not a place, so Back and Forward leave it as it is.
   const [closed, setClosed] = useState<ClosedWin[]>([]);
@@ -159,7 +164,9 @@ export function TownWindows({
   const [lifted, setLifted] = useState<string | null>(null);
   // The window whose grip carries it follows the pointer, over the other one.
   const { carried, carry, move, shiftOf } = useCarry(keys);
-  const act = (a: WindowAction) => {
+  const act = (wanted: WindowAction) => {
+    const a = nearTab.through(wanted);
+    if (!a) return;
     if (a.type === 'swap') setKeys((k) => ({ left: k.right, right: k.left }));
     const asked = a.type === 'tree' ? a.action : a;
     // Bringing something up is a step Back returns from, as on the main screen; moving and resizing windows is not.
@@ -181,9 +188,9 @@ export function TownWindows({
     const first = last.closed.tabs[0]?.tab;
     if (first?.opens) keysTo({ opens: first.opens, from: first.from });
   };
-  useLooseKeys({ reopen, on: !panesFocus || nearKeys });
+  // A preview tab holding the keys has them in its window, which reopens a close itself.
+  useLooseKeys({ reopen, on: !panesFocus || (nearKeys && !nearTab.preview) });
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
-  const min = paneMin.useValue();
   const wides = widthsIn(width, w, min);
   const push = usePush({ width, w, min, act });
   // What floats over the town keeps clear of the windows at their own widths while one fills the room.
@@ -205,17 +212,17 @@ export function TownWindows({
     const gap = state[side]?.hidden ? 0 : GAP;
     return { left: side === 'left' ? r.left + gap : r.right - gap - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
   };
-  const [nearUp, setNearUp] = useState(false);
-  const near = nearIn({ width, w, min });
+  const near = nearTab.near;
   const nearSide = narrow ? 'right' : near.side;
   const nearWidth = near.width;
+  const nearUp = nearTab.floats;
   /** The room for a new column at `edge` of `pane`, where the pane has none and its window can widen; `tabs`: what is carried there. */
   const columnAt = (pane: string, edge: Edge, tabs: TabMove | null) => {
     const side = sideOf(w, pane);
     if (!side || narrow || (edge !== 'left' && edge !== 'right') || fitsOnScreen(pane, edge)) return null;
     const leaving = tabs && takesAll(w, tabs.pane, tabs.tabs ?? [tabs.tab]) ? tabs.pane : undefined;
     if (leaving === pane) return null;
-    return columnIn({ width, w, side, min, beside: nearUp && !near.over ? nearWidth : 0, leaving });
+    return columnIn({ width, w, side, min, beside: nearUp ? nearWidth : 0, leaving });
   };
   const growFor = (a: Action) => {
     if ((a.type !== 'open' && a.type !== 'move') || !a.to.edge) return null;
@@ -317,8 +324,8 @@ export function TownWindows({
     shows: (opens) => !!paneShowing(w, { opens }),
     keeps: (opens) => holdsOpen(w, { opens }),
     narrow,
-    nearBox: { side: nearSide, width: nearWidth },
-    nearUp: setNearUp,
+    nearBox: { side: nearSide, width: nearWidth, pane: narrow ? undefined : near.pane },
+    nearUp: nearTab.report,
     // With no window left to hold them, the keys are the nearby window's.
     nearKeys: nearKeys || !panesFocus,
     nearHold,
@@ -350,7 +357,7 @@ export function TownWindows({
             [...SIDES]
               .sort((a, b) => keys[a].localeCompare(keys[b]))
               .map((side) => {
-                const win = w[side];
+                const win = nearTab.shown[side];
                 if (!win) return null;
                 return (
                   <FloatWindow

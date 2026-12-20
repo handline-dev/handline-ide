@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { panes, type Action, type Node } from '#src/layout/tree.ts';
+import { previewOf, throughPreview, withPreview } from '#src/town/previewTab.ts';
+import { NONE, reduceWindows, type WindowAction, type Windows } from '#src/town/windows.ts';
+
+const run = (w: Windows, ...actions: WindowAction[]) => actions.reduce(reduceWindows, w);
+const show = (opens: string, side: 'left' | 'right'): WindowAction => ({ type: 'show', opens, title: opens, side });
+const tree = (action: Action): WindowAction => ({ type: 'tree', action });
+const first = (n: Node) => panes(n)[0];
+
+describe('the nearby window as a preview tab', () => {
+  const base = run(NONE, show('chat:api', 'left'), show('web:x', 'right'));
+  const pane = first(base.right!.root).id;
+  const w = run(base, { type: 'show', opens: 'tasks', title: 'tasks', pane });
+  const was = first(w.right!.root).active;
+  const p = previewOf({ key: 'desk:ui', opens: 'chat:ui', title: 'ui' }, pane);
+  const id = p.tab.id;
+
+  it('is drawn last and on top, the windows themselves left as they were', () => {
+    const drawn = first(withPreview(w, p).right!.root);
+    expect([drawn.tabs.map((t) => t.opens), drawn.active]).toEqual([['web:x', 'tasks', 'chat:ui'], id]);
+    expect(withPreview(w, p).left).toBe(w.left);
+    expect(first(w.right!.root).active).toBe(was);
+  });
+
+  it('goes on its ×, and on another tab of its bar picked', () => {
+    expect(throughPreview(w, tree({ type: 'closeTab', pane, tab: id }), p)).toEqual({ act: null, shut: true });
+    expect(throughPreview(w, tree({ type: 'select', pane, tab: id }), p)).toEqual({ act: null, shut: false });
+    expect(throughPreview(w, tree({ type: 'select', pane, tab: was }), p).shut).toBe(true);
+    const left = first(w.left!.root);
+    expect(throughPreview(w, tree({ type: 'select', pane: left.id, tab: left.active }), p).shut).toBe(false);
+  });
+
+  it('goes as something else comes up in its bar, and stays as a tab under it closes', () => {
+    expect(throughPreview(w, { type: 'show', opens: 'task:7', title: '7', pane }, p).shut).toBe(true);
+    expect(throughPreview(w, { type: 'show', opens: 'tasks', title: 'tasks' }, p).shut).toBe(true);
+    expect(throughPreview(w, { type: 'show', opens: 'chat:api', title: 'api' }, p).shut).toBe(false);
+    const other = first(w.right!.root).tabs[0].id;
+    expect(throughPreview(w, tree({ type: 'closeTab', pane, tab: other }), p).shut).toBe(false);
+  });
+
+  it('becomes a tab that stays when pinned or dragged, and a link followed in it opens in a tab of its own', () => {
+    const pinned = throughPreview(w, tree({ type: 'keep', pane, tab: id }), p);
+    expect(pinned.shut).toBe(false);
+    const bar = first(run(w, pinned.act!).right!.root);
+    expect([bar.tabs.map((t) => t.opens), bar.tabs.at(-1)!.id === bar.active]).toEqual([['web:x', 'tasks', 'chat:ui'], true]);
+    const to = first(w.left!.root).id;
+    const dragged = throughPreview(w, tree({ type: 'move', from: pane, tab: id, to: { pane: to } }), p);
+    expect(panes(run(w, dragged.act!).left!.root)[0].tabs.map((t) => t.opens)).toEqual(['chat:api', 'chat:ui']);
+    const followed = throughPreview(w, tree({ type: 'navigate', pane, opens: 'task:7', title: '7' }), p);
+    expect(followed.shut).toBe(true);
+    expect(first(run(w, followed.act!).right!.root).tabs.map((t) => t.opens)).toEqual(['web:x', 'tasks', 'task:7']);
+  });
+});

@@ -469,14 +469,25 @@ export function columnIn({
   return add >= min.w ? { drawn, add, min, leaving: inWindow } : null;
 }
 
-/** Where the nearby window floats: the free place, the right first; with no room for it there, `over` the window that is open. */
-export function nearIn({ width, w, min }: { width: number; w: Windows; min: Size }): { side: Side; width: number; over: boolean } {
+/** Where the nearby window goes: floating `width` px wide in the free place, the right first; with no room for it there, a preview tab in
+ *  a tab bar (`pane`) on screen: `kept`, the one it is in already, else the last of the window without `keyed`, the one with the keys, so
+ *  the window being typed in is never taken, the right first. */
+export function nearIn({ width, w, min, keyed, kept }: { width: number; w: Windows; min: Size; keyed?: Side; kept?: string | null }): {
+  side: Side;
+  width: number;
+  pane?: string;
+} {
   const own = w.fill ? unfilled(w) : w;
   const free = freeOf(w, 'right');
   const room = free ? mostIn({ width, w: own, side: free, min }) : 0;
-  if (free && (!w[other(free)] || room >= Math.min(WIN_W, min.w))) return { side: free, width: Math.min(WIN_W, room), over: false };
-  const side = free ? other(free) : own.folded ? other(own.folded) : own.right?.hidden && !own.left?.hidden ? 'left' : 'right';
-  return { side, width: widthsIn(width, own, min)[side], over: true };
+  if (free && (!w[other(free)] || room >= Math.min(WIN_W, min.w))) return { side: free, width: Math.min(WIN_W, room) };
+  const seen = (['right', 'left'] as const).filter((s) => inSight(w, s));
+  const there = kept ? sideHolding(w, kept) : undefined;
+  if (there && seen.includes(there)) return { side: there, width: 0, pane: kept! };
+  const side = seen.find((s) => s !== keyed) ?? seen[0];
+  // Every window slid out or folded, the town is clear for it.
+  if (!side) return { side: 'right', width: Math.max(0, Math.min(WIN_W, width - 2 * GAP)) };
+  return { side, width: 0, pane: last(w[side]!.root).id };
 }
 
 /** How wide the window at `side` is once `what` is let go on that place. */

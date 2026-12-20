@@ -403,10 +403,11 @@ describe('a widened window', () => {
     expect(columnIn({ width: 1100, w: two, side: 'left', min, leaving: two.right!.root.id })?.add).toBe(WIN_W);
   });
 
-  it('has the nearby window over it when the free place has no room, and says how wide a drop there is', () => {
+  it('has the nearby window as a tab in its last tab bar when the free place has no room, and says how wide a drop there is', () => {
     const w = widened(one, top);
-    for (const width of [1000, 1100]) expect(nearIn({ width, w, min })).toMatchObject({ side: 'left', over: true });
-    expect(nearIn({ width: 1600, w, min })).toEqual({ side: 'right', width: WIN_W, over: false });
+    const last = panes(w.left!.root).at(-1)!.id;
+    for (const width of [1000, 1100]) expect(nearIn({ width, w, min })).toMatchObject({ side: 'left', pane: last });
+    expect(nearIn({ width: 1600, w, min })).toEqual({ side: 'right', width: WIN_W });
     const what = { opens: 'tasks', title: 'tasks' };
     const dropped = run(w, { type: 'place', what, side: 'right' });
     expect(placedWidth({ width: 1100, w, min, side: 'right', what })).toBe(wide(1100, dropped).right);
@@ -422,9 +423,36 @@ describe('a folded window', () => {
     expect(run(two, { type: 'tree', action: { type: 'select', pane: p.id, tab: p.active } })).toMatchObject({ fill: null, folded: null });
   });
 
-  it('leaves the nearby window over the open one once that no longer fills', () => {
-    const w = run(two, { type: 'width', side: 'left', w: 600 });
-    expect(nearIn({ width: 1600, w, min })).toEqual({ side: 'left', width: 600, over: true });
+  it('has the nearby window as a tab in the one that fills, never in the strip', () => {
+    expect(nearIn({ width: 1600, w: two, min, keyed: 'left' })).toEqual({ side: 'left', width: 0, pane: first(two.left!.root).id });
+  });
+});
+
+describe('the nearby window with both places taken', () => {
+  const two = run(NONE, show('chat:api', 'left'), show('web:x', 'right'));
+  const at = (side: 'left' | 'right') => ({ side, width: 0, pane: first(two[side]!.root).id });
+
+  it('is a tab in the window without the keys, the right one when neither has them', () => {
+    expect(nearIn({ width: 1600, w: two, min })).toEqual(at('right'));
+    expect(nearIn({ width: 1600, w: two, min, keyed: 'right' })).toEqual(at('left'));
+    expect(nearIn({ width: 1600, w: two, min, keyed: 'left' })).toEqual(at('right'));
+  });
+
+  it('stays in the tab bar it is in as the keys move, the windows swap or a tab bar opens beside it', () => {
+    const left = first(two.left!.root).id;
+    expect(nearIn({ width: 1600, w: two, min, keyed: 'left', kept: left })).toEqual(at('left'));
+    expect(nearIn({ width: 1600, w: run(two, { type: 'swap' }), min, keyed: 'left', kept: left })).toMatchObject({
+      side: 'right',
+      pane: left,
+    });
+    const beside = run(two, { type: 'tree', action: { type: 'open', opens: 'task:7', title: '7', to: { pane: left, edge: 'right' } } });
+    expect(nearIn({ width: 1600, w: beside, min, kept: left })).toMatchObject({ side: 'left', pane: left });
+  });
+
+  it('is never in a window slid out, and floats with every window out', () => {
+    const hid = run(two, { type: 'hide', side: 'right' });
+    expect(nearIn({ width: 1600, w: hid, min, keyed: 'left', kept: first(two.right!.root).id })).toEqual(at('left'));
+    expect(nearIn({ width: 1600, w: run(hid, { type: 'hide', side: 'left' }), min })).toEqual({ side: 'right', width: WIN_W });
   });
 });
 

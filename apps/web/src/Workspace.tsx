@@ -19,6 +19,7 @@ import { TabHold } from '#src/layout/TabHold.tsx';
 import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
 import { agentOf, askedIn, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
+import { previewLook } from '#src/layout/previewTab.tsx';
 import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
 import { PANE_BAR, PANE_BODY, PaneGrip, paneZone, showPaneZone, type GripProps } from '#src/layout/paneGrip.tsx';
 import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
@@ -212,6 +213,7 @@ function PaneView({
               dot: t.id === pane.active ? null : dotOf(t.opens, who),
               // The screen's last Empty tab is what closing leaves: it has no close to offer.
               closable: !(root.kind === 'pane' && pane.tabs.length === 1 && !t.opens),
+              ...(t.preview && previewLook(t.title, () => dispatch({ type: 'keep', pane: pane.id, tab: t.id }))),
             }))}
             active={pane.active}
             onSelect={(tab) => dispatch({ type: 'select', pane: pane.id, tab })}
