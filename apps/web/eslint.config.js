@@ -162,6 +162,7 @@ const KEY_OWNERS = [
   'src/palette/Palette.tsx',
   'src/requests/rows.tsx',
   'src/settings/AgentSecrets.tsx',
+  'src/ui/SecretValue.tsx',
   'src/settings/ClusterList.tsx',
   'src/settings/ProjectSetup.tsx',
   'src/settings/RegistryRow.tsx',

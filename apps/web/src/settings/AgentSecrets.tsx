@@ -1,17 +1,17 @@
 // An agent's or a workspace's secrets: each by name with when it was set and Edit (a new value, or Hide from agent switched); a value is pasted in or read from a file and saved, never shown back.
 import { useRead, useWrite } from '@handline/app-data';
-import { Check, EyeOff, File as FileIcon, Trash2 } from 'lucide-react';
+import { Check, EyeOff, Trash2 } from 'lucide-react';
 import { useKept } from '@handline/app-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { day } from '@handline/app-core/shared';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { Input, control } from '#src/ui/Field.tsx';
+import { control } from '#src/ui/Field.tsx';
+import { SecretValue } from '#src/ui/SecretValue.tsx';
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const fileBox = `${control} pr-8`;
 
 const named = (name: ReactNode) => <span className="block truncate font-mono">{name}</span>;
 
@@ -123,7 +123,6 @@ function Paste({
   const [value, setValue, dropValue] = useKept(`secret:${ownerKey(owner)}:${slot}:value`, '', { secret: true });
   const [file, setFile, dropFile] = useKept<string | undefined>(`secret:${ownerKey(owner)}:${slot}:file`, undefined, { secret: true });
   const [runs, setRuns, dropRuns] = useKept(`secret:${ownerKey(owner)}:${slot}:runs`, runsOnly);
-  const picker = useRef<HTMLInputElement>(null);
   const clear = () => {
     dropValue();
     dropFile();
@@ -142,43 +141,19 @@ function Paste({
     // A refusal is reported, and the list put back, by the write layer itself.
     if (moved) mode.mutate({ ...owner, name, runs_only: runs }, { onSuccess: leave });
   };
-  const pick = async (input: HTMLInputElement) => {
-    const f = input.files?.[0];
-    input.value = '';
-    if (!f) return;
-    setValue(await f.text());
-    setFile(f.name);
-  };
   return (
     <>
-      <div className="relative min-w-0 flex-1 basis-full @[520px]:basis-auto">
-        {file ? (
-          <span className={`${fileBox} flex items-center`}>
-            <span className="truncate">{file}</span>
-          </span>
-        ) : (
-          <Input
-            type="password"
-            autoComplete="off"
-            aria-label={`${name || 'Secret'} value`}
-            placeholder={editing ? 'Keep current value' : 'Paste value'}
-            value={value}
-            className="pr-8"
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => (e.key === 'Escape' ? leave() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
-          />
-        )}
-        <button
-          type="button"
-          aria-label="From a file"
-          title="From a file"
-          onClick={() => (file ? clear() : picker.current?.click())}
-          className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted hover:text-fg"
-        >
-          <FileIcon size={14} />
-        </button>
-        <input ref={picker} type="file" hidden onChange={(e) => void pick(e.target)} />
-      </div>
+      <SecretValue
+        name={name}
+        input={{ value, file }}
+        set={(v) => {
+          setValue(v.value);
+          setFile(v.file);
+        }}
+        placeholder={editing ? 'Keep current value' : 'Paste value'}
+        onKeyDown={(e) => (e.key === 'Escape' ? leave() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
+        className="flex-1 basis-full @[520px]:basis-auto"
+      />
       <label className="flex shrink-0 items-center gap-1.5 text-sm">
         <input type="checkbox" checked={runs} onChange={(e) => setRuns(e.target.checked)} />
         Hide from agent
