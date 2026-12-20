@@ -126,6 +126,32 @@ test('the app says its version and the newer one its channel has, offered or not
   missing.client.close();
 });
 
+test('an update under way is told with its phase while it runs, its fraction in steps, and dropped when it ends', async () => {
+  const d = fakeDaemon();
+  const flow = new UpdateFlow();
+  serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel, ...releaseOf().ports });
+  await d.client.start();
+  await settle();
+  flow.preparing('Downloading', 0, { version: '0.43.0' });
+  flow.preparing('Downloading', 0.31, { version: '0.43.0' });
+  flow.preparing('Downloading', 0.33, { version: '0.43.0' }); // the same step: not told again
+  flow.preparing('Checking', 1, { version: '0.43.0' });
+  flow.preparing('Restarting', 1, { version: '0.43.0' });
+  flow.failed({ reason: 'ENOSPC', retry: () => undefined });
+  flow.preparing('Building (3 of 5)', 0.6);
+  await settle();
+  const base = { version: '0.42.1', ready: '', channel: 'stable', own: 'stable' };
+  assert.deepEqual(d.states, [
+    base,
+    { ...base, update: { phase: 'downloading', fraction: 0 } },
+    { ...base, update: { phase: 'downloading', fraction: 0.3 } },
+    { ...base, update: { phase: 'installing' } },
+    base,
+    { ...base, update: { phase: 'preparing', fraction: 0.6 } },
+  ]);
+  d.client.close();
+});
+
 test("a channel the daemon sets (setting.set's app.set_channel) is kept, is what the update reads, and is told back", async () => {
   const d = fakeDaemon();
   const { file, channel } = pickIn();

@@ -13,6 +13,7 @@ import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
 import type { BrowserCode, Provider } from '#src/browser-signin.ts';
+import type { AppUpdating } from '#src/app-state.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
 export interface Engine {
@@ -88,6 +89,7 @@ export interface AppState {
   ready: string;
   channel: string;
   own: string;
+  update?: AppUpdating;
 }
 
 export class Clusters {
@@ -477,8 +479,8 @@ const masterNodeOf = (l: Live): string => masterOf(l.link.hello)?.node ?? l.join
 function writeApp(home: string, a: AppState): boolean {
   const file = path.join(home, 'app.json');
   try {
-    const { version, ready, channel, own } = a;
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version, ready, channel, own }), { mode: 0o600 });
+    const { version, ready, channel, own, update } = a;
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version, ready, channel, own, update }), { mode: 0o600 });
     fs.renameSync(`${file}.tmp`, file);
     return true;
   } catch (e) {

@@ -446,7 +446,7 @@ test("an engine logs in with this Mac's own account folders, listens where this 
   assert.deepEqual(engineCmd({ ...o, listen: undefined }, '/usr/bin').args, ['-home', o.home]); // kept without a port: no door
 });
 
-test("each engine's home says what this app runs, has ready and reads, and gives back what its master asks of it", async () => {
+test("each engine's home says what this app runs, has ready, reads and is installing, and gives back what its master asks of it", async () => {
   const w = world();
   const c = new Clusters(w.d);
   c.tellApp({ version: '0.1.16', ready: '', channel: 'stable', own: 'stable' });
@@ -457,6 +457,9 @@ test("each engine's home says what this app runs, has ready and reads, and gives
   assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'stable', own: 'stable' }); // a join after the app said it
   c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
+  const update = { phase: 'downloading', fraction: 0.4 } as const;
+  c.tellApp({ version: '0.1.16', ready: '', channel: 'nightly', own: 'stable', update });
+  assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'nightly', own: 'stable', update }, 'an update under way goes up too');
   assert.equal(c.masterAsk(), null);
   const asked = { version: '0.1.17', install: 'idle' };
   fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify(asked));

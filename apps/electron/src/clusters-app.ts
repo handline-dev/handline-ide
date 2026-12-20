@@ -26,6 +26,7 @@ import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { ShellNotes } from '#src/notes.ts';
 import { keepMachines } from '#src/preview.ts';
 import { browserSignIn, type BrowserCode } from '#src/browser-signin.ts';
+import { updatingOf } from '#src/app-state.ts';
 import { ownServer, signedInAs } from '#src/invite.ts';
 
 /** `hl device <args>` on an engine's home (join, the one way a machine joins a master, or leave): what it printed; rejects with what hl
@@ -214,12 +215,19 @@ const keptFile = (file: string) => ({
   write: (version: string) => (version ? fs.writeFileSync(file, version) : fs.rmSync(file, { force: true })),
 });
 
-/** Each runner home tells its master what this app runs, has ready and reads, again at each heartbeat for a home that became a runner
+/** Each runner home tells its master what this app runs, has ready, reads and is installing, again at each heartbeat for a home that became a runner
  * meanwhile; while a master asks (node.heartbeat's app_update), this app follows it. Quitting says nothing is ready and no channel. */
 function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
   const tell = () => {
     const own = a.channel.own ?? '';
-    clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own });
+    const update = updatingOf(a.flow.view);
+    clusters.tellApp({
+      version: a.version,
+      ready: a.flow.readyVersion,
+      channel: a.channel.inUse() ?? '',
+      own,
+      ...(update ? { update } : {}),
+    });
   };
   a.flow.onChange(tell);
   a.channel.onChange(tell);

@@ -1,10 +1,25 @@
-// This app on its own daemon's connection: app.state says what it runs, the newer version its channel has and the channel it reads;
-// app.update installs the offered version once its answer is written, any other release by its version at once, and with idle (Auto)
-// only while no window is open; app.set_channel is setting.set of this Mac's channel.
+// This app on its own daemon's connection: app.state says what it runs, the newer version its channel has, the channel it reads and
+// the update it is running; app.update installs the offered version once its answer is written, any other release by its version at
+// once, and with idle (Auto) only while no window is open; app.set_channel is setting.set of this Mac's channel.
 import type { UpdateLooked } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
-import type { UpdateFlow } from '#src/update-flow.ts';
+import type { UpdateFlow, UpdateView } from '#src/update-flow.ts';
 import { askedChannel, type ChannelPick } from '#src/channel-pick.ts';
+
+/** How finely a phase's fraction is told: the daemon hears one of this many steps, not every byte. */
+const FRACTION_STEPS = 20;
+
+/** An update under way, as app.state and a runner home's app.json tell it. */
+export type AppUpdating = { phase: 'preparing' | 'downloading' | 'installing'; fraction?: number };
+
+/** The update app.state tells while one runs, from what the status bar shows; undefined when none runs. A download is downloading,
+ * its check and the restart after it installing (how far is not known there), and anything else under way preparing. */
+export function updatingOf(view: UpdateView): AppUpdating | undefined {
+  if (view.phase !== 'preparing') return undefined;
+  if (view.step === 'Checking' || view.step === 'Restarting') return { phase: 'installing' };
+  const fraction = Math.min(1, Math.max(0, Math.floor(view.fraction * FRACTION_STEPS) / FRACTION_STEPS));
+  return { phase: view.step === 'Downloading' ? 'downloading' : 'preparing', fraction };
+}
 
 /** Serves the app's state, app.update and app.set_channel on client, which it returns. */
 export function serveAppState(
@@ -25,7 +40,8 @@ export function serveAppState(
   let told: string | null = null;
   const tell = (again: boolean) => {
     const ready = a.flow.readyVersion || a.known();
-    const state = { version: a.version, ready, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' };
+    const update = updatingOf(a.flow.view);
+    const state = { version: a.version, ready, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '', ...(update ? { update } : {}) };
     const key = JSON.stringify(state);
     if (!again && key === told) return;
     told = key;
