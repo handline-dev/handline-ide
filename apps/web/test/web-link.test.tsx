@@ -3,12 +3,18 @@ import { act, useReducer } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The desktop shell is there before the pages load: they read once whether it draws webviews.
+// The desktop shell is there before the pages load: they read once whether it keeps the web tabs' pages.
 const shell = vi.hoisted(() => {
-  const s = { tell: (_n: ShellWebTabNotice): void => undefined };
+  const s = { tell: (_n: ShellWebTabNotice): void => undefined, open: new Map<string, { partition?: string; url: string }>() };
+  let id = 0;
   const handline = {
     api: 1,
-    webview: true,
+    webPaint: async (a: { act: string; tab: string; url?: string; partition?: string }) => {
+      if (a.act === 'open') s.open.set(a.tab, { partition: a.partition, url: a.url! });
+      if (a.act === 'close') s.open.delete(a.tab);
+      return a.act === 'open' ? { ok: true, id: ++id } : { ok: true };
+    },
+    onWebPaint: () => () => undefined,
     webRoute: async (a: { node: string }) => ({ ok: true, partition: `own-${a.node}`, sameNetworkOnly: false }),
     webTabsReady: async () => ({ ok: true }),
     onWebTabNotice: (cb: typeof s.tell) => {
@@ -72,7 +78,7 @@ function Screen({ start }: { start: Node }) {
 const tabs = () => panes(at.root).flatMap((p) => p.tabs);
 const active = () => tabs().find((t) => t.id === panes(at.root)[0].active)!;
 /** Where each page loads: its session and its address. */
-const pages = () => [...document.querySelectorAll('webview')].map((w) => [w.getAttribute('partition'), w.getAttribute('src')]);
+const pages = () => [...shell.open.values()].map((p) => [p.partition, p.url]);
 
 /** What is asked of the layout by agent `agent`'s pane: a link pressed in its chat. */
 const ask = (root: Node, agent: string | null, opens: string) => {

@@ -57,7 +57,6 @@ function fake(replies: Record<string, Reply> = {}, o: { type?: string; attachThr
   };
   const host = {};
   const page: PickPage = {
-    hostWebContents: host,
     debugger: {
       isAttached: () => s.attached,
       attach() {
@@ -82,7 +81,6 @@ function fake(replies: Record<string, Reply> = {}, o: { type?: string; attachThr
       on: listen,
       removeListener: unlisten,
     },
-    getType: () => o.type ?? 'webview',
     getURL: () => 'http://localhost:5173/cart',
     isDestroyed: () => s.destroyed,
     async capturePage() {
@@ -94,12 +92,14 @@ function fake(replies: Record<string, Reply> = {}, o: { type?: string; attachThr
   };
   const caller: Caller = { senderFrame: { url: `${ORIGIN}/`, parent: null }, sender: host };
   const listeners = () => [...on.values()].reduce((n, set) => n + set.size, 0);
-  return { page, caller, s, log, sent, emit, listeners };
+  // a page of the app that is not a web tab's (the app window's own) is no page to the picker
+  const tab = (o.type ?? 'offscreen') === 'offscreen';
+  return { page, caller, s, log, sent, emit, listeners, host, tab };
 }
 type Fake = ReturnType<typeof fake>;
 
 const picker = (f: Fake, limitMs = 5000, nodeCap?: number) =>
-  new ElementPicker(ORIGIN, { page: (id) => (id === 2 ? f.page : null), limitMs, settleMs: 0, nodeCap });
+  new ElementPicker(ORIGIN, { page: (id) => (id === 2 && f.tab ? f.page : null), host: () => f.host, limitMs, settleMs: 0, nodeCap });
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 /** Waits until the page has been told to wait for a click. */
 async function armed(f: Fake) {
@@ -128,7 +128,7 @@ test('a pick is refused, with the page untouched, unless the app window asks for
   await refused(p.pick(f.caller, 3), /not a page of this window/);
   await refused(p.pick({ ...f.caller, sender: {} }, 2), /not a page of this window/);
   const windowPage = fake({}, { type: 'window' });
-  await refused(picker(windowPage).pick(windowPage.caller, 2), /not a web tab page/);
+  await refused(picker(windowPage).pick(windowPage.caller, 2), /not a page of this window/);
   for (const x of [f, windowPage]) assert.deepEqual([x.s.attaches, x.sent.length, x.listeners()], [0, 0, 0]);
 });
 

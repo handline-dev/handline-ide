@@ -120,13 +120,6 @@ export const awayEnded = (s: WebAgents) =>
 /** The kept tabs the daemon closed: they are in no layout, so the root drops their pages. */
 export const keptClosing = (s: WebAgents) => s.kept.filter((k) => s.closing.includes(k.tab)).map((k) => k.tab);
 
-/** How a laid page hides: one an agent uses stays painting, below what a screen can show (hidden, its input and captures hang; at
- * opacity 0 it is not drawn and each capture waits about 3 s); others hide. */
-export function hiding({ shown, driven }: { shown: boolean; driven: boolean }): { visibility: 'visible' | 'hidden'; opacity: string } {
-  if (shown) return { visibility: 'visible', opacity: '1' };
-  return driven ? { visibility: 'visible', opacity: '0.001' } : { visibility: 'hidden', opacity: '1' };
-}
-
 /** A look's outline shows this long after the agent's last call, as AgentView.screens' in_use does. */
 export const LOOK_MS = 20_000;
 /** The agent's cursor dims after this long with no act. */

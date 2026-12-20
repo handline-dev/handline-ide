@@ -64,7 +64,6 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     compose: (a) => call(CHANNELS.compose, a ?? {}),
     cancelCompose: () => call(CHANNELS.cancelCompose),
     pickFolder: () => call(CHANNELS.pickFolder),
-    webview: true,
     capturePreview: (id) => call(CHANNELS.capturePreview, id),
     pickElement: (id) => call(CHANNELS.pickElement, id),
     cancelPick: (id) => call(CHANNELS.cancelPick, id),

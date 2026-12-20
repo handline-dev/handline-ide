@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addressOf, failWords, isLocalHost, overHttp } from '#src/tools/webAddress.ts';
-import { followLive } from '#src/tools/webLive.ts';
 import { foundWords } from '#src/tools/WebFind.tsx';
 import { webTitles } from '#src/tools/webTitles.ts';
 
@@ -93,29 +92,5 @@ describe("a tab's live page", () => {
     webTitles.at('t', 'about:blank');
     webTitles.failed('t', { url: 'chrome-error://chromewebdata/', code: -2, text: 'ERR_FAILED' });
     expect(webTitles.peek('t')).toBeUndefined();
-  });
-});
-
-describe("a tab's webview events", () => {
-  beforeEach(() => webTitles.forget(['t']));
-  const fire = (el: EventTarget, name: string, props: object = {}) => el.dispatchEvent(Object.assign(new Event(name), props));
-  const fail = { isMainFrame: true, errorCode: -102, errorDescription: 'ERR_CONNECTION_REFUSED', validatedURL: 'http://localhost:1/' };
-
-  it('shows a main-frame load that failed, but not a stopped one, a frame in it, or a failure after the page came', () => {
-    const el = document.createElement('div');
-    const off = followLive('t', el);
-    fire(el, 'did-fail-load', { ...fail, errorCode: -3 });
-    fire(el, 'did-fail-load', { ...fail, isMainFrame: false });
-    expect(webTitles.peek('t')).toBeUndefined();
-    fire(el, 'did-navigate');
-    fire(el, 'did-fail-load', fail);
-    expect(webTitles.peek('t')).toBeUndefined();
-    fire(el, 'did-start-navigation', { isMainFrame: true, isInPlace: true });
-    fire(el, 'did-fail-load', fail);
-    expect(webTitles.peek('t')).toBeUndefined();
-    fire(el, 'did-start-navigation', { isMainFrame: true, isInPlace: false });
-    fire(el, 'did-fail-load', fail);
-    expect(webTitles.peek('t')?.failed).toEqual({ url: 'http://localhost:1/', code: -102, text: 'ERR_CONNECTION_REFUSED' });
-    off();
   });
 });

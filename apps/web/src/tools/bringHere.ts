@@ -10,7 +10,7 @@ import { newId } from '#src/layout/tree.ts';
 import { shell } from '#src/shell.ts';
 import { giveHere, hereFailed, useWebTabsHere } from '#src/tools/webHere.ts';
 
-/** Whether a press can bring the page here: this app holds agents' pages (the desktop app's webview), the agent runs on the master
+/** Whether a press can bring the page here: this app holds agents' pages (the desktop app), the agent runs on the master
  * (an agent on a joined Mac has no Web tab of this app yet), no Web tab here holds the page already, and it has an address. */
 export function canBringHere(o: { holdsPages: boolean; onMaster: boolean; held: boolean; url: string | undefined }): boolean {
   return o.holdsPages && o.onMaster && !o.held && !!o.url;
@@ -22,7 +22,7 @@ export function useCanBringHere(agent: string, screen: AgentScreen | undefined):
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const master = useRead('node.status', {}).data?.nodes.find((n) => n.self)?.id;
   return canBringHere({
-    holdsPages: !!shell()?.webview && !!shell()?.webTabsReady,
+    holdsPages: !!shell()?.webPaint && !!shell()?.webTabsReady,
     onMaster: !view?.held_on || view.held_on.node === master,
     held: !!screen?.web_tab && here.has(screen.web_tab),
     url: screen?.url,

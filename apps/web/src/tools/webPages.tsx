@@ -1,41 +1,36 @@
-// A web tab's page lives in one layer over the app, not in its tab, so moving the tab does not reload it: it follows its tab's slot
-// box each frame, hides while no slot shows it, and goes once no layout has the tab (sweepTabState). An agent's tab opens at once.
+// A web tab's page lives in the shell, not in its tab, so moving the tab does not reload it: the shell keeps it as an offscreen page
+// (webPaint.ts) and paints it on the canvas of each slot that shows its tab (WebCanvas.tsx); it goes once no layout has the tab
+// (sweepTabState). An agent's tab opens at once. In a plain browser a tab's page is an iframe in its slot.
 import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
 import { useContext, useEffect, useEffectEvent, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { windowFocus } from '#src/theme.ts';
 import { PaneTakes } from '#src/layout/openTab.tsx';
-import { WebDrive } from '#src/tools/WebDrive.tsx';
-import { askedOn, awayEnded, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
+import { askedOn, awayEnded, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
-import { dragsThrough, onDragsThrough } from '#src/ui/dragThrough.ts';
 import { heldHere, hereFailed, takeGiven } from '#src/tools/webHere.ts';
 import { setRemote, usePartition, type On } from '#src/tools/webSession.ts';
-import { webSizes } from '#src/tools/webSizes.ts';
-import { webTitles } from '#src/tools/webTitles.ts';
-import { followLive } from '#src/tools/webLive.ts';
-import { layerZ, MARKS, sized, STYLE, UNLAID } from '#src/tools/webBox.ts';
+import { useWebSize, webSizes } from '#src/tools/webSizes.ts';
+import { useWebTitles, webTitles } from '#src/tools/webTitles.ts';
+import { UNLAID } from '#src/tools/webBox.ts';
 import { barKeys, linkOpens, pagePresses } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { downloaded } from '#src/tools/webDownload.tsx';
-import { settingsOpen } from '#src/settings/open.ts';
+import { WebCanvas } from '#src/tools/WebCanvas.tsx';
+import {
+  closePaint,
+  hasPaint,
+  hearPaint,
+  onPaintFound,
+  openPaint,
+  paintAct,
+  paintId,
+  painted,
+  subscribePaint,
+} from '#src/tools/webPaint.ts';
+import { placeAll, unplace } from '#src/tools/webPlace.ts';
 
-/** React drops a bare `allowpopups` on <webview>, and without it every new-window link, download ones too, does nothing. */
-const POPUPS: Record<string, string> = { allowpopups: '' };
-
-/** What the app calls on a <webview> (Electron's element). */
-type Webview = HTMLElement & {
-  goBack(): void;
-  goForward(): void;
-  reload(): void;
-  stop(): void;
-  findInPage(text: string, o: { forward: boolean; findNext: boolean }): number;
-  stopFindInPage(action: 'clearSelection'): void;
-  loadURL(url: string): Promise<void>;
-  getURL(): string;
-  getWebContentsId(): number;
-};
 /** What draws. */
 type Page = {
   tab: string;
@@ -56,13 +51,9 @@ type Page = {
 /** The page an agent's tab starts on: the agent goes to its address itself. */
 const BLANK = 'about:blank';
 
-const WEBVIEW = !!shell()?.webview;
 const pages = new Map<string, Page>();
-/** Read each frame, not drawn: the slots showing each tab (the newest last) and each page's element. */
+/** The slots showing each tab, the newest last: a press in the page is one in the newest drawn. */
 const slots = new Map<string, HTMLElement[]>();
-const els = new Map<string, HTMLElement>();
-/** Each page's marks layer (an agent's glow and pointer), laid over it the same way. */
-const marks = new Map<string, HTMLElement>();
 /** The webtab_open each new tab answers on its first webTab call. */
 const opens = new Map<string, string>();
 let list: Page[] = [];
@@ -97,24 +88,22 @@ export function dropWebPages(tabs: ReadonlySet<string>, { byPerson }: { byPerson
   webTitles.forget(gone);
 }
 
-/** Back, forward, reload and the id to capture the tab's page by. Back and forward reach an iframe's history on the app's origin only. */
+/** Back, forward, reload, find and the id to capture the tab's page by. Back and forward reach an iframe's history on the app's origin
+ * only. */
 export function webPage(tab: string) {
-  const el = () => els.get(tab) ?? null;
+  const iframe = () => document.querySelector<HTMLIFrameElement>(`iframe[data-web-page="${CSS.escape(tab)}"]`);
   return {
     go(go: 'back' | 'forward') {
-      if (WEBVIEW) {
-        const w = el() as Webview | null;
-        return go === 'back' ? w?.goBack() : w?.goForward();
-      }
+      if (painted()) return paintAct(tab, { act: 'go', to: go });
       try {
-        (el() as HTMLIFrameElement | null)?.contentWindow?.history.go(go === 'back' ? -1 : 1);
+        iframe()?.contentWindow?.history.go(go === 'back' ? -1 : 1);
       } catch {
         /* another origin */
       }
     },
     reload() {
       const p = pages.get(tab);
-      if (WEBVIEW) (el() as Webview | null)?.reload();
+      if (painted()) paintAct(tab, { act: 'go', to: 'reload' });
       else if (p) {
         pages.set(tab, { ...p, reload: p.reload + 1 });
         changed();
@@ -122,55 +111,38 @@ export function webPage(tab: string) {
     },
     /** Stops the page loading. */
     stop() {
-      if (WEBVIEW) (el() as Webview | null)?.stop();
+      paintAct(tab, { act: 'go', to: 'stop' });
     },
-    /** Finds `text` in the page: a fresh search from where it is, else the next or previous match; its count comes to onFound.
-     * Electron's findNext is true for a fresh search, not for the next match. */
+    /** Finds `text` in the page: a fresh search from where it is, else the next or previous match; its count comes to onFound. */
     find(text: string, o: { forward: boolean; fresh: boolean }) {
-      if (WEBVIEW && text) (el() as Webview | null)?.findInPage(text, { forward: o.forward, findNext: o.fresh });
+      if (text) paintAct(tab, { act: 'find', text, forward: o.forward, fresh: o.fresh });
     },
     stopFind() {
-      if (WEBVIEW) (el() as Webview | null)?.stopFindInPage('clearSelection');
+      paintAct(tab, { act: 'stopFind' });
     },
     /** Calls back with the active match and the count, as each find goes; the answer stops it. */
     onFound(cb: (active: number, count: number) => void): () => void {
-      const w = el();
-      const on = (e: Event) => {
-        const r = (e as Event & { result: { activeMatchOrdinal: number; matches: number } }).result;
-        cb(r.activeMatchOrdinal, r.matches);
-      };
-      w?.addEventListener('found-in-page', on);
-      return () => w?.removeEventListener('found-in-page', on);
+      return onPaintFound(tab, cb);
     },
-    /** Where the page is now, which moves as the person clicks in it; null for an iframe or a webview not loaded yet. */
+    /** Where the page is now, which moves as the person clicks in it; null for an iframe or a page not loaded yet. */
     at(): string | null {
-      try {
-        return WEBVIEW ? ((el() as Webview | null)?.getURL() ?? null) : null;
-      } catch {
-        return null;
-      }
+      return painted() ? (webTitles.peek(tab)?.url ?? null) : null;
     },
-    /** Loads `url` in a webview even when its src already names it (the page moved on since); false where it cannot. */
+    /** Loads `url` even when the tab already names it (the page moved on since); false where it cannot. */
     load(url: string): boolean {
-      const w = WEBVIEW ? (el() as Webview | null) : null;
-      if (!w) return false;
+      if (!painted() || !hasPaint(tab)) return false;
       const p = pages.get(tab);
       if (p?.by && p.url !== url) {
         pages.set(tab, { ...p, url, by: undefined, now: undefined }); // the agent's address picked the session: this one picks its own
         changed();
         return true;
       }
-      // A failed load shows as the page's own failure (WebFailed); a page not attached yet throws, and its src names the address.
-      void (async () => w.loadURL(url))().catch(() => undefined);
+      paintAct(tab, { act: 'load', url }); // a failed load shows as the page's own failure (WebFailed)
       return true;
     },
-    /** Null for an iframe, or a webview not loaded yet. */
+    /** Null for an iframe, or a page the shell has not opened yet. */
     id(): number | null {
-      try {
-        return WEBVIEW ? ((el() as Webview | null)?.getWebContentsId() ?? null) : null;
-      } catch {
-        return null;
-      }
+      return paintId(tab);
     },
   };
 }
@@ -182,7 +154,7 @@ function slotOf(tab: string) {
   return [...on].reverse().find((b) => b.checkVisibility({ visibilityProperty: true })) ?? on.at(-1);
 }
 
-/** Where the tab's page shows: an empty box its page is laid over. */
+/** Where the tab's page shows: its canvas, or its iframe in a plain browser. `children` show in its place where its load failed. */
 export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null | undefined; children?: ReactNode }) {
   const node = on?.node ?? '';
   const cluster = on?.cluster ?? '';
@@ -219,86 +191,63 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
         (slots.get(tab) ?? []).filter((b) => b !== box),
       );
   };
-  // What it holds shows only where its page is hidden (a load that failed).
+  const size = useWebSize(tab);
+  const failed = !!useWebTitles()[tab]?.failed;
+  const page = useSyncExternalStore(subscribe, () => pages.get(tab));
   return (
-    <div ref={ref} {...{ [WEB_SLOT]: '' }} className="min-h-0 flex-1 bg-bg">
+    <div ref={ref} className="relative min-h-0 flex-1 bg-bg">
+      {painted() ? (
+        <WebCanvas tab={tab} size={size} hidden={failed} />
+      ) : (
+        page && (
+          <iframe
+            key={page.reload}
+            data-web-page={tab}
+            src={page.url}
+            title={page.url}
+            className="absolute inset-0 size-full border-0"
+            style={{ background: 'white' }} // under the page, as a browser draws one that sets no background
+          />
+        )
+      )}
       {children}
     </div>
   );
 }
 
-/** On the place a web tab's page is laid over: a page whose place is hidden is hidden too. */
-export const WEB_SLOT = 'data-web-slot';
-
-/** Lays each page over the newest slot of its tab on screen, or hides it; one loop for every page, writing only what changed. */
-const last = new Map<string, string>();
-function place() {
-  for (const [tab, el] of els) {
-    const slot = slotOf(tab);
-    const r = slot?.getBoundingClientRect();
-    // A page whose load failed is hidden, so its slot shows why in place of the webview's blank page.
-    const failed = !!webTitles.peek(tab)?.failed;
-    const z = layerZ(slot);
-    // Shown where its slot is drawn: not under a hidden ancestor, nor, over a layer, under Settings, which covers every layer.
-    const covered = !slot?.checkVisibility({ visibilityProperty: true }) || (z > STYLE.zIndex && settingsOpen());
-    const shown = !!r && r.width > 0 && r.height > 0 && !covered;
-    const seen = shown && !failed;
-    const s = webAgents.get();
-    const driven = !!s.tabs[tab]?.agent || s.kept.some((k) => k.tab === tab);
-    const size = webSizes.get(tab);
-    // The marks are drawn outside their pane, so they take its quiet colours from here.
-    const quiet = !!slot?.closest('.unfocused');
-    const key = shown
-      ? `${r.left},${r.top},${r.width},${r.height},${dragsThrough()},${size?.width},${size?.height},${failed},${z},${quiet}`
-      : `off,${driven}`;
-    if (last.get(tab) === key) continue;
-    last.set(tab, key);
-    // A page never laid over a slot has the webview's default box, too small to use: it gets the agent's size or UNLAID.
-    const unlaid = !shown && driven && !el.style.width;
-    const b = shown ? sized(r, size) : unlaid ? { left: 0, top: 0, ...(size ?? UNLAID) } : null;
-    const box = b ? { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` } : {};
-    const edge = { outline: size && shown ? '1px solid var(--color-border)' : '' };
-    const over = { zIndex: String(z) };
-    Object.assign(el.style, {
-      ...hiding({ shown: seen, driven }),
-      pointerEvents: seen && !dragsThrough() ? 'auto' : 'none',
-      ...box,
-      ...edge,
-      ...over,
-    });
-    if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
-    else if (b && WEBVIEW) webSizes.pane(tab, b.width, b.height);
-    const m = marks.get(tab);
-    if (!m) continue;
-    Object.assign(m.style, { display: seen ? 'block' : 'none', ...box, zIndex: String(z + 1) });
-    m.classList.toggle('unfocused', quiet);
-  }
-}
-
-/** The layer of every web tab's page, once at the app's root. */
+/** Every page the app keeps, each opened in the shell (Laid), placed where its tab shows it; once at the app's root. */
 export function WebPages() {
   const all = useSyncExternalStore(subscribe, snapshot);
   useEffect(() => {
-    const off1 = onDragsThrough(place);
     let frame = 0;
     const loop = () => {
-      place();
+      placeAll(pages.keys());
       frame = requestAnimationFrame(loop);
     };
     loop();
+    const place = () => placeAll(pages.keys());
+    // rAF stops while the window is not drawn: a tab an agent just took must paint now, or its shot and input hang. A key goes to the
+    // page the focus is in from the moment it moves.
+    addEventListener('focusin', place);
+    addEventListener('focusout', place);
+    const off1 = hearPaint();
     const off2 = serveAgents();
     const off3 = webAgents.subscribe(openAsked);
-    // rAF stops while the window is not drawn: a tab an agent just took must stop hiding now, or its shot and input hang.
     const off4 = webAgents.subscribe(place);
+    const off5 = subscribePaint(place);
     openAsked();
     return () => {
       cancelAnimationFrame(frame);
+      removeEventListener('focusin', place);
+      removeEventListener('focusout', place);
+      off1();
       off2?.();
       off3();
       off4();
-      off1();
+      off5();
     };
   }, []);
+  if (!painted()) return null;
   return (
     <>
       {all.map((p) => (
@@ -309,85 +258,49 @@ export function WebPages() {
 }
 
 /** Tells the shell which page shows the tab, and the machine its localhost is on. */
-function tellPage(tab: string) {
+function tellPage(tab: string, id: number) {
   const p = pages.get(tab);
   if (!p) return;
-  try {
-    const id = (els.get(tab) as Webview).getWebContentsId(); // throws before dom-ready, which tells again
-    void shell()
-      ?.webTab?.({ tab, id, open: opens.get(tab), here: takeGiven(tab), on: nowOn(p) })
-      .catch(() => undefined); // background bookkeeping the person did not ask for: no toast
-    opens.delete(tab);
-  } catch {
-    /* not ready yet: did-attach or dom-ready tells */
-  }
+  void shell()
+    ?.webTab?.({ tab, id, open: opens.get(tab), here: takeGiven(tab), on: nowOn(p) })
+    .catch(() => undefined); // background bookkeeping the person did not ask for: no toast
+  opens.delete(tab);
 }
 
-/** Tells the shell which page shows the tab once it is attached, so agents can be given it, and that it is gone when it goes. */
-function tellShell(tab: string) {
-  const el = els.get(tab) as Webview | undefined;
-  if (!el) return;
-  const tell = () => tellPage(tab);
-  const title = (e: Event) => webTitles.title(tab, (e as Event & { title: string }).title);
-  const moved = (e: Event) => {
-    const n = e as Event & { url: string; isMainFrame?: boolean };
-    if (n.isMainFrame !== false) webTitles.at(tab, n.url, n.type === 'did-navigate');
-  };
-  const on = [
-    ['did-attach', tell],
-    ['dom-ready', tell], // its id is readable only after dom-ready, which may come after did-attach
-    ['page-title-updated', title],
-    ['did-navigate', moved],
-    ['did-navigate-in-page', moved],
-  ] as const;
-  for (const [n, f] of on) el.addEventListener(n, f);
-  tell();
-  return () => {
-    for (const [n, f] of on) el.removeEventListener(n, f);
-    const closed = closedByPerson.delete(tab);
-    void shell()?.webTab?.({ tab, id: null, ...(closed ? { closed } : {}) });
-  };
-}
-
+/** The tab's page in the shell: opened in its machine's session (made anew when that changes, or when it crashed), told to the shell
+ * so agents can be given it, and closed when the tab goes. */
 function Laid({ page }: { page: Page }) {
-  const { tab, url, reload, by } = page;
+  const { tab, url, by } = page;
   const on = machineOf(page);
   const partition = usePartition(tab, on, by?.url ?? url);
-  const ref = (el: HTMLElement | null) => {
-    if (!el) return;
-    els.set(tab, el);
-    last.delete(tab);
-    place(); // now, not on the next frame: a minimized window draws no frames, and a kept page needs its size to be used
-    return () => void (els.get(tab) === el && els.delete(tab) && last.delete(tab));
-  };
-  // A page moved to another session is a new webview: its listeners go on it.
-  useEffect(() => (WEBVIEW && partition ? tellShell(tab) : undefined), [tab, partition]);
-  // A page that stays while its tab's machine changes is told again.
+  const open = useSyncExternalStore(subscribePaint, () => hasPaint(tab));
+  const id = useSyncExternalStore(subscribePaint, () => paintId(tab));
+  const opening = useEffectEvent((partition: string) => {
+    unplace(tab);
+    // Sized to its slot once one shows it; an agent's tab not shown anywhere yet is laid out at the agent's size.
+    openPaint(tab, { url: pages.get(tab)?.url ?? url, partition, ...(webSizes.get(tab) ?? UNLAID) });
+  });
+  useEffect(() => {
+    if (partition) opening(partition);
+  }, [tab, partition, open]);
   const now = nowOn(page);
   const machine = now && `${now.cluster}/${now.node}`;
-  useEffect(() => (WEBVIEW ? tellPage(tab) : undefined), [tab, machine]);
   useEffect(() => {
-    const el = WEBVIEW && partition ? els.get(tab) : undefined;
-    return el ? followLive(tab, el) : undefined;
-  }, [tab, partition]);
-  const markRef = (m: HTMLDivElement | null) => {
-    if (!m) return;
-    marks.set(tab, m);
-    last.delete(tab);
-    place(); // a layer that came after its page was placed takes the page's box now
-    return () => void (marks.get(tab) === m && marks.delete(tab));
-  };
-  if (WEBVIEW && !partition) return null;
-  return WEBVIEW ? (
-    <>
-      <webview key={partition} ref={ref} src={url} partition={partition!} {...POPUPS} style={STYLE} />
-      <div ref={markRef} style={MARKS}>
-        <WebDrive tab={tab} />
-      </div>
-    </>
-  ) : (
-    <iframe key={reload} ref={ref} src={url} title={url} style={STYLE} />
-  );
+    if (id === null) return;
+    tellPage(tab, id);
+    return () => {
+      const closed = !pages.has(tab) && closedByPerson.delete(tab);
+      void shell()?.webTab?.({ tab, id: null, ...(closed ? { closed } : {}) });
+    };
+  }, [tab, id]);
+  // A page that stays while its tab's machine changes is told again.
+  useEffect(() => {
+    if (id !== null) tellPage(tab, id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- told on a machine change; the id's own effect tells a new page
+  }, [machine]);
+  // After the shell is told the tab is gone, which says whether the person closed it.
+  useEffect(() => () => closePaint(tab), [tab]);
+  return null;
 }
 
 /** Opens each tab an agent asked for as a page here, kept until its chat takes it; drops one its agent let go of meanwhile. */
@@ -443,10 +356,10 @@ export function closeAway(tab: string) {
   dropWebPages(new Set(webPageTabs().filter((t) => t !== tab)), { byPerson: true });
 }
 
-/** Takes the daemon's web tab notices and says the window serves web tabs; the shell's webview only. */
+/** Takes the daemon's web tab notices and says the window serves web tabs; in the shell only. */
 function serveAgents() {
   const sh = shell();
-  if (!WEBVIEW || !sh?.onWebTabNotice || !sh.webTabsReady) return;
+  if (!painted() || !sh?.onWebTabNotice || !sh.webTabsReady) return;
   const off = sh.onWebTabNotice((n) => {
     if (n.kind === 'webtab_go') goElsewhere(n);
     else if (n.kind === 'webtab_move') goOn(n);

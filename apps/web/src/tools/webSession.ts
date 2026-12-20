@@ -25,7 +25,7 @@ export const useWebRemote = (tab: string) => useSyncExternalStore(remoteSubs.sub
 /** The session the page loads in: its machine's when its address is a loopback one as it loads, else this Mac's; null while the
  * shell readies it, or while its machine is not known (`on` undefined). */
 export function usePartition(tab: string, on: On | null | undefined, url: string): string | null {
-  const want = shell()?.webview && on && isLoopbackUrl(url) ? on : null;
+  const want = shell()?.webPaint && on && isLoopbackUrl(url) ? on : null;
   const key = want ? `${want.cluster}/${want.node}` : '';
   const [got, setGot] = useState<{ key: string; partition: string } | null>(null);
   useEffect(() => {
@@ -44,7 +44,7 @@ export function usePartition(tab: string, on: On | null | undefined, url: string
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names `want`
   }, [key]);
-  const unknown = on === undefined && !!shell()?.webview && isLoopbackUrl(url);
+  const unknown = on === undefined && !!shell()?.webPaint && isLoopbackUrl(url);
   useEffect(() => {
     if (!unknown) return;
     const late = setTimeout(() => webTitles.failed(tab, { url, code: -118, text: 'ERR_CONNECTION_TIMED_OUT' }), KNOWN_MS);

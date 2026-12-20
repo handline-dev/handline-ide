@@ -282,8 +282,7 @@ export class WebTabs {
     }
     if (typeof id !== 'number' || !Number.isInteger(id)) return bad('id is a number or null');
     const page = this.d.page(id);
-    if (!page || !page.hostWebContents || page.hostWebContents !== e.sender || page.getType() !== 'webview')
-      return bad('not a page of this window');
+    if (!page || this.d.host(page) !== e.sender) return bad('not a page of this window');
     const known = on === null || isOn(on) ? on : undefined;
     const had = this.said.get(tab);
     if (had?.page === page) {

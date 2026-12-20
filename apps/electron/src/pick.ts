@@ -24,9 +24,7 @@ export interface PickDebugger {
 }
 /** The part of a page (Electron's WebContents) a pick uses. */
 export interface PickPage {
-  hostWebContents: unknown;
   debugger: PickDebugger;
-  getType(): string;
   getURL(): string;
   isDestroyed(): boolean;
   capturePage(): Promise<{ isEmpty(): boolean; toPNG(): Buffer }>;
@@ -34,8 +32,10 @@ export interface PickPage {
   removeListener(event: PageEvent, listener: () => void): unknown;
 }
 export interface PickDeps {
-  /** The page with this id (webContents.fromId). */
+  /** The web tab page with this id; nothing for any other page. */
   page(id: number): PickPage | null | undefined;
+  /** The app window page that shows it now. */
+  host(page: PickPage): unknown;
   /** How long a pick waits for its click. */
   limitMs?: number;
   /** How long the highlight is given to leave the screen before the picture is taken. */
@@ -119,8 +119,7 @@ export class ElementPicker {
     if (!fromWindow(e, this.origin)) return fail('bad_request', 'not from the app window');
     if (typeof id !== 'number' || !Number.isInteger(id)) return fail('bad_request', 'id is a number');
     const page = this.d.page(id);
-    if (!page || !page.hostWebContents || page.hostWebContents !== e.sender) return fail('bad_request', 'not a page of this window');
-    if (page.getType() !== 'webview') return fail('bad_request', 'not a web tab page');
+    if (!page || this.d.host(page) !== e.sender) return fail('bad_request', 'not a page of this window');
     return { id, page };
   }
 

@@ -16,8 +16,11 @@ import type { WebPaintNotice } from '#src/web-paint/types.ts';
 import { CHANNELS } from '#src/bridge.ts';
 import { leases } from '#src/debug-lease.ts';
 import { toPage } from '#src/page-port/main.ts';
+import { zoomed } from '#src/web-chrome.ts';
 import { PaintCalls, type TabCtl } from '#src/web-paint/calls.ts';
+import { followPage } from '#src/web-paint/follow.ts';
 import { PageInput } from '#src/web-paint/input.ts';
+import { BINDING, choose, selectOf, takeSelects } from '#src/web-paint/select.ts';
 import { PaintTabs } from '#src/web-paint/tabs.ts';
 
 export const FRAME_RATE = 60;
@@ -26,11 +29,20 @@ export const FRAME_RATE = 60;
 export interface WebRules {
   partition(asked: string | undefined): string | null;
   lockDown(prefs: WebPreferences, partition: string): void;
-  guard(page: WebContents, tab: (page: WebContents, url: string) => boolean): void;
+  guard(page: WebContents): void;
 }
 
-/** Serves the window's calls on these tabs. */
-export function handleWebPaint(origin: string, rules: WebRules): void {
+/** Each tab's page by its id, with the window page that showed it last: the app window the page is part of, as a <webview>'s host was. */
+const pages = new Map<number, { page: WebContents; home: () => WebContents | null }>();
+/** A web tab's page by its id; null for any other webContents. */
+export const tabPage = (id: number): WebContents | null => pages.get(id)?.page ?? null;
+/** The app window page a web tab's page is part of (shown there now or hidden behind another tab), or null. */
+export const hostOf = (page: { id: number }): WebContents | null => pages.get(page.id)?.home() ?? null;
+
+type PageOf = (to: WebContents, input: { type: string; x?: number; y?: number }) => number | null;
+
+/** Serves the window's calls on these tabs; answers the id of the page an input event of an app window is for, if any (calls.ts). */
+export function handleWebPaint(origin: string, rules: WebRules): PageOf {
   const tabs = new PaintTabs<WebContents>({
     import: (texture) => {
       const t = texture as OffscreenSharedTexture;
@@ -43,17 +55,25 @@ export function handleWebPaint(origin: string, rules: WebRules): void {
     partition: rules.partition,
     tell: (to, n) => toPage(to, CHANNELS.webPaintNotice, n),
     make: (tab, o) => {
-      const ctl: TabCtl = makePage(tab, o, { rules, tabs, said: (n) => calls.said(tab, n), ended: (why) => calls.ended(tab, why, ctl) });
+      const ctl: TabCtl = makePage(tab, o, {
+        rules,
+        tabs,
+        home: () => calls.home(tab),
+        said: (n) => calls.said(tab, n),
+        ended: (why) => calls.ended(tab, why, ctl),
+      });
       return ctl;
     },
   });
   ipcMain.handle(CHANNELS.webPaint, (e, arg) => calls.act(e, arg));
   ipcMain.on(CHANNELS.webPaintInput, (e, tab, ev) => calls.input(e, tab, ev));
+  return (to, input) => calls.pageOf(to, input);
 }
 
 type Made = {
   rules: WebRules;
   tabs: PaintTabs<WebContents>;
+  home: () => WebContents | null;
   said: (n: WebPaintNotice) => void;
   ended: (why: string) => void;
 };
@@ -62,7 +82,7 @@ type Made = {
 function makePage(
   tab: string,
   o: { url: string; width: number; height: number; partition: string; from: WebContents },
-  { rules, tabs, said, ended }: Made,
+  { rules, tabs, home, said, ended }: Made,
 ): TabCtl {
   const shown = BrowserWindow.fromWebContents(o.from);
   const scale = shown ? screen.getDisplayMatching(shown.getBounds()).scaleFactor : screen.getPrimaryDisplay().scaleFactor;
@@ -70,11 +90,10 @@ function makePage(
   rules.lockDown(webPreferences, o.partition);
   const w = new BrowserWindow({ show: false, width: o.width, height: o.height, useContentSize: true, webPreferences });
   const page = w.webContents;
+  const { id } = page;
+  pages.set(id, { page, home });
   page.setFrameRate(FRAME_RATE);
-  rules.guard(page, (_p, url) => {
-    said({ kind: 'open', tab, url }); // a new-tab link: the window opens it as a tab
-    return true;
-  });
+  rules.guard(page);
   const input = new PageInput({
     sendInputEvent: (e) => page.sendInputEvent(e as unknown as Electron.MouseInputEvent),
     focus: () => page.focus(),
@@ -95,22 +114,38 @@ function makePage(
   page.on('paint', (e) => {
     if (e.texture) tabs.paint(tab, e.texture);
   });
-  for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading'] as const)
+  followPage(tab, page, said);
+  for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading'] as const)
     page.on(ev as 'did-start-loading', tell);
   page.on('did-navigate', () => (favicon = null));
   page.on('page-favicon-updated', (_e, icons) => {
     favicon = icons[0] ?? null;
     tell();
   });
-  page.on('cursor-changed', (_e, cursor) => said({ kind: 'cursor', tab, cursor }));
-  page.on('context-menu', (_e, p) =>
-    said({ kind: 'menu', tab, x: p.x, y: p.y, link: p.linkURL, selection: p.selectionText, editable: p.isEditable, media: p.mediaType }),
-  );
   page.on('render-process-gone', (_e, d) => ended(d.reason));
-  page.on('destroyed', () => ended('closed'));
-  followDevTools(page, input, () => tabs.shower(tab));
-  void page.loadURL(o.url).catch(() => undefined); // a page that fails to load says so in its own error page
+  page.on('destroyed', () => {
+    pages.delete(id);
+    ended('closed');
+  });
+  let select = 0; // the isolated world of the dropdown open now
+  const opened = (n: Omit<Extract<WebPaintNotice, { kind: 'select' }>, 'tab'>, context: number) => {
+    select = context;
+    // The script measures in the page's CSS pixels; the window draws the page at its zoom.
+    const zoom = page.getZoomFactor();
+    const box = { x: n.box.x * zoom, y: n.box.y * zoom, width: n.box.width * zoom, height: n.box.height * zoom };
+    said({ ...n, box, tab });
+  };
+  followDevTools(page, input, { home, select: opened });
+  void page.loadURL(o.url).catch(() => undefined); // a page that fails to load says so (followPage)
   return {
+    id,
+    act: (a) => {
+      if (a.act === 'find') page.findInPage(a.text, { forward: a.forward, findNext: a.fresh });
+      else if (a.act === 'stopFind') page.stopFindInPage('clearSelection');
+      else if (a.act === 'edit') page[a.edit]();
+      else if (a.act === 'zoom') page.setZoomLevel(zoomed(page.getZoomLevel(), `zoom-${a.to}`));
+      else if (select) void choose(page.debugger, select, a.index).catch(() => undefined); // a page gone meanwhile
+    },
     page: {
       isDestroyed: () => w.isDestroyed(),
       startPainting: () => page.startPainting(),
@@ -131,28 +166,37 @@ function makePage(
   };
 }
 
-/** The page's DevTools: drags it starts come back to input.ts, and its file chooser is the system's, opened over the window that
- * shows the page then. */
-function followDevTools(page: WebContents, input: PageInput, shower: () => WebContents | null): void {
+type Followed = {
+  home: () => WebContents | null;
+  select: (n: Omit<Extract<WebPaintNotice, { kind: 'select' }>, 'tab'>, context: number) => void;
+};
+
+/** The page's DevTools: drags it starts come back to input.ts, its dropdowns to the window (select.ts), and its file chooser is the
+ * system's, opened over the window that shows the page then. */
+function followDevTools(page: WebContents, input: PageInput, { home, select }: Followed): void {
   try {
     leases.take(page); // shared with the agent's endpoint and the element pick; held while the page lives
   } catch {
-    return; // another debugger has the page: drags and file choosers in it are not taken
+    return; // another debugger has the page: drags, dropdowns and file choosers in it are not taken
   }
-  page.debugger.on('message', (_e, method, params: { data?: unknown; mode?: string; backendNodeId?: number }) => {
+  type Params = { data?: unknown; mode?: string; backendNodeId?: number; name?: string; payload?: string; executionContextId?: number };
+  page.debugger.on('message', (_e, method, params: Params) => {
     if (method === 'Input.dragIntercepted') input.dragged(params.data);
     if (method === 'Page.fileChooserOpened' && params.backendNodeId !== undefined)
-      void choose(page, shower(), params).catch(() => undefined); // a window gone meanwhile: the page's input stays as it was
+      void chooseFile(page, home(), params).catch(() => undefined); // a window gone meanwhile: the page's input stays as it was
+    const opened = method === 'Runtime.bindingCalled' && params.name === BINDING ? selectOf('', params.payload) : null;
+    if (opened && params.executionContextId !== undefined) select(opened, params.executionContextId);
   });
   void input.start();
   void page.debugger
     .sendCommand('Page.enable')
     .then(() => page.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true }))
     .catch(() => undefined);
+  void takeSelects(page.debugger).catch(() => undefined);
 }
 
-async function choose(page: WebContents, shower: WebContents | null, p: { mode?: string; backendNodeId?: number }): Promise<void> {
-  const parent = shower && !shower.isDestroyed() ? BrowserWindow.fromWebContents(shower) : null;
+async function chooseFile(page: WebContents, home: WebContents | null, p: { mode?: string; backendNodeId?: number }): Promise<void> {
+  const parent = home && !home.isDestroyed() ? BrowserWindow.fromWebContents(home) : null;
   const properties: ('openFile' | 'multiSelections')[] = p.mode === 'selectMultiple' ? ['openFile', 'multiSelections'] : ['openFile'];
   const picked =
     parent && !parent.isDestroyed() ? await dialog.showOpenDialog(parent, { properties }) : await dialog.showOpenDialog({ properties });

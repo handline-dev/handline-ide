@@ -14,8 +14,6 @@ export function setup() {
   const moves: string[] = [];
   const page = {
     id: 3,
-    hostWebContents: host,
-    getType: () => 'webview',
     isDestroyed: () => s.destroyed,
     getURL: () => s.url,
     getTitle: () => s.title,
@@ -92,6 +90,7 @@ export function setup() {
   const remade = { ...page, id: 5 } as TabPage; // the page the window makes in its place
   const tabs = new WebTabs(ORIGIN, {
     page: (id) => (id === 3 ? page : id === 5 ? remade : null),
+    host: () => host,
     endpoints: {
       serve: async () => {
         served.push('serve');

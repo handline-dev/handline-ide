@@ -1,6 +1,6 @@
-// The web tab's pages: <webview> elements among the app's own, so its menus and dialogs show over them. Each gets no preload, a
-// sandbox, http(s) only and one shared on-disk session that grants no permission, so a sign-in lasts a restart. A popup (a sign-in
-// window) opens under the same rules and keeps window.opener, through which it answers its page.
+// The web tab's pages: offscreen pages drawn inside the app window (web-paint/), so its menus and dialogs show over them. Each gets no
+// preload, a sandbox, http(s) only and one shared on-disk session that grants no permission, so a sign-in lasts a restart. A popup (a
+// sign-in window) opens under the same rules, as a window of its own, and keeps window.opener, through which it answers its page.
 import {
   app,
   BrowserWindow,
@@ -10,7 +10,6 @@ import {
   screen,
   session,
   shell,
-  webContents,
   type IpcMainInvokeEvent,
   type WebContents,
   type WebPreferences,
@@ -20,15 +19,15 @@ import type { Fail, ShellApi, ShellWebTabNotice } from '@handline/app-core/share
 import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { toPage } from '#src/page-port/main.ts';
-import { handleWebPaint } from '#src/web-paint/app.ts';
+import { handleWebPaint, hostOf, tabPage } from '#src/web-paint/app.ts';
 import { ElementPicker } from '#src/pick.ts';
-import { attachable, showable } from '#src/web-address.ts';
+import { showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followFocus, followHost, type Outside } from '#src/web-hold.ts';
 import { COMPOSING, givingBack, givingPress, hostComposes, hostPointer } from '#src/web-focus.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, openDownloads, saveInto, showDownload } from '#src/web-download.ts';
-import { ChromeFollower, keyScript, windowAct, type Item, type KeyInput, type WebAct } from '#src/web-chrome.ts';
+import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 import { listenSocks } from '#src/port-socks.ts';
 import { OWN, PARTITION, WebMachines } from '#src/web-machines.ts';
@@ -68,18 +67,6 @@ function noPermissions(s: Electron.Session): void {
   s.setPermissionCheckHandler(() => false);
 }
 
-/** Sets the window's <webview> pages to the rules above. */
-export function guardWebviews(w: BrowserWindow): void {
-  noPermissions(session.fromPartition(PARTITION));
-  w.webContents.on('will-attach-webview', (e, prefs, params) => {
-    const partition = attachIn(params.partition);
-    if (!attachable(params.src) || !partition) return e.preventDefault();
-    lockDown(prefs, partition);
-    params.partition = partition;
-  });
-  w.webContents.on('did-attach-webview', (_e, guest) => guard(guest));
-}
-
 /** A web tab's page, or a popup of one: it stays on http(s) wherever it goes. A tab's new-tab link opens as a web tab (`tab`), or
  *  in the same page when an agent pressed it; a window it opens with a size (a sign-in) is a popup under the same rules, which keeps
  *  window.opener. */
@@ -90,7 +77,8 @@ export function guard(page: WebContents, tab = (p: WebContents, url: string) => 
           action: 'allow',
           overrideBrowserWindowOptions: {
             autoHideMenuBar: true,
-            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
+            // shown as a window of its own, never offscreen as its page is
+            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, offscreen: false },
           },
         }
       : { action: 'deny' },
@@ -111,8 +99,8 @@ export function guard(page: WebContents, tab = (p: WebContents, url: string) => 
 function ownPage(e: IpcMainInvokeEvent, origin: string, id: unknown): { ok: true; page: WebContents } | Fail<'bad_request'> {
   if (!fromWindow(e, origin)) return bad('not from the app window');
   if (typeof id !== 'number') return bad('id is a number');
-  const page = webContents.fromId(id);
-  if (!page || page.hostWebContents !== e.sender) return bad('not a page of this window');
+  const page = tabPage(id);
+  if (!page || hostOf(page) !== e.sender) return bad('not a page of this window');
   return { ok: true, page };
 }
 
@@ -137,12 +125,12 @@ async function setSize({
   return { ok: true };
 }
 
-/** The page's menu, over the window that holds it. */
-function popup(page: { hostWebContents: WebContents | null }, items: Item[]): void {
+/** The page's menu, over the window that shows it. */
+function popup(page: WebContents, items: Item[]): void {
   const template = items.map((i) =>
     i === 'separator' ? { type: 'separator' as const } : { label: i.label, enabled: i.enabled ?? true, click: i.run },
   );
-  const host = page.hostWebContents;
+  const host = hostOf(page);
   const window = host ? BrowserWindow.fromWebContents(host) : null;
   Menu.buildFromTemplate(template).popup(window ? { window } : {});
 }
@@ -202,13 +190,23 @@ const clip = async () => {
   return { text: await read('text/plain'), html: await read('text/html') };
 };
 
-/** Follows the app window: `left` as the person presses or types in it or goes to another app, `press` each of its input events. */
-function followWindow(w: WebContents, { left, press }: { left: (by: Outside) => void; press: (p: Electron.InputEvent) => void }): void {
-  followHost(w, BrowserWindow.fromWebContents(w), (by) => !givingBack() && left(by));
+type Window = {
+  left: (by: Outside) => void;
+  press: (to: { id: number }, p: Electron.InputEvent) => void;
+  /** The id of the web tab page an input event of the window is for (a press where the window draws it, a key while its keys go
+   * there), else null. */
+  pageOf: (input: { type: string; x?: number; y?: number }) => number | null;
+};
+
+/** Follows the app window: `left` as the person presses or types in it, outside a web tab's page, or goes to another app, `press` each
+ * of its input events, with the page it is for. */
+function followWindow(w: WebContents, { left, press, pageOf }: Window): void {
+  followHost(w, BrowserWindow.fromWebContents(w), (by, input) => !givingBack() && !(input && pageOf(input) !== null) && left(by));
   w.on('input-event', (_e, p) => {
     if (givingPress()) return;
     hostPointer(w, p);
-    press(p);
+    const page = pageOf(p);
+    press(page === null ? w : { id: page }, p);
   });
   w.ipc.on(COMPOSING, (_e, said) => hostComposes(w, { on: (said as { on?: unknown } | null)?.on === true }));
 }
@@ -220,14 +218,25 @@ function followWindowFocus(w: WebContents): () => void {
   return win ? followFocus(win, ({ focused }) => tell({ kind: 'window_focus', focused })) : () => undefined;
 }
 
-/** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
- * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
-export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
-  handleWebPaint(origin, { partition: attachIn, lockDown, guard });
-  const picker = new ElementPicker(origin, { page: (id) => webContents.fromId(id) });
+/** What the window asks of a page it holds: a picture of it, an element marked in it, its DevTools. */
+function handlePageTools(origin: string): void {
+  const picker = new ElementPicker(origin, { page: tabPage, host: (page) => hostOf(page as WebContents) });
   ipcMain.handle(CHANNELS.capturePreview, (e, id) => capturePage(e, origin, id));
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
   ipcMain.handle(CHANNELS.cancelPick, (e, id) => picker.cancel(e, id));
+  ipcMain.handle(CHANNELS.webTabDevTools, (e, id) => {
+    const page = ownPage(e, origin, id);
+    if (!page.ok) return page;
+    page.page.openDevTools({ mode: 'detach' });
+    return { ok: true };
+  });
+}
+
+/** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
+ * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
+export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
+  const pageOf = handleWebPaint(origin, { partition: attachIn, lockDown, guard });
+  handlePageTools(origin);
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
   let tellFocus = () => {}; // tells that window whether it has the system's focus now
   const forward = (n: ShellWebTabNotice) => void toPage(window, CHANNELS.webTabNotice, n);
@@ -248,8 +257,6 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     openExternal: (url) => void shell.openExternal(url).catch(() => undefined),
     copyText: (text) => void clipboard.writeText(text).catch(() => undefined),
     bar: (tab, act) => forward({ kind: 'webtab_key', tab, act }),
-    appKey: (page, input) => pressIn((page as WebContents).hostWebContents, input),
-    mac: process.platform === 'darwin',
   });
   toTab = (page, url) => {
     const tab = sizes.tabOf(page);
@@ -263,7 +270,8 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     forward({ kind: 'webtab_size', tab, size });
   };
   const tabs: WebTabs = new WebTabs(origin, {
-    page: (id) => webContents.fromId(id),
+    page: tabPage,
+    host: (page) => hostOf(page),
     endpoints,
     call: (method, params) => client.call(method, params),
     ...masterSide(client, doors),
@@ -277,18 +285,12 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
       chrome.shown(tab, page as WebContents | null);
     },
     scale: (page) => {
-      const host = page.hostWebContents as WebContents | null;
+      const host = hostOf(page);
       const win = host && BrowserWindow.fromWebContents(host);
       return win ? screen.getDisplayMatching(win.getBounds()).scaleFactor : screen.getPrimaryDisplay().scaleFactor;
     },
   });
   ipcMain.handle(CHANNELS.webTabSize, (e, arg) => setSize({ e, origin, sizes, arg }));
-  ipcMain.handle(CHANNELS.webTabDevTools, (e, id) => {
-    const page = ownPage(e, origin, id);
-    if (!page.ok) return page;
-    page.page.openDevTools({ mode: 'detach' });
-    return { ok: true };
-  });
   const save = saveInto(
     () => app.getPath('downloads'),
     (name, ok) => forward({ kind: 'webtab_download', name, ok }),
@@ -305,6 +307,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
       if (page && onlyDownloading(page, item)) BrowserWindow.fromWebContents(page)?.close();
     });
   const mine = session.fromPartition(PARTITION);
+  noPermissions(mine);
   downloads(mine);
   keepSessionCookies(mine.cookies);
   mine.webRequest.onBeforeRequest((r, answer) => own.own(r, answer)); // no filter: its patterns cannot name 127.x
@@ -318,7 +321,11 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
       window = e.sender;
       const w = e.sender;
       tellFocus = followWindowFocus(w);
-      followWindow(w, { left: (by) => tabs.windowUsed(by), press: (p) => chrome.press(w, p, { agent: false }) });
+      followWindow(w, {
+        left: (by) => tabs.windowUsed(by),
+        press: (to, p) => chrome.press(to, p, { agent: false }),
+        pageOf: (input) => pageOf(w, input),
+      });
       w.once('destroyed', () => {
         if (window !== w) return;
         window = null;
@@ -339,12 +346,6 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     if (win.id === window?.id && chrome.act(act, how)) return;
     windowAct(win, act);
   };
-}
-
-/** Presses a key in the app page as a key of its own document, wherever the window's focus is now. */
-function pressIn(host: WebContents | null, input: KeyInput): void {
-  if (!host || host.isDestroyed()) return;
-  void host.executeJavaScript(keyScript(input)).catch(() => undefined);
 }
 
 /** The clusters this Mac is in now: a left one's machine sessions go (web-machines.ts keep). */

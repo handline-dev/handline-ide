@@ -8,7 +8,6 @@ import { iconOf } from '#src/layout/kinds.tsx';
 import { holds, panes, type Tab } from '#src/layout/tree.ts';
 import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
 import { CARRIED } from '#src/layout/paneGrip.tsx';
-import { holdEdge } from '#src/ui/dragThrough.ts';
 import { LeavesWhole } from '#src/ui/Grow.tsx';
 import type { Shift } from '#src/town/carryWindow.ts';
 
@@ -90,7 +89,7 @@ export function FloatWindow({
   }, [wide, width, cap]);
   const drawn = useTransform(() => Math.min(width.get(), cap.get()));
   const hidden = !!win.hidden;
-  const { offset, veiled } = useSlide({ side, town, wide, width, hidden, slidOut });
+  const offset = useSlide({ side, town, wide, width, hidden, slidOut });
   // Moved by left and top, not a transform: a fixed child (the Quote button) stays placed by the viewport.
   const across = useTransform(() => offset.get() + (side === 'left' ? 1 : -1) * (shift?.x.get() ?? 0));
   const down = useTransform(() => GAP + (shift?.y.get() ?? 0));
@@ -126,12 +125,7 @@ export function FloatWindow({
       <div inert={slidOut} className="relative flex min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-bg shadow-xl">
         <div
           inert={hidden}
-          className={
-            folded
-              ? `invisible absolute inset-y-0 flex ${side === 'left' ? 'left-0' : 'right-0'}`
-              : // A web page is laid over the app, not cut by the town's edge: out of sight, it is hidden and goes on working.
-                `flex min-w-0 flex-1 ${veiled ? '[&_[data-web-slot]]:invisible' : ''}`
-          }
+          className={folded ? `invisible absolute inset-y-0 flex ${side === 'left' ? 'left-0' : 'right-0'}` : 'flex min-w-0 flex-1'}
           style={folded ? { width: win.w } : undefined}
         >
           <LeavesWhole>
@@ -170,8 +164,7 @@ export function FloatWindow({
 }
 
 /** How far the window is from its side of the town `town` px wide: GAP, EDGE px in view when hidden, out of view when `slidOut`. Moved to
- *  the other side, it starts where it was (`width`: as wide as it is drawn now) and slides there; with reduced motion it is there at once.
- *  `veiled`: it is out of view or sliding back, so its web pages, laid over the app and not cut by the town's edge, stay hidden. */
+ *  the other side, it starts where it was (`width`: as wide as it is drawn now) and slides there; with reduced motion it is there at once. */
 function useSlide({
   side,
   town,
@@ -189,17 +182,15 @@ function useSlide({
 }) {
   const to = slidOut ? -wide - AWAY_BY : hidden ? EDGE - wide : GAP;
   const offset = useMotionValue(to);
-  const [out, setOut] = useState(hidden || slidOut);
   const was = useRef(side);
   const still = useReducedMotion();
   useLayoutEffect(() => {
     if (was.current !== side) offset.set(town - width.get() - offset.get());
     was.current = side;
     const glide = animate(offset, to, still ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' });
-    void glide.then(() => setOut(hidden || slidOut));
     return () => glide.stop();
-  }, [side, to, town, width, hidden, slidOut, still, offset]);
-  return { offset, veiled: hidden || slidOut || out };
+  }, [side, to, town, width, still, offset]);
+  return offset;
 }
 
 /** A folded window: its tabs' icons down a strip, one button that opens it again. */
@@ -242,10 +233,7 @@ function Edge({
 }) {
   const from = useRef<{ x: number; w: number; letGo: () => void } | null>(null);
   const [held, setHeld] = useState(false);
-  // Pages let the pointer through from when it comes over the edge: one let through only at the press still takes a quick first move.
-  const over = useRef(false);
   const gone = useEffectEvent(() => {
-    if (from.current || over.current) holdEdge(false);
     if (!from.current) return;
     removeEventListener('blur', from.current.letGo);
     document.body.style.cursor = '';
@@ -255,7 +243,7 @@ function Edge({
   const drag = (e: PointerEvent) => {
     const s = from.current;
     if (!s) return;
-    if (!e.buttons) return s.letGo(); // let go where no release reached the app (over a page)
+    if (!e.buttons) return s.letGo(); // let go where no release reached the app
     const d = e.clientX - s.x;
     const asked = Math.max(Math.min(least, s.w), side === 'left' ? s.w + d : s.w - d);
     width.set(Math.min(most, asked));
@@ -266,7 +254,6 @@ function Edge({
     if (!s) return;
     from.current = null;
     removeEventListener('blur', s.letGo);
-    holdEdge(over.current);
     setHeld(false);
     document.body.style.cursor = '';
     if (width.get() !== s.w)
@@ -286,27 +273,16 @@ function Edge({
     };
     addEventListener('blur', letGo);
     from.current = { x: e.clientX, w: width.get(), letGo };
-    holdEdge(true);
     setHeld(true);
     document.body.style.cursor = 'col-resize';
   };
-  const enter = () => {
-    over.current = true;
-    holdEdge(true);
-  };
-  const leave = () => {
-    over.current = false;
-    if (!from.current) holdEdge(false);
-  };
-  // Straddles the window's border, mostly outside it: inside, a web page laid over the window would take the press.
+  // Straddles the window's border, mostly outside it.
   return (
     <div
       aria-hidden
       onPointerDown={startResize}
       onPointerMove={drag}
       onLostPointerCapture={endResize}
-      onPointerEnter={enter}
-      onPointerLeave={leave}
       data-held={held || undefined}
       className={`group absolute inset-y-0 z-20 w-2 cursor-col-resize ${side === 'left' ? '-right-1.25' : '-left-1.25'}`}
     >

@@ -77,11 +77,11 @@ export interface HostWindow {
 
 /** How the person went outside: a press or a key in the app window itself, or out of it. */
 export type Outside = 'press' | 'key' | 'away';
-/** Calls outside on the person's press or key in the app window itself, and when the window loses focus: a hold ends as soon as the
- * person leaves the app, coming back to it holding nothing. */
-export function followHost(host: HostPage, win: HostWindow | null, outside: (by: Outside) => void): () => void {
-  const onKey: InputListener = (_e, input) => input.type === 'keyDown' && outside('key');
-  const onMouse: InputListener = (_e, input) => input.type === 'mouseDown' && outside('press');
+/** Calls outside on the person's press or key in the app window itself, with its input event, and when the window loses focus: a hold
+ * ends as soon as the person leaves the app, coming back to it holding nothing. */
+export function followHost(host: HostPage, win: HostWindow | null, outside: (by: Outside, input?: { type: string }) => void): () => void {
+  const onKey: InputListener = (_e, input) => input.type === 'keyDown' && outside('key', input);
+  const onMouse: InputListener = (_e, input) => input.type === 'mouseDown' && outside('press', input);
   const onBlur = () => outside('away');
   host.on('before-input-event', onKey);
   host.on('before-mouse-event', onMouse);

@@ -5,7 +5,6 @@ import {
   EMPTY,
   forget,
   hasWebTab,
-  hiding,
   keep,
   keptClosing,
   onNotice,
@@ -69,12 +68,6 @@ describe('web tabs an agent uses', () => {
     expect(run(EMPTY, { kind: 'webtab_look', tab: 't', act: 'click', box }).tabs.t).toBeUndefined();
     const s = run(EMPTY, { kind: 'webtab_user', tab: 't', agent: 'bob' }, { kind: 'webtab_look', tab: 't', act: 'click', box });
     expect(s.tabs.t?.look).toEqual({ act: 'click', box, at: 100 });
-  });
-
-  it('hides a driven page with opacity, others with visibility', () => {
-    expect(hiding({ shown: false, driven: true })).toEqual({ visibility: 'visible', opacity: '0.001' });
-    expect(hiding({ shown: false, driven: false })).toEqual({ visibility: 'hidden', opacity: '1' });
-    expect(hiding({ shown: true, driven: true })).toEqual({ visibility: 'visible', opacity: '1' });
   });
 
   it('counts a tab opened for an agent as its Web tab until its page goes, and one it drives', () => {

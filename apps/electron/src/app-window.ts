@@ -5,7 +5,6 @@ import { app, BrowserWindow, ipcMain, powerMonitor, shell, type WebContents } fr
 import { CHANNELS } from '#src/bridge.ts';
 import { servePorts, toPage } from '#src/page-port/main.ts';
 import { isDebugWindow } from '#src/debug-window.ts';
-import { guardWebviews } from '#src/preview.ts';
 import type { Frame } from '#src/window-place.ts';
 import { closeRuleForAll } from '#src/window-close.ts';
 
@@ -40,12 +39,10 @@ export function createWindow({
       sandbox: true,
       nodeIntegration: false,
       preload: path.join(import.meta.dirname, 'preload.cjs'),
-      webviewTag: true, // the web tab's pages, each held to preview.ts's rules
       // A hidden window would be throttled; a background run's page must keep drawing for its checks and captures.
       backgroundThrottling: !background,
     },
   });
-  guardWebviews(w);
   // The traffic lights are gone in full screen: the page drops the room it keeps for them (shell.ts).
   const tellFull = () => toPage(w.webContents, CHANNELS.fullScreen, w.isFullScreen());
   w.on('enter-full-screen', tellFull);

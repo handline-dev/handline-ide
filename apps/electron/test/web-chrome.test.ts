@@ -2,11 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ChromeFollower,
-  appKeyOf,
-  keyScript,
   followChrome,
   menuItems,
-  reloadKey,
   windowAct,
   zoomed,
   type ChromeDeps,
@@ -16,8 +13,6 @@ import {
   type Press,
 } from '#src/web-chrome.ts';
 
-const MAC = { mac: true };
-const OFF_MAC = { mac: false };
 const KEY = { byKey: true };
 const CLICK = { byKey: false };
 const NO_EDIT = { canUndo: false, canRedo: false, canCut: false, canCopy: false, canPaste: false, canSelectAll: false };
@@ -50,7 +45,6 @@ function setup(over: Partial<ChromeDeps> = {}) {
     copyImageAt: (x: number, y: number) => void did.push(`copyImageAt ${x},${y}`),
     inspectElement: (x: number, y: number) => void did.push(`inspect ${x},${y}`),
     reload: () => void did.push('reload'),
-    reloadIgnoringCache: () => void did.push('hard-reload'),
     getZoomLevel: () => s.zoom,
     setZoomLevel: (z: number) => void (s.zoom = z),
     navigationHistory: {
@@ -74,153 +68,14 @@ function setup(over: Partial<ChromeDeps> = {}) {
     openExternal: (url) => void did.push(`external ${url}`),
     copyText: (t) => void did.push(`copied ${t}`),
     bar: (tab, act) => void did.push(`bar ${tab} ${act}`),
-    appKey: (p, input) => void did.push(`app-key ${p.id} ${input.type} ${input.key}`),
-    mac: true,
     ...over,
   };
   const off = followChrome('tab1', page, d);
-  const key = (input: Record<string, unknown>) => {
-    let prevented = false;
-    const event = { type: 'keyDown', ...input };
-    on.get('before-input-event')?.({ preventDefault: () => void (prevented = true) }, event as never);
-    return prevented;
-  };
   const rightClick = (p: MenuParams) => on.get('context-menu')?.({ preventDefault: () => {} }, p as never);
   const press = (p: Press) => on.get('input-event')?.({ preventDefault: () => {} }, p as never);
-  return { did, s, page, menus, off, on, key, rightClick, press };
+  return { did, s, page, menus, off, on, rightClick, press };
 }
 const labels = (items: Item[]) => items.map((i) => (i === 'separator' ? '-' : i.label + (i.enabled === false ? ' (off)' : '')));
-
-test('Cmd-R reloads the page, Shift-Cmd-R past the cache, and F5 too; the page keeps every other key', () => {
-  const k = (input: Record<string, unknown>, mac = MAC) => reloadKey({ type: 'keyDown', ...input }, mac);
-  assert.equal(k({ key: 'r', meta: true }), 'reload');
-  assert.equal(k({ key: 'R', meta: true, shift: true }), 'hard-reload');
-  assert.equal(k({ key: 'к', code: 'KeyR', meta: true }), 'reload'); // a layout whose R key types no Latin letter
-  assert.equal(k({ key: 'p', code: 'KeyR', meta: true }), null); // Dvorak: that key is P
-  assert.equal(k({ key: 'F5' }), 'reload');
-  assert.equal(k({ key: 'F5', shift: true }), 'hard-reload');
-  for (const input of [
-    { key: 'f', meta: true },
-    { key: 'l', meta: true },
-    { key: '[', meta: true },
-    { key: '=', meta: true },
-    { key: 'r', meta: true, alt: true },
-    { key: 'r', control: true },
-    { key: 'F5', meta: true },
-  ])
-    assert.equal(k(input), null, JSON.stringify(input));
-  assert.equal(reloadKey({ type: 'keyUp', key: 'r', meta: true }, MAC), null);
-});
-
-test('off the Mac the key is Ctrl-R', () => {
-  assert.equal(reloadKey({ type: 'keyDown', key: 'r', control: true }, OFF_MAC), 'reload');
-  assert.equal(reloadKey({ type: 'keyDown', key: 'r', meta: true }, OFF_MAC), null);
-  assert.equal(reloadKey({ type: 'keyDown', key: 'F5', shift: true }, OFF_MAC), 'hard-reload');
-});
-
-test("a reload key reloads the page and goes no further; the page's own keys and an agent's input go on untouched", () => {
-  const t = setup();
-  assert.equal(t.key({ key: 'r', meta: true }), true);
-  assert.equal(t.key({ key: 'r', meta: true, shift: true }), true);
-  assert.equal(t.key({ key: 'f', meta: true }), false);
-  assert.equal(t.key({ key: 'c', meta: true }), false);
-  assert.deepEqual(t.did, ['reload', 'hard-reload']);
-  const agent = setup({ acting: () => true });
-  assert.equal(agent.key({ key: 'r', meta: true }), false);
-  assert.deepEqual(agent.did, []);
-});
-
-test("the person's app keys in a tab's page go to the app page, never to the web page; the menu's own and an agent's stay", () => {
-  const t = setup();
-  for (const input of [
-    { key: 'w', meta: true },
-    { key: 'k', meta: true },
-    { key: 'b', meta: true },
-    { key: 'Tab', control: true },
-    { key: '2', code: 'Digit2', meta: true },
-  ])
-    assert.equal(t.key(input), true, JSON.stringify(input));
-  for (const input of [
-    { key: 'w', meta: true, shift: true }, // Close Window: the menu's
-    { key: '2', code: 'Digit2', meta: true, control: true }, // Town: the menu's
-    { key: '4', code: 'Digit4', meta: true, control: true }, // Go to Requests: the menu's
-    { key: ',', code: 'Comma', meta: true }, // Settings: the menu's
-    { key: 'c', meta: true },
-    { key: 'k' },
-  ])
-    assert.equal(t.key(input), false, JSON.stringify(input));
-  assert.deepEqual(t.did, [
-    'app-key 7 keyDown w',
-    'app-key 7 keyDown k',
-    'app-key 7 keyDown b',
-    'app-key 7 keyDown Tab',
-    'app-key 7 keyDown 2',
-  ]);
-  const agent = setup({ acting: () => true });
-  assert.equal(agent.key({ key: 'w', meta: true }), false);
-  assert.deepEqual(agent.did, []);
-});
-
-test("Cmd going down and up in a tab's page reaches the app page too, for its key hints, and the page still sees it", () => {
-  const t = setup();
-  assert.equal(t.key({ key: 'Meta', meta: true }), false);
-  assert.equal(t.key({ type: 'keyUp', key: 'Meta' }), false);
-  assert.equal(t.key({ key: 'Shift', shift: true }), false);
-  assert.deepEqual(t.did, ['app-key 7 keyDown Meta', 'app-key 7 keyUp Meta']);
-  assert.equal(appKeyOf({ type: 'keyDown', key: 'Control', control: true }, { mac: false }), 'mod');
-  assert.equal(appKeyOf({ type: 'keyDown', key: 'Control', control: true }, { mac: true }), null);
-  const agent = setup({ acting: () => true });
-  agent.key({ key: 'Meta', meta: true });
-  assert.deepEqual(agent.did, []);
-});
-
-test('off a Mac the app keys are the Ctrl ones the table gives there, and the menu keeps its own', () => {
-  const k = (input: Record<string, unknown>) => appKeyOf({ type: 'keyDown', ...input }, { mac: false });
-  for (const input of [
-    { key: 'w', code: 'KeyW', control: true },
-    { key: 'Tab', control: true },
-    { key: '1', code: 'Digit1', control: true },
-  ])
-    assert.equal(k(input), 'chord', JSON.stringify(input));
-  for (const input of [
-    { key: 'k', code: 'KeyK', control: true }, // a terminal's kill-line there: Search has no key
-    { key: '4', code: 'Digit4', control: true, alt: true }, // Go to Requests: the menu's
-    { key: 'w', code: 'KeyW', meta: true },
-  ])
-    assert.equal(k(input), null, JSON.stringify(input));
-});
-
-test('a key goes to the app page as a key of its document, its text only ever a string in the script', () => {
-  const script = keyScript({ type: 'keyUp', key: '"); alert(1); ("', code: 'KeyA', control: true });
-  const sent: { type: string; init: Record<string, unknown> }[] = [];
-  const run = new Function('document', 'KeyboardEvent', script);
-  run(
-    { body: { dispatchEvent: (e: { type: string; init: Record<string, unknown> }) => sent.push({ type: e.type, init: e.init }) } },
-    class {
-      type: string;
-      init: Record<string, unknown>;
-      constructor(type: string, init: Record<string, unknown>) {
-        this.type = type;
-        this.init = init;
-      }
-    },
-  );
-  assert.deepEqual(sent, [
-    {
-      type: 'keyup',
-      init: {
-        key: '"); alert(1); ("',
-        code: 'KeyA',
-        metaKey: false,
-        ctrlKey: true,
-        altKey: false,
-        shiftKey: false,
-        bubbles: true,
-        cancelable: true,
-      },
-    },
-  ]);
-});
 
 test("the menu offers what is under the pointer: a link's, an image's, a field's or the selection's items, else the page's", () => {
   const t = setup();
@@ -264,8 +119,6 @@ function dOf(t: ReturnType<typeof setup>): ChromeDeps {
     openExternal: (url) => void t.did.push(`external ${url}`),
     copyText: (text) => void t.did.push(`copied ${text}`),
     bar: (tab, act) => void t.did.push(`bar ${tab} ${act}`),
-    appKey: () => {},
-    mac: true,
   };
 }
 
@@ -294,7 +147,7 @@ test('following ends with its answer, and leaves a page already gone alone', () 
   const gone = setup();
   gone.s.destroyed = true;
   gone.off();
-  assert.equal(gone.on.size, 2);
+  assert.equal(gone.on.size, 1);
 });
 
 test('a tab is followed on the page it shows: a new page ends the old one, the same page is not followed twice, none ends it', () => {
@@ -303,7 +156,7 @@ test('a tab is followed on the page it shows: a new page ends the old one, the s
   const f = new ChromeFollower(dOf(a));
   f.shown('tab1', a.page);
   f.shown('tab1', a.page);
-  assert.equal(a.s.follows, 5, 'its setup listens once for the menu and the keys, the follower for those and the presses');
+  assert.equal(a.s.follows, 3, 'its setup listens once for the menu, the follower for it and the presses');
   f.shown('tab1', b.page);
   assert.equal(a.on.size, 0, 'the old page is no longer followed');
   f.shown('tab1', null);

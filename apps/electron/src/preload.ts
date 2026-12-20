@@ -7,12 +7,12 @@ import type { Grant } from '#src/grant.ts';
 import { pagePort } from '#src/page-port/page.ts';
 import { dropTokens } from '#src/page-tokens.ts';
 import { COMPOSING, keepTyping } from '#src/web-focus.ts';
-import { canvasOf, drawFrames } from '#src/web-paint/page.ts';
+import { canvasesOf, drawFrames } from '#src/web-paint/page.ts';
 
 // Made first, so nothing the shell sends is missed: every message from the shell comes on it (page-port/main.ts).
 const port = pagePort(ipcRenderer);
 keepTyping(window, (composing) => ipcRenderer.send(COMPOSING, composing));
-drawFrames(sharedTexture, (tab) => canvasOf(document, tab));
+drawFrames(sharedTexture, (tab) => canvasesOf(document, tab));
 
 let given: Grant | null = null;
 try {

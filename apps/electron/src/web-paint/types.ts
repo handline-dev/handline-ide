@@ -5,3 +5,11 @@ import type { ShellApi } from '@handline/app-core/shared';
 export type PageInputEvent = Parameters<NonNullable<ShellApi['webPaintInput']>>[1];
 /** What a shown tab's page says. */
 export type WebPaintNotice = Parameters<Parameters<NonNullable<ShellApi['onWebPaint']>>[0]>[0];
+type Act = Parameters<NonNullable<ShellApi['webPaint']>>[0];
+/** What the window asks of a tab's page itself, its tab name aside. */
+export type PageAct =
+  Extract<Act, { act: 'find' | 'stopFind' | 'edit' | 'zoom' | 'choose' }> extends infer A
+    ? A extends { tab: string }
+      ? Omit<A, 'tab'>
+      : never
+    : never;

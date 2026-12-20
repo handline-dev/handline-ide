@@ -41,7 +41,7 @@ type Props = {
   opened?: string | null;
 };
 
-/** A web page beside the chat, its address kept per tab: a <webview> in the shell (every site shows), an iframe in a browser. */
+/** A web page beside the chat, its address kept per tab: the shell's page in the desktop app (every site shows), an iframe in a browser. */
 export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
   // A Web tab names no agent: it sends to the one the focused tab shows, else the one it had last, else the last chat opened.
   const [last, setLast] = useState(shown);
@@ -68,8 +68,8 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
   const size = useWebSize(tab);
   const page = webPage(tab);
   const canShoot = !!shell()?.capturePreview;
-  // A webview says where its history goes and finds in its page; an iframe's are out of reach, so its buttons stay on.
-  const webview = !!shell()?.webview;
+  // The shell's page says where its history goes and finds in it; an iframe's are out of reach, so its buttons stay on.
+  const shellPage = !!shell()?.webPaint;
   // 0 while the find bar is shut; each ask for it counts up, which brings the focus back to it.
   const [finding, setFinding] = useState(0);
   const addressRef = useRef<HTMLInputElement>(null);
@@ -79,13 +79,13 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
   };
   const bar = (k: 'find' | 'address') => {
     if (k === 'address') toAddress();
-    else if (url && webview) setFinding((n) => n + 1);
+    else if (url && shellPage) setFinding((n) => n + 1);
   };
   const onBarKey = useEffectEvent(bar);
   const canPick = !!shell()?.pickElement;
   // eslint-disable-next-line no-restricted-syntax -- sending a marked picture brings the chat up; no link is clicked
   const openTab = useOpenTab();
-  // The page as it is on screen, or one element picked in it, to mark up and send to the agent's chat (the shell's webview only).
+  // The page as it is on screen, or one element picked in it, to mark up and send to the agent's chat (the shell's page only).
   const { shot, picking, capture, pick, close: closeShot } = usePageShot(page);
   // The page may have moved on from `url` (a click in it): the same address typed again loads it, not the page it moved to.
   const open = (a: string) => {
@@ -135,8 +135,8 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
       <BrowserBar
         at={at ?? url}
         asked={url}
-        canBack={webview ? !!live?.back : !!url}
-        canForward={webview ? !!live?.forward : !!url}
+        canBack={shellPage ? !!live?.back : !!url}
+        canForward={shellPage ? !!live?.forward : !!url}
         canReload={!!url}
         loading={!!live?.loading}
         onGo={nav}

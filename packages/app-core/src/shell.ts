@@ -4,7 +4,7 @@
 import { SETTINGS, type Methods, type RegistryKey, type SettingsChanges, type WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 import type { ShellVoice } from '#src/voice-shell.ts';
-import type { WebPaintAct, WebPaintInput, WebPaintNotice } from '#src/web-paint.ts';
+import type { WebPaintAct, WebPaintInput, WebPaintNotice, WebPaintOpened } from '#src/web-paint.ts';
 
 /** A daemon notice to the app that serves web tabs, or the shell's own word. webtab_person is anyone's use of a tab an agent drives, from
  * a watch too; webtab_pressed only the person's on this Mac, on any tab. window_focus is the system's: the window cannot tell a press in a
@@ -184,9 +184,7 @@ export interface ShellApi {
   cancelCompose?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The system's chooser for one folder: its path, or null when the person cancels. Absent in a shell that lacks it (a plain browser). */
   pickFolder?(): Promise<{ ok: true; path: string | null } | Fail<'bad_request'>>;
-  /** The page can draw <webview> elements: a web tab shows any site in one (an iframe otherwise). */
-  webview?: boolean;
-  /** A web tab's <webview> page as it is on screen, a PNG (base64), by its getWebContentsId(). */
+  /** A web tab's page as it is now, a PNG (base64), by the id webPaint's open gave. */
   capturePreview?(id: number): Promise<{ ok: true; png: string } | Fail<'bad_request' | 'unavailable'>>;
   /** One element of that page, picked by the person's next click in it: the page as drawn then (a PNG, base64) and the element, cut
    * to size by the shell. `cancelled` when the person stops it, `timeout` when no click comes, `other_site` for a click inside a frame
@@ -198,7 +196,7 @@ export interface ShellApi {
   >;
   /** Stops the pick on that page: its pickElement answers `cancelled`. The app window's Esc does not reach the page. */
   cancelPick?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
-  /** Which <webview> page shows a web tab, by its getWebContentsId(), or null once the tab's page is gone: the shell serves the page to
+  /** Which page shows a web tab, by the id webPaint's open gave, or null once the tab's page is gone: the shell serves the page to
    * the agents' browser client and tells the daemon. `on`: the machine its localhost is on (null: this Mac), absent until it is known. */
   webTab?(a: {
     tab: string;
@@ -215,11 +213,12 @@ export interface ShellApi {
   onWebTabNotice?(cb: (n: ShellWebTabNotice) => void): () => void;
   /** A web tab's size (null for the pane's own) and the pane it is drawn in; one value with an agent's hl browser viewport. */
   webTabSize?(a: { tab: string; size: WebSize | null; pane?: WebSize }): Promise<{ ok: true } | Fail<'bad_request'>>;
-  /** Opens the developer tools of a web tab's page, by its getWebContentsId(); agents are refused that page while they are open. */
+  /** Opens the developer tools of a web tab's page, by its id; agents are refused that page while they are open. */
   webTabDevTools?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
-  /** A web tab's offscreen page: open, show in this window, hide, size, go, load or close it. A shown page's frames are drawn on this
-   * window's <canvas data-web-paint="<tab>">; show again redraws its last frame. */
-  webPaint?(a: WebPaintAct): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** A web tab's offscreen page, where it shows any site: open, show in this window, hide, size, go, load, find, edit or close it. A
+   * shown page's frames are drawn on each of this window's <canvas data-web-paint="<tab>">; show again redraws its last frame. Open
+   * and show answer the page's id. Absent in a plain browser, where a web tab is an iframe. */
+  webPaint?(a: WebPaintAct): Promise<{ ok: true } | WebPaintOpened | Fail<'bad_request'>>;
   /** One input event for the web tab's page this window shows. */
   webPaintInput?(tab: string, e: WebPaintInput): void;
   /** What the web tab pages this window shows say (WebPaintNotice). */

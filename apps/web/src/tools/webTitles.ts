@@ -1,4 +1,4 @@
-// Each web tab's live page, from its webview's events: the title the tab bar shows, the address it was last on, which a restart
+// Each web tab's live page, from what the page says (webPaint.ts): the title the tab bar shows, the address it was last on, which a restart
 // reopens (kept as `tab/<id>/at`, so it goes with the tab), whether it is loading, where its history goes and a load that failed.
 // Never written into the tab's `opens`: changing that is a new tab and a reload.
 import { useSyncExternalStore } from 'react';
@@ -51,7 +51,7 @@ export const webTitles = {
     write(key(tab), f.url);
     put(tab, { ...live[tab], url: f.url, title: undefined, failed: f });
   },
-  /** The page's state now, read outside React (the layer that lays pages out). */
+  /** The page's state now, read outside React. */
   peek: (tab: string): Live | undefined => live[tab],
   /** The pages of `tabs` are gone. */
   forget(tabs: readonly string[]) {

@@ -1,4 +1,4 @@
-// What a Web tab shows where its page did not load, in place of the webview's blank page.
+// What a Web tab shows where its page did not load, in place of a blank page.
 import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { shell } from '#src/shell.ts';

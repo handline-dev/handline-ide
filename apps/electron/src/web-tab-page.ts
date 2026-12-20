@@ -12,8 +12,6 @@ export type PageEvent =
 export interface TabPage extends EndpointPage, HoldPage, WatchPage {
   readonly id: number;
   isDestroyed(): boolean;
-  hostWebContents: unknown;
-  getType(): string;
   isLoading(): boolean;
   on(event: PageEvent, listener: () => void): unknown;
   on(event: 'before-input-event' | 'before-mouse-event' | 'input-event', listener: (e: unknown, input: { type: string }) => void): unknown;
@@ -26,7 +24,10 @@ export interface TabPage extends EndpointPage, HoldPage, WatchPage {
 type Method =
   'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame' | 'webtab.passkey' | 'webtab.here';
 export interface WebTabsDeps {
+  /** A web tab's page by its id; nothing for any other page. */
   page(id: number): TabPage | null | undefined;
+  /** The app window page that shows the page now. */
+  host(page: TabPage): unknown;
   endpoints: {
     serve(page: TabPage): Promise<string>;
     drop(page: TabPage): void;
