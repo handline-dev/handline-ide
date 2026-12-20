@@ -14,20 +14,23 @@ import (
 // commentRun is one task.comment.add's write and what it leaves for the telling after the commit.
 type commentRun struct {
 	*commentReq
-	c      *rpc.Conn
-	home   string
-	tell   Teller
-	me     string
-	store  *attachments.Store
-	pages  Pages
-	files  []attachments.Info
-	added  int64
-	popped *Popped // the founder's comment that ended the founder's turn
-	pushed Handover
-	asked  *Asked    // the turn the comment hands over, when it carries one
-	noted  *seatNote // a seat's comment, gone to its agent instead
-	given  assigned  // the new assignee the comment goes with
-	sent   *sentBack // the founder's Send back the comment with a new assignee is
+	c         *rpc.Conn
+	home      string
+	tell      Teller
+	me        string
+	store     *attachments.Store
+	pages     Pages
+	files     []attachments.Info
+	added     int64
+	popped    *Popped // the founder's comment that ended the founder's turn
+	pushed    Handover
+	asked     *Asked     // the turn the comment hands over, when it carries one
+	noted     *seatNote  // a seat's comment, gone to its agent instead
+	given     assigned   // the new assignee the comment goes with
+	sent      *sentBack  // the founder's Send back the comment with a new assignee is
+	named     []string   // the people a person's comment names, each to get a turn
+	mentioned []Handover // the turns it put on them
+	unnamed   string     // why the people it names get no turn, when they get none
 }
 
 func (e *commentRun) write(tx *sql.Tx) (map[string]any, error) {
@@ -51,6 +54,10 @@ func (e *commentRun) write(tx *sql.Tx) (map[string]any, error) {
 		return nil, err
 	}
 	if actor.IsPerson(e.me) {
+		var err error
+		if e.named, e.unnamed, err = e.namedPeople(tx); err != nil {
+			return nil, err
+		}
 		if out, err := e.personTurn(tx); err != nil || out != nil {
 			return out, err
 		}
@@ -75,6 +82,11 @@ func (e *commentRun) write(tx *sql.Tx) (map[string]any, error) {
 		}
 		said += turn
 	}
+	turns, err := e.mentionTurns(tx)
+	if err != nil {
+		return nil, err
+	}
+	said += turns + e.unnamed
 	return accepted(said, map[string]any{"comment": e.added}), nil
 }
 
@@ -219,8 +231,8 @@ func (e *commentRun) add(tx *sql.Tx) error {
 
 // personTurn is what a person's comment answers: the asks and later steps before it, and the person's turn on top. While the founder's
 // turn is on top, their comment passes it, the comment its note; on a task Ready for them it is a question to its assignee, and the turn
-// stays for their verdict. One that names only other agents asks them, and the turn stays. Giving a task that waits on their verdict to
-// someone else sends it back, and that is the whole reply (out).
+// stays for their verdict. One that names only other agents, or names other people, asks them, and the turn stays. Giving a task that
+// waits on their verdict to someone else sends it back, and that is the whole reply (out).
 func (e *commentRun) personTurn(tx *sql.Tx) (out map[string]any, err error) {
 	switch {
 	case e.to == e.me:
@@ -258,7 +270,7 @@ func (e *commentRun) personTurn(tx *sql.Tx) (out map[string]any, err error) {
 		return nil, refusal(fmt.Sprintf("T%d waits on you: answer with a comment and no turn, and it goes back to the agent that asked", e.tid))
 	case topRunWaits(e.home, turns): // a run proposal's turn: only its Allow or Deny answers it, never a comment's words
 		return nil, nil
-	case !ready && (e.owner != "" || !asksOthers(tx, e.home, e.tid, e.me, e.body, turns)):
+	case !ready && (e.owner != "" || len(e.named) == 0 && !asksOthers(tx, e.home, e.tid, e.me, e.body, turns)):
 		e.given.passed, e.popped, err = endTurn(tx, e.home, e.tell, e.tid, e.me, e.body, e.added, e.owner, turns)
 		return nil, err
 	}
@@ -354,6 +366,9 @@ func (e *commentRun) after(out map[string]any, err error) {
 		if !actor.IsPerson(e.to) {
 			skip = append(skip, e.to) // the turn's delivery carries the comment
 		}
+	}
+	for _, h := range e.mentioned {
+		addTail(out, e.tell.HandedOver(h))
 	}
 	if e.later != "" { // a later step tells no one: the done or handoff brings it
 		return

@@ -44,6 +44,19 @@ func pushTurn(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask strin
 
 // pushTurnPassing is pushTurn of a turn whose pass hands the task to passTo (onPass handoff).
 func pushTurnPassing(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence, passTo string) (Handover, *Asked, error) {
+	return pushTurnOn(tx, home, tell, tid, by, to, ask, comment, onPass, evidence, passTo, reaskTop)
+}
+
+// reaskMode says whether a person's turn asked by the one below it rewrites that question (reaskTop) or stacks a turn of its own.
+type reaskMode bool
+
+const (
+	reaskTop   reaskMode = true
+	stackAlone reaskMode = false
+)
+
+// pushTurnOn is pushTurnPassing, its person's turn asked again by the one below handled as reask says.
+func pushTurnOn(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence, passTo string, reask reaskMode) (Handover, *Asked, error) {
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return Handover{}, nil, err
@@ -64,13 +77,9 @@ func pushTurnPassing(tx *sql.Tx, home string, tell Teller, tid int64, by, to, as
 	if why := ownRunRefusal(home, turns, tid, by); why != "" && actor.IsPerson(to) {
 		return Handover{}, nil, refusal(why)
 	}
-	if actor.IsPerson(to) && ask != "" && openRefusal(t, tid) == "" && actor.IsPerson(t.Acting) && len(turns) > 0 && by == Below(turns, base) {
-		// the founder's turn is their one question slot on the task: asking again rewrites it
-		changed, err := db.ReaskTopTurn(tx, tid, by, ask, comment)
-		if err != nil || !changed {
-			return Handover{}, &Asked{OK: true, Msg: addr.Ref(t.Acting) + "'s question is unchanged", Reask: true}, err
-		}
-		return Handover{}, &Asked{OK: true, Msg: addr.Ref(t.Acting) + "'s turn now hangs on this comment", Reask: true}, nil
+	if reask == reaskTop && actor.IsPerson(to) && ask != "" && openRefusal(t, tid) == "" && actor.IsPerson(t.Acting) && len(turns) > 0 && by == Below(turns, base) {
+		asked, err := reaskPerson(tx, t, tid, by, ask, comment)
+		return Handover{}, asked, err
 	}
 	if why, err := turnRefusal(tx, home, t, tid, by); err != nil || why != "" {
 		if err != nil {
@@ -108,6 +117,16 @@ func pushTurnPassing(tx *sql.Tx, home string, tell Teller, tid int64, by, to, as
 		return db.LinkCommentTell(tx, comment, to, rid) // the delivery carries the comment: its tell
 	}})
 	return h, asked, err
+}
+
+// reaskPerson rewrites the question of the person's turn on top of task t (tid) to ask: the founder's turn is their one question slot on
+// the task, so asking again rewrites it.
+func reaskPerson(tx *sql.Tx, t *task, tid int64, by, ask string, comment int64) (*Asked, error) {
+	changed, err := db.ReaskTopTurn(tx, tid, by, ask, comment)
+	if err != nil || !changed {
+		return &Asked{OK: true, Msg: addr.Ref(t.Acting) + "'s question is unchanged", Reask: true}, err
+	}
+	return &Asked{OK: true, Msg: addr.Ref(t.Acting) + "'s turn now hangs on this comment", Reask: true}, nil
 }
 
 // stackBase is who task t's turns rest on, who acts on it when none is on top: its owner, but on an agent's draft, which is delivered
