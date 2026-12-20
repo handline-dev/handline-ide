@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/config"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/runner"
 )
 
@@ -191,13 +190,4 @@ func (r *Registry) count(node string) (end func()) {
 		r.lentNow[node]--
 		r.mu.Unlock()
 	}
-}
-
-// callServed is the tool call of agent's that ran hl use and so this run: its newest Bash call naming hl use, "" when none is kept.
-func (r *Registry) callServed(agent string) string {
-	id, err := db.HlUseCall(r.DB, agent)
-	if err != nil {
-		r.log("nodes: the tool call of %s's heavy run cannot be read: %v", agent, err)
-	}
-	return id
 }

@@ -95,6 +95,7 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 			raw[hooks.Simulator] = true
 		}
 		record(c, agent, event, raw)
+		tellUseCall(c, agent, tool, input, raw, callEnded)
 		if event == "PostToolUse" {
 			_ = session.NoteMemoryUse(c.Home, agent, tool, input, time.Now().Unix())
 		}
@@ -116,6 +117,7 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 		why = subagentStart(c, agent, raw)
 	}
 	if why == "" {
+		tellUseCall(c, agent, tool, input, raw, !callEnded)
 		fmt.Println("{}")
 		return 0, true
 	}
@@ -296,6 +298,26 @@ func sharedRuns(c *hlclient.Client, agent, tool string) []session.Run {
 		out = append(out, session.HeavyRun)
 	}
 	return out
+}
+
+// callEnded is tellUseCall's ended: the call has ended.
+const callEnded = true
+
+// tellUseCall tells the daemon, within 2s, of a Bash call whose command names hl use: as it starts (let through), its tool call id and
+// command, so the run it starts on another machine is kept against this call and no other; once it ended, that it did (lease.call).
+func tellUseCall(c *hlclient.Client, agent, tool string, input any, raw map[string]any, ended bool) {
+	in, _ := input.(map[string]any)
+	command, _ := in["command"].(string)
+	use, _ := raw["tool_use_id"].(string)
+	if tool != "Bash" || use == "" || !strings.Contains(command, "hl use") || ended && in["run_in_background"] == true {
+		return // a call put in the background ends as its command starts, before its run is placed
+	}
+	params := map[string]any{"agent": agent, "use": use, "command": command}
+	if ended {
+		params = map[string]any{"agent": agent, "use": use, "ended": true}
+	}
+	quick := &hlclient.Client{Home: c.Home, Dial: hlclient.Dialer(c.Home, 2*time.Second), As: "hook", Deadline: 2 * time.Second}
+	_, _ = quick.Call("lease.call", params)
 }
 
 // holds is whether agent holds a lease of kind taken with --hold, asked within 2s; a daemon that does not answer says no.

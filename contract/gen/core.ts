@@ -932,6 +932,12 @@ export interface CoreMethods {
     /** A port lease: the port, given to the command as $HL_PORT. */
     port?: number;
   } };
+  "lease.call": { params: {
+  agent: Who;
+  use: string;
+  command?: string;
+  ended?: boolean;
+}; result: {} };
   "lease.run": { params: {
   agent: Who;
   /** The machine: its node id or the name a person gave it. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A lent Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its lend is always, or idle with no keyboard or pointer input for 5 minutes; a desktop goes before a laptop. */
@@ -1471,6 +1477,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "daemon.pause": { role: "owner", callers: null, write: true, since: 1 },
   "daemon.resume": { role: "owner", callers: null, write: true, since: 1 },
   "lease.take": { role: "agent", callers: null, write: false, since: 1 },
+  "lease.call": { role: "agent", callers: null, write: false, since: 1 },
   "lease.run": { role: "agent", callers: null, write: false, since: 1 },
   "lease.release": { role: "agent", callers: null, write: false, since: 1 },
   "lease.extend": { role: "agent", callers: null, write: false, since: 1 },
@@ -1505,13 +1512,14 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
   "unsubscribe": false,
   "daemon.status": {"resource": "status", "feed": "status"},
   "lease.take": false,
+  "lease.call": false,
   "lease.run": false,
   "lease.release": false,
   "lease.extend": false,

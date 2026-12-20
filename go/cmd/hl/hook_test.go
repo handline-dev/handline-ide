@@ -3,10 +3,12 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -67,6 +69,35 @@ func TestHookRefusesACommandASharedRunCovers(t *testing.T) {
 	through := preToolUse("Bash", map[string]any{"command": "hl use shots -- npx playwright test"})
 	if out, _, _ := r.runIn(through, asAgent, "hook", "PreToolUse"); strings.TrimSpace(out) != "{}" {
 		t.Fatalf("through hl use: %q", out)
+	}
+}
+
+// A Bash call let through whose command names hl use tells the daemon its tool call id and command, and its end that it ended unless
+// it runs in the background; another call tells nothing.
+func TestHookTellsAnHlUseCall(t *testing.T) {
+	const goHook, waits, background = true, false, true
+	r := hookRig(t, goHook)
+	calls := r.daemon(nil)
+	hook := func(event, use, command string, inBackground bool) {
+		b, _ := json.Marshal(map[string]any{"hook_event_name": event, "session_id": "s", "tool_name": "Bash", "tool_use_id": use,
+			"tool_input": map[string]any{"command": command, "run_in_background": inBackground}})
+		if out, _, _ := r.runIn(string(b), asAgent, "hook", event); strings.TrimSpace(out) != "{}" {
+			t.Fatalf("%s %s: %q", event, command, out)
+		}
+	}
+	hook("PreToolUse", "u0", "ls", waits)
+	hook("PreToolUse", "u1", "hl use heavy -- go test ./a/...", waits)
+	hook("PostToolUse", "u1", "hl use heavy -- go test ./a/...", waits)
+	hook("PostToolUse", "u2", "hl use heavy -- go test ./b/...", background)
+	var told []string
+	for _, m := range calls() {
+		if m["method"] == "lease.call" {
+			p := m["params"].(map[string]any)
+			told = append(told, fmt.Sprint(p["use"], " ", p["command"], " ", p["ended"]))
+		}
+	}
+	if want := []string{"u1 hl use heavy -- go test ./a/... <nil>", "u1 <nil> true"}; !slices.Equal(told, want) {
+		t.Fatalf("told %q", told)
 	}
 }
 

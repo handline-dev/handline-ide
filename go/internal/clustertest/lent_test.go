@@ -12,7 +12,8 @@ import (
 )
 
 // lease.run over the real link: the master sends its worktree, an uncommitted change in it, to the runner, the command's output streams
-// back to the caller, its changed file comes back into the worktree and the run is kept; a runner that goes away mid-run answers home.
+// back to the caller, its changed file comes back into the worktree and the run is kept against the hl use call that ran it; a runner
+// that goes away mid-run answers home.
 func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testing.T) {
 	t.Parallel()
 	c := Start(t, Opts{})
@@ -54,6 +55,16 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 		defer mu.Unlock()
 		return got, out.String(), err
 	}
+	// One assistant message with two hl use calls: both are in the transcript, and both hooks have run, before the first run starts.
+	for i, call := range [][2]string{{"u1", "hl use heavy -- sh gen.sh"}, {"u2", "hl use heavy -- pnpm test"}} {
+		body := `{"tool_use":{"id":"` + call[0] + `","tool":"Bash","input":{"command":"` + call[1] + `"}}}`
+		if _, err := q.Exec("INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('a91', ?, 1, 'tool_use', NULL, ?)", i+1, body); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Master.Client().Call("lease.call", map[string]any{"agent": "bob", "use": call[0], "command": call[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	got, out, err := run("sh", "gen.sh")
 	if err != nil || got["exit"] != float64(3) || got["files"] != float64(1) || got["home"] != nil {
 		t.Fatalf("%v %v", got, err)
@@ -65,8 +76,8 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 		t.Fatalf("out.txt %q", b)
 	}
 	var kept int
-	if err := q.QueryRow("SELECT count(*) FROM events WHERE kind = 'lent_run' AND json_extract(payload, '$.node') = ? AND json_extract(payload, '$.exit') = 3",
-		runner).Scan(&kept); err != nil || kept != 1 {
+	if err := q.QueryRow("SELECT count(*) FROM events WHERE kind = 'lent_run' AND json_extract(payload, '$.node') = ? AND json_extract(payload, '$.exit') = 3 "+
+		"AND json_extract(payload, '$.use') = 'u1'", runner).Scan(&kept); err != nil || kept != 1 {
 		t.Fatalf("kept %d %v", kept, err)
 	}
 

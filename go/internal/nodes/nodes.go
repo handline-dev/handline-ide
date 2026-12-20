@@ -127,6 +127,7 @@ type Registry struct {
 	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock   atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
 	lentNow map[string]int                   // by node, the heavy runs of the main computer's running there now (running)
+	useCall map[string][]useCall             // by agent, its calls naming hl use that no run has named yet, oldest first (leaseCall)
 
 	refOnce sync.Once
 	refRE   *regexp.Regexp // a path under the attachments folder
@@ -736,6 +737,7 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		return r.answerFor(node, home, res), nil
 	}})
 	s.Register("lease.run", rpc.Method{Waits: true, Handler: r.leaseRun})
+	s.Register("lease.call", rpc.Method{Handler: r.leaseCall})
 	s.Register("node.heartbeat", rpc.Method{Handler: r.heartbeat})
 	s.Register("node.launch", rpc.Method{Waits: true, Handler: r.launch})
 	s.Register("node.copy.pull", rpc.Method{Handler: r.copyPull})

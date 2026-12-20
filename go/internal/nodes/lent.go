@@ -36,6 +36,7 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 	if agent == "" || !filepath.IsAbs(dir) || len(argv) == 0 || len(argv) != len(list) {
 		return nil, rpc.BadRequestError("lease.run takes an agent, an absolute dir and an argv", "argv", rpc.InvalidParams)
 	}
+	use := r.callServed(agent, argv)
 	var node, name string
 	var end func()
 	if on == "" {
@@ -51,7 +52,6 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 	} else {
 		end = r.running(node)
 	}
-	use := r.callServed(c.Caller.Key) // read now, before a later call of the agent's names hl use too
 	began := time.Now()
 	out := r.runOn(c, node, name, dir, argv)
 	end()

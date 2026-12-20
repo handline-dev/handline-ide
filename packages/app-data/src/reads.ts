@@ -83,8 +83,10 @@ export const NOT_QUERIES = [
   'land.check',
   // `hl traffic`: what the network doors carried per kind of device. No screen reads it.
   'traffic.get',
-  // `hl use`: an agent's wait for a lease, its run on another machine, its giving back and --extend. No screen yet.
+  // `hl use`: an agent's wait for a lease, its run on another machine (and the hook's word of the call that runs it), its giving back
+  // and --extend. No screen yet.
   'lease.take',
+  'lease.call',
   'lease.run',
   'lease.release',
   'lease.extend',
