@@ -2,7 +2,8 @@
 import { runLine } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Ban, CircleCheck, CircleX, LoaderCircle, SquareTerminal } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
+import { RUN_MARK as MARK, RUN_MARK_TONE as TONE } from '#src/chat/runMark.ts';
 import { OpenTerminal, StopRun, useTerminalShown } from '#src/chat/CommandBlock.tsx';
 import { useNow } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
@@ -11,14 +12,6 @@ import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';
 import { RunRows } from '#src/chat/RunRows.tsx';
 
 type Run = NonNullable<TranscriptItem['runs']>[number];
-
-const MARK = { running: LoaderCircle, done: CircleCheck, failed: CircleX, stopped: Ban } as const;
-const TONE = {
-  running: 'text-muted animate-spin motion-reduce:animate-none',
-  done: 'text-success',
-  failed: 'text-danger',
-  stopped: 'text-muted',
-} as const;
 
 /** `run`: the daemon's run of it, absent until the window opens; `output`: what an older terminal-typed command printed. */
 export function BangCard({ command, run, output, dropped = 0 }: { command: string; run?: Run; output?: string; dropped?: number }) {

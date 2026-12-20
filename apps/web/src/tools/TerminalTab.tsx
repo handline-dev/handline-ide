@@ -1,4 +1,6 @@
 import { Play } from 'lucide-react';
+import { putShellEnd, type ShellEnd } from '#src/terminal/shellEnd.ts';
+import { RunFoot } from '#src/terminal/RunFoot.tsx';
 // An agent's terminal on the `bytes` channel: xterm.js draws the host's own escape codes, colour and cursor included.
 import { useContext, useEffect, useRef, useState } from 'react';
 import { PaneFocused } from '#src/layout/openTab.tsx';
@@ -128,6 +130,7 @@ function BytesTab({
   const [refused, setRefused] = useState('');
   const [heldBy, setHeldBy] = useState(''); // someone else holds the input: a click cannot take it
   const [attempt, setAttempt] = useState(0); // Retry runs the effect again
+  const [end, setEnd] = useState<ShellEnd | null>(null);
   const hasTerminal = !!detail.terminal;
   const listed = useAgents().data?.agents.find((a) => a.key === agent);
   const working = !!listed && activityOf(listed) === 'working';
@@ -231,6 +234,10 @@ function BytesTab({
       /** The view's state, holders included: what the person sees, and whether this pane sizes the host (on going live and on any change). */
       const settle = (v: ByteTerminalView) => {
         setState(v.state);
+        if (shell && !follows) {
+          putShellEnd(shell, { run: v.run, closed: v.closed });
+          setEnd({ run: v.run, closed: v.closed });
+        }
         setFailure(v.failure);
         const now = v.state === 'live' && (!!shell || v.holders.some((h) => h.kind !== 'daemon' && mine(h)));
         const other = v.state === 'live' && v.holders.some((h) => h.kind !== 'daemon' && !mine(h));
@@ -347,6 +354,7 @@ function BytesTab({
           )}
         </div>
       </div>
+      {shell && end && <RunFoot handle={shell} agent={agent} end={end} />}
     </div>
   );
 }

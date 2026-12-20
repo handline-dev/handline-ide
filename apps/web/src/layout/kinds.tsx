@@ -1,3 +1,4 @@
+import { ShellMark } from '#src/terminal/ShellMark.tsx';
 import { baseName } from '#src/format/path.ts';
 import { requestsRoute } from '#src/layout/address.ts';
 import { isMarkdownPath, parseFileLink } from '#src/viewer/fileTarget.ts';
@@ -100,7 +101,8 @@ export const workspaceOf = (key: string) => `ws:${key}`;
 export const opened = (kind: string, prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg') =>
   kind.startsWith(`${prefix}:`) ? kind.slice(prefix.length + 1) : null;
 const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
-  if (shellHandle(kind)) return kinds.newshell;
+  const shell = shellHandle(kind);
+  if (shell) return { ...kinds.newshell, icon: <ShellMark handle={shell.split('|')[0]} /> };
   if (requestsRoute(kind) !== null) return kinds.requests;
   const ws = opened(kind, 'ws');
   if (ws) return { ...kinds.workspace, icon: <WorkspaceMark ws={ws} /> };
