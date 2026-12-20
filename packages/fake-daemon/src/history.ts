@@ -1,5 +1,5 @@
 // A task's past: the history rows a patch to it makes (one per field it changes, as the daemon keeps them), and task.time's segments and box.
-import type { HistoryRow, Methods, Task, TaskClock, TimeSegment } from '@handline/contract';
+import type { AgentRef, HistoryRow, Methods, Task, TaskClock, TimeSegment } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 
 type Fields = Task & { body: string; evidence?: string | null; blockers: { task: number }[]; estimate?: number | null };
@@ -92,7 +92,7 @@ function boxOf(t: Pick<Task, 'to'> & { clock?: TaskClock | null }, segments: Tim
   return {
     length_s: length,
     start: ran[0]?.from ?? null,
-    worked: worked > 0 ? [{ agent: t.to, seconds: worked }] : [],
+    worked: worked > 0 ? [{ agent: t.to as AgentRef, seconds: worked }] : [],
     waking_s: waking,
     left_s: length - worked - waking,
   };

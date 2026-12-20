@@ -109,12 +109,13 @@ WORKROOM = {"create_repo": "", "create_parent": "w.parent"}
 WORKROOM["create_workspace"], _, WORKROOM["create_taken"] = WORKROOM["create_parent"].partition(".")
 
 
-def seed_account(home: Path, name: str) -> Path:
-    """The account name's row, owned by p1 as the other seeds are, and its folder, accounts/<key>: named by the row's key."""
+def seed_account(home: Path, name: str, label: str) -> Path:
+    """The account name's row with its alias, owned by p1 as the other seeds are, and its folder, accounts/<key>: named by the row's key.
+    The alias differs from the name, so the run's key check (contract/conformance.py, Keys) can tell the account's name from its key."""
     con = sqlite3.connect(home / "db.sqlite", timeout=5)
     try:
         with con:
-            cur = con.execute("INSERT INTO accounts(name, owner, created_at) VALUES(?, 'p1', 0)", (name,))
+            cur = con.execute("INSERT INTO accounts(name, label, owner, created_at) VALUES(?, ?, 'p1', 0)", (name, label))
         folder = home / "accounts" / f"c{cur.lastrowid}"
     finally:
         con.close()
@@ -431,10 +432,10 @@ def main(argv: list[str]) -> int:
                 tick_settled(home)
                 seeded["never_started_agent"] = seed_never_started(home)
             seeded |= {"add_account": "conf-added", "add_used_account": "conf-used", "add_retry_account": "conf-retried"}  # names no account has
-            main_dir = seed_account(home, "main") / ".claude"  # a logged-in account: it has a credential file
+            main_dir = seed_account(home, "conf-main", "Main work") / ".claude"  # a logged-in account: it has a credential file
             main_dir.mkdir()
             (main_dir / ".credentials.json").write_text("{}")
-            seeded |= {"account": "main", "schedule_agent": seeded["ask_agent"], "task_owner": seeded["ask_agent"], "page_agent": seeded["ask_agent"]}
+            seeded |= {"account": "conf-main", "schedule_agent": seeded["ask_agent"], "task_owner": seeded["ask_agent"], "page_agent": seeded["ask_agent"]}
             rc = conformance.main(["--var", f"founder_key={key}", "--var", "dialogs_retired=1",
                                    *(a for k, v in seeded.items() for a in ("--var", f"{k}={v}")), *rest],
                                   connectors={"founder": local, "anonymous": local, "agent": taker(mine), "unpaired": taker(net_pairs)})

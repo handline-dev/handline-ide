@@ -1,13 +1,13 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, Cluster, RequestId, Role, Timestamp, Topic, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, AgentRef, Cluster, NodeRef, PersonRef, RequestId, Role, Timestamp, Topic, WorkspaceRef, WriteKind } from './core.ts';
 
 export type Device = {
   id: string;
   name: string;
   /** The role of the device's person, which it acts with. */
   role: "owner" | "member";
-  person?: string | null;
+  person?: PersonRef | null;
   created: Timestamp;
   last_seen: Timestamp | null;
   /** The device has a connection to the master open now. */
@@ -36,9 +36,9 @@ export type Device = {
 /** A machine of this master: its own, and the ones people lend it. */
 export type Node = {
   /** The machine's node id (DaemonStatus.machine.id on that machine). */
-  id: string;
+  id: NodeRef;
   /** The key of the person whose machine it is. */
-  person: string | null;
+  person: PersonRef | null;
   /** The machine's name, as it calls itself. */
   name: string;
   joined_at: Timestamp;
@@ -65,15 +65,15 @@ export type Node = {
     /** The vendor whose login is missing or refused, or whose CLI is not installed; on a login or a cli row only. */
     vendor?: string;
     /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there. */
-    account?: string;
+    account?: AccountRef;
     /** What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model. On an account row only, left out for any other cause. */
     cause?: "paused" | "pinned_paused" | "other_person" | "rule" | "no_credits";
     /** The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only. */
-    workspace?: string;
+    workspace?: WorkspaceRef;
     /** The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing. */
-    connect_github?: string;
+    connect_github?: PersonRef;
     /** The keys of the agents it stops; empty for push, which is told by repo. */
-    agents?: string[];
+    agents?: AgentRef[];
     /** No agent of the team can start there. At most one row has it, the first. */
     all?: boolean;
   }[];
@@ -114,7 +114,7 @@ export type Node = {
     /** Its agents with a session there. */
     total: number;
     /** The keys of the agents total counts, in key order. */
-    keys: string[];
+    keys: AgentRef[];
   } | null;
   /** The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take. */
   update_to?: string | null;
@@ -269,7 +269,7 @@ export interface DevicesMethods {
   "node.status": { params: { [key: string]: unknown }; result: {
     /** The master's node id and its number. */
     master: {
-      id: string;
+      id: NodeRef;
       number: number;
     };
     nodes: Node[];

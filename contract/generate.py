@@ -78,10 +78,39 @@ def ref_name(ref: str) -> str:
     return ref.rsplit("/", 1)[1]
 
 
+# x-ref: a string that holds an entity's key. Each kind is a branded string type, so an app knows a key by its type.
+REF_KINDS = ("account", "agent", "node", "person", "workspace")
+
+
+def ref_kinds(schema: dict) -> list[str]:
+    """The kinds a schema's x-ref names (one, or a list for a key of more than one kind, as Who); [] when it has none."""
+    v = schema.get("x-ref")
+    kinds = [] if v is None else [v] if isinstance(v, str) else list(v)
+    bad = [k for k in kinds if k not in REF_KINDS]
+    if bad or v is not None and not kinds:
+        raise SystemExit(f"contract/spec: x-ref {v!r} names no kind of {', '.join(REF_KINDS)}")
+    return kinds
+
+
+def used_refs(node) -> set[str]:
+    """The x-ref kinds a part of the spec uses."""
+    if isinstance(node, dict):
+        return set(ref_kinds(node)).union(*(used_refs(v) for v in node.values()))
+    if isinstance(node, list):
+        return set().union(*(used_refs(v) for v in node))
+    return set()
+
+
+def ref_type(kind: str) -> str:
+    return pascal(kind) + "Ref"
+
+
 def ts(schema: dict, indent: int = 0) -> str:
     """A JSON Schema as a TypeScript type."""
     if schema.get("x-setting-key"):
         return "SettingKey"
+    if "x-ref" in schema:
+        return " | ".join(ref_type(k) for k in ref_kinds(schema))
     if "$ref" in schema:
         return ref_name(schema["$ref"])
     if "const" in schema:
@@ -213,6 +242,9 @@ def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> s
         out += [f"  {json.dumps(m['name'])}: {json.dumps(m[key])}," for m in ms]
         out += ["};", ""]
     if group == "core":
+        out += ["/** x-ref: an entity's key. A screen shows the entity's name, never this. The brand is optional, so a plain string is still",
+                " * one (a fixture, a param a person typed), while one kind's key is not another's. */"]
+        out += [f"export type {ref_type(k)} = string & {{ readonly __ref?: '{k}' }};" for k in REF_KINDS] + [""]
         out += [f"export const PROTOCOL = {spec['x-protocol']};", ""]
         codes = spec["components"]["errors"]
         out.append("export type ErrorCode = " + " | ".join(json.dumps(c) for c in codes) + ";")
@@ -245,6 +277,7 @@ def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> s
             imports.setdefault(owner[name], set()).add(name)
     if group != "core":
         imports.setdefault("core", set()).add("WriteKind")
+        imports["core"] |= {ref_type(k) for k in used_refs(part)}
     head = [f"// {HEADER}", "/* eslint-disable */"]
     head += [f"import type {{ {', '.join(sorted(names))} }} from './{g}.ts';" for g, names in sorted(imports.items())]
     if '"x-setting-key"' in json.dumps(part):

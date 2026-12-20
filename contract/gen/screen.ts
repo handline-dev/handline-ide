@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, RequestId, Role, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AgentRef, RequestId, Role, Topic, Who, WriteKind } from './core.ts';
 
 /** A kind of screen an agent can have open: its browser (hl browser), the iOS Simulator it booted last (hl sim), which takes a press and release as a tap or a swipe and typed keys and text as typing, or the window it captured last (hl screen), which is named in the agent view only and has no pictures to watch. Later kinds arrive on the same methods. */
 export type ScreenSource = "browser" | "sim" | "window";
@@ -22,7 +22,7 @@ export type ScreenHolder = {
 };
 
 export type ScreenSnapshot = {
-  agent: string;
+  agent: AgentRef;
   source: ScreenSource;
   /** The frame's number; each screen_frame after it is one more. */
   seq: number;

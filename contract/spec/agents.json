@@ -6,7 +6,8 @@
     "properties": {
      "key": {
       "type": "string",
-      "description": "a<n>."
+      "description": "a<n>.",
+      "x-ref": "agent"
      },
      "name": {
       "type": "string",
@@ -14,15 +15,18 @@
      },
      "workspace": {
       "type": "string",
-      "description": "The key of its workspace (w2); workspaces.list gives the workspace's name."
+      "description": "The key of its workspace (w2); workspaces.list gives the workspace's name.",
+      "x-ref": "workspace"
      },
      "owner": {
       "type": "string",
-      "description": "The key of the person who owns it (p1); people.list gives the person's name."
+      "description": "The key of the person who owns it (p1); people.list gives the person's name.",
+      "x-ref": "person"
      },
      "hired_from": {
       "type": "string",
-      "description": "For a seat, the key of the agent it is of (a<n>): it does a task that came to that agent mid-turn, and stays, idle, once the task is over, for the agent's next. Name it as that agent: the founder sees no seat, only the agent's concurrent work. A word sent to an idle seat reaches the agent; a message to the agent's name reaches the agent, never its seats. Absent for an agent of its own."
+      "description": "For a seat, the key of the agent it is of (a<n>): it does a task that came to that agent mid-turn, and stays, idle, once the task is over, for the agent's next. Name it as that agent: the founder sees no seat, only the agent's concurrent work. A word sent to an idle seat reaches the agent; a message to the agent's name reaches the agent, never its seats. Absent for an agent of its own.",
+      "x-ref": "agent"
      },
      "hired_for": {
       "type": "integer",
@@ -114,7 +118,8 @@
      "account": {
       "oneOf": [
        {
-        "type": "string"
+        "type": "string",
+        "x-ref": "account"
        },
        {
         "type": "null"
@@ -307,7 +312,11 @@
          "holder": {
           "oneOf": [
            {
-            "type": "string"
+            "type": "string",
+            "x-ref": [
+             "agent",
+             "person"
+            ]
            },
            {
             "type": "null"
@@ -343,7 +352,11 @@
             "acting": {
              "oneOf": [
               {
-               "type": "string"
+               "type": "string",
+               "x-ref": [
+                "agent",
+                "person"
+               ]
               },
               {
                "type": "null"
@@ -418,7 +431,8 @@
         "properties": {
          "account": {
           "type": "string",
-          "description": "The account whose window the wake waits on."
+          "description": "The account whose window the wake waits on.",
+          "x-ref": "account"
          },
          "clock": {
           "oneOf": [
@@ -548,12 +562,14 @@
          },
          "from": {
           "type": "string",
-          "description": "The account it is leaving, or waits on."
+          "description": "The account it is leaving, or waits on.",
+          "x-ref": "account"
          },
          "to": {
           "oneOf": [
            {
-            "type": "string"
+            "type": "string",
+            "x-ref": "account"
            },
            {
             "type": "null"
@@ -610,7 +626,8 @@
         "properties": {
          "to": {
           "type": "string",
-          "description": "The account it moves to."
+          "description": "The account it moves to.",
+          "x-ref": "account"
          },
          "since": {
           "$ref": "#/components/schemas/Timestamp",
@@ -689,7 +706,8 @@
         "properties": {
          "node": {
           "type": "string",
-          "description": "The node id of the machine its session is on."
+          "description": "The node id of the machine its session is on.",
+          "x-ref": "node"
          },
          "machine": {
           "type": "string",
@@ -768,7 +786,8 @@
          "account": {
           "oneOf": [
            {
-            "type": "string"
+            "type": "string",
+            "x-ref": "account"
            },
            {
             "type": "null"
@@ -1149,7 +1168,8 @@
      },
      "account": {
       "type": "string",
-      "description": "The account a switch_offer offers, the one closest to having room, asked again at each change of the view. Absent for any other kind."
+      "description": "The account a switch_offer offers, the one closest to having room, asked again at each change of the view. Absent for any other kind.",
+      "x-ref": "account"
      },
      "detail": {
       "type": "string",
@@ -1373,7 +1393,8 @@
      },
      "agent": {
       "type": "string",
-      "description": "The agent's key."
+      "description": "The agent's key.",
+      "x-ref": "agent"
      },
      "cron": {
       "type": "string",
@@ -1601,7 +1622,8 @@
        "account": {
         "oneOf": [
          {
-          "type": "string"
+          "type": "string",
+          "x-ref": "account"
          },
          {
           "type": "null"
@@ -1730,7 +1752,8 @@
       "properties": {
        "key": {
         "type": "string",
-        "description": "The agent's key."
+        "description": "The agent's key.",
+        "x-ref": "agent"
        }
       },
       "required": [
@@ -1920,7 +1943,8 @@
              "node": {
               "oneOf": [
                {
-                "type": "string"
+                "type": "string",
+                "x-ref": "node"
                },
                {
                 "type": "null"
@@ -4237,7 +4261,8 @@
      "properties": {
       "agent": {
        "type": "string",
-       "description": "The agent's key."
+       "description": "The agent's key.",
+       "x-ref": "agent"
       },
       "role": {
        "oneOf": [
@@ -4393,7 +4418,8 @@
      "properties": {
       "agent": {
        "type": "string",
-       "description": "The agent's key."
+       "description": "The agent's key.",
+       "x-ref": "agent"
       },
       "notes": {
        "type": "array",
@@ -4532,7 +4558,8 @@
         "properties": {
          "agent": {
           "type": "string",
-          "description": "The agent's key."
+          "description": "The agent's key.",
+          "x-ref": "agent"
          },
          "why": {
           "type": "string",

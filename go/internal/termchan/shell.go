@@ -138,7 +138,7 @@ func (e *Env) shellOpen(_ *rpc.Conn, params map[string]any) (any, error) {
 			return nil, err
 		} else if !mine {
 			id := strconv.FormatInt(block.Message, 10)
-			return nil, notFound("no reply "+id+" of "+name, "item", id)
+			return nil, notFound("no reply "+id+" of "+addr.Ref(name), "item", id)
 		}
 	}
 	cwd, err := worktreeOf(e.DB, name)

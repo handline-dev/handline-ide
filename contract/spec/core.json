@@ -1171,7 +1171,11 @@
    },
    "Who": {
     "type": "string",
-    "description": "Who: an agent's or person's key, or a word the daemon resolves to one (human, an agent's name as hl team lists it)."
+    "description": "Who: an agent's or person's key, or a word the daemon resolves to one (human, an agent's name as hl team lists it).",
+    "x-ref": [
+     "agent",
+     "person"
+    ]
    },
    "Role": {
     "type": "string",
@@ -1218,11 +1222,16 @@
      },
      "key": {
       "type": "string",
-      "description": "The key the caller's writes are stored under: the agent's (a<n>), or the person's (p<n>) for a person or their device; empty for anonymous."
+      "description": "The key the caller's writes are stored under: the agent's (a<n>), or the person's (p<n>) for a person or their device; empty for anonymous.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "name": {
       "type": "string",
-      "description": "The user, the device's name, or the agent's name."
+      "description": "The agent's key (a<n>) for an agent; the user's name for a person, the device's name for a device.",
+      "x-ref": "agent"
      },
      "device": {
       "type": "string",
@@ -1248,7 +1257,11 @@
       ]
      },
      "name": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "device": {
       "type": "string"
@@ -1361,7 +1374,11 @@
          "type": "string"
         },
         "assignee": {
-         "type": "string"
+         "type": "string",
+         "x-ref": [
+          "agent",
+          "person"
+         ]
         },
         "title": {
          "type": "string"
@@ -2012,7 +2029,8 @@
      },
      "machine": {
       "type": "string",
-      "description": "For kind machine: the node id of the machine whose CPU limit holds the start."
+      "description": "For kind machine: the node id of the machine whose CPU limit holds the start.",
+      "x-ref": "node"
      },
      "count": {
       "type": "integer",
@@ -2252,7 +2270,8 @@
        "type": "object",
        "properties": {
         "account": {
-         "type": "string"
+         "type": "string",
+         "x-ref": "account"
         },
         "agent": {
          "oneOf": [
@@ -2287,7 +2306,8 @@
          "type": "object",
          "properties": {
           "account": {
-           "type": "string"
+           "type": "string",
+           "x-ref": "account"
           },
           "installed": {
            "type": "boolean"
@@ -2415,7 +2435,8 @@
       "type": "object",
       "properties": {
        "node": {
-        "type": "string"
+        "type": "string",
+        "x-ref": "node"
        },
        "number": {
         "type": "integer"
@@ -3265,7 +3286,8 @@
      "workspace_order": {
       "type": "array",
       "items": {
-       "type": "string"
+       "type": "string",
+       "x-ref": "workspace"
       },
       "description": "The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice."
      },
@@ -3349,7 +3371,8 @@
      "workspace_order": {
       "type": "array",
       "items": {
-       "type": "string"
+       "type": "string",
+       "x-ref": "workspace"
       },
       "description": "The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice."
      },
@@ -3709,7 +3732,8 @@
     "properties": {
      "id": {
       "type": "string",
-      "description": "The machine's id: made once by its daemon and kept, so a rename keeps it."
+      "description": "The machine's id: made once by its daemon and kept, so a rename keeps it.",
+      "x-ref": "node"
      },
      "name": {
       "type": "string",
@@ -4089,7 +4113,8 @@
      },
      "node": {
       "type": "string",
-      "description": "The node id of the machine the windows are on (Machine.id)."
+      "description": "The node id of the machine the windows are on (Machine.id).",
+      "x-ref": "node"
      },
      "machine": {
       "type": "string",
@@ -4960,7 +4985,8 @@
              "minimum": 1
             },
             "agent": {
-             "type": "string"
+             "type": "string",
+             "x-ref": "agent"
             },
             "since": {
              "type": "string",
@@ -5005,7 +5031,8 @@
            ],
            "properties": {
             "agent": {
-             "type": "string"
+             "type": "string",
+             "x-ref": "agent"
             },
             "since": {
              "type": "string",
@@ -5110,7 +5137,11 @@
           "type": "string"
          },
          "set_by": {
-          "type": "string"
+          "type": "string",
+          "x-ref": [
+           "agent",
+           "person"
+          ]
          },
          "set_at": {
           "$ref": "#/components/schemas/Timestamp"
@@ -5127,7 +5158,8 @@
            ],
            "properties": {
             "agent": {
-             "type": "string"
+             "type": "string",
+             "x-ref": "agent"
             },
             "since": {
              "$ref": "#/components/schemas/Timestamp"
@@ -5150,7 +5182,8 @@
            ],
            "properties": {
             "agent": {
-             "type": "string"
+             "type": "string",
+             "x-ref": "agent"
             },
             "since": {
              "$ref": "#/components/schemas/Timestamp"
@@ -5492,7 +5525,8 @@
            },
            "agent": {
             "type": "string",
-            "description": "The agent."
+            "description": "The agent.",
+            "x-ref": "agent"
            },
            "found_by_env": {
             "type": "integer",
@@ -5521,7 +5555,8 @@
               "agent": {
                "oneOf": [
                 {
-                 "type": "string"
+                 "type": "string",
+                 "x-ref": "agent"
                 },
                 {
                  "type": "null"
@@ -5635,7 +5670,8 @@
              "agent": {
               "oneOf": [
                {
-                "type": "string"
+                "type": "string",
+                "x-ref": "agent"
                },
                {
                 "type": "null"
@@ -5745,7 +5781,8 @@
              "agent": {
               "oneOf": [
                {
-                "type": "string"
+                "type": "string",
+                "x-ref": "agent"
                },
                {
                 "type": "null"
@@ -5837,7 +5874,8 @@
            "agent": {
             "oneOf": [
              {
-              "type": "string"
+              "type": "string",
+              "x-ref": "agent"
              },
              {
               "type": "null"
@@ -7171,7 +7209,8 @@
           "$ref": "#/components/schemas/Timestamp"
          },
          "agent": {
-          "type": "string"
+          "type": "string",
+          "x-ref": "agent"
          },
          "task": {
           "type": "integer",

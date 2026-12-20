@@ -79,14 +79,26 @@
       "type": "integer"
      },
      "from": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "to": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "acting": {
       "type": "string",
-      "description": "Who acts on the task now: the key of the agent or person of its top turn, else its owner (to). Every rule that asks who works the task now (delivery, the doing slot, the time box and whom it tells, my_turn, requests.view, the board's holder, whom a comment tells) reads this. Absent from a daemon that does not send it."
+      "description": "Who acts on the task now: the key of the agent or person of its top turn, else its owner (to). Every rule that asks who works the task now (delivery, the doing slot, the time box and whom it tells, my_turn, requests.view, the board's holder, whom a comment tells) reads this. Absent from a daemon that does not send it.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "turns": {
       "type": "array",
@@ -140,7 +152,11 @@
      "requested_by": {
       "oneOf": [
        {
-        "type": "string"
+        "type": "string",
+        "x-ref": [
+         "agent",
+         "person"
+        ]
        },
        {
         "type": "null"
@@ -261,7 +277,11 @@
      "edited_by": {
       "oneOf": [
        {
-        "type": "string"
+        "type": "string",
+        "x-ref": [
+         "agent",
+         "person"
+        ]
        },
        {
         "type": "null"
@@ -271,7 +291,11 @@
      },
      "asker": {
       "type": "string",
-      "description": "Who the task answers to when it closes: its reporter when one was set; else the founder (their key) if any request linked to it came from the founder, else whoever opened it."
+      "description": "Who the task answers to when it closes: its reporter when one was set; else the founder (their key) if any request linked to it came from the founder, else whoever opened it.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "discarded": {
       "oneOf": [
@@ -279,7 +303,11 @@
         "type": "object",
         "properties": {
          "by": {
-          "type": "string"
+          "type": "string",
+          "x-ref": [
+           "agent",
+           "person"
+          ]
          },
          "reason": {
           "type": "string"
@@ -343,10 +371,18 @@
          "$ref": "#/components/schemas/RequestRef"
         },
         "from": {
-         "type": "string"
+         "type": "string",
+         "x-ref": [
+          "agent",
+          "person"
+         ]
         },
         "to": {
-         "type": "string"
+         "type": "string",
+         "x-ref": [
+          "agent",
+          "person"
+         ]
         },
         "state": {
          "type": "string"
@@ -657,7 +693,11 @@
              "type": "string"
             },
             "owner": {
-             "type": "string"
+             "type": "string",
+             "x-ref": [
+              "agent",
+              "person"
+             ]
             },
             "title": {
              "type": "string"
@@ -730,10 +770,18 @@
            "$ref": "#/components/schemas/Timestamp"
           },
           "from": {
-           "type": "string"
+           "type": "string",
+           "x-ref": [
+            "agent",
+            "person"
+           ]
           },
           "to": {
-           "type": "string"
+           "type": "string",
+           "x-ref": [
+            "agent",
+            "person"
+           ]
           },
           "note": {
            "type": "string"
@@ -757,7 +805,11 @@
           },
           "by": {
            "type": "string",
-           "description": "Who made the change."
+           "description": "Who made the change.",
+           "x-ref": [
+            "agent",
+            "person"
+           ]
           },
           "what": {
            "type": "string",
@@ -768,10 +820,18 @@
            "description": "assignee: who works the task (its owner column); owner: who it answers to (its reporter)."
           },
           "from": {
-           "type": "string"
+           "type": "string",
+           "x-ref": [
+            "agent",
+            "person"
+           ]
           },
           "to": {
-           "type": "string"
+           "type": "string",
+           "x-ref": [
+            "agent",
+            "person"
+           ]
           }
          },
          "required": [
@@ -862,7 +922,11 @@
              "type": "string"
             },
             "owner": {
-             "type": "string"
+             "type": "string",
+             "x-ref": [
+              "agent",
+              "person"
+             ]
             },
             "state": {
              "type": "string"
@@ -878,7 +942,8 @@
                 },
                 "land_by": {
                  "type": "string",
-                 "description": "The land_by agent \"Approve\" hands it to (task.ok)."
+                 "description": "The land_by agent \"Approve\" hands it to (task.ok).",
+                 "x-ref": "agent"
                 },
                 "comment": {
                  "type": "integer",
@@ -992,7 +1057,11 @@
           },
           "who": {
            "type": "string",
-           "description": "The author, or `from → to` for a handoff or a turn."
+           "description": "The author, or `from → to` for a handoff or a turn.",
+           "x-ref": [
+            "agent",
+            "person"
+           ]
           },
           "kind": {
            "type": "string",
@@ -1213,7 +1282,8 @@
            },
            "land_by": {
             "type": "string",
-            "description": "The land_by agent \"Approve\" hands it to (task.ok)."
+            "description": "The land_by agent \"Approve\" hands it to (task.ok).",
+            "x-ref": "agent"
            },
            "comment": {
             "type": "integer",
@@ -1551,7 +1621,11 @@
       "type": "integer"
      },
      "author": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "at": {
       "$ref": "#/components/schemas/Timestamp"
@@ -1561,7 +1635,8 @@
      },
      "to": {
       "type": "string",
-      "description": "The person the comment is written to when it opens with a mention of them (the stored <@key>, or the older @human read as the task's person): a note to them that moves no turn. Absent otherwise. The app draws its chip from this and drops that leading mention from the text."
+      "description": "The person the comment is written to when it opens with a mention of them (the stored <@key>, or the older `@human` read as the task's person): a note to them that moves no turn. Absent otherwise. The app draws its chip from this and drops that leading mention from the text.",
+      "x-ref": "person"
      },
      "edited_at": {
       "oneOf": [
@@ -1684,7 +1759,11 @@
        "agents": {
         "type": "array",
         "items": {
-         "type": "string"
+         "type": "string",
+         "x-ref": [
+          "agent",
+          "person"
+         ]
         }
        },
        "tasks": {
@@ -1796,7 +1875,11 @@
      },
      "by": {
       "type": "string",
-      "description": "Who made the change: an agent's key, or a person's."
+      "description": "Who made the change: an agent's key, or a person's.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "field": {
       "type": "string",
@@ -1823,11 +1906,19 @@
      },
      "was": {
       "type": "string",
-      "description": "The value before; empty when there was none (a task just opened, a wait just added, a comment just added)."
+      "description": "The value before; empty when there was none (a task just opened, a wait just added, a comment just added). For assignee and owner, the agent's or person's key.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "now": {
       "type": "string",
-      "description": "The value after; empty when it is gone (a wait removed, a comment deleted)."
+      "description": "The value after; empty when it is gone (a wait removed, a comment deleted). For assignee and owner, the agent's or person's key.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "note": {
       "type": "string",
@@ -2171,7 +2262,8 @@
     "type": "object",
     "properties": {
      "agent": {
-      "type": "string"
+      "type": "string",
+      "x-ref": "agent"
      },
      "request": {
       "type": "integer",
@@ -2369,7 +2461,11 @@
     "properties": {
      "agent": {
       "type": "string",
-      "description": "Who acts while this turn is on top: an agent's key, or a person's."
+      "description": "Who acts while this turn is on top: an agent's key, or a person's.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "ask": {
       "type": "string",
@@ -2377,7 +2473,11 @@
      },
      "by": {
       "type": "string",
-      "description": "Who put it there: the one acting below it, or the founder."
+      "description": "Who put it there: the one acting below it, or the founder.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "since": {
       "$ref": "#/components/schemas/Timestamp"
@@ -2485,11 +2585,13 @@
      },
      "account": {
       "type": "string",
-      "description": "login: the account."
+      "description": "login: the account.",
+      "x-ref": "account"
      },
      "agent": {
       "type": "string",
-      "description": "delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about."
+      "description": "delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about.",
+      "x-ref": "agent"
      },
      "ref": {
       "$ref": "#/components/schemas/RequestRef",
@@ -2509,7 +2611,8 @@
      },
      "agent": {
       "type": "string",
-      "description": "The agent's key."
+      "description": "The agent's key.",
+      "x-ref": "agent"
      },
      "text": {
       "type": "string",
@@ -2524,7 +2627,8 @@
      },
      "created_by": {
       "type": "string",
-      "description": "Who wrote it: the agent, or the agent that merged it."
+      "description": "Who wrote it: the agent, or the agent that merged it.",
+      "x-ref": "agent"
      },
      "count": {
       "type": "integer",
@@ -2629,7 +2733,8 @@
        "workspace": {
         "oneOf": [
          {
-          "type": "string"
+          "type": "string",
+          "x-ref": "workspace"
          },
          {
           "type": "null"
@@ -2678,7 +2783,11 @@
          },
          "to": {
           "type": "string",
-          "description": "Task.to: who is on it."
+          "description": "Task.to: who is on it.",
+          "x-ref": [
+           "agent",
+           "person"
+          ]
          },
          "state": {
           "type": "string",
@@ -3403,7 +3512,8 @@
               "type": "object",
               "properties": {
                "agent": {
-                "type": "string"
+                "type": "string",
+                "x-ref": "agent"
                },
                "seconds": {
                 "type": "integer"
@@ -3586,7 +3696,8 @@
          "agent": {
           "oneOf": [
            {
-            "type": "string"
+            "type": "string",
+            "x-ref": "agent"
            },
            {
             "type": "null"
@@ -4807,7 +4918,8 @@
         "type": "object",
         "properties": {
          "agent": {
-          "type": "string"
+          "type": "string",
+          "x-ref": "agent"
          },
          "why": {
           "type": "string",
@@ -6134,7 +6246,8 @@
      "properties": {
       "agent": {
        "type": "string",
-       "description": "The agent's key."
+       "description": "The agent's key.",
+       "x-ref": "agent"
       },
       "items": {
        "type": "array",

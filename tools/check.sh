@@ -156,6 +156,7 @@ group_contract() {
     python3 contract/generate.py --check || r=1
     go -C go test ./internal/settingsreg -run '^TestSettingsTSIsCurrent$' || r=1
     python3 contract/test_generate_app.py || r=1
+    python3 contract/test_conformance_keys.py || r=1
     python3 tools/go_schema.py --check || r=1
     gotest --gates || r=1
     return "$r"

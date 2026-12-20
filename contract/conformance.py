@@ -164,8 +164,11 @@ def check_envelope(msg, notice: bool) -> None:
 
 
 class Connection:
-    def __init__(self, target):
-        """`target` is a socket path, or a function returning a connected socket (a test's in-process fake)."""
+    def __init__(self, target, seen: list | None = None):
+        """`target` is a socket path, or a function returning a connected socket (a test's in-process fake). Each reply read is
+        appended to `seen` as (method, reply), for the key check (Keys)."""
+        self.seen = seen
+        self.method_of: dict = {}  # id -> the method sent with it
         if callable(target):
             self.sock = target()
         else:
@@ -190,7 +193,10 @@ class Connection:
                 return None
             self.buf += chunk
         line, self.buf = self.buf.split(b"\n", 1)
-        return json.loads(line)
+        msg = json.loads(line)
+        if self.seen is not None and isinstance(msg, dict) and isinstance(msg.get("id"), (int, str)) and msg["id"] in self.method_of:
+            self.seen.append((self.method_of[msg["id"]], msg))
+        return msg
 
     def reply_to(self, rid, timeout: float = TIMEOUT_S) -> dict | None:
         """Read until the reply with this id; lines without an id are notices and are kept. A reply for another id that was
@@ -310,10 +316,10 @@ def listed_methods(target) -> set | None:
         conn.close()
 
 
-def run_fixture(fx: dict, sockets: dict, vars_: dict, methods: set | None = None) -> tuple[str, str]:
+def run_fixture(fx: dict, sockets: dict, vars_: dict, methods: set | None = None, seen: list | None = None) -> tuple[str, str]:
     """("pass" | "fail" | "skip" | "needvar" | "missing", why). Each fixture gets a fresh connection on the socket of its
     `as` role. "skip" is a role with no socket; "needvar" a --var not given; "missing" a `spec` method the daemon does not
-    list in hello (`methods`)."""
+    list in hello (`methods`). Every reply read is appended to `seen` as (method, reply)."""
     role = fx.get("as", "founder")
     if role not in sockets:
         return "skip", f"no socket for role {role} (pass --as {role}=SOCKET)"
@@ -328,9 +334,9 @@ def run_fixture(fx: dict, sockets: dict, vars_: dict, methods: set | None = None
     saved = dict(vars_)
     conns = {}
     try:
-        conns[None] = Connection(sockets[role])
+        conns[None] = Connection(sockets[role], seen)
         for name, extra in fx.get("with", {}).items():
-            conns[name] = Connection(sockets[extra])
+            conns[name] = Connection(sockets[extra], seen)
     except OSError as e:
         for c in conns.values():
             c.close()
@@ -353,6 +359,8 @@ def run_fixture(fx: dict, sockets: dict, vars_: dict, methods: set | None = None
                     conn.send_line(json.dumps(req))
                     rid = req.get("id")
                     conn.sent_at[rid] = time.time()
+                    if isinstance(req.get("method"), str):
+                        conn.method_of[rid] = req["method"]
                     if "result" not in step and "error" not in step and rid is not None:
                         conn.sent.add(rid)
                 if "closed" in step:
@@ -385,6 +393,102 @@ def run_fixture(fx: dict, sockets: dict, vars_: dict, methods: set | None = None
             c.close()
 
 
+# Keys: an entity's key (an account's, agent's, machine's, person's or workspace's) reaches a client only in a field the spec marks
+# x-ref, which the apps type as a branded string and resolve to the entity's name. The run learns the keys from the answers of the
+# lists that define them, then reads every reply it got: a string field with no x-ref that is a known key is a reference field left
+# unmarked, and one that holds a known key as a word is a sentence that names a key where a person reads it. `@key` passes: the apps
+# render that mention as the name.
+KEY_SOURCES = {"accounts.list": "account", "agents.list": "agent", "node.status": "node", "people.list": "person",
+               "workspaces.list": "workspace"}
+
+
+def flat(node, schemas: dict) -> list[dict]:
+    """The schemas a value under `node` may match: $ref followed, oneOf, anyOf and allOf opened; one carrying x-ref kept as it is."""
+    if not isinstance(node, dict):
+        return []
+    if "x-ref" in node:
+        return [node]
+    if "$ref" in node:
+        return flat(schemas[generate.ref_name(node["$ref"])], schemas)
+    out = [node]
+    for key in ("oneOf", "anyOf", "allOf"):
+        for alt in node.get(key, []):
+            out += flat(alt, schemas)
+    return out
+
+
+def ref_leaves(value, cands: list[dict], schemas: dict, at: str = ""):
+    """(path, string, kinds) for every string under `value`; kinds are the x-ref kinds its schema names, () when none."""
+    if isinstance(value, str):
+        yield at, value, tuple(sorted({k for c in cands for k in generate.ref_kinds(c)}))
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            sub, free = [], False
+            for c in cands:
+                props = c.get("properties") or {}
+                if k in props:
+                    sub += flat(props[k], schemas)
+                elif isinstance(c.get("additionalProperties"), dict):
+                    sub += flat(c["additionalProperties"], schemas)
+                elif c.get("additionalProperties") is True:
+                    free = True
+            if sub or not free:     # a key an open object (additionalProperties: true) adds has no field to mark
+                yield from ref_leaves(v, sub, schemas, f"{at}.{k}")
+    elif isinstance(value, list):
+        sub = [x for c in cands if isinstance(c.get("items"), dict) for x in flat(c["items"], schemas)]
+        for i, v in enumerate(value):
+            yield from ref_leaves(v, sub, schemas, f"{at}[{i}]")
+
+
+def key_problems(seen: list[tuple[str, str, dict]], spec: dict | None = None) -> list[str]:
+    """One line per (method, field) that carries a known key outside x-ref, for `seen` = [(fixture, method, reply)]."""
+    spec = spec or generate.load()
+    schemas = spec["components"]["schemas"]
+    result_of = {m["name"]: m["result"]["schema"] for m in spec["methods"]}
+    known: dict[str, str] = {}
+    for _, method, reply in seen:
+        kind = KEY_SOURCES.get(method)
+        if kind and isinstance(reply.get("result"), dict):
+            # By row: a key its own row also gives as its name (an account named by hand, with no alias) cannot be told from the name.
+            rows: dict[str, tuple[set, set]] = {}
+            for at, v, kinds in ref_leaves(reply["result"], flat(result_of[method], schemas), schemas):
+                row, _, _ = at.rpartition(".")
+                keys, names = rows.setdefault(row, (set(), set()))
+                (keys if kinds == (kind,) else names if not kinds else set()).add(v)
+            known |= {v: kind for keys, names in rows.values() for v in keys - names if v}
+    if not known:
+        return []
+    word = re.compile(r"(?<![\w@./-])(" + "|".join(re.escape(k) for k in sorted(known, key=len, reverse=True)) + r")(?![\w/-]|\.\w)")
+    out: dict[tuple, str] = {}
+    for fixture, method, reply in seen:
+        if isinstance(reply.get("result"), (dict, list)) and method in result_of:
+            leaves = ref_leaves(reply["result"], flat(result_of[method], schemas), schemas, "result")
+        elif isinstance(reply.get("error"), dict):
+            err = reply["error"]
+            hint = err.get("data", {}).get("hint") if isinstance(err.get("data"), dict) else None
+            leaves = [(f"error.{k}", v, ()) for k, v in (("message", err.get("message")), ("data.hint", hint)) if isinstance(v, str)]
+        else:
+            continue
+        for at, v, kinds in leaves:
+            at = re.sub(r"\[\d+\]", "[]", at)
+            if kinds:
+                # A key field holds one key, or two as `from → to` (a timeline's who); a value that is neither, a title in a
+                # history row's was, is text and checked as text.
+                parts = [p for p in v.split(" → ") if p not in known]
+                if (m := next((m for p in parts if (m := word.search(p))), None)) is not None:
+                    k = m.group(1)
+                    out.setdefault((method, at, "word"), f"KEY   {method} {at}: names {known[k]} key {json.dumps(k)} in {json.dumps(v[:160])} "
+                                   f"(in {fixture}): an x-ref field holds a key, or two as `from → to`; text in it names no key")
+            elif v in known:
+                out.setdefault((method, at, "whole"), f"KEY   {method} {at}: holds {known[v]} key {json.dumps(v)} (in {fixture}): "
+                               f"mark the field \"x-ref\": \"{known[v]}\" in contract/spec")
+            elif m := word.search(v):
+                k = m.group(1)
+                out.setdefault((method, at, "word"), f"KEY   {method} {at}: names {known[k]} key {json.dumps(k)} in {json.dumps(v[:160])} "
+                               f"(in {fixture}): say the {known[k]}'s name, or @{k}")
+    return sorted(out.values())
+
+
 def expand(node, method: str):
     """`node` with "@method" replaced by the method's name in every string."""
     if isinstance(node, str):
@@ -411,9 +515,10 @@ def load(paths: list[Path]) -> list[dict]:
     return out
 
 
-def run_all(files: list[Path], sockets: dict, vars_: dict, only: str | None = None, skip: frozenset = frozenset()) -> list[tuple[str, str, str]]:
+def run_all(files: list[Path], sockets: dict, vars_: dict, only: str | None = None, skip: frozenset = frozenset(),
+            seen: list | None = None) -> list[tuple[str, str, str]]:
     """[(status, why, fixture name)] for every fixture in `files`. One named in `skip` still runs, so a gap that closed shows:
-    it is "named" unless it passed."""
+    it is "named" unless it passed. Every reply read is appended to `seen` as (fixture name, method, reply)."""
     listed = {}
     out = []
     for fx in load(files):
@@ -422,7 +527,10 @@ def run_all(files: list[Path], sockets: dict, vars_: dict, only: str | None = No
         role = fx.get("as", "founder")
         if role in sockets and role not in listed and role not in ("unpaired", "member"):
             listed[role] = listed_methods(sockets[role])
-        status, why = run_fixture(fx, sockets, vars_, listed.get(role))
+        replies: list = []
+        status, why = run_fixture(fx, sockets, vars_, listed.get(role), replies)
+        if seen is not None:
+            seen += [(fx["name"], method, reply) for method, reply in replies]
         if fx["name"] in skip and status != "pass":
             status, why = "named", "in --skip-file"
         out.append((status, why, fx["name"]))
@@ -493,7 +601,8 @@ def main(argv: list[str], connectors: dict | None = None) -> int:
     unknown = sorted(n for n in skip if not only and n not in spec_of)
     served: set = set()     # specs a fixture reached on a daemon that lists them
     passing: list = []      # names in --skip-file whose fixture passed
-    for status, why, name in run_all(files, sockets, vars_, only, frozenset(skip)):
+    seen: list = []
+    for status, why, name in run_all(files, sockets, vars_, only, frozenset(skip), seen):
         counts[status] += 1
         if status in ("pass", "fail"):
             served.add(spec_of[name])
@@ -534,7 +643,10 @@ def main(argv: list[str], connectors: dict | None = None) -> int:
         print(f"STALE {name}  - listed more than once in --allow-missing-file: keep one line")
     for name in gone:
         print(f"STALE {name}  - in --allow-missing-file but the daemon serves it: delete the line")
-    if counts["fail"] or unallowed or stale or unknown or passing or dup or gone or unserved or unknown_served:
+    keys = key_problems(seen)
+    for line in keys:
+        print(line)
+    if counts["fail"] or unallowed or stale or unknown or passing or dup or gone or unserved or unknown_served or keys:
         return 1
     return 3 if counts["skip"] and not allow_skip else 0
 

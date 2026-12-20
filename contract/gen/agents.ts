@@ -1,20 +1,20 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, InputHolder, Later, MacAsk, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, AgentRef, InputHolder, Later, MacAsk, NodeRef, PersonRef, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenHolder, ScreenSource } from './screen.ts';
 
 /** The stored per-agent view; the daemon decided every field. */
 export type AgentView = {
   /** a<n>. */
-  key: string;
+  key: AgentRef;
   /** Its name within its workspace (designer). A rename changes it and nothing else. */
   name: string;
   /** The key of its workspace (w2); workspaces.list gives the workspace's name. */
-  workspace: string;
+  workspace: WorkspaceRef;
   /** The key of the person who owns it (p1); people.list gives the person's name. */
-  owner: string;
+  owner: PersonRef;
   /** For a seat, the key of the agent it is of (a<n>): it does a task that came to that agent mid-turn, and stays, idle, once the task is over, for the agent's next. Name it as that agent: the founder sees no seat, only the agent's concurrent work. A word sent to an idle seat reaches the agent; a message to the agent's name reaches the agent, never its seats. Absent for an agent of its own. */
-  hired_from?: string;
+  hired_from?: AgentRef;
   /** For a seat at work, the task it was hired for; absent for an idle seat and an agent of its own. */
   hired_for?: number;
   /** What the agent is drawn as in the Town and on its face marks. The daemon gives each agent one once and never moves it: a seat takes its agent's and follows it, any other agent one of x-looks.people whole, the first in its own order whose head no teammate has (an agent of the same name in another workspace is avoided while a head is free). The founder, or the agent itself, changes it with setting.set key look, whose value is `<head>/<top>/<bottom>`, then `/<kind>` for a top other than the sweater, then `/<skin>` for a skin other than the head's own; a look another agent has is allowed. Absent until the daemon has given one. */
@@ -36,7 +36,7 @@ export type AgentView = {
   servers?: AgentServer[];
   would_wake?: boolean;
   /** The account the agent is on: the one its session runs on, or, at rest, the one whose prompt cache still holds its conversation, until cache_until. null at rest once cache_until has passed or is null: the agent is on no account and counts on none. Its next wake goes to the account with the most weekly headroom (furthest behind its pace line, Account.pace; with pacing off, the most left of its weekly window), carrying the conversation there; it starts fresh from its handoff only when the conversation cannot be carried. While the cache lives a wake stays on its account, unless that account cannot run it now (its wall, its pace, no free slot), when the usual moves apply. */
-  account: string | null;
+  account: AccountRef | null;
   /** The task the agent holds in doing; null when it holds none, or only a queued, blocked or ended one. */
   task: {
     id: number;
@@ -90,7 +90,7 @@ export type AgentView = {
     /** The first task the agent's held tasks wait on: a task one of them is blocked by or is the parent of, or a held task on another's turn. */
     task: number;
     /** The key of the agent or person acting on that task now (p1 for the founder's turn), the founder's for a draft with no turn on it, which waits for them to run it; null when none does. */
-    holder: string | null;
+    holder: (AgentRef | PersonRef) | null;
     /** How many other tasks they wait on. */
     more: number;
     /** Every task they wait on, each once; the first is task. Absent from a daemon that does not send it. */
@@ -99,7 +99,7 @@ export type AgentView = {
       /** The state a task's row draws: draft; waiting when any person's turn is on top, or an ask to the cluster's owner is open on it and no open blocker holds it; blocked when it was begun and something else holds it; else queued (behind its own blockers too) or doing. */
       state: "draft" | "queued" | "doing" | "waiting" | "blocked";
       /** Who acts on it now, as holder says it. */
-      acting: string | null;
+      acting: (AgentRef | PersonRef) | null;
       /** The agent's held task it holds up, the first when it holds up several; a held task on another's turn holds up itself. */
       for: number;
       /** Present while the cluster's owner has the task put off, as its For you items carry it (every item on the task put off; the task's own item says until when; a draft waited on for its Run takes its story's, whose item asks for the Run): it is not their turn until then. Absent once the put-off ends, and from a daemon that does not send it. agent.changed sends it again when the person puts it off or brings it back; the apps return it on their clock at until. */
@@ -116,7 +116,7 @@ export type AgentView = {
   /** What holds back a wake that is due (the screens' wall cell): the account that would wake it. Null when would_wake is false or nothing holds it back. Absent from a daemon that does not serve it yet. */
   wall?: {
     /** The account whose window the wake waits on. */
-    account: string;
+    account: AccountRef;
     /** When that window rolls over, as unix seconds: the shortest walled window, the longest when only that stands. Null when the reset is not known or the wait is not for a window (status reason full). */
     clock: number | null;
     /** The account is a guess (nothing has confirmed the one the resume is tied to), not the account itself. */
@@ -145,9 +145,9 @@ export type AgentView = {
     /** `saving`: the limit was reached and its progress is being saved; `to` is not decided. `switching`: the old session is closing for `to`. `starting`: the session on `to` is launching. `waiting`: it stays on `from` until `until`, because the account resets soon or no account has room. */
     phase: "saving" | "switching" | "starting" | "waiting";
     /** The account it is leaving, or waits on. */
-    from: string;
+    from: AccountRef;
     /** The account it goes to, null while saving or waiting. */
-    to: string | null;
+    to: AccountRef | null;
     /** When this phase began. */
     since: Timestamp;
     /** When a wait ends, null for any other phase. */
@@ -158,7 +158,7 @@ export type AgentView = {
   /** A person's move (agent.move on an agent mid-turn, or agent.move_now) that has not begun; once it begins it is `account_switch`. It is stored, so it outlives a daemon restart. null when none. Absent from a daemon that does not serve it. */
   pending_move?: {
     /** The account it moves to. */
-    to: string;
+    to: AccountRef;
     /** When this phase began. */
     since: Timestamp;
     /** `scheduled`: it waits for the turn under way to end (agent.move_cancel drops it). `stopping`: agent.move_now stopped the turn and the move waits for the handoff note; too late to cancel. A client draws a phase it does not know as `scheduled`. */
@@ -181,7 +181,7 @@ export type AgentView = {
   /** The other machine (a runner) the agent's session is held on, null when it is on this one. Absent from a daemon that does not send it. */
   held_on?: {
     /** The node id of the machine its session is on. */
-    node: string;
+    node: NodeRef;
     /** That machine's name. */
     machine: string;
     /** Epoch seconds since that machine is silent (offline, or no link to it): its last heartbeat, or the master's start when it has heard none since. null while it is online and linked. */
@@ -201,7 +201,7 @@ export type AgentView = {
     /** The vendor the agent runs, as account.add takes it. */
     vendor: string;
     /** The account of that vendor they already added, one the workspace's accounts rule allows, that is not logged in on that machine, for account.login; null when they have none, so account.add comes first. */
-    account: string | null;
+    account: AccountRef | null;
   } | null;
   /** The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none. */
   team?: number;
@@ -302,7 +302,7 @@ export type NeedsYou = {
   /** hook: the PermissionRequest hook. notification: Claude Code's Notification hook, a prompt nobody answered. session: the session's own file (sessions/<pid>.json status waiting and waitingFor). daemon: the daemon's own record (a start-up dialog it will not answer, a dialog it cannot get past, an agent it could not heal); never a task. stream: a Chat agent's ask on its session's stream, while its prompt is open; for a Chat agent its hooks and session file are not read. capture: an agent's hl screen waits on a person's answer to capture an app, while its prompt is open; it comes before the other sources. */
   source: "hook" | "notification" | "session" | "daemon" | "stream" | "capture";
   /** The account a switch_offer offers, the one closest to having room, asked again at each change of the view. Absent for any other kind. */
-  account?: string;
+  account?: AccountRef;
   /** The daemon's own words behind text, for a Details fold: a failed start's reason as the launcher gave it (start_failed, no_session), or why no other account can take it (credits). Absent when there are none. */
   detail?: string;
 };
@@ -375,7 +375,7 @@ export type Schedule = {
   /** Ten hex characters over its cron and message. An edit of either makes it another schedule, with a history of its own. */
   id: string;
   /** The agent's key. */
-  agent: string;
+  agent: AgentRef;
   /** Five fields, minute hour day-of-month month day-of-week, in the daemon machine's local time (schedules.list's zone). Day-of-week is 0-6 with Sunday 0 (7 is Sunday too). When both day fields are written out, a day matches if either does; a day field that starts with * leaves the days to the other one. */
   cron: string;
   /** cron in words, in the same local time: `Every weekday at 09:30`; `On the 13th of every month, and also every Friday, at 09:00` for both day fields; `About every 7 minutes` for a step the hour does not divide by, the one inexact form. null when no short sentence says the expression (a stepped * beside the other day field): show its upcoming times then. */
@@ -449,7 +449,7 @@ export type AgentDetailExtra = {
   session_unprompted?: boolean;
   /** The account the daemon would place a session start on, before session.start; account null with a reason when none can take work. */
   account_pick: {
-    account: string | null;
+    account: AccountRef | null;
     reason: string;
   };
   /** The agent's open prompt, or null. */
@@ -482,7 +482,7 @@ export type AgentDetailExtra = {
 /** The data of an agent.detail event: what agent.get adds to the agent's row changed, and here it is whole, as agent.get reads now. A client puts it, with the rows agent.changed brings, in place of its cached agent.get and does not read that again. Fields read from disk (worktree.branch, project_rules) change with the agent's next event. */
 export type AgentDetailChanged = {
   /** The agent's key. */
-  key: string;
+  key: AgentRef;
 } & AgentDetailExtra;
 
 export interface AgentsMethods {
@@ -494,7 +494,7 @@ export interface AgentsMethods {
       /** The folder of its workspace it works in, a path workspaces.list gives in folders; null when its workspace has none. */
       folder: string | null;
       /** The machine its last session opened on, a node id node.status lists; null before its first session. Its next session starts on its workspace's machine (workspaces.list machine). */
-      node: string | null;
+      node: NodeRef | null;
     })[];
   } & ReadCursor };
   "agent.get": { params: {
@@ -777,7 +777,7 @@ export interface AgentsMethods {
   agent: Who;
 }; result: {
     /** The agent's key. */
-    agent: string;
+    agent: AgentRef;
     /** The version in force, null when it has none. */
     role: {
       text: string;
@@ -803,7 +803,7 @@ export interface AgentsMethods {
   agent: Who;
 }; result: {
     /** The agent's key. */
-    agent: string;
+    agent: AgentRef;
     notes: {
       /** The frontmatter's name, else the file name without .md; agent.memory.remove takes it. */
       name: string;
@@ -830,7 +830,7 @@ export interface AgentsMethods {
     /** The agents whose stored schedules cannot be read. The daemon sends none of such an agent's schedules until its value is put right, so they are not in `schedules`. */
     unreadable: {
       /** The agent's key. */
-      agent: string;
+      agent: AgentRef;
       /** What is wrong with the value, as the daemon says it. */
       why: string;
     }[];

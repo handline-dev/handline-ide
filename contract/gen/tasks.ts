@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, Actor, AttachmentId, Duration, ImagePart, Later, MacAsk, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, Later, MacAsk, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
 
@@ -21,10 +21,10 @@ export type TaskClock = {
 /** A task row without its body. */
 export type Task = {
   id: number;
-  from: string;
-  to: string;
+  from: AgentRef | PersonRef;
+  to: AgentRef | PersonRef;
   /** Who acts on the task now: the key of the agent or person of its top turn, else its owner (to). Every rule that asks who works the task now (delivery, the doing slot, the time box and whom it tells, my_turn, requests.view, the board's holder, whom a comment tells) reads this. Absent from a daemon that does not send it. */
-  acting?: string;
+  acting?: AgentRef | PersonRef;
   /** The turns above the owner, bottom first; empty for most tasks, at most 3. The top acts now (acting); an agent below it acts on nothing, so its next task starts. Absent from a daemon that does not send it. */
   turns?: Turn[];
   title: string;
@@ -37,7 +37,7 @@ export type Task = {
   /** The task is a founder request of its own (request is its own number): what the founder opened or his words opened, not a task under one. Absent from a daemon that does not send it. */
   my_request?: boolean;
   /** The key of the person whose request the task is, when it is a request of its own (my_request): its reporter or its opener when that is a person, else the person whose message it became a request from, else the first person who sent a request linked to it. An agent may have opened it for them, and then asker can be that agent. Null when it is not a request of its own, or when no person is found. Absent from a daemon that does not send it. */
-  requested_by?: string | null;
+  requested_by?: (AgentRef | PersonRef) | null;
   /** The founder's newest decision on the task: a turn of his he gave back with a comment. null for none. Absent from a daemon that does not send it. */
   decided?: {
     at: Timestamp;
@@ -61,12 +61,12 @@ export type Task = {
   /** The newest of the task's creation, edit, done and discard and of any request linked to it: what a list sorts a person's tasks by. Absent from a daemon that does not send it. */
   last_activity?: Timestamp;
   /** Who last changed the task's owner, title, priority or brief; null when never. */
-  edited_by?: string | null;
+  edited_by?: (AgentRef | PersonRef) | null;
   /** Who the task answers to when it closes: its reporter when one was set; else the founder (their key) if any request linked to it came from the founder, else whoever opened it. */
-  asker?: string;
+  asker?: AgentRef | PersonRef;
   /** Null when the task was not discarded. */
   discarded?: {
-    by: string;
+    by: AgentRef | PersonRef;
     reason: string;
     at: Timestamp;
     /** The requests the founder's discard withdrew with it, as request ids. */
@@ -80,8 +80,8 @@ export type Task = {
   requests?: {
     id: number;
     ref?: RequestRef;
-    from: string;
-    to: string;
+    from: AgentRef | PersonRef;
+    to: AgentRef | PersonRef;
     state: string;
     at: Timestamp;
   }[];
@@ -149,7 +149,7 @@ export type TaskDetail = Task & {
   blockers: ({
     task: number;
     reason: string;
-    owner: string;
+    owner: AgentRef | PersonRef;
     title: string;
   } & TaskLook)[];
   /** The gates the task waited on that have opened, newest first, at most five: what each watched and how it opened. blockers holds only what still blocks, so this is where the task keeps why a wait ended (the checks that failed, changes requested, the merge). Absent from a daemon that does not send it. */
@@ -166,19 +166,19 @@ export type TaskDetail = Task & {
   children: number[];
   handoffs: {
     at: Timestamp;
-    from: string;
-    to: string;
+    from: AgentRef | PersonRef;
+    to: AgentRef | PersonRef;
     note: string;
   }[];
   /** Every change of the assignee or the owner made by an edit, oldest first; anyone may make one. Handoffs are listed in handoffs. */
   assignments?: {
     at: Timestamp;
     /** Who made the change. */
-    by: string;
+    by: AgentRef | PersonRef;
     /** assignee: who works the task (its owner column); owner: who it answers to (its reporter). */
     what: "assignee" | "owner";
-    from: string;
-    to: string;
+    from: AgentRef | PersonRef;
+    to: AgentRef | PersonRef;
   }[];
   /** Who the task answers to when it closes: its reporter when one was set; else the founder (their key) if any request linked to it came from the founder, else whoever opened it. A client lets the founder reopen a done task only when this is the founder. */
   asker: string;
@@ -195,14 +195,14 @@ export type TaskDetail = Task & {
   subtasks: ({
     id: number;
     title: string;
-    owner: string;
+    owner: AgentRef | PersonRef;
     state: string;
     /** As TaskDetail.review, for the sub-task. */
     review: {
       /** True while it waits for the founder's verdict: the founder's turn its Ready put on is still on top. Only task.ok or task.redo takes it off: the founder's comment is a question its assignee is told, and their give back is refused. */
       ready: boolean;
       /** The land_by agent "Approve" hands it to (task.ok). */
-      land_by: string;
+      land_by: AgentRef;
       /** The comment that carries the agent's result, with its files (pictures, a video and its poster), of the newest Ready. */
       comment: number;
       at: Timestamp;
@@ -239,7 +239,7 @@ export type TaskDetail = Task & {
   timeline: {
     at: Timestamp;
     /** The author, or `from → to` for a handoff or a turn. */
-    who: string;
+    who: AgentRef | PersonRef;
     /** comment; handoff; a request linked to the task, except the task board's own (a notice, or a delivery the assign, handoff or turn rows already show), a comment's tell, the ask to the founder an `@human` comment opens, and a request that forwards a comment or a turn's return (any of them withdrawn too), which repeat their comment or turn; edit, the brief changed (text is the new brief); state, a change of state (text is `from -> done`); reject, the task sent back (text is the note), from before a review was a handoff; turn, a turn pushed (who is `by → to`, text its ask, empty when it was handed over with a comment: comment names that comment) or given back (who is `from → to`, from the person who answered when it was a person's turn, whoever's it was; text empty: a note is its comment); lesson, a lesson added on the task (who added it, text the lesson as added; a later merge or removal does not change the row); run, a command an agent asked the founder to run while doing the task (who the agent, text the command, `proposal` the ask with its Run and Deny and, once decided, how it ended). */
     kind: "comment" | "handoff" | "request" | "edit" | "state" | "reject" | "turn" | "lesson" | "run";
     /** Already stripped of control characters: a client draws it as it is. */
@@ -298,7 +298,7 @@ export type TaskDetail = Task & {
     /** True while it waits for the founder's verdict: the founder's turn its Ready put on is still on top. Only task.ok or task.redo takes it off: the founder's comment is a question its assignee is told, and their give back is refused. */
     ready: boolean;
     /** The land_by agent "Approve" hands it to (task.ok). */
-    land_by: string;
+    land_by: AgentRef;
     /** The comment that carries the agent's result, with its files (pictures, a video and its poster), of the newest Ready. */
     comment: number;
     at: Timestamp;
@@ -400,11 +400,11 @@ export type TaskEvent = {
 export type Comment = {
   id: number;
   task: number;
-  author: string;
+  author: AgentRef | PersonRef;
   at: Timestamp;
   text: string;
-  /** The person the comment is written to when it opens with a mention of them (the stored <@key>, or the older @human read as the task's person): a note to them that moves no turn. Absent otherwise. The app draws its chip from this and drops that leading mention from the text. */
-  to?: string;
+  /** The person the comment is written to when it opens with a mention of them (the stored <@key>, or the older `@human` read as the task's person): a note to them that moves no turn. Absent otherwise. The app draws its chip from this and drops that leading mention from the text. */
+  to?: PersonRef;
   /** When the comment's text was last changed; null if never. */
   edited_at?: Timestamp | null;
   /** `text` cut at the images it names, as TaskDetail.body_parts; present only when it names one. */
@@ -434,7 +434,7 @@ export type TaskBoardRow = {
   /** Who has the task now, read from its linked requests: `waiting` on open blocker tasks (`tasks`); `held` by the agents a request is with (`agents`); `sub_task` when an open child task's request is with them (`agents`); `held_as_sub_task` while an open child shares a request with it (`tasks`, `agents` their owners); `result_in` when the last request came back done from someone other than the caller or the founder; else `nobody`. */
   now?: {
     kind: "waiting" | "held" | "sub_task" | "held_as_sub_task" | "result_in" | "nobody";
-    agents: string[];
+    agents: (AgentRef | PersonRef)[];
     tasks: number[];
   };
 };
@@ -464,13 +464,13 @@ export type CommentFile = {
 export type HistoryRow = {
   at: Timestamp;
   /** Who made the change: an agent's key, or a person's. */
-  by: string;
+  by: AgentRef | PersonRef;
   /** evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). line is a done line as `n. text`: added (was empty), changed, or dropped (now empty). covers is the lines of its parent a sub-task covers, as `1, 3`. */
   field: "title" | "assignee" | "owner" | "body" | "evidence" | "priority" | "estimate" | "timeout" | "state" | "tag" | "blocked_by" | "parent" | "request" | "merged_into" | "comment" | "line" | "covers";
-  /** The value before; empty when there was none (a task just opened, a wait just added, a comment just added). */
-  was: string;
-  /** The value after; empty when it is gone (a wait removed, a comment deleted). */
-  now: string;
+  /** The value before; empty when there was none (a task just opened, a wait just added, a comment just added). For assignee and owner, the agent's or person's key. */
+  was: AgentRef | PersonRef;
+  /** The value after; empty when it is gone (a wait removed, a comment deleted). For assignee and owner, the agent's or person's key. */
+  now: AgentRef | PersonRef;
   /** With a state row: the done evidence, the report, or the reason or note given. Absent when none was. */
   note?: string;
   /** With a comment row: the comment's id. */
@@ -553,7 +553,7 @@ export type TaskWatch = {
 
 /** One reader of a founder's comment and where its tell stands. */
 export type CommentReader = {
-  agent: string;
+  agent: AgentRef;
   /** The request that told the comment to this agent. */
   request: number;
   /** held: waits for the agent's next digest. sent: sent in a digest, not opened yet. read: typed to the agent at once and landed in its session, or opened with hl read. */
@@ -605,11 +605,11 @@ export type PendingRequest = {
 /** One turn on a task (docs/design/turns.md): the agent or person who acts on the task while it is on top. */
 export type Turn = {
   /** Who acts while this turn is on top: an agent's key, or a person's. */
-  agent: string;
+  agent: AgentRef | PersonRef;
   /** What it was asked to do, as it reads now: the text of its comment when it has one; empty when nothing was said. */
   ask: string;
   /** Who put it there: the one acting below it, or the founder. */
-  by: string;
+  by: AgentRef | PersonRef;
   since: Timestamp;
   /** done: a pass of this turn closes the task with evidence, through the usual done gates. finish: a person's turn holding the acting agent's own done behind the task's later comments; a pass runs that done as the agent. handoff: the same for the agent's handoff; a pass hands the task on as the agent asked. */
   on_pass: ("done" | "finish" | "handoff") | null;
@@ -634,9 +634,9 @@ export type PendingWarning = {
   /** When each leaves. disk: space is back. login: the account is logged in or woken; one past its end day never warns. delivery (a message of the founder's never seen to arrive): seen to arrive, withdrawn, or their next message to that agent is written. undelivered (a queued task whose delivery was refused, with no agent opener to tell): delivered, given to another or ended. notice (what the board tells the agent that opened a task, given to the founder when no agent opened it, or when the one told has not moved the task in an hour; and an agent's stale background work, which only the founder's idle setting can keep): the task moves or ends; with no task: the agent's stall is cleared, its repo fixed, or (any other) it acts again. */
   kind: "disk" | "login" | "delivery" | "undelivered" | "notice";
   /** login: the account. */
-  account?: string;
+  account?: AccountRef;
   /** delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about. */
-  agent?: string;
+  agent?: AgentRef;
   /** delivery: the message. */
   ref?: RequestRef;
 };
@@ -645,14 +645,14 @@ export type PendingWarning = {
 export type Lesson = {
   id: number;
   /** The agent's key. */
-  agent: string;
+  agent: AgentRef;
   /** One line, at most 500 bytes. */
   text: string;
   /** The task it was learned on; absent for none. */
   task?: number;
   created_at: Timestamp;
   /** Who wrote it: the agent, or the agent that merged it. */
-  created_by: string;
+  created_by: AgentRef;
   /** How many times the person said it; 1 for an agent's own lesson and for a rule not counted. */
   count: number;
   /** A person's rule only, when one was kept: the person's own words it came from, once, and where they were said: a comment on task, or a chat message. */
@@ -682,7 +682,7 @@ export type RequestsViewRow = PendingRequest & {
   /** Only in later: when the row comes back. */
   later?: Later;
   /** The key of the workspace the row is in, as workspaces.list keys it: its task's (the owner's, else the agent's that asks, else the opener's), else the asking agent's; null for a row of no workspace (the machine's, a person's). counts.workspaces counts turn by it. */
-  workspace: string | null;
+  workspace: WorkspaceRef | null;
 };
 
 /** One decision of the founder's, in requests.view decided. */
@@ -695,7 +695,7 @@ export type RequestsDecision = {
     id: number;
     title: string;
     /** Task.to: who is on it. */
-    to: string;
+    to: AgentRef | PersonRef;
     /** Task.state. */
     state: string;
     decided: {
@@ -850,7 +850,7 @@ export interface TasksMethods {
       start: Timestamp | null;
       /** Who worked on it in this box, most seconds first: the agent acting on it (its owner, or the agent of its top turn) while it was working. */
       worked: {
-        agent: string;
+        agent: AgentRef;
         seconds: number;
       }[];
       /** The seconds of this box its acting agent's session spent starting. */
@@ -880,7 +880,7 @@ export interface TasksMethods {
       repo: string;
       subject: string;
       /** The agent whose worktree has a branch holding the commit checked out; null for a landed commit or when none does. */
-      agent: string | null;
+      agent: AgentRef | null;
       /** Its commit time. */
       at: Timestamp;
       /** The default branch of its repo, which work lands on. */
@@ -1074,7 +1074,7 @@ export interface TasksMethods {
   now?: boolean;
 }; result: {
     recipients: {
-      agent: string;
+      agent: AgentRef;
       why: "asked" | "assignee" | "owner" | "last_writer";
     }[];
   } };
@@ -1244,7 +1244,7 @@ export interface TasksMethods {
   agent?: Who;
 }; result: {
     /** The agent's key. */
-    agent: string;
+    agent: AgentRef;
     items: Lesson[];
     /** The bytes the launch prompt's lessons section takes. */
     bytes: number;

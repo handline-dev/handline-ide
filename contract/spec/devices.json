@@ -22,7 +22,8 @@
       "oneOf": [
        {
         "type": "string",
-        "description": "The key of the person whose device it is."
+        "description": "The key of the person whose device it is.",
+        "x-ref": "person"
        },
        {
         "type": "null"
@@ -139,12 +140,14 @@
     "properties": {
      "id": {
       "type": "string",
-      "description": "The machine's node id (DaemonStatus.machine.id on that machine)."
+      "description": "The machine's node id (DaemonStatus.machine.id on that machine).",
+      "x-ref": "node"
      },
      "person": {
       "oneOf": [
        {
-        "type": "string"
+        "type": "string",
+        "x-ref": "person"
        },
        {
         "type": "null"
@@ -222,7 +225,8 @@
         },
         "account": {
          "type": "string",
-         "description": "The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there."
+         "description": "The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there.",
+         "x-ref": "account"
         },
         "cause": {
          "type": "string",
@@ -237,16 +241,19 @@
         },
         "workspace": {
          "type": "string",
-         "description": "The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only."
+         "description": "The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only.",
+         "x-ref": "workspace"
         },
         "connect_github": {
          "type": "string",
-         "description": "The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing."
+         "description": "The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing.",
+         "x-ref": "person"
         },
         "agents": {
          "type": "array",
          "items": {
-          "type": "string"
+          "type": "string",
+          "x-ref": "agent"
          },
          "description": "The keys of the agents it stops; empty for push, which is told by repo."
         },
@@ -441,7 +448,8 @@
          "keys": {
           "type": "array",
           "items": {
-           "type": "string"
+           "type": "string",
+           "x-ref": "agent"
           },
           "description": "The keys of the agents total counts, in key order."
          }
@@ -1570,7 +1578,8 @@
        "type": "object",
        "properties": {
         "id": {
-         "type": "string"
+         "type": "string",
+         "x-ref": "node"
         },
         "number": {
          "type": "integer"

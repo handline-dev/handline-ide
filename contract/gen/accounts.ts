@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, AgentRef, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
 
 export type Window = {
   used_pct: number;
@@ -12,19 +12,19 @@ export type Window = {
 };
 
 export type Account = {
-  name: string;
+  name: AccountRef;
   login_state: "ok" | "needs_login" | "unknown";
   five_hour: Window | null;
   weekly: Window | null;
   /** The agents on this account (AgentView.account): running on it, or at rest with their prompt cache alive. One past its cache life is on none. */
   agents: Who[];
   /** The machines this account is logged in on, as node ids (node.status `id`): this daemon's own when its login here is good, then each runner whose last heartbeat names it logged in, by id. */
-  machines: string[];
+  machines: NodeRef[];
   moves: {
     at: Timestamp;
     agent: Who;
-    from: string | null;
-    to: string;
+    from: AccountRef | null;
+    to: AccountRef;
     reason: string;
   }[];
   /** The name screens show; the account's own name until an alias is set. */
@@ -40,7 +40,7 @@ export type Account = {
   /** The person the account is kept for (accounts `owner`): the one who added it, so only their agents run on it. null when it is kept for no person. */
   person?: {
     /** The person's key (p<n>), as people.list gives it. */
-    key: string;
+    key: PersonRef;
     /** Their name as people.list gives it; empty while they are invited and have not joined. */
     display_name: string;
   } | null;
@@ -64,7 +64,7 @@ export type Account = {
     login_id: string;
     state: "waiting" | "code_sent" | "done" | "failed" | "cancelled";
     /** The machine the login runs on, as a node id (node.status `id`); absent for this daemon's own. */
-    machine?: string;
+    machine?: NodeRef;
     /** Why the login ended failed, one plain line (e.g. logged in to an Anthropic account other than the one recorded for this account); absent unless it failed. */
     reason?: string;
   } | null;
@@ -159,7 +159,7 @@ export type Stats = {
   handoffs: number;
   blocks: number;
   per_account: {
-    account: string;
+    account: AccountRef;
     five_hour_used_pct: number | null;
     weekly_used_pct: number | null;
   }[];
@@ -168,10 +168,10 @@ export type Stats = {
 /** One agent's use of one account on one machine. tokens and cost are measured; week_pct is an estimate of the split, not of the account's rise. */
 export type AgentAccountUse = {
   /** Empty for the calls of no agent's worktree (the founder's own sessions, the usage poll); drawn as Other. */
-  agent: string;
-  account: string;
+  agent: AgentRef;
+  account: AccountRef;
   /** The machine that spent the calls, as a node id (node.status `id`); calls kept from before machines were recorded count as this daemon's. An agent that spent on two machines has a row on each. */
-  node: string;
+  node: NodeRef;
   /** Input, cache and output tokens. */
   tokens: number;
   /** List price, USD. */
@@ -198,16 +198,16 @@ export type Outlook = {
     left_pct: number | null;
   }[];
   runway: {
-    account: string;
+    account: AccountRef;
     runs_out_in_seconds: number | null;
     week_resets_at: Timestamp | null;
   }[];
   cost_per_day: DayCosts;
   /** What each agent used on each machine over the last `range` (the span of `past`), largest cost first, ties by name then machine; plan money of a week's rise with no priced call comes last as a row of (unattributed) with no tokens. Absent from a daemon that does not send it. */
   agent_use?: {
-    agent: string;
+    agent: AgentRef;
     /** The machine that spent the calls, as a node id (node.status `id`); calls kept from before machines were recorded count as this daemon's. An agent that spent on two machines has a row on each. null on the (unattributed) row of plan money with no priced call, which this daemon's own (unattributed) row takes instead when there is one. */
-    node: string | null;
+    node: NodeRef | null;
     /** Tokens the agent used in the span. */
     tokens: number;
     /** Its cost in US dollars at list price in the span, from the token log. */
@@ -223,7 +223,7 @@ export type Outlook = {
   overlay?: number[];
   /** Each account that has a reading in the span, by name: its windows and its pace line, for a chart per account. Absent from a daemon that does not send it. */
   by_account?: {
-    account: string;
+    account: AccountRef;
     /** What usage samples recorded, at the same points as `past`. */
     past: {
       at: Timestamp;
@@ -274,7 +274,7 @@ export type Outlook = {
   budget?: {
     /** Each metered account, by name. */
     accounts: {
-      account: string;
+      account: AccountRef;
       /** The plan as Anthropic names it (Pro, Max, Ultra); null when none is recorded. */
       plan: string | null;
       /** Its monthly fee in US dollars: the one set on the account (setting.set plan_fee at the account), else its plan's listed one (Pro 20, Max 100, Ultra 200); 0 for a plan with none. */
@@ -373,7 +373,7 @@ export type SpendWeek = {
   /** Each agent that spent or finished a task this week, largest spend first. */
   agents: {
     /** The agent's key. */
-    agent: string;
+    agent: AgentRef;
     /** Its calls this week. */
     usd: number;
     /** Tasks it finished this week. */
@@ -459,7 +459,7 @@ export interface AccountsMethods {
   request_id: RequestId;
 }; result: Accepted & {
     /** The name as registered. */
-    account: string;
+    account: AccountRef;
   } };
   "account.login": { params: {
   account: string;
@@ -478,7 +478,7 @@ export interface AccountsMethods {
   request_id: RequestId;
 }; result: Accepted & {
     /** The account removed with the login, as it had never been logged in; absent when none was. */
-    account_removed?: string;
+    account_removed?: AccountRef;
   } };
   "account.login_code": { params: {
   login_id: string;
@@ -509,7 +509,7 @@ export interface AccountsMethods {
   request_id: RequestId;
 }; result: Accepted & {
     /** The name as registered. */
-    account: string;
+    account: AccountRef;
   } };
   "account.remove": { params: {
   account: string;

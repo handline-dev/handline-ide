@@ -38,7 +38,7 @@ export function replyOf(chat: FakeChat, agent: string, r: RunParams) {
   if (!r.block.startsWith('r')) return undefined;
   const id = Number(r.block.slice(1).split(':')[0]);
   const item = chat.agentReply(agent, id);
-  if (!item) throw new Failure('not_found', `no reply ${id} of ${agent}`, { what: 'item', name: String(id) });
+  if (!item) throw new Failure('not_found', `no reply ${id} of <@${agent}>`, { what: 'item', name: String(id) });
   return item;
 }
 

@@ -41,7 +41,8 @@
     "type": "object",
     "properties": {
      "name": {
-      "type": "string"
+      "type": "string",
+      "x-ref": "account"
      },
      "login_state": {
       "type": "string",
@@ -81,7 +82,8 @@
      "machines": {
       "type": "array",
       "items": {
-       "type": "string"
+       "type": "string",
+       "x-ref": "node"
       },
       "description": "The machines this account is logged in on, as node ids (node.status `id`): this daemon's own when its login here is good, then each runner whose last heartbeat names it logged in, by id."
      },
@@ -99,7 +101,8 @@
         "from": {
          "oneOf": [
           {
-           "type": "string"
+           "type": "string",
+           "x-ref": "account"
           },
           {
            "type": "null"
@@ -107,7 +110,8 @@
          ]
         },
         "to": {
-         "type": "string"
+         "type": "string",
+         "x-ref": "account"
         },
         "reason": {
          "type": "string"
@@ -156,7 +160,8 @@
         "properties": {
          "key": {
           "type": "string",
-          "description": "The person's key (p<n>), as people.list gives it."
+          "description": "The person's key (p<n>), as people.list gives it.",
+          "x-ref": "person"
          },
          "display_name": {
           "type": "string",
@@ -244,7 +249,8 @@
          },
          "machine": {
           "type": "string",
-          "description": "The machine the login runs on, as a node id (node.status `id`); absent for this daemon's own."
+          "description": "The machine the login runs on, as a node id (node.status `id`); absent for this daemon's own.",
+          "x-ref": "node"
          },
          "reason": {
           "type": "string",
@@ -627,7 +633,8 @@
        "type": "object",
        "properties": {
         "account": {
-         "type": "string"
+         "type": "string",
+         "x-ref": "account"
         },
         "five_hour_used_pct": {
          "oneOf": [
@@ -677,14 +684,17 @@
     "properties": {
      "agent": {
       "type": "string",
-      "description": "Empty for the calls of no agent's worktree (the founder's own sessions, the usage poll); drawn as Other."
+      "description": "Empty for the calls of no agent's worktree (the founder's own sessions, the usage poll); drawn as Other.",
+      "x-ref": "agent"
      },
      "account": {
-      "type": "string"
+      "type": "string",
+      "x-ref": "account"
      },
      "node": {
       "type": "string",
-      "description": "The machine that spent the calls, as a node id (node.status `id`); calls kept from before machines were recorded count as this daemon's. An agent that spent on two machines has a row on each."
+      "description": "The machine that spent the calls, as a node id (node.status `id`); calls kept from before machines were recorded count as this daemon's. An agent that spent on two machines has a row on each.",
+      "x-ref": "node"
      },
      "tokens": {
       "type": "integer",
@@ -802,7 +812,8 @@
        "type": "object",
        "properties": {
         "account": {
-         "type": "string"
+         "type": "string",
+         "x-ref": "account"
         },
         "runs_out_in_seconds": {
          "oneOf": [
@@ -842,12 +853,14 @@
        "type": "object",
        "properties": {
         "agent": {
-         "type": "string"
+         "type": "string",
+         "x-ref": "agent"
         },
         "node": {
          "oneOf": [
           {
-           "type": "string"
+           "type": "string",
+           "x-ref": "node"
           },
           {
            "type": "null"
@@ -904,7 +917,8 @@
        "additionalProperties": false,
        "properties": {
         "account": {
-         "type": "string"
+         "type": "string",
+         "x-ref": "account"
         },
         "past": {
          "type": "array",
@@ -1164,7 +1178,8 @@
          "additionalProperties": false,
          "properties": {
           "account": {
-           "type": "string"
+           "type": "string",
+           "x-ref": "account"
           },
           "plan": {
            "oneOf": [
@@ -1534,7 +1549,8 @@
        "properties": {
         "agent": {
          "type": "string",
-         "description": "The agent's key."
+         "description": "The agent's key.",
+         "x-ref": "agent"
         },
         "usd": {
          "type": "number",
@@ -1947,7 +1963,8 @@
        "properties": {
         "account": {
          "type": "string",
-         "description": "The name as registered."
+         "description": "The name as registered.",
+         "x-ref": "account"
         }
        },
        "required": [
@@ -2096,7 +2113,8 @@
        "properties": {
         "account_removed": {
          "type": "string",
-         "description": "The account removed with the login, as it had never been logged in; absent when none was."
+         "description": "The account removed with the login, as it had never been logged in; absent when none was.",
+         "x-ref": "account"
         }
        }
       }
@@ -2298,7 +2316,8 @@
        "properties": {
         "account": {
          "type": "string",
-         "description": "The name as registered."
+         "description": "The name as registered.",
+         "x-ref": "account"
         }
        },
        "required": [

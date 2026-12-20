@@ -194,7 +194,11 @@
      },
      "by": {
       "type": "string",
-      "description": "Who made it: the person's key for a push; for a disk change, the agent whose Edit, Write or MultiEdit named the file in the 10 s before it was seen; absent when the daemon cannot tell."
+      "description": "Who made it: the person's key for a push; for a disk change, the agent whose Edit, Write or MultiEdit named the file in the 10 s before it was seen; absent when the daemon cannot tell.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      }
     },
     "required": [
@@ -765,10 +769,12 @@
          },
          "holder": {
           "type": "string",
-          "description": "the agent working in it now; empty when free"
+          "description": "the agent working in it now; empty when free",
+          "x-ref": "agent"
          },
          "last_agent": {
-          "type": "string"
+          "type": "string",
+          "x-ref": "agent"
          },
          "last_used": {
           "type": "integer",

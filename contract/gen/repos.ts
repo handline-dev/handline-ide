@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, PullUnavailable, Repo, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AgentRef, PersonRef, PullUnavailable, Repo, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
 
 export type ChangedFile = {
   path: string;
@@ -48,7 +48,7 @@ export type DocUpdate = {
   client: string;
   changes: ChangeSet;
   /** Who made it: the person's key for a push; for a disk change, the agent whose Edit, Write or MultiEdit named the file in the 10 s before it was seen; absent when the daemon cannot tell. */
-  by?: string;
+  by?: AgentRef | PersonRef;
 };
 
 export type RecentFolder = {
@@ -141,8 +141,8 @@ export interface ReposMethods {
       name: string;
       repo: string;
       /** the agent working in it now; empty when free */
-      holder: string;
-      last_agent: string;
+      holder: AgentRef;
+      last_agent: AgentRef;
       /** unix seconds */
       last_used: number;
       /** an agent, 'founder', 'removing' while the prune deletes it, or empty: nobody else takes a pinned desk */

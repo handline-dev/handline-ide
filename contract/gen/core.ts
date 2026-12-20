@@ -11,7 +11,7 @@ import type { SettingKey } from '../settings.gen.ts';
 export type Timestamp = string;
 
 /** Who: an agent's or person's key, or a word the daemon resolves to one (human, an agent's name as hl team lists it). */
-export type Who = string;
+export type Who = AgentRef | PersonRef;
 
 /** Ordered lowest to highest. A method's role is the lowest that may call it; every higher role may too. */
 export type Role = "anonymous" | "agent" | "member" | "owner";
@@ -22,9 +22,9 @@ export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" |
 export type Caller = {
   kind: "person" | "device" | "agent" | "anonymous";
   /** The key the caller's writes are stored under: the agent's (a<n>), or the person's (p<n>) for a person or their device; empty for anonymous. */
-  key: string;
-  /** The user, the device's name, or the agent's name. */
-  name: string;
+  key: AgentRef | PersonRef;
+  /** The agent's key (a<n>) for an agent; the user's name for a person, the device's name for a device. */
+  name: AgentRef;
   /** Device id, when kind is device. */
   device?: string;
 };
@@ -32,7 +32,7 @@ export type Caller = {
 /** Who did a write; recorded on its event. */
 export type Actor = {
   kind: "user" | "device" | "agent" | "daemon";
-  name: string;
+  name: AgentRef | PersonRef;
   device?: string;
 };
 
@@ -72,7 +72,7 @@ export type RefusalData = {
   children?: {
     task: number;
     state: string;
-    assignee: string;
+    assignee: AgentRef | PersonRef;
     title: string;
   }[];
   /** With gate behind: the doc's current version. */
@@ -252,7 +252,7 @@ export type DaemonHealth = {
   /** What holds, for held: pause, the founder's pause; machine, a machine's CPU limit holds a start (machine names it); need, a needs_you item; account, agents wait for an account. Absent for ok and on a daemon that does not serve it. */
   kind?: "pause" | "machine" | "need" | "account";
   /** For kind machine: the node id of the machine whose CPU limit holds the start. */
-  machine?: string;
+  machine?: NodeRef;
   /** For kinds machine and account: how many agents that hold keeps back now. Absent otherwise. */
   count?: number;
 };
@@ -310,14 +310,14 @@ export type Settings = {
   };
   listener: Listener;
   trust_folders: {
-    account: string;
+    account: AccountRef;
     agent: Who | null;
     path: string;
   }[];
   hooks: {
     installed: boolean;
     accounts: {
-      account: string;
+      account: AccountRef;
       installed: boolean;
     }[];
   };
@@ -354,7 +354,7 @@ export type Capabilities = {
   patches?: boolean;
   /** This daemon is master: its node id and master number, raised by one each time the master moves (node.promote). Runners and apps obey only the highest number they have seen. Absent on a runner. */
   master?: {
-    node?: string;
+    node?: NodeRef;
     number?: number;
   };
   cluster?: Cluster;
@@ -581,7 +581,7 @@ export type NavPrefs = {
   /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded: string[];
   /** The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice. */
-  workspace_order: string[];
+  workspace_order: WorkspaceRef[];
   /** For you items the founder put off, by `kind:id` (ForYouItem.kind and id, such as `task:42`). prefs.set merges this key entry by entry: an entry sets or replaces one item, null clears it; the other entries stay, so two devices deferring different items lose nothing. An entry holds only for the ask it was given for: a newer ask on the item ends it. One whose time passed or whose task ended puts nothing off; the daemon drops it once its item waits no more. An item with no entry is put off only by the day its agent gave it (task.comment.add from). */
   later?: { [key: string]: Later | null };
 };
@@ -601,7 +601,7 @@ export type NavPrefsChanges = {
   /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
   folded?: string[];
   /** The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice. */
-  workspace_order?: string[];
+  workspace_order?: WorkspaceRef[];
   /** Entries to set or clear in NavPrefs.later: an entry sets or replaces one item's deferral, null clears it; the other items stay. A key is `kind:id` of a For you item (kind task, comment or machine: a prompt, a proposal or a macOS ask cannot be put off); an entry has exactly one of until and after_task. An until that has passed means now: the item is back in the turn, also before the day its agent gave it, which null leaves standing. */
   later?: { [key: string]: Later | null };
 };
@@ -710,7 +710,7 @@ export type Notice = {
 /** A machine a daemon runs on. The pause is a machine's state: with several machines each has its own. */
 export type Machine = {
   /** The machine's id: made once by its daemon and kept, so a rename keeps it. */
-  id: string;
+  id: NodeRef;
   /** The machine's name as its owner set it (the computer name), else its host name. */
   name: string;
 };
@@ -829,7 +829,7 @@ export type MacAsk = {
   /** Its id: ForYouItem.id of its macos item. */
   id: string;
   /** The node id of the machine the windows are on (Machine.id). */
-  node: string;
+  node: NodeRef;
   /** That machine's name. */
   machine: string;
   /** The agent whose program asked; null for a program under Handline's name that leads to no agent. */
@@ -986,7 +986,7 @@ export interface CoreMethods {
       max: number;
       held: {
         lease: number;
-        agent: string;
+        agent: AgentRef;
         since: string;
         /** Taken with --hold, rather than for one command. */
         hold: boolean;
@@ -1000,7 +1000,7 @@ export interface CoreMethods {
         port?: number;
       }[];
       queue: {
-        agent: string;
+        agent: AgentRef;
         since: string;
         /** 1 is next. */
         position: number;
@@ -1024,15 +1024,15 @@ export interface CoreMethods {
       cmds: string[];
       at_once: number;
       why: string;
-      set_by: string;
+      set_by: AgentRef | PersonRef;
       set_at: Timestamp;
       held: {
-        agent: string;
+        agent: AgentRef;
         since: Timestamp;
         hold: boolean;
       }[];
       waiting: {
-        agent: string;
+        agent: AgentRef;
         since: Timestamp;
         position: number;
         /** The task the ask blocks; absent for a call held open. */
@@ -1101,7 +1101,7 @@ export interface CoreMethods {
       /** How many are running. */
       processes: number;
       /** The agent. */
-      agent: string;
+      agent: AgentRef;
       /** Of its running processes, how many were found by their environment. */
       found_by_env: number;
       /** How many by the pane's tree. */
@@ -1113,7 +1113,7 @@ export interface CoreMethods {
         /** Parent process id (1 once it was reparented to init). */
         ppid: number;
         /** The agent that started it; null when none owns it. */
-        agent: string | null;
+        agent: AgentRef | null;
         /** How the owner was found: env, the agent's name in the process's own environment (HANDLINE_AGENT, which survives a child reparented to init); tree, a descendant of the agent's terminal pane or of an owned process, for a process that cleared its environment. null when unowned. */
         found_by: ("env" | "tree") | null;
         /** The command and its first arguments, clipped to 120 characters. */
@@ -1145,7 +1145,7 @@ export interface CoreMethods {
         /** Parent process id (1 once it was reparented to init). */
         ppid: number;
         /** The agent that started it; null when none owns it. */
-        agent: string | null;
+        agent: AgentRef | null;
         /** How the owner was found: env, the agent's name in the process's own environment (HANDLINE_AGENT, which survives a child reparented to init); tree, a descendant of the agent's terminal pane or of an owned process, for a process that cleared its environment. null when unowned. */
         found_by: ("env" | "tree") | null;
         /** The command and its first arguments, clipped to 120 characters. */
@@ -1177,7 +1177,7 @@ export interface CoreMethods {
         /** Parent process id (1 once it was reparented to init). */
         ppid: number;
         /** The agent that started it; null when none owns it. */
-        agent: string | null;
+        agent: AgentRef | null;
         /** How the owner was found: env, the agent's name in the process's own environment (HANDLINE_AGENT, which survives a child reparented to init); tree, a descendant of the agent's terminal pane or of an owned process, for a process that cleared its environment. null when unowned. */
         found_by: ("env" | "tree") | null;
         /** The command and its first arguments, clipped to 120 characters. */
@@ -1201,7 +1201,7 @@ export interface CoreMethods {
       /** Parent process id (1 once it was reparented to init). */
       ppid: number;
       /** The agent that started it; null when none owns it. */
-      agent: string | null;
+      agent: AgentRef | null;
       /** How the owner was found: env, the agent's name in the process's own environment (HANDLINE_AGENT, which survives a child reparented to init); tree, a descendant of the agent's terminal pane or of an owned process, for a process that cleared its environment. null when unowned. */
       found_by: ("env" | "tree") | null;
       /** The command and its first arguments, clipped to 120 characters. */
@@ -1411,7 +1411,7 @@ export interface CoreMethods {
       /** The event's id; screen.picture reads its picture by it. */
       id: number;
       at: Timestamp;
-      agent: string;
+      agent: AgentRef;
       /** The task the agent held, 0 for none. */
       task: number;
       app: string;
@@ -1550,6 +1550,14 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "warning.dismiss": {"kind": "authored", "label": "dismiss a warning"},
   "screen.always_remove": {"kind": "authored", "label": "remove always-allowed app"},
 };
+
+/** x-ref: an entity's key. A screen shows the entity's name, never this. The brand is optional, so a plain string is still
+ * one (a fixture, a param a person typed), while one kind's key is not another's. */
+export type AccountRef = string & { readonly __ref?: 'account' };
+export type AgentRef = string & { readonly __ref?: 'agent' };
+export type NodeRef = string & { readonly __ref?: 'node' };
+export type PersonRef = string & { readonly __ref?: 'person' };
+export type WorkspaceRef = string & { readonly __ref?: 'workspace' };
 
 export const PROTOCOL = 1;
 

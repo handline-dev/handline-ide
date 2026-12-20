@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, RequestId, Role, Timestamp, Topic, WriteKind } from './core.ts';
+import type { Accepted, AgentRef, PersonRef, RequestId, Role, Timestamp, Topic, WorkspaceRef, WriteKind } from './core.ts';
 
 /** A footprint on the floor in metres. */
 export type OfficeRect = {
@@ -17,7 +17,7 @@ export type OfficePin = {
   ref: string;
   title?: string;
   /** Who hung it: a person or agent key. */
-  by: string;
+  by: AgentRef | PersonRef;
   at: Timestamp;
 };
 
@@ -78,7 +78,7 @@ export type OfficeSettings = {
 
 /** An office: its layout as arranged, or, while nobody has arranged it, as the app last drew it (arranged false; null when it never did); version counts its changes, offers and resets; aside, whether an arrangement was set aside by office.reset and office.restore brings it back; may, what the caller may do. */
 export type Office = {
-  workspace: string;
+  workspace: WorkspaceRef;
   version: number;
   arranged: boolean;
   layout: OfficeLayout | null;
@@ -94,7 +94,7 @@ export type Office = {
 export type OfficeChange = {
   id: number;
   version: number;
-  by: string;
+  by: AgentRef | PersonRef;
   at: Timestamp;
   ops: OfficeOp[];
   said: string;
@@ -109,10 +109,10 @@ export type OfficeChange = {
 
 /** An office changed: its new version, the change (null for a reset, a restore or a new drawing the app offered), who and what they said, and aside as office.get has it. */
 export type OfficeChanged = {
-  workspace: string;
+  workspace: WorkspaceRef;
   version: number;
   change: unknown;
-  by: string;
+  by: AgentRef | PersonRef;
   said: string;
   aside: boolean;
 };

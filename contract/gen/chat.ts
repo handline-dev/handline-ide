@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, AttachmentId, Duration, ImagePart, Prompt, ReadCursor, RequestId, RequestName, RequestRef, Role, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, AgentRef, AttachmentId, Duration, ImagePart, PersonRef, Prompt, ReadCursor, RequestId, RequestName, RequestRef, Role, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
 import type { Task } from './tasks.ts';
 
 export type InboxItem = {
@@ -32,8 +32,8 @@ export type ChatMessage = {
   at: Timestamp;
   /** When the request entered its current state (queued, typed, landed, withdrawn...). Never null; the creation time until it first changes. */
   state_at: Timestamp;
-  from: string;
-  to: string;
+  from: AgentRef | PersonRef;
+  to: AgentRef | PersonRef;
   state: string;
   landing: Landing;
   sending_reason: string | null;
@@ -52,7 +52,7 @@ export type ChatMessage = {
     title: string;
   }[];
   /** Only in chat.search hits: the agent whose chat shows the message. */
-  agent?: string;
+  agent?: AgentRef;
   /** Only for a message to a structured agent, while it is drawn (a withdrawn one is not). Changes ride the chat event. See x-delivery. */
   receipt?: Receipt;
   /** Every attachment of the message (images, files, folders), in order: those the body names that are still kept, then those sent in `attachments`. Absent when it has none. */
@@ -139,7 +139,7 @@ export type TranscriptItem = {
   answer?: {
     label: string;
     note?: string;
-    by: string;
+    by: AgentRef | PersonRef;
     at: Timestamp;
   };
   task_event?: {
@@ -149,7 +149,7 @@ export type TranscriptItem = {
     request: number | null;
     evidence: string | null;
     /** Who did it: the key of the agent or person that opened, changed, closed or withdrew the task. */
-    who: string;
+    who: AgentRef | PersonRef;
     /** unblocked only: the blocker whose close freed the task. */
     closed_task?: number;
     /** What a `changed` event changed: `assigned to X, priority 2 -> 1`, `title changed`, `handed to X`. Absent when the event word says it all. An open set: a client draws a word it does not know as text. */
@@ -157,7 +157,7 @@ export type TranscriptItem = {
     /** Only in chat.page and chat.locate: the task's title now; empty when the task is gone. */
     title?: string;
     /** Only in chat.page and chat.locate, on a change that gave the task to someone (opened, handed on, reassigned): the key of who was given it. */
-    assignee?: string;
+    assignee?: AgentRef | PersonRef;
     /** Only in chat.page and chat.locate, on a `changed` event: each field it changed, named as in task.history. A state (draft, queued, doing) has no `was`. */
     fields?: {
       field: string;
@@ -196,7 +196,7 @@ export type TranscriptItem = {
   /** For kind task_batch: a batch discard, shown once in the chat of whoever made it. */
   task_batch?: {
     batch: string;
-    who: string;
+    who: AgentRef | PersonRef;
     tasks: {
       task: number;
       title: string;
@@ -210,14 +210,14 @@ export type TranscriptItem = {
     comment: number | null;
     kind: "turn" | "answer" | "note" | "comment";
     /** Who wrote it: the agent's key, or the person's for an answer. */
-    who: string;
+    who: AgentRef | PersonRef;
     /** The comment's text as it reads now (edited or not); empty when it was deleted. */
     text: string;
   };
   /** Kind account_moved: the agent landed on another account, a line in its own chat. */
   account_moved?: {
-    from: string;
-    to: string;
+    from: AccountRef;
+    to: AccountRef;
     /** `manual` for a person's move (agent.move, agent.move_now), `policy` for the daemon's. An open set. */
     cause: string;
     /** Whether the agent's handoff note was in when the move began; false means the next session starts from the daemon's own record. */
@@ -233,11 +233,11 @@ export type TranscriptItem = {
     from: string;
     /** The tool it runs now. */
     to: string;
-    by: string | null;
+    by: (AgentRef | PersonRef) | null;
   };
   /** Kind move_failed: a person's kept move could not run when the turn ended or the note was in, and is dropped, not retried. */
   move_failed?: {
-    to: string;
+    to: AccountRef;
     /** Why, in the daemon's words. */
     reason: string;
   };
@@ -245,7 +245,7 @@ export type TranscriptItem = {
   concurrent_work?: {
     task_id: number;
     /** The key of the seat that does the work (a<n>): agents.list names it with hired_from, the agent this chat is of. */
-    seat: string;
+    seat: AgentRef;
     phase: "started" | "ended";
     /** Phase ended only: how the task ended for the seat: done, handed on (to another, or back to the agent), or discarded. */
     ended?: "done" | "handed_off" | "discarded";
@@ -557,13 +557,13 @@ export interface ChatMethods {
   /** Hold the call up to this many seconds while `newest` is not above `since`. On timeout the reply is the inbox as it is, `newest` unchanged. Default 0, at most 600. */
   wait_s?: number;
 }; result: {
-    whose: string;
+    whose: AgentRef | PersonRef;
     /** The number of the newest thing waiting in this inbox, 0 for nothing: for an agent a request no state has settled, for the founder a mailbox row. */
     newest: number;
     /** The head of an agent's queue: the first request it can act on; null when there is none and for the founder's mailbox. */
     head: {
       id: number;
-      requester: string;
+      requester: AgentRef | PersonRef;
       chain_depth: number;
       body: string;
       /** How many requests wait in the queue behind this one. */
@@ -590,7 +590,7 @@ export interface ChatMethods {
     /** An agent's inbox with `all`: every request sent to it, oldest first. */
     history?: {
       id: number;
-      requester: string;
+      requester: AgentRef | PersonRef;
       state: string;
       chain_depth: number;
       /** The body as one line, cut to 60 characters. */
@@ -602,7 +602,7 @@ export interface ChatMethods {
     lines?: {
       /** The newest request the line stands for. */
       id: number;
-      from: string;
+      from: AgentRef | PersonRef;
       kind: string;
       /** Only the founder can decide it. */
       decision: boolean;
@@ -618,7 +618,7 @@ export interface ChatMethods {
       id: number;
       /** The founder sent it; `agent` is whom it went to. */
       outgoing: boolean;
-      agent: string;
+      agent: AgentRef | PersonRef;
       state: string;
       /** The first line of what closed it, else of its body, cut to 60 characters. */
       line: string;
@@ -631,8 +631,8 @@ export interface ChatMethods {
 }; result: {
     id: number;
     ref?: RequestRef;
-    requester: string;
-    target: string;
+    requester: AgentRef | PersonRef;
+    target: AgentRef | PersonRef;
     /** ask, task, say and the like; a request with none is an ask. */
     kind: string;
     /** queued until it settles; then landed, or denied, withdrawn or replaced for one that never reached its target. */

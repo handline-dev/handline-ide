@@ -6,7 +6,8 @@
     "properties": {
      "key": {
       "type": "string",
-      "description": "The agent's key (a17)."
+      "description": "The agent's key (a17).",
+      "x-ref": "agent"
      },
      "name": {
       "type": "string",
@@ -86,7 +87,11 @@
      },
      "requested_by": {
       "type": "string",
-      "description": "Who asked: an agent's key, or the person's for the founder's own change (a retire held for a running session, say); a client draws a person key as the person, never as an agent. Text from the daemon's record; optional."
+      "description": "Who asked: an agent's key, or the person's for the founder's own change (a retire held for a running session, say); a client draws a person key as the person, never as an agent. Text from the daemon's record; optional.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "reason": {
       "type": "string",
@@ -482,7 +487,8 @@
     "properties": {
      "key": {
       "type": "string",
-      "description": "p<n>."
+      "description": "p<n>.",
+      "x-ref": "person"
      },
      "display_name": {
       "type": "string",
@@ -577,7 +583,8 @@
     "properties": {
      "key": {
       "type": "string",
-      "description": "w<n>."
+      "description": "w<n>.",
+      "x-ref": "workspace"
      },
      "name": {
       "type": "string"
@@ -596,7 +603,8 @@
      "lead": {
       "oneOf": [
        {
-        "type": "string"
+        "type": "string",
+        "x-ref": "agent"
        },
        {
         "type": "null"
@@ -607,7 +615,8 @@
      "next_lead": {
       "oneOf": [
        {
-        "type": "string"
+        "type": "string",
+        "x-ref": "agent"
        },
        {
         "type": "null"
@@ -642,7 +651,8 @@
      },
      "machine": {
       "type": "string",
-      "description": "The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else."
+      "description": "The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else.",
+      "x-ref": "node"
      },
      "teams": {
       "type": "array",
@@ -702,7 +712,8 @@
      },
      "set_by": {
       "type": "string",
-      "description": "The key of the person who set it."
+      "description": "The key of the person who set it.",
+      "x-ref": "person"
      },
      "set_at": {
       "type": "integer",
@@ -820,7 +831,11 @@
      },
      "by": {
       "type": "string",
-      "description": "The key of the agent or person who made it."
+      "description": "The key of the agent or person who made it.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "at": {
       "$ref": "#/components/schemas/Timestamp"
@@ -1144,7 +1159,8 @@
       },
       "person": {
        "type": "string",
-       "description": "The invited person's key: listed in people.list with no name until they join (invited_until)."
+       "description": "The invited person's key: listed in people.list with no name until they join (invited_until).",
+       "x-ref": "person"
       },
       "link": {
        "type": "string",
@@ -1373,7 +1389,8 @@
       },
       "person": {
        "type": "string",
-       "description": "The person's key."
+       "description": "The person's key.",
+       "x-ref": "person"
       },
       "handle": {
        "type": "string"
@@ -1388,7 +1405,8 @@
       "node": {
        "oneOf": [
         {
-         "type": "string"
+         "type": "string",
+         "x-ref": "node"
         },
         {
          "type": "null"
@@ -1589,7 +1607,8 @@
         "properties": {
          "person": {
           "type": "string",
-          "description": "The person's key (p2)."
+          "description": "The person's key (p2).",
+          "x-ref": "person"
          },
          "login": {
           "type": "string",
@@ -1601,7 +1620,8 @@
          },
          "machine": {
           "type": "string",
-          "description": "The node id of the machine it is connected on: a runner's as its heartbeat names it."
+          "description": "The node id of the machine it is connected on: a runner's as its heartbeat names it.",
+          "x-ref": "node"
          },
          "machine_name": {
           "type": "string",
@@ -1643,7 +1663,8 @@
         },
         "machine": {
          "type": "string",
-         "description": "The node id of the machine it runs on."
+         "description": "The node id of the machine it runs on.",
+         "x-ref": "node"
         }
        },
        "required": [
@@ -2323,7 +2344,8 @@
         "type": "object",
         "properties": {
          "key": {
-          "type": "string"
+          "type": "string",
+          "x-ref": "person"
          },
          "name": {
           "type": "string",
@@ -2343,7 +2365,8 @@
         "type": "object",
         "properties": {
          "key": {
-          "type": "string"
+          "type": "string",
+          "x-ref": "workspace"
          },
          "name": {
           "type": "string"
@@ -2351,7 +2374,8 @@
          "lead": {
           "oneOf": [
            {
-            "type": "string"
+            "type": "string",
+            "x-ref": "agent"
            },
            {
             "type": "null"

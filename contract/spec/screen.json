@@ -64,7 +64,8 @@
     "type": "object",
     "properties": {
      "agent": {
-      "type": "string"
+      "type": "string",
+      "x-ref": "agent"
      },
      "source": {
       "$ref": "#/components/schemas/ScreenSource"

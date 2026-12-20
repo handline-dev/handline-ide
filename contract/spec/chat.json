@@ -118,10 +118,18 @@
       "description": "When the request entered its current state (queued, typed, landed, withdrawn...). Never null; the creation time until it first changes."
      },
      "from": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "to": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "state": {
       "type": "string"
@@ -214,7 +222,8 @@
      },
      "agent": {
       "type": "string",
-      "description": "Only in chat.search hits: the agent whose chat shows the message."
+      "description": "Only in chat.search hits: the agent whose chat shows the message.",
+      "x-ref": "agent"
      },
      "receipt": {
       "$ref": "#/components/schemas/Receipt",
@@ -494,7 +503,11 @@
         "type": "string"
        },
        "by": {
-        "type": "string"
+        "type": "string",
+        "x-ref": [
+         "agent",
+         "person"
+        ]
        },
        "at": {
         "$ref": "#/components/schemas/Timestamp"
@@ -545,7 +558,11 @@
        },
        "who": {
         "type": "string",
-        "description": "Who did it: the key of the agent or person that opened, changed, closed or withdrew the task."
+        "description": "Who did it: the key of the agent or person that opened, changed, closed or withdrew the task.",
+        "x-ref": [
+         "agent",
+         "person"
+        ]
        },
        "closed_task": {
         "type": "integer",
@@ -561,7 +578,11 @@
        },
        "assignee": {
         "type": "string",
-        "description": "Only in chat.page and chat.locate, on a change that gave the task to someone (opened, handed on, reassigned): the key of who was given it."
+        "description": "Only in chat.page and chat.locate, on a change that gave the task to someone (opened, handed on, reassigned): the key of who was given it.",
+        "x-ref": [
+         "agent",
+         "person"
+        ]
        },
        "fields": {
         "type": "array",
@@ -684,7 +705,11 @@
         "type": "string"
        },
        "who": {
-        "type": "string"
+        "type": "string",
+        "x-ref": [
+         "agent",
+         "person"
+        ]
        },
        "tasks": {
         "type": "array",
@@ -744,7 +769,11 @@
        },
        "who": {
         "type": "string",
-        "description": "Who wrote it: the agent's key, or the person's for an answer."
+        "description": "Who wrote it: the agent's key, or the person's for an answer.",
+        "x-ref": [
+         "agent",
+         "person"
+        ]
        },
        "text": {
         "type": "string",
@@ -764,10 +793,12 @@
       "description": "Kind account_moved: the agent landed on another account, a line in its own chat.",
       "properties": {
        "from": {
-        "type": "string"
+        "type": "string",
+        "x-ref": "account"
        },
        "to": {
-        "type": "string"
+        "type": "string",
+        "x-ref": "account"
        },
        "cause": {
         "type": "string",
@@ -811,7 +842,11 @@
         "oneOf": [
          {
           "type": "string",
-          "description": "The key of who changed its model to the new tool's."
+          "description": "The key of who changed its model to the new tool's.",
+          "x-ref": [
+           "agent",
+           "person"
+          ]
          },
          {
           "type": "null"
@@ -830,7 +865,8 @@
       "description": "Kind move_failed: a person's kept move could not run when the turn ended or the note was in, and is dropped, not retried.",
       "properties": {
        "to": {
-        "type": "string"
+        "type": "string",
+        "x-ref": "account"
        },
        "reason": {
         "type": "string",
@@ -851,7 +887,8 @@
        },
        "seat": {
         "type": "string",
-        "description": "The key of the seat that does the work (a<n>): agents.list names it with hired_from, the agent this chat is of."
+        "description": "The key of the seat that does the work (a<n>): agents.list names it with hired_from, the agent this chat is of.",
+        "x-ref": "agent"
        },
        "phase": {
         "type": "string",
@@ -2573,7 +2610,11 @@
      "type": "object",
      "properties": {
       "whose": {
-       "type": "string"
+       "type": "string",
+       "x-ref": [
+        "agent",
+        "person"
+       ]
       },
       "newest": {
        "type": "integer",
@@ -2588,7 +2629,11 @@
            "type": "integer"
           },
           "requester": {
-           "type": "string"
+           "type": "string",
+           "x-ref": [
+            "agent",
+            "person"
+           ]
           },
           "chain_depth": {
            "type": "integer"
@@ -2684,7 +2729,11 @@
           "type": "integer"
          },
          "requester": {
-          "type": "string"
+          "type": "string",
+          "x-ref": [
+           "agent",
+           "person"
+          ]
          },
          "state": {
           "type": "string"
@@ -2722,7 +2771,11 @@
           "description": "The newest request the line stands for."
          },
          "from": {
-          "type": "string"
+          "type": "string",
+          "x-ref": [
+           "agent",
+           "person"
+          ]
          },
          "kind": {
           "type": "string"
@@ -2770,7 +2823,11 @@
           "description": "The founder sent it; `agent` is whom it went to."
          },
          "agent": {
-          "type": "string"
+          "type": "string",
+          "x-ref": [
+           "agent",
+           "person"
+          ]
          },
          "state": {
           "type": "string"
@@ -2849,10 +2906,18 @@
        "$ref": "#/components/schemas/RequestRef"
       },
       "requester": {
-       "type": "string"
+       "type": "string",
+       "x-ref": [
+        "agent",
+        "person"
+       ]
       },
       "target": {
-       "type": "string"
+       "type": "string",
+       "x-ref": [
+        "agent",
+        "person"
+       ]
       },
       "kind": {
        "type": "string",

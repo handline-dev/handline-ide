@@ -665,7 +665,11 @@
      },
      "by": {
       "type": "string",
-      "description": "Who hung it: a person or agent key."
+      "description": "Who hung it: a person or agent key.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "at": {
       "$ref": "#/components/schemas/Timestamp"
@@ -918,7 +922,8 @@
     "description": "An office: its layout as arranged, or, while nobody has arranged it, as the app last drew it (arranged false; null when it never did); version counts its changes, offers and resets; aside, whether an arrangement was set aside by office.reset and office.restore brings it back; may, what the caller may do.",
     "properties": {
      "workspace": {
-      "type": "string"
+      "type": "string",
+      "x-ref": "workspace"
      },
      "version": {
       "type": "integer"
@@ -979,7 +984,11 @@
       "type": "integer"
      },
      "by": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "at": {
       "$ref": "#/components/schemas/Timestamp"
@@ -1041,7 +1050,8 @@
     "description": "An office changed: its new version, the change (null for a reset, a restore or a new drawing the app offered), who and what they said, and aside as office.get has it.",
     "properties": {
      "workspace": {
-      "type": "string"
+      "type": "string",
+      "x-ref": "workspace"
      },
      "version": {
       "type": "integer"
@@ -1053,7 +1063,11 @@
       ]
      },
      "by": {
-      "type": "string"
+      "type": "string",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
      },
      "said": {
       "type": "string"

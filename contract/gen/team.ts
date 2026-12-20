@@ -1,11 +1,11 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { AgentLook, OperationStarted } from './agents.ts';
-import type { Accepted, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AgentRef, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 
 export type TeamAgent = {
   /** The agent's key (a17). */
-  key: string;
+  key: AgentRef;
   /** The word the caller uses for this agent: its name in the caller's workspace, another workspace's lead by that workspace's name, any other agent as name (workspace). */
   name: string;
   role: string;
@@ -37,7 +37,7 @@ export type Proposal = {
   /** Digest of what the proposal changes as drawn; proposal.decide's approve hands it back. */
   subject: string;
   /** Who asked: an agent's key, or the person's for the founder's own change (a retire held for a running session, say); a client draws a person key as the person, never as an agent. Text from the daemon's record; optional. */
-  requested_by?: string;
+  requested_by?: AgentRef | PersonRef;
   /** Why it asks, as the agent wrote it. Text only, from an agent: a client draws it as plain text, never as markup, and drops control characters. Optional. */
   reason?: string;
   /** The founder's note on the decision (why it was rejected, say), as proposal.decide took it. Absent when the founder gave none or it is still open. */
@@ -172,7 +172,7 @@ export type ProposalArgs = {
 
 export type Person = {
   /** p<n>. */
-  key: string;
+  key: PersonRef;
   /** What the app shows for the person; empty while they are invited and have not joined. */
   display_name: string;
   /** The word other people address them by (@handle), made from their name when they name themself (person.rename, person.join); null before. */
@@ -198,16 +198,16 @@ export type Person = {
 
 export type Workspace = {
   /** w<n>. */
-  key: string;
+  key: WorkspaceRef;
   name: string;
   /** Its default folder, the first of folders; "" when it has none. */
   folder: string;
   /** Its other folders, in the order they were added. */
   added_folders: string[];
   /** The key of its lead agent; null before it has one. */
-  lead: string | null;
+  lead: AgentRef | null;
   /** The key of the agent that leads it once its lead is retired: the oldest other agent in it that is not a seat (a temp lent from an agent), by the lowest key number compared as a number (a9 before a10). null when there is none, and the workspace goes with the lead. */
-  next_lead: string | null;
+  next_lead: AgentRef | null;
   /** Every folder of the workspace, the default first. Each agent works in one of them (agents.list folder) and reads the others. */
   folders: WorkspaceFolder[];
   /** How its agents' sessions run unless an agent's own session_mode says: terminal or chat; chat for a new workspace. */
@@ -217,7 +217,7 @@ export type Workspace = {
   /** The colour the app draws it in, 0 to 5; absent when the colour is picked from its key. */
   tint?: number;
   /** The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else. */
-  machine: string;
+  machine: NodeRef;
   /** Its teams in their order; absent when it has none. AgentView.team says which one an agent is in. */
   teams?: WorkspaceTeam[];
 };
@@ -233,7 +233,7 @@ export type WorkspaceRule = {
   /** workspace: set on it, beating the machine default; machine: the machine default, the value each workspace gets (not a total across the machine). */
   source: "workspace" | "machine";
   /** The key of the person who set it. */
-  set_by: string;
+  set_by: PersonRef;
   /** When, unix seconds. */
   set_at: number;
 };
@@ -276,7 +276,7 @@ export type TeamOp = {
 export type TeamChange = {
   id: number;
   /** The key of the agent or person who made it. */
-  by: string;
+  by: AgentRef | PersonRef;
   at: Timestamp;
   op: "make" | "move" | "rename" | "remove" | "reorder" | "undo";
   /** What it did, in words a client shows as they are, with the names of that time: moved ui from App to Core. */
@@ -317,7 +317,7 @@ export interface TeamMethods {
 }; result: {
     accepted: true;
     /** The invited person's key: listed in people.list with no name until they join (invited_until). */
-    person: string;
+    person: PersonRef;
     /** The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the cluster's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at. */
     link: string;
     expires_at: Timestamp;
@@ -353,12 +353,12 @@ export interface TeamMethods {
 }; result: {
     accepted: true;
     /** The person's key. */
-    person: string;
+    person: PersonRef;
     handle: string;
     /** This device's token at the master, in this one reply only. */
     token: string;
     device: string;
-    node: string | null;
+    node: NodeRef | null;
     /** The account server, this device's id there and the owner machines' public keys. */
     relay: { [key: string]: unknown };
   } };
@@ -379,13 +379,13 @@ export interface TeamMethods {
   "github.list": { params: { [key: string]: unknown }; result: {
     connections: {
       /** The person's key (p2). */
-      person: string;
+      person: PersonRef;
       /** The GitHub login connected. */
       login: string;
       /** The account's name on GitHub, empty when it has none. */
       name: string;
       /** The node id of the machine it is connected on: a runner's as its heartbeat names it. */
-      machine: string;
+      machine: NodeRef;
       /** The machine's name (its device's); the node id when the cluster knows no such node. */
       machine_name: string;
     }[];
@@ -398,7 +398,7 @@ export interface TeamMethods {
       /** The GitHub login connected, once done. */
       account?: string;
       /** The node id of the machine it runs on. */
-      machine: string;
+      machine: NodeRef;
     };
   } };
   "github.connect": { params: {
@@ -488,16 +488,16 @@ export interface TeamMethods {
   "team.get": { params: { [key: string]: unknown }; result: {
     agents: TeamAgent[];
     people: {
-      key: string;
+      key: PersonRef;
       /** The word the caller uses for this person: human for its owner or itself, else the handle or display name. */
       name: string;
     }[];
     /** The workspaces other than the caller's own. */
     workspaces: {
-      key: string;
+      key: WorkspaceRef;
       name: string;
       /** Its lead agent's key, which receives what is sent to the workspace. */
-      lead: string | null;
+      lead: AgentRef | null;
     }[];
   } };
   "proposal.list": { params: {
