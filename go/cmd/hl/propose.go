@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/textsafe"
 )
@@ -87,9 +86,6 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	}
 	if len(p.each["--member"]) == 0 && kind == "workspace" {
 		return wrongArgs("--member is missing: at least one")
-	}
-	if effort, ok := p.opt("--effort"); ok && !slices.Contains(team.ValidEffort, effort) {
-		return wrongArgs("--effort is one of %s", strings.Join(team.ValidEffort, ", "))
 	}
 	me := c.AskingAgent()
 	if me == "" {
@@ -197,12 +193,8 @@ func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 	if len(resets) > 0 {
 		hargs["resets"] = resets
 	}
-	if v, given := p.opt("--comment"); given {
-		n, ok := integer(v)
-		if !ok {
-			return wrongArgs("--comment is the owner's comment number")
-		}
-		hargs["comment"] = n
+	if problem := commentArg(p, hargs); problem != "" {
+		return wrongArgs("%s", problem)
 	}
 	if c.AskingAgent() == "" {
 		fmt.Println(hlclient.WhoRefusal("propos"))
@@ -210,6 +202,21 @@ func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 	}
 	c.NoteVerbChain([]string{"propose", "settings"})
 	return said(c.Write("proposal.propose", map[string]any{"kind": "settings", "why": why, "args": hargs})), true
+}
+
+// commentArg puts --comment, the owner's comment on a task the asking agent holds that orders the change, in hargs: the daemon applies
+// the ask at once as approved by it. It says what is wrong with it, or "".
+func commentArg(p parsed, hargs map[string]any) string {
+	v, given := p.opt("--comment")
+	if !given {
+		return ""
+	}
+	n, ok := integer(v)
+	if !ok {
+		return "--comment is the owner's comment number"
+	}
+	hargs["comment"] = n
+	return ""
 }
 
 // keyValues reads words written key=value, or says which is not.
@@ -231,7 +238,7 @@ func keyValues(words []string) (map[string]any, string) {
 // proposalRules asks the founder for kept rules of a workspace, or of the machine default: `hl propose rules <workspace|machine>
 // <key>=<value> ... --why "..."`, set by the founder's OK; an empty value clears a rule. Which keys and values there are the daemon says.
 func proposalRules(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--why"}, nil, nil)
+	p, ok := parse(args, []string{"--why", "--comment"}, nil, nil)
 	if !ok || len(p.pos) < 2 {
 		return 0, false
 	}
@@ -243,18 +250,22 @@ func proposalRules(c *hlclient.Client, args []string) (int, bool) {
 	if problem != "" {
 		return wrongArgs("%s", problem)
 	}
+	hargs := map[string]any{"name": p.pos[0], "sets": sets}
+	if problem := commentArg(p, hargs); problem != "" {
+		return wrongArgs("%s", problem)
+	}
 	if c.AskingAgent() == "" {
 		fmt.Println(hlclient.WhoRefusal("propos"))
 		return 1, true
 	}
 	c.NoteVerbChain([]string{"propose", "rules"})
-	return said(c.Write("proposal.propose", map[string]any{"kind": "rules", "why": why, "args": map[string]any{"name": p.pos[0], "sets": sets}})), true
+	return said(c.Write("proposal.propose", map[string]any{"kind": "rules", "why": why, "args": hargs})), true
 }
 
 // proposalSandbox asks the founder for one entry of the asking agent's sandbox list: `hl propose sandbox <host|command|write|cert> [<value>]
 // --why "..."`. The founder's OK adds it and keeps the rest.
 func proposalSandbox(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--why"}, nil, nil)
+	p, ok := parse(args, []string{"--why", "--comment"}, nil, nil)
 	if !ok || len(p.pos) < 1 {
 		return 0, false
 	}
@@ -263,14 +274,18 @@ func proposalSandbox(c *hlclient.Client, args []string) (int, bool) {
 		return wrongArgs("%s", problem)
 	}
 	kind, value := p.pos[0], strings.Join(p.pos[1:], " ")
+	hargs := map[string]any{"sets": map[string]any{"kind": kind, "value": value}}
+	if problem := commentArg(p, hargs); problem != "" {
+		return wrongArgs("%s", problem)
+	}
 	me := c.AskingAgent()
 	if me == "" {
 		fmt.Println(hlclient.WhoRefusal("propos"))
 		return 1, true
 	}
+	hargs["name"] = me
 	c.NoteVerbChain([]string{"propose", "sandbox"})
-	return said(c.Write("proposal.propose", map[string]any{"kind": "sandbox", "why": why,
-		"args": map[string]any{"name": me, "sets": map[string]any{"kind": kind, "value": value}}})), true
+	return said(c.Write("proposal.propose", map[string]any{"kind": "sandbox", "why": why, "args": hargs})), true
 }
 
 // proposalSecret asks the founder to change the asking agent's secrets: `hl propose secret [NAME]... [--file NAME]... [--runs-only]

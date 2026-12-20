@@ -120,3 +120,25 @@ func TestASecretSetOnAHelperIsItsAgents(t *testing.T) {
 		t.Fatalf("after a remove on the helper: %v %v", v, err)
 	}
 }
+
+// A settings proposal refuses a variable named as a secret kept for its scope, there or wider, and points to the secret's own ask, so a
+// secret's value never sits in a proposal; a variable no secret is named as is asked for as before.
+func TestASettingsProposalRefusesAVariableNamedAsAKeptSecret(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	r := newRig(t)
+	accepted(t, r.call("secret.set", `{"name":"TOKEN","value":"sk-kept","request_id":"s0"}`))
+	accepted(t, r.call("secret.set", `{"name":"DEPLOY_KEY","value":"dk-kept","agent":"bob","request_id":"s1"}`))
+	for i, args := range []string{`"agent":"bob","sets":{"env.TOKEN":"sk-typed"}`, `"sets":{"env.TOKEN":"sk-typed"}`,
+		`"agent":"bob","sets":{"env.DEPLOY_KEY":"dk-typed"}`} {
+		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"settings","args":{%s},"why":"w","request_id":"p%d"}`, args, i))
+		if why := refusalOf(m); !strings.Contains(why, "hl propose secret") {
+			t.Errorf("%s: %v", args, m)
+		}
+	}
+	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"alice","sets":{"env.DEPLOY_KEY":"x"}},"why":"w","request_id":"p9"}`)
+	if res, _ := m["result"].(map[string]any); res == nil {
+		t.Errorf("a variable kept as another agent's secret only was refused: %v", m)
+	}
+	noRowHolds(t, r.db, "sk-typed")
+}

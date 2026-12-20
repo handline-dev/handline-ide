@@ -69,7 +69,7 @@ func TestHrProposesThroughTheDaemonAndTakesOneBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"propose", "add", "c.three", "--why", "w", "--repo", "/r", "--effort", "high", "--team", "Server"},
+		{"propose", "add", "c.three", "--why", "w", "--repo", "/r", "--effort", "huge", "--team", "Server"}, // the daemon checks the effort
 		{"propose", "retire", "c.three", "--why", "w"},
 		{"propose", "context", "b.two", "--role-file", file, "--why", "w"},
 		{"propose", "withdraw", "a"},
@@ -79,7 +79,7 @@ func TestHrProposesThroughTheDaemonAndTakesOneBack(t *testing.T) {
 		}
 	}
 	want := []string{
-		`proposal.propose {"args":{"effort":"high","name":"c.three","repo":"/r","team":"Server"},"kind":"add","why":"w"}`,
+		`proposal.propose {"args":{"effort":"huge","name":"c.three","repo":"/r","team":"Server"},"kind":"add","why":"w"}`,
 		`proposal.propose {"args":{"name":"c.three"},"kind":"retire","why":"w"}`,
 		`proposal.propose {"args":{"name":"b.two","sets":{"role":"the role"}},"kind":"context","why":"w"}`,
 		`proposal.withdraw {"proposal":10}`,
@@ -299,7 +299,7 @@ func TestProposeRulesAsksTheFounderForAWorkspacesRulesAndListShowsThem(t *testin
 	r := newRig(t)
 	calls := r.daemon(map[string]string{"proposal.propose": `{"accepted":true,"proposal":7,"said":"proposal 00000007 raised."}`,
 		"proposal.list": `{"proposals":[{"id":7,"kind":"rules","agent":"shop","state":"open","requested_by":"a.one","diff":"land_by: (none) -> @lander\nagent_cap: 2 -> (none)"}]}`})
-	if out, errs, code := r.run(asAgent, "propose", "rules", "shop", "land_by=lander", "agent_cap=", "land_check=a=b c", "--why", "one lands"); code != 0 || errs != "" || out == "" {
+	if out, errs, code := r.run(asAgent, "propose", "rules", "shop", "land_by=lander", "agent_cap=", "land_check=a=b c", "--comment", "42", "--why", "one lands"); code != 0 || errs != "" || out == "" {
 		t.Fatalf("%d %q %q", code, out, errs)
 	}
 	for _, c := range []struct {
@@ -310,12 +310,13 @@ func TestProposeRulesAsksTheFounderForAWorkspacesRulesAndListShowsThem(t *testin
 		{[]string{"propose", "rules", "shop", "--why", "w"}, "arguments not understood"},
 		{[]string{"propose", "rules", "shop", "land_by", "--why", "w"}, "is not key=value"},
 		{[]string{"propose", "rules", "shop", "land_by=a", "land_by=b", "--why", "w"}, "given twice"},
+		{[]string{"propose", "rules", "shop", "land_by=a", "--comment", "x", "--why", "w"}, "the owner's comment number"},
 	} {
 		if _, errs, code := r.run(asAgent, c.args...); code != 2 || !strings.Contains(errs, c.errs) {
 			t.Errorf("%v: %d %q", c.args, code, errs)
 		}
 	}
-	want := []string{`proposal.propose {"args":{"name":"shop","sets":{"agent_cap":"","land_by":"lander","land_check":"a=b c"}},"kind":"rules","why":"one lands"}`}
+	want := []string{`proposal.propose {"args":{"comment":42,"name":"shop","sets":{"agent_cap":"","land_by":"lander","land_check":"a=b c"}},"kind":"rules","why":"one lands"}`}
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n got  %v\n want %v", got, want)
 	}
@@ -339,13 +340,18 @@ func TestProposeSandboxAsksForOneEntryOfTheAgentsOwnList(t *testing.T) {
 	}{
 		{[]string{"propose", "sandbox", "host", "pypi.org"}, "--why"},
 		{[]string{"propose", "sandbox", "--why", "w"}, "arguments not understood"},
+		{[]string{"propose", "sandbox", "cert", "--comment", "x", "--why", "w"}, "the owner's comment number"},
 	} {
 		if _, errs, code := r.run(asAgent, c.args...); code != 2 || !strings.Contains(errs, c.errs) {
 			t.Errorf("%v: %d %q", c.args, code, errs)
 		}
 	}
+	if out, errs, code := r.run(asAgent, "propose", "sandbox", "cert", "--comment", "42", "--why", "w"); code != 0 || errs != "" || out == "" {
+		t.Fatalf("with a comment: %d %q %q", code, out, errs)
+	}
 	got := sent(calls())
-	if len(got) != 4 || got[1] != `proposal.propose {"args":{"name":"a.one","sets":{"kind":"command","value":"pnpm install"}},"kind":"sandbox","why":"w"}` {
+	if len(got) != 5 || got[1] != `proposal.propose {"args":{"name":"a.one","sets":{"kind":"command","value":"pnpm install"}},"kind":"sandbox","why":"w"}` ||
+		got[4] != `proposal.propose {"args":{"comment":42,"name":"a.one","sets":{"kind":"cert","value":""}},"kind":"sandbox","why":"w"}` {
 		t.Errorf("calls %v", got)
 	}
 }

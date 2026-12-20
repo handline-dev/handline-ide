@@ -559,9 +559,6 @@ func present(p *string) bool { return p != nil && *p != "" }
 // Register creates or updates an agent: its row (and its workspace's, for a new workspace), its folders and its role. A new agent is
 // named workspace/name; a new workspace's first agent leads it. An agent there is may be named by any word paths.AgentKeyIn takes.
 func (r *Roster) Register(name string, o RegisterOpts) (string, error) {
-	if present(o.Effort) && !contains(ValidEffort, *o.Effort) {
-		return "", refuse("effort must be one of %s, not %s", strings.Join(ValidEffort, ", "), quote(*o.Effort))
-	}
 	if present(o.Vendor) {
 		if err := CheckVendor(*o.Vendor); err != nil {
 			return "", err

@@ -144,6 +144,9 @@ func (e *Env) draftPairs(prop *Prop, sets map[string]string, resets []string, sc
 // storeProblem is why the place a value is kept refuses it past the registry's check, so the card never asks for what its Allow could not
 // set: a rule names an account or an agent that exists.
 func (e *Env) storeProblem(d settingsreg.Def, scope, target string, v any) (string, error) {
+	if d.Store() == "env" {
+		return e.secretEnvProblem(d.Label, scope, target)
+	}
 	if d.Store() != "rule" {
 		return "", nil
 	}
@@ -157,6 +160,22 @@ func (e *Env) storeProblem(d settingsreg.Def, scope, target string, v any) (stri
 	}
 	_, _, why, err := e.ruleValue(e.DB, ws, d.Key, v)
 	return why, err
+}
+
+// secretEnvProblem refuses a variable named as a secret kept for scope's target, there or at a wider scope: its value would be the
+// secret's, which never sits in a proposal, so it is asked for with the secret's own ask.
+func (e *Env) secretEnvProblem(name, scope, target string) (string, error) {
+	kept, err := e.secretsInForce(scope, target)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range kept {
+		if s.Name == name {
+			return fmt.Sprintf("%s is a secret kept for the %s: its value never sits in a proposal; ask with hl propose secret %s --why \"...\"",
+				name, s.Scope, name), nil
+		}
+	}
+	return "", nil
 }
 
 // askedPairs are args' sets, each value text as `hl propose settings` writes it, and its resets, keys put back to their default at the

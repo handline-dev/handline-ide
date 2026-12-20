@@ -224,8 +224,9 @@ func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase
 	b.cfg = cfg
 	// Always pass effort explicitly: left unset it comes from whatever the environment carries.
 	b.effort = l.effortOf(cfg)
-	if !slices.Contains(team.ValidEffort, b.effort) {
-		return b, refuse("%s has effort=%s; must be one of %s", agentName(l.Q, agent), quote(b.effort), strings.Join(team.ValidEffort, ", "))
+	// The effort setting's Check at an agent is team.FieldProblem; lifecycle reaches no settingsreg, which reaches every agent tool.
+	if why := team.FieldProblem("effort", b.effort); why != "" {
+		return b, refuse("%s has effort=%s: %s", agentName(l.Q, agent), quote(b.effort), why)
 	}
 	b.effort = l.Roster.LaunchEffort(drv.Name(), cfg)
 

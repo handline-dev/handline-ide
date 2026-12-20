@@ -113,3 +113,14 @@ func TestSurfaceSettings(t *testing.T) {
 		t.Fatalf("surface = %v, want %v", got, want)
 	}
 }
+
+// A new agent's effort and a launch's are held to the effort setting's own check: its words, and every effort it takes.
+func TestEffortProblemIsTheEffortSettingsCheck(t *testing.T) {
+	d, _ := Lookup("effort")
+	for _, e := range append(slices.Clone(team.ValidEffort), "extreme", "") {
+		_, want := d.Check(Agent, e)
+		if got := EffortProblem(e); got != want || (got == "") != slices.Contains(team.ValidEffort, e) {
+			t.Errorf("%q: %q, the setting's check says %q", e, got, want)
+		}
+	}
+}

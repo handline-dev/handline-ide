@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/outcome"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
@@ -58,8 +59,10 @@ func (e *Env) create(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if effort != "" && !contains(team.ValidEffort, effort) {
-		return nil, bad("effort is one of "+strings.Join(team.ValidEffort, ", "), "effort")
+	if effort != "" {
+		if why := settingsreg.EffortProblem(effort); why != "" {
+			return nil, bad(why, "effort")
+		}
 	}
 	if params["account"] != nil {
 		return nil, bad("a new agent's account is chosen when it starts; none can be named yet", "account")

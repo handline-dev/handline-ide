@@ -70,6 +70,14 @@ func (d Def) Check(scope string, v any) (any, string) {
 	return v, ""
 }
 
+// EffortProblem is why effort is no agent's effort, or "": the effort setting's own Check, which a new agent's effort (an add
+// proposal, session.create) is held to as any write of the setting is.
+func EffortProblem(effort string) string {
+	d, _ := Lookup("effort")
+	_, why := d.Check(Agent, effort)
+	return why
+}
+
 // RefusalField is the field Check's refusal of v at scope names: a value of the kind kept in config.yaml or the board names its key there,
 // as the cluster's settings are named; any other names the value.
 func (d Def) RefusalField(scope string, v any) string {

@@ -77,6 +77,37 @@ func (e *Env) secretsListMethod(_ *rpc.Conn, p map[string]any) (any, error) {
 	return map[string]any{"secrets": out}, nil
 }
 
+// secretsInForce are the secrets kept for scope's target (a settings target), there or at a wider scope, for its sessions or runs.
+func (e *Env) secretsInForce(scope, target string) ([]secrets.Entry, error) {
+	store := secrets.New(e.Home)
+	switch scope {
+	case settingsreg.Agent:
+		key, err := team.EnvTarget(e.DB, scope, target)
+		if err != nil {
+			return nil, err
+		}
+		id, in, err := team.AgentWorkspace(e.DB, key)
+		if err != nil {
+			return nil, err
+		}
+		ws := ""
+		if in {
+			ws = strconv.FormatInt(id, 10)
+		}
+		return inForce(store, key, ws)
+	case settingsreg.Workspace:
+		return inForce(store, "", target)
+	}
+	all, err := store.List()
+	var out []secrets.Entry
+	for _, s := range all {
+		if s.Scope == secrets.Cluster {
+			out = append(out, s)
+		}
+	}
+	return out, err
+}
+
 // inForce is the secrets in force for an agent's sessions and then those for its runs only, which its run proposals may name.
 func inForce(store secrets.Store, agent, ws string) ([]secrets.Entry, error) {
 	got, err := store.For(agent, ws)

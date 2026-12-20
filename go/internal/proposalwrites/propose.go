@@ -14,6 +14,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/jsontext"
@@ -234,8 +235,10 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 			return nil, err.Error()
 		}
 	}
-	if eff := str("effort"); eff != "" && !slices.Contains(team.ValidEffort, eff) {
-		return nil, fmt.Sprintf("effort must be one of %s", strings.Join(team.ValidEffort, ", "))
+	if eff := str("effort"); eff != "" {
+		if why := settingsreg.EffortProblem(eff); why != "" {
+			return nil, why
+		}
 	}
 	if v := str("vendor"); v != "" {
 		if err := team.CheckVendor(v); err != nil {
