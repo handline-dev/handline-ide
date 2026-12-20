@@ -1,9 +1,14 @@
-// A workspace at a glance: its name (renamed in place) and actions, its team with what each works on, and what waits on you; its folders
-// and rules are in Settings > Workspaces.
+// A workspace's page: its name (renamed in place) and actions, then two tabs: Overview (its team with what each works on, and what waits
+// on you) and Settings (its secrets, rules and folders). The tab shown is in the tab's address, so a link opens it.
 import { useAgents, useRead, useRequests } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
-import { Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { LayoutDashboard, Plus, Settings } from 'lucide-react';
+import { useContext, useState, type ReactNode } from 'react';
+import { workspacePageOf } from '#src/layout/address.ts';
+import { TabRoute } from '#src/layout/openTab.tsx';
+import { WorkspaceSettingsBody } from '#src/settings/WorkspaceSettings.tsx';
+import { PageTabs } from '#src/ui/PageTabs.tsx';
+import { ShowWorkspaceTab } from '#src/workspace/WorkspaceMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { PickProvider } from '#src/requests/RowMenu.tsx';
@@ -78,7 +83,19 @@ function Overview({ ws }: { ws: Workspace }) {
   );
 }
 
-export function WorkspacePage({ ws }: { ws: string }) {
+type Shown = 'overview' | 'settings';
+
+const TABS = [
+  { key: 'overview' as const, label: 'Overview', icon: <LayoutDashboard size={14} /> },
+  { key: 'settings' as const, label: 'Settings', icon: <Settings size={14} /> },
+];
+
+/** `tab`: the one the address names; without an address to keep it in (a Town window) the page keeps it itself. */
+export function WorkspacePage({ ws, tab: routed = 'overview' }: { ws: string; tab?: Shown }) {
+  const route = useContext(TabRoute);
+  const [own, setOwn] = useState(routed);
+  const tab = route ? routed : own;
+  const show = (t: Shown) => (route ? route(workspacePageOf(ws, t)) : setOwn(t));
   const list = useRead('workspaces.list', {}).data;
   const w = list?.workspaces.find((x) => x.key === ws);
   if (!list) return null;
@@ -86,8 +103,11 @@ export function WorkspacePage({ ws }: { ws: string }) {
   return (
     <ScrollFade keep={`ws:${ws}`} className="h-full w-full">
       <Page className="flex flex-col gap-4 pt-3 pb-8">
-        <WorkspaceTitle ws={ws} name={w.name} />
-        <Overview ws={w} />
+        <ShowWorkspaceTab.Provider value={{ ws, show }}>
+          <WorkspaceTitle ws={ws} name={w.name} />
+        </ShowWorkspaceTab.Provider>
+        <PageTabs tabs={TABS} shown={tab} onShow={show} />
+        {tab === 'settings' ? <WorkspaceSettingsBody ws={ws} /> : <Overview ws={w} />}
       </Page>
     </ScrollFade>
   );

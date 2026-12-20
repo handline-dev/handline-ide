@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mountKey, placeOf, requestsOf, requestsRoute, sameTab } from '#src/layout/address.ts';
+import { mountKey, placeOf, requestsOf, requestsRoute, sameTab, workspacePageOf, workspaceTab } from '#src/layout/address.ts';
+import { opened } from '#src/layout/kinds.tsx';
 import { reduce, type Node } from '#src/layout/tree.ts';
 import { chosenFor, keep, type Chosen } from '#src/requests/chosen.ts';
 
@@ -58,4 +59,11 @@ describe('chosen request row', () => {
     expect(rows[0].key).toBe('r4');
     expect(new Set(rows.map((r) => r.key)).size).toBe(20);
   });
+});
+
+it('a workspace address keeps its tab, and is the same place either way', () => {
+  expect(workspaceTab(workspacePageOf('w', 'settings'))).toBe('settings');
+  expect(workspaceTab(workspacePageOf('w', 'overview'))).toBe('overview');
+  expect(placeOf('ws:w/settings')).toBe('ws:w');
+  expect(opened('ws:w/settings', 'ws')).toBe('w');
 });

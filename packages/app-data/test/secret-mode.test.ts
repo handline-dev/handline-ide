@@ -23,3 +23,21 @@ it('a mode change shows at once on the agent row of that name only', () => {
   const rows = (qc.getQueryData(key) as { secrets: { runs_only: boolean }[] }).secrets.map((s) => s.runs_only);
   expect(rows).toEqual([true, false, false]);
 });
+
+it('a mode change on a workspace shows at once on its workspace row only', () => {
+  const qc = new QueryClient();
+  const key = keyOf(D, 'secrets.list', { workspace: 'w1' });
+  qc.setQueryData(key, {
+    secrets: [
+      { name: 'TOKEN', scope: 'workspace', runs_only: false },
+      { name: 'TOKEN', scope: 'cluster', runs_only: false },
+    ],
+  });
+  patches['secret.mode'].patch?.({ qc, d: D, me: 'me', author: 'me', now: '', row: -1 }, {
+    workspace: 'w1',
+    name: 'TOKEN',
+    runs_only: true,
+  } as never);
+  const rows = (qc.getQueryData(key) as { secrets: { runs_only: boolean }[] }).secrets.map((s) => s.runs_only);
+  expect(rows).toEqual([true, false]);
+});

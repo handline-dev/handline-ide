@@ -1,9 +1,9 @@
-import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
+import { SpaceCluster, opensIn, spaceOf, tabIn } from '#src/connection/clusters.tsx';
 import { useTabKeys } from '#src/layout/tabKeys.ts';
 import { useShortcut } from '#src/ui/shortcut.ts';
 import { useFloor } from '#src/ui/layers.tsx';
-import { useAgents, useNameOf, useTagOf, useWrite } from '@handline/app-data';
-import { HelperTag } from '#src/ui/HelperTag.tsx';
+import { useAgents, useTagOf, useWrite } from '@handline/app-data';
+import { helperLabel, joinedLabel } from '#src/layout/tabTitles.tsx';
 import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, TabClose, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
@@ -266,7 +266,9 @@ function PaneView({
                   onOpen={(opens, how, made) =>
                     openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
                   }
-                  onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
+                  onChoose={(opens, title) =>
+                    current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens: opensIn(there, opens), title })
+                  }
                   onLeave={() =>
                     current &&
                     (canStep(current, -1) ? dispatch({ type: 'step', pane: pane.id, tab: current.id, by: -1 }) : close([current.id]))
@@ -420,34 +422,4 @@ function useCloseShells(agent: string | null) {
     },
     [mutate],
   );
-}
-
-/** A joined cluster's tab (`@<cluster>/<opens>`) is named with that cluster's agents, as the sidebar names them. */
-function joinedLabel(opens: string | undefined) {
-  const { cluster, agent: inner } = splitSpace(opens ?? '');
-  if (!cluster) return null;
-  return {
-    label: (
-      <InCluster id={cluster}>
-        <JoinedTitle opens={inner} />
-      </InCluster>
-    ),
-  };
-}
-/** A helper's chat tab: the Helper badge before its numbered name. */
-function helperLabel(opens: string | undefined, title: string) {
-  return opens?.startsWith('chat:') ? { label: <HelperTitle agent={opens.slice(5)} title={title} /> } : {};
-}
-function HelperTitle({ agent, title }: { agent: string; title: string }) {
-  const helper = useTagOf()(agent) !== useNameOf()(agent);
-  return (
-    <>
-      {helper && <HelperTag className="mr-1" />}
-      {title}
-    </>
-  );
-}
-function JoinedTitle({ opens }: { opens: string }) {
-  const nameOf = useTagOf();
-  return <>{labelOf(opens, nameOf)}</>;
 }

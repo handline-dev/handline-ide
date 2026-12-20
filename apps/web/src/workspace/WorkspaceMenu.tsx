@@ -3,7 +3,7 @@ import type { HeldWorktree } from '@handline/app-core/shared';
 import { heldWords } from '@handline/app-core/shared';
 import { classify, sentence, useAgents, useRead, useWrite } from '@handline/app-data';
 import { Ellipsis, GitBranch, Pencil, Plus, Settings, Shapes, Trash2 } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import { createContext, useContext, type MouseEvent, type ReactNode } from 'react';
 import { asName, checkName } from '#src/newTeam.ts';
 import { useTakenNames } from '#src/workspace/NameStep.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -79,9 +79,14 @@ export function useWorkspaceActions(ws: string) {
   return { name, rename, settings: () => openSettings({ section: 'workspace', workspace: ws }), del };
 }
 
+/** On a workspace's own page: shows its Settings tab, which Settings… opens there instead of the Settings window. */
+export const ShowWorkspaceTab = createContext<{ ws: string; show: (tab: 'settings') => void } | null>(null);
+
 /** `onNew`: where the menu can add an agent to the workspace (the sidebar), it is the first item. */
 function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
   const a = useWorkspaceActions(ws);
+  const onPage = useContext(ShowWorkspaceTab);
+  const settings = onPage?.ws === ws ? () => onPage.show('settings') : a.settings;
   const page = useOpenable(workspaceOf(ws), { menu: false });
   const changeIcon = (e: MouseEvent) => {
     page.onClick(e);
@@ -104,7 +109,7 @@ function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
         Change icon…
       </MenuItem>
 
-      <MenuItem icon={<Settings size={14} />} onClick={a.settings}>
+      <MenuItem icon={<Settings size={14} />} onClick={settings}>
         Settings…
       </MenuItem>
       <MenuSeparator />

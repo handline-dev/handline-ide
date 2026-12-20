@@ -5,8 +5,14 @@ export const requestsOf = (key: string | null) => (key ? `requests/${key}` : 're
 /** The chosen row of a Requests address, or null. */
 export const requestsRoute = (kind: string) => (kind.startsWith('requests/') ? kind.slice('requests/'.length) : null);
 
-/** The place an address shows: the address without its inner route (requests/<row> is requests). */
-export const placeOf = (opens: string) => (opens.startsWith('requests/') ? 'requests' : opens);
+/** A workspace page on its Settings tab (ws:<key>/settings), or on Overview (ws:<key>). */
+export const workspacePageOf = (key: string, tab: 'overview' | 'settings') => (tab === 'settings' ? `ws:${key}/settings` : `ws:${key}`);
+const WS_SETTINGS = /^(?<place>ws:[^/]+)\/settings$/;
+/** The tab a workspace address shows. */
+export const workspaceTab = (opens: string): 'overview' | 'settings' => (WS_SETTINGS.test(opens) ? 'settings' : 'overview');
+
+/** The place an address shows: the address without its inner route (requests/<row> is requests, ws:<key>/settings is ws:<key>). */
+export const placeOf = (opens: string) => (opens.startsWith('requests/') ? 'requests' : (WS_SETTINGS.exec(opens)?.groups?.place ?? opens));
 
 /** A kind as its view is mounted and as its tab is matched: the view's choice changes neither. */
 export const mountKey = (kind: string | undefined) => (kind === undefined ? kind : placeOf(kind));

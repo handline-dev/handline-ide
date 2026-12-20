@@ -1,4 +1,4 @@
-// An agent's secrets: each by name with when it was set and Edit (a new value, or Hide from agent switched); a value is pasted in or read from a file and saved, never shown back.
+// An agent's or a workspace's secrets: each by name with when it was set and Edit (a new value, or Hide from agent switched); a value is pasted in or read from a file and saved, never shown back.
 import { useRead, useWrite } from '@handline/app-data';
 import { Check, EyeOff, File as FileIcon, Trash2 } from 'lucide-react';
 import { useKept } from '@handline/app-react';
@@ -17,24 +17,29 @@ const named = (name: ReactNode) => <span className="block truncate font-mono">{n
 
 const keyOf = (s: { name: string; runs_only: boolean }) => `${s.runs_only ? 'run.' : ''}${s.name}`;
 
-export function Secrets({ agent }: { agent: string }) {
-  const list = useRead('secrets.list', { agent }).data?.secrets;
+/** Whose secrets: an agent's own, or a workspace's (by its key); every write is sent with it. */
+export type SecretOwner = { agent: string } | { workspace: string };
+/** The owner as one key, which a kept draft is filed under. */
+const ownerKey = (owner: SecretOwner) => ('agent' in owner ? owner.agent : `ws:${owner.workspace}`);
+
+export function Secrets({ owner }: { owner: SecretOwner }) {
+  const list = useRead('secrets.list', owner).data?.secrets;
   const [replacing, setReplacing] = useState<string>();
   if (!list) return null;
-  const own = list.filter((s) => s.scope === 'agent');
+  const own = list.filter((s) => s.scope === ('agent' in owner ? 'agent' : 'workspace'));
   return (
     <Section title="Secrets">
       <div className="@container">
         {own.map((s) =>
           replacing === keyOf(s) ? (
             <Row key={keyOf(s)} label={named(s.name)}>
-              <Paste agent={agent} slot={keyOf(s)} name={s.name} runsOnly={s.runs_only} done={() => setReplacing(undefined)} cancelable />
+              <Paste owner={owner} slot={keyOf(s)} name={s.name} runsOnly={s.runs_only} done={() => setReplacing(undefined)} cancelable />
             </Row>
           ) : (
-            <Saved key={keyOf(s)} agent={agent} secret={s} replace={() => setReplacing(keyOf(s))} />
+            <Saved key={keyOf(s)} owner={owner} secret={s} replace={() => setReplacing(keyOf(s))} />
           ),
         )}
-        <NewSecret agent={agent} />
+        <NewSecret owner={owner} />
       </div>
     </Section>
   );
@@ -43,7 +48,7 @@ export function Secrets({ agent }: { agent: string }) {
 type Secret = { name: string; runs_only: boolean; set_at: string };
 
 /** A kept secret: when it was set, Edit, and a trash that asks in the row before it removes. */
-function Saved({ agent, secret: s, replace }: { agent: string; secret: Secret; replace: () => void }) {
+function Saved({ owner, secret: s, replace }: { owner: SecretOwner; secret: Secret; replace: () => void }) {
   const remove = useWrite('secret.remove');
   const [asking, setAsking] = useState(false);
   if (asking)
@@ -58,7 +63,7 @@ function Saved({ agent, secret: s, replace }: { agent: string; secret: Secret; r
               icon={<Trash2 />}
               busy={remove.isPending}
               onClick={() =>
-                remove.mutate({ agent, name: s.name, runs_only: s.runs_only }, { onError: (e) => toastFailed("Couldn't remove", e) })
+                remove.mutate({ ...owner, name: s.name, runs_only: s.runs_only }, { onError: (e) => toastFailed("Couldn't remove", e) })
               }
             >
               Remove
@@ -98,14 +103,14 @@ function Saved({ agent, secret: s, replace }: { agent: string; secret: Secret; r
 /** A value pasted, or a file's contents (a .p8 is several lines, which a password box drops), saved by Save or Enter; the box
  * empties once it is kept. Hide from agent starts as the secret's own when it is replaced. */
 function Paste({
-  agent,
   slot,
+  owner,
   name,
   done,
   cancelable = false,
   runsOnly = false,
 }: {
-  agent: string;
+  owner: SecretOwner;
   /** Which row's draft this is: the secret it replaces, or new. */
   slot: string;
   name: string;
@@ -115,9 +120,9 @@ function Paste({
 }) {
   const set = useWrite('secret.set');
   const mode = useWrite('secret.mode');
-  const [value, setValue, dropValue] = useKept(`secret:${agent}:${slot}:value`, '', { secret: true });
-  const [file, setFile, dropFile] = useKept<string | undefined>(`secret:${agent}:${slot}:file`, undefined, { secret: true });
-  const [runs, setRuns, dropRuns] = useKept(`secret:${agent}:${slot}:runs`, runsOnly);
+  const [value, setValue, dropValue] = useKept(`secret:${ownerKey(owner)}:${slot}:value`, '', { secret: true });
+  const [file, setFile, dropFile] = useKept<string | undefined>(`secret:${ownerKey(owner)}:${slot}:file`, undefined, { secret: true });
+  const [runs, setRuns, dropRuns] = useKept(`secret:${ownerKey(owner)}:${slot}:runs`, runsOnly);
   const picker = useRef<HTMLInputElement>(null);
   const clear = () => {
     dropValue();
@@ -133,9 +138,9 @@ function Paste({
   const moved = editing && runs !== runsOnly;
   const save = () => {
     if (!NAME.test(name)) return;
-    if (value) return set.mutate({ agent, name, value, runs_only: runs }, { onSuccess: leave });
+    if (value) return set.mutate({ ...owner, name, value, runs_only: runs }, { onSuccess: leave });
     // A refusal is reported, and the list put back, by the write layer itself.
-    if (moved) mode.mutate({ agent, name, runs_only: runs }, { onSuccess: leave });
+    if (moved) mode.mutate({ ...owner, name, runs_only: runs }, { onSuccess: leave });
   };
   const pick = async (input: HTMLInputElement) => {
     const f = input.files?.[0];
@@ -199,8 +204,8 @@ function Paste({
 }
 
 /** A new secret: its name typed in the label's place, then its value; narrower than 520px the name, the value and the rest stack. */
-function NewSecret({ agent }: { agent: string }) {
-  const [name, setName, dropName] = useKept(`secret:${agent}:new:name`, '');
+function NewSecret({ owner }: { owner: SecretOwner }) {
+  const [name, setName, dropName] = useKept(`secret:${ownerKey(owner)}:new:name`, '');
   return (
     <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-border py-1.5 text-sm @[520px]:flex-nowrap @[520px]:gap-4">
       <input
@@ -210,7 +215,7 @@ function NewSecret({ agent }: { agent: string }) {
         onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
         className={`${control} basis-full font-mono @[520px]:w-52 @[520px]:shrink-0 @[520px]:basis-auto @[520px]:border-transparent @[520px]:bg-transparent @[520px]:px-0`}
       />
-      <Paste agent={agent} slot="new" name={name} done={dropName} />
+      <Paste owner={owner} slot="new" name={name} done={dropName} />
     </div>
   );
 }

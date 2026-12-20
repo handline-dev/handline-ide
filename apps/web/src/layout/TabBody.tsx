@@ -4,7 +4,7 @@ import { LocatedTab } from '#src/chat/Located.tsx';
 import { Changes } from '#src/changes/Changes.tsx';
 import { TabScope } from '#src/connection/clusters.tsx';
 import { viewOf } from '#src/persist/tabState.ts';
-import { mountKey } from '#src/layout/address.ts';
+import { mountKey, workspaceTab } from '#src/layout/address.ts';
 import { labelOf, opened, ownedBy, shellHandle } from '#src/layout/kinds.tsx';
 import { LeaveTab, PaneOpen, TabRoute, type Open } from '#src/layout/openTab.tsx';
 import { PageTab } from '#src/layout/pageTab.tsx';
@@ -76,7 +76,11 @@ export function TabBody({
           {current?.opens?.startsWith('proposal:') && <ProposalView key={current.opens} id={Number(current.opens.slice(9))} />}
           {current?.opens?.startsWith('doc:') && <DocTab key={current.opens} at={current.opens.slice(4)} />}
           {opened(current?.opens ?? '', 'agent') && <AgentPage key={current!.opens} agent={opened(current!.opens!, 'agent')!} />}
-          {opened(current?.opens ?? '', 'ws') && <WorkspacePage key={current!.opens} ws={opened(current!.opens!, 'ws')!} />}
+          {opened(current?.opens ?? '', 'ws') && (
+            <TabRoute.Provider value={(opens) => onChoose(opens, labelOf(opens))}>
+              <WorkspacePage key={mountKey(current!.opens)} ws={opened(current!.opens!, 'ws')!} tab={workspaceTab(current!.opens!)} />
+            </TabRoute.Provider>
+          )}
           {shown === 'tasks' && <TasksTab key={own ? who : undefined} agent={own ? who : null} named={!!own} />}
         </PaneOpen.Provider>
       </TabScope>

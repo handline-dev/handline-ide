@@ -42,7 +42,7 @@ export function AgentReach({ agent }: { agent: string }) {
           ))}
         </Section>
       )}
-      <Secrets agent={agent} />
+      <Secrets owner={{ agent }} />
       <ProjectRules agent={agent} />
       <MacAccessRows />
     </>

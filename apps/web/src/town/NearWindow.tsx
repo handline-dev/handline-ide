@@ -140,7 +140,7 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
                   onOpen={(opens, _how, made) =>
                     openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
                   }
-                  onChoose={(opens, title) => openHere(opens, title)}
+                  onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
                   onLeave={() => setShut(near.key)}
                 />
               </TabClose.Provider>

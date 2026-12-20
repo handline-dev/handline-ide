@@ -1,6 +1,6 @@
 import { ShellMark } from '#src/terminal/ShellMark.tsx';
 import { baseName } from '#src/format/path.ts';
-import { requestsRoute } from '#src/layout/address.ts';
+import { placeOf, requestsRoute } from '#src/layout/address.ts';
 import { isMarkdownPath, parseFileLink } from '#src/viewer/fileTarget.ts';
 import {
   CircleHelp,
@@ -98,8 +98,10 @@ export const proposalOf = (id: number) => `proposal:${id}`;
 export const agentSettingsOf = (agent: string) => `agent:${agent}`;
 /** A workspace's page. */
 export const workspaceOf = (key: string) => `ws:${key}`;
-export const opened = (kind: string, prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg') =>
-  kind.startsWith(`${prefix}:`) ? kind.slice(prefix.length + 1) : null;
+export const opened = (kind: string, prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg') => {
+  const place = prefix === 'ws' ? placeOf(kind) : kind;
+  return place.startsWith(`${prefix}:`) ? place.slice(prefix.length + 1) : null;
+};
 const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   const shell = shellHandle(kind);
   if (shell) return { ...kinds.newshell, icon: <ShellMark handle={shell.split('|')[0]} /> };
