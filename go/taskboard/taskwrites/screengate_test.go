@@ -225,15 +225,12 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 		t.Fatalf("a clean rebase: %q", got)
 	}
 
-	// A small review fix over the OK'd change, with its record: an automatic OK naming the fix and the new content.
+	// A small review fix over the OK'd change, with no record or with one: an automatic OK naming the fix and the new content.
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 10, 13, "spacing")
 	e.commit(1)
-	if got := e.finish(1, noRecord); !strings.Contains(got, "no fresh-eyes record") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "with an automatic approval (a fix to a screen, 6 lines of at most 150 over the OK at "+shortID(r.Tip)) {
 		t.Fatalf("a fix with no record: %q", got)
-	}
-	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {
-		t.Fatal(got)
 	}
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 20, 21, "color")

@@ -58,8 +58,8 @@ func (u Unapproved) Line() string {
 }
 
 // Find is each stretch of base..tip in repo that lands screen work no OK holds for. The commits are matched from the oldest: the longest
-// stretch from there whose change has an OK, or is the OK'd change of the task its last commit is of kept through a rebase (gitrun.Change.KeptFrom,
-// as the handoff gate reads one), passes as one; else the commit alone passes when it has no screen work, and is Unapproved
+// stretch from there whose change has an OK, or that the OK of the task its last commit is of holds for (Holds, as the handoff gate
+// reads it), passes as one; else the commit alone passes when it has no screen work, and is Unapproved
 // when it has. The commits are those on tip's first-parent line: a merge is one step, the change it brings over its first parent.
 func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 	commits, err := gitrun.Commits(repo, base, tip, false)
@@ -121,7 +121,8 @@ func (m matcher) longestOK(i int) (int, error) {
 	return i, nil
 }
 
-// heldByTask is the end of the longest stretch from commit i that the OK of the task its last commit is of holds for (Holds); i when
+// heldByTask is the end of the longest stretch from commit i that the OK of the task its last commit is of holds for with no screen line
+// changed (Holds); i when
 // none does. A commit that names no task is of the tasks the nearest one before it names. Past MaxCommits only all of a task's commits
 // are asked for, as the handoff gate reads them, so a long push costs no more reads for each commit than a short one.
 func (m matcher) heldByTask(i int) (int, error) {
@@ -149,7 +150,9 @@ func (m matcher) heldByTask(i int) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			if h, err := Holds(m.q, m.repo, tid, ch); err != nil || h.Holds {
+			// A fix over the OK passes only by the automatic OK the handoff wrote for it: a commit naming an OK'd task must not carry
+			// screen lines of other work.
+			if h, err := Holds(m.q, m.repo, tid, ch); err != nil || h.Holds && h.Lines == 0 {
 				return j, err
 			}
 		}

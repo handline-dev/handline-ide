@@ -24,8 +24,8 @@ type screenRead struct {
 	repo   string // the folder of the agent's workspace the change was read in: its own, else the first other one that holds it
 	change gitrun.Change
 	screen bool
-	// fix is whether the change (over the OK'd one, okTip, when there is one) only edits existing non-test screen files, in at most
-	// screenFixLines lines; why says what is not, else "".
+	// fix is whether the change (over the OK'd one, okTip, when there is one: only its screen lines, landok.Holds) only edits existing
+	// non-test screen files, in at most landok.FixLines lines; why says what is not, else "".
 	fix   bool
 	lines int
 	why   string
@@ -43,9 +43,6 @@ type screenRead struct {
 	// could not be read; "" when every folder is known.
 	unknown string
 }
-
-// screenFixLines is how many lines a change may change and still be a fix to a screen: more is a change worth the founder's look.
-const screenFixLines = 150
 
 // goesToLandBy is whether a handoff of task tid to `to` reaches the task's land_by agent, a seat of it included (paths.TakesTask).
 func goesToLandBy(q db.Q, tid int64, to string) bool {
@@ -143,11 +140,11 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		}
 	}
 	judged := ch.Files
-	if held.Old != nil && held.Judged != ch.ID {
-		judged, s.okTip = ch.Since(*held.Old), held.Tip
-	}
-	if s.screen {
-		s.fix, s.lines, s.why = screenFix(judged, ui)
+	switch {
+	case held.Old != nil && held.Judged != ch.ID: // judged over the OK by its screen lines (landok.Holds)
+		judged, s.okTip, s.fix, s.lines, s.why = held.Screen, held.Tip, held.Fix, held.Lines, held.Why
+	case s.screen:
+		s.fix, s.lines, s.why = landok.Fix(judged, ui)
 	}
 	if s.fix {
 		okd := held.Old
@@ -157,32 +154,6 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		s.unknown = unknownFolders(q, repo, agent, tid, judged, okd)
 	}
 	return s
-}
-
-// screenFix is whether files are a fix to a screen: each an edit of an existing non-test text file of the screen work, at most
-// screenFixLines lines in all; why names what is not.
-func screenFix(files []gitrun.ChangedFile, ui db.UIPackages) (fix bool, lines int, why string) {
-	for _, f := range files {
-		switch {
-		case f.Status == 'A':
-			return false, 0, "a new file, " + f.Path
-		case f.Status == 'D':
-			return false, 0, "a deleted file, " + f.Path
-		case !db.IsScreen(f.Path, ui):
-			return false, 0, "a file outside the screens, " + f.Path
-		case db.TestPath(f.Path):
-			return false, 0, "a test file, " + f.Path
-		case f.Binary:
-			return false, 0, "a binary file, " + f.Path
-		case f.Lines() == 0:
-			return false, 0, "a mode change, " + f.Path
-		}
-		lines += f.Lines()
-	}
-	if lines > screenFixLines {
-		return false, lines, fmt.Sprintf("%d lines, over the %d of a fix", lines, screenFixLines)
-	}
-	return true, lines, ""
 }
 
 // hasRecord is whether a finish carries a fresh-eyes record: the answer, and at least two pictures (before and after).
@@ -227,7 +198,11 @@ func shortID(id string) string {
 
 // autoWhy is the line the automatic OK of a screen fix is told by, with the commit it was given for.
 func autoWhy(s screenRead) string {
-	return fmt.Sprintf("a fix to a screen, %d lines of at most %d; content %s at %s", s.lines, screenFixLines, shortID(s.change.ID), shortID(s.change.Tip))
+	over := ""
+	if s.okTip != "" {
+		over = " over the OK at " + shortID(s.okTip)
+	}
+	return fmt.Sprintf("a fix to a screen, %d lines of at most %d%s; content %s at %s", s.lines, landok.FixLines, over, shortID(s.change.ID), shortID(s.change.Tip))
 }
 
 // okNote is how approver's OK of a Ready opens its note to the land_by agent: with the commit they saw, when a change was read.
@@ -253,9 +228,6 @@ func heldLine(tid int64, s screenRead, landBy string) string {
 	switch {
 	case s.held.Rebased:
 		of = fmt.Sprintf(" (content %s at %s, rebased from %s)", shortID(s.change.ID), shortID(s.change.Tip), shortID(s.held.Tip))
-		if s.held.Why != "" {
-			of = fmt.Sprintf(" (content %s at %s, rebased from %s, adapted to main: %s)", shortID(s.change.ID), shortID(s.change.Tip), shortID(s.held.Tip), s.held.Why)
-		}
 	case s.held.Judged != "":
 		of = fmt.Sprintf(" (content %s at %s)", shortID(s.held.Judged), shortID(s.held.Tip))
 	}
@@ -267,10 +239,8 @@ func heldNote(s screenRead) string {
 	switch {
 	case s.held.Auto:
 		return "Already has an automatic OK. "
-	case s.held.Rebased && s.held.Why != "":
-		return "Already has your OK: the approved change rebased, its own lines changed only to fit main (" + s.held.Why + "). "
 	case s.held.Rebased:
-		return "Already has your OK: the approved change rebased, none of its own lines changed. "
+		return "Already has your OK: the approved change rebased, none of its screen lines changed. "
 	}
 	return "Already has your OK. "
 }

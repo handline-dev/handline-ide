@@ -38,8 +38,8 @@ func (e *screenEnv) verdicts(id int) int {
 const rebasedHeld = "T1's change already has the owner's OK (content "
 
 // An OK'd screen change rebased onto a main that edited a line beside its hunk has a new content id but the same own lines: the OK
-// holds, so it goes on with no record, no Ready and no new verdict, and the land check passes it. A change of one of its own lines
-// after that still needs what it needed before.
+// holds, so it goes on with no record, no Ready and no new verdict, and the land check passes it. An edit of its own screen lines after
+// that is a fix over the OK, an automatic OK with no record; a new screen file goes to the founder.
 func TestAnOKHoldsThroughARebaseThatKeepsTheChangesOwnLines(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -72,8 +72,20 @@ func TestAnOKHoldsThroughARebaseThatKeepsTheChangesOwnLines(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 11, 12, "bolder")
 	e.commit(1)
-	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") || !strings.Contains(got, "no fresh-eyes record") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "with an automatic approval (a fix to a screen, 2 lines of at most 150 over the OK at") {
 		t.Fatalf("one of its own lines changed: %q", got)
+	}
+	if r := e.review(1); !r.OK || !r.Auto || r.Judged != r.Content || e.verdicts(1) != 2 {
+		t.Fatalf("the automatic OK over the founder's: %+v", r)
+	}
+	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {
+		t.Fatalf("the land check: %+v %v", u, err)
+	}
+	e.back(1)
+	e.write("apps/web/src/n.tsx", 3)
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") || !strings.Contains(got, "not a fix: a new file, apps/web/src/n.tsx") {
+		t.Fatalf("a new screen file: %q", got)
 	}
 }
 
@@ -97,8 +109,8 @@ func TestARebaseAfterASendBackGoesToTheFounder(t *testing.T) {
 	}
 }
 
-// Work with no screen in it, held for the founder as a story's sub-task, keeps its OK through such a rebase too (landok.Holds), unless
-// the verdict changed after the change was read.
+// Work with no screen in it, held for the founder as a story's sub-task, keeps its OK through such a rebase too (landok.Holds), and
+// through an edit of its own lines: only screen lines ask again.
 func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	e := newScreenEnv(t)
 	e.write("go/b.go", 20)
@@ -124,9 +136,11 @@ func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	}
 	e.back(1)
 	e.edit("go/b.go", 12, 13, "own")
+	e.write("tools/layer-watch.json", 2)
+	e.write("apps/web/test/b.test.tsx", 2)
 	e.commit(1)
-	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
-		t.Fatalf("an own line changed: %q", got)
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, rebasedHeld) || e.verdicts(1) != 1 {
+		t.Fatalf("an own line outside the screens changed: %q", got)
 	}
 }
 
@@ -160,8 +174,8 @@ func (e *screenEnv) redoneOnto(id int, name string, from, to, own, ownTo int, wo
 	e.commit(id)
 }
 
-// A conflict fix that keeps the change's own line over the one main edited holds the OK, and so does one that writes a line of both
-// sides; after a Send back a fix of main's lines only goes to the founder.
+// A conflict fix that keeps the change's own line over the one main edited holds the OK; one that writes a line of both sides is a fix
+// over it; after a Send back a fix of main's lines only goes to the founder.
 func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -180,7 +194,7 @@ func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 
 	e.back(1)
 	e.redoneOnto(1, "apps/web/src/a.tsx", 11, 12, 10, 12, "badge main")
-	if got := e.finish(1, noRecord); !strings.HasPrefix(got, rebasedHeld) || !strings.Contains(got, "a union of both sides") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "with an automatic approval (a fix to a screen") {
 		t.Fatalf("a line of both sides: %q", got)
 	}
 	e.back(1)
@@ -220,8 +234,8 @@ func (e *screenEnv) onStack(word string) {
 }
 
 // An OK of a stack holds for its upper task once the lower one landed on its own, the same lines under another commit: it goes on as
-// it is, and the land check passes it, as it does when the lower one landed with a line changed, which the upper change takes from main.
-// The upper change with a line more goes to the founder.
+// it is, and the land check passes it; when the lower one landed with a line changed, the upper change takes it over the OK as a fix.
+// The upper change with a new screen file goes to the founder.
 func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
 	e := newScreenEnv(t)
 	e.onStack("badge")
@@ -235,15 +249,15 @@ func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
 
 	e = newScreenEnv(t)
 	e.onStack("badge")
-	e.edit("apps/web/src/a.tsx", 31, 32, "more")
+	e.write("apps/web/src/m.tsx", 3)
 	e.commit(1)
 	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
-		t.Fatalf("a line more: %q", got)
+		t.Fatalf("a new screen file: %q", got)
 	}
 
 	e = newScreenEnv(t)
 	e.onStack("other")
-	if got := e.finish(1, noRecord); !strings.HasPrefix(got, rebasedHeld) || !strings.Contains(got, "a conflict taken from main's side") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "with an automatic approval (a fix to a screen") {
 		t.Fatalf("the lower part landed with a line changed, which the upper change takes from main: %q", got)
 	}
 }

@@ -129,9 +129,13 @@ files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.p
 A fix goes on so only when every folder its change touches is
 known to the agent: a folder of a file changed by the commits of a task the agent (or a temp of it) finished that a person approved,
 the task being judged left out, the folders of its own approved change counted. A subfolder of a known folder is new, and an automatic
-approval never adds to what is known. Anything else is Ready for the founder, a new folder named. An OK holds only for the change it was given for: a rebase that leaves the change's own + and - lines as they were,
-but for lines main added or removed that a conflict fix brought in or kept its own line over, keeps it (the finish goes on as already approved, with no record needed and no new approval recorded), and a
-later change is judged as a fix over the change OK'd. A task with the founder's turn open is not handed to the land_by
+approval never adds to what is known. Anything else is Ready for the founder, a new folder named. Over a change with an OK, only the
+screen lines that differ from the OK'd change count: tests, tools, generated files and every other file outside the screens never ask
+again. When no screen line differs (a clean rebase among them) the finish goes on as already approved, with no record needed and no new
+approval recorded; when the difference is edits of existing screen files within the 150 lines of a fix over the founder's own OK, in
+known folders, it goes on with an automatic approval over it, again with no record (over an automatic approval a fix needs its record);
+a new or deleted screen file, a binary or more lines is Ready for the founder. The push check (`hl land check`) passes a push whose
+screen lines are as approved, or a fix by the automatic approval recorded for it. A task with the founder's turn open is not handed to the land_by
 agent at all.
 
 A finish handed to the land_by agent that comes before the founder (a Ready) may say what changes for the founder, one line each in their language:

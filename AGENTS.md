@@ -31,7 +31,7 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
   that file (`hl task handoff T<own> <land_by> "<note>" --attach before.png --attach after.png --fresh-eyes answer.md --summary "<what changes for the founder>" --before "<how it was>" --why "<for a fix the cause found, else when the founder meets it and what it is for>" --now "<how it is now>"`,
   the last four one line each in the founder's language: their Ready leads with them, and a workspace with Summary needed on refuses the finish without them).
   The daemon reads the change from your branch: a small edit of existing screen files goes on with an automatic approval, anything
-  else waits for the founder's Approve or Send back. An approval holds only for the change it was given for. Put the founder on the task
+  else waits for the founder's Approve or Send back. An approval holds for its change and any later version whose screen lines are the same; edits of existing screen files within a fix's size over the founder's own approval take an automatic one; a new or deleted screen file, or more lines, asks again. Put the founder on the task
   (`--turn human`) only for a design choice (A/B) or when it misreads the screen twice.
 - On a task Ready for the founder, a comment of the founder's that approves it is answered with `hl task ok T<n> --comment <id>`; anything else they write there is a question to answer.
 - A task or a say can be refused; the refusal says why, and the policy behind
@@ -152,8 +152,8 @@ agent from the daemon's database; this file does not repeat them.
   `tools/check.sh` green, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,
   fetch, rebase and check again. Whoever turns main red fixes it first. Land a task by handing off the task its commits name; do not
   open a second task to land it. Where the workspace's land_check runs `hl land check`,
-  a push with screen work is refused unless an OK was given for exactly that change (a rebase that moves no line of it keeps
-  the OK); screen work that reaches main without one is told to the founder and its task reopened.
+  a push with screen work is refused unless an OK holds for it, as the handoff reads one (only its screen lines count over the
+  OK'd change); screen work that reaches main without one is told to the founder and its task reopened.
 - A new limit, hold or refusal falls under a policy that exists (`usage_policy`) or has a fixed value; a setting of its own only when the founder asks for it.
 - UI: don't design a screen alone. Agree on its shape with the human first,
   and after you build it, the human checks it by eye. Passing tests do not

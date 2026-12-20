@@ -17,7 +17,8 @@ const (
 	gateGo gateKind = iota
 	// gateHeld: an OK already holds for the change (landok.Holds), so it goes on with no Ready and no new verdict.
 	gateHeld
-	// gateAuto: a fix to a screen with its fresh-eyes record, which goes on with an automatic OK.
+	// gateAuto: a fix to a screen with its fresh-eyes record, or a fix over the owner's OK that holds for it (landok.Held.Lines), which
+	// goes on with an automatic OK.
 	gateAuto
 	// gateReady: Ready for the founder.
 	gateReady
@@ -95,6 +96,10 @@ func dueGate(tx *sql.Tx, tid int64, r *db.Review, s screenRead, record bool) (ga
 		return gate{kind: gateReady, why: "sent back by the owner"}, nil
 	case s.held.Holds && s.read && !s.held.Same(r):
 		return gate{kind: gateReady, why: "its OK changed while it was read"}, nil
+	case s.held.Holds && s.held.Lines > 0 && s.unknown != "": // a fix over the owner's OK, in a folder new to the agent
+		return gate{kind: gateReady, why: s.unknown}, nil
+	case s.held.Holds && s.held.Lines > 0: // a fix over the owner's OK: an automatic OK over it, with no new record
+		return gate{kind: gateAuto}, nil
 	case s.held.Holds:
 		return gate{kind: gateHeld}, nil
 	}

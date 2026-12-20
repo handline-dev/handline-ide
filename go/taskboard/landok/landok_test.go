@@ -75,6 +75,22 @@ func (e *repoEnv) ok(tid int64, base, tip string) {
 	}
 }
 
+// autoOK records the automatic OK the handoff gate writes over task tid's OK for a fix, the change base..tip.
+func (e *repoEnv) autoOK(tid int64, base, tip string) {
+	e.t.Helper()
+	ch, err := gitrun.ChangeBetween(e.repo, base, tip)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	more := []db.KV{{K: "content", V: ch.ID}, {K: "tip", V: ch.Tip}}
+	if err := db.AddReady(e.d, tid, "a1", "a2", 0, more...); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := db.AddVerdict(e.d, tid, db.AutoVerdictBy, db.VerdictOK, 0, more...); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *repoEnv) find(base, tip string) []string {
 	e.t.Helper()
 	found, err := Find(e.d, e.repo, base, tip)
@@ -134,8 +150,23 @@ func TestARebaseOntoANewerMainKeepsTheOK(t *testing.T) {
 	if got := e.find(main, tip); len(got) != 0 {
 		t.Fatalf("found %v, want nothing: the rebase moved no line of the change", got)
 	}
+	e.write("go/a.go", "package a\n\nvar x = 1\n")
+	e.write("apps/web/src/a_test.tsx", "t\n")
+	tip = e.commit("a fix of its own outside the screens (T8)")
+	if got := e.find(main, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: no screen line moved", got)
+	}
 	e.write("apps/web/src/a.tsx", "a\nB\nC\n")
 	tip = e.commit("one more line (T8)")
+	if got := e.find(main, tip); len(got) != 1 || got[0] != "[8]" {
+		t.Fatalf("found %v, want T8: a fix over the OK passes only by the automatic OK the handoff writes", got)
+	}
+	e.autoOK(8, main, tip)
+	if got := e.find(main, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: the fix has its automatic OK", got)
+	}
+	e.write("apps/web/src/n.tsx", "n\n")
+	tip = e.commit("a new screen (T8)")
 	if got := e.find(main, tip); len(got) != 1 || got[0] != "[8]" {
 		t.Fatalf("found %v, want the change past the OK", got)
 	}
@@ -164,10 +195,10 @@ func TestARebaseOntoAMainThatEditedAContextLineKeepsTheOK(t *testing.T) {
 	if got := e.find(main, tip); len(got) != 0 {
 		t.Fatalf("found %v, want nothing: the rebase moved only main's line", got)
 	}
-	e.write("apps/web/src/a.tsx", "1\n2\nthree\na\nBB\nc\n")
+	e.write("apps/web/src/n.tsx", "n\n")
 	e.git("commit", "-q", "--amend", "--no-edit")
 	if got := e.find(main, e.git("rev-parse", "HEAD")); len(got) != 1 || got[0] != "[8]" {
-		t.Fatalf("found %v, want T8: its own line changed in the rebase", got)
+		t.Fatalf("found %v, want T8: a new screen file came with the rebase", got)
 	}
 	if err := db.AddVerdict(e.d, 8, "p1", db.VerdictRedo, 0); err != nil {
 		t.Fatal(err)
@@ -296,7 +327,7 @@ func TestThePartOfAnOKdChangeIsRefusedAsAPart(t *testing.T) {
 	e.git("checkout", "-q", "-b", "work")
 	e.write("apps/web/src/b.tsx", "b\n")
 	first := e.commit("the list (T8)")
-	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	e.write("apps/web/src/d.tsx", "d\n")
 	tip := e.commit("the badge (T8)")
 	e.ok(8, base, tip)
 	e.git("checkout", "-q", "main")
@@ -325,15 +356,15 @@ func TestThePartOfAnOKdChangeIsRefusedAsAPart(t *testing.T) {
 	e.write("go/a.go", "package a\n\nvar x = 1\n")
 	e.commit("between")
 	e.git("cherry-pick", first)
-	if found, err = Find(e.d, e.repo, base, e.git("rev-parse", "HEAD")); err != nil || len(found) == 0 || found[0].Part != nil {
-		t.Fatalf("Find = %v, %v; want the split change refused, not as a part: the push holds all of it", found, err)
+	if got := e.find(base, e.git("rev-parse", "HEAD")); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: the push holds all of the OK'd screen work, split by a commit outside the screens", got)
 	}
 	e.git("checkout", "-q", "-B", "pick", base)
 	e.git("cherry-pick", first, tip)
 	if got := e.find(base, e.git("rev-parse", "HEAD")); len(got) != 0 {
 		t.Fatalf("found %v, want nothing: both commits are the OK'd change", got)
 	}
-	e.write("apps/web/src/a.tsx", "a\nB\nC\n")
+	e.write("apps/web/src/e.tsx", "e\n")
 	e.commit("a follow-up (T8)")
 	if found, err = Find(e.d, e.repo, base, e.git("rev-parse", "HEAD")); err != nil || len(found) != 1 || found[0].Part != nil {
 		t.Fatalf("Find = %v, %v; want the follow-up refused as new work, not as a part", found, err)
@@ -432,5 +463,96 @@ func TestALongOKdChangeHoldsAtTheHandoffAndAtThePush(t *testing.T) {
 	more := e.commit("more (T8)")
 	if got := e.find(main, more); len(got) == 0 {
 		t.Fatal("a screen commit past the OK'd change lands with no OK for it")
+	}
+}
+
+// A rebase that merges the change's import line with main's and re-indents its block under main's new row keeps the OK as a fix over
+// it, with no record, and the push check passes the push by the automatic OK the handoff writes for it.
+func TestARebaseThatMergesAnImportAndReindentsABlockKeepsTheOK(t *testing.T) {
+	e := newRepoEnv(t)
+	e.write("apps/web/src/s.tsx", "import { A } from \"x\"\n<List>\n</List>\n")
+	base := e.commit("the list")
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/s.tsx", "import { A, B } from \"x\"\n<List>\n<B one />\n<B two />\n</List>\n")
+	e.ok(8, base, e.commit("the rows (T8)"))
+	e.git("checkout", "-q", "main")
+	e.write("apps/web/src/s.tsx", "import { A, C } from \"x\"\n<List>\n<Saved>\n</Saved>\n</List>\n")
+	main := e.commit("the saved row (T9)")
+	e.git("checkout", "-q", "-B", "work", main)
+	e.write("apps/web/src/s.tsx", "import { A, B, C } from \"x\"\n<List>\n<Saved>\n  <B one />\n  <B two />\n</Saved>\n</List>\n")
+	tip := e.commit("the rows (T8)")
+	ch, err := gitrun.ChangeBetween(e.repo, main, tip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err := Holds(e.d, e.repo, 8, ch); err != nil || !h.Holds || h.Rebased || h.Lines == 0 {
+		t.Fatalf("Holds = %+v, %v; want a fix over the OK", h, err)
+	}
+	e.autoOK(8, main, tip)
+	if got := e.find(main, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: the push lands what the handoff held", got)
+	}
+}
+
+// Over the OK only screen lines count: a generated screen file does not, a fix is at most FixLines lines, and over an automatic OK a fix
+// does not hold, so fixes do not pile up past what the owner saw.
+func TestOnlyScreenLinesOverTheOKCountUpToAFix(t *testing.T) {
+	lines := func(n int, word string) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, "%s %d\n", word, i)
+		}
+		return b.String()
+	}
+	// edited is big.tsx with its first n lines rewritten: 2n lines changed.
+	edited := func(n int) string {
+		var b strings.Builder
+		for i := range 100 {
+			word := "old"
+			if i < n {
+				word = "new"
+			}
+			fmt.Fprintf(&b, "%s %d\n", word, i)
+		}
+		return b.String()
+	}
+	for _, c := range []struct {
+		name       string
+		auto       bool
+		files      map[string]string
+		holds, fix bool
+		wantLines  int
+	}{
+		{"a generated screen file", false, map[string]string{"apps/web/src/gen/g.tsx": lines(200, "new")}, true, false, 0},
+		{"75 lines changed both ways", false, map[string]string{"apps/web/src/big.tsx": edited(75)}, true, true, 150},
+		{"76 lines changed both ways", false, map[string]string{"apps/web/src/big.tsx": edited(76)}, false, false, 0},
+		{"a fix over an automatic OK", true, map[string]string{"apps/web/src/big.tsx": edited(1)}, false, true, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newRepoEnv(t)
+			e.write(".gitattributes", "apps/web/src/gen/* linguist-generated\n")
+			e.write("apps/web/src/gen/g.tsx", lines(200, "old"))
+			e.write("apps/web/src/big.tsx", lines(100, "old"))
+			base := e.commit("more")
+			e.git("checkout", "-q", "-b", "work")
+			e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+			oked := e.commit("the badge (T8)")
+			if c.auto {
+				e.autoOK(8, base, oked)
+			} else {
+				e.ok(8, base, oked)
+			}
+			for name, body := range c.files {
+				e.write(name, body)
+			}
+			ch, err := gitrun.ChangeBetween(e.repo, base, e.commit("more (T8)"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, err := Holds(e.d, e.repo, 8, ch)
+			if err != nil || h.Holds != c.holds || h.Fix != c.fix || c.fix && h.Lines != c.wantLines {
+				t.Fatalf("Holds = %+v, %v", h, err)
+			}
+		})
 	}
 }
