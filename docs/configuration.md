@@ -149,8 +149,9 @@ each git folder of the workspace, the acting agent's own first. A handoff to the
 agent lands it from its own worktree in that branch's folder. A done whose commit is in none of them is refused, naming the folders looked in.
 
 A workspace's kept rule `fold_required` (Fold redone commits), off unless set, refuses a handoff to the land_by agent, and `hl land check`
-refuses a push, when a later commit naming a task removes or rewrites lines an earlier commit naming the same task added in the
-same range: the maker folds them (one commit per separate change) and hands off again, and the land_by agent hands such a task back.
+refuses a push, when a later commit of a task removes or rewrites lines an earlier commit of the same task added in the same range:
+the maker folds them (one commit per separate change) and hands off again, and the land_by agent hands such a task back. A commit is a
+task's when the change the daemon recorded at the task's finish holds it.
 
 ## Shared settings
 

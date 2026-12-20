@@ -23,7 +23,7 @@ func foldRefusal(q db.Q, tid int64, s screenRead) string {
 	if s.repo == "" {
 		return ""
 	}
-	redos, err := gitrun.Redos(s.repo, s.change.Base, s.change.Tip)
+	redos, err := gitrun.Redos(s.repo, s.change.Base, s.change.Tip, ownTasks(q, tid, s.found.commits))
 	if err != nil {
 		return ""
 	}
@@ -39,4 +39,29 @@ func foldRefusal(q db.Q, tid int64, s screenRead) string {
 	return fmt.Sprintf("T%d's commits redo each other, and its workspace keeps %s:\n%s\nFold them, one commit per separate change "+
 		"(e.g. git reset --soft %s and commit again), then hand off again", tid, team.RuleFoldRequired, strings.Join(lines, "\n"),
 		shortID(s.change.Base))
+}
+
+// ownTasks gives task tid for each key of own (the commits a finish read as the task's, not yet recorded) or of the change recorded for
+// it before; no other task, since a finish answers only for its own.
+func ownTasks(q db.Q, tid int64, own []gitrun.AuthoredCommit) gitrun.TasksOf {
+	return func(keys []gitrun.AuthorKey) (map[gitrun.AuthorKey][]int64, error) {
+		mine := map[gitrun.AuthorKey]bool{}
+		for _, c := range own {
+			mine[c.Key] = true
+		}
+		recorded, err := db.RecordedKeys(q, []int64{tid})
+		if err != nil {
+			return nil, err
+		}
+		for _, k := range recorded[tid] {
+			mine[k] = true
+		}
+		out := map[gitrun.AuthorKey][]int64{}
+		for _, k := range keys {
+			if mine[k] {
+				out[k] = []int64{tid}
+			}
+		}
+		return out, nil
+	}
 }

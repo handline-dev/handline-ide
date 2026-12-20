@@ -88,7 +88,8 @@ func TestAFinishWhoseCommitsRedoEachOtherIsRefusedWhereFoldRequired(t *testing.T
 	e.task(5)
 	e.task(6)
 	e.edit("go/a.go", 0, 1, "five")
-	e.git("commit", "-q", "-m", "part (T5)")
+	e.git("commit", "-q", "-m", "part")
+	e.recordHead(5)
 	e.edit("go/a.go", 0, 1, "six")
 	e.commit(6)
 	if got := e.finish(6, noRecord); !strings.HasPrefix(got, "T6 handed to") {

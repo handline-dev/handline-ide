@@ -3,6 +3,7 @@ package gitrun
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -64,9 +65,11 @@ func ChangeBetween(repo, base, tip string) (Change, error) {
 	return c, nil
 }
 
-// Commit is one commit of a range, by its sha and subject; Merge whether it has more than one parent.
+// Commit is one commit of a range, by its sha, subject and author key (what finds the task whose recorded change holds it); Merge
+// whether it has more than one parent.
 type Commit struct {
 	SHA, Subject string
+	Key          AuthorKey
 	Merge        bool
 }
 
@@ -76,14 +79,15 @@ func Commits(repo, base, tip string, all bool) ([]Commit, error) {
 	if all {
 		line = "--topo-order"
 	}
-	r := RunTimeout(repo, 20*time.Second, "--no-optional-locks", "log", line, "--reverse", "--format=%H%x1f%P%x1f%s", base+".."+tip)
+	r := RunTimeout(repo, 20*time.Second, "--no-optional-locks", "log", line, "--reverse", "--format=%H%x1f%P%x1f%at%x1f%ae%x1f%s", base+".."+tip)
 	if r.RC != 0 {
 		return nil, fmt.Errorf("git log %s..%s in %s: %s", short(base), short(tip), repo, strings.TrimSpace(r.Stderr))
 	}
 	var out []Commit
 	for _, l := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
-		if f := strings.SplitN(l, "\x1f", 3); len(f) == 3 {
-			out = append(out, Commit{SHA: f[0], Subject: f[2], Merge: len(strings.Fields(f[1])) > 1})
+		if f := strings.SplitN(l, "\x1f", 5); len(f) == 5 {
+			at, _ := strconv.ParseInt(f[2], 10, 64)
+			out = append(out, Commit{SHA: f[0], Subject: f[4], Key: AuthorKey{at, f[3]}, Merge: len(strings.Fields(f[1])) > 1})
 		}
 	}
 	return out, nil

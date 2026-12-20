@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -86,7 +87,9 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 	base := strings.TrimSpace(mb.Stdout)
 	var lines []string
 	if folds {
-		redos, err := gitrun.Redos(repo, base, tip)
+		redos, err := gitrun.Redos(repo, base, tip, func(keys []gitrun.AuthorKey) (map[gitrun.AuthorKey][]int64, error) {
+			return db.TasksByAuthor(d, keys)
+		})
 		if err != nil {
 			return false, "its commits could not be read: " + err.Error(), nil
 		}

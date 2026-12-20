@@ -84,6 +84,43 @@ func RecordedKeys(q Q, tids []int64) (map[int64][]gitrun.AuthorKey, error) {
 	return out, rows.Err()
 }
 
+// TasksByAuthor are the tasks whose recorded change holds a commit of each of keys, by its author key, lowest first; a key no
+// recorded change holds is left out.
+func TasksByAuthor(q Q, keys []gitrun.AuthorKey) (map[gitrun.AuthorKey][]int64, error) {
+	out, seen := map[gitrun.AuthorKey][]int64{}, map[gitrun.AuthorKey]bool{}
+	for _, k := range keys {
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		tids, err := tasksOfAuthor(q, k)
+		if err != nil {
+			return nil, err
+		}
+		if len(tids) > 0 {
+			out[k] = tids
+		}
+	}
+	return out, nil
+}
+
+func tasksOfAuthor(q Q, k gitrun.AuthorKey) ([]int64, error) {
+	rows, err := q.Query("SELECT DISTINCT task_id FROM task_change_commits WHERE author_date = ? AND author_email = ? ORDER BY task_id", k.Date, k.Email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tids []int64
+	for rows.Next() {
+		var tid int64
+		if err := rows.Scan(&tid); err != nil {
+			return nil, err
+		}
+		tids = append(tids, tid)
+	}
+	return tids, rows.Err()
+}
+
 // OthersCommit is whether commit c is another task's: one recorded for a task other than tid, by its author key, and not for tid too.
 func OthersCommit(q Q, tid int64, c gitrun.AuthoredCommit) (bool, error) {
 	var others, own int

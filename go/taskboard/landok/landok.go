@@ -25,7 +25,7 @@ const MaxCommits = 20
 type Unapproved struct {
 	From, To gitrun.Commit // its first and last commit
 	Content  string        // its change's id
-	Tasks    []int64       // the tasks it belongs to: by the Ready made at its last commit, else by the subjects
+	Tasks    []int64       // the tasks it belongs to: by the Ready made at its last commit, else by the changes recorded for them
 	Part     *Part         // set when the push lands only some commits of an OK'd change of one of Tasks
 }
 
@@ -46,7 +46,7 @@ func (u Unapproved) Line() string {
 		return fmt.Sprintf("T%d (%s, content %s) lands %d of the %d commits its OK was given for: land the branch whole, %s..%s", p.Task, at,
 			short(u.Content), p.Carried, p.Of, short(p.Base), short(p.Tip))
 	}
-	who := "no task names it"
+	who := "no task's recorded change holds it"
 	if len(u.Tasks) > 0 {
 		ts := make([]string, len(u.Tasks))
 		for i, t := range u.Tasks {
@@ -69,7 +69,11 @@ func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 	if all, err := gitrun.ChangeBetween(repo, base, tip); err != nil || !Screen(all, db.UIPackagesAt(repo, all.Tip)) {
 		return nil, err
 	}
-	m := matcher{q: q, repo: repo, points: append([]string{base}, shas(commits)...), commits: commits, oked: map[int64]*gitrun.Change{}}
+	of, err := db.TasksByAuthor(q, keys(commits))
+	if err != nil {
+		return nil, err
+	}
+	m := matcher{q: q, repo: repo, points: append([]string{base}, shas(commits)...), commits: commits, of: of, oked: map[int64]*gitrun.Change{}}
 	var out []Unapproved
 	for i := 0; i < len(commits); {
 		j, err := m.longestOK(i)
@@ -99,11 +103,12 @@ type matcher struct {
 	repo    string
 	points  []string
 	commits []gitrun.Commit
-	oked    map[int64]*gitrun.Change // a task's newest OK'd change, nil when it has none or it cannot be read
+	of      map[gitrun.AuthorKey][]int64 // the tasks whose recorded change holds a commit, by its author key
+	oked    map[int64]*gitrun.Change     // a task's newest OK'd change, nil when it has none or it cannot be read
 }
 
 // longestOK is the end of the longest stretch from commit i whose change an OK holds for; i when none does. A task the commits from i
-// name is asked first, as the handoff gate asks it (Holds), at any length; else an OK given for the change's content, in at most
+// are of is asked first, as the handoff gate asks it (Holds), at any length; else an OK given for the change's content, in at most
 // MaxCommits commits.
 func (m matcher) longestOK(i int) (int, error) {
 	if j, err := m.heldByTask(i); err != nil || j > i {
@@ -123,12 +128,13 @@ func (m matcher) longestOK(i int) (int, error) {
 
 // heldByTask is the end of the longest stretch from commit i that the OK of the task its last commit is of holds for with no screen line
 // changed (Holds); i when
-// none does. A commit that names no task is of the tasks the nearest one before it names. Past MaxCommits only all of a task's commits
+// none does. A commit is of the tasks whose recorded change holds it; one no recorded change holds is of the tasks of the nearest one
+// before it. Past MaxCommits only all of a task's commits
 // are asked for, as the handoff gate reads them, so a long push costs no more reads for each commit than a short one.
 func (m matcher) heldByTask(i int) (int, error) {
 	of := make([][]int64, len(m.commits))
 	for n := i; n < len(m.commits); n++ {
-		if of[n] = gitrun.NamedTasks(m.commits[n].Subject); len(of[n]) == 0 && n > i {
+		if of[n] = m.of[m.commits[n].Key]; len(of[n]) == 0 && n > i {
 			of[n] = of[n-1]
 		}
 	}
@@ -150,7 +156,7 @@ func (m matcher) heldByTask(i int) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			// A fix over the OK passes only by the automatic OK the handoff wrote for it: a commit naming an OK'd task must not carry
+			// A fix over the OK passes only by the automatic OK the handoff wrote for it: a commit of an OK'd task must not carry
 			// screen lines of other work.
 			if h, err := Holds(m.q, m.repo, tid, ch); err != nil || h.Holds && h.Lines == 0 {
 				return j, err
@@ -243,8 +249,12 @@ func judge(q db.Q, repo, base string, commits []gitrun.Commit) (*Unapproved, err
 		}
 	}
 	if len(tasks) == 0 {
+		of, err := db.TasksByAuthor(q, keys(commits))
+		if err != nil {
+			return nil, err
+		}
 		for _, c := range commits {
-			for _, t := range gitrun.NamedTasks(c.Subject) {
+			for _, t := range of[c.Key] {
 				if !slices.Contains(tasks, t) {
 					tasks = append(tasks, t)
 				}
@@ -269,6 +279,14 @@ func shas(cs []gitrun.Commit) []string {
 	out := make([]string, len(cs))
 	for i, c := range cs {
 		out[i] = c.SHA
+	}
+	return out
+}
+
+func keys(cs []gitrun.Commit) []gitrun.AuthorKey {
+	out := make([]gitrun.AuthorKey, len(cs))
+	for i, c := range cs {
+		out[i] = c.Key
 	}
 	return out
 }

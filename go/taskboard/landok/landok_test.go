@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -16,9 +17,10 @@ import (
 
 // repoEnv is a repo whose main holds apps/web/src/a.tsx and go/a.go, and a database to keep Readies and verdicts in.
 type repoEnv struct {
-	t    *testing.T
-	d    *sql.DB
-	repo string
+	t       *testing.T
+	d       *sql.DB
+	repo    string
+	commits int // how many commits commit made: each gets its own author date, the key a recorded commit is found by
 }
 
 func newRepoEnv(t *testing.T) *repoEnv {
@@ -54,9 +56,34 @@ func (e *repoEnv) write(name, body string) {
 	e.git("add", name)
 }
 
+// firstParentOnly asks Commits for the commits on the first-parent line alone.
+const firstParentOnly = false
+
+// commit commits what is staged and is its sha. A subject ending in "(T<n>, ...)" is the commit of those tasks: the suffix is left out of
+// the commit, and the commit is recorded in their changes, as their finish records it, so a task is found by the record alone.
 func (e *repoEnv) commit(subject string) string {
-	e.git("commit", "-q", "-m", subject)
-	return e.git("rev-parse", "HEAD")
+	e.t.Helper()
+	text, tasks := subject, gitrun.NamedTasks(subject)
+	if len(tasks) > 0 {
+		text = strings.TrimSpace(subject[:strings.LastIndex(subject, "(")])
+	}
+	e.commits++
+	e.git("commit", "-q", "-m", text, "--date="+time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC).Add(time.Duration(e.commits)*time.Minute).Format(time.RFC3339))
+	sha := e.git("rev-parse", "HEAD")
+	if len(tasks) == 0 {
+		return sha
+	}
+	cs, err := gitrun.Commits(e.repo, sha+"^", sha, firstParentOnly)
+	if err != nil || len(cs) != 1 {
+		e.t.Fatalf("%+v %v", cs, err)
+	}
+	for _, tid := range tasks {
+		if _, err := e.d.Exec("INSERT INTO task_change_commits(task_id, sha, author_date, author_email, subject) VALUES(?, ?, ?, ?, ?)",
+			tid, sha, cs[0].Key.Date, cs[0].Key.Email, text); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return sha
 }
 
 // ok records a Ready of task tid for the change base..tip and the founder's OK of it.
@@ -104,7 +131,7 @@ func (e *repoEnv) find(base, tip string) []string {
 	return out
 }
 
-func TestScreenWorkWithNoOKIsFoundAndNamedByItsSubject(t *testing.T) {
+func TestScreenWorkWithNoOKIsFoundAndNamedByItsRecordedChange(t *testing.T) {
 	e := newRepoEnv(t)
 	base := e.git("rev-parse", "HEAD")
 	e.write("go/a.go", "package a\n\nvar x = 1\n")
@@ -300,6 +327,41 @@ func TestAMergeIsJudgedAsOneChange(t *testing.T) {
 	tip := e.git("rev-parse", "HEAD")
 	if got := e.find(base, tip); len(got) != 1 || got[0] != "[8]" {
 		t.Fatalf("found %v, want the merged screen work", got)
+	}
+}
+
+// Two tasks' OK'd branches rebased onto a newer main and stacked in one push, no commit subject naming a task, pass on their OKs by
+// the changes recorded for them; a third task's screen commit on top with no OK is refused and named by its recorded change.
+func TestRebasedCommitsOfTwoTasksPassOnTheirOKsByTheRecordAlone(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "-b", "one")
+	e.write("apps/web/src/b.tsx", "b\n")
+	e.commit("the list (T1)")
+	e.write("apps/web/src/b.tsx", "b\nB\n")
+	e.ok(1, base, e.commit("its rows (T1)"))
+	e.git("checkout", "-q", "-b", "two", base)
+	e.write("apps/web/src/c.tsx", "c\n")
+	e.ok(2, base, e.commit("the card (T2)"))
+	e.git("checkout", "-q", "main")
+	e.write("go/a.go", "package a\n\nvar x = 1\n")
+	main := e.commit("other work")
+	e.git("checkout", "-q", "one")
+	e.git("rebase", "-q", "main")
+	e.git("checkout", "-q", "two")
+	e.git("rebase", "-q", "one")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	tip := e.commit("the badge (T3)")
+	for _, c := range []string{main, tip} {
+		if subject := e.git("log", "--format=%s", main+".."+c); strings.Contains(subject, "(T") {
+			t.Fatalf("a subject names a task: %q", subject)
+		}
+	}
+	if got := e.find(main, e.git("rev-parse", "HEAD~1")); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: both tasks' rebased commits keep their OKs", got)
+	}
+	if got := e.find(main, tip); len(got) != 1 || got[0] != "[3]" {
+		t.Fatalf("found %v, want the badge alone, named T3 by its recorded change", got)
 	}
 }
 

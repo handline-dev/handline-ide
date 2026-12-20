@@ -25,11 +25,25 @@ func (r Redo) Line() string {
 // everyCommit asks Commits for the commits a merge brings in too.
 const everyCommit = true
 
-// Redos are the redos of base..tip, by task and then commit, oldest first. Merges are skipped, and so is a file no earlier commit of the
-// same task touched: two commits of one task that touch one file in different places pass, and so do two tasks that rewrite each other's
-// lines. Whose a line is, is what git blame says of the commit's parent.
-func Redos(repo, base, tip string) ([]Redo, error) {
+// TasksOf are the tasks whose recorded change holds each of keys (a commit's AuthorKey); a key no task's change holds is left out.
+type TasksOf func(keys []AuthorKey) (map[AuthorKey][]int64, error)
+
+// Redos are the redos of base..tip, by task and then commit, oldest first; a commit is of the tasks tasksOf gives for its author key.
+// Merges are skipped, and so is a file no earlier commit of the same task touched: two commits of one task that touch one file in
+// different places pass, and so do two tasks that rewrite each other's lines. Whose a line is, is what git blame says of the commit's
+// parent.
+func Redos(repo, base, tip string, tasksOf TasksOf) ([]Redo, error) {
 	commits, err := Commits(repo, base, tip, everyCommit)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]AuthorKey, 0, len(commits))
+	for _, c := range commits {
+		if !c.Merge {
+			keys = append(keys, c.Key)
+		}
+	}
+	of, err := tasksOf(keys)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +53,7 @@ func Redos(repo, base, tip string) ([]Redo, error) {
 		if c.Merge {
 			continue
 		}
-		for _, t := range NamedTasks(c.Subject) {
+		for _, t := range of[c.Key] {
 			if _, seen := byTask[t]; !seen {
 				order = append(order, t)
 			}
