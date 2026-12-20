@@ -267,6 +267,17 @@
       ],
       "description": "The two newest open issues of its GitHub repo, by gh within 3 s; null when gh cannot tell."
      },
+     "open_issues": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How many issues of its GitHub repo are open, from the same gh answer as issues; null when gh cannot tell."
+     },
      "todos": {
       "type": "integer",
       "description": "Lines of tracked text files holding the word TODO or FIXME, at most 999."
@@ -279,6 +290,7 @@
     "required": [
      "test_command",
      "issues",
+     "open_issues",
      "todos",
      "uncommitted"
     ]

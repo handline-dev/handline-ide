@@ -51,8 +51,8 @@ type Env struct {
 	// LoginState is whether an account has credentials, known false when this process cannot tell; nil asks the machine
 	// (team.Accounts).
 	LoginState func(account string) (loggedIn, known bool)
-	// Issues is the two newest open issues of the GitHub repo of a git folder, as {number, title}; nil asks gh.
-	Issues func(ctx context.Context, dir string) ([]any, error)
+	// Issues is the two newest open issues of the GitHub repo of a git folder, as {number, title}, and how many are open; nil asks gh.
+	Issues func(ctx context.Context, dir string) (newest []any, open int, err error)
 	// Resources is the latest measure of what the machine and each agent use (procload.Tracker.Resources); nil serves none.
 	Resources func() map[string]any
 	// Load is the latest sample of every process and whose it is (procload.Tracker.View); LoadSeries is each agent's minutes since a time.

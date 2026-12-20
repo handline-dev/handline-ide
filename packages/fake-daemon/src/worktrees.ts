@@ -268,7 +268,13 @@ export class FakeWorktrees {
         if (typeof p.path !== 'string' || !p.path) throw invalidParams('path is a git folder', 'path');
         if (![...this.repos, ...this.recent].some((r) => r.path === p.path))
           throw new Failure('not_found', `${p.path} is not a git folder`, { what: 'path', path: p.path });
-        return { test_command: 'pnpm test', issues: [{ number: 42, title: 'Dark mode flickers on load' }], todos: 7, uncommitted: 2 };
+        return {
+          test_command: 'pnpm test',
+          issues: [{ number: 42, title: 'Dark mode flickers on load' }],
+          open_issues: 1,
+          todos: 7,
+          uncommitted: 2,
+        };
       }
       case 'repo.set': {
         const repo = this.repos.find((r) => r.path === p.path);

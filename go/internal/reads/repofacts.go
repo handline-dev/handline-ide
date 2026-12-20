@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -39,7 +40,7 @@ func (e *Env) repoFacts(_ *rpc.Conn, params map[string]any) (any, error) {
 	if issues == nil {
 		issues = ghIssues
 	}
-	out := map[string]any{"test_command": nil, "issues": nil, "todos": 0, "uncommitted": 0}
+	out := map[string]any{"test_command": nil, "issues": nil, "open_issues": nil, "todos": 0, "uncommitted": 0}
 	var mu sync.Mutex
 	set := func(k string, v any) { mu.Lock(); out[k] = v; mu.Unlock() }
 	var wg sync.WaitGroup
@@ -52,8 +53,10 @@ func (e *Env) repoFacts(_ *rpc.Conn, params map[string]any) (any, error) {
 		defer wg.Done()
 		ictx, icancel := context.WithTimeout(ctx, issuesBudget)
 		defer icancel()
-		if list, err := issues(ictx, path); err == nil {
-			set("issues", list)
+		if list, open, err := issues(ictx, path); err == nil {
+			mu.Lock()
+			out["issues"], out["open_issues"] = list, open
+			mu.Unlock()
 		}
 	}()
 	go func() {
@@ -172,25 +175,50 @@ func gitUntil(ctx context.Context, dir string, args ...string) gitrun.Result {
 	return gitrun.RunTimeout(dir, left, append([]string{"--no-optional-locks"}, args...)...)
 }
 
-// ghIssues is the two newest open issues of the folder's GitHub repo, as gh finds it from the folder's remote.
-func ghIssues(ctx context.Context, dir string) ([]any, error) {
-	cmd := exec.CommandContext(ctx, "gh", "issue", "list", "--state", "open", "--limit", "2", "--json", "number,title")
+// issuesQuery asks for the open issue count and the two newest open issues in one round trip; gh fills {owner} and {repo}
+// from the folder's remote, as gh issue list does.
+const issuesQuery = `query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    issues(states: OPEN, first: 2, orderBy: {field: CREATED_AT, direction: DESC}) { totalCount nodes { number title } }
+  }
+}`
+
+// ghIssues is the two newest open issues of the folder's GitHub repo and how many are open, as gh finds it from the folder's remote.
+func ghIssues(ctx context.Context, dir string) ([]any, int, error) {
+	cmd := exec.CommandContext(ctx, "gh", "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", "query="+issuesQuery)
 	cmd.Dir = dir
 	cmd.WaitDelay = 100 * time.Millisecond // a helper gh started may hold its output open after the kill
 	b, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	var rows []struct {
-		Number int    `json:"number"`
-		Title  string `json:"title"`
+	return parseIssues(b)
+}
+
+func parseIssues(b []byte) ([]any, int, error) {
+	var res struct {
+		Data struct {
+			Repository *struct {
+				Issues struct {
+					TotalCount int `json:"totalCount"`
+					Nodes      []struct {
+						Number int    `json:"number"`
+						Title  string `json:"title"`
+					} `json:"nodes"`
+				} `json:"issues"`
+			} `json:"repository"`
+		} `json:"data"`
 	}
-	if err := json.Unmarshal(b, &rows); err != nil {
-		return nil, err
+	if err := json.Unmarshal(b, &res); err != nil {
+		return nil, 0, err
+	}
+	repo := res.Data.Repository
+	if repo == nil {
+		return nil, 0, errors.New("gh found no repository")
 	}
 	out := []any{}
-	for _, r := range rows {
-		out = append(out, map[string]any{"number": r.Number, "title": r.Title})
+	for _, n := range repo.Issues.Nodes {
+		out = append(out, map[string]any{"number": n.Number, "title": n.Title})
 	}
-	return out, nil
+	return out, repo.Issues.TotalCount, nil
 }

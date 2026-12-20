@@ -67,6 +67,8 @@ export type RepoFacts = {
     number: number;
     title: string;
   }[] | null;
+  /** How many issues of its GitHub repo are open, from the same gh answer as issues; null when gh cannot tell. */
+  open_issues: number | null;
   /** Lines of tracked text files holding the word TODO or FIXME, at most 999. */
   todos: number;
   /** Files git status lists, untracked ones included. */

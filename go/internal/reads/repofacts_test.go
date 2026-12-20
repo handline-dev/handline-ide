@@ -53,16 +53,16 @@ func TestRepoFactsCountsTodosAndUncommittedFilesAndAsksForIssues(t *testing.T) {
 	git(dir, "commit", "-q", "-m", "start")
 	testfiles.Write(t, dir, map[string]string{"go.mod": "module y\n", "new.txt": "TODO untracked, not counted\n"})
 	asked := ""
-	e.Issues = func(_ context.Context, d string) ([]any, error) {
+	e.Issues = func(_ context.Context, d string) ([]any, int, error) {
 		asked = d
-		return []any{map[string]any{"number": 7, "title": "Crash"}}, nil
+		return []any{map[string]any{"number": 7, "title": "Crash"}}, 5, nil
 	}
 
 	res, err := e.repoFacts(nil, map[string]any{"path": dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"test_command": "go test ./...", "issues": []any{map[string]any{"number": 7, "title": "Crash"}}, "todos": 3, "uncommitted": 2}
+	want := map[string]any{"test_command": "go test ./...", "issues": []any{map[string]any{"number": 7, "title": "Crash"}}, "open_issues": 5, "todos": 3, "uncommitted": 2}
 	if !reflect.DeepEqual(res, want) || asked != dir {
 		t.Fatalf("repo.facts %v (issues asked in %q), want %v", res, asked, want)
 	}
@@ -73,17 +73,17 @@ func TestRepoFactsGivesWhatIsDoneByItsBudget(t *testing.T) {
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	gitIn(t)(dir, "init", "-q", "-b", "main")
 	var left time.Duration
-	e.Issues = func(ctx context.Context, _ string) ([]any, error) {
+	e.Issues = func(ctx context.Context, _ string) ([]any, int, error) {
 		d, _ := ctx.Deadline()
 		left = time.Until(d)
-		return nil, errors.New("gh: no GitHub remote")
+		return nil, 0, errors.New("gh: no GitHub remote")
 	}
 	res, err := e.repoFacts(nil, map[string]any{"path": dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.(map[string]any)["issues"] != nil {
-		t.Fatalf("issues %v when gh failed, want null", res.(map[string]any)["issues"])
+	if m := res.(map[string]any); m["issues"] != nil || m["open_issues"] != nil {
+		t.Fatalf("issues %v, open_issues %v when gh failed, want null", m["issues"], m["open_issues"])
 	}
 	if left <= 2*time.Second || left > issuesBudget {
 		t.Fatalf("gh was given %v, want its 3 s cap", left)
@@ -120,7 +120,7 @@ func TestRepoFactsReturnsAtItsBudgetWhenAPartDoesNotStop(t *testing.T) {
 	t.Cleanup(func() { factsBudget, issuesBudget = was, wasIssues })
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	e.Issues = func(context.Context, string) ([]any, error) { <-release; return nil, nil } // ignores its context
+	e.Issues = func(context.Context, string) ([]any, int, error) { <-release; return nil, 0, nil } // ignores its context
 
 	start := time.Now()
 	res, err := e.repoFacts(nil, map[string]any{"path": dir})
@@ -133,5 +133,16 @@ func TestRepoFactsReturnsAtItsBudgetWhenAPartDoesNotStop(t *testing.T) {
 	m := res.(map[string]any)
 	if m["issues"] != nil || m["test_command"] != "go test ./..." {
 		t.Fatalf("repo.facts %v, want the parts done and issues null", m)
+	}
+}
+
+func TestParseIssuesReadsTheNewestAndTheOpenCount(t *testing.T) {
+	list, open, err := parseIssues([]byte(`{"data":{"repository":{"issues":{"totalCount":5,"nodes":[{"number":6,"title":"Build failed"},{"number":4,"title":"Slow"}]}}}}`))
+	want := []any{map[string]any{"number": 6, "title": "Build failed"}, map[string]any{"number": 4, "title": "Slow"}}
+	if err != nil || open != 5 || !reflect.DeepEqual(list, want) {
+		t.Fatalf("parseIssues %v %d %v, want %v 5", list, open, err, want)
+	}
+	if _, _, err := parseIssues([]byte(`{"data":{"repository":null}}`)); err == nil {
+		t.Fatal("no repository was not an error")
 	}
 }
