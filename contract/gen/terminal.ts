@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, Cursor, InputHolder, RequestId, Role, Row, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, Cursor, InputHolder, RequestId, Role, Row, Timestamp, Topic, Who, WriteKind } from './core.ts';
 
 export type TerminalSnapshot = {
   terminal: string;
@@ -51,6 +51,8 @@ export type TerminalBytesSnapshot = {
   holder: InputHolder;
   /** Everyone who holds the input, oldest first; one in v1. */
   holders: InputHolder[];
+  /** The command run the window was opened for; null for a plain shell or an agent's terminal, and for a window whose handle a later window took. Absent from a daemon that does not serve it. */
+  run?: TerminalRun | null;
 };
 
 export type HistoryBytesPage = {
@@ -88,6 +90,21 @@ export type ToolInstalling = {
   /** The install window's handle, as terminal.attach and shell.close take it. */
   terminal: string;
   host: string;
+};
+
+/** The command run a terminal's window was opened for (shell.open with command and block, or a run proposal's approve): the last run of that window. terminal.attach in bytes carries it and a `run` notice sends it again when the run starts or ends. */
+export type TerminalRun = {
+  /** The run's block as shell.open took it, or "p<proposal id>:0" for a run proposal's command. */
+  block: string;
+  /** As CommandRun.state. */
+  state: "running" | "done" | "failed" | "stopped";
+  /** The command's exit status; only when state is done or failed. A command ended by a signal reads 128 plus the signal, as a shell says it. */
+  exit?: number;
+  started_at: Timestamp;
+  /** When it ended; only once state is not running. */
+  ended_at?: Timestamp;
+  /** The run proposal whose command this is (proposal.stop stops it); null for a chat block's run, which shell.close stops. */
+  proposal: number | null;
 };
 
 export interface TerminalMethods {

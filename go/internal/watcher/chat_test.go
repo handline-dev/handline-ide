@@ -172,3 +172,24 @@ func TestARunThatEndsIsToldToItsAgentWithItsExitAndLastRows(t *testing.T) {
 		t.Fatalf("a run with no agent told %d", n)
 	}
 }
+
+func TestTheWindowOfARunThatStartsOrEndsIsToldOnce(t *testing.T) {
+	r := newChatRig(t)
+	panes := map[string]term.PaneRun{}
+	var changed []string
+	c := &Chat{RunChanged: func(handle string) { changed = append(changed, handle) }}
+	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
+	run, _ := cmdruns.Start(r.d, cmdruns.Block{Message: 1, N: 0}, "%4", "", "make", cmdruns.Now()-5)
+	panes["%4"] = term.PaneRun{Tag: run.Tag()}
+	r.scan(c)
+	r.scan(c)
+	if strings.Join(changed, ",") != "%4" {
+		t.Fatalf("a run started is told once: %v", changed)
+	}
+	panes["%4"] = term.PaneRun{Tag: run.Tag(), Dead: true}
+	r.scan(c)
+	r.scan(c)
+	if strings.Join(changed, ",") != "%4,%4" {
+		t.Fatalf("a run ended is told once: %v", changed)
+	}
+}

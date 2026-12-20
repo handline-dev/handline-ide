@@ -829,6 +829,13 @@ func (d *Daemon) paneRuns() (map[string]term.PaneRun, func(handle string) bool) 
 	return d.tchan.RunsAnswered()
 }
 
+// runChanged tells the bytes attaches of a run's window that its run started or ended (watcher.Chat.RunChanged).
+func (d *Daemon) runChanged(handle string) {
+	if d.tchan != nil {
+		d.tchan.RunChanged(handle)
+	}
+}
+
 // paneTail is the last rows of a terminal as the host keeps them (watcher.Chat.Tail); nil when it cannot say.
 func (d *Daemon) paneTail(handle string, rows int) []string {
 	if d.tchan == nil {

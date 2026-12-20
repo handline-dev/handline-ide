@@ -162,6 +162,17 @@
        "$ref": "#/components/schemas/InputHolder"
       },
       "description": "Everyone who holds the input, oldest first; one in v1."
+     },
+     "run": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/TerminalRun"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The command run the window was opened for; null for a plain shell or an agent's terminal, and for a window whose handle a later window took. Absent from a daemon that does not serve it."
      }
     },
     "required": [
@@ -305,6 +316,54 @@
      "tool",
      "terminal",
      "host"
+    ]
+   },
+   "TerminalRun": {
+    "type": "object",
+    "description": "The command run a terminal's window was opened for (shell.open with command and block, or a run proposal's approve): the last run of that window. terminal.attach in bytes carries it and a `run` notice sends it again when the run starts or ends.",
+    "properties": {
+     "block": {
+      "type": "string",
+      "description": "The run's block as shell.open took it, or \"p<proposal id>:0\" for a run proposal's command."
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "stopped"
+      ],
+      "description": "As CommandRun.state."
+     },
+     "exit": {
+      "type": "integer",
+      "description": "The command's exit status; only when state is done or failed. A command ended by a signal reads 128 plus the signal, as a shell says it."
+     },
+     "started_at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "ended_at": {
+      "$ref": "#/components/schemas/Timestamp",
+      "description": "When it ended; only once state is not running."
+     },
+     "proposal": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The run proposal whose command this is (proposal.stop stops it); null for a chat block's run, which shell.close stops."
+     }
+    },
+    "required": [
+     "block",
+     "state",
+     "started_at",
+     "proposal"
     ]
    }
   }

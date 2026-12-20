@@ -3,6 +3,7 @@ package termchan
 import (
 	"encoding/base64"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -209,5 +210,32 @@ func TestADetachBeforeItsAttachRefusesTheAttach(t *testing.T) {
 	s.Detach("s9")
 	if _, err := s.Attach("s9", "%1", 0, func(string, map[string]any) bool { return true }); err == nil {
 		t.Fatal("an attach its master gave up on was kept")
+	}
+}
+
+// A runner's window that closes is told to the master's client under the master's handle and in its counter.
+func TestARunnersWindowThatClosedIsToldToTheAppClient(t *testing.T) {
+	p := newPipeProc()
+	l := linkOn(p)
+	rl := &linkRelay{runner: NewStreams(func() *ControlLink { return l }), subs: map[string][2]func(map[string]any){}}
+	ch := NewBytesHub().relayChannel("box:%1", rl, "box", "%1")
+	in := &inbox{}
+	c := NewBytesClient(in.send, func() { t.Error("hung up") })
+	done := make(chan error, 1)
+	go func() { _, err := ch.attachRelayed(c, 0); done <- err }()
+	p.line(t)
+	p.reply(modesLine(0, 10, 1, 0))
+	p.reply("$")
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	ch.Begin(c)
+	p.output("%1", "exit")
+	_, _ = io.WriteString(p.say, "%window-close @1\n")
+	p.line(t)
+	p.reply("%0")
+	m := in.wait(t, 2)[1]
+	if prm := m["params"].(map[string]any); m["method"] != "closed" || prm["terminal"] != "box:%1" || prm["seq"] != 2 || prm["format"] != "bytes" {
+		t.Fatalf("%v", m)
 	}
 }

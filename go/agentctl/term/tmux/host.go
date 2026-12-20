@@ -102,9 +102,6 @@ func (t Tmux) CreateRun(cwd, title, agent, tag, prelude, command string, keepDon
 // endedFormat is the line a run window shows once its command ends: "Done." for exit 0, else "Failed (exit N)." or "Failed (signal S).".
 const endedFormat = "#{?pane_dead_signal,Failed (signal #{pane_dead_signal}).,#{?#{==:#{pane_dead_status},0},Done.,Failed (exit #{pane_dead_status}).}}"
 
-// endedLine matches what tmux draws at the foot of a run window once its command ends: endedFormat's line, or an older tmux's own.
-var endedLine = regexp.MustCompile(`^(Done\.|Failed \((exit|signal) [^)]*\)\.|Pane is dead.*)$`)
-
 // signalNumber is the number of the signal pane_dead_signal names, as a number, a name with or without SIG in any case, or the system's
 // words for it ("interrupt"); 0 when it is none of these.
 func signalNumber(name string) int {
@@ -160,7 +157,7 @@ func parsePaneRuns(out string) map[string]term.PaneRun {
 	return runs
 }
 
-// RunOutput is the last rows of a run window above what tmux draws once its command ends (endedLine, at the foot of the screen): the
+// RunOutput is the last rows of a run window above what tmux draws once its command ends (term.EndedLine, at the foot of the screen): the
 // output sits at the top of a screen taller than it, so the blank rows between are dropped too. A line the window wrapped is one row, so a
 // secret printed on it can be found whole (secrets.Masked); the first row is dropped when the read starts inside the history, where it
 // may be the tail of such a line.
@@ -184,7 +181,7 @@ func (t Tmux) RunOutput(handle string, rows int) []string {
 		lines[i] = strings.TrimRightFunc(lines[i], unicode.IsSpace)
 	}
 	lines = dropBlankFoot(lines)
-	if n := len(lines); n > 0 && endedLine.MatchString(lines[n-1]) {
+	if n := len(lines); n > 0 && term.EndedLine.MatchString(lines[n-1]) {
 		lines = dropBlankFoot(lines[:n-1])
 	}
 	return lines[max(len(lines)-rows, 0):]

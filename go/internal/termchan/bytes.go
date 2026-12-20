@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/handline/handline/go/agentctl/term"
 )
 
 const (
@@ -131,8 +133,11 @@ type pendingCmd struct {
 	group *batch
 }
 
-// Handler takes the bytes of one %output of a pane; nil when the link ended.
-type Handler struct{ fn func(data []byte, ended bool) }
+// Handler takes the bytes of one %output of a pane; nil when the link ended. gone, when set, is told the pane is no more.
+type Handler struct {
+	fn   func(data []byte, ended bool)
+	gone func()
+}
 
 // ControlLink is a control-mode connection: commands out, replies and %output in, in the order tmux sends them.
 type ControlLink struct {
@@ -209,9 +214,9 @@ func (l *ControlLink) BatchAsync(commands []string, cbs []func([]string)) {
 	}
 }
 
-// Watch calls fn with each %output of pane.
-func (l *ControlLink) Watch(pane string, fn func(data []byte, ended bool)) *Handler {
-	h := &Handler{fn}
+// Watch calls fn with each %output of pane, and gone (when set) once the pane is no more.
+func (l *ControlLink) Watch(pane string, fn func(data []byte, ended bool), gone func()) *Handler {
+	h := &Handler{fn, gone}
 	l.mu.Lock()
 	l.handlers[pane] = append(l.handlers[pane], h)
 	l.mu.Unlock()
@@ -233,6 +238,41 @@ func (l *ControlLink) Unwatch(pane string, h *Handler) {
 	} else {
 		l.handlers[pane] = hs
 	}
+}
+
+// findGone tells the watchers of each watched pane tmux no longer lists that it is gone: a window closed, and tmux names the window only.
+func (l *ControlLink) findGone() {
+	l.mu.Lock()
+	watched := len(l.handlers) > 0
+	l.mu.Unlock()
+	if !watched {
+		return
+	}
+	l.BatchAsync([]string{"list-panes -a -F '#{pane_id}'"}, []func([]string){func(lines []string) {
+		if lines == nil {
+			return
+		}
+		listed := map[string]bool{}
+		for _, ln := range lines {
+			listed[strings.TrimSpace(ln)] = true
+		}
+		var gone []func()
+		l.mu.Lock()
+		for pane, hs := range l.handlers {
+			if listed[pane] {
+				continue
+			}
+			for _, h := range hs {
+				if h.gone != nil {
+					gone = append(gone, h.gone)
+				}
+			}
+		}
+		l.mu.Unlock()
+		for _, fn := range gone {
+			fn()
+		}
+	}})
 }
 
 func (l *ControlLink) read(p Proc) {
@@ -277,6 +317,8 @@ func (l *ControlLink) read(p Proc) {
 				} else {
 					block = append(block, lossy(raw))
 				}
+			case bytes.HasPrefix(raw, []byte("%window-close ")) || bytes.HasPrefix(raw, []byte("%unlinked-window-close ")):
+				go l.findGone() // a command sent from the reader could wait on tmux, which waits on the reader
 			case bytes.HasPrefix(raw, []byte("%begin ")):
 				inBlock, block = true, nil
 			case bytes.HasPrefix(raw, []byte("%output ")):
@@ -321,12 +363,13 @@ func (l *ControlLink) read(p Proc) {
 // ---------------------------------------------------------------- the snapshot
 
 const modeFormat = "#{alternate_on} #{cursor_x} #{cursor_y} #{cursor_flag} #{pane_width} #{pane_height} #{keypad_cursor_flag} " +
-	"#{mouse_any_flag} #{mouse_button_flag} #{mouse_standard_flag} #{mouse_sgr_flag} #{history_size}"
+	"#{mouse_any_flag} #{mouse_button_flag} #{mouse_standard_flag} #{mouse_sgr_flag} #{history_size} #{pane_dead}"
 
 // Modes is what the pane says of itself.
 type Modes struct {
 	AltScreen, CursorVisible, AppCursor, MouseAny, MouseButton, MouseStandard, MouseSGR bool
 	CursorX, CursorY, Cols, Rows, HistorySize                                           int
+	Dead                                                                                bool // the pane's command ended and tmux kept the window
 }
 
 func parseModes(lines []string) *Modes {
@@ -334,10 +377,10 @@ func parseModes(lines []string) *Modes {
 		return nil
 	}
 	parts := strings.Fields(lines[0])
-	if len(parts) != 12 {
+	if len(parts) != 13 {
 		return nil
 	}
-	n := make([]int, 12)
+	n := make([]int, 13)
 	for i, p := range parts {
 		v, err := strconv.Atoi(p)
 		if err != nil || v < 0 || p[0] == '+' {
@@ -346,7 +389,7 @@ func parseModes(lines []string) *Modes {
 		n[i] = v
 	}
 	return &Modes{AltScreen: n[0] != 0, CursorX: n[1], CursorY: n[2], CursorVisible: n[3] != 0, Cols: n[4], Rows: n[5], AppCursor: n[6] != 0,
-		MouseAny: n[7] != 0, MouseButton: n[8] != 0, MouseStandard: n[9] != 0, MouseSGR: n[10] != 0, HistorySize: n[11]}
+		MouseAny: n[7] != 0, MouseButton: n[8] != 0, MouseStandard: n[9] != 0, MouseSGR: n[10] != 0, HistorySize: n[11], Dead: n[12] != 0}
 }
 
 // snapshotData is the bytes that paint the screen on a freshly reset terminal of the pane's size: the alternate screen if it is on, the
@@ -397,6 +440,16 @@ func snapshotData(m *Modes, rows []string) []byte {
 	return build(plain)
 }
 
+// withoutEndedLine is a dead pane's screen with the line tmux draws at its foot (term.EndedLine) left blank: a client draws a run's end
+// itself, and that line would read as the command's own output. tmux draws it on the screen alone, never in the output.
+func withoutEndedLine(m *Modes, screen []string) []string {
+	n := len(screen)
+	if !m.Dead || n == 0 || !term.EndedLine.MatchString(strings.TrimRight(sgrRE.ReplaceAllString(screen[n-1], ""), " ")) {
+		return screen
+	}
+	return append(screen[:n-1:n-1], "")
+}
+
 // Snapshot is a pane's screen at one place in the stream.
 type Snapshot struct {
 	Modes     *Modes
@@ -444,6 +497,7 @@ func Capture(l *ControlLink, handle string, history int, onReady func(*Snapshot)
 		} else {
 			screen = append(append([]string{}, rows...), make([]string, modes.Rows-len(rows))...)
 		}
+		screen = withoutEndedLine(modes, screen)
 		snap := &Snapshot{Modes: modes, Data: snapshotData(modes, screen)}
 		total := modes.HistorySize
 		n := 0
@@ -685,6 +739,7 @@ type BytesChannel struct {
 	mu       sync.Mutex
 	clients  []*BytesClient
 	watching *Handler
+	closed   bool // its clients were told the window is gone
 }
 
 func (ch *BytesChannel) onOutput(data []byte, ended bool) {
@@ -701,6 +756,17 @@ func (ch *BytesChannel) onOutput(data []byte, ended bool) {
 		if c.putOutput(data) {
 			ch.resync(c, "slow_client")
 		}
+	}
+}
+
+// onGone: the pane's window is gone (its shell or command exited, or it was closed); each client is told once.
+func (ch *BytesChannel) onGone() {
+	ch.mu.Lock()
+	told := ch.closed
+	ch.closed = true
+	ch.mu.Unlock()
+	if !told {
+		ch.notify("closed", nil)
 	}
 }
 
@@ -736,7 +802,7 @@ func (ch *BytesChannel) resync(c *BytesClient, reason string) {
 func (ch *BytesChannel) Attach(c *BytesClient, history int) *Snapshot {
 	ch.mu.Lock()
 	if ch.watching == nil {
-		ch.watching = ch.link.Watch(ch.Handle, ch.onOutput)
+		ch.watching = ch.link.Watch(ch.Handle, ch.onOutput, ch.onGone)
 	}
 	ch.clients = append(ch.clients, c)
 	c.channel = ch

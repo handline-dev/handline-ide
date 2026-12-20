@@ -115,7 +115,7 @@ func (rl *relay) resync(c *BytesClient, reason string) {
 	}()
 }
 
-// relayed is one notice of c's stream: output to queue, a snapshot in place of what is queued, or the end of the stream.
+// relayed is one notice of c's stream: output to queue, a snapshot in place of what is queued, the window gone, or the end of the stream.
 func (ch *BytesChannel) relayed(c *BytesClient, p map[string]any) {
 	method, _ := p["method"].(string)
 	params, _ := p["params"].(map[string]any)
@@ -143,6 +143,8 @@ func (ch *BytesChannel) relayed(c *BytesClient, p map[string]any) {
 		c.mu.Unlock()
 	case "ended":
 		c.close()
+	case "closed": // the runner's window is gone
+		c.putNotice("closed", map[string]any{"format": "bytes"})
 	}
 }
 

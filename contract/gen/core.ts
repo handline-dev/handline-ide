@@ -4,6 +4,7 @@ import type { DocUpdate } from './repos.ts';
 import type { ScreenBox, ScreenHolder, ScreenInput, ScreenSource } from './screen.ts';
 import type { RequestsCounts, RequestsDecision, RequestsViewRow } from './tasks.ts';
 import type { Proposal } from './team.ts';
+import type { TerminalRun } from './terminal.ts';
 import type { SettingKey } from '../settings.gen.ts';
 
 /** UTC, RFC 3339. */
@@ -1625,6 +1626,17 @@ export interface Notifications {
     y: number;
   };
   cursor_visible: boolean;
+};
+  run: {
+  terminal: string;
+  seq: number;
+  run: TerminalRun;
+  format: "bytes";
+};
+  closed: {
+  terminal: string;
+  seq: number;
+  format: "bytes";
 };
   doc_changed: {
   agent: string;

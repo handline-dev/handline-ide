@@ -403,8 +403,15 @@ func (e *Env) attachBytes(c *rpc.Conn, handle string, history int, holders []map
 		out = snap.encode()
 		out["history"] = snap.history()
 	}
+	// read once the client is owed the stream: a run that starts or ends from here on is a run notice too
+	run, err := e.runOf(handle)
+	if err != nil {
+		ch.Detach(client)
+		return nil, err
+	}
 	c.AfterReply(func() { ch.Begin(client) })
 	e.hold(c, handle, "bytes", func() { ch.Detach(client) })
+	out["run"] = run
 	holder := daemonHolder()
 	if len(holders) > 0 {
 		holder = holders[0]

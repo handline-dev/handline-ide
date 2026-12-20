@@ -403,10 +403,6 @@ export class DaemonClient extends SessionControl {
         this.gapHandlers.emit(g);
         break;
       }
-      case 'output':
-      case 'snapshot':
-        this.bytes.notice(method, params);
-        break;
       case 'frame':
       case 'resize':
       case 'holder':
@@ -418,8 +414,9 @@ export class DaemonClient extends SessionControl {
         else if (v) void this.attach(v).catch(() => {}); // missed one: take a fresh frame
         break;
       }
-      default:
-        emitKinded(method, params, { doc_: this.docHandlers, screen_: this.screen, webtab_: this.webTab });
+      default: // a bytes attach's notices (output, snapshot, run, closed) go to its view
+        if (!this.bytes.notice(method, params))
+          emitKinded(method, params, { doc_: this.docHandlers, screen_: this.screen, webtab_: this.webTab });
     }
   }
 

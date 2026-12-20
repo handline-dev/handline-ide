@@ -227,7 +227,7 @@ func TestOutputIsUnescapedAsBytesAndRepliesComeBackInOrder(t *testing.T) {
 		mu.Lock()
 		got = append(got, string(b))
 		mu.Unlock()
-	})
+	}, nil)
 	done := make(chan []string, 1)
 	l.BatchAsync([]string{"list-panes"}, []func([]string){func(lines []string) { done <- lines }})
 	if c := p.line(t); c != "list-panes" {
@@ -275,7 +275,7 @@ func TestWhenOneCommandOfALineFailsTmuxRunsNoneOfTheRest(t *testing.T) {
 }
 
 func modesLine(alt, w, hgt, hist int) string {
-	return strings.Join([]string{itoa(alt), "2", "1", "1", itoa(w), itoa(hgt), "0", "0", "0", "0", "0", itoa(hist)}, " ")
+	return strings.Join([]string{itoa(alt), "2", "1", "1", itoa(w), itoa(hgt), "0", "0", "0", "0", "0", itoa(hist), "0"}, " ")
 }
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 

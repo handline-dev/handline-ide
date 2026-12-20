@@ -1,6 +1,9 @@
-import { ByteTerminalView, toBase64, type ByteListener } from '#src/byte-terminal-view.ts';
+import { ByteTerminalView, toBase64, type ByteListener, type ByteNotice } from '#src/byte-terminal-view.ts';
 import type { CallParams } from '#src/client.ts';
 import type { MethodName, Methods, Notifications } from '#src/protocol.ts';
+
+const byteNotices = new Set<string>(['output', 'snapshot', 'marker', 'holder', 'run', 'closed']);
+const isByteNotice = (method: string): method is ByteNotice => byteNotices.has(method);
 
 /** The key a pane watched by handle is kept under; no agent name holds a NUL. */
 export const paneKey = (handle: string): string => `\0pane:${handle}`;
@@ -98,7 +101,7 @@ export class BytesChannel {
 
   /** Routes one terminal notice to the view it belongs to; false when none does. */
   notice(method: string, params: unknown): boolean {
-    if (method !== 'output' && method !== 'snapshot' && method !== 'marker' && method !== 'holder') return false;
+    if (!isByteNotice(method)) return false;
     const n = params as Notifications['output'];
     const v = [...this.views.values()].find((x) => x.terminal === n.terminal);
     if (!v) return false;

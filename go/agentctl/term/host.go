@@ -1,6 +1,7 @@
 package term
 
 import (
+	"regexp"
 	"strings"
 	"time"
 )
@@ -15,6 +16,10 @@ type Host interface {
 	// RespawnTerminal ends everything running in the pane and leaves a fresh shell there, in the pane's directory.
 	RespawnTerminal(handle string) (bool, string)
 }
+
+// EndedLine matches what tmux draws at the foot of a run window once its command ends: the "Done." or "Failed (...)." line a run window is
+// given, or an older tmux's own "Pane is dead" line.
+var EndedLine = regexp.MustCompile(`^(Done\.|Failed \((exit|signal) [^)]*\)\.|Pane is dead.*)$`)
 
 // PaneRun is what tmux says of a window CreateRun opened.
 type PaneRun struct {

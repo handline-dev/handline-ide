@@ -1,4 +1,4 @@
-import type { InputHolder, Notifications, TerminalBytesSnapshot } from '#src/protocol.ts';
+import type { InputHolder, Notifications, TerminalBytesSnapshot, TerminalRun } from '#src/protocol.ts';
 
 export type ByteViewState = 'attaching' | 'live' | 'stale' | 'failed';
 /** What a pane does with the stream: `reset` repaints (reset, resize to cols by rows, write data in one step), `write` appends. */
@@ -8,6 +8,7 @@ export type ByteEvent =
   | { type: 'marker'; marker: Notifications['marker'] }
   | { type: 'state' };
 
+export type ByteNotice = 'output' | 'snapshot' | 'marker' | 'holder' | 'run' | 'closed';
 export type ByteListener = (e: ByteEvent, view: ByteTerminalView) => void;
 
 export const fromBase64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
@@ -31,6 +32,10 @@ export class ByteTerminalView {
   state: ByteViewState = 'attaching';
   failure = ''; // why the last attach failed, while state is `failed`
   holders: InputHolder[] = [];
+  /** The command run the window was opened for, kept current by run notices; null for a plain shell or an agent's terminal. */
+  run: TerminalRun | null = null;
+  /** The window is gone: its shell or command exited, or it was closed. */
+  closed = false;
   history: string[] = [];
   historyFirst = 0;
   historyMore = false;
@@ -54,6 +59,8 @@ export class ByteTerminalView {
   setSnapshot(s: TerminalBytesSnapshot): void {
     this.terminal = s.terminal;
     this.holders = s.holders;
+    this.run = s.run ?? null;
+    this.closed = false;
     this.history = s.history.lines;
     this.historyFirst = s.history.first;
     this.historyMore = s.history.more;
@@ -62,7 +69,7 @@ export class ByteTerminalView {
   }
 
   /** Applies one stream notice. `resync` means a notice was missed and the view must attach again. */
-  apply(method: 'output' | 'snapshot' | 'marker' | 'holder', n: { seq: number }): 'applied' | 'ignored' | 'resync' {
+  apply(method: ByteNotice, n: { seq: number }): 'applied' | 'ignored' | 'resync' {
     if (n.seq <= this.seq) return 'ignored'; // already in the snapshot, or a repeat
     if (n.seq !== this.seq + 1) return 'resync';
     this.seq = n.seq;
@@ -72,7 +79,9 @@ export class ByteTerminalView {
       this.repaint(s, s.reason);
     } else if (method === 'marker') this.emit({ type: 'marker', marker: n as Notifications['marker'] });
     else {
-      this.holders = (n as Notifications['holder']).holders;
+      if (method === 'run') this.run = (n as Notifications['run']).run;
+      else if (method === 'closed') this.closed = true;
+      else this.holders = (n as Notifications['holder']).holders;
       this.emit({ type: 'state' });
     }
     return 'applied';

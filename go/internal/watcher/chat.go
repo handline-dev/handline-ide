@@ -21,9 +21,12 @@ type Chat struct {
 	// Tail is the last rows of a run window, told to the run's agent when the run ends; nil tells no output.
 	Tail func(handle string, rows int) []string
 	// Log, when set, says why each run it ends as stopped was taken for gone: what the host listed of its window.
-	Log     func(format string, args ...any)
-	working map[string]string
-	running bool // a command run was still running at the last look
+	Log func(format string, args ...any)
+	// RunChanged, when set, is told the window of each run that started or ended since the last look (all of them at the first).
+	RunChanged func(handle string)
+	working    map[string]string
+	running    bool              // a command run was still running at the last look
+	runLooks   map[string]string // each run's start and state at the last look, by block
 }
 
 func (*Chat) Name() string { return "chat" }
@@ -84,9 +87,15 @@ func (c *Chat) runs(q *sql.DB) error {
 		return err
 	}
 	c.running = false
+	seen := make(map[string]string, len(all))
 	for _, r := range all {
 		c.running = c.running || r.State == "running"
+		seen[r.Block] = r.Tag() + " " + r.Terminal + " " + r.State
+		if c.RunChanged != nil && c.runLooks[r.Block] != seen[r.Block] {
+			c.RunChanged(r.Terminal)
+		}
 	}
+	c.runLooks = seen
 	return nil
 }
 
