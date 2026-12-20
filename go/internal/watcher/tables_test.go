@@ -327,6 +327,39 @@ func TestTheTokenLogsOffsetsLeaveMetasCountAlone(t *testing.T) {
 	}
 }
 
+// The usage poll's and the plan check's times move on every read and no detector reads them: they leave cursors' count alone, and no
+// detector's statement names them.
+func TestThePollsTimesLeaveCursorsCountAlone(t *testing.T) {
+	d, _ := rig(t)
+	count := func() (n int64) {
+		if err := d.QueryRow("SELECT n FROM table_changes WHERE name = 'cursors'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+	for _, q := range []string{
+		"INSERT INTO cursors(name, row_id, updated) VALUES('usage-poll:a', 1, 1), ('plan_checked:a', 1, 1)",
+		"UPDATE cursors SET row_id = 2", "DELETE FROM cursors",
+	} {
+		exec(t, d, q)
+	}
+	if count() != before {
+		t.Fatal("a poll's time moved cursors' count")
+	}
+	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('bgcount:a', 1, 1)")
+	if count() != before+1 {
+		t.Fatal("an agent's background count did not move cursors' count")
+	}
+	for _, x := range detectorsOver(t) {
+		for _, q := range touchedBy(t, x.det, x.db).queries {
+			if s := q.sql + fmt.Sprint(q.args...); strings.Contains(s, "usage-poll:") || strings.Contains(s, "plan_checked:") {
+				t.Errorf("%s reads a poll's time: %s", x.det.Name(), q.sql)
+			}
+		}
+	}
+}
+
 // uncounted are the tables ChatLines reads that count no change: an agent's transcript, looked at once every linesEvery, and the stream's own log.
 var uncounted = []string{"transcript_events", "stream_log"}
 
