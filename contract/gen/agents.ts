@@ -187,6 +187,13 @@ export type AgentView = {
     /** Epoch seconds since that machine is silent (offline, or no link to it): its last heartbeat, or the master's start when it has heard none since. null while it is online and linked. */
     silent_since: number | null;
   } | null;
+  /** The accounts the agent's model cannot run on without usage credits, by account name: no pick starts it there and agent.move there is refused. Empty when none. Read when the view is sent, so a refusal kept since shows on the agent's next agent.changed. Absent from a daemon that does not send it. */
+  model_refused_on?: {
+    /** The account. */
+    account: string;
+    /** Why, as a short label: `Pro plan: no Fable` when its plan cannot run the model (it, or another account of the same plan with usage credits off, had a turn of it refused), `No Fable without usage credits` when only its own refused turn says so. */
+    why: string;
+  }[];
   /** Why the reader's own seat of this agent (another person's agent, which serves them on their accounts) cannot start; their message or task waits and never runs on another person's account. machine_off: the workspace's machine is not held; no_account: they have no account of the agent's vendor logged in on that machine, one added but not logged in counting as none (seat_login is the login that ends it); not_allowed: the workspace's accounts rule leaves out every account of theirs. null when it can start, or the row is no seat. Absent from a daemon that does not send it. */
   seat_wait?: ("machine_off" | "no_account" | "not_allowed") | null;
   /** The login that ends a seat_wait of no_account; null on any other seat_wait. Absent from a daemon that does not send it. */

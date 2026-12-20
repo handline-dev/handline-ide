@@ -61,7 +61,7 @@ What the new-agent form and a model menu offer. tool_models is each tool's model
 
 ### `agent.move`
 
-Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A pin, another vendor, an account that is not logged in or has no room refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.
+Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A pin, another vendor, an account that is not logged in or has no room, or one that cannot run the agent's model (AgentView.model_refused_on: its plan cannot run it without usage credits) refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.
 
 ### `agent.move_cancel`
 

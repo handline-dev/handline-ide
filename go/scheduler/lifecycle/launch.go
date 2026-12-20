@@ -249,13 +249,13 @@ func (l *Launcher) StartsOn(agent, node string) (ok bool, off team.AccountOff) {
 // another tool's account and one not logged in on m.
 func (l *Launcher) pinCause(m machine, agent, pin string) string {
 	allowed, _ := l.accountsRule(agent)
-	refused, _ := l.modelRefused(agent)
+	refused := l.modelRefused(agent)
 	switch {
 	case l.Ports.Vendors.AccountVendor(pin) != l.Ports.Vendors.AgentVendor(agent):
 		return ""
 	case l.othersAccounts(agent)[pin]:
 		return team.OffOtherPerson
-	case refused[pin]:
+	case isRefused(refused, pin):
 		return team.OffNoCredits
 	case allowed != nil && !slices.Contains(allowed, pin):
 		return team.OffRule
@@ -269,7 +269,7 @@ func (l *Launcher) pinCause(m machine, agent, pin string) string {
 // off it: paused, then its model's credits, then the workspace's rule, then being another person's.
 func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff) {
 	allowed, _ := l.accountsRule(agent)
-	refused, _ := l.modelRefused(agent)
+	refused := l.modelRefused(agent)
 	others := l.othersAccounts(agent)
 	best := math.MaxInt
 	for _, a := range paths.ListAccounts(l.Home) {
@@ -282,7 +282,7 @@ func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff
 			rank, cause, out = 3, team.OffOtherPerson, "Another person's account"
 		case allowed != nil && !slices.Contains(allowed, a):
 			rank, cause, out = 2, team.OffRule, "Not in the workspace's accounts rule"
-		case refused[a]:
+		case isRefused(refused, a):
 			rank, cause, out = 1, team.OffNoCredits, "No usage credits for the model"
 		}
 		if rank < best {
@@ -306,11 +306,11 @@ func (l *Launcher) loggedInOn(m machine, acct string) bool {
 
 func (l *Launcher) mayStartOn(m machine, agent string) []string {
 	allowed, _ := l.accountsRule(agent)
-	refused, _ := l.modelRefused(agent)
+	refused := l.modelRefused(agent)
 	others := l.othersAccounts(agent)
 	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
-		if l.loggedInOn(m, a) && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] && !others[a] {
+		if l.loggedInOn(m, a) && (allowed == nil || slices.Contains(allowed, a)) && !isRefused(refused, a) && !others[a] {
 			out = append(out, a)
 		}
 	}
@@ -354,13 +354,18 @@ func (l *Launcher) accountsRule(agent string) ([]string, *team.KeptRule) {
 	return r.Value.([]string), r
 }
 
-// modelRefused is the accounts that cannot run agent's model without usage credits, and the words for it. One that cannot be read is none.
-func (l *Launcher) modelRefused(agent string) (map[string]bool, string) {
-	accts, why, err := team.RefusedAccounts(l.Q, l.Roster, agent)
+// modelRefused is the accounts that cannot run agent's model without usage credits, and why each. One that cannot be read is none.
+func (l *Launcher) modelRefused(agent string) map[string]team.Refusal {
+	accts, err := team.RefusedAccounts(l.Q, l.Roster, agent)
 	if err != nil {
 		l.warn(agent, "model refusals not read: %v", err)
 	}
-	return accts, why
+	return accts
+}
+
+func isRefused(refused map[string]team.Refusal, acct string) bool {
+	_, ok := refused[acct]
+	return ok
 }
 
 // othersAccounts is the accounts another person added, which agent never runs on. When whose they are cannot be read, every account
@@ -390,8 +395,8 @@ func (l *Launcher) leftOut(agent, acct string) string {
 	if l.othersAccounts(agent)[acct] {
 		return "is another person's account"
 	}
-	if refused, why := l.modelRefused(agent); refused[acct] {
-		return why
+	if why, refused := l.modelRefused(agent)[acct]; refused {
+		return why.Words()
 	}
 	allowed, rule := l.accountsRule(agent)
 	if allowed == nil || slices.Contains(allowed, acct) {

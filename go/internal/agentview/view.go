@@ -4,6 +4,8 @@ package agentview
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -567,7 +569,22 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
 		"account_switch": must(e.switchView(row, now)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": e.servers(agent),
 		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "seat_login": seatLogin,
+		"model_refused_on": e.modelRefusedOn(agent),
 	}, nil
+}
+
+// modelRefusedOn is AgentView.model_refused_on: the accounts agent's model cannot run on without usage credits, by name. One that cannot
+// be read is none, as the launcher reads it.
+func (e *Env) modelRefusedOn(agent string) []any {
+	refused, err := team.RefusedAccounts(e.Q, team.NewRosterOn(e.Q, e.Home), agent)
+	if err != nil {
+		e.logf("agent view: " + agent + "'s model refusals not read: " + err.Error())
+	}
+	out := []any{}
+	for _, acct := range slices.Sorted(maps.Keys(refused)) {
+		out = append(out, map[string]any{"account": acct, "why": refused[acct].Short()})
+	}
+	return out
 }
 
 // seatWait is AgentView.seat_wait and seat_login: why agent, a person's seat, cannot start and the login that would let it, both nil when

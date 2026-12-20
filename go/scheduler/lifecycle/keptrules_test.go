@@ -2,12 +2,17 @@ package lifecycle
 
 import (
 	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // keptRig is the launch rig with agents in two workspaces, shop (its lead and bob) and lab, and accounts a, b and c; keys by teamtest name.
@@ -256,7 +261,7 @@ func TestAnAccountThatCannotRunTheAgentsModelIsLeftOutOfEveryPick(t *testing.T) 
 	if got := r.l.ChooseAccount(shop, true, ""); got != "b" {
 		t.Fatalf("a resume on it starts on one that can: %q", got)
 	}
-	if got := r.l.CanChoose(shop, "a").Why; got != "cannot run m1 without usage credits" {
+	if got := r.l.CanChoose(shop, "a").Why; got != "can't run M1 without usage credits" {
 		t.Fatalf("a person's switch: %q", got)
 	}
 	for _, a := range []string{"b", "c"} {
@@ -266,5 +271,32 @@ func TestAnAccountThatCannotRunTheAgentsModelIsLeftOutOfEveryPick(t *testing.T) 
 	}
 	if got := r.l.placed(shop); got != "" {
 		t.Fatalf("none can: %q", got)
+	}
+}
+
+// An account of the plan another account showed cannot run the agent's model, with usage credits off, is left out of the pick, and a
+// person's move there is refused naming the plan.
+func TestAnAccountOfAPlanThatRefusedTheModelIsLeftOutAndAMoveThereSaysThePlan(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	shop := keys["shop"]
+	teamtest.Set(t, r.l.Home, "shop", "model", "claude-fable-5-2")
+	for _, a := range []string{"a", "b", "c"} {
+		plan := map[string]string{"a": "pro", "b": "pro", "c": "max"}[a]
+		if err := db.SetMeta(r.l.Q, "plan_seen:"+a, plan); err != nil {
+			t.Fatal(err)
+		}
+		status := fmt.Sprintf(`{"collected_at": %d, "extra": {"on": false}}`, time.Now().Unix())
+		if err := os.WriteFile(filepath.Join(paths.AccountDir(r.l.Home, a), "status.json"), []byte(status), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.RefuseModel(r.l.Q, "a", "claude-fable-5-2", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.l.placed(shop); got != "c" {
+		t.Fatalf("an account of the refusing plan was picked: %q", got)
+	}
+	if got := r.l.CanChoose(shop, "b").Why; got != "is on the Pro plan, which can't run Fable without usage credits" {
+		t.Fatalf("a person's move: %q", got)
 	}
 }

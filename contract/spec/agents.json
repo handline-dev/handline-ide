@@ -719,6 +719,27 @@
       ],
       "description": "The other machine (a runner) the agent's session is held on, null when it is on this one. Absent from a daemon that does not send it."
      },
+     "model_refused_on": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "account": {
+         "type": "string",
+         "description": "The account."
+        },
+        "why": {
+         "type": "string",
+         "description": "Why, as a short label: `Pro plan: no Fable` when its plan cannot run the model (it, or another account of the same plan with usage credits off, had a turn of it refused), `No Fable without usage credits` when only its own refused turn says so."
+        }
+       },
+       "required": [
+        "account",
+        "why"
+       ]
+      },
+      "description": "The accounts the agent's model cannot run on without usage credits, by account name: no pick starts it there and agent.move there is refused. Empty when none. Read when the view is sent, so a refusal kept since shows on the agent's next agent.changed. Absent from a daemon that does not send it."
+     },
      "seat_wait": {
       "oneOf": [
        {
@@ -2009,7 +2030,7 @@
   },
   {
    "name": "agent.move",
-   "summary": "Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A pin, another vendor, an account that is not logged in or has no room refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.",
+   "summary": "Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A pin, another vendor, an account that is not logged in or has no room, or one that cannot run the agent's model (AgentView.model_refused_on: its plan cannot run it without usage credits) refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.",
    "paramStructure": "by-name",
    "params": [
     {
