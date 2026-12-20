@@ -184,7 +184,7 @@ var Defs = []Def{
 	// Accounts
 	{Key: AccountSplitKey, Label: "Place agents on the account with room", Group: "Accounts", Scopes: []string{Person}, Kind: Choice,
 		Choices: team.AccountSplits, Default: config.SplitManual, store: storePerson},
-	cfg(config.UsagePolicy.Key, "Usage policy", "Accounts", only),
+	cfg(config.UsagePolicy.Key, "Use accounts", "Accounts", only),
 	rule(team.RuleAccounts, "Accounts", "Accounts", List),
 	// Load
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
@@ -218,7 +218,7 @@ var Defs = []Def{
 	ranged(account("plan_fee", "Plan fee", Number, nil), 0, usage.MaxFee),
 	// General
 	field("look", "Look", "General", Text, nil),
-	cfg(config.ProjectsFolder.Key, "New project folder", "General", only),
+	cfg(config.ProjectsFolder.Key, "New workspace folder", "General", only),
 	cfg(config.RecentAsks.Key, "Recent asks", "General", only),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }

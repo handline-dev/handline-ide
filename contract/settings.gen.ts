@@ -39,7 +39,7 @@ export const SETTINGS = {
   "session_mode": { label: "Session mode", group: "Sessions", scopes: ["workspace","agent"], kind: "choice", choices: ["terminal","chat"], default: "", effect: "next_session" },
   "repo": { label: "Repository", group: "Sessions", scopes: ["agent"], kind: "text", default: null, effect: "next_session" },
   "account_split": { label: "Place agents on the account with room", group: "Accounts", scopes: ["person"], kind: "choice", choices: ["auto","manual"], default: "manual", effect: "none" },
-  "usage_policy": { label: "Usage policy", group: "Accounts", scopes: ["cluster"], kind: "choice", choices: ["pace","fast"], default: "pace", effect: "none" },
+  "usage_policy": { label: "Use accounts", group: "Accounts", scopes: ["cluster"], kind: "choice", choices: ["pace","fast"], default: "pace", effect: "none" },
   "accounts": { label: "Accounts", group: "Accounts", scopes: ["cluster","workspace"], kind: "list", default: null, effect: "told" },
   "agent_cap": { label: "Agents at once in the workspace", group: "Load", scopes: ["cluster","workspace"], kind: "int", min: 0, default: null, effect: "told" },
   "cluster_name": { label: "Name", group: "Cluster", scopes: ["cluster"], kind: "text", default: null, effect: "none" },
@@ -65,7 +65,7 @@ export const SETTINGS = {
   "cycle_end": { label: "Last day of the cycle", group: "Account", scopes: ["account"], kind: "text", default: null, effect: "none" },
   "plan_fee": { label: "Plan fee", group: "Account", scopes: ["account"], kind: "number", min: 0, max: 100000, default: null, effect: "none" },
   "look": { label: "Look", group: "General", scopes: ["agent"], kind: "text", default: null, effect: "none" },
-  "projects_folder": { label: "New project folder", group: "General", scopes: ["cluster"], kind: "text", default: null, effect: "none" },
+  "projects_folder": { label: "New workspace folder", group: "General", scopes: ["cluster"], kind: "text", default: null, effect: "none" },
   "recent_asks": { label: "Recent asks", group: "General", scopes: ["cluster"], kind: "bool", default: true, effect: "none" },
   "update_channel": { label: "Update channel", group: "General", scopes: ["device"], kind: "choice", choices: ["stable","nightly","canary"], default: null, effect: "none" },
 } as const satisfies Record<string, SettingDef>;
