@@ -8,6 +8,8 @@ import type { OfficeLayout } from '#src/town/offer.ts';
 import type { Box } from '#src/town/people.ts';
 import { boxAround } from '#src/town/projected.ts';
 import type { Arranging } from '#src/town/useArrange.ts';
+import { Layer } from '#src/town/Layer.tsx';
+import type { Drawn } from '#src/town/office.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
 type ToPixel = (x: number, y: number, z: number) => [number, number];
@@ -151,6 +153,19 @@ export function ArrangeOver({ scale, ...over }: Over & { scale: number }) {
           </IconButton>
         )}
       </div>
+    </>
+  );
+}
+
+/** Both of Arrange's layers over the office: what is put on the floor, and the picked piece's outline and bar over it. */
+export function ArrangeLayers({ a, layout, drawn, scale }: { a: Arranging; layout: OfficeLayout; drawn: Drawn; scale: number }) {
+  const toPixel = drawn.ground.toPixel;
+  return (
+    <>
+      <Layer drawn={drawn} scale={scale}>
+        <ArrangeFloor a={a} layout={layout} drawn={drawn.plan.stood} toPixel={toPixel} />
+      </Layer>
+      <ArrangeOver a={a} layout={layout} tall={drawn.plan.tall} toPixel={toPixel} scale={scale} />
     </>
   );
 }

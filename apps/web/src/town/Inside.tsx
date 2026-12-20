@@ -41,7 +41,7 @@ import { SPOT_PAD, type SpotKeys } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { holdsDrawn, useArrangeAsked, useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
-import { ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
+import { ArrangeLayers } from '#src/town/Arrange.tsx';
 import { ArrangePanel, type OfficeShape } from '#src/town/ArrangePanel.tsx';
 import { Hanging, hangsOn } from '#src/town/Hanging.tsx';
 import { OfficeHistory } from '#src/town/OfficeHistory.tsx';
@@ -319,6 +319,8 @@ function InRoom({
   } else if (through && (!swing || (swing.crowd && swing.way === 'shut'))) setSwing({ way: 'open', out: through === 'out', crowd: true });
   else if (!through && swing?.crowd && swing.way === 'open') setSwing({ way: 'shut', out: swing.out, crowd: true });
   // How each moves and what its screen shows, from the newest people: the drawing is not made again for it.
+  // Those standing in line by the door carry a mark too.
+  const marked = [...house.people, ...(house.visitors ?? [])];
   const kinds = new Map(house.people.map((p) => [p.key, screenKind(p.motion, { page: !!p.pages?.length })]));
   const things = thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) });
   // As they stand when a walk ends, not when it was clicked.
@@ -412,17 +414,10 @@ function InRoom({
                   </OfficePicture>
                   <Layer drawn={drawn} scale={scale}>
                     <Bubbles drawn={drawn} crowd={crowd} />
-                    <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
+                    <Marks drawn={drawn} crowd={crowd} people={marked} scale={scale} cheers={cheers} />
                     {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
                   </Layer>
-                  {a && editing && (
-                    <>
-                      <Layer drawn={drawn} scale={scale}>
-                        <ArrangeFloor a={a} layout={editing.layout} drawn={drawn.plan.stood} toPixel={drawn.ground.toPixel} />
-                      </Layer>
-                      <ArrangeOver a={a} layout={editing.layout} tall={drawn.plan.tall} toPixel={drawn.ground.toPixel} scale={scale} />
-                    </>
-                  )}
+                  {a && editing && <ArrangeLayers a={a} layout={editing.layout} drawn={drawn} scale={scale} />}
                 </div>
               </KindsOf>
               {!demo && !open && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}

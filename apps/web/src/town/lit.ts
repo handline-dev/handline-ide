@@ -1,4 +1,5 @@
 // What a lit thing of an office is (Spotlight.tsx): the box round it, from the drawing's cast. Pure, for the tests.
+import { HAND_R, handAt } from '#src/town/marks.ts';
 import { figureSpan, type Box, type Cast } from '#src/town/people.ts';
 
 /** Picture pixels kept clear round what is lit. */
@@ -18,7 +19,7 @@ export const hull = (parts: Box[]): Box => {
 };
 
 /** What `spot` names in the cast (a person's key, or `mine` for the founder's desk): its figure from the top of its head, its name, its
- *  bubble, and its own end of its desk while it sits at it, as one box; and where the founder stands by it. Neighbours beside it and,
+ *  bubble or Your turn hand, and its own end of its desk while it sits at it, as one box; and where the founder stands by it. Neighbours beside it and,
  *  facing us over a desk, the one sitting across stay out. */
 export function litOf(cast: Cast, spot: string): { box: Box; at: [number, number] } | null {
   if (spot === 'mine') return cast.mine ? { box: cast.mine, at: cast.mine.at } : null;
@@ -40,7 +41,10 @@ export function litOf(cast: Cast, spot: string): { box: Box; at: [number, number
   const sits = !!desk && body.some((b) => touch(b, desk));
   const label: Box[] = name ? [{ x: name.x, y: name.up ? name.y - NAME_H : name.y, w: 0, h: NAME_H }] : [];
   const bubbles = cast.bubbles.filter((b) => b.key === spot);
-  const lit = hull([...body, ...label, ...bubbles]);
+  const asks = cast.figures.find((f) => f.person.key === spot && f.person.activity === 'you')?.person;
+  const hand = head && asks && handAt(head, !!asks.visit);
+  const marks = hand ? [{ x: hand.x - HAND_R, y: hand.y - HAND_R, w: 2 * HAND_R, h: 2 * HAND_R }] : [];
+  const lit = hull([...body, ...label, ...bubbles, ...marks]);
   if (!sits) return { box: lit, at };
   // Its own end of the desk, only the columns its body takes; seen from behind, nothing below its seat.
   const [bx0, bx1] = [Math.min(...body.map((b) => b.x)), Math.max(...body.map((b) => b.x + b.w))];

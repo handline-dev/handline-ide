@@ -3,16 +3,29 @@
 import { effortWord, modelWord, ACTIVITY_WORD, type Activity } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { type Person } from '#src/town/model.ts';
-import { onViewer } from '#src/ui/waitWords.ts';
+import { onViewer, type Waited } from '#src/ui/waitWords.ts';
 
 /** The mark over a person: a pause sign on hold, a warning when stopped on a fault, at rest waiting on another's task an hourglass,
- *  or the Your turn hand (`waits-you`) when one of those tasks waits on the viewer `me` (not one they put off). */
-export type Mark = 'held' | 'error' | 'waits' | 'waits-you';
+ *  and the Your turn hand (`you`) when it asks the viewer `me` something, or at rest one of the tasks it waits on is on them (not one
+ *  they put off). */
+export type Mark = 'held' | 'error' | 'waits' | 'you';
 export function markOf(p: Pick<Person, 'activity' | 'waits'>, me: string): Mark | null {
-  if (p.activity === 'held' || p.activity === 'error') return p.activity;
+  if (p.activity === 'held' || p.activity === 'error' || p.activity === 'you') return p.activity;
   if (p.activity !== 'resting' || !p.waits) return null;
-  return p.waits.some((t) => onViewer(t, me)) ? 'waits-you' : 'waits';
+  return p.waits.some((t) => onViewer(t, me)) ? 'you' : 'waits';
 }
+
+/** How far the Your turn hand reaches from its middle, in picture pixels: larger than the other marks, as it asks for the viewer. */
+export const HAND_R = 7;
+/** The middle of the Your turn hand about the top middle of a head `head`: beside it, clear of a name over the head, or right over it
+ *  for one standing in line (`inLine`), whose neighbour stands where beside would be. */
+export const handAt = (head: At, inLine = false): At =>
+  inLine ? { x: head.x, y: head.y - HAND_R - 1.5 } : { x: head.x + 11, y: head.y + 2 };
+
+/** The tasks a person's card names under Your turn while it asks the viewer `me`: those it waits on (AgentView.waits_on) that are on
+ *  them, none put off. */
+export const asksOf = (p: Pick<Person, 'activity'>, tasks: readonly Waited[] | null | undefined, me: string): Waited[] =>
+  p.activity === 'you' ? (tasks ?? []).filter((t) => onViewer(t, me)) : [];
 
 const STUCK: Activity[] = ['held', 'error'];
 

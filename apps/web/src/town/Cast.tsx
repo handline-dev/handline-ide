@@ -1,6 +1,6 @@
 // The people in an office's picture (Inside.tsx): each seated or standing where its place is, or walking to a new one (crowd.ts), and the
 // founder among them, all drawn back to front so whoever is nearer covers whoever is behind; the names under them; the bubbles of those
-// waiting for the founder.
+// with mail for the founder.
 import { useRead } from '@handline/app-data';
 import type { AgentLook } from '@handline/client';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -15,7 +15,7 @@ import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { shadowAt, type Box, type Cast, type Figure } from '#src/town/people.ts';
 import { PEOPLE, hashOf } from '@handline/app-core/look';
 import { visitTag } from '#src/town/visitors.ts';
-import { BUBBLE, MAIL_BUBBLE } from '#src/town/sheet.ts';
+import { MAIL_BUBBLE } from '#src/town/sheet.ts';
 import { STANDING, walking } from '#src/town/poses.ts';
 import { worn } from '#src/town/dress.ts';
 import { outlineDots } from '#src/town/outline.ts';
@@ -225,7 +225,7 @@ function figureSprites({ person, look, box, pose, cut, rule, glow, x, z }: Figur
   ];
 }
 
-/** The bubbles over those waiting for the founder and those with mail for them, once they sit. */
+/** The bubbles over those with mail for the founder, once they sit. */
 export function Bubbles({ drawn, crowd }: { drawn: Drawn; crowd: Crowd }) {
   const walking = useWalking(crowd);
   const root = useRef<SVGGElement>(null);
@@ -236,7 +236,7 @@ export function Bubbles({ drawn, crowd }: { drawn: Drawn; crowd: Crowd }) {
         .filter((b) => !walking.has(b.key))
         .map((b) => (
           <g key={b.key} data-at={b.key}>
-            <image href={b.mail ? MAIL_BUBBLE : BUBBLE} width={b.w} height={b.h} style={PIXEL} />
+            <image href={MAIL_BUBBLE} width={b.w} height={b.h} style={PIXEL} />
           </g>
         ))}
     </g>

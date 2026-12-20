@@ -5,6 +5,7 @@ import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { TEAM_SEEDS } from '#src/seeds-teams.ts';
 import { newSession } from '#src/session.ts';
+import { FOUNDER } from '#src/founder.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -141,6 +142,14 @@ function talk(d: FakeDaemon, name: string) {
     }
 }
 
+/** The agent that asks the founder in town-asks, and its tasks on the founder's turn: number, title and what each asks. */
+const ASKER = 'shop.copy';
+const ASKS: [number, string, string][] = [
+  [9830, 'Product page copy: the headline for the spring sale', 'Headline: A "Spring is here" or B "Fresh for spring"?'],
+  [9831, 'Checkout: the wording of the refund line', 'Say "30 days" or "a month"?'],
+  [9832, 'Newsletter: which three products lead', 'OK to lead with the new bags?'],
+];
+
 export const TOWN_SEEDS: Record<string, Seed> = {
   ...TEAM_SEEDS,
   town: (d) => {
@@ -180,6 +189,18 @@ export const TOWN_SEEDS: Record<string, Seed> = {
       if (state === 'running') d.chat.setTurn(name, { running: true });
     });
     talk(d, 'billing');
+  },
+  /** shop.copy, at its prompt asking the founder, holds three tasks on the founder's turn, its own among them: its card names two with
+   *  their asks and counts the third. */
+  'town-asks': (d) => {
+    const s = d.sessions.get(ASKER);
+    if (!s) return;
+    const since = new Date(Date.now() - 15 * 60_000).toISOString();
+    for (const [id, title, ask] of ASKS) {
+      const turn = { agent: FOUNDER, ask, comment: null, by: ASKER, since, on_pass: null, evidence: null, edited: null, earlier: [] };
+      d.tasks.seed({ id, from: 'human', to: ASKER, title, state: 'doing', created: since, turns: [turn], acting: FOUNDER });
+    }
+    s.fx.task = { id: ASKS[0][0], title: ASKS[0][1] };
   },
   /** An agent of no workspace, idle at its prompt: Town stands it at the HQ. */
   'no-workspace': (d) => {

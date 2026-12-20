@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@handline/app-core/shared';
-import { cutTo, kindOf, loadOf, markOf, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
+import { asksOf, cutTo, kindOf, loadOf, markOf, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
 import { POP_LETTERS, POP_MS, popsOf, saidOf, spoken, worded } from '#src/town/pops.ts';
 
@@ -25,18 +25,28 @@ const person = ({
 });
 
 describe('the mark over a person', () => {
-  it('is for one on hold or stopped, or at rest waiting on another task', () => {
+  it('is for one on hold, stopped, asking the viewer, or at rest waiting on another task', () => {
     const all: Activity[] = ['working', 'waking', 'you', 'held', 'error', 'resting'];
-    expect(all.map((activity) => markOf({ activity }, 'me'))).toEqual([null, null, null, 'held', 'error', null]);
+    expect(all.map((activity) => markOf({ activity }, 'me'))).toEqual([null, null, 'you', 'held', 'error', null]);
     const waits = [{ task: 7, state: 'doing' as const, acting: 'a2', for: 6 }];
-    expect(all.map((activity) => markOf({ activity, waits }, 'me'))).toEqual([null, null, null, 'held', 'error', 'waits']);
+    expect(all.map((activity) => markOf({ activity, waits }, 'me'))).toEqual([null, null, 'you', 'held', 'error', 'waits']);
   });
 
   it("is the viewer's turn only when a waited task is on them and not put off", () => {
     const mine = { task: 7, state: 'doing' as const, acting: 'me', for: 6 };
-    expect(markOf({ activity: 'resting', waits: [mine] }, 'me')).toBe('waits-you');
+    expect(markOf({ activity: 'resting', waits: [mine] }, 'me')).toBe('you');
     expect(markOf({ activity: 'resting', waits: [{ ...mine, later: '2026-01-01T13:20:00Z' }] }, 'me')).toBe('waits');
     expect(markOf({ activity: 'resting', waits: [mine] }, 'other')).toBe('waits');
+  });
+});
+
+describe('the asks a person card names', () => {
+  it('are the waited tasks on the viewer, none put off, only while it asks them', () => {
+    const mine = { task: 7, state: 'waiting' as const, acting: 'me', for: 7 };
+    const tasks = [mine, { ...mine, task: 8, later: '2026-01-01T13:20:00Z' }, { ...mine, task: 9, acting: 'a2', state: 'doing' as const }];
+    expect(asksOf({ activity: 'you' }, tasks, 'me').map((t) => t.task)).toEqual([7]);
+    expect(asksOf({ activity: 'resting' }, tasks, 'me')).toEqual([]);
+    expect(asksOf({ activity: 'you' }, null, 'me')).toEqual([]);
   });
 });
 

@@ -13,8 +13,8 @@ import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { Face } from '#src/town/face.tsx';
-import { kindOf, markOf, stepsOf, waitingOf } from '#src/town/marks.ts';
-import { WaitsRows } from '#src/ui/WaitsOn.tsx';
+import { asksOf, kindOf, markOf, stepsOf, waitingOf } from '#src/town/marks.ts';
+import { AsksRows, WaitsRows } from '#src/ui/WaitsOn.tsx';
 import { type Person } from '#src/town/model.ts';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { useMe } from '@handline/app-react';
@@ -78,7 +78,10 @@ export function PersonCard({
   const why = stuck && p.why?.trim() !== ACTIVITY_WORD[p.activity] ? p.why?.trim() : null;
   const me = useMe();
   const mark = markOf(p, me);
-  const waits = mark === 'waits' || mark === 'waits-you' ? p.waits : null;
+  const waits = mark === 'waits' || mark === 'you' ? p.waits : null;
+  // What it asks the viewer, each task with its ask, its own first: named there, not again as what it does.
+  const asks = asksOf(p, agent?.waits_on?.tasks, me).sort((x, y) => Number(y.task === p.task) - Number(x.task === p.task));
+  const told = asks.some((t) => t.task === p.task);
   // On the sofa, its prompt cache gone: asleep, as the IDE says, and waking it starts a fresh session from its handoff note.
   const sofa = placeOf(p) === 'sofa';
   const act = sofa ? 'asleep' : p.activity;
@@ -106,14 +109,17 @@ export function PersonCard({
           <BesideList agent={merged} />
         </div>
       ) : (
-        doing && (
+        doing &&
+        !told && (
           <p className="line-clamp-2">
             <Linked text={doing} />
           </p>
         )
       )}
       <Progress person={p} />
-      {waits ? (
+      {asks.length > 0 ? (
+        <AsksRows tasks={asks} />
+      ) : waits ? (
         <WaitsRows agent={p.key} tasks={waits} />
       ) : (
         <div className="flex items-start gap-1.5">

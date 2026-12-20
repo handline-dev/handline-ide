@@ -1,9 +1,14 @@
-// Why an agent at rest waits: one line at its chat's foot, rows in its hover cards, both naming the tasks in one order (waitOrder).
+// Why an agent at rest waits: one line at its chat's foot, rows in its hover cards, both naming the tasks in one order (waitOrder); and
+// what it asks the viewer, a row per task with its ask.
 import { useNameOf, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
-import { isPersonKey, type LaterAt, laterWhen } from '@handline/app-core/shared';
+import { isPerson, isPersonKey, type LaterAt, laterWhen } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { Hourglass } from 'lucide-react';
+import { taskOf } from '#src/layout/kinds.tsx';
+import { useOpenable } from '#src/layout/openable.tsx';
+import { goToTurnOf } from '#src/tools/TaskTurn.ts';
+import { STATE } from '#src/ui/taskLook.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { onViewer, type Shown, waitOrder, type Waited } from '#src/ui/waitWords.ts';
 
@@ -116,5 +121,55 @@ export function WaitsRows({ agent, tasks }: { agent: string; tasks: readonly Wai
       ))}
       {shown.length > CARD_ROWS && <span className="text-muted">+{shown.length - CARD_ROWS} more</span>}
     </div>
+  );
+}
+
+/** How many asks a hover card lists before "+N more". */
+const ASK_ROWS = 2;
+
+/** The first line with words of what a task's open turn asks the viewer `me`, as the Tasks list shows it after "Your turn:"; none
+ *  while the turn on top is not theirs. */
+export const askOf = (t: Task | undefined, me: string): string | undefined =>
+  t?.turns?.length && isPerson(t.acting ?? '', me)
+    ? t.turns
+        ?.at(-1)
+        ?.ask?.split('\n')
+        .find((l) => l.trim())
+    : undefined;
+
+/** A hover card's "Your turn · N": a row per task on the viewer, its number and title over its ask; a click opens it at the ask. */
+export function AsksRows({ tasks }: { tasks: readonly Waited[] }) {
+  const Hand = STATE.waiting.icon;
+  const read = useTasks({ ids: tasks.map((t) => t.task) }).data?.items;
+  return (
+    <div className="flex flex-col text-xs">
+      <span className="flex items-center gap-1.5 font-medium text-waiting">
+        <Hand size={12} aria-hidden />
+        {STATE.waiting.word} · {tasks.length}
+      </span>
+      {tasks.slice(0, ASK_ROWS).map((w) => (
+        <AskRow key={w.task} id={w.task} task={read?.find((t) => t.id === w.task)} />
+      ))}
+      {tasks.length > ASK_ROWS && <span className="pl-4.5 text-muted">+{tasks.length - ASK_ROWS} more</span>}
+    </div>
+  );
+}
+
+function AskRow({ id, task }: { id: number; task: Task | undefined }) {
+  const opens = useOpenable(taskOf(id), { onOpen: () => goToTurnOf(id) });
+  const me = useMe();
+  const ask = askOf(task, me);
+  return (
+    <button
+      type="button"
+      {...opens}
+      className="-mx-1 flex min-w-0 flex-col rounded-sm py-0.5 pr-1 pl-5.5 text-left outline-none hover:bg-hover focus-visible:bg-hover"
+    >
+      <span className="w-full truncate">
+        <span className="mr-1 text-muted tabular-nums">T{id}</span>
+        <span className="text-fg">{task?.title}</span>
+      </span>
+      {ask && <span className="line-clamp-2 w-full text-waiting">{ask}</span>}
+    </button>
   );
 }

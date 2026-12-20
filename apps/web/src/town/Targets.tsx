@@ -3,6 +3,7 @@
 // fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import type { AgentLook, AgentView } from '@handline/client';
 import { Plus } from 'lucide-react';
 import { useState, type DragEvent, useRef, type MouseEvent } from 'react';
@@ -15,7 +16,7 @@ import { dragsOpen } from '#src/ui/dnd.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 import { useFounder, type Founder } from '#src/town/founder.tsx';
-import { tipOf } from '#src/town/marks.ts';
+import { asksOf, tipOf } from '#src/town/marks.ts';
 import type { House, Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { type Box, type Cast } from '#src/town/people.ts';
@@ -76,8 +77,10 @@ function PersonTarget({
   const set = useSetGoing(person.key);
   const going = set?.go === 'wake' ? null : set;
   const changed = useChanged(person.key, resting);
+  const me = useMe();
   // A card with a button or a task to open takes the pointer, so the pointer can cross to it.
-  const takes = !!going || !!changed || beside || /\bT\d{2,}\b/.test(`${person.why ?? ''} ${person.doing ?? ''}`);
+  const tasks = asksOf(person, agent?.waits_on?.tasks, me).length > 0 || /\bT\d{2,}\b/.test(`${person.why ?? ''} ${person.doing ?? ''}`);
+  const takes = !!going || !!changed || beside || tasks;
   const open = resting && !quiet && !used;
   const endRest = () => {
     // A card that shows with a button is closed by its own leave, so the pointer can cross to it; any other rest ends here.

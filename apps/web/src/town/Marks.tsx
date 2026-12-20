@@ -1,10 +1,10 @@
-// What an office shows over its people (marks.ts, pops.ts decide): a pause sign on hold, an hourglass or the Your turn hand at rest
-// on another's task, a red warning on a fault, a task's steps as a
+// What an office shows over its people (marks.ts, pops.ts decide): a pause sign on hold, an hourglass at rest on another's task, the
+// Your turn hand on one that asks the viewer, a red warning on a fault, a task's steps as a
 // bar, and a speech bubble while one speaks. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
 import { useRef } from 'react';
 import { useMe } from '@handline/app-react';
 import { useWalking, type Crowd } from '#src/town/crowd.ts';
-import { markOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
+import { HAND_R, handAt, markOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { NAME_HALO, NAME_INK, NAME_MUTED, STEP_DONE, STEP_LEFT } from '#src/town/palette.ts';
@@ -46,18 +46,18 @@ function Waiting() {
   );
 }
 
-/** The task pill's Your turn, a hand on the waiting colour: at rest until a task that is the viewer's turn is done. */
+/** The task pill's Your turn, a hand on the waiting colour: it asks the viewer something, or rests until a task on them is done. */
 function YourTurn() {
   const Hand = STATE.waiting.icon;
   return (
     <>
-      <circle r={5.4} fill="var(--warning)" stroke={NAME_INK} strokeWidth={0.7} />
-      <Hand x={-3.9} y={-3.9} size={7.8} strokeWidth={2.4} color={NAME_HALO} />
+      <circle r={HAND_R} fill="var(--warning)" stroke={NAME_INK} strokeWidth={0.7} />
+      <Hand x={-5} y={-5} size={10} strokeWidth={2.4} color={NAME_HALO} />
     </>
   );
 }
 
-/** A red warning triangle: stopped on a fault. Not the orange speech bubble of one waiting for the founder. */
+/** A red warning triangle: stopped on a fault. */
 function Warning() {
   const d = 'M0 -4.8L5.2 3.9H-5.2Z';
   return (
@@ -70,11 +70,12 @@ function Warning() {
   );
 }
 
-/** A person's mark beside the head whose top's middle is `head`, where the bubble of one waiting for the founder goes. */
-function StateMark({ mark, head }: { mark: Mark; head: At }) {
+/** A person's mark beside the head whose top's middle is `head`, or over it for one standing in line (`inLine`). */
+function StateMark({ mark, head, inLine }: { mark: Mark; head: At; inLine: boolean }) {
+  const at = mark === 'you' ? handAt(head, inLine) : { x: head.x + 9, y: head.y };
   return (
-    <g className="pointer-events-none" transform={`translate(${head.x + 9} ${head.y})`}>
-      {mark === 'held' ? <Paused /> : mark === 'error' ? <Warning /> : mark === 'waits-you' ? <YourTurn /> : <Waiting />}
+    <g className="pointer-events-none" transform={`translate(${at.x} ${at.y})`}>
+      {mark === 'held' ? <Paused /> : mark === 'error' ? <Warning /> : mark === 'you' ? <YourTurn /> : <Waiting />}
     </g>
   );
 }
@@ -131,9 +132,9 @@ function Speech({ pop, head, w, scale }: { pop: Pop; head: At; w: number; scale:
   );
 }
 
-/** Over the people of an office, once they sit: the mark of each one on hold or stopped, the steps of the task of each one at
+/** Over the people of an office, once they sit: the mark of each one on hold, stopped, waiting or asking, the steps of the task of each one at
  *  work, a speech bubble while it speaks (in place of the steps while it shows), and a cheer over each one that just finished
- *  a task (in place of everything else). `people` is the newest. */
+ *  a task (in place of everything else). `people` is the newest, those standing in line among them. */
 export function Marks({
   drawn,
   crowd,
@@ -160,7 +161,7 @@ export function Marks({
     if (cheer) return <Cheer key={`${h.key}:${cheer}`} x={0} y={0} began={cheer} />;
     const p = byKey.get(h.key);
     const mark = p && markOf(p, me);
-    if (mark) return <StateMark key={h.key} mark={mark} head={{ x: 0, y: 0 }} />;
+    if (mark) return <StateMark key={h.key} mark={mark} head={{ x: 0, y: 0 }} inLine={!!p.visit} />;
     const steps = p?.activity === 'working' && stepsOf(p.steps);
     if (!steps || pops.some((pop) => pop.key === h.key)) return null;
     return <Steps key={h.key} steps={steps} x={0} y={-3} />;

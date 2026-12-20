@@ -32,6 +32,19 @@ describe('litOf', () => {
     expect(box).toEqual({ x: span.x, y: 44, w: 129 - span.x, h: 92 + 10 - 44 });
   });
 
+  it('lights the Your turn hand of one that asks, beside its head, or over it while it stands in line', () => {
+    const cast = empty();
+    const p = add(cast, 'a', { cx: 100, top: 40, head: 50, name: 92 });
+    cast.spots.push({ ...cell(100, 40), person: p, at: [1, 1] });
+    p.activity = 'you';
+    // The hand's middle is 11 right of the head's top middle and 2 down: it reaches to x 118 and y 45.
+    const { box } = litOf(cast, 'a')!;
+    expect(box.y).toBeCloseTo(45);
+    expect(box.x + box.w).toBeCloseTo(118);
+    p.visit = { tag: 'a' };
+    expect(litOf(cast, 'a')!.box.y).toBeCloseTo(50 - 1.5 - 2 * 7);
+  });
+
   it('lights its own end of the desk, not the one sitting across or beside', () => {
     const cast = empty();
     // Facing us over a desk from y 80 to 120, its name over it; another sits across with its head at 100, a third beside at x 140.
