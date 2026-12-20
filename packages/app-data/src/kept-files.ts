@@ -46,7 +46,7 @@ export async function dropAllKept(agent: string) {
 }
 
 /** What was kept for `agent`, read back as dropped entries and taken off the list (adding them keeps them again). An entry whose
- * blobs are gone is left out. */
+ * blobs are gone is left out. Only the entries read are taken: one kept while their blobs are read stays, with its blobs. */
 export async function takeKept(agent: string): Promise<Dropped[]> {
   const list = read(agent);
   if (!list.length) return [];
@@ -60,6 +60,11 @@ export async function takeKept(agent: string): Promise<Dropped[]> {
         files: e.files.map((f, i) => ({ path: f.path, file: new File([blobs[i]!], f.name, { type: f.type }) })),
       });
   }
-  await dropAllKept(agent);
+  const taken = new Set(list.map((e) => e.id));
+  const left = read(agent).filter((e) => !taken.has(e.id));
+  write(agent, left.length ? left : undefined);
+  const keys = await port().files.keys(prefix(agent));
+  const kept = new Set(read(agent).map((e) => e.id));
+  for (const k of keys) if (!kept.has(k.slice(prefix(agent).length).split(':')[0])) void port().files.drop(k);
   return out;
 }

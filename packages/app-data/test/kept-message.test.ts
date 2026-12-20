@@ -26,3 +26,14 @@ it('an entry whose file is gone is left out', async () => {
   files.clear();
   expect(await takeKept('ui')).toEqual([]);
 });
+
+it('a file kept while the kept ones are read back stays kept, with its file', async () => {
+  keepAdded('ui', added('a.txt'));
+  const taking = takeKept('ui');
+  keepAdded('ui', added('b.txt'));
+  expect((await taking).map((d) => d.name)).toEqual(['a.txt']);
+  expect(files.size).toBe(1);
+  const [back, ...more] = await takeKept('ui');
+  expect([back.name, await back.files[0].file.text(), more]).toEqual(['b.txt', 'hi', []]);
+  expect([files.size, kept.size]).toEqual([0, 0]);
+});
