@@ -8,14 +8,8 @@ export function handleMacAccess(origin: string): void {
   const access = new MacAccess(origin, {
     platform: process.platform,
     bundleId: app.isPackaged ? 'dev.handline.app' : null,
-    granted: (a) =>
-      a === 'screen'
-        ? systemPreferences.getMediaAccessStatus('screen') === 'granted'
-        : systemPreferences.isTrustedAccessibilityClient(false),
-    request: async (a) => {
-      if (a === 'screen') await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } });
-      else systemPreferences.isTrustedAccessibilityClient(true);
-    },
+    granted: () => systemPreferences.getMediaAccessStatus('screen') === 'granted',
+    request: async () => void (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })),
     run: (file, args) =>
       new Promise((resolve, reject) => execFile(file, args, { timeout: 5000 }, (err) => (err ? reject(err) : resolve()))),
     openExternal: (url) => shell.openExternal(url),

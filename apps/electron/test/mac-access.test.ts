@@ -12,7 +12,7 @@ function make(platform = 'darwin') {
   const d: AccessDeps = {
     platform,
     bundleId: 'dev.handline.app',
-    granted: (a) => a === 'screen',
+    granted: () => true,
     request: async (a) => void calls.push(`request ${a}`),
     run: async (file, args) => void calls.push([file, ...args].join(' ')),
     openExternal: async (url) => void calls.push(`open ${url}`),
@@ -21,7 +21,7 @@ function make(platform = 'darwin') {
 }
 
 test('read gives macOS answer per grant, none off a Mac, and refuses another page', () => {
-  assert.deepEqual(make().m.read(top), { ok: true, access: { screen: true, accessibility: false } });
+  assert.deepEqual(make().m.read(top), { ok: true, access: { screen: true } });
   assert.deepEqual(make('linux').m.read(top), { ok: true, access: {} });
   assert.equal(make().m.read(other).ok, false);
 });
@@ -41,5 +41,6 @@ test('notifications fix only opens its pane; an unknown grant is refused', async
   await m.fix(top, { access: 'notifications' });
   assert.deepEqual(calls, ['open x-apple.systempreferences:com.apple.Notifications-Settings.extension']);
   assert.equal((await m.fix(top, { access: 'camera' })).ok, false);
+  assert.equal((await m.fix(top, { access: 'accessibility' })).ok, false);
   assert.equal((await m.fix(other, { access: 'screen' })).ok, false);
 });
