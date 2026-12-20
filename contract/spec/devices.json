@@ -1251,7 +1251,7 @@
     "build",
     "app"
    ],
-   "description": "The row's Update: it updates that machine alone. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as the owner's machines do by themselves, and a Mac app that runs another version than the master's release installs that release (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. A person updates their own devices, the owner and an agent the owner's, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build and release, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls."
+   "description": "The row's Update: it updates that machine alone. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as the owner's machines do by themselves, and a Mac app that runs another version than the master's release installs that release (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. A person and the agents that work for them update the person's own devices, and any owner and their agents the main computer, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build and release, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls."
   },
   {
    "name": "app.state",
@@ -1374,7 +1374,7 @@
     "state",
     "board"
    ],
-   "description": "A device's page's Make master, on the master. Only the owner, for a machine of theirs that joined, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; one not linked to this master now, gate `node`. This master checks it can hand over to it as node.handover does (gates `copy`, `device`, `door`), and that machine checks it can take over as node.promote does (gates `state`, `board`, `door`, `copy`) and answers; then it does what node.promote does there: this master hands over (node.handover) and joins it as a runner. The answer comes before the move, which the page sees as the master going and the new one answering."
+   "description": "A device's page's Make master, on the master. Only an owner (gate `role`), for a machine of their own that joined, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; one not linked to this master now, gate `node`. This master checks it can hand over to it as node.handover does (gates `copy`, `device`, `door`), and that machine checks it can take over as node.promote does (gates `state`, `board`, `door`, `copy`) and answers; then it does what node.promote does there: this master hands over (node.handover) and joins it as a runner. The answer comes before the move, which the page sees as the master going and the new one answering."
   },
   {
    "name": "device.rename",
@@ -1433,7 +1433,7 @@
     "network",
     "name"
    ],
-   "description": "The cluster owner only. A name another device of the cluster has, letters compared regardless of case, is refused, gate `name` (\"Another device is called <name>\"); a daemon with no network listener has no devices, gate `network`. A machine takes the computer's own name when it first joins; a rejoin and a restart keep the name it has. Sends device.changed."
+   "description": "Only an owner (gate `role`), for a device of their own (one paired before people had keys is the first owner's), gate `person`. A name another device of the cluster has, letters compared regardless of case, is refused, gate `name` (\"Another device is called <name>\"); a daemon with no network listener has no devices, gate `network`. A machine takes the computer's own name when it first joins; a rejoin and a restart keep the name it has. Sends device.changed."
   },
   {
    "name": "device.push_token",
