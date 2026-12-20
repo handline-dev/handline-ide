@@ -150,7 +150,7 @@ export class PageEndpoints {
     this.leases = d.leases ?? appLeases;
     this.sized = d.sized;
     this.quiet = d.quiet ?? (() => QUIET_MS);
-    this.clip = d.clip ?? (() => ({ text: '', html: '' }));
+    this.clip = d.clip ?? (async () => ({ text: '', html: '' }));
   }
 
   /** The person pressed or typed on the page: the agent's next input waits for quiet. */

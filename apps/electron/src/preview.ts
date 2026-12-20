@@ -191,7 +191,14 @@ const masterSide = (client: DaemonClient, doors: DoorDeps) => ({
   node: () => masterOf(client.hello)?.node ?? '',
 });
 
-const clip = () => ({ text: clipboard.readText(), html: clipboard.readHTML() });
+const clip = async () => {
+  const items = await clipboard.read();
+  const read = async (type: 'text/plain' | 'text/html') => {
+    const item = items.find((i) => i.types.includes(type));
+    return item ? (await item.getType(type)).text() : '';
+  };
+  return { text: await read('text/plain'), html: await read('text/html') };
+};
 
 /** Follows the app window: `left` as the person presses or types in it or goes to another app, `press` each of its input events. */
 function followWindow(w: WebContents, { left, press }: { left: (by: Outside) => void; press: (p: Electron.InputEvent) => void }): void {
@@ -236,7 +243,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     openTab: (tab, url) => forward({ kind: 'webtab_open_link', tab, url }),
     popup: (page, items) => popup(page as WebContents, items),
     openExternal: (url) => void shell.openExternal(url).catch(() => undefined),
-    copyText: (text) => clipboard.writeText(text),
+    copyText: (text) => void clipboard.writeText(text).catch(() => undefined),
     bar: (tab, act) => forward({ kind: 'webtab_key', tab, act }),
     appKey: (page, input) => pressIn((page as WebContents).hostWebContents, input),
     mac: process.platform === 'darwin',

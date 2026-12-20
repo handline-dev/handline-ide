@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Dialog } from 'electron';
 import type { Sender } from '#src/bridge.ts';
-import { FolderPick } from '#src/folder-pick.ts';
+import { chooseFolder, FolderPick } from '#src/folder-pick.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
 const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
@@ -25,4 +26,21 @@ test('pickFolder answers the chosen folder, null on cancel, and asks nothing for
   const r = await framed.p.pick(frame);
   assert.equal(r.ok === false && r.code, 'bad_request');
   assert.equal(framed.asked(), 0);
+});
+
+test('the chooser opens in the home folder, then where the last folder was picked, not in Downloads', async () => {
+  const asked: (string | undefined)[] = [];
+  let answer = { canceled: false, filePaths: ['/work/code/app'] };
+  const dialog = {
+    showOpenDialog: async (o: { defaultPath?: string }) => {
+      asked.push(o.defaultPath);
+      return answer;
+    },
+  } as unknown as Dialog;
+  const deps = chooseFolder(dialog, () => null, '/start');
+  await deps.choose();
+  answer = { canceled: true, filePaths: [] };
+  await deps.choose();
+  await deps.choose();
+  assert.deepEqual(asked, ['/start', '/work/code', '/work/code']);
 });

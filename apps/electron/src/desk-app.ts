@@ -24,10 +24,13 @@ export function deskPorts(o: {
         on.gone();
         on.click();
       });
-      notice.on('close', () => {
+      // A notice macOS refuses (Electron's UNNotification needs a signed app) never closes: it is gone at once.
+      const gone = () => {
         if (shown.get(n.id) === notice) shown.delete(n.id);
         on.gone();
-      });
+      };
+      notice.on('close', gone);
+      notice.on('failed', gone);
       notice.show();
     },
     withdraw: (id) => {

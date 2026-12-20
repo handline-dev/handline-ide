@@ -9,7 +9,7 @@ import { focusedFrame, keyArrives, textArrives, type FocusedFrame } from '#src/w
 export type InputPage = FocusPage;
 export type Send = (method: string, params: Record<string, unknown>, sessionId?: string) => Promise<unknown>;
 /** What the window's clipboard holds, for a paste. */
-export type Clip = () => { text: string; html: string };
+export type Clip = () => Promise<{ text: string; html: string }>;
 type Given = Parameters<KeyPage['sendInputEvent']>[0];
 
 /** How long a page's marks wait for its input events after the last input given: input that reaches a frame from another site fires
@@ -174,7 +174,7 @@ export function devtoolsInput(page: InputPage, { send, marks, pages, clip, check
   const command = (c: string) =>
     inFrame(async (frame) => {
       if (c === 'paste') {
-        if (!(await frame.run(pasteScript(clip())))) throw new Error('nothing in the page took the paste');
+        if (!(await frame.run(pasteScript(await clip())))) throw new Error('nothing in the page took the paste');
       } else if (frame.session) {
         marks.expect(page, 'rawKeyDown');
         await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', commands: [c] }, frame.session);

@@ -43,7 +43,7 @@ function setup(frames = fakeFrames()) {
     insertText: async (text: string) => void own.push(text),
   } as unknown as InputPage;
   const marks = new InputMarks();
-  const clip = () => ({ text: 'clip', html: '' });
+  const clip = async () => ({ text: 'clip', html: '' });
   const input = devtoolsInput(page, { send: frames.send, marks, pages: () => [], clip });
   return { page, own, marks, input, ...frames };
 }
@@ -102,7 +102,7 @@ test('an input given up while the page was busy is not given later', async () =>
   const check = () => {
     throw new Error('given up');
   };
-  const input = devtoolsInput(page, { send, marks, pages: () => [], clip: () => ({ text: '', html: '' }), check });
+  const input = devtoolsInput(page, { send, marks, pages: () => [], clip: async () => ({ text: '', html: '' }), check });
   await assert.rejects(async () => input.sendInputEvent({ type: 'keyDown', keyCode: 'a' }), /given up/);
   assert.deepEqual(own, []);
 });

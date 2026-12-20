@@ -178,7 +178,7 @@ function trayActions(
       draw();
     },
     quit: () => app.quit(),
-    copy: (text) => clipboard.writeText(text),
+    copy: (text) => void clipboard.writeText(text).catch(() => undefined),
   };
 }
 

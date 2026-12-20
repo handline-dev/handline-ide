@@ -1,4 +1,6 @@
 // pickFolder (docs/electron-bridge.md): the system's folder chooser, for the first-run step that picks the folder to work in.
+import os from 'node:os';
+import path from 'node:path';
 import type { BrowserWindow, Dialog } from 'electron';
 import type { Fail } from '@handline/app-core/shared';
 import { CHANNELS, fromWindow, type Sender } from '#src/bridge.ts';
@@ -33,11 +35,17 @@ export function serveFolderPick(
   ipc.handle(CHANNELS.pickFolder, (e) => p.pick(e));
 }
 
-/** The chooser as Electron shows it: one folder, a new one can be made there, over the window when it is open. */
-export const chooseFolder = (dialog: Dialog, win: () => BrowserWindow | null): FolderPickDeps => ({
-  choose: () => {
-    const opts = { properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
-    const w = win();
-    return w && !w.isDestroyed() ? dialog.showOpenDialog(w, opts) : dialog.showOpenDialog(opts);
-  },
-});
+/** The chooser as Electron shows it: one folder, a new one can be made there, over the window when it is open. It opens where the
+ *  last pick was made, at first in `home`: Electron starts it in Downloads when it is given no folder. */
+export function chooseFolder(dialog: Dialog, win: () => BrowserWindow | null, home = os.homedir()): FolderPickDeps {
+  let last = home;
+  return {
+    choose: async () => {
+      const opts = { properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[], defaultPath: last };
+      const w = win();
+      const r = await (w && !w.isDestroyed() ? dialog.showOpenDialog(w, opts) : dialog.showOpenDialog(opts));
+      if (!r.canceled && r.filePaths[0]) last = path.dirname(r.filePaths[0]);
+      return r;
+    },
+  };
+}

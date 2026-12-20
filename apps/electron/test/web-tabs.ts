@@ -122,7 +122,7 @@ export function setup() {
       notices.push(n);
     },
     scale: () => 1,
-    clip: () => ({ text: '', html: '' }),
+    clip: async () => ({ text: '', html: '' }),
   });
   const told = () => calls.map(([m, p]) => [m, p.tab, p.url, p.title, p.endpoint]);
   return {
