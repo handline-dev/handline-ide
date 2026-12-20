@@ -1,11 +1,12 @@
 // handline-voice: the Mac app's speech, one JSON object per line each way (apps/electron/src/voice.ts drives it). Dictation is the
-// iPhone app's own (apps/phone/modules/handline-link/ios/Dictation.swift); reading aloud is the system's voices. It exits when its
-// input closes, so it goes with the app.
+// iPhone app's own (apps/phone/modules/handline-link/ios/Dictation.swift); record is the microphone alone, for the app's own model
+// (Recorder.swift); reading aloud is the system's voices. It exits when its input closes, so it goes with the app.
 //
-// In:  {"op":"listen","lang":"ko-KR"} {"op":"stop"} {"op":"cancel"} {"op":"voices"}
+// In:  {"op":"listen","lang":"ko-KR"} {"op":"record"} {"op":"stop"} {"op":"cancel"} {"op":"voices"}
 //      {"op":"say","n":1,"text":"...","voice":"<id>"|null,"lang":"ko-KR"} {"op":"pause"} {"op":"resume"} {"op":"hush"}
 // Out: {"ev":"started"} {"ev":"partial","text"} {"ev":"final","text"} {"ev":"level","db"} {"ev":"ended","reason"}
-//      {"ev":"denied","what"} {"ev":"failed","message"} {"ev":"voices","voices":[{id,name,lang,quality}]} {"ev":"said","n"}
+//      {"ev":"audio","pcm":"<base64 16 kHz mono 16-bit little-endian>"} {"ev":"denied","what"} {"ev":"failed","message"}
+//      {"ev":"voices","voices":[{id,name,lang,quality}]} {"ev":"said","n"}
 import AVFoundation
 import Foundation
 
@@ -66,11 +67,21 @@ func wire() -> (([String: Any]) -> Void) {
     case .failed(let m): emit(["ev": "failed", "message": m])
     }
   }
+  let recorder = Recorder(send: emit)
+  // The hold under way is a dictation's or a recording's: stop and cancel go to that one, so a cancel is answered once.
+  var recording = false
   return { cmd in
     switch cmd["op"] as? String {
-    case "listen": Task { await dictation.start(language: cmd["lang"] as? String ?? Locale.preferredLanguages.first ?? "en-US") }
-    case "stop": Task { await dictation.stop() }
-    case "cancel": Task { await dictation.cancel() }
+    case "listen":
+      recording = false
+      Task { await dictation.start(language: cmd["lang"] as? String ?? Locale.preferredLanguages.first ?? "en-US") }
+    case "record":
+      recording = true
+      recorder.start()
+    case "stop":
+      if recording { recorder.stop() } else { Task { await dictation.stop() } }
+    case "cancel":
+      if recording { recorder.cancel() } else { Task { await dictation.cancel() } }
     case "voices": emit(["ev": "voices", "voices": reader.voices()])
     case "say":
       reader.say(

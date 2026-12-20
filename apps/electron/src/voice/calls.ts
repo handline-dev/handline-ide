@@ -1,9 +1,11 @@
 // The shell's side of window.handline.voice: the page's calls checked and passed to handline-voice (tools/voice), the helper that
-// hears and speaks with macOS's own speech, and its events sent back to the page. The helper starts at the first call and is started
+// hears and speaks with macOS's own speech or records a hold for the speech model (hearing.ts), and its events sent back to the page. The helper starts at the first call and is started
 // again after it exits; a reading it leaves unfinished is told as an error.
 import type { Fail } from '@handline/app-core/shared';
 import type { ShellVoiceEvent } from '@handline/app-core/voice';
 import { bad, fromWindow, type Sender } from '#src/bridge.ts';
+import { isEngine, type Hearing, type HearingState } from '#src/voice/hearing.ts';
+import { ModelHold } from '#src/voice/hearing-hold.ts';
 import { isSpeed, PRESETS, type NaturalState, type NaturalVoice, type Prefs } from '#src/voice/natural.ts';
 
 export interface VoiceChild {
@@ -25,6 +27,8 @@ export interface VoiceDeps {
   voicesMs?: number;
   /** The natural voice (natural.ts): it reads what it handles, the helper the rest. */
   natural?: Pick<NaturalVoice, 'state' | 'set' | 'handles' | 'say' | 'pause' | 'resume' | 'hush' | 'download' | 'cancel' | 'remove'>;
+  /** Voice input's engine (hearing.ts): a hold it takes is recorded by the helper and heard by its model. */
+  hearing?: Pick<Hearing, 'state' | 'set' | 'download' | 'cancel' | 'remove' | 'takesHold' | 'recognise'>;
 }
 
 type Done = { ok: true } | Fail<'bad_request' | 'unavailable'>;
@@ -71,10 +75,12 @@ export class ShellVoiceCalls {
   private wantVoices: ((v: unknown) => void)[] = [];
   private origin: string;
   private d: VoiceDeps;
+  private held: ModelHold | null;
 
   constructor(origin: string, d: VoiceDeps) {
     this.origin = origin;
     this.d = d;
+    this.held = d.hearing ? new ModelHold(d.hearing, d.send, () => (this.listening = false)) : null;
   }
 
   language(e: Sender): { ok: true; language: string } | Fail<'bad_request' | 'unavailable'> {
@@ -88,13 +94,17 @@ export class ShellVoiceCalls {
     if (no) return no;
     if (typeof lang !== 'string' || !LANG.test(lang)) return bad('listen takes a language tag such as ko-KR');
     this.listening = true;
-    return this.op({ op: 'listen', lang });
+    this.held?.drop();
+    if (!this.d.hearing?.takesHold()) return this.op({ op: 'listen', lang });
+    this.held!.begin();
+    return this.op({ op: 'record' });
   }
 
   end(e: Sender, how: unknown): Done {
     const no = this.refuse(e);
     if (no) return no;
     if (how !== 'stop' && how !== 'cancel') return bad('end takes stop or cancel');
+    if (how === 'cancel') this.held?.drop();
     return this.op({ op: how });
   }
 
@@ -163,6 +173,32 @@ export class ShellVoiceCalls {
     return { ok: true };
   }
 
+  hearing(e: Sender): { ok: true; hearing: HearingState } | Fail<'bad_request' | 'unavailable'> {
+    const no = this.refuse(e) ?? this.noHearing();
+    if (no) return no;
+    return { ok: true, hearing: this.d.hearing!.state() };
+  }
+
+  setHearing(e: Sender, engine: unknown): Done {
+    const no = this.refuse(e) ?? this.noHearing();
+    if (no) return no;
+    if (!isEngine(engine)) return bad('setHearing takes apple, fast or best');
+    if (engine === 'fast') return { ok: false, code: 'unavailable', message: 'fast engine not built' };
+    this.d.hearing!.set(engine);
+    return { ok: true };
+  }
+
+  hearingModel(e: Sender, what: unknown): Done {
+    const no = this.refuse(e) ?? this.noHearing();
+    if (no) return no;
+    const h = this.d.hearing!;
+    if (what === 'download') void h.download();
+    else if (what === 'cancel') h.cancel();
+    else if (what === 'remove') h.remove();
+    else return bad('hearingModel takes download, cancel or remove');
+    return { ok: true };
+  }
+
   async openSettings(e: Sender, what: unknown): Promise<Done> {
     const no = this.refuse(e);
     if (no) return no;
@@ -182,6 +218,7 @@ export class ShellVoiceCalls {
   /** The page went away (a reload, a closed window): its hold and its reading end with it. */
   reset(): void {
     this.d.natural?.hush();
+    this.held?.drop();
     if (!this.child) return;
     this.saying.clear();
     this.listening = false;
@@ -197,6 +234,10 @@ export class ShellVoiceCalls {
 
   private noNatural(): Fail<'unavailable'> | null {
     return this.d.natural ? null : { ok: false, code: 'unavailable', message: 'no natural voice in this build' };
+  }
+
+  private noHearing(): Fail<'unavailable'> | null {
+    return this.d.hearing ? null : { ok: false, code: 'unavailable', message: 'no speech model in this build' };
   }
 
   private op(cmd: Record<string, unknown>): Done {
@@ -220,7 +261,7 @@ export class ShellVoiceCalls {
       this.child = null;
       for (const n of this.saying) this.d.send({ ev: 'said', n, error: 'speech stopped' });
       this.saying.clear();
-      if (this.listening) this.d.send({ ev: 'failed', message: 'speech stopped' });
+      if (this.listening && !this.held?.recognising()) this.d.send({ ev: 'failed', message: 'speech stopped' });
       this.listening = false;
       this.wantVoices.splice(0).forEach((f) => f(null));
     });
@@ -235,6 +276,7 @@ export class ShellVoiceCalls {
       return;
     }
     if (e.ev === 'voices') return this.wantVoices.splice(0).forEach((f) => f(e.voices));
+    if (this.held?.take(e)) return;
     if (typeof e.ev !== 'string' || !EVENTS.has(e.ev)) return;
     if (e.ev === 'said') this.saying.delete(e.n as number);
     if (e.ev === 'ended' || e.ev === 'denied' || (e.ev === 'failed' && this.listening)) this.listening = false;

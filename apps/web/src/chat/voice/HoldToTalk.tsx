@@ -32,6 +32,9 @@ export function useHoldToTalk({
     });
   }, [d.denied, voice]);
 
+  // What the person writes picks the language the system listener hears in; a model that finds the language itself ignores it.
+  useEffect(() => voice?.dictation.note(draft), [voice, draft]);
+
   if (!voice) return { holding: false, mic: null, onKeyDown: () => false, onKeyUp: () => false };
 
   // The box as it was, split at the caret: the words go between as they come, and a cancel puts it back.
