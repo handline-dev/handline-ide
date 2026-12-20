@@ -7,6 +7,7 @@ import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/Pr
 import { agoOrDate, runOutcome, type RunOutcome } from '@handline/app-core/shared';
 import { Check, Minus, X, type LucideIcon } from 'lucide-react';
 import { Ended } from '#src/ui/Ended.tsx';
+import { Name } from '#src/ui/Face.tsx';
 
 const END_ICON: Partial<Record<RunOutcome['mark'], LucideIcon>> = { ok: Check, running: Check, denied: X };
 
@@ -27,7 +28,12 @@ export function ProposalView({ id }: { id: number }) {
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-semibold text-fg">{proposalTitle(p, nameOf)}</h1>
             <p className="text-xs text-muted">
-              {[p.requested_by && `Asked by ${nameOf(p.requested_by)}`, agoOrDate(p.created)].filter(Boolean).join(' · ')}
+              {p.requested_by && (
+                <>
+                  Asked by <Name who={p.requested_by} /> ·{' '}
+                </>
+              )}
+              {agoOrDate(p.created)}
             </p>
           </div>
           {end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />}

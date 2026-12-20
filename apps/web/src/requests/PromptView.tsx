@@ -9,6 +9,7 @@ import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { Ended } from '#src/ui/Ended.tsx';
+import { Name } from '#src/ui/Face.tsx';
 
 /** `id`: the prompt the row is about; another one its agent stands on since is a row of its own. */
 export function PromptView({ agent, id, at }: { agent: string; id: string; at: string }) {
@@ -24,7 +25,7 @@ export function PromptView({ agent, id, at }: { agent: string; id: string; at: s
     <div className="h-full overflow-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-5 text-sm">
         <p className="truncate text-xs text-muted">
-          Asked by {nameOf(agent)} · {agoOrDate(at)}
+          Asked by <Name who={agent} /> · {agoOrDate(at)}
         </p>
         {p && (
           <PromptBox
