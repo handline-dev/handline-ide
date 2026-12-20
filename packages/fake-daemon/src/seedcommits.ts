@@ -5,7 +5,7 @@ export const termBuildCommits = (ago: (min: number) => string): SeedCommit[] => 
   {
     sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
     repo: 'handline',
-    subject: 'Terminal pane reads the bytes channel (T1688)', // local-ref-ok
+    subject: 'Terminal pane reads the bytes channel',
     agent: null,
     at: ago(150),
     branch: 'main',
@@ -34,7 +34,7 @@ export const termBuildCommits = (ago: (min: number) => string): SeedCommit[] => 
   {
     sha: 'f0e1d2c3b4a5968778695a4b3c2d1e0f98765432',
     repo: 'handline',
-    subject: 'Terminal pane keeps its scroll on resize (T1688)', // local-ref-ok
+    subject: 'Terminal pane keeps its scroll on resize',
     agent: 'handline.term-build',
     at: ago(30),
     branch: 'main',
@@ -84,7 +84,7 @@ export const fixtureCommits = (ago: (min: number) => string): SeedCommit[] => [
   {
     sha: '3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f',
     repo: 'handline',
-    subject: 'A fixture that is missing says so (T1650)', // local-ref-ok
+    subject: 'A fixture that is missing says so',
     agent: null,
     at: ago(1700),
     branch: 'main',
@@ -137,7 +137,7 @@ export const fixtureCommits = (ago: (min: number) => string): SeedCommit[] => [
   {
     sha: '9a8b7c6d5e4f30211203f4e5d6c7b8a99a8b7c6d',
     repo: 'handline',
-    subject: 'A fixture carries a result or an error (T1650)', // local-ref-ok
+    subject: 'A fixture carries a result or an error',
     agent: null,
     at: ago(1600),
     branch: 'main',
@@ -187,7 +187,7 @@ export const fixtureCommits = (ago: (min: number) => string): SeedCommit[] => [
 export const manyFilesCommit = (ago: (min: number) => string, n = 120, lines = 40): SeedCommit => ({
   sha: 'c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00',
   repo: 'handline',
-  subject: 'Terminal themes for every pane (T1688)', // local-ref-ok
+  subject: 'Terminal themes for every pane',
   agent: 'handline.term-build',
   at: ago(10),
   branch: 'main',

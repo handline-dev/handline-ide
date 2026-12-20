@@ -69,7 +69,7 @@ function seedStory(d: FakeDaemon, { story: STORY, allDone }: { story: number; al
     {
       sha: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
       repo: 'handline',
-      subject: `Index chat messages for search (T${STORY + 1})`,
+      subject: 'Index chat messages for search',
       agent: TERM,
       at: iso(70),
       branch: 'main',

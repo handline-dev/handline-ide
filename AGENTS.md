@@ -84,8 +84,8 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
    or internal agent name. Write the why in words instead, so a stranger reading the
    repo can follow it. The task board keeps the ids. A real need (a fixture that must hold one) gets
    `local-ref-ok` on its line, or its file an entry in `tools/localrefs.allow`. In a Markdown
-   file an id that is an argument of an `hl` command is the product's own syntax and passes, and so does the task suffix
-   at the end of a commit subject, `(T<n>)` or `(T<n>, T<m>)`, which the daemon finds a task's change by.
+   file an id that is an argument of an `hl` command is the product's own syntax and passes. No task number in a commit
+   message or a branch name: name a branch by what it changes.
    A commit's author and committer email is exactly the pushing GitHub account's own noreply address, the clone's configured
    identity: never pass `-c user.email`, `-c user.name`, `--author` or `GIT_AUTHOR_*`/`GIT_COMMITTER_*` on a commit, a probe
    included (a made-up noreply address credits a stranger's account). A fresh clone sets it once, before its first commit:
@@ -150,8 +150,9 @@ agent from the daemon's database; this file does not repeat them.
   author has a review subagent read the diff before handing the branch on; where the workspace has a land_by agent, it
   runs no review: landing is serial. Just before pushing, `git fetch` and `git rebase origin/main` (no merge commits), get
   `tools/check.sh` green, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,
-  fetch, rebase and check again. Whoever turns main red fixes it first. Land a task by handing off the task its commits name; do not
-  open a second task to land it. Where the workspace's land_check runs `hl land check`,
+  fetch, rebase and check again. Whoever turns main red fixes it first. Land a task by handing it off: the daemon records its change from
+  your branch at your finish, and the lander lands from that branch, not from `origin/<branch>`, so do not push your branch.
+  Do not open a second task to land it. Where the workspace's land_check runs `hl land check`,
   a push with screen work is refused unless an OK holds for it, as the handoff reads one (only its screen lines count over the
   OK'd change); screen work that reaches main without one is told to the founder and its task reopened.
 - A new limit, hold or refusal falls under a policy that exists (`usage_policy`) or has a fixed value; a setting of its own only when the founder asks for it.

@@ -57,7 +57,7 @@ def wrong(value: str) -> str:
         return f"not `none` or `<kind>: <sentence>`: {value}"
     if len(note[2]) > LIMIT:
         return f"{len(note[2])} characters, over {LIMIT}: {note[2]}"
-    return "; ".join(localrefs.scan_message(note[2], "the sentence", comments=False, subject_tasks=False))
+    return "; ".join(localrefs.scan_message(note[2], "the sentence", comments=False))
 
 
 def problems(message: str) -> list[str]:

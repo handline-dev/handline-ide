@@ -70,8 +70,8 @@ func lookTests(repo string, tid int64, ch gitrun.Change, unread string, given []
 		case unread != "":
 			out[a.value] = foundTest{why: fmt.Sprintf("T%d's change could not be read: %s", tid, unread)}
 		case ch.ID == "":
-			out[a.value] = foundTest{why: fmt.Sprintf("no change of T%d was read: a commit on your branch whose subject ends with (T%d), or the "+
-				"landed commit a done names", tid, tid)}
+			out[a.value] = foundTest{why: fmt.Sprintf("no change of T%d was read: commit on your branch before the finish, or name "+
+				"the landed commit in the done", tid)}
 		default:
 			f, why := changedTest(repo, ch, a.value)
 			out[a.value] = foundTest{file: f, tip: ch.Tip, why: why}

@@ -148,7 +148,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
         now: 'A count at the right of each unread chat',
       },
     };
-    // its code: a commit on the agent's branch that names the task
+    // its code: a commit on the agent's branch, recorded at its finish
     const file = ({ path, added, deleted, diff }: { path: string; added: number; deleted: number; diff: string }) => ({
       path,
       repo: 'handline',
@@ -161,7 +161,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       {
         sha: '9411a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7',
         repo: 'handline',
-        subject: `Unread count on each chat (T${ready})`,
+        subject: 'Unread count on each chat',
         agent: TERM,
         at: iso(40),
         branch: 'main',

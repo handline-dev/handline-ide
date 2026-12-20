@@ -133,8 +133,8 @@ func (e *screenEnv) task(id int) {
 	e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
 }
 
-// commit commits what is staged for task id. Its subject still names the task, which the land check and the fold check read; the
-// finish reads the branch.
+// commit commits what is staged for task id; the finish reads the branch. Its subject names the task, as past tasks' commits did, for
+// the fill of their changes.
 func (e *screenEnv) commit(id int) {
 	e.t.Helper()
 	e.git("commit", "-q", "-m", fmt.Sprintf("part (T%d)", id))
