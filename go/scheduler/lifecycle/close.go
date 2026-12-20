@@ -391,7 +391,7 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 	defer catch(&err)
 	row := must(db.GetAgentState(m.Q, agent))
 	if row == nil {
-		return false, agent + " has never been started", nil
+		return false, addr.Ref(agent) + " has never been started", nil
 	}
 	closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
 	if !closed {
@@ -414,7 +414,7 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 		sv = was
 	}
 	must(db.AddEvent(m.Q, agent, "fresh_close", db.KV{K: "session", V: sv}))
-	return true, agent + ": closed; its next wake starts a new session, not the old conversation", nil
+	return true, addr.Ref(agent) + ": closed; its next wake starts a new session, not the old conversation", nil
 }
 
 // restartOwed is what a restart that closed this agent still owes it - {by, fresh, cause} - else nil: a level read from the record, so a
@@ -586,7 +586,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if o.Fresh {
 		how = " as a new conversation"
 	}
-	return true, agent + ": restarted" + how, nil
+	return true, addr.Ref(agent) + ": restarted" + how, nil
 }
 
 // restartHeld is why a restart leaves the session that runs: the agent's machine could not start the next one. "" when it can.
@@ -643,7 +643,7 @@ func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, ca
 	if fresh {
 		how = " as a new conversation"
 	}
-	return true, agent + ": its hung turn was ended and it was restarted in a new terminal" + how, nil
+	return true, addr.Ref(agent) + ": its hung turn was ended and it was restarted in a new terminal" + how, nil
 }
 
 func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool, string) {
@@ -743,17 +743,17 @@ func (m *Manager) LetGo(agent string) (ok bool, said string, err error) {
 	defer catch(&err)
 	row := must(db.GetAgentState(m.Q, agent))
 	if row == nil {
-		return true, agent + ": never started", nil
+		return true, addr.Ref(agent) + ": never started", nil
 	}
 	if (!row.ClosedAt.Valid || row.ClosedAt.Int64 == 0) && row.Terminal.String != "" {
-		return false, agent + ": its session is still open", nil
+		return false, addr.Ref(agent) + ": its session is still open", nil
 	}
 	if handle := row.Terminal.String; handle != "" {
 		if said := m.closePane(agent, handle); said != "terminal closed" {
-			return false, agent + ": " + said, nil
+			return false, addr.Ref(agent) + ": " + said, nil
 		}
 	}
-	return true, agent + ": let go", nil
+	return true, addr.Ref(agent) + ": let go", nil
 }
 
 // ForgetConversation drops the conversation a closed agent would resume, kept on a machine its next session will not run on: that

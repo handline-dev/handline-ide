@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/transcript"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -280,7 +281,7 @@ func worktreeOf(q db.Q, agent string) (string, error) {
 	}
 	cwd := worktreepaths.RecordedPath(recorded.String)
 	if cwd == "" {
-		return "", notFound(agent+" has no worktree to open a shell in", "worktree", agent)
+		return "", notFound(addr.Ref(agent)+" has no worktree to open a shell in", "worktree", agent)
 	}
 	m, err := gitrun.On(cwd)
 	if err != nil {
@@ -294,7 +295,7 @@ func worktreeOf(q db.Q, agent string) (string, error) {
 		return "", rpc.Refused("no shell was opened: "+err.Error(), "state", "")
 	}
 	if !dir {
-		return "", notFound(agent+" has no worktree to open a shell in", "worktree", agent)
+		return "", notFound(addr.Ref(agent)+" has no worktree to open a shell in", "worktree", agent)
 	}
 	return cwd, nil
 }
@@ -360,7 +361,7 @@ func (e *Env) underShellLimit(host term.Shells, agent, cwd string, ended map[str
 		}
 	}
 	if open >= MaxShells {
-		who := agent + " has"
+		who := addr.Ref(agent) + " has"
 		if agent == homeShell {
 			who = "the home folder has"
 		}
@@ -399,7 +400,7 @@ func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 	if agent == homeShell {
 		return map[string]any{"accepted": true, "said": "shell " + handle + " closed"}, nil
 	}
-	return map[string]any{"accepted": true, "said": agent + ": shell " + handle + " closed"}, nil
+	return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": shell " + handle + " closed"}, nil
 }
 
 // CloseRun closes run r's window, if the window is still that run's (pane ids start over with a tmux server): proposal.stop.

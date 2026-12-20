@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/worktreeprune"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -31,7 +32,7 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		live, ok = e.Live()
 	}
 	if !ok {
-		return nil, rpc.Refused("could not confirm whether "+agent+" has a session running just now - try again in a moment.", "state", "")
+		return nil, rpc.Refused("could not confirm whether "+addr.Ref(agent)+" has a session running just now - try again in a moment.", "state", "")
 	}
 	choice, _ := params["worktree"].(string)
 	if v, has := params["worktree"]; has && choice != worktreeprune.Save && choice != worktreeprune.Force {
@@ -72,7 +73,7 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		if o, ended := e.waitHeld(prop.id(), got, c.Done(), e.Wait); ended {
 			return e.retired(c, o.ok, o.said)
 		}
-		return nil, rpc.Refused(agent+" is still in its turn, so nothing was deleted; retire it again once the turn ends.", "state", "")
+		return nil, rpc.Refused(addr.Ref(agent)+" is still in its turn, so nothing was deleted; retire it again once the turn ends.", "state", "")
 	}
 	prop := &Prop{pairs: []yamlcompat.Pair{{Key: "kind", Val: "retire"}, {Key: "agent", Val: agent},
 		{Key: "id", Val: fmt.Sprintf("%x", time.Now().UnixNano())}}}
@@ -115,7 +116,7 @@ func (e *Env) refuseHeldWork(agents ...string) error {
 	if len(list) == 0 {
 		return nil
 	}
-	who := agents[0] + "'s"
+	who := addr.Ref(agents[0]) + "'s"
 	if len(agents) > 1 {
 		who = "The agents'"
 	}

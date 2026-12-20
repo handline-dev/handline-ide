@@ -1,6 +1,9 @@
 package webtab
 
-import "github.com/handline/handline/go/protocol/rpc"
+import (
+	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/protocol/rpc"
+)
 
 // assign's free: refuse a tab another agent uses, or take it whoever does.
 const unlessUsed, evenIfUsed = true, false
@@ -27,10 +30,10 @@ func (t *Tabs) here(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, notFound(tab)
 	}
 	if _, relayed := t.runsOn(agent); relayed {
-		return nil, refusedState(agent + " runs on a machine linked over the relay, which no page crosses")
+		return nil, refusedState(addr.Ref(agent) + " runs on a machine linked over the relay, which no page crosses")
 	}
 	if t.Hooks.Seat != nil && t.Hooks.Seat(agent) {
-		return nil, refusedState(agent + " is another person's seat: the app's web tabs are its owner's agents' only")
+		return nil, refusedState(addr.Ref(agent) + " is another person's seat: the app's web tabs are its owner's agents' only")
 	}
 	old, _, _ := t.Mine(agent)
 	if old == tab {

@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // Seeing and typing at an agent's session.
@@ -86,14 +87,14 @@ func (e *Env) clearOwed(q db.Q, agent string) int64 { return must(db.Cursor(q, "
 // WallReason is why typing at this agent's open session would only spend quota, "" for none. Checked where the keystrokes are sent.
 func (e *Env) wallReason(q db.Q, agent string, row *db.AgentState) string {
 	if e.Waits.AtLimit(q, agent) {
-		return agent + " is at its usage limit"
+		return addr.Ref(agent) + " is at its usage limit"
 	}
 	if row == nil {
 		row = stateOf(q, agent)
 	}
 	if row != nil && row.State == states.Parked && !row.ClosedAt.Valid {
 		if kind := must(db.LastHandoffTrigger(q, agent)); kind != "" && e.Sessions.MovableTrigger(kind) {
-			return agent + " is parked until its usage window rolls over"
+			return addr.Ref(agent) + " is parked until its usage window rolls over"
 		}
 	}
 	return ""

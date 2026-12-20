@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
@@ -188,7 +189,7 @@ func (e *Env) handleOf(params map[string]any) (handle, agent string, err error) 
 			return "", "", err
 		}
 		if h == "" {
-			return "", "", notFound(name+" has no terminal", "terminal", name)
+			return "", "", notFound(addr.Ref(name)+" has no terminal", "terminal", name)
 		}
 		return h, name, nil
 	}
@@ -235,7 +236,7 @@ func (e *Env) viewSeat(c *rpc.Conn, params map[string]any) (map[string]any, erro
 		return nil, err
 	}
 	if seat == "" {
-		return nil, notFound(agent+" has no terminal", "terminal", agent)
+		return nil, notFound(addr.Ref(agent)+" has no terminal", "terminal", agent)
 	}
 	out := make(map[string]any, len(params))
 	for k, v := range params {
@@ -438,7 +439,7 @@ func (e *Env) open(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	b := e.Backend()
 	if live := b.ListTerminals(); (closed.Valid && closed.Int64 != 0) || (live != nil && !live[handle]) {
-		return nil, notFound(agent+" has no terminal open", "terminal", agent)
+		return nil, notFound(addr.Ref(agent)+" has no terminal open", "terminal", agent)
 	}
 	var attach any
 	focused := false

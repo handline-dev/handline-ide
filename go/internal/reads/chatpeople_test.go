@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -130,11 +131,11 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		t.Errorf("the owner reads what bob did: %v", err)
 	}
 	var missing *rpc.Error
-	if _, err := e.chatTranscript(kim, map[string]any{"agent": bob, "task": json.Number("1")}); !errors.As(err, &missing) || !strings.Contains(missing.Message, kims) {
+	if _, err := e.chatTranscript(kim, map[string]any{"agent": bob, "task": json.Number("1")}); !errors.As(err, &missing) || !strings.Contains(missing.Message, addr.Ref(kims)) {
 		t.Errorf("Kim's is read of her seat: %v", err)
 	}
 	if _, err := e.chatStep(kim, map[string]any{"agent": bob, "item": json.Number("1")}); !errors.As(err, &missing) || missing.Data["gate"] == "owner" ||
-		!strings.Contains(missing.Message, kims) {
+		!strings.Contains(missing.Message, addr.Ref(kims)) {
 		t.Errorf("Kim's step is read of her seat: %v", err)
 	}
 

@@ -186,7 +186,7 @@ func (e *Env) NotifyCancelled(q db.Q, row *db.Request, verdict string) (typed bo
 		state, why := e.sendOnce(q, agent, fmt.Sprintf("cancelled:%d", row.ID), cancelledText(q, row, verdict), delivery.Now)
 		return state != NotSent, why, nil
 	}
-	return false, agent + " has no live session", nil
+	return false, addr.Ref(agent) + " has no live session", nil
 }
 
 // cancelledText is what an agent is told when a request it was handed is closed under it.

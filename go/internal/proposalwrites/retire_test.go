@@ -154,7 +154,7 @@ func TestARetireWhoseTurnOutlastsTheLimitIsRefusedAndDropped(t *testing.T) {
 	bob := r.who("bob")
 	r.e.Wait = 50 * time.Millisecond
 	m := r.retireHeld(`{"agent":"bob","request_id":"h4"}`, func(sweep func(bool)) { sweep(false) })
-	if msg := refusal(t, m); !strings.Contains(msg, bob+" is still in its turn, so nothing was deleted") {
+	if msg := refusal(t, m); !strings.Contains(msg, addr.Ref(bob)+" is still in its turn, so nothing was deleted") {
 		t.Fatalf("refused at the limit: %v", m)
 	}
 	pid := r.e.listing()[0].id()

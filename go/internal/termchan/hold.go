@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -149,11 +150,11 @@ func (e *Env) input(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.Refused("no agent has this terminal, so it has no input holder to take its keystrokes", "input_holder", "")
 	}
 	if chatterm.Running(e.Home, agent) {
-		return nil, rpc.Refused(agent+" runs in Chat mode: its terminal takes no keys; write in its chat", "state", "")
+		return nil, rpc.Refused(addr.Ref(agent)+" runs in Chat mode: its terminal takes no keys; write in its chat", "state", "")
 	}
 	hold := lock.TakeTerminal(e.Home, agent)
 	if hold == nil {
-		return nil, rpc.Refused(agent+": "+typingElsewhere, "terminal_lock", "")
+		return nil, rpc.Refused(addr.Ref(agent)+": "+typingElsewhere, "terminal_lock", "")
 	}
 	defer hold.Release()
 	row, err := e.Holds.Holder(agent)
@@ -162,7 +163,7 @@ func (e *Env) input(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	switch {
 	case row == nil:
-		return nil, rpc.Refused(agent+"'s input is held by the daemon: take it first", "input_holder", "")
+		return nil, rpc.Refused(addr.Ref(agent)+"'s input is held by the daemon: take it first", "input_holder", "")
 	case row.Name != callerName(c):
 		return nil, rpc.Refused(inputhold.HeldWhy(agent, row.Name), "input_holder", "")
 	}
@@ -171,7 +172,7 @@ func (e *Env) input(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.Refused("the terminal host ("+h.Backend.Name()+") cannot send raw bytes", "unsupported", "")
 	}
 	if ok, why := h.SendBytes(handle, raw); !ok {
-		return nil, rpc.Refused(agent+": nothing sent - "+why, "state", "")
+		return nil, rpc.Refused(addr.Ref(agent)+": nothing sent - "+why, "state", "")
 	}
 	if _, err := db.AddEvent(e.DB, agent, "type", db.KV{K: "actor", V: c.Caller.ActorInfo()}, db.KV{K: "bytes", V: len(raw)}); err != nil {
 		return nil, err
@@ -179,7 +180,7 @@ func (e *Env) input(c *rpc.Conn, params map[string]any) (any, error) {
 	if err := e.Holds.Touch(agent, callerName(c)); err != nil {
 		return nil, err
 	}
-	return map[string]any{"accepted": true, "said": agent + ": " + strconv.Itoa(len(raw)) + " bytes sent"}, nil
+	return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": " + strconv.Itoa(len(raw)) + " bytes sent"}, nil
 }
 
 func (e *Env) resize(c *rpc.Conn, params map[string]any) (any, error) {
@@ -213,16 +214,16 @@ func (e *Env) resize(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, err
 		}
 	} else if !e.attached(c, handle) {
-		return nil, rpc.Refused("attach "+agent+"'s terminal to resize it", "input_holder", "")
+		return nil, rpc.Refused("attach "+addr.Ref(agent)+"'s terminal to resize it", "input_holder", "")
 	}
 	if cols < minCols || rows < minRows {
-		return nil, rpc.Refused(agent+"'s terminal is never resized under "+strconv.Itoa(minCols)+" by "+strconv.Itoa(minRows)+
+		return nil, rpc.Refused(addr.Ref(agent)+"'s terminal is never resized under "+strconv.Itoa(minCols)+" by "+strconv.Itoa(minRows)+
 			": the daemon cannot read its dialogs narrower", "input_holder", "")
 	}
 	h := e.host()
 	beforeCols, beforeRows, known := h.Size(handle)
 	if ok, why := h.Resize(handle, cols, rows); !ok {
-		return nil, rpc.Refused(agent+"'s terminal host cannot resize it: "+why, "unsupported", "")
+		return nil, rpc.Refused(addr.Ref(agent)+"'s terminal host cannot resize it: "+why, "unsupported", "")
 	}
 	if known {
 		owed := e.restore
@@ -237,10 +238,10 @@ func (e *Env) resize(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	e.resized(handle, e.Hub.OpenAll(handle), cols, rows)
 	if holder == nil {
-		return map[string]any{"accepted": true, "said": agent + ": terminal is " + strconv.Itoa(cols) + " by " + strconv.Itoa(rows)}, nil
+		return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": terminal is " + strconv.Itoa(cols) + " by " + strconv.Itoa(rows)}, nil
 	}
 	if err := e.Holds.Touch(agent, callerName(c)); err != nil {
 		return nil, err
 	}
-	return map[string]any{"accepted": true, "said": agent + ": terminal is " + strconv.Itoa(cols) + " by " + strconv.Itoa(rows)}, nil
+	return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": terminal is " + strconv.Itoa(cols) + " by " + strconv.Itoa(rows)}, nil
 }

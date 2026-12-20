@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -96,7 +97,7 @@ func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
 	}
 	role, err := team.Role(e.DB, id)
 	if !invited || errors.Is(err, team.ErrNoPerson) {
-		return rpc.Refused(key+" has joined or was removed: an invite link is for a person who has not joined", "invite", "")
+		return rpc.Refused(addr.Ref(key)+" has joined or was removed: an invite link is for a person who has not joined", "invite", "")
 	}
 	if err != nil {
 		return err

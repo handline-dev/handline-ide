@@ -3,6 +3,7 @@ package sessionrpc
 import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/tick"
 )
@@ -19,7 +20,7 @@ func (e *Env) openTerminal(c *rpc.Conn, params map[string]any) (any, error) {
 		mode := team.SessionModeNow(row, e.Term.Headless)
 		headless := mode == "chat"
 		if mode == "terminal" {
-			return done(true, agent+": runs in its terminal already", nil)
+			return done(acceptedCall, addr.Ref(agent)+": runs in its terminal already", nil)
 		}
 		if err := db.SetTerminalHold(e.DB, agent, db.TerminalHoldAsked); err != nil {
 			return nil, err
@@ -27,12 +28,12 @@ func (e *Env) openTerminal(c *rpc.Conn, params map[string]any) (any, error) {
 		if !headless {
 			ok, why, err := e.Controls.Wake(call, agent)
 			if err != nil || !ok {
-				return done(ok, agent+": its next session runs in its terminal; not started now - "+why, err)
+				return done(ok, addr.Ref(agent)+": its next session runs in its terminal; not started now - "+why, err)
 			}
-			return done(true, agent+": started in its terminal", nil)
+			return done(acceptedCall, addr.Ref(agent)+": started in its terminal", nil)
 		}
 		if !e.plainlyIdle(agent) {
-			return done(true, agent+": opens in its terminal when its turn ends, and any background work with it", nil)
+			return done(acceptedCall, addr.Ref(agent)+": opens in its terminal when its turn ends, and any background work with it", nil)
 		}
 		// Kept as the session-mode pass keeps its own move, so the pass does not restart this session again.
 		if err := db.SetMeta(e.DB, tick.ModeApplied+agent, "terminal"); err != nil {
@@ -43,8 +44,8 @@ func (e *Env) openTerminal(c *rpc.Conn, params map[string]any) (any, error) {
 			if merr := db.SetMeta(e.DB, tick.ModeApplied+agent, ""); merr != nil { // the pass moves it then
 				return nil, merr
 			}
-			return done(true, agent+": opens in its terminal at its next moment between turns - "+said, err)
+			return done(acceptedCall, addr.Ref(agent)+": opens in its terminal at its next moment between turns - "+said, err)
 		}
-		return done(true, agent+": opened in its terminal, in the same conversation", nil)
+		return done(acceptedCall, addr.Ref(agent)+": opened in its terminal, in the same conversation", nil)
 	})
 }

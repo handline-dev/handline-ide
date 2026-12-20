@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
 )
 
@@ -111,7 +112,7 @@ func TestInterruptPressesEscOnATerminalAgentsPaneBehindTheTypingGates(t *testing
 	c := r.dial(false)                                                                       // the method is registered on a dial that has the port
 	result(t, c.call("input.take", map[string]any{"agent": "ann", "request_id": rid("t1")})) // the caller's own hold lets it through
 	got := result(t, c.call("session.interrupt", map[string]any{"agent": "ann", "request_id": rid("i1")}))
-	if got["said"] != r.ann+": interrupted" || strings.Join(h.sent, "|") != term.Escape {
+	if got["said"] != addr.Ref(r.ann)+": interrupted" || strings.Join(h.sent, "|") != term.Escape {
 		t.Fatalf("%v sent %q", got, h.sent)
 	}
 	r.e.DB.Exec("UPDATE input_holders SET name = 'sam'")

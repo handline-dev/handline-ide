@@ -191,7 +191,7 @@ func TestUnstallClearsTheStall(t *testing.T) {
 	if _, err := r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED', failures = 3 WHERE agent = ?", r.ann); err != nil {
 		t.Fatal(err)
 	}
-	if cleared, said, err := r.e.Unstall(r.ann); err != nil || !cleared || said != r.ann+": STALLED -> QUEUED" || len(r.ctl.calls) != 0 {
+	if cleared, said, err := r.e.Unstall(r.ann); err != nil || !cleared || said != addr.Ref(r.ann)+": STALLED -> QUEUED" || len(r.ctl.calls) != 0 {
 		t.Fatalf("%v %q %v %v", cleared, said, err, r.ctl.calls)
 	}
 	row, _ := db.GetAgentState(r.e.DB, r.ann)
@@ -319,7 +319,7 @@ func TestInterruptIsRecordedOnceAndNotServedWithoutATerminalToPressEscAt(t *test
 	c := r.dial(false)
 	got := result(t, c.call("session.interrupt", map[string]any{"agent": "ann", "request_id": rid("1")}))
 	again := result(t, c.call("session.interrupt", map[string]any{"agent": "ann", "request_id": rid("1")}))
-	if got["said"] != r.ann+": interrupted" || again["replayed"] != true || len(pressed) != 1 {
+	if got["said"] != addr.Ref(r.ann)+": interrupted" || again["replayed"] != true || len(pressed) != 1 {
 		t.Fatalf("%v %v %v", got, again, pressed)
 	}
 	r.e.InterruptTerminal = nil
@@ -368,7 +368,7 @@ func TestUnstallLeavesTheAgentQueuedWithItsCountersCleared(t *testing.T) {
 	var refreshed []string
 	r.e.RefreshView = func(agent string) { refreshed = append(refreshed, agent) }
 	cleared, said, err := r.e.Unstall(r.ann)
-	if err != nil || !cleared || said != r.ann+": STALLED -> QUEUED" {
+	if err != nil || !cleared || said != addr.Ref(r.ann)+": STALLED -> QUEUED" {
 		t.Fatalf("%v %q %v", cleared, said, err)
 	}
 	if len(refreshed) != 1 || refreshed[0] != r.ann {
@@ -398,7 +398,7 @@ func TestAgentUnstallClearsAStallForTheFounderAndRefusesAnAgentThatIsNotStalled(
 	r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED' WHERE agent = ?", r.ann)
 	got := result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u2")}))
 	row, _ := db.GetAgentState(r.e.DB, r.ann)
-	if got["said"] != r.ann+": STALLED -> QUEUED" || row.State != "QUEUED" || row.Failures != 0 {
+	if got["said"] != addr.Ref(r.ann)+": STALLED -> QUEUED" || row.State != "QUEUED" || row.Failures != 0 {
 		t.Fatalf("%v %+v", got, row)
 	}
 	if m := c.call("agent.unstall", map[string]any{"agent": "nobody", "request_id": rid("u3")}); m["error"].(map[string]any)["data"].(map[string]any)["code"] != "not_found" {

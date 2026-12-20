@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/internal/transcript"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/session"
 )
@@ -152,7 +153,7 @@ func (e *Env) chatStep(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if len(tools) == 0 {
-		nf := rpc.NotFoundError(fmt.Sprintf("%s has no step %d", agent, *id))
+		nf := rpc.NotFoundError(fmt.Sprintf("%s has no step %d", addr.Ref(agent), *id))
 		nf.Data = map[string]any{"what": "item", "name": fmt.Sprint(*id)}
 		return nil, nf
 	}

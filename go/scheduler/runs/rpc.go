@@ -257,7 +257,7 @@ func where(r Run) string {
 	if r.Workspace == MacWS {
 		return "every workspace"
 	}
-	return "workspace " + r.Scope()
+	return "workspace " + addr.Ref(r.Scope())
 }
 
 func said(text string) map[string]any { return map[string]any{"accepted": true, "said": text} }

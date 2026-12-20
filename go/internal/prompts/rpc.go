@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -152,11 +153,11 @@ func (e *Env) awaited(c *rpc.Conn, agent, prompt string) (*Block, error) {
 		case err != nil:
 			return nil, err
 		case b == nil:
-			return nil, rpc.NotFoundError("no prompt " + prompt + " of " + agent)
+			return nil, rpc.NotFoundError("no prompt " + prompt + " of " + addr.Ref(agent))
 		case b.Settled():
 			return nil, settledError(b)
 		case !b.Answerable:
-			return nil, rpc.Refused(agent+": its call no longer waits - answer it in its terminal", "", "")
+			return nil, rpc.Refused(addr.Ref(agent)+": its call no longer waits - answer it in its terminal", "", "")
 		case !b.Waits() || e.hooks.waiting(b.ID):
 			return b, nil
 		case !time.Now().Before(deadline):

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // IdleS is how long a holder may go without typing before the hold ends: a person who walked away keeps no agent's terminal.
@@ -17,7 +18,9 @@ const IdleS = 600
 const HeldBy = " is held by "
 
 // HeldWhy is what the daemon's refusal to type or press at a held terminal says.
-func HeldWhy(agent, name string) string { return agent + "'s terminal" + HeldBy + name }
+func HeldWhy(agent, name string) string {
+	return addr.Ref(agent) + "'s terminal" + HeldBy + addr.Ref(name)
+}
 
 // Row is a hold: who, and since when.
 type Row struct {

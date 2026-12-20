@@ -41,11 +41,11 @@ func TestClosingASourceShutsItEndsItsWatchAndHoldAndDropsItFromTheView(t *testin
 	w.hub.mu.Unlock()
 
 	shutErr = errors.New("busy")
-	if got := refusal(c.call("screen.close", page+req())); got != "a1's browser could not be closed: busy" {
+	if got := refusal(c.call("screen.close", page+req())); got != "<@a1>'s browser could not be closed: busy" {
 		t.Errorf("a close that could not shut down: %q", got)
 	}
 	shutErr = nil
-	if got := result(t, c.call("screen.close", page+req())); got["said"] != "closed a1's browser" {
+	if got := result(t, c.call("screen.close", page+req())); got["said"] != "closed <@a1>'s browser" {
 		t.Errorf("close: %v", got)
 	}
 	if s := shutCalls(); s != "a1/browser a1/browser" {

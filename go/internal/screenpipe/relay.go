@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -138,12 +139,12 @@ func (s *Streams) Watched(agent, source string) bool {
 // Attach starts stream id of the agent's source; each frame goes up with notify.
 func (s *Streams) Attach(id, agent, source string, notify func(string, map[string]any) bool) (any, error) {
 	if s.Open == nil {
-		return nil, rpc.NotFoundError(agent + " has no " + source + " open")
+		return nil, rpc.NotFoundError(addr.Ref(agent) + " has no " + source + " open")
 	}
 	src, err := s.Open(agent, source)
 	if err != nil {
 		if errors.Is(err, ErrNotOpen) {
-			return nil, rpc.NotFoundError(agent + " has no " + source + " open")
+			return nil, rpc.NotFoundError(addr.Ref(agent) + " has no " + source + " open")
 		}
 		return nil, err
 	}
@@ -195,11 +196,11 @@ func (s *Streams) Input(id string, event any) error {
 // Release releases the agent's source, watched or not.
 func (s *Streams) Release(agent, source string) error {
 	if s.Open == nil {
-		return rpc.NotFoundError(agent + " has no " + source + " open")
+		return rpc.NotFoundError(addr.Ref(agent) + " has no " + source + " open")
 	}
 	src, err := s.Open(agent, source)
 	if errors.Is(err, ErrNotOpen) {
-		return rpc.NotFoundError(agent + " has no " + source + " open")
+		return rpc.NotFoundError(addr.Ref(agent) + " has no " + source + " open")
 	}
 	if err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -50,7 +51,7 @@ func (h *Hub) closeCall(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if k.source != Window {
 		if err := h.shut(k); err != nil {
-			return nil, rpc.Refused(k.agent+"'s "+k.source+" could not be closed: "+err.Error(), "state", "")
+			return nil, rpc.Refused(addr.Ref(k.agent)+"'s "+k.source+" could not be closed: "+err.Error(), "state", "")
 		}
 	}
 	h.mu.Lock()
@@ -67,7 +68,7 @@ func (h *Hub) closeCall(c *rpc.Conn, params map[string]any) (any, error) {
 		_ = h.giveBackWith(hk, nil) // the page is gone: nothing typed is left to empty
 	}
 	h.closed(k)
-	return map[string]any{"accepted": true, "said": "closed " + k.agent + "'s " + k.source}, nil
+	return map[string]any{"accepted": true, "said": "closed " + addr.Ref(k.agent) + "'s " + k.source}, nil
 }
 
 // shut shuts k down on the machine its agent runs on; the app's web tab it drives is let go of here.

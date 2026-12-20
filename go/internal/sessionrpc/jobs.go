@@ -18,6 +18,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/workrows"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -184,7 +185,7 @@ func (e *Env) stopJob(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	switch {
 	case job == nil:
-		return nil, rpc.NotFoundError(agent + " runs no background job " + id)
+		return nil, rpc.NotFoundError(addr.Ref(agent) + " runs no background job " + id)
 	case job.Type != "shell":
 		return nil, rpc.Refused(job.Name+" is no shell: only agent.jobs.stop stops it", "type", "")
 	case job.output == "":
@@ -281,7 +282,7 @@ func (e *Env) stopJobs(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if len(e.running(agent)) == 0 {
-		return nil, rpc.Refused(agent+" runs nothing in the background", "state", "")
+		return nil, rpc.Refused(addr.Ref(agent)+" runs nothing in the background", "state", "")
 	}
 	return e.act(c, "agent.jobs.stop", params, true, func(handle string) (bool, string) {
 		if e.Term.Headless(handle) { // a Chat session stops its work on its stream, each piece by its id

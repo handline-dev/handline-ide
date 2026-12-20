@@ -204,7 +204,7 @@ export class ChatStore {
   /** One tool or thinking item of the agent whole. */
   step(p: Record<string, unknown>): TranscriptItem {
     const i = this.thread(String(p.agent)).items.find((x) => x.id === p.item && (x.kind === 'tool' || x.kind === 'thinking'));
-    if (!i) throw new Failure('not_found', `${String(p.agent)} has no step ${String(p.item)}`, { what: 'item', name: String(p.item) });
+    if (!i) throw new Failure('not_found', `<@${String(p.agent)}> has no step ${String(p.item)}`, { what: 'item', name: String(p.item) });
     return whole(i);
   }
 

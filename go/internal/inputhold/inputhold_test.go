@@ -76,3 +76,16 @@ func TestTypingKeepsAHoldAlive(t *testing.T) {
 		t.Fatal("a hold typed on 50s ago is held")
 	}
 }
+
+// A refusal names the agent and an agent holder as tokens the reader's copy writes out as names, never their bare keys; a person or
+// device holder's own name stays as it is.
+func TestHeldWhyNamesKeysAsTokens(t *testing.T) {
+	for _, c := range []struct{ agent, holder, want string }{
+		{"a7", "a3", "<@a7>'s terminal is held by <@a3>"},
+		{"a7", "Kim's iPhone", "<@a7>'s terminal is held by Kim's iPhone"},
+	} {
+		if got := HeldWhy(c.agent, c.holder); got != c.want {
+			t.Errorf("HeldWhy(%q, %q) = %q, want %q", c.agent, c.holder, got, c.want)
+		}
+	}
+}

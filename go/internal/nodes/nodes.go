@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/internal/macask"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/transcript"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -305,7 +306,7 @@ func (r *Registry) onNode(agent, node string) error {
 		return err
 	}
 	if on != node {
-		return rpc.Refused(agent+" has no session on this runner", "not_on_node", "")
+		return rpc.Refused(addr.Ref(agent)+" has no session on this runner", "not_on_node", "")
 	}
 	return nil
 }

@@ -262,8 +262,12 @@ func (e *Env) applyNowMethod(c *rpc.Conn, params map[string]any) (any, error) {
 func (e *Env) heldOutcome(c *rpc.Conn, prop *Prop, got <-chan outcome) (any, error) {
 	o, ended := e.waitHeld(prop.id(), got, c.Done(), e.Wait)
 	if !ended {
+		busy := strings.Split(prop.str("waiting_on"), ",")
+		for i, a := range busy {
+			busy[i] = addr.Ref(a)
+		}
 		return nil, rpc.Refused(fmt.Sprintf("proposal %s was not applied: %s did not end the turn in time, so it was dropped and nothing was changed",
-			prop.id(), strings.ReplaceAll(prop.str("waiting_on"), ",", ", ")), "state", "")
+			prop.id(), strings.Join(busy, ", ")), "state", "")
 	}
 	if !o.ok {
 		return nil, rpc.Refused(o.said, "state", "")
@@ -281,7 +285,7 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if me := c.Caller.Actor(); c.Caller.Role != "owner" && me != prop.str("requested_by") {
-		return nil, rpc.Refused(fmt.Sprintf("proposal %s is %s's to withdraw, not yours", prop.id(), prop.str("requested_by")), "role", "")
+		return nil, rpc.Refused(fmt.Sprintf("proposal %s is %s's to withdraw, not yours", prop.id(), addr.Ref(prop.str("requested_by"))), "role", "")
 	}
 	// heldMu first, as a carry takes it: a held change is withdrawn whole or applied whole, never both.
 	heldMu.Lock()

@@ -202,6 +202,12 @@ func refusal(why string) error {
 	return rpc.Refused(why, gate, "")
 }
 
+// done's ok: the call was accepted, or refused with said as its reason.
+const (
+	acceptedCall = true
+	refusedCall  = false
+)
+
 func done(ok bool, said string, err error) (map[string]any, error) {
 	if err != nil {
 		return nil, err
@@ -287,7 +293,7 @@ func (e *Env) Unstall(agent string) (cleared bool, said string, err error) {
 	if e.RefreshView != nil { // the card goes now, not at the next tick's view
 		e.RefreshView(agent)
 	}
-	return true, agent + ": STALLED -> QUEUED", nil
+	return true, addr.Ref(agent) + ": STALLED -> QUEUED", nil
 }
 
 func (e *Env) restart(c *rpc.Conn, params map[string]any) (any, error) {
@@ -363,7 +369,7 @@ func (e *Env) unstall(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		h := lock.TakeTerminal(e.Home, agent)
 		if h == nil {
-			return nil, rpc.Refused(agent+": "+TypingElsewhere, "terminal_lock", "")
+			return nil, rpc.Refused(addr.Ref(agent)+": "+TypingElsewhere, "terminal_lock", "")
 		}
 		since := e.now().Unix()
 		cleared, said, err := e.Unstall(agent)
@@ -404,15 +410,15 @@ func (e *Env) forceStart(c *rpc.Conn, params map[string]any) (any, error) {
 		case err != nil:
 			return nil, err
 		case started:
-			return done(true, strings.Replace(said, "Starting "+agent+" now", agent+" has started", 1), nil)
+			return done(acceptedCall, strings.Replace(said, "Starting "+addr.Ref(agent)+" now", addr.Ref(agent)+" has started", 1), nil)
 		}
 		if e.Unpass != nil {
 			e.Unpass(agent)
 		}
 		if why == "" {
-			return done(false, agent+" did not start in time, so what let it past is taken back and nothing was started", nil)
+			return done(refusedCall, addr.Ref(agent)+" did not start in time, so what let it past is taken back and nothing was started", nil)
 		}
-		return done(false, agent+": not started - "+why, nil)
+		return done(refusedCall, addr.Ref(agent)+": not started - "+why, nil)
 	})
 }
 
@@ -471,7 +477,7 @@ func (e *Env) stop(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, rpc.Refused(fmt.Sprintf("session.stop kill is for a member or above; this caller is %s", c.Caller.Role), "role", "")
 		}
 		return e.run(c, "session.stop", params, func(_ Call, agent string) (map[string]any, error) {
-			return nil, rpc.Refused(agent+" has no structured session to kill", "state", "")
+			return nil, rpc.Refused(addr.Ref(agent)+" has no structured session to kill", "state", "")
 		})
 	}
 	return e.run(c, "session.stop", params, func(call Call, agent string) (map[string]any, error) {
@@ -491,6 +497,6 @@ func (e *Env) interrupt(c *rpc.Conn, params map[string]any) (any, error) {
 		if err := e.InterruptTerminal(c, agent); err != nil {
 			return nil, err
 		}
-		return done(true, agent+": interrupted", nil)
+		return done(acceptedCall, addr.Ref(agent)+": interrupted", nil)
 	})
 }

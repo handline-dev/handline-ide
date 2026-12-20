@@ -101,7 +101,7 @@ func (e *Env) scheduleChange(agent string, args map[string]any) (map[string]stri
 		}
 		for _, it := range have {
 			if it.Cron == cron && it.Message == message && (was == nil || cronspec.SID(it) != cronspec.SID(*was)) {
-				return nil, agent + " has this schedule already"
+				return nil, addr.Ref(agent) + " has this schedule already"
 			}
 		}
 		if action == "add" {

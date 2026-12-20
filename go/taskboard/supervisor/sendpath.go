@@ -105,7 +105,7 @@ func (e *Env) sendOnce(q db.Q, agent, op, text string, d delivery.Delivery) (Sen
 		return stateOfLedger(v), ""
 	}
 	if !e.Agents.Live(agent) {
-		return NotSent, agent + " has no live session"
+		return NotSent, addr.Ref(agent) + " has no live session"
 	}
 	check(db.SetCursor(q, key, sendWritten)) // recorded before the write: a crash after it must find it
 	rcpt, err := e.Agents.Send(agent, op, forReader(q, agent, text), d)
@@ -245,7 +245,7 @@ func (e *Env) ResumeSends(q db.Q, agent string, rewatch func(op string, written 
 		}
 		check(db.SetCursor(q, key, sendUnknown))
 		e.deliveryUnknown(q, agent, l.op, "was written to its session, and the session ended before it confirmed it: it may or may not have been read",
-			"ask "+agent+" whether it saw it, or send it again")
+			"ask "+addr.Ref(agent)+" whether it saw it, or send it again")
 	}
 	return nil
 }
@@ -279,7 +279,7 @@ func (e *Env) SessionNotDelivered(agent, op, why string, written bool) (err erro
 	must(db.AddEvent(tx, agent, "needs_you", db.KV{K: "reason", V: "a message was not delivered: " + why}, db.KV{K: "op", V: op}))
 	if written {
 		e.deliveryUnknown(tx, agent, op, "was written to its session, and its transcript never showed it ("+why+"): it may or may not have been read",
-			"ask "+agent+" whether it saw it, or send it again")
+			"ask "+addr.Ref(agent)+" whether it saw it, or send it again")
 	} else {
 		e.deliveryUnknown(tx, agent, op, "was not written to its session ("+why+"): it was not read", "send it again")
 	}

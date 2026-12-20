@@ -24,6 +24,7 @@ import (
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
@@ -1545,7 +1546,7 @@ func TestAHeldChangeWhoseTurnOutlastsTheLimitIsRefusedAndDropped(t *testing.T) {
 	p, id := r.propose("aaaa0012", "kind", "rename", "agent", "bob", "to", "robert")
 	r.setLive("bob", true)
 	decided := r.decideHeld(id, p.subject(), "lim1")
-	if msg := refusalOf(decided()); !strings.Contains(msg, "proposal aaaa0012 was not applied: "+r.who("bob")+" did not end the turn in time") {
+	if msg := refusalOf(decided()); !strings.Contains(msg, "proposal aaaa0012 was not applied: "+addr.Ref(r.who("bob"))+" did not end the turn in time") {
 		t.Fatalf("the approve is refused at the limit: %q", msg)
 	}
 	if st := r.state("aaaa0012"); st != "withdrawn" {

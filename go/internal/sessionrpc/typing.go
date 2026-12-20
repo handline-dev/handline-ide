@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -70,7 +71,7 @@ func (e *Env) take(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"accepted": true, "said": agent + ": you hold its input", "holder": view[0]}, nil
+	return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": you hold its input", "holder": view[0]}, nil
 }
 
 // takeFree takes agent's input unless a person or device other than the caller holds it.
@@ -86,7 +87,7 @@ func (e *Env) takeFree(c *rpc.Conn, agent string) error {
 		if err := e.holderGate(c, agent); err != nil {
 			return err
 		}
-		return rpc.Refused(agent+"'s terminal was taken by someone else", "input_holder", "")
+		return rpc.Refused(addr.Ref(agent)+"'s terminal was taken by someone else", "input_holder", "")
 	}
 	return nil
 }
@@ -101,7 +102,7 @@ func (e *Env) release(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if row == nil {
-		return map[string]any{"accepted": true, "said": agent + ": the daemon already holds its input"}, nil
+		return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": the daemon already holds its input"}, nil
 	}
 	if err := e.holderGate(c, agent); err != nil { // only its holder gives it back
 		return nil, err
@@ -109,7 +110,7 @@ func (e *Env) release(c *rpc.Conn, params map[string]any) (any, error) {
 	if err := e.Holds.Release(agent); err != nil {
 		return nil, err
 	}
-	return map[string]any{"accepted": true, "said": agent + ": its input is the daemon's again"}, nil
+	return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": its input is the daemon's again"}, nil
 }
 
 // act takes the lock, passes the gates, sends with send(handle), and leaves the marker of a control call.
@@ -120,7 +121,7 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 	}
 	hold := lock.TakeTerminal(e.Home, agent)
 	if hold == nil {
-		return nil, rpc.Refused(agent+": "+TypingElsewhere, "terminal_lock", "")
+		return nil, rpc.Refused(addr.Ref(agent)+": "+TypingElsewhere, "terminal_lock", "")
 	}
 	defer hold.Release()
 	if err := e.holderGate(c, agent); err != nil {
@@ -131,7 +132,7 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 		return nil, err
 	}
 	if handle == "" || !e.Term.Backend.Available() {
-		return nil, rpc.Refused(agent+" has no terminal", "state", "")
+		return nil, rpc.Refused(addr.Ref(agent)+" has no terminal", "state", "")
 	}
 	if wall {
 		if e.Wall != nil {
@@ -144,7 +145,7 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 		}
 	}
 	if ok, why := send(handle); !ok {
-		return nil, rpc.Refused(agent+": nothing sent - "+why, "state", "")
+		return nil, rpc.Refused(addr.Ref(agent)+": nothing sent - "+why, "state", "")
 	}
 	if err := db.SetCursor(e.DB, "typed_at:"+agent, e.now().Unix()); err != nil {
 		return nil, err
@@ -155,7 +156,7 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 	if err := e.Holds.Touch(agent, callerName(c)); err != nil {
 		return nil, err
 	}
-	return map[string]any{"accepted": true, "said": agent + ": " + name + " sent"}, nil
+	return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": " + name + " sent"}, nil
 }
 
 func truncate(s string, n int) string {
@@ -195,7 +196,7 @@ var escSettle, escProbe = 2 * time.Second, 100 * time.Millisecond
 func (e *Env) pressEsc(c *rpc.Conn, agent string) (string, error) {
 	hold := lock.TakeTerminal(e.Home, agent)
 	if hold == nil {
-		return "", rpc.Refused(agent+": "+TypingElsewhere, "terminal_lock", "")
+		return "", rpc.Refused(addr.Ref(agent)+": "+TypingElsewhere, "terminal_lock", "")
 	}
 	defer hold.Release()
 	if err := e.holderGate(c, agent); err != nil {
@@ -206,10 +207,10 @@ func (e *Env) pressEsc(c *rpc.Conn, agent string) (string, error) {
 		return "", err
 	}
 	if handle == "" || !e.Term.Backend.Available() {
-		return "", rpc.Refused(agent+" has no terminal", "state", "")
+		return "", rpc.Refused(addr.Ref(agent)+" has no terminal", "state", "")
 	}
 	if ok, why := e.Term.Send(handle, term.Escape, false); !ok {
-		return "", rpc.Refused(agent+": not interrupted: "+truncate(why, 200), "state", "")
+		return "", rpc.Refused(addr.Ref(agent)+": not interrupted: "+truncate(why, 200), "state", "")
 	}
 	return handle, nil
 }

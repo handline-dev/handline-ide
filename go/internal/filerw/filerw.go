@@ -16,6 +16,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/fileon"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -237,7 +238,7 @@ func (e *Env) worktree(agent string) (string, error) {
 		wt = wt[i+2:]
 	}
 	if wt == "" {
-		return "", rpc.NotFoundError("no worktree for " + agent)
+		return "", rpc.NotFoundError("no worktree for " + addr.Ref(agent))
 	}
 	return wt, nil
 }

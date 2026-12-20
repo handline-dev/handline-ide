@@ -117,7 +117,7 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	row := must(db.GetAgentState(m.Q, agent))
 	wait := must(db.LiveSwitch(m.Q, row, m.now()))
 	if wait == nil || wait.Phase != db.SwitchWaiting {
-		return false, agent + " is not waiting for an account", nil
+		return false, addr.Ref(agent) + " is not waiting for an account", nil
 	}
 	if dest == "" {
 		if dest = m.Launch.Closest(agent, v.waitExclude(agent, wait.From)); dest == "" {
@@ -132,10 +132,10 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	}
 	alive := m.sessionAlive(agent)
 	if !alive && !isClosed(row) {
-		return false, agent + "'s session is ending; try again in a moment", nil
+		return false, addr.Ref(agent) + "'s session is ending; try again in a moment", nil
 	}
 	if alive && m.sessionBusy(agent) && !v.E.LimitDialogOpen(agent) {
-		return false, agent + " is mid-turn", nil
+		return false, addr.Ref(agent) + " is mid-turn", nil
 	}
 	started := false
 	defer func() { // a panic on the way leaves it waiting too; a stall or a session that came up late stands

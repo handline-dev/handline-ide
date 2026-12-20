@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -110,7 +111,7 @@ func (t *Tabs) unheld(c *rpc.Conn) (string, error) {
 func (t *Tabs) heldErr(agent string) error {
 	if t.Hooks.Held != nil {
 		if who := t.Hooks.Held(agent); who != "" {
-			return rpc.Refused(who+" has the page", "input_holder", "")
+			return rpc.Refused(addr.Ref(who)+" has the page", "input_holder", "")
 		}
 	}
 	return nil

@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/internal/webtab"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/procload"
 	"maps"
 	"net"
@@ -971,17 +972,17 @@ func (r *Runner) open(agent, folder, command string) (any, error) {
 	// must find its pane already the agent's, however busy the machine.
 	handle, why := r.cfg.Term.CreateTerminal("", folder, agent, agent)
 	if handle == "" {
-		return nil, fmt.Errorf("could not open a terminal for %s: %s", agent, why)
+		return nil, fmt.Errorf("could not open a terminal for %s: %s", addr.Ref(agent), why)
 	}
 	pid := r.cfg.Term.PanePid(handle)
 	if pid == 0 || !r.cfg.Tokens.Record(agent, pid) {
 		r.cfg.Term.CloseTerminal(handle, true)
-		return nil, fmt.Errorf("the session of %s could not be recorded, so it is not opened", agent)
+		return nil, fmt.Errorf("the session of %s could not be recorded, so it is not opened", addr.Ref(agent))
 	}
 	if ok, why := r.cfg.Term.Send(handle, command, true); !ok {
 		r.cfg.Tokens.Forget(agent, pid)
 		r.cfg.Term.CloseTerminal(handle, true)
-		return nil, fmt.Errorf("could not type the launch into %s's terminal: %s", agent, why)
+		return nil, fmt.Errorf("could not type the launch into %s's terminal: %s", addr.Ref(agent), why)
 	}
 	r.mu.Lock()
 	r.sessions[agent] = session{Handle: handle, Pid: pid, Folder: folder}
@@ -999,7 +1000,7 @@ func (r *Runner) close(agent, handle string) (any, error) {
 	s, ok := r.sessions[agent]
 	r.mu.Unlock()
 	if !ok || s.Handle != handle {
-		return nil, rpc.NotFoundError(agent + " has no session " + handle + " here")
+		return nil, rpc.NotFoundError(addr.Ref(agent) + " has no session " + handle + " here")
 	}
 	if ok, why := r.cfg.Term.CloseTerminal(handle, true); !ok {
 		return nil, fmt.Errorf("could not close %s: %s", handle, why)
@@ -1259,7 +1260,7 @@ func (r *Runner) sendAgent(agent string) error {
 	l := r.link
 	r.mu.Unlock()
 	if !ok || s.Agent == "" {
-		return rpc.NotFoundError(agent + " has no session here")
+		return rpc.NotFoundError(addr.Ref(agent) + " has no session here")
 	}
 	if l == nil {
 		return errors.New("the main computer cannot be reached now")

@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -145,7 +146,7 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, restart *ow
 		must(db.AddEvent(m.Q, agent, "needs_you", db.KV{K: "reason", V: why}, db.KV{K: "pid", V: pid}))
 		m.Log("  %s: %s", agent, why)
 		m.recordClosed(agent, resume, st)
-		return true, agent + ": terminal closed; a second session is still running"
+		return true, addr.Ref(agent) + ": terminal closed; a second session is still running"
 	}
 	gone := pid == 0 || m.TermRun.PidGone(pid)
 	for waited := 0; !gone && waited < supervisor.EndWaitS; waited += supervisor.EndPollS {
@@ -157,7 +158,7 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, restart *ow
 	}
 	m.recordClosed(agent, resume, st)
 	clearOrphan(m, agent)
-	return true, agent + ": session ended, terminal closed"
+	return true, addr.Ref(agent) + ": session ended, terminal closed"
 }
 
 func orphanKey(agent string) string { return "close_pending:" + agent }

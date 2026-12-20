@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
@@ -332,7 +333,7 @@ func (e *Env) useWorkspace(agent string) (release func(), err error) {
 	}
 	release, ok := wslock.Use(e.Home, ws)
 	if !ok {
-		return nil, rpc.Refused("the workspace of "+agent+" is being deleted", "state", "")
+		return nil, rpc.Refused("the workspace of "+addr.Ref(agent)+" is being deleted", "state", "")
 	}
 	return release, nil
 }

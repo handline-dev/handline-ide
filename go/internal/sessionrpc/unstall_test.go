@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // unstallRig is a stalled ann the daemon owes a session once cleared.
@@ -19,7 +20,7 @@ func TestUnstallAnswersOnceTheStartHasBegun(t *testing.T) {
 	r, c := unstallRig(t)
 	r.eventSoon("wake", "{}")
 	got := result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u1")}))
-	if got["said"] != r.ann+": STALLED -> QUEUED; it has started" {
+	if got["said"] != addr.Ref(r.ann)+": STALLED -> QUEUED; it has started" {
 		t.Fatalf("answered once started: %v", got)
 	}
 }
@@ -29,7 +30,7 @@ func TestUnstallWhoseStartFailsIsRefusedWithWhy(t *testing.T) {
 	r, c := unstallRig(t)
 	r.eventSoon("wake_failed", `{"why": "no account free"}`)
 	m := c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u2")})
-	if refused(m) != "state" || m["error"].(map[string]any)["message"] != r.ann+": STALLED -> QUEUED, but it did not start - no account free" {
+	if refused(m) != "state" || m["error"].(map[string]any)["message"] != addr.Ref(r.ann)+": STALLED -> QUEUED, but it did not start - no account free" {
 		t.Fatalf("failed: %v", m)
 	}
 	if row, _ := db.GetAgentState(r.e.DB, r.ann); row.State != "QUEUED" {
@@ -44,7 +45,7 @@ func TestUnstallWhoseStartFailsIsRefusedWithWhy(t *testing.T) {
 		return "could not be started - Waiting: new work is paused"
 	}
 	m = c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u3")})
-	if refused(m) != "state" || m["error"].(map[string]any)["message"] != r.ann+": STALLED -> QUEUED, but it did not start - could not be started - Waiting: new work is paused" {
+	if refused(m) != "state" || m["error"].(map[string]any)["message"] != addr.Ref(r.ann)+": STALLED -> QUEUED, but it did not start - could not be started - Waiting: new work is paused" {
 		t.Fatalf("held: %v", m)
 	}
 	if row, _ := db.GetAgentState(r.e.DB, r.ann); row.State != "QUEUED" {
@@ -56,13 +57,13 @@ func TestUnstallWhoseStartDoesNotComeOrIsNotOwedSaysSo(t *testing.T) {
 	r, c := unstallRig(t)
 	r.e.Wait = 50 * time.Millisecond
 	got := result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u4")}))
-	if got["said"] != r.ann+": STALLED -> QUEUED; its start has not begun yet" {
+	if got["said"] != addr.Ref(r.ann)+": STALLED -> QUEUED; its start has not begun yet" {
 		t.Fatalf("at the limit: %v", got)
 	}
 	r, c = unstallRig(t)
 	r.e.StartOwed = func(string) bool { return false }
 	got = result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u5")}))
-	if got["said"] != r.ann+": STALLED -> QUEUED" {
+	if got["said"] != addr.Ref(r.ann)+": STALLED -> QUEUED" {
 		t.Fatalf("nothing owed: %v", got)
 	}
 }
@@ -80,7 +81,7 @@ func TestUnstallWhoseLaunchCameWithAFailureNoteHasStarted(t *testing.T) {
 		return "could not be started - its session is not up yet"
 	}
 	got := result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u6")}))
-	if got["said"] != r.ann+": STALLED -> QUEUED; it has started" {
+	if got["said"] != addr.Ref(r.ann)+": STALLED -> QUEUED; it has started" {
 		t.Fatalf("a launch with a note: %v", got)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
@@ -841,7 +842,7 @@ func (e *Env) hireSpan(seat string, tid int64) (from, to int64, err error) {
 	err = e.DB.QueryRow("SELECT id, ts FROM events WHERE kind = ? AND "+eventTask+" = ? AND json_extract(payload, '$.seat') = ? ORDER BY id DESC LIMIT 1",
 		temps.HiredEvent, tid, seat).Scan(&id, &from)
 	if errors.Is(err, sql.ErrNoRows) {
-		nf := rpc.NotFoundError(fmt.Sprintf("%s was never hired for T%d", seat, tid))
+		nf := rpc.NotFoundError(fmt.Sprintf("%s was never hired for T%d", addr.Ref(seat), tid))
 		nf.Data = map[string]any{"what": "task", "name": fmt.Sprint(tid)}
 		return 0, 0, nf
 	}

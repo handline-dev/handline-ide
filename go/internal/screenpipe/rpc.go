@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -24,7 +25,7 @@ func (h *Hub) Register(s *rpc.Server) {
 func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
 
 func noSource(k key) error {
-	err := rpc.NotFoundError(k.agent + " has no " + k.source + " open")
+	err := rpc.NotFoundError(addr.Ref(k.agent) + " has no " + k.source + " open")
 	err.Data = map[string]any{"what": "source", "name": k.source}
 	return err
 }
@@ -72,7 +73,7 @@ func (h *Hub) attach(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, noSource(k)
 	}
 	if err != nil {
-		return nil, rpc.Refused(k.agent+"'s "+k.source+" could not be watched: "+err.Error(), "state", "")
+		return nil, rpc.Refused(addr.Ref(k.agent)+"'s "+k.source+" could not be watched: "+err.Error(), "state", "")
 	}
 	select {
 	case <-ch.first:
@@ -165,9 +166,9 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 	h.mu.Unlock()
 	switch {
 	case hd == nil:
-		return nil, rpc.Refused(k.agent+" has the "+pageWord(k.source)+": take it first", "input_holder", "")
+		return nil, rpc.Refused(addr.Ref(k.agent)+" has the "+pageWord(k.source)+": take it first", "input_holder", "")
 	case hd.name != HolderName(c):
-		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
+		return nil, rpc.Refused(addr.Ref(hd.name)+" has the "+pageWord(k.source), "input_holder", "")
 	}
 	ch := h.watching(c, k)
 	if ch == nil {
@@ -177,7 +178,7 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 	src := ch.src
 	ch.mu.Unlock()
 	if err := src.Input(ev); err != nil {
-		return nil, rpc.Refused("the input did not reach "+k.agent+"'s "+k.source+": "+err.Error(), "state", "")
+		return nil, rpc.Refused("the input did not reach "+addr.Ref(k.agent)+"'s "+k.source+": "+err.Error(), "state", "")
 	}
 	return map[string]any{"accepted": true, "said": "sent"}, nil
 }
@@ -212,7 +213,7 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 		hd.last = h.now()
 	case hd != nil && !force:
 		h.mu.Unlock()
-		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
+		return nil, rpc.Refused(addr.Ref(hd.name)+" has the "+pageWord(k.source), "input_holder", "")
 	default:
 		refused := hd != nil && hd.refused
 		if hd != nil && hd.stopIdle != nil {
@@ -225,7 +226,7 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	h.mu.Unlock()
 	h.holderChanged(hk)
-	return map[string]any{"accepted": true, "said": "you have " + k.agent + "'s " + pageWord(k.source), "holder": h.holder(k)}, nil
+	return map[string]any{"accepted": true, "said": "you have " + addr.Ref(k.agent) + "'s " + pageWord(k.source), "holder": h.holder(k)}, nil
 }
 
 // releaseCall is screen.release: the caller's hold of the source ends once what they typed into its password fields is cleared. A
@@ -262,9 +263,9 @@ func (h *Hub) releaseCall(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	holder := h.holder(k)
-	said := k.agent + " has its " + pageWord(k.source) + " back"
+	said := addr.Ref(k.agent) + " has its " + pageWord(k.source) + " back"
 	if holder["kind"] != "agent" {
-		said = holder["name"].(string) + " has the " + pageWord(k.source)
+		said = addr.Ref(holder["name"].(string)) + " has the " + pageWord(k.source)
 	}
 	return map[string]any{"accepted": true, "said": said, "holder": holder}, nil
 }
