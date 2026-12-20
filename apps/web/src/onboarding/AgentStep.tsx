@@ -9,7 +9,7 @@ import { goAgent } from '#src/layout/openTab.tsx';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { repoName } from '#src/NewWorkspace.tsx';
 import { freeName } from '#src/newTeam.ts';
-import { setPicked, usePicked, type Picked, type PickedFolder } from '#src/onboarding/data/picked.ts';
+import { setPicked, usePicked, type Picked } from '#src/onboarding/data/picked.ts';
 import { closeOnboarding, useAiTools } from '#src/onboarding/data/progress.ts';
 import { factCards, LOOK_AROUND, workspaceNameOf, type FactKind } from '#src/onboarding/firstTask.ts';
 import { Choice, StepView } from '#src/onboarding/StepView.tsx';
@@ -26,6 +26,16 @@ const KIND_ICON: Record<FactKind, ReactNode> = {
 };
 const baseOf = (p: Picked) =>
   p.kind === 'folder' ? workspaceNameOf(p.folders[0].name) : p.kind === 'clone' ? workspaceNameOf(repoName(p.url)) : p.name;
+
+/** The other folders ticked and each Setup ticked, sent in the one workspace.create, so a refusal is its one toast naming the folder. */
+const foldersOf = (p: Picked) => {
+  if (p.kind !== 'folder') return {};
+  const setups = Object.fromEntries(p.folders.flatMap((f) => (f.setup ? [[f.path, f.setup]] : [])));
+  return {
+    ...(p.folders.length > 1 ? { folders: p.folders.slice(1).map((f) => f.path) } : {}),
+    ...(Object.keys(setups).length ? { setups } : {}),
+  };
+};
 
 export function AgentStep() {
   const chosen = usePicked();
@@ -57,8 +67,6 @@ export function AgentStep() {
   };
   const create = useWrite('workspace.create');
   const clone = useWrite('folder.clone');
-  const addFolder = useWrite('workspace.set');
-  const setSetup = useWrite('repo.set');
   const started = useStarting();
   const busy = !!started;
   const folderOf = async (p: Picked) => {
@@ -75,11 +83,7 @@ export function AgentStep() {
     const name = freeName(baseOf(picked), taken);
     setStarting({ operation: null, task });
     void folderOf(picked)
-      .then((folder) => create.mutateAsync({ name, ...(folder ? { folder } : {}), ...(account ? { account } : {}) }))
-      .then(async (r) => {
-        if (picked.kind === 'folder') await keepFolders(name, picked.folders);
-        return r;
-      })
+      .then((folder) => create.mutateAsync({ name, ...(folder ? { folder } : {}), ...(account ? { account } : {}), ...foldersOf(picked) }))
       .then(
         (r) => {
           setPicked(null);
@@ -87,15 +91,6 @@ export function AgentStep() {
         },
         () => setStarting(null), // the write's own toast says why
       );
-  };
-  // The other folders ticked join the workspace, and each Setup ticked is saved; one refused is its write's own toast, the rest go on.
-  const keepFolders = async (workspace: string, folders: PickedFolder[]) => {
-    for (const f of folders.slice(1)) {
-      await addFolder.mutateAsync({ workspace, add_folder: f.path }).catch(() => undefined); // its write's own toast says why
-    }
-    for (const f of folders) {
-      if (f.setup) await setSetup.mutateAsync({ path: f.path, ...f.setup }).catch(() => undefined); // its write's own toast says why
-    }
   };
   return (
     <StepView title="What should it do first?" primary={{ label: 'Start', icon: <Play />, busy, disabled: !picked, onClick: start }}>
