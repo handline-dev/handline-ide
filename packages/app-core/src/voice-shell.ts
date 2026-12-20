@@ -22,7 +22,23 @@ interface NaturalVoiceState {
   model: NaturalModel;
 }
 
-export type ShellVoiceEvent = Heard | { ev: 'said'; n: number; error?: string } | { ev: 'natural'; natural: NaturalVoiceState };
+/** What hears a hold on this Mac: apple, the system's speech (live, one language); best, Qwen3-ASR on this Mac (words after release, the
+ *  language found by itself), used once its model is here, apple until then; fast is a smaller model, not built yet. Kept per Mac. */
+export type HearingEngine = 'apple' | 'fast' | 'best';
+/** The engine picked, whether this Mac can run the models (Apple silicon), and the best model: a download starts by itself at the
+ *  first hold with best picked, unless the person stopped one (`stopped`), which only their own download undoes. */
+export interface HearingState {
+  engine: HearingEngine;
+  available: boolean;
+  stopped: boolean;
+  model: NaturalModel;
+}
+
+export type ShellVoiceEvent =
+  | Heard
+  | { ev: 'said'; n: number; error?: string }
+  | { ev: 'natural'; natural: NaturalVoiceState }
+  | { ev: 'hearing'; hearing: HearingState };
 
 type Done = Promise<{ ok: true } | Fail<'bad_request' | 'unavailable'>>;
 
@@ -43,6 +59,12 @@ export interface ShellVoice {
   /** Downloads this Mac's model, the person having agreed to its licence (kept with the date); its state comes as natural events.
    *  Or stops a download, or deletes the model. */
   naturalModel(what: 'download' | 'cancel' | 'remove'): Done;
+  hearing(): Promise<{ ok: true; hearing: HearingState } | Fail<'bad_request' | 'unavailable'>>;
+  /** Picks the engine; fast answers unavailable until it is built. */
+  setHearing(engine: HearingEngine): Done;
+  /** Downloads the best model, stops its download (no download starts by itself after that), or deletes it; its state comes as hearing
+   *  events. */
+  hearingModel(what: 'download' | 'cancel' | 'remove'): Done;
   onEvent(f: (e: ShellVoiceEvent) => void): () => void;
 }
 
@@ -82,7 +104,7 @@ export function shellListener(v: ShellVoice): Listener {
   const ears = new Set<(e: Heard) => void>();
   const tell = (e: Heard) => ears.forEach((f) => f(e));
   v.onEvent((e) => {
-    if (e.ev !== 'said' && e.ev !== 'natural') tell(e);
+    if (e.ev !== 'said' && e.ev !== 'natural' && e.ev !== 'hearing') tell(e);
   });
   const call = (p: Done, refused: (message: string) => Heard) =>
     void p.then((r) => {

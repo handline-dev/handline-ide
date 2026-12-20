@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createDictation, joinHeard, levelOf, type Heard, type Listener } from '#src/voice-dictation.ts';
 
-function setup() {
+function setup(device = 'ko-KR') {
   const sent: string[] = [];
   let hear: (e: Heard) => void = () => undefined;
   const listener: Listener = {
@@ -18,7 +18,7 @@ function setup() {
   const timers: (() => void)[] = [];
   let readerStops = 0;
   const d = createDictation(listener, {
-    device: 'ko-KR',
+    device,
     reader: { stop: () => readerStops++ },
     wait: (f) => {
       timers.push(f);
@@ -116,4 +116,32 @@ test('a hold started while the last one finishes answers the last stop with its 
   t.d.start();
   assert.equal(await words, 'first');
   assert.equal(t.d.state().text, '');
+});
+
+test('a one-language listener hears in the script the person wrote last, else in the device language', () => {
+  const t = setup('en-KR');
+  t.d.start();
+  t.d.note('이 브랜치 확인해 줘');
+  t.d.note('  ');
+  t.d.start();
+  t.d.note('Please merge it');
+  t.d.start();
+  assert.deepEqual(t.sent, ['listen en-KR', 'cancel', 'listen ko-KR', 'cancel', 'listen en-KR']);
+});
+
+test('a listener that recognises after release gets its own longer wait, and its words end the hold', async () => {
+  const t = setup();
+  t.d.start();
+  t.hear({ ev: 'started' });
+  t.hear({ ev: 'level', db: -20 });
+  const words = t.d.stop();
+  assert.equal(t.timers.length, 1);
+  t.hear({ ev: 'recognising' });
+  assert.equal(t.timers.length, 1, 'the stop wait is replaced, not added to');
+  assert.equal(t.d.state().status, 'finishing');
+  assert.equal(t.d.state().level, 0);
+  t.hear({ ev: 'final', text: '이 브랜치 merge 해 주세요.' });
+  t.hear({ ev: 'ended', reason: 'stopped' });
+  assert.equal(await words, '이 브랜치 merge 해 주세요.');
+  assert.equal(t.timers.length, 0);
 });

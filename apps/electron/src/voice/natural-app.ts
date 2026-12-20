@@ -10,7 +10,7 @@ import { VoiceModel, type Got } from '#src/voice/model.ts';
 import { NaturalVoice, type Answer, type NaturalState, type Player, type Worker } from '#src/voice/natural.ts';
 
 /** sherpa-onnx's addon and its dylibs: the bundle's (package.ts copies them), or the checkout's package. Apple silicon only. */
-function addonDir(): string | null {
+export function addonDir(): string | null {
   if (process.platform !== 'darwin' || process.arch !== 'arm64') return null;
   const dirs = app.isPackaged
     ? [path.join(process.resourcesPath, 'bin', 'sherpa')]
@@ -18,14 +18,14 @@ function addonDir(): string | null {
   return dirs.find((dir) => fs.existsSync(path.join(dir, 'sherpa-onnx.node'))) ?? null;
 }
 
-async function get(url: string, from: number, signal: AbortSignal): Promise<Got> {
+export async function get(url: string, from: number, signal: AbortSignal): Promise<Got> {
   const r = await fetch(url, { headers: from > 0 ? { Range: `bytes=${from}-` } : {}, signal, redirect: 'follow' });
   const range = /^bytes (?<start>\d+)-/.exec(r.headers.get('content-range') ?? '')?.groups?.start;
   if (!r.body) throw new Error(`the download answered ${r.status} with no body`);
   return { status: r.status, start: range ? Number(range) : null, body: Readable.fromWeb(r.body as ReadableStream<Uint8Array>) };
 }
 
-const extract = (archive: string, into: string) =>
+export const extract = (archive: string, into: string) =>
   new Promise<void>((resolve, reject) =>
     execFile('/usr/bin/tar', ['-xjf', archive, '-C', into], (err) =>
       err ? reject(new Error(`unpacking failed: ${err.message}`)) : resolve(),
@@ -61,15 +61,12 @@ function play(file: string): Player {
   };
 }
 
-/** The natural voice of this Mac; `changed` hears its state, at most every quarter second while a download counts bytes. */
-export function naturalVoice(changed: (s: NaturalState) => void): NaturalVoice {
-  const data = path.join(app.getPath('userData'), 'voice');
-  const addon = addonDir();
-  const script = path.join(import.meta.dirname, 'voice-worker.cjs');
+/** `changed` as each state comes, but at most every quarter second while a download counts bytes. */
+export function throttled<S extends { model: { state: string } }>(changed: (s: S) => void): (s: S) => void {
   let last = 0;
   let timer: NodeJS.Timeout | null = null;
-  let latest: NaturalState | null = null;
-  const tell = (s: NaturalState) => {
+  let latest: S | null = null;
+  return (s) => {
     latest = s;
     const wait = 250 - (Date.now() - last);
     if (s.model.state !== 'downloading' || wait <= 0) {
@@ -84,6 +81,14 @@ export function naturalVoice(changed: (s: NaturalState) => void): NaturalVoice {
       if (latest) changed(latest);
     }, wait);
   };
+}
+
+/** The natural voice of this Mac; `changed` hears its state, at most every quarter second while a download counts bytes. */
+export function naturalVoice(changed: (s: NaturalState) => void): NaturalVoice {
+  const data = path.join(app.getPath('userData'), 'voice');
+  const addon = addonDir();
+  const script = path.join(import.meta.dirname, 'voice-worker.cjs');
+  const tell = throttled(changed);
   return new NaturalVoice({
     model: new VoiceModel({ dir: path.join(data, 'model'), get, extract }),
     available: !!addon && fs.existsSync(script),

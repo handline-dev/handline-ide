@@ -18,6 +18,7 @@ await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs' 
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs' });
 // The natural voice's worker, run as a utility process (src/voice/natural-app.ts).
 await build({ ...common, entryPoints: ['src/voice/natural-worker.ts'], outfile: 'dist/voice-worker.cjs' });
+await build({ ...common, entryPoints: ['src/voice/hearing-worker.ts'], outfile: 'dist/hearing-worker.cjs' });
 
 // The build id the app and the daemon are compared by: the 12-char git sha of the checkout (src/build-id.ts reads it).
 let sha = 'unknown';
@@ -32,7 +33,12 @@ fs.writeFileSync('dist/build.json', JSON.stringify({ sha }) + '\n');
 // sources changed; a Mac without the Swift compiler runs without speech.
 if (process.platform === 'darwin') {
   const out = 'dist/handline-voice';
-  const sources = ['../../tools/voice/main.swift', '../phone/modules/handline-link/ios/Dictation.swift', '../../tools/build-voice.sh'];
+  const sources = [
+    '../../tools/voice/main.swift',
+    '../../tools/voice/Recorder.swift',
+    '../phone/modules/handline-link/ios/Dictation.swift',
+    '../../tools/build-voice.sh',
+  ];
   const built = fs.existsSync(out) ? fs.statSync(out).mtimeMs : 0;
   if (sources.some((f) => fs.statSync(f).mtimeMs > built)) {
     try {
