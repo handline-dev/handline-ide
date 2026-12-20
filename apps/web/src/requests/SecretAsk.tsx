@@ -1,6 +1,6 @@
 // A secret ask's body, the same in the chat card and on Requests: one line per name, by what it asks (a field or "kept" with Replace to
 // add, the mode it moves between, or Delete), and Deny with Save, Delete when every line deletes, or Allow when nothing is added. A value stays in this card only until it is saved, then is dropped; it never reaches the agent.
-import { classify, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
+import { classify, secretOpen, secretValuesToSave, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
 import { secretVerb } from '@handline/app-core/requests';
 import { day } from '@handline/app-core/shared';
 import type { Proposal } from '@handline/client';
@@ -21,7 +21,7 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
   const save = useWrite('proposal.secret_save');
   const { asked, answer } = useProposalAnswer(p.id);
   const lost = useLost();
-  const open = (n: Name) => n.op === 'add' && (!n.kept_at || replacing.has(n.name));
+  const open = (n: Name) => secretOpen(n, replacing);
   const ready = ask.names.every((n) => !open(n) || !!values[n.name]);
   const deletes = secretVerb(ask) === 'delete';
   const adds = ask.names.some((n) => n.op === 'add');
@@ -36,7 +36,7 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
   };
   const send = () =>
     save.mutate(
-      { proposal: p.id, subject: p.subject, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v)) },
+      { proposal: p.id, subject: p.subject, values: secretValuesToSave(ask.names, values, replacing) },
       { onSuccess: clear, onError: (e) => toast(`Did not save: ${sentence(classify(e))}`, { tone: 'warning' }) },
     );
   const decide = async (verdict: 'approve' | 'reject') => {
