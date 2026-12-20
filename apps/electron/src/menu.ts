@@ -2,6 +2,7 @@ import os from 'node:os';
 import { app, ipcMain, Menu, type WebContents } from 'electron';
 import { appMenu, modeSaid, type AppMode } from '#src/app-menu.ts';
 import { CHANNELS } from '#src/bridge.ts';
+import { toPage } from '#src/page-port/main.ts';
 import { sendCloseTabKey, sendReopenTabKey } from '#src/close-key.ts';
 import type { WebAct } from '#src/web-chrome.ts';
 
@@ -20,7 +21,8 @@ export function setMenu({
   web: (act: WebAct, how: { byKey: boolean }) => void;
 }): void {
   const mac = os.platform() === 'darwin';
-  const send = (screen: string, id: string) => void openWindow().then(() => page()?.send(CHANNELS.navigate, { screen, id, event: 'menu' }));
+  const send = (screen: string, id: string) =>
+    void openWindow().then(() => toPage(page(), CHANNELS.navigate, { screen, id, event: 'menu' }));
   let now: AppMode | null = null;
   const build = (mode: AppMode | null) => {
     now = mode;

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createInterface } from 'node:readline';
 import { app, ipcMain, shell, type WebContents } from 'electron';
 import { CHANNELS } from '#src/bridge.ts';
+import { toPage } from '#src/page-port/main.ts';
 import { ShellVoiceCalls, type VoiceChild } from '#src/voice/calls.ts';
 import { hearing as modelHearing } from '#src/voice/hearing-app.ts';
 import { naturalVoice } from '#src/voice/natural-app.ts';
@@ -11,8 +12,8 @@ import { naturalVoice } from '#src/voice/natural-app.ts';
 /** `helper` is the bundle's handline-voice, or the one build.ts made beside main.cjs in a checkout; without it every call answers
  * unavailable. */
 export function handleVoice(origin: string, helper: string, window: () => WebContents | null): void {
-  const natural = naturalVoice((s) => window()?.send(CHANNELS.voiceEvent, { ev: 'natural', natural: s }));
-  const hearing = modelHearing((s) => window()?.send(CHANNELS.voiceEvent, { ev: 'hearing', hearing: s }));
+  const natural = naturalVoice((s) => toPage(window(), CHANNELS.voiceEvent, { ev: 'natural', natural: s }));
+  const hearing = modelHearing((s) => toPage(window(), CHANNELS.voiceEvent, { ev: 'hearing', hearing: s }));
   app.on('will-quit', () => {
     natural.hush();
     natural.stopWorker();
@@ -45,7 +46,7 @@ export function handleVoice(origin: string, helper: string, window: () => WebCon
       };
     },
     languages: () => app.getPreferredSystemLanguages(),
-    send: (e) => window()?.send(CHANNELS.voiceEvent, e),
+    send: (e) => toPage(window(), CHANNELS.voiceEvent, e),
     openExternal: (url) => shell.openExternal(url),
   });
   // A page that reloads or closes leaves no microphone open and no voice speaking.

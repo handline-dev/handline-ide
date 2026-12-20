@@ -1,9 +1,10 @@
 import { CHANNELS } from '#src/bridge.ts';
+import { toPage, type PortPage } from '#src/page-port/main.ts';
 
 /** The part of a BrowserWindow these helpers read. */
 export interface Window {
   isDestroyed(): boolean;
-  webContents: { send(channel: string, ...args: unknown[]): void };
+  webContents: PortPage;
 }
 
 /** The window while it lives: a closed BrowserWindow throws on any read, so every reader asks here first. */
@@ -18,5 +19,10 @@ export async function openTo<W extends Window>(
   nav: { screen: string; id: string; event: string } | null,
 ): Promise<void> {
   await open();
-  if (nav) live()?.webContents.send(CHANNELS.navigate, nav);
+  if (nav) toPage(live()?.webContents, CHANNELS.navigate, nav);
+}
+
+/** Sends the window's page a message, while the window lives. */
+export function tellLive(w: Window | null, channel: string, ...args: unknown[]): void {
+  toPage(liveOf(w)?.webContents, channel, ...args);
 }

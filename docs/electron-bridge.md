@@ -9,6 +9,9 @@ which the preload and the page both import.
 - Each call is one `ipcRenderer.invoke` on its own channel (`CHANNELS` in `apps/electron/src/bridge.ts`). Before it does
   anything, the shell checks where the call came from (the window's top frame, on the origin the shell serves) and what it
   was given (exact keys and types, bounded strings); anything else is `bad_request`.
+- What the shell sends the page rides one `MessagePort` the preload makes at load and gives the shell
+  (`apps/electron/src/page-port/`), never `webContents.send`: once a frame has taken a shared texture (a web tab drawn
+  from its offscreen page), Electron drops every later `webContents.send` to it.
 - Every call returns a result and never throws: `{ ok: true, ... }` or `{ ok: false, code, message }` (`Fail<C>`). The page
   decides by `code`, never by parsing `message`, which is a sentence for the person.
 - `window.handline?.api === 1` says the shell is there. A call is present only if this shell has it, so the page checks the

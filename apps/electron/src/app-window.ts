@@ -1,8 +1,9 @@
 // The app window, and what keeps it on the app's own origin.
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, powerMonitor, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, ipcMain, powerMonitor, shell, type WebContents } from 'electron';
 import { CHANNELS } from '#src/bridge.ts';
+import { servePorts, toPage } from '#src/page-port/main.ts';
 import { isDebugWindow } from '#src/debug-window.ts';
 import { guardWebviews } from '#src/preview.ts';
 import type { Frame } from '#src/window-place.ts';
@@ -23,6 +24,7 @@ export function createWindow({
   background: boolean;
 }): BrowserWindow {
   closeRuleForAll(app, { origin, mac: os.platform() === 'darwin' });
+  servePorts(ipcMain, origin); // before the page loads: its preload gives its port at once
   const w = new BrowserWindow({
     ...(frame ? { x: frame.x, y: frame.y } : {}),
     width: frame?.width ?? 1280,
@@ -45,12 +47,12 @@ export function createWindow({
   });
   guardWebviews(w);
   // The traffic lights are gone in full screen: the page drops the room it keeps for them (shell.ts).
-  const tellFull = () => w.webContents.send(CHANNELS.fullScreen, w.isFullScreen());
+  const tellFull = () => toPage(w.webContents, CHANNELS.fullScreen, w.isFullScreen());
   w.on('enter-full-screen', tellFull);
   w.on('leave-full-screen', tellFull);
   w.webContents.on('did-finish-load', tellFull);
   // After a sleep the page's reconnect may be stuck in a try or a long wait: it tries again at once.
-  const tellWake = () => w.webContents.send(CHANNELS.wake);
+  const tellWake = () => toPage(w.webContents, CHANNELS.wake);
   powerMonitor.on('resume', tellWake);
   w.on('closed', () => powerMonitor.off('resume', tellWake));
   // Maximize and full screen come after the window shows at its spot, so macOS applies them on that display, not the main one.

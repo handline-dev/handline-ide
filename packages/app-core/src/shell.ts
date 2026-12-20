@@ -4,6 +4,7 @@
 import { SETTINGS, type Methods, type RegistryKey, type SettingsChanges, type WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 import type { ShellVoice } from '#src/voice-shell.ts';
+import type { WebPaintAct, WebPaintInput, WebPaintNotice } from '#src/web-paint.ts';
 
 /** A daemon notice to the app that serves web tabs, or the shell's own word. webtab_person is anyone's use of a tab an agent drives, from
  * a watch too; webtab_pressed only the person's on this Mac, on any tab. window_focus is the system's: the window cannot tell a press in a
@@ -216,6 +217,13 @@ export interface ShellApi {
   webTabSize?(a: { tab: string; size: WebSize | null; pane?: WebSize }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the developer tools of a web tab's page, by its getWebContentsId(); agents are refused that page while they are open. */
   webTabDevTools?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** A web tab's offscreen page: open, show in this window, hide, size, go, load or close it. A shown page's frames are drawn on this
+   * window's <canvas data-web-paint="<tab>">; show again redraws its last frame. */
+  webPaint?(a: WebPaintAct): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** One input event for the web tab's page this window shows. */
+  webPaintInput?(tab: string, e: WebPaintInput): void;
+  /** What the web tab pages this window shows say (WebPaintNotice). */
+  onWebPaint?(cb: (n: WebPaintNotice) => void): () => void;
   /** Shows a web tab download in Finder, by the name its webtab_download notice gave; only a file directly in Downloads. */
   webDownloadShow?(name: string): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the Downloads folder, where web tab downloads go, in Finder. */

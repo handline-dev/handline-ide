@@ -19,6 +19,8 @@ import { isLoopbackUrl, masterOf, type DaemonClient } from '@handline/client';
 import type { Fail, ShellApi, ShellWebTabNotice } from '@handline/app-core/shared';
 import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
+import { toPage } from '#src/page-port/main.ts';
+import { handleWebPaint } from '#src/web-paint/app.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
@@ -54,8 +56,8 @@ export function lockDown(prefs: WebPreferences, partition = PARTITION): void {
   prefs.partition = partition;
 }
 
-/** The partition a webview asked for, when it may attach in it. */
-const attachIn = (asked: string | undefined) => {
+/** The partition a web tab's page asked for, when it may load in it. */
+export const attachIn = (asked: string | undefined) => {
   const p = asked || PARTITION;
   return (machines?.attachable(p) ?? p === PARTITION) ? p : null;
 };
@@ -78,12 +80,12 @@ export function guardWebviews(w: BrowserWindow): void {
   w.webContents.on('did-attach-webview', (_e, guest) => guard(guest));
 }
 
-/** A web tab's page, or a popup of one: it stays on http(s) wherever it goes. A tab's new-tab link opens as a web tab, or in
- *  the same page when an agent pressed it; a window it opens with a size (a sign-in) is a popup under the same rules, which keeps
+/** A web tab's page, or a popup of one: it stays on http(s) wherever it goes. A tab's new-tab link opens as a web tab (`tab`), or
+ *  in the same page when an agent pressed it; a window it opens with a size (a sign-in) is a popup under the same rules, which keeps
  *  window.opener. */
-function guard(page: WebContents): void {
+export function guard(page: WebContents, tab = (p: WebContents, url: string) => toTab?.(p, url) ?? false): void {
   page.setWindowOpenHandler(({ url, disposition }) =>
-    showable(url) && !(disposition !== 'new-window' && toTab?.(page, url))
+    showable(url) && !(disposition !== 'new-window' && tab(page, url))
       ? {
           action: 'allow',
           overrideBrowserWindowOptions: {
@@ -214,20 +216,21 @@ function followWindow(w: WebContents, { left, press }: { left: (by: Outside) => 
 /** Tells the app window itself of its focus, as followFocus does. */
 function followWindowFocus(w: WebContents): () => void {
   const win = BrowserWindow.fromWebContents(w);
-  const tell = (n: ShellWebTabNotice) => void (w.isDestroyed() || w.send(CHANNELS.webTabNotice, n));
+  const tell = (n: ShellWebTabNotice) => void toPage(w, CHANNELS.webTabNotice, n);
   return win ? followFocus(win, ({ focused }) => tell({ kind: 'window_focus', focused })) : () => undefined;
 }
 
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
  * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
 export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
+  handleWebPaint(origin, { partition: attachIn, lockDown, guard });
   const picker = new ElementPicker(origin, { page: (id) => webContents.fromId(id) });
   ipcMain.handle(CHANNELS.capturePreview, (e, id) => capturePage(e, origin, id));
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
   ipcMain.handle(CHANNELS.cancelPick, (e, id) => picker.cancel(e, id));
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
   let tellFocus = () => {}; // tells that window whether it has the system's focus now
-  const forward = (n: ShellWebTabNotice) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n));
+  const forward = (n: ShellWebTabNotice) => void toPage(window, CHANNELS.webTabNotice, n);
   const sizes = new TabSizes();
   const endpoints: PageEndpoints = new PageEndpoints({
     sized: (page, size) => sized(page as WebContents, size),

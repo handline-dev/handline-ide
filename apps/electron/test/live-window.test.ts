@@ -1,19 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { liveOf, openTo, type Window } from '#src/live-window.ts';
+import { pagePorts } from '#src/page-port/main.ts';
 
+let ids = 0;
 const window = (sent: unknown[][] = []) => {
   let destroyed = false;
   const w: Window & { close(): void } = {
     isDestroyed: () => destroyed,
-    webContents: {
-      send: (...args) => {
-        if (destroyed) throw new TypeError('Object has been destroyed');
-        sent.push(args);
-      },
-    },
+    webContents: { id: ++ids, isDestroyed: () => destroyed, once: () => undefined },
     close: () => (destroyed = true),
   };
+  const port = { start: () => undefined, close: () => undefined, once: () => undefined };
+  pagePorts.took(w.webContents, { ...port, postMessage: (m: { channel: string; args: unknown[] }) => sent.push([m.channel, ...m.args]) });
   return w;
 };
 

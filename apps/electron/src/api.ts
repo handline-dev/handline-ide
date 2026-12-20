@@ -1,15 +1,22 @@
-// window.handline as the page sees it, made from the preload's ipcRenderer (docs/electron-bridge.md). Calls return a result and never throw.
+// window.handline as the page sees it, made from the preload's ipcRenderer calls and the port the shell sends on (page-port/). Calls
+// return a result and never throw.
 import type { NavigateTo, ShellApi, ShellWebTabNotice, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
+import type { WebPaintNotice } from '#src/web-paint/types.ts';
 import type { ShellVoice, ShellVoiceEvent } from '@handline/app-core/voice';
 import { CHANNELS } from '#src/bridge.ts';
 
 export interface Ipc {
   invoke(channel: string, arg: unknown): Promise<unknown>;
   on(channel: string, f: (event: unknown, arg: unknown, more?: unknown) => void): unknown;
+  /** A message with no answer (a web tab's input, many a second). */
+  send?(channel: string, ...args: unknown[]): void;
 }
 
-/** `token` is the page's device token at load, null while there is none. */
-export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () => number; token?: string | null } = {}): ShellApi {
+/** `token`: the page's device token at load, null while there is none. `pathOf`: the path of a File the person dragged in
+ * (webUtils.getPathForFile), '' for any other. */
+type ApiOptions = { zoom?: () => number; token?: string | null; pathOf?: (file: object) => string };
+
+export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () => '' }: ApiOptions = {}): ShellApi {
   // What comes before the page registered (a click, a link the app was opened with) is kept and delivered to the first listener.
   const waiting: NavigateTo[] = [];
   let listener: ((to: NavigateTo) => void) | null = null;
@@ -69,6 +76,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     webDownloadsOpen: () => call(CHANNELS.webDownloadsOpen),
     webRoute: (a) => call(CHANNELS.webRoute, a),
     onWebTabNotice: pushed<ShellWebTabNotice>(ipc, CHANNELS.webTabNotice),
+    ...webPaintApi(ipc, call, pathOf),
     deviceShot: (a) => call(CHANNELS.deviceShot, a),
     deviceTap: (a) => call(CHANNELS.deviceTap, a),
     deviceList: () => call(CHANNELS.deviceList),
@@ -196,4 +204,31 @@ function pushed<T = void>(ipc: Ipc, channel: string): (cb: (v: T) => void) => ()
     listeners.add(cb);
     return () => void listeners.delete(cb);
   };
+}
+
+/** window.handline's web tabs drawn from offscreen pages: their acts, their input (files as the paths the person dragged), notices. */
+function webPaintApi(
+  ipc: Ipc,
+  call: ReturnType<typeof invoker>,
+  pathOf: (file: object) => string,
+): Pick<ShellApi, 'webPaint' | 'webPaintInput' | 'onWebPaint'> {
+  return {
+    webPaint: (a) => call(CHANNELS.webPaint, a),
+    webPaintInput: (tab, e) => ipc.send?.(CHANNELS.webPaintInput, tab, e.type === 'files' ? { ...e, files: dragged(e.files, pathOf) } : e),
+    onWebPaint: pushed<WebPaintNotice>(ipc, CHANNELS.webPaintNotice),
+  };
+}
+
+/** The paths of the Files the person dragged: a File the page made has none, and is left out. */
+function dragged(files: unknown, pathOf: (file: object) => string): string[] {
+  if (!Array.isArray(files)) return [];
+  return files.flatMap((f: unknown) => {
+    if (!f || typeof f !== 'object') return [];
+    try {
+      const path = pathOf(f);
+      return path ? [path] : [];
+    } catch {
+      return [];
+    }
+  });
 }

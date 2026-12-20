@@ -83,6 +83,10 @@ export const CHANNELS = {
   voiceHearing: 'handline:voiceHearing',
   voiceSetHearing: 'handline:voiceSetHearing',
   voiceHearingModel: 'handline:voiceHearingModel',
+  port: 'handline:port',
+  webPaint: 'handline:webPaint',
+  webPaintInput: 'handline:webPaintInput',
+  webPaintNotice: 'handline:webPaintNotice',
 } as const;
 
 /** The part of an IPC event this checks: the frame that sent it. */

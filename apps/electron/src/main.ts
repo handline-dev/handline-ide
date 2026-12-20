@@ -11,7 +11,7 @@ import { drawsTray, inBackground } from '#src/background.ts';
 import { setMenu } from '#src/menu.ts';
 import { Desk } from '#src/desk.ts';
 import { deskPorts } from '#src/desk-app.ts';
-import { liveOf, openTo } from '#src/live-window.ts';
+import { liveOf, openTo, tellLive } from '#src/live-window.ts';
 import { ownRelay, shellClient } from '#src/shell-client.ts';
 import { pageBoard } from '#src/page-board.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
@@ -182,7 +182,7 @@ function handleConnection(origin: string, own: Own, { f, release }: { f?: Follow
     origin,
     own,
     doors: () => doors,
-    send: (v) => live()?.webContents.send(CHANNELS.daemon, v),
+    send: (v) => tellLive(live(), CHANNELS.daemon, v),
   });
   ipcMain.handle(CHANNELS.follow, (e) => c.follow(e));
   ipcMain.handle(CHANNELS.checkUpdate, (e) => c.checkUpdate(e));
@@ -293,7 +293,7 @@ function handleUpdate(origin: string, flow: UpdateFlow, redraw: () => void): voi
       fs.appendFile(log, `${new Date().toISOString()} ${flow.log}\n`, { mode: 0o600 }, () => undefined);
     }
     redraw();
-    live()?.webContents.send(CHANNELS.update, flow.view);
+    tellLive(live(), CHANNELS.update, flow.view);
   });
 }
 
@@ -370,18 +370,18 @@ if (!app.requestSingleInstanceLock({ background })) {
       root,
       loginPath,
       send: (v) => {
-        live()?.webContents.send(CHANNELS.clusters, v);
+        tellLive(live(), CHANNELS.clusters, v);
         joinedChanged();
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
       own: { client: () => client, daemon: () => own, follow: () => board.follow(live()), relay: ownDoor.relay },
-      tellNotes: () => live()?.webContents.send(CHANNELS.notes),
+      tellNotes: () => tellLive(live(), CHANNELS.notes),
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start();
     client.onState(() => clusters.ownConnected());
     // The shell reached the board again, after a lost network too: a page still waiting out a failed try tries at once.
-    client.onState((st) => st === 'open' && live()?.webContents.send(CHANNELS.wake));
+    client.onState((st) => st === 'open' && tellLive(live(), CHANNELS.wake));
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: live, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
@@ -447,7 +447,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const opening = login.hidden() || background || relaunched?.look === 'hidden' ? Promise.resolve() : openWindow();
     const tellToken = () => {
       const fresh = own.freshToken();
-      if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh, own.pairFailure());
+      if (fresh !== null && win && !win.isDestroyed()) tellLive(win, CHANNELS.deviceToken, fresh, own.pairFailure());
     };
     own.onLatePair(tellToken);
     void own
