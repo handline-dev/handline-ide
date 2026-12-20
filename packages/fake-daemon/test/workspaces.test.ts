@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Event, type RpcError } from '@handline/client';
 import { setup, until } from '#src/helpers.ts';
+import { ALL, applySeeds } from '#src/seeds.ts';
 
 const refusedWith = (code: string, gate?: string) => (e: RpcError) => e.code === code && (gate === undefined || e.gate === gate);
 type Client = ReturnType<typeof setup>['client'];
@@ -405,5 +406,64 @@ test('workspace.move off a machine offline over a minute takes it from its remot
     (e: RpcError) => e.code === 'refused' && e.message === 'garden has no remote: its only copy is on MacBook Air.',
   );
   assert.equal((await named(client, 'garden')).machine, 'n-d-mba');
+  client.close();
+});
+
+test('workspace.create keeps folders and setups before its lead starts, and refuses overlapping folders or a wrong setup', async () => {
+  const { client } = setup();
+  await client.start();
+  const seen: Event[] = [];
+  client.onEvent((e) => e.topic === 'operations' && seen.push(e));
+  await client.subscribe(['operations']);
+  const api = '/Users/me/code/shop-api';
+  const web = '/Users/me/code/shop-web';
+  const bad = async (p: Record<string, unknown>, field: string) =>
+    assert.rejects(
+      client.call('workspace.create', { name: 'shop', folder: api, request_id: `wc-${field}`, ...p }),
+      (e: RpcError) => refusedWith('bad_request')(e) && (e.data as { field?: string } | undefined)?.field === field,
+    );
+  await bad({ folders: [`${api}/src`] }, 'folders');
+  await bad({ folders: [web, web] }, 'folders');
+  await bad({ folders: [web], setups: { '/Users/me/code/nope': { script: 'x' } } }, 'setups');
+  await bad({ setups: { [api]: { copy: ['../out'] } } }, 'setups');
+  await bad({ setups: { [api]: 'pnpm install' } }, 'setups');
+  await bad({ setups: { [api]: { copy: ['.env', '.env'] } } }, 'setups');
+  await assert.rejects(client.call('workspace.create', { name: 'shop', folder: api, folders: ['/nowhere'] }), refusedWith('not_found'));
+  assert.ok(!(await names(client)).includes('shop'), 'a refused create makes nothing');
+  await client.call('workspace.create', {
+    name: 'shop',
+    folder: api,
+    folders: [web],
+    setups: { [api]: { script: ' pnpm i ', copy: ['.env'] }, [web]: { copy: ['.env.local'] } },
+    request_id: 'wc-shop',
+  });
+  await until(() => seen.some((e) => (e.data as { state: string }).state === 'done'), 'done');
+  assert.deepEqual(
+    (await named(client, 'shop')).folders.map((f) => f.path),
+    [api, web],
+  );
+  const repos = (await client.call('repos.list', {})).repos;
+  assert.deepEqual(repos.find((r) => r.path === api)?.setup.script, 'pnpm i');
+  assert.deepEqual(repos.find((r) => r.path === web)?.setup.copy, ['.env.local']);
+  client.close();
+});
+
+test('repo.set and repos.list take every git folder of a workspace, an added one too, and not a plain one', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const ws = await named(client, 'handline');
+  const web = '/Users/me/code/shop-web';
+  await client.call('workspace.set', { workspace: ws.key, add_folder: web, request_id: 'ws-add' });
+  await client.call('repo.set', { path: web, copy: ['.env'], request_id: 'rs-1' });
+  assert.deepEqual((await client.call('repos.list', {})).repos.find((r) => r.path === web)?.setup.copy, ['.env']);
+  await assert.rejects(
+    client.call('repo.set', { path: '/Users/me/Documents/recipe-site', copy: ['.env'], request_id: 'rs-2' }),
+    refusedWith('not_found'),
+  );
+  // A seeded workspace's made-up folder is no folder on this machine, so it is no repo.
+  applySeeds(daemon, ALL);
+  assert.ok(!(await client.call('repos.list', {})).repos.some((r) => r.path.startsWith('/fake/')), 'made-up folders are not repos');
+  await client.call('workspace.set', { workspace: ws.key, remove_folder: web, request_id: 'ws-rm' });
+  assert.ok(!(await client.call('repos.list', {})).repos.some((r) => r.path === web), 'gone with its workspace folder');
   client.close();
 });

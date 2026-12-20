@@ -14,6 +14,7 @@ import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTeams } from '#src/teams.ts';
 import type { MoveSide } from '#src/reach.ts';
 import { movedSaid, moveSides } from '#src/wsmove.ts';
+import { createFolders, folderTop, gitFoldersOf, holdsHome, HOME, nested } from '#src/wsfolders.ts';
 
 interface Host {
   sessions: Map<string, Session>;
@@ -34,7 +35,6 @@ type Ok = (said: string, extra?: object) => object;
 
 const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move))$/;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
-const HOME = '/Users/me';
 /** Folders that are there but in no git checkout: taken as plain folders (git false). Any other unknown folder is not_found. */
 const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`, `${HOME}/Documents/notes`];
 /** The seeded handline workspace holds a second repo and a plain folder beside its own. */
@@ -77,12 +77,6 @@ const nameFrom = (w: string) =>
     .replace(/^[-0-9]+|-+$/g, '')
     .slice(0, 32)
     .replace(/-+$/, '');
-
-/** The home folder or one above it: never made a git checkout. */
-const holdsHome = (f: string) => f === '/' || f === HOME || HOME.startsWith(`${f}/`);
-
-/** As the daemon's team.SameFolder: a is b, is in it or holds it. */
-const nested = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
 const notFound = (message: string, what: string) => new Failure('not_found', message, { what });
 
@@ -205,9 +199,18 @@ export class FakeWorkspaces {
     else this.works.set(agent, folder);
   }
 
+  /** The git folders of this machine's workspaces that the fake has, as gitFoldersOf says. */
+  gitFolders = () => gitFoldersOf(this.list(), this.host.admin.worktrees, [...this.made, ...[...this.added.values()].flat()]);
+
+  /** The top a folder given to workspace.create is kept as, as folderTop says. */
+  private topOf(given: string): string {
+    const { repos, recent } = this.host.admin.worktrees;
+    return folderTop(given, [...repos, ...recent].map((r) => r.path).concat(...this.made), (f) => this.plain.has(f));
+  }
+
   /** The repo a folder is: a known one, or a plain folder as one on main. */
   private repoAt(path: string): Repo {
-    const known = this.host.admin.worktrees.repos.find((r) => r.path === path);
+    const known = this.host.admin.worktrees.known().find((r) => r.path === path);
     return { default_branch: 'main', setup: { script: '', copy: [], last: null }, ...known, name: path.split('/').pop()!, path };
   }
 
@@ -289,16 +292,9 @@ export class FakeWorkspaces {
       if (why) throw invalidParams(why, k);
       texts[k] = v as string;
     }
-    let at: string | undefined;
-    if (!blank(p.folder)) {
-      const folder = (p.folder as string).replace(/^~(?=\/|$)/, HOME).replace(/(.)\/+$/, '$1');
-      const { repos, recent } = this.host.admin.worktrees;
-      const top = [...repos, ...recent, ...[...this.made].map((path) => ({ path }))].find(
-        (r) => folder === r.path || folder.startsWith(`${r.path}/`),
-      )?.path;
-      at = top ?? (this.plain.has(folder) || holdsHome(folder) ? folder : undefined);
-      if (!at) throw notFound(`${folder} is not a folder`, 'folder');
-    }
+    const given = blank(p.folder) ? undefined : (p.folder as string);
+    let at = given && this.topOf(given);
+    const { extra, setups } = createFolders(p, { topOf: (f) => this.topOf(f), folder: given, top: at });
     const name = blank(p.name) ? this.freeName(nameFrom(at?.split('/').pop() ?? '') || 'workspace') : this.createName(p.name, at);
     if (at && holdsHome(at))
       throw refused({
@@ -309,7 +305,9 @@ export class FakeWorkspaces {
     at ??= `${this.host.admin.projectsFolder()}/${name}`;
     const repo = this.repoAt(at);
     // As the daemon's roster: a folder that is, is in or holds any folder of another workspace fails the operation.
-    const other = this.list().find((w) => w.folders.some((f) => nested(f.path, repo.path)))?.name;
+    const theirs = (path: string) => this.list().find((w) => w.folders.some((f) => nested(f.path, path)))?.name;
+    const clash = [repo.path, ...extra].find(theirs);
+    const other = clash && theirs(clash);
     this.names.delete(name);
     if (!other && fresh) {
       this.plain.delete(at);
@@ -317,6 +315,8 @@ export class FakeWorkspaces {
     }
     if (!other) this.starting.add(name);
     if (!other) this.folders.set(name, repo.path);
+    if (!other) this.added.set(name, extra);
+    if (!other) for (const [path, s] of setups) this.host.admin.worktrees.keepSetup(path, s);
     if (!other && machine) this.machines.set(name, machine);
     if (!other) this.host.context.keep(name, texts, actor.name);
     const fx = {
@@ -330,7 +330,7 @@ export class FakeWorkspaces {
       branch: `agent/${name}`,
       session: null,
     };
-    const fails = other && `${repo.path} is the folder of workspace ${other}`;
+    const fails = other && `${clash} is the folder of workspace ${other}`;
     const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails });
     // The daemon's workspaces table has the new row at once, and its watcher says so.
     if (!other) this.changed();

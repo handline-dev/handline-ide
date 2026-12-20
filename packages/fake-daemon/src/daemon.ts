@@ -146,6 +146,7 @@ export class FakeDaemon {
       workspacesOn: (node) => this.spaces.list().filter((w) => w.machine === node).length,
       agentOf: (a) => agentOf(this.sessions, a),
     });
+    this.admin.worktrees.workspaceFolders = () => this.spaces.gitFolders();
     this.chat = new FakeChat(
       (type, agent, data) => this.emit('chat', type, { agent, data: data as unknown as Record<string, unknown> }),
       () => this.iso(),

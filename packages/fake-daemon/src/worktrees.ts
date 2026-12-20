@@ -1,6 +1,5 @@
 // The fake daemon's repos and worktrees: read-only, as the Python and Go daemons serve them today.
 import { createHash } from 'node:crypto';
-import { posix } from 'node:path';
 import type { PullUnavailable, RecentFolder, Repo, Worktree } from '@handline/contract';
 import { RECENT } from '#src/recentfolders.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
@@ -8,6 +7,7 @@ import { AGENTS } from '#src/fixtures.ts';
 import { FakeDesks } from '#src/desks.ts';
 import { MAIN_TSX } from '#src/sample-files.ts';
 import { fileGet, MEDIA, placeOf } from '#src/fileget.ts';
+import { badCopy, badScript, type SetupIn } from '#src/wsfolders.ts';
 
 /** The methods this answers. */
 const WORKTREES =
@@ -249,6 +249,33 @@ export class FakeWorktrees {
     this.reach = reach;
   }
 
+  /** Every workspace folder that is a git checkout; the daemon sets it. */
+  workspaceFolders: () => string[] = () => [];
+  /** The repos of workspace folders that are not in repos, by path, made when first asked so a setup kept on one stays. */
+  private kept = new Map<string, Repo>();
+
+  /** The repos agents work in, as the daemon's Repos: every agent's folder (repos) and every workspace folder that is a git checkout. */
+  known(): Repo[] {
+    const out = [...this.repos];
+    for (const path of this.workspaceFolders()) if (!out.some((r) => r.path === path)) out.push(this.keptAt(path));
+    return out;
+  }
+
+  private keptAt(path: string): Repo {
+    let r = this.kept.get(path);
+    if (!r) {
+      r = { name: path.split('/').pop()!, path, default_branch: 'main', setup: { script: '', copy: [], last: null } };
+      this.kept.set(path, r);
+    }
+    return r;
+  }
+
+  /** A folder's setup kept, as workspace.create keeps one before its lead starts. */
+  keepSetup(path: string, s: SetupIn): void {
+    const r = this.repos.find((x) => x.path === path) ?? this.keptAt(path);
+    r.setup = { ...r.setup, ...s };
+  }
+
   lists = (name: string): boolean => this.on || !WORKTREES.test(name);
 
   owns = (name: string): boolean => WORKTREES.test(name);
@@ -257,7 +284,7 @@ export class FakeWorktrees {
     if (method.startsWith('desk')) return this.desks.call(method, p);
     switch (method) {
       case 'repos.list':
-        return { repos: structuredClone(this.repos) };
+        return { repos: structuredClone(this.known()) };
       case 'repos.recent':
         return { folders: this.recent.map((f) => ({ ...f })) };
       case 'repo.facts': {
@@ -273,7 +300,7 @@ export class FakeWorktrees {
         };
       }
       case 'repo.set': {
-        const repo = this.repos.find((r) => r.path === p.path);
+        const repo = this.known().find((r) => r.path === p.path);
         if (!repo)
           throw new Failure('not_found', `"${String(p.path)}" is no repo an agent works in (repos.list)`, { what: 'repo', name: p.path });
         if (p.script === undefined && p.copy === undefined) throw invalidParams('name script or copy', 'script');
@@ -282,14 +309,10 @@ export class FakeWorktrees {
         if (p.copy !== undefined && p.copy !== null && !(Array.isArray(p.copy) && p.copy.every((c) => typeof c === 'string')))
           throw invalidParams('copy is a list of paths, or null', 'copy');
         const copy = p.copy === undefined ? repo.setup.copy : (p.copy ?? []).map((c) => c.trim());
-        const bad = copy.find((c) => {
-          const clean = posix.normalize(c);
-          const outside = clean === '.' || clean === '..' || clean.startsWith('../');
-          return !c || c.startsWith('/') || outside || clean.split('/')[0] === '.git';
-        });
+        const bad = badCopy(copy);
         if (bad !== undefined) throw invalidParams(`copy path "${bad}" is not a path inside the repo`, 'copy');
-        if (typeof p.script === 'string' && p.script.length > 4000)
-          throw invalidParams('script is text of at most 4000 characters', 'script');
+        const long = typeof p.script === 'string' && badScript(p.script);
+        if (long) throw invalidParams(long, 'script');
         repo.setup = {
           ...repo.setup,
           copy,
