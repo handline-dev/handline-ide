@@ -39,6 +39,8 @@ export function useRequests() {
     turn,
     /** Rows about the machine, not questions to the founder: the bar's Alerts. */
     alerts: v?.alerts ?? [],
+    /** Runs the founder allowed that still run: listed with their Stop, in no count. */
+    running: v?.running ?? [],
     /** Rows put off for later, each with when it comes back. */
     later: (v?.later ?? []).map((p) => ({ p, at: p.later as LaterAt })),
     decided: [...given, ...(v?.decided ?? [])],

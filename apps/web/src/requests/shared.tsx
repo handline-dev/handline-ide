@@ -17,6 +17,7 @@ const sig = (r: ReturnType<typeof useRequests>) => [
   r.failed,
   r.turn,
   r.alerts,
+  r.running,
   r.later,
   r.decided,
   r.decidedMore,

@@ -117,7 +117,7 @@ export function EventRow({
   return (
     <div
       data-turn-open={turn ? '' : undefined}
-      className={`group flex gap-2.5 text-xs text-muted ${turn && !later ? '-mx-3 rounded-lg bg-warning/10 px-3 pt-2' : ''}`}
+      className={`group flex gap-2.5 text-xs text-muted ${turn && !later ? '-mx-3 mb-3 rounded-lg bg-warning/10 px-3 pt-2' : ''}`}
     >
       <Mark icon={eventIcon(i)} />
       <div className="flex min-w-0 flex-1 flex-col pt-0.5">

@@ -30,10 +30,13 @@ export function withOpenTurn(
   const turn = t.turns?.at(-1);
   if (!turn || !isPerson(turn.agent, me)) return { items };
   const toMe = (i: ActivityItem) => i.turn === 'push' && isPerson(i.turnTo ?? '', me);
+  // A run proposal's turn is the run's card: its Allow or Deny is the answer. The evidence is the proposal's id as the store keeps it, in hex.
+  const run = turn.on_pass === 'run' && turn.evidence ? Number.parseInt(turn.evidence, 16) : NaN;
   const open =
-    turn.comment != null
+    (Number.isFinite(run) ? items.find((i) => i.kind === 'run' && i.proposal?.id === run) : undefined) ??
+    (turn.comment != null
       ? (items.find((i) => i.kind === 'comment' && i.comment === turn.comment) ?? items.find((i) => i.comment === turn.comment))
-      : items.filter((i) => toMe(i) && i.kind === 'event' && i.who.split('→')[0]?.trim() === turn.by).at(-1);
+      : items.filter((i) => toMe(i) && i.kind === 'event' && i.who.split('→')[0]?.trim() === turn.by).at(-1));
   if (open) return { items, open };
   const standIn: ActivityItem = {
     kind: 'event',

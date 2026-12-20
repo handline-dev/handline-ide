@@ -32,7 +32,7 @@ import { usePersisted } from '#src/persist/kv.ts';
 import { useKept } from '@handline/app-react';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
-const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
+const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id && p.task === null; // a run on a task shows its task
 /** An agent's permission ask or question with no task: the split view shows its card, answered there. */
 const promptOf = (p: PendingRequest): AskedPrompt | undefined =>
   p.source === 'prompt' && p.task === null && p.agent && p.id ? { agent: p.agent, id: p.id, at: p.last_at } : undefined;
@@ -67,6 +67,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
     failed: !!own?.failed,
     retry: () => own?.retry(),
     turn: waitingOrder(all.map((a) => a.data.turn.map((p): At => ({ p, cluster: a.cluster })))),
+    // A run the founder allowed stays under Your turn while it runs, with its Stop, in no count.
+    running: all.flatMap((a) => a.data.running.map((p): At => ({ p, cluster: a.cluster }))),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
   // The task view shows beside the list only from 48rem; narrower, a chosen row takes the list's place, with a way back. This one
@@ -92,7 +94,9 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...(laterOpen ? putOff : [])].filter((x) => x.p.task !== null || isProposal(x.p) || !!promptOf(x.p));
+  const showable = [...r.turn, ...r.running, ...(laterOpen ? putOff : [])].filter(
+    (x) => x.p.task !== null || isProposal(x.p) || !!promptOf(x.p),
+  );
   const { chosen: held, choose: chooseRow, showFirst, adopt, unknown, open, close } = useChosen(routed);
   const alone = !split && open;
   const { key: chosenKey = null, at: lastAt = 0, task: chosenTask = null, proposal: chosenProposal, prompt: chosenPrompt } = held ?? {};
@@ -186,7 +190,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
             {r.failed && <LoadFailed what="Requests" retry={r.retry} className="px-2" />}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
             {r.loaded && (
-              <Section title={YOUR_TURN} rows={rows.turn} count={turnCount} empty="Nothing">
+              <Section title={YOUR_TURN} rows={rows.turn} count={turnCount} empty={r.running.length ? '' : 'Nothing'}>
                 {foldTurn(r.turn).map((f) =>
                   'one' in f ? (
                     line(f.one)
@@ -196,6 +200,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                     </GroupRow>
                   ),
                 )}
+                {r.running.map((x) => line(x))}
               </Section>
             )}
             {r.loaded && (

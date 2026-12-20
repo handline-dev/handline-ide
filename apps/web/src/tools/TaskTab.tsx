@@ -393,7 +393,7 @@ function Activity({
       <div className="flex flex-col">
         {items.map((i) =>
           i.comment != null && revised.has(i.comment) ? null : i.kind === 'run' && i.proposal ? (
-            <RunAsk key={keyOf(i)} p={i.proposal} who={i.who} at={i.at} />
+            <RunAsk key={keyOf(i)} p={i.proposal} who={i.who} at={i.at} turn={isOpen(i)} />
           ) : i.kind === 'comment' ? (
             <CommentRow
               key={keyOf(i)}

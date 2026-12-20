@@ -19,7 +19,7 @@ import { RowMenu, usePick, useRowBusy } from '#src/requests/RowMenu.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { agoOrDate, promptHead } from '@handline/app-core/shared';
+import { agoOrDate, promptHead, runOutcome } from '@handline/app-core/shared';
 import { focusIn } from '#src/layout/focus.ts';
 import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
@@ -34,6 +34,7 @@ import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
 import { OpenPage } from '#src/tools/OpenPage.tsx';
+import { AskLine, RunLine } from '#src/requests/RunLine.tsx';
 
 // @sort-keys
 const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
@@ -89,6 +90,7 @@ function Line({
   hint,
   lead,
   who,
+  asks,
   wait,
   answers,
   below,
@@ -124,6 +126,8 @@ function Line({
    * always shown under it. */
   lead?: string;
   who?: string;
+  /** Beside who asks, in Your turn's colour: "2 asks" when the row holds two. */
+  asks?: string;
   wait?: string;
   answers?: ReactNode;
 }) {
@@ -200,6 +204,7 @@ function Line({
                 {lead && <span className="shrink-0 text-muted tabular-nums">{lead}</span>}
                 <span className="truncate font-medium text-fg">{title}</span>
                 {who && <span className="shrink-0 text-muted">{who}</span>}
+                {asks && <span className="shrink-0 text-waiting">· {asks}</span>}
                 {wait && (
                   <span className="ml-auto flex shrink-0 items-center gap-1.5 self-center pl-3 text-xs text-muted tabular-nums">
                     {mark && <UnreadDot label="New" />}
@@ -316,10 +321,15 @@ export function TurnLine({
   // A notice asks nothing: opening it is reading it, so it goes, as a note does once read.
   const dismiss = useWrite('warning.dismiss');
   const notice = p.warning?.kind === 'notice' && p.id ? p.id : null;
-  const who = askerName(p, { proposal, nameOf });
+  // A run on a task is that task's ask: the row is the task's, the run a line under its title, beside another ask it holds.
+  const taskRun = p.task !== null && proposal?.kind === 'run' ? proposal : undefined;
+  const asks = taskRun && p.ask && !runOutcome(taskRun) ? 2 : 1;
+  const agentName = p.agent ? nameOf(p.agent) : undefined;
+  const who = taskRun ? agentName : askerName(p, { proposal, nameOf });
   const prompt = 'prompt' in p ? (p as RequestsViewRow).prompt : undefined;
   const head = prompt ? promptHead(prompt) : undefined;
   const fullMeta = (): ReactNode => {
+    if (taskRun) return '';
     if (head) return <PromptLine head={head} />;
     if (proposal?.reason) return preview(proposal.reason);
     if (proposal?.run?.state === 'running') return '';
@@ -342,7 +352,7 @@ export function TurnLine({
       onPick={onPick}
       chosen={chosen}
       title={
-        proposal
+        proposal && !taskRun
           ? proposalTitle(proposal, nameOf)
           : head
             ? refs(head.title)
@@ -352,9 +362,20 @@ export function TurnLine({
       {...(full && {
         lead: leadOf(p),
         who,
+        asks: asks > 1 ? `${asks} asks` : undefined,
         wait: until ?? agoOrDate(p.last_at),
-        answers: answersShown(p) ? <TurnQuick p={p} /> : p.page ? <OpenPage agent={p.page.agent} /> : undefined,
-        below: <Holds p={p} />,
+        answers: taskRun ? undefined : answersShown(p) ? <TurnQuick p={p} /> : p.page ? <OpenPage agent={p.page.agent} /> : undefined,
+        below: (
+          <>
+            {taskRun && p.task !== null && (
+              <span className="flex flex-col gap-1.5 px-2 pb-3">
+                {taskRun && p.ask && <AskLine text={preview(p.ask ?? '')} />}
+                <RunLine p={taskRun} task={p.task} />
+              </span>
+            )}
+            <Holds p={p} />
+          </>
+        ),
       })}
       meta={
         full

@@ -60,3 +60,11 @@ test('a comment that came before its push event carries the turn, with no stand-
   assert.equal(items.length, 2);
   assert.equal(open, said);
 });
+
+test("a run proposal's turn is drawn on the run's card, named by its id in hex, not on the comment that asks for the OK", () => {
+  const said: ActivityItem = { ...earlier, at: '2026-12-08T13:20:00Z', note: 'Waiting for your OK', comment: 7 };
+  const run = { ...earlier, kind: 'run', comment: null, proposal: { id: 960 } } as unknown as ActivityItem;
+  const runTurns = [{ ...turns![0], comment: 7, on_pass: 'run', evidence: '000003c0' }] as unknown as TaskDetail['turns'];
+  const { open } = withOpenTurn([said, run], { turns: runTurns }, { me, nameOf });
+  assert.equal(open, run);
+});

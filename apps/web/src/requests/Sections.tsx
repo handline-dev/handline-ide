@@ -87,7 +87,7 @@ export function Section({
         {action}
       </h2>
       {open && <Rows>{children}</Rows>}
-      {count === 0 && <p className="px-2 py-3 text-muted">{empty}</p>}
+      {count === 0 && empty && <p className="px-2 py-3 text-muted">{empty}</p>}
     </section>
   );
 }
