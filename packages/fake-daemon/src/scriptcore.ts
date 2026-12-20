@@ -11,7 +11,8 @@ import { row, tid, view, visible, type Session, type TaskCounter } from '#src/se
 
 export interface Host {
   iso(): Timestamp;
-  tasks: TaskCounter;
+  /** The tasks, and the turn a run proposal on one is, which its answer takes off. */
+  tasks: TaskCounter & { endRunTurn(task: number, pid: number): void };
   sessions(): Map<string, Session>;
   /** A session's state changed from `from` (it is `s.state` now). */
   moved(s: Session, from: string): void;

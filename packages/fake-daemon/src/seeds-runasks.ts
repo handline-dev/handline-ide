@@ -1,6 +1,7 @@
 // Seeds for run proposals asked on a task, each that task's one ask.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { FOUNDER } from '#src/founder.ts';
+import { runEvidence } from '#src/runwindows.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -15,7 +16,7 @@ export const RUN_ASK_SEEDS: Record<string, Seed> = {
     const book = d.script.proposals;
     const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
     const run = (command: string) => ({ command, cwd: '/work', risks: ['network'], secrets: ['ASC_KEY_P8'] });
-    const asks = ({ id, title, pid, min }: { id: number; title: string; pid: string; min: number }) =>
+    const asks = ({ id, title, pid, min }: { id: number; title: string; pid: number; min: number }) =>
       d.tasks.seed({
         id,
         from: ARCH,
@@ -26,18 +27,18 @@ export const RUN_ASK_SEEDS: Record<string, Seed> = {
         turns: [
           {
             agent: FOUNDER,
-            ask: `Run proposal ${pid}`,
+            ask: `Run proposal ${runEvidence(pid)}`,
             by: CLIENT,
             since: ago(min),
             on_pass: 'run',
-            evidence: pid,
+            evidence: runEvidence(pid),
             edited: null,
             earlier: [],
           },
         ],
         acting: FOUNDER,
       } as never);
-    asks({ id: 9401, title: 'iOS build for TestFlight', pid: '000003b6', min: 6 });
+    asks({ id: 9401, title: 'iOS build for TestFlight', pid: 960, min: 6 });
     book.raise({
       id: 960,
       kind: 'run',
@@ -64,7 +65,7 @@ export const RUN_ASK_SEEDS: Record<string, Seed> = {
       created: ago(5),
       settled: ago(3),
     });
-    asks({ id: 9403, title: 'Register the paired iPhone for testing', pid: '000003b8', min: 4 });
+    asks({ id: 9403, title: 'Register the paired iPhone for testing', pid: 962, min: 4 });
     d.inbox.add({
       kind: 'ask',
       agent: AUD,

@@ -2,6 +2,11 @@
 import { TaskComments, type CommentCall } from '#src/taskcomments.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
+import { runEvidence } from '#src/runwindows.ts';
+
+/** The states of a run proposal still waiting for its answer, as proposal.list names them: the daemon's proposed and approved files
+ * read open, applying stays applying; approved is applied, which waits no more. */
+const RUN_WAITS = new Set(['open', 'applying']);
 
 export class TaskVerbs extends TaskComments {
   /** The agent starts a queued task: it is doing it now. */
@@ -93,6 +98,29 @@ export class TaskVerbs extends TaskComments {
     const top = t.turns?.at(-1);
     if (top?.agent !== FOUNDER) throw new TaskFailure('refused', `task ${t.id} is not the founder's turn`);
     if (t.review?.ready) throw new TaskFailure('refused', `T${t.id} is Ready for you: answer it with Approve or Send back`);
+    const waits =
+      top.on_pass === 'run' &&
+      this.host.script.proposals.proposals.some((x) => runEvidence(x.id) === top.evidence && RUN_WAITS.has(x.state));
+    if (waits)
+      throw new TaskFailure(
+        'refused',
+        `T${t.id} waits on run proposal ${top.evidence}: its Allow or Deny answers it, or <@${top.by}> withdraws it`,
+      );
+    this.give(t);
+  }
+  /** As the daemon: run proposal `pid`'s turn on `task` comes off with its answer (Allow, Deny or a withdraw) and the task goes back to
+   * its agent; under another turn it just goes. */
+  endRunTurn(task: number, pid: number): void {
+    const t = this.rows.find((r) => r.id === task);
+    const turns = t?.turns ?? [];
+    const at = turns.map((u) => u.on_pass === 'run' && u.evidence === runEvidence(pid)).lastIndexOf(true);
+    if (!t || at < 0) return;
+    if (at === turns.length - 1) this.give(t);
+    else this.change(t, { turns: turns.filter((_, i) => i !== at) });
+  }
+  /** The founder's turn on top goes back to whoever pushed it. */
+  private give(t: Row): void {
+    const top = t.turns!.at(-1)!;
     const log = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${top.by}`, text: '', turn: 'pop' as const }];
     const back = this.openerAsked(t) && t.turns!.length === 1 ? t.to : top.by; // a draft goes back to no one: its opener is told
     this.change(t, { turns: t.turns!.slice(0, -1), acting: back, turnLog: log });

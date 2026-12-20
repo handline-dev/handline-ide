@@ -61,6 +61,10 @@ export class FakeProposals {
     // Out of the founder's waiting rows, as the daemon's watcher tells it.
     if (!WAITING.has(state)) this.host.emit('for_you', 'for_you.closed', { title: p.title, data: { kind: 'proposal', id: String(p.id) } });
   }
+  /** Run proposal p was answered or withdrawn: the turn it put on its task comes off and the task goes back to its agent, as the daemon. */
+  endRunTurn(p: Proposal) {
+    if (p.kind === 'run' && p.task) this.host.tasks.endRunTurn(p.task, p.id);
+  }
   /** An approve whose apply failed: open again with the sentence, nothing settled. */
   notApplied(p: Proposal, why: string) {
     p.error = why;
@@ -190,8 +194,10 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', 'the proposal changed after you read it', prop);
     const note = typeof p.note === 'string' && p.note.trim() ? p.note : undefined;
-    if (p.decision === 'reject') book.settle({ p: prop, state: 'rejected', error: null, note });
-    else if (book.failApply.has(prop.id)) {
+    if (p.decision === 'reject') {
+      book.settle({ p: prop, state: 'rejected', error: null, note });
+      book.endRunTurn(prop);
+    } else if (book.failApply.has(prop.id)) {
       // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
       const why = book.failApply.get(prop.id) ?? '';
       book.notApplied(prop, why);
@@ -199,6 +205,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     } else {
       book.settle({ p: prop, state: 'approved', error: null, note });
       if (prop.kind === 'run' && prop.run) book.startRun(prop, prop.run);
+      book.endRunTurn(prop);
     }
     return script.accepted('Decided.');
   },
@@ -241,6 +248,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (prop.state === 'applying') script.proposals.ended(prop, { applied: false });
     else if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
     else script.proposals.settle({ p: prop, state: 'withdrawn' });
+    script.proposals.endRunTurn(prop);
     return script.accepted('Withdrawn.');
   },
 };

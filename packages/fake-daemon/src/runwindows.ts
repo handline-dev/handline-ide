@@ -5,6 +5,9 @@ import type { FakeDaemon } from '#src/daemon.ts';
 import type { Host } from '#src/scriptcore.ts';
 import { newSession, tid, type Session } from '#src/session.ts';
 
+/** The evidence of the founder's turn a run proposal puts on its task: the proposal's id as the daemon names its file, 8 hex digits. */
+export const runEvidence = (id: number): string => id.toString(16).padStart(8, '0');
+
 /** A chat block's run as its window carries it: the end time from its seconds, and no proposal. */
 export function windowRun(r: CommandRun): TerminalRun {
   const { block, state, exit, started_at, seconds } = r;
