@@ -170,6 +170,31 @@ h1 {
   color: var(--ink-3);
   font-size: var(--fs-md);
 }
+/* Under the version: the tools it runs, each by its own mark, and the way to Start. */
+.works {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+}
+.works .tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.after {
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+}
+.top nav {
+  display: flex;
+  gap: var(--sp-5);
+}
 
 /* The film is wider than the text, centred on the page, so the Town's people stay big enough to read. */
 .film {
@@ -483,4 +508,78 @@ footer span + nav {
     left: 0;
     color: var(--ink-3);
   }
+}
+
+/* A guide: the legal pages' column, its lead under the title, and the link on to the next guide. */
+.legal > .lead {
+  margin-bottom: 0;
+}
+.legal .next {
+  display: inline-block;
+  margin: var(--sp-4) 0 var(--sp-6);
+  color: var(--acc);
+  text-decoration: none;
+}
+.loop ol {
+  display: flex;
+  justify-content: space-between;
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-4) 0 0;
+}
+.loop li {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  font-size: var(--fs-md);
+  color: var(--ink-2);
+}
+.loop li + li::before {
+  content: '→';
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--ink-3);
+}
+.loop li b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.loop li span,
+.loop-back span,
+.loop-words {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.legal .loop-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 40%;
+  position: relative;
+  margin: 0 0 0 50%;
+  padding: var(--sp-4) 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 var(--r-s) var(--r-s);
+  font-size: var(--fs-md);
+}
+.legal .loop-back::before {
+  content: '↑';
+  position: absolute;
+  left: -0.3em;
+  top: -0.4em;
+  color: var(--ink-3);
+}
+.loop-back b {
+  font-weight: 500;
+}
+.legal .loop-words {
+  margin-top: var(--sp-4);
 }

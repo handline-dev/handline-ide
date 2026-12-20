@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronIcon, DownloadIcon } from '#src/icons.tsx';
+import { ChevronIcon, ClaudeMark, CodexMark, DownloadIcon } from '#src/icons.tsx';
 import { releasesPage, useRelease } from '#src/release.ts';
 
 /** Download for Mac (Apple silicon), with a chevron beside it that lists both Mac files. Secondary is the outlined one, without the
@@ -76,6 +76,25 @@ export function Download({ look = 'primary' }: { look?: 'primary' | 'secondary' 
           )}
           Apple silicon and Intel
         </span>
+      )}
+      {look === 'primary' && (
+        <>
+          <span className="works">
+            Works with
+            <span className="tool">
+              <ClaudeMark />
+              Claude Code
+            </span>
+            <span className="tool">
+              <CodexMark />
+              Codex
+            </span>
+            on your own plan
+          </span>
+          <a className="after" href="/start">
+            What happens after the download →
+          </a>
+        </>
       )}
     </div>
   );

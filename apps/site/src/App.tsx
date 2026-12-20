@@ -34,7 +34,10 @@ export function App() {
     <main>
       <header className="top">
         <span className="brand">Handline</span>
-        <a href={sourceUrl}>Source</a>
+        <nav>
+          <a href="/start">Start</a>
+          <a href={sourceUrl}>Source</a>
+        </nav>
       </header>
       <section className="hero">
         <h1>Build your company out of agents.</h1>
