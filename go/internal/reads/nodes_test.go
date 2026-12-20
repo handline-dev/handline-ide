@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/version"
@@ -34,9 +35,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null`
 	}
-	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null`
+	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"workspaces":2,"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_a") + `},` +
@@ -128,5 +129,47 @@ func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
 	b, _ := json.Marshal(v)
 	if !strings.Contains(string(b), `"blockers":[{"kind":"login","text":"bbbb"}]`) {
 		t.Fatalf("%s", b)
+	}
+}
+
+// A lent Mac's row counts the heavy runs it took over the last week and their minutes; a run that went home, and one older than the
+// week, count for nothing.
+func TestNodeStatusCountsTheHeavyRunsEachMachineTookThisWeek(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('air', 1, 50, 1), ('mini', 1, 60, 1)")
+	now := time.Now().Unix()
+	for _, ev := range []struct {
+		ts      int64
+		payload string
+	}{
+		{now - 60, `{"node":"air","machine":"Air","minutes":2.25,"exit":0,"home":""}`},
+		{now - 3600, `{"node":"air","machine":"Air","minutes":1.5,"exit":1,"home":""}`},
+		{now - 60, `{"node":"air","machine":"Air","minutes":0.1,"exit":0,"home":"on Air, there is no go"}`},
+		{now - 8*24*3600, `{"node":"mini","machine":"Mini","minutes":9,"exit":0,"home":""}`},
+	} {
+		if _, err := e.DB.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'bob', 'lent_run', ?)", ev.ts, ev.payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err := e.nodeStatus(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(v)
+	var got struct {
+		Nodes []struct {
+			ID   string          `json:"id"`
+			Lent json.RawMessage `json:"lent_week"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"air": `{"runs":2,"minutes":3.8}`, "mini": "null"}
+	for _, n := range got.Nodes {
+		if w, ok := want[n.ID]; ok && string(n.Lent) != w {
+			t.Errorf("%s: %s, want %s", n.ID, n.Lent, w)
+		}
 	}
 }

@@ -19,7 +19,8 @@ import (
 
 // leaseRun is lease.run: a command of a session here, run on another machine of the cluster at the session's worktree as it is now.
 // Its output reaches the caller as lease.run.output notices while it runs, and what it changed in files git does not ignore comes back
-// into the worktree. When it cannot run there (the machine is offline or goes away, or lacks the command's tool) the answer is home,
+// into the worktree. With no machine named, the sharing policy places it (placeHeavy), and the answer is here when it stays here.
+// When it cannot run there (the machine is offline or goes away, or lacks the command's tool) the answer is home,
 // one line saying why, and the caller runs it here. Each run is kept as a lent_run event: the machine, its minutes and its exit.
 func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 	agent, _ := p["agent"].(string)
@@ -32,20 +33,34 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 			argv = append(argv, s)
 		}
 	}
-	if agent == "" || on == "" || !filepath.IsAbs(dir) || len(argv) == 0 || len(argv) != len(list) {
-		return nil, rpc.BadRequestError("lease.run takes an agent, a machine, an absolute dir and an argv", "argv", rpc.InvalidParams)
+	if agent == "" || !filepath.IsAbs(dir) || len(argv) == 0 || len(argv) != len(list) {
+		return nil, rpc.BadRequestError("lease.run takes an agent, an absolute dir and an argv", "argv", rpc.InvalidParams)
 	}
-	node, name := r.lentNode(on)
-	if node == "" {
+	var node, name string
+	var end func()
+	if on == "" {
+		if r.Elsewhere(c.Caller.Key) {
+			return map[string]any{"machine": r.NodeName(r.Self), "minutes": 0, "here": true}, nil
+		}
+		if node, end = r.placeHeavy(); node == "" {
+			return map[string]any{"machine": r.NodeName(r.Self), "minutes": 0, "here": true}, nil
+		}
+		name = r.NodeName(node)
+	} else if node, name = r.lentNode(on); node == "" {
 		return nil, rpc.NotFoundError("no machine of the cluster is named " + on)
+	} else {
+		end = r.running(node)
 	}
+	use := r.callServed(c.Caller.Key) // read now, before a later call of the agent's names hl use too
 	began := time.Now()
 	out := r.runOn(c, node, name, dir, argv)
+	end()
 	minutes := math.Round(time.Since(began).Minutes()*10) / 10
 	home, _ := out["home"].(string)
 	exit, _ := out["exit"].(int)
 	if _, err := db.AddEvent(r.DB, agent, "lent_run", db.KV{K: "node", V: node}, db.KV{K: "machine", V: name},
-		db.KV{K: "minutes", V: minutes}, db.KV{K: "exit", V: exit}, db.KV{K: "home", V: home}); err != nil && r.Log != nil {
+		db.KV{K: "minutes", V: minutes}, db.KV{K: "exit", V: exit}, db.KV{K: "home", V: home},
+		db.KV{K: "use", V: use}); err != nil && r.Log != nil {
 		r.Log("lease.run: the run of %s on %s could not be kept: %v", agent, name, err)
 	}
 	select {

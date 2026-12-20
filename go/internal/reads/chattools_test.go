@@ -148,3 +148,24 @@ func TestACallRunsWhileItsTurnGoesOnOrItsBackgroundJobDoes(t *testing.T) {
 		t.Fatalf("no call runs once the turn is over: %v", items[0])
 	}
 }
+
+// A Bash call whose hl use ran on a lent Mac carries that Mac's name; one whose run went home, and any other call, carry none.
+func TestACallWhoseHeavyRunRanOnALentMacNamesIt(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	for _, p := range []string{`{"node":"air","machine":"Air","minutes":1,"exit":0,"home":"","use":"u1"}`,
+		`{"node":"air","machine":"Air","minutes":0,"exit":0,"home":"on Air, there is no go","use":"u2"}`} {
+		if _, err := e.DB.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(1000, ?, 'lent_run', ?)", bob, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items := steps(t, e, bob,
+		[2]string{"tool_use", `{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"hl use heavy -- go test ./..."}}}`},
+		[2]string{"tool_use", `{"tool_use":{"id":"u2","tool":"Bash","input":{"command":"hl use heavy -- go test ./x"}}}`},
+		[2]string{"tool_use", `{"tool_use":{"id":"u3","tool":"Bash","input":{"command":"ls"}}}`})
+	if len(items) != 3 || items[0]["ran_on"] != "Air" || items[1]["ran_on"] != nil || items[2]["ran_on"] != nil {
+		t.Fatalf("%v", items)
+	}
+}

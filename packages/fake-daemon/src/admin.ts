@@ -170,6 +170,7 @@ export class FakeAdmin {
           cpu_hour_pct: n.on ? (({ Studio: 91 } as Record<string, number>)[d.name] ?? 12) : null,
           battery: null,
           app: null,
+          lent_week: null,
           ...loadOf(i + 1, { online }),
           ...n.row,
           online,
@@ -226,7 +227,7 @@ export class FakeAdmin {
       case 'lease.get':
         return this.leases();
       case 'run.list':
-        return { runs: this.runs, presets: ['@build-test', '@simulator', '@browser'] };
+        return { runs: this.runs, presets: ['@build-test', '@simulator', '@browser'], share_heavy: false };
       case 'run.set': {
         const scope = p.scope === 'workspace' ? String(p.workspace) : 'mac';
         const old = this.runs.find((r) => r.name === p.name && r.scope === scope);

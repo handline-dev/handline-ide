@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -23,6 +24,7 @@ import (
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
@@ -185,6 +187,10 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.looks.stale = make(chan struct{}, 1)
 	d.nodes.Own, d.nodes.OwnLoad = d.ownBeat, d.ownLoad
+	d.nodes.LendOf = func(node string) (string, error) { return settingsreg.LendOf(db, node) }
+	d.nodes.LeaseWaiting = func() bool {
+		return d.leases != nil && slices.ContainsFunc(d.leases.View(), func(p leases.Pool) bool { return len(p.Queue) > 0 })
+	}
 	d.nodes.OwnLogins = func() map[string]bool { return d.ownLook().logins }
 	d.nodes.Gate = &d.master.writes
 	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
@@ -342,7 +348,7 @@ func (d *Daemon) wireLeases() {
 	cfg := d.cfg
 	ls := leasestore.Store{DB: d.db}
 	d.leases = &leases.Manager{Log: cfg.Log, Store: ls, WorkspaceOf: ls.WorkspaceOf}
-	d.runs = &runs.Book{DB: d.db, Log: cfg.Log}
+	d.runs = &runs.Book{DB: d.db, Log: cfg.Log, SharesHeavy: d.nodes.SharesHeavy}
 	d.leases.Shared, d.leases.Named = d.runs.Shared, d.runs.Named
 	d.leases.Tasks = leaseTasks{d}
 	d.leases.MaxHold = leases.MaxHold

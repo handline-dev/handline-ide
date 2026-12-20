@@ -24,6 +24,10 @@ import (
 // run's (scope:name).
 const Port = "port"
 
+// Heavy is the word hl use takes for a heavy run (a test or build) that the sharing policy may send to a lent Mac (lease.run): it is
+// no lease, and nothing waits for it.
+const Heavy = "heavy"
+
 // Kinds are the fixed kinds, asked before the shared runs.
 var Kinds = []string{Port}
 

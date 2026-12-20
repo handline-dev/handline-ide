@@ -173,6 +173,36 @@ func TestRunGuardRefusesOnlyACoveredCommandWithNoTurn(t *testing.T) {
 	}
 }
 
+// While the sharing policy steers heavy runs, a test or build outside hl use is sent to hl use heavy, beside any shared run of its own.
+func TestRunGuardSteersAHeavyRunThroughHlUseHeavy(t *testing.T) {
+	no := func(string) bool { return false }
+	in := map[string]any{"command": "go test ./..."}
+	want := "Refused: go test ./... is a test run, which the sharing policy may send to a lent Mac; nothing ran. Run hl use heavy -- go test ./...."
+	if why := RunGuard("Bash", in, []Run{HeavyRun}, no); why != want {
+		t.Fatalf("refusal:\n got %s\nwant %s", why, want)
+	}
+	tests := Run{Kind: "w3:tests", Name: "tests", Cmds: []string{"go test"}, AtOnce: 1, SetBy: "a2", Why: "one at a time"}
+	if why := RunGuard("Bash", in, []Run{tests, HeavyRun}, no); !strings.Contains(why, "the shared run tests covers (at most 1 at once, set by a2") ||
+		!strings.HasSuffix(why, "Run hl use tests heavy -- go test ./....") {
+		t.Fatalf("beside a shared run: %s", why)
+	}
+	if why := RunGuard("Bash", in, []Run{tests, HeavyRun}, func(k string) bool { return k == "w3:tests" }); why != "" {
+		t.Fatalf("under a held turn at a shared run: %s", why)
+	}
+	for _, cmd := range []string{"pnpm test", "npm run test:unit", "cargo nextest run", "gradle :app:check", "uv run pytest -x",
+		"xcodebuild -scheme App test", "python3 -m pytest"} {
+		if why := RunGuard("Bash", map[string]any{"command": cmd}, []Run{HeavyRun}, no); why == "" {
+			t.Errorf("%s let through", cmd)
+		}
+	}
+	for _, cmd := range []string{"hl use heavy -- go test ./...", "go build -o bin/x ./cmd/x", "pnpm build", "cargo build",
+		"xcodebuild -scheme App build", "mvn package", "go vet ./...", "ls"} {
+		if why := RunGuard("Bash", map[string]any{"command": cmd}, []Run{HeavyRun}, no); why != "" {
+			t.Fatalf("%s refused: %s", cmd, why)
+		}
+	}
+}
+
 func TestRunGuardReadsEveryCommandInAScript(t *testing.T) {
 	runs := []Run{{Kind: "mac:b", Name: "b", Cmds: []string{"@browser"}, AtOnce: 1}, {Kind: "mac:t", Name: "t", Cmds: []string{"go test"}, AtOnce: 1}}
 	held := map[string]bool{}

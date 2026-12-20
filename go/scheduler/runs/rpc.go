@@ -31,6 +31,9 @@ type Book struct {
 	DB  db.Q
 	Log func(string, ...any)
 	Now func() time.Time
+	// SharesHeavy, when set, is whether the sharing policy steers heavy runs (tests, builds) through hl use heavy now, which run.list
+	// says; nil never.
+	SharesHeavy func() bool
 
 	mu   sync.Mutex
 	runs []Run
@@ -127,7 +130,8 @@ func list(c *rpc.Conn, p map[string]any, book *Book, view func() []leases.Pool) 
 	for _, p := range Presets {
 		presets = append(presets, p)
 	}
-	return map[string]any{"runs": out, "presets": presets}, nil
+	heavy := book.SharesHeavy != nil && book.SharesHeavy()
+	return map[string]any{"runs": out, "presets": presets, "share_heavy": heavy}, nil
 }
 
 // scope is the workspace a write names: This Mac for scope mac; for scope workspace, an agent's own, or the one the founder names.

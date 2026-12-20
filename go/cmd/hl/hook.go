@@ -271,7 +271,7 @@ func frontName(text string) string {
 	return ""
 }
 
-// sharedRuns are the shared runs agent takes turns at, asked within 2s for a Bash call only; a daemon that does not answer says none.
+// sharedRuns are the shared runs agent takes turns at, and session.HeavyRun while the sharing policy steers heavy runs, asked within 2s for a Bash call only; a daemon that does not answer says none.
 func sharedRuns(c *hlclient.Client, agent, tool string) []session.Run {
 	if tool != "Bash" {
 		return nil
@@ -291,6 +291,9 @@ func sharedRuns(c *hlclient.Client, agent, tool string) []session.Run {
 			}
 		}
 		out = append(out, run)
+	}
+	if got["share_heavy"] == true {
+		out = append(out, session.HeavyRun)
 	}
 	return out
 }

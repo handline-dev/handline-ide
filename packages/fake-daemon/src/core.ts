@@ -97,6 +97,7 @@ function nodeStatus(d: CoreHost) {
     agents: { working: up.filter(([, s]) => s.state === 'running').length, total: up.length, keys: up.map(([k]) => k) },
     battery: null,
     version: MASTER_VERSION,
+    lent_week: null,
   };
   const lent = d.admin.lentNodes(at);
   const newest = newestOf(lent);

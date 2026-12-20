@@ -259,6 +259,8 @@ export type TranscriptItem = {
   };
   /** Only in chat.page, chat.locate and chat.line: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
   part?: number;
+  /** For kind tool: the name of the lent Mac a Bash call's hl use ran its heavy run on (a lent_run naming the call), for a line that reads Ran on <name>; absent when it ran here. */
+  ran_on?: string;
 };
 
 export type Working = {

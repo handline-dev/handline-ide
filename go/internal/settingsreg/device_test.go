@@ -70,6 +70,9 @@ func TestLendFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 		if err != nil || it.Value != want[0] || it.Default != want[1] || it.Differs != want[2] {
 			t.Errorf("%s: %v %v %v %v, want %v", node, it.Value, it.Default, it.Differs, err, want)
 		}
+		if lend, err := LendOf(d, node); lend != want[0] || err != nil {
+			t.Errorf("%s: LendOf %v %v, want %v", node, lend, err, want[0])
+		}
 	}
 	if _, why := def.Check(Device, "sometimes"); why == "" {
 		t.Error("lend took a value it has not")

@@ -99,6 +99,10 @@ type Config struct {
 	Accounts func() []string
 	// Battery is whether the machine runs on its battery now, which each heartbeat says; nil reads the Mac's power source.
 	Battery func() bool
+	// Laptop is whether the machine has a battery at all; nil reads the Mac's once. InputIdle is the seconds since a person last used its
+	// keyboard or pointer, false when not read; nil reads the Mac's. Each heartbeat says both, for the master's placing of heavy runs.
+	Laptop    func() bool
+	InputIdle func() (int64, bool)
 	// Meter reads this machine's accounts' usage, which each heartbeat carries; nil reads none.
 	Meter Meter
 	// DBFile is where this home's board goes when node.promote makes it the master; Door is where it would serve as master, which each
@@ -251,6 +255,13 @@ func Start(cfg Config) (*Runner, error) {
 	}
 	if cfg.Battery == nil {
 		cfg.Battery = OnBattery
+	}
+	if cfg.Laptop == nil { // a machine does not change: read once
+		laptop := HasBattery()
+		cfg.Laptop = func() bool { return laptop }
+	}
+	if cfg.InputIdle == nil {
+		cfg.InputIdle = InputIdle
 	}
 	cfg.Waits.Beat = cmp.Or(cfg.Waits.Beat, hlclient.Quick)
 	cfg.Waits.DirectFirst = cmp.Or(cfg.Waits.DirectFirst, DirectFirst)

@@ -4629,7 +4629,7 @@
   {
    "name": "lease.run",
    "summary": "hl use runs its command on another machine of the cluster for a session on the main computer: the session's worktree as it is now (uncommitted and untracked files that git does not ignore as one commit on HEAD) goes to that machine's scratch clone of the repo, which receives what it lacks as an incremental git bundle and checks out exactly that commit, installing the repo's packages with its own lockfile's frozen install when the lockfile changed since its last run. The command's output comes back as lease.run.output notices ({fd, data base64}) while it runs; once it ends, what it changed, added or removed in files git does not ignore is applied to the worktree, and ignored files stay there.",
-   "description": "When it cannot run there (the machine is not linked or goes away mid-run, lacks the command or the installer on its login PATH, the command exits 127, or the caller's session is not on the main computer) the answer is home, one line saying why, and hl use runs the command here once. Each run is kept as a lent_run event: the machine, wall minutes, exit and any home. A caller that hangs up stops the run there. The caller's environment is not sent, since it holds the session's keys: a variable the command needs goes in argv (env NAME=value command). The caller hears lease.run.alive each minute while it runs, and keeps the call open with an empty line every 10 minutes. For now hl use places a run only when HANDLINE_RUN_ON names the machine.",
+   "description": "When it cannot run there (the machine is not linked or goes away mid-run, lacks the command or the installer on its login PATH, the command exits 127, or the caller's session is not on the main computer) the answer is home, one line saying why, and hl use runs the command here once. Each run is kept as a lent_run event: the machine, wall minutes, exit and any home. A caller that hangs up stops the run there. The caller's environment is not sent, since it holds the session's keys: a variable the command needs goes in argv (env NAME=value command). The caller hears lease.run.alive each minute while it runs, and keeps the call open with an empty line every 10 minutes. Each lent_run also names use, the tool call of the caller's that ran hl use, when its transcript holds it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -4641,11 +4641,11 @@
     },
     {
      "name": "on",
-     "required": true,
+     "required": false,
      "schema": {
       "type": "string",
       "minLength": 1,
-      "description": "The machine: its node id or the name a person gave it."
+      "description": "The machine: its node id or the name a person gave it. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A lent Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its lend is always, or idle with no keyboard or pointer input for 5 minutes; a desktop goes before a laptop."
      }
     },
     {
@@ -4704,6 +4704,10 @@
       "home": {
        "type": "string",
        "description": "Why it did not run there: the caller runs it here."
+      },
+      "here": {
+       "type": "boolean",
+       "description": "With no machine named, the policy placed the run here: the caller runs it here without a word, and no lent_run is kept."
       }
      }
     }
@@ -5010,7 +5014,8 @@
      "additionalProperties": false,
      "required": [
       "runs",
-      "presets"
+      "presets",
+      "share_heavy"
      ],
      "properties": {
       "runs": {
@@ -5122,6 +5127,10 @@
         "type": "string"
        },
        "description": "The patterns a run may cover that name what Handline already knows: @build-test (a test or build run), @simulator, @browser."
+      },
+      "share_heavy": {
+       "type": "boolean",
+       "description": "The sharing policy steers test runs through hl use heavy now: it is not never and another machine linked now, On and on the main computer's version, is lent. The PreToolUse guard then refuses a test run (not a build) made outside hl use unless the agent holds a turn at a shared run covering it, and lease.run places it."
       }
      }
     }

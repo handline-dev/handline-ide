@@ -504,6 +504,33 @@
        }
       ],
       "description": "Its copy of the board: when it last held all of the master's; null for a machine that keeps none (another person's, or one that has not pulled). Not on the master's own row."
+     },
+     "lent_week": {
+      "oneOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "runs",
+         "minutes"
+        ],
+        "properties": {
+         "runs": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "minutes": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Their wall minutes, to a tenth."
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The heavy runs of the main computer's this machine took over the last 7 days (hl use heavy, lease.run) and their minutes; null on the main computer's row and for a machine that took none."
      }
     },
     "required": [
@@ -1891,6 +1918,23 @@
      "schema": {
       "type": "boolean",
       "description": "The machine runs on its battery now."
+     }
+    },
+    {
+     "name": "laptop",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "The machine has a battery at all: a heavy run goes to it only when no lent desktop qualifies."
+     }
+    },
+    {
+     "name": "idle_s",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Seconds since a person last used its keyboard or pointer; absent when not read. A Mac lent When idle takes heavy runs only past 5 minutes of it."
      }
     },
     {

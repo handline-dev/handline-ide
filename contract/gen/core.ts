@@ -933,8 +933,8 @@ export interface CoreMethods {
   } };
   "lease.run": { params: {
   agent: Who;
-  /** The machine: its node id or the name a person gave it. */
-  on: string;
+  /** The machine: its node id or the name a person gave it. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A lent Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its lend is always, or idle with no keyboard or pointer input for 5 minutes; a desktop goes before a laptop. */
+  on?: string;
   /** The absolute folder the command runs in, inside the session's worktree. */
   dir: string;
   argv: string[];
@@ -951,6 +951,8 @@ export interface CoreMethods {
     changes?: string;
     /** Why it did not run there: the caller runs it here. */
     home?: string;
+    /** With no machine named, the policy placed the run here: the caller runs it here without a word, and no lent_run is kept. */
+    here?: boolean;
   } };
   "lease.release": { params: {
   agent: Who;
@@ -1038,6 +1040,8 @@ export interface CoreMethods {
     }[];
     /** The patterns a run may cover that name what Handline already knows: @build-test (a test or build run), @simulator, @browser. */
     presets: string[];
+    /** The sharing policy steers test runs through hl use heavy now: it is not never and another machine linked now, On and on the main computer's version, is lent. The PreToolUse guard then refuses a test run (not a build) made outside hl use unless the agent holds a turn at a shared run covering it, and lease.run places it. */
+    share_heavy: boolean;
   } };
   "run.set": { params: {
   name: string;

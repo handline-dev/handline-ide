@@ -226,9 +226,9 @@ const LendKey = "lend"
 
 // The values of lend: while the machine is idle, always, or never.
 const (
-	LendIdle   = "idle"
-	LendAlways = "always"
-	LendNever  = "never"
+	LendIdle   = config.LendIdle
+	LendAlways = config.LendAlways
+	LendNever  = config.LendNever
 )
 
 // LendChoices are lend's values.

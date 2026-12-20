@@ -27,5 +27,17 @@ test('the sharing seed: the cluster shares when busy, each Mac lends by its pers
   );
   await client.call('setting.set', { key: 'lend', device: 'n-d-share-air', reset: true, request_id: 'sh-3' });
   assert.deepEqual(await row('n-d-share-air'), ['idle', 'idle', null]);
+  const nodes = (await client.call('node.status', {})).nodes;
+  assert.deepEqual(
+    nodes.map((n) => [n.name, n.lent_week ?? null]),
+    [
+      [nodes[0].name, null],
+      ['Mac mini', { runs: 14, minutes: 63.5 }],
+      ['MacBook Air', null],
+      ["Mina's MacBook", null],
+    ],
+  );
+  const page = await client.call('chat.page', { agent: 'handline.architect' }); // local-ref-ok: a fixture agent name
+  assert.equal(page.items.find((i) => i.kind === 'tool' && i.ran_on)?.ran_on, 'Mac mini');
   client.close();
 });

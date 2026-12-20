@@ -468,13 +468,9 @@ func (a *at) nodeValue(it *Item) error {
 			it.Value = pct.Int64
 		}
 	case LendKey:
-		owner, err := actor.Owner(a.s.DB)
-		if err != nil && !errors.Is(err, actor.ErrNoOwner) {
+		var err error
+		if it.Default, err = lendDefault(a.s.DB, person); err != nil {
 			return err
-		}
-		it.Default = LendNever
-		if !person.Valid || actor.Key(actor.Person, person.Int64) == owner {
-			it.Default = LendIdle
 		}
 		it.Value = it.Default
 		if lend.Valid {
@@ -483,6 +479,31 @@ func (a *at) nodeValue(it *Item) error {
 	}
 	it.Differs = !Same(it.Value, it.Default)
 	return nil
+}
+
+// lendDefault is lend's value on a machine of person (NULL for the master's own row before it has one) that set none: LendIdle on the
+// owner's, LendNever on another person's.
+func lendDefault(q *sql.DB, person sql.NullInt64) (string, error) {
+	owner, err := actor.Owner(q)
+	if err != nil && !errors.Is(err, actor.ErrNoOwner) {
+		return "", err
+	}
+	if !person.Valid || actor.Key(actor.Person, person.Int64) == owner {
+		return LendIdle, nil
+	}
+	return LendNever, nil
+}
+
+// LendOf is node's lend in force, as its Item says: its own, else its person's default (lendDefault).
+func LendOf(q *sql.DB, node string) (string, error) {
+	lend, person, err := db.NodeLend(q, node)
+	switch {
+	case err != nil:
+		return "", err
+	case lend.Valid:
+		return lend.String, nil
+	}
+	return lendDefault(q, person)
 }
 
 // accountValue is the account's alias, recovery, pause, month cycle, its last day or plan fee, from its row.

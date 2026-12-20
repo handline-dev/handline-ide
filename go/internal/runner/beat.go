@@ -180,6 +180,10 @@ func (r *Runner) Beat() map[string]any {
 		b.SetAside = &s
 	}
 	b.App = appOf(r.cfg.Home)
+	b.Laptop = r.cfg.Laptop()
+	if idle, ok := r.cfg.InputIdle(); ok {
+		b.IdleS = &idle
+	}
 	b.Jobs = r.cfg.Jobs.JobAgents()
 	if m, err := sysres.Read(); err == nil {
 		b.Load = LoadOf(m, r.procs)

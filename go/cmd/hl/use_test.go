@@ -245,3 +245,28 @@ func TestUseThatCannotRunElsewhereRunsHereOnce(t *testing.T) {
 		}
 	}
 }
+
+// hl use heavy takes no lease and lets the main computer place the run: there, it streams back; here, it runs here without a word.
+func TestUseHeavyLetsThePolicyPlaceTheRun(t *testing.T) {
+	r := newRig(t)
+	calls := r.daemon(map[string]string{"lease.run": `{"exit":0,"files":0,"machine":"Air","minutes":0.2}`})
+	if _, errs, code := r.run(asAgent, "use", "heavy", "--", "sh", "-c", "echo here"); code != 0 || errs != "" {
+		t.Fatalf("%q %d", errs, code)
+	}
+	got := calls()
+	if len(got) != 1 || got[0]["method"] != "lease.run" {
+		t.Fatalf("calls %v", got)
+	}
+	if _, named := got[0]["params"].(map[string]any)["on"]; named {
+		t.Fatalf("a machine was named: %v", got[0]["params"])
+	}
+	r = newRig(t)
+	calls = r.daemon(map[string]string{"lease.run": `{"here":true,"machine":"Studio","minutes":0}`})
+	out, errs, code := r.run(asAgent, "use", "heavy", "--", "sh", "-c", "echo here; exit 2")
+	if code != 2 || out != "here\n" || errs != "" || len(calls()) != 1 {
+		t.Fatalf("%q %q %d", out, errs, code)
+	}
+	if _, _, code := r.run(asAgent, "use", "heavy", "--hold"); code != 2 {
+		t.Fatalf("heavy held: %d", code)
+	}
+}

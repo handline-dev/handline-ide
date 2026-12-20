@@ -12,8 +12,9 @@ import (
 // runOnWait is how long a run elsewhere may go without a word from the daemon, which sends one each minute however quiet the command.
 const runOnWait = 5 * time.Minute
 
-// runOn runs command on machine on through the main computer (lease.run), its output written here as it comes, and is its exit code.
-// False when it did not run there: that is said in one line, and the caller runs it here, once.
+// runOn runs command on machine on through the main computer (lease.run), or where the sharing policy places it when on is "", its
+// output written here as it comes, and is its exit code. False when it did not run there: the caller runs it here, once, after a line
+// saying why unless the policy placed it here.
 func runOn(c *hlclient.Client, agent, on string, command []string) (int, bool) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -24,9 +25,13 @@ func runOn(c *hlclient.Client, agent, on string, command []string) (int, bool) {
 	for i, a := range command {
 		argv[i] = a
 	}
+	params := map[string]any{"agent": agent, "dir": dir, "argv": argv}
+	if on != "" {
+		params["on"] = on
+	}
 	long := *c
 	long.Deadline = runOnWait
-	got, err := long.CallNotified("lease.run", map[string]any{"agent": agent, "on": on, "dir": dir, "argv": argv},
+	got, err := long.CallNotified("lease.run", params,
 		func(method string, p map[string]any) {
 			data, derr := base64.StdEncoding.DecodeString(str(p, "data"))
 			if method != "lease.run.output" || derr != nil {
@@ -40,6 +45,9 @@ func runOn(c *hlclient.Client, agent, on string, command []string) (int, bool) {
 		})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hl use: %v; running it here\n", err)
+		return 0, false
+	}
+	if got["here"] == true {
 		return 0, false
 	}
 	if home := str(got, "home"); home != "" {

@@ -3,6 +3,8 @@ package reads
 import (
 	"context"
 	"database/sql"
+	"math"
+	"time"
 
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
@@ -88,6 +90,10 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	lent, err := lentWeek(e.DB, time.Now())
+	if err != nil {
+		return nil, err
+	}
 	rs, err := e.DB.QueryContext(context.Background(), `SELECT n.id, n.person, d.name, n.joined_at, n.last_seen, n.master_number, n.working, n.device,
 		n.cpu_limit_pct, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
 	if err != nil {
@@ -144,6 +150,10 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		if e.NodeBlockers != nil {
 			row["blockers"] = e.NodeBlockers(id, team)
 		}
+		row["lent_week"] = nil
+		if w, ok := lent[id]; ok && id != self {
+			row["lent_week"] = w
+		}
 		nodes = append(nodes, row)
 	}
 	newest := ""
@@ -170,6 +180,34 @@ func workspacesByNode(db *sql.DB, self string) (map[string]int, error) {
 			return nil, err
 		}
 		out[node] = n
+	}
+	return out, rs.Err()
+}
+
+// LentWeek is how many heavy runs of the main computer's a machine took over the last week, and their wall minutes.
+type LentWeek struct {
+	Runs    int     `json:"runs"`
+	Minutes float64 `json:"minutes"`
+}
+
+// lentWeek is each machine's LentWeek at now, by node id, from the lent_run events of runs that ran there.
+func lentWeek(db *sql.DB, now time.Time) (map[string]LentWeek, error) {
+	rs, err := db.QueryContext(context.Background(), "SELECT json_extract(payload, '$.node'), COUNT(*), COALESCE(SUM(json_extract(payload, '$.minutes')), 0) "+
+		"FROM events WHERE kind = 'lent_run' AND ts >= ? AND COALESCE(json_extract(payload, '$.home'), '') = '' GROUP BY 1",
+		now.Add(-7*24*time.Hour).Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := map[string]LentWeek{}
+	for rs.Next() {
+		var node sql.NullString
+		var w LentWeek
+		if err := rs.Scan(&node, &w.Runs, &w.Minutes); err != nil {
+			return nil, err
+		}
+		w.Minutes = math.Round(w.Minutes*10) / 10
+		out[node.String] = w
 	}
 	return out, rs.Err()
 }

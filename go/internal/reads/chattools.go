@@ -20,6 +20,10 @@ func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map
 	if err != nil {
 		return nil, err
 	}
+	ran, err := e.ranOn(tools)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]map[string]any, 0, len(tools))
 	for _, t := range tools {
 		item := map[string]any{"id": t.ID, "at": ts(t.At), "kind": "tool", "tool": t.Name, "text": rowText(t.Text)}
@@ -49,9 +53,34 @@ func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map
 		if !t.Thinking && run.running(t) {
 			item["running"] = true
 		}
+		if on := ran[t.UseID]; on != "" && !t.Thinking {
+			item["ran_on"] = on
+		}
 		items = append(items, item)
 	}
 	return items, nil
+}
+
+// ranOn is the machine each of tools' Bash calls that ran hl use sent its heavy run to, by tool_use id: the lent_run events naming the
+// call as theirs that ran there (no home).
+func (e *Env) ranOn(tools []transcript.Tool) (map[string]string, error) {
+	var uses []any
+	for _, t := range tools {
+		if t.Name == "Bash" && t.UseID != "" && strings.Contains(t.Text, "hl use") {
+			uses = append(uses, t.UseID)
+		}
+	}
+	if len(uses) == 0 {
+		return nil, nil
+	}
+	rs, err := query(e.DB, "SELECT json_extract(payload, '$.use') AS use, json_extract(payload, '$.machine') AS machine FROM events "+
+		"WHERE kind = 'lent_run' AND COALESCE(json_extract(payload, '$.home'), '') = '' AND json_extract(payload, '$.use') IN ("+
+		placeholders(len(uses))+")", uses...)
+	out := map[string]string{}
+	for _, r := range rs {
+		out[r.str("use")] = r.str("machine")
+	}
+	return out, err
 }
 
 // rowMax is how many characters of a call's first line a transcript item carries.

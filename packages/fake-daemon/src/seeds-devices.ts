@@ -145,12 +145,24 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.tasks.seed({ ...asked, id: 9602, from: mina, title: 'Print the weekly report as a PDF', created: ago(50) });
     d.tasks.seed({ ...asked, id: 9603, from: agent, requested_by: mina, title: 'Keep the sidebar width', created: ago(20) });
   },
-  /** Sharing (HANDLINE_FAKE_SEEDS=all,sharing): two Macs of the owner, one lending at its default (while idle) and one set to never by
-   *  the owner, and a member's Mac lending while idle, set by her, which the owner cannot change. */
+  /** Sharing (HANDLINE_FAKE_SEEDS=all,sharing): two Macs of the owner, one lending at its default (while idle) that took 14 heavy runs
+   *  this week, and one set to never by the owner, and a member's Mac lending while idle, set by her, which the owner cannot change;
+   *  the architect's chat has a check that ran on the Mac mini. */
   sharing: (d) => {
     const mina =
       d.people.list().people.find((p) => p.display_name === 'Mina Lee')?.key ?? d.people.add({ display_name: 'Mina Lee', role: 'member' });
-    d.admin.lend({ id: 'd-share-mini', name: 'Mac mini', kind: 'mac', on: true });
+    d.admin.lend({ id: 'd-share-mini', name: 'Mac mini', kind: 'mac', on: true, lent: { lent_week: { runs: 14, minutes: 63.5 } } });
+    const architect = 'handline.architect'; // local-ref-ok: a fixture agent name
+    d.chat.seedItem(architect, {
+      at: new Date(Date.now() - 3 * 60_000).toISOString(),
+      kind: 'tool',
+      tool: 'Bash',
+      text: 'hl use heavy -- tools/check.sh',
+      description: 'Run the full check',
+      output: 'check.sh: PASS\n',
+      lines: 1,
+      ran_on: 'Mac mini',
+    });
     d.admin.lend({ id: 'd-share-air', name: 'MacBook Air', kind: 'mac', on: true });
     d.admin.lend({ id: 'd-share-mina', name: "Mina's MacBook", kind: 'mac', on: true, person: mina });
     d.admin.lends.set('n-d-share-air', 'never', OWNER);

@@ -23,6 +23,11 @@ const (
 	ShareAlways = "always"
 	ShareBusy   = "busy"
 	ShareNever  = "never"
+
+	// The values of a machine's lend (settingsreg.LendKey): while the machine is idle, always, or never.
+	LendIdle   = "idle"
+	LendAlways = "always"
+	LendNever  = "never"
 )
 
 const (

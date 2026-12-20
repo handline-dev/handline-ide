@@ -94,6 +94,10 @@ type Registry struct {
 	OwnLogins func() map[string]bool
 	// VendorOf, when set, is the vendor of agent's tool, whose login it starts on; nil takes each as the default one's.
 	VendorOf func(agent string) string
+	// LeaseWaiting, when set, is whether an ask waits for a lease now: the main computer is busy for the sharing policy.
+	LeaseWaiting func() bool
+	// LendOf, when set, is a machine's lend in force (settingsreg.LendOf); nil lends none.
+	LendOf func(node string) (string, error)
 	// Devices, when set, keeps each machine's CPU per minute (Measured).
 	Devices *procload.Devices
 	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts
@@ -121,6 +125,7 @@ type Registry struct {
 	lost    map[string]time.Time             // by node, when its link last ended
 	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock   atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
+	lentNow map[string]int                   // by node, the heavy runs of the main computer's running there now (running)
 
 	refOnce sync.Once
 	refRE   *regexp.Regexp // a path under the attachments folder

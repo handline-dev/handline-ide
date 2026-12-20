@@ -234,5 +234,16 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   added or removed in files git does not ignore is applied to the caller's worktree. What the install changed does not come back.
 - **Home:** the machine not linked or going away mid-run, lacking the command or the installer, or the command exiting 127: the
   caller's `hl use` says why in one line and runs the command here, once. A caller that stops stops the run there.
-- **Kept:** each run is a `lent_run` event: the machine, wall minutes, exit, and why it went home.
-- **Placement:** for now only `HANDLINE_RUN_ON=<machine name or node id>` in the caller's environment places a run.
+- **Kept:** each run is a `lent_run` event: the machine, wall minutes, exit, why it went home, and the caller's tool call that ran
+  `hl use`.
+- **Placement:** `hl use heavy -- <command>` lets the main computer place the run by the cluster's `sharing` setting. Under
+  `always` it goes to a qualifying lent Mac whenever one is free; under `busy` (the default) only while the main computer is busy
+  (an ask waits for a lease, or its CPU is past 80%); under `never`, or with none qualifying, it runs here without a word. A Mac
+  qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free and running no other
+  such run, and its `lend` is `always`, or `idle` with no keyboard or pointer input for 5 minutes (its heartbeat says both); a
+  desktop goes before a laptop, then the least busy. Another person's Mac lends only when its person sets its `lend`.
+  `HANDLINE_RUN_ON=<machine name or node id>` names the machine instead, for a test.
+- **Steering:** while `sharing` is not `never` and a linked Mac that is On and on the main computer's version is lent, the
+  PreToolUse guard refuses a test run (`go test`, `pnpm test`, `pytest` and the like; not a build, whose output would stay on the
+  lent Mac) made outside `hl use` and names the `hl use heavy -- <command>` line to run instead, for Claude Code and Codex alike. An
+  agent holding a turn at a shared run that covers the command runs it under that turn.

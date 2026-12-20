@@ -126,6 +126,12 @@ export type Node = {
     /** Seconds since its copy last held all of the master's. */
     behind_s: number;
   } | null;
+  /** The heavy runs of the main computer's this machine took over the last 7 days (hl use heavy, lease.run) and their minutes; null on the main computer's row and for a machine that took none. */
+  lent_week?: {
+    runs: number;
+    /** Their wall minutes, to a tenth. */
+    minutes: number;
+  } | null;
 };
 
 /** A Mac app's update in progress: preparing (asked, not yet downloading), downloading or installing; fraction is how far that phase is, 0 to 1, when known. */
@@ -322,6 +328,10 @@ export interface DevicesMethods {
   has?: { [key: string]: unknown };
   /** The machine runs on its battery now. */
   battery?: boolean;
+  /** The machine has a battery at all: a heavy run goes to it only when no lent desktop qualifies. */
+  laptop?: boolean;
+  /** Seconds since a person last used its keyboard or pointer; absent when not read. A Mac lent When idle takes heavy runs only past 5 minutes of it. */
+  idle_s?: number;
   /** Where it would serve as master: addr (host:port) and fp (its certificate's sha256, "" for a plain door). The master keeps it on the node row; a machine with none is not made the master. */
   door?: { [key: string]: unknown };
   /** The board it set aside when it was master and a newer master outranked it: since (unix seconds) and master (the number that outranked it). */

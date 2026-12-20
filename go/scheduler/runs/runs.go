@@ -15,6 +15,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/scheduler/leases"
 )
 
 // Mac is the scope of a run every workspace on this Mac takes turns at, and its workspace number in workspace_settings.
@@ -34,7 +35,7 @@ const MaxCmds = 20
 var Presets = []string{"@build-test", "@simulator", "@browser"}
 
 // reserved are the words hl use takes for itself or for a lease kind.
-var reserved = []string{"add", "remove", "list", "port"}
+var reserved = []string{"add", "remove", "list", leases.Port, leases.Heavy}
 
 // tooBroad are the single words a run may not cover: nearly every command starts with one.
 var tooBroad = []string{"bash", "sh", "zsh", "git", "hl", "cat", "ls", "cd", "echo", "env", "sudo", "exec", "time", "timeout", "nice",
