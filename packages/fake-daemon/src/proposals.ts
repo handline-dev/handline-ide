@@ -6,7 +6,7 @@ import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER, PEOPLE } from '#src/names.ts';
-import { refuseApprove, withKept } from '#src/secret-asks.ts';
+import { refuseApprove, SECRET_ASK_HANDLERS, withKept } from '#src/secret-asks.ts';
 import { closeWindow, proposalRun } from '#src/runwindows.ts';
 
 const WAITING = new Set(['open']);
@@ -184,6 +184,8 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.decision === 'approve' && !p.subject) throw badRequest('an approve names the subject proposal.list showed', 'subject');
     if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
     if (p.decision === 'approve') refuseApprove(prop);
+    if (p.decision === 'approve' && prop.kind === 'secret')
+      return SECRET_ASK_HANDLERS['proposal.secret_save']({ ...h, p: { proposal: p.proposal, subject: p.subject, values: {} } });
     checkWorktrees(p.worktrees, prop);
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', 'the proposal changed after you read it', prop);

@@ -1,6 +1,6 @@
 // Secret asks (hl propose secret): proposal.list shows each named secret with its change (op add, remove or mode) and when the one it
 // names is kept already, proposal.secret_save makes every change as secret.set, secret.remove and secret.mode do and approves the ask, and
-// proposal.decide denies one but never approves it.
+// proposal.decide denies one, and approves only one that gives no value (it moves or deletes kept ones), as its save.
 import type { Proposal } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import type { Call } from '#src/handlers.ts';
@@ -30,11 +30,14 @@ export function withKept(sessions: Map<string, Session>, p: Proposal): Proposal 
   return { ...p, secret: { ...p.secret, names } };
 }
 
-/** proposal.decide's approve of an ask: refused, as only its values answer it. */
+/** proposal.decide's approve of an ask that adds a secret: refused, as only its values answer it. */
 export function refuseApprove(p: Proposal): void {
-  if (p.kind === 'secret')
+  if (p.kind === 'secret' && givesValue(p))
     throw refused({ gate: 'state', reason: `proposal ${p.id} asks for secrets: answer it with their values (proposal.secret_save)` });
 }
+
+/** Whether an ask adds a secret, so only its values answer it; one that only moves and deletes kept ones is answered by an Allow. */
+const givesValue = (p: Proposal): boolean => !!p.secret?.names.some((n) => n.op === 'add');
 
 const gate = (g: string, msg: string, proposal: Proposal) => new Failure('refused', msg, { reason: msg, gate: g, proposal });
 

@@ -238,6 +238,28 @@ func TestAMixedAskAddsDeletesAndMovesAllOrNone(t *testing.T) {
 	noRowHolds(t, r.db, added, moved)
 }
 
+// An ask that only moves and deletes kept secrets carries no value to give, so a plain Allow answers it.
+func TestAnAllowAnswersAnAskThatGivesNoValue(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	r := newRig(t)
+	accepted(t, r.call("secret.set", `{"name":"MOVE","agent":"alice","value":"m","request_id":"k1"}`))
+	accepted(t, r.call("secret.set", `{"name":"OLD","agent":"alice","value":"o","request_id":"k2"}`))
+	_, id := r.askSecrets("p1", `{"name":"alice","to_runs":["MOVE"],"remove":["OLD"]}`)
+	subject := r.secretView(id)["subject"].(string)
+	if m := r.decide(id, "approve", "stale", "stale"); gate(m) != "proposal_changed" {
+		t.Fatalf("an Allow of another draft: %v", m)
+	}
+	accepted(t, r.decide(id, "approve", subject, "d1"))
+	es, _ := secrets.New(r.home).List()
+	if len(es) != 1 || es[0].Name != "MOVE" || !es[0].Runs {
+		t.Fatalf("after the Allow: %+v", es)
+	}
+	if st := r.secretView(id)["state"]; st != "approved" {
+		t.Fatalf("the Allow approved it: %v", st)
+	}
+}
+
 func TestADeniedAskKeepsNothingAndTheAgentIsToldSo(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	t.Setenv("HANDLINE_AGENT", "")

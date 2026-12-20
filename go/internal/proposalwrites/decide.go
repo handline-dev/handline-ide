@@ -599,6 +599,9 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s is already %s", prop.id(), shown), prop)
 	}
 	if decision == "approve" && prop.kind() == "secret" {
+		if len(prop.secretAsk().adds) == 0 { // only deletes and moves: no value to give, so an Allow answers it
+			return e.secretSaveMethod(c, map[string]any{"proposal": params["proposal"], "subject": subject, "values": map[string]any{}})
+		}
 		return nil, rpc.Refused(fmt.Sprintf("proposal %s asks for secrets: answer it with their values (proposal.secret_save)", prop.id()), "state", "")
 	}
 	worktrees, err := worktreeAnswers(prop, params["worktrees"])

@@ -90,3 +90,36 @@ test('secret.set keeps one secret per name: the same name in the other mode goes
   );
   client.close();
 });
+
+test('an ask that only moves and deletes kept secrets is answered by an Allow, as the daemon does', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const agent = 'handline.architect'; // local-ref-ok: a fixture agent name
+  await client.call('secret.set', { agent, name: 'MOVE', value: 'm' });
+  await client.call('secret.set', { agent, name: 'OLD', value: 'o' });
+  daemon.script.proposals.raise({
+    id: 930,
+    kind: 'secret',
+    agent,
+    title: `secrets for <@${agent}>`,
+    diff: `move MOVE of <@${agent}> to runs only\ndelete OLD of <@${agent}>`,
+    secret: {
+      scope: 'agent',
+      names: [
+        { name: 'MOVE', op: 'mode', file: false, runs_only: true, from_runs_only: false },
+        { name: 'OLD', op: 'remove', file: false, runs_only: false },
+      ],
+    },
+    reason: 'Only the runs need them.',
+    requested_by: agent,
+  });
+  const ask = (await client.call('proposal.list', {})).proposals.find((p) => p.id === 930)!;
+  const done = await client.call('proposal.decide', { proposal: ask.id, decision: 'approve', subject: ask.subject });
+  assert.equal(done.said, 'moved to runs only: MOVE; deleted: OLD');
+  const { secrets } = await client.call('secrets.list', { agent });
+  assert.deepEqual(
+    secrets.map((s) => [s.name, s.runs_only]),
+    [['MOVE', true]],
+  );
+  client.close();
+});
