@@ -124,3 +124,35 @@ func TestSettingAModelOfTheOtherToolMovesTheAgentToItInOneWrite(t *testing.T) {
 		t.Fatalf("back on claude, its codex pin gone: %s %s %s %v", v, m, e, cfg["account"])
 	}
 }
+
+func TestALoggedInCodexAccountWithNoModelListGetsOne(t *testing.T) {
+	bin, err := filepath.Abs("testdata/codexbin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	home := newHome(t)
+	a := Accounts{Home: home}
+	in, err := a.Add("cx", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := a.Add("cy", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(in, "auth.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if len(ToolModels(home)["codex"]) != 0 {
+		t.Fatal("codex offered models before any list was held")
+	}
+	var failed []string
+	FetchModelLists(home, nil, func(f string, args ...any) { failed = append(failed, f) })
+	if got := ToolModels(home)["codex"]; len(failed) != 0 || len(got) != 1 || got[0].ID != "gpt-6-luna" {
+		t.Fatalf("codex models %+v, failures %q", got, failed)
+	}
+	if _, err := os.Stat(filepath.Join(out, "models_cache.json")); err == nil {
+		t.Fatal("an account that is not logged in was fetched for")
+	}
+}

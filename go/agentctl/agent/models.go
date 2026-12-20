@@ -31,6 +31,12 @@ type ModelLister interface {
 	Models(configDir string) (Catalog, bool)
 }
 
+// ModelFetcher is an Account whose CLI writes its model list into a config dir only when it runs, and can be asked to fetch it with no
+// model call: a login alone leaves the account with no list until then.
+type ModelFetcher interface {
+	FetchModels(configDir string) error
+}
+
 // MarkShort sets Short on the newest version of each family among the models top says the picker shows at its top level.
 func MarkShort(ms []Model, top func(Model) bool) {
 	best := map[string]int{}

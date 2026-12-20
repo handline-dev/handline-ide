@@ -1,0 +1,12 @@
+#!/bin/sh
+# A codex for tests: logged in once $CODEX_HOME holds auth.json; `debug models` writes the model list codex keeps there.
+case "$1 $2" in
+"login status")
+	[ -f "$CODEX_HOME/auth.json" ] && { echo "Logged in using ChatGPT" >&2; exit 0; }
+	echo "Not logged in" >&2
+	exit 1 ;;
+"debug models")
+	printf '%s' '{"fetched_at":"2026-12-20T00:00:00Z","models":[{"slug":"gpt-6-luna","visibility":"list","priority":1}]}' > "$CODEX_HOME/models_cache.json"
+	echo "gpt-6-luna" ;;
+*) exit 9 ;;
+esac

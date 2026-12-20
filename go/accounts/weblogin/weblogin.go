@@ -277,6 +277,12 @@ func (m *Manager) launch(r *run) (<-chan printed, error) {
 		m.mu.Unlock()
 		m.exited(r, err)
 		close(r.ended)
+		m.mu.Lock()
+		done := r.state == Done
+		m.mu.Unlock()
+		if done { // after the end, which a cancel or Close may make meanwhile; a CLI that has not run yet holds no model list
+			m.fetchModels(r.account)
+		}
 	}()
 	go func() {
 		select {
@@ -321,6 +327,13 @@ func readPrinted(r io.Reader, withCode bool, said chan<- printed) {
 		}
 	}
 	_, _ = io.Copy(io.Discard, r)
+}
+
+// fetchModels has the account's CLI fetch its model list when it holds none, so the model menu offers that tool's models.
+func (m *Manager) fetchModels(account string) {
+	if err := team.FetchModelList(m.Home, account); err != nil && m.Log != nil {
+		m.Log("  login: %s model list: %v", account, err)
+	}
 }
 
 // exited ends the login with what the child's exit, the credential and the logged-in account say.

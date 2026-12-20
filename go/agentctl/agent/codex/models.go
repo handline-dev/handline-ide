@@ -2,7 +2,9 @@ package codex
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -11,7 +13,10 @@ import (
 	"github.com/handline/handline/go/agentctl/agent"
 )
 
-var _ agent.ModelLister = Account{}
+var (
+	_ agent.ModelLister  = Account{}
+	_ agent.ModelFetcher = Account{}
+)
 
 // Title is the CLI's name as a person knows it.
 func (Account) Title() string { return "Codex" }
@@ -65,4 +70,17 @@ func (Account) Models(configDir string) (agent.Catalog, bool) {
 	}
 	agent.MarkShort(ms, func(agent.Model) bool { return true }) // codex's picker lists every listed model at its top level
 	return agent.Catalog{Fetched: c.FetchedAt, Models: ms}, true
+}
+
+// FetchModels runs `codex debug models` under the account's CODEX_HOME: it fetches the account's own model catalog into
+// models_cache.json with no model call and leaves auth.json as it was. Its printed list is not read; the file is.
+func (a Account) FetchModels(configDir string) error {
+	exe, err := exec.LookPath("codex")
+	if err != nil {
+		return err
+	}
+	if code, _ := agent.Run(30*time.Second, append(os.Environ(), a.ConfigDirEnv()+"="+configDir), exe, "debug", "models"); code != 0 {
+		return fmt.Errorf("codex debug models exited %d", code)
+	}
+	return nil
 }

@@ -114,3 +114,47 @@ func EffortFor(home, vendor string, m agent.Model, effort string) string {
 	}
 	return effort
 }
+
+// FetchModelList has the CLI of account fetch its model list when it is a CLI that can (agent.ModelFetcher) and the account holds none
+// yet: a login leaves a codex account with none until codex has run, and ToolModels offers that tool nothing. Nothing to fetch is nil.
+func FetchModelList(home, acct string) error {
+	v := AccountVendor(home, acct)
+	if CheckVendor(v) != nil {
+		return nil
+	}
+	f, ok := facts(v).(agent.ModelFetcher)
+	l, lists := facts(v).(agent.ModelLister)
+	if !ok || !lists {
+		return nil
+	}
+	dir, err := AccountConfigDir(home, acct)
+	if err != nil {
+		return err
+	}
+	if _, held := l.Models(dir); held {
+		return nil
+	}
+	return f.FetchModels(dir)
+}
+
+// FetchModelLists fetches the model list of each logged-in account that holds none (FetchModelList), telling log one line for each
+// that fails; it stops between accounts once stop is closed.
+func FetchModelLists(home string, stop <-chan struct{}, log func(format string, args ...any)) {
+	accts := Accounts{Home: home}
+	for _, acct := range paths.ListAccounts(home) {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		if _, ok := facts(AccountVendor(home, acct)).(agent.ModelFetcher); !ok {
+			continue
+		}
+		if in, known := accts.LoginState(acct); !in || !known {
+			continue
+		}
+		if err := FetchModelList(home, acct); err != nil {
+			log("  models: %s: %v", acct, err)
+		}
+	}
+}

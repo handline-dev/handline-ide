@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/agenthost"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/chatrelay"
@@ -355,6 +356,9 @@ func (d *Daemon) runLoops() {
 		defer d.wg.Done()
 		taskwrites.FillRecordedChanges(d.db, cfg.Home, cfg.Log)
 	}()
+	// A logged-in account whose CLI has not run yet holds no model list, and the model menu offers its tool nothing. Out of d.wg: a
+	// quit does not wait on the CLI's run.
+	go team.FetchModelLists(cfg.Home, d.stop, cfg.Log)
 	if cfg.MacAsks && runtime.GOOS == "darwin" {
 		d.wg.Add(1)
 		go d.macAsks()

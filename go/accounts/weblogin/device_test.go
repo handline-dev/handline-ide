@@ -30,6 +30,16 @@ func (deviceVendor) CredentialPresent(dir string) (bool, bool) {
 	return err == nil, true
 }
 
+// Its model list is a file only a fetch writes, as codex's models_cache.json is.
+func (deviceVendor) Title() string { return "Device fake" }
+func (deviceVendor) Models(dir string) (agent.Catalog, bool) {
+	_, err := os.Stat(filepath.Join(dir, "models"))
+	return agent.Catalog{}, err == nil
+}
+func (deviceVendor) FetchModels(dir string) error {
+	return os.WriteFile(filepath.Join(dir, "models"), nil, 0o600)
+}
+
 func init() { agent.Register(deviceVendor{}) }
 
 const (
@@ -76,6 +86,10 @@ func TestADeviceLoginAnswersItsURLAndCodeAndTakesNoCodeBack(t *testing.T) {
 	if got, _ := r.m.ByID(l.ID); got.DeviceCode != "" || got.URL != "" {
 		t.Fatalf("the code outlived the login: %+v", got)
 	}
+	r.eventually("its model list is fetched", func() bool {
+		_, err := os.Stat(filepath.Join(teamtest.AccountDir(t, r.home, "main"), ".devicefake", "models"))
+		return err == nil
+	})
 	r.eventually("its end is logged", func() bool { return len(lines()) == 1 })
 	if strings.Contains(strings.Join(lines(), "\n"), fakeCode) {
 		t.Fatalf("logged the code: %q", lines())
