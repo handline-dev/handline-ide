@@ -2,6 +2,7 @@
 import type { Account, Methods, Person, Timestamp } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
+import { FakePlacement } from '#src/placement.ts';
 import { FIVE_S, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
 
@@ -47,6 +48,8 @@ function paceOf(used: number, resetIn: number): NonNullable<Account['pace']> {
 
 export class FakeAccounts {
   private rows: Account[] = [];
+  /** Each person's account_split, which asks them at their second account. */
+  readonly placement = new FakePlacement(() => this.now());
   /** The monthly fee set on an account (setting.set plan_fee); none: its plan's. */
   private fees = new Map<string, number>();
   private host: Host;
@@ -187,7 +190,7 @@ export class FakeAccounts {
       };
     const said = this.call(method, p, accepted);
     if (method === 'account.add') this.kept.set(this.rows[this.rows.length - 1].name, member);
-    return said;
+    return method === 'account.add' ? { ...(said as object), placement_ask: this.asked(member) } : said;
   }
 
   /** One accounts method; `accepted` makes the reply of a write. */
@@ -260,7 +263,7 @@ export class FakeAccounts {
     this.unused.add(name);
     this.emit(this.view(added));
     this.moved(this.view(added));
-    return accepted('Added.', { account: name });
+    return accepted('Added.', { account: name, placement_ask: this.asked(OWNER) });
   }
 
   /** What accounts.discover finds: a logged-in Claude and Codex at home. A test sets it to show other cases. */
@@ -441,6 +444,9 @@ export class FakeAccounts {
     this.emit(this.view(r));
   }
 
+  /** Whether person is to be asked about account_split now (Account.placement_ask). */
+  private asked = (person: string) => this.placement.ask(person, this.rows.filter((r) => this.holder(r.name) === person).length);
+
   private view(r: Account): Account {
     const agents = this.agentsOn(r.name);
     const running = [...this.host.sessions.values()].filter((s) => s.fx.account === r.name && ['running', 'waiting'].includes(s.fx.state));
@@ -449,6 +455,7 @@ export class FakeAccounts {
     return {
       ...r,
       person: holder ? { key: holder.key, display_name: holder.display_name } : null,
+      placement_ask: holder ? this.asked(holder.key) : false,
       five_hour: withOutlook(r.five_hour, FIVE_S, now),
       weekly: withWeekOutlook(r.weekly, weekRunsOutAt(r.name, now), now),
       agents,

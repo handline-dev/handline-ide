@@ -17,7 +17,7 @@ func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
 		}
 		seen[d.Key] = true
 		for _, s := range d.Scopes {
-			if !slices.Contains([]string{Cluster, Workspace, Agent, Device, Account}, s) {
+			if !slices.Contains([]string{Cluster, Workspace, Agent, Device, Account, Person}, s) {
 				t.Errorf("%s: scope %s", d.Key, s)
 			}
 		}
@@ -58,6 +58,7 @@ func TestCheckRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 		{team.RuleToolsDeny, Workspace, []any{"a,b"}, true},
 		{"env.FOO", Agent, "a\x00b", true}, {"env.FOO", Agent, "ab", false},
 		{UpdateChannelKey, Device, "beta", true}, {UpdateChannelKey, Device, "nightly", false},
+		{AccountSplitKey, Person, "auto", false}, {AccountSplitKey, Person, "Manual", true}, {AccountSplitKey, Person, true, true},
 	}
 	for _, c := range cases {
 		d, ok := Lookup(c.key)
@@ -89,12 +90,12 @@ func TestEffect(t *testing.T) {
 // A cluster value is config.yaml's where it is one of the setting's values, else the setting's Default.
 func TestAClusterValueIsConfigsElseTheDefault(t *testing.T) {
 	home := t.TempDir()
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("keep_awake: sometimes\ncompact_at_task_end: true\nusage_policy: fast\naccount_split: 3\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("keep_awake: sometimes\ncompact_at_task_end: true\nusage_policy: fast\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	v := ClusterValues(home, nil)
-	if v["compact_at_task_end"] != true || v["usage_policy"] != "fast" || v["keep_awake"] != "off" || v["account_split"] != "auto" {
-		t.Fatalf("%v %v %v %v", v["compact_at_task_end"], v["usage_policy"], v["keep_awake"], v["account_split"])
+	if v["compact_at_task_end"] != true || v["usage_policy"] != "fast" || v["keep_awake"] != "off" {
+		t.Fatalf("%v %v %v", v["compact_at_task_end"], v["usage_policy"], v["keep_awake"])
 	}
 }
 

@@ -41,6 +41,9 @@ func (e *Env) settingsDraft(by string, args map[string]any, why string, entry *t
 	if err != nil {
 		return nil, err.Error(), nil
 	}
+	if scope == settingsreg.Person {
+		return nil, "a person's account_split is theirs alone to set: no one asks for it for them", nil
+	}
 	if n := argStr(args, "name"); n != "" && scope == settingsreg.Cluster { // the agent, as a team diff's step names it
 		scope, name = settingsreg.Agent, n
 	}

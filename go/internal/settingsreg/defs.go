@@ -23,6 +23,7 @@ const (
 	Agent     = "agent"
 	Device    = "device"
 	Account   = "account"
+	Person    = "person"
 )
 
 // Where a value is kept.
@@ -35,6 +36,7 @@ const (
 	storeWS     = "workspace" // the workspace's own row (workspaces)
 	storeNode   = "node"      // the machine's node row (nodes)
 	storeAcct   = "account"   // the account's row (accounts)
+	storePerson = "person"    // the person's row (people)
 )
 
 // Kinds of value. Int has Min and Max; Choice has Choices.
@@ -80,7 +82,7 @@ func (d Def) ClusterKey() string {
 	return d.Key
 }
 
-// Store is where d is kept: config, field, rule, meta, app, workspace, node or account.
+// Store is where d is kept: config, field, rule, meta, app, workspace, node, account or person.
 func (d Def) Store() string { return d.store }
 
 // StoreAt is where d's value at scope is kept: a workspace's value of an agent field is on the workspace's row.
@@ -180,7 +182,8 @@ var Defs = []Def{
 		Default: "", store: storeField},
 	field("repo", "Repository", "Sessions", Text, nil),
 	// Accounts
-	cfg(config.AccountSplit.Key, "Account split", "Accounts", both),
+	{Key: AccountSplitKey, Label: "Place agents on the account with room", Group: "Accounts", Scopes: []string{Person}, Kind: Choice,
+		Choices: team.AccountSplits, Default: config.SplitManual, store: storePerson},
 	cfg(config.UsagePolicy.Key, "Usage policy", "Accounts", only),
 	rule(team.RuleAccounts, "Accounts", "Accounts", List),
 	// Load
@@ -219,6 +222,10 @@ var Defs = []Def{
 	cfg(config.RecentAsks.Key, "Recent asks", "General", only),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
+
+// AccountSplitKey is how the agents on a person's accounts are placed (team.AccountSplitOf), kept on their people row and set by that
+// person alone; with no value of their own it is manual.
+const AccountSplitKey = "account_split"
 
 // LendKey is when a machine takes heavy runs from the main machine, kept on its node row and set by its own person; with no value of its
 // own it is LendIdle on the owner's machine and LendNever on another person's.
@@ -316,6 +323,10 @@ func (d Def) bad(v any) string {
 	case LendKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
 			return "lend is " + orList(d.Choices) + "; reset it for its person's default"
+		}
+	case AccountSplitKey:
+		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
+			return "account_split is " + orList(d.Choices)
 		}
 	case "label":
 		if s, _ := v.(string); textsafe.HasUnsafe(strings.TrimSpace(s)) || len([]rune(strings.TrimSpace(s))) > LabelMax {

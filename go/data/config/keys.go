@@ -10,6 +10,8 @@ var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 // The values of the choice settings.
 const (
+	// A person's account_split (team.AccountSplitOf): the daemon places and moves the agents on their accounts, or never does, and an agent
+	// stays on the account it is on and waits at its wall (a person's move still goes).
 	SplitAuto   = "auto"
 	SplitManual = "manual"
 
@@ -65,9 +67,6 @@ var (
 	// CompactAtTaskEnd: once the context passes the compact line, nothing more is typed into a running turn (it goes to the fresh
 	// session), and a task in progress closes before the compact runs. Global and per agent.
 	CompactAtTaskEnd = flag("compact_at_task_end", off)
-	// AccountSplit is how agents are spread over accounts: SplitAuto places and moves them; SplitManual never does, and an agent stays on
-	// the account it is on and waits at its wall (a person's move still goes). Global and per agent.
-	AccountSplit = choice("account_split", SplitAuto, SplitManual)
 	// UsagePolicy is how far an account is run: PolicyPace starts extra hands (a subagent, a seat) only while there is room on pace, and
 	// agents move off an account short of its weekly limit; PolicyFast starts them until an account's limit, and runs its week to the
 	// limit before agents move off it, since what is left at its reset is lost. Neither holds an agent's own work.

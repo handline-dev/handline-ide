@@ -1,6 +1,7 @@
 package settingsreg
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -111,8 +112,13 @@ func (s Source) Target(scope, name string) (string, error) {
 			return "", &NotFound{What: "account", Name: name}
 		}
 		return name, nil
+	case Person:
+		if _, ok, err := team.PersonAccountSplit(s.DB, name); err != nil || !ok {
+			return "", cmp.Or(err, error(&NotFound{What: "person", Name: name}))
+		}
+		return name, nil
 	}
-	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent, device or account)", scope)
+	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent, device, account or person)", scope)
 }
 
 // deviceNode is the node id of the machine name names: its device's name as a person sees it (letters regardless of case), its device's
@@ -241,6 +247,8 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 		err = a.envValue(&it)
 	case d.store == storeAcct:
 		err = a.accountValue(&it)
+	case d.store == storePerson:
+		err = a.personValue(&it)
 	case scope == Cluster:
 		err = a.clusterValue(&it)
 	case scope == Agent:
@@ -537,6 +545,17 @@ func (a *at) accountValue(it *Item) error {
 	}
 	it.Differs = !Same(it.Value, it.Default)
 	return nil
+}
+
+// personValue is the person's own account_split, from their row; none is manual.
+func (a *at) personValue(it *Item) error {
+	split, _, err := team.PersonAccountSplit(a.s.DB, it.Target)
+	it.Default, it.Value = it.Def.Default, it.Def.Default
+	if split != "" {
+		it.Value = split
+	}
+	it.Differs = split != "" // a value of their own, even manual: it is their answer, so they are not asked again
+	return err
 }
 
 // appValue is the channel the device's Mac app uses, beside its build's own; none when no app is open there or it reads no updates.

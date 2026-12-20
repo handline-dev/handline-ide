@@ -10,10 +10,10 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 )
 
-var scopeOpts = []string{"--agent", "--workspace", "--device", "--account"}
+var scopeOpts = []string{"--agent", "--workspace", "--device", "--account", "--person"}
 
 // settingsCmd lists, sets and resets settings at one scope: `hl settings [--changed]`, `hl settings set <key> <value>`,
-// `hl settings reset <key>`, each with at most one of --agent, --workspace, --device and --account (none: the cluster). A workspace's icon is an
+// `hl settings reset <key>`, each with at most one of --agent, --workspace, --device, --account and --person (none: the cluster). A workspace's icon is an
 // icon name or a picture's path, which goes as the app's upload does.
 func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 	sub, rest := "list", args

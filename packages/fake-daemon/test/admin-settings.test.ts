@@ -12,7 +12,6 @@ const KEYS = [
   'push_done',
   'push_by_hand',
   'push_sound',
-  'account_split',
   'compact_at_task_end',
   'usage_policy',
   'cluster_name',
@@ -54,11 +53,10 @@ test('settings.get serves every SettingsValues key, a setting reads back, and nu
   client.close();
 });
 
-test('setting.set refuses a config value the registry does not take, at the cluster and at an agent, and keeps the old one', async () => {
-  const { client, daemon } = setup();
+test('setting.set refuses a config value the registry does not take, and keeps the old one', async () => {
+  const { client } = setup();
   await client.start();
-  const agent = [...daemon.sessions.keys()][0];
-  const refuses = (p: { key: string; value: unknown; agent?: string }, field: string) =>
+  const refuses = (p: { key: string; value: unknown }, field: string) =>
     assert.rejects(
       client.call('setting.set', { request_id: `bad-${JSON.stringify(p)}`, ...p } as never),
       (e: RpcError) => e.code === 'bad_request' && e.data?.field === field,
@@ -67,11 +65,8 @@ test('setting.set refuses a config value the registry does not take, at the clus
   await refuses({ key: 'usage_policy', value: 'sideways' }, 'usage_policy');
   await refuses({ key: 'usage_policy', value: 7 }, 'value');
   await refuses({ key: 'usage_policy', value: null }, 'value');
-  await refuses({ key: 'account_split', value: 'sideways', agent }, 'account_split');
   const { values } = await client.call('settings.get', {});
   assert.deepEqual([values.usage_policy], ['fast']);
-  const own = (await client.call('settings.get', { agent })) as { overrides?: Record<string, unknown> };
-  assert.equal(own.overrides?.account_split, undefined);
   await client.call('setting.set', { key: 'usage_policy', value: 'pace', request_id: 'cv-2' });
   assert.equal((await client.call('settings.get', {})).values.usage_policy, 'pace');
   client.close();

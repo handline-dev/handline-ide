@@ -326,7 +326,7 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, ProposalView: rd.ProposalView,
 		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, AccountSet: d.adminEnv().AccountWrite,
-		SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools}
+		AccountChanged: d.accountRowChanged, SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
@@ -378,6 +378,11 @@ func newLogins(cfg Config) *weblogin.Manager { return &weblogin.Manager{Home: cf
 // accountAdded says an account was added on the accounts topic, as accounts.list shows it: registered, not logged in.
 func (d *Daemon) accountAdded(name string) {
 	defer d.seatsFollow(name)
+	d.accountRowChanged(name)
+}
+
+// accountRowChanged says on the accounts topic that account's row changed, as accounts.list shows it, with no login.
+func (d *Daemon) accountRowChanged(name string) {
 	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Weeks: &d.weeks, Login: func(string) *weblogin.Login { return nil }}).Account(name)
 	if !ok {
 		return

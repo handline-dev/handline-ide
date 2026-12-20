@@ -47,6 +47,9 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
+	if _, err := d.Exec("UPDATE people SET account_split = 'auto'"); err != nil { // its owner chose already: an add asks nothing
+		t.Fatal(err)
+	}
 	for _, a := range []string{"alice", "bob"} {
 		teamtest.Set(t, home, a, "vendor", "claude")
 	}
@@ -162,16 +165,12 @@ func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	if r.code(r.one("config.set", `{"changes":{"keep_awake":"on"},"agent":"alice","request_id":"t3"}`)) != "bad_request" {
 		t.Fatal("keep_awake has no per-agent value")
 	}
-	r.result(r.one("config.set", `{"changes":{"account_split":"manual"},"agent":"alice","request_id":"t5"}`))
-	if r.setting("alice", "account_split") != "manual" || strings.Contains(r.file("config.yaml"), "account_split") {
-		t.Fatal("account_split is the agent's own, not the config's")
-	}
 	r.result(r.one("config.set", `{"changes":{"compact_at_task_end":true},"agent":"alice","request_id":"c0"}`))
 	if r.setting("alice", "compact_at_task_end") != "true" || strings.Contains(r.file("config.yaml"), "compact_at_task_end") {
 		t.Fatal("compact_at_task_end is the agent's own, not the config's")
 	}
-	r.result(r.one("config.set", `{"changes":{"account_split":null},"agent":"alice","request_id":"t6"}`))
-	if r.setting("alice", "account_split") != "" {
+	r.result(r.one("config.set", `{"changes":{"compact_at_task_end":null},"agent":"alice","request_id":"t6"}`))
+	if r.setting("alice", "compact_at_task_end") != "" {
 		t.Fatal("null clears the agent's own")
 	}
 }

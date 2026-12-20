@@ -44,6 +44,8 @@ export type Account = {
     /** Their name as people.list gives it; empty while they are invited and have not joined. */
     display_name: string;
   } | null;
+  /** Whether the account's person (Account.person) is to be asked how the agents on their accounts are placed: they have two accounts or more and no account_split of their own yet. Their answer (setting.set account_split with `person`, auto for On, manual for Skip) ends it on each of their accounts, so it is asked once; false for an account kept for no person. */
+  placement_ask?: boolean;
   cycle: {
     /** One-month subscription; off is renewing. */
     on: boolean;
@@ -460,6 +462,8 @@ export interface AccountsMethods {
 }; result: Accepted & {
     /** The name as registered. */
     account: AccountRef;
+    /** Whether the person the account is kept for is to be asked now how the agents on their accounts are placed (Account.placement_ask): this add gave them a second account and they have no account_split of their own. */
+    placement_ask: boolean;
   } };
   "account.login": { params: {
   account: string;

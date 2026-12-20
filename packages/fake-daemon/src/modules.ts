@@ -108,6 +108,18 @@ function lendSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
   return { value: ok(said) };
 }
 
+/** settings.list and setting.set of a person's own account_split, by that person only; each of their accounts' rows is told again. */
+function personSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (p.person == null || (method !== 'setting.set' && method !== 'settings.list')) return null;
+  const person = String(p.person);
+  if (method === 'settings.list') return { value: { scope: 'person', target: person, settings: [d.accounts.placement.row(person)] } };
+  if (p.key !== 'account_split') throw badRequest(`${String(p.key)} is not kept at person`, 'person');
+  if ((p.reset === true) === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
+  const said = d.accounts.placement.set(person, p.reset === true ? null : p.value, c.caller.kind === 'agent' ? '' : c.caller.key);
+  for (const a of d.accounts.list().accounts) if (a.person?.key === person) d.emit('accounts', 'account.changed', { data: a });
+  return { value: ok(said) };
+}
+
 /** setting.set of an account's own value. */
 function rowSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'setting.set') return null;
@@ -159,6 +171,7 @@ function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
 
 const AREAS: Area[] = [
   github,
+  personSetting,
   ({ c, method, p }) => {
     if (method === 'setting.set') refuseAgentSetting(c.caller, p);
     return null;

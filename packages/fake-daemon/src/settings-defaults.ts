@@ -10,7 +10,6 @@ export const DEFAULTS: Settings['values'] = {
   push_done: SETTINGS.push_done.default,
   push_by_hand: SETTINGS.push_by_hand.default,
   push_sound: SETTINGS.push_sound.default,
-  account_split: SETTINGS.account_split.default,
   compact_at_task_end: SETTINGS.compact_at_task_end.default,
   usage_policy: SETTINGS.usage_policy.default,
   cluster_name: 'Blue Harbor',

@@ -471,3 +471,15 @@ func TestWorkspacesGoToTheCurrentMastersMachine(t *testing.T) {
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0), (2, 'lab', '', 0)")
 	wantText(t, db, "SELECT group_concat(machine, ' ') FROM (SELECT machine FROM workspaces ORDER BY id)", "new new")
 }
+
+// Every person there at the step keeps account_split auto, as their agents ran before it was each person's own; a person added later has
+// none, which is manual.
+func TestThePeopleThereAtTheStepKeepAccountSplitAuto(t *testing.T) {
+	db := runStep(t, 224,
+		"ALTER TABLE people DROP COLUMN account_split",
+		"INSERT INTO people(id, display_name, role, created_at) VALUES(7, 'A', 'owner', 0), (8, 'B', 'member', 0)")
+	if _, err := db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(9, 'C', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(account_split, '-'), ' ') FROM (SELECT * FROM people WHERE id >= 7 ORDER BY id)", "7:auto 8:auto 9:-")
+}

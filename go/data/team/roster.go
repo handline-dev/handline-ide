@@ -30,8 +30,8 @@ type Roster struct {
 	Store *protected.Store
 	// Models is the tools' model lists (ToolModels), for a read of many agents to hold them once; nil reads them each time.
 	Models func() map[string][]agent.Model
-	err   error // why the database could not be opened: every read and write says it
-	memo  map[string]readResult
+	err    error // why the database could not be opened: every read and write says it
+	memo   map[string]readResult
 }
 
 type readResult struct {
@@ -66,7 +66,6 @@ var settingKinds = map[string]byte{
 	"vendor": 's', "model": 's', "effort": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
 	"sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
 	"mcp_config": 's', "schedules": 's', "account": 's',
-	"account_split":       's',
 	"session_mode":        's',
 	"compact_at_task_end": 'b',
 	"look":                's',

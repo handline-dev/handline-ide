@@ -20,7 +20,6 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	cli "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/verdict"
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
@@ -81,8 +80,9 @@ type UsagePort interface {
 	Admit(acct, agent, vendor string) verdict.Admission
 	// Standing is where the account stands for agent's start (usage.Standing): its week gap and its runway.
 	Standing(acct, agent string) usage.Standing
-	// ManualSplit is account_split manual: the daemon places and moves no agent; each stays on its account and waits at its wall.
-	ManualSplit() bool
+	// ManualSplit is whether the person whose accounts agent runs on keeps their agents where they are (account_split manual, or none
+	// of their own): the daemon places and moves none of them; each stays on its account and waits at its wall.
+	ManualSplit(agent string) bool
 	// Label is the account's name as a person sees it, the key when it has none.
 	Label(acct string) string
 	// Headroom is what the account's weekly bucket still holds as a share of the week's quota, ok false when the pace cannot be read. The
@@ -433,17 +433,9 @@ func (l *Launcher) PinOf(agent string) string {
 }
 
 // ManualSplit is whether account_split is manual for agent: always for a CLI whose vendor's terms keep a session on its account at a limit,
-// else its own value in its row, else the config's.
+// else as the person whose accounts it runs on chose.
 func (l *Launcher) ManualSplit(agent string) bool {
-	if l.HeldByVendor(agent) {
-		return true
-	}
-	if cfg, err := l.Roster.Read(agent); err == nil {
-		if v, ok := config.AccountSplit.Own(cfg); ok {
-			return v == config.SplitManual
-		}
-	}
-	return l.Ports.Usage.ManualSplit()
+	return l.HeldByVendor(agent) || l.Ports.Usage.ManualSplit(agent)
 }
 
 // HeldByVendor is whether agent's vendor's terms keep its session on the account it is on at a limit (OpenAI's forbid rotating accounts

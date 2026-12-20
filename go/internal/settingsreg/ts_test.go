@@ -43,7 +43,7 @@ func settingsTS(t *testing.T) string {
 export type SettingDef = {
   label: string;
   group: string;
-  scopes: readonly ("cluster" | "workspace" | "agent" | "device" | "account")[];
+  scopes: readonly ("cluster" | "workspace" | "agent" | "device" | "account" | "person")[];
   kind: "bool" | "int" | "number" | "choice" | "text" | "list";
   choices?: readonly (string | number)[];
   min?: number;

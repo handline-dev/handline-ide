@@ -21,20 +21,6 @@ func written(r *rig, key string, v any) (any, string) {
 	return settingsreg.ClusterValues(r.home, nil)[key], ""
 }
 
-func TestAccountSplitTakesAutoOrManual(t *testing.T) {
-	r := newRig(t)
-	for _, m := range []string{config.SplitAuto, config.SplitManual} {
-		if v, why := written(r, config.AccountSplit.Name, m); why != "" || v != m {
-			t.Fatalf("%s: %v %v", m, v, why)
-		}
-	}
-	for _, bad := range []any{"Manual", "", true} {
-		if _, why := written(r, config.AccountSplit.Name, bad); why == "" {
-			t.Fatalf("%v was taken", bad)
-		}
-	}
-}
-
 func TestSettingsChangesNamesEverySettingSettingsSetTakes(t *testing.T) {
 	var spec struct {
 		Components struct {

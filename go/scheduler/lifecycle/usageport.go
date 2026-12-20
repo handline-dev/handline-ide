@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 )
 
 // UsageAdapter is the UsagePort the launch and the wake read, over the usage package's status, pick and load.
@@ -94,9 +95,11 @@ func (u *UsageAdapter) Standing(acct, agent string) usage.Standing {
 // Label is the account's name as a person sees it.
 func (u *UsageAdapter) Label(acct string) string { return u.Env.LabelOf(acct) }
 
-// ManualSplit is whether config.yaml says account_split manual now.
-func (u *UsageAdapter) ManualSplit() bool {
-	return config.AccountSplit.In(u.Env.CurrentConfig()) == config.SplitManual
+// ManualSplit is whether the person whose accounts agent runs on has anything but account_split auto: manual, none of their own, or one
+// that cannot be read, which keeps the agent where it is.
+func (u *UsageAdapter) ManualSplit(agent string) bool {
+	split, err := team.AccountSplitOf(u.Q, agent)
+	return err != nil || split != config.SplitAuto
 }
 
 // Headroom is what the account's weekly bucket still holds.

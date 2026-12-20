@@ -5,7 +5,7 @@
 export type SettingDef = {
   label: string;
   group: string;
-  scopes: readonly ("cluster" | "workspace" | "agent" | "device" | "account")[];
+  scopes: readonly ("cluster" | "workspace" | "agent" | "device" | "account" | "person")[];
   kind: "bool" | "int" | "number" | "choice" | "text" | "list";
   choices?: readonly (string | number)[];
   min?: number;
@@ -38,7 +38,7 @@ export const SETTINGS = {
   "compact_at_task_end": { label: "Compact at task end", group: "Compaction", scopes: ["cluster","agent"], kind: "bool", default: false, surface: true, effect: "none" },
   "session_mode": { label: "Session mode", group: "Sessions", scopes: ["workspace","agent"], kind: "choice", choices: ["terminal","chat"], default: "", effect: "next_session" },
   "repo": { label: "Repository", group: "Sessions", scopes: ["agent"], kind: "text", default: null, effect: "next_session" },
-  "account_split": { label: "Account split", group: "Accounts", scopes: ["cluster","agent"], kind: "choice", choices: ["auto","manual"], default: "auto", effect: "none" },
+  "account_split": { label: "Place agents on the account with room", group: "Accounts", scopes: ["person"], kind: "choice", choices: ["auto","manual"], default: "manual", effect: "none" },
   "usage_policy": { label: "Usage policy", group: "Accounts", scopes: ["cluster"], kind: "choice", choices: ["pace","fast"], default: "pace", effect: "none" },
   "accounts": { label: "Accounts", group: "Accounts", scopes: ["cluster","workspace"], kind: "list", default: null, effect: "told" },
   "agent_cap": { label: "Agents at once in the workspace", group: "Load", scopes: ["cluster","workspace"], kind: "int", min: 0, default: null, effect: "told" },

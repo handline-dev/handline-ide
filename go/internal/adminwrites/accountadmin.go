@@ -111,11 +111,27 @@ func (e *Env) addAccount(c *rpc.Conn, p map[string]any, vendor string, links []t
 			e.Logins.Added(acct)
 		}
 	}
-	out, err := wrote(c, said(acct), map[string]any{"account": acct})
+	ask, _ := team.AccountPlacementAsk(e.DB, acct) // unread, the account is made all the same: its rows ask at the next read of the list
+	out, err := wrote(c, said(acct), map[string]any{"account": acct, "placement_ask": ask})
 	if err == nil && e.Changed != nil {
-		e.Changed(acct)
+		for _, a := range e.toldWith(acct, ask) {
+			e.Changed(a)
+		}
 	}
 	return out, err
+}
+
+// toldWith is the accounts an add of acct tells the accounts topic of: acct, and when the add asks its person about placement, each of
+// their other accounts, whose rows now ask too.
+func (e *Env) toldWith(acct string, ask bool) []string {
+	if !ask {
+		return []string{acct}
+	}
+	others, err := team.HoldersOtherAccounts(e.DB, acct)
+	if err != nil {
+		return []string{acct}
+	}
+	return append([]string{acct}, others...)
 }
 
 func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {

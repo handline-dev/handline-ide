@@ -4,14 +4,17 @@ import (
 	"cmp"
 	"database/sql"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -36,8 +39,8 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if !d.Has(scope) {
 		return nil, bad(fmt.Sprintf("%s is kept at %s, not at %s", key, strings.Join(d.Scopes, " and "), scope), scope)
 	}
-	if c.Caller.Role == "member" && d.Store() != "node" {
-		return nil, rpc.Refused("a member sets only their own machine's on, cpu_limit_pct and lend", "role", "")
+	if c.Caller.Role == "member" && d.Store() != "node" && d.Store() != "person" {
+		return nil, rpc.Refused("a member sets only their own machine's on, cpu_limit_pct and lend, and their own account_split", "role", "")
 	}
 	reset := p["reset"] == true
 	value, given := p["value"]
@@ -53,6 +56,9 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 		if _, why := d.Check(scope, value); why != "" {
 			return nil, bad(why, d.RefusalField(scope, value))
 		}
+	}
+	if scope == settingsreg.Person && devices.PersonOf(c) != name {
+		return nil, rpc.Refused("account_split is set only by the person whose accounts it places", "person", "")
 	}
 	src := e.Settings
 	target, err := src.Target(scope, name)
@@ -120,6 +126,8 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 		return e.nodeWrite(c, d, target, value)
 	case scope == settingsreg.Device:
 		return e.appWrite(c, d, target, value)
+	case d.Store() == "person":
+		return e.personWrite(c, d, target, value)
 	case d.Store() == "account":
 		if e.AccountSet == nil {
 			return nil, rpc.Refused("this daemon keeps no accounts", "state", "")
@@ -171,6 +179,34 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 		params["agent"] = target
 	}
 	return e.ClusterSet(c, params)
+}
+
+// personWrite keeps the person's own account_split (nil: none, which is manual), and has each of their accounts' rows told again, whose
+// placement_ask it moves.
+func (e *Env) personWrite(c *rpc.Conn, d settingsreg.Def, person string, value any) (any, error) {
+	split, _ := value.(string) // checked by setting.set (Def.Check)
+	out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if err := team.SetAccountSplit(tx, person, split); err != nil {
+			return nil, err
+		}
+		if err := settingsreg.Record(tx, settingsreg.Person, person, d.Key, c.Caller.Actor(), time.Now().Unix()); err != nil {
+			return nil, err
+		}
+		said := map[string]string{"": "account_split taken away: agents stay on their accounts",
+			config.SplitAuto: "agents are placed on the account with room", config.SplitManual: "agents stay on their accounts"}[split]
+		return map[string]any{"accepted": true, "said": said}, nil
+	})
+	if err != nil || e.AccountChanged == nil {
+		return out, err
+	}
+	accts, err := team.AccountsOf(e.DB, person)
+	if err != nil {
+		e.logf("account_split: %s's accounts not read, so not told: %v", person, err)
+	}
+	for _, a := range slices.Sorted(maps.Keys(accts)) {
+		e.AccountChanged(a)
+	}
+	return out, nil
 }
 
 // appWrite has the device's Mac app use the channel value (nil: its build's own), and keeps who changed it once the app took it.

@@ -47,6 +47,8 @@ type Env struct {
 	// AccountSet writes an account's row by AccountWrite's params and checks, and says what changed ("" for nothing); nil refuses account
 	// values.
 	AccountSet func(params map[string]any) (string, error)
+	// AccountChanged tells the accounts topic an account's row changed (a person's account_split moves its placement_ask); nil tells no one.
+	AccountChanged func(account string)
 	// SetAppChannel has the master's Mac app use an update channel ("" its build's own) and returns once it does. nil refuses it.
 	SetAppChannel func(node, pick string) error
 	// SetNode switches a machine (its node id) On or Off and sets its CPU limit (0: none), each nil to keep it, for c, who must be the

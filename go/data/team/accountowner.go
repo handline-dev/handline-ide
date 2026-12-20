@@ -21,12 +21,17 @@ func AccountsOf(q db.Q, person string) (map[string]bool, error) {
 	return accountNames(q, "SELECT name FROM accounts WHERE owner = ?", person)
 }
 
-// Holder is the person an account is kept for: their key and the name people.list gives them.
-type Holder struct{ Key, Name string }
+// Holder is the person an account is kept for: their key and the name people.list gives them, and whether they are to be asked about
+// account_split (AccountPlacementAsk).
+type Holder struct {
+	Key, Name string
+	Ask       bool
+}
 
 // AccountHolders is the person each account is kept for, by account name; an account kept for no person is left out.
 func AccountHolders(q db.Q) (map[string]Holder, error) {
-	rows, err := q.Query("SELECT a.name, a.owner, COALESCE(p.display_name, '') FROM accounts a LEFT JOIN people p ON 'p' || p.id = a.owner WHERE a.owner != ''")
+	rows, err := q.Query("SELECT a.name, a.owner, COALESCE(p.display_name, ''), COALESCE(" + placementAskSQL("a.owner") +
+		", 0) FROM accounts a LEFT JOIN people p ON 'p' || p.id = a.owner WHERE a.owner != ''")
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +40,7 @@ func AccountHolders(q db.Q) (map[string]Holder, error) {
 	for rows.Next() {
 		var name string
 		var h Holder
-		if err := rows.Scan(&name, &h.Key, &h.Name); err != nil {
+		if err := rows.Scan(&name, &h.Key, &h.Name, &h.Ask); err != nil {
 			return nil, err
 		}
 		out[name] = h

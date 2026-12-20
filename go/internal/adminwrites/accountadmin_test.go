@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -188,5 +190,43 @@ func TestAccountRemoveIsRefusedWhileAnAgentIsOnItAndWhenTheLogoutFails(t *testin
 	}
 	if _, err := os.Stat(filepath.Join(teamtest.AccountDir(t, r.home, "main"), ".removing")); err == nil {
 		t.Fatal("the removal marker was left behind")
+	}
+}
+
+// A person's second account asks how their agents are placed, on each of their rows, until they answer: Skip (manual) asks no more, and
+// another person's answer is not theirs.
+func TestASecondAccountAsksPlacementOnceUntilItIsAnswered(t *testing.T) {
+	r := newRig(t)
+	for _, q := range []string{"DELETE FROM accounts", "UPDATE people SET account_split = NULL"} { // an owner with no account and no choice yet
+		if _, err := r.e.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := func(rid, name string) any {
+		return r.result(r.one("account.add", fmt.Sprintf(`{"account":%q,"request_id":%q}`, name, rid)))["placement_ask"]
+	}
+	if got := ask("pa1", "first"); got != false {
+		t.Fatalf("a first account asks: %v", got)
+	}
+	var told []string
+	r.e.Changed = func(a string) { told = append(told, a) }
+	if got := ask("pa2", "second"); got != true || fmt.Sprint(told) != "[second first]" {
+		t.Fatalf("a second account does not ask, or its first's row is not told: %v %v", got, told)
+	}
+	var owner string
+	if err := r.e.DB.QueryRow("SELECT owner FROM accounts WHERE name = 'second'").Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.e.DB.Exec("INSERT INTO people(id, display_name, role, created_at, account_split) VALUES(9, 'Mina', 'member', 0, 'auto')"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask("pa3", "third"); got != true {
+		t.Fatalf("another person's answer answered it: %v", got)
+	}
+	if err := team.SetAccountSplit(r.e.DB, owner, config.SplitManual); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask("pa4", "fourth"); got != false {
+		t.Fatalf("a Skip asks again: %v", got)
 	}
 }

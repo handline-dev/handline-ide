@@ -6,7 +6,9 @@ import (
 
 	_ "github.com/handline/handline/go/agentctl/agent/codex"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
@@ -30,7 +32,6 @@ func (codexVendors) AgentVendor(string) string { return "codex" }
 func TestACodexAgentStaysOnItsAccountAtALimit(t *testing.T) {
 	r := pinRig(t, "")
 	r.l.Ports.Vendors = codexVendors{pinVendors{of: map[string]string{"a": "codex", "b": "codex"}}}
-	teamtest.Set(t, r.l.Home, "ann", "account_split", "auto")
 	if !r.l.ManualSplit("ann") || !r.l.HeldByVendor("ann") {
 		t.Fatal("a codex agent is not held")
 	}
@@ -109,36 +110,33 @@ func TestManualSplitPlansNoMoveAtAWall(t *testing.T) {
 	}
 }
 
-// An agent's own account_split manual keeps it on its account while the config says auto, and its own auto lets the daemon move it while the
-// config says manual.
-func TestAnAgentsOwnManualSplitKeepsItOnItsAccountNearItsWall(t *testing.T) {
-	r := pinRig(t, "")
-	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
-	near := 95
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, by: map[string]AccountStatus{"a": {Exists: true, ShortTrusted: &near}}, pick: "b"}
-	if r.l.ManualSplit("ann") || r.l.placedOff(ForTheDaemon) != "b" {
-		t.Fatal("unset, the config's auto moves it")
+// account_split is the person's whose accounts an agent runs on: none of their own keeps it where it is, their auto lets the daemon move
+// it, and one person's value moves no other person's agents.
+func TestAccountSplitIsThePersonsWhoseAccountsItRunsOn(t *testing.T) {
+	home := t.TempDir()
+	q := teamtest.Seed(t, home, "ws/ann", "ws/bob")
+	if _, err := q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Bo', 'member', 0)"); err != nil {
+		t.Fatal(err)
 	}
-	teamtest.Set(t, r.l.Home, "ann", "account_split", "manual")
-	if !r.l.ManualSplit("ann") || r.l.ManualSplit("bob") || !(LaunchPort{L: r.l}).ManualSplit("ann") {
-		t.Fatal("manual is ann's alone")
+	if _, err := q.Exec("UPDATE agents SET owner = 'p2' WHERE name = 'bob'"); err != nil {
+		t.Fatal(err)
 	}
-	if got := r.l.placedOff(ForTheDaemon); got != "" {
-		t.Fatalf("near its wall it is not moved: %q", got)
+	u := &UsageAdapter{Q: q}
+	ann, bob := teamtest.Key(t, home, "ws/ann"), teamtest.Key(t, home, "ws/bob")
+	if !u.ManualSplit(ann) || !u.ManualSplit(bob) {
+		t.Fatal("none of their own is manual")
 	}
-	if got := r.l.placed("ann"); got != "" {
-		t.Fatalf("its start waits for its own account, not another: %q", got)
+	if err := team.SetAccountSplit(q, "p1", config.SplitAuto); err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := r.l.placedOff(ForAPerson), ""; got != "b" {
-		t.Fatalf("a person's start off its account still goes: %q", got)
+	if u.ManualSplit(ann) || !u.ManualSplit(bob) {
+		t.Fatal("p1's auto moves only p1's agents")
 	}
-	teamtest.Set(t, r.l.Home, "ann", "account_split", "auto")
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, by: map[string]AccountStatus{"a": {Exists: true, ShortTrusted: &near}}, pick: "b", manual: true}
-	if r.l.ManualSplit("ann") || !r.l.ManualSplit("bob") || !(LaunchPort{L: r.l}).ManualSplit("bob") {
-		t.Fatal("ann's own auto is over the config's manual")
+	if err := team.SetAccountSplit(q, "p2", config.SplitManual); err != nil {
+		t.Fatal(err)
 	}
-	if got := r.l.placedOff(ForTheDaemon); got != "b" {
-		t.Fatalf("with its own auto it moves: %q", got)
+	if u.ManualSplit(ann) || !u.ManualSplit(bob) {
+		t.Fatal("p2's manual holds only p2's agents")
 	}
 }
 

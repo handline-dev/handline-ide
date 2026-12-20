@@ -98,7 +98,7 @@ type fakeUsage struct {
 	over    map[string]bool           // the accounts over their pace
 }
 
-func (u fakeUsage) ManualSplit() bool { return u.manual }
+func (u fakeUsage) ManualSplit(string) bool { return u.manual }
 
 func (u fakeUsage) Standing(acct, _ string) usage.Standing { return u.stand[acct] }
 func (u fakeUsage) Headroom(acct string) (float64, bool) {

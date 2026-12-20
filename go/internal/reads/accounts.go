@@ -328,9 +328,9 @@ func (v *accountView) of(a string) map[string]any {
 		acct["login"] = l
 	}
 	acct["stalled"] = stallOf(team.Accounts{Home: e.Home}.Stalled(a))
-	acct["person"] = nil
+	acct["person"], acct["placement_ask"] = nil, false
 	if h, ok := v.holders[a]; ok {
-		acct["person"] = map[string]any{"key": h.Key, "display_name": h.Name}
+		acct["person"], acct["placement_ask"] = map[string]any{"key": h.Key, "display_name": h.Name}, h.Ask
 	}
 	return acct
 }

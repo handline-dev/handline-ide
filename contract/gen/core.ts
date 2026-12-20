@@ -394,8 +394,6 @@ export type SettingsValues = {
   push_by_hand?: boolean;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. */
   push_sound?: boolean;
-  /** How agents are spread over the accounts: auto, the default, places each new start and moves an agent off an account near its wall; manual never does: an agent stays on the account it is on, waits at its wall for the reset and goes on with the same conversation. A person's move (agent.move) goes in both. Applied at the next start or move, without a restart. Per agent with `agent`: that agent's own value, over the global one; manual keeps it on the account it is on, wherever a person moves it. */
-  account_split?: "auto" | "manual";
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. */
   usage_policy?: "pace" | "fast";
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. */
@@ -438,8 +436,6 @@ export type SettingsChanges = {
   push_by_hand?: boolean | null;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default). */
   push_sound?: boolean | null;
-  /** How agents are spread over the accounts: auto, the default, places each new start and moves an agent off an account near its wall; manual never does: an agent stays on the account it is on, waits at its wall for the reset and goes on with the same conversation. A person's move (agent.move) goes in both. Applied at the next start or move, without a restart. Per agent with `agent`: that agent's own value, over the global one; manual keeps it on the account it is on, wherever a person moves it. null removes the key (back to the default). */
-  account_split?: ("auto" | "manual") | null;
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default). */
   usage_policy?: ("pace" | "fast") | null;
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default). */
@@ -769,7 +765,7 @@ export type SettingItem = {
   group: string;
   kind: "bool" | "int" | "number" | "choice" | "text" | "list";
   /** Every scope the setting is kept at. */
-  scopes: ("cluster" | "workspace" | "agent" | "device" | "account")[];
+  scopes: ("cluster" | "workspace" | "agent" | "device" | "account" | "person")[];
   /** Kind choice: the values it takes. Kind int: the only whole numbers it takes, when not every one from min to max (cpu_limit_pct). */
   choices?: (string | number)[];
   /** What a change does to a running session: next_session, a launch reads it, so it applies from the session's next fresh start (a person's change starts one at an idle moment); told, a kept rule the session is told of in a message; none, it is read as it goes and nothing waits on a session. */
@@ -796,8 +792,8 @@ export type SettingItem = {
 
 /** Every setting kept at one scope, in the order screens list them. */
 export type SettingsList = {
-  scope: "cluster" | "workspace" | "agent" | "device" | "account";
-  /** The agent's key, the workspace's id, the device's node id, the account's name; empty for the cluster. */
+  scope: "cluster" | "workspace" | "agent" | "device" | "account" | "person";
+  /** The agent's key, the workspace's id, the device's node id, the account's name, the person's key; empty for the cluster. */
   target: string;
   settings: SettingItem[];
 };
@@ -1305,6 +1301,8 @@ export interface CoreMethods {
   device?: string;
   /** An account's own values, by its name. */
   account?: string;
+  /** A person's own values, by their key (p2): account_split, how the agents on their accounts are placed. */
+  person?: string;
 }; result: SettingsList };
   "setting.set": { params: {
   /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. An agent's change takes the founder's OK, as every setting's does. */
@@ -1317,6 +1315,8 @@ export interface CoreMethods {
   device?: string;
   /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. */
   account?: string;
+  /** A person's own values, by their key (p2): account_split, how the agents on their accounts are placed. */
+  person?: string;
   /** The new value, of the setting's kind. Required unless reset. */
   value?: unknown;
   /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */

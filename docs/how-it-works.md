@@ -38,8 +38,11 @@ How fast an account fills is measured, not fixed. The cost of one more agent is 
 measured spend, turned into points of that account's window; with no measurements the daemon uses
 0.75% of the window per minute.
 
-With `account_split` set to `manual` the daemon never places or moves agents: each stays on its
-account and waits at its wall. A person's move still goes.
+How agents are placed is each person's own choice for their own accounts (`account_split`, set
+only by that person): `auto` places each start on the account with room and moves an agent off an
+account near its wall; `manual`, the default, never does, and an agent stays on its account and
+waits at its wall. A person's move still goes. A person is asked once their second account is
+added.
 
 ## When an account runs out
 

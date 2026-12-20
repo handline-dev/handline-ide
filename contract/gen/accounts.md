@@ -7,7 +7,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `accounts.list` | agent |  | `roster?`, `usage?` | `{accounts} & ReadCursor` | `bad_request` |  | `accounts`, fed by accounts |
 | `account.read_usage` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: read usage |
-| `account.add` | member | yes | `account?`, `vendor?`, `request_id` | `Accepted & {account}` | `refused`, `bad_request` | role, state | decided: add account |
+| `account.add` | member | yes | `account?`, `vendor?`, `request_id` | `Accepted & {account, placement_ask}` | `refused`, `bad_request` | role, state | decided: add account |
 | `account.login` | member | yes | `account`, `machine?`, `request_id` | `Accepted & {login_id, state, url, browser_opened, device_code}` | `refused`, `not_found` | role, state | decided: log in |
 | `account.login_cancel` | member | yes | `login_id`, `request_id` | `Accepted & {account_removed}` | `refused`, `not_found` | role | decided: cancel login |
 | `account.login_code` | member | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: send code |

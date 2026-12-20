@@ -612,6 +612,44 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	}
 }
 
+// A person's account_split is theirs alone: they set it, the owner sets no other person's, an agent asks for none, and setting it tells
+// each of their accounts again.
+func TestAPersonsAccountSplitIsSetOnlyByThem(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 0)",
+		"INSERT INTO accounts(name, owner, created_at) VALUES('mine', '" + actor.OwnerKey + "', 0), ('hers', 'p2', 0)"} {
+		if _, err := r.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var told []string
+	r.e.AccountChanged = func(a string) { told = append(told, a) }
+	if it := r.item("account_split", settingsreg.Person, actor.OwnerKey); it.Value != "manual" || it.Differs {
+		t.Fatalf("none of their own is manual: %+v", it)
+	}
+	accepted(t, r.settingSet("", `"key":"account_split","person":"`+actor.OwnerKey+`","value":"auto"`, "s1"))
+	if it := r.item("account_split", settingsreg.Person, actor.OwnerKey); it.Value != "auto" || !it.Differs || it.ChangedBy != actor.OwnerKey ||
+		fmt.Sprint(told) != "[mine]" {
+		t.Fatalf("set: %+v %v", it, told)
+	}
+	if d := errOf(t, r.settingSet("", `"key":"account_split","person":"p2","value":"auto"`, "s2")); d["gate"] != "person" {
+		t.Fatalf("the owner set another person's: %v", d)
+	}
+	if d := errOf(t, r.settingSet("alice", `"key":"account_split","person":"`+actor.OwnerKey+`","value":"manual"`, "s3")); d["gate"] != "person" {
+		t.Fatalf("an agent set it: %v", d)
+	}
+	if d := errOf(t, r.settingSet("", `"key":"account_split","person":"`+actor.OwnerKey+`","value":"sometimes"`, "s4")); d["code"] != "bad_request" {
+		t.Fatalf("a value it does not take: %v", d)
+	}
+	if d := errOf(t, r.settingSet("", `"key":"account_split","value":"auto"`, "s5")); d["code"] != "bad_request" {
+		t.Fatalf("set at the cluster: %v", d)
+	}
+	if it := r.item("account_split", settingsreg.Person, "p2"); it.Value != "manual" {
+		t.Fatalf("one person's value is another's: %+v", it)
+	}
+}
+
 // An account's row is set at the account scope, with account.set's checks; an agent's pause or resume takes the owner's OK, and a
 // reset puts each value back.
 func TestAnAccountsValuesAreSettingsTheOwnerSets(t *testing.T) {
