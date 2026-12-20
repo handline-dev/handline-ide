@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -100,8 +102,9 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 // appUpdate is the app_update a heartbeat's answer names to node, nil for none (no Mac app that reads updates there, or a master that
 // runs no release): the master's release, which its app installs when it runs an older one: at once once its row's Update asked for
 // it, else by itself once no agent turn runs there (the runner holds it back while one runs) and no window is open, or windows open or
-// not when its Handline is too old for the master's. An app ahead of the master stays: the master goes up to it instead. handed is
-// whether an Update's ask is answered: the app is told to install now, or runs the release.
+// not when its Handline is too old for the master's or the cluster updates the Macs of the master's person with it
+// (config.UpdateWithMain). An app ahead of the master stays: the master goes up to it instead. handed is whether an Update's ask is
+// answered: the app is told to install now, or runs the release.
 func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, handed bool) {
 	rel := Release(r.Version)
 	r.mu.Lock()
@@ -122,10 +125,18 @@ func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, h
 		return u, true
 	case b.Version != "" && b.Version != r.Version && b.Wire < runner.MinWire: // below the master's floor
 		u.Install = runner.InstallDue
+	case config.UpdateWithMain.Of(r.Home) && r.mainsPerson(node):
+		u.Install = runner.InstallDue
 	default:
 		u.Install = runner.InstallIdle
 	}
 	return u, false
+}
+
+// mainsPerson is whether node belongs to the person the master's own machine does; on an error it reads as another person's.
+func (r *Registry) mainsPerson(node string) bool {
+	same, err := db.SameNodePerson(r.DB, node, r.Self)
+	return err == nil && same
 }
 
 // appBehind is the master's release when the app of a runner last heard as b runs an older one, "" when it runs it or a newer one, or

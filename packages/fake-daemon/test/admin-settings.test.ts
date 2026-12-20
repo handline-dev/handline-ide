@@ -19,6 +19,7 @@ const KEYS = [
   'network_addresses',
   'keep_awake',
   'sharing',
+  'update_with_main',
   'default_model_claude',
   'default_effort_claude',
   'default_model_codex',

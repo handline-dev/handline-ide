@@ -2454,6 +2454,11 @@
       "default": false,
       "description": "The daemon restarts itself when its own code changed (hl dev-mode)."
      },
+     "update_with_main": {
+      "type": "boolean",
+      "default": false,
+      "description": "The other Macs of the main's person (a Mac with no person counts as the first owner's) install the main's release once no agent turn runs there, windows open or not (node.heartbeat's app_update install due); off, the default, once no Handline window is open there either (idle). Another person's Mac, a second owner's too, stays on idle either way. Applied at its next heartbeat, without a restart."
+     },
      "push_allow": {
       "type": "boolean",
       "default": true,
@@ -2605,6 +2610,17 @@
        }
       ],
       "description": "The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default)."
+     },
+     "update_with_main": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The other Macs of the main's person (a Mac with no person counts as the first owner's) install the main's release once no agent turn runs there, windows open or not (node.heartbeat's app_update install due); off, the default, once no Handline window is open there either (idle). Another person's Mac, a second owner's too, stays on idle either way. Applied at its next heartbeat, without a restart. null removes the key (back to the default)."
      },
      "push_allow": {
       "oneOf": [

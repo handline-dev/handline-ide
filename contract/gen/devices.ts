@@ -347,7 +347,7 @@ export interface DevicesMethods {
     forget_jobs?: string[];
     /** The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */
     cluster?: string;
-    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), idle (by itself once no agent turn runs there and no Handline window is open), or due (by itself once no agent turn runs there, windows open or not: its Handline is too old for the master). The runner holds idle and due back as none while an agent turn runs there. The app starts again on it; sessions there go on. */
+    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), idle (by itself once no agent turn runs there and no Handline window is open), or due (by itself once no agent turn runs there, windows open or not: its Handline is too old for the master, or the cluster's update_with_main is on and the machine is the main's person's). The runner holds idle and due back as none while an agent turn runs there. The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
   } };
   "node.tokens": { params: {

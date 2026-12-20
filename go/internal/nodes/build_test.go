@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -78,7 +79,6 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 		t.Fatalf("refused: %q", why)
 	}
 }
-
 
 // A lent Mac's app is told the master's release, never its own channel's newest, and follows when the master moves: at once once its
 // Update was asked, else by itself; the ask ends once it runs it.
@@ -185,6 +185,58 @@ func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) 
 	r.beats["n2"] = heard{at: now.Add(-OfflineAfter - time.Second), beat: behind}
 	if got := r.AppVersions(); len(got) != 1 || got[0] != "0.1.18" {
 		t.Fatalf("the online apps' versions: %v", got)
+	}
+}
+
+// With update_with_main on, a Mac of the master's person behind the master installs its release windows open or not (due), a row with
+// no person read as the first owner's; another person's, a second owner included, still waits for no open window (idle), and an app on
+// the master's release is told nothing to install.
+func TestUpdateWithMainInstallsTheMainPersonsMacsWindowsOpenOrNot(t *testing.T) {
+	r := registry(t)
+	r.Self = "main"
+	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0), (3, 'Lee', 'owner', 0)",
+		"INSERT INTO nodes(id, joined_at) VALUES('main', 0)", "UPDATE nodes SET person = 1 WHERE id = 'n1'"} {
+		if _, err := r.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Version = "0.1.16+1a2b3c4"
+	behind := runner.Beat{Version: r.Version, Wire: runner.Wire, MinWire: runner.MinWire, Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Channel: "stable"}}
+	installed := behind
+	installed.App = &runner.App{Version: "0.1.16", Channel: "stable"}
+	install := func(b runner.Beat) string {
+		t.Helper()
+		u, _ := r.appUpdate("n1", b)
+		if u == nil || u.Version != "0.1.16" {
+			t.Fatalf("app_update: %+v", u)
+		}
+		return u.Install
+	}
+	if got := install(behind); got != runner.InstallIdle {
+		t.Fatalf("off, the main person's Mac: %q", got)
+	}
+	if err := os.WriteFile(paths.ConfigFile(r.Home), []byte("update_with_main: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := install(behind); got != runner.InstallDue {
+		t.Fatalf("on, the main person's Mac: %q", got)
+	}
+	if got := install(installed); got != "" {
+		t.Fatalf("on, an app on the master's release: %q", got)
+	}
+	for _, c := range []struct{ person, want string }{{"2", runner.InstallIdle}, {"3", runner.InstallIdle}, {"NULL", runner.InstallDue}} {
+		if _, err := r.DB.Exec("UPDATE nodes SET person = " + c.person + " WHERE id = 'n1'"); err != nil {
+			t.Fatal(err)
+		}
+		if got := install(behind); got != c.want {
+			t.Fatalf("on, a Mac of person %s: %q, want %q", c.person, got, c.want)
+		}
+	}
+	if _, err := r.DB.Exec("UPDATE nodes SET person = 3 WHERE id = 'main'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := install(behind); got != runner.InstallIdle {
+		t.Fatalf("on, the first owner's Mac under a master of another owner: %q", got)
 	}
 }
 

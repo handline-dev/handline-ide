@@ -76,6 +76,9 @@ var (
 	Sharing = Word{Key{Name: "sharing", Kind: Choice, Choices: []string{ShareAlways, ShareBusy, ShareNever}, Default: ShareBusy}}
 	// DevMode: the daemon restarts itself when its own code changed.
 	DevMode = flag("dev_mode", off)
+	// UpdateWithMain: the other Macs of the main's person install the main's release once no agent turn runs there, windows open or
+	// not; off, once no window is open there either. Another person's Mac waits for no open window either way.
+	UpdateWithMain = flag("update_with_main", off)
 	// ProjectsFolder is the folder a new workspace's or a clone's folder is made in when none is given.
 	ProjectsFolder = text("projects_folder", Folder, nil)
 

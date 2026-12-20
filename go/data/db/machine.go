@@ -34,6 +34,18 @@ func KeepOwnNode(q Q, id string, now int64) error {
 	return err
 }
 
+// SameNodePerson is whether nodes a and b belong to the same person, a row with no person being the first owner's; false when either
+// row is missing.
+func SameNodePerson(q Q, a, b string) (bool, error) {
+	var same bool
+	err := q.QueryRow(`SELECT COALESCE(n.person, o.id) IS COALESCE(m.person, o.id)
+		FROM nodes n, nodes m, (SELECT MIN(id) AS id FROM people WHERE role = 'owner') o WHERE n.id = ? AND m.id = ?`, a, b).Scan(&same)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return same, err
+}
+
 // SetNodeDoor keeps the door node serves at (its address and its certificate's fingerprint).
 func SetNodeDoor(q Q, node, addr, fp string) error {
 	_, err := q.Exec("UPDATE nodes SET door = ?, door_fp = ? WHERE id = ?", addr, fp, node)

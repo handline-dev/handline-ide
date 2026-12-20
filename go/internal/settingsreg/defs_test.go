@@ -107,7 +107,7 @@ func TestSurfaceSettings(t *testing.T) {
 		}
 	}
 	want := []string{"model", "effort", team.RuleReviewRequired, team.RuleSummaryRequired,
-		"compact_at_task_end"}
+		"compact_at_task_end", "update_with_main"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("surface = %v, want %v", got, want)
 	}
