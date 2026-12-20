@@ -126,11 +126,11 @@ func TestACommitOffMainOfAnApprovedTaskCountsForNothing(t *testing.T) {
 	if got, err := newFolders(e.d, e.repo, e.worker, fixTask, town, nil); err != nil || len(got) != 1 {
 		t.Fatalf("%v %v", got, err)
 	}
-	keys, err := db.RecordedKeys(e.d, []int64{knownTask, fixTask})
+	recorded, err := db.RecordedCommits(e.d, []int64{knownTask, fixTask})
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := gitrun.FilesOfTasks(e.repo, keys)
+	files, err := gitrun.FilesOfTasks(e.repo, recorded)
 	if err != nil || len(files[fixTask]) != 0 || !slices.Contains(files[knownTask], "apps/web/src/a.tsx") {
 		t.Fatalf("%v %v", files, err)
 	}

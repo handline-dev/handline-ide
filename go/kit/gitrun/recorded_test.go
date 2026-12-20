@@ -45,31 +45,66 @@ func TestPushedBeforeIsMainBeforeTheClonesOwnPush(t *testing.T) {
 	}
 }
 
-// The files of each task are those of its recorded commits that landed, found by their author keys after a rebase gave them new shas.
+// The files of each task are those of its recorded commits that landed, found by their author keys and subjects after a rebase gave them
+// new shas.
 func TestFilesOfTasksAreThoseOfTheirLandedCommits(t *testing.T) {
 	dir := repo(t)
 	tgit(t, dir, "checkout", "-q", "-b", "work")
 	write(t, dir, "a/one.txt", "1\n")
 	tgit(t, dir, "commit", "-q", "-m", "one", "--date=2026-01-01T10:00:00Z")
-	one := keyOf(t, dir)
+	one := commitOf(t, dir)
 	write(t, dir, "b/two.txt", "2\n")
 	tgit(t, dir, "commit", "-q", "-m", "two", "--date=2026-01-01T10:01:00Z")
-	two := keyOf(t, dir)
+	two := commitOf(t, dir)
 	write(t, dir, "c/three.txt", "3\n")
 	tgit(t, dir, "commit", "-q", "-m", "three", "--date=2026-01-01T10:02:00Z")
-	three := keyOf(t, dir)
+	three := commitOf(t, dir)
 	tgit(t, dir, "checkout", "-q", "main")
 	tgit(t, dir, "commit", "-q", "--allow-empty", "-m", "elsewhere")
 	tgit(t, dir, "rebase", "-q", "main", "work")
 	tgit(t, dir, "reset", "-q", "--hard", "work~1") // the third has not landed
 	tgit(t, dir, "checkout", "-q", "main")
 	tgit(t, dir, "merge", "-q", "--ff-only", "work")
-	files, err := FilesOfTasks(dir, map[int64][]AuthorKey{1: {one, two}, 2: {three}})
+	files, err := FilesOfTasks(dir, map[int64][]AuthoredCommit{1: {one, two}, 2: {three}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(files[1])
 	if len(files) != 1 || !slices.Equal(files[1], []string{"a/one.txt", "b/two.txt"}) {
 		t.Fatalf("%v", files)
+	}
+}
+
+// Commits of two tasks made in the same second share their author key, as every agent of a clone commits under its one email: each task
+// finds its own alone, by its sha while that is reachable and by its subject once a rebase gave it a new one.
+func TestCommitsSharingAnAuthorKeyAreEachTheirOwnTasks(t *testing.T) {
+	dir := repo(t)
+	tgit(t, dir, "checkout", "-q", "-b", "first")
+	write(t, dir, "a/one.txt", "1\n")
+	tgit(t, dir, "commit", "-q", "-m", "one", "--date=2026-01-01T10:00:00Z")
+	one := commitOf(t, dir)
+	tgit(t, dir, "checkout", "-q", "-b", "second", "main")
+	write(t, dir, "b/two.txt", "2\n")
+	tgit(t, dir, "commit", "-q", "-m", "two", "--date=2026-01-01T10:00:00Z")
+	two := commitOf(t, dir)
+	if one.Key != two.Key {
+		t.Fatalf("the same key: %+v %+v", one, two)
+	}
+	tgit(t, dir, "checkout", "-q", "main")
+	tgit(t, dir, "merge", "-q", "--ff-only", "first")
+	tgit(t, dir, "rebase", "-q", "main", "second") // a new sha for two
+	tgit(t, dir, "checkout", "-q", "main")
+	tgit(t, dir, "merge", "-q", "--ff-only", "second")
+	files, err := FilesOfTasks(dir, map[int64][]AuthoredCommit{1: {one}, 2: {two}})
+	if err != nil || !slices.Equal(files[1], []string{"a/one.txt"}) || !slices.Equal(files[2], []string{"b/two.txt"}) {
+		t.Fatalf("%v %v", files, err)
+	}
+	for _, c := range []struct {
+		rec  AuthoredCommit
+		want string
+	}{{one, one.SHA}, {two, tgit(t, dir, "rev-parse", "main")}} {
+		if found, err := Find(dir, []AuthoredCommit{c.rec}, "main"); err != nil || len(found) != 1 || found[0].SHA != c.want {
+			t.Fatalf("%s: %+v %v", c.rec.Subject, found, err)
+		}
 	}
 }

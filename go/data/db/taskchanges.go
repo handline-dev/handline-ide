@@ -58,9 +58,9 @@ func TaskChangeOf(q Q, tid int64) (*RecordedChange, error) {
 	return &c, rows.Err()
 }
 
-// RecordedKeys are the author keys of each of tids' recorded commits; a task with none is left out.
-func RecordedKeys(q Q, tids []int64) (map[int64][]gitrun.AuthorKey, error) {
-	out := map[int64][]gitrun.AuthorKey{}
+// RecordedCommits are each of tids' recorded commits; a task with none is left out.
+func RecordedCommits(q Q, tids []int64) (map[int64][]gitrun.AuthoredCommit, error) {
+	out := map[int64][]gitrun.AuthoredCommit{}
 	if len(tids) == 0 {
 		return out, nil
 	}
@@ -68,28 +68,35 @@ func RecordedKeys(q Q, tids []int64) (map[int64][]gitrun.AuthorKey, error) {
 	for i, t := range tids {
 		args[i] = t
 	}
-	rows, err := q.Query("SELECT task_id, author_date, author_email FROM task_change_commits WHERE task_id IN (?"+strings.Repeat(", ?", len(tids)-1)+")", args...)
+	rows, err := q.Query("SELECT task_id, sha, author_date, author_email, subject FROM task_change_commits WHERE task_id IN (?"+strings.Repeat(", ?", len(tids)-1)+")", args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var tid int64
-		var k gitrun.AuthorKey
-		if err := rows.Scan(&tid, &k.Date, &k.Email); err != nil {
+		var c gitrun.AuthoredCommit
+		if err := rows.Scan(&tid, &c.SHA, &c.Key.Date, &c.Key.Email, &c.Subject); err != nil {
 			return nil, err
 		}
-		out[tid] = append(out[tid], k)
+		out[tid] = append(out[tid], c)
 	}
 	return out, rows.Err()
 }
 
-// OthersCommit is whether commit c is another task's: one recorded for a task other than tid, by its author key, and not for tid too.
+// OthersCommit is whether commit c is another task's: recorded for a task other than tid, and not for tid too, by its sha, or, when
+// no task recorded that sha (a rewrite gave it a new one), by its author key and subject (gitrun.Matched).
 func OthersCommit(q Q, tid int64, c gitrun.AuthoredCommit) (bool, error) {
-	var others, own int
-	err := q.QueryRow("SELECT COALESCE(SUM(task_id != ?), 0), COALESCE(SUM(task_id = ?), 0) FROM task_change_commits WHERE author_date = ? AND author_email = ?",
-		tid, tid, c.Key.Date, c.Key.Email).Scan(&others, &own)
-	return others > 0 && own == 0, err
+	var bySHA, ownBySHA, bySubject, ownBySubject int
+	// a recorded sha has the commit's own key: one read by the key's index answers both
+	err := q.QueryRow(`SELECT COALESCE(SUM(sha = ? AND task_id != ?), 0), COALESCE(SUM(sha = ? AND task_id = ?), 0),
+		COALESCE(SUM(subject = ? AND task_id != ?), 0), COALESCE(SUM(subject = ? AND task_id = ?), 0)
+		FROM task_change_commits WHERE author_date = ? AND author_email = ?`,
+		c.SHA, tid, c.SHA, tid, c.Subject, tid, c.Subject, tid, c.Key.Date, c.Key.Email).Scan(&bySHA, &ownBySHA, &bySubject, &ownBySubject)
+	if bySHA+ownBySHA > 0 {
+		return bySHA > 0 && ownBySHA == 0, err
+	}
+	return bySubject > 0 && ownBySubject == 0, err
 }
 
 // RecordedWorktree is the worktree column of agent's state row: where its session runs, as the launch recorded it; "" for none.

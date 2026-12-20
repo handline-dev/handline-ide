@@ -2,21 +2,20 @@ package gitrun
 
 import (
 	"fmt"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 )
 
-// FilesOfTasks are the paths changed by repo's commits landed on its default branch that are each task's recorded commits, found by
-// their AuthorKey (keys, by task), read in one git log; a task none of whose commits landed is left out.
-func FilesOfTasks(repo string, keys map[int64][]AuthorKey) (map[int64][]string, error) {
+// FilesOfTasks are the paths changed by repo's commits landed on its default branch that are each task's recorded commits (recorded, by
+// task; Matched), read in one git log; a task none of whose commits landed is left out.
+func FilesOfTasks(repo string, recorded map[int64][]AuthoredCommit) (map[int64][]string, error) {
 	out := map[int64][]string{}
-	tasksOf := map[AuthorKey][]int64{}
-	var all []AuthorKey
-	for tid, ks := range keys {
-		for _, k := range ks {
-			tasksOf[k] = append(tasksOf[k], tid)
-			all = append(all, k)
+	var all []AuthoredCommit
+	var taskOf []int64
+	for tid, cs := range recorded {
+		for _, c := range cs {
+			all, taskOf = append(all, c), append(taskOf, tid)
 		}
 	}
 	if len(all) == 0 {
@@ -30,9 +29,15 @@ func FilesOfTasks(repo string, keys map[int64][]AuthorKey) (map[int64][]string, 
 	if err != nil || len(found) == 0 {
 		return out, err
 	}
-	args := []string{"--no-optional-locks", "-c", "core.quotePath=false", "show", "--no-renames", "--name-only", "--format=%x1e%at%x1f%ae"}
+	tasksOf := map[string][]int64{}
+	args := []string{"--no-optional-locks", "-c", "core.quotePath=false", "show", "--no-renames", "--name-only", "--format=%x1e%H"}
 	for _, c := range found {
 		args = append(args, c.SHA)
+		for _, r := range c.Of {
+			if !slices.Contains(tasksOf[c.SHA], taskOf[r]) {
+				tasksOf[c.SHA] = append(tasksOf[c.SHA], taskOf[r])
+			}
+		}
 	}
 	r := RunTimeout(repo, 20*time.Second, args...)
 	if r.RC != 0 {
@@ -40,10 +45,8 @@ func FilesOfTasks(repo string, keys map[int64][]AuthorKey) (map[int64][]string, 
 	}
 	seen := map[int64]map[string]bool{}
 	for _, c := range strings.Split(r.Stdout, "\x1e")[1:] {
-		head, files, _ := strings.Cut(c, "\n")
-		at, email, _ := strings.Cut(head, "\x1f")
-		date, _ := strconv.ParseInt(at, 10, 64)
-		for _, tid := range tasksOf[AuthorKey{date, email}] {
+		sha, files, _ := strings.Cut(c, "\n")
+		for _, tid := range tasksOf[strings.TrimSpace(sha)] {
 			if seen[tid] == nil {
 				seen[tid] = map[string]bool{}
 			}
