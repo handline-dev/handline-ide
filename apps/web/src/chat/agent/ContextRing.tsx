@@ -8,7 +8,9 @@ import { Ring } from '#src/ui/Ring.tsx';
 import { useNow } from '@handline/app-react';
 import { COMPACTING_WORDS, useCompactNow, useCompacting } from '#src/chat/agent/compaction.ts';
 import { useSetOne } from '#src/settings/data/setOne.ts';
+import { useSettingItem } from '#src/settings/data/settingItem.ts';
 
+/** The usual points, in thousands of tokens; only those within the setting's bounds are offered. */
 const COMPACT_K = [100, 150, 200, 300];
 const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
@@ -92,19 +94,24 @@ function ContextLine({ used, point, limit, over }: { used: number; point: number
   );
 }
 
-/** Where it compacts, as a setting: the usual points side by side, the one in force selected (another point in force gets its own
- * segment); a click sets it. Other… is always last: a click turns it into a field, set on Enter or on leaving it, Esc leaves. */
+/** Where it compacts, as a setting: the usual points within its bounds side by side, the one in force selected (another point in force
+ * gets its own segment); a click sets it. Other… is always last: a click turns it into a field, set on Enter or on leaving it, Esc
+ * leaves. Its name and bounds come from settings.list's context_k row. */
 function CompactAt({ agent, point }: { agent: string; point: number | null }) {
   const one = useSetOne(agent);
   const served = useServes('setting.set').served;
+  const { item } = useSettingItem('context_k', { agent });
+  const min = item?.min ?? -Infinity;
+  const max = item?.max ?? Infinity;
+  const usual = COMPACT_K.filter((k) => k >= min && k <= max);
   const chosen = point ? point / 1000 : null;
-  const custom = chosen != null && !COMPACT_K.includes(chosen);
+  const custom = chosen != null && !usual.includes(chosen);
   const [typed, setTyped] = useState<string | null>(null);
-  if (!served) return null;
+  if (!served || !item) return null;
   const apply = (k: number) => k !== chosen && one.set('context_k', k, { agent });
   const take = () => {
     const k = Math.round(Number(typed));
-    if (k >= 20 && k <= 2000) apply(k);
+    if (typed && k >= min && k <= max) apply(k);
     setTyped(null);
   };
   const seg =
@@ -119,9 +126,9 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
   return (
     // The name above its choices: side by side the last one (another point) was cut off at the card's edge.
     <div className="flex flex-col gap-1.5 px-2 py-1">
-      <span className="text-xs text-muted">Context limit</span>
-      <div role="radiogroup" aria-label="Context limit" className="flex gap-1 rounded-lg bg-surface p-1">
-        {COMPACT_K.map((k) => (
+      <span className="text-xs text-muted">{item.label}</span>
+      <div role="radiogroup" aria-label={item.label} className="flex gap-1 rounded-lg bg-surface p-1">
+        {usual.map((k) => (
           <button key={k} type="button" role="radio" aria-checked={k === chosen} onClick={() => apply(k)} className={seg}>
             {tokens(k * 1000)}
           </button>
@@ -142,7 +149,7 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
             <input
               autoFocus
               inputMode="numeric"
-              aria-label="Context limit, in thousands of tokens"
+              aria-label={`${item.label}, in thousands of tokens`}
               // eslint-disable-next-line kept/use-kept -- saved or dropped on blur, so leaving the tab leaves nothing unsaved
               value={typed}
               onFocus={(e) => e.target.select()}

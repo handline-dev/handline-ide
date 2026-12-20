@@ -5,7 +5,15 @@ import { FakeNodeUpdate } from '#src/nodeupdate.ts';
 import { blockersOf, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
-import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
+import {
+  SETTINGS,
+  type ConnectionAddresses,
+  type Device,
+  type MachineNeed,
+  type Settings,
+  type SettingsChanges,
+  type Timestamp,
+} from '@handline/contract';
 import { Failure, badRequest } from '#src/errors.ts';
 import { moveSideIn, reachIn } from '#src/reach.ts';
 import { deviceCall } from '#src/devicecalls.ts';
@@ -289,8 +297,9 @@ export class FakeAdmin {
       else this.masterOn = on;
       return { id, reply: accepted(on ? 'Switched On.' : 'Switched Off.') };
     }
-    if (value !== null && ![25, 50, 75].includes(value as number))
-      throw badRequest('cpu_limit_pct is 25, 50 or 75; reset it for no limit', 'value');
+    const cpus: readonly number[] = SETTINGS.cpu_limit_pct.choices;
+    if (value !== null && !cpus.includes(value as number))
+      throw badRequest(`cpu_limit_pct is one of ${cpus.join(', ')}; reset it for no limit`, 'value');
     if (value === null) this.cpuLimit.delete(id);
     else this.cpuLimit.set(id, value as number);
     return { id, reply: accepted('Set.') };

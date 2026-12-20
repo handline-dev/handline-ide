@@ -1,13 +1,13 @@
 // A person's account_split (how the agents on their accounts are placed), as the live daemon keeps it on their people row: set by that
 // person alone, manual while they have none, and asked once they have two accounts (Account.placement_ask).
-import { SETTINGS, type Methods, type Timestamp } from '@handline/contract';
+import { SETTINGS, type Methods, type SettingValue, type Timestamp } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
-export const SPLITS = ['auto', 'manual'] as const;
-type Split = (typeof SPLITS)[number];
+type Split = SettingValue<'account_split'>;
+const SPLITS: readonly string[] = SETTINGS.account_split.choices;
 
 export class FakePlacement {
   /** Each person's own value; the owner's is auto, as on an install whose people ran before the setting was theirs. */
@@ -44,7 +44,7 @@ export class FakePlacement {
   /** setting.set of person's account_split by caller ('' for an agent), null a reset; refused (gate person) for anyone else's. */
   set(person: string, value: unknown, caller: string): string {
     if (caller !== person) throw refused({ gate: 'person', reason: 'account_split is set only by the person whose accounts it places' });
-    if (value !== null && !SPLITS.includes(value as Split)) throw badRequest('account_split is auto or manual', 'value');
+    if (value !== null && !SPLITS.includes(value as string)) throw badRequest(`account_split is one of ${SPLITS.join(', ')}`, 'value');
     if (value === null) {
       this.kept.delete(person);
       return 'account_split taken away: agents stay on their accounts';

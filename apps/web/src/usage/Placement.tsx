@@ -4,29 +4,36 @@ import { useMe } from '@handline/app-react';
 import { useAccounts, useRead } from '@handline/app-data';
 import { Check, ExternalLink, Split, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import type { SettingValue } from '@handline/client';
 import { useSetOne } from '#src/settings/data/setOne.ts';
+import { choicesOf } from '#src/settings/data/settingItem.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { ModalFrame } from '#src/ui/modal.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-// eslint-disable-next-line handline/copy -- the owner-approved words (the setting's own label)
-const NAME = 'Place agents on the account with room';
 // eslint-disable-next-line handline/copy -- the owner-approved words
 const RISK = "At your own risk: check each provider's terms";
 const TERMS = 'https://handline.dev/terms#4-agents-and-other-companies-tools';
 
-/** The viewer's own account_split and its write; never anyone else's. */
+type Split = SettingValue<'account_split'>;
+
+/** The viewer's own account_split and its write; never anyone else's. Its name and choices come from its settings.list row, whose
+ * choices are in order: the first places agents on the account with room (on), the second keeps each on its account (off). */
 function usePlacement() {
   const me = useMe() ?? '';
   const list = useRead('settings.list', { person: me }, { enabled: !!me });
   const save = useSetOne();
-  const value = list.data?.settings.find((s) => s.key === 'account_split')?.value;
+  const row = list.data?.settings.find((s) => s.key === 'account_split');
+  const [on, off] = choicesOf(row) as Split[];
   return {
     me,
-    ready: !!me && list.isSuccess,
-    auto: value === 'auto',
+    name: row?.label ?? '',
+    ready: !!me && !!on && !!off,
+    auto: row !== undefined && row.value === on,
+    on,
+    off,
     save,
-    pick: (v: 'auto' | 'manual') => save.setAsync('account_split', v, { person: me }),
+    pick: (v: Split) => save.setAsync('account_split', v, { person: me }),
   };
 }
 
@@ -55,14 +62,14 @@ export function PlacementSetting() {
   return (
     <section className="flex items-center justify-between gap-6 px-4 py-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="text-sm text-fg">{NAME}</h3>
+        <h3 className="text-sm text-fg">{p.name}</h3>
         <Disclaimer />
       </div>
       <Toggle
-        label={NAME}
+        label={p.name}
         on={p.auto}
         disabled={!p.ready || p.save.isPending}
-        onChange={(on) => p.save.set('account_split', on ? 'auto' : 'manual', { person: p.me })}
+        onChange={(on) => p.save.set('account_split', on ? p.on : p.off, { person: p.me })}
       />
     </section>
   );
@@ -75,9 +82,10 @@ export function PlacementAsk({ title, account, close }: { title: string; account
   const accounts = useAccounts().data?.accounts ?? [];
   const added = accounts.find((a) => a.name === account);
   const mine = accounts.filter((a) => a.person?.key === me).map((a) => a.label);
-  const [picked, setPicked] = useState<'auto' | 'manual' | null>(null); // not kept: the answer on its way, its button busy until the dialog closes
-  const answer = (v: 'auto' | 'manual') => {
-    setPicked(v);
+  const [picked, setPicked] = useState<'on' | 'off' | null>(null); // not kept: the answer on its way, its button busy until the dialog closes
+  const answer = (which: 'on' | 'off') => {
+    const v = which === 'on' ? p.on : p.off;
+    setPicked(which);
     p.pick(v).then(close, () => setPicked(null));
   };
   return (
@@ -86,15 +94,15 @@ export function PlacementAsk({ title, account, close }: { title: string; account
       size="sm"
       footer={
         <>
-          <Button disabled={!p.ready || picked === 'auto'} busy={picked === 'manual'} onClick={() => answer('manual')}>
+          <Button disabled={!p.ready || picked === 'on'} busy={picked === 'off'} onClick={() => answer('off')}>
             Skip
           </Button>
           <Button
             variant="primary"
             icon={<Check />}
-            disabled={!p.ready || picked === 'manual'}
-            busy={picked === 'auto'}
-            onClick={() => answer('auto')}
+            disabled={!p.ready || picked === 'off'}
+            busy={picked === 'on'}
+            onClick={() => answer('on')}
           >
             Turn on
           </Button>
@@ -111,7 +119,7 @@ export function PlacementAsk({ title, account, close }: { title: string; account
         <div className="flex flex-col gap-2 border-t border-border pt-4">
           <h3 className="flex items-center gap-2 text-sm font-medium text-fg">
             <Split size={14} className="shrink-0 text-accent" aria-hidden />
-            {NAME}
+            {p.name}
           </h3>
           <ul className="flex flex-col gap-0.5 pl-6 text-xs text-muted">
             <li>• {mine.join(' · ')}</li>
