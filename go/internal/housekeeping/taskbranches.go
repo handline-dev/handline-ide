@@ -26,8 +26,8 @@ const (
 )
 
 // TaskBranches removes closed tasks' recorded branches (db.TaskBranch), here and on origin: a landed task's (every recorded commit on
-// the default branch by author date and email) at once, others UnlandedKeep after closing; rescue branches RescueKeep after their date.
-// A branch stays while checked out, while an open task recorded it, and while it holds a commit no removable task recorded (db.ClosedKeys).
+// the default branch, gitrun.Matched) at once, others UnlandedKeep after closing; rescue branches RescueKeep after their date.
+// A branch stays while checked out, while an open task recorded it, and while it holds a commit no removable task recorded (db.ClosedCommits).
 // Origin's copy goes only as just read (--force-with-lease), as the assignee's person's GitHub, waiting while none is connected here. A
 // reopened task's branch is made again here from the tip removed. A level trigger; its git runs off the tick, marks written next Check.
 type TaskBranches struct {
@@ -145,7 +145,7 @@ type origin struct {
 type repoWork struct {
 	repo     string
 	branches []candidate
-	keys     db.ClosedKeys
+	closed   db.ClosedCommits
 	rescue   bool
 	rescueAs origin
 }
@@ -156,9 +156,9 @@ func (s *TaskBranches) plan(q db.Q, now int64, rescue bool) ([]repoWork, error) 
 	if err != nil {
 		return nil, err
 	}
-	var keys db.ClosedKeys
+	var closed db.ClosedCommits
 	if len(kept) > 0 {
-		if keys, err = db.ClosedTaskKeys(q, now-UnlandedKeep); err != nil {
+		if closed, err = db.ClosedTaskCommits(q, now-UnlandedKeep); err != nil {
 			return nil, err
 		}
 	}
@@ -166,13 +166,13 @@ func (s *TaskBranches) plan(q db.Q, now int64, rescue bool) ([]repoWork, error) 
 	var order []string
 	add := func(repo string) *repoWork {
 		if byRepo[repo] == nil {
-			byRepo[repo] = &repoWork{repo: repo, keys: keys}
+			byRepo[repo] = &repoWork{repo: repo, closed: closed}
 			order = append(order, repo)
 		}
 		return byRepo[repo]
 	}
 	for _, c := range kept {
-		if !c.due && len(keys.Recent[c.b.Task]) == 0 {
+		if !c.due && len(closed.Recent[c.b.Task]) == 0 {
 			continue // nothing recorded to tell it landed: it waits out UnlandedKeep
 		}
 		w := add(c.b.Repo)

@@ -45,6 +45,12 @@ func keyOf(t *testing.T, dir string) AuthorKey {
 	return AuthorKey{n, email}
 }
 
+// commitOf is HEAD as a task's change records it.
+func commitOf(t *testing.T, dir string) AuthoredCommit {
+	t.Helper()
+	return AuthoredCommit{SHA: tgit(t, dir, "rev-parse", "HEAD"), Key: keyOf(t, dir), Subject: tgit(t, dir, "log", "-1", "--format=%s")}
+}
+
 func lines(n int, word string) string {
 	return strings.Repeat(word+"\n", n)
 }
@@ -154,7 +160,7 @@ func TestAChangeOfOwnLeavesOutTheTaskItIsStackedOn(t *testing.T) {
 }
 
 // A commit rebased onto a moved main with a conflict fixed, and its fixup folded into it, has a new sha and patch-id but the same author
-// key, so Find finds it on main once it lands.
+// key and subject, so Find finds it on main once it lands.
 func TestARewrittenCommitIsFoundByItsAuthorKey(t *testing.T) {
 	dir := repo(t)
 	write(t, dir, "a.txt", "one\n")
@@ -162,7 +168,7 @@ func TestARewrittenCommitIsFoundByItsAuthorKey(t *testing.T) {
 	tgit(t, dir, "checkout", "-q", "-b", "work")
 	write(t, dir, "a.txt", "mine\n")
 	tgit(t, dir, "commit", "-q", "-m", "work", "--date=2026-01-01T10:00:00Z")
-	key, first := keyOf(t, dir), tgit(t, dir, "rev-parse", "HEAD")
+	rec := commitOf(t, dir)
 	tgit(t, dir, "checkout", "-q", "main")
 	write(t, dir, "a.txt", "theirs\n")
 	tgit(t, dir, "commit", "-q", "-m", "elsewhere")
@@ -176,12 +182,19 @@ func TestARewrittenCommitIsFoundByItsAuthorKey(t *testing.T) {
 	tgit(t, dir, "commit", "-q", "--amend", "--no-edit")
 	tgit(t, dir, "checkout", "-q", "main")
 	tgit(t, dir, "merge", "-q", "--ff-only", "work")
-	found, err := Find(dir, []AuthorKey{key}, "main")
-	if err != nil || len(found) != 1 || found[0].SHA == first || found[0].SHA != tgit(t, dir, "rev-parse", "main") || found[0].Key != key {
+	found, err := Find(dir, []AuthoredCommit{rec}, "main")
+	if err != nil || len(found) != 1 || found[0].SHA == rec.SHA || found[0].SHA != tgit(t, dir, "rev-parse", "main") || found[0].Key != rec.Key {
 		t.Fatalf("%+v %v", found, err)
 	}
-	if found, err := Find(dir, []AuthorKey{{key.Date + 1, key.Email}}, "main"); err != nil || len(found) != 0 {
+	other := rec
+	other.Key.Date++
+	if found, err := Find(dir, []AuthoredCommit{other}, "main"); err != nil || len(found) != 0 {
 		t.Fatalf("another key: %+v %v", found, err)
+	}
+	other = rec
+	other.Subject = "another commit of the same second"
+	if found, err := Find(dir, []AuthoredCommit{other}, "main"); err != nil || len(found) != 0 {
+		t.Fatalf("another subject: %+v %v", found, err)
 	}
 }
 
@@ -257,17 +270,17 @@ func TestPushedIsTheRemoteBranchHoldingTheTasksWork(t *testing.T) {
 	bare, work := remote(t, "main")
 	tgit(t, work, "checkout", "-q", "-b", "air-work")
 	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "part", "--date=2026-01-01T10:00:00Z")
-	part := keyOf(t, work)
+	part := commitOf(t, work)
 	tgit(t, work, "push", "-q", "origin", "air-work")
 	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "kept here", "--date=2026-01-01T10:01:00Z")
-	kept := keyOf(t, work)
+	kept := commitOf(t, work)
 	head := tgit(t, work, "rev-parse", "air-work~1")
 	fresh := filepath.Join(t.TempDir(), "fresh")
 	tgit(t, filepath.Dir(fresh), "clone", "-q", bare, fresh)
-	if branch, sha, err := Pushed(fresh, []AuthorKey{part}); err != nil || branch != "air-work" || sha != head {
+	if branch, sha, err := Pushed(fresh, []AuthoredCommit{part}); err != nil || branch != "air-work" || sha != head {
 		t.Fatalf("pushed work: %q %q %v, want air-work %s", branch, sha, err, head)
 	}
-	if branch, sha, err := Pushed(fresh, []AuthorKey{kept}); err != nil || branch != "" || sha != "" {
+	if branch, sha, err := Pushed(fresh, []AuthoredCommit{kept}); err != nil || branch != "" || sha != "" {
 		t.Fatalf("work never pushed: %q %q %v", branch, sha, err)
 	}
 	if branch, sha, err := Pushed(fresh, nil); err != nil || branch != "" || sha != "" {
@@ -275,11 +288,11 @@ func TestPushedIsTheRemoteBranchHoldingTheTasksWork(t *testing.T) {
 	}
 	tgit(t, work, "checkout", "-q", "main")
 	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "landed", "--date=2026-01-01T10:02:00Z")
-	landedKey := keyOf(t, work)
+	landedKey := commitOf(t, work)
 	tgit(t, work, "push", "-q", "origin", "main")
 	landed := tgit(t, work, "rev-parse", "main")
 	tgit(t, fresh, "fetch", "-q")
-	if branch, sha, err := Pushed(fresh, []AuthorKey{landedKey}); err != nil || branch != "main" || sha != landed {
+	if branch, sha, err := Pushed(fresh, []AuthoredCommit{landedKey}); err != nil || branch != "main" || sha != landed {
 		t.Fatalf("work that landed: %q %q %v, want main %s", branch, sha, err, landed)
 	}
 }

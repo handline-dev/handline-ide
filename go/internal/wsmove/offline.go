@@ -134,11 +134,11 @@ func (m *Mover) pushedOn(urls []string, machine string) (pushed func(task int64)
 			if c.err != nil {
 				return "", "", c.err
 			}
-			keys, err := db.RecordedKeys(m.DB, []int64{task})
+			recorded, err := db.RecordedCommits(m.DB, []int64{task})
 			if err != nil {
 				return "", "", err
 			}
-			return gitrun.Pushed(c.repo, keys[task])
+			return gitrun.Pushed(c.repo, recorded[task])
 		}
 	}
 	return func(task int64) string {

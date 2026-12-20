@@ -256,3 +256,30 @@ func TestAMergedTasksBranchStaysWhileTheTaskItWentIntoIsOpen(t *testing.T) {
 		t.Fatal("the merged task's branch stays after the task it went into closed and the keep passed")
 	}
 }
+
+// A landed task's branch that also holds an open task's commit made in the same second as its own (every agent of a clone commits under
+// one email, so the two share an author key) stays: the commit is found by its sha, and it is not the landed task's.
+func TestALandedTasksBranchHoldingAnOpenTasksCommitOfTheSameSecondStays(t *testing.T) {
+	r := newBranchRepo(t)
+	now := time.Now().Unix()
+	r.commit("core-landed", "origin/main")
+	r.record(1, "core-landed")
+	r.land("core-landed")
+	r.git(r.clone, "checkout", "-q", "core-landed")
+	r.git(r.clone, "commit", "-q", "--allow-empty", "-m", "open work", fmt.Sprintf("--date=%d +0000", r.date)) // in the same second
+	r.git(r.clone, "checkout", "-q", "--detach")
+	open := r.git(r.clone, "rev-parse", "refs/heads/core-landed")
+	cs, err := gitrun.Unlanded(r.clone, open)
+	if err != nil || len(cs) == 0 || cs[len(cs)-1].SHA != open || cs[len(cs)-1].Key.Date != r.date { // the landed one too, when the land made it anew
+		t.Fatalf("%+v %v", cs, err)
+	}
+	if err := db.RecordTaskChange(r.q, db.RecordedChange{Task: 2, Repo: r.clone, Branch: "core-open", Tip: open, Commits: cs[len(cs)-1:]}, 1); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.q, fmt.Sprintf(`INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES
+		(1, 'landed', 'a1', 'a1', 0, 'x', %d), (2, 'open', 'a1', 'a1', 0, NULL, NULL)`, now-60))
+	r.pass(now)
+	if !r.local("core-landed") {
+		t.Error("the branch holding the open task's commit went")
+	}
+}

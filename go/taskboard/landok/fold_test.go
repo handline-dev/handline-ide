@@ -69,3 +69,32 @@ func TestCheckRefusesATasksCommitsThatRedoEachOtherWhereFoldRequired(t *testing.
 		t.Fatalf("folded: %v %q, %v", ok, why, err)
 	}
 }
+
+// A commit of another task made in the same second as a task's commit (every agent of a clone commits under one email, so the two share
+// an author key) is not that task's: rewriting its lines is no redo of either task.
+func TestCheckTellsTwoTasksCommitsMadeInTheSameSecondApart(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/lander")
+	e := &repoEnv{t: t, d: d, repo: t.TempDir()}
+	e.git("init", "-q", "-b", "main")
+	e.write("go/a.go", "package a\n")
+	e.commit("seed")
+	lander := teamtest.Key(t, home, "gp/lander")
+	teamtest.Set(t, home, "gp/lander", "repo", e.repo)
+	id, _, err := team.WorkspaceID(d, "gp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := team.SetRule(d, id, team.RuleFoldRequired, foldOn, "p1", 1); err != nil {
+		t.Fatal(err)
+	}
+	e.git("checkout", "-q", "-b", "work")
+	e.write("go/b.go", "package a\n\nvar b = 1\n")
+	e.commit("add b (T8)")
+	e.commits-- // the next commit is made in the same second
+	e.write("go/b.go", "package a\n\nvar b = 2\n")
+	tip := e.commit("change b (T9)")
+	if ok, why, err := Check(d, home, lander, tip); err != nil || !ok || why != "no task's commits in it redo each other" {
+		t.Fatalf("Check = %v %q, %v", ok, why, err)
+	}
+}

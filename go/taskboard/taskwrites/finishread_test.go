@@ -50,6 +50,39 @@ func TestAStackedBranchLeavesOutTheTaskBelow(t *testing.T) {
 	}
 }
 
+// A commit of the task's own that shares its author second and email with a commit recorded for another task is still its own: another
+// task's commit is told by its sha, or by its key and subject.
+func TestACommitSharingAnotherTasksAuthorKeyStaysOwn(t *testing.T) {
+	e := newScreenEnv(t)
+	e.worktree()
+	e.plainTask(1, "worker-lower", "main")
+	e.edit("go/a.go", 0, 1, "lower")
+	e.git("commit", "-q", "-m", "lower", "--date=2026-01-01T10:00:00Z")
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, "T1 handed to") {
+		t.Fatalf("%q", got)
+	}
+	e.plainTask(2, "worker-upper", "main")
+	e.edit("go/a.go", 3, 4, "upper")
+	e.git("commit", "-q", "-m", "upper", "--date=2026-01-01T10:00:00Z")
+	upper := e.git("rev-parse", "HEAD")
+	if got := e.finish(2, noRecord); !strings.HasPrefix(got, "T2 handed to") {
+		t.Fatalf("%q", got)
+	}
+	ch, err := db.TaskChangeOf(e.d, 2)
+	if err != nil || ch == nil || ch.Tip != upper || len(ch.Commits) != 1 || ch.Commits[0].SHA != upper {
+		t.Fatalf("its own commit: %+v %v", ch, err)
+	}
+	lower, err := db.TaskChangeOf(e.d, 1)
+	if err != nil || lower == nil || lower.Commits[0].Key != ch.Commits[0].Key {
+		t.Fatalf("the same key: %+v %v", lower, err)
+	}
+	rewritten := lower.Commits[0]
+	rewritten.SHA = "0000000000000000000000000000000000000000"
+	if others, err := db.OthersCommit(e.d, 2, rewritten); err != nil || !others {
+		t.Fatalf("the other task's commit rewritten, by its key and subject: %v %v", others, err)
+	}
+}
+
 // A done that names its work records the branch's change when the task has none; a done that names no branch keeps a change recorded
 // before (its land_by agent's done), and one that names a branch replaces it.
 func TestADoneRecordsItsChangeOnlyWhereNoneIsKept(t *testing.T) {

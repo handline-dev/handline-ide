@@ -80,7 +80,8 @@ func newScreenEnv(t *testing.T) *screenEnv {
 
 func (e *screenEnv) git(args ...string) string {
 	e.t.Helper()
-	if args[0] == "commit" && !slices.Contains(args, "--amend") {
+	dated := slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--date=") })
+	if args[0] == "commit" && !slices.Contains(args, "--amend") && !dated {
 		e.commits++
 		args = append(args, "--date="+time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC).Add(time.Duration(e.commits)*time.Minute).Format(time.RFC3339))
 	}
@@ -143,9 +144,9 @@ func (e *screenEnv) commit(id int) {
 // recordHead records the commit at HEAD as task id's change, as its finish would have.
 func (e *screenEnv) recordHead(id int) {
 	e.t.Helper()
-	sha, at, _ := strings.Cut(e.git("log", "-1", "--format=%H %at"), " ")
-	n, _ := strconv.ParseInt(at, 10, 64)
-	cs := []gitrun.AuthoredCommit{{SHA: sha, Key: gitrun.AuthorKey{Date: n, Email: "t@example.com"}}}
+	f := strings.SplitN(e.git("log", "-1", "--format=%H %at %s"), " ", 3)
+	n, _ := strconv.ParseInt(f[1], 10, 64)
+	cs := []gitrun.AuthoredCommit{{SHA: f[0], Key: gitrun.AuthorKey{Date: n, Email: "t@example.com"}, Subject: f[2]}}
 	if err := db.RecordTaskChange(e.d, db.RecordedChange{Task: int64(id), Repo: e.repo, Tip: cs[0].SHA, Commits: cs}, 1); err != nil {
 		e.t.Fatal(err)
 	}

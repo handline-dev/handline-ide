@@ -58,9 +58,9 @@ func TaskChangeOf(q Q, tid int64) (*RecordedChange, error) {
 	return &c, rows.Err()
 }
 
-// RecordedKeys are the author keys of each of tids' recorded commits; a task with none is left out.
-func RecordedKeys(q Q, tids []int64) (map[int64][]gitrun.AuthorKey, error) {
-	out := map[int64][]gitrun.AuthorKey{}
+// RecordedCommits are each of tids' recorded commits; a task with none is left out.
+func RecordedCommits(q Q, tids []int64) (map[int64][]gitrun.AuthoredCommit, error) {
+	out := map[int64][]gitrun.AuthoredCommit{}
 	if len(tids) == 0 {
 		return out, nil
 	}
@@ -68,65 +68,71 @@ func RecordedKeys(q Q, tids []int64) (map[int64][]gitrun.AuthorKey, error) {
 	for i, t := range tids {
 		args[i] = t
 	}
-	rows, err := q.Query("SELECT task_id, author_date, author_email FROM task_change_commits WHERE task_id IN (?"+strings.Repeat(", ?", len(tids)-1)+")", args...)
+	rows, err := q.Query("SELECT task_id, sha, author_date, author_email, subject FROM task_change_commits WHERE task_id IN (?"+strings.Repeat(", ?", len(tids)-1)+")", args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var tid int64
-		var k gitrun.AuthorKey
-		if err := rows.Scan(&tid, &k.Date, &k.Email); err != nil {
+		var c gitrun.AuthoredCommit
+		if err := rows.Scan(&tid, &c.SHA, &c.Key.Date, &c.Key.Email, &c.Subject); err != nil {
 			return nil, err
 		}
-		out[tid] = append(out[tid], k)
+		out[tid] = append(out[tid], c)
 	}
 	return out, rows.Err()
 }
 
-// TasksByAuthor are the tasks whose recorded change holds a commit of each of keys, by its author key, lowest first; a key no
-// recorded change holds is left out.
-func TasksByAuthor(q Q, keys []gitrun.AuthorKey) (map[gitrun.AuthorKey][]int64, error) {
-	out, seen := map[gitrun.AuthorKey][]int64{}, map[gitrun.AuthorKey]bool{}
-	for _, k := range keys {
-		if seen[k] {
+// TasksOfCommits are the tasks whose recorded change holds each of commits, by its sha: by the recorded sha while a commit has it, else
+// by the author key and subject of a rewritten one (gitrun.Matched), never by the key alone, which commits of different tasks made in
+// the same second share. A commit no recorded change holds is left out.
+func TasksOfCommits(q Q, commits []gitrun.AuthoredCommit) (map[string][]int64, error) {
+	var recorded []gitrun.AuthoredCommit
+	var tasks []int64
+	seen := map[gitrun.AuthorKey]bool{}
+	for _, c := range commits {
+		if seen[c.Key] {
 			continue
 		}
-		seen[k] = true
-		tids, err := tasksOfAuthor(q, k)
-		if err != nil {
+		seen[c.Key] = true
+		if err := recordedOfAuthor(q, c.Key, &recorded, &tasks); err != nil {
 			return nil, err
 		}
-		if len(tids) > 0 {
-			out[k] = tids
-		}
 	}
-	return out, nil
+	return gitrun.TasksOfMatched(recorded, tasks, commits), nil
 }
 
-func tasksOfAuthor(q Q, k gitrun.AuthorKey) ([]int64, error) {
-	rows, err := q.Query("SELECT DISTINCT task_id FROM task_change_commits WHERE author_date = ? AND author_email = ? ORDER BY task_id", k.Date, k.Email)
+func recordedOfAuthor(q Q, k gitrun.AuthorKey, recorded *[]gitrun.AuthoredCommit, tasks *[]int64) error {
+	rows, err := q.Query("SELECT task_id, sha, subject FROM task_change_commits WHERE author_date = ? AND author_email = ?", k.Date, k.Email)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	var tids []int64
 	for rows.Next() {
+		c := gitrun.AuthoredCommit{Key: k}
 		var tid int64
-		if err := rows.Scan(&tid); err != nil {
-			return nil, err
+		if err := rows.Scan(&tid, &c.SHA, &c.Subject); err != nil {
+			return err
 		}
-		tids = append(tids, tid)
+		*recorded, *tasks = append(*recorded, c), append(*tasks, tid)
 	}
-	return tids, rows.Err()
+	return rows.Err()
 }
 
-// OthersCommit is whether commit c is another task's: one recorded for a task other than tid, by its author key, and not for tid too.
+// OthersCommit is whether commit c is another task's: recorded for a task other than tid, and not for tid too, by its sha, or, when
+// no task recorded that sha (a rewrite gave it a new one), by its author key and subject (gitrun.Matched).
 func OthersCommit(q Q, tid int64, c gitrun.AuthoredCommit) (bool, error) {
-	var others, own int
-	err := q.QueryRow("SELECT COALESCE(SUM(task_id != ?), 0), COALESCE(SUM(task_id = ?), 0) FROM task_change_commits WHERE author_date = ? AND author_email = ?",
-		tid, tid, c.Key.Date, c.Key.Email).Scan(&others, &own)
-	return others > 0 && own == 0, err
+	var bySHA, ownBySHA, bySubject, ownBySubject int
+	// a recorded sha has the commit's own key: one read by the key's index answers both
+	err := q.QueryRow(`SELECT COALESCE(SUM(sha = ? AND task_id != ?), 0), COALESCE(SUM(sha = ? AND task_id = ?), 0),
+		COALESCE(SUM(subject = ? AND task_id != ?), 0), COALESCE(SUM(subject = ? AND task_id = ?), 0)
+		FROM task_change_commits WHERE author_date = ? AND author_email = ?`,
+		c.SHA, tid, c.SHA, tid, c.Subject, tid, c.Subject, tid, c.Key.Date, c.Key.Email).Scan(&bySHA, &ownBySHA, &bySubject, &ownBySubject)
+	if bySHA+ownBySHA > 0 {
+		return bySHA > 0 && ownBySHA == 0, err
+	}
+	return bySubject > 0 && ownBySubject == 0, err
 }
 
 // RecordedWorktree is the worktree column of agent's state row: where its session runs, as the launch recorded it; "" for none.

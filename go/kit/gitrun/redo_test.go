@@ -5,12 +5,13 @@ import (
 	"testing"
 )
 
-// taskCommits makes commits each of the tasks it is told, by their author key as a recorded change keeps them, never by their subject.
+// taskCommits makes commits each of the tasks it is told, matched as a recorded change is (TasksOfMatched), never by a task in the subject.
 type taskCommits struct {
-	t   *testing.T
-	dir string
-	n   int
-	of  map[AuthorKey][]int64
+	t        *testing.T
+	dir      string
+	n        int
+	recorded []AuthoredCommit
+	tasks    []int64
 }
 
 // firstParentOnly asks Commits for the commits on the first-parent line alone.
@@ -26,20 +27,15 @@ func (c *taskCommits) commit(subject string, tasks ...int64) string {
 	if err != nil || len(cs) != 1 {
 		c.t.Fatalf("%+v %v", cs, err)
 	}
-	if len(tasks) > 0 {
-		c.of[cs[0].Key] = tasks
+	for _, tid := range tasks {
+		c.recorded = append(c.recorded, Authored(cs)[0])
+		c.tasks = append(c.tasks, tid)
 	}
 	return sha
 }
 
-func (c *taskCommits) tasksOf(keys []AuthorKey) (map[AuthorKey][]int64, error) {
-	out := map[AuthorKey][]int64{}
-	for _, k := range keys {
-		if ts, ok := c.of[k]; ok {
-			out[k] = ts
-		}
-	}
-	return out, nil
+func (c *taskCommits) tasksOf(commits []AuthoredCommit) (map[string][]int64, error) {
+	return TasksOfMatched(c.recorded, c.tasks, commits), nil
 }
 
 // A later commit of a task that rewrites or deletes lines an earlier commit of the same task added is a redo; one that only adds other
@@ -47,7 +43,7 @@ func (c *taskCommits) tasksOf(keys []AuthorKey) (map[AuthorKey][]int64, error) {
 // task whose recorded change holds it: no subject names one.
 func TestRedosAreATasksCommitsRewritingEachOther(t *testing.T) {
 	dir := repo(t)
-	c := &taskCommits{t: t, dir: dir, of: map[AuthorKey][]int64{}}
+	c := &taskCommits{t: t, dir: dir}
 	write(t, dir, "a.go", lines(5, "base"))
 	base := c.commit("seed", 1)
 
