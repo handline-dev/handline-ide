@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -882,7 +883,9 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		return false, m.wakeFailed(agent, session, why, took, foreign)
 	}
 	if c.move != nil {
-		m.recordMove(agent, c.move.from, c.movedTo, c.move.trigger, c.move.reason, db.KV{K: "resumed", V: resumed})
+		// A closed agent's note went into its handoff record at the close, and the launch put that record in the new session's prompt.
+		noted := handoff.NoteOf(must(db.GetHandoff(m.Q, agent))) != ""
+		m.recordMove(agent, c.move.from, c.movedTo, c.move.trigger, c.move.reason, db.KV{K: "resumed", V: resumed}, db.KV{K: "note_written", V: noted})
 	}
 	// A relaunch is where claude shows its folder-trust screen - on a moved agent the new account has never trusted this folder - and the
 	// wake prompt waits behind it. Until it is past, the agent is not woken.

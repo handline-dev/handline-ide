@@ -341,7 +341,7 @@ func TestAPersonsStartOnAWalledPinnedAccountResumesWhereThereIsRoom(t *testing.T
 	if err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["from"] != "a" || p["to"] != "b" ||
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["from"] != "a" || p["to"] != "b" || p["note_written"] != false ||
 		p["reason"] != "a's 5-hour window was at 99%. It went to b, where it lasts longest." {
 		t.Fatalf("%v %v", moved, p)
 	}
@@ -361,14 +361,17 @@ func TestAMoveOfAContextPastTheResumeLimitStartsFresh(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
+	if err := db.SetHandoff(m.Q, "a", "# handoff · a\nwritten by the agent just before the close:\n  next: the review"); err != nil {
+		t.Fatal(err)
+	}
 	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
 		t.Fatalf("fresh from the handoff: %v", tm.relaunched)
 	}
-	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["resumed"] != false {
-		t.Fatalf("the move says the conversation was not kept: %v %v", moved, p)
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["resumed"] != false || p["note_written"] != true {
+		t.Fatalf("the move says the conversation was not kept, and that the note written at the close went along: %v %v", moved, p)
 	}
 }
 
