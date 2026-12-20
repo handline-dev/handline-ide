@@ -17,17 +17,14 @@ task with the pushed sha, which `hl` checks is on `main`. A wrong result is reop
 
 ## Unattended overnight work
 
-Several accounts and a daemon let work continue when one account runs out.
+Queued work goes on while you are away, within your plan's limits.
 
-1. Add two or more accounts on the app's Accounts page.
-2. Leave the Mac on. The daemon keeps running when the app's window is closed or the app quits.
-3. Queue tasks before you leave, each with a clear "done".
+1. Leave the Mac on. The daemon keeps running when the app's window is closed or the app quits.
+2. Queue tasks before you leave, each with a clear "done".
 
-During the night the daemon watches each account's usage. An agent that is working keeps going to
-the limit, and the transcript keeps its work. If its account hits the limit, the daemon either
-lets it wait until the window resets or moves it to an account with room, whichever costs less
-(see [how it works](how-it-works.md)). A closed session is resumed when work arrives for it. In the
-morning Requests holds what finished, what was refused, and the decisions waiting for you.
+An agent that reaches its plan's limit stops; the transcript keeps its work and it goes on when the
+window resets (see [how it works](how-it-works.md)). A closed session is resumed when work arrives
+for it. In the morning Requests holds what finished, what was refused, and the decisions waiting for you.
 
 ## A workspace of its own
 

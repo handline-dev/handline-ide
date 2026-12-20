@@ -42,7 +42,7 @@ How agents are placed is each person's own choice for their own accounts (`accou
 only by that person): `auto` places each start on the account with room and moves an agent off an
 account near its wall; `manual`, the default, never does, and an agent stays on its account and
 waits at its wall. A person's move still goes. A person is asked once their second account is
-added.
+added. Check that your providers' terms allow this for your accounts.
 
 ## When an account runs out
 
@@ -50,7 +50,8 @@ A working agent keeps going until it hits the limit. A turn that ends on the usa
 reading at the wall, means the account is out. Nothing is lost, because the session transcript
 keeps the work. An account the daemon cannot read is not treated as out.
 
-When an account is out, the daemon compares costs (`go/scheduler/staymove`):
+By default an agent stays on its account and waits for the reset. With automatic placement turned
+on, the daemon compares costs when an account is out (`go/scheduler/staymove`):
 
 - An idle agent stays where it is. A move is for work that is waiting.
 - An agent whose account resets soon waits for it, if its prompt cache will still be warm then.

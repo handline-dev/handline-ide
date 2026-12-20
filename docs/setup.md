@@ -46,8 +46,8 @@ therefore still writes there.
 ## Accounts
 
 Add each account in the app's Accounts page. Adding one registers the name and then starts Claude's
-own login, which you complete yourself. Use a different login for each account, because that is how
-you get more usage windows. An account registered without a login is logged in from the same page later.
+own login, which you complete yourself. Add each account you hold, such as your own plan or a seat
+your organisation gives you. Each account is a login of its own. An account registered without a login is logged in from the same page later.
 
 `hl` never copies credentials. They stay in Claude's own config directory for the account, under
 `~/.handline/accounts/`. A refresh token works once and then rotates, so two copies of one login

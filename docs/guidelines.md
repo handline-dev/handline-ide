@@ -73,7 +73,8 @@ Agents should not guess on your behalf, and they should not stop silently.
 - Pick the smallest model that does the job. Use `--model haiku` for note-taking agents and a
   larger one where mistakes are costly.
 - `--effort` changes the cost of every turn. Raise it for an agent that needs it, not for the team.
-- Spread agents over accounts.
+- Keep each agent on the account its work belongs to: your own plan for your work, a seat your
+  company gives you for its work.
 - Let idle sessions close. A closed session gives up its terminal, keeps its account and
   resumes on demand. An idle open one holds a few hundred megabytes of memory.
 
