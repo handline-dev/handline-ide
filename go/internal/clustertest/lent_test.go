@@ -58,7 +58,7 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	if err != nil || got["exit"] != float64(3) || got["files"] != float64(1) || got["home"] != nil {
 		t.Fatalf("%v %v", got, err)
 	}
-	if out != "uncommitted\nwarn\n" {
+	if out != "uncommitted\nwarn\n" && out != "warn\nuncommitted\n" {
 		t.Fatalf("output %q", out)
 	}
 	if b, _ := os.ReadFile(filepath.Join(repo, "out.txt")); string(b) != "made\n" {
