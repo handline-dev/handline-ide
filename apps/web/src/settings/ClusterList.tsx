@@ -59,7 +59,7 @@ export function ClusterRow({
     setRestarting(true);
     void (shell()?.updateAct?.('restart') ?? Promise.resolve()).catch(refused).finally(() => setRestarting(false));
   };
-  const behind = hasUpdate(r);
+  const behind = hasUpdate(r) && r.may.includes('update');
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);

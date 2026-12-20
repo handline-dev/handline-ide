@@ -128,3 +128,17 @@ test('device.rename gives a device the one name node.status shows, and refuses a
   await assert.rejects(client.call('device.rename', { device: 'd-mini', name: ' ', request_id: 'dr-3' }));
   client.close();
 });
+
+test("devices.list says what the owner may do on each device, and device.rename refuses another person's", async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'sharing');
+  await client.start();
+  const r = (await client.call('devices.list', {})) as { devices: { id: string; master?: boolean; may?: string[] }[] };
+  assert.deepEqual(r.devices.find((d) => d.master)!.may, ['update', 'switch', 'rename']);
+  assert.deepEqual(r.devices.find((d) => d.id === 'd-share-mina')!.may, ['remove']);
+  await assert.rejects(
+    client.call('device.rename', { device: 'd-share-mina', name: 'Mine', request_id: 'dr-4' }),
+    (e: RpcError) => e.data?.gate === 'person',
+  );
+  client.close();
+});

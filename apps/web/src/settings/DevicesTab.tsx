@@ -33,7 +33,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
     <>
       <MenuItem onClick={open}>Open</MenuItem>
       {renames && <MenuItem onClick={() => void askRename(r, (name) => q.rename(r, name))}>Rename…</MenuItem>}
-      {r.runner && r.mine && (
+      {r.runner && r.may.includes('switch') && (
         <>
           <MenuSeparator />
           {r.on ? (
@@ -49,7 +49,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
           )}
         </>
       )}
-      {!r.master && (
+      {r.may.includes('remove') && (
         <>
           <MenuSeparator />
           <MenuItem danger onClick={() => confirmRevoke({ anchor: null, rows: [r], revoke: q.revoke })}>
@@ -113,6 +113,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
   const joinedId = cluster || (ownJoined ? '' : null);
   const old = q.rows.filter((r) => r.stale);
+  const removable = old.filter((r) => r.may.includes('remove'));
   const behind = q.rows.some((r) => r.online && hasUpdate(r));
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">
@@ -170,9 +171,14 @@ export function DevicesTab({ open: start }: { open?: string }) {
               <ChevronRight size={14} className={showOld ? 'rotate-90' : ''} />
               {old.length} not seen for over 30 days
             </button>
-            <Button disabled={q.pending !== null} onClick={(e) => confirmRevoke({ anchor: e.currentTarget, rows: old, revoke: q.revoke })}>
-              Remove all {old.length}
-            </Button>
+            {removable.length > 0 && (
+              <Button
+                disabled={q.pending !== null}
+                onClick={(e) => confirmRevoke({ anchor: e.currentTarget, rows: removable, revoke: q.revoke })}
+              >
+                Remove all {removable.length}
+              </Button>
+            )}
           </div>
           <Unfold open={showOld}>{list(old)}</Unfold>
         </div>

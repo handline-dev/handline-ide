@@ -20,7 +20,7 @@ export function CpuMenu({ row, q, trigger }: { row: DeviceRow; q: ReturnType<typ
         <MenuItem
           key={l.label}
           checked={l.pct === limit}
-          disabled={!row.mine}
+          disabled={!row.may.includes('switch')}
           onClick={() => void q.setCpuLimit(row, l.pct).catch(refused)}
         >
           {l.label}

@@ -88,7 +88,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                     />
                   </label>
                 )}
-                {!row.master && (
+                {(row.may.includes('make_main') || row.may.includes('remove')) && (
                   <Menu
                     side="bottom"
                     align="end"
@@ -98,7 +98,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                       </IconButton>
                     }
                   >
-                    {row.runner && row.mine && (owner || (row.here && cluster)) && (
+                    {row.may.includes('make_main') && (owner || (row.here && cluster)) && (
                       <MenuItem
                         disabled={q.pending !== null || row.state === 'offline' || !row.on}
                         onClick={() => more.current && confirmMakeMaster(more.current, row.name, () => q.makeMaster(row))}
@@ -106,12 +106,14 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                         Make main…
                       </MenuItem>
                     )}
-                    <MenuItem
-                      danger
-                      onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
-                    >
-                      Remove…
-                    </MenuItem>
+                    {row.may.includes('remove') && (
+                      <MenuItem
+                        danger
+                        onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
+                      >
+                        Remove…
+                      </MenuItem>
+                    )}
                   </Menu>
                 )}
               </>

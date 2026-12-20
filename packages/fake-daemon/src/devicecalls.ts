@@ -47,6 +47,7 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       const named = host.devices.filter((d) => d.name === p.device);
       const dev = host.devices.find((d) => d.id === p.device) ?? (named.length === 1 ? named[0] : undefined);
       if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
+      if ((dev.person ?? OWNER) !== OWNER) throw refused({ gate: 'person', reason: 'only the person whose device it is renames it' });
       if (host.devices.some((d) => d !== dev && d.name.toLowerCase() === name.toLowerCase()))
         throw refused({ gate: 'name', reason: `Another device is called ${name}` });
       dev.name = name;

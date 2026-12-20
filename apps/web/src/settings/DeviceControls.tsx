@@ -90,7 +90,7 @@ export function confirmOff({
   });
 }
 
-/** A device's On/Off switch: only its own person sets it; one that cannot work, or the master's before it has a device, is disabled. */
+/** A device's On/Off switch: only a caller the daemon allows sets it; one that cannot work, or the master's before it has a device, is disabled. */
 export function OnSwitch({
   row,
   setOn,
@@ -109,7 +109,7 @@ export function OnSwitch({
     <Toggle
       on={!!row.on}
       label={`${row.name}: On or Off`}
-      disabled={busy || !row.mine || (!row.on && blocksTurnOn(row.blockers)) || !isPaired(row)}
+      disabled={busy || !row.may.includes('switch') || (!row.on && blocksTurnOn(row.blockers)) || !isPaired(row)}
       onChange={flip}
     />
   );

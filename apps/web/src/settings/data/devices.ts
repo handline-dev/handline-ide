@@ -263,7 +263,7 @@ export function useDevices() {
     setCpuLimit: (row: DeviceRow, pct: CpuLimit) => setNode(row, 'cpu_limit_pct', pct),
     /** How many machines are On: switching off the last one asks as All devices does. */
     onCount: rows.filter((r) => r.on).length,
-    canRename: isPaired,
+    canRename: (row: DeviceRow) => row.may.includes('rename'),
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
     update: (row: DeviceRow) => said(() => update.mutateAsync({ device: row.id })),
