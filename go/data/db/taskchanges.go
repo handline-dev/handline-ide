@@ -31,7 +31,7 @@ func RecordTaskChange(q Q, c RecordedChange, at int64) error {
 			return err
 		}
 	}
-	return nil
+	return recordTaskBranch(q, c, at)
 }
 
 // TaskChangeOf is task tid's recorded change; nil when none was recorded.
