@@ -277,6 +277,49 @@ func TestForYouTellsEachPersonTheirOwn(t *testing.T) {
 	}
 }
 
+// A task coming to wait on a person, or ceasing to (put off, back, answered), is one people.changed, as people.list counts the waits between people; a view change
+// that opens nothing tells none.
+func TestForYouTellsPeopleWhenATaskWaitsOrStops(t *testing.T) {
+	d, l := rig(t)
+	w := &ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}
+	told := 0
+	scan := func() int {
+		t.Helper()
+		if err := w.Scan(d, l.Append); err != nil {
+			t.Fatal(err)
+		}
+		got, err := l.Since(0, []string{"people"}, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := len(got) - told
+		told = len(got)
+		return n
+	}
+	scan()
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'w', 'boss', 1, 'boss'); "+
+		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'decide', 'boss', 1)")
+	if n := scan(); n != 1 {
+		t.Fatalf("a task came to wait: %d people.changed", n)
+	}
+	exec(t, d, "UPDATE tasks SET title = 'pick one' WHERE id = 1")
+	if n := scan(); n != 0 {
+		t.Fatalf("a title changed: %d people.changed", n)
+	}
+	exec(t, d, `INSERT INTO prefs(person, nav, updated_at) VALUES('p1', '{"later":{"task:1":{"at":"2099-01-01T00:00:00Z","until":"2099-01-02T00:00:00Z"}}}', 0)`)
+	if n := scan(); n != 1 {
+		t.Fatalf("the task was put off: %d people.changed", n)
+	}
+	exec(t, d, "DELETE FROM prefs")
+	if n := scan(); n != 1 {
+		t.Fatalf("the task came back: %d people.changed", n)
+	}
+	exec(t, d, "DELETE FROM task_turns WHERE task_id = 1")
+	if n := scan(); n != 1 {
+		t.Fatalf("a task stopped waiting: %d people.changed", n)
+	}
+}
+
 // A push note has no directory: an opened item's title names the refs in it, and its agent comes with the name the person uses.
 func TestForYouOpenedNamesItsAgentAndRefs(t *testing.T) {
 	d, l := rig(t)

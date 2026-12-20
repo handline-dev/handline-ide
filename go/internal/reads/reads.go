@@ -198,7 +198,7 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("stats.get", rpc.Method{Handler: e.statsGet, Read: true})
 	s.Register("stats.outlook", rpc.Method{Handler: e.statsOutlook, Read: true})
 	s.Register("team.get", rpc.Method{Handler: e.teamGet, Read: true})
-	s.Register("people.list", rpc.Method{Handler: e.peopleList, Read: true})
+	s.Register("people.list", rpc.Method{Handler: e.asCaller((*Env).peopleList), Read: true})
 	s.Register("workspaces.list", rpc.Method{Handler: e.workspacesList, Read: true})
 	s.Register("node.status", rpc.Method{Handler: e.nodeStatus, Read: true})
 	s.Register("workspace.rules", rpc.Method{Handler: e.workspaceRules, Read: true})

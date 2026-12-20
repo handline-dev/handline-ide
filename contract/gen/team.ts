@@ -217,6 +217,13 @@ export type Person = {
   };
   /** What the person is drawn as in the Town, in the same form as an agent's look; they pick it themself (person.set_look). Absent until picked. */
   look?: AgentLook;
+  /** The tasks that wait between this person and the person reading: a task waits on someone while it is an item of their For you that is not put off (for_you), the one verdict every read takes. The same numbers for a row and the person's card. Absent from the reader's own row and a removed person's. people.changed follows a task coming to wait on a person or ceasing to. */
+  waits?: {
+    /** The tasks this person asked for (opened, or answers to them) that wait on the reader. */
+    on_you: number;
+    /** The tasks the reader asked for that wait on this person. */
+    on_them: number;
+  };
 };
 
 export type Workspace = {

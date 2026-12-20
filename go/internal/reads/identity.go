@@ -90,7 +90,8 @@ func lookView(l team.Look) map[string]any {
 	return look
 }
 
-// peopleList is people.list: every person, by key.
+// peopleList is people.list: every person, by key, and with each other person who is not removed the tasks that wait between them and
+// the person the reads are for (peopleWaits).
 func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 	mainOwner, mainAccount, err := e.mainAccount()
 	if err != nil {
@@ -101,7 +102,8 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	defer rs.Close()
-	people := []any{}
+	people := []map[string]any{}
+	var others []string // the people the waits are counted with
 	for rs.Next() {
 		var id int64
 		var name, role string
@@ -145,8 +147,24 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 			}
 		}
 		people = append(people, person)
+		if !removed {
+			others = append(others, key)
+		}
 	}
-	return map[string]any{"people": people}, rs.Err()
+	if err := rs.Err(); err != nil {
+		return nil, err
+	}
+	rs.Close() // the waits read the database again
+	waits, err := e.peopleWaits(others)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range people {
+		if w, ok := waits[p["key"].(string)]; ok {
+			p["waits"] = w
+		}
+	}
+	return map[string]any{"people": people}, nil
 }
 
 // mainAccount is the main computer's own sign-in and the person it is the account of, its first owner; "" while it is signed out.

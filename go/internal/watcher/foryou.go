@@ -71,18 +71,26 @@ func (w *ForYou) Scan(_ *sql.DB, emit Emit) error {
 	if w.seen == nil {
 		w.seen, w.asked, w.view, w.sent = map[string]map[string]map[string]any{}, map[string]map[string]string{}, map[string]string{}, map[string]map[string]any{}
 	}
+	moved := false
 	for _, p := range people {
-		if err := w.scan(p, emit); err != nil {
+		m, err := w.scan(p, emit)
+		if err != nil {
 			return err
 		}
+		moved = moved || m
+	}
+	if moved { // people.list counts the tasks that wait between two people from these items
+		_, err := emit(stream.Entry{Topic: "people", Type: "people.changed", Data: map[string]any{}})
+		return err
 	}
 	return nil
 }
 
-func (w *ForYou) scan(person string, emit Emit) error {
+// scan tells person's changes, and says whether a task came to wait on them or stopped.
+func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 	items, _, err := w.Reads.For(person).ForYou()
 	if err != nil {
-		return err
+		return false, err
 	}
 	now := map[string]map[string]any{}
 	for _, it := range items {
@@ -96,24 +104,24 @@ func (w *ForYou) scan(person string, emit Emit) error {
 			var q string
 			err := w.Reads.DB.QueryRow("SELECT "+db.TurnAskSQL("u")+" FROM task_turns u WHERE task_id = ? AND agent = ?", it["id"], person).Scan(&q)
 			if err != nil && err != sql.ErrNoRows {
-				return err
+				return false, err
 			}
 			asked[k] = q
 		}
 	}
 	view, err := w.Reads.For(person).RequestsViewKey(items)
 	if err != nil {
-		return err
+		return false, err
 	}
 	before, askedBefore, viewBefore := w.seen[person], w.asked[person], w.view[person]
 	if _, looked := w.seen[person]; !looked {
 		w.seen[person], w.asked[person], w.view[person] = now, asked, view
-		return nil
+		return false, nil
 	}
 	// every event is made before the state moves on: a read that fails leaves the next scan to tell them all
 	told, err := w.changes(person, before, now, askedBefore, asked)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if view != viewBefore {
 		if len(told) == 0 {
@@ -121,7 +129,7 @@ func (w *ForYou) scan(person string, emit Emit) error {
 		}
 		reqs, err := w.Reads.For(person).RequestsNow(items)
 		if err != nil {
-			return err
+			return false, err
 		}
 		told[len(told)-1].Data.(map[string]any)["requests"] = requestsChange(w.sent[person], reqs)
 		w.sent[person] = reqs
@@ -130,10 +138,24 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	for _, e := range told {
 		if _, err := emit(e); err != nil {
 			delete(w.sent, person) // a change no client was sent is not one to start from: the next carries every row
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return tasksMoved(before, now), nil
+}
+
+// tasksMoved is whether the tasks that wait on the person (reads.WaitsOn) differ between items before and now.
+func tasksMoved(before, now map[string]map[string]any) bool {
+	waiting := func(items map[string]map[string]any) map[int64]bool {
+		out := map[int64]bool{}
+		for _, it := range items {
+			if task, waits := reads.WaitsOn(it); waits {
+				out[task] = true
+			}
+		}
+		return out
+	}
+	return !maps.Equal(waiting(before), waiting(now))
 }
 
 // changes is the for_you events of person's items going from before to now: each closed, each opened, and each task whose question
