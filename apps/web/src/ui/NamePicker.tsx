@@ -1,9 +1,11 @@
 import { useState, type ReactElement, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { rankNames } from '#src/ui/rankNames.ts';
 
 /** Picks one of `everyone`: a search over all of them, and before typing the short list `likely`. A click or Enter picks; arrows move.
- *  `label` names one, `words` is what a search looks in (its label by default), `note` says something short beside it. */
+ *  `label` names one, `words` is what a search looks in (its label by default), `note` says something short beside it,
+ *  `own` marks the view's own workspace's, which a search lists first among equal matches. */
 export function NamePicker({
   trigger,
   everyone,
@@ -11,6 +13,7 @@ export function NamePicker({
   label,
   words = label,
   note,
+  own,
   placeholder = 'Find someone',
   onPick,
 }: {
@@ -20,6 +23,7 @@ export function NamePicker({
   label: (name: string) => string;
   words?: (name: string) => string;
   note?: (name: string) => string | undefined;
+  own?: (name: string) => boolean;
   placeholder?: string;
   onPick: (name: string) => void;
 }) {
@@ -27,7 +31,7 @@ export function NamePicker({
   const [find, setFind] = useState('');
   const [at, setAt] = useState(0);
   const q = find.trim().toLowerCase();
-  const names = q ? everyone.filter((n) => words(n).toLowerCase().includes(q)).slice(0, 8) : likely;
+  const names = q ? rankNames(everyone, q, { words, own }).slice(0, 8) : likely;
   const pick = names[Math.min(at, names.length - 1)];
   const choose = (to = pick) => {
     setShown(false);

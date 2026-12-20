@@ -3,7 +3,8 @@ import { withImages } from '@handline/app-core/shared';
 import { knownAttachments, useAgents, useNameOf, useWrite } from '@handline/app-data';
 import { ArrowRight, ChevronDown, Paperclip, Plus } from 'lucide-react';
 import { useKept } from '@handline/app-react';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { PaneAgent } from '#src/layout/openTab.tsx';
 import { FolderChip, UploadChip, useAttachments } from '#src/chat/attachments.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -17,7 +18,12 @@ const TITLE_MAX = 80;
 
 /** The button on the Tasks tab's filter row; `agent` is the one the tab names, picked to start with. */
 export function NewTaskButton({ agent, onGiven }: { agent: string | null; onGiven: () => void }) {
-  const open = () => void openModal<boolean>((close) => <NewTask agent={agent} close={close} />).then((given) => given && onGiven());
+  // The workspace the tab is seen from: its agents read bare in the picker and come first in a search.
+  const pane = useContext(PaneAgent);
+  const seenFrom = agent ?? pane;
+  const here = useAgents().data?.agents.find((a) => a.key === seenFrom)?.workspace;
+  const open = () =>
+    void openModal<boolean>((close) => <NewTask agent={agent} here={here} close={close} />).then((given) => given && onGiven());
   return (
     <Button size="md" variant="ghost" icon={<Plus size={14} />} className="ml-auto" onClick={open}>
       New task
@@ -25,7 +31,7 @@ export function NewTaskButton({ agent, onGiven }: { agent: string | null; onGive
   );
 }
 
-function NewTask({ agent, close }: { agent: string | null; close: (given?: boolean) => void }) {
+function NewTask({ agent, here, close }: { agent: string | null; here?: string; close: (given?: boolean) => void }) {
   const [to, setTo] = useKept('new-task:to', agent);
   // Kept as the files are: closed without giving, the next New task opens with them.
   const [title, setTitle, dropTitle] = useKept('new-task:title', '', { persist: true });
@@ -90,7 +96,7 @@ function NewTask({ agent, close }: { agent: string | null; close: (given?: boole
       <FileDropArea take={attach.add} className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-muted">To</span>
-          <ToPicker to={to} onPick={setTo} />
+          <ToPicker to={to} here={here} onPick={setTo} />
         </div>
         <Field label="Title">
           <Input autoFocus value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
@@ -123,9 +129,10 @@ function NewTask({ agent, close }: { agent: string | null; close: (given?: boole
   );
 }
 
-function ToPicker({ to, onPick }: { to: string | null; onPick: (to: string) => void }) {
-  const nameOf = useNameOf();
-  const everyone = (useAgents().data?.agents ?? []).map((a) => a.key);
+function ToPicker({ to, here, onPick }: { to: string | null; here?: string; onPick: (to: string) => void }) {
+  const nameOf = useNameOf(here);
+  const agents = useAgents().data?.agents ?? [];
+  const everyone = agents.map((a) => a.key);
   return (
     <NamePicker
       trigger={
@@ -140,6 +147,7 @@ function ToPicker({ to, onPick }: { to: string | null; onPick: (to: string) => v
       everyone={everyone}
       likely={everyone.slice(0, LIKELY)}
       label={nameOf}
+      own={(k) => !!here && agents.find((a) => a.key === k)?.workspace === here}
       onPick={onPick}
     />
   );

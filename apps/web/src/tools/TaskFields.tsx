@@ -7,7 +7,7 @@ import { useMe, useKept } from '@handline/app-react';
 import { ChevronDown, Flag, Hourglass, Timer, User } from 'lucide-react';
 import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
 import { HelperTag } from '#src/ui/HelperTag.tsx';
-import { useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
+import { useContext, useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import type { Seat } from '#src/tools/TaskAlongside.tsx';
@@ -16,6 +16,7 @@ import { TaskSpend } from '#src/tools/TaskSpend.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { Who } from '#src/ui/Who.tsx';
+import { PaneAgent } from '#src/layout/openTab.tsx';
 
 const PRIORITIES = [1, 2, 3] as const;
 const TIME_BOXES = ['30m', '1h', '2h', '4h', '8h'];
@@ -87,8 +88,11 @@ function Assignee({ t, open, seat }: { t: TaskDetail; open: boolean; seat: Seat 
  * workspace, me, the owner now). A click or Enter picks; arrows move. */
 export function AssignPicker({ t, trigger, onPick }: { t: TaskDetail; trigger: ReactElement; onPick: (to: string) => void }) {
   const me = useMe();
-  const nameOf = useNameOf();
   const agents = useAgents().data?.agents ?? [];
+  // The workspace the pane is seen from, else the task's own: its agents read bare and come first in a search.
+  const seenFrom = useContext(PaneAgent) ?? t.to;
+  const here = agents.find((a) => a.key === seenFrom)?.workspace;
+  const nameOf = useNameOf(here);
   const directory = useDirectory();
   const own = (k: string) => ownerOf(directory, k);
   const groups = assignGroups(t, agents, { me, own });
@@ -102,6 +106,7 @@ export function AssignPicker({ t, trigger, onPick }: { t: TaskDetail; trigger: R
       label={(n) => (n === me ? 'Me' : nameOf(n))}
       words={(n) => (n === me ? `${nameOf(n)} me` : nameOf(n))}
       note={(n) => (n === to ? 'Now' : undefined)}
+      own={(n) => !!here && agents.find((a) => a.key === n)?.workspace === here}
       onPick={onPick}
     />
   );
