@@ -4,7 +4,6 @@
 import { keptMarks, markStarts, markedText, type Mark } from '@handline/app-core/shared';
 import { keptState, useUploadImage } from '@handline/app-data';
 import { Code, X } from 'lucide-react';
-import { useEffect, useRef, type RefObject } from 'react';
 import type { MarkedPicture } from '#src/viewer/ImageViewer.tsx';
 import { bake } from '#src/viewer/bake.ts';
 
@@ -13,27 +12,7 @@ export type MarkedDraft = { key: number; name: string; source: Blob; url: string
 
 let nextKey = 1;
 const useHeld = keptState<{ list: MarkedDraft[] }>(() => ({ list: [] }));
-// Each box's open composers, newest last: an ask to send goes to the newest only, so a chat open in two panes sends once.
-const senders = new Map<string, RefObject<() => void>[]>();
-const askSend = (box: string) => setTimeout(() => senders.get(box)?.at(-1)?.current());
-
-/** The composer of `box` sends when a viewer asks (Cmd+Enter), with its state as it is then. */
-export function useSendOnAsk(box: string, send: () => void) {
-  const ref = useRef(send);
-  useEffect(() => {
-    ref.current = send;
-  });
-  useEffect(() => {
-    senders.set(box, [...(senders.get(box) ?? []), ref]);
-    return () =>
-      void senders.set(
-        box,
-        (senders.get(box) ?? []).filter((r) => r !== ref),
-      );
-  }, [box]);
-}
-
-/** A box's marked pictures. `add` with `send` asks the box to send at once (Cmd+Enter in the viewer). */
+/** A box's marked pictures. */
 export function useMarked(box: string) {
   const held = useHeld(box);
   const { list } = held.state;
@@ -43,7 +22,7 @@ export function useMarked(box: string) {
     list,
     /** Kept marks across the chips: where a picture marked next starts its numbers. */
     count: list.reduce((n, d) => n + keptMarks(d.marks).length, 0),
-    add: (marked: MarkedPicture[], send = false) => {
+    add: (marked: MarkedPicture[]) => {
       held.set((s) => ({
         list: [
           ...s.list,
@@ -57,11 +36,9 @@ export function useMarked(box: string) {
           })),
         ],
       }));
-      if (send) askSend(box);
     },
-    remark: (changes: Map<number, Mark[]>, send = false) => {
+    remark: (changes: Map<number, Mark[]>) => {
       held.set((s) => ({ list: s.list.map((d) => (changes.has(d.key) ? { ...d, marks: changes.get(d.key)! } : d)) }));
-      if (send) askSend(box);
     },
     remove: (key: number) =>
       held.set((s) => {

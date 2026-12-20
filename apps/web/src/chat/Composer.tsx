@@ -15,8 +15,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
-import { MarkedChip, useBakeMarked, useSendOnAsk } from '#src/chat/marked.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { MarkedChip, useBakeMarked } from '#src/chat/marked.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { FolderChip, UploadChip, type Attachments } from '#src/chat/attachments.tsx';
 import { readDropped } from '#src/ui/fileDrop.tsx';
@@ -147,17 +146,15 @@ export function Composer({
       },
     );
   };
-  // Cmd+Enter in the viewer asks for a send once its marks are in the box.
-  useSendOnAsk(attach.marked.box, () => (ready ? submit() : toast('Files still uploading', { tone: 'warning' })));
   // The viewer's pictures in the order their numbers run: the marked ones with their marks to change, then those going up, which
   // join the end once marked.
   const viewed = [...marked.map((d) => ({ url: d.url, name: d.name })), ...shown.map((d) => ({ url: d.preview, name: d.name }))];
-  const takeViewed = (out: MarkedPicture[], send: boolean) => {
+  const takeViewed = (out: MarkedPicture[]) => {
     const changes = new Map(out.filter((m) => m.index < marked.length).map((m) => [marked[m.index].key, m.marks]));
     const fresh = out.filter((m) => m.index >= marked.length && m.marks.length);
     for (const m of fresh) attach.remove(shown[m.index - marked.length].key);
-    attach.marked.remark(changes, send && !fresh.length);
-    if (fresh.length) attach.marked.add(fresh, send);
+    attach.marked.remark(changes);
+    if (fresh.length) attach.marked.add(fresh);
   };
   const submitDraft = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -227,7 +224,6 @@ export function Composer({
               onClose={() => setViewing(null)}
               seed={marked.map((d) => d.marks)}
               pen
-              canSend
               onMarked={takeViewed}
             />
           )}

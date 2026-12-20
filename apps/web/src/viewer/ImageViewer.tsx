@@ -40,13 +40,12 @@ export function ImageViewer({
   seed,
   from = 0,
   pen: penAtOpen = false,
-  canSend = false,
 }: {
   pictures: Picture[];
   start?: number;
   onClose: () => void;
-  /** Takes the marked pictures on Done (`send` on Cmd+Enter); without it the viewer only shows. */
-  onMarked?: (marked: MarkedPicture[], send: boolean) => void;
+  /** Takes the marked pictures on Done (Cmd+Enter too); without it the viewer only shows. */
+  onMarked?: (marked: MarkedPicture[]) => void;
   doneLabel?: string;
   /** The done button shows with no mark too, and hands the pictures over as they are (a screenshot sent to the chat). */
   sendBare?: boolean;
@@ -56,8 +55,6 @@ export function ImageViewer({
   from?: number;
   /** The pen is on as the viewer opens (a picture about to be sent). */
   pen?: boolean;
-  /** Cmd+Enter sends the message; without it Cmd+Enter is Done. */
-  canSend?: boolean;
 }) {
   const [at, setAt] = useState(Math.min(start, pictures.length - 1));
   const pic = pictures[at];
@@ -94,7 +91,7 @@ export function ImageViewer({
     if (image.current) images.current[at] = image.current;
   });
 
-  const done = async (send: boolean) => {
+  const done = async () => {
     const out: MarkedPicture[] = [];
     for (const [i, p] of pictures.entries()) {
       const m = keptMarks(stateOf(states, i).marks);
@@ -111,23 +108,23 @@ export function ImageViewer({
         const source = img && (await bake(img, [], 0));
         if (source) out.push({ picture: p, index: i, marks: [], source });
       }
-    onMarked?.(out, send);
+    onMarked?.(out);
     onClose();
   };
 
   const step = (by: number) => setAt((a) => Math.min(pictures.length - 1, Math.max(0, a + by)));
-  const live = useRef({ step, dispatch, canMark, url, done, canSend });
-  useEffect(() => void (live.current = { step, dispatch, canMark, url, done, canSend }));
+  const live = useRef({ step, dispatch, canMark, url, done });
+  useEffect(() => void (live.current = { step, dispatch, canMark, url, done }));
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     root.current?.focus();
     const key = (e: KeyboardEvent) => {
-      const { step, dispatch, canMark, url, done, canSend } = live.current;
-      // Cmd+Enter, in a note too: the marks go into the message, and it is sent where the caller can.
-      const send = (e.metaKey || e.ctrlKey) && e.key === 'Enter';
-      if (send && canMark && !e.isComposing) {
+      const { step, dispatch, canMark, url, done } = live.current;
+      // Cmd+Enter, in a note too, is Done: the marks go into the message, which is not sent.
+      const finish = (e.metaKey || e.ctrlKey) && e.key === 'Enter';
+      if (finish && canMark && !e.isComposing) {
         e.preventDefault();
-        return void done(canSend);
+        return void done();
       }
       if (e.target instanceof Element && e.target.closest('input, textarea')) return;
       // Letters by the key pressed (letterOf): with a Korean input on, M types another letter.
@@ -239,13 +236,7 @@ export function ImageViewer({
         {canMark && (kept > 0 || sendBare || (seed && Object.keys(states).length > 0)) && (
           <>
             {kept > 0 && <span className="tabular-nums">{count(kept, 'comment')}</span>}
-            <Button
-              variant="primary"
-              icon={<SendHorizontal />}
-              title={canSend ? `${doneLabel} (⌘Enter sends)` : `${doneLabel} (⌘Enter)`}
-              onClick={() => void done(false)}
-              className="h-8"
-            >
+            <Button variant="primary" icon={<SendHorizontal />} title={`${doneLabel} (⌘Enter)`} onClick={() => void done()} className="h-8">
               {doneLabel}
             </Button>
           </>

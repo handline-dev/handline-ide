@@ -121,14 +121,14 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
     const id = page.id();
     if (id !== null) void shell()?.webTabDevTools?.(id);
   };
-  const sendMarked = (marked: MarkedPicture[], send: boolean) => {
+  const sendMarked = (marked: MarkedPicture[]) => {
     if (!shot || !agent) return;
     // The chat is brought up first, so a chat it mounts is the one that takes the picture.
     openTab(chatOf(agent), 'here');
     if (!shown) toast(`Sent to ${nameOf(agent)}`);
     // A picked element's details ride on its picture.
     const out = shot.note ? marked.map((m) => ({ ...m, note: shot.note })) : marked;
-    setTimeout(() => toChat(agent, out, send));
+    setTimeout(() => toChat(agent, out));
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={keys}>
@@ -196,7 +196,6 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
           doneLabel="Send to chat"
           sendBare
           pen
-          canSend
           onMarked={sendMarked}
         />
       )}

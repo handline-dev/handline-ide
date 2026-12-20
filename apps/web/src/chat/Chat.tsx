@@ -108,7 +108,7 @@ export function Chat({ agent }: { agent: string }) {
   useEffect(() => {
     marked.current = attach.marked;
   });
-  useEffect(() => takeToChat(agent, (m, send) => marked.current.add(m, send)), [agent]);
+  useEffect(() => takeToChat(agent, (m) => marked.current.add(m)), [agent]);
   // The message the next one replies to, picked by Reference or Quote.
   const [reply, setReply] = useKept<Reply | null>('reply', null);
   const alongside = useAlongside(agent);

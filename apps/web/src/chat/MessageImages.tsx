@@ -112,10 +112,9 @@ export function PicturesViewer({ pictures, open, onClose }: { pictures: Picture[
       pictures={pictures}
       start={start}
       onClose={onClose}
-      onMarked={reply ? (marked, send) => reply.marked.add(marked, send) : undefined}
+      onMarked={reply ? (marked) => reply.marked.add(marked) : undefined}
       doneLabel={reply?.label}
       from={reply?.marked.count}
-      canSend={!!reply}
     />
   );
 }

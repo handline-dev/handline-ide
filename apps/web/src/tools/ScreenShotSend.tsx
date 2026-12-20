@@ -12,9 +12,9 @@ export function ScreenShotSend({ agent, name, frame }: { agent: string; name: st
   const [shot, setShot] = useState<string | null>(null);
   // eslint-disable-next-line no-restricted-syntax -- sending a marked picture brings the chat up; no link is clicked
   const openTab = useOpenTab();
-  const send = (marked: MarkedPicture[], now: boolean) => {
+  const send = (marked: MarkedPicture[]) => {
     openTab(chatOf(agent), 'here');
-    setTimeout(() => toChat(agent, marked, now));
+    setTimeout(() => toChat(agent, marked));
   };
   return (
     <>
@@ -32,7 +32,6 @@ export function ScreenShotSend({ agent, name, frame }: { agent: string; name: st
           doneLabel="Send to chat"
           sendBare
           pen
-          canSend
           onMarked={send}
         />
       )}
