@@ -33,6 +33,7 @@ export function ClusterRow({
   busy,
   updating,
   afterMain,
+  withMain,
   lit,
 }: {
   r: DeviceRow;
@@ -43,6 +44,8 @@ export function ClusterRow({
   updating: boolean;
   /** Level with the main while the main has a newer version to take: the main's version and name, else null. */
   afterMain: { version: string; main: string } | null;
+  /** Other Macs install the main's release by themselves (update_with_main). */
+  withMain: boolean;
   /** Lit for a moment: it just joined. */
   lit: boolean;
 }) {
@@ -104,7 +107,13 @@ export function ClusterRow({
               </Button>
             </span>
           ) : behind || restart ? (
-            <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={restarting} onClick={press}>
+            <Button
+              icon={restart ? <RefreshCw /> : <Download />}
+              disabled={busy}
+              busy={restarting}
+              onClick={press}
+              title={withMain && !restart && !r.master ? 'Updates itself when idle' : undefined}
+            >
               {restart ? 'Restart' : 'Update'}
             </Button>
           ) : (

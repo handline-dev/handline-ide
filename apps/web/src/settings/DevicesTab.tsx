@@ -22,6 +22,7 @@ import { useCluster, useClusterName, useOwnJoined } from '#src/connection/cluste
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { afterMain, hasUpdate, MASTER, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { Toggle } from '#src/ui/Toggle.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 
@@ -64,6 +65,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
 function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   const lit = useLitDevice({ id: r.id, here: r.here });
   const busy = [`on:${r.id}`, `revoke:${r.id}`].includes(q.pending ?? '');
+  const withMain = useSettings().data?.values.update_with_main;
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
       <ClusterRow
@@ -72,10 +74,24 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
         busy={busy}
         updating={q.pending === `update:${r.id}`}
         afterMain={afterMain(r, q.rows)}
+        withMain={!!withMain}
         lit={lit}
         update={() => q.update(r)}
       />
     </ContextMenu>
+  );
+}
+
+/** The owner's switch: other Macs install the main's release with the main. */
+function WithMain() {
+  const on = useSettings().data?.values.update_with_main ?? false;
+  const setOne = useSetOne();
+  const set = (next: boolean) => void setOne.setAsync('update_with_main', next).catch((e: unknown) => toastFailed('It was not changed', e));
+  return (
+    <span className="flex items-center gap-2 text-sm text-muted">
+      Update other Macs with the main
+      <Toggle label="Update other Macs with the main" on={!!on} onChange={set} />
+    </span>
   );
 }
 
@@ -113,7 +129,9 @@ export function DevicesTab({ open: start }: { open?: string }) {
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
   const joinedId = cluster || (ownJoined ? '' : null);
   const old = q.rows.filter((r) => r.stale);
+  const offersAll = owner && q.updatable.length > 0;
   const behind = q.rows.some((r) => r.online && hasUpdate(r));
+  const latest = !offersAll && !q.newest && !behind && q.rows.length > 0;
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">
       <ClusterHead />
@@ -139,20 +157,16 @@ export function DevicesTab({ open: start }: { open?: string }) {
         </div>
       }
     >
-      <div className="flex min-h-8 items-center gap-2">
+      <div className="flex min-h-8 items-center gap-4">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
-        {q.updatable.length > 0 && owner ? (
-          <UpdateAll q={q} />
-        ) : (
-          !q.newest &&
-          !behind &&
-          q.rows.length > 0 && (
-            <span className="flex items-center gap-1 text-sm text-success">
-              <Check size={14} />
-              Latest
-            </span>
-          )
+        {latest && (
+          <span className="flex items-center gap-1 text-sm text-success">
+            <Check size={14} />
+            Latest
+          </span>
         )}
+        {owner && <WithMain />}
+        {offersAll && <UpdateAll q={q} />}
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
       {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}
