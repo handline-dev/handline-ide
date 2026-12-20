@@ -29,7 +29,7 @@ Repos.
 
 ### `repos.recent`
 
-Git folders under the person's home not in repos.list, for the first-run repo pick: at most 12, newest first. Found by folder stats alone, up to three levels below home, within about 300 ms; no symlink, other volume, dot folder, app bundle, media library, ~/Documents, ~/Desktop, ~/Downloads, ~/Library, ~/Pictures, ~/Music, ~/Movies or ~/Applications is entered.
+Git folders not in repos.list, for the first-run repo pick. First the ones the person ran Claude Code or Codex sessions in over the last 30 days, most sessions first, at most 12: read from ~/.claude/projects and ~/.codex/sessions, only each session's folder and its file's time, never what was said; a linked worktree counts as its main checkout. Then, from a scan of the home folder, at most 12 more, newest first: found by folder stats alone, up to three levels below home, within about 300 ms; no symlink, other volume, dot folder, app bundle, media library, ~/Documents, ~/Desktop, ~/Downloads, ~/Library, ~/Pictures, ~/Music, ~/Movies or ~/Applications is entered.
 
 ### `repo.facts`
 

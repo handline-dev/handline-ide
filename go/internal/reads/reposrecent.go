@@ -10,7 +10,9 @@ import (
 
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
 
 const (
@@ -36,14 +38,34 @@ type recentFolder struct {
 }
 
 func (e *Env) reposRecent(_ *rpc.Conn, _ map[string]any) (any, error) {
-	deadline := time.Now().Add(recentBudget)
 	known := map[string]bool{}
 	for _, p := range worktreeprune.Repos(e.Home) {
 		known[realpath(p)] = true
 	}
+	home := realpath(paths.UserHome())
+	st := protected.New(e.Home)
 	out := []any{}
-	for _, f := range recentRepos(realpath(paths.UserHome()), known, deadline) {
-		out = append(out, map[string]any{"path": f.path, "name": f.name, "touched_at": ts(f.touched.Unix())})
+	picked := 0
+	row := func(f sessionFolder) {
+		setup, saved := worktreesetup.Get(st, f.path), true
+		if setup.Empty() {
+			setup, saved = worktreesetup.Propose(f.path), false
+		}
+		pick := f.sessions >= sessionPicked && picked < sessionPickMax
+		if pick {
+			picked++
+		}
+		out = append(out, map[string]any{"path": f.path, "name": f.name, "touched_at": ts(f.last.Unix()), "sessions_30d": f.sessions,
+			"picked": pick, "setup": map[string]any{"script": setup.Script, "copy": setup.Copy, "saved": saved}})
+	}
+	for _, f := range sessionFolders(home, time.Now()) {
+		if !known[f.path] {
+			known[f.path] = true
+			row(f)
+		}
+	}
+	for _, f := range recentRepos(home, known, time.Now().Add(recentBudget)) {
+		row(sessionFolder{path: f.path, name: f.name, last: f.touched})
 	}
 	return map[string]any{"folders": out}, nil
 }

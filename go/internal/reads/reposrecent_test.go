@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
 
 // fakeRepo makes dir a repo as the scan sees one: a .git folder with HEAD and index stamped at head and index.
@@ -52,8 +54,8 @@ func TestRecentReposFindsGitFoldersNewestFirstAndSkipsWhatItMustNotEnter(t *test
 	}
 	// A linked worktree's .git is a file: neither listed nor entered.
 	wt := filepath.Join(home, "wt")
-	os.MkdirAll(wt, 0o755)
-	os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: elsewhere"), 0o644)
+	noErr(t, os.MkdirAll(wt, 0o755))
+	noErr(t, os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: elsewhere"), 0o644))
 	fakeRepo(t, filepath.Join(wt, "sub"), at(9), at(9))
 	// A symlink to a folder holding a repo is not followed.
 	outside, _ := filepath.EvalSymlinks(t.TempDir())
@@ -92,18 +94,50 @@ func TestReposRecentServesTheUsersHomeLessTheKnownRepos(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(raw)
 	t.Setenv("HANDLINE_TEST_ROOT", raw)
 	at := time.Date(2026, 11, 7, 6, 30, 0, 0, time.UTC)
-	fakeRepo(t, filepath.Join(home, "mine"), at, at)
+	mine := filepath.Join(home, "mine")
+	fakeRepo(t, mine, at, at)
+	saved := worktreesetup.Setup{Script: "make deps", Copy: []string{}}
+	if err := worktreesetup.Put(protected.New(e.Home), mine, saved); err != nil {
+		t.Fatal(err)
+	}
 	known := filepath.Join(home, "taken")
 	fakeRepo(t, known, at, at)
 	addAgent(t, e, "alice", "")
 	teamtest.Set(t, e.Home, "alice", "repo", filepath.Join(raw, "taken")+"/")
+	// Six folders with 3 sessions each, one with 2, and the known one: five of the six are picked.
+	recent := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for i := range 7 {
+		repo := filepath.Join(home, "work", fmt.Sprintf("w%d", i))
+		fakeRepo(t, repo, at, at)
+		for s := range 3 - i/6 {
+			claudeSession(t, home, fmt.Sprintf("-w%d", i), fmt.Sprint(s), repo, recent.Add(time.Duration(7-i)*time.Minute))
+		}
+	}
+	noErr(t, os.WriteFile(filepath.Join(home, "work", "w0", "pnpm-lock.yaml"), nil, 0o644))
+	claudeSession(t, home, "-taken", "s", known, recent)
 
 	res, err := e.reposRecent(nil, map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"folders": []any{map[string]any{"path": filepath.Join(home, "mine"), "name": "mine", "touched_at": "2026-11-07T06:30:00Z"}}}
-	if !reflect.DeepEqual(res, want) {
-		t.Fatalf("repos.recent %v, want %v", res, want)
+	folders := res.(map[string]any)["folders"].([]any)
+	var got []string
+	for _, f := range folders {
+		row := f.(map[string]any)
+		got = append(got, fmt.Sprintf("%s %v %v", row["name"], row["sessions_30d"], row["picked"]))
+	}
+	want := []string{"w0 3 true", "w1 3 true", "w2 3 true", "w3 3 true", "w4 3 true", "w5 3 false", "w6 2 false", "mine 0 false"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rows %v, want %v", got, want)
+	}
+	first, last := folders[0].(map[string]any), folders[7].(map[string]any)
+	if s := first["setup"]; !reflect.DeepEqual(s, map[string]any{"script": "pnpm install", "copy": []string{}, "saved": false}) {
+		t.Fatalf("w0 setup %v, want pnpm install proposed", s)
+	}
+	if s := last["setup"]; !reflect.DeepEqual(s, map[string]any{"script": "make deps", "copy": []string{}, "saved": true}) {
+		t.Fatalf("mine setup %v, want its saved one kept", s)
+	}
+	if last["path"] != mine || last["touched_at"] != "2026-11-07T06:30:00Z" {
+		t.Fatalf("mine %v, want its path and HEAD time", last)
 	}
 }

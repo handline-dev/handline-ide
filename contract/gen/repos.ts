@@ -55,8 +55,13 @@ export type RecentFolder = {
   path: string;
   /** The folder's own name. */
   name: string;
-  /** The later mtime of its .git/HEAD and .git/index. */
+  /** A session folder's newest session; a scanned one's later mtime of its .git/HEAD and .git/index. */
   touched_at: Timestamp;
+  /** Claude Code and Codex sessions run in it over the last 30 days; 0 for a scanned folder. */
+  sessions_30d: number;
+  /** Ticked at first: 3 or more sessions_30d, the 5 with most at most. */
+  picked: boolean;
+  setup: ProposedSetup;
 };
 
 export type RepoFacts = {
@@ -73,6 +78,15 @@ export type RepoFacts = {
   todos: number;
   /** Files git status lists, untracked ones included. */
   uncommitted: number;
+};
+
+/** The worktree setup to offer for a folder (RepoSetup's script and copy). Proposed from the repo's own files when it has none: the install command of each lockfile at its top (pnpm-lock.yaml pnpm install, package-lock.json npm ci, yarn.lock yarn install, uv.lock uv sync, Gemfile.lock bundle install; joined by &&) and the .env files at its top git ignores, to copy. Nothing is saved: repo.set saves it once the person keeps the folder. */
+export type ProposedSetup = {
+  /** "" when no lockfile asks for one. */
+  script: string;
+  copy: string[];
+  /** True when it is the setup already kept for this folder: shown, not saved again. */
+  saved: boolean;
 };
 
 export interface ReposMethods {

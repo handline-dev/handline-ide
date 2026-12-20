@@ -218,13 +218,27 @@
      },
      "touched_at": {
       "$ref": "#/components/schemas/Timestamp",
-      "description": "The later mtime of its .git/HEAD and .git/index."
+      "description": "A session folder's newest session; a scanned one's later mtime of its .git/HEAD and .git/index."
+     },
+     "sessions_30d": {
+      "type": "integer",
+      "description": "Claude Code and Codex sessions run in it over the last 30 days; 0 for a scanned folder."
+     },
+     "picked": {
+      "type": "boolean",
+      "description": "Ticked at first: 3 or more sessions_30d, the 5 with most at most."
+     },
+     "setup": {
+      "$ref": "#/components/schemas/ProposedSetup"
      }
     },
     "required": [
      "path",
      "name",
-     "touched_at"
+     "touched_at",
+     "sessions_30d",
+     "picked",
+     "setup"
     ]
    },
    "RepoFacts": {
@@ -294,6 +308,31 @@
      "todos",
      "uncommitted"
     ]
+   },
+   "ProposedSetup": {
+    "type": "object",
+    "description": "The worktree setup to offer for a folder (RepoSetup's script and copy). Proposed from the repo's own files when it has none: the install command of each lockfile at its top (pnpm-lock.yaml pnpm install, package-lock.json npm ci, yarn.lock yarn install, uv.lock uv sync, Gemfile.lock bundle install; joined by &&) and the .env files at its top git ignores, to copy. Nothing is saved: repo.set saves it once the person keeps the folder.",
+    "properties": {
+     "script": {
+      "type": "string",
+      "description": "\"\" when no lockfile asks for one."
+     },
+     "copy": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "saved": {
+      "type": "boolean",
+      "description": "True when it is the setup already kept for this folder: shown, not saved again."
+     }
+    },
+    "required": [
+     "script",
+     "copy",
+     "saved"
+    ]
    }
   }
  },
@@ -330,7 +369,7 @@
   },
   {
    "name": "repos.recent",
-   "summary": "Git folders under the person's home not in repos.list, for the first-run repo pick: at most 12, newest first. Found by folder stats alone, up to three levels below home, within about 300 ms; no symlink, other volume, dot folder, app bundle, media library, ~/Documents, ~/Desktop, ~/Downloads, ~/Library, ~/Pictures, ~/Music, ~/Movies or ~/Applications is entered.",
+   "summary": "Git folders not in repos.list, for the first-run repo pick. First the ones the person ran Claude Code or Codex sessions in over the last 30 days, most sessions first, at most 12: read from ~/.claude/projects and ~/.codex/sessions, only each session's folder and its file's time, never what was said; a linked worktree counts as its main checkout. Then, from a scan of the home folder, at most 12 more, newest first: found by folder stats alone, up to three levels below home, within about 300 ms; no symlink, other volume, dot folder, app bundle, media library, ~/Documents, ~/Desktop, ~/Downloads, ~/Library, ~/Pictures, ~/Music, ~/Movies or ~/Applications is entered.",
    "paramStructure": "by-name",
    "params": [],
    "result": {

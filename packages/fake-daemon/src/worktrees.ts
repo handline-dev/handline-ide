@@ -35,8 +35,22 @@ const REPOS: Repo[] = [
 ];
 
 const RECENT: RecentFolder[] = [
-  { path: '/Users/me/code/garden', name: 'garden', touched_at: '2026-11-06T09:12:00Z' },
-  { path: '/Users/me/side/notes-app', name: 'notes-app', touched_at: '2026-10-28T17:40:00Z' },
+  {
+    path: '/Users/me/code/garden',
+    name: 'garden',
+    touched_at: '2026-11-06T09:12:00Z',
+    sessions_30d: 14,
+    picked: true,
+    setup: { script: 'pnpm install', copy: ['.env'], saved: false },
+  },
+  {
+    path: '/Users/me/side/notes-app',
+    name: 'notes-app',
+    touched_at: '2026-10-28T17:40:00Z',
+    sessions_30d: 0,
+    picked: false,
+    setup: { script: '', copy: [], saved: false },
+  },
 ];
 
 /** Lines a made-up diff shows, code for code files and prose for the rest, so it reads like a real one. */

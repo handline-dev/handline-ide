@@ -207,8 +207,7 @@ export class FakeWorkspaces {
 
   /** The repo a folder is: a known one, or a plain folder as one on main. */
   private repoAt(path: string): Repo {
-    const { repos, recent } = this.host.admin.worktrees;
-    const known = [...repos, ...recent].find((r) => r.path === path);
+    const known = this.host.admin.worktrees.repos.find((r) => r.path === path);
     return { default_branch: 'main', setup: { script: '', copy: [], last: null }, ...known, name: path.split('/').pop()!, path };
   }
 
