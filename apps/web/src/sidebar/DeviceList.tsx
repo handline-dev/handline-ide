@@ -2,8 +2,9 @@
 import { useServes } from '@handline/app-data';
 import { Layers, MoreHorizontal, Plus, Power, Server, TriangleAlert } from 'lucide-react';
 import { KIND_ICON, OnSwitch, refused } from '#src/settings/DeviceControls.tsx';
-import { useDevices, useHold, useStartsHeld, toFix, type DeviceRow } from '#src/settings/data/devices.ts';
+import { othersDevice, useDevices, useHold, useStartsHeld, toFix, type DeviceRow } from '#src/settings/data/devices.ts';
 import { CpuMenu } from '#src/settings/CpuMenu.tsx';
+import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
@@ -85,6 +86,7 @@ function Machine({ r, q, dim, alone, open }: MachineProps) {
   const Icon = KIND_ICON[r.kind ?? 'mac'];
   const fix = toFix(r);
   const busy = r.node?.cpu_hour_pct ?? null;
+  const others = othersDevice(r);
   return (
     <div className={`flex flex-col px-2 py-1.5 ${dim ? 'opacity-50' : ''}`}>
       <div className="flex items-center gap-2">
@@ -93,6 +95,11 @@ function Machine({ r, q, dim, alone, open }: MachineProps) {
           <span className="truncate">{r.name}</span>
           {fix && <TriangleAlert size={12} aria-label={fix.text} className="shrink-0 text-warning" />}
         </button>
+        {others && (
+          <span className="text-xs">
+            <PersonMark person={r.person ?? ''} size={12} first />
+          </span>
+        )}
         {r.here && !alone && <span className="shrink-0 rounded border border-border px-1 text-xs text-muted">This Mac</span>}
         <span className="flex-1" />
         {r.state === 'offline' && (
@@ -106,12 +113,15 @@ function Machine({ r, q, dim, alone, open }: MachineProps) {
             CPU {busy}%
           </span>
         )}
-        {dim ? (
+        {others ? (
+          <span className="w-9 shrink-0 text-right text-xs text-muted">{r.on ? 'On' : 'Off'}</span>
+        ) : dim ? (
           <Toggle on={!!r.on} label={`${r.name}: On or Off`} disabled onChange={() => {}} />
         ) : (
           <OnSwitch row={r} busy={q.pending !== null} last={r.on === true && q.onCount === 1} setOn={(on) => q.setOn(r, { on })} />
         )}
-        {!alone && (
+        {others && !alone && <span className="w-3.5 shrink-0" />}
+        {!alone && !others && (
           <CpuMenu
             row={r}
             q={q}

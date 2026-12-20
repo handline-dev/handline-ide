@@ -79,6 +79,9 @@ export function afterMain(r: DeviceRow, rows: DeviceRow[]): { version: string; m
   return { version: next.split('+')[0] ?? next, main: main.name };
 }
 
+/** Another person's device: the daemon lets the caller rename it no more than any other control of theirs. */
+export const othersDevice = (r: DeviceRow): boolean => !!r.person && !r.may.includes('rename');
+
 /** The first thing a person must fix before agents start there. */
 export const toFix = (r: DeviceRow) => r.blockers.find((b) => !passesByItself(b));
 

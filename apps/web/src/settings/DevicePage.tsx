@@ -11,8 +11,9 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
+import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts } from '#src/settings/DeviceAccounts.tsx';
-import { canUpdate, isSpare, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
+import { canUpdate, isSpare, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -51,6 +52,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
   const owner = useServes('device.make_master').served;
   const renames = useServes('device.rename').served;
   const cluster = useCluster();
+  const version = row.node?.version?.split('+')[0];
   return (
     <ScrollFade keep={`settings-device-${row.id}`} className="min-h-0 flex-1">
       <Page>
@@ -84,16 +86,22 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                     )}
                   </DeviceUpdate>
                 )}
-                {row.runner && (
-                  <label className="flex items-center gap-2 text-sm text-muted">
-                    Runs agents
-                    <OnSwitch
-                      row={row}
-                      busy={q.pending !== null}
-                      last={row.on === true && q.onCount === 1}
-                      setOn={(on) => q.setOn(row, { on })}
-                    />
-                  </label>
+                {row.runner && othersDevice(row) ? (
+                  <span className="flex items-center gap-1 text-sm text-muted">
+                    <StateWord row={row} />
+                  </span>
+                ) : (
+                  row.runner && (
+                    <label className="flex items-center gap-2 text-sm text-muted">
+                      Runs agents
+                      <OnSwitch
+                        row={row}
+                        busy={q.pending !== null}
+                        last={row.on === true && q.onCount === 1}
+                        setOn={(on) => q.setOn(row, { on })}
+                      />
+                    </label>
+                  )
                 )}
                 {(row.may.includes('make_main') || row.may.includes('remove')) && (
                   <Menu
@@ -130,6 +138,13 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             <span className="flex items-center gap-2 text-sm text-muted">
               {row.kind && KIND_WORD[row.kind]}
               {row.master && ' · Main'}
+              {version && <span>· {version}</span>}
+              {othersDevice(row) && row.person && (
+                <>
+                  <span>·</span>
+                  <PersonMark person={row.person} size={13} />
+                </>
+              )}
               {isSpare(row) && (
                 <span title="Keeps a live board copy" className="rounded-full border border-border px-2 text-xs leading-5">
                   Spare

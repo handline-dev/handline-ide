@@ -3,10 +3,10 @@
 import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useNameOf } from '@handline/app-data';
-import { hasUpdate, type DeviceRow } from '#src/settings/data/devices.ts';
+import { hasUpdate, othersDevice, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { MachineMarks } from '#src/settings/MachineItem.tsx';
+import { MachineMarks, PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { shell } from '#src/shell.ts';
 import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
@@ -81,6 +81,7 @@ export function ClusterRow({
           {r.name}
         </span>
         <MachineMarks r={r} />
+        {othersDevice(r) && <PersonMark person={r.person ?? ''} size={13} />}
         {!on && (
           <span className="flex shrink-0 items-center gap-1 text-warning">
             <TriangleAlert size={12} />
@@ -107,6 +108,11 @@ export function ClusterRow({
             <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={restarting} onClick={press}>
               {restart ? 'Restart' : 'Update'}
             </Button>
+          ) : othersDevice(r) && r.behind ? (
+            <span className="flex items-center gap-1 text-warning">
+              <TriangleAlert size={14} />
+              Other version
+            </span>
           ) : (
             afterMain && (
               <span className="text-sm text-muted" title={`Takes ${afterMain.version} once ${afterMain.main} updates`}>
