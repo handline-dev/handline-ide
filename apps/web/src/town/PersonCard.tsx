@@ -17,6 +17,7 @@ import { kindOf, markOf, stepsOf, waitingOf } from '#src/town/marks.ts';
 import { WaitsRows } from '#src/ui/WaitsOn.tsx';
 import { type Person } from '#src/town/model.ts';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
+import { useMe } from '@handline/app-react';
 import { useTownShown } from '#src/town/Windows.tsx';
 
 /** How far along the person's task is, as the office bar counts it, and what waits behind it, in one quiet line; nothing when there is neither. */
@@ -74,7 +75,9 @@ export function PersonCard({
   // The reason only for one on hold or stopped, and only when it says more than the state's own word.
   const stuck = p.activity === 'held' || p.activity === 'error';
   const why = stuck && p.why?.trim() !== ACTIVITY_WORD[p.activity] ? p.why?.trim() : null;
-  const waits = markOf(p) === 'waits' ? p.waits : null;
+  const me = useMe();
+  const mark = markOf(p, me);
+  const waits = mark === 'waits' || mark === 'waits-you' ? p.waits : null;
   const kind = kindOf(p, useAgentStrip(p.key).data?.ctx_used);
   const [merged] = useWithSeats(agent ? [agent] : []);
   const device = useAgentDevice(p.key);

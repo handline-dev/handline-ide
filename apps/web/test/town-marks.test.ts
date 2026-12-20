@@ -27,9 +27,16 @@ const person = ({
 describe('the mark over a person', () => {
   it('is for one on hold or stopped, or at rest waiting on another task', () => {
     const all: Activity[] = ['working', 'waking', 'you', 'held', 'error', 'resting'];
-    expect(all.map((activity) => markOf({ activity }))).toEqual([null, null, null, 'held', 'error', null]);
+    expect(all.map((activity) => markOf({ activity }, 'me'))).toEqual([null, null, null, 'held', 'error', null]);
     const waits = [{ task: 7, state: 'doing' as const, acting: 'a2', for: 6 }];
-    expect(all.map((activity) => markOf({ activity, waits }))).toEqual([null, null, null, 'held', 'error', 'waits']);
+    expect(all.map((activity) => markOf({ activity, waits }, 'me'))).toEqual([null, null, null, 'held', 'error', 'waits']);
+  });
+
+  it("is the viewer's turn only when a waited task is on them and not put off", () => {
+    const mine = { task: 7, state: 'doing' as const, acting: 'me', for: 6 };
+    expect(markOf({ activity: 'resting', waits: [mine] }, 'me')).toBe('waits-you');
+    expect(markOf({ activity: 'resting', waits: [{ ...mine, later: '2026-01-01T13:20:00Z' }] }, 'me')).toBe('waits');
+    expect(markOf({ activity: 'resting', waits: [mine] }, 'other')).toBe('waits');
   });
 });
 

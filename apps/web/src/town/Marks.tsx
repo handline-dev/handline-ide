@@ -1,6 +1,8 @@
-// What an office shows over its people (marks.ts, pops.ts decide): an hourglass on hold, a red warning on a fault, a task's steps as a
+// What an office shows over its people (marks.ts, pops.ts decide): a pause sign on hold, an hourglass or the Your turn hand at rest
+// on another's task, a red warning on a fault, a task's steps as a
 // bar, and a speech bubble while one speaks. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
 import { useRef } from 'react';
+import { useMe } from '@handline/app-react';
 import { useWalking, type Crowd } from '#src/town/crowd.ts';
 import { markOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
@@ -10,6 +12,7 @@ import { POP_MS, usePops, type Pop } from '#src/town/pops.ts';
 import { useElapsed, type Cheering } from '#src/town/cheers.ts';
 import { Cheer, CHEER_CSS } from '#src/town/Cheer.tsx';
 import { useSpots } from '#src/town/spots.ts';
+import { STATE } from '#src/ui/taskLook.tsx';
 
 let pen: CanvasRenderingContext2D | null | undefined;
 let family = '';
@@ -33,12 +36,23 @@ function Paused() {
   );
 }
 
-/** An hourglass in a round badge, in the sidebar's waiting colour: at rest until another's task is done. */
+/** An hourglass in a round badge, in the quiet colour of the pause sign: at rest until another's task is done. */
 function Waiting() {
   return (
     <>
-      <circle r={4.8} fill={NAME_HALO} stroke="var(--warning)" strokeWidth={0.9} />
-      <path d="M-2 -2.6H2M-2 2.6H2M-1.5 -2.6L1.5 2.6M1.5 -2.6L-1.5 2.6" stroke="var(--warning)" strokeWidth={1.1} strokeLinecap="round" />
+      <circle r={4.8} fill={NAME_HALO} stroke={NAME_MUTED} strokeWidth={0.9} />
+      <path d="M-2 -2.6H2M-2 2.6H2M-1.5 -2.6L1.5 2.6M1.5 -2.6L-1.5 2.6" stroke={NAME_MUTED} strokeWidth={1.1} strokeLinecap="round" />
+    </>
+  );
+}
+
+/** The task pill's Your turn, a hand on the waiting colour: at rest until a task that is the viewer's turn is done. */
+function YourTurn() {
+  const Hand = STATE.waiting.icon;
+  return (
+    <>
+      <circle r={5.4} fill="var(--warning)" stroke={NAME_INK} strokeWidth={0.7} />
+      <Hand x={-3.9} y={-3.9} size={7.8} strokeWidth={2.4} color={NAME_HALO} />
     </>
   );
 }
@@ -60,7 +74,7 @@ function Warning() {
 function StateMark({ mark, head }: { mark: Mark; head: At }) {
   return (
     <g className="pointer-events-none" transform={`translate(${head.x + 9} ${head.y})`}>
-      {mark === 'held' ? <Paused /> : mark === 'waits' ? <Waiting /> : <Warning />}
+      {mark === 'held' ? <Paused /> : mark === 'error' ? <Warning /> : mark === 'waits-you' ? <YourTurn /> : <Waiting />}
     </g>
   );
 }
@@ -134,6 +148,7 @@ export function Marks({
   cheers: Cheering;
 }) {
   const walking = useWalking(crowd);
+  const me = useMe();
   const pops = usePops();
   const byKey = new Map(people.map((p) => [p.key, p]));
   const seated = drawn.cast.heads.filter((h) => !walking.has(h.key));
@@ -144,7 +159,7 @@ export function Marks({
     const cheer = cheers.get(h.key);
     if (cheer) return <Cheer key={`${h.key}:${cheer}`} x={0} y={0} began={cheer} />;
     const p = byKey.get(h.key);
-    const mark = p && markOf(p);
+    const mark = p && markOf(p, me);
     if (mark) return <StateMark key={h.key} mark={mark} head={{ x: 0, y: 0 }} />;
     const steps = p?.activity === 'working' && stepsOf(p.steps);
     if (!steps || pops.some((pop) => pop.key === h.key)) return null;

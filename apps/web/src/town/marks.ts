@@ -3,12 +3,15 @@
 import { effortWord, modelWord, ACTIVITY_WORD, type Activity } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { type Person } from '#src/town/model.ts';
+import { onViewer } from '#src/ui/waitWords.ts';
 
-/** The mark over a person: a pause sign on hold, a warning when stopped on a fault, an hourglass at rest waiting on another's task. */
-export type Mark = 'held' | 'error' | 'waits';
-export function markOf(p: Pick<Person, 'activity' | 'waits'>): Mark | null {
+/** The mark over a person: a pause sign on hold, a warning when stopped on a fault, at rest waiting on another's task an hourglass,
+ *  or the Your turn hand (`waits-you`) when one of those tasks waits on the viewer `me` (not one they put off). */
+export type Mark = 'held' | 'error' | 'waits' | 'waits-you';
+export function markOf(p: Pick<Person, 'activity' | 'waits'>, me: string): Mark | null {
   if (p.activity === 'held' || p.activity === 'error') return p.activity;
-  return p.activity === 'resting' && p.waits ? 'waits' : null;
+  if (p.activity !== 'resting' || !p.waits) return null;
+  return p.waits.some((t) => onViewer(t, me)) ? 'waits-you' : 'waits';
 }
 
 const STUCK: Activity[] = ['held', 'error'];
