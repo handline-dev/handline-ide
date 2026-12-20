@@ -81,6 +81,9 @@ var (
 	Sharing = Word{Key{Name: "sharing", Kind: Choice, Choices: []string{ShareAlways, ShareBusy, ShareNever}, Default: ShareBusy}}
 	// DevMode: the daemon restarts itself when its own code changed.
 	DevMode = flag("dev_mode", off)
+	// RecentAsks: the lead's first task may read the first line of the person's recent asks to their own Claude Code and Codex, a consent
+	// given on the Bring your setup card.
+	RecentAsks = flag("recent_asks", on)
 	// ProjectsFolder is the folder a new workspace's or a clone's folder is made in when none is given.
 	ProjectsFolder = text("projects_folder", Folder, nil)
 

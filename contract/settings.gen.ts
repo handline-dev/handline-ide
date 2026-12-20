@@ -66,6 +66,7 @@ export const SETTINGS = {
   "plan_fee": { label: "Plan fee", group: "Account", scopes: ["account"], kind: "number", min: 0, max: 100000, default: null, effect: "none" },
   "look": { label: "Look", group: "General", scopes: ["agent"], kind: "text", default: null, effect: "none" },
   "projects_folder": { label: "New project folder", group: "General", scopes: ["cluster"], kind: "text", default: null, effect: "none" },
+  "recent_asks": { label: "Recent asks", group: "General", scopes: ["cluster"], kind: "bool", default: true, effect: "none" },
   "update_channel": { label: "Update channel", group: "General", scopes: ["device"], kind: "choice", choices: ["stable","nightly","canary"], default: null, effect: "none" },
 } as const satisfies Record<string, SettingDef>;
 

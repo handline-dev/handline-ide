@@ -515,6 +515,45 @@ export interface AccountsMethods {
     /** The name as registered. */
     account: AccountRef;
   } };
+  "setup.scan": { params: { [key: string]: unknown }; result: {
+    /** In the order above. A kind with nothing to bring is left out, so an empty list means the card is skipped. Something already brought is not listed again, so a later scan shows only what is new. */
+    kinds: {
+      /** instructions: ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md. skills: ~/.claude/skills and ~/.codex/skills. commands: ~/.claude/commands and Codex's ~/.codex/prompts. subagents: ~/.claude/agents. plugins: the ones enabled in ~/.claude/settings.json. permissions: its allow and deny rules, nothing else of it (model, theme, status line and env are never brought). mcp_servers: ~/.claude.json mcpServers and ~/.codex/config.toml mcp_servers. hooks: ~/.claude/settings.json hooks. */
+      kind: "instructions" | "skills" | "commands" | "subagents" | "plugins" | "permissions" | "mcp_servers" | "hooks";
+      /** How many of its items can be brought: all but the same_name ones. */
+      count: number;
+      items: {
+        /** What setup.bring takes to bring it. */
+        id: string;
+        /** The file or folder name (a command without .md), the plugin, the rule, the server's name, or a hook's command without its arguments. */
+        name: string;
+        /** The tool whose folder holds it: ~/.claude (and ~/.claude.json) or ~/.codex. */
+        from: "claude" | "codex";
+        /** For a rule, allow or deny; for an MCP server, what it runs (the command without its arguments) or reaches (scheme and host); for a hook, its event. Empty for the rest. */
+        detail: string;
+        /** Whether the card ticks it to begin with: false for an MCP server that needs a key, every hook (it runs on every agent's turn) and one same_name skips. */
+        ticked: boolean;
+        /** It held a key or token as text (an env, header, argument or address value that looks like one, or a variable codex passes a token in). It is brought with a ${VAR} reference in each key's place, never the key; keys names the variables, put in with secret.set. */
+        needs_key: boolean;
+        /** The variables a needs_key item reads, by name; empty for the rest. */
+        keys: string[];
+        /** Handline's shared folder has this name with other content: Handline's is kept and this one is never brought. */
+        same_name: boolean;
+      }[];
+    }[];
+    /** The recent_asks setting now, for the card's Recent asks row (consent for the lead's first task to read the first line of recent asks); the card sets it with setting.set. */
+    recent_asks: boolean;
+  } };
+  "setup.bring": { params: {
+  /** Ids setup.scan answered. One it no longer lists (brought since, or gone) and a same_name one are passed over. */
+  items: string[];
+  request_id: RequestId;
+}; result: Accepted & {
+    /** The ids brought. */
+    brought: string[];
+    /** The variables the brought needs_key items read, for the card to ask with secret.set; empty when none. */
+    keys: string[];
+  } };
   "account.remove": { params: {
   account: string;
   /** Change nothing: answer `plan` and `would_remove`. A dry run needs no `confirm`. */
@@ -562,6 +601,8 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "account.login_code": { role: "member", callers: null, write: true, since: 1 },
   "accounts.discover": { role: "owner", callers: null, write: false, since: 1 },
   "account.adopt": { role: "owner", callers: null, write: true, since: 1 },
+  "setup.scan": { role: "owner", callers: null, write: false, since: 1 },
+  "setup.bring": { role: "owner", callers: null, write: true, since: 1 },
   "account.remove": { role: "member", callers: null, write: true, since: 1 },
   "account.logout": { role: "member", callers: null, write: true, since: 1 },
   "stats.get": { role: "member", callers: null, write: false, since: 1 },
@@ -572,9 +613,10 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "stats.get" | "spend.week" | "report.day" | "report.numbers" | "stats.outlook"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "setup.scan" | "stats.get" | "spend.week" | "report.day" | "report.numbers" | "stats.outlook"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "accounts.list": {"resource": "accounts", "feed": "accounts"},
   "accounts.discover": false,
+  "setup.scan": false,
   "stats.get": {"resource": "stats", "feed": null},
   "spend.week": {"resource": "spend_week", "feed": null},
   "report.day": {"resource": "report_day", "feed": null},
@@ -583,13 +625,14 @@ export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" |
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove" | "account.logout"]: { kind: WriteKind; label: string } | false } = {
+export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "setup.bring" | "account.remove" | "account.logout"]: { kind: WriteKind; label: string } | false } = {
   "account.read_usage": {"kind": "decided", "label": "read usage"},
   "account.add": {"kind": "decided", "label": "add account"},
   "account.login": {"kind": "decided", "label": "log in"},
   "account.login_cancel": {"kind": "decided", "label": "cancel login"},
   "account.login_code": {"kind": "decided", "label": "send code"},
   "account.adopt": {"kind": "decided", "label": "use this login"},
+  "setup.bring": {"kind": "decided", "label": "bring your setup"},
   "account.remove": {"kind": "decided", "label": "remove"},
   "account.logout": {"kind": "decided", "label": "log out"},
 };

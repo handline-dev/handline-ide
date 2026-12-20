@@ -216,6 +216,7 @@ var Defs = []Def{
 	// General
 	field("look", "Look", "General", Text, nil),
 	cfg(config.ProjectsFolder.Key, "New project folder", "General", only),
+	cfg(config.RecentAsks.Key, "Recent asks", "General", only),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
 

@@ -2361,6 +2361,207 @@
    ]
   },
   {
+   "name": "setup.scan",
+   "summary": "What the person's own Claude Code and Codex folders hold that Handline's shared folder does not have yet, by kind: the Bring your setup card.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "kinds": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "instructions",
+           "skills",
+           "commands",
+           "subagents",
+           "plugins",
+           "permissions",
+           "mcp_servers",
+           "hooks"
+          ],
+          "description": "instructions: ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md. skills: ~/.claude/skills and ~/.codex/skills. commands: ~/.claude/commands and Codex's ~/.codex/prompts. subagents: ~/.claude/agents. plugins: the ones enabled in ~/.claude/settings.json. permissions: its allow and deny rules, nothing else of it (model, theme, status line and env are never brought). mcp_servers: ~/.claude.json mcpServers and ~/.codex/config.toml mcp_servers. hooks: ~/.claude/settings.json hooks."
+         },
+         "count": {
+          "type": "integer",
+          "description": "How many of its items can be brought: all but the same_name ones."
+         },
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "description": "What setup.bring takes to bring it."
+            },
+            "name": {
+             "type": "string",
+             "description": "The file or folder name (a command without .md), the plugin, the rule, the server's name, or a hook's command without its arguments."
+            },
+            "from": {
+             "type": "string",
+             "enum": [
+              "claude",
+              "codex"
+             ],
+             "description": "The tool whose folder holds it: ~/.claude (and ~/.claude.json) or ~/.codex."
+            },
+            "detail": {
+             "type": "string",
+             "description": "For a rule, allow or deny; for an MCP server, what it runs (the command without its arguments) or reaches (scheme and host); for a hook, its event. Empty for the rest."
+            },
+            "ticked": {
+             "type": "boolean",
+             "description": "Whether the card ticks it to begin with: false for an MCP server that needs a key, every hook (it runs on every agent's turn) and one same_name skips."
+            },
+            "needs_key": {
+             "type": "boolean",
+             "description": "It held a key or token as text (an env, header, argument or address value that looks like one, or a variable codex passes a token in). It is brought with a ${VAR} reference in each key's place, never the key; keys names the variables, put in with secret.set."
+            },
+            "keys": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             },
+             "description": "The variables a needs_key item reads, by name; empty for the rest."
+            },
+            "same_name": {
+             "type": "boolean",
+             "description": "Handline's shared folder has this name with other content: Handline's is kept and this one is never brought."
+            }
+           },
+           "required": [
+            "id",
+            "name",
+            "from",
+            "detail",
+            "ticked",
+            "needs_key",
+            "keys",
+            "same_name"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "kind",
+         "count",
+         "items"
+        ],
+        "additionalProperties": false
+       },
+       "description": "In the order above. A kind with nothing to bring is left out, so an empty list means the card is skipped. Something already brought is not listed again, so a later scan shows only what is new."
+      },
+      "recent_asks": {
+       "type": "boolean",
+       "description": "The recent_asks setting now, for the card's Recent asks row (consent for the lead's first task to read the first line of recent asks); the card sets it with setting.set."
+      }
+     },
+     "required": [
+      "kinds",
+      "recent_asks"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": false,
+   "x-since": 1,
+   "description": "Reads ~/.claude, ~/.codex and, of ~/.claude.json, only mcpServers (no account value): nothing there is written. A secret is never in the result: a needs_key item names its variables, not their values. Refused when Handline's shared settings.json or mcp.json is there but not a JSON object. Owner only.",
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "x-app-cache": false
+  },
+  {
+   "name": "setup.bring",
+   "summary": "Copy the picked items of setup.scan into Handline's shared folder, which every account of that tool links.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "items",
+     "required": true,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "description": "Ids setup.scan answered. One it no longer lists (brought since, or gone) and a same_name one are passed over."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "brought": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "The ids brought."
+        },
+        "keys": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "The variables the brought needs_key items read, for the card to ask with secret.set; empty when none."
+        }
+       },
+       "required": [
+        "brought",
+        "keys"
+       ]
+      }
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "bring your setup"
+   },
+   "x-since": 1,
+   "description": "Files and folders are copied, never linked or moved: instructions to shared/.claude/CLAUDE.md and shared/.codex/AGENTS.md; skills, commands (Codex prompts too) and subagents to shared/.claude/skills, commands and agents, which Codex accounts link as their skills and prompts. Plugins, rules and hooks are added to shared/.claude/settings.json, MCP servers to shared/mcp.json (a codex server in Claude Code's shape), each with every key replaced by its ${VAR} reference. Nothing under ~/.claude or ~/.codex is written. Something Handline already has is never replaced. Refused when the shared settings.json or mcp.json is not a JSON object, with nothing changed; one item that cannot be copied stops the rest, keeping those brought before it.",
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ]
+  },
+  {
    "name": "account.remove",
    "summary": "Log an account out and take it off the roster; dry_run names what would happen.",
    "paramStructure": "by-name",

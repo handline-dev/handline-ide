@@ -13,6 +13,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.login_code` | member | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: send code |
 | `accounts.discover` | owner |  | none | `{found}` | `refused` |  | not cached |
 | `account.adopt` | owner | yes | `vendor`, `source`, `account?`, `request_id` | `Accepted & {account}` | `refused`, `not_found`, `bad_request` | role, state | decided: use this login |
+| `setup.scan` | owner |  | none | `{kinds, recent_asks}` | `refused` |  | not cached |
+| `setup.bring` | owner | yes | `items`, `request_id` | `Accepted & {brought, keys}` | `refused`, `bad_request` | role | decided: bring your setup |
 | `account.remove` | member | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` | role, state | decided: remove |
 | `account.logout` | member | yes | `account`, `machine?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: log out |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
@@ -52,6 +54,14 @@ The agent CLIs on this Mac (Claude Code, Codex) and the login outside Handline e
 ### `account.adopt`
 
 Make a codex account that uses a codex login already on this Mac (accounts.discover). The account gets its own config folder with only auth.json linked to the source's, so its hooks, instructions and sessions stay out of the person's own folder; it starts logged in as the same login (login_state ok) and the accounts topic sends account.changed. While the link holds, a logout in either logs both out, which a client says before the call; a token refresh that rewrites the file can make the two drift apart, and the account then logs in on its own. Refused, gate `state`, when the source is not logged in or the name is in use; a bad name is bad_request, field account. Nothing is changed on a refusal.
+
+### `setup.scan`
+
+What the person's own Claude Code and Codex folders hold that Handline's shared folder does not have yet, by kind: the Bring your setup card. Reads ~/.claude, ~/.codex and, of ~/.claude.json, only mcpServers (no account value): nothing there is written. A secret is never in the result: a needs_key item names its variables, not their values. Refused when Handline's shared settings.json or mcp.json is there but not a JSON object. Owner only.
+
+### `setup.bring`
+
+Copy the picked items of setup.scan into Handline's shared folder, which every account of that tool links. Files and folders are copied, never linked or moved: instructions to shared/.claude/CLAUDE.md and shared/.codex/AGENTS.md; skills, commands (Codex prompts too) and subagents to shared/.claude/skills, commands and agents, which Codex accounts link as their skills and prompts. Plugins, rules and hooks are added to shared/.claude/settings.json, MCP servers to shared/mcp.json (a codex server in Claude Code's shape), each with every key replaced by its ${VAR} reference. Nothing under ~/.claude or ~/.codex is written. Something Handline already has is never replaced. Refused when the shared settings.json or mcp.json is not a JSON object, with nothing changed; one item that cannot be copied stops the rest, keeping those brought before it.
 
 ### `account.remove`
 

@@ -3,6 +3,7 @@ module github.com/handline/handline/go/data
 go 1.26.0
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/handline/handline/go/agentctl v0.0.0
 	github.com/handline/handline/go/kit v0.0.0
 	github.com/handline/handline/go/protocol v0.0.0

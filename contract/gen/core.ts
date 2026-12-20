@@ -418,6 +418,8 @@ export type SettingsValues = {
   compact_at_task_end?: boolean;
   /** The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. */
   projects_folder?: string;
+  /** Whether the lead's first task may read the first line of each recent ask the person typed to their own Claude Code and Codex (how they already work); asked on the Bring your setup card (setup.scan). On unless set off. */
+  recent_asks?: boolean;
 };
 
 /** The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one. */
@@ -460,6 +462,8 @@ export type SettingsChanges = {
   default_effort_codex?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
   /** An absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to ~/Handline). */
   projects_folder?: string | null;
+  /** Whether the lead's first task may read the first line of each recent ask the person typed to their own Claude Code and Codex (how they already work); asked on the Bring your setup card (setup.scan). On unless set off. null removes the key (back to the default). */
+  recent_asks?: boolean | null;
 };
 
 /** One method as a daemon lists it: its role and whether this caller may call it. */

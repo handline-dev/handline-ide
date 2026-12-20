@@ -50,6 +50,8 @@ export const NOT_QUERIES = [
   'file.get',
   // Logins found on this Mac are read when onboarding's AI step opens (useFoundLogins), not kept.
   'accounts.discover',
+  // What the person's own Claude Code and Codex folders hold is read when the Bring your setup card opens, not kept.
+  'setup.scan',
   'terminal.attach',
   'terminal.history',
   'terminal.detach',

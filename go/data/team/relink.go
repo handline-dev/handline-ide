@@ -13,16 +13,20 @@ func sharedItems(vendor string) []string {
 		return []string{"settings.json", "CLAUDE.md", "skills", "agents", "commands", "plugins"}
 	}
 	if vendor == "codex" {
-		return []string{"hooks.json", "skills"}
+		return []string{"hooks.json", "skills", "AGENTS.md", "prompts"}
 	}
 	return nil // opencode's config is under XDG_DATA_HOME, which every account already shares
 }
 
-// sharedTarget is what an account of the vendor links item to. Codex reads skills of the same SKILL.md form from CODEX_HOME/skills, so
-// its accounts link the one skills folder every Claude account links: an agent keeps its skills whichever tool it runs on.
+// sharedTarget is what an account of the vendor links item to. Codex reads skills of the same SKILL.md form from CODEX_HOME/skills, and
+// its custom prompts, Markdown files like Claude Code's commands, from CODEX_HOME/prompts, so its accounts link the one skills folder
+// and the one commands folder every Claude account links: an agent keeps them whichever tool it runs on.
 func sharedTarget(home, vendor, item string) string {
 	if vendor == "codex" && item == "skills" {
 		vendor = DefaultVendor
+	}
+	if vendor == "codex" && item == "prompts" {
+		vendor, item = DefaultVendor, "commands"
 	}
 	return filepath.Join(home, "shared", ConfigDirName(vendor), item)
 }

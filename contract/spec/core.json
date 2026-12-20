@@ -2656,6 +2656,11 @@
      "projects_folder": {
       "type": "string",
       "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders."
+     },
+     "recent_asks": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the lead's first task may read the first line of each recent ask the person typed to their own Claude Code and Codex (how they already work); asked on the Bring your setup card (setup.scan). On unless set off."
      }
     },
     "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are setting.set at the agent and schedule.*; a key marked Per agent is also set at an agent."
@@ -2906,6 +2911,17 @@
        }
       ],
       "description": "An absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to ~/Handline)."
+     },
+     "recent_asks": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the lead's first task may read the first line of each recent ask the person typed to their own Claude Code and Codex (how they already work); asked on the Bring your setup card (setup.scan). On unless set off. null removes the key (back to the default)."
      }
     },
     "description": "The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one."
