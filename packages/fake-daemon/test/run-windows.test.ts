@@ -58,3 +58,17 @@ test('a plain shell that exits, or one shell.close closes, sends closed and no l
   }
   client.close();
 });
+
+test("closing a running proposal's window without stop keeps it running; stop ends it", async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'proposals');
+  await client.start();
+  const terminal = daemon.script.proposals.find(914).run!.terminal!;
+  await client.call('shell.close', { terminal, request_id: 'c1' });
+  const kept = await client.call('terminal.attach', { terminal, format: 'bytes' });
+  assert.equal(kept.format === 'bytes' && kept.run?.state, 'running');
+  await client.call('shell.close', { terminal, stop: true, request_id: 'c2' });
+  assert.equal(daemon.script.proposals.find(914).run!.state, 'stopped');
+  await assert.rejects(client.call('terminal.attach', { terminal, format: 'bytes' }));
+  client.close();
+});

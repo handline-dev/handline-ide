@@ -389,6 +389,15 @@ func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 	if !ok {
 		return nil, rpc.Refused("the terminal host cannot close a shell", "unsupported", "")
 	}
+	if stop, _ := params["stop"].(bool); !stop {
+		live, err := e.liveProposalRun(handle)
+		if err != nil {
+			return nil, err
+		}
+		if live {
+			return map[string]any{"accepted": true, "said": "shell " + handle + " kept running: its run ends only by stop"}, nil
+		}
+	}
 	if ok, why := h.CloseTerminal(handle, true); !ok {
 		if e.gone(handle) { // it ended between the look and the close
 			e.closedWindow(handle)

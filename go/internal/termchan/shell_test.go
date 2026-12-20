@@ -469,3 +469,55 @@ func TestARunReadsTheSecretsItNamesInItsOwnShell(t *testing.T) {
 		t.Fatalf("a missing file: %q %v", out, err)
 	}
 }
+
+// Closing the tab of a window whose run proposal's command still runs leaves it running and its run open; stop ends it; a plain shell
+// closes either way, and so does the window once its command ended.
+func TestATabCloseKeepsARunningProposalsWindowAndStopEndsIt(t *testing.T) {
+	r, h, wt := shellRig(t)
+	handle, err := r.e.StartRun(r.ann, wt, "deploy", cmdruns.ProposalBlock(9), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _, _ := cmdruns.OfProposalRun(r.e.DB, 9)
+	h.ended = map[string]term.PaneRun{handle: {Tag: run.Tag()}}
+	got, err := r.e.shellClose(person("casey"), map[string]any{"terminal": handle})
+	if err != nil || len(h.closed) != 0 || got.(map[string]any)["accepted"] != true {
+		t.Fatalf("a tab close ended a running proposal's command: %v %v %v", got, err, h.closed)
+	}
+	if still, _, _ := cmdruns.OfProposalRun(r.e.DB, 9); still.State != "running" {
+		t.Fatalf("its run is %s", still.State)
+	}
+	h.away = true // a machine that does not answer keeps it too
+	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": handle}); err != nil || len(h.closed) != 0 {
+		t.Fatalf("an unanswered machine's run window was closed: %v %v", err, h.closed)
+	}
+	h.away = false
+	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": handle, "stop": true}); err != nil || len(h.closed) != 1 || h.closed[0] != handle {
+		t.Fatalf("stop did not close it: %v %v", err, h.closed)
+	}
+	h.closed = nil
+	delete(h.ended, handle) // its window gone, the run ends at the next look
+	if err := cmdruns.Settle(r.e.DB, r.e.RunsAnswered, cmdruns.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if ended, _, _ := cmdruns.OfProposalRun(r.e.DB, 9); ended.State != "stopped" {
+		t.Fatalf("a stopped run is %s", ended.State)
+	}
+
+	plain, _ := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann})
+	sh := plain.(map[string]any)["terminal"].(string)
+	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": sh}); err != nil || len(h.closed) != 1 {
+		t.Fatalf("a plain shell did not close: %v %v", err, h.closed)
+	}
+	other, _ := r.e.StartRun(r.ann, wt, "deploy", cmdruns.ProposalBlock(10), nil)
+	done, _, _ := cmdruns.OfProposalRun(r.e.DB, 10)
+	h.ended[other] = term.PaneRun{Tag: done.Tag(), Dead: true}
+	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": other}); err != nil || len(h.closed) != 2 {
+		t.Fatalf("an ended command's window did not close: %v %v", err, h.closed)
+	}
+	taken, _ := r.e.StartRun(r.ann, wt, "deploy", cmdruns.ProposalBlock(11), nil)
+	h.ended[taken] = term.PaneRun{Tag: "a later window's"} // its row still says running, but the handle is another window's now
+	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": taken}); err != nil || len(h.closed) != 3 {
+		t.Fatalf("a handle a later window took was kept: %v %v", err, h.closed)
+	}
+}

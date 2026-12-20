@@ -766,6 +766,14 @@
      }
     },
     {
+     "name": "stop",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "End a run proposal's command that still runs in this window (its run is then `stopped`), as its card's Stop does. Without it such a window is not closed: closing its tab only hides it."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -801,7 +809,7 @@
     "unsupported",
     "state"
    ],
-   "description": "Closes the shell's window. A handle that is not a shell (an agent's own terminal included) is not_found, so this cannot end an agent's session."
+   "description": "Closes the shell's window. A window whose run proposal's command still runs (TerminalRun.proposal set, state running) is closed only with `stop`; without it the call is accepted, closes nothing and the command goes on. A machine that does not answer keeps such a window too; one whose command ended, or whose handle a later window took, closes as a plain shell. A handle that is not a shell (an agent's own terminal included) is not_found, so this cannot end an agent's session."
   },
   {
    "name": "tools.install",

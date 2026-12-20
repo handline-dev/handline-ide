@@ -36,6 +36,24 @@ func lastRun(q *sql.DB, handle string) (*cmdruns.Run, error) {
 	return last, nil
 }
 
+// liveProposalRun is whether handle's window runs a run proposal's command that has not ended: closing its tab leaves it running. A host
+// that cannot say keeps it (the kept row says running); a window whose handle a later one took, or whose command ended, is not kept.
+func (e *Env) liveProposalRun(handle string) (bool, error) {
+	last, err := lastRun(e.DB, handle)
+	if err != nil || last == nil || last.State != "running" {
+		return false, err
+	}
+	if b, ok := cmdruns.ParseBlock(last.Block); !ok || b.Owner != cmdruns.ByProposal {
+		return false, nil
+	}
+	panes, answered := e.RunsAnswered()
+	if panes == nil || (answered != nil && !answered(handle)) {
+		return true, nil
+	}
+	p := panes[handle]
+	return p.Tag == last.Tag() && !p.Dead, nil
+}
+
 // runView is r as a TerminalRun: exit only for a run that ended with a status, ended_at for any that ended.
 func runView(r cmdruns.Run) map[string]any {
 	m := map[string]any{"block": r.Block, "state": r.State, "started_at": stamp(r.Started), "proposal": nil}

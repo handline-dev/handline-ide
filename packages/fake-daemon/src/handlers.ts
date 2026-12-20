@@ -331,6 +331,13 @@ const BASE: Record<string, (h: Call) => unknown> = {
   },
   'shell.close': ({ p, script, chat, byTerminal }) => {
     if (typeof p.terminal !== 'string' || p.terminal === '') throw invalidParams('terminal is a handle', 'terminal');
+    const run = script.shells.get(p.terminal)?.run;
+    if (run?.proposal != null && run.state === 'running') {
+      if (p.stop !== true) return script.accepted(`Shell ${p.terminal} kept running: its run ends only by stop.`); // a tab close hides it
+      const prop = script.proposals.find(run.proposal);
+      script.proposals.stop(prop, prop.run!);
+      return script.accepted('Shell closed.');
+    }
     if (!script.closeShell(p.terminal)) {
       if (paneOfAnAgent(byTerminal, p.terminal)) throw new Failure('not_found', `no shell ${p.terminal}`, { field: 'terminal' });
       return script.accepted(`Shell ${p.terminal} was already closed.`); // its window is gone

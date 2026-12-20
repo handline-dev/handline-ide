@@ -148,6 +148,8 @@ export interface TerminalMethods {
   "shell.close": { params: {
   /** The handle shell.open answered. */
   terminal: string;
+  /** End a run proposal's command that still runs in this window (its run is then `stopped`), as its card's Stop does. Without it such a window is not closed: closing its tab only hides it. */
+  stop?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "tools.install": { params: {

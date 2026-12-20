@@ -11,7 +11,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `terminal.input` | member | yes | `terminal`, `data`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, terminal_lock, input_holder, unsupported | uncached: key |
 | `terminal.open` | member |  | `agent` | `TerminalOpening` | `not_found`, `bad_request`, `refused` | role, owner, unsupported | not cached |
 | `shell.open` | owner | yes | `agent?`, `command?`, `block?`, `request_id` | `ShellOpening` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: open shell |
-| `shell.close` | owner | yes | `terminal`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: close shell |
+| `shell.close` | owner | yes | `terminal`, `stop?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: close shell |
 | `tools.install` | owner | yes | `tool`, `request_id` | `ToolInstalling` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: install tool |
 | `terminal.detach` | member |  | `terminal`, `format?` | `object` | `not_found`, `bad_request` |  | not cached |
 
@@ -41,7 +41,7 @@ Open a new plain shell in an agent's worktree, or with no agent in the home fold
 
 ### `shell.close`
 
-Close a shell shell.open started. One whose window is gone already counts as closed; a pane that is no shell is not_found. Closes the shell's window. A handle that is not a shell (an agent's own terminal included) is not_found, so this cannot end an agent's session.
+Close a shell shell.open started. One whose window is gone already counts as closed; a pane that is no shell is not_found. Closes the shell's window. A window whose run proposal's command still runs (TerminalRun.proposal set, state running) is closed only with `stop`; without it the call is accepted, closes nothing and the command goes on. A machine that does not answer keeps such a window too; one whose command ended, or whose handle a later window took, closes as a plain shell. A handle that is not a shell (an agent's own terminal included) is not_found, so this cannot end an agent's session.
 
 ### `tools.install`
 
