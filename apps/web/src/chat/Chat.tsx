@@ -180,8 +180,8 @@ export function Chat({ agent }: { agent: string }) {
                 <>
                   {alongside.length > 0 && <AlongsideStrip running={alongside} />}
                   {reply && (
-                    <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                      <CornerDownRight size={14} className="ml-1 shrink-0" />
+                    <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                      <CornerDownRight size={14} className="shrink-0" />
                       <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
                       <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
                         <X size={14} />

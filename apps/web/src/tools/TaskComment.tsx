@@ -212,8 +212,8 @@ export function CommentBox({
   const answering = !!turn && !picked && !to;
   const passable = answering || (!!other && !picked && !to);
   const backingRow = (
-    <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-      <Undo2 size={14} className="ml-1 shrink-0" />
+    <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      <Undo2 size={14} className="shrink-0" />
       <span className="min-w-0 flex-1 truncate">{SEND_BACK.to(nameOf(t.to ?? ''))}</span>
       <IconButton className="size-6!" label="Cancel send back" onClick={closeSendBack}>
         <X size={14} />
@@ -236,8 +236,8 @@ export function CommentBox({
           ) : answering ? null : !picked ? (
             t.to && <WakeLine agent={t.to} />
           ) : (
-            <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-              <CornerDownRight size={14} className="ml-1 shrink-0" />
+            <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+              <CornerDownRight size={14} className="shrink-0" />
               <span className="min-w-0 flex-1 truncate">
                 {`Replying to ${nameOf(picked.author)}: ${previewText(dir, picked.text.replaceAll(`<@${me}>`, ''))}`}
               </span>
