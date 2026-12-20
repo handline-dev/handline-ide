@@ -17,16 +17,17 @@ const named = (name: ReactNode) => <span className="block truncate font-mono">{n
 
 const keyOf = (s: { name: string; runs_only: boolean }) => `${s.runs_only ? 'run.' : ''}${s.name}`;
 
-/** Whose secrets: an agent's own, or a workspace's (by its key); every write is sent with it. */
-export type SecretOwner = { agent: string } | { workspace: string };
+/** Whose secrets: an agent's own, a workspace's (by its key), or with neither the cluster's; every write is sent with it. */
+export type SecretOwner = { agent: string } | { workspace: string } | Record<string, never>;
+const scopeOf = (owner: SecretOwner) => ('agent' in owner ? 'agent' : 'workspace' in owner ? 'workspace' : 'cluster');
 /** The owner as one key, which a kept draft is filed under. */
-const ownerKey = (owner: SecretOwner) => ('agent' in owner ? owner.agent : `ws:${owner.workspace}`);
+const ownerKey = (owner: SecretOwner) => ('agent' in owner ? owner.agent : 'workspace' in owner ? `ws:${owner.workspace}` : 'cluster');
 
 export function Secrets({ owner }: { owner: SecretOwner }) {
   const list = useRead('secrets.list', owner).data?.secrets;
   const [replacing, setReplacing] = useState<string>();
   if (!list) return null;
-  const own = list.filter((s) => s.scope === ('agent' in owner ? 'agent' : 'workspace'));
+  const own = list.filter((s) => s.scope === scopeOf(owner));
   return (
     <Section title="Secrets">
       <div className="@container">

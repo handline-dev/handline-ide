@@ -51,20 +51,31 @@ export function Section({ title, children }: { title: string; children: ReactNod
 
 export const rowId = (key: string) => `setting-${key}`;
 
+/** "2 agents differ", or for a rule an agent does not keep (a workspace's), "2 workspaces differ". */
+const differWords = (s: SettingItem, n: number) => {
+  const who = s.scopes.includes('agent') ? 'agent' : 'workspace';
+  return `${n} ${who}${n === 1 ? ' differs' : 's differ'}`;
+};
+
+/** When a change reaches a running session, from the list's effect; none for one read as it goes. */
+const EFFECT: Record<SettingItem['effect'], string | undefined> = {
+  next_session: 'Applies from the next fresh session',
+  told: 'Running sessions are told',
+  none: undefined,
+};
+
 /** `choices`: values a text setting takes from a list the daemon keeps elsewhere (a workspace's agents). `lit`: Cmd-K opened Settings at it.
  *  `agent` or `workspace`: the row is that scope's own value, marked Changed with Reset while it differs from the default. */
 export function RegistryRow({
   s,
   choices,
   lit,
-  after,
   agent,
   workspace,
 }: {
   s: SettingItem;
   choices?: string[];
   lit?: boolean;
-  after?: ReactNode;
   agent?: string;
   workspace?: string;
 }) {
@@ -82,17 +93,16 @@ export function RegistryRow({
       )
     ) : differ.length ? (
       <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1 text-accent hover:text-fg">
-        {differ.length} {differ.length === 1 ? 'agent differs' : 'agents differ'}
+        {differWords(s, differ.length)}
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
       </button>
     ) : undefined;
   return (
     <>
-      <Row id={rowId(s.key)} label={s.label} end={end} lit={lit}>
+      <Row id={rowId(s.key)} label={<span title={EFFECT[s.effect]}>{s.label}</span>} end={end} lit={lit}>
         <Control s={s} choices={choices} agent={agent} busy={set.isPending} put={put} />
-        {after && <span className="text-muted">{after}</span>}
       </Row>
-      {open && <Differ keys={differ} />}
+      {open && <Differ keys={differ} agents={s.scopes.includes('agent')} />}
     </>
   );
 }
@@ -197,15 +207,15 @@ function Typed({ s, busy, put }: { s: SettingItem; busy: boolean; put: (v: unkno
   );
 }
 
-/** The agents whose own value differs, under the row. */
-function Differ({ keys }: { keys: string[] }) {
+/** The agents (or for a rule, the workspaces) whose own value differs, under the row. */
+function Differ({ keys, agents }: { keys: string[]; agents: boolean }) {
   const nameOf = useNameOf();
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 border-b border-border py-2 pl-56 text-sm text-fg">
       {keys.map((k) => (
         <li key={k} className="flex items-center gap-1.5">
-          <Mark who={k} />
-          {nameOf(k)}
+          {agents && <Mark who={k} />}
+          {agents ? nameOf(k) : k}
         </li>
       ))}
     </ul>

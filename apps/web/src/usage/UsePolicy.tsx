@@ -1,13 +1,12 @@
 // Settings > Accounts: how far extra agents (subagents, seats) may run an account's week, the daemon's usage_policy.
-import { useSetOne } from '#src/settings/data/setOne.ts';
-import { useSettings } from '@handline/app-data';
+import { useWrite } from '@handline/app-data';
+import { choicesOf, useSettingItem } from '#src/settings/data/settingItem.ts';
 
-type Policy = 'pace' | 'fast';
-
-const CHOICES: { value: Policy; name: string; detail: string; line: string }[] = [
-  { value: 'pace', name: 'On pace', detail: 'Extra agents while there is room', line: 'M2 30 L46 6' },
-  { value: 'fast', name: 'Fast', detail: 'Extra agents until the limit', line: 'M2 30 L26 6 L46 6' },
-];
+/** Each choice's picture and words, by the value settings.list gives; the choices themselves and their order come from the list. */
+const LOOK: Record<string, { name: string; detail: string; line: string }> = {
+  pace: { name: 'On pace', detail: 'Extra agents while there is room', line: 'M2 30 L46 6' },
+  fast: { name: 'Fast', detail: 'Extra agents until the limit', line: 'M2 30 L26 6 L46 6' },
+};
 
 /** A week's use against its limit, the dotted line at the top. */
 function Graph({ line, on }: { line: string; on: boolean }) {
@@ -21,15 +20,16 @@ function Graph({ line, on }: { line: string; on: boolean }) {
 }
 
 export function UsePolicy() {
-  const settings = useSettings();
-  const save = useSetOne();
-  const value: Policy = (settings.data?.values as Record<string, unknown> | undefined)?.usage_policy === 'fast' ? 'fast' : 'pace';
+  const { item, value, ready } = useSettingItem('usage_policy');
+  const save = useWrite('setting.set');
+  const label = item?.label ?? '';
   return (
     <section className="@container">
       <div className="flex flex-col gap-3 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-6">
-        <h3 className="text-sm text-fg">Use accounts</h3>
-        <div role="radiogroup" aria-label="Use accounts" className="flex flex-col gap-2 @xl:flex-row">
-          {CHOICES.map((c) => {
+        <h3 className="text-sm text-fg">{label}</h3>
+        <div role="radiogroup" aria-label={label} className="flex flex-col gap-2 @xl:flex-row">
+          {choicesOf(item).map((choice) => {
+            const c = { value: choice, ...(LOOK[choice] ?? { name: choice, detail: '', line: '' }) };
             const on = value === c.value;
             return (
               <button
@@ -37,8 +37,8 @@ export function UsePolicy() {
                 type="button"
                 role="radio"
                 aria-checked={on}
-                disabled={!settings.isSuccess || save.isPending}
-                onClick={() => save.set('usage_policy', c.value)}
+                disabled={!ready || save.isPending}
+                onClick={() => save.mutate({ key: 'usage_policy', value: c.value })}
                 className={`flex items-center gap-3 rounded-md px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent @xl:w-60 ${on ? 'border-2 border-accent bg-selected' : 'border border-border m-px hover:bg-hover/30'}`}
               >
                 <Graph line={c.line} on={on} />

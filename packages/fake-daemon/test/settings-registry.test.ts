@@ -28,6 +28,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
     device.settings.map((i) => [i.key, i.value, i.default]),
     [
       ['update_channel', null, null],
+      ['cpu_limit_pct', null, null],
       ['lend', 'idle', 'idle'],
     ],
   );

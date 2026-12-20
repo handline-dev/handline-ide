@@ -19,7 +19,8 @@ export const MASTER = 'master';
 /** One word per row: offline beats off beats on. A runner switched On that the master has not heard yet is starting. */
 export type State = 'on' | 'off' | 'offline' | 'starting' | 'connected' | 'seen';
 
-export type CpuLimit = 25 | 50 | 75 | null;
+/** A CPU limit in percent, one of the values settings.list allows; null for none. */
+export type CpuLimit = number | null;
 
 export type Control = NonNullable<Device['may']>[number];
 

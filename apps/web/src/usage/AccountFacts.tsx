@@ -1,6 +1,7 @@
 import { APP_LOCALE } from '@handline/app-core/shared';
 import { creditsLine, unusedLine } from '@handline/app-core/usage';
-import { useAccountUsage, useOutlook, useRead, useSettings } from '@handline/app-data';
+import { useAccountUsage, useOutlook, useRead } from '@handline/app-data';
+import { useSettingItem } from '#src/settings/data/settingItem.ts';
 import type { Account } from '@handline/client';
 import type { ReactNode, MouseEvent } from 'react';
 import { Hand, Pencil } from 'lucide-react';
@@ -132,7 +133,7 @@ export function AccountFacts({
 
 /** Whether the pace policy keeps extra agents off this account: it is over its weekly pace line. */
 function useHeld(name: string): boolean {
-  const policy = (useSettings().data?.values as Record<string, unknown> | undefined)?.usage_policy ?? 'pace';
+  const policy = useSettingItem('usage_policy').value;
   const pace = useAccountUsage().data?.accounts.find((u) => u.name === name)?.pace;
   return policy === 'pace' && pace?.state === 'over';
 }

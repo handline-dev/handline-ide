@@ -16,6 +16,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { OutLink } from '#src/ui/OutLink.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import { choicesOf, useSettingItem } from '#src/settings/data/settingItem.ts';
 
 const WORD: Record<Channel, string> = { stable: 'Stable', nightly: 'Nightly', canary: 'Canary' };
 
@@ -51,6 +52,8 @@ function line(u: ShellUpdate | null): string {
 
 export function UpdatesBlock() {
   const [app, pick, setAhead] = useInstalled();
+  const { item: channelSetting } = useSettingItem('update_channel', { device: '' });
+  const channels = channelSetting ? (choicesOf(channelSetting) as Channel[]) : UPDATE_CHANNELS;
   const daemon = useRead('daemon.status', {}).data?.version;
   const u = useShellUpdateValue();
   const { act, busy } = useUpdateAct();
@@ -74,7 +77,13 @@ export function UpdatesBlock() {
         <>
           {channel && (
             <Setting title="Channel" note="Nightly: daily · Canary: every 30 min">
-              <Segmented label="Update channel" value={channel} options={UPDATE_CHANNELS} word={(c) => WORD[c]} onChange={pick} />
+              <Segmented
+                label={channelSetting?.label ?? ''}
+                value={channel}
+                options={channels}
+                word={(c) => WORD[c] ?? c}
+                onChange={pick}
+              />
             </Setting>
           )}
           {channel && (

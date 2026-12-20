@@ -29,6 +29,7 @@ export function useStatusRow() {
     /** The accounts together run out within the week ahead (DaemonStatus.week_short). */
     weekShort: s?.week_short ?? false,
     awake: machine.awake,
+    awakeChoices: machine.awakeChoices,
     /** Whether the daemon holds the machine awake now (DaemonStatus.keep_awake.held); null from a daemon that does not say. */
     held: s?.keep_awake ? s.keep_awake.held : null,
     setAwake: machine.setAwake,

@@ -15,12 +15,12 @@ function ProjectsFolder() {
   const changing = useAction();
   return (
     <Block title="Workspaces">
-      <Setting title="New workspace folder">
+      <Setting title={p.label}>
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-sm text-muted" title={p.folder}>
             {shown}
           </span>
-          {shown && shown !== '~/Handline' && <Button onClick={p.reset}>Reset</Button>}
+          {p.changed && <Button onClick={p.reset}>Reset</Button>}
           <Button busy={changing.busy} onClick={() => void changing.go(p.change)}>
             Change…
           </Button>

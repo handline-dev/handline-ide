@@ -9,6 +9,7 @@ import { identOf } from '#src/names.ts';
 import { effortFor } from '#src/toolmodels.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeLend } from '#src/lend.ts';
+import { DEFAULTS } from '#src/settings-defaults.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
@@ -65,6 +66,17 @@ const seed = (): Item[] => [
   row('look'),
   // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
   row('update_channel'),
+  row('cpu_limit_pct'),
+  // the cluster's settings the owner's own screens draw (Notifications, AI accounts, keep awake, General)
+  row('push_allow'),
+  row('push_decide'),
+  row('push_review'),
+  row('push_done'),
+  row('push_by_hand'),
+  row('push_sound'),
+  row('usage_policy'),
+  row('keep_awake'),
+  row('projects_folder', DEFAULTS.projects_folder),
   row('sharing'),
   // a machine's own, by its person (lend.ts)
   row('lend'),
@@ -253,10 +265,12 @@ export function dropSecret(sessions: Map<string, Session>, { target, name }: Omi
   );
 }
 
-/** Where a secret call keeps its secrets: a workspace's under `workspace:<name>`, else the agent's (a helper's under its agent). */
+/** Where a secret call keeps its secrets: a workspace's under `workspace:<name>`, the agent's (a helper's under its agent), or with
+ * neither named the cluster's. */
 function secretPlace(sessions: Map<string, Session>, p: Record<string, unknown>) {
   if (typeof p.workspace === 'string' && p.workspace)
     return { key: `workspace:${p.workspace}`, scope: 'workspace', target: p.workspace, whose: 'the workspace' };
+  if (p.agent == null) return { key: 'cluster', scope: 'cluster', target: '', whose: 'every agent' };
   const agent = agentOf(sessions, String(p.agent ?? ''));
   return { key: agent, scope: 'agent', target: agent, whose: 'the agent' };
 }

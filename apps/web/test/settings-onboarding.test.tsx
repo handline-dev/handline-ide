@@ -17,7 +17,19 @@ vi.mock('@handline/app-data', () => ({
   useAnswered: () => [],
   usePending: () => [],
   useWrite: () => ({ mutateAsync: vi.fn(), mutate: set, isPending: false }),
-  useRead: () => ok({ folders: [{}, {}], nodes: [] }),
+  useRead: (method: string) =>
+    method === 'settings.list'
+      ? ok({
+          settings: ['push_allow', 'push_decide', 'push_review', 'push_done', 'push_by_hand', 'push_sound'].map((key) => ({
+            key,
+            label: key,
+            group: 'Notifications',
+            kind: 'bool',
+            value: machine.push[key] ?? null,
+            default: true,
+          })),
+        })
+      : ok({ folders: [{}, {}], nodes: [] }),
   classify: (e: unknown) => e,
   sentence: String,
 }));
