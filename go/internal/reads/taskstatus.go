@@ -112,8 +112,11 @@ func laterStatus(later map[string]any, since int64) status.Status {
 // draftStatus is a draft's status: for the founder, who alone runs it, waiting on them while queued work waits on it, or put off with its
 // story (putOffTasks); else waiting on its opener to queue it.
 func (e *Env) draftStatus(t row, b *board) (status.Status, error) {
-	opener := status.Status{State: status.Waiting, Reason: status.Opener, Text: "draft: " + t.str("opened_by") + " has not queued it",
-		Since: t.i("created_at")}
+	name, err := b.openerName(e, t.str("opened_by"))
+	if err != nil {
+		return status.Status{}, err
+	}
+	opener := status.Status{State: status.Waiting, Reason: status.Opener, Text: "draft: " + name + " has not queued it", Since: t.i("created_at")}
 	founder, err := b.personIsOwner(e)
 	if err != nil || !founder {
 		return opener, err

@@ -74,6 +74,25 @@ func TestEachTaskIsServedWithItsStateAndReason(t *testing.T) {
 	}
 }
 
+// A draft's status names its opener by name, never by key: an agent by its name, a person by theirs or their handle, and one with
+// neither, or an agent no longer known, as its opener.
+func TestADraftNamesItsOpenerByName(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(5, 'shop', '/shop', 0)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(7, 5, 'lead', 'p1', 0)")
+	run(t, e, "INSERT INTO people(id, display_name, handle, role, created_at) VALUES(2, 'Kim', NULL, 'member', 0), (3, '', NULL, 'member', 0), (4, '', 'jo', 'member', 0)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'a7', 'a7', 1), (2, 'b', 'a7', 'p2', 1), (3, 'c', 'a7', 'p3', 1), "+
+		"(4, 'd', 'a7', 'p4', 1), (5, 'e', 'a7', 'a9', 1)")
+	for id, want := range map[int64]string{1: "draft: lead has not queued it", 2: "draft: Kim has not queued it", 3: "draft: its opener has not queued it",
+		4: "draft: @jo has not queued it", 5: "draft: its opener has not queued it"} {
+		task, _ := clockOf(t, e, id)
+		if got := task["status"].(map[string]any)["text"]; got != want {
+			t.Errorf("T%d: %v; want %q", id, got, want)
+		}
+	}
+}
+
 // A task says its agent by name, and while that agent's machine cannot run it, that it waits on that machine.
 func TestATaskNamesItsAgentAndSaysItWaitsOnItsMachine(t *testing.T) {
 	t.Parallel()

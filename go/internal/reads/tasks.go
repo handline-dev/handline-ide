@@ -2,6 +2,7 @@ package reads
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -79,6 +80,32 @@ func (b *board) agentAway(e *Env, agent string) string {
 		b.away[agent] = why
 	}
 	return why
+}
+
+// openerName is how a status names a task's opener: an agent or a person by name (a person who has not named themself by their
+// handle), and "its opener" for one with neither or a key nothing knows (a retired agent): never by key.
+func (b *board) openerName(e *Env, key string) (string, error) {
+	k, id, ok := actor.Parse(key)
+	switch {
+	case !ok:
+		return key, nil // an old row's word, not a key
+	case k == actor.Agent:
+		if name := b.agentName(e, key); name != key {
+			return name, nil
+		}
+	case k == actor.Person:
+		name, handle, err := team.Named(e.DB, id)
+		if err != nil && !errors.Is(err, team.ErrNoPerson) {
+			return "", err
+		}
+		if name != "" {
+			return name, nil
+		}
+		if handle != "" {
+			return "@" + handle, nil
+		}
+	}
+	return "its opener", nil
 }
 
 // agentName is the name of the agent whose key is key, as a person reads it, the agents read once per board; key itself for one no agent
