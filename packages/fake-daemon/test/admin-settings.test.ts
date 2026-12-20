@@ -117,7 +117,7 @@ test("an agent's setting.set is refused at every scope, a comment or not, with t
   await refused({ key: 'keep_awake', value: 'on' }, /hl propose settings keep_awake=<value> --why/);
   await refused({ key: 'review_required', value: true, workspace: 'app' }, /--workspace app/);
   await refused({ key: 'model', value: 'opus', agent: 'a1', comment: 7 }, /--agent a1/);
-  await refused({ key: 'model', reset: true, agent: 'a1' }, /a reset to what a wider scope gives/);
+  await refused({ key: 'model', reset: true, agent: 'a1' }, /hl propose settings --reset model --agent a1 --why/);
   await refused({ key: 'sandbox_allow', value: '', agent: 'a1' }, /hl propose sandbox/);
   client.close();
 });

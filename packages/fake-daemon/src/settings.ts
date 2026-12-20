@@ -90,18 +90,18 @@ export function setAgentField(h: {
 /** An agent's own field, as setting.set takes it at an agent. */
 export const isAgentField = (key: string) => key !== 'look' && key in defaultSettings('', '');
 
-const OR_COMMENT = "name the owner's comment on your task that orders it (--comment <id>)";
+const OR_COMMENT = " (--comment <id> names the owner's comment on your task that orders it)";
 
 /** setting.set from an agent, at any scope: refused with gate founder, as the live daemon refuses it before any write. */
 export function refuseAgentSetting(caller: Conn['caller'], p: Record<string, unknown>): void {
   if (caller.kind !== 'agent') return;
   const owners = "a setting changes only with the owner's OK";
-  if (p.reset === true) throw refused({ gate: 'founder', reason: `${owners}; a reset to what a wider scope gives: ${OR_COMMENT}` });
   const key = String(p.key);
   if (key === 'sandbox_allow')
-    throw refused({ gate: 'founder', reason: `${owners}; ask: hl propose sandbox <kind> [<value>] --why "...", or ${OR_COMMENT}` });
+    throw refused({ gate: 'founder', reason: `${owners}; ask: hl propose sandbox <kind> [<value>] --why "..."${OR_COMMENT}` });
   const scope = (['agent', 'account', 'device', 'workspace'] as const).find((k) => p[k] != null);
   const name = scope === 'agent' ? String(p.agent).replace('.', '/') : String(p[scope ?? '']); // hl names an agent workspace/name
   const at = scope ? ` --${scope} ${name}` : '';
-  throw refused({ gate: 'founder', reason: `${owners}; ask: hl propose settings ${key}=<value>${at} --why "...", or ${OR_COMMENT}` });
+  const ask = p.reset === true ? `hl propose settings --reset ${key}` : `hl propose settings ${key}=<value>`;
+  throw refused({ gate: 'founder', reason: `${owners}; ask: ${ask}${at} --why "..."${OR_COMMENT}` });
 }
