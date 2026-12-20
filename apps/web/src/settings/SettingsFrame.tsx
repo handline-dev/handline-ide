@@ -9,6 +9,7 @@ import { DevicesTab } from '#src/settings/DevicesTab.tsx';
 import { SharingTab } from '#src/settings/SharingTab.tsx';
 import { AccountsTab } from '#src/usage/AccountsTab.tsx';
 import { PeopleTab } from '#src/settings/PeopleTab.tsx';
+import { PermissionsTab } from '#src/settings/PermissionsTab.tsx';
 import { NotificationsTab } from '#src/settings/NotificationsTab.tsx';
 import { OnboardingTab } from '#src/settings/OnboardingTab.tsx';
 import { SchedulesTab } from '#src/settings/Schedules.tsx';
@@ -55,7 +56,7 @@ export function SettingsFrame({ to, inWindow = false }: { to: SettingsTarget; in
   const [chosen, setCluster] = useState(to.cluster ?? '');
   const cluster = joined.some((j) => j.id === chosen) ? chosen : '';
   const menu = { section, ws, agent, go, cluster, setCluster };
-  const local = section === 'general' || section === 'notifications' || section === 'onboarding';
+  const local = section === 'general' || section === 'notifications' || section === 'permissions' || section === 'onboarding';
   return (
     <div className="flex min-h-0 min-w-0 flex-1 @max-[480px]:flex-col">
       <SettingsMenu {...menu} inWindow={inWindow} />
@@ -76,6 +77,7 @@ export function SettingsFrame({ to, inWindow = false }: { to: SettingsTarget; in
             {section === 'tools' && <ToolsTab />}
             {section === 'captures' && <CapturesTab />}
             {section === 'notifications' && <NotificationsTab />}
+            {section === 'permissions' && <PermissionsTab />}
             {section === 'devices' && <DevicesTab open={to.device} />}
             {section === 'sharing' && <SharingTab />}
             {section === 'people' && <PeopleTab />}

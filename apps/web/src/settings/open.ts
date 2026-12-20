@@ -10,6 +10,7 @@ export const SECTIONS = [
   'tools',
   'captures',
   'notifications',
+  'permissions',
   'devices',
   'sharing',
   'people',

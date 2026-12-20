@@ -2,17 +2,19 @@
 // with its agent count, its agents under the one open.
 import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
-import { ArrowLeft, ArrowRightLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, Server, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, Server, ShieldCheck, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { CONTROLS_STRIP } from '#src/ui/layers.tsx';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
+import { useMacGrants } from '#src/settings/data/macGrants.ts';
 
 const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   general: { word: 'General', icon: <Monitor size={14} /> },
   notifications: { word: 'Notifications', icon: <Bell size={14} /> },
+  permissions: { word: 'Permissions', icon: <ShieldCheck size={14} /> },
   onboarding: { word: 'Onboarding', icon: <ListChecks size={14} /> },
   devices: { word: 'Devices', icon: <Server size={14} /> },
   sharing: { word: 'Sharing', icon: <ArrowRightLeft size={14} /> },
@@ -41,6 +43,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
   const onboarding = useOnboarding();
   // A member gives work and lends machines; folders and agent defaults are an owner's.
   const owner = useHello()?.role !== 'member';
+  const grants = useMacGrants();
   const item = (s: Section) => (
     <button
       key={s}
@@ -56,6 +59,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
           {onboarding.doneCount}/{onboarding.total}
         </span>
       )}
+      {s === 'permissions' && grants.missing.length > 0 && <span aria-label="Some off" className="size-1.5 rounded-full bg-danger" />}
     </button>
   );
   return (
@@ -73,6 +77,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
       <div className={HEAD}>This app</div>
       {item('general')}
       {item('notifications')}
+      {grants.shown && item('permissions')}
       {onboarding.loaded && !onboarding.allDone && item('onboarding')}
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Cluster</div>

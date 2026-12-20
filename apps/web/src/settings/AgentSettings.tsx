@@ -3,7 +3,7 @@ import { useRead } from '@handline/app-data';
 import { EnvRow, RegistryRow, Row, Section } from '#src/settings/RegistryRow.tsx';
 import { McpServers, ProjectRules } from '#src/settings/AgentLists.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
-import { MacAccessRows } from '#src/settings/MacAccessRows.tsx';
+import { CaptureGrant } from '#src/settings/CaptureGrant.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
 import { count } from '@handline/app-core/shared';
 
@@ -29,7 +29,7 @@ export function AgentValues({ agent }: { agent: string }) {
   );
 }
 
-/** What the agent reaches: its MCP servers, environment, secrets, project rules, and this Mac's grants. */
+/** What the agent reaches: its MCP servers, environment, secrets, project rules, and Screen Recording when it captures windows without it. */
 export function AgentReach({ agent }: { agent: string }) {
   const env = (useRead('settings.list', { agent }).data?.settings ?? []).filter((s) => s.group === 'Environment');
   return (
@@ -44,7 +44,7 @@ export function AgentReach({ agent }: { agent: string }) {
       )}
       <Secrets owner={{ agent }} />
       <ProjectRules agent={agent} />
-      <MacAccessRows />
+      <CaptureGrant agent={agent} />
     </>
   );
 }

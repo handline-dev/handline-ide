@@ -7,6 +7,7 @@ import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { sectionWord, type MenuProps } from '#src/settings/SettingsMenu.tsx';
 import { isSection } from '#src/settings/open.ts';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
+import { useMacGrants } from '#src/settings/data/macGrants.ts';
 
 export function SettingsSelect(props: MenuProps) {
   return (
@@ -36,6 +37,7 @@ const Group = ({ label, sections }: { label: string; sections: string[] }) => (
 function Picker({ section, ws, agent, go }: MenuProps) {
   const onboarding = useOnboarding();
   const owner = useHello()?.role !== 'member';
+  const grants = useMacGrants();
   const workspaces = useDirectory().workspaces;
   const nameOf = useNameOf(ws);
   // A workspace is `ws:<key>`; an agent of it, which only its menu row opens, keeps its own entry while shown.
@@ -54,7 +56,12 @@ function Picker({ section, ws, agent, go }: MenuProps) {
       >
         <Group
           label="This app"
-          sections={['general', 'notifications', ...(onboarding.loaded && !onboarding.allDone ? ['onboarding'] : [])]}
+          sections={[
+            'general',
+            'notifications',
+            ...(grants.shown ? ['permissions'] : []),
+            ...(onboarding.loaded && !onboarding.allDone ? ['onboarding'] : []),
+          ]}
         />
         <Group label="Cluster" sections={['devices', 'sharing', 'people', 'accounts', ...(owner ? ['agents'] : [])]} />
         <optgroup label="Workspaces">
