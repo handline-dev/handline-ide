@@ -20,6 +20,9 @@ func teamCmd(c *hlclient.Client, args []string) (int, bool) {
 	if sub == "history" {
 		return teamHistory(c, rest)
 	}
+	if sub == "cases" {
+		return teamCases(c, rest)
+	}
 	least := map[string]int{"new": 2, "move": 2, "rename": 2, "remove": 1, "undo": 1}[sub]
 	p, ok := parse(rest, []string{"--workspace", "--say"}, nil, nil)
 	if !ok || least == 0 || len(p.pos) < least || len(p.pos) > least && sub != "new" {
@@ -90,6 +93,35 @@ func teamID(c *hlclient.Client, workspace any, name string) (int64, bool) {
 		fmt.Printf("no team %s: the teams are %s\n", textsafe.Oneline(name), textsafe.Oneline(strings.Join(names, ", ")))
 	}
 	return 0, false
+}
+
+// teamCases lists the shipped team cases, a name and one line each, or prints the one named whole.
+func teamCases(c *hlclient.Client, args []string) (int, bool) {
+	p, ok := parse(args, nil, nil, nil)
+	if !ok || len(p.pos) > 1 {
+		return 0, false
+	}
+	params := map[string]any{}
+	if len(p.pos) == 1 {
+		params["name"] = p.pos[0]
+	}
+	got, err := c.Call("team.cases", params)
+	if err != nil {
+		fmt.Println(err)
+		return 1, true
+	}
+	cases := list(got, "cases")
+	if len(p.pos) == 1 && len(cases) == 1 {
+		fmt.Println(str(cases[0], "text"))
+		return 0, true
+	}
+	if len(cases) == 0 {
+		fmt.Println("no team cases yet")
+	}
+	for _, cs := range cases {
+		fmt.Printf("%s  %s\n", str(cs, "name"), textsafe.Oneline(str(cs, "line")))
+	}
+	return 0, true
 }
 
 func teamHistory(c *hlclient.Client, args []string) (int, bool) {

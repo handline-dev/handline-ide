@@ -77,3 +77,19 @@ func TestTeamHistoryIsOneLineAChange(t *testing.T) {
 		t.Fatalf("%d\n%s", code, out)
 	}
 }
+
+func TestTeamCasesListsANameAndALineEachAndShowsOneWhole(t *testing.T) {
+	r := newRig(t)
+	r.daemon(map[string]string{"team.cases": `{"cases":[{"name":"two-repos","title":"Two repos","line":"Two repos and a reviewer."}]}`})
+	if out, _, code := r.run(asAgent, "team", "cases"); code != 0 || out != "two-repos  Two repos and a reviewer.\n" {
+		t.Fatalf("list: %d %q", code, out)
+	}
+	r = newRig(t)
+	calls := r.daemon(map[string]string{"team.cases": `{"cases":[{"name":"two-repos","title":"Two repos","line":"l","text":"# Two repos\n\nl"}]}`})
+	if out, _, code := r.run(asAgent, "team", "cases", "two-repos"); code != 0 || out != "# Two repos\n\nl\n" {
+		t.Fatalf("show: %d %q", code, out)
+	}
+	if got := sent(calls()); !slices.ContainsFunc(got, func(s string) bool { return strings.Contains(s, `team.cases {"name":"two-repos"}`) }) {
+		t.Errorf("%v", got)
+	}
+}

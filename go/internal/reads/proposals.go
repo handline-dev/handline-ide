@@ -205,8 +205,34 @@ func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
 	if p.text("kind") == "secret" {
 		v["secret"] = e.secretView(p)
 	}
+	if p.text("kind") == "bundle" {
+		bundleCard(p, v)
+	}
 	v["changes"] = e.changes(p, dry)
 	return v
+}
+
+// bundleCard puts on v what a bundle's card shows beside its changes: saw, the lines of what the lead saw, and follows, the case it
+// names (a case no longer shipped keeps its name for its title).
+func bundleCard(p proposal, v map[string]any) {
+	var saw []any
+	for i := 1; i <= 3; i++ {
+		if l := p.text(fmt.Sprintf("saw.%d", i)); l != "" {
+			saw = append(saw, l)
+		}
+	}
+	if len(saw) > 0 {
+		v["saw"] = saw
+	}
+	name := p.text("case")
+	if name == "" {
+		return
+	}
+	title := name
+	if c, ok := team.CaseNamed(name); ok {
+		title = c.Title
+	}
+	v["follows"] = map[string]any{"name": name, "title": title}
 }
 
 // changes is Proposal.changes: each step in the order it is applied, a context step once per file with the text it sets and, while the
@@ -218,6 +244,9 @@ func (e *Env) changes(p proposal, dry dryRun) []any {
 		keys, vals := it.sets()
 		if kind != "context" || len(keys) == 0 {
 			c := map[string]any{"kind": kind, "agent": agent, "diff": strings.Join(lines, "\n")}
+			if job := it.text("job"); job != "" && kind == "add" {
+				c["job"] = job
+			}
 			if kind == "retire" && p.state == "open" && dry {
 				e.retireStep(c, agent)
 			}

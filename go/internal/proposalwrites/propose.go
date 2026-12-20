@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -439,7 +440,7 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	args, _ := params["args"].(map[string]any)
 	if argStr(params, "kind") == bundle {
 		changes, _ := args["changes"].([]any)
-		return e.proposeBundle(c, changes, argStr(params, "why"))
+		return e.proposeBundle(c, changes, argStr(params, "why"), args)
 	}
 	switch kind := argStr(params, "kind"); kind {
 	case "rules", "sandbox", "settings":
@@ -461,8 +462,9 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	return e.raised(c, prop, fmt.Sprintf(raisedWords, prop.id()))
 }
 
-// proposeBundle is proposal.propose of kind bundle: a whole team diff, each step judged against the roster the steps before it leave, in the order they are applied.
-func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
+// proposeBundle is proposal.propose of kind bundle: a whole team diff, each step judged against the roster the steps before it leave, in the
+// order they are applied. args may name the team case it follows (case) and say what the lead saw (saw), and an add step its job.
+func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string, args map[string]any) (any, error) {
 	why = strings.TrimSpace(why)
 	if why == "" {
 		return refuse("say why: the owner is being asked to decide, not to rubber-stamp")
@@ -473,7 +475,10 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 	if len(raw) > maxSteps {
 		return refuse("a bundle is at most %d changes; split it", maxSteps)
 	}
-	known := []string{"kind", "name", "team", "repo", "model", "to", "effort", "vendor", "response", "relation", "members", "repos", "sets"}
+	shown, msg := bundleShown(args)
+	if msg != "" {
+		return refuse("%s", msg)
+	}
 	type step struct {
 		n    int
 		kind string
@@ -484,24 +489,8 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 	for i, r := range raw {
 		ch, _ := r.(map[string]any)
 		kind := argStr(ch, "kind")
-		if kind == "" || argStr(ch, "name") == "" {
-			return refuse("change %d needs a kind and a name", i+1)
-		}
-		if slices.Contains(alone, kind) {
-			return refuse("change %d: a %s is proposed alone (hl propose %s), never in a bundle", i+1, kind, kind)
-		}
-		if !slices.Contains(itemKinds, kind) {
-			return refuse("change %d: kind must be one of %s", i+1, kindWords(slices.DeleteFunc(slices.Clone(itemKinds), func(k string) bool { return slices.Contains(alone, k) })))
-		}
-		var extra []string
-		for k := range ch {
-			if !slices.Contains(known, k) {
-				extra = append(extra, k)
-			}
-		}
-		if len(extra) > 0 {
-			slices.Sort(extra)
-			return refuse("change %d: not an argument: %s", i+1, strings.Join(extra, ", "))
+		if msg := stepProblem(ch); msg != "" {
+			return refuse("change %d%s", i+1, msg)
 		}
 		if name := argStr(ch, "name"); kind == "settings" {
 			if settingsOf[name] {
@@ -522,9 +511,14 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 		if s.kind == "add" && argStr(s.args, "repo") == "" && folders[ws] != "" {
 			s.args["repo"] = folders[ws]
 		}
+		job := argStr(s.args, "job")
+		delete(s.args, "job")
 		d, msg := e.draft(c.Caller.Actor(), s.kind, s.args, why, registered)
 		if msg != "" {
 			return refuse("change %d (%s %s): %s", s.n, kindWord(s.kind), argStr(s.args, "name"), msg)
+		}
+		if job != "" {
+			d.set("job", strings.TrimSpace(job))
 		}
 		switch s.kind {
 		case "team":
@@ -556,10 +550,77 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, kv := range flat {
+	for _, kv := range append(flat, shown...) {
 		out.set(kv.Key, kv.Val)
 	}
 	return e.raised(c, out, fmt.Sprintf("proposal %s raised: %d changes, decided once and applied together or not at all. Nothing changes until the owner decides it; you are told how it went.", out.id(), len(steps)))
+}
+
+// stepProblem is why a bundle's change ch cannot be a step, after its number ("" when it can): its kind and name, the arguments it may
+// take, and a job only on an add.
+func stepProblem(ch map[string]any) string {
+	known := []string{"kind", "name", "team", "repo", "model", "to", "effort", "vendor", "response", "relation", "members", "repos", "sets", "job"}
+	kind := argStr(ch, "kind")
+	if kind == "" || argStr(ch, "name") == "" {
+		return " needs a kind and a name"
+	}
+	if slices.Contains(alone, kind) {
+		return fmt.Sprintf(": a %s is proposed alone (hl propose %s), never in a bundle", kind, kind)
+	}
+	if !slices.Contains(itemKinds, kind) {
+		return ": kind must be one of " + kindWords(slices.DeleteFunc(slices.Clone(itemKinds), func(k string) bool { return slices.Contains(alone, k) }))
+	}
+	var extra []string
+	for k := range ch {
+		if !slices.Contains(known, k) {
+			extra = append(extra, k)
+		}
+	}
+	if len(extra) > 0 {
+		slices.Sort(extra)
+		return ": not an argument: " + strings.Join(extra, ", ")
+	}
+	if job, has := ch["job"]; has {
+		line, _ := job.(string)
+		if kind != "add" || !shownLine(line) {
+			return fmt.Sprintf(": job is an add's, one line of at most %d characters", maxShownLine)
+		}
+	}
+	return ""
+}
+
+// maxShownLine is the most characters a bundle's saw line or an add's job holds: one line on the card.
+const maxShownLine = 120
+
+func shownLine(s string) bool {
+	return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\r\n") && !textsafe.HasUnsafe(s) && utf8.RuneCountInString(s) <= maxShownLine
+}
+
+// bundleShown is what a bundle's card shows beside its changes, as the proposal keeps it: case, the team case it follows, which must be
+// shipped, and saw.1 to saw.3, the lines of what the lead saw, two or three when given. msg says why args cannot be kept.
+func bundleShown(args map[string]any) ([]yamlcompat.Pair, string) {
+	var out []yamlcompat.Pair
+	if v, has := args["case"]; has {
+		name, _ := v.(string)
+		if _, ok := team.CaseNamed(name); !ok {
+			return nil, fmt.Sprintf("no team case %q: hl team cases lists them", name)
+		}
+		out = append(out, yamlcompat.Pair{Key: "case", Val: name})
+	}
+	if v, has := args["saw"]; has {
+		lines, _ := v.([]any)
+		if len(lines) < 2 || len(lines) > 3 {
+			return nil, "saw is two or three lines"
+		}
+		for i, l := range lines {
+			line, _ := l.(string)
+			if !shownLine(line) {
+				return nil, fmt.Sprintf("saw line %d is one line of at most %d characters", i+1, maxShownLine)
+			}
+			out = append(out, yamlcompat.Pair{Key: fmt.Sprintf("saw.%d", i+1), Val: strings.TrimSpace(line)})
+		}
+	}
+	return out, ""
 }
 
 // rosterAfter is the roster once the step d has been applied.

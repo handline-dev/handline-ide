@@ -351,9 +351,10 @@ func proposalSchedule(c *hlclient.Client, args []string) (int, bool) {
 	return said(c.Write("proposal.propose", map[string]any{"kind": "schedule", "why": why, "args": hargs})), true
 }
 
-// proposalBundle raises several changes as one proposal, decided once: --file is a JSON list of changes, each {"kind", "name", ...}, its kind the word after hl propose.
+// proposalBundle raises several changes as one proposal, decided once: --file is a JSON list of changes, each {"kind", "name", ...}, its kind
+// the word after hl propose, an add's with its "job". --case names the team case it follows, each --saw a line of what the lead saw.
 func proposalBundle(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--why", "--file"}, nil, nil)
+	p, ok := parse(args, []string{"--why", "--file", "--case", "--saw"}, nil, nil)
 	if !ok || len(p.pos) != 0 {
 		return 0, false
 	}
@@ -389,8 +390,14 @@ func proposalBundle(c *hlclient.Client, args []string) (int, bool) {
 		return 1, true
 	}
 	c.NoteVerbChain([]string{"propose", "bundle"})
-	return said(c.Write("proposal.propose", map[string]any{"kind": "bundle", "why": why,
-		"args": map[string]any{"name": fmt.Sprintf("%d changes", len(changes)), "changes": changes}})), true
+	bargs := map[string]any{"name": fmt.Sprintf("%d changes", len(changes)), "changes": changes}
+	if name, ok := p.opt("--case"); ok {
+		bargs["case"] = name
+	}
+	if saw := p.each["--saw"]; len(saw) > 0 {
+		bargs["saw"] = saw
+	}
+	return said(c.Write("proposal.propose", map[string]any{"kind": "bundle", "why": why, "args": bargs})), true
 }
 
 // proposalRun asks the founder to run a shell command for the asking agent: their approve runs it in a terminal window in --cwd (default

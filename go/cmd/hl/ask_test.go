@@ -123,6 +123,22 @@ func TestHrBundleSendsTheChangesAsOneProposalAndAWhyWithAMessageNumberIsRefused(
 	}
 }
 
+func TestBundleSendsItsCaseAndEachSawLine(t *testing.T) {
+	r := newRig(t)
+	calls := r.daemon(map[string]string{"proposal.propose": `{"accepted":true,"proposal":3,"said":"proposal 00000003 raised."}`})
+	file := r.home + "/changes.json"
+	if err := os.WriteFile(file, []byte(`[{"kind":"add","name":"shop/web","job":"Screens in shop-web"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, errs, code := r.run(asAgent, "propose", "bundle", "--file", file, "--why", "w", "--case", "two-repos", "--saw", "You fix, daily", "--saw", "Most asks: web"); code != 0 {
+		t.Fatalf("%d %q", code, errs)
+	}
+	want := []string{`proposal.propose {"args":{"case":"two-repos","changes":[{"job":"Screens in shop-web","kind":"add","name":"shop/web"}],"name":"1 changes","saw":["You fix, daily","Most asks: web"]},"kind":"bundle","why":"w"}`}
+	if got := sent(calls()); !reflect.DeepEqual(got, want) {
+		t.Errorf("calls\n got  %v\n want %v", got, want)
+	}
+}
+
 func TestReadWithdrawAndSayParentSendARefAsTextAndANumberAsANumber(t *testing.T) {
 	r := newRig(t)
 	calls := r.daemon(map[string]string{

@@ -107,6 +107,14 @@ func TaskRequests(q Q, tid int64) ([]*Request, error) {
 		" FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id", tid)
 }
 
+// HeldOtherTask is whether a task other than tid was ever delivered to agent: a task request to it, linked to that task, that reached it.
+func HeldOtherTask(q Q, agent string, tid int64) (bool, error) {
+	var held bool
+	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM requests r JOIN task_requests l ON l.request_id = r.id "+
+		"WHERE r.target = ? AND r.kind = 'task' AND r.delivered_at IS NOT NULL AND l.task_id != ?)", agent, tid).Scan(&held)
+	return held, err
+}
+
 // LiveDelivery is the request that asks owner to do the task (the latest task delivery to that owner, queued or
 // landed and not answered), nil when none.
 func LiveDelivery(q Q, tid int64, owner string) (*Request, error) {
