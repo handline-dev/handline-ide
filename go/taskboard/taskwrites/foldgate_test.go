@@ -124,3 +124,24 @@ func TestAFoldKeepsTheFoundersOK(t *testing.T) {
 		t.Fatalf("land check of the fold: %v %q, %v", ok, why, err)
 	}
 }
+
+// A commit of another task among a task's commits, made in the same second (one email for every agent of a clone gives the two one author
+// key), is not the task's: the task's later commit rewriting its lines is no redo.
+func TestAFinishTellsAnotherTasksCommitOfTheSameSecondApart(t *testing.T) {
+	e := newScreenEnv(t)
+	e.rule(team.RuleFoldRequired, foldOn)
+	const at = "--date=2026-01-01T10:00:00Z"
+	e.task(7)
+	e.task(8)
+	e.git("checkout", "-q", "t7")
+	e.edit("go/a.go", 0, 1, "seven")
+	e.git("commit", "-q", "-m", "part (T7)", at)
+	e.edit("go/a.go", 2, 3, "eight")
+	e.git("commit", "-q", "-m", "part of eight", at)
+	e.recordHead(8)
+	e.edit("go/a.go", 2, 3, "seven again")
+	e.git("commit", "-q", "-m", "more (T7)", at)
+	if got := e.finish(7, noRecord); !strings.HasPrefix(got, "T7 handed to") {
+		t.Fatalf("another task's commit of the same second: %q", got)
+	}
+}

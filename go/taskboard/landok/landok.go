@@ -69,7 +69,7 @@ func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 	if all, err := gitrun.ChangeBetween(repo, base, tip); err != nil || !Screen(all, db.UIPackagesAt(repo, all.Tip)) {
 		return nil, err
 	}
-	of, err := db.TasksByAuthor(q, keys(commits))
+	of, err := db.TasksOfCommits(q, gitrun.Authored(commits))
 	if err != nil {
 		return nil, err
 	}
@@ -103,8 +103,8 @@ type matcher struct {
 	repo    string
 	points  []string
 	commits []gitrun.Commit
-	of      map[gitrun.AuthorKey][]int64 // the tasks whose recorded change holds a commit, by its author key
-	oked    map[int64]*gitrun.Change     // a task's newest OK'd change, nil when it has none or it cannot be read
+	of      map[string][]int64       // the tasks whose recorded change holds a commit, by its sha
+	oked    map[int64]*gitrun.Change // a task's newest OK'd change, nil when it has none or it cannot be read
 }
 
 // longestOK is the end of the longest stretch from commit i whose change an OK holds for; i when none does. A task the commits from i
@@ -134,7 +134,7 @@ func (m matcher) longestOK(i int) (int, error) {
 func (m matcher) heldByTask(i int) (int, error) {
 	of := make([][]int64, len(m.commits))
 	for n := i; n < len(m.commits); n++ {
-		if of[n] = m.of[m.commits[n].Key]; len(of[n]) == 0 && n > i {
+		if of[n] = m.of[m.commits[n].SHA]; len(of[n]) == 0 && n > i {
 			of[n] = of[n-1]
 		}
 	}
@@ -249,12 +249,12 @@ func judge(q db.Q, repo, base string, commits []gitrun.Commit) (*Unapproved, err
 		}
 	}
 	if len(tasks) == 0 {
-		of, err := db.TasksByAuthor(q, keys(commits))
+		of, err := db.TasksOfCommits(q, gitrun.Authored(commits))
 		if err != nil {
 			return nil, err
 		}
 		for _, c := range commits {
-			for _, t := range of[c.Key] {
+			for _, t := range of[c.SHA] {
 				if !slices.Contains(tasks, t) {
 					tasks = append(tasks, t)
 				}
@@ -279,14 +279,6 @@ func shas(cs []gitrun.Commit) []string {
 	out := make([]string, len(cs))
 	for i, c := range cs {
 		out[i] = c.SHA
-	}
-	return out
-}
-
-func keys(cs []gitrun.Commit) []gitrun.AuthorKey {
-	out := make([]gitrun.AuthorKey, len(cs))
-	for i, c := range cs {
-		out[i] = c.Key
 	}
 	return out
 }

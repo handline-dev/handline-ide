@@ -87,8 +87,8 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 	base := strings.TrimSpace(mb.Stdout)
 	var lines []string
 	if folds {
-		redos, err := gitrun.Redos(repo, base, tip, func(keys []gitrun.AuthorKey) (map[gitrun.AuthorKey][]int64, error) {
-			return db.TasksByAuthor(d, keys)
+		redos, err := gitrun.Redos(repo, base, tip, func(commits []gitrun.AuthoredCommit) (map[string][]int64, error) {
+			return db.TasksOfCommits(d, commits)
 		})
 		if err != nil {
 			return false, "its commits could not be read: " + err.Error(), nil

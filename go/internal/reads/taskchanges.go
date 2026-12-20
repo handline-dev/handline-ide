@@ -32,7 +32,7 @@ type changedFile struct {
 	section        string // its part of the unified diff
 }
 
-// taskCommit is one commit of the task's recorded change, as found again by its author date and email.
+// taskCommit is one commit of the task's recorded change, as found again (gitrun.Matched).
 type taskCommit struct {
 	root           string
 	sha, subject   string
@@ -49,7 +49,7 @@ type taskCommit struct {
 // fileKey names a file across the task's repos: a path alone is not unique.
 type fileKey struct{ repo, path string }
 
-// taskChanges is task.changes: the task's recorded commits (db.RecordedKeys), landed or on any local branch, and the files of the one
+// taskChanges is task.changes: the task's recorded commits (db.RecordedCommits), landed or on any local branch, and the files of the one
 // asked for or of them all, with the diff of the files asked for.
 func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	tid, err := optInt(params, "task")
@@ -79,13 +79,13 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	keys, err := db.RecordedKeys(e.DB, []int64{*tid})
+	recorded, err := db.RecordedCommits(e.DB, []int64{*tid})
 	if err != nil {
 		return nil, err
 	}
 	var commits []*taskCommit
 	for _, root := range roots {
-		cs, err := commitsOf(root, keys[*tid], kn)
+		cs, err := commitsOf(root, recorded[*tid], kn)
 		if err != nil {
 			return nil, err
 		}
@@ -180,24 +180,26 @@ func (e *Env) taskRepos(owner string) ([]string, error) {
 	return worktreeprune.Repos(e.Home), nil
 }
 
-// commitsOf are root's commits that are the task's recorded commits, found by their author date and email (keys), landed or on any
-// local branch, one per change: a copy on the base first, else the newest.
-func commitsOf(root string, keys []gitrun.AuthorKey, kn known) ([]*taskCommit, error) {
+// commitsOf are root's commits that are the task's recorded commits (gitrun.Matched, on the base and off it apart, so a landed copy of a
+// commit still on its branch is found too) and their copies of the same author key and patch-id, landed or on any local branch, one per
+// change: a copy on the base first, else the newest.
+func commitsOf(root string, recorded []gitrun.AuthoredCommit, kn known) ([]*taskCommit, error) {
 	b := gitrun.BaseOf(root)
 	base := b.Ref()
-	if base == "" || len(keys) == 0 {
+	if base == "" || len(recorded) == 0 {
 		return nil, nil
 	}
 	want := map[gitrun.AuthorKey]bool{}
-	oldest := keys[0].Date
-	for _, k := range keys {
-		want[k] = true
-		oldest = min(oldest, k.Date)
+	oldest := recorded[0].Key.Date
+	for _, c := range recorded {
+		want[c.Key] = true
+		oldest = min(oldest, c.Key.Date)
 	}
 	// a commit's committer date, which --since reads, is not before its author date but by a clock's skew
 	logArgs := []string{"log", "--no-merges", "--topo-order", "--reverse", "--since=" + strconv.FormatInt(oldest-86400, 10),
 		"--format=%H%x1f%P%x1f%ct%x1f%at%x1f%ae%x1f%s"}
-	var all []*taskCommit
+	var all []*taskCommit // each commit of a recorded key, landed first
+	keyOf, matched := map[string]gitrun.AuthorKey{}, map[string]bool{}
 	for _, side := range []struct {
 		landed bool
 		revs   []string
@@ -206,17 +208,25 @@ func commitsOf(root string, keys []gitrun.AuthorKey, kn known) ([]*taskCommit, e
 		if !ok {
 			return nil, fmt.Errorf("git log in %s failed", root)
 		}
+		var cs []*taskCommit
+		var log []gitrun.AuthoredCommit
 		for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
 			f := strings.SplitN(line, "\x1f", 6)
 			if len(f) != 6 {
 				continue
 			}
 			authored, _ := strconv.ParseInt(f[3], 10, 64)
-			if !want[gitrun.AuthorKey{Date: authored, Email: f[4]}] {
+			key := gitrun.AuthorKey{Date: authored, Email: f[4]}
+			if !want[key] {
 				continue
 			}
 			at, _ := strconv.ParseInt(f[2], 10, 64)
-			all = append(all, &taskCommit{root: root, sha: f[0], parents: strings.Fields(f[1]), at: at, seq: len(all), subject: f[5], branch: b.Branch, landed: side.landed})
+			cs = append(cs, &taskCommit{root: root, sha: f[0], parents: strings.Fields(f[1]), at: at, subject: f[5], branch: b.Branch, landed: side.landed})
+			log = append(log, gitrun.AuthoredCommit{SHA: f[0], Key: key, Subject: f[5]})
+		}
+		for i, of := range gitrun.Matched(recorded, log) {
+			cs[i].seq = len(all)
+			all, keyOf[cs[i].sha], matched[cs[i].sha] = append(all, cs[i]), log[i].Key, len(of) > 0
 		}
 	}
 	if len(all) == 0 {
@@ -226,9 +236,25 @@ func commitsOf(root string, keys []gitrun.AuthorKey, kn known) ([]*taskCommit, e
 	if err != nil {
 		return nil, err
 	}
+	type change struct {
+		key gitrun.AuthorKey
+		id  string
+	}
+	ofTask := map[change]bool{}
+	for _, c := range all {
+		if matched[c.sha] && ids[c.sha] != "" {
+			ofTask[change{keyOf[c.sha], ids[c.sha]}] = true
+		}
+	}
+	var mine []*taskCommit // the matched, with their copies of the same key and patch-id: a cherry-pick keeps both
+	for _, c := range all {
+		if matched[c.sha] || (ids[c.sha] != "" && ofTask[change{keyOf[c.sha], ids[c.sha]}]) {
+			mine = append(mine, c)
+		}
+	}
 	kept := map[string]*taskCommit{}
 	var out []*taskCommit
-	for _, c := range all {
+	for _, c := range mine {
 		id := ids[c.sha]
 		if id == "" { // an empty commit has no patch-id: it is its own change
 			out = append(out, c)

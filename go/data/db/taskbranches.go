@@ -93,18 +93,18 @@ func HeldTaskBranches(q Q) (map[string]map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// ClosedKeys are the author keys of the commits recorded for closed tasks, as a removal judges a branch's commits: Old, those of tasks
-// closed by keptSince, whose branches may go whether they landed or not; Recent, by task, those of tasks done since, whose branches
-// may go once all of their commits landed. A task discarded since keeps its commits out of both: a branch that holds one waits.
-type ClosedKeys struct {
-	Old    map[gitrun.AuthorKey]bool
-	Recent map[int64][]gitrun.AuthorKey
+// ClosedCommits are the commits recorded for closed tasks, as a removal judges a branch's commits: Old, those of tasks closed by
+// keptSince, whose branches may go whether they landed or not; Recent, by task, those of tasks done since, whose branches may go once
+// all of their commits landed. A task discarded since keeps its commits out of both: a branch that holds one waits.
+type ClosedCommits struct {
+	Old    []gitrun.AuthoredCommit
+	Recent map[int64][]gitrun.AuthoredCommit
 }
 
-// ClosedTaskKeys reads ClosedKeys, the keep starting at keptSince.
-func ClosedTaskKeys(q Q, keptSince int64) (ClosedKeys, error) {
-	out := ClosedKeys{Old: map[gitrun.AuthorKey]bool{}, Recent: map[int64][]gitrun.AuthorKey{}}
-	rows, err := q.Query(carriers+"SELECT m.task_id, m.author_date, m.author_email, COALESCE(t.discarded_at, t.done_at, t.closed_at, 0) <= ?, "+
+// ClosedTaskCommits reads ClosedCommits, the keep starting at keptSince.
+func ClosedTaskCommits(q Q, keptSince int64) (ClosedCommits, error) {
+	out := ClosedCommits{Recent: map[int64][]gitrun.AuthoredCommit{}}
+	rows, err := q.Query(carriers+"SELECT m.task_id, m.sha, m.author_date, m.author_email, m.subject, COALESCE(t.discarded_at, t.done_at, t.closed_at, 0) <= ?, "+
 		"t.done_evidence IS NOT NULL AND t.discarded_by IS NULL FROM task_change_commits m "+byCarrier("m.task_id")+"WHERE NOT ("+taskOpen+")", keptSince)
 	if err != nil {
 		return out, err
@@ -112,16 +112,16 @@ func ClosedTaskKeys(q Q, keptSince int64) (ClosedKeys, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var tid int64
-		var k gitrun.AuthorKey
+		var c gitrun.AuthoredCommit
 		var old, done bool
-		if err := rows.Scan(&tid, &k.Date, &k.Email, &old, &done); err != nil {
+		if err := rows.Scan(&tid, &c.SHA, &c.Key.Date, &c.Key.Email, &c.Subject, &old, &done); err != nil {
 			return out, err
 		}
 		switch {
 		case old:
-			out.Old[k] = true
+			out.Old = append(out.Old, c)
 		case done:
-			out.Recent[tid] = append(out.Recent[tid], k)
+			out.Recent[tid] = append(out.Recent[tid], c)
 		}
 	}
 	return out, rows.Err()

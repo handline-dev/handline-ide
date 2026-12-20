@@ -354,3 +354,45 @@ func TestATasksChangesOnAnotherMachineAreReadThere(t *testing.T) {
 		t.Fatalf("offline: %v", err)
 	}
 }
+
+// Commits of two tasks made in the same second share their author key, as every agent of a clone commits under its one email: each
+// task's commits are its own alone, the landed one found again by its subject after a rebase gave it a new sha.
+func TestCommitsSharingAnAuthorKeyAreEachTheirOwnTasks(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	r := newChangesRepo(t, e)
+	wb := teamtest.Key(t, e.Home, "wb")
+	addTask(t, e, "7", wb)
+	addTask(t, e, "8", wb)
+	sameSecond := []string{"GIT_AUTHOR_DATE=2026-01-01T10:00:00Z"}
+	record := func(tid int64, subject string) string {
+		r.gitEnv(sameSecond, r.wt, "commit", "-q", "--allow-empty", "-m", subject)
+		sha := r.git(r.wt, "rev-parse", "HEAD")
+		at, _ := strconv.ParseInt(r.git(r.wt, "log", "-1", "--format=%at"), 10, 64)
+		c := gitrun.AuthoredCommit{SHA: sha, Key: gitrun.AuthorKey{Date: at, Email: "t@t"}, Subject: subject}
+		if err := db.RecordTaskChange(r.e.DB, db.RecordedChange{Task: tid, Repo: r.wt, Commits: []gitrun.AuthoredCommit{c}}, 1); err != nil {
+			t.Fatal(err)
+		}
+		return sha
+	}
+	r.git(r.wt, "fetch", "-q", "origin")
+	r.git(r.wt, "reset", "-q", "--hard", "origin/main")
+	r.commit(r.wt, "Elsewhere", "e.txt", "e\n")
+	r.git(r.wt, "checkout", "-q", "-b", "wb-seven", "origin/main")
+	seven := record(7, "Seven")
+	r.git(r.wt, "checkout", "-q", "wb-work")
+	eight := record(8, "Eight")
+	r.git(r.wt, "rebase", "-q", "--keep-empty", "wb-seven") // a new sha for eight, then landed with seven
+	r.git(r.wt, "push", "-q", "origin", "HEAD:main")
+	r.git(r.wt, "branch", "-q", "-D", "wb-seven")
+	landedEight := r.git(r.wt, "rev-parse", "HEAD")
+	if landedEight == eight {
+		t.Fatal("the rebase kept eight's sha")
+	}
+	for tid, want := range map[string]string{"7": seven, "8": landedEight} {
+		cs := changesOf(t, e, `{"task": `+tid+`}`)["commits"].([]any)
+		if len(cs) != 1 || cs[0].(map[string]any)["sha"] != want {
+			t.Fatalf("task %s's commits: %v, want %s", tid, cs, want)
+		}
+	}
+}

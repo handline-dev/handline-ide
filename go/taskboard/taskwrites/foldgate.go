@@ -41,27 +41,19 @@ func foldRefusal(q db.Q, tid int64, s screenRead) string {
 		shortID(s.change.Base))
 }
 
-// ownTasks gives task tid for each key of own (the commits a finish read as the task's, not yet recorded) or of the change recorded for
-// it before; no other task, since a finish answers only for its own.
+// ownTasks gives task tid for each commit that is one of own (the commits a finish read as the task's, not yet recorded) or of the
+// change recorded for it before (gitrun.Matched); no other task, since a finish answers only for its own.
 func ownTasks(q db.Q, tid int64, own []gitrun.AuthoredCommit) gitrun.TasksOf {
-	return func(keys []gitrun.AuthorKey) (map[gitrun.AuthorKey][]int64, error) {
-		mine := map[gitrun.AuthorKey]bool{}
-		for _, c := range own {
-			mine[c.Key] = true
-		}
-		recorded, err := db.RecordedKeys(q, []int64{tid})
+	return func(commits []gitrun.AuthoredCommit) (map[string][]int64, error) {
+		recorded, err := db.RecordedCommits(q, []int64{tid})
 		if err != nil {
 			return nil, err
 		}
-		for _, k := range recorded[tid] {
-			mine[k] = true
+		mine := append(append([]gitrun.AuthoredCommit{}, own...), recorded[tid]...)
+		tasks := make([]int64, len(mine))
+		for i := range tasks {
+			tasks[i] = tid
 		}
-		out := map[gitrun.AuthorKey][]int64{}
-		for _, k := range keys {
-			if mine[k] {
-				out[k] = []int64{tid}
-			}
-		}
-		return out, nil
+		return gitrun.TasksOfMatched(mine, tasks, commits), nil
 	}
 }

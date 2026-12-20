@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -56,9 +55,9 @@ type pass struct {
 	repoWork
 	s                         *TaskBranches
 	base                      gitrun.Base
-	out                       map[string]bool // the branches checked out in a worktree
-	reachable                 bool            // origin is there and reached from here
-	landed                    map[gitrun.AuthorKey]bool
+	out                       map[string]bool         // the branches checked out in a worktree
+	reachable                 bool                    // origin is there and reached from here
+	goes                      []gitrun.AuthoredCommit // the recorded commits of removable tasks: closed before the keep, or landed
 	picked                    []picked1
 	localGone, originGone     int
 	rescueLocal, rescueOrigin int
@@ -99,14 +98,17 @@ func (p *pass) pick() []removal {
 	return removed
 }
 
-// landedTasks are the tasks done within the keep whose every recorded commit is on the default branch, and their commits' keys in
-// p.landed; none when the folder has no default branch.
+// landedTasks are the tasks done within the keep whose every recorded commit is on the default branch (gitrun.Find), their commits with
+// those of tasks closed before the keep in p.goes; none when the folder has no default branch.
 func (p *pass) landedTasks() map[int64]bool {
-	p.landed = map[gitrun.AuthorKey]bool{}
+	p.goes = append([]gitrun.AuthoredCommit{}, p.closed.Old...)
 	tasks := map[int64]bool{}
-	var all []gitrun.AuthorKey
-	for _, ks := range p.keys.Recent {
-		all = append(all, ks...)
+	var all []gitrun.AuthoredCommit
+	var taskOf []int64
+	for tid, cs := range p.closed.Recent {
+		for _, c := range cs {
+			all, taskOf = append(all, c), append(taskOf, tid)
+		}
 	}
 	if p.base.FullRef() == "" || len(all) == 0 {
 		return tasks
@@ -116,23 +118,27 @@ func (p *pass) landedTasks() map[int64]bool {
 		p.s.Log(fmt.Sprintf("task branches: what landed in %s not read: %v", p.repo, err))
 		return tasks
 	}
-	on := map[gitrun.AuthorKey]bool{}
+	on := make([]bool, len(all))
 	for _, c := range found {
-		on[c.Key] = true
+		for _, r := range c.Of {
+			on[r] = true
+		}
 	}
-	for tid, ks := range p.keys.Recent {
-		if !slices.ContainsFunc(ks, func(k gitrun.AuthorKey) bool { return !on[k] }) {
+	missing := map[int64]bool{}
+	for r, tid := range taskOf {
+		missing[tid] = missing[tid] || !on[r]
+	}
+	for tid, cs := range p.closed.Recent {
+		if !missing[tid] {
 			tasks[tid] = true
-			for _, k := range ks {
-				p.landed[k] = true
-			}
+			p.goes = append(p.goes, cs...)
 		}
 	}
 	return tasks
 }
 
-// removable is whether every commit of tip off the default branch is a removable task's: one closed before the keep, or one done and
-// landed. A folder with no default branch has nothing to measure against, so nothing is.
+// removable is whether every commit of tip off the default branch is a removable task's (gitrun.Matched): one closed before the keep,
+// or one done and landed. A folder with no default branch has nothing to measure against, so nothing is.
 func (p *pass) removable(tip string) bool {
 	if p.base.Ref() == "" {
 		return false
@@ -141,8 +147,8 @@ func (p *pass) removable(tip string) bool {
 	if err != nil {
 		return false
 	}
-	for _, c := range cs {
-		if !p.keys.Old[c.Key] && !p.landed[c.Key] {
+	for _, of := range gitrun.Matched(p.goes, cs) {
+		if len(of) == 0 {
 			return false
 		}
 	}

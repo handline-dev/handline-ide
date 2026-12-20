@@ -2,13 +2,14 @@ package gitrun
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 // A task's change is the commits the daemon recorded at its finish. A commit rewritten after that (a rebase, an amend, a conflict fix, a
-// fixup folded into it) gets a new sha but keeps its author date and email, so those find it again: its AuthorKey.
+// fixup folded into it) gets a new sha but keeps its author date, email and subject, so those find it again (Matched).
 
 // AuthorKey is what finds a recorded commit again after a rewrite: its author date, in unix seconds, and author email.
 type AuthorKey struct {
@@ -103,24 +104,88 @@ func sinceOf(keys []AuthorKey) string {
 	return "--since=" + strconv.FormatInt(oldest-86400, 10)
 }
 
-// Find are the commits of the log of revs whose AuthorKey is one of keys, newest first, merges left out; none for no keys.
-func Find(repo string, keys []AuthorKey, revs ...string) ([]AuthoredCommit, error) {
-	if len(keys) == 0 {
+// Matched are, for each commit of log, the indexes into recorded of the recorded commits it is: the commit of a recorded sha, or, when no
+// commit of log has that sha (a rebase, an amend, a conflict fix or a folded fixup gave it a new one), each commit with its author key
+// and subject, its copies. The key alone tells no commits apart: every agent of a clone commits under its one email, so commits of
+// different tasks made in the same second share it; a rewrite that also changed the subject (a reword) is not found again.
+func Matched(recorded, log []AuthoredCommit) [][]int {
+	out := make([][]int, len(log))
+	at, byKey := map[string]int{}, map[AuthorKey][]int{}
+	for i, c := range log {
+		at[c.SHA] = i
+		byKey[c.Key] = append(byKey[c.Key], i)
+	}
+	for r, rc := range recorded {
+		if i, ok := at[rc.SHA]; ok {
+			out[i] = append(out[i], r)
+			continue
+		}
+		for _, i := range byKey[rc.Key] {
+			if log[i].Subject == rc.Subject {
+				out[i] = append(out[i], r)
+			}
+		}
+	}
+	return out
+}
+
+// TasksOfMatched are the tasks of each of commits, by its sha: those of the recorded commits it is (Matched), tasks[i] being the task
+// recorded[i] was recorded for, lowest first; a commit that is none is left out.
+func TasksOfMatched(recorded []AuthoredCommit, tasks []int64, commits []AuthoredCommit) map[string][]int64 {
+	out := map[string][]int64{}
+	for i, of := range Matched(recorded, commits) {
+		for _, r := range of {
+			if sha := commits[i].SHA; !slices.Contains(out[sha], tasks[r]) {
+				out[sha] = append(out[sha], tasks[r])
+			}
+		}
+	}
+	for _, ts := range out {
+		slices.Sort(ts)
+	}
+	return out
+}
+
+// Authored are cs as the commits a recorded change is matched against.
+func Authored(cs []Commit) []AuthoredCommit {
+	out := make([]AuthoredCommit, len(cs))
+	for i, c := range cs {
+		out[i] = AuthoredCommit{SHA: c.SHA, Key: c.Key, Subject: c.Subject}
+	}
+	return out
+}
+
+// Found is a commit of a log with the indexes into the recorded commits it was found for of those it is.
+type Found struct {
+	AuthoredCommit
+	Of []int
+}
+
+// Find are the commits of the log of revs that are recorded commits (Matched), newest first, merges left out; none for none recorded.
+func Find(repo string, recorded []AuthoredCommit, revs ...string) ([]Found, error) {
+	if len(recorded) == 0 {
 		return nil, nil
 	}
+	keys := make([]AuthorKey, len(recorded))
 	want := map[AuthorKey]bool{}
-	for _, k := range keys {
-		want[k] = true
+	for i, c := range recorded {
+		keys[i], want[c.Key] = c.Key, true
 	}
 	args := append([]string{"--no-optional-locks", "log", "--no-merges", authoredFormat, sinceOf(keys)}, revs...)
 	r := RunTimeout(repo, 20*time.Second, args...)
 	if r.RC != 0 {
 		return nil, fmt.Errorf("git log in %s: %s", repo, strings.TrimSpace(r.Stderr))
 	}
-	var out []AuthoredCommit
+	var log []AuthoredCommit
 	for _, c := range parseAuthored(r.Stdout) {
 		if want[c.Key] {
-			out = append(out, c)
+			log = append(log, c)
+		}
+	}
+	var out []Found
+	for i, of := range Matched(recorded, log) {
+		if len(of) > 0 {
+			out = append(out, Found{log[i], of})
 		}
 	}
 	return out, nil

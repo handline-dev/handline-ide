@@ -62,11 +62,11 @@ func knownFolders(q db.Q, repo, agent string, tid int64) (map[string]bool, error
 	if err != nil {
 		return nil, err
 	}
-	keys, err := db.RecordedKeys(q, tids)
+	recorded, err := db.RecordedCommits(q, tids)
 	if err != nil {
 		return nil, err
 	}
-	files, err := gitrun.FilesOfTasks(repo, keys)
+	files, err := gitrun.FilesOfTasks(repo, recorded)
 	if err != nil {
 		return nil, err
 	}
