@@ -9,7 +9,7 @@ import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ListLoading } from '#src/ui/Loading.tsx';
+import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -20,6 +20,8 @@ import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
+import { type ClusterUpdateStep, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
+import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
 import { afterMain, hasUpdate, MASTER, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -79,8 +81,9 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   );
 }
 
-/** Updates every machine the owner may update that has an update, each row then showing its own Updating; a refusal toasts as a row's does. */
-function UpdateAll({ q }: { q: Devices }) {
+/** Updates every machine the owner may update that has an update. While any machine updates it shows the whole update, the machines done of
+ * all with its fill, and cannot be pressed. */
+function UpdateAll({ q, step }: { q: Devices; step: ClusterUpdateStep | undefined }) {
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
@@ -91,8 +94,12 @@ function UpdateAll({ q }: { q: Devices }) {
     }
   };
   return (
-    <Button icon={<Download />} busy={busy} onClick={() => void run()}>
-      Update all
+    <Button icon={step ? <Spinner /> : <Download />} busy={busy || !!step} progress={step?.fraction} onClick={() => void run()}>
+      {step ? (
+        <span className="tabular-nums">{step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}</span>
+      ) : (
+        'Update all'
+      )}
     </Button>
   );
 }
@@ -107,6 +114,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name ?? '';
   const owner = useHello()?.role === 'owner';
+  const step = useClusterUpdate();
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
@@ -142,8 +150,8 @@ export function DevicesTab({ open: start }: { open?: string }) {
     >
       <div className="flex min-h-8 items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
-        {q.updatable.length > 0 && owner ? (
-          <UpdateAll q={q} />
+        {(q.updatable.length > 0 || step) && owner ? (
+          <UpdateAll q={q} step={step} />
         ) : (
           !q.newest &&
           !behind &&

@@ -79,6 +79,14 @@ export function afterMain(r: DeviceRow, rows: DeviceRow[]): { version: string; m
   return { version: next.split('+')[0] ?? next, main: main.name };
 }
 
+/** The rows Update all updates: online, with an update, the caller's to update, not updating already and not one that follows the main
+ * by itself (After main). */
+export function updatableRows(rows: DeviceRow[]): DeviceRow[] {
+  const takesUpdate = (r: DeviceRow) => r.online && r.mayUpdate && hasUpdate(r);
+  const underWay = (r: DeviceRow) => !!r.node?.updating || !!afterMain(r, rows);
+  return rows.filter((r) => takesUpdate(r) && !underWay(r));
+}
+
 /** Another person's device: the daemon lets the caller rename it no more than any other control of theirs. */
 export const othersDevice = (r: DeviceRow): boolean => !!r.person && !r.may.includes('rename');
 
@@ -259,8 +267,7 @@ export function useDevices() {
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
     update: (row: DeviceRow) => said(() => update.mutateAsync({ device: row.id })),
-    /** The rows Update all updates: online, with an update, the caller's to update. */
-    updatable: rows.filter((r) => r.online && r.mayUpdate && hasUpdate(r)),
+    updatable: updatableRows(rows),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
     makeMaster: (row: DeviceRow) =>

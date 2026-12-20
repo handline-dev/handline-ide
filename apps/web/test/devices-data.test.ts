@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Node } from '@handline/client';
-import { afterMain, canUpdate, deviceRows, hasUpdate, isStale } from '#src/settings/data/devices.ts';
+import { afterMain, canUpdate, deviceRows, hasUpdate, isStale, updatableRows } from '#src/settings/data/devices.ts';
 import { failedLine } from '#src/ui/toastFailed.ts';
 import { pairingFrom } from '#src/settings/data/pair.ts';
 
@@ -215,5 +215,25 @@ describe('afterMain', () => {
     expect(afterMain(off[1], off)).toBeNull();
     const still = rowsWith({ version: '1.2.0', update_to: null }, { version: '1.2.0' });
     expect(afterMain(still[1], still)).toBeNull();
+  });
+});
+
+describe('updatableRows', () => {
+  const rowsWith = (lent: Partial<Node>) =>
+    deviceRows({
+      devices: [dev('d-own', { kind: 'mac', master: true }), dev('d1', { kind: 'mac' })],
+      nodes: [
+        node('n-master', { name: 'mac', master: true, self: true, version: '1.2.0', update_to: '1.3.0' }),
+        node('n1', { device: 'd1', ...lent }),
+      ],
+      opts: { me: 'p1', here: null, now, owner: true },
+    });
+  const ids = (rows: ReturnType<typeof rowsWith>) => updatableRows(rows).map((r) => r.id);
+  it('takes a machine with an update, and none already updating, so a second Update all sends nothing', () => {
+    expect(ids(rowsWith({ version: '1.1.0', update_to: '1.2.0' }))).toContain('d1');
+    expect(ids(rowsWith({ version: '1.1.0', update_to: '1.2.0', updating: { phase: 'downloading', fraction: 0.75 } }))).not.toContain('d1');
+  });
+  it('leaves out a machine that follows the main by itself (After main)', () => {
+    expect(ids(rowsWith({ version: '1.2.0', update_to: '1.3.0' }))).not.toContain('d1');
   });
 });
