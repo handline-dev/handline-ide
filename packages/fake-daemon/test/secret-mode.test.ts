@@ -22,3 +22,17 @@ test('secret.mode moves a kept secret to runs only and back without its value, r
   assert.deepEqual(await modes(), []);
   client.close();
 });
+
+test("a workspace's secrets are kept and listed at workspace scope, apart from an agent's", async () => {
+  const { client } = setup();
+  await client.start();
+  await client.call('secret.set', { workspace: 'handline', name: 'WS_TOK', value: 'x' });
+  await client.call('secret.mode', { workspace: 'handline', name: 'WS_TOK', runs_only: true });
+  const listed = (await client.call('secrets.list', { workspace: 'handline' })).secrets;
+  assert.deepEqual(
+    listed.map((s) => [s.name, s.scope, s.target, s.runs_only]),
+    [['WS_TOK', 'workspace', 'handline', true]],
+  );
+  await client.call('secret.remove', { workspace: 'handline', name: 'WS_TOK', runs_only: true });
+  assert.deepEqual((await client.call('secrets.list', { workspace: 'handline' })).secrets, []);
+});
