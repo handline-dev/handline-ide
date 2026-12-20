@@ -23,17 +23,6 @@ export type CpuLimit = 25 | 50 | 75 | null;
 
 export type Control = NonNullable<Device['may']>[number];
 
-const ALL: readonly Control[] = ['update', 'switch', 'rename', 'make_main', 'remove'];
-
-const MAIN: readonly Control[] = ['update', 'switch', 'rename'];
-
-/** The device's may; a daemon that does not serve it leaves every control to the device's own person, the main never made main or removed. */
-function mayOf(d: Pick<Device, 'may'> | undefined, { own, main }: { own: boolean; main: boolean }): readonly Control[] {
-  if (d?.may) return d.may;
-  if (!own) return [];
-  return main ? MAIN : ALL;
-}
-
 export type DeviceRow = {
   /** The paired device's id; the master's node id while devices.list names no device for it (isPaired). */
   id: string;
@@ -118,7 +107,7 @@ export function deviceRows({
   const rows: DeviceRow[] = [];
   if (self) {
     const master = devices.find((d) => d.master);
-    const may = mayOf(master, { own: self.person === opts.me, main: true });
+    const may = master?.may ?? [];
     rows.push({
       id: master?.id ?? self.id,
       name: self.name,
@@ -156,7 +145,7 @@ export function deviceRows({
     const node = runner ? (nodes.find((n) => !n.self && n.device === d.id) ?? null) : null;
     const switched = runner ? !!node?.on : null;
     const online = node ? node.online : d.connected;
-    const may = mayOf(d, { own: !!d.person && d.person === opts.me, main: false });
+    const may = d.may ?? [];
     const behind = !!node?.online && !!node.version && !!self?.version && node.version !== self.version;
     rows.push({
       id: d.id,

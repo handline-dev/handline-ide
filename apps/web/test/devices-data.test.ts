@@ -51,9 +51,11 @@ const master = node('n-master', { name: 'ron-mbp', master: true, self: true });
 const opts = { me: 'p1', here: null, now };
 
 describe('deviceRows', () => {
-  it("puts the master's own Mac first with its own switch and blockers, and marks it here when the app is no paired device", () => {
+  it("puts the master's own Mac first with its switch as its device's may says and its blockers, and marks it here when the app is no paired device", () => {
     const [m] = deviceRows({ devices: [], nodes: [master], opts });
-    expect(m).toMatchObject({ id: 'n-master', master: true, here: true, mine: true, on: true, state: 'on' });
+    expect(m).toMatchObject({ id: 'n-master', master: true, here: true, mine: false, on: true, state: 'on' });
+    const own = dev('d-own', { kind: 'mac', master: true, may: ['update', 'switch', 'rename'] });
+    expect(deviceRows({ devices: [own], nodes: [master], opts })[0]).toMatchObject({ id: 'd-own', here: true, mine: true });
     const blockers = [{ kind: 'login' as const, text: 'No Claude login', agents: [], all: true }];
     expect(deviceRows({ devices: [], nodes: [{ ...master, on: false, blockers }], opts })[0]).toMatchObject({
       on: false,
@@ -139,14 +141,11 @@ describe('deviceRows', () => {
 
 describe('a Mac on another build', () => {
   const m = { ...master, version: 'new' };
-  const row = (n: Partial<Node>, o: { me?: string; person?: string; may?: Device['may'] } = {}) =>
+  const row = (n: Partial<Node>, o: { person?: string; may?: Device['may'] } = {}) =>
     deviceRows({
-      devices: [dev('d', { kind: 'mac', person: o.person ?? 'p1', may: o.may })],
+      devices: [dev('d', { kind: 'mac', person: o.person ?? 'p1', may: o.may ?? ['update'] })],
       nodes: [m, node('n', { device: 'd', version: 'old', ...n })],
-      opts: {
-        ...opts,
-        me: o.me ?? 'p1',
-      },
+      opts,
     }).find((r) => r.id === 'd')!;
   it("is behind while online on a version that is not the master's", () => {
     expect(row({}).behind).toBe(true);
@@ -157,17 +156,15 @@ describe('a Mac on another build', () => {
   it("takes the master's build by itself on the owner's machine; else its own person updates it", () => {
     expect(row({})).toMatchObject({ updating: true });
     expect(canUpdate(row({}))).toBe(false);
-    const bobs = row({ person: 'p2' }, { me: 'p2', person: 'p2' });
+    const bobs = row({ person: 'p2' }, { person: 'p2' });
     expect(bobs.updating).toBe(false);
     expect(canUpdate(bobs)).toBe(true);
-    expect(canUpdate(row({ person: 'p2' }, { person: 'p2' }))).toBe(false);
+    expect(canUpdate(row({ person: 'p2' }, { person: 'p2', may: [] }))).toBe(false);
   });
   it('says an app version ready on a Mac online, which its own person may have installed', () => {
     const ready = { version: 'new', app: { version: '0.1.16', ready: '0.1.17' } };
     expect(row(ready).appReady).toBe('0.1.17');
     expect(canUpdate(row(ready))).toBe(true);
-    expect(canUpdate(row(ready, { me: 'p2' }))).toBe(false);
-    expect(canUpdate(row(ready, { may: ['update'] }))).toBe(true);
     expect(canUpdate(row(ready, { may: ['switch', 'remove'] }))).toBe(false);
     expect(row({ ...ready, online: false }).appReady).toBe('');
     expect(row({ version: 'new', app: { version: '0.1.17', ready: '' } }).appReady).toBe('');
