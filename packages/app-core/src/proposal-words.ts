@@ -103,7 +103,8 @@ export function decidedTitle(p: P & { reason?: string | null }, nameOf: (key: st
 }
 
 /** One line of a change, read for a person: what it sets, from what (when the line says), to what. */
-export type ChangeRow = { what: string; from?: string; to: string } | { text: string };
+/** `reset`: `to` is the default the setting falls back to ("effort: high -> default medium"). */
+export type ChangeRow = { what: string; from?: string; to: string; reset?: true } | { text: string };
 
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 /** A setting is named as the Settings screen names it (the registry's label), and a yes or no rule reads Yes or No. */
@@ -131,6 +132,9 @@ function row(l: string, rules: boolean): ChangeRow {
   const change = /^(?<what>[a-z_ ]+):\s*(?<from>.+?)\s*->\s*(?<to>.+)$/i.exec(l)?.groups;
   if (change) {
     const k = thousand(change.what ?? '');
+    const fallback = /^default (?<to>.+)$/.exec(change.to ?? '')?.groups?.to;
+    if (fallback !== undefined)
+      return { what: word(change.what ?? ''), from: k(yes(change.from ?? '', rules)), to: k(yes(fallback, rules)), reset: true };
     return { what: word(change.what ?? ''), from: k(yes(change.from ?? '', rules)), to: k(yes(change.to ?? '', rules)) };
   }
   const set = /^set (?<what>[a-z_ ]+?) of \S+ to (?<to>.+)$/i.exec(l)?.groups;

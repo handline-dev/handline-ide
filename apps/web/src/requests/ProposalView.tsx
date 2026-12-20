@@ -9,6 +9,7 @@ import { Check, Minus, X, type LucideIcon } from 'lucide-react';
 import { Ended } from '#src/ui/Ended.tsx';
 import { Name } from '#src/ui/Face.tsx';
 import { SecretTags } from '#src/requests/SecretTags.tsx';
+import { ByComment, byComment } from '#src/requests/ByComment.tsx';
 
 const END_ICON: Partial<Record<RunOutcome['mark'], LucideIcon>> = { ok: Check, running: Check, denied: X };
 
@@ -40,7 +41,13 @@ export function ProposalView({ id }: { id: number }) {
               {agoOrDate(p.created)}
             </p>
           </div>
-          {end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />}
+          {byComment(p) ? (
+            <span className="flex min-h-7 max-w-1/2 items-center text-xs">
+              <ByComment p={p} />
+            </span>
+          ) : (
+            end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />
+          )}
           {turn && p.state === 'open' && (
             <div className="flex shrink-0 gap-2">
               <ProposalAnswers id={id} worktrees={worktreesOf(p, answers)} refusalOnRow />

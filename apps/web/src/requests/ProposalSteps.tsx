@@ -183,13 +183,16 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
     );
   const choices = (s.worktree ?? []).filter((c): c is 'save' | 'force' => c === 'save' || c === 'force');
   const chosen = answers?.of[s.agent] ?? choices[0];
+  const changes = changeRows(plainRefs(dir, s.diff), s.kind);
+  // A settings step in words alone is a sandbox ask ("run pnpm install outside the sandbox"): its words are the value.
+  const sandbox = s.kind === 'settings' && changes.length > 0 && changes.every((c) => 'text' in c);
   const body = (
     <>
       {who}
-      {changeRows(plainRefs(dir, s.diff), s.kind).map((c, k) =>
+      {changes.map((c, k) =>
         'text' in c ? (
-          <span key={k} className="text-muted">
-            {' · '}
+          <span key={k} className={sandbox ? undefined : 'text-muted'}>
+            <span className="text-muted">{' · '}</span>
             {c.text}
           </span>
         ) : (
@@ -197,7 +200,8 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
             <span className="text-muted"> · {c.what} </span>
             {c.from && <span className="text-muted line-through">{named(c.from)}</span>}
             {c.from && <ArrowRight size={12} className="mx-1 inline text-muted" />}
-            <span className="font-medium">{named(c.to)}</span>
+            <span className={c.reset ? undefined : 'font-medium'}>{named(c.to)}</span>
+            {c.reset && <span className="text-muted"> default</span>}
           </span>
         ),
       )}
@@ -214,7 +218,7 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
         onChange={(c) => answers.set(s.agent, c)}
       />
     ) : undefined;
-  return line(body, pick);
+  return line(body, pick, sandbox ? 'Sandbox' : undefined);
 }
 
 function Said({ tone, children }: { tone: 'warning' | 'danger'; children: ReactNode }) {

@@ -12,6 +12,7 @@ import { WARN } from '#src/requests/warnings.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
+import { ByComment, byComment } from '#src/requests/ByComment.tsx';
 
 type DecidedTask = NonNullable<RequestsDecision['task']>;
 export type DecidedWarning = NonNullable<RequestsDecision['warning']>;
@@ -52,6 +53,8 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
               {ran.word}
             </span>
           </span>
+        ) : byComment(x) ? (
+          <ByComment p={x} />
         ) : (
           <span className="truncate text-muted">
             You {ANSWER[x.state] ?? x.state}

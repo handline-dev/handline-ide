@@ -34,6 +34,7 @@ import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/Pr
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { SecretTags } from '#src/requests/SecretTags.tsx';
 import { InRequests } from '#src/chat/InRequests.tsx';
+import { ByComment, byComment } from '#src/requests/ByComment.tsx';
 
 /** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. `since`:
  *  when the person last wrote in this chat (ms); one settled after it still shows how it ended, as a run request does. */
@@ -122,7 +123,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
           {end && (
             <Grow key="end">
               <p className="text-muted">
-                You {end.word}
+                {group.length === 1 && byComment(p) ? <ByComment p={p} /> : `You ${end.word}`}
                 {p.settled && (
                   <>
                     {' · '}

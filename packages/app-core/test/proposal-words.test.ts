@@ -123,6 +123,7 @@ test('a refused apply is said on the step it names', () => {
 test('change lines read as what, from and to', () => {
   assert.deepEqual(changeRows('model: sonnet -> opus'), [{ what: 'Model', from: 'sonnet', to: 'opus' }]);
   assert.deepEqual(changeRows('effort: high'), [{ what: 'Effort', to: 'high' }]);
+  assert.deepEqual(changeRows('effort: high -> default medium'), [{ what: 'Effort', from: 'high', to: 'medium', reset: true }]);
   assert.deepEqual(changeRows('effort: high -> xhigh'), [{ what: 'Effort', from: 'high', to: 'extra high' }]);
   assert.deepEqual(changeRows('set model of handline.auditor to opus'), [{ what: 'Model', to: 'opus' }]);
   assert.deepEqual(changeRows('run: git push\ncwd: /x'), [{ text: 'run: git push' }, { text: 'cwd: /x' }]);
