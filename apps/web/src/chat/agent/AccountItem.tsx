@@ -2,8 +2,8 @@ import { shownLeftOfUsed } from '@handline/app-core/usage';
 import type { Account, Window } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
-import { useAccounts, usePending, useServes, useWrite } from '@handline/app-data';
-import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, KeyRound } from 'lucide-react';
+import { useAccounts, useAgentDetail, usePending, useServes, useWrite } from '@handline/app-data';
+import { ArrowLeftRight, Ban, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, KeyRound } from 'lucide-react';
 import { useAccountPin } from '#src/chat/agent/accountPin.ts';
 import { useState } from 'react';
 import { CardAction, chip, MenuFact, MenuHeading, MenuRule } from '#src/chat/agent/menuParts.tsx';
@@ -92,6 +92,7 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
   const move = useWrite('agent.move', agent);
   const moving = usePending('agent.move').find((w) => w.agent === agent);
   const served = useServes('agent.move').served;
+  const refused = useAgentDetail(agent).data?.model_refused_on ?? [];
   // Only its own tool's: another tool's account is reached by picking a model of that tool.
   const vendor = accounts.find((a) => a.name === account)?.vendor;
   const others = accounts.filter((a) => a.name !== account && a.vendor === vendor && a.login_state !== 'needs_login');
@@ -106,23 +107,32 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
       </CardAction>
       {open &&
         others.map((a) => {
+          const why = refused.find((r) => r.account === a.name)?.why;
           const moveToAccount = () => void move.mutateAsync({ agent, account: a.name }).catch((e: unknown) => toastFailed('Not done', e));
           return (
             <button
               key={a.name}
               type="button"
-              disabled={!!moving}
+              disabled={!!moving || !!why}
+              title={why}
               aria-busy={moving?.account === a.name}
               onClick={moveToAccount}
-              className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover"
+              className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
             >
               {a.label}
               <span className="grid text-xs text-muted tabular-nums">
                 <span
-                  title={a.five_hour ? `5-hour ${shownLeftOfUsed(a.five_hour.used_pct)}% left` : undefined}
+                  title={!why && a.five_hour ? `5-hour ${shownLeftOfUsed(a.five_hour.used_pct)}% left` : undefined}
                   className={`col-start-1 row-start-1 ${moving?.account === a.name ? 'invisible' : ''}`}
                 >
-                  {a.five_hour && paceWord(a.five_hour)}
+                  {why ? (
+                    <span className="flex items-center gap-1">
+                      <Ban size={12} aria-hidden />
+                      {why}
+                    </span>
+                  ) : (
+                    a.five_hour && paceWord(a.five_hour)
+                  )}
                 </span>
                 {moving?.account === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
               </span>
