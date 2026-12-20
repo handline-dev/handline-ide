@@ -1,9 +1,9 @@
 package gitrun
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,20 +20,45 @@ func write(t *testing.T, dir, name, text string) {
 	tgit(t, dir, "add", name)
 }
 
+// branchChange is the change of rev's unlanded commits, all of them its own.
+func branchChange(t *testing.T, dir, rev string) Change {
+	t.Helper()
+	all, err := Unlanded(dir, rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := ChangeOfOwn(dir, rev, "", all, func(AuthoredCommit) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// keyOf is HEAD's author key.
+func keyOf(t *testing.T, dir string) AuthorKey {
+	t.Helper()
+	at, email, _ := strings.Cut(tgit(t, dir, "log", "-1", "--format=%at%x1f%ae", "HEAD"), "\x1f")
+	n, err := strconv.ParseInt(at, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return AuthorKey{n, email}
+}
+
 func lines(n int, word string) string {
 	return strings.Repeat(word+"\n", n)
 }
 
-// A task's change is read from the newest branch holding its commits, against its merge base: each file's status and lines, and an id a
-// clean rebase keeps. A later version of the work is what it changes over the earlier one.
+// A task's change is its branch's commits against their merge base: each file's status and lines, and an id a clean rebase keeps. A
+// later version of the work is what it changes over the earlier one.
 func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	dir := repo(t)
 	write(t, dir, "apps/a.tsx", lines(10, "a"))
 	write(t, dir, "apps/gone.tsx", "x\n")
 	write(t, dir, "go/main.go", lines(5, "m"))
 	tgit(t, dir, "commit", "-q", "-m", "seed")
-	if c, err := TaskChange(dir, 7); err != nil || c.ID != "" {
-		t.Fatalf("no commit names the task: %+v %v", c, err)
+	if c := branchChange(t, dir, "main"); c.ID != "" {
+		t.Fatalf("no commit off main: %+v", c)
 	}
 	tgit(t, dir, "checkout", "-q", "-b", "work")
 	tgit(t, dir, "commit", "-q", "--allow-empty", "-m", "other (T70)") // local-ref-ok: a fixture id
@@ -41,9 +66,9 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	write(t, dir, "apps/new.tsx", "n\n")
 	tgit(t, dir, "rm", "-q", "apps/gone.tsx")
 	tgit(t, dir, "commit", "-q", "-m", "part (T7)")
-	c, err := TaskChange(dir, 7)
-	if err != nil || c.ID == "" || c.Tip != tgit(t, dir, "rev-parse", "work") || c.Branch != "work" {
-		t.Fatalf("%+v %v", c, err)
+	c := branchChange(t, dir, "work")
+	if c.ID == "" || c.Tip != tgit(t, dir, "rev-parse", "work") {
+		t.Fatalf("%+v", c)
 	}
 	got := map[string]ChangedFile{}
 	for _, f := range c.Files {
@@ -59,18 +84,18 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	tgit(t, dir, "commit", "-q", "-m", "elsewhere")
 	tgit(t, dir, "checkout", "-q", "work")
 	tgit(t, dir, "rebase", "-q", "main")
-	again, err := TaskChange(dir, 7)
-	if err != nil || again.ID != c.ID || again.Tip == c.Tip || len(again.Since(c)) != 0 || !again.RebaseOf(dir, c) {
-		t.Fatalf("a clean rebase: %+v %v, since %+v", again, err, again.Since(c))
+	again := branchChange(t, dir, "work")
+	if again.ID != c.ID || again.Tip == c.Tip || len(again.Since(c)) != 0 || !again.RebaseOf(dir, c) {
+		t.Fatalf("a clean rebase: %+v, since %+v", again, again.Since(c))
 	}
 
 	// A review fix of one line is a two-line edit over the first version; dropping the new file puts it back as a delete.
 	write(t, dir, "apps/a.tsx", lines(8, "a")+"c\nb\n")
 	tgit(t, dir, "rm", "-q", "apps/new.tsx")
 	tgit(t, dir, "commit", "-q", "-m", "fix (T7)")
-	fixed, err := TaskChange(dir, 7)
-	if err != nil || fixed.ID == c.ID {
-		t.Fatalf("%+v %v", fixed, err)
+	fixed := branchChange(t, dir, "work")
+	if fixed.ID == c.ID {
+		t.Fatalf("%+v", fixed)
 	}
 	delta := map[string]ChangedFile{}
 	for _, f := range fixed.Since(c) {
@@ -87,26 +112,27 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	}
 }
 
-// A later task's branch stacked on a task's own holds its commits too and is newer, but its change is not the task's: the task's change
-// is its own branch with an unnamed fix on top, else its newest commit; the stacked task's change is still its whole branch.
-func TestATasksChangeSkipsAnotherTasksBranchStackedOnIt(t *testing.T) {
+// A later task's branch stacked on a task's own holds its commits too, but its change is its own commits alone: from the newest commit of
+// the task below, to its head. The task below read on that branch is its own commits, up to its newest.
+func TestAChangeOfOwnLeavesOutTheTaskItIsStackedOn(t *testing.T) {
 	dir := repo(t)
 	write(t, dir, "seed.txt", "s\n")
 	tgit(t, dir, "commit", "-q", "-m", "seed")
-	at := func(minute int) { t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("2026-01-01T10:%02d:00Z", minute)) }
 	tgit(t, dir, "checkout", "-q", "-b", "own")
-	at(1)
 	write(t, dir, "a.txt", "a\n")
-	tgit(t, dir, "commit", "-q", "-m", "a (T7)")
-	named := tgit(t, dir, "rev-parse", "HEAD")
-	at(2)
+	tgit(t, dir, "commit", "-q", "-m", "a")
 	write(t, dir, "a.txt", "a2\n")
 	tgit(t, dir, "commit", "-q", "-m", "review fix")
+	below := tgit(t, dir, "rev-parse", "HEAD")
 	tgit(t, dir, "checkout", "-q", "-b", "stacked")
-	at(3)
 	write(t, dir, "b.txt", "b\n")
-	tgit(t, dir, "commit", "-q", "-m", "b (T8)")
+	tgit(t, dir, "commit", "-q", "-m", "b")
 
+	all, err := Unlanded(dir, "stacked")
+	if err != nil || len(all) != 3 {
+		t.Fatalf("%+v %v", all, err)
+	}
+	ofBelow := map[string]bool{all[0].SHA: true, all[1].SHA: true}
 	paths := func(c Change) string {
 		var out []string
 		for _, f := range c.Files {
@@ -114,18 +140,48 @@ func TestATasksChangeSkipsAnotherTasksBranchStackedOnIt(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	if c, err := TaskChange(dir, 7); err != nil || c.Branch != "own" || c.Tip != tgit(t, dir, "rev-parse", "own") || paths(c) != "a.txt" {
-		t.Fatalf("the task's own branch: %+v %v", c, err)
+	c, own, err := ChangeOfOwn(dir, "stacked", "", all, func(c AuthoredCommit) bool { return !ofBelow[c.SHA] })
+	if err != nil || paths(c) != "b.txt" || c.Base != below || c.Tip != tgit(t, dir, "rev-parse", "stacked") || len(own) != 1 || own[0].Subject != "b" {
+		t.Fatalf("the stacked task: %+v %+v %v", c, own, err)
 	}
-	if c, err := TaskChange(dir, 8); err != nil || c.Branch != "stacked" || paths(c) != "a.txt b.txt" {
-		t.Fatalf("the stacked task: %+v %v", c, err)
+	c, own, err = ChangeOfOwn(dir, "stacked", "", all, func(c AuthoredCommit) bool { return ofBelow[c.SHA] })
+	if err != nil || paths(c) != "a.txt" || c.Tip != below || len(own) != 2 {
+		t.Fatalf("the task below, read on the stacked branch: %+v %+v %v", c, own, err)
 	}
-	tgit(t, dir, "branch", "-q", "-D", "own")
-	if c, err := TaskChange(dir, 8); err != nil || c.Branch != "stacked" || paths(c) != "a.txt b.txt" {
-		t.Fatalf("the stacked task alone: %+v %v", c, err)
+	if c, own, err := ChangeOfOwn(dir, "stacked", "", all, func(AuthoredCommit) bool { return false }); err != nil || c.ID != "" || own != nil {
+		t.Fatalf("none of its own: %+v %+v %v", c, own, err)
 	}
-	if c, err := TaskChange(dir, 7); err != nil || c.Branch != "" || c.Tip != named || paths(c) != "a.txt" {
-		t.Fatalf("no own branch left: %+v %v", c, err)
+}
+
+// A commit rebased onto a moved main with a conflict fixed, and its fixup folded into it, has a new sha and patch-id but the same author
+// key, so Find finds it on main once it lands.
+func TestARewrittenCommitIsFoundByItsAuthorKey(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "a.txt", "one\n")
+	tgit(t, dir, "commit", "-q", "-m", "seed")
+	tgit(t, dir, "checkout", "-q", "-b", "work")
+	write(t, dir, "a.txt", "mine\n")
+	tgit(t, dir, "commit", "-q", "-m", "work", "--date=2026-01-01T10:00:00Z")
+	key, first := keyOf(t, dir), tgit(t, dir, "rev-parse", "HEAD")
+	tgit(t, dir, "checkout", "-q", "main")
+	write(t, dir, "a.txt", "theirs\n")
+	tgit(t, dir, "commit", "-q", "-m", "elsewhere")
+	tgit(t, dir, "checkout", "-q", "work")
+	if r := Run(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "rebase", "-q", "main"); r.RC == 0 {
+		t.Fatal("the rebase should conflict")
+	}
+	write(t, dir, "a.txt", "theirs and mine\n")
+	tgit(t, dir, "-c", "core.editor=true", "rebase", "--continue")
+	write(t, dir, "b.txt", "fix\n")
+	tgit(t, dir, "commit", "-q", "--amend", "--no-edit")
+	tgit(t, dir, "checkout", "-q", "main")
+	tgit(t, dir, "merge", "-q", "--ff-only", "work")
+	found, err := Find(dir, []AuthorKey{key}, "main")
+	if err != nil || len(found) != 1 || found[0].SHA == first || found[0].SHA != tgit(t, dir, "rev-parse", "main") || found[0].Key != key {
+		t.Fatalf("%+v %v", found, err)
+	}
+	if found, err := Find(dir, []AuthorKey{{key.Date + 1, key.Email}}, "main"); err != nil || len(found) != 0 {
+		t.Fatalf("another key: %+v %v", found, err)
 	}
 }
 
@@ -145,24 +201,21 @@ func TestRebaseOfHoldsBesideAHunkNotForAMovedLine(t *testing.T) {
 	tgit(t, dir, "checkout", "-q", "-b", "work")
 	write(t, dir, "a.txt", lines(3, "a")+"x\ny\n"+lines(3, "c"))
 	tgit(t, dir, "commit", "-q", "-m", "part (T7)")
-	c, err := TaskChange(dir, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := branchChange(t, dir, "work")
 	tgit(t, dir, "checkout", "-q", "main")
 	write(t, dir, "a.txt", "z\n"+lines(2, "a")+"b\n"+lines(3, "c"))
 	tgit(t, dir, "commit", "-q", "-m", "beside")
 	tgit(t, dir, "checkout", "-q", "work")
 	tgit(t, dir, "rebase", "-q", "main")
-	again, err := TaskChange(dir, 7)
-	if err != nil || again.ID == c.ID || !again.RebaseOf(dir, c) {
-		t.Fatalf("a rebase beside the hunk: %+v %v", again, err)
+	again := branchChange(t, dir, "work")
+	if again.ID == c.ID || !again.RebaseOf(dir, c) {
+		t.Fatalf("a rebase beside the hunk: %+v", again)
 	}
 	write(t, dir, "a.txt", "z\n"+lines(2, "a")+"y\nx\n"+lines(3, "c"))
 	tgit(t, dir, "commit", "-q", "-m", "swap (T7)")
-	swapped, err := TaskChange(dir, 7)
-	if err != nil || len(swapped.Since(c)) != 0 || swapped.RebaseOf(dir, c) {
-		t.Fatalf("its own lines swapped: %+v %v", swapped, err)
+	swapped := branchChange(t, dir, "work")
+	if len(swapped.Since(c)) != 0 || swapped.RebaseOf(dir, c) {
+		t.Fatalf("its own lines swapped: %+v", swapped)
 	}
 }
 
@@ -203,24 +256,30 @@ func TestKeepsBesidesTakesOnlyMainsLines(t *testing.T) {
 func TestPushedIsTheRemoteBranchHoldingTheTasksWork(t *testing.T) {
 	bare, work := remote(t, "main")
 	tgit(t, work, "checkout", "-q", "-b", "air-work")
-	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "part (T7)") // local-ref-ok: a fixture id
+	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "part", "--date=2026-01-01T10:00:00Z")
+	part := keyOf(t, work)
 	tgit(t, work, "push", "-q", "origin", "air-work")
-	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "kept here (T8)") // local-ref-ok: a fixture id
+	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "kept here", "--date=2026-01-01T10:01:00Z")
+	kept := keyOf(t, work)
 	head := tgit(t, work, "rev-parse", "air-work~1")
 	fresh := filepath.Join(t.TempDir(), "fresh")
 	tgit(t, filepath.Dir(fresh), "clone", "-q", bare, fresh)
-	if branch, sha, err := Pushed(fresh, 7); err != nil || branch != "air-work" || sha != head {
+	if branch, sha, err := Pushed(fresh, []AuthorKey{part}); err != nil || branch != "air-work" || sha != head {
 		t.Fatalf("pushed work: %q %q %v, want air-work %s", branch, sha, err, head)
 	}
-	if branch, sha, err := Pushed(fresh, 8); err != nil || branch != "" || sha != "" {
+	if branch, sha, err := Pushed(fresh, []AuthorKey{kept}); err != nil || branch != "" || sha != "" {
 		t.Fatalf("work never pushed: %q %q %v", branch, sha, err)
 	}
+	if branch, sha, err := Pushed(fresh, nil); err != nil || branch != "" || sha != "" {
+		t.Fatalf("nothing recorded: %q %q %v", branch, sha, err)
+	}
 	tgit(t, work, "checkout", "-q", "main")
-	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "landed (T9)") // local-ref-ok: a fixture id
+	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "landed", "--date=2026-01-01T10:02:00Z")
+	landedKey := keyOf(t, work)
 	tgit(t, work, "push", "-q", "origin", "main")
 	landed := tgit(t, work, "rev-parse", "main")
 	tgit(t, fresh, "fetch", "-q")
-	if branch, sha, err := Pushed(fresh, 9); err != nil || branch != "main" || sha != landed {
+	if branch, sha, err := Pushed(fresh, []AuthorKey{landedKey}); err != nil || branch != "main" || sha != landed {
 		t.Fatalf("work that landed: %q %q %v, want main %s", branch, sha, err, landed)
 	}
 }

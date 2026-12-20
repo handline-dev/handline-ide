@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -31,7 +32,7 @@ type changedFile struct {
 	section        string // its part of the unified diff
 }
 
-// taskCommit is one commit that names the task in its subject.
+// taskCommit is one commit of the task's recorded change, as found again by its author date and email.
 type taskCommit struct {
 	root           string
 	sha, subject   string
@@ -48,7 +49,7 @@ type taskCommit struct {
 // fileKey names a file across the task's repos: a path alone is not unique.
 type fileKey struct{ repo, path string }
 
-// taskChanges is task.changes: the task's commits found by their subject, landed or on any local branch, and the files of the one
+// taskChanges is task.changes: the task's recorded commits (db.RecordedKeys), landed or on any local branch, and the files of the one
 // asked for or of them all, with the diff of the files asked for.
 func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	tid, err := optInt(params, "task")
@@ -78,9 +79,13 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	keys, err := db.RecordedKeys(e.DB, []int64{*tid})
+	if err != nil {
+		return nil, err
+	}
 	var commits []*taskCommit
 	for _, root := range roots {
-		cs, err := commitsNaming(root, *tid, kn)
+		cs, err := commitsOf(root, keys[*tid], kn)
 		if err != nil {
 			return nil, err
 		}
@@ -175,30 +180,43 @@ func (e *Env) taskRepos(owner string) ([]string, error) {
 	return worktreeprune.Repos(e.Home), nil
 }
 
-// commitsNaming are root's commits whose subject names tid, one per change: a copy on the base first, else the newest.
-func commitsNaming(root string, tid int64, kn known) ([]*taskCommit, error) {
+// commitsOf are root's commits that are the task's recorded commits, found by their author date and email (keys), landed or on any
+// local branch, one per change: a copy on the base first, else the newest.
+func commitsOf(root string, keys []gitrun.AuthorKey, kn known) ([]*taskCommit, error) {
 	b := gitrun.BaseOf(root)
 	base := b.Ref()
-	if base == "" {
+	if base == "" || len(keys) == 0 {
 		return nil, nil
 	}
-	grep := []string{"log", "--no-merges", "--topo-order", "--reverse", "-F", "--grep=T" + strconv.FormatInt(tid, 10), "--format=%H%x1f%P%x1f%ct%x1f%s"}
+	want := map[gitrun.AuthorKey]bool{}
+	oldest := keys[0].Date
+	for _, k := range keys {
+		want[k] = true
+		oldest = min(oldest, k.Date)
+	}
+	// a commit's committer date, which --since reads, is not before its author date but by a clock's skew
+	logArgs := []string{"log", "--no-merges", "--topo-order", "--reverse", "--since=" + strconv.FormatInt(oldest-86400, 10),
+		"--format=%H%x1f%P%x1f%ct%x1f%at%x1f%ae%x1f%s"}
 	var all []*taskCommit
 	for _, side := range []struct {
 		landed bool
 		revs   []string
 	}{{true, []string{base}}, {false, []string{"--branches", "--not", base}}} {
-		ok, out := git(root, append(grep, side.revs...)...)
+		ok, out := git(root, append(logArgs, side.revs...)...)
 		if !ok {
 			return nil, fmt.Errorf("git log in %s failed", root)
 		}
 		for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-			f := strings.SplitN(line, "\x1f", 4)
-			if len(f) != 4 || !gitrun.Names(f[3], tid) {
+			f := strings.SplitN(line, "\x1f", 6)
+			if len(f) != 6 {
+				continue
+			}
+			authored, _ := strconv.ParseInt(f[3], 10, 64)
+			if !want[gitrun.AuthorKey{Date: authored, Email: f[4]}] {
 				continue
 			}
 			at, _ := strconv.ParseInt(f[2], 10, 64)
-			all = append(all, &taskCommit{root: root, sha: f[0], parents: strings.Fields(f[1]), at: at, seq: len(all), subject: f[3], branch: b.Branch, landed: side.landed})
+			all = append(all, &taskCommit{root: root, sha: f[0], parents: strings.Fields(f[1]), at: at, seq: len(all), subject: f[5], branch: b.Branch, landed: side.landed})
 		}
 	}
 	if len(all) == 0 {

@@ -120,9 +120,8 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		}
 		var screen screenRead // a finish's change, when it goes to the land_by agent: read before the write
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
-			screen = readScreen(c.Server().DB, home, me, tid, to)
-			if why := foldRefusal(c.Server().DB, tid, screen); why != "" {
-				return nil, refusal(why)
+			if screen, err = finishScreen(c.Server().DB, home, me, tid, to, p); err != nil {
+				return nil, err
 			}
 		}
 		var tests map[string]foundTest // each test answer as the change shows it: read before the write

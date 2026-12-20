@@ -124,7 +124,7 @@ func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	}
 	e.okd(1)
 	e.rebaseOnto(1, "go/b.go", 7, 8)
-	s := readScreen(e.d, e.home, e.worker, 1, e.lander)
+	s := readScreen(e.d, e.home, e.worker, 1, e.lander, "")
 	if !s.held.Holds || !s.held.Rebased {
 		t.Fatalf("read as kept: %+v", s.held)
 	}

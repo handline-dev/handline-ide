@@ -347,7 +347,7 @@ func taskBegin(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--fresh-eyes", "--summary", "--before", "--why", "--now", "--answer"}, nil, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--fresh-eyes", "--summary", "--before", "--why", "--now", "--answer", "--branch"}, nil, nil)
 	if !ok || len(p.pos) < 2 || len(p.pos) > 3 {
 		return 0, false
 	}
@@ -393,7 +393,7 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 	if len(answers) > 0 {
 		params["answers"] = answers
 	}
-	for _, k := range []string{"summary", "before", "why", "now"} { // what changes for the founder
+	for _, k := range []string{"summary", "before", "why", "now", "branch"} { // what changes for the founder, and the branch that is the change
 		if v, given := p.opt("--" + k); given {
 			params[k] = v
 		}
@@ -742,7 +742,7 @@ func taskMerge(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskDone(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--request", "--repo", "--commit", "--shot", "--answer"}, []string{"--reason"}, nil)
+	p, ok := parse(args, []string{"--request", "--repo", "--commit", "--shot", "--answer", "--branch"}, []string{"--reason"}, nil)
 	if !ok || len(p.pos) < 1 || len(p.pos) > 2 {
 		return 0, false
 	}
@@ -796,6 +796,9 @@ func taskDone(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if v, given := p.opt("--commit"); given {
 		params["commit"] = v
+	}
+	if v, given := p.opt("--branch"); given {
+		params["branch"] = v
 	}
 	if len(answers) > 0 {
 		params["answers"] = answers

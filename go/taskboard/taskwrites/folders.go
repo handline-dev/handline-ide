@@ -55,14 +55,18 @@ func newFolders(q db.Q, repo, agent string, tid int64, judged []gitrun.ChangedFi
 	return out, nil
 }
 
-// knownFolders are the folders of the files changed in repo by the commits of the tasks agent (or a temp of it) made Ready and a person
+// knownFolders are the folders of the files changed in repo by the recorded commits of the tasks agent (or a temp of it) made Ready and a person
 // OK'd, task tid left out.
 func knownFolders(q db.Q, repo, agent string, tid int64) (map[string]bool, error) {
 	tids, err := team.ApprovedTasksOf(q, agent, tid)
 	if err != nil {
 		return nil, err
 	}
-	files, err := gitrun.FilesOfTasks(repo, tids)
+	keys, err := db.RecordedKeys(q, tids)
+	if err != nil {
+		return nil, err
+	}
+	files, err := gitrun.FilesOfTasks(repo, keys)
 	if err != nil {
 		return nil, err
 	}

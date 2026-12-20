@@ -37,6 +37,30 @@ func hasBranch(repo, branch string) bool {
 	return false
 }
 
+// takenFor is whether a branch of that name in one of agent's folders is another task's than tid: it holds a commit not landed that the
+// daemon recorded for another task. A branch of tid's own, or one with nothing recorded yet, is carried on from.
+func (e *Env) takenFor(q db.Q, agent string, tid int64) func(branch string) bool {
+	return func(branch string) bool {
+		for _, repo := range team.NewRosterOn(q, e.Home).Repos(agent) {
+			if !hasBranch(repo, branch) {
+				continue
+			}
+			for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
+				cs, err := gitrun.Unlanded(repo, ref)
+				if err != nil {
+					continue
+				}
+				for _, c := range cs {
+					if others, err := db.OthersCommit(q, tid, c); err == nil && others {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+}
+
 // branchLine is how a story's sub-task's agent is told where to commit it: on branch, made from base, the default branch of its
 // repository, in folder when that is another folder of its workspace than its own.
 func branchLine(branch, base, folder string) string {

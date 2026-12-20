@@ -3627,7 +3627,7 @@
   },
   {
    "name": "task.changes",
-   "summary": "What a task changed in code: its commits, found by the task named in their subject's last parenthesis (\"(T9201)\" or \"(T9139, T9140)\", T<n> as a whole token) in the repo of its owner's workspace (every agent's repo when the owner is no agent): on origin/<default branch> (landed) and on any local branch not on it, so every agent's worktree branch is seen. A change that is on two branches (a rebased copy) shows once: the landed copy, else the newest. With `commit`, the files and diff are that commit's; without, the whole task's: one range when the commits follow each other in one repo, else each file's changes from each commit in turn. The diff holds only the files asked for in `files`, so a view loads each file's diff when it needs it.",
+   "summary": "What a task changed in code: its commits, the ones the daemon recorded at its finish (a handoff to the land_by agent, a done: the finishing agent's branch, its commits off the default branch that are not another task's), found again by their author date and email, which a rebase, an amend or a conflict fix keeps, in the repo of its owner's workspace (every agent's repo when the owner is no agent): on origin/<default branch> (landed) and on any local branch not on it, so every agent's worktree branch is seen. A change that is on two branches (a rebased copy) shows once: the landed copy, else the newest. With `commit`, the files and diff are that commit's; without, the whole task's: one range when the commits follow each other in one repo, else each file's changes from each commit in turn. The diff holds only the files asked for in `files`, so a view loads each file's diff when it needs it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -4106,6 +4106,14 @@
      }
     },
     {
+     "name": "branch",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A finish handed to the land_by agent: the branch that is the task's change, when it is not the one checked out in the agent's worktree. The daemon reads the change from that branch (else the checked-out one): its commits off the default branch, less those recorded for another task, and records them as the task's. One that does not exist is refused; on any other handoff it is bad_request (field branch)."
+     }
+    },
+    {
      "name": "fresh_eyes",
      "required": false,
      "schema": {
@@ -4153,7 +4161,7 @@
       "items": {
        "$ref": "#/components/schemas/AnswerGiven"
       },
-      "description": "The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (gitrun.TaskChange) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event."
+      "description": "The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (the branch the finish reads, as on branch) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event."
      }
     },
     {
@@ -4294,6 +4302,14 @@
      "schema": {
       "type": "boolean",
       "description": "Record evidence as words even if it looks like hex."
+     }
+    },
+    {
+     "name": "branch",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The branch that is the task's change, when it is not the one checked out in the agent's worktree. A done that names its work (a sha, a commit or a branch) records the task's change as task.handoff's finish does, when the task has none recorded yet or it names a branch; with neither a branch nor commits off the default branch, a sha landed by this clone's own push records what that push added. One that does not exist is refused."
      }
     },
     {

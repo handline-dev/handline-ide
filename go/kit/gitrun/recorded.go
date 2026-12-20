@@ -1,0 +1,182 @@
+package gitrun
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A task's change is the commits the daemon recorded at its finish. A commit rewritten after that (a rebase, an amend, a conflict fix, a
+// fixup folded into it) gets a new sha but keeps its author date and email, so those find it again: its AuthorKey.
+
+// AuthorKey is what finds a recorded commit again after a rewrite: its author date, in unix seconds, and author email.
+type AuthorKey struct {
+	Date  int64
+	Email string
+}
+
+// AuthoredCommit is a commit with what a task's change records of it.
+type AuthoredCommit struct {
+	SHA     string
+	Parents []string
+	Key     AuthorKey
+	Subject string
+}
+
+// authoredFormat is the git log format parseAuthored reads.
+const authoredFormat = "--format=%H%x1f%P%x1f%at%x1f%ae%x1f%s"
+
+func parseAuthored(out string) []AuthoredCommit {
+	var cs []AuthoredCommit
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.SplitN(l, "\x1f", 5)
+		if len(f) != 5 {
+			continue
+		}
+		at, _ := strconv.ParseInt(f[2], 10, 64)
+		cs = append(cs, AuthoredCommit{SHA: f[0], Parents: strings.Fields(f[1]), Key: AuthorKey{at, f[3]}, Subject: f[4]})
+	}
+	return cs
+}
+
+// Unlanded are the commits of rev that the default branch's Ref does not reach, oldest first, merges left out; none when the repo has
+// no default branch. A folder on a machine that cannot be reached now is the error.
+func Unlanded(repo, rev string) ([]AuthoredCommit, error) {
+	if err := Reach(repo); err != nil {
+		return nil, err
+	}
+	b := BaseOf(repo)
+	if b.Ref() == "" {
+		return nil, nil
+	}
+	r := RunTimeout(repo, 20*time.Second, "--no-optional-locks", "log", "--no-merges", "--topo-order", "--reverse", authoredFormat, rev, "--not", b.full(b.Ref()))
+	if r.RC != 0 {
+		return nil, fmt.Errorf("git log %s in %s: %s", rev, repo, strings.TrimSpace(r.Stderr))
+	}
+	return parseAuthored(r.Stdout), nil
+}
+
+// ChangeOfOwn is the change of the commits of head's (all, oldest first, as Unlanded or Between list them) that own keeps: up to head
+// when no commit after its newest is left out, else up to its newest; from `from` (the merge base with the default branch when "") when
+// no commit before its oldest is left out, else from that commit's parent, so the work of another task it is stacked on is not in it.
+// The zero Change when own keeps none.
+func ChangeOfOwn(repo, head, from string, all []AuthoredCommit, own func(AuthoredCommit) bool) (Change, []AuthoredCommit, error) {
+	var kept []AuthoredCommit
+	first, last := -1, -1
+	for i, c := range all {
+		if own(c) {
+			kept = append(kept, c)
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if len(kept) == 0 {
+		return Change{}, nil, nil
+	}
+	tip := head
+	if last < len(all)-1 {
+		tip = all[last].SHA
+	}
+	var c Change
+	var err error
+	switch {
+	case first > 0 && len(all[first].Parents) > 0:
+		c, err = ChangeBetween(repo, all[first].Parents[0], tip)
+	case from != "":
+		c, err = ChangeBetween(repo, from, tip)
+	default:
+		c, err = ChangeAt(repo, tip)
+	}
+	return c, kept, err
+}
+
+// sinceOf is the git log --since argument that reaches every one of keys: a day before the oldest author date, as a commit's committer
+// date, which --since reads, is not before its author date but by a clock's skew.
+func sinceOf(keys []AuthorKey) string {
+	oldest := keys[0].Date
+	for _, k := range keys {
+		oldest = min(oldest, k.Date)
+	}
+	return "--since=" + strconv.FormatInt(oldest-86400, 10)
+}
+
+// Find are the commits of the log of revs whose AuthorKey is one of keys, newest first, merges left out; none for no keys.
+func Find(repo string, keys []AuthorKey, revs ...string) ([]AuthoredCommit, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	want := map[AuthorKey]bool{}
+	for _, k := range keys {
+		want[k] = true
+	}
+	args := append([]string{"--no-optional-locks", "log", "--no-merges", authoredFormat, sinceOf(keys)}, revs...)
+	r := RunTimeout(repo, 20*time.Second, args...)
+	if r.RC != 0 {
+		return nil, fmt.Errorf("git log in %s: %s", repo, strings.TrimSpace(r.Stderr))
+	}
+	var out []AuthoredCommit
+	for _, c := range parseAuthored(r.Stdout) {
+		if want[c.Key] {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// PushedBefore is what the clone's origin copy of the default branch was before this clone's push that brought it rev: the newest
+// value its reflog kept that does not reach rev, when the entry after it is a push; "" when rev came by a fetch, no such value is kept
+// (a clone's first push: its reflog keeps no entry for the copy the clone made) among its newest 50, or the branch has no origin copy.
+func PushedBefore(repo, rev string) string {
+	b := BaseOf(repo)
+	if len(b.Refs) == 0 || b.Ref() == b.Branch {
+		return ""
+	}
+	r := Run(repo, "reflog", "show", "-n", "50", "--format=%H%x1f%gs", b.full(b.Ref())) // a push long ago is not looked for
+	if r.RC != 0 {
+		return ""
+	}
+	came := ""
+	for _, l := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
+		sha, how, _ := strings.Cut(l, "\x1f")
+		if Run(repo, "merge-base", "--is-ancestor", rev, sha).RC != 0 {
+			if !strings.HasPrefix(came, "update by push") {
+				return ""
+			}
+			return sha
+		}
+		came = how
+	}
+	return ""
+}
+
+// Between are the commits of tip that from does not reach, oldest first, merges left out.
+func Between(repo, from, tip string) ([]AuthoredCommit, error) {
+	r := RunTimeout(repo, 20*time.Second, "--no-optional-locks", "log", "--no-merges", "--topo-order", "--reverse", authoredFormat, tip, "--not", from)
+	if r.RC != 0 {
+		return nil, fmt.Errorf("git log %s..%s in %s: %s", short(from), short(tip), repo, strings.TrimSpace(r.Stderr))
+	}
+	return parseAuthored(r.Stdout), nil
+}
+
+// NamedCommits are the commits of the default branch's Ref and of every local branch whose subject names a task (NamedTasks), newest
+// first: what a task's change was found by before the daemon recorded it.
+func NamedCommits(repo string) ([]AuthoredCommit, error) {
+	b := BaseOf(repo)
+	if b.Ref() == "" {
+		return nil, nil
+	}
+	r := RunTimeout(repo, 60*time.Second, "--no-optional-locks", "log", "--no-merges", authoredFormat, b.full(b.Ref()), "--branches")
+	if r.RC != 0 {
+		return nil, fmt.Errorf("git log in %s: %s", repo, strings.TrimSpace(r.Stderr))
+	}
+	var out []AuthoredCommit
+	for _, c := range parseAuthored(r.Stdout) {
+		if len(NamedTasks(c.Subject)) > 0 {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}

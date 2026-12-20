@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -159,21 +158,15 @@ func finishTests(tid int64, screen screenRead, given []givenAnswer) map[string]f
 	return lookTests(repo, tid, screen.change, unread, given)
 }
 
-// doneTests reads the test answers of agent's done of task tid in its change, read from repo (the done's, else agent's own): the change
-// not landed yet, else the commit landed, the done's sha ("" for none).
-func doneTests(home, agent, repo, landed string, tid int64, given []givenAnswer) map[string]foundTest {
-	repos := []string{repo}
-	if repo == "" {
-		repos = team.NewRoster(home).Repos(agent)
+// doneTests reads the test answers of a done of task tid in its change: the one read for the done (f), else the commit landed, the
+// done's sha ("" for none), in repo; readErr is why the change could not be read.
+func doneTests(f finishRead, readErr error, repo, landed string, tid int64, given []givenAnswer) map[string]foundTest {
+	ch, unread := f.change, ""
+	if f.repo != "" {
+		repo = f.repo
 	}
-	var ch gitrun.Change
-	unread := ""
-	if len(repos) == 0 {
-		unread = "you have no repo set"
-	} else if r, c, err := taskChangeIn(repos, tid); err != nil {
-		repo, unread = r, err.Error()
-	} else {
-		repo, ch = r, c
+	if readErr != nil {
+		unread = readErr.Error()
 	}
 	if ch.ID == "" && unread == "" && landed != "" {
 		if c, err := gitrun.ChangeBetween(repo, landed+"^", landed); err == nil {
@@ -181,21 +174,4 @@ func doneTests(home, agent, repo, landed string, tid int64, given []givenAnswer)
 		}
 	}
 	return lookTests(repo, tid, ch, unread, given)
-}
-
-// taskChangeIn is task tid's change in the first of repos that holds one, with that repo: an agent's own folder first, then the other
-// folders of its workspace. With none it is the first repo's answer, its error included.
-func taskChangeIn(repos []string, tid int64) (string, gitrun.Change, error) {
-	var first gitrun.Change
-	var firstErr error
-	for i, r := range repos {
-		c, err := gitrun.TaskChange(r, tid)
-		if err == nil && c.ID != "" {
-			return r, c, nil
-		}
-		if i == 0 {
-			first, firstErr = c, err
-		}
-	}
-	return repos[0], first, firstErr
 }

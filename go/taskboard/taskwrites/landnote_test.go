@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/data/db"
 )
 
 // handTo is the worker's handoff of task id to the lander with note, and what the lander's ask says.
@@ -27,7 +27,7 @@ func (e *screenEnv) lastAsk() string {
 }
 
 // The lander is told the change the daemon read at the handoff: its branch, tip, files and lines; a sha in the note that is not the tip or
-// one of its commits; or that no commit names the task.
+// one of its commits; or that the branch it read holds no commits off main.
 func TestAHandoffToTheLanderSaysWhichChangeTheDaemonRead(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -55,19 +55,19 @@ func TestAHandoffToTheLanderSaysWhichChangeTheDaemonRead(t *testing.T) {
 		t.Fatalf("a number or a word is not a sha: %q", got)
 	}
 	e.back(1)
-	ch, err := gitrun.TaskChange(e.repo, 1)
-	if err != nil {
-		t.Fatal(err)
+	ch, err := db.TaskChangeOf(e.d, 1)
+	if err != nil || ch == nil || ch.Tip != tip || ch.Branch != "t1" || len(ch.Commits) != 2 {
+		t.Fatalf("the change recorded at the finish: %+v %v", ch, err)
 	}
-	if got = e.handTo(1, "content "+ch.ID[:12]); !strings.Contains(got, "The note names "+ch.ID[:12]+", which is its content id, not a commit: land "+land+".") {
+	if got = e.handTo(1, "content "+ch.Content[:12]); !strings.Contains(got, "The note names "+ch.Content[:12]+", which is its content id, not a commit: land "+land+".") {
 		t.Fatalf("the content id: %q", got)
 	}
 	e.back(1)
 
 	e.task(2)
 	got = e.handTo(2, "built it")
-	if !strings.Contains(got, "The daemon found no change for T2: no commit off the default branch names it. Ask its author") {
-		t.Fatalf("no commit names the task: %q", got)
+	if !strings.Contains(got, "The daemon read branch t2 in "+e.repo+": it holds no commits of T2 off the default branch. Ask its author") {
+		t.Fatalf("no commit off main: %q", got)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
@@ -108,7 +109,8 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	return said, nil
 }
 
-// pushedOn is, for a task, what the remotes of the workspace's folders (urls, main folder first) hold of its work now (gitrun.Pushed): a
+// pushedOn is, for a task, what the remotes of the workspace's folders (urls, main folder first) hold of its recorded change now
+// (gitrun.Pushed): a
 // sentence for the comment of a session taken back from machine, read from the remotes at the move, as only what was pushed goes on
 // elsewhere. Each remote is cloned once, at the first task that asks, without its files; done removes the clones.
 func (m *Mover) pushedOn(urls []string, machine string) (pushed func(task int64) string, done func()) {
@@ -132,7 +134,11 @@ func (m *Mover) pushedOn(urls []string, machine string) (pushed func(task int64)
 			if c.err != nil {
 				return "", "", c.err
 			}
-			return gitrun.Pushed(c.repo, task)
+			keys, err := db.RecordedKeys(m.DB, []int64{task})
+			if err != nil {
+				return "", "", err
+			}
+			return gitrun.Pushed(c.repo, keys[task])
 		}
 	}
 	return func(task int64) string {

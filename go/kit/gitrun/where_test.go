@@ -31,7 +31,7 @@ func TestAFolderOnAnotherMachineIsReadThere(t *testing.T) {
 	tgit(t, here, "commit", "-q", "-m", "seed")
 	tgit(t, here, "checkout", "-q", "-b", "work")
 	write(t, here, "a.txt", "b\n")
-	tgit(t, here, "commit", "-q", "-m", "change (T7)")
+	tgit(t, here, "commit", "-q", "-m", "change")
 	there := &away{repo: here}
 	unplace := Place(func(dir string) (Machine, error) {
 		switch {
@@ -44,13 +44,13 @@ func TestAFolderOnAnotherMachineIsReadThere(t *testing.T) {
 	})
 	defer unplace()
 
-	local, err := TaskChange(here, 7)
-	if err != nil || local.ID == "" || len(there.asked) != 0 {
-		t.Fatalf("the master's own folder is read here: %+v %v, asked there %v", local, err, there.asked)
+	local := branchChange(t, here, "work")
+	if local.ID == "" || len(there.asked) != 0 {
+		t.Fatalf("the master's own folder is read here: %+v, asked there %v", local, there.asked)
 	}
-	got, err := TaskChange("/away", 7)
-	if err != nil || got.ID != local.ID || got.Tip != local.Tip || len(got.Files) != 1 || len(there.asked) == 0 {
-		t.Fatalf("read there: %+v %v", got, err)
+	got := branchChange(t, "/away", "work")
+	if got.ID != local.ID || got.Tip != local.Tip || len(got.Files) != 1 || len(there.asked) == 0 {
+		t.Fatalf("read there: %+v", got)
 	}
 	trunk := t.TempDir()
 	tgit(t, trunk, "init", "-q", "-b", "trunk")
@@ -71,7 +71,7 @@ func TestAFolderOnAnotherMachineIsReadThere(t *testing.T) {
 	if err := Reach(filepath.Join("/off", "project")); err == nil || err.Error() != "MacBook Air is offline" {
 		t.Fatalf("reach: %v", err)
 	}
-	if _, err := TaskChange("/off/project", 7); err == nil || !strings.Contains(err.Error(), "MacBook Air is offline") {
+	if _, err := Unlanded("/off/project", "HEAD"); err == nil || !strings.Contains(err.Error(), "MacBook Air is offline") {
 		t.Fatalf("a change read there names the machine: %v", err)
 	}
 	if IsDir("/off/project") || !Elsewhere("/off/project") {

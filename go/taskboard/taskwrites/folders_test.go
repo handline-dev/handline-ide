@@ -28,6 +28,7 @@ func (e *screenEnv) approved(id int, by, judge string) {
 	e.git("checkout", "-q", "main")
 	e.edit("apps/web/src/town/c.tsx", 10, 11, fmt.Sprintf("work %d", id))
 	e.commit(id)
+	e.recordHead(id)
 	if err := db.AddReady(e.d, int64(id), by, e.lander, 0); err != nil {
 		e.t.Fatal(err)
 	}
@@ -113,18 +114,23 @@ func TestAnUnreadableRecordIsReady(t *testing.T) {
 	}
 }
 
-// Only landed commits count: a commit on another branch whose subject names a task a person OK'd makes no folder known.
-func TestACommitOffMainNamingAnApprovedTaskCountsForNothing(t *testing.T) {
+// Only landed commits count: a commit on another branch recorded for a task a person OK'd makes no folder known.
+func TestACommitOffMainOfAnApprovedTaskCountsForNothing(t *testing.T) {
 	e := newScreenEnv(t)
 	e.git("checkout", "-q", "-b", "launder", "main")
 	e.edit("apps/web/src/town/c.tsx", 5, 6, "launder")
 	const fixTask = 11
-	e.git("commit", "-q", "-m", fmt.Sprintf("launder (T%d, T%d)", knownTask, fixTask))
+	e.git("commit", "-q", "-m", "launder")
+	e.recordHead(fixTask)
 	town := []gitrun.ChangedFile{{Path: "apps/web/src/town/c.tsx"}}
 	if got, err := newFolders(e.d, e.repo, e.worker, fixTask, town, nil); err != nil || len(got) != 1 {
 		t.Fatalf("%v %v", got, err)
 	}
-	files, err := gitrun.FilesOfTasks(e.repo, []int64{knownTask, fixTask})
+	keys, err := db.RecordedKeys(e.d, []int64{knownTask, fixTask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := gitrun.FilesOfTasks(e.repo, keys)
 	if err != nil || len(files[fixTask]) != 0 || !slices.Contains(files[knownTask], "apps/web/src/a.tsx") {
 		t.Fatalf("%v %v", files, err)
 	}

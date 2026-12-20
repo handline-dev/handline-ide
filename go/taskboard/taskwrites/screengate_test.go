@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -26,6 +29,7 @@ type screenEnv struct {
 	worker, lander string
 	as             func(agent, method, params string) map[string]any
 	tell           *fakeTeller
+	commits        int // how many commits e.git made: each gets its own author date, the key a recorded commit is found by
 }
 
 // knownTask is the worker's approved task whose commit seeds the repo: its folders are the ones the worker is known in.
@@ -50,7 +54,8 @@ func newScreenEnv(t *testing.T) *screenEnv {
 		t.Fatal(err)
 	}
 	e.git("add", "apps/web/package.json")
-	e.git("commit", "-q", "-m", fmt.Sprintf("seed (T%d)", knownTask))
+	e.git("commit", "-q", "-m", "seed")
+	e.recordHead(knownTask)
 	e.write("apps/web/src/town/c.tsx", 20)
 	e.git("commit", "-q", "-m", "seed a folder no approved task touched")
 	if err := db.AddReady(d, knownTask, e.worker, e.lander, 0); err != nil {
@@ -75,6 +80,10 @@ func newScreenEnv(t *testing.T) *screenEnv {
 
 func (e *screenEnv) git(args ...string) string {
 	e.t.Helper()
+	if args[0] == "commit" && !slices.Contains(args, "--amend") {
+		e.commits++
+		args = append(args, "--date="+time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC).Add(time.Duration(e.commits)*time.Minute).Format(time.RFC3339))
+	}
 	r := gitrun.Run(e.repo, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
 	if r.RC != 0 {
 		e.t.Fatalf("git %v: %s", args, r.Stderr)
@@ -124,9 +133,22 @@ func (e *screenEnv) task(id int) {
 	e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
 }
 
+// commit commits what is staged for task id. Its subject still names the task, which the land check and the fold check read; the
+// finish reads the branch.
 func (e *screenEnv) commit(id int) {
 	e.t.Helper()
 	e.git("commit", "-q", "-m", fmt.Sprintf("part (T%d)", id))
+}
+
+// recordHead records the commit at HEAD as task id's change, as its finish would have.
+func (e *screenEnv) recordHead(id int) {
+	e.t.Helper()
+	sha, at, _ := strings.Cut(e.git("log", "-1", "--format=%H %at"), " ")
+	n, _ := strconv.ParseInt(at, 10, 64)
+	cs := []gitrun.AuthoredCommit{{SHA: sha, Key: gitrun.AuthorKey{Date: n, Email: "t@example.com"}}}
+	if err := db.RecordTaskChange(e.d, db.RecordedChange{Task: int64(id), Repo: e.repo, Tip: cs[0].SHA, Commits: cs}, 1); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 // What finish hands off with: the record or not.
@@ -314,44 +336,44 @@ func TestAHandoffToTheLanderWaitsForAnOpenFounderTurn(t *testing.T) {
 	}
 }
 
-// Under the land check, a finish whose worktree holds screen work while no commit names the task is refused with what to do: no Ready
-// could carry an OK for it. A commit naming it, no work on the desk, or work with no screen in it each pass.
-func TestScreenWorkNoCommitNamesIsRefusedUnderTheLandCheck(t *testing.T) {
+// A finish with no task number anywhere (no commit subject, no branch name names it) records the change of the branch checked out in the
+// worker's worktree, and its Ready is bound to that change; a finish from another branch names the change with branch.
+func TestAFinishWithNoTaskNumberRecordsItsBranch(t *testing.T) {
 	e := newScreenEnv(t)
-	gp, _, _ := team.WorkspaceID(e.d, "gp")
 	exec(t, e.d, fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(%q, 'IDLE', 1, %q)", e.worker, "r1::"+e.repo))
-
-	e.task(5)
-	e.edit("apps/web/src/a.tsx", 20, 22, "other")
-	e.git("commit", "-q", "-m", "part (T1)")
-	if got := e.finish(5, noRecord); !strings.HasPrefix(got, "T5 handed to") {
-		t.Fatalf("no land check in the workspace: %q", got)
-	}
-	if err := team.SetRule(e.d, gp, team.RuleLandCheck, "hl land check", "p1", 1); err != nil {
-		t.Fatal(err)
-	}
-
-	e.task(2)
+	e.rule(team.RuleLandCheck, "hl land check")
+	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'badge', %q, 'gp', 1)", e.worker))
+	e.git("checkout", "-q", "-b", "worker-badge", "main")
 	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
-	e.git("commit", "-q", "-m", "part (T1)")
-	if got := e.finish(2, noRecord); !strings.Contains(got, "no commit on your branch names T2") || !strings.Contains(got, "git switch --detach main") {
-		t.Fatalf("screen work no commit names: %q", got)
-	}
-	e.git("commit", "-q", "--amend", "-m", "part (T1, T2)")
+	e.git("commit", "-q", "-m", "badge")
+	tip := e.git("rev-parse", "HEAD")
 	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for human") {
-		t.Fatalf("a commit naming it among others: %q", got)
+		t.Fatalf("%q", got)
+	}
+	ch, err := db.TaskChangeOf(e.d, 2)
+	if err != nil || ch == nil || ch.Branch != "worker-badge" || ch.Tip != tip || ch.Repo != e.repo || len(ch.Commits) != 1 || ch.Commits[0].SHA != tip || ch.Commits[0].Subject != "badge" {
+		t.Fatalf("the change recorded: %+v %v", ch, err)
+	}
+	if r := e.review(2); r.Content != ch.Content || r.Tip != tip {
+		t.Fatalf("the Ready's change: %+v, recorded %+v", r, ch)
 	}
 
-	e.task(3)
-	e.git("checkout", "-q", "main")
-	if got := e.finish(3, noRecord); !strings.HasPrefix(got, "T3 handed to") {
-		t.Fatalf("nothing on the desk: %q", got)
+	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'more', %q, 'gp', 1)", e.worker))
+	e.git("checkout", "-q", "-b", "worker-more", "main")
+	e.edit("go/a.go", 0, 1, "more")
+	e.git("commit", "-q", "-m", "more")
+	more := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "--detach", "main")
+	if got := e.finish(3, noRecord); !strings.Contains(got, "the detached head in "+e.repo+": it holds no commits of T3 off the default branch, and none is recorded") {
+		t.Fatalf("work left on a branch the finish does not read: %q", got)
 	}
-
-	e.task(4)
-	e.edit("go/a.go", 0, 1, "daemon")
-	e.git("commit", "-q", "-m", "daemon part (T1)")
-	if got := e.finish(4, noRecord); !strings.HasPrefix(got, "T4 handed to") {
-		t.Fatalf("no screen work: %q", got)
+	if got := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":3,"to":%q,"note":"built it","branch":"no-such",`, e.lander)); !strings.Contains(errText(got), "no branch no-such") {
+		t.Fatalf("a branch that does not exist: %v", got)
+	}
+	if got := errText(e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":3,"to":%q,"note":"built it","branch":"worker-more",`, e.lander))); got != "" {
+		t.Fatal(got)
+	}
+	if ch, err := db.TaskChangeOf(e.d, 3); err != nil || ch == nil || ch.Branch != "worker-more" || ch.Tip != more {
+		t.Fatalf("the branch named: %+v %v", ch, err)
 	}
 }

@@ -36,8 +36,8 @@ type gate struct {
 // readies is whether the finish makes a Ready: for the founder, or with an automatic OK.
 func (g gate) readies() bool { return g.kind == gateReady || g.kind == gateAuto }
 
-// finishGate decides by's handoff of task tid to `to`, s its change as read before the write (readScreen) and record whether it carries
-// a fresh-eyes record. Only a finish to the task's land_by agent is gated; an agent's handoff of a task Ready now is refused, save its
+// finishGate decides by's handoff of task tid to `to`, s its change as read before the write (readScreen), which it records, and record
+// whether it carries a fresh-eyes record. Only a finish to the task's land_by agent is gated; an agent's handoff of a task Ready now is refused, save its
 // maker replacing the Ready with a newer change (replaceReady). A finish goes to the founder after a Send back; else it goes on when an
 // OK holds for its change; else it is due when its change has screen work or the task was opened as a draft (a story's sub-task), and
 // a due screen finish that is a fix with its record goes on with an automatic OK.
@@ -45,6 +45,11 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil || actor.IsPerson(by) {
 		return gate{}, err // no task: handOff refuses it
+	}
+	if t.Acting == by { // a finish to the land_by agent by the agent working it records the change it read
+		if err := s.found.keep(tx, tid); err != nil {
+			return gate{}, err
+		}
 	}
 	r, err := db.TaskReview(tx, tid)
 	if err != nil {
@@ -60,10 +65,6 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 	}
 	if actor.IsPerson(to) || !goesToLandBy(tx, tid, to) {
 		return gate{}, nil
-	}
-	if s.unnamed {
-		return gate{}, refusal(fmt.Sprintf("no commit on your branch names T%[1]d, so no OK can be bound to this screen work: amend the newest "+
-			"commit's subject to end with (T%[1]d) and hand it off again, or leave the branch (git switch --detach %[2]s)", tid, s.landed))
 	}
 	landBy, err := landByOf(tx, tid)
 	if err != nil {

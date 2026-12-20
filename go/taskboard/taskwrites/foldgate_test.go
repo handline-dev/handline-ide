@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -47,7 +48,8 @@ func TestAFinishWhoseCommitsRedoEachOtherIsRefusedWhereFoldRequired(t *testing.T
 		!strings.Contains(got, "git reset --soft") {
 		t.Fatalf("a rewrite: %q", got)
 	}
-	// the same change in another folder of the workspace than the worker's own is refused as well
+	// the same change in another folder of the workspace than the worker's own, its worktree's, is refused as well
+	exec(t, e.d, fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(%q, 'IDLE', 1, %q)", e.worker, "r1::"+e.repo))
 	own := t.TempDir()
 	if r := gitrun.Run(own, "init", "-q", "-b", "main"); r.RC != 0 {
 		t.Fatalf("%+v", r)

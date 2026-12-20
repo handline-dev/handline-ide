@@ -3,7 +3,6 @@ package gitrun
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -31,77 +30,6 @@ type Change struct {
 	Branch        string
 	Tip, Base, ID string
 	Files         []ChangedFile
-}
-
-// TaskChange is the change of task tid not landed yet: up to the head of the newest local branch that holds the task's newest commit
-// not on the default branch's Ref (a commit naming the task, Names) and is not another task's stacked on it (stackedOn), else up to that
-// commit; none when there is no such commit.
-func TaskChange(repo string, tid int64) (Change, error) {
-	if err := Reach(repo); err != nil {
-		return Change{}, err
-	}
-	b := BaseOf(repo)
-	if b.Ref() == "" {
-		return Change{}, nil
-	}
-	r := RunTimeout(repo, 20*time.Second, "--no-optional-locks", "log", "--branches", "--not", b.full(b.Ref()), "--no-merges", "-F",
-		"--grep=T"+strconv.FormatInt(tid, 10), "--format=%H%x1f%s")
-	if r.RC != 0 {
-		return Change{}, fmt.Errorf("git log in %s: %s", repo, strings.TrimSpace(r.Stderr))
-	}
-	newest := ""
-	for _, l := range strings.Split(r.Stdout, "\n") {
-		if sha, subject, ok := strings.Cut(l, "\x1f"); ok && Names(subject, tid) {
-			newest = sha
-			break
-		}
-	}
-	if newest == "" {
-		return Change{}, nil
-	}
-	r = Run(repo, "for-each-ref", "--contains", newest, "--sort=-committerdate", "--format=%(objectname) %(refname)", "refs/heads")
-	if r.RC != 0 {
-		return Change{}, fmt.Errorf("git for-each-ref in %s: %s", repo, strings.TrimSpace(r.Stderr))
-	}
-	tip, branch := newest, ""
-	for _, l := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
-		sha, ref, ok := strings.Cut(l, " ")
-		if !ok || ref == "refs/heads/"+b.Branch {
-			continue
-		}
-		stacked, err := stackedOn(repo, b.full(b.Ref()), newest, sha)
-		if err != nil {
-			return Change{}, err
-		}
-		if !stacked {
-			tip, branch = sha, strings.TrimPrefix(ref, "refs/heads/")
-			break
-		}
-	}
-	c, err := ChangeAt(repo, tip)
-	if err != nil {
-		return Change{}, err
-	}
-	c.Branch = branch
-	return c, nil
-}
-
-// stackedOn is whether the branch at head is another task's work stacked on the task whose newest commit is newest: a commit after it
-// and not on main names a task. One naming the same task would have been newest.
-func stackedOn(repo, main, newest, head string) (bool, error) {
-	if head == newest {
-		return false, nil
-	}
-	r := RunTimeout(repo, 20*time.Second, "--no-optional-locks", "log", "--no-merges", "--format=%s", newest+".."+head, "--not", main)
-	if r.RC != 0 {
-		return false, fmt.Errorf("git log %s..%s in %s: %s", short(newest), short(head), repo, strings.TrimSpace(r.Stderr))
-	}
-	for _, s := range strings.Split(r.Stdout, "\n") {
-		if len(NamedTasks(s)) > 0 {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // ChangeAt is the change tip makes over its merge base with the default branch's Ref.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -122,9 +124,23 @@ func TestThePushedSentenceReadsAClonedRemoteAndRemovesTheClone(t *testing.T) {
 	git(src, "commit", "-q", "--allow-empty", "-m", "first")
 	git(src, "push", "-q", "origin", "HEAD:main")
 	git(src, "checkout", "-q", "-b", "air-work")
-	git(src, "commit", "-q", "--allow-empty", "-m", "part (T7)") // local-ref-ok: a fixture id
+	git(src, "commit", "-q", "--allow-empty", "-m", "part")
 	git(src, "push", "-q", "origin", "air-work")
 	head := git(src, "rev-parse", "HEAD")
+	board, err := store.Open(filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { board.Close() })
+	at, _ := strconv.ParseInt(git(src, "log", "-1", "--format=%at"), 10, 64)
+	part := []gitrun.AuthoredCommit{{SHA: head, Key: gitrun.AuthorKey{Date: at, Email: "t@example.com"}}}
+	if err := db.RecordTaskChange(board, db.RecordedChange{Task: 7, Repo: src, Commits: part}, 1); err != nil {
+		t.Fatal(err)
+	}
+	other := []gitrun.AuthoredCommit{{SHA: "never", Key: gitrun.AuthorKey{Date: at - 3600, Email: "t@example.com"}}}
+	if err := db.RecordTaskChange(board, db.RecordedChange{Task: 8, Repo: src, Commits: other}, 1); err != nil {
+		t.Fatal(err)
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +160,7 @@ func TestThePushedSentenceReadsAClonedRemoteAndRemovesTheClone(t *testing.T) {
 		}
 	}
 
-	m := &Mover{}
+	m := &Mover{DB: board}
 	pushed, done := m.pushedOn([]string{fmt.Sprintf("git://127.0.0.1:%d/none.git", port), url}, "MacBook Air")
 	if got := pushed(7); got != "The last commit pushed is "+head[:9]+" on air-work; the work goes on from it." {
 		t.Fatalf("pushed: %q", got)

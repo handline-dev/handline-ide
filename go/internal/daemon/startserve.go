@@ -36,6 +36,7 @@ import (
 	"github.com/handline/handline/go/scheduler/agentload"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
+	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 // wirePrompts makes the web logins and the prompt code a Chat agent's asks go through.
@@ -349,6 +350,11 @@ func (d *Daemon) runLoops() {
 	}()
 	d.wg.Add(1)
 	go d.usageLoop()
+	d.wg.Add(1)
+	go func() { // once per folder: the changes of tasks finished before the daemon recorded them, from their commit subjects
+		defer d.wg.Done()
+		taskwrites.FillRecordedChanges(d.db, cfg.Home, cfg.Log)
+	}()
 	if cfg.MacAsks && runtime.GOOS == "darwin" {
 		d.wg.Add(1)
 		go d.macAsks()

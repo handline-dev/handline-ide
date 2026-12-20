@@ -25,9 +25,9 @@ func landNote(s screenRead, tid int64, note string) string {
 	ch := s.change
 	switch {
 	case ch.ID == "" && ch.Tip != "":
-		return fmt.Sprintf("\n\nThe daemon found commits naming T%d at %s that change nothing over the default branch. Ask its author which branch and tip to land.", tid, ch.Tip)
+		return fmt.Sprintf("\n\nThe daemon read %s: its commits of T%d up to %s change nothing over the default branch. Ask its author which branch and tip to land.", s.found.what(), tid, ch.Tip)
 	case ch.ID == "":
-		return fmt.Sprintf("\n\nThe daemon found no change for T%d: no commit off the default branch names it. Ask its author which branch and tip to land.", tid)
+		return fmt.Sprintf("\n\nThe daemon read %s: it holds no commits of T%d off the default branch. Ask its author which branch and tip to land.", s.found.what(), tid)
 	}
 	added, removed := 0, 0
 	for _, f := range ch.Files {

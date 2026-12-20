@@ -957,6 +957,8 @@ export interface TasksMethods {
   note?: string;
   /** As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task or screen work); on any other handoff they are bad_request (field files). */
   files?: string[];
+  /** A finish handed to the land_by agent: the branch that is the task's change, when it is not the one checked out in the agent's worktree. The daemon reads the change from that branch (else the checked-out one): its commits off the default branch, less those recorded for another task, and records them as the task's. One that does not exist is refused; on any other handoff it is bad_request (field branch). */
+  branch?: string;
   /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (at most 150 lines, in folders the agent knows) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
   fresh_eyes?: string;
   /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before, why and now, all four or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
@@ -967,7 +969,7 @@ export interface TasksMethods {
   why?: string;
   /** With summary: how it is now, one line. */
   now?: string;
-  /** The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (gitrun.TaskChange) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event. */
+  /** The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (the branch the finish reads, as on branch) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event. */
   answers?: AnswerGiven[];
   request_id: RequestId;
 }; result: Accepted };
@@ -988,6 +990,8 @@ export interface TasksMethods {
   repo?: string;
   /** Record evidence as words even if it looks like hex. */
   reason?: boolean;
+  /** The branch that is the task's change, when it is not the one checked out in the agent's worktree. A done that names its work (a sha, a commit or a branch) records the task's change as task.handoff's finish does, when the task has none recorded yet or it names a branch; with neither a branch nor commits off the default branch, a sha landed by this clone's own push records what that push added. One that does not exist is refused. */
+  branch?: string;
   /** The sha the work was done at; it must be a commit in repo (it need not be on main). The result says whether main reaches it. A sha given as evidence is a commit on main already. */
   commit?: string;
   /** Absolute paths of PNG files, at most 10 MiB each. An agent names files under its worktree, its folder in the daemon's home or the scratch folder; the founder any file. The daemon copies them under its home (shots/T<n>/<k>.png, outside any repo) once the task's end has committed. */

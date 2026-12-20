@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/attachments"
-	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/landok"
 )
 
@@ -31,14 +30,12 @@ type screenRead struct {
 	why   string
 	okTip string
 	// held is how the task's OK stands for the change (landok.Holds), read with it before the write
-	held   landok.Held
-	unread bool // the change could not be read: due, and no fix
-	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
-	unnamed bool
-	landed  string   // where work that landed is, for what unnamed refuses: origin's copy of the default branch, else the local one
-	read    bool     // the agent's repo was read for the change: the land_by agent is told what was found
-	commits []string // the change's commits, which a sha the note names is checked against; nil when they could not be listed
-	picks   int      // how many of commits are not merges: what a lander picks
+	held    landok.Held
+	unread  bool       // the change could not be read: due, and no fix
+	read    bool       // the agent's repo was read for the change: the land_by agent is told what was found
+	found   finishRead // the read, which the finish records
+	commits []string   // the change's commits, which a sha the note names is checked against; nil when they could not be listed
+	picks   int        // how many of commits are not merges: what a lander picks
 	// unknown says why a fix may not take an automatic OK: the folders new to the agent, or that its record
 	// could not be read; "" when every folder is known.
 	unknown string
@@ -84,53 +81,36 @@ func rulesOf(q db.Q, tid int64) ([]team.KeptRule, error) {
 	return rules, err
 }
 
-// unnamedScreenWork is whether agent's own worktree has screen work not landed while no commit names task tid, in a workspace whose
-// land_check is landok.Command: the land check would refuse that push, and no Ready can carry an OK for it. A worktree of another repo
-// than repo is not read. What cannot be read passes: the land check still refuses the push.
-func unnamedScreenWork(q db.Q, repo, agent string, tid int64) bool {
-	if rules, err := rulesOf(q, tid); err != nil || !landok.Gated(rules) {
-		return false
-	}
-	var recorded sql.NullString
-	if err := q.QueryRow("SELECT worktree FROM agent_state WHERE agent = ?", agent).Scan(&recorded); err != nil {
-		return false
-	}
-	wt := handoff.WorktreePath(recorded.String)
-	if wt == "" || commonDir(wt) != commonDir(repo) {
-		return false
-	}
-	own, err := gitrun.ChangeAt(wt, "HEAD")
-	return err == nil && own.ID != "" && landok.Screen(own, db.UIPackagesAt(wt, own.Tip))
-}
-
 func commonDir(dir string) string {
 	return strings.TrimSpace(gitrun.Run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Stdout)
 }
 
-// readScreen reads task tid's change from agent's repo when `to` is the task's land_by agent; the zero screenRead otherwise, or when
-// there is no change (which no OK is then bound to). A change that cannot be read is held as screen work that is no fix: the gate
-// fails closed.
-func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
+// readScreen reads task tid's change for agent's finish (readFinish, branch the one it names) when `to` is the task's land_by agent; the
+// zero screenRead otherwise, or when there is no change (which no OK is then bound to). A change that cannot be read is held as screen
+// work that is no fix: the gate fails closed.
+func readScreen(q db.Q, home, agent string, tid int64, to, branch string) screenRead {
 	if !goesToLandBy(q, tid, to) {
 		return screenRead{}
 	}
-	r := team.NewRoster(home)
-	cfg, err := r.Read(agent)
-	repo, _ := cfg["repo"].(string)
-	if err != nil || repo == "" {
+	repos := team.NewRoster(home).Repos(agent)
+	if len(repos) == 0 {
 		held, _ := landok.Holds(q, "", tid, gitrun.Change{}) // no change to read: an OK covers it
 		return screenRead{held: held}
 	}
-	repo, ch, err := taskChangeIn(append([]string{repo}, r.OtherFolders(agent)...), tid)
+	f, err := readFinish(q, agent, tid, repos, branch)
 	if err != nil {
-		return screenRead{repo: repo, screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
+		return screenRead{repo: f.repo, screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
 	}
+	if len(f.commits) == 0 { // none of the task's commits on the branch read: the change recorded before, if any
+		f = f.fromRecord(q, tid)
+	}
+	repo, ch := f.repo, f.change
 	held, _ := landok.Holds(q, repo, tid, ch) // what cannot be read holds nothing
 	if ch.ID == "" {
-		return screenRead{repo: repo, change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), landed: gitrun.BaseOf(repo).Ref(), read: true, held: held}
+		return screenRead{repo: repo, change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, read: true, held: held, found: f}
 	}
 	ui := db.UIPackagesAt(repo, ch.Tip)
-	s := screenRead{repo: repo, change: ch, screen: landok.Screen(ch, ui), read: true, held: held}
+	s := screenRead{repo: repo, change: ch, screen: landok.Screen(ch, ui), read: true, held: held, found: f}
 	if cs, err := gitrun.Commits(repo, ch.Base, ch.Tip, true); err == nil {
 		for _, c := range cs {
 			s.commits = append(s.commits, c.SHA)

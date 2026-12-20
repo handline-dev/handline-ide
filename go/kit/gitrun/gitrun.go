@@ -239,7 +239,7 @@ func HasOrigin(repo string) bool {
 	return Run(repo, "config", "--get", "remote.origin.url").RC == 0
 }
 
-// NamedTasks are the tasks subject's last parenthesis names, as Names reads them.
+// NamedTasks are the tasks subject's last parenthesis names as whole tokens, a T and a number each, one or several split by commas.
 func NamedTasks(subject string) []int64 {
 	open := strings.LastIndex(subject, "(")
 	end := strings.Index(subject[max(open, 0):], ")")
@@ -257,25 +257,6 @@ func NamedTasks(subject string) []int64 {
 		}
 	}
 	return out
-}
-
-// Names is whether subject's last parenthesis names task tid as a whole token: "(T9201)" or "(T9139, T9140)".
-func Names(subject string, tid int64) bool {
-	open := strings.LastIndex(subject, "(")
-	if open < 0 {
-		return false
-	}
-	end := strings.Index(subject[open:], ")")
-	if end < 0 {
-		return false
-	}
-	want := "T" + strconv.FormatInt(tid, 10)
-	for _, part := range strings.Split(subject[open+1:open+end], ",") {
-		if strings.TrimSpace(part) == want {
-			return true
-		}
-	}
-	return false
 }
 
 // FilesNamed are the text files called name anywhere in commit rev of repo, by path, read in one git call; none is an empty map.

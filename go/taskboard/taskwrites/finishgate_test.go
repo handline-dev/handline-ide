@@ -1,6 +1,8 @@
 package taskwrites
 
 import (
+	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -35,7 +37,7 @@ func (e *screenEnv) okAt(id int, ch gitrun.Change) {
 }
 
 func (e *screenEnv) read(id int) screenRead {
-	return readScreen(e.d, e.home, e.worker, int64(id), e.lander)
+	return readScreen(e.d, e.home, e.worker, int64(id), e.lander, "")
 }
 
 // Each outcome of the finish gate: work with nothing due goes on; a story's sub-task or screen work that is no fix is Ready; a screen
@@ -99,8 +101,7 @@ func TestAnOKThatChangedWhileTheChangeWasReadIsReady(t *testing.T) {
 	}
 }
 
-// A finish's change is read in the worker's own folder, else in the first other folder of its workspace whose commits name the task;
-// the test answers are then read in that folder.
+// A finish's change is read in the worker's worktree, and kept with the folder of its workspace that worktree is of.
 func TestAFinishsChangeIsReadInTheFolderOfTheWorkspaceThatHoldsIt(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -114,7 +115,11 @@ func TestAFinishsChangeIsReadInTheFolderOfTheWorkspaceThatHoldsIt(t *testing.T) 
 	if _, err := e.d.Exec("UPDATE workspaces SET added_folders = json_array(?) WHERE name = 'gp'", e.repo); err != nil {
 		t.Fatal(err)
 	}
-	if s := e.read(1); s.repo != e.repo || s.change.ID == "" || !s.read {
+	wt := filepath.Join(t.TempDir(), "wt")
+	e.git("checkout", "-q", "main")
+	e.git("worktree", "add", "-q", wt, "t1")
+	exec(t, e.d, fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(%q, 'IDLE', 1, %q)", e.worker, "r1::"+wt))
+	if s := e.read(1); s.repo != e.repo || s.found.dir != wt || s.change.ID == "" || s.change.Branch != "t1" || !s.read {
 		t.Fatalf("read in %q: %+v", s.repo, s)
 	}
 }

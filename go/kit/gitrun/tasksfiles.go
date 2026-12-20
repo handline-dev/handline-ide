@@ -7,37 +7,43 @@ import (
 	"time"
 )
 
-// FilesOfTasks are the paths changed by repo's commits that name each of tids (Names), landed on its default branch (a commit
-// on another branch can name any task), read in one git log; a task no commit names is left out.
-func FilesOfTasks(repo string, tids []int64) (map[int64][]string, error) {
+// FilesOfTasks are the paths changed by repo's commits landed on its default branch that are each task's recorded commits, found by
+// their AuthorKey (keys, by task), read in one git log; a task none of whose commits landed is left out.
+func FilesOfTasks(repo string, keys map[int64][]AuthorKey) (map[int64][]string, error) {
 	out := map[int64][]string{}
-	if len(tids) == 0 {
-		return out, nil
+	tasksOf := map[AuthorKey][]int64{}
+	var all []AuthorKey
+	for tid, ks := range keys {
+		for _, k := range ks {
+			tasksOf[k] = append(tasksOf[k], tid)
+			all = append(all, k)
+		}
 	}
-	args := []string{"--no-optional-locks", "-c", "core.quotePath=false", "log", "--no-merges", "-F", "--format=%x1e%s", "--name-only", "--no-renames"}
-	for _, tid := range tids {
-		args = append(args, "--grep=T"+strconv.FormatInt(tid, 10))
+	if len(all) == 0 {
+		return out, nil
 	}
 	b := BaseOf(repo)
 	if b.Ref() == "" {
 		return nil, fmt.Errorf("%s has no %s branch", repo, b.Branch)
 	}
-	args = append(args, b.full(b.Ref()), "--")
+	found, err := Find(repo, all, b.full(b.Ref())) // the commits alone, then the files of those: no file list read for any other
+	if err != nil || len(found) == 0 {
+		return out, err
+	}
+	args := []string{"--no-optional-locks", "-c", "core.quotePath=false", "show", "--no-renames", "--name-only", "--format=%x1e%at%x1f%ae"}
+	for _, c := range found {
+		args = append(args, c.SHA)
+	}
 	r := RunTimeout(repo, 20*time.Second, args...)
 	if r.RC != 0 {
-		return nil, fmt.Errorf("git log in %s: %s", repo, strings.TrimSpace(r.Stderr))
-	}
-	want := map[int64]bool{}
-	for _, tid := range tids {
-		want[tid] = true
+		return nil, fmt.Errorf("git show in %s: %s", repo, strings.TrimSpace(r.Stderr))
 	}
 	seen := map[int64]map[string]bool{}
 	for _, c := range strings.Split(r.Stdout, "\x1e")[1:] {
-		subject, files, _ := strings.Cut(c, "\n")
-		for _, tid := range NamedTasks(subject) {
-			if !want[tid] {
-				continue
-			}
+		head, files, _ := strings.Cut(c, "\n")
+		at, email, _ := strings.Cut(head, "\x1f")
+		date, _ := strconv.ParseInt(at, 10, 64)
+		for _, tid := range tasksOf[AuthorKey{date, email}] {
 			if seen[tid] == nil {
 				seen[tid] = map[string]bool{}
 			}

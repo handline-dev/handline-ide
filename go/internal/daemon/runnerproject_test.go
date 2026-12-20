@@ -222,7 +222,7 @@ func TestAProjectOnARunnerIsReadThere(t *testing.T) {
 	if r := gitrun.Run(repo, "rev-parse", "HEAD"); r.RC != -1 || r.Stderr != "Mac mini is offline" {
 		t.Fatalf("offline: %+v", r)
 	}
-	if _, err := gitrun.TaskChange(repo, 7); err == nil || err.Error() != "Mac mini is offline" {
+	if _, err := gitrun.Unlanded(repo, "HEAD"); err == nil || err.Error() != "Mac mini is offline" {
 		t.Fatalf("a change read there: %v", err)
 	}
 	if _, err := fileon.Open(repo); err == nil || err.Error() != "Mac mini is offline" {

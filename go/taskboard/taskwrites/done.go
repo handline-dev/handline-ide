@@ -94,10 +94,14 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		// git is asked about the sha and the commit here, before the write: the transaction below holds no git process.
 		in.Sha, in.Words, in.Request = sha, words, request
 		in = in.LookedIn(repos)
+		found, readErr, err := readDone(c.Server().DB, home, by, tid, repo, p, len(given) > 0, in)
+		if err != nil {
+			return nil, err
+		}
 		repo = in.Repo
 		var tests map[string]foundTest // each test answer as the task's change shows it: read before the write
 		if len(given) > 0 {
-			tests = doneTests(home, by, repo, in.looked.full, tid, given)
+			tests = doneTests(found, readErr, repo, in.looked.full, tid, given)
 		}
 		shots := make([]finishFile, len(in.Shots))
 		for i, s := range in.Shots {
@@ -133,6 +137,9 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 				return nil, refusalOr(why, err)
 			}
 			in.Answers = answers
+			if err := found.keepDone(tx, tid); err != nil {
+				return nil, err
+			}
 			if !actor.IsPerson(by) { // open later steps go to their person first; their pass runs this done again as by
 				t, err := getTask(tx, tid)
 				if err != nil {

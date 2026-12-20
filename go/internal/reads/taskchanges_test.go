@@ -6,11 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -19,13 +21,15 @@ import (
 // changesRepo is a repo cloned from a bare origin, worked by agent wb in a worktree of its own; it is wb's workspace folder.
 type changesRepo struct {
 	t        *testing.T
+	e        *Env
 	repo, wt string
+	commits  int // how many commits commit made: each gets its own author date, the key a recorded commit is found by
 }
 
 func newChangesRepo(t *testing.T, e *Env) *changesRepo {
 	t.Helper()
 	dir := t.TempDir()
-	r := &changesRepo{t: t, repo: filepath.Join(dir, "proj"), wt: filepath.Join(dir, "proj-wb")}
+	r := &changesRepo{t: t, e: e, repo: filepath.Join(dir, "proj"), wt: filepath.Join(dir, "proj-wb")}
 	r.git(dir, "init", "-q", "--bare", "-b", "main", "origin.git")
 	r.git(dir, "clone", "-q", filepath.Join(dir, "origin.git"), "proj")
 	r.git(r.repo, "commit", "-q", "--allow-empty", "-m", "start")
@@ -53,7 +57,8 @@ func (r *changesRepo) gitEnv(env []string, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// commit writes the files (name, text pairs) in dir and commits them with subject; it is the new commit's sha.
+// commit writes the files (name, text pairs) in dir and commits them with subject; it is the new commit's sha. The tasks the subject's
+// last parenthesis names get it recorded in their change, as their finish would have.
 func (r *changesRepo) commit(dir, subject string, files ...string) string {
 	r.t.Helper()
 	for i := 0; i < len(files); i += 2 {
@@ -62,8 +67,27 @@ func (r *changesRepo) commit(dir, subject string, files ...string) string {
 		}
 	}
 	r.git(dir, "add", "-A")
-	r.git(dir, "commit", "-q", "-m", subject)
-	return r.git(dir, "rev-parse", "HEAD")
+	r.commits++
+	r.git(dir, "commit", "-q", "-m", subject, "--date="+time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC).Add(time.Duration(r.commits)*time.Minute).Format(time.RFC3339))
+	sha := r.git(dir, "rev-parse", "HEAD")
+	at, err := strconv.ParseInt(r.git(dir, "log", "-1", "--format=%at"), 10, 64)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, tid := range gitrun.NamedTasks(subject) {
+		ch, err := db.TaskChangeOf(r.e.DB, tid)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if ch == nil {
+			ch = &db.RecordedChange{Task: tid, Repo: dir}
+		}
+		ch.Commits = append(ch.Commits, gitrun.AuthoredCommit{SHA: sha, Key: gitrun.AuthorKey{Date: at, Email: "t@t"}, Subject: subject})
+		if err := db.RecordTaskChange(r.e.DB, *ch, 1); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	return sha
 }
 
 func changesOf(t *testing.T, e *Env, params string) map[string]any {
@@ -97,9 +121,9 @@ func addTask(t *testing.T, e *Env, id, owner string) {
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES("+id+", 'x', '"+owner+"', 'p1', 1)")
 }
 
-// A task's commits are found by the task named in their subject's last parenthesis, landed or on an agent's branch; a rebased copy
-// shows once (the landed one when there is one), and T7 is never T71 or T70.
-func TestATasksCommitsAreFoundByTheirSubjectOnMainAndOnAnyBranch(t *testing.T) {
+// A task's commits are its recorded ones, found by their author key landed or on an agent's branch; a copy (a cherry-pick, a rebase)
+// shows once (the landed one when there is one), and another task's commits are not its own.
+func TestATasksCommitsAreItsRecordedOnesOnMainAndOnAnyBranch(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	r := newChangesRepo(t, e)
@@ -151,10 +175,16 @@ func TestATasksCommitsAreFoundByTheirSubjectOnMainAndOnAnyBranch(t *testing.T) {
 		t.Fatalf("one commit's files, with every commit still listed: %v", one)
 	}
 
+	refusesBadAsks(t, e, landed)
+}
+
+// refusesBadAsks: task 8 has no commits; a task named not by its number, a commit not hex, files not {repo, path}, a task or commit
+// that is not there are refused.
+func refusesBadAsks(t *testing.T, e *Env, landed string) {
+	t.Helper()
 	if none := changesOf(t, e, `{"task": 8}`); len(none["commits"].([]any)) != 0 || none["diff"] != "" || len(none["files"].([]any)) != 0 {
 		t.Fatalf("a task with no commits: %v", none)
 	}
-
 	for p, code := range map[string]string{`{"task": "T7"}`: "bad_request", `{"task": 7, "commit": "zz"}`: "bad_request",
 		`{"task": 7, "files": ["a.txt"]}`: "bad_request", `{"task": 7, "files": [{"path": "a.txt"}]}`: "bad_request",
 		`{"task": 999}`: "not_found", `{"task": 8, "commit": "` + landed + `"}`: "not_found"} {
@@ -279,21 +309,6 @@ func TestTheDiffHoldsOnlyTheFilesAskedFor(t *testing.T) {
 	diff, files = diffOf(`{"task": 14, "files": [{"repo": "other", "path": "same.txt"}]}`)
 	if len(files) != 2 || !strings.Contains(diff, "+other side") || strings.Contains(diff, "+proj side") {
 		t.Fatalf("other's same.txt alone of %v:\n%s", files, diff)
-	}
-}
-
-func TestTheTaskInASubjectIsItsLastParenthesisToken(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		subject string
-		want    bool
-	}{
-		{"Fix (T7)", true}, {"Fix (T5, T7)", true}, {"Fix (T5,T7 )", true}, {"Fix (T71)", false}, {"Fix (T70)", false},
-		{"Fix (T7) and more (notes)", false}, {"Fix T7", false}, {"Fix (T7", false}, {"Fix (XT7)", false},
-	} {
-		if got := gitrun.Names(c.subject, 7); got != c.want {
-			t.Errorf("%q: %v", c.subject, got)
-		}
 	}
 }
 

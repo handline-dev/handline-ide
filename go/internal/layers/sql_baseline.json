@@ -141,7 +141,7 @@
   "taskboard/taskwrites/request.go": {"reads": 1, "writes": 2},
   "taskboard/taskwrites/reviewrequired.go": {"reads": 2, "writes": 0},
   "taskboard/taskwrites/runanswers.go": {"reads": 1, "writes": 0},
-  "taskboard/taskwrites/screengate.go": {"reads": 2, "writes": 0},
+  "taskboard/taskwrites/screengate.go": {"reads": 1, "writes": 0},
   "taskboard/taskwrites/seen.go": {"reads": 1, "writes": 0},
   "taskboard/taskwrites/start.go": {"reads": 4, "writes": 1},
   "taskboard/taskwrites/tags.go": {"reads": 1, "writes": 2},

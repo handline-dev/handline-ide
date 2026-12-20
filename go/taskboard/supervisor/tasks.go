@@ -86,10 +86,11 @@ func (e *Env) selfDelivery(q db.Q, agent string, task *db.Task) int64 {
 }
 
 // queuedBody is what a queued task's delivery says: its brief or title, and for a story's sub-task first the branch it is committed on, so
-// a tell that cuts a long brief keeps it. base is asked where the branch is made (landsOn), only when a branch is named.
-func queuedBody(q db.Q, t *db.Task, base func(branch string) (string, string)) string {
+// a tell that cuts a long brief keeps it. base is asked where the branch is made (landsOn), only when a branch is named; taken whether a
+// branch name is another task's (takenFor).
+func queuedBody(q db.Q, t *db.Task, base func(branch string) (string, string), taken func(branch string) bool) string {
 	brief := briefOf(q, t)
-	branch := must(db.StoryBranch(q, t.ID))
+	branch := must(db.StoryBranch(q, t.ID, taken))
 	if branch == "" {
 		return brief
 	}
@@ -150,7 +151,7 @@ func (e *Env) makeCurrent(q db.Q, agent string, w db.WaitingTask, refused map[in
 		e.Push(q, agent, rid)
 		return true
 	}
-	out, aerr := e.Ask(q, AskIn{Target: agent, Body: queuedBody(q, w.Task, func(branch string) (string, string) { return e.landsOn(q, agent, branch) }), Requester: w.Task.QueuedBy.String, Kind: "task", OnBehalfOf: true, Notify: true,
+	out, aerr := e.Ask(q, AskIn{Target: agent, Body: queuedBody(q, w.Task, func(branch string) (string, string) { return e.landsOn(q, agent, branch) }, e.takenFor(q, agent, w.Task.ID)), Requester: w.Task.QueuedBy.String, Kind: "task", OnBehalfOf: true, Notify: true,
 		Forward: Forward{Task: w.Task.ID, Carries: db.ForwardQueue}})
 	check(aerr)
 	if !out.OK {
