@@ -15,6 +15,7 @@ import (
 // of its accounts, so only it can read them.
 type Meter interface {
 	Read(ctx context.Context, acct string) (r *usage.Reading, authFailed bool)
+	Local(acct string) bool
 	RunModel(ctx context.Context, acct, prompt, model string) (ok bool, out, errType string)
 }
 

@@ -318,6 +318,8 @@ func (m *fakeMeter) Read(_ context.Context, acct string) (*usage.Reading, bool) 
 	return r, r == nil
 }
 
+func (m *fakeMeter) Local(string) bool { return false }
+
 func (m *fakeMeter) RunModel(context.Context, string, string, string) (bool, string, string) {
 	m.mu.Lock()
 	m.turns++

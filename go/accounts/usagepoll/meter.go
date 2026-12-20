@@ -78,7 +78,7 @@ func (m *Meter) launch(acct string) (l claudecli.Launch, cleanup func(), err err
 // Read asks the account's CLI for its plan limits. A nil reading is "could not look", never "nothing spent"; authFailed is true when the
 // CLI said its login was refused, the one failure recovery needs to tell from a timeout.
 func (m *Meter) Read(ctx context.Context, acct string) (r *usage.Reading, authFailed bool) {
-	if v := team.AccountVendor(m.Home, acct); v != team.DefaultVendor && team.LocalLimits(v) {
+	if m.Local(acct) {
 		return m.localReading(acct), false
 	}
 	l, cleanup, err := m.launch(acct)
@@ -104,6 +104,13 @@ func (m *Meter) Read(ctx context.Context, acct string) (r *usage.Reading, authFa
 		return nil, refused(err)
 	}
 	return r, false
+}
+
+// Local is whether the account's vendor keeps its limits in the CLI's own files on this machine (team.LocalLimits): reading it starts no
+// process, and a nil reading is no turn taken here yet.
+func (m *Meter) Local(acct string) bool {
+	v := team.AccountVendor(m.Home, acct)
+	return v != team.DefaultVendor && team.LocalLimits(v)
 }
 
 // localReading is the limits the account's CLI wrote into its own files after its last turn here, nil when none are there yet. It stands

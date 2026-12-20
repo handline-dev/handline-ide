@@ -34,6 +34,8 @@ func (m *fakeMeter) Read(_ context.Context, acct string) (*usage.Reading, bool) 
 	return r, r == nil && !m.unreadable[acct]
 }
 
+func (m *fakeMeter) Local(string) bool { return false }
+
 func (m *fakeMeter) RunModel(_ context.Context, acct, _, _ string) (bool, string, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

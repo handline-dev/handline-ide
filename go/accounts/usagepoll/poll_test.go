@@ -18,7 +18,11 @@ const now = 100000
 type fakeReader struct {
 	asked []string
 	give  map[string]*usage.Reading
+	// local is the accounts read from their CLI's own files (Reader.Local).
+	local map[string]bool
 }
+
+func (f *fakeReader) Local(acct string) bool { return f.local[acct] }
 
 func (f *fakeReader) Read(_ context.Context, acct string) (*usage.Reading, bool) {
 	f.asked = append(f.asked, acct)
@@ -152,6 +156,29 @@ func TestAFailingAccountBacksOffAndDoesNotTakeTheTick(t *testing.T) {
 		if a == "a" {
 			t.Error("a was asked inside its backoff")
 		}
+	}
+}
+
+// An account read from its CLI's own files has none before its first turn: that is no failure, so it spends no recovery turn and is not
+// backed off, and the first tick after the turn writes its figures records them.
+func TestALocalAccountWithNoTurnYetIsNotBackedOffAndIsReadOnTheNextTick(t *testing.T) {
+	r := newRig(t, "a")
+	r.m.local = map[string]bool{"a": true}
+	r.recOK = true
+	r.b.SetFails("a", 2) // counted by a daemon that took the empty read for a failure
+	for range 3 {
+		r.p.Tick(context.Background())
+	}
+	if len(r.m.asked) != 3 || len(r.rec) != 0 || r.b.Fails("a") != 0 {
+		t.Fatalf("asked %v, recovered %v, fails %d", r.m.asked, r.rec, r.b.Fails("a"))
+	}
+	if c, _ := db.Cursor(r.db, "usage-poll:a"); c > now {
+		t.Fatalf("backed off to %d", c-now)
+	}
+	r.m.give["a"] = reading("a", 3, 0, now+3600)
+	r.p.Tick(context.Background())
+	if st := r.b.Env.Read("a"); st.Short.Pct == nil || *st.Short.Pct != 3 {
+		t.Errorf("recorded %+v", st.Short)
 	}
 }
 
@@ -314,6 +341,8 @@ func TestAnAskedAccountNotLoggedInHereIsNotReadAndTheAskIsKept(t *testing.T) {
 type heldReader struct {
 	in, out chan struct{}
 }
+
+func (heldReader) Local(string) bool { return false }
 
 func (h heldReader) Read(context.Context, string) (*usage.Reading, bool) {
 	h.in <- struct{}{}

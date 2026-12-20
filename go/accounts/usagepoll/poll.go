@@ -17,6 +17,8 @@ import (
 // Reader is what a poll asks the CLI.
 type Reader interface {
 	Read(ctx context.Context, acct string) (r *usage.Reading, authFailed bool)
+	// Local is whether reading acct only looks at its CLI's own files here (Meter.Local): free, and nil means no turn yet, not a failure.
+	Local(acct string) bool
 }
 
 // State is where a Poller keeps what it knows of each account, and how it earns one back with a real turn: the board on the master
@@ -223,6 +225,14 @@ func (p *Poller) pollAccount(ctx context.Context, acct string, now int64) bool {
 	// The CLI renews its own token when it starts, so there is no separate renewal step. A reading it cannot give is a dead token until
 	// a real turn says otherwise (the turn is what makes the CLI renew).
 	r, refused := p.Meter.Read(ctx, acct)
+	if r == nil && p.Meter.Local(acct) {
+		// No turn has written its figures here yet: nothing failed, and no turn can make them appear sooner. The cadence is left as it
+		// was, so the next tick looks again and takes the figures the first turn writes.
+		if p.State.Fails(acct) != 0 {
+			p.State.SetFails(acct, 0)
+		}
+		return false
+	}
 	if r == nil {
 		// The real turn waits out the backoff, so pressing retry on a failing account does not spend one per press.
 		if backedOff {
