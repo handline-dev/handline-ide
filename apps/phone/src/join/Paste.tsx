@@ -1,8 +1,10 @@
-// The sheet a pairing link is pasted in. A link the app was opened with is filled in, and joins only once the person presses Join.
+// The sheet a pairing link is pasted in. A link the app was opened with is filled in, and joins only once the person presses Join. What
+// is in the field is kept when the sheet is closed, until it joins.
 import { StackActions, useNavigation } from '@react-navigation/native';
 import { ClipboardPasteButton } from 'expo-clipboard';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
+import { useKept } from '@handline/app-react';
 import { clusters } from '#src/shell/session.ts';
 import { sayFailed } from '#src/join/joining.ts';
 import { COPY_ON_MAC } from '#src/join/words.ts';
@@ -16,9 +18,9 @@ export function Paste({ route }: { route: { params?: { link?: string } } }) {
   const nav = useNavigation();
   const theme = useTheme();
   const opened = route.params?.link;
-  const [link, setLink] = useState(opened ?? '');
-  // Another link opened while the sheet is up takes the field.
-  const [seen, setSeen] = useState(opened);
+  const [link, setLink, dropLink] = useKept('paste/link', '');
+  // A link the app was opened with, now or while the sheet is up, takes the field.
+  const [seen, setSeen] = useState<string>();
   if (opened !== seen) {
     setSeen(opened);
     if (opened) setLink(opened);
@@ -33,7 +35,7 @@ export function Paste({ route }: { route: { params?: { link?: string } } }) {
   const ready = isPairingLink(link);
   const join = () => {
     setBusy(true);
-    clusters.join(link).catch((e: unknown) => {
+    clusters.join(link).then(dropLink, (e: unknown) => {
       setBusy(false);
       sayFailed(e, { label: 'Try again', press: () => undefined });
     });

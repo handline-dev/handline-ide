@@ -1,9 +1,10 @@
 // The sheet a person invite opens in: sign in with Google or GitHub, then the name to join as. A sign-in kept from an earlier try starts
-// at the name; × keeps it, and Decline drops it.
+// at the name; × keeps it and the name typed, and Decline drops them. A joined invite's link is not opened again, so its name stays.
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { handlePreview, nameFromEmail } from '@handline/app-core/devices';
+import { useKept } from '@handline/app-react';
 import { clusters } from '#src/shell/session.ts';
 import { inviteFacts, sayInviteFailed, type InviteFacts } from '#src/join/inviting.ts';
 import { GitHubMark, GoogleMark } from '#src/join/marks.tsx';
@@ -21,10 +22,13 @@ export function Invite({ route }: { route: { params: { link: string } } }) {
   const { link } = route.params;
   const facts = inviteFacts(link);
   const close = () => nav.goBack();
-  const [name, setName] = useState<string | null>(null);
+  // The name the sign-in gives until the person types one.
+  const [given, setGiven] = useState<string | null>(null);
+  const [typedName, setName, dropName] = useKept<string | null>(`invite/${link}/name`, null);
+  const name = given === null ? null : (typedName ?? given);
   const [waiting, setWaiting] = useState<Provider | null>(null);
   const [joining, setJoining] = useState(false);
-  const signedIn = (email: string) => email && setName(nameFromEmail(email));
+  const signedIn = (email: string) => email && setGiven(nameFromEmail(email));
   useEffect(() => {
     clusters.inviteSignIn(link).then(signedIn, () => undefined); // no kept sign-in: the providers show
   }, [link]);
@@ -50,7 +54,13 @@ export function Invite({ route }: { route: { params: { link: string } } }) {
         text: 'Decline',
         style: 'destructive',
         onPress: () => {
-          clusters.inviteDecline(link).then(close, (e: unknown) => sayInviteFailed(e, facts, { close }));
+          clusters.inviteDecline(link).then(
+            () => {
+              dropName();
+              close();
+            },
+            (e: unknown) => sayInviteFailed(e, facts, { close }),
+          );
         },
       },
     ]);
