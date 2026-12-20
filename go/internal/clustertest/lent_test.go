@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/handline/handline/go/kit/joined"
 )
@@ -36,6 +35,7 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	gitIn(t, repo, "commit", "-q", "-m", "first")
 	put(t, filepath.Join(repo, "a.txt"), "uncommitted\n", 0o644)
 
+	heard := make(chan struct{}, 1) // the run's first output: its command is running on the runner
 	run := func(argv ...any) (map[string]any, string, error) {
 		var mu sync.Mutex
 		var out strings.Builder
@@ -45,6 +45,10 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 				mu.Lock()
 				out.Write(b)
 				mu.Unlock()
+				select {
+				case heard <- struct{}{}:
+				default:
+				}
 			})
 		mu.Lock()
 		defer mu.Unlock()
@@ -66,11 +70,12 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 		t.Fatalf("kept %d %v", kept, err)
 	}
 
+	<-heard // the first run's
 	go func() {
-		time.Sleep(2 * time.Second)
+		<-heard
 		_ = c.Runners[0].Kill()
 	}()
-	got, _, err = run("sleep", "8")
+	got, _, err = run("sh", "-c", "echo up; exec sleep 15")
 	if home, _ := got["home"].(string); err != nil || !strings.Contains(home, "went away mid-run") {
 		t.Fatalf("%v %v", got, err)
 	}

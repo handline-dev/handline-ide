@@ -22,6 +22,7 @@ type lentRig struct {
 	mu      sync.Mutex
 	out     map[string][]byte         // by stream, what fd 1 and 2 said, in order
 	ends    map[string]map[string]any // by stream, its end notice
+	heard   func(stream string)       // called on each output notice
 }
 
 func newLentRig(t *testing.T, files map[string]string) *lentRig {
@@ -86,6 +87,9 @@ func (g *lentRig) run(stream, commit string, argv ...any) map[string]any {
 			g.ends[stream] = p
 		} else {
 			g.out[stream] = append(g.out[stream], p["data"].([]byte)...)
+			if g.heard != nil {
+				g.heard(stream)
+			}
 		}
 		return true
 	}
@@ -166,12 +170,9 @@ func TestALentRunWithoutItsToolGoesHomeAndAStopEndsIt(t *testing.T) {
 	if end := g.run("s2", commit, "sh", "-c", "no-such-tool-here"); !strings.Contains(end["home"].(string), "exit 127") {
 		t.Fatalf("end %v", end)
 	}
-	go func() {
-		time.Sleep(300 * time.Millisecond)
-		g.r.lent.stop("s3")
-	}()
+	g.heard = func(string) { go g.r.lent.stop("s3") }
 	began := time.Now()
-	if end := g.run("s3", commit, "sleep", "30"); end["stopped"] != true || time.Since(began) > 10*time.Second {
+	if end := g.run("s3", commit, "sh", "-c", "echo up; exec sleep 30"); end["stopped"] != true || time.Since(began) > 10*time.Second {
 		t.Fatalf("end %v after %v", end, time.Since(began))
 	}
 }
