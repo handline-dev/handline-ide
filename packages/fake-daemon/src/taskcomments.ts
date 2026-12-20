@@ -136,7 +136,9 @@ export class TaskComments extends TaskStore {
     const strength = { warning: 1, ask: 2, decide: 3, allow: 4 };
     const prompts = promptRows(this.host.sessions.values() as Iterable<Session>, this.host.inbox.prompts);
     const answer = new Map<string, Pending>();
+    const said = new Map<number, string>(); // an inbox item's first line: the ask a run beside it leaves on the row
     for (const i of this.host.inbox.list({ unread: true, limit: 500 }).items) {
+      said.set(i.id, String(i.title).split('\n')[0]);
       const kind = i.kind === 'ask' ? 'ask' : i.kind === 'decision' ? 'decide' : null;
       if (!kind) continue;
       const key = i.task === null ? `item:${i.id}` : `task:${i.task}`;
@@ -174,7 +176,8 @@ export class TaskComments extends TaskStore {
       const row = answer.get(key);
       const asks = { kind: 'allow' as const, source: 'proposal' as const, id: String(p.id), agent: p.agent };
       if (row) {
-        Object.assign(row, asks, { last_at: p.created > row.last_at ? p.created : row.last_at });
+        const ask = row.ask ?? said.get(row.items[0]) ?? null; // the other ask stays the row's line, the run its proposal
+        Object.assign(row, asks, { ask, last_at: p.created > row.last_at ? p.created : row.last_at });
         continue;
       }
       const t = task === null ? undefined : this.rows.find((r) => r.id === task);
