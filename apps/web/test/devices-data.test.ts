@@ -118,13 +118,30 @@ describe('deviceRows', () => {
     expect(rows.find((r) => r.id === 'phone')).toMatchObject({ runner: false, on: null, state: 'connected' });
     expect(rows.find((r) => r.id === 'bob-mac')).toMatchObject({ runner: true, mine: false });
   });
+
+  it("reads the caller's controls from the daemon's may, not from the person", () => {
+    const rows = deviceRows({
+      devices: [
+        dev('d-own', { kind: 'mac', master: true, person: 'p2', may: ['update'] }),
+        dev('mine', { kind: 'mac', person: 'p2', may: ['update', 'switch', 'rename'] }),
+        dev('bobs', { kind: 'mac', person: 'p1', may: ['remove'] }),
+      ],
+      nodes: [master],
+      opts,
+    });
+    expect(rows.map((r) => [r.id, r.mine, r.may])).toEqual([
+      ['d-own', false, ['update']],
+      ['mine', true, ['update', 'switch', 'rename']],
+      ['bobs', false, ['remove']],
+    ]);
+  });
 });
 
 describe('a Mac on another build', () => {
   const m = { ...master, version: 'new' };
-  const row = (n: Partial<Node>, o: { me?: string; person?: string } = {}) =>
+  const row = (n: Partial<Node>, o: { me?: string; person?: string; may?: Device['may'] } = {}) =>
     deviceRows({
-      devices: [dev('d', { kind: 'mac', person: o.person ?? 'p1' })],
+      devices: [dev('d', { kind: 'mac', person: o.person ?? 'p1', may: o.may })],
       nodes: [m, node('n', { device: 'd', version: 'old', ...n })],
       opts: {
         ...opts,
@@ -150,6 +167,8 @@ describe('a Mac on another build', () => {
     expect(row(ready).appReady).toBe('0.1.17');
     expect(canUpdate(row(ready))).toBe(true);
     expect(canUpdate(row(ready, { me: 'p2' }))).toBe(false);
+    expect(canUpdate(row(ready, { may: ['update'] }))).toBe(true);
+    expect(canUpdate(row(ready, { may: ['switch', 'remove'] }))).toBe(false);
     expect(row({ ...ready, online: false }).appReady).toBe('');
     expect(row({ version: 'new', app: { version: '0.1.17', ready: '' } }).appReady).toBe('');
   });

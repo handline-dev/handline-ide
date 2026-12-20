@@ -15,6 +15,7 @@ import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
 import { badRequest, invalidParams } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
+import type { Asker } from '#src/devicemay.ts';
 import { accountValue } from '#src/account-values.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
@@ -189,7 +190,11 @@ const AREAS: Area[] = [
           })
         : method === 'stats.get'
           ? statsOf(d.iso(), p.window === '7d' ? '7d' : '24h', { real: d.knobs.usageReal })
-          : d.admin.call(method, method === 'device.notices' ? { ...p, device: own } : p, ok);
+          : d.admin.call(
+              method,
+              method === 'device.notices' ? { ...p, device: own } : method === 'devices.list' ? { ...p, asker: askerOf(c) } : p,
+              ok,
+            );
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     if (method === 'device.rename') d.emit('devices', 'device.changed', { data: d.admin.deviceNamed(String(p.name).trim()) });
@@ -287,3 +292,6 @@ export function moduleCall(call: Call): { value: unknown } | null {
   }
   return null;
 }
+
+/** Who a connection is as a device control sees it: an agent asks for the owner it works for. */
+const askerOf = (c: Conn): Asker => ({ person: c.caller.kind === 'agent' ? OWNER : c.caller.key, role: c.role });

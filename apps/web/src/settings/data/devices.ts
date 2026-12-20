@@ -22,6 +22,19 @@ export type State = 'on' | 'off' | 'offline' | 'starting' | 'connected' | 'seen'
 
 export type CpuLimit = 25 | 50 | 75 | null;
 
+export type Control = NonNullable<Device['may']>[number];
+
+const ALL: readonly Control[] = ['update', 'switch', 'rename', 'make_main', 'remove'];
+
+const MAIN: readonly Control[] = ['update', 'switch', 'rename'];
+
+/** The device's may; a daemon that does not serve it leaves every control to the device's own person, the main never made main or removed. */
+function mayOf(d: Pick<Device, 'may'> | undefined, { own, main }: { own: boolean; main: boolean }): readonly Control[] {
+  if (d?.may) return d.may;
+  if (!own) return [];
+  return main ? MAIN : ALL;
+}
+
 export type DeviceRow = {
   /** The paired device's id; the master's node id while devices.list names no device for it (isPaired). */
   id: string;
@@ -32,7 +45,9 @@ export type DeviceRow = {
   master: boolean;
   /** The device this app runs on. */
   here: boolean;
-  /** Its person is the caller: only they switch it. */
+  /** The controls the caller may use on it, as devices.list says. */
+  may: readonly Control[];
+  /** The caller may switch and set it: it is their own machine. */
   mine: boolean;
   /** Its switch; null for a device that runs nothing. */
   on: boolean | null;
@@ -66,8 +81,8 @@ export const hasUpdate = (r: DeviceRow): boolean => isPaired(r) && !!r.node?.upd
 /** The first thing a person must fix before agents start there. */
 export const toFix = (r: DeviceRow) => r.blockers.find((b) => !passesByItself(b));
 
-/** Its own person updates a Mac on another build that does not take the master's by itself, or whose app has a newer version ready. */
-export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.updating) || !!r.appReady);
+/** The caller may update a Mac on another build that does not take the master's by itself, or whose app has a newer version ready. */
+export const canUpdate = (r: DeviceRow): boolean => r.may.includes('update') && ((r.behind && !r.updating) || !!r.appReady);
 
 const RUNNER_KINDS: ReadonlySet<string> = new Set(['mac', 'server']);
 
@@ -91,6 +106,7 @@ export function deviceRows({
   const rows: DeviceRow[] = [];
   if (self) {
     const master = devices.find((d) => d.master);
+    const may = mayOf(master, { own: self.person === opts.me, main: true });
     rows.push({
       id: master?.id ?? self.id,
       name: self.name,
@@ -98,7 +114,8 @@ export function deviceRows({
       runner: true,
       master: true,
       here: opts.onMaster ?? !devices.some((d) => d.id === opts.here),
-      mine: self.person === opts.me,
+      may,
+      mine: may.includes('switch'),
       on: self.on,
       blockers: self.blockers,
       state: stateOf(self.on, { online: true, heard: true }),
@@ -125,6 +142,7 @@ export function deviceRows({
     const node = runner ? (nodes.find((n) => !n.self && n.device === d.id) ?? null) : null;
     const switched = runner ? !!node?.on : null;
     const online = node ? node.online : d.connected;
+    const may = mayOf(d, { own: !!d.person && d.person === opts.me, main: false });
     const behind = !!node?.online && !!node.version && !!self?.version && node.version !== self.version;
     rows.push({
       id: d.id,
@@ -133,7 +151,8 @@ export function deviceRows({
       runner,
       master: false,
       here: !opts.onMaster && d.id === opts.here,
-      mine: !!d.person && d.person === opts.me,
+      may,
+      mine: runner && may.includes('switch'),
       on: switched,
       blockers: node?.blockers ?? [],
       state:

@@ -9,6 +9,7 @@ import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChange
 import { Failure, badRequest } from '#src/errors.ts';
 import { moveSideIn, reachIn } from '#src/reach.ts';
 import { deviceCall } from '#src/devicecalls.ts';
+import { mayOf, type Asker } from '#src/devicemay.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
@@ -252,7 +253,12 @@ export class FakeAdmin {
         return accepted('Removed.');
       }
       case 'devices.list':
-        return { devices: [masterDevice(this.now()), ...this.devices] };
+        return {
+          devices: [masterDevice(this.now()), ...this.devices].map((d) => ({
+            ...d,
+            may: mayOf(d, p.asker as Asker, !!d.master || this.lent.has(d.id)),
+          })),
+        };
       case 'answer.add':
         this.add(p);
         return accepted('Added.');
