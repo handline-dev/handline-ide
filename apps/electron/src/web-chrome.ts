@@ -1,8 +1,9 @@
 // A person's right-click and browser keys in a web tab's page, as a browser's: the page's menu, Cmd-R reloading the page, not the app
 // window, and the keys the page leaves alone (find, address bar, back, forward, zoom), which reach the app menu only then. An agent's
 // input gets none of it: its keys reach the page as sent, and its right-click opens no menu on the person's screen.
+import { isShortcut, SHORTCUTS, type ShortcutId } from '@handline/app-core/shared';
+import { MENU_KEYS } from '#src/app-menu.ts';
 import { showable } from '#src/web-address.ts';
-import { closeChord } from '#src/window-close.ts';
 
 /** The part of Electron's context-menu params this reads. */
 export interface MenuParams {
@@ -99,8 +100,8 @@ export interface ChromeDeps {
   copyText(text: string): void;
   /** Hands find or the address bar to the tab's bar in the window. */
   bar(tab: string, act: BarAct): void;
-  /** Hands the person's Cmd-W in the page to the app page that holds it, whose stack decides what closes. */
-  closeKey(page: ChromePage): void;
+  /** Presses the person's key in the app page that holds the page, as a key of its own document. */
+  appKey(page: ChromePage, input: KeyInput): void;
   mac: boolean;
 }
 
@@ -168,18 +169,51 @@ export function reloadKey(input: KeyInput, { mac }: { mac: boolean }): 'reload' 
   return null;
 }
 
-/** Follows the person's right-clicks, reload keys and Cmd-W on tab's page; answers what stops following. */
+/** The app keys the app page carries out (Cmd-W, Search, the sidebar, the tab keys): the menu's own (MENU_KEYS) stay the menu's. */
+const APP_KEYS = (Object.keys(SHORTCUTS) as ShortcutId[]).filter((id) => SHORTCUTS[id].scope === 'app' && !MENU_KEYS.includes(id));
+
+/** Where a key pressed in a web tab's page goes to the app page instead: one of the app's keys, never the page's, as in a browser; or Cmd
+ *  (Ctrl off a Mac) going down or up alone, which the app page shows its key hints by and the page goes on seeing. */
+export function appKeyOf(input: KeyInput, { mac }: { mac: boolean }): 'chord' | 'mod' | null {
+  if (input.key === (mac ? 'Meta' : 'Control') && (input.type === 'keyDown' || input.type === 'keyUp')) return 'mod';
+  if (input.type !== 'keyDown') return null;
+  const e = {
+    key: input.key ?? '',
+    code: input.code,
+    metaKey: !!input.meta,
+    ctrlKey: !!input.control,
+    altKey: !!input.alt,
+    shiftKey: !!input.shift,
+  };
+  return APP_KEYS.some((id) => isShortcut(id, e, { mac })) ? 'chord' : null;
+}
+
+/** The script that presses a key of a page's input in the app page, as a key of its own document. */
+export function keyScript(input: KeyInput): string {
+  const init = {
+    key: input.key ?? '',
+    code: input.code ?? '',
+    metaKey: !!input.meta,
+    ctrlKey: !!input.control,
+    altKey: !!input.alt,
+    shiftKey: !!input.shift,
+    bubbles: true,
+    cancelable: true,
+  };
+  const type = input.type === 'keyUp' ? 'keyup' : 'keydown';
+  return `/* copy-ok: a script */ document.body.dispatchEvent(new KeyboardEvent(${JSON.stringify(type)}, ${JSON.stringify(init)}))`;
+}
+
+/** Follows the person's right-clicks, reload keys and app keys on tab's page; answers what stops following. */
 export function followChrome(tab: string, page: ChromePage, d: ChromeDeps): () => void {
   const onMenu = (_e: unknown, p: MenuParams) => {
     if (!d.elsewhere(tab)) d.popup(page, menuItems({ tab, page, p, d }));
   };
   const onKey = (e: { preventDefault(): void }, input: KeyInput) => {
     if (d.acting(page)) return;
-    // Cmd-W is the app's, never the page's, as in a browser: the page does not see it.
-    if (closeChord(input, { mac: d.mac })) {
-      e.preventDefault();
-      return d.closeKey(page);
-    }
+    const app = appKeyOf(input, { mac: d.mac });
+    if (app) d.appKey(page, input);
+    if (app === 'chord') return e.preventDefault();
     const act = reloadKey(input, { mac: d.mac });
     if (!act) return;
     e.preventDefault();

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ChromeFollower,
+  appKeyOf,
+  keyScript,
   followChrome,
   menuItems,
   reloadKey,
@@ -72,14 +74,15 @@ function setup(over: Partial<ChromeDeps> = {}) {
     openExternal: (url) => void did.push(`external ${url}`),
     copyText: (t) => void did.push(`copied ${t}`),
     bar: (tab, act) => void did.push(`bar ${tab} ${act}`),
-    closeKey: (p) => void did.push(`close-key ${p.id}`),
+    appKey: (p, input) => void did.push(`app-key ${p.id} ${input.type} ${input.key}`),
     mac: true,
     ...over,
   };
   const off = followChrome('tab1', page, d);
   const key = (input: Record<string, unknown>) => {
     let prevented = false;
-    on.get('before-input-event')?.({ preventDefault: () => void (prevented = true) }, { type: 'keyDown', ...input } as never);
+    const event = { type: 'keyDown', ...input };
+    on.get('before-input-event')?.({ preventDefault: () => void (prevented = true) }, event as never);
     return prevented;
   };
   const rightClick = (p: MenuParams) => on.get('context-menu')?.({ preventDefault: () => {} }, p as never);
@@ -127,14 +130,96 @@ test("a reload key reloads the page and goes no further; the page's own keys and
   assert.deepEqual(agent.did, []);
 });
 
-test("the person's Cmd-W in a tab's page goes to the app page, never to the web page; an agent's goes to the page", () => {
+test("the person's app keys in a tab's page go to the app page, never to the web page; the menu's own and an agent's stay", () => {
   const t = setup();
-  assert.equal(t.key({ key: 'w', meta: true }), true);
-  assert.equal(t.key({ key: 'w', meta: true, shift: true }), false);
-  assert.deepEqual(t.did, ['close-key 7']);
+  for (const input of [
+    { key: 'w', meta: true },
+    { key: 'k', meta: true },
+    { key: 'b', meta: true },
+    { key: 'Tab', control: true },
+    { key: '2', code: 'Digit2', meta: true },
+  ])
+    assert.equal(t.key(input), true, JSON.stringify(input));
+  for (const input of [
+    { key: 'w', meta: true, shift: true }, // Close Window: the menu's
+    { key: '2', code: 'Digit2', meta: true, control: true }, // Town: the menu's
+    { key: '4', code: 'Digit4', meta: true, control: true }, // Go to Requests: the menu's
+    { key: ',', code: 'Comma', meta: true }, // Settings: the menu's
+    { key: 'c', meta: true },
+    { key: 'k' },
+  ])
+    assert.equal(t.key(input), false, JSON.stringify(input));
+  assert.deepEqual(t.did, [
+    'app-key 7 keyDown w',
+    'app-key 7 keyDown k',
+    'app-key 7 keyDown b',
+    'app-key 7 keyDown Tab',
+    'app-key 7 keyDown 2',
+  ]);
   const agent = setup({ acting: () => true });
   assert.equal(agent.key({ key: 'w', meta: true }), false);
   assert.deepEqual(agent.did, []);
+});
+
+test("Cmd going down and up in a tab's page reaches the app page too, for its key hints, and the page still sees it", () => {
+  const t = setup();
+  assert.equal(t.key({ key: 'Meta', meta: true }), false);
+  assert.equal(t.key({ type: 'keyUp', key: 'Meta' }), false);
+  assert.equal(t.key({ key: 'Shift', shift: true }), false);
+  assert.deepEqual(t.did, ['app-key 7 keyDown Meta', 'app-key 7 keyUp Meta']);
+  assert.equal(appKeyOf({ type: 'keyDown', key: 'Control', control: true }, { mac: false }), 'mod');
+  assert.equal(appKeyOf({ type: 'keyDown', key: 'Control', control: true }, { mac: true }), null);
+  const agent = setup({ acting: () => true });
+  agent.key({ key: 'Meta', meta: true });
+  assert.deepEqual(agent.did, []);
+});
+
+test('off a Mac the app keys are the Ctrl ones the table gives there, and the menu keeps its own', () => {
+  const k = (input: Record<string, unknown>) => appKeyOf({ type: 'keyDown', ...input }, { mac: false });
+  for (const input of [
+    { key: 'w', code: 'KeyW', control: true },
+    { key: 'Tab', control: true },
+    { key: '1', code: 'Digit1', control: true },
+  ])
+    assert.equal(k(input), 'chord', JSON.stringify(input));
+  for (const input of [
+    { key: 'k', code: 'KeyK', control: true }, // a terminal's kill-line there: Search has no key
+    { key: '4', code: 'Digit4', control: true, alt: true }, // Go to Requests: the menu's
+    { key: 'w', code: 'KeyW', meta: true },
+  ])
+    assert.equal(k(input), null, JSON.stringify(input));
+});
+
+test('a key goes to the app page as a key of its document, its text only ever a string in the script', () => {
+  const script = keyScript({ type: 'keyUp', key: '"); alert(1); ("', code: 'KeyA', control: true });
+  const sent: { type: string; init: Record<string, unknown> }[] = [];
+  const run = new Function('document', 'KeyboardEvent', script);
+  run(
+    { body: { dispatchEvent: (e: { type: string; init: Record<string, unknown> }) => sent.push({ type: e.type, init: e.init }) } },
+    class {
+      type: string;
+      init: Record<string, unknown>;
+      constructor(type: string, init: Record<string, unknown>) {
+        this.type = type;
+        this.init = init;
+      }
+    },
+  );
+  assert.deepEqual(sent, [
+    {
+      type: 'keyup',
+      init: {
+        key: '"); alert(1); ("',
+        code: 'KeyA',
+        metaKey: false,
+        ctrlKey: true,
+        altKey: false,
+        shiftKey: false,
+        bubbles: true,
+        cancelable: true,
+      },
+    },
+  ]);
 });
 
 test("the menu offers what is under the pointer: a link's, an image's, a field's or the selection's items, else the page's", () => {
@@ -179,7 +264,7 @@ function dOf(t: ReturnType<typeof setup>): ChromeDeps {
     openExternal: (url) => void t.did.push(`external ${url}`),
     copyText: (text) => void t.did.push(`copied ${text}`),
     bar: (tab, act) => void t.did.push(`bar ${tab} ${act}`),
-    closeKey: () => {},
+    appKey: () => {},
     mac: true,
   };
 }

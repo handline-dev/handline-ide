@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenu, GO_SCREENS, modeSaid, type AppMode, type MenuActions } from '#src/app-menu.ts';
+import { accelerator, appMenu, GO_ROUTES, modeSaid, type AppMode, type MenuActions } from '#src/app-menu.ts';
 
 const NONE: Omit<MenuActions, 'mac'> = {
   go: () => undefined,
@@ -27,7 +27,7 @@ test('on a Mac the menu bar leads with Handline, then Edit, View, Go and Window'
   const app = sub(m, 'Handline');
   assert.ok(app.some((i) => i.role === 'about'));
   assert.ok(app.some((i) => i.role === 'quit'));
-  assert.ok(app.some((i) => i.label === 'Settings…' && i.accelerator === 'CmdOrCtrl+,'));
+  assert.ok(app.some((i) => i.label === 'Settings…' && i.accelerator === 'Cmd+,'));
 });
 
 test('Edit carries the roles that make the text shortcuts work', () => {
@@ -35,20 +35,29 @@ test('Edit carries the roles that make the text shortcuts work', () => {
   for (const r of ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll']) assert.ok(roles.includes(r as never), r);
 });
 
-test('each Go entry opens its screen and has its own shortcut', () => {
+test("each Go entry opens its screen on the shortcut table's key, which leaves Cmd-1 to 9 to the tabs", () => {
   const seen: string[] = [];
   const go = sub(appMenu({ mac: true, ...NONE, go: (s) => seen.push(s) }), 'Go');
-  const screens = go.slice(0, GO_SCREENS.length);
+  const screens = go.slice(0, Object.keys(GO_ROUTES).length);
   assert.deepEqual(
-    screens.map((i) => i.label),
-    ['Agents', 'Requests', 'Tasks', 'Usage'],
+    screens.map((i) => `${i.label} ${i.accelerator}`),
+    ['Agents Ctrl+Cmd+3', 'Requests Ctrl+Cmd+4', 'Tasks Ctrl+Cmd+5', 'Usage Ctrl+Cmd+6'],
   );
   screens.forEach((i) => (i.click as () => void)());
+  assert.deepEqual(seen, ['team', 'requests', 'tasks', 'stats']);
+  const other = sub(appMenu({ mac: false, ...NONE }), 'Go').slice(0, 4);
   assert.deepEqual(
-    seen,
-    GO_SCREENS.map((s) => s.screen),
+    other.map((i) => i.accelerator),
+    ['Ctrl+Alt+3', 'Ctrl+Alt+4', 'Ctrl+Alt+5', 'Ctrl+Alt+6'],
   );
-  assert.equal(new Set(screens.map((i) => i.accelerator)).size, screens.length);
+});
+
+test('an accelerator is the first key the table gives on this keyboard, none where it gives none', () => {
+  assert.equal(accelerator('app.reopen', { mac: true }), 'Cmd+Shift+T');
+  assert.equal(accelerator('tab.prev', { mac: false }), 'Ctrl+Shift+Tab');
+  assert.equal(accelerator('web.back', { mac: false }), 'Alt+Left');
+  assert.equal(accelerator('town.zoomIn', { mac: true }), 'Plus');
+  assert.equal(accelerator('app.palette', { mac: false }), undefined);
 });
 
 test('off a Mac Settings and Quit live in File', () => {
@@ -60,11 +69,11 @@ test('Cmd+W belongs to Close Tab, never to closing the window', () => {
   let closed = 0;
   const win = sub(appMenu({ mac: true, ...NONE, closeTab: () => closed++ }), 'Window');
   const tab = win.find((i) => i.label === 'Close Tab')!;
-  assert.equal(tab.accelerator, 'CmdOrCtrl+W');
+  assert.equal(tab.accelerator, 'Cmd+W');
   (tab.click as () => void)();
   assert.equal(closed, 1);
   const window = win.find((i) => i.role === 'close')!;
-  assert.equal(window.accelerator, 'Shift+Cmd+W');
+  assert.equal(window.accelerator, 'Cmd+Shift+W');
   const other = sub(appMenu({ mac: false, ...NONE }), 'Window').find((i) => i.role === 'close')!;
   assert.equal(other.accelerator, 'Alt+F4'); // never the role's default Ctrl+W
   assert.equal(other.registerAccelerator, false);
@@ -76,13 +85,13 @@ test("the browser keys are menu items, which a web tab's page reaches only with 
   const BY_KEY = { triggeredByAccelerator: true };
   const all = ['Edit', 'View', 'Go'].flatMap((l) => sub(m, l));
   const keys = Object.fromEntries(all.filter((i) => i.label).map((i) => [i.label, i.accelerator]));
-  assert.equal(keys['Find…'], 'CmdOrCtrl+F');
-  assert.equal(keys['Open Location…'], 'CmdOrCtrl+L');
+  assert.equal(keys['Find…'], 'Cmd+F');
+  assert.equal(keys['Open Location…'], 'Cmd+L');
   assert.equal(keys['Back'], 'Cmd+[');
   assert.equal(keys['Forward'], 'Cmd+]');
-  assert.equal(keys['Actual Size'], 'CmdOrCtrl+0');
-  assert.equal(keys['Zoom In'], 'CmdOrCtrl+Plus');
-  assert.equal(keys['Zoom Out'], 'CmdOrCtrl+-');
+  assert.equal(keys['Actual Size'], 'Cmd+0');
+  assert.equal(keys['Zoom In'], 'Cmd+=');
+  assert.equal(keys['Zoom Out'], 'Cmd+-');
   const run = (label: string, { triggeredByAccelerator }: { triggeredByAccelerator: boolean }) =>
     (all.find((i) => i.label === label)!.click as (i: unknown, w: unknown, e: { triggeredByAccelerator: boolean }) => void)(null, null, {
       triggeredByAccelerator,

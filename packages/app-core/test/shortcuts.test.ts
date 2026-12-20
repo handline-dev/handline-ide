@@ -34,10 +34,11 @@ test('reads a letter by its place, so a Korean input still matches', () => {
   assert.equal(isShortcut('app.palette', press('k', { code: 'KeyK', ctrl: true }), { mac: false }), false);
 });
 
-test('keeps the Go screens off the tab digits', () => {
+test('keeps the modes and the Go screens off the tab digits', () => {
   assert.equal(isShortcut('tab.1', press('1', { code: 'Digit1', meta: true }), { mac: true }), true);
-  assert.equal(isShortcut('go.agents', press('1', { code: 'Digit1', meta: true }), { mac: true }), false);
-  assert.equal(isShortcut('go.agents', press('1', { code: 'Digit1', meta: true, ctrl: true }), { mac: true }), true);
+  assert.equal(isShortcut('mode.ide', press('1', { code: 'Digit1', meta: true }), { mac: true }), false);
+  assert.equal(isShortcut('mode.ide', press('1', { code: 'Digit1', meta: true, ctrl: true }), { mac: true }), true);
+  assert.equal(isShortcut('go.agents', press('3', { code: 'Digit3', meta: true, ctrl: true }), { mac: true }), true);
 });
 
 test('takes a bare symbol with or without Shift, and refuses it under a chord', () => {
