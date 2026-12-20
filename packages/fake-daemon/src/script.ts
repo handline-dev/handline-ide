@@ -31,12 +31,16 @@ export class Script extends ScriptCore {
 
   /** A shell has no holder and no agent: what is typed shows after its prompt, Enter starts a new prompt line. */
   private shellInput(s: Session, text: string) {
+    let exited = false;
     this.edit(s, () => {
       for (const ch of text) {
+        exited = ch === '\r' && !s.run && s.lines.at(-1)?.trim() === '$ exit';
+        if (exited) break;
         if (ch === '\r') s.lines.push('$ ');
         else s.lines[s.lines.length - 1] += ch;
       }
     });
+    if (exited) this.closeShell(s.handle!); // a plain shell whose shell exited: its window is gone
     return this.accepted('Typed.');
   }
 }

@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { toBase64, type ByteEvent } from '@handline/client';
+import { setup, until } from '#src/helpers.ts';
+import { applySeeds } from '#src/seeds.ts';
+
+test('the seeded run windows attach in bytes with their run: running, done, failed and stopped, each with its proposal', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'proposals');
+  await client.start();
+  const runs = new Map<number, unknown>();
+  for (const id of [914, 911, 912, 926]) {
+    const terminal = daemon.script.proposals.find(id).run!.terminal!;
+    const snap = await client.call('terminal.attach', { terminal, format: 'bytes' });
+    if (snap.format === 'bytes') runs.set(id, snap.run);
+  }
+  const of = (id: number) => runs.get(id) as { state: string; exit?: number; proposal: number; ended_at?: string };
+  assert.deepEqual(
+    [914, 911, 912, 926].map((id) => [of(id).state, of(id).exit, of(id).proposal, !!of(id).ended_at]),
+    [
+      ['running', undefined, 914, false],
+      ['done', 0, 911, true],
+      ['failed', 1, 912, true],
+      ['stopped', undefined, 926, true],
+    ],
+  );
+  client.close();
+});
+
+test("a ! command's window is sent a run notice when its command ends, and an agent's terminal carries no run", async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const agent = [...daemon.sessions.keys()][0];
+  const own = await client.call('terminal.attach', { agent, format: 'bytes' });
+  assert.equal(own.format === 'bytes' && own.run, null);
+  const sent = await client.call('chat.send', { agent, body: '!make test', request_id: 'b1' });
+  const { view } = await client.bytes.openPane(sent.terminal!, () => {});
+  assert.equal(view.run?.state, 'running');
+  daemon.settle();
+  await until(() => view.run?.state === 'done');
+  assert.equal(view.run?.exit, 0);
+  assert.equal(view.closed, false, 'a run window stays after its command ended');
+  client.close();
+});
+
+test('a plain shell that exits, or one shell.close closes, sends closed and no longer attaches', async () => {
+  const { client } = setup();
+  await client.start();
+  for (const how of ['exit', 'close'] as const) {
+    const { terminal } = await client.call('shell.open', {});
+    const events: ByteEvent[] = [];
+    const { view } = await client.bytes.openPane(terminal, (e) => events.push(e));
+    assert.equal(view.run, null);
+    if (how === 'exit') await client.call('terminal.input', { terminal, data: toBase64(new TextEncoder().encode('exit\r')) });
+    else await client.call('shell.close', { terminal });
+    await until(() => view.closed);
+    await assert.rejects(client.call('terminal.attach', { terminal, format: 'bytes' }));
+  }
+  client.close();
+});

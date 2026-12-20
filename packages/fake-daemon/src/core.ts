@@ -243,7 +243,7 @@ export function installTool(d: CoreHost, p: Record<string, unknown>): unknown {
   const vendor = d.admin.vendors.find((v) => v.binary === tool && !v.installed);
   const fix = missingTools(d).find((m) => m.tool === tool)?.fix ?? vendor?.fix;
   if (!fix) throw new Failure('not_found', `${tool} is not missing`, { what: 'tool', name: tool });
-  if (was) d.script.shells.delete(was.terminal); // an ended run's window gives way to the new one
+  if (was) d.script.closeShell(was.terminal); // an ended run's window gives way to the new one
   const terminal = `%sh${++d.script.shellCount}`;
   d.script.shells.set(terminal, {
     ...newSession(INSTALL_FX, d.iso()),
@@ -265,7 +265,7 @@ export function endInstall(d: CoreHost, tool: string, { ok }: { ok: boolean }): 
     d.script.shells.get(run.terminal)!.lines.push('', 'Failed (exit 1).');
     return;
   }
-  d.script.shells.delete(run.terminal);
+  d.script.closeShell(run.terminal);
   d.admin.missingTools = d.admin.missingTools.filter((m) => m.tool !== tool);
   const vendor = d.admin.vendors.find((v) => v.binary === tool);
   if (vendor) vendor.installed = true;

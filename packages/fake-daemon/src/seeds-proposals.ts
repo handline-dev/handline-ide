@@ -3,6 +3,7 @@ import type { Proposal } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { newSession } from '#src/session.ts';
 import { keepSecret } from '#src/settingsreg.ts';
+import { seedEndedRuns } from '#src/runwindows.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -92,29 +93,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
         settled: new Date().toISOString(),
       });
     }
-    // Two it asked earlier on the same task, one that ran clean and one that failed.
-    for (const [id, state, exit, output] of [
-      [911, 'done', 0, 'Lockfile is up to date, resolution step is skipped\nDone in 2.1s'],
-      [
-        912,
-        'failed',
-        1,
-        ' ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/@acme%2Fkit: Not Found - 404\nThis error happened while installing a direct dependency of /work',
-      ],
-    ] as const)
-      book.raise({
-        id,
-        kind: 'run',
-        agent: ARCH,
-        title: `run in /work, with its output told to <@${ARCH}>`,
-        diff: 'run: pnpm install\ncwd: /work',
-        run: { command: 'pnpm install', cwd: '/work', risks: [], secrets: [], state, exit, output },
-        requested_by: ARCH,
-        task: 1684,
-        state: 'approved',
-        created: new Date(Date.now() - (id === 911 ? 3 : 2) * 3600e3).toISOString(),
-        settled: new Date().toISOString(),
-      });
+    seedEndedRuns(d, ARCH);
     book.raise({
       id: 909,
       kind: 'sandbox',

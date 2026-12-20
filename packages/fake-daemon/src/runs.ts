@@ -1,6 +1,7 @@
 // Command runs: shell.open with a command and a block, drawn as ChatMessage.runs, or TranscriptItem.runs for a reply's block ("r<id>:<n>"). The fake runs nothing: a command ends at once when it is
 // `true`, `false` or `exit N`, else it runs until its window is closed.
-import type { CommandRun } from '@handline/contract';
+import type { CommandRun, TerminalRun } from '@handline/contract';
+import { windowRun } from '#src/runwindows.ts';
 import { Failure, invalidParams } from '#src/errors.ts';
 import type { FakeChat } from '#src/chat.ts';
 import { refs } from '#src/attachments.ts';
@@ -54,7 +55,7 @@ export function startRun({
   terminal: string;
   r: RunParams;
   now: () => string;
-}): void {
+}): CommandRun {
   const exit = exitOf(r.command);
   const run: CommandRun =
     exit === undefined
@@ -63,15 +64,16 @@ export function startRun({
   const item = replyOf(chat, agent, r);
   if (item) {
     chat.changeItem(agent, item, { runs: [...(item.runs ?? []).filter((x) => x.block !== r.block), run] });
-    return;
+    return run;
   }
   let m;
   try {
     m = chat.find(Number(r.block.split(':')[0]));
   } catch {
-    return;
+    return run;
   }
   chat.change(m, { runs: [...(m.runs ?? []).filter((x) => x.block !== r.block), run] });
+  return run;
 }
 
 /** A window closed: the run in it that has not ended is stopped. */
@@ -103,7 +105,12 @@ export function sendCommand({
   now,
 }: {
   chat: FakeChat;
-  script: { shellCount: number; shells: Map<string, Session>; write(s: Session, line: string): void };
+  script: {
+    shellCount: number;
+    shells: Map<string, Session>;
+    write(s: Session, line: string): void;
+    setRun(s: Session, run: TerminalRun): void;
+  };
   shell: Session;
   agent: string;
   p: Record<string, unknown>;
@@ -122,12 +129,15 @@ export function sendCommand({
   script.shells.set(terminal, window);
   const m = chat.find(request);
   const run: CommandRun = { block: `${request}:1000`, terminal, started_at: now(), state: 'running' };
+  window.run = windowRun(run);
   chat.change(m, { runs: [run] });
   const rows = COMMAND_ROWS(command);
   for (const r of rows) chat.later(() => script.write(window, r));
   chat.later(() => {
     if (m.runs?.[0]?.state !== 'running') return; // its window was closed first
-    chat.change(m, { runs: [{ ...run, state: 'done', exit: 0, seconds: rows.length, output: rows.join('\n') }] });
+    const done: CommandRun = { ...run, state: 'done', exit: 0, seconds: rows.length, output: rows.join('\n') };
+    chat.change(m, { runs: [done] });
+    script.setRun(window, windowRun(done));
   });
   return { request, terminal };
 }

@@ -42,6 +42,7 @@ export function snapshotOf(s: Session, history: number, holders: TerminalBytesSn
     history: { first, lines: s.lines.slice(first, off).map((l) => coded(l, s.cols)), more: first > 0 },
     holder: holders[0],
     holders,
+    run: s.run ?? null,
   };
 }
 

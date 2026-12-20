@@ -8,6 +8,7 @@ import type { FakeChat } from '#src/chat.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import { answerLabel } from '#src/scriptcore.ts';
 import { replyOf, runParams, startRun, stopRun } from '#src/runs.ts';
+import { windowRun } from '#src/runwindows.ts';
 import { PROPOSAL_HANDLERS, teamOf } from '#src/proposals.ts';
 import { SECRET_ASK_HANDLERS } from '#src/secret-asks.ts';
 import { STRIP_HANDLERS } from '#src/strip.ts';
@@ -325,12 +326,12 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (run) replyOf(chat, s.fx.name, run); // an item that is not this agent's reply is not_found before a window opens
     const terminal = `%sh${++script.shellCount}`;
     script.shells.set(terminal, { ...newSession(s.fx, iso()), handle: terminal, lines: ['$ '], hasTerminal: true, open: false });
-    if (run) startRun({ chat, agent: s.fx.name, terminal, r: run, now: iso });
+    if (run) script.shells.get(terminal)!.run = windowRun(startRun({ chat, agent: s.fx.name, terminal, r: run, now: iso }));
     return { agent: s.fx.name, terminal, cwd: `/fake/worktrees/${s.fx.name}`, host: 'fake' };
   },
   'shell.close': ({ p, script, chat, byTerminal }) => {
     if (typeof p.terminal !== 'string' || p.terminal === '') throw invalidParams('terminal is a handle', 'terminal');
-    if (!script.shells.delete(p.terminal)) {
+    if (!script.closeShell(p.terminal)) {
       if (paneOfAnAgent(byTerminal, p.terminal)) throw new Failure('not_found', `no shell ${p.terminal}`, { field: 'terminal' });
       return script.accepted(`Shell ${p.terminal} was already closed.`); // its window is gone
     }

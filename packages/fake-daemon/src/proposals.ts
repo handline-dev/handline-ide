@@ -7,6 +7,7 @@ import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER } from '#src/names.ts';
 import { refuseApprove, withKept } from '#src/secret-asks.ts';
+import { closeWindow, proposalRun } from '#src/runwindows.ts';
 
 const WAITING = new Set(['open']);
 /** A run window's session: no agent's, as the window is the person's. */
@@ -127,11 +128,12 @@ export class FakeProposals {
       ...newSession(RUN_FX, this.host.iso()),
       ...{ handle: terminal, lines: [`$ ${run.command}`, 'Password:'], hasTerminal: true, open: false },
     });
-    p.run = { ...run, state: 'running', terminal };
+    p.run = { ...run, state: 'running', terminal, started: this.host.iso() };
+    this.shells.get(terminal)!.run = proposalRun(p, this.host.iso()) ?? undefined;
   }
   /** proposal.stop: the run's window is closed and the run ends stopped. */
   stop(p: Proposal, run: NonNullable<Proposal['run']>): void {
-    if (run.terminal) this.shells.delete(run.terminal);
+    if (run.terminal) closeWindow(this.host, this.shells, run.terminal);
     p.run = { ...run, state: 'stopped', ended: this.host.iso() };
     this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
   }

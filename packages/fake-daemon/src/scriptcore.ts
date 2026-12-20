@@ -1,10 +1,11 @@
 // The core of what the scripted sessions do: the screen text, the turn script, the prompt and the session lifecycle. The daemon owns
 // the connections and the event log; this class reaches them through `Host`.
-import type { Actor, Caller, Notifications, Prompt, Timestamp, Topic } from '@handline/contract';
+import type { Actor, Caller, Notifications, Prompt, TerminalRun, Timestamp, Topic } from '@handline/contract';
 import { FakeProposals } from '#src/proposals.ts';
 import { BANNER, PROMPT_LINES } from '#src/fixtures.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { outputFor, snapshotOf } from '#src/bytes.ts';
+import { closeWindow, setRun } from '#src/runwindows.ts';
 import { promptTitle } from '#src/promptrows.ts';
 import { row, tid, view, visible, type Session, type TaskCounter } from '#src/session.ts';
 
@@ -18,7 +19,7 @@ export interface Host {
   /** Sends a terminal notice to every connection attached to the session's terminal. */
   broadcast(s: Session, method: string, params: unknown): void;
   /** Sends a notice to the connections watching in bytes, each with its own seq. */
-  broadcastBytes(s: Session, method: 'output' | 'snapshot', build: () => object): void;
+  broadcastBytes(s: Session, method: 'output' | 'snapshot' | 'run' | 'closed', build: () => object): void;
   /** Whether any connection still has the session's terminal attached. */
   watched(s: Session): boolean;
 }
@@ -82,6 +83,14 @@ export class ScriptCore {
   /** A connection closed: each terminal it watched may have lost its last attach. */
   gone(attached: Map<string, unknown>): void {
     for (const s of this.sessions.values()) if (attached.has(tid(s))) this.lastLeft(s);
+  }
+  /** A run window's run started or ended. */
+  setRun(s: Session, run: TerminalRun): void {
+    setRun(this.host, s, run);
+  }
+  /** Closes a shell's window, telling its bytes attaches; false when there was none. */
+  closeShell(handle: string): boolean {
+    return closeWindow(this.host, this.shells, handle);
   }
   pushTerminal(s: Session, method: 'frame' | 'resize' | 'marker' | 'holder', build: (seq: number) => object): void {
     const params = build(++s.seq);

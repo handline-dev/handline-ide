@@ -9,6 +9,7 @@ import type {
   Notifications,
   Prompt,
   Row,
+  TerminalRun,
   Timestamp,
 } from '@handline/contract';
 import { BANNER, type AgentFixture } from '#src/fixtures.ts';
@@ -79,6 +80,7 @@ export interface Session {
   received: { kind: 'text' | 'key'; value: string; actor: string }[]; // what reached the terminal
   jobs?: Methods['agent.jobs']['result']['jobs']; // agent.jobs's, a test sets them; none by default
   renamed?: string; // the name agent.rename gave it; its key stays
+  run?: TerminalRun; // the command run this window was opened for; none for a plain shell or an agent's terminal
 }
 
 /** How one connection watches a terminal: the format it asked for, and its own notice counter when that is bytes. */
