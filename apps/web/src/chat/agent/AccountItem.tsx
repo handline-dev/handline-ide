@@ -2,13 +2,15 @@ import { shownLeftOfUsed } from '@handline/app-core/usage';
 import type { Account, Window } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
-import { useAccounts, useAgentDetail, usePending, useServes, useWrite } from '@handline/app-data';
+import { useAccounts, useAgentDetail, useAgentOptions, usePending, useServes, useWrite } from '@handline/app-data';
 import { ArrowLeftRight, Ban, ChevronDown, ChevronRight, Gauge, TriangleAlert, KeyRound } from 'lucide-react';
 import { useState } from 'react';
+import { openMoveSwitch } from '#src/chat/agent/MoveSwitch.tsx';
+import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { CardAction, chip, MenuFact, MenuHeading, MenuRule } from '#src/chat/agent/menuParts.tsx';
 import { focusIn } from '#src/layout/focus.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { HoverCard, useCloseCard } from '#src/ui/HoverCard.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
 import { UsageBar, outlookTone } from '#src/usage/UsageBar.tsx';
@@ -83,61 +85,82 @@ function Windows({ account }: { account: Account }) {
   ));
 }
 
-/** "Move to another account", unfolding the other accounts in place with the room each has left. */
+/** "Move to another account", unfolding the other accounts in place, under a heading per tool (its own first), with the room each has
+ *  left. One of its own tool moves on a click; another tool's opens the Switch modal, where the model it runs there is picked. */
 function MoveTo({ agent, account }: { agent: string; account: string }) {
   const [open, setOpen] = useState(false);
   const accounts = useAccounts().data?.accounts ?? [];
-  const move = useWrite('agent.move', agent);
-  const moving = usePending('agent.move').find((w) => w.agent === agent);
   const served = useServes('agent.move').served;
-  const refused = useAgentDetail(agent).data?.model_refused_on ?? [];
-  // Only its own tool's: another tool's account is reached by picking a model of that tool.
+  const titles = useAgentOptions(agent).data?.tool_models ?? [];
   const vendor = accounts.find((a) => a.name === account)?.vendor;
-  const others = accounts.filter((a) => a.name !== account && a.vendor === vendor && a.login_state !== 'needs_login');
+  const others = accounts.filter((a) => a.name !== account && a.login_state !== 'needs_login');
   if (!served || !others.length) return null;
-  const toggleOpen = () => {
-    setOpen(!open);
-  };
+  const tools = [...new Set(others.map((a) => a.vendor))].sort((x, y) => Number(y === vendor) - Number(x === vendor));
   return (
     <>
-      <CardAction icon={open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} onClick={toggleOpen}>
+      <CardAction icon={open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} onClick={() => setOpen(!open)}>
         Move to another account
       </CardAction>
       {open &&
-        others.map((a) => {
-          const why = refused.find((r) => r.account === a.name)?.why;
-          const moveToAccount = () => void move.mutateAsync({ agent, account: a.name }).catch((e: unknown) => toastFailed('Not done', e));
-          return (
-            <button
-              key={a.name}
-              type="button"
-              disabled={!!moving || !!why}
-              title={why}
-              aria-busy={moving?.account === a.name}
-              onClick={moveToAccount}
-              className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
-            >
-              {a.label}
-              <span className="grid text-xs text-muted tabular-nums">
-                <span
-                  title={!why && a.five_hour ? `5-hour ${shownLeftOfUsed(a.five_hour.used_pct)}% left` : undefined}
-                  className={`col-start-1 row-start-1 ${moving?.account === a.name ? 'invisible' : ''}`}
-                >
-                  {why ? (
-                    <span className="flex items-center gap-1">
-                      <Ban size={12} aria-hidden />
-                      {why}
-                    </span>
-                  ) : (
-                    a.five_hour && paceWord(a.five_hour)
-                  )}
-                </span>
-                {moving?.account === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
-              </span>
-            </button>
-          );
-        })}
+        tools.map((tool) => (
+          <div key={tool} className="flex flex-col">
+            <span className="flex items-center gap-1.5 pt-1 pb-0.5 pl-8 text-xs text-muted">
+              <ToolLogo tool={tool} size={12} />
+              {titles.find((m) => m.tool === tool)?.tool_title ?? tool}
+            </span>
+            {others
+              .filter((a) => a.vendor === tool)
+              .map((a) => (
+                <MoveRow key={a.name} agent={agent} to={a} across={tool !== vendor} />
+              ))}
+          </div>
+        ))}
     </>
+  );
+}
+
+/** One account to move to: its name and room left. `across`: it is another tool's, so a click closes the card and opens the Switch modal. */
+function MoveRow({ agent, to, across }: { agent: string; to: Account; across: boolean }) {
+  const move = useWrite('agent.move', agent);
+  const moving = usePending('agent.move').find((w) => w.agent === agent);
+  const refused = useAgentDetail(agent).data?.model_refused_on ?? [];
+  const closeCard = useCloseCard();
+  const options = useAgentOptions(agent);
+  // Refusals are judged for the agent's current model, which another tool's account does not run.
+  const why = across ? undefined : refused.find((r) => r.account === to.name)?.why;
+  const press = () => {
+    if (!across) return void move.mutateAsync({ agent, account: to.name }).catch((err: unknown) => toastFailed('Not done', err));
+    closeCard();
+    void options.refetch();
+    openMoveSwitch(agent, to, to.weekly ? shownLeftOfUsed(to.weekly.used_pct) : undefined);
+  };
+  return (
+    <button
+      type="button"
+      disabled={!!moving || !!why}
+      title={why}
+      aria-busy={moving?.account === to.name}
+      onClick={press}
+      className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
+    >
+      {to.label}
+      <span className="grid text-xs text-muted tabular-nums">
+        <span
+          title={!why && to.five_hour ? `5-hour ${shownLeftOfUsed(to.five_hour.used_pct)}% left` : undefined}
+          className={`col-start-1 row-start-1 ${moving?.account === to.name ? 'invisible' : ''}`}
+        >
+          {why ? (
+            <span className="flex items-center gap-1">
+              <Ban size={12} aria-hidden />
+              {why}
+            </span>
+          ) : (
+            to.five_hour && paceWord(to.five_hour)
+          )}
+        </span>
+        {moving?.account === to.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
+      </span>
+    </button>
   );
 }
 

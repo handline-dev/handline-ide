@@ -2,6 +2,8 @@ import { useLayer } from '#src/ui/layers.tsx';
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import {
   cloneElement,
+  createContext,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -12,6 +14,10 @@ import {
   type RefObject,
 } from 'react';
 import { floatingSurface } from '#src/ui/Popover.tsx';
+
+/** Closes the hover card it is called in: a row that hands on to something of its own (a modal). */
+const CloseCard = createContext<() => void>(() => {});
+export const useCloseCard = () => useContext(CloseCard);
 
 /** A panel open while the pointer rests on `trigger` or the panel, usable like a menu. A trigger's click is its own; with `pin`, a click
  *  keeps the panel open until a click outside or Escape; without, a click closes it. With `off` it never opens, so the trigger keeps its place in the tree.
@@ -54,6 +60,10 @@ export function HoverCard({
     };
   }, [pinned, id]);
   useLayer({ close: () => setPinned(false), on: pinned });
+  const close = () => {
+    setPinned(false);
+    setHovered(false);
+  };
   const shown = pin
     ? cloneElement(trigger, {
         'data-pin': id,
@@ -79,7 +89,7 @@ export function HoverCard({
             onClick={pinInside}
             className={`${floatingSurface} ${over ? 'w-(--anchor-width) overflow-hidden' : 'min-w-48 p-1'}`}
           >
-            {children}
+            <CloseCard.Provider value={close}>{children}</CloseCard.Provider>
           </P.Popup>
         </P.Positioner>
       </P.Portal>
