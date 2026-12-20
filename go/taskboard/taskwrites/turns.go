@@ -234,7 +234,8 @@ func turnPopMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return nil, badParam("a send-back says why in note", "note")
 		}
 		var popped Popped
-		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		notes := &ownerNotes{tid: tid, by: me}
+		out, err := c.Effect(notes.effect(func(tx *sql.Tx) (map[string]any, error) {
 			if ready, err := readyNow(tx, tid); err != nil {
 				return nil, err
 			} else if ready && actor.IsPerson(me) {
@@ -248,10 +249,13 @@ func turnPopMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, &rpc.CommitThen{Err: refusal(popped.Asked.Msg)}
 			}
 			return accepted(popped.said(), nil), nil
-		})
+		}))
 		popped.tell(tell) // a refused return runs its After
 		if err != nil {
 			return nil, err
+		}
+		if c.Caller.Role == "owner" && note != "" { // with no note of theirs, what it wrote is the daemon's words (a gate's refusal)
+			notes.keep(c.Server().DB, home, out)
 		}
 		return out, nil
 	}

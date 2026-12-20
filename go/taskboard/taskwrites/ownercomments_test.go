@@ -3,6 +3,7 @@ package taskwrites
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/kit/store"
@@ -66,5 +67,61 @@ func TestAnOwnersCommentIsKeptUntilItOrItsTaskGoes(t *testing.T) {
 	}
 	if kept(1, again) || kept(2, thrown) || kept(4, folded) || !kept(3, stays) {
 		t.Fatalf("done %v, discarded %v, merged away %v, merged into %v", kept(1, again), kept(2, thrown), kept(4, folded), kept(3, stays))
+	}
+}
+
+// The founder's note on a Send back, on a pass of his turn and on a release while a turn is on is kept as his comment, as one he adds
+// is; an agent's comment, and a row in his name the call did not write, are not.
+func TestAnOwnersSendBackPassAndReleaseNotesAreKept(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
+		t.Fatal(got)
+	}
+	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":1,"note":"also allow example.com","ready":%d,`, e.review(1).Comment))); got != "" {
+		t.Fatal(got)
+	}
+	ask := func(text string) {
+		t.Helper()
+		if got := errText(e.as(e.worker, "task.comment.add", fmt.Sprintf(`"task":1,"text":%q,"turn":"p1",`, text))); got != "" {
+			t.Fatal(got)
+		}
+	}
+	ask("which port?")
+	var me string
+	if err := e.d.QueryRow("SELECT author FROM task_comments WHERE body = 'also allow example.com'").Scan(&me); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, e.d, fmt.Sprintf("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, %q, 'forged', 1)", me))
+	if got := errText(e.as("", "task.turn.pop", `"task":1,"outcome":"pass","note":"443 only",`)); got != "" {
+		t.Fatal(got)
+	}
+	ask("and the proxy?")
+	if got := errText(e.as("", "task.release", `"task":1,"reason":"no proxy",`)); got != "" {
+		t.Fatal(got)
+	}
+	rows, err := e.d.Query("SELECT id, body FROM task_comments WHERE task_id = 1 ORDER BY id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var mid int64
+		var body string
+		if err := rows.Scan(&mid, &body); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := ownercomments.Author(e.home, 1, mid); ok {
+			got = append(got, body)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"also allow example.com", "443 only", "no proxy"}; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("kept %q, want %q", got, want)
 	}
 }

@@ -115,6 +115,30 @@ func CommentCountBy(q Q, tid int64, author string, since float64) (n int64, err 
 	return n, err
 }
 
+// NewestComment is the id of the newest comment on any task, 0 for none.
+func NewestComment(q Q) (mid int64, err error) {
+	err = q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM task_comments").Scan(&mid)
+	return mid, err
+}
+
+// CommentsAfter are the ids of author's comments on the task newer than comment after, oldest first.
+func CommentsAfter(q Q, tid int64, author string, after int64) ([]int64, error) {
+	rows, err := q.Query("SELECT id FROM task_comments WHERE task_id = ? AND author = ? AND id > ? ORDER BY id", tid, author, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // ActedSince: the agent did something of its own at or after ts beyond one prompt and one stop (the turn a say woke): any other activity
 // event, or a second prompt or stop.
 func ActedSince(q Q, agent string, ts int64) (bool, error) {

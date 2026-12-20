@@ -227,6 +227,36 @@ func keepOwners(q db.Q, home string, tid, mid int64, author string, out map[stri
 	}
 }
 
+// ownerNotes are the comments an owner's write added on task tid as theirs, for keepOwners: from is the newest comment when the write
+// began, read under the write's lock (the store begins every transaction immediate), so a newer comment of theirs is one this write added.
+type ownerNotes struct {
+	tid, from int64
+	by        string
+	ids       []int64
+}
+
+// effect runs fn as the write, noting what it added as the owner's.
+func (n *ownerNotes) effect(fn func(*sql.Tx) (map[string]any, error)) func(*sql.Tx) (map[string]any, error) {
+	return func(tx *sql.Tx) (map[string]any, error) {
+		var err error
+		if n.from, err = db.NewestComment(tx); err != nil {
+			return nil, err
+		}
+		out, err := fn(tx)
+		if err != nil {
+			return out, err
+		}
+		n.ids, err = db.CommentsAfter(tx, n.tid, n.by, n.from)
+		return out, err
+	}
+}
+
+func (n *ownerNotes) keep(q db.Q, home string, out map[string]any) {
+	for _, mid := range n.ids {
+		keepOwners(q, home, n.tid, mid, n.by, out)
+	}
+}
+
 // The holder of a doing task is not told of a comment change here: the telling is a typed say, the delivery layer's.
 
 func commentAdd(home string, tell Teller, pages Pages) func(*rpc.Conn, map[string]any) (any, error) {

@@ -41,7 +41,8 @@ func releaseMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		var r released
 		var popped *Popped // the top turn's agent let go: its turn is sent back
 		me := c.Caller.Actor()
-		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		notes := &ownerNotes{tid: tid, by: me}
+		out, err := c.Effect(notes.effect(func(tx *sql.Tx) (map[string]any, error) {
 			turns, err := db.Turns(tx, tid)
 			if err != nil {
 				return nil, err
@@ -80,10 +81,13 @@ func releaseMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			return accepted(r.said(), nil), nil
-		})
+		}))
 		if popped != nil {
 			popped.tell(tell) // a refused return runs its After
 			if err == nil {
+				if c.Caller.Role == "owner" && strings.TrimSpace(reason) != "" {
+					notes.keep(c.Server().DB, home, out)
+				}
 				return out, nil
 			}
 		}

@@ -215,6 +215,9 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if err != nil {
 			return nil, err
 		}
+		if c.Caller.Role == "owner" {
+			keepOwners(c.Server().DB, home, tid, comment, me, out)
+		}
 		sent.after(tell)
 		tell.CommentChanged(tid, comment, me, "added", note, atTurnEnd, sent.carriers())
 		return out, nil
