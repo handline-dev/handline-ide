@@ -22,9 +22,11 @@ import { Face } from '#src/town/face.tsx';
 import { looksOf } from '@handline/app-core/look';
 import { Inside } from '#src/town/Inside.tsx';
 import type { Offices } from '#src/town/RoomMenu.tsx';
-import { InBar, TownBar } from '#src/town/TownBar.tsx';
+import { TownBar } from '#src/town/TownBar.tsx';
 import { CityView, type Sign } from '#src/town/CityView.tsx';
 import { useMoving } from '#src/town/reorder.tsx';
+import { CityBar, CityItems, CityMenuArea } from '#src/town/CityMenu.tsx';
+import { useNarrow } from '#src/ui/narrow.ts';
 import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
 import { TownList, usePictureShown } from '#src/town/List.tsx';
 import { InHouse, JoinedTowns, type Away } from '#src/town/joined.tsx';
@@ -84,6 +86,10 @@ export function TownTab() {
   } = useNav();
   const order = useMemo(() => (workspaces ?? []).map((w) => w.key), [workspaces]);
   const moving = useMoving(order, (keys) => change({ workspace_order: keys }));
+  // The city being arranged (CityMenu.tsx), and an office to arrange once gone into from its building's menu.
+  const [arranging, setArranging] = useState(false);
+  const [toArrange, setToArrange] = useState<string | null>(null);
+  const narrow = useNarrow();
   const hq = useMemo((): House => {
     const everyone = [...town.houses.flatMap((h) => h.people), ...town.loose];
     const pinned = pins.flatMap((k) => everyone.filter((p) => p.key === k)).map((p) => (p.team ? { ...p, tag: `${p.team} ${p.name}` } : p));
@@ -107,6 +113,8 @@ export function TownTab() {
     return look && <Face look={look} />;
   };
   const house = picked === HQ ? hq : picked ? houseOf(picked) : undefined;
+  // Arranging ends with the city out of sight, the phone's list in its place included.
+  if (arranging && (house || touring || narrow)) setArranging(false);
   // Gone into an office from the city, the city stays over it till the room is first drawn, so the pane never shows empty in between.
   // Only a city on screen covers: one it would be drawn anew for (from the tour, or a building still being read) shows nothing sooner.
   const onCity = read && !touring && picked === null;
@@ -134,6 +142,7 @@ export function TownTab() {
   // with the lead's chat up. Gone in anywhere before then, it is not taken there later.
   const [made, setMade] = useState<{ name: string } | null>(null);
   const enter = (key: string) => {
+    setToArrange(null);
     setTouring(false);
     setMade(null);
     setLeft(key);
@@ -190,9 +199,26 @@ export function TownTab() {
   // An office gone, or not answering yet, shows the city. Once the founder walks there it is in the city, not called back in later.
   const letGo = () => setPicked(null);
   const backToTown = () => {
+    setToArrange(null);
     setTouring(false);
     setPicked(null);
   };
+  const arrangeCity = () => {
+    backToTown();
+    setArranging(true);
+  };
+  const arrangeOffice = (key: string) => {
+    enter(key);
+    setToArrange(key);
+  };
+  const cityMenu = (key: string | null) => (
+    <CityItems
+      team={key !== null && order.includes(key) ? key : null}
+      onOpen={enter}
+      onArrangeOffice={arrangeOffice}
+      onArrangeCity={() => setArranging(true)}
+    />
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <JoinedTowns now={now} onChange={setAway} />
@@ -216,6 +242,9 @@ export function TownTab() {
                           cameIn={left === house.key}
                           onBack={backToTown}
                           offices={officesFrom(house.key)}
+                          arrange={toArrange === house.key}
+                          onArranging={() => setToArrange(null)}
+                          onArrangeCity={arrangeCity}
                           onShown={() => setEntering(null)}
                         />
                       )}
@@ -224,25 +253,24 @@ export function TownTab() {
                 )}
                 {(!house || covered) && (
                   <div inert={covered} className={covered ? 'absolute inset-0 z-10 flex flex-col' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
-                    {!covered && (
-                      <InBar side="left">
-                        <span className="px-1 font-medium">Town</span>
-                      </InBar>
-                    )}
+                    {!covered && <CityBar arranging={arranging} onArrange={() => setArranging(true)} onDone={() => setArranging(false)} />}
                     <div className="relative flex min-h-0 flex-1">
-                      <CityView
-                        city={city}
-                        cars={Math.min(working, MAX_CARS)}
-                        signs={signs}
-                        moving={moving}
-                        left={left}
-                        before={sought}
-                        toward={fresh?.key ?? null}
-                        onThere={goIn}
-                        onWalk={picked && !house ? letGo : undefined}
-                        onEnter={enter}
-                        onMade={(name) => setMade({ name })}
-                      />
+                      <CityMenuArea menu={narrow ? undefined : cityMenu}>
+                        <CityView
+                          city={city}
+                          cars={Math.min(working, MAX_CARS)}
+                          signs={signs}
+                          moving={moving}
+                          arranging={arranging}
+                          left={left}
+                          before={sought}
+                          toward={fresh?.key ?? null}
+                          onThere={goIn}
+                          onWalk={picked && !house ? letGo : undefined}
+                          onEnter={enter}
+                          onMade={(name) => setMade({ name })}
+                        />
+                      </CityMenuArea>
                       {!covered && !toured && town.houses.length > 0 && (
                         <TourNote teams={town.houses.length} onLook={lookAround} onClose={() => setToured(true)} />
                       )}

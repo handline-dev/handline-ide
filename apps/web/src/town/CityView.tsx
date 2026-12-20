@@ -72,6 +72,7 @@ export function CityView({
   cars,
   signs,
   moving,
+  arranging,
   left,
   before,
   toward,
@@ -85,6 +86,8 @@ export function CityView({
   signs: Record<string, Sign>;
   /** A workspace's building dragged onto another moves it in the person's order. */
   moving: (key: string) => Moving | undefined;
+  /** The buildings are being arranged: a click goes nowhere and opens nothing. */
+  arranging: boolean;
   /** The building the founder last came out of: it steps out of that door. None when the city is first shown. */
   left: string | null;
   /** The building the founder stands before when the city first shows, when it came out of none. */
@@ -240,7 +243,7 @@ export function CityView({
   const openRequests = () => show('requests', 'Requests');
   // Where the click is on the pane, then back through the camera's place and the lean to the picture's pixel as placed.
   const walkToFloor = (e: MouseEvent<SVGRectElement>) => {
-    if (!pane) return;
+    if (!pane || arranging) return;
     const r = pane.getBoundingClientRect();
     const [ox, oy] = camera.at().split(',').map(Number);
     const k = camera.scale();
@@ -311,6 +314,7 @@ export function CityView({
             onPick={pick}
             onPage={show}
             moving={moving}
+            arranging={arranging}
           />
           {[...rising.keys()].map((key) => {
             const box = drawn.boxes.get(`house:${key}`);

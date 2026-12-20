@@ -8,6 +8,7 @@ import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
 import { DragSpot } from '#src/town/DragSpot.tsx';
 import { MoveMark, MovingGroup, type Moving } from '#src/town/reorder.tsx';
 import { isPlace } from '#src/town/places.ts';
+import { useMenuAt } from '#src/town/CityMenu.tsx';
 import type { Box } from '#src/town/people.ts';
 import { badgeWidth, platesOf, tagFont, type Measure, type Plate, type Post } from '#src/town/signs.ts';
 import type { Door } from '#src/town/street.ts';
@@ -71,6 +72,7 @@ export function Signs({
   onPick,
   onPage,
   moving = () => undefined,
+  arranging = false,
 }: {
   doors: Door[];
   signs: Record<string, Sign>;
@@ -82,7 +84,12 @@ export function Signs({
   onPage: (page: string, title: string) => void;
   /** A workspace's building dragged onto another moves it in the person's order. */
   moving?: (key: string) => Moving | undefined;
+  /** The city is being arranged: each building that moves shows it can. */
+  arranging?: boolean;
 }) {
+  const menuAt = useMenuAt();
+  // Arranging, a click goes nowhere and opens nothing.
+  const [go, open] = arranging ? [() => {}, () => {}] : [onPick, onPage];
   // Zoomed out, the HQ's places (Help, Unread, Tasks, Settings) show no plate: theirs would pile on each other by the HQ's own.
   const plated = scale >= 1 ? doors : doors.filter((d) => !isPlace(d.key));
   const posts = plated.flatMap((d): Post[] => {
@@ -110,9 +117,10 @@ export function Signs({
         tabIndex={0}
         aria-label={label}
         className="group cursor-pointer outline-none"
-        onClick={() => onPick(d, { twice: false })}
-        onDoubleClick={() => onPick(d, { twice: true })}
-        onKeyDown={(e) => pressed(e) && onPick(d, { twice: false })}
+        onClick={() => go(d, { twice: false })}
+        onDoubleClick={() => go(d, { twice: true })}
+        onKeyDown={(e) => pressed(e) && go(d, { twice: false })}
+        onContextMenu={() => menuAt(d.key)}
       >
         <title>{s.name}</title>
         <rect
@@ -123,11 +131,13 @@ export function Signs({
           rx={2}
           fill={move?.carried ? SIGN_INK : s.dim ? 'var(--bg)' : 'transparent'}
           fillOpacity={move?.carried ? 0.3 : 0.6}
-          stroke={move?.carried ? SIGN_INK : 'transparent'}
+          stroke={move?.carried ? SIGN_INK : arranging && move ? SIGN_INK : 'transparent'}
           strokeWidth={1.5 / Math.min(1, scale)}
+          strokeDasharray={arranging && move && !move.carried ? `${4 / scale} ${3 / scale}` : undefined}
           className="group-hover:stroke-accent group-focus-visible:stroke-accent"
         />
         {drags && <DragSpot box={house} opens={drags} title={s.name} onStart={move?.onPick} onEnd={move?.onEnd} />}
+        {arranging && move && <Grip box={house} under={boxes.get(`sign:${d.key}`)} scale={scale} />}
         {move?.side && <MoveMark box={house} side={move.side} scale={scale} />}
         {plate && (
           <g opacity={s.dim ? 0.4 : undefined}>
@@ -136,10 +146,42 @@ export function Signs({
           </g>
         )}
         {plate && !page && drags && <DragSpot box={plate} opens={drags} title={s.name} />}
-        {plate && page && <PageSpot plate={plate} onOpen={() => onPage(page, s.name)} />}
+        {plate && page && <PageSpot plate={plate} onOpen={() => open(page, s.name)} />}
       </MovingGroup>
     );
   });
+}
+
+/** The handle a building shows while the city is arranged: six dots on a light square, above its sign, as large on screen at any
+ *  `scale`. */
+function Grip({ box, under, scale }: { box: Box; under?: Box; scale: number }) {
+  const size = 18 / scale;
+  const [x, y] = [box.x + box.w / 2 - size / 2, (under?.y ?? box.y + box.h) - size - 6 / scale];
+  const dots = [-1, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [dx, dy] as const));
+  return (
+    <g className="pointer-events-none">
+      <rect
+        x={x}
+        y={y}
+        width={size}
+        height={size}
+        rx={size * 0.2}
+        fill={SIGN_INK}
+        stroke={SIGN_PLATE}
+        strokeOpacity={0.3}
+        strokeWidth={1 / scale}
+      />
+      {dots.map(([dx, dy]) => (
+        <circle
+          key={`${dx}${dy}`}
+          cx={x + size / 2 + (dx * size) / 7}
+          cy={y + size / 2 + (dy * size) / 4.5}
+          r={size / 14}
+          fill={SIGN_PLATE}
+        />
+      ))}
+    </g>
+  );
 }
 
 /** Over a sign with a page: the click that opens it, kept from the building's own. */

@@ -1,7 +1,7 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
 // A click on a person, a desk or its papers opens its chat or tasks; on the floor it walks there. Standing beside one opens the same in the
 // nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
@@ -25,7 +25,7 @@ import { fitAround, litFrame, roomFit } from '#src/town/pan.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
 import type { Pair } from '#src/town/zoom.ts';
-import { RoomMenu, useDensity, type Offices } from '#src/town/RoomMenu.tsx';
+import { OfficeItems, RoomMenu, useDensity, type OfficeActions, type Offices } from '#src/town/RoomMenu.tsx';
 import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
@@ -39,7 +39,7 @@ import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD, type SpotKeys } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
-import { holdsDrawn, useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
+import { holdsDrawn, useArrangeAsked, useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
 import { ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
 import { ArrangePanel, type OfficeShape } from '#src/town/ArrangePanel.tsx';
@@ -48,6 +48,7 @@ import { OfficeHistory } from '#src/town/OfficeHistory.tsx';
 import { Told } from '#src/town/Told.tsx';
 import { wayOut } from '#src/town/moves.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
+import { ContextMenu } from '#src/ui/Menu.tsx';
 import type { Office as KeptOffice } from '@handline/client';
 import { useHello } from '@handline/app-react';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
@@ -79,6 +80,11 @@ type Props = {
   offices?: Offices;
   /** The room is first drawn. */
   onShown?: () => void;
+  /** Gone in to arrange it: arranging opens once the office is read, for one its rules let; `onArranging` hears that it was settled. */
+  arrange?: boolean;
+  onArranging?: () => void;
+  /** Arranges the city's buildings. */
+  onArrangeCity?: () => void;
 };
 
 export function Inside(props: Props) {
@@ -110,6 +116,12 @@ export function Inside(props: Props) {
   const sent = useOfferOffice({ workspace: house.key, held, drawn: offer });
   const owner = useHello()?.role === 'owner';
   if (picked && (!arranging || holdsDrawn({ held, offer, sent, owner }))) setPicked(false);
+  const actions: OfficeActions = {
+    onArrange: held?.may.arrange && held.layout ? () => setArranging(true) : undefined,
+    onHistory: held ? () => setHistory(true) : undefined,
+    onArrangeCity: props.onArrangeCity,
+  };
+  useArrangeAsked({ asked: !!props.arrange, held, open: actions.onArrange, onSettled: props.onArranging });
   const fit = () => arranging && setPicked(true);
   const shape: OfficeShape = {
     density,
@@ -135,14 +147,7 @@ export function Inside(props: Props) {
         {demo ? (
           <span className="px-1 font-medium">{house.name}</span>
         ) : (
-          <RoomMenu
-            team={house.key}
-            name={house.name}
-            fixed={house.hq}
-            offices={offices}
-            onArrange={held?.may.arrange && held.layout ? () => setArranging(true) : undefined}
-            onHistory={held ? () => setHistory(true) : undefined}
-          />
+          <RoomMenu team={house.key} name={house.name} fixed={house.hq} offices={offices} {...actions} />
         )}
         <HereWord />
       </InBar>
@@ -160,6 +165,7 @@ export function Inside(props: Props) {
           history={history}
           onHistory={setHistory}
           onDone={() => setArranging(false)}
+          menu={!demo && !house.hq && <OfficeItems team={house.key} {...actions} />}
         />
       ) : (
         <div className="relative flex min-h-0 flex-1" />
@@ -187,6 +193,7 @@ function InRoom({
   onHistory,
   onDone,
   onShown,
+  menu,
 }: Props & {
   crowd: Crowd;
   office: Office;
@@ -199,6 +206,8 @@ function InRoom({
   history: boolean;
   onHistory: (open: boolean) => void;
   onDone: () => void;
+  /** What a right-click on its floor opens. */
+  menu: ReactNode;
 }) {
   const pane = useRef<HTMLDivElement>(null);
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
@@ -366,7 +375,7 @@ function InRoom({
           onEye={(eye) => office.go(stopOf(drawn, eye))}
         >
           {pw > 0 && (
-            <>
+            <ContextMenu items={menu} disabled={!menu || open || narrow}>
               <KindsOf value={kinds}>
                 <div
                   className="relative"
@@ -430,7 +439,7 @@ function InRoom({
                   onClose={() => setPinned(null)}
                 />
               )}
-            </>
+            </ContextMenu>
           )}
         </Followed>
         {!near && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}

@@ -1,6 +1,7 @@
 // An office's menu, from its name in the town's bar: the offices, each with its agents, the one shown checked and another gone to when
-// picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx), its name and its Settings, in a town window.
-import { Building2, ChevronDown, History, Pencil, Settings, Sofa } from 'lucide-react';
+// picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx), its name and its Settings, in a town window, and
+// arranging the city. The same actions open on a right-click of its building or its floor (OfficeItems).
+import { Building2, ChevronDown, DoorOpen, History, Move, Pencil, Settings, Sofa } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { aimSettingsWindow } from '#src/settings/open.ts';
@@ -22,25 +23,20 @@ export type Offices = {
   go: (key: string) => void;
 };
 
-/** `fixed`: the HQ, whose name is its own: its name alone, no menu. */
-export function RoomMenu({
-  team,
-  name,
-  fixed,
-  offices,
-  onArrange,
-  onHistory,
-}: {
-  team: string;
-  name: string;
-  fixed?: boolean;
-  offices?: Offices;
-  /** Opens the Arrange panel, for one the office's rules let arrange it. */
+/** What can be done to an office, each left out where it is not given. Arranging takes a pointer and room, so a phone has none. */
+export type OfficeActions = {
+  /** Goes into it, from the city. */
+  onOpen?: () => void;
+  /** Arranges it, for one the office's rules let arrange it. */
   onArrange?: () => void;
-  /** Opens the office's history. */
+  /** Opens its history. */
   onHistory?: () => void;
-}) {
-  // A phone only looks at an office: arranging one takes a pointer and room.
+  /** Arranges the city's buildings. */
+  onArrangeCity?: () => void;
+};
+
+/** An office's actions, as items of a menu: its name menu's, and its building's and floor's right-click. */
+export function OfficeItems({ team, onOpen, onArrange, onHistory, onArrangeCity }: { team: string } & OfficeActions) {
   const narrow = useNarrow();
   const { rename } = useWorkspaceActions(team);
   const { show } = useTownShown();
@@ -49,8 +45,58 @@ export function RoomMenu({
     aimSettingsWindow(cluster, { section: 'workspace', workspace: team });
     show('preferences', 'Settings');
   };
-  if (fixed) return <span className="truncate font-medium">{name}</span>;
   const arrange = narrow ? undefined : onArrange;
+  const city = narrow ? undefined : onArrangeCity;
+  return (
+    <>
+      {onOpen && (
+        <MenuItem icon={<DoorOpen size={14} />} onClick={onOpen}>
+          Open
+        </MenuItem>
+      )}
+      {arrange && (
+        <MenuItem icon={<Sofa size={14} />} onClick={arrange}>
+          Arrange office
+        </MenuItem>
+      )}
+      {onHistory && (
+        <MenuItem icon={<History size={14} />} onClick={onHistory}>
+          History
+        </MenuItem>
+      )}
+      <MenuItem icon={<Pencil size={14} />} onClick={rename}>
+        Rename…
+      </MenuItem>
+      <MenuItem icon={<Settings size={14} />} onClick={settings}>
+        Settings…
+      </MenuItem>
+      {city && <MenuSeparator />}
+      {city && <CityItem onClick={city} />}
+    </>
+  );
+}
+
+/** Arranging the city's buildings. */
+export const CityItem = ({ onClick }: { onClick: () => void }) => (
+  <MenuItem icon={<Move size={14} />} onClick={onClick}>
+    Arrange city
+  </MenuItem>
+);
+
+/** `fixed`: the HQ, whose name is its own: its name alone, no menu. */
+export function RoomMenu({
+  team,
+  name,
+  fixed,
+  offices,
+  ...actions
+}: {
+  team: string;
+  name: string;
+  fixed?: boolean;
+  offices?: Offices;
+} & OfficeActions) {
+  if (fixed) return <span className="truncate font-medium">{name}</span>;
   const list = offices?.list ?? [];
   return (
     <Menu
@@ -82,22 +128,7 @@ export function RoomMenu({
         </div>
       )}
       {list.length > 0 && <MenuSeparator />}
-      {arrange && (
-        <MenuItem icon={<Sofa size={14} />} onClick={arrange}>
-          Arrange office
-        </MenuItem>
-      )}
-      {onHistory && (
-        <MenuItem icon={<History size={14} />} onClick={onHistory}>
-          History
-        </MenuItem>
-      )}
-      <MenuItem icon={<Pencil size={14} />} onClick={rename}>
-        Rename…
-      </MenuItem>
-      <MenuItem icon={<Settings size={14} />} onClick={settings}>
-        Settings…
-      </MenuItem>
+      <OfficeItems team={team} {...actions} />
     </Menu>
   );
 }

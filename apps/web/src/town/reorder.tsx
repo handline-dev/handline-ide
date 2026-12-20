@@ -5,7 +5,7 @@ import { moveBefore } from '#src/sidebar/workspaceDrag.ts';
 import { hideZone } from '#src/ui/dnd.tsx';
 import { useDropTarget, type DropOptions } from '#src/ui/dropTarget.tsx';
 import type { Box } from '#src/town/people.ts';
-import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
+import { SIGN_PLATE } from '#src/town/palette.ts';
 
 type Side = 'left' | 'right';
 export type Moving = {
@@ -75,10 +75,10 @@ export function MovingGroup({ moving, children, ...props }: { moving?: Moving; c
   );
 }
 
-/** Where the dragged building would go: a bar in the signs' colours at `side` of `box`, as wide on screen at any `scale`, light edged
- *  in dark so it shows on any of the city's colours. */
+/** Where the dragged building would go: a bar in the accent colour at `side` of `box`, as wide on screen at any `scale`, edged in the
+ *  signs' dark so it shows on any of the city's colours. */
 export function MoveMark({ box, side, scale }: { box: Box; side: Side; scale: number }) {
-  const w = 6 / scale;
+  const w = 8 / scale;
   return (
     <rect
       className="pointer-events-none"
@@ -87,9 +87,9 @@ export function MoveMark({ box, side, scale }: { box: Box; side: Side; scale: nu
       width={w}
       height={box.h + 2 * w}
       rx={w / 2}
-      fill={SIGN_INK}
+      fill="var(--accent)"
       stroke={SIGN_PLATE}
-      strokeWidth={1 / scale}
+      strokeWidth={1.5 / scale}
     />
   );
 }

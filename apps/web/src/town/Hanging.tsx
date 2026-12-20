@@ -49,7 +49,8 @@ export function Hanging({
   const r = footprintOf(layout, p);
   const [x, y] = toPixel(r.x1, TOP_M, (r.z0 + r.z1) / 2).map((v) => v * scale);
   return (
-    <div className="absolute z-10" style={{ left: x + 8, top: y }}>
+    // Its fields keep the page's own right-click menu, not the office floor's it lies over.
+    <div className="absolute z-10" style={{ left: x + 8, top: y }} onContextMenu={(e) => e.stopPropagation()}>
       <HangPanel
         piece={p}
         viewer={{ me, owner, hangs: held.may.hang && !narrow, nameOf: (k) => names.get(k) ?? k }}

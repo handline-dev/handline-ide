@@ -1,6 +1,6 @@
 // An office as the daemon keeps it (office.get), with the changes made here that are on their way (laid.ts): the layout the founder arranged, which the town draws instead of fitting one, and,
 // while nobody has arranged it, the town's own drawing offered for the daemon to keep, so the first change has a layout to start from.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { saidNo, useFeed, useOfficeChanges, useRead, useWrite } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
 import { laidOver } from '#src/town/laid.ts';
@@ -63,4 +63,28 @@ export function holdsDrawn({
 }) {
   if (!offer || !held || held.arranged) return false;
   return !owner || (sameLayout(offer, held.layout) && (!sent || sameLayout(sent, held.layout)));
+}
+
+/** An office gone into to arrange it, from its building's menu in the city (CityMenu.tsx): arranging opens once the office is read and has
+ *  a layout, for one its rules let arrange it. `asked`: it was gone into to arrange; `held`: the office as read, null till then; `open`
+ *  opens arranging, given once it can. `onSettled` hears that the asking is answered, opened or not. */
+export function useArrangeAsked({
+  asked,
+  held,
+  open,
+  onSettled,
+}: {
+  asked: boolean;
+  held: { may: { arrange: boolean } } | null;
+  open: (() => void) | undefined;
+  onSettled?: () => void;
+}) {
+  const settled = asked && !!held && (!!open || !held.may.arrange);
+  const answer = useEffectEvent(() => {
+    onSettled?.();
+    open?.();
+  });
+  useEffect(() => {
+    if (settled) answer();
+  }, [settled]);
 }

@@ -54,10 +54,10 @@ export function MenuAt({
   );
 }
 
-/** The same menu, opened by right-click (or long press) anywhere in `children`, at the pointer. */
-export function ContextMenu({ items, children }: { items: ReactNode; children: ReactNode }) {
+/** The same menu, opened by right-click (or long press) anywhere in `children`, at the pointer; while `disabled`, the page's own. */
+export function ContextMenu({ items, disabled, children }: { items: ReactNode; disabled?: boolean; children: ReactNode }) {
   return (
-    <CM.Root>
+    <CM.Root disabled={disabled}>
       <CM.Trigger className="contents">{children}</CM.Trigger>
       <CM.Portal>
         <CM.Positioner collisionPadding={8} className="z-50">
