@@ -18,7 +18,11 @@ export function Tour({ onDone }: { onDone: () => void }) {
         </div>
         <div className="mt-auto flex flex-col gap-2">
           <h2 className="text-lg font-medium">{stop.title}</h2>
-          <p className="text-sm text-muted">{stop.text}</p>
+          {[stop.text].flat().map((line, i) => (
+            <p key={i} className="text-sm text-muted">
+              {line}
+            </p>
+          ))}
         </div>
         <div className="mb-auto flex flex-col gap-2">
           <Button

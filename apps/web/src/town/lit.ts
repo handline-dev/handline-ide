@@ -11,7 +11,7 @@ const HEAD_H = 12;
 /** Whether boxes `a` and `b` touch or overlap. */
 const touch = (a: Box, b: Box) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 
-const hull = (parts: Box[]): Box => {
+export const hull = (parts: Box[]): Box => {
   const [x0, y0] = [Math.min(...parts.map((p) => p.x)), Math.min(...parts.map((p) => p.y))];
   const [x1, y1] = [Math.max(...parts.map((p) => p.x + p.w)), Math.max(...parts.map((p) => p.y + p.h))];
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
@@ -55,3 +55,10 @@ export function litOf(cast: Cast, spot: string): { box: Box; at: [number, number
   const y1 = Math.max(head.y + HEAD_H, Math.min(box.y + box.h, ...across.map((h) => h.y - SPOT_PAD - 2)));
   return { box: { ...box, h: y1 - box.y }, at };
 }
+
+/** What a spot names, one key or several. */
+export type SpotKeys = string | readonly string[];
+
+/** The box round each thing `spot` lights that is drawn. */
+export const litBoxes = (cast: Cast, spot: SpotKeys): Box[] =>
+  (typeof spot === 'string' ? [spot] : spot).flatMap((key) => litOf(cast, key)?.box ?? []);

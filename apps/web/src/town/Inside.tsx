@@ -37,7 +37,7 @@ import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
-import { SPOT_PAD } from '#src/town/lit.ts';
+import { SPOT_PAD, type SpotKeys } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { holdsDrawn, useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
@@ -71,7 +71,7 @@ type Props = {
   /** An example office (tour.ts): to look at and walk in, with nothing that reaches a real agent. */
   demo?: boolean;
   /** What is lit, the rest dimmed (Spotlight.tsx). */
-  spot?: string | null;
+  spot?: SpotKeys | null;
   /** An example office's layout, wide when left out. Given, the office is a preview of it: its people go without names, which would cover the
    *  signs of its rooms as small as it is. */
   shown?: Density;

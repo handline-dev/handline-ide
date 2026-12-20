@@ -19,6 +19,7 @@ import { type Person } from '#src/town/model.ts';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { useMe } from '@handline/app-react';
 import { useTownShown } from '#src/town/Windows.tsx';
+import { placeOf } from '#src/town/steady.ts';
 
 /** How far along the person's task is, as the office bar counts it, and what waits behind it, in one quiet line; nothing when there is neither. */
 function Progress({ person }: { person: Person }) {
@@ -78,6 +79,9 @@ export function PersonCard({
   const me = useMe();
   const mark = markOf(p, me);
   const waits = mark === 'waits' || mark === 'waits-you' ? p.waits : null;
+  // On the sofa, its prompt cache gone: asleep, as the IDE says, and waking it starts a fresh session from its handoff note.
+  const sofa = placeOf(p) === 'sofa';
+  const act = sofa ? 'asleep' : p.activity;
   const kind = kindOf(p, useAgentStrip(p.key).data?.ctx_used);
   const [merged] = useWithSeats(agent ? [agent] : []);
   const device = useAgentDevice(p.key);
@@ -114,10 +118,11 @@ export function PersonCard({
       ) : (
         <div className="flex items-start gap-1.5">
           <span className="flex h-5 shrink-0 items-center">
-            <ActivityIcon act={p.activity} />
+            <ActivityIcon act={act} />
           </span>
           <span className="min-w-0">
-            {ACTIVITY_WORD[p.activity]}
+            {ACTIVITY_WORD[act]}
+            {sofa && <span className="block text-muted">Wake: slower first reply</span>}
             {why && (
               <span className="text-muted">
                 {' · '}
