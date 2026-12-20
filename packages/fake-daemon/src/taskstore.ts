@@ -20,6 +20,7 @@ import { changes } from '#src/history.ts';
 import type { SeedCommit } from '#src/taskchanges.ts';
 import { invalidParams } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
+import { FOUNDER } from '#src/founder.ts';
 import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
@@ -85,6 +86,9 @@ const personKey = (from: string) => (from === OWNER || /^p\d+$/.test(from) ? fro
 export class TaskStore {
   protected held: Row[] | null = null;
   private putting = false;
+  /** putOffTasks as read for the views of one call (a list asks it of each task); a change to a task drops it, and a put-off set
+   * through prefs comes in another call. */
+  private putOff: ReturnType<Host['putOffTasks']> | null = null;
   protected nextId = 2000;
   protected host: Host;
   readonly now: () => string;
@@ -211,22 +215,28 @@ export class TaskStore {
       const tasks = on.map((b) => b.task).sort((a, b) => a - b);
       return { on: 'task', text: `blocked by ${tasks.map((id) => `T${id}`).join(', ')}`, tasks, since: on[0].at ?? t.created };
     }
-    // a question open to the founder: theirs to answer, not a todo of their own, which asks them nothing; later while they put it off
-    if (t.to !== 'human' || t.own) return null;
+    // a question open to the founder (their turn on top, or a task they were given that is not a todo of their own, which asks them
+    // nothing): later while they put it off
+    const top = t.turns?.at(-1);
+    const asked = top?.agent === FOUNDER;
+    if (!asked && (t.to !== 'human' || t.own)) return null;
+    const since = asked ? (top.edited ?? top.since) : t.created;
     const later = this.laterOf(t.id);
-    return later
-      ? { on: 'later', text: 'later', tasks: [], since: t.created, later }
-      : { on: 'founder', text: 'needs you', tasks: [], since: t.created };
+    return later ? { on: 'later', text: 'later', tasks: [], since, later } : { on: 'founder', text: 'needs you', tasks: [], since };
   }
   /** The task's Later while the founder has it put off; putOffTasks reads the task views, which ask this again, so those read none. */
   private laterOf(id: number) {
     if (this.putting) return undefined;
-    this.putting = true;
-    try {
-      return this.host.putOffTasks().get(id);
-    } finally {
-      this.putting = false;
+    if (!this.putOff) {
+      this.putting = true;
+      try {
+        this.putOff = this.host.putOffTasks();
+      } finally {
+        this.putting = false;
+      }
+      queueMicrotask(() => (this.putOff = null));
     }
+    return this.putOff.get(id);
   }
   protected view(row: Row): Task {
     const {
@@ -279,6 +289,7 @@ export class TaskStore {
     return { state: v.state, waiting: v.waiting ?? null, hold_reason: v.hold_reason, block_reason: v.block_reason, evidence: v.evidence };
   }
   protected change(t: Row, patch: Partial<Row>): void {
+    this.putOff = null;
     (t.history ??= []).push(...changes({ t, patch, at: this.now(), by: this.by }));
     Object.assign(t, patch);
     this.emit(this.view(t));

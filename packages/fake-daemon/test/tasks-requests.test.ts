@@ -142,5 +142,15 @@ test('a task whose row the founder put off waits on later in task.get, with its 
   const past = new Date(Date.now() - 1000).toISOString();
   await s.client.call('prefs.set', { changes: { nav: { later: { [`task:${task}`]: { until: past } } } }, request_id: 'l2' });
   assert.equal((await s.client.call('task.get', { task })).waiting?.on, 'founder');
+  const held = s.daemon.tasks.create({ owner: ARCH, title: 'held', body: 'b' }, 'human', !byAgent);
+  s.daemon.tasks.comment({ p: { task: held, text: 'Which one?', turn: 'human' }, op: 'add', person: ARCH, agent: true });
+  const turn = await s.client.call('task.get', { task: held });
+  assert.deepEqual(
+    [turn.acting, turn.waiting?.on],
+    [s.client.hello?.caller.key, 'founder'],
+    "an agent's task with the viewer's turn on top",
+  );
+  await s.client.call('prefs.set', { changes: { nav: { later: { [`task:${held}`]: { until } } } }, request_id: 'l3' });
+  assert.deepEqual((await s.client.call('task.get', { task: held })).waiting?.later, { until });
   s.client.close();
 });

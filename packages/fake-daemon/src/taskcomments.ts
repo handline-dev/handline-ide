@@ -186,7 +186,7 @@ export class TaskComments extends TaskStore {
       if (t.state === 'done' || t.state === 'discarded') continue;
       const top = t.turns?.at(-1);
       const v = this.view(t);
-      if (top?.agent !== 'p1') continue;
+      if (top?.agent !== FOUNDER) continue;
       const asked = top.edited ?? top.since;
       const row = answer.get(`task:${t.id}`);
       if (row) row.asked = asked > row.last_at ? asked : row.last_at;

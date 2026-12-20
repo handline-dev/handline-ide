@@ -1,6 +1,7 @@
 // requests.view on the fake: what waits on the founder in the sections the daemon decides (turn, alerts, later), the founder's decisions, the counts.
 import type { Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
+import { FOUNDER } from '#src/founder.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import { identOf } from '#src/names.ts';
 import type { PutOff } from '#src/prefs.ts';
@@ -70,7 +71,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
     return {
       ...r,
       state: t?.state ?? null,
-      my_turn: !!t && open(t.id) && top?.agent === 'p1',
+      my_turn: !!t && open(t.id) && top?.agent === FOUNDER,
       need: needOf(r, r.task !== null && ready.has(r.task)),
       proposal: (r.source === 'proposal' && proposals.find((x) => String(x.id) === r.id)) || null,
       new: r.task !== null && r.unread > 0,

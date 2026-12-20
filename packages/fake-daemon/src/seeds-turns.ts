@@ -1,12 +1,11 @@
 // Seeds for the founder's turn on a task: asked, answered, asked again, and a note to them.
 import type { FakeDaemon } from '#src/daemon.ts';
+import { FOUNDER } from '#src/founder.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
 const ARCH = 'handline.architect';
 const ME = 'human';
-/** A person's turn is held under their people.list key, as the live daemon holds it. */
-const FOUNDER = 'p1';
 
 export const TURN_SEEDS: Record<string, Seed> = {
   /** The architect waits on several tasks, its own among them, with no waits_on: its chat foot names the first with its title and how many more. */

@@ -1,6 +1,7 @@
 // Seeds for the Requests view beyond the founder's turn.
 import type { Prompt } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
+import { FOUNDER } from '#src/founder.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -44,7 +45,7 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
     const ask = 'Which goes first: the store or the list?';
     const turns = [
       {
-        agent: 'p1',
+        agent: FOUNDER,
         ask,
         comment: null,
         by: 'handline.architect',
