@@ -231,3 +231,28 @@ func TestARescueBranchIsOldByTheDateInItsName(t *testing.T) {
 		}
 	}
 }
+
+// A task merged into another lives and closes with it: its branch stays while that task is open, and goes by the rule once it closes.
+func TestAMergedTasksBranchStaysWhileTheTaskItWentIntoIsOpen(t *testing.T) {
+	r := newBranchRepo(t)
+	now := time.Now().Unix()
+	r.commit("core-merged", "origin/main")
+	r.record(1, "core-merged")
+	r.git(r.clone, "push", "-q", "origin", "core-merged")
+	storetest.Exec(t, r.q, fmt.Sprintf(`INSERT INTO tasks(id, title, owner, opened_by, created_at, discarded_by, discarded_at, merged_into) VALUES
+		(2, 'kept', 'a1', 'a1', 0, NULL, NULL, NULL), (1, 'folded', 'a1', 'a1', 0, 'a1', %d, 2)`, now-60))
+
+	r.pass(now - 60 + UnlandedKeep)
+	if !r.local("core-merged") || !r.onOrigin("core-merged") {
+		t.Fatalf("the merged task's branch went while the task it went into is open: here %v, on origin %v", r.local("core-merged"), r.onOrigin("core-merged"))
+	}
+	storetest.Exec(t, r.q, fmt.Sprintf("UPDATE tasks SET discarded_by = 'a1', discarded_at = %d WHERE id = 2", now))
+	r.pass(now + UnlandedKeep - 1)
+	if !r.local("core-merged") {
+		t.Fatal("the merged task's branch went before the keep of the task it went into")
+	}
+	r.pass(now + UnlandedKeep)
+	if r.local("core-merged") || r.onOrigin("core-merged") {
+		t.Fatal("the merged task's branch stays after the task it went into closed and the keep passed")
+	}
+}
