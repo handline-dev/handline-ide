@@ -21,7 +21,7 @@ import { detail, loadReply, newSession, promptsOf, statusReply, upOf, view, type
 /** What these methods need of the daemon that hosts them. */
 export interface CoreHost {
   readonly sessions: Map<string, Session>;
-  readonly tasks: TaskCounter;
+  readonly tasks: TaskCounter & { waitsBetween(viewer: string, other: string): { on_you: number; on_them: number } };
   readonly inbox: FakeInbox;
   readonly admin: FakeAdmin;
   readonly script: Script;
@@ -165,7 +165,7 @@ export function coreCall({
           })),
       };
     case 'people.list':
-      return d.people.listFor(c.caller.key, c.role);
+      return d.people.listFor(c.caller.key, c.role, (other) => d.tasks.waitsBetween(c.caller.key, other));
     case 'person.invite':
     case 'person.rename':
     case 'person.set_look':

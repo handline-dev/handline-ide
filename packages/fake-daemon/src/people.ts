@@ -32,12 +32,13 @@ export class FakePeople {
   list = (): { people: Person[] } => ({ people: this.people.filter((p) => !p.removed || p.display_name !== '') });
 
   /** people.list as caller reads it: a person's own account on their own row, every one to an owner. A member connection's caller key is
-   * the owner's, which is not its own row. */
-  listFor(caller: string, role: string): { people: Person[] } {
+   * the owner's, which is not its own row. Every other present person's row carries the tasks that wait between them and the caller. */
+  listFor(caller: string, role: string, waits?: (other: string) => NonNullable<Person['waits']>): { people: Person[] } {
     return {
       people: this.list().people.map((p) => {
         const account = this.accountOf(p.key);
-        return account && (role === 'owner' || (p.key === caller && caller !== OWNER)) ? { ...p, account } : p;
+        const row = account && (role === 'owner' || (p.key === caller && caller !== OWNER)) ? { ...p, account } : p;
+        return waits && p.key !== caller && !p.removed ? { ...row, waits: waits(p.key) } : row;
       }),
     };
   }

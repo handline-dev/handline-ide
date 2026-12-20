@@ -8,6 +8,12 @@ import { runEvidence } from '#src/runwindows.ts';
  * read open, applying stays applying; approved is applied, which waits no more. */
 const RUN_WAITS = new Set(['open', 'applying']);
 
+/** The most turns a task carries (db.MaxTurns). */
+const MAX_TURNS = 3;
+
+/** An `@name` in a comment, as the daemon reads one (addr.MentionRe). */
+const NAMED = /(?:^|[^A-Za-z0-9._@<-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g;
+
 export class TaskVerbs extends TaskComments {
   /** The agent starts a queued task: it is doing it now. */
   start(id: number): void {
@@ -75,9 +81,12 @@ export class TaskVerbs extends TaskComments {
         'refused',
         `your run proposal ${run.evidence} already asks @${run.agent} on T${p.task}; its answer comes to you`,
       );
+    const people = op === 'add' && !agent ? this.namedPeople(p) : { named: [], said: '' };
     const id = super.comment(call);
+    this.said = people.said;
     if (op === 'add' && p.turn === 'human')
       this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '', from });
+    else if (people.named.length) this.mentionTurns(p, id, people.named);
     else if (this.answersTurn(call, top) && !run) {
       const named = this.named(p.text, person);
       if (p.owner || named.length === 0 || named.includes(this.find(p.task).turns!.at(-1)!.by)) {
@@ -87,6 +96,66 @@ export class TaskVerbs extends TaskComments {
       }
     }
     return id;
+  }
+  /** What the last added comment's reply says of the people it named: each turn it put on, or why none. */
+  said = '';
+  /** As the daemon (mentionturns.go): the other people on the board a person's comment names by handle with no turn on the task yet, each
+   *  to get a turn; none for a comment with a turn or a new assignee, on an ended task, or the person whose question it answers. On a task
+   *  Ready for its person, waiting on a run proposal, or with no room for the turns, none either, and `said` tells why. */
+  private namedPeople(p: Record<string, unknown>): { named: string[]; said: string } {
+    const none = { named: [], said: '' };
+    const t = this.find(p.task);
+    const ended = t.state === 'done' || t.state === 'discarded';
+    if ((p.turn !== undefined && p.turn !== '') || p.owner || ended) return none;
+    const turns = t.turns ?? [];
+    const top = turns.at(-1);
+    const asker = top?.by;
+    const people = this.host.people.list().people.filter((x) => !x.removed && x.handle);
+    const handles = new Set([...String(p.text).matchAll(NAMED)].map((m) => m[1].replace(/[.-]+$/, ''))); // in the text's order
+    const named = [...handles]
+      .flatMap((h) => people.filter((x) => x.handle === h).map((x) => x.key))
+      // every person's connection is the owner's in the fake, so the writer is the founder
+      .filter((k) => k !== FOUNDER && k !== asker && !turns.some((u) => u.agent === k));
+    if (!named.length) return none;
+    const why = t.review?.ready
+      ? `T${t.id} is Ready for <@${t.acting}>: their Approve or Send back comes first`
+      : this.runWaits(top)
+        ? `T${t.id} waits on a run proposal's Allow or Deny`
+        : turns.length + named.length > MAX_TURNS
+          ? `T${t.id} would carry more than ${MAX_TURNS} turns`
+          : '';
+    return why ? { named: [], said: `; no one named gets a turn: ${why}` } : { named, said: '' };
+  }
+  /** Each person named gets a turn of their own on top, asked by the founder, the comment its ask; the founder's own turn stays under them. */
+  private mentionTurns(p: Record<string, unknown>, comment: number, named: string[]): void {
+    const t = this.find(p.task);
+    const since = this.now();
+    const ask = String(p.text).trim();
+    const turns = named.map((agent) => ({
+      agent,
+      ask,
+      by: FOUNDER,
+      since,
+      on_pass: null,
+      evidence: null,
+      edited: null,
+      earlier: [],
+      comment,
+    }));
+    const log = named.map((k) => ({ at: since, who: `${FOUNDER} → ${k}`, text: '', turn: 'push' as const, comment }));
+    this.change(t, { turns: [...(t.turns ?? []), ...turns], acting: named.at(-1), turnLog: [...(t.turnLog ?? []), ...log] });
+    this.said = named.map((k) => `, and it waits on <@${k}>`).join('');
+  }
+  /** people.list's waits between `viewer` and `other`: the open tasks one asked for whose top turn is the other's, not put off. A task
+   *  is asked for by the person who opened it, else the founder, whom every agent's task answers to in the fake. */
+  waitsBetween(viewer: string, other: string): { on_you: number; on_them: number } {
+    const later = this.host.putOffTasks();
+    const askerOf = (t: Row) => (/^p\d+$/.test(t.from) ? t.from : FOUNDER);
+    const count = (asker: string, on: string) =>
+      this.all().filter(
+        (t) => askerOf(t) === asker && !['done', 'discarded'].includes(t.state) && t.turns?.at(-1)?.agent === on && !later.has(t.id),
+      ).length;
+    return { on_you: count(other, viewer), on_them: count(viewer, other) };
   }
   /** Whether a person's added comment answers the founder's turn on top, on a task not Ready. */
   private answersTurn({ p, op, agent = false }: CommentCall, top: { agent: string } | undefined): boolean {
@@ -98,15 +167,19 @@ export class TaskVerbs extends TaskComments {
     const top = t.turns?.at(-1);
     if (top?.agent !== FOUNDER) throw new TaskFailure('refused', `task ${t.id} is not the founder's turn`);
     if (t.review?.ready) throw new TaskFailure('refused', `T${t.id} is Ready for you: answer it with Approve or Send back`);
-    const waits =
-      top.on_pass === 'run' &&
-      this.host.script.proposals.proposals.some((x) => runEvidence(x.id) === top.evidence && RUN_WAITS.has(x.state));
-    if (waits)
+    if (this.runWaits(top))
       throw new TaskFailure(
         'refused',
         `T${t.id} waits on run proposal ${top.evidence}: its Allow or Deny answers it, or <@${top.by}> withdraws it`,
       );
     this.give(t);
+  }
+  /** Whether `top` is a run proposal's turn whose proposal still waits for its Allow or Deny. */
+  private runWaits(top: { on_pass: string | null; evidence: string | null } | undefined): boolean {
+    return (
+      top?.on_pass === 'run' &&
+      this.host.script.proposals.proposals.some((x) => runEvidence(x.id) === top.evidence && RUN_WAITS.has(x.state))
+    );
   }
   /** As the daemon: run proposal `pid`'s turn on `task` comes off with its answer (Allow, Deny or a withdraw) and the task goes back to
    * its agent; under another turn it just goes. */

@@ -42,6 +42,8 @@ export interface Host {
   inbox: FakeInbox;
   requests: FakeRequests;
   script: { proposals: { proposals: readonly Proposal[] } };
+  /** The people on the board, whose handles a person's comment names. */
+  people: { list(): { people: { key: string; handle: string | null; removed: boolean }[] } };
   /** The waited tasks put off, with their Later (putOffTasks). */
   putOffTasks(): Map<number, { until?: string; after_task?: number }>;
 }
