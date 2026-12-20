@@ -482,7 +482,8 @@ body[data-layer='still'] .layer-drag {
     --spring: 100%;
   }
 }
-[data-spring] {
+/* One placed on its own (a person in Town) is already the outline's frame. */
+[data-spring]:not(.absolute) {
   position: relative;
 }
 [data-spring]::after {

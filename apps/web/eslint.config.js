@@ -86,6 +86,8 @@ const town = unit(import.meta.dirname, {
     'tools/OpenPage.tsx',
     // a picture hung in an office opens in the chat's picture viewer, and a file saves as a chat's does
     'chat/MessageImages.tsx',
+    // files let go on a person go with its next message, as if let go in its chat
+    'chat/attachments.tsx',
   ],
 });
 

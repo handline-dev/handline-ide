@@ -2,7 +2,7 @@
 // clicked opens at once, with no walk. Cmd-click docks what it opens on the right, a drag opens it where let go; clicks between targets
 // fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
-import { useAgents, useNav, useRead } from '@handline/app-data';
+import { useAgents, useNav, useRead, type Dropped } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { AgentLook, AgentView } from '@handline/client';
 import { Plus } from 'lucide-react';
@@ -29,6 +29,7 @@ import { MyLook } from '#src/town/MyLook.tsx';
 import { PapersCard } from '#src/town/PapersCard.tsx';
 import { useOfficeNow, useSpots, type Spot } from '#src/town/spots.ts';
 import { useRefs } from '#src/ui/refs.tsx';
+import { useDropOn, useDrops } from '#src/town/dropOn.tsx';
 
 /** Cmd-click (Ctrl-click off a Mac): open in a tab bar docked on the right. */
 const pinChord = (e: MouseEvent) => e.metaKey || e.ctrlKey;
@@ -51,6 +52,7 @@ function PersonTarget({
   quiet,
   onShow,
   onTerminal,
+  onFiles,
   beside,
 }: {
   person: Person;
@@ -65,6 +67,8 @@ function PersonTarget({
   onShow: (pin: boolean) => void;
   /** Opens its terminal in the town's windows. */
   onTerminal: () => void;
+  /** Files were let go on it. */
+  onFiles: (dropped: Dropped[]) => void;
   /** Its card lists tasks run beside its own, each a button. */
   beside: boolean;
 }) {
@@ -92,6 +96,8 @@ function PersonTarget({
     onShow(pinChord(e));
   };
   const { onDragStart } = dragsOpen(chatOf(person.key), person.name);
+  // Files held on it open its chat; let go on it, they go with its next message.
+  const filesOn = useDropOn(() => onShow(false), onFiles);
   const drag = (e: DragEvent) => {
     setUsed(true);
     onDragStart(e);
@@ -107,6 +113,7 @@ function PersonTarget({
       onDragStart={drag}
       onContextMenu={() => setUsed(true)}
       onPointerLeave={endRest}
+      {...filesOn}
     />
   );
   // The app's hover card (ui/HoverCard.tsx) on the same parts, but for one thing: its panel takes no pointer unless it has a button or a task link. In a
@@ -188,6 +195,7 @@ export function Targets({
   const decisions = house.turn;
   const root = useRef<HTMLDivElement>(null);
   const office = useOfficeNow();
+  const drops = useDrops();
   useSpots(root, (d) => spotsOf(d, nameSize(scale)), scale);
   const personAt = (s: Box & { person: Person }, id: string) => {
     const found = house.people.find((p) => p.key === s.person.key) ?? s.person;
@@ -207,6 +215,7 @@ export function Targets({
         quiet={walking}
         onShow={showPerson}
         onTerminal={() => show(withAgent('shell', person.key), `Terminal · ${person.name}`)}
+        onFiles={drops.take(person.key)}
         beside={besides.has(person.key)}
       />
     );
@@ -294,6 +303,7 @@ export function Targets({
           }
         />
       )}
+      {drops.takers}
       {door && (
         <button
           type="button"
