@@ -1,25 +1,25 @@
-// A web tab's page lives in one layer over the app, not in its tab, so moving the tab does not reload it: it follows its tab's slot
-// box each frame, hides while no slot shows it, and goes once no layout has the tab (sweepTabState). An agent's tab opens at once.
+// A web tab's page is drawn in the newest slot on screen that shows its tab and moves between slots live, without a reload
+// (tools/webSurface.ts); it is kept out of view while no slot shows it, and goes once no layout has the tab (sweepTabState) and its last
+// slot is gone. An agent's tab opens at once.
 import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
-import { useContext, useEffect, useEffectEvent, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import { shell } from '#src/shell.ts';
-import { windowFocus } from '#src/theme.ts';
 import { PaneTakes } from '#src/layout/openTab.tsx';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
-import { askedOn, awayEnded, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
+import { askedOn, awayEnded, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
 import { dragsThrough, onDragsThrough } from '#src/ui/dragThrough.ts';
-import { heldHere, hereFailed, takeGiven } from '#src/tools/webHere.ts';
+import { heldHere, takeGiven } from '#src/tools/webHere.ts';
 import { setRemote, usePartition, type On } from '#src/tools/webSession.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
 import { followLive } from '#src/tools/webLive.ts';
-import { layerZ, MARKS, sized, STYLE, UNLAID } from '#src/tools/webBox.ts';
-import { barKeys, linkOpens, pagePresses } from '#src/tools/webLinks.ts';
-import { toast } from '#src/ui/toast.tsx';
-import { downloaded } from '#src/tools/webDownload.tsx';
-import { settingsOpen } from '#src/settings/open.ts';
+import { pagePresses } from '#src/tools/webLinks.ts';
+import { serveAgents } from '#src/tools/webNotices.ts';
+import { carrySurface, IFRAME_STYLE, keepIn, KEEPER, MARKS, surfaces, WEBVIEW_STYLE } from '#src/tools/webSurface.ts';
+import { webLeaving } from '#src/tools/webLeaving.ts';
 
 /** React drops a bare `allowpopups` on <webview>, and without it every new-window link, download ones too, does nothing. */
 const POPUPS: Record<string, string> = { allowpopups: '' };
@@ -61,8 +61,6 @@ const pages = new Map<string, Page>();
 /** Read each frame, not drawn: the slots showing each tab (the newest last) and each page's element. */
 const slots = new Map<string, HTMLElement[]>();
 const els = new Map<string, HTMLElement>();
-/** Each page's marks layer (an agent's glow and pointer), laid over it the same way. */
-const marks = new Map<string, HTMLElement>();
 /** The webtab_open each new tab answers on its first webTab call. */
 const opens = new Map<string, string>();
 let list: Page[] = [];
@@ -87,14 +85,25 @@ const closedByPerson = new Set<string>();
 /** Drops the pages of tabs not among `tabs`; `byPerson`: the person closed them. */
 export function dropWebPages(tabs: ReadonlySet<string>, { byPerson }: { byPerson: boolean }) {
   const gone = [...pages.keys()].filter((t) => !tabs.has(t));
+  for (const t of tabs) if (webLeaving.back(t)) closedByPerson.delete(t);
+  const now: string[] = [];
   for (const t of gone) {
     if (byPerson) closedByPerson.add(t);
-    pages.delete(t);
+    if (slotOf(t)) webLeaving.add(t);
+    else now.push(t);
     setRemote(t, { remote: false });
   }
   if (gone.length) changed();
-  webAgents.forget(gone);
-  webTitles.forget(gone);
+  forgetPages(now);
+}
+
+/** The pages go, and what was known of them: one leaving with its window goes when its last slot does. */
+function forgetPages(tabs: string[]) {
+  if (!tabs.length) return;
+  for (const t of tabs) pages.delete(t);
+  changed();
+  webAgents.forget(tabs);
+  webTitles.forget(tabs);
 }
 
 /** Back, forward, reload and the id to capture the tab's page by. Back and forward reach an iframe's history on the app's origin only. */
@@ -183,7 +192,17 @@ function slotOf(tab: string) {
 }
 
 /** Where the tab's page shows: an empty box its page is laid over. */
-export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null | undefined; children?: ReactNode }) {
+export function WebSlot({
+  tab,
+  url,
+  on,
+  children,
+}: {
+  tab: string;
+  url: string;
+  on: On | null | undefined;
+  children?: ReactElement | false | null;
+}) {
   const node = on?.node ?? '';
   const cluster = on?.cluster ?? '';
   const unknown = on === undefined;
@@ -212,16 +231,21 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
   const ref = (box: HTMLDivElement | null) => {
     mine.current = box;
     if (!box) return;
+    if (webLeaving.back(tab)) closedByPerson.delete(tab);
     slots.set(tab, [...(slots.get(tab) ?? []), box]);
-    return () =>
-      void slots.set(
+    place(); // now, not on the next frame: the page leaves the slot it was in as this one comes
+    return () => {
+      surfaces.leave(tab, box);
+      slots.set(
         tab,
         (slots.get(tab) ?? []).filter((b) => b !== box),
       );
+    };
   };
-  // What it holds shows only where its page is hidden (a load that failed).
+  // What it holds shows only where its page is hidden (a load that failed). Never text: React sets a slot's text by wiping it, page and
+  // all. Nor may an ancestor of the slot be moved, which takes the page out of the document.
   return (
-    <div ref={ref} {...{ [WEB_SLOT]: '' }} className="min-h-0 flex-1 bg-bg">
+    <div ref={ref} {...{ [WEB_SLOT]: '' }} className="relative min-h-0 flex-1 bg-bg">
       {children}
     </div>
   );
@@ -230,63 +254,46 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
 /** On the place a web tab's page is laid over: a page whose place is hidden is hidden too. */
 export const WEB_SLOT = 'data-web-slot';
 
-/** Lays each page over the newest slot of its tab on screen, or hides it; one loop for every page, writing only what changed. */
+/** Draws each page in the newest slot of its tab on screen, or keeps it out of view; one loop for every page, writing only what changed. */
 const last = new Map<string, string>();
 function place() {
-  for (const [tab, el] of els) {
+  forgetPages(webLeaving.done((tab) => !!slotOf(tab)));
+  for (const [tab, frame] of surfaces.entries()) {
     const slot = slotOf(tab);
     const r = slot?.getBoundingClientRect();
-    // A page whose load failed is hidden, so its slot shows why in place of the webview's blank page.
+    const drawn = !!slot?.checkVisibility({ visibilityProperty: true });
+    const at = drawn && slot && r?.width && r.height ? { slot, r } : null;
     const failed = !!webTitles.peek(tab)?.failed;
-    const z = layerZ(slot);
-    // Shown where its slot is drawn: not under a hidden ancestor, nor, over a layer, under Settings, which covers every layer.
-    const covered = !slot?.checkVisibility({ visibilityProperty: true }) || (z > STYLE.zIndex && settingsOpen());
-    const shown = !!r && r.width > 0 && r.height > 0 && !covered;
-    const seen = shown && !failed;
     const s = webAgents.get();
     const driven = !!s.tabs[tab]?.agent || s.kept.some((k) => k.tab === tab);
     const size = webSizes.get(tab);
-    // The marks are drawn outside their pane, so they take its quiet colours from here.
-    const quiet = !!slot?.closest('.unfocused');
-    const key = shown
-      ? `${r.left},${r.top},${r.width},${r.height},${dragsThrough()},${size?.width},${size?.height},${failed},${z},${quiet}`
-      : `off,${driven}`;
-    if (last.get(tab) === key) continue;
+    const where = at ? `${at.r.width},${at.r.height}` : 'off';
+    const key = `${where},${driven},${dragsThrough()},${size?.width},${size?.height},${failed}`;
+    if (last.get(tab) === key && surfaces.at(frame) === (at ? at.slot : surfaces.keeper())) continue;
     last.set(tab, key);
-    // A page never laid over a slot has the webview's default box, too small to use: it gets the agent's size or UNLAID.
-    const unlaid = !shown && driven && !el.style.width;
-    const b = shown ? sized(r, size) : unlaid ? { left: 0, top: 0, ...(size ?? UNLAID) } : null;
-    const box = b ? { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` } : {};
-    const edge = { outline: size && shown ? '1px solid var(--color-border)' : '' };
-    const over = { zIndex: String(z) };
-    Object.assign(el.style, {
-      ...hiding({ shown: seen, driven }),
-      pointerEvents: seen && !dragsThrough() ? 'auto' : 'none',
-      ...box,
-      ...edge,
-      ...over,
-    });
-    if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
-    else if (b && WEBVIEW) webSizes.pane(tab, b.width, b.height);
-    const m = marks.get(tab);
-    if (!m) continue;
-    Object.assign(m.style, { display: seen ? 'block' : 'none', ...box, zIndex: String(z + 1) });
-    m.classList.toggle('unfocused', quiet);
+    if (at) {
+      surfaces.show(tab, at, { size, failed, driven, through: dragsThrough() });
+      if (WEBVIEW) webSizes.pane(tab, at.r.width, at.r.height);
+      continue;
+    }
+    const unlaid = driven && !surfaces.drawn(tab);
+    const box = surfaces.park(tab, { size, driven });
+    if (unlaid && WEBVIEW) webSizes.pane(tab, box.width, box.height);
   }
 }
 
-/** The layer of every web tab's page, once at the app's root. */
+/** The layer of every web tab's page, once at the app's root: it keeps each page while no slot shows it. */
 export function WebPages() {
   const all = useSyncExternalStore(subscribe, snapshot);
   useEffect(() => {
     const off1 = onDragsThrough(place);
     let frame = 0;
     const loop = () => {
-      place();
       frame = requestAnimationFrame(loop);
+      place();
     };
     loop();
-    const off2 = serveAgents();
+    const off2 = WEBVIEW ? serveAgents({ go: goElsewhere, move: goOn }) : undefined;
     const off3 = webAgents.subscribe(openAsked);
     // rAF stops while the window is not drawn: a tab an agent just took must stop hiding now, or its shot and input hang.
     const off4 = webAgents.subscribe(place);
@@ -300,11 +307,11 @@ export function WebPages() {
     };
   }, []);
   return (
-    <>
+    <div ref={keepIn} style={KEEPER}>
       {all.map((p) => (
         <Laid key={p.tab} page={p} />
       ))}
-    </>
+    </div>
   );
 }
 
@@ -353,12 +360,28 @@ function Laid({ page }: { page: Page }) {
   const { tab, url, reload, by } = page;
   const on = machineOf(page);
   const partition = usePartition(tab, on, by?.url ?? url);
+  const [frame] = useState(surfaces.frame);
+  const ready = !WEBVIEW || !!partition;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    surfaces.add(tab, frame);
+    last.delete(tab);
+    place();
+    return () => {
+      surfaces.remove(tab, frame);
+      last.delete(tab);
+    };
+  }, [tab, frame, ready]);
   const ref = (el: HTMLElement | null) => {
     if (!el) return;
     els.set(tab, el);
+    const off = WEBVIEW ? carrySurface(el, frame) : undefined;
     last.delete(tab);
     place(); // now, not on the next frame: a minimized window draws no frames, and a kept page needs its size to be used
-    return () => void (els.get(tab) === el && els.delete(tab) && last.delete(tab));
+    return () => {
+      off?.();
+      if (els.get(tab) === el && els.delete(tab)) last.delete(tab);
+    };
   };
   // A page moved to another session is a new webview: its listeners go on it.
   useEffect(() => (WEBVIEW && partition ? tellShell(tab) : undefined), [tab, partition]);
@@ -370,23 +393,25 @@ function Laid({ page }: { page: Page }) {
     const el = WEBVIEW && partition ? els.get(tab) : undefined;
     return el ? followLive(tab, el) : undefined;
   }, [tab, partition]);
-  const markRef = (m: HTMLDivElement | null) => {
-    if (!m) return;
-    marks.set(tab, m);
-    last.delete(tab);
-    place(); // a layer that came after its page was placed takes the page's box now
-    return () => void (marks.get(tab) === m && marks.delete(tab));
-  };
   if (WEBVIEW && !partition) return null;
+  const marks = (
+    <div style={MARKS}>
+      <WebDrive tab={tab} />
+    </div>
+  );
   return WEBVIEW ? (
     <>
-      <webview key={partition} ref={ref} src={url} partition={partition!} {...POPUPS} style={STYLE} />
-      <div ref={markRef} style={MARKS}>
-        <WebDrive tab={tab} />
-      </div>
+      <webview key={partition} ref={ref} src={url} partition={partition!} {...POPUPS} style={WEBVIEW_STYLE} />
+      {createPortal(marks, frame)}
     </>
   ) : (
-    <iframe key={reload} ref={ref} src={url} title={url} style={STYLE} />
+    createPortal(
+      <>
+        <iframe key={reload} ref={ref} src={url} title={url} style={IFRAME_STYLE} />
+        {marks}
+      </>,
+      frame,
+    )
   );
 }
 
@@ -440,26 +465,5 @@ function goOn(n: Extract<ShellWebTabNotice, { kind: 'webtab_move' }>) {
 export function closeAway(tab: string) {
   if (!webAgents.get().away.some((k) => k.tab === tab)) return;
   webAgents.unaway(tab);
-  dropWebPages(new Set(webPageTabs().filter((t) => t !== tab)), { byPerson: true });
-}
-
-/** Takes the daemon's web tab notices and says the window serves web tabs; the shell's webview only. */
-function serveAgents() {
-  const sh = shell();
-  if (!WEBVIEW || !sh?.onWebTabNotice || !sh.webTabsReady) return;
-  const off = sh.onWebTabNotice((n) => {
-    if (n.kind === 'webtab_go') goElsewhere(n);
-    else if (n.kind === 'webtab_move') goOn(n);
-    else if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
-    else if (n.kind === 'webtab_download') downloaded(n);
-    else if (n.kind === 'webtab_resume_failed') toast(n.message || 'Could not give the page back', { tone: 'warning' });
-    else if (n.kind === 'webtab_here_failed') hereFailed.add(n.tab, n.message);
-    else if (n.kind === 'webtab_open_link') linkOpens.emit(n.tab, n.url);
-    else if (n.kind === 'webtab_key') barKeys.emit(n.tab, n.act);
-    else if (n.kind === 'webtab_pressed') pagePresses.emit(n.tab);
-    else if (n.kind === 'window_focus') windowFocus(n);
-    else webAgents.apply(n);
-  });
-  void sh.webTabsReady().catch(() => undefined); // background bookkeeping the person did not ask for: no toast
-  return off;
+  dropWebPages(new Set(webPageTabs().filter((t) => t !== tab && !webLeaving.has(t))), { byPerson: true });
 }
