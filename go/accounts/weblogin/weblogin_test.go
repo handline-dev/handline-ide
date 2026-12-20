@@ -513,7 +513,7 @@ func TestTheCapEndsTheLoginAtOnceEvenWhileAGrandchildHoldsStdout(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if killed != 1 {
+	if killed < 1 {
 		t.Fatalf("signals sent: %d", killed)
 	}
 	if _, err := r.m.Start("main"); err != nil {
@@ -575,4 +575,38 @@ func TestALoginEndsAStallTheCacheHasJustSeen(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.settles("main", Done)
+}
+
+// A kill that misses the group (macOS's killpg can miss a process being forked, which then holds stdout) is sent again until the child
+// is reaped, so a cancelled login settles.
+func TestAKillThatMissesIsSentAgainUntilTheChildIsReaped(t *testing.T) {
+	r := newRig(t, waitsOnStdin)
+	var mu sync.Mutex
+	sent := 0
+	r.m.Signal = func(pid int, sig syscall.Signal) error {
+		mu.Lock()
+		sent++
+		first := sent == 1
+		mu.Unlock()
+		if first {
+			return nil // lost, as the forked process's was
+		}
+		return syscall.Kill(-pid, sig)
+	}
+	l, err := r.m.Start("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.grandchild("main")
+	if err := r.m.Cancel(l.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !r.m.Settle(l.ID) {
+		t.Fatal("a cancel whose first kill was lost never settled")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if sent < 2 {
+		t.Fatalf("signals sent: %d", sent)
+	}
 }

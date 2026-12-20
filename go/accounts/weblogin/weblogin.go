@@ -111,6 +111,7 @@ type run struct {
 	stdin       io.Writer     // the child's, kept open for the code and closed when the child is reaped
 	pid         int           // the child's, once started; it leads its own process group
 	reaped      bool          // the child has been waited for: its number is free and is never signalled again
+	killing     bool          // a kill asks again until the child is reaped
 	ended       chan struct{} // closed once the child is reaped
 }
 
@@ -468,19 +469,55 @@ func (m *Manager) changed(account string, l Login) {
 	}
 }
 
-// kill ends the child's whole process group; the CLI ignores SIGTERM for about a second. A child already waited for is left alone: its
-// number may be some other process group's by now.
+// Killing a login's group is asked again every killAgain until its child is reaped, at most killTries times.
+const (
+	killAgain = 25 * time.Millisecond
+	killTries = 200
+)
+
+// kill ends the child's whole process group; the CLI ignores SIGTERM for about a second. A group killed while one of it forks can miss
+// the process being made (macOS), which then holds stdout so the reaper never runs: the group is killed again until the child is reaped,
+// as a session's is (groupGone). A child already waited for is left alone: its number may be some other process group's by now.
 func (m *Manager) kill(r *run) {
+	if !m.signalGroup(r) {
+		return
+	}
+	m.mu.Lock()
+	again := !r.killing
+	r.killing = true
+	m.mu.Unlock()
+	if !again {
+		return // a kill already asks again
+	}
+	go func() {
+		tick := time.NewTicker(killAgain)
+		defer tick.Stop()
+		for range killTries {
+			select {
+			case <-r.ended:
+				return
+			case <-tick.C:
+				if !m.signalGroup(r) {
+					return
+				}
+			}
+		}
+	}()
+}
+
+// signalGroup sends SIGKILL to the child's process group unless it has been reaped, and says whether it did.
+func (m *Manager) signalGroup(r *run) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if r.pid <= 0 || r.reaped {
-		return
+		return false
 	}
 	signal := m.Signal
 	if signal == nil {
 		signal = func(pid int, sig syscall.Signal) error { return syscall.Kill(-pid, sig) }
 	}
 	_ = signal(r.pid, syscall.SIGKILL)
+	return true
 }
 
 // ErrUnknown is a login id this daemon never issued.
