@@ -78,6 +78,21 @@ export function Mark({ icon: Icon }: { icon: typeof Check }) {
 /** True on a story's sub-task that waits for the founder's verdict: its open turn reads Ready for you, its pictures small. */
 export const ReadyTurn = createContext(false);
 
+/** "Later · Sun 20" while the viewer has put the task off: its open turn reads that, quiet, instead of Your turn. */
+export const LaterTurn = createContext<string | null>(null);
+
+function TurnWord({ word }: { word: string }) {
+  const later = useContext(LaterTurn);
+  return later ? (
+    <span className="inline-flex items-center gap-1 text-xs font-normal text-muted">
+      <Clock size={12} />
+      {later}
+    </span>
+  ) : (
+    <span className="text-xs font-medium text-warning">{word}</span>
+  );
+}
+
 /** A change in words, and the text behind it. The founder's open turn (`turn`) sits on the warm ground marked Waiting for you, as an open comment does, and reads the question
  * as it now is, with its older texts behind "edited"; answered, it stays as a plain row. */
 export function EventRow({
@@ -94,6 +109,7 @@ export function EventRow({
   summary?: Summary;
 }) {
   const ready = useContext(ReadyTurn);
+  const later = useContext(LaterTurn);
   const me = useMe();
   const word = ready ? 'Ready' : 'Your turn';
   const note = turn?.ask || i.note;
@@ -101,14 +117,14 @@ export function EventRow({
   return (
     <div
       data-turn-open={turn ? '' : undefined}
-      className={`group flex gap-2.5 text-xs text-muted ${turn ? '-mx-3 rounded-lg bg-warning/10 px-3 pt-2' : ''}`}
+      className={`group flex gap-2.5 text-xs text-muted ${turn && !later ? '-mx-3 rounded-lg bg-warning/10 px-3 pt-2' : ''}`}
     >
       <Mark icon={eventIcon(i)} />
       <div className="flex min-w-0 flex-1 flex-col pt-0.5">
         <div className={`flex flex-col rounded-md ${fresh}`}>
           {turn ? (
             <span className="font-medium text-fg">
-              <span className="font-normal text-muted">{i.line}</span> <span className="text-warning">{word}</span>
+              <span className="font-normal text-muted">{i.line}</span> <TurnWord word={word} />
             </span>
           ) : (
             <span>{i.line}</span>
@@ -190,6 +206,7 @@ export function CommentRow({
   const me = useMe();
   const nameOf = useNameOf();
   const ready = useContext(ReadyTurn);
+  const later = useContext(LaterTurn);
   const word = ready ? 'Ready' : 'Your turn';
   const mine = isPerson(i.who, me);
   const { speaking: spoken } = useReadingOf(`note:${i.comment ?? i.at}`);
@@ -234,7 +251,7 @@ export function CommentRow({
     <div
       data-comment={i.comment}
       data-turn-open={turn ? '' : undefined}
-      className={`group relative isolate flex gap-2.5 rounded-md pb-3 ring-warning ring-offset-4 ring-offset-bg transition-shadow duration-500 ${turn ? '-mx-3 mb-3 rounded-lg bg-warning/10 px-3 pt-2 pb-2' : ''}`}
+      className={`group relative isolate flex gap-2.5 rounded-md pb-3 ring-warning ring-offset-4 ring-offset-bg transition-shadow duration-500 ${turn ? `-mx-3 mb-3 rounded-lg px-3 pt-2 pb-2 ${later ? '' : 'bg-warning/10'}` : ''}`}
     >
       {/* A new comment lights up over the same box a Waiting for you comment sits on: the face too, 12px out at the sides, 8px above
           and below. Behind the words, over a turn's own ground. */}
@@ -266,7 +283,7 @@ export function CommentRow({
                 Approved
               </span>
             )}
-            {turn && <span className="text-xs font-medium text-warning">{word}</span>}
+            {turn && <TurnWord word={word} />}
             {i.later && !turn && (
               <span className="flex items-center gap-1 text-xs text-warning">
                 <Clock size={12} />

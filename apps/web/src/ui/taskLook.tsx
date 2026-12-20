@@ -1,4 +1,4 @@
-import { Check, CircleDot, Hand, Hourglass, Layers, LoaderCircle, X, type LucideProps } from 'lucide-react';
+import { Check, CircleDot, Clock, Hand, Hourglass, Layers, LoaderCircle, X, type LucideProps } from 'lucide-react';
 import { isPersonKey } from '@handline/app-core/shared';
 import { useMe } from '@handline/app-react';
 import { taskOutcome } from '@handline/app-core/tasks';
@@ -17,6 +17,7 @@ export const STATE: Record<string, { icon: (p: LucideProps) => ReactNode; tone: 
   pending: { icon: Hourglass, tone: QUIET, word: 'Pending' },
   doing: { icon: Turning, tone: 'bg-success text-accent-fg', word: 'Doing' },
   waiting: { icon: Hand, tone: 'bg-warning text-accent-fg', word: 'Your turn' },
+  later: { icon: Clock, tone: QUIET, word: 'Later' },
   blocked: { icon: Hourglass, tone: QUIET, word: 'Waiting on' },
   done: { icon: Check, tone: QUIET, word: 'Done' },
   discarded: { icon: X, tone: QUIET, word: 'Discarded' },
@@ -45,10 +46,11 @@ export const look = (t: Lookable, viewer?: string | null) => {
   const open = !['done', 'discarded'].includes(t.state);
   const persons = !!t.turns?.length && isPersonKey(t.acting);
   const others = persons && !!viewer && t.acting !== viewer;
-  const onFounder = open && !others && (t.waiting?.on === 'founder' || persons);
+  const later = open && t.waiting?.on === 'later';
+  const onFounder = open && !others && !later && (t.waiting?.on === 'founder' || persons);
   const blocked = open && (others || (t.state !== 'queued' && !!(t.waiting || t.block_reason)));
   const failed = t.state === 'done' && failedLine(t.evidence, t.title) !== null;
-  const key = t.state === 'draft' ? 'draft' : onFounder ? 'waiting' : blocked ? 'blocked' : failed ? 'failed' : t.state;
+  const key = t.state === 'draft' ? 'draft' : later ? 'later' : onFounder ? 'waiting' : blocked ? 'blocked' : failed ? 'failed' : t.state;
   return STATE[key] ?? { icon: CircleDot, tone: QUIET, word: t.state };
 };
 

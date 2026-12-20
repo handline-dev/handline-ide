@@ -4,7 +4,7 @@ import { ResultCommit } from '#src/tools/ResultCommit.tsx';
 import { filesAgent, outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
-import { isPerson, agoOrDate } from '@handline/app-core/shared';
+import { isPerson, agoOrDate, type LaterAt, laterWhen } from '@handline/app-core/shared';
 import {
   activityOf,
   askRowOf,
@@ -17,8 +17,8 @@ import {
   withOpenTurn,
 } from '@handline/app-core/tasks';
 import { useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen, useDraft } from '@handline/app-data';
-import { CommentRow, EventRow, type Turn } from '#src/tools/TaskEvents.tsx';
-import { useMe } from '@handline/app-react';
+import { CommentRow, EventRow, LaterTurn, type Turn } from '#src/tools/TaskEvents.tsx';
+import { useMe, useNow } from '@handline/app-react';
 import { ChevronRight, Clock, Play } from 'lucide-react';
 import { TaskNumber } from '#src/tools/TaskNumber.tsx';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
@@ -89,6 +89,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   const leases = useLeaseWaits();
   const seat = useSeat(q.data?.to ?? undefined);
   const me = useMe();
+  const now = useNow(60_000);
   const nameOf = useNameOf();
   const given = usePendingVerdicts().get(id);
   const putOff = useTaskLater(id);
@@ -138,6 +139,7 @@ function TaskPage({ id, request, back }: TaskProps) {
     : [];
   const chain = turnChain(t, me, nameOf);
   const turn = t.turns?.at(-1);
+  const laterWord = t.waiting?.on === 'later' && t.waiting.later ? `Later · ${laterWhen(t.waiting.later as LaterAt, now)}` : null;
   const listed = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
   const { items: read, open: openRow } = mine ? withOpenTurn(listed, t, { me, nameOf }) : { items: listed, open: undefined };
   // An answer pressed shows as the newest row at once, until the task as read has it.
@@ -293,7 +295,7 @@ function TaskPage({ id, request, back }: TaskProps) {
                         )}
                       </Section>
                     )}
-                {activity()}
+                <LaterTurn.Provider value={laterWord}>{activity()}</LaterTurn.Provider>
               </Page>
             </ScrollFade>
             <JumpDown box={scroller} aim={TURN_AIM} />

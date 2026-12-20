@@ -7,7 +7,7 @@ import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { Task } from '@handline/client';
-import { isPerson, agoOrDate, count } from '@handline/app-core/shared';
+import { isPerson, agoOrDate, count, type LaterAt, laterWhen } from '@handline/app-core/shared';
 import { askedByViewer, foundersTurn, turnChain } from '@handline/app-core/tasks';
 import { useNameOf, useRead, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
@@ -240,9 +240,10 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 /** A task as the chat's task cards draw one: its state's square, number and title, and a line under it. */
 /** Why it waits, in a few words: on the founder, on tasks by number, on its own open sub-tasks (`kids`, those in the list), or the
  * first clause of the daemon's sentence. */
-function waitWords(t: Task, kids: number[]): ReactNode {
+function waitWords(t: Task, kids: number[], now: number): ReactNode {
   const w = t.waiting;
   if (w?.on === 'founder') return 'Your turn';
+  if (w?.on === 'later' && w.later) return `Later · ${laterWhen(w.later as LaterAt, now)}`;
   const others = w?.tasks.filter((n) => !kids.includes(n)) ?? [];
   if (others.length) return <TaskRefs lead="Waits on" ids={others} />;
   if (w?.tasks.length) return `${count(w.tasks.length, 'sub-task')} open`;
@@ -285,7 +286,8 @@ function Row({
   const s = look(t, me);
   const lease = useLeaseWaits().get(t.id);
   const refs = useRefs();
-  const words = waitWords(t, kids);
+  const now = useNow(60_000);
+  const words = waitWords(t, kids, now);
   const held: ReactNode = lease ? <LeaseChip wait={lease} task={t.id} /> : typeof words === 'string' ? refs(words) : words;
   const yours = foundersTurn(t, me);
   // The assignee is left out while the list is already that agent's.
@@ -297,7 +299,7 @@ function Row({
         .find((l) => l.trim())
     : undefined;
   const detail = ask
-    ? [`Your turn: ${ask}`]
+    ? [`${t.waiting?.on === 'later' ? 'Later' : 'Your turn'}: ${ask}`]
     : [
         chain || (owner ? null : `Assigned to ${nameOf(t.to)}`),
         t.priority && `P${t.priority}`,

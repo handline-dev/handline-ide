@@ -15,7 +15,7 @@ export { length as timeLength };
 
 /** The stretches the time box does not count, in the person's words. */
 const PAUSED: Partial<Record<TimeLabel, string>> = {
-  founder: 'your turn',
+  founder: 'waited on you',
   task: 'blocked',
   agent: 'waiting on an agent',
   account: 'at a usage limit',
