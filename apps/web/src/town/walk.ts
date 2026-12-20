@@ -64,9 +64,11 @@ export function squaresOf({ w, d, solid, tile }: { w: number; d: number; solid: 
   cover({ x0: w, z0: 0, x1: cols * tile, z1: rows * tile });
   cover({ x0: 0, z0: d, x1: w, z1: rows * tile });
   const free = Uint8Array.from(covered, (a) => (a < TAKEN * tile * tile ? 1 : 0));
-  // What stands across an edge between two squares, along half a square of it or more, shuts it: a wall on the squares' edge.
+  // What stands across an edge between two squares, along half a square of it or more, shuts it: a wall on the squares' edge. A wall
+  // ending at a square's middle (a doorway centred on a square) covers exactly half, which rounding must not open, or the body walking
+  // through that square's middle is half inside the wall.
   const shut = new Uint8Array(cols * rows * 2);
-  const along = (a0: number, a1: number, k: number) => Math.min(a1, (k + 1) * tile) - Math.max(a0, k * tile) >= tile / 2;
+  const along = (a0: number, a1: number, k: number) => Math.min(a1, (k + 1) * tile) - Math.max(a0, k * tile) >= tile / 2 - 1e-6;
   for (const { x0, z0, x1, z1 } of solid) {
     for (let c = Math.max(1, Math.ceil(x0 / tile)); c < Math.min(cols, Math.ceil(x1 / tile)); c++)
       for (let r = Math.max(0, Math.floor(z0 / tile)); r < Math.min(rows, Math.ceil(z1 / tile)); r++)

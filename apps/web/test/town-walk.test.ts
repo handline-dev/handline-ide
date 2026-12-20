@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { standOf } from '#src/town/squares.ts';
 import { facingAlong } from '#src/town/poses.ts';
+import { onSquare, sq, SQUARE } from '#src/town/room.ts';
 import { floorOf, freeAt, nearestTile, pathTo, reach, squaresOf, step, tilePath, tileStep } from '#src/town/walk.ts';
 
 // A 4 x 3 m room with a table across its middle, open only along the left wall.
@@ -122,5 +123,14 @@ describe('squares', () => {
     f.free[1] = 0;
     expect(standOf(f, [0.9, 0.25])).toEqual([0.75, 0.75]);
     expect(standOf(f, [1.25, 0.75])).toEqual([1.25, 0.75]);
+  });
+
+  it('passes a doorway centred on a square only through its middle square: the half squares the wall ends in stay shut', () => {
+    // Two squares wide, centred on the middle of the twelfth square of a wall along x, where rounding put the left end a hair short of half.
+    const gap = onSquare(sq(11) + 0.01);
+    const wall = (x0: number, x1: number) => ({ x0, z0: SQUARE - 0.06, x1, z1: SQUARE + 0.06 });
+    const f = squaresOf({ w: sq(16), d: sq(2), solid: [wall(0, gap - sq(1)), wall(gap + sq(1), sq(16))], tile: SQUARE });
+    const down = (col: number) => tileStep({ floor: f, tile: SQUARE, at: [onSquare(sq(col)), onSquare(0)], dir: [0, 1] });
+    expect([down(10), down(11), down(12)]).toEqual([null, [onSquare(sq(11)), onSquare(sq(1))], null]);
   });
 });
