@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paceWords } from '#src/usage/pace.ts';
+import { accountAhead, paceWords } from '#src/usage/pace.ts';
 
 const now = Date.parse('2026-10-26T12:00:00Z');
 const DAY = 86400_000;
@@ -10,7 +10,7 @@ const acct = (name: string, used: number, login_state = 'ok') => ({
   weekly: { used_pct: used, resets_at: new Date(now + 3.5 * DAY).toISOString() },
 });
 const pace = (as: ReturnType<typeof acct>[], usd: [string, number][] = []) =>
-  paceWords(as as Parameters<typeof paceWords>[0], new Map(usd), now);
+  paceWords(as as Parameters<typeof paceWords>[0], new Map(usd), now)?.text ?? null;
 
 describe('paceWords', () => {
   it('is used minus the share of the week gone, weighed by weekly budget', () => {
@@ -36,10 +36,15 @@ describe('paceWords', () => {
 });
 
 describe('paceWords bounds', () => {
-  it('reads behind past 5 points behind, else On pace, ahead included', () => {
+  it('reads behind or ahead past 5 points either way, else On pace', () => {
     expect(pace([acct('a', 45)])).toBe('On pace');
     expect(pace([acct('a', 55)])).toBe('On pace');
     expect(pace([acct('a', 42)])).toBe('8% behind pace');
-    expect(pace([acct('a', 56)])).toBe('On pace');
+    expect(pace([acct('a', 60)])).toBe('10% ahead');
+  });
+  it('reads one account ahead of its line past 5 points only', () => {
+    expect(accountAhead({ used_pct: 62, line_pct: 50 })).toBe('12% ahead');
+    expect(accountAhead({ used_pct: 55, line_pct: 50 })).toBe(null);
+    expect(accountAhead(null)).toBe(null);
   });
 });

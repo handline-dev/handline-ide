@@ -9,6 +9,7 @@ import { AgentStack, useAccountAgents } from '#src/usage/AgentStack.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import { MachineChips } from '#src/usage/MachineChips.tsx';
 import { StopTime } from '#src/usage/StopTime.tsx';
+import { accountAhead } from '#src/usage/pace.ts';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
 import { UsageBar, until, weekTone } from '#src/usage/UsageBar.tsx';
@@ -45,6 +46,7 @@ export function AccountFacts({
   const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
   const unused = unusedLine(mine?.forecast, until(mine?.forecast?.at ?? null));
   const weekShort = useRead('daemon.status', {}).data?.week_short ?? false;
+  const pace = useAccountUsage().data?.accounts.find((u) => u.name === a.name)?.pace;
   const held = useHeld(a.name);
   const rename = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -100,6 +102,7 @@ export function AccountFacts({
               age={a.age_s}
               none={long.none}
               foot={unused}
+              lead={accountAhead(pace)}
               tone={weekTone(long.w, weekShort)}
             />
             {credits && (

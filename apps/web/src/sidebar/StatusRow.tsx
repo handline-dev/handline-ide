@@ -48,7 +48,7 @@ export function StatusRow() {
   const gone = useMasterGone();
   const wait = s.accountWait;
   const pace = usePace();
-  const warn = wait !== null || s.weekShort;
+  const warn = wait !== null || s.weekShort || pace?.ahead === true;
   if (gone)
     return (
       <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 bg-warning px-3 text-xs text-warning-fg">
@@ -91,7 +91,7 @@ export function StatusRow() {
             ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
             : (s.weekLeft === null && !s.weekShort) || pace === null
               ? 'Usage'
-              : `Usage · ${pace}`}
+              : `Usage · ${pace.text}`}
         </button>
       </span>
       <BackgroundButton bar={bar} />

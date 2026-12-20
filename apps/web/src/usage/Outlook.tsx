@@ -66,7 +66,7 @@ function Readout({ o, unused }: { o: Data; unused: Unused['sum'] }) {
     <span className="flex flex-wrap items-baseline gap-x-2">
       <strong title={left === null ? undefined : `Week ${shownLeft(left)}% left`} className="text-xl font-semibold text-fg tabular-nums">
         {'All accounts · '}
-        {left === null || pace === null ? 'Week: no reading' : pace}
+        {left === null || pace === null ? 'Week: no reading' : <span className={pace.ahead ? 'text-warning' : undefined}>{pace.text}</span>}
         {left !== null && out && <span className="text-warning">{` · runs out ${dayClock(out)}`}</span>}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}

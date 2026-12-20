@@ -35,6 +35,7 @@ export function UsageBar({
   stacked,
   none,
   foot,
+  lead,
   tone: shownTone,
 }: {
   name: string;
@@ -42,6 +43,8 @@ export function UsageBar({
   tone?: Tone;
   /** Said under a stacked bar in place of when it resets (an account's guessed week loss names its reset itself). */
   foot?: string | null;
+  /** Said in amber between a stacked bar and its foot: how far the window runs ahead of its pace. */
+  lead?: string | null;
   /** The account has no such window at all (an Ultra's 5-hour): said in words, with no bar. */
   none?: boolean;
   w: Window | null;
@@ -89,6 +92,7 @@ export function UsageBar({
           />
         )}
       </div>
+      {stacked && lead && <span className="truncate text-xs text-warning tabular-nums">{lead}</span>}
       {stacked && (
         <span className={`min-h-4 truncate text-xs ${high ? 'text-warning' : 'text-muted'}`} title={foot ?? undefined}>
           {foot ?? (pct != null && resets ? `resets in ${resets}` : '')}

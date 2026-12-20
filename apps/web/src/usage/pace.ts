@@ -27,10 +27,20 @@ function pacePoints(
   return Math.round(sum / (total > 0 ? total : rows.length));
 }
 
-/** The accounts' pace in words: "8% behind pace" past ON_PACE_POINTS behind, else "On pace" (ahead is no word: the guess may still
- *  last); null with no reading. */
-export function paceWords(...args: Parameters<typeof pacePoints>): string | null {
+export type Pace = { text: string; ahead: boolean };
+
+/** The accounts' pace in words: "12% ahead" or "8% behind pace" past ON_PACE_POINTS either way, else "On pace"; null with no reading. */
+export function paceWords(...args: Parameters<typeof pacePoints>): Pace | null {
   const points = pacePoints(...args);
   if (points === null) return null;
-  return points < -ON_PACE_POINTS ? `${-points}% behind pace` : 'On pace';
+  if (points > ON_PACE_POINTS) return { text: aheadWords(points), ahead: true };
+  return { text: points < -ON_PACE_POINTS ? `${-points}% behind pace` : 'On pace', ahead: false };
+}
+
+const aheadWords = (points: number) => `${points}% ahead`;
+
+/** One account's lead over its weekly pace line in words, past ON_PACE_POINTS ahead; else null. */
+export function accountAhead(pace: { used_pct: number; line_pct: number } | null | undefined): string | null {
+  const points = pace ? Math.round(pace.used_pct - pace.line_pct) : 0;
+  return points > ON_PACE_POINTS ? aheadWords(points) : null;
 }
