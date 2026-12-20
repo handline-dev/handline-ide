@@ -197,9 +197,11 @@ func Have(dir string) ([]string, error) {
 	return have, nil
 }
 
-// Fetch takes bundle into the clone at dir and keeps the Kept newest commits named.
+// Fetch takes bundle into the clone at dir and keeps the Kept newest commits named. The upkeep git runs after a fetch stays in the
+// fetch, not detached: a detached one still writes in the clone's git folder after Fetch returns, while the clone may be removed.
 func Fetch(dir, bundle string) error {
-	if _, err := git(dir, nil, nil, "fetch", "-q", bundle, "+"+Ref+"*:"+Ref+"*"); err != nil {
+	if _, err := git(dir, nil, nil, "-c", "maintenance.autoDetach=false", "-c", "gc.autoDetach=false",
+		"fetch", "-q", bundle, "+"+Ref+"*:"+Ref+"*"); err != nil {
 		return err
 	}
 	out, err := git(dir, nil, nil, "for-each-ref", "--sort=-creatordate", "--format=%(refname)", Ref)
