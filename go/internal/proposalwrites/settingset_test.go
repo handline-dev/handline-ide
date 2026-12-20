@@ -494,7 +494,8 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	}
 	var got []call
 	var lends []*string
-	r.e.SetNode = func(node, person string, set devices.NodeSet, _ map[string]any) error {
+	r.e.SetNode = func(node string, c *rpc.Conn, set devices.NodeSet) error {
+		person := c.Caller.Key
 		if set.Lend != nil {
 			lends = append(lends, set.Lend)
 			_, err := r.db.Exec("UPDATE nodes SET lend = NULLIF(?, '') WHERE id = ?", *set.Lend, node)

@@ -157,6 +157,10 @@ type Manager struct {
 	Switched func(node string)
 	// Renamed, when set, is told that a device's name changed: node.status names each machine by its device.
 	Renamed func()
+	// WorksFor, when set, is the person agent works for (its owner) and whether they are an owner; unset, an agent asks for no one.
+	WorksFor func(agent string) (person string, owner bool, err error)
+	// FirstOwner, when set, is the first owner's key ("" when it cannot be read), whose a device paired before people had keys is.
+	FirstOwner func() string
 }
 
 // MaxConnsPerDevice is how many connections one paired device may hold open at once. A client that leaks sockets fills the daemon's
@@ -485,20 +489,6 @@ func (m *Manager) own(id string) bool {
 	return false
 }
 
-// Owns is whether device id is person's.
-func (m *Manager) Owns(id, person string) bool {
-	ds, err := m.store.List()
-	if err != nil || person == "" {
-		return false
-	}
-	for _, d := range ds {
-		if d.ID == id {
-			return d.Person == person
-		}
-	}
-	return false
-}
-
 // CloseAllOf closes every connection of person's devices, which keep their tokens.
 func (m *Manager) CloseAllOf(person string) {
 	ds, err := m.store.List()
@@ -550,8 +540,8 @@ type NodeSet struct {
 	Lend     *string
 }
 
-// SetNode changes a machine's node row, the master's own included, for its own person only (person is the caller's key).
-func (m *Manager) SetNode(id, person string, n NodeSet) (Device, error) {
+// SetNode changes a machine's node row, the master's own included, for its own person and their agents only.
+func (m *Manager) SetNode(id string, a Asker, n NodeSet) (Device, error) {
 	ds, err := m.store.List()
 	if err != nil {
 		return Device{}, err
@@ -563,10 +553,10 @@ func (m *Manager) SetNode(id, person string, n NodeSet) (Device, error) {
 		if d.Node == "" {
 			return Device{}, rpc.Refused("only a Mac or a server of the cluster is switched On or Off", "kind", "")
 		}
-		if person == "" || person != d.Person {
+		if !m.Allows(a, d, Switch) {
 			return Device{}, rpc.Refused("only the person whose device it is sets it", "person", "")
 		}
-		if found, err := m.store.SetNode(id, person, n); err != nil {
+		if found, err := m.store.SetNode(id, d.Person, n); err != nil {
 			return Device{}, err
 		} else if !found {
 			break // revoked or given to another person since
@@ -581,7 +571,7 @@ func (m *Manager) SetNode(id, person string, n NodeSet) (Device, error) {
 
 // SetMachine is SetNode of the device that lends machine node, with its device.changed event (actor is who asked) and, for a switch,
 // Switched told.
-func (m *Manager) SetMachine(node, person string, n NodeSet, actor map[string]any, emit Emit) error {
+func (m *Manager) SetMachine(node string, a Asker, n NodeSet, actor map[string]any, emit Emit) error {
 	ds, err := m.store.List()
 	if err != nil {
 		return err
@@ -596,7 +586,7 @@ func (m *Manager) SetMachine(node, person string, n NodeSet, actor map[string]an
 	if id == "" {
 		return rpc.NotFoundError("no device lends machine " + node)
 	}
-	d, err := m.SetNode(id, person, n)
+	d, err := m.SetNode(id, a, n)
 	if err != nil {
 		return err
 	}
@@ -648,23 +638,31 @@ func (m *Manager) SetNotices(id string, waiting, replies *bool, actor map[string
 }
 
 // List is the paired devices, each with whether it has a connection open; self, the caller's own device ("" for none), is current.
-// person keeps only that person's devices; "" keeps all.
-func (m *Manager) List(self, person string) ([]map[string]any, error) {
+// person keeps only that person's devices; "" keeps all. Each row says the controls asker may use on it (may), unless asker is nil.
+func (m *Manager) List(self, person string, asker *Asker) ([]map[string]any, error) {
 	ds, err := m.store.List()
 	if err != nil {
 		return nil, err
 	}
-	m.mu.Lock()
-	out := make([]map[string]any, 0, len(ds))
+	var kept []Device
 	for _, d := range ds {
-		if person != "" && d.Person != person {
-			continue
+		if person == "" || d.Person == person {
+			kept = append(kept, d)
 		}
+	}
+	m.mu.Lock()
+	out := make([]map[string]any, 0, len(kept))
+	for _, d := range kept {
 		r := m.row(d)
 		r["current"] = d.ID == self
 		out = append(out, r)
 	}
 	m.mu.Unlock()
+	for i, d := range kept {
+		if asker != nil {
+			out[i]["may"] = m.may(*asker, d)
+		}
+	}
 	return out, nil
 }
 

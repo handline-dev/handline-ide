@@ -67,7 +67,11 @@ func registerRename(s *rpc.Server, m *Manager, emit Emit) {
 		if m == nil {
 			return nil, rpc.Refused("the network listener is off", "network", "")
 		}
-		if err := m.Rename(id, name, c.Caller.ActorInfo(), emit); err != nil {
+		d, err := m.controlled(c, id, Rename, "only the person whose device it is renames it")
+		if err != nil {
+			return nil, err
+		}
+		if err := m.Rename(d.ID, name, c.Caller.ActorInfo(), emit); err != nil {
 			return nil, err
 		}
 		return map[string]any{"accepted": true}, nil

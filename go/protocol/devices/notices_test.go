@@ -11,13 +11,8 @@ import (
 
 // handlerOf is name's handler itself, called with no database to keep its reply in.
 func handlerOf(s *rpc.Server, name string) func(device string, p map[string]any) error {
-	var h func(*rpc.Conn, map[string]any) (any, error)
-	s.Wrap(name, func(next func(*rpc.Conn, map[string]any) (any, error)) func(*rpc.Conn, map[string]any) (any, error) {
-		h = next
-		return next
-	})
 	return func(device string, p map[string]any) error {
-		_, err := h(&rpc.Conn{Caller: rpc.Caller{Kind: "device", Role: "member", Info: map[string]any{"device": device}}}, p)
+		_, err := call(s, name, rpc.Caller{Kind: "device", Role: "member", Info: map[string]any{"device": device}}, p)
 		return err
 	}
 }
@@ -48,7 +43,7 @@ func TestAPhoneTurnsItsOwnNoticeSwitches(t *testing.T) {
 	if !reflect.DeepEqual(told, want) {
 		t.Fatalf("%v", told)
 	}
-	if rows, err := m.List(d.ID, ""); err != nil || !reflect.DeepEqual(rows[0]["notices"], want[2]) {
+	if rows, err := m.List(d.ID, "", nil); err != nil || !reflect.DeepEqual(rows[0]["notices"], want[2]) {
 		t.Fatalf("%v %v", rows, err)
 	}
 	for name, c := range map[string]struct {

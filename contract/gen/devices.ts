@@ -24,6 +24,8 @@ export type Device = {
   pairing?: string;
   /** The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it. */
   master?: boolean;
+  /** In devices.list only: the controls the caller may use on this device. A device is its own person's and their agents' (one paired before people had keys is the first owner's); any owner and their agents also update the main computer, and an owner removes any device but the main computer. Absent in events and on a daemon that does not serve it. */
+  may?: ("update" | "switch" | "rename" | "make_main" | "remove")[];
   /** Which notices the device is sent as a phone, its own two switches (device.notices), both on until it turns one off: waiting, what waits for its person and a finished task; replies, an agent's chat message they have not read. Absent on a daemon that does not serve it. */
   notices?: {
     waiting: boolean;

@@ -26,7 +26,7 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 	}
 	push := func() any {
 		t.Helper()
-		rows, err := m.List("", "")
+		rows, err := m.List("", "", nil)
 		if err != nil || len(rows) != 1 {
 			t.Fatal(rows, err)
 		}
@@ -146,7 +146,7 @@ func TestADeviceKeepsItsKindClientAndNewName(t *testing.T) {
 	_, other, _ := redeem(m, code, "laptop", "")
 	row := func(id string) map[string]any {
 		t.Helper()
-		rows, err := m.List(d.ID, "")
+		rows, err := m.List(d.ID, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,14 +331,14 @@ func TestLendIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
 		return v
 	}
 	always, none := "always", ""
-	err = m.SetMachine("n_m", actor.OwnerKey, devices.NodeSet{Lend: &always}, nil, nil)
+	err = m.SetMachine("n_m", devices.Asker{Person: actor.OwnerKey, Owner: true, Role: "owner"}, devices.NodeSet{Lend: &always}, nil, nil)
 	if !strings.Contains(fmt.Sprint(err), "only the person whose device it is") || lend() != nil {
 		t.Fatalf("the owner set another person's lend: %v %v", err, lend())
 	}
-	if err := m.SetMachine("n_m", "p2", devices.NodeSet{Lend: &always}, nil, nil); err != nil || lend() != "always" {
+	if err := m.SetMachine("n_m", devices.Asker{Person: "p2", Role: "member"}, devices.NodeSet{Lend: &always}, nil, nil); err != nil || lend() != "always" {
 		t.Fatalf("its person's own: %v %v", err, lend())
 	}
-	if err := m.SetMachine("n_m", "p2", devices.NodeSet{Lend: &none}, nil, nil); err != nil || lend() != nil {
+	if err := m.SetMachine("n_m", devices.Asker{Person: "p2", Role: "member"}, devices.NodeSet{Lend: &none}, nil, nil); err != nil || lend() != nil {
 		t.Fatalf("back to the default: %v %v", err, lend())
 	}
 }

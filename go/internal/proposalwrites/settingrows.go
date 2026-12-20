@@ -2,7 +2,6 @@ package proposalwrites
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -61,24 +60,11 @@ func (e *Env) workspaceWrite(c *rpc.Conn, d settingsreg.Def, name, target string
 	})
 }
 
-// nodeWrite switches a machine On or Off, sets its CPU limit (nil: none) or its lend (nil: its person's default), on its node row, for the person whose machine it is: the
-// caller's own, or for an agent the owner's.
+// nodeWrite switches a machine On or Off, sets its CPU limit (nil: none) or its lend (nil: its person's default), on its node row, for the person whose machine it is
+// and the agents that work for them.
 func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (any, error) {
 	if e.SetNode == nil {
 		return nil, rpc.Refused("this daemon keeps no machines", "state", "")
-	}
-	person := c.Caller.Person
-	switch c.Caller.Kind {
-	case "person":
-		person = c.Caller.Key
-	case "agent":
-		owner, err := actor.Owner(e.DB)
-		if errors.Is(err, actor.ErrNoOwner) {
-			return nil, rpc.Refused("the cluster has no owner whose machine an agent sets", "person", "")
-		} else if err != nil {
-			return nil, err
-		}
-		person = owner
 	}
 	var set devices.NodeSet
 	var said string
@@ -100,7 +86,7 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 		said = node + " lends " + map[string]string{"": "as its person's default", settingsreg.LendIdle: "while idle",
 			settingsreg.LendAlways: "always", settingsreg.LendNever: "never"}[lend]
 	}
-	if err := e.SetNode(node, person, set, c.Caller.ActorInfo()); err != nil {
+	if err := e.SetNode(node, c, set); err != nil {
 		return nil, err
 	}
 	return deviceDone(c, node, d.Key, said)

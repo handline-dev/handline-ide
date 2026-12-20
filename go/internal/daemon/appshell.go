@@ -11,6 +11,8 @@ import (
 
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -275,9 +277,35 @@ func (d *Daemon) setAppChannel(node, pick string) error {
 }
 
 // setNode is setting.set of a machine's on, cpu_limit_pct or lend, on the device that lends it.
-func (d *Daemon) setNode(node, person string, set devices.NodeSet, actor map[string]any) error {
+func (d *Daemon) setNode(node string, c *rpc.Conn, set devices.NodeSet) error {
 	if d.dev == nil {
 		return rpc.NotFoundError("no device lends machine " + node)
 	}
-	return d.dev.SetMachine(node, person, set, actor, d.hub.Emit)
+	asker, err := d.dev.AskerOf(c)
+	if err != nil {
+		return err
+	}
+	return d.dev.SetMachine(node, asker, set, c.Caller.ActorInfo(), d.hub.Emit)
+}
+
+// worksFor is the person agent works for, its owner (the first owner's when it names none), and whether they are an owner.
+func (d *Daemon) worksFor(agent string) (string, bool, error) {
+	person, err := addr.OwnerOf(d.db, agent)
+	if err != nil {
+		return "", false, err
+	}
+	owner, err := addr.IsOwner(d.db, person)
+	return person, owner, err
+}
+
+// firstOwner is the first owner's key, whose a device paired before people had keys is; "" when it cannot be read.
+func (d *Daemon) firstOwner() string {
+	who, err := actor.Owner(d.db)
+	if errors.Is(err, actor.ErrNoOwner) {
+		return actor.OwnerKey
+	} else if err != nil {
+		d.cfg.Log("devices: the first owner could not be read: %v", err)
+		return ""
+	}
+	return who
 }

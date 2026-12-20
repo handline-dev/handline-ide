@@ -141,17 +141,18 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if m == nil {
 			return nil, rpc.NotFoundError("no such device: " + id)
 		}
-		if c.Caller.Role != "owner" && !m.Owns(id, PersonOf(c)) {
-			return nil, rpc.Refused("a member revokes only their own devices", "person", "")
+		d, err := m.controlled(c, id, Remove, "a member revokes only their own devices")
+		if err != nil {
+			return nil, err
 		}
-		found, err := m.Revoke(id)
+		found, err := m.Revoke(d.ID)
 		if err != nil {
 			return nil, err
 		}
 		if !found {
 			return nil, rpc.NotFoundError("no such device: " + id)
 		}
-		emit("device.revoked", map[string]any{"device": id}, c.Caller.ActorInfo(), "device "+id+" revoked")
+		emit("device.revoked", map[string]any{"device": d.ID}, c.Caller.ActorInfo(), "device "+d.ID+" revoked")
 		return map[string]any{"accepted": true}, nil
 	}})
 	registerUpdate(s, m)
@@ -165,10 +166,11 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if m == nil || m.MakeMaster == nil {
 			return nil, off()
 		}
-		if !m.Owns(id, PersonOf(c)) {
-			return nil, rpc.Refused("only the person whose device it is makes it the main computer", "person", "")
+		d, err := m.controlled(c, id, MakeMain, "only the person whose device it is makes it the main computer")
+		if err != nil {
+			return nil, err
 		}
-		if err := m.MakeMaster(id); err != nil {
+		if err := m.MakeMaster(d.ID); err != nil {
 			return nil, err
 		}
 		return map[string]any{"accepted": true}, nil
@@ -212,7 +214,11 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			if c.Caller.Role != "owner" {
 				mine = PersonOf(c)
 			}
-			if list, err = m.List(self, mine); err != nil {
+			asker, err := m.AskerOf(c)
+			if err != nil {
+				return nil, err
+			}
+			if list, err = m.List(self, mine, &asker); err != nil {
 				return nil, err
 			}
 			if m.PushPlatforms != nil {
