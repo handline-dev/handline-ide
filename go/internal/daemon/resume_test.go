@@ -65,8 +65,8 @@ func TestAScreenReadSaysTheCursorItWasReadAt(t *testing.T) {
 			t.Errorf("%s is stamped but not served", name)
 		}
 	}
+	fo := founderOn(t, d) // its arrival is a people.changed, before the tasks
 	top := appendTasks(t, d)
-	fo := founderOn(t, d)
 	for i, method := range []string{"daemon.status", "agents.list", "tasks.list", "inbox.list", "accounts.list", "prefs.get"} {
 		r := fo.raw(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":{}}`, i+2, method))
 		res, _ := r["result"].(map[string]any)

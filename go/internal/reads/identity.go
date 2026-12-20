@@ -128,6 +128,15 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		if l, ok := team.ParseLook(look); ok {
 			person["look"] = lookView(l)
 		}
+		person["here"], person["office"] = false, nil
+		if e.Presence != nil && !removed {
+			if here, office := e.Presence(key); here {
+				person["here"] = true
+				if office != "" {
+					person["office"] = office
+				}
+			}
+		}
 		if !removed && (c.Caller.Key == key || c.Caller.Allows("owner")) {
 			a, ok := mainAccount, key == mainOwner
 			if !ok {

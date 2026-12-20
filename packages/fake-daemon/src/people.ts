@@ -58,6 +58,8 @@ export class FakePeople {
       removed: false,
       invited_until: null,
       invited_at: null,
+      here: false,
+      office: null,
     });
     this.accounts.set(key, { email: `${this.find(key)?.handle ?? key}@example.com`, provider: 'github' });
     return key;
@@ -83,6 +85,8 @@ export class FakePeople {
           invited_until: until,
           invited_at: made.toISOString(),
           invite_link: link,
+          here: false,
+          office: null,
         });
         return { accepted: true, person: key, link, expires_at: until };
       }

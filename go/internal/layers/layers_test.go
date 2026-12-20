@@ -194,6 +194,7 @@ var layer = map[string]int{
 	"rpctest":              3,
 	"pausewrites":          4,
 	"peoplewrites":         4,
+	"presence":             4,
 	"proposalwrites":       4,
 	"reads":                4,
 	"settingsreg":          4,

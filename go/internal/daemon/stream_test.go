@@ -196,7 +196,7 @@ func TestARowAppendedAfterASubscribeReachesTheSubscriber(t *testing.T) {
 	d := startStream(t)
 	fo := pipeTo(t, d, "k")
 	r := fo.ask(`{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["accounts"]}}`)["result"].(map[string]any)
-	if r["cursor"] != float64(0) {
+	if r["cursor"] != float64(1) { // the founder's app arriving was a people.changed
 		t.Fatalf("%v", r)
 	}
 	ev, err := d.hub.Append(stream.Entry{Topic: "accounts", Type: "account.changed", Data: map[string]any{"name": "main"}})
@@ -233,7 +233,8 @@ func TestUnsubscribingDevicesStopsItsEvents(t *testing.T) {
 func TestASubscribeIsAnsweredAndSilentUntilSomethingIsWritten(t *testing.T) {
 	d := startStream(t)
 	fo := pipeTo(t, d, "k")
-	if r := fo.ask(`{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["tasks"]}}`)["result"]; r.(map[string]any)["cursor"] != float64(0) {
+	// the founder's app arriving was a people.changed, on another topic
+	if r := fo.ask(`{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["tasks"]}}`)["result"]; r.(map[string]any)["cursor"] != float64(1) {
 		t.Fatalf("%v", r)
 	}
 	if !fo.quiet() {

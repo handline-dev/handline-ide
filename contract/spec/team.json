@@ -650,6 +650,26 @@
        "on_them"
       ],
       "description": "The tasks that wait between this person and the person reading: a task waits on someone while it is an item of their For you that is not put off (for_you), the one verdict every read takes. The same numbers for a row and the person's card. Absent from the reader's own row and a removed person's. people.changed follows a task coming to wait on a person or ceasing to."
+     },
+     "here": {
+      "type": "boolean",
+      "description": "Whether the person has the app open now: true while any of their devices holds a connection to this cluster, or for the owner the app on the main computer its local one. Kept in memory only; false for a removed person."
+     },
+     "office": {
+      "oneOf": [
+       {
+        "type": "string",
+        "x-ref": "workspace"
+       },
+       {
+        "type": "string",
+        "const": "phone"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Where they are while here: the workspace whose office their most recently reporting connection has open (presence.office), \"phone\" when only their phones are connected and none reported one, null otherwise."
      }
     },
     "required": [
@@ -659,7 +679,9 @@
      "role",
      "removed",
      "invited_until",
-     "invited_at"
+     "invited_at",
+     "here",
+     "office"
     ]
    },
    "Workspace": {
@@ -1206,6 +1228,61 @@
      "$ref": "#/components/errors/bad_request"
     }
    ]
+  },
+  {
+   "name": "presence.office",
+   "summary": "A person's app tells the daemon the workspace whose office it has open, or none.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "oneOf": [
+       {
+        "type": "string",
+        "x-ref": "workspace"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The workspace key whose office this app shows now; null when it shows none."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "Sent on each connect and each time the app moves to another office or to none. Kept per connection in memory only and gone with the connection: the write keeps no reply and leaves no event. A person's office in people.list is the one their most recently reporting connection names. From a connection that is no person's app (an agent, hl in a terminal) it is refused, gate role. A change moves people.list (people.changed)."
   },
   {
    "name": "person.invite",

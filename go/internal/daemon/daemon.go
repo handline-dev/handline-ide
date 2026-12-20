@@ -40,6 +40,7 @@ import (
 	"github.com/handline/handline/go/internal/peoplewrites"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/prefs"
+	"github.com/handline/handline/go/internal/presence"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/internal/push"
@@ -195,6 +196,7 @@ type Daemon struct {
 	screens   *screenpipe.Hub   // the agents' screen sources, watched and held
 	pages     pageFollows       // the agents' own browsers followed for the page each is on
 	webtabs   *webtab.Tabs      // the desktop app's web tabs an agent can drive
+	presence  *presence.Tracker // who is here now, by their open connections
 	placer    *placement.Placer // the machine each session opens on
 	load      *procload.Tracker // every process and whose it is; nil when the daemon does not watch
 	leases    *leases.Manager   // the port leases and the shared runs' turns
@@ -395,7 +397,23 @@ func (d *Daemon) accountRowChanged(name string) {
 	}
 }
 
-// githubChanged sends people.changed: a person's GitHub login moved, or a connection came or went, so github.list reads anew.
+// phoneDevice is whether the paired device id is a phone, by the kind it said it is when it paired.
+func (d *Daemon) phoneDevice(id string) bool {
+	ds, err := d.dev.Devices()
+	if err != nil {
+		d.cfg.Log("  device %s: its kind could not be read: %v", id, err)
+		return false
+	}
+	for _, dev := range ds {
+		if dev.ID == id {
+			return dev.Kind == "ios" || dev.Kind == "android"
+		}
+	}
+	return false
+}
+
+// githubChanged sends people.changed: a person's GitHub login moved, a connection came or went, so github.list reads anew, or a
+// person's presence moved (presence.Tracker), which people.list says.
 func (d *Daemon) githubChanged() {
 	if _, err := d.hub.Append(stream.Entry{Topic: "people", Type: "people.changed", Data: map[string]any{}}); err != nil {
 		d.cfg.Log("  stream: people.changed: %v", err)
@@ -533,6 +551,9 @@ func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
 		Views: &d.views, Weeks: &d.weeks, MacApps: d.macApp, Tools: d.cfg.Tools}
+	if d.presence != nil {
+		renv.Presence = d.presence.Here
+	}
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
 		renv.Node = d.nodeFacts
@@ -583,6 +604,10 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	if transport == "network" {
 		s.Net = d.dev
 		s.Wrap("hello", d.linkRunner)
+	}
+	if d.presence != nil {
+		s.Wrap("hello", d.presence.Hello)
+		d.presence.Register(s)
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
 	s.Register("traffic.get", rpc.Method{Handler: traffic.Handler(d.db, time.Now), Read: true})

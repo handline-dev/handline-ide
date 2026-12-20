@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/presence"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/internal/reads"
@@ -105,6 +106,9 @@ func (d *Daemon) wireTerminals() {
 	if d.webtabs == nil {
 		d.webtabs = webtab.New()
 	}
+	d.presence = presence.New()
+	d.presence.Changed = d.githubChanged
+	d.presence.Phone = d.phoneDevice
 	d.screens = d.screenHub()
 	d.webtabs.Hooks = webtab.Hooks{
 		Log: d.cfg.Log,

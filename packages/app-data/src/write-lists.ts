@@ -38,6 +38,8 @@ export const NOT_FROM_UI = [
   'webtab.use',
   'webtab.release',
   'webtab.close',
+  // The app's connection tells the office it shows as the person moves; no press of theirs is a write.
+  'presence.office',
   // A runner's own: it asks its master for the relay link it falls back on.
   'device.relay',
 ] as const;

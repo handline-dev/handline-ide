@@ -224,6 +224,10 @@ export type Person = {
     /** The tasks the reader asked for that wait on this person. */
     on_them: number;
   };
+  /** Whether the person has the app open now: true while any of their devices holds a connection to this cluster, or for the owner the app on the main computer its local one. Kept in memory only; false for a removed person. */
+  here: boolean;
+  /** Where they are while here: the workspace whose office their most recently reporting connection has open (presence.office), "phone" when only their phones are connected and none reported one, null otherwise. */
+  office: WorkspaceRef | "phone" | null;
 };
 
 export type Workspace = {
@@ -340,6 +344,11 @@ export interface TeamMethods {
   "people.list": { params: { [key: string]: unknown }; result: {
     people: Person[];
   } };
+  "presence.office": { params: {
+  /** The workspace key whose office this app shows now; null when it shows none. */
+  workspace: WorkspaceRef | null;
+  request_id: RequestId;
+}; result: Accepted };
   "person.invite": { params: {
   /** member when left out. */
   role?: "owner" | "member";
@@ -617,6 +626,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "proposal.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "proposal.secret_save": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "people.list": { role: "agent", callers: null, write: false, since: 1 },
+  "presence.office": { role: "member", callers: null, write: true, since: 1 },
   "person.invite": { role: "owner", callers: null, write: true, since: 1 },
   "person.rename": { role: "member", callers: null, write: true, since: 1 },
   "person.set_look": { role: "member", callers: null, write: true, since: 1 },
@@ -659,10 +669,11 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
+  "presence.office": false,
   "person.invite": {"kind": "decided", "label": "invite"},
   "person.rename": {"kind": "decided", "label": "rename"},
   "person.set_look": {"kind": "decided", "label": "set look"},

@@ -9,6 +9,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `proposal.withdraw` | agent | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | proposal_settled | decided: withdraw |
 | `proposal.secret_save` | owner (only owner) | yes | `proposal`, `subject`, `values`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, proposal_changed, proposal_settled | decided: save secrets |
 | `people.list` | agent |  | none | `{people}` | `bad_request` |  | `people`, fed by people |
+| `presence.office` | member | yes | `workspace`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | not from the app |
 | `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
 | `person.rename` | member | yes | `name`, `request_id` | `{accepted, handle}` | `refused`, `not_found`, `bad_request` |  | decided: rename |
 | `person.set_look` | member | yes | `look`, `request_id` | `{accepted}` | `refused`, `not_found`, `bad_request` |  | decided: set look |
@@ -52,6 +53,10 @@ Answer a secret proposal: each added name is kept at the asked scope and mode as
 ### `people.list`
 
 Every person, so a client writes out a person key by name.
+
+### `presence.office`
+
+A person's app tells the daemon the workspace whose office it has open, or none. Sent on each connect and each time the app moves to another office or to none. Kept per connection in memory only and gone with the connection: the write keeps no reply and leaves no event. A person's office in people.list is the one their most recently reporting connection names. From a connection that is no person's app (an agent, hl in a terminal) it is refused, gate role. A change moves people.list (people.changed).
 
 ### `person.invite`
 

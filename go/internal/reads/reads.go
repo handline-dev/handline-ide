@@ -70,6 +70,8 @@ type Env struct {
 	// MacApps is a device's Mac app as it reported itself (the update channel it uses and its build's own), false when none is open
 	// there; nil knows none.
 	MacApps func(node string) (settingsreg.MacApp, bool)
+	// Presence is whether a person is here now and the office they have open, "" for none (presence.Tracker.Here); nil has no one here.
+	Presence func(person string) (here bool, office string)
 	// NodeLoggedIn is, by account, the runners whose newest heartbeat names it logged in (nodes.Registry.LoggedIn); nil names none.
 	NodeLoggedIn func() map[string][]string
 	// NodeBlockers is what stops each of the team's agents on a machine (placement.Placer.Blockers); nil shows none.
