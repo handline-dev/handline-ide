@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
@@ -25,6 +26,9 @@ type Agents struct {
 }
 
 func (*Agents) Name() string { return "agents" }
+
+// Spacing: each run recomputes the whole view (Spaced).
+func (*Agents) Spacing() time.Duration { return HeavySpacing }
 
 // Tables are those an agents.list row is read from that count their changes: the stored view, the roster, and the board its queue
 // count, ready and founder fields come from (events: whether a task has begun; meta: a task's step count; prefs: a waited task put off), so a task that joins or leaves an agent's queue sends

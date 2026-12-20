@@ -63,6 +63,9 @@ func hashOf(line []byte) uint64 { return maphash.Bytes(lineSeed, line) | 1 }
 
 func (*ChatLines) Name() string { return "chat lines" }
 
+// Spacing: each run recomputes the whole view (Spaced).
+func (*ChatLines) Spacing() time.Duration { return HeavySpacing }
+
 func (*ChatLines) Tables() []string {
 	return []string{"agent_state", "agent_view", "agents", "comment_tells", "cursors", "events", "meta", "operations", "people", "prefs", "prompt_blocks",
 		"requests", "session_starts", "task_blocks", "task_comments", "task_requests", "task_tags", "task_turns", "tasks", "workspaces"}

@@ -44,6 +44,17 @@ type Passes interface {
 	ScanMoved(q *sql.DB, emit Emit, moved func(table string) bool) error
 }
 
+// Spaced is a detector whose run recomputes a whole view: a look runs it at most once every Spacing, however often its tables move. A
+// look that would run it sooner leaves its counts as they were, so a later look runs it (no change is lost), and the loop looks again
+// without a new commit until it has.
+type Spaced interface {
+	Spacing() time.Duration
+}
+
+// HeavySpacing is the Spacing of the detectors that recompute a whole view on each run (agents, for_you, chat lines):
+// their hot tables move several times a second while agents work, and a view a second old is still current to a person.
+const HeavySpacing = time.Second
+
 // Pending is a detector with work the database does not announce (a window that may have ended): it is run on every tick while it says so.
 type Pending interface {
 	Pending() bool
@@ -58,6 +69,17 @@ type Watcher struct {
 	// as a commit does. Nil is none.
 	Signature func() string
 	counted   map[Detector]map[string]int64 // the counts each Tabled detector last ran at
+	ran       map[Detector]time.Time        // when each Spaced detector last ran
+	owed      bool                          // a Spaced detector was held back at the last look
+	// Now is the clock Spaced detectors are spaced by; nil is time.Now.
+	Now func() time.Time
+}
+
+func (w *Watcher) now() time.Time {
+	if w.Now != nil {
+		return w.Now()
+	}
+	return time.Now()
 }
 
 // Scan runs every detector once.
@@ -70,8 +92,8 @@ func (w *Watcher) Scan() {
 }
 
 // scanMoved runs the detectors a change reaches: all of them when all is set (the first look, or the Signature moved), else the ones that
-// are not Tabled, the Pending ones and those whose tables have a new count. The counts are read before the runs, so a commit during a run
-// moves them again and the detector runs again at the next look.
+// are not Tabled, the Pending ones and those whose tables have a new count, but a Spaced one not sooner than its Spacing after its last
+// run. The counts are read before the runs, so a commit during a run moves them again and the detector runs again at the next look.
 func (w *Watcher) scanMoved(ctx context.Context, conn *sql.Conn, all bool) {
 	counts, err := tableCounts(ctx, conn)
 	if err != nil {
@@ -79,8 +101,9 @@ func (w *Watcher) scanMoved(ctx context.Context, conn *sql.Conn, all bool) {
 		all = true
 	}
 	if w.counted == nil {
-		w.counted = map[Detector]map[string]int64{}
+		w.counted, w.ran = map[Detector]map[string]int64{}, map[Detector]time.Time{}
 	}
+	w.owed = false
 	for _, d := range w.Detectors {
 		at := map[string]int64{}
 		run := all
@@ -104,6 +127,11 @@ func (w *Watcher) scanMoved(ctx context.Context, conn *sql.Conn, all bool) {
 		if !run {
 			continue
 		}
+		s, spaced := d.(Spaced)
+		if since := w.now().Sub(w.ran[d]); spaced && !all && since >= 0 && since < s.Spacing() {
+			w.owed = true
+			continue
+		}
 		scan := d.Scan
 		if p, ok := d.(Passes); ok && !all && w.counted[d] != nil {
 			before := w.counted[d]
@@ -111,7 +139,11 @@ func (w *Watcher) scanMoved(ctx context.Context, conn *sql.Conn, all bool) {
 				return p.ScanMoved(q, emit, func(table string) bool { n, ok := counts[table]; return !ok || before[table] != n })
 			}
 		}
-		if err := scan(w.DB, w.Emit); err != nil {
+		err := scan(w.DB, w.Emit)
+		if spaced { // after the run, so a detector that paces itself after its run (ChatLines' Pending) agrees with its Spacing
+			w.ran[d] = w.now()
+		}
+		if err != nil {
 			w.Log("  stream: %s: %v", d.Name(), err) // its counts stay as they were: the next look runs it again
 		} else {
 			w.counted[d] = at
@@ -139,6 +171,9 @@ func tableCounts(ctx context.Context, conn *sql.Conn) (map[string]int64, error) 
 }
 
 func (w *Watcher) pending() bool {
+	if w.owed {
+		return true
+	}
 	for _, d := range w.Detectors {
 		if p, ok := d.(Pending); ok && p.Pending() {
 			return true

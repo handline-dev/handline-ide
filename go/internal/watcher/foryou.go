@@ -58,6 +58,9 @@ func ForYouSignature(q *sql.DB) string {
 
 func (*ForYou) Name() string { return "for_you" }
 
+// Spacing: each run recomputes the whole view (Spaced).
+func (*ForYou) Spacing() time.Duration { return HeavySpacing }
+
 func (*ForYou) Tables() []string {
 	return []string{"agent_state", "cursors", "events", "macos_ask_items", "macos_asks", "meta", "people", "prefs", "prompt_blocks", "requests", "task_blocks", "task_comments", "task_requests", "task_tags", "task_turns", "tasks"} // meta: the pause moves a task between doing and queued
 }

@@ -273,3 +273,35 @@ func TestARunLoopLooksAgainOnATickWithoutACommitWhileADetectorIsPending(t *testi
 	close(stop)
 	<-done
 }
+
+type spacedCounted struct{ tabledCounted }
+
+func (spacedCounted) Spacing() time.Duration { return time.Second }
+
+// A Spaced detector whose table moves at every look runs at most once a Spacing; the moves in between are not lost: the loop is owed a
+// look, and that look runs it once the Spacing has passed, with no further commit.
+func TestASpacedDetectorRunsAtMostOnceASpacingAndLosesNoChange(t *testing.T) {
+	d, _, w, look := gate(t)
+	clock := time.Unix(1_800_000_000, 0)
+	w.Now = func() time.Time { return clock }
+	one := &counted{tables: []string{"tasks"}}
+	w.Detectors = []Detector{spacedCounted{tabledCounted{one}}}
+	look(true)
+	for i := 1; i <= 3; i++ {
+		clock = clock.Add(250 * time.Millisecond)
+		exec(t, d, "INSERT INTO tasks(title, owner, opened_by, created_at) VALUES('t', 'bob', 'p1', 1)")
+		look(false)
+	}
+	if one.runs != 1 || !w.pending() {
+		t.Fatalf("within a second of its run: ran %d, owed %v; want 1 and a look owed", one.runs, w.pending())
+	}
+	clock = clock.Add(250 * time.Millisecond)
+	look(false) // no commit since: the owed look runs it
+	if one.runs != 2 || w.pending() {
+		t.Fatalf("a second after: ran %d, owed %v; want 2 and nothing owed", one.runs, w.pending())
+	}
+	look(true) // a moved Signature runs it at once
+	if one.runs != 3 {
+		t.Fatalf("a moved Signature: ran %d, want 3", one.runs)
+	}
+}
