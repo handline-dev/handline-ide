@@ -16,7 +16,8 @@ func (memberNet) Know(token string) (bool, error) { return token == "t", nil }
 func (memberNet) Login(token, _ string, _ func()) (string, string, string, func(), bool, error) {
 	return "d2", "laptop", "p2", func() {}, token == "t", nil
 }
-func (memberNet) Live(string) bool { return true }
+func (memberNet) Live(string) bool  { return true }
+func (memberNet) Owner(string) bool { return false }
 
 // An agent's screen is its seat's: a member watching, taking, typing at, giving back and closing another person's agent's browser reaches
 // their own seat of it, and the agent itself once it is theirs.

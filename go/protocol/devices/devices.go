@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -120,6 +121,7 @@ type Door struct {
 // Manager is the pairing state of one daemon. Pairing codes live in memory only: a restart voids them.
 type Manager struct {
 	store Store
+	kept  Kept // where an owner role is proved; nil proves only the first owner's
 	now   func() time.Time
 
 	mu         sync.Mutex
@@ -171,6 +173,21 @@ const MaxConnsPerDevice = 16
 func New(store Store) *Manager {
 	return &Manager{store: store, now: time.Now, codes: map[string]*code{}, wrongs: map[string][]time.Time{},
 		lockedTill: map[string]time.Time{}, conns: map[string]map[int]func(){}, ports: map[string]map[int]func(){}, maxConns: MaxConnsPerDevice}
+}
+
+// NewProved is the manager of store's devices as their pairing records in kept prove them (Proved), with owner roles proved there too.
+func NewProved(store Store, kept Kept) *Manager {
+	m := New(Proved{Store: store, Kept: kept})
+	m.kept = kept
+	return m
+}
+
+// Owner is whether person's owner role is proved (IsOwner).
+func (m *Manager) Owner(person string) bool {
+	if m.kept == nil {
+		return person == actor.OwnerKey
+	}
+	return IsOwner(m.kept, person)
 }
 
 func hashOf(s string) string {
@@ -403,6 +420,8 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 		if errors.Is(err, ErrNoPerson) {
 			delete(m.codes, h)
 			return "", Device{}, "", false, pairingRefused()
+		} else if errors.Is(err, ErrAlreadyJoined) {
+			return "", Device{}, "", false, alreadyJoined(r.Name)
 		} else if err != nil {
 			return "", Device{}, "", false, err
 		}
@@ -522,14 +541,19 @@ func (m *Manager) RevokeAllOf(person string) error {
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, d := range ds {
-		if d.Person == person {
-			if _, err := m.Revoke(d.ID); err != nil {
-				return err
+		if d.Person != person {
+			continue
+		}
+		if _, err := m.Revoke(d.ID); err != nil {
+			errs = append(errs, err)
+			if m.kept != nil { // a device that is not revoked still stops being theirs to log in with
+				errs = append(errs, DropPairing(m.kept, d.ID))
 			}
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // NodeSet is a change to a machine's node row: On its switch (nil keeps it), CPULimit its CPU limit in percent (nil keeps it, 0 is none),
@@ -698,7 +722,7 @@ func orNil(s string) any {
 	return s
 }
 
-// Know, Login and Live are rpc.NetGate.
+// Know, Login, Live and Owner are rpc.NetGate.
 
 func (m *Manager) Know(token string) (bool, error) {
 	_, ok, err := m.store.ByTokenHash(hashOf(token))

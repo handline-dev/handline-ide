@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -87,7 +88,8 @@ func machineKind() string {
 // ensureOwn keeps the master's own device in the board and its token in the protected store.
 func (d *Daemon) ensureOwn() error {
 	own, _ := joined.OwnOf(d.cfg.Home)
-	token, device, err := devices.EnsureOwn(dbpkg.DeviceStore{DB: d.db}, d.nodes.Self, sysres.MachineName(), machineKind(), own.Token, time.Now())
+	kept := devices.Proved{Store: dbpkg.DeviceStore{DB: d.db}, Kept: protected.New(d.cfg.Home)}
+	token, device, err := devices.EnsureOwn(devices.ProvedOwn{Proved: kept, Own: dbpkg.DeviceStore{DB: d.db}}, d.nodes.Self, sysres.MachineName(), machineKind(), own.Token, time.Now())
 	if err != nil {
 		return err
 	}

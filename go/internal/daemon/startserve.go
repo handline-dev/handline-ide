@@ -29,6 +29,7 @@ import (
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -171,7 +172,7 @@ func (d *Daemon) wireDevices() {
 	if cfg.Listen == "" {
 		return
 	}
-	d.dev = devices.New(dbpkg.DeviceStore{DB: db})
+	d.dev = devices.NewProved(dbpkg.DeviceStore{DB: db}, protected.New(cfg.Home))
 	d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
 	d.dev.BeforeRevoke = func(device string) {
 		if node, err := d.nodeOfDevice(device); err == nil {

@@ -16,6 +16,8 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -182,7 +184,8 @@ func TestAPlannedMoveLosesNoWrite(t *testing.T) {
 }
 
 // The master killed: runner1 made the master takes over from its copy; runner2 and a phone paired with the old master reach it with
-// their tokens; the old master started again becomes its runner, its board set aside.
+// their tokens, though runner1's protected store was filled once, as a home that ran as a master before it joined; the old master started
+// again becomes its runner, its board set aside.
 func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
 	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
@@ -190,6 +193,9 @@ func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
 	phone := pairPhone(t, c.Master)
 	ready(t, c, r1, r2)
 	copied(t, c.Master, r1)
+	if err := devices.UseGeneration(&protected.Store{Root: protected.RootUnder(r1.UserHome(), r1.Home)}, devices.NewGeneration()); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.Master.Kill(); err != nil {
 		t.Fatal(err)
 	}

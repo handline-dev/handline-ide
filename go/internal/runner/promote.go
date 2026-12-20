@@ -15,6 +15,8 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -249,6 +251,10 @@ func (r *Runner) lead(dir string, m joined.Master, p joined.Promotion) error {
 	}
 	if err := restore(dir, r.cfg.DBFile, time.Now()); err != nil {
 		return fmt.Errorf("the copy did not restore: %w", err)
+	}
+	// The first start as master proves the devices and owners of the board taken over (fillProved): only a takeover drops the marker.
+	if err := protected.New(r.cfg.Home).Delete(devices.GenerationNS, devices.GenerationName); err != nil {
+		return err
 	}
 	if err := joined.KeepPromotion(r.cfg.Home, p); err != nil {
 		return err

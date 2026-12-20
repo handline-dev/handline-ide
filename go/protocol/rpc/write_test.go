@@ -29,7 +29,8 @@ func (fakeNet) Login(token, _ string, _ func()) (string, string, string, func(),
 	}
 	return "d" + token[1:], "phone" + token[1:], "", func() {}, true, nil
 }
-func (fakeNet) Live(string) bool { return true }
+func (fakeNet) Live(string) bool  { return true }
+func (fakeNet) Owner(string) bool { return false }
 
 // writeServer is a server over db with test.effect registered; ran counts how often the effect ran.
 func writeServer(t *testing.T, db *sql.DB, ran *int, net NetGate) *Server {

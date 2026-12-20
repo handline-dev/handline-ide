@@ -8,8 +8,16 @@ import (
 	"github.com/handline/handline/go/kit/storetest"
 )
 
-// A paired device acts as its person, with that person's role; a device with no person is the owner's, and one whose person is not there
-// or was removed is unpaired.
+// owners is a gate that proves the owner role of the persons it names.
+type owners struct {
+	fakeNet
+	of map[string]bool
+}
+
+func (o owners) Owner(person string) bool { return o.of[person] }
+
+// A paired device acts as its person, an owner only when the gate proves it; a device with no person is the owner's, and one whose person
+// is not there or was removed is unpaired.
 func TestADeviceActsAsItsPersonWithThatPersonsRole(t *testing.T) {
 	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
@@ -27,7 +35,7 @@ func TestADeviceActsAsItsPersonWithThatPersonsRole(t *testing.T) {
 	id, _ := r.LastInsertId()
 	member := actor.Key(actor.Person, id)
 	s := NewServer(nil, "x", 1, "network", t.Logf)
-	s.DB = db
+	s.DB, s.Net = db, owners{of: map[string]bool{owner: true}}
 	for _, c := range []struct{ person, key, role string }{{"", owner, "owner"}, {owner, owner, "owner"}} {
 		got, err := s.deviceCaller("d1", "phone", c.person)
 		if err != nil || got.Kind != "device" || got.Key != c.key || got.Person != c.key || got.Role != c.role || got.Actor() != c.key {
@@ -41,6 +49,16 @@ func TestADeviceActsAsItsPersonWithThatPersonsRole(t *testing.T) {
 	}
 	if got, err := s.deviceCaller("d1", "phone", member); err != nil || got.Key != member || got.Role != "member" {
 		t.Errorf("a member's device: %+v %v", got, err)
+	}
+	if _, err := db.Exec("UPDATE people SET role = 'owner' WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.deviceCaller("d1", "phone", member); err != nil || got.Role != "member" {
+		t.Errorf("a role raised to owner in the database alone proves nothing: %+v %v", got, err)
+	}
+	s.Net = owners{of: map[string]bool{owner: true, member: true}}
+	if got, err := s.deviceCaller("d1", "phone", member); err != nil || got.Role != "owner" {
+		t.Errorf("a proved owner: %+v %v", got, err)
 	}
 	if _, err := db.Exec("UPDATE people SET removed_at = 1 WHERE id = ?", id); err != nil {
 		t.Fatal(err)

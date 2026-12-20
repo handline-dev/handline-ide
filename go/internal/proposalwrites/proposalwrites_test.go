@@ -161,7 +161,8 @@ func (p phone) Know(string) (bool, error) { return true, nil }
 func (p phone) Login(string, string, func()) (string, string, string, func(), bool, error) {
 	return p.id, "phone", "", func() {}, true, nil
 }
-func (phone) Live(string) bool { return true }
+func (phone) Live(string) bool  { return true }
+func (phone) Owner(string) bool { return false }
 
 func (r *rig) callHello(hello, method, params string) map[string]any {
 	r.t.Helper()

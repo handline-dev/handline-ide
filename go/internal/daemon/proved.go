@@ -1,0 +1,55 @@
+package daemon
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+
+	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/devices"
+)
+
+// fillProved copies the board's pairings and owner roles into kept, the protected store, unless a generation of pairings is kept there
+// already. A store is filled once, when the daemon first starts on a version that proves devices there (the devices paired before need
+// no new pairing), and again after a takeover, which drops the generation (runner.lead): the new master proves the devices of the board
+// it took over, in a new generation, so no record kept before is read again. Nothing else drops it, so a row an agent writes later is
+// never copied. A row that cannot be recorded is left out and named in the error; the generation is used all the same, so the next
+// start copies nothing.
+func fillProved(db *sql.DB, kept devices.Kept) error {
+	if _, filled := devices.Generation(kept); filled {
+		return nil
+	}
+	ds, err := dbpkg.DeviceStore{DB: db}.List()
+	if err != nil {
+		return err
+	}
+	roles, err := team.Roles(db)
+	if err != nil {
+		return err
+	}
+	ns := devices.NewGeneration()
+	var errs []error
+	for _, d := range ds {
+		person := d.Person
+		if person == "" { // a device paired before people had keys is the first owner's
+			person = actor.OwnerKey
+		}
+		if d.TokenHash == "" {
+			continue
+		}
+		if err := devices.KeepPairingIn(kept, ns, d.ID, d.TokenHash, person); err != nil {
+			errs = append(errs, fmt.Errorf("device %q: %w", d.ID, err))
+		}
+	}
+	for person, role := range roles {
+		if err := devices.KeepRole(kept, person, role); err != nil {
+			errs = append(errs, fmt.Errorf("person %s: %w", person, err))
+		}
+	}
+	if err := devices.UseGeneration(kept, ns); err != nil {
+		return err
+	}
+	return errors.Join(errs...)
+}

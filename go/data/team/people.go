@@ -83,6 +83,27 @@ func OtherOwners(q PeopleQ, id int64) (int, error) {
 	return n, err
 }
 
+// Roles is every person on the board by key, each "owner" when they are an owner who has not been removed, else "member".
+func Roles(q PeopleQ) (map[string]string, error) {
+	rs, err := q.QueryContext(bg, "SELECT 'p' || id, CASE WHEN role = 'owner' AND removed_at IS NULL THEN 'owner' ELSE 'member' END FROM people")
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	roles := map[string]string{}
+	for rs.Next() {
+		var key, role string
+		if err := rs.Scan(&key, &role); err != nil {
+			return nil, err
+		}
+		roles[key] = role
+	}
+	if err := rs.Err(); err != nil {
+		return nil, err
+	}
+	return roles, nil
+}
+
 // SetRole gives person id role.
 func SetRole(q PeopleQ, id int64, role string) error {
 	_, err := q.ExecContext(bg, "UPDATE people SET role = ? WHERE id = ?", role, id)

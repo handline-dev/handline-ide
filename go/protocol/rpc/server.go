@@ -270,6 +270,8 @@ type NetGate interface {
 	Login(token, client string, closeConn func()) (id, name, person string, release func(), ok bool, err error)
 	// Live says whether the device still has its token.
 	Live(id string) bool
+	// Owner says whether person's owner role is proved where no agent can write it; a role the database says is not proof.
+	Owner(person string) bool
 }
 
 // DeviceBound is a transport told the paired device a network connection's hello logged in as.
@@ -704,8 +706,8 @@ func (s *Server) owner() string {
 	return k
 }
 
-// deviceCaller is the paired device id acting as its person, with that person's role. A device with no person is the owner's; one whose
-// person was removed (person.remove, which also revokes it) is no one's.
+// deviceCaller is the paired device id acting as its person, an owner only when Net proves it. A device with no person is the owner's;
+// one whose person was removed (person.remove, which also revokes it) is no one's.
 func (s *Server) deviceCaller(id, name, person string) (Caller, error) {
 	role := "owner"
 	if person == "" {
@@ -714,7 +716,7 @@ func (s *Server) deviceCaller(id, name, person string) (Caller, error) {
 		k, n, ok := actor.Parse(person)
 		err := sql.ErrNoRows
 		if ok && k == actor.Person && s.DB != nil {
-			err = s.DB.QueryRowContext(context.Background(), "SELECT role FROM people WHERE id = ? AND removed_at IS NULL", n).Scan(&role)
+			err = s.DB.QueryRowContext(context.Background(), "SELECT id FROM people WHERE id = ? AND removed_at IS NULL", n).Scan(&n)
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			s.Log("  device %s (%s): its person %q could not be read: %v", name, id, person, err)
@@ -723,6 +725,9 @@ func (s *Server) deviceCaller(id, name, person string) (Caller, error) {
 		if err != nil {
 			s.Log("  device %s (%s): its person %q is no one: refused as unpaired", name, id, person)
 			return Caller{}, UnpairedError()
+		}
+		if s.Net == nil || !s.Net.Owner(person) {
+			role = "member"
 		}
 	}
 	return Caller{Kind: "device", Key: person, Person: person, Role: role, Info: map[string]any{"kind": "device", "key": person, "device": id, "name": name}}, nil

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -32,6 +33,9 @@ const inviteFor = 7 * 24 * time.Hour
 type Env struct {
 	DB  *sql.DB
 	Dev *devices.Manager
+	// Kept is the protected store, where a person's owner role is proved (devices.KeepRole); nil keeps no role there.
+	Kept  devices.Kept
+	roles sync.Mutex
 	// Invite makes a person invite at the account server for person, the inviter and the invited role named in its link: the link, and
 	// when it expires. A *rpc.Error refusal when this master is not signed in as an owner machine; nil Invite is never signed in.
 	Invite func(person, inviter, role string) (link string, expires time.Time, err error)
@@ -69,7 +73,7 @@ func (e *Env) invite(c *rpc.Conn, p map[string]any) (any, error) {
 	if e.Invite == nil {
 		return nil, notSignedIn()
 	}
-	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		now := time.Now()
 		id, err := team.InvitePerson(tx, role, now.Unix(), now.Add(inviteFor).Unix())
 		if err != nil {
@@ -77,6 +81,19 @@ func (e *Env) invite(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		return map[string]any{"accepted": true, "person": actor.Key(actor.Person, id)}, nil
 	})
+	if err != nil {
+		return res, err
+	}
+	key, _ := res["person"].(string)
+	return res, e.keepRole(key, role)
+}
+
+// keepRole proves person's role in the protected store, where a device's caller takes it from.
+func (e *Env) keepRole(person, role string) error {
+	if e.Kept == nil || person == "" {
+		return nil
+	}
+	return devices.KeepRole(e.Kept, person, role)
 }
 
 // inviteLink adds the link of res's person to res and keeps when it expires: after the reply is kept, as the link carries the invite's
@@ -206,6 +223,17 @@ func (e *Env) setRole(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := founderStays(id); err != nil {
 		return nil, err
 	}
+	key := actor.Key(actor.Person, id)
+	e.roles.Lock() // the write and its record, one role change at a time
+	defer e.roles.Unlock()
+	// A demotion drops the proof before the write and a promotion keeps it after: a record that fails to follow leaves a member, never an
+	// owner, as a retry gets the kept reply without coming here.
+	proved := e.Kept != nil && devices.IsOwner(e.Kept, key)
+	if role != "owner" && proved {
+		if err := e.keepRole(key, role); err != nil {
+			return nil, err
+		}
+	}
 	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		was, err := current(tx, id)
 		if err != nil {
@@ -221,6 +249,12 @@ func (e *Env) setRole(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		return map[string]any{"accepted": true}, nil
 	})
+	switch {
+	case err != nil && role != "owner" && proved:
+		err = errors.Join(err, e.keepRole(key, "owner"))
+	case err == nil && role == "owner":
+		err = e.keepRole(key, role)
+	}
 	if err == nil && e.Dev != nil { // a connection holds the role it said hello with: it logs in again under the new one
 		e.Dev.CloseAllOf(actor.Key(actor.Person, id))
 	}
@@ -282,6 +316,9 @@ func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 func (e *Env) removed(key string) error {
 	if actor.KindOf(key) != actor.Person {
 		return nil
+	}
+	if err := e.keepRole(key, "member"); err != nil {
+		return err
 	}
 	if e.Dev != nil {
 		if err := e.Dev.RevokeAllOf(key); err != nil {

@@ -71,7 +71,8 @@ func (memberNet) Know(token string) (bool, error) { return token == "t", nil }
 func (n memberNet) Login(token, _ string, _ func()) (string, string, string, func(), bool, error) {
 	return "d1", "laptop", n.person, func() {}, token == "t", nil
 }
-func (memberNet) Live(string) bool { return true }
+func (memberNet) Live(string) bool  { return true }
+func (memberNet) Owner(string) bool { return false }
 
 // dialMember is a connection from a paired device of person, gated on its agents' sessions as the daemon gates it.
 func (r *rig) dialMember(person string) *conn {

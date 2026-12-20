@@ -37,7 +37,8 @@ func (g devices) Login(token, _ string, _ func()) (string, string, string, func(
 	return "", "", "", nil, false, nil
 }
 
-func (devices) Live(string) bool { return true }
+func (devices) Live(string) bool  { return true }
+func (devices) Owner(string) bool { return false }
 
 // cluster is the tabs of a master named Mac mini, with ann an agent on it.
 type cluster struct {

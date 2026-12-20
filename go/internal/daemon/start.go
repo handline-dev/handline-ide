@@ -30,6 +30,7 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/authority"
@@ -148,6 +149,9 @@ func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 	if err := applyPromotion(db, cfg.Home, joined.NodeIDOf(cfg.Home), time.Now()); err != nil {
 		db.Close()
 		return nil, serving, fmt.Errorf("take over as the main computer: %w", err)
+	}
+	if err := fillProved(db, protected.New(cfg.Home)); err != nil {
+		cfg.Log("devices: the pairings and owner roles were not copied to the protected store, so devices paired before are refused until a start copies them: %v", err)
 	}
 	return db, serving, nil
 }

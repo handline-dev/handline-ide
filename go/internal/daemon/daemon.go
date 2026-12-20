@@ -56,6 +56,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/peer"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/authority"
@@ -588,8 +589,8 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	nodes.Register(s, func() *rpc.Server { return d.local }, d.nodes)
 	devices.Register(s, d.dev, d.hub.Emit)
 	d.app.register(s)
-	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Invite: d.invitePerson, Leave: d.personLeaves,
-		LogOut: d.personLogsOut})
+	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Kept: protected.New(d.cfg.Home), Invite: d.invitePerson,
+		Leave: d.personLeaves, LogOut: d.personLogsOut})
 	d.registerJoin(s)
 	stream.Register(s, d.hub)
 	s.DeclareCapabilities(func() map[string]any { return map[string]any{"patches": true} })

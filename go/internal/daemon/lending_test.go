@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/devices"
 )
 
@@ -52,6 +53,9 @@ func startsHeld(c *wsClient) any {
 func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *testing.T) {
 	d := startNet(t)
 	if _, err := d.db.Exec("INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := devices.KeepRole(protected.New(d.cfg.Home), "p2", "owner"); err != nil {
 		t.Fatal(err)
 	}
 	code, _ := pairCode(d.dev)

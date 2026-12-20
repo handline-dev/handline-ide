@@ -26,7 +26,8 @@ func (g unreadNet) Know(string) (bool, error) {
 func (unreadNet) Login(string, string, func()) (string, string, string, func(), bool, error) {
 	return "", "", "", nil, false, errUnread
 }
-func (unreadNet) Live(string) bool { return true }
+func (unreadNet) Live(string) bool  { return true }
+func (unreadNet) Owner(string) bool { return false }
 
 // A client takes the unpaired refusal as its device removed, so a devices read that fails never answers with it: the gate closes the
 // connection with no reply, and a hello's login answers a plain internal error, which says nothing of the token, and closes it.
