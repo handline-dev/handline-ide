@@ -177,6 +177,23 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       reason: 'Only the release run reports to Sentry, the sessions publish to npm, and the GitHub token is the app login now.',
       requested_by: ARCH,
     });
+    for (const name of ['SLACK_TOKEN', 'ASC_KEY_ID']) keepSecret(d.script.sessions, { target: CLIENT, name, runsOnly: false });
+    book.raise({
+      id: 927,
+      kind: 'secret',
+      agent: CLIENT,
+      title: `secrets for <@${CLIENT}>`,
+      diff: [`delete SLACK_TOKEN of <@${CLIENT}>`, `move ASC_KEY_ID of <@${CLIENT}> to runs only`].join('\n'),
+      secret: {
+        scope: 'agent',
+        names: [
+          { name: 'SLACK_TOKEN', op: 'remove', file: false, runs_only: false },
+          { name: 'ASC_KEY_ID', op: 'mode', file: false, runs_only: true, from_runs_only: false },
+        ],
+      },
+      reason: 'The Slack bot is gone, and only the upload run reads the key id.',
+      requested_by: CLIENT,
+    });
   },
   /** A context change with its file before and after, and a bundle whose steps each carry their change. */
   'proposal-context': (d) => {
