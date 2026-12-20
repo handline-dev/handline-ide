@@ -1,9 +1,12 @@
 package team
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,11 +14,13 @@ import (
 	"github.com/handline/handline/go/agentctl/agent"
 )
 
-// Found is a login already on this Mac, outside Handline: the vendor, its folder as ~/<name>, whether the vendor's
-// own check says it is logged in (nil: it cannot be told) and whether Adopt takes it.
+// Found is an agent CLI on this Mac and the login outside Handline it has or would have: the vendor, its folder as ~/<name>, whether
+// its command is on the PATH, whether the vendor's own check says it is logged in (nil: it cannot be told; false with no folder) and
+// whether Adopt takes it.
 type Found struct {
 	Vendor    string
 	Source    string
+	Installed bool
 	LoggedIn  *bool
 	Adoptable bool
 }
@@ -23,24 +28,56 @@ type Found struct {
 // discoverable is the vendors whose own folder in the person's home Discover looks in, and that folder; claude first.
 var discoverable = []struct{ vendor, dir string }{{"claude", ".claude"}, {"codex", ".codex"}}
 
-// Discover is each discoverable folder that exists, told from the vendor's credential check only, never a credential's content. A
-// vendor with no driver here yet is found with its login unknown and not adoptable.
+// lookPath is exec.LookPath, a variable so a test can say which commands are installed.
+var lookPath = exec.LookPath
+
+// Discover is a row for each discoverable vendor whose command is installed or whose folder exists, the logged-in ones first, told
+// from the vendor's credential check only, never a credential's content. A vendor with no driver here yet is found with its login
+// unknown and not adoptable.
 func Discover() []Found {
 	out := []Found{}
 	for _, d := range discoverable {
-		if st, err := os.Stat(filepath.Join(agent.UserHome(), d.dir)); err != nil || !st.IsDir() {
-			continue
+		f := Found{Vendor: d.vendor, Source: "~/" + d.dir, Installed: installed(d.vendor)}
+		a, driven := agent.Lookup(d.vendor)
+		if driven {
+			_, f.Adoptable = a.(agent.Sharable)
 		}
-		f := Found{Vendor: d.vendor, Source: "~/" + d.dir}
-		if a, ok := agent.Lookup(d.vendor); ok {
+		if st, err := os.Stat(filepath.Join(agent.UserHome(), d.dir)); err != nil || !st.IsDir() {
+			if !f.Installed {
+				continue
+			}
+			if err == nil || errors.Is(err, fs.ErrNotExist) { // a folder that cannot be looked at says nothing of its login
+				f.LoggedIn = new(false)
+			}
+		} else if driven {
 			if in, known := a.CredentialPresent(filepath.Join(agent.UserHome(), d.dir)); known {
 				f.LoggedIn = &in
 			}
-			_, f.Adoptable = a.(agent.Sharable)
 		}
 		out = append(out, f)
 	}
+	slices.SortStableFunc(out, func(a, b Found) int { return cmp.Compare(rank(a), rank(b)) })
 	return out
+}
+
+// rank orders Discover's rows: logged in first.
+func rank(f Found) int {
+	if f.LoggedIn != nil && *f.LoggedIn {
+		return 0
+	}
+	return 1
+}
+
+// installed is whether the vendor's command (its agent.Tool's, else its name) is on the PATH.
+func installed(vendor string) bool {
+	command := vendor
+	for _, t := range agent.Tools() {
+		if t.Vendor == vendor {
+			command = t.Command
+		}
+	}
+	_, err := lookPath(command)
+	return err == nil
 }
 
 // ErrNotAdoptable, ErrNoSource and ErrSourceLoggedOut are AdoptLink's refusals: a vendor whose login cannot be shared, a source

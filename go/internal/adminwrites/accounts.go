@@ -293,6 +293,9 @@ func (e *Env) freshLogin(_ *rpc.Conn, reply map[string]any) error {
 			if l.DeviceCode != "" {
 				reply["device_code"] = l.DeviceCode
 			}
+			if l.BrowserOpened {
+				reply["browser_opened"] = true
+			}
 		}
 	}
 	return nil

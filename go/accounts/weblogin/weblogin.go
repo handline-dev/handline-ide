@@ -58,6 +58,9 @@ type Login struct {
 	// DeviceCode is a device login's one-time code, for the person to type at URL: given by Start and ByID only while waiting, never by Of,
 	// Changed or a log.
 	DeviceCode string
+	// BrowserOpened: the CLI opened its own sign-in page in this machine's browser, which comes back to it by itself and ends the login
+	// with no code; URL is then the fallback page, whose code account.login_code brings back. Given by Start and ByID while waiting.
+	BrowserOpened bool
 	// Reason is why the login failed, one plain line; empty otherwise.
 	Reason string
 	// Seq numbers the moves of all logins in the order they were made, on a login handed to Changed; it is 0 elsewhere.
@@ -100,6 +103,7 @@ type run struct {
 	remoteID    string // its id there
 	state, url  string
 	givesCode   bool     // a device login: it prints a code to type at its URL and takes none back
+	opensPage   bool     // the CLI opens its own sign-in page here, which comes back to it by itself
 	deviceCode  string   // that code while waiting
 	reason      string   // why it failed, once it has
 	out, errs   lastLine // the last line the child printed on stdout, on stderr
@@ -167,7 +171,7 @@ func (m *Manager) StartIn(account, vendor, dir string) (Login, error) {
 		return Login{}, &Refusal{"the account's config directory cannot be made"}
 	}
 
-	r := &run{id: newID(), account: account, state: Waiting, givesCode: team.WebLoginGivesCode(vendor), ended: make(chan struct{})}
+	r := &run{id: newID(), account: account, state: Waiting, givesCode: team.WebLoginGivesCode(vendor), opensPage: team.WebLoginOpensBrowser(vendor), ended: make(chan struct{})}
 	r.cmd = exec.Command(bin, argv[1:]...)
 	r.cmd.Env = childEnv(vendor, dir)
 	r.cmd.Dir = dir
@@ -195,7 +199,7 @@ func (m *Manager) StartIn(account, vendor, dir string) (Login, error) {
 			m.mu.Unlock()
 			if waiting {
 				m.changed(account, moved)
-				return Login{ID: r.id, State: Waiting, URL: p.url, DeviceCode: p.code}, nil
+				return Login{ID: r.id, State: Waiting, URL: p.url, DeviceCode: p.code, BrowserOpened: r.opensPage}, nil
 			}
 			if why == "" {
 				why = "the login ended before it could be answered"
@@ -544,7 +548,9 @@ func (m *Manager) ByID(id string) (Login, bool) {
 	if r == nil {
 		return Login{}, false
 	}
-	return Login{ID: r.id, State: r.state, Account: r.account, Machine: r.node, URL: r.url, DeviceCode: r.deviceCode, Reason: r.reason}, true
+	opened := r.opensPage && r.state == Waiting
+	return Login{ID: r.id, State: r.state, Account: r.account, Machine: r.node, URL: r.url, DeviceCode: r.deviceCode, BrowserOpened: opened,
+		Reason: r.reason}, true
 }
 
 // Added says account was just added with nothing logged in: it is Unused until a login of it ends done. Only this daemon's memory keeps

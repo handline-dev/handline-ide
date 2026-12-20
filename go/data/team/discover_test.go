@@ -3,6 +3,7 @@ package team
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -36,15 +37,25 @@ type keyed struct{ sharer }
 
 func (keyed) CredentialFile() {}
 
+// onPath is the commands discoverHome's lookPath finds.
+var onPath = map[string]bool{}
+
 func discoverHome(t *testing.T) (home, user string) {
 	t.Helper()
 	home, user = newHome(t), t.TempDir()
-	was, wasList := agent.UserHome, discoverable
+	was, wasList, wasLook := agent.UserHome, discoverable, lookPath
 	agent.UserHome = func() string { return user }
+	onPath = map[string]bool{}
+	lookPath = func(c string) (string, error) {
+		if onPath[c] {
+			return "/bin/" + c, nil
+		}
+		return "", exec.ErrNotFound
+	}
 	discoverable = []struct{ vendor, dir string }{{"keyedcli", ".keyed"}, {"sharecli", ".share"}, {"nocli", ".nocli"}}
 	agent.Register(keyed{sharer{"keyedcli"}})
 	agent.Register(sharer{"sharecli"})
-	t.Cleanup(func() { agent.UserHome, discoverable = was, wasList })
+	t.Cleanup(func() { agent.UserHome, discoverable, lookPath = was, wasList, wasLook })
 	return home, user
 }
 
@@ -79,6 +90,32 @@ func TestDiscoverFindsTheFoldersThereAreAndTellsTheirLoginsFromTheVendorsCheck(t
 	os.WriteFile(filepath.Join(share, "unsure"), nil, 0o600)
 	if got := Discover(); got[1].LoggedIn != nil {
 		t.Fatalf("a check that cannot tell is null: %+v", got[1])
+	}
+}
+
+func TestDiscoverFindsAnInstalledToolWithNoFolderAndPutsTheLoggedInFirst(t *testing.T) {
+	_, user := discoverHome(t)
+	onPath["sharecli"] = true
+	got := Discover()
+	if len(got) != 1 || got[0].Vendor != "sharecli" || !got[0].Installed || got[0].LoggedIn == nil || *got[0].LoggedIn || !got[0].Adoptable {
+		t.Fatalf("installed, no folder: found, logged out: %+v", got)
+	}
+	if _, err := AdoptLink("sharecli", "~/.share"); !errors.Is(err, ErrSourceLoggedOut) {
+		t.Fatalf("an installed tool with no login is not adopted: %v", err)
+	}
+	mkdir(t, user, ".keyed")
+	if err := os.WriteFile(filepath.Join(mkdir(t, user, ".share"), "auth.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = Discover()
+	if len(got) != 2 || got[0].Vendor != "sharecli" || got[1].Vendor != "keyedcli" || got[1].Installed {
+		t.Fatalf("the logged-in one first, the rest in their order: %+v", got)
+	}
+	if err := os.WriteFile(filepath.Join(user, ".keyed", "auth.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Discover(); got[0].Vendor != "keyedcli" || got[1].Vendor != "sharecli" {
+		t.Fatalf("both logged in: in their order: %+v", got)
 	}
 }
 

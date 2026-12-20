@@ -31,6 +31,7 @@ func TestDiscoverAnswersTheLoginsFoundAndAdoptMakesAnAccountOfOne(t *testing.T) 
 	was := agent.UserHome
 	agent.UserHome = func() string { return user }
 	t.Cleanup(func() { agent.UserHome = was })
+	t.Setenv("PATH", t.TempDir()) // neither CLI installed: only a folder finds one
 	if prior, ok := agent.Lookup("codex"); ok {
 		t.Cleanup(func() { agent.Register(prior) })
 	}
@@ -47,7 +48,8 @@ func TestDiscoverAnswersTheLoginsFoundAndAdoptMakesAnAccountOfOne(t *testing.T) 
 		t.Fatalf("%v", found)
 	}
 	claude, cx := found[0].(map[string]any), found[1].(map[string]any)
-	if claude["vendor"] != "claude" || claude["source"] != "~/.claude" || claude["logged_in"] != true || claude["adoptable"] != false {
+	if claude["vendor"] != "claude" || claude["source"] != "~/.claude" || claude["logged_in"] != true || claude["adoptable"] != false ||
+		claude["installed"] != false {
 		t.Fatalf("claude: %v", claude)
 	}
 	if cx["vendor"] != "codex" || cx["source"] != "~/.codex" || cx["logged_in"] != false || cx["adoptable"] != true {

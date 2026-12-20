@@ -8,7 +8,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `accounts.list` | agent |  | `roster?`, `usage?` | `{accounts} & ReadCursor` | `bad_request` |  | `accounts`, fed by accounts |
 | `account.read_usage` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: read usage |
 | `account.add` | member | yes | `account?`, `vendor?`, `request_id` | `Accepted & {account}` | `refused`, `bad_request` | role, state | decided: add account |
-| `account.login` | member | yes | `account`, `machine?`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused`, `not_found` | role, state | decided: log in |
+| `account.login` | member | yes | `account`, `machine?`, `request_id` | `Accepted & {login_id, state, url, browser_opened, device_code}` | `refused`, `not_found` | role, state | decided: log in |
 | `account.login_cancel` | member | yes | `login_id`, `request_id` | `Accepted & {account_removed}` | `refused`, `not_found` | role | decided: cancel login |
 | `account.login_code` | member | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: send code |
 | `accounts.discover` | owner |  | none | `{found}` | `refused` |  | not cached |
@@ -47,7 +47,7 @@ Hand the one-time code from the authorize page to a login waiting for it. The co
 
 ### `accounts.discover`
 
-Logins already on this Mac, outside Handline, that an account could use: ~/.claude and ~/.codex. Read from each vendor's own login check only (claude auth status, codex login status, under that folder): never a credential's content. Owner only.
+The agent CLIs on this Mac (Claude Code, Codex) and the login outside Handline each has, that an account could use. Read from each vendor's own login check only (claude auth status, codex login status, under that folder): never a credential's content. Owner only.
 
 ### `account.adopt`
 

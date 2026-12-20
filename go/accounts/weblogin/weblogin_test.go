@@ -157,7 +157,7 @@ func TestStartAnswersTheURLAndOnlyThat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.URL != fakeURL || l.State != Waiting || !strings.HasPrefix(l.ID, "login_") {
+	if l.URL != fakeURL || l.State != Waiting || !strings.HasPrefix(l.ID, "login_") || !l.BrowserOpened {
 		t.Fatalf("got %+v", l)
 	}
 	if got := r.m.Of("main"); got == nil || got.URL != fakeURL || got.ID != l.ID {

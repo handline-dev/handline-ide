@@ -37,7 +37,7 @@ func (e *Env) accountsDiscover(*rpc.Conn, map[string]any) (any, error) {
 		if f.LoggedIn != nil {
 			in = *f.LoggedIn
 		}
-		found = append(found, map[string]any{"vendor": f.Vendor, "source": f.Source, "logged_in": in, "adoptable": f.Adoptable})
+		found = append(found, map[string]any{"vendor": f.Vendor, "source": f.Source, "installed": f.Installed, "logged_in": in, "adoptable": f.Adoptable})
 	}
 	return map[string]any{"found": found}, nil
 }

@@ -470,6 +470,8 @@ export interface AccountsMethods {
     state: "waiting";
     /** Claude: the authorize URL the CLI printed; the person opens it and brings the code back with account.login_code. Codex: the device page; the person opens it and types device_code there, and nothing comes back. */
     url: string;
+    /** True for a claude login on this daemon's own machine: the CLI asks that machine to open its sign-in page in the browser itself, and that page returns to the CLI on localhost, so one Authorize there ends the login (waiting, then done) with no account.login_code. A client on this machine opens no second page, but keeps url in view as the fallback for a browser that did not open (no screen session, another user): that page gives a code account.login_code brings back. A client on another machine ignores it. Absent otherwise. */
+    browser_opened?: boolean;
     /** Codex only: the one-time code the CLI printed, for the person to type at url. Absent for claude. Kept in memory for the login only: never in an event, a log, the login row or the kept reply a retry gets. */
     device_code?: string;
   } };
@@ -487,13 +489,15 @@ export interface AccountsMethods {
   request_id: RequestId;
 }; result: Accepted };
   "accounts.discover": { params: { [key: string]: unknown }; result: {
-    /** One row per folder that exists, claude first; empty when there is none. */
+    /** One row per vendor whose command is installed or whose folder exists: the logged-in ones first, then claude before codex; empty when there is none. */
     found: {
       /** claude or codex. */
       vendor: string;
       /** The folder the login lives in, as ~/.codex; what account.adopt takes. */
       source: string;
-      /** Whether the vendor's own check says it is logged in; null when it cannot be told. */
+      /** Whether the vendor's command is on the daemon's PATH. A row that is not installed is there for its folder. */
+      installed: boolean;
+      /** Whether the vendor's own check says it is logged in; false when its folder is not there; null when it cannot be told. The rows logged in are the ones a client picks to use. */
       logged_in: boolean | null;
       /** Whether account.adopt takes it: true for codex. A Claude login is keyed by its config folder, so a client shows it as found and the account logs in again. */
       adoptable: boolean;

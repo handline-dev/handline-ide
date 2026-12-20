@@ -1,5 +1,5 @@
 // The fake daemon's accounts: gauges, who is on each, and the settings the page edits, on the accounts topic.
-import type { Account, Person, Timestamp } from '@handline/contract';
+import type { Account, Methods, Person, Timestamp } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
 import { FIVE_S, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
@@ -17,13 +17,8 @@ function checkName(name: unknown): void {
     throw invalidParams('bad account name', 'account');
 }
 
-/** A login found on this Mac outside Handline (accounts.discover). */
-export interface FoundLogin {
-  vendor: string;
-  source: string;
-  logged_in: boolean | null;
-  adoptable: boolean;
-}
+/** A tool and its login found on this Mac outside Handline (accounts.discover). */
+export type FoundLogin = Methods['accounts.discover']['result']['found'][number];
 
 /** What the accounts need of the daemon that hosts them: to emit on their topic, and the agents' fixtures. */
 interface Host {
@@ -270,8 +265,8 @@ export class FakeAccounts {
 
   /** What accounts.discover finds: a logged-in Claude and Codex at home. A test sets it to show other cases. */
   found: FoundLogin[] = [
-    { vendor: 'claude', source: '~/.claude', logged_in: true, adoptable: false },
-    { vendor: 'codex', source: '~/.codex', logged_in: true, adoptable: true },
+    { vendor: 'claude', source: '~/.claude', installed: true, logged_in: true, adoptable: false },
+    { vendor: 'codex', source: '~/.codex', installed: true, logged_in: true, adoptable: true },
   ];
 
   /** account.adopt: a codex account sharing a found codex login, logged in at once. */

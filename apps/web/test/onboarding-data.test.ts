@@ -56,8 +56,8 @@ describe('aiRows', () => {
 
   it('offers claude and codex only, with what was found on this Mac', () => {
     const found = [
-      { vendor: 'claude', source: '~/.claude', logged_in: true, adoptable: false },
-      { vendor: 'codex', source: '~/.codex', logged_in: true, adoptable: true },
+      { vendor: 'claude', source: '~/.claude', installed: true, logged_in: true, adoptable: false },
+      { vendor: 'codex', source: '~/.codex', installed: true, logged_in: true, adoptable: true },
     ];
     const rows = aiRows({ vendors, found, accounts: [], shown: BOTH });
     expect(rows.map((r) => [r.vendor, r.state, r.source, r.adoptable, r.installed])).toEqual([
@@ -66,7 +66,7 @@ describe('aiRows', () => {
     ]);
   });
   it('prefers a ready account, then one logging in, over a found login', () => {
-    const found = [{ vendor: 'codex', source: '~/.codex', logged_in: true, adoptable: true }];
+    const found = [{ vendor: 'codex', source: '~/.codex', installed: true, logged_in: true, adoptable: true }];
     const rows = aiRows({
       vendors,
       found,
@@ -82,7 +82,7 @@ describe('aiRows', () => {
     ]);
   });
   it('shows nothing found for a folder whose login is out, and keeps an account made earlier for the next login', () => {
-    const found = [{ vendor: 'codex', source: '~/.codex', logged_in: false, adoptable: true }];
+    const found = [{ vendor: 'codex', source: '~/.codex', installed: true, logged_in: false, adoptable: true }];
     const [, codex] = aiRows({
       vendors,
       found,

@@ -59,7 +59,7 @@ func TestADeviceLoginAnswersItsURLAndCodeAndTakesNoCodeBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.URL != deviceURL || l.DeviceCode != fakeCode || l.State != Waiting {
+	if l.URL != deviceURL || l.DeviceCode != fakeCode || l.State != Waiting || l.BrowserOpened {
 		t.Fatalf("got %+v", l)
 	}
 	if got, _ := r.m.ByID(l.ID); got.DeviceCode != fakeCode {

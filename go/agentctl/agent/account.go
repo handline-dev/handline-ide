@@ -46,6 +46,12 @@ type DeviceCodeLogin interface {
 	DeviceCodeLogin() bool
 }
 
+// BrowserLogin is an Account whose web login opens its own sign-in page in the browser of the machine it runs on, a page that returns
+// to the CLI on localhost and ends the login with no code; the URL it prints is the fallback page, which gives a code to bring back.
+type BrowserLogin interface {
+	WebLoginOpensBrowser() bool
+}
+
 var (
 	accountsMu sync.Mutex
 	accounts   = map[string]Account{}

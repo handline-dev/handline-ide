@@ -39,7 +39,7 @@ func TestAccountLoginAnswersTheURLAndKeepsItOutOfTheRecord(t *testing.T) {
 	}
 	res := r.result(r.one("account.login", `{"account":"main","request_id":"l1"}`))
 	id, _ := res["login_id"].(string)
-	if res["url"] != loginURL || res["state"] != "waiting" || id == "" {
+	if res["url"] != loginURL || res["state"] != "waiting" || id == "" || res["browser_opened"] != true {
 		t.Fatalf("%v", res)
 	}
 	var kept string
@@ -85,7 +85,7 @@ func TestACodexLoginAnswersItsDeviceCodeOnlyToItsStarterAndTakesNoCode(t *testin
 	t.Cleanup(r.e.Logins.Close)
 	Register(r.srv, r.e)
 	res := r.result(r.one("account.login", `{"account":"main","request_id":"x1"}`))
-	if res["url"] != "https://auth.example/codex/device" || res["device_code"] != "AB12-CD3EF" {
+	if res["url"] != "https://auth.example/codex/device" || res["device_code"] != "AB12-CD3EF" || res["browser_opened"] != nil {
 		t.Fatalf("%v", res)
 	}
 	var kept string

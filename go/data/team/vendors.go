@@ -72,6 +72,12 @@ func WebLoginGivesCode(vendor string) bool {
 	return ok && d.DeviceCodeLogin()
 }
 
+// WebLoginOpensBrowser is whether the vendor's web login opens its own sign-in page, which comes back by itself (agent.BrowserLogin).
+func WebLoginOpensBrowser(vendor string) bool {
+	b, ok := facts(vendor).(agent.BrowserLogin)
+	return ok && b.WebLoginOpensBrowser()
+}
+
 // LocalLimits is whether the vendor's CLI keeps its account's limits in its own files (agent.LocalMeter).
 func LocalLimits(vendor string) bool {
 	_, ok := facts(vendor).(agent.LocalMeter)
