@@ -15,8 +15,8 @@ type TaskBranch struct {
 	Repo, Branch, Tip string
 	RemovedTip        string // the tip removed, "" while nothing was
 	Owner             string // the task's assignee, whose person's GitHub origin's copy is removed as
-	Done              bool   // done, not discarded or merged into another
-	ClosedAt          int64  // when it was done or discarded
+	Done              bool   // done, not discarded: read of the task that carries it when it was merged into another
+	ClosedAt          int64  // when it was done or discarded, as Done
 }
 
 // recordTaskBranch keeps c's branch among its task's branches, its tip the one read now; a removal marked on it before is cleared, as
@@ -31,20 +31,37 @@ func recordTaskBranch(q Q, c RecordedChange, at int64) error {
 	return err
 }
 
-const taskBranchColumns = "SELECT b.task_id, b.repo, b.branch, b.tip, b.removed_tip, t.owner, " +
+// carriers maps a task merged into another to the task that carries its work now: the first open one along its merges, else the last.
+// The cap stops a loop of merges a reopen could leave.
+const carriers = "WITH RECURSIVE chain(id, at, depth) AS (SELECT k.id, k.merged_into, 1 FROM tasks k WHERE k.merged_into IS NOT NULL AND NOT (" + taskOpenK + ") " +
+	"UNION SELECT chain.id, k.merged_into, chain.depth + 1 FROM chain JOIN tasks k ON k.id = chain.at " +
+	"WHERE k.merged_into IS NOT NULL AND NOT (" + taskOpenK + ") AND chain.depth < 50), " +
+	"carrier(id, target) AS (SELECT id, at FROM (SELECT id, at, MAX(depth) FROM chain GROUP BY id)) "
+
+// byCarrier joins rows of a task (its id in col) to t, the task that carries its work (itself unless merged), as a task merged into
+// another lives and closes with it.
+func byCarrier(col string) string {
+	return "LEFT JOIN carrier c ON c.id = " + col + " JOIN tasks t ON t.id = COALESCE(c.target, " + col + ") "
+}
+
+const taskBranchColumns = carriers + "SELECT b.task_id, b.repo, b.branch, b.tip, b.removed_tip, o.owner, " +
 	"t.done_evidence IS NOT NULL AND t.discarded_by IS NULL, COALESCE(t.discarded_at, t.done_at, t.closed_at, 0) " +
-	"FROM task_branches b JOIN tasks t ON t.id = b.task_id "
+	"FROM task_branches b JOIN tasks o ON o.id = b.task_id "
 
-const taskOpen = "t.done_evidence IS NULL AND t.discarded_by IS NULL"
+const (
+	taskOpen  = "t.done_evidence IS NULL AND t.discarded_by IS NULL"
+	taskOpenK = "k.done_evidence IS NULL AND k.discarded_by IS NULL"
+)
 
-// ClosedTaskBranches are the branches of closed tasks not yet removed, oldest task first.
+// ClosedTaskBranches are the branches of closed tasks not yet removed, oldest task first. A task merged into another is read as the task
+// that carries it (byCarrier) here and in every read below: its branches stay while that task is open.
 func ClosedTaskBranches(q Q) ([]TaskBranch, error) {
-	return taskBranches(q, taskBranchColumns+"WHERE b.removed_at IS NULL AND NOT ("+taskOpen+") ORDER BY b.task_id, b.at")
+	return taskBranches(q, taskBranchColumns+byCarrier("b.task_id")+"WHERE b.removed_at IS NULL AND NOT ("+taskOpen+") ORDER BY b.task_id, b.at")
 }
 
 // ReopenedTaskBranches are the branches of open tasks that a removal was marked on: a task reopened after its branches went.
 func ReopenedTaskBranches(q Q) ([]TaskBranch, error) {
-	return taskBranches(q, taskBranchColumns+"WHERE (b.removed_tip != '' OR b.removed_at IS NOT NULL) AND "+taskOpen+" ORDER BY b.task_id, b.at")
+	return taskBranches(q, taskBranchColumns+byCarrier("b.task_id")+"WHERE (b.removed_tip != '' OR b.removed_at IS NOT NULL) AND "+taskOpen+" ORDER BY b.task_id, b.at")
 }
 
 func taskBranches(q Q, query string) ([]TaskBranch, error) {
@@ -57,7 +74,7 @@ func taskBranches(q Q, query string) ([]TaskBranch, error) {
 
 // HeldTaskBranches are the branches an open task recorded, by folder then branch: a closed task's branch of the same name is kept for it.
 func HeldTaskBranches(q Q) (map[string]map[string]bool, error) {
-	rows, err := q.Query("SELECT b.repo, b.branch FROM task_branches b JOIN tasks t ON t.id = b.task_id WHERE " + taskOpen)
+	rows, err := q.Query(carriers + "SELECT b.repo, b.branch FROM task_branches b " + byCarrier("b.task_id") + "WHERE " + taskOpen)
 	if err != nil {
 		return nil, err
 	}
@@ -87,8 +104,8 @@ type ClosedKeys struct {
 // ClosedTaskKeys reads ClosedKeys, the keep starting at keptSince.
 func ClosedTaskKeys(q Q, keptSince int64) (ClosedKeys, error) {
 	out := ClosedKeys{Old: map[gitrun.AuthorKey]bool{}, Recent: map[int64][]gitrun.AuthorKey{}}
-	rows, err := q.Query("SELECT c.task_id, c.author_date, c.author_email, COALESCE(t.discarded_at, t.done_at, t.closed_at, 0) <= ?, "+
-		"t.done_evidence IS NOT NULL AND t.discarded_by IS NULL FROM task_change_commits c JOIN tasks t ON t.id = c.task_id WHERE NOT ("+taskOpen+")", keptSince)
+	rows, err := q.Query(carriers+"SELECT m.task_id, m.author_date, m.author_email, COALESCE(t.discarded_at, t.done_at, t.closed_at, 0) <= ?, "+
+		"t.done_evidence IS NOT NULL AND t.discarded_by IS NULL FROM task_change_commits m "+byCarrier("m.task_id")+"WHERE NOT ("+taskOpen+")", keptSince)
 	if err != nil {
 		return out, err
 	}
