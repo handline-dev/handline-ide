@@ -56,7 +56,6 @@ export const SETTINGS = {
   "tint": { label: "Tint", group: "Workspace", scopes: ["workspace"], kind: "int", min: 0, max: 5, default: null, effect: "none" },
   "on": { label: "On", group: "Devices", scopes: ["device"], kind: "bool", default: true, effect: "none" },
   "cpu_limit_pct": { label: "CPU limit", group: "Devices", scopes: ["device"], kind: "int", choices: [25,50,75], min: 0, default: null, effect: "none" },
-  "update_with_main": { label: "Update other Macs with the main", group: "Devices", scopes: ["cluster"], kind: "bool", default: false, surface: true, effect: "none" },
   "sharing": { label: "Sharing", group: "Sharing", scopes: ["cluster"], kind: "choice", choices: ["always","busy","never"], default: "busy", effect: "none" },
   "lend": { label: "Lend to the main Mac", group: "Sharing", scopes: ["device"], kind: "choice", choices: ["idle","always","never"], default: null, effect: "none" },
   "label": { label: "Alias", group: "Account", scopes: ["account"], kind: "text", default: "", effect: "none" },

@@ -2044,7 +2044,7 @@
       },
       "app_update": {
        "type": "object",
-       "description": "To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), idle (by itself once no agent turn runs there and no Handline window is open), or due (by itself once no agent turn runs there, windows open or not: its Handline is too old for the master, or the cluster's update_with_main is on and the machine is the main's person's). The runner holds idle and due back as none while an agent turn runs there. The app starts again on it; sessions there go on."
+       "description": "To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), idle (by itself once no agent turn runs there and no Handline window is open), or due (by itself once no agent turn runs there, windows open or not: its Handline is too old for the master, or the machine is the main's person's: a machine with no person counts as the first owner's). The runner holds idle and due back as none while an agent turn runs there. The app starts again on it; sessions there go on."
       }
      },
      "required": [

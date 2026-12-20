@@ -203,7 +203,6 @@ var Defs = []Def{
 	// Devices: a machine's node row
 	Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
-	surface(cfg(config.UpdateWithMain.Key, "Update other Macs with the main", "Devices", only)),
 	// Sharing: heavy runs of the main machine's on lent machines
 	cfg(config.Sharing.Key, "Sharing", "Sharing", only),
 	Def{Key: LendKey, Label: "Lend to the main Mac", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: LendChoices, store: storeNode},

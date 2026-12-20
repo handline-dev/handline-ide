@@ -382,8 +382,6 @@ export type RequestId = string;
 export type SettingsValues = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). */
   dev_mode?: boolean;
-  /** The other Macs of the main's person (a Mac with no person counts as the first owner's) install the main's release once no agent turn runs there, windows open or not (node.heartbeat's app_update install due); off, the default, once no Handline window is open there either (idle). Another person's Mac, a second owner's too, stays on idle either way. Applied at its next heartbeat, without a restart. */
-  update_with_main?: boolean;
   /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). */
   push_allow?: boolean;
   /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). */
@@ -426,8 +424,6 @@ export type SettingsValues = {
 export type SettingsChanges = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default). */
   dev_mode?: boolean | null;
-  /** The other Macs of the main's person (a Mac with no person counts as the first owner's) install the main's release once no agent turn runs there, windows open or not (node.heartbeat's app_update install due); off, the default, once no Handline window is open there either (idle). Another person's Mac, a second owner's too, stays on idle either way. Applied at its next heartbeat, without a restart. null removes the key (back to the default). */
-  update_with_main?: boolean | null;
   /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
   push_allow?: boolean | null;
   /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */

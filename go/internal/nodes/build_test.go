@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/runner"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -188,10 +187,10 @@ func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) 
 	}
 }
 
-// With update_with_main on, a Mac of the master's person behind the master installs its release windows open or not (due), a row with
-// no person read as the first owner's; another person's, a second owner included, still waits for no open window (idle), and an app on
-// the master's release is told nothing to install.
-func TestUpdateWithMainInstallsTheMainPersonsMacsWindowsOpenOrNot(t *testing.T) {
+// A Mac of the master's person behind the master installs its release windows open or not (due), a row with no person read as the
+// first owner's; another person's, a second owner included, still waits for no open window (idle), and an app on the master's release
+// is told nothing to install.
+func TestTheMainPersonsMacsInstallTheMainsReleaseWindowsOpenOrNot(t *testing.T) {
 	r := registry(t)
 	r.Self = "main"
 	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0), (3, 'Lee', 'owner', 0)",
@@ -212,31 +211,25 @@ func TestUpdateWithMainInstallsTheMainPersonsMacsWindowsOpenOrNot(t *testing.T) 
 		}
 		return u.Install
 	}
-	if got := install(behind); got != runner.InstallIdle {
-		t.Fatalf("off, the main person's Mac: %q", got)
-	}
-	if err := os.WriteFile(paths.ConfigFile(r.Home), []byte("update_with_main: true\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	if got := install(behind); got != runner.InstallDue {
-		t.Fatalf("on, the main person's Mac: %q", got)
+		t.Fatalf("the main person's Mac: %q", got)
 	}
 	if got := install(installed); got != "" {
-		t.Fatalf("on, an app on the master's release: %q", got)
+		t.Fatalf("an app on the master's release: %q", got)
 	}
 	for _, c := range []struct{ person, want string }{{"2", runner.InstallIdle}, {"3", runner.InstallIdle}, {"NULL", runner.InstallDue}} {
 		if _, err := r.DB.Exec("UPDATE nodes SET person = " + c.person + " WHERE id = 'n1'"); err != nil {
 			t.Fatal(err)
 		}
 		if got := install(behind); got != c.want {
-			t.Fatalf("on, a Mac of person %s: %q, want %q", c.person, got, c.want)
+			t.Fatalf("a Mac of person %s: %q, want %q", c.person, got, c.want)
 		}
 	}
 	if _, err := r.DB.Exec("UPDATE nodes SET person = 3 WHERE id = 'main'"); err != nil {
 		t.Fatal(err)
 	}
 	if got := install(behind); got != runner.InstallIdle {
-		t.Fatalf("on, the first owner's Mac under a master of another owner: %q", got)
+		t.Fatalf("the first owner's Mac under a master of another owner: %q", got)
 	}
 }
 
