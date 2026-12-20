@@ -62,6 +62,8 @@ export const joining = ({ open: on, joined = false }: { open: boolean; joined?: 
   emit();
 };
 export const useModePickOpen = () => useSyncExternalStore(subscribe, () => picking && !inviting);
+/** Till the first screen's pick, Join with a link open or not: the bar shows no mode yet. */
+export const useModeUnpicked = () => useSyncExternalStore(subscribe, () => picking);
 const useKept = () => useSyncExternalStore(subscribe, () => kept);
 const useNotify = () => useSyncExternalStore(subscribe, () => notify);
 

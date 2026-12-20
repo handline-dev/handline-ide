@@ -34,8 +34,6 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     lastWhy = typeof why === 'string' ? why : null;
     tokenListeners.forEach((f) => f(t, lastWhy));
   });
-  const webTabListeners = new Set<(n: ShellWebTabNotice) => void>();
-  ipc.on(CHANNELS.webTabNotice, (_e, n) => webTabListeners.forEach((f) => f(n as ShellWebTabNotice)));
   const call = invoker(ipc);
   // The shell sends the update state, the daemon's and the clusters' on every change; the last one is kept for a later listener.
   const update = kept<ShellUpdate>(ipc, CHANNELS.update);
@@ -52,6 +50,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     api: 1,
     zoom,
     minSize: (s) => call(CHANNELS.minSize, s),
+    appMode: (m) => call(CHANNELS.appMode, m),
     openPath: (a) => call(CHANNELS.openPath, a),
     openIn: (a) => call(CHANNELS.openIn, a),
     openInApps: () => call(CHANNELS.openInApps),
@@ -69,10 +68,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     webDownloadShow: (name) => call(CHANNELS.webDownloadShow, name),
     webDownloadsOpen: () => call(CHANNELS.webDownloadsOpen),
     webRoute: (a) => call(CHANNELS.webRoute, a),
-    onWebTabNotice(cb) {
-      webTabListeners.add(cb);
-      return () => void webTabListeners.delete(cb);
-    },
+    onWebTabNotice: pushed<ShellWebTabNotice>(ipc, CHANNELS.webTabNotice),
     deviceShot: (a) => call(CHANNELS.deviceShot, a),
     deviceTap: (a) => call(CHANNELS.deviceTap, a),
     deviceList: () => call(CHANNELS.deviceList),
@@ -189,10 +185,10 @@ function invoker(ipc: Ipc) {
   };
 }
 
-/** A channel the shell pushes on with no value: each listener hears each push until it stops listening. */
-function pushed(ipc: Ipc, channel: string): (cb: () => void) => () => void {
-  const listeners = new Set<() => void>();
-  ipc.on(channel, () => listeners.forEach((f) => f()));
+/** A channel the shell pushes on: each listener hears each push, with its value if it has one, until it stops listening. */
+function pushed<T = void>(ipc: Ipc, channel: string): (cb: (v: T) => void) => () => void {
+  const listeners = new Set<(v: T) => void>();
+  ipc.on(channel, (_e, v) => listeners.forEach((f) => f(v as T)));
   return (cb) => {
     listeners.add(cb);
     return () => void listeners.delete(cb);

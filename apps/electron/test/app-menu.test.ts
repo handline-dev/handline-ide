@@ -1,9 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenu, GO_SCREENS, type MenuActions } from '#src/app-menu.ts';
+import { appMenu, GO_SCREENS, modeSaid, type AppMode, type MenuActions } from '#src/app-menu.ts';
 
-const NONE: Omit<MenuActions, 'mac'> = { go: () => undefined, closeTab: () => undefined, reopenTab: () => undefined, web: () => undefined };
+const NONE: Omit<MenuActions, 'mac'> = {
+  go: () => undefined,
+  switchMode: () => undefined,
+  closeTab: () => undefined,
+  reopenTab: () => undefined,
+  web: () => undefined,
+};
 
 const labels = (m: MenuItemConstructorOptions[]) => m.map((i) => i.label);
 const sub = (m: MenuItemConstructorOptions[], label: string) =>
@@ -103,4 +109,43 @@ test('off a Mac Back and Forward are Alt-Left and Alt-Right', () => {
   const go = sub(appMenu({ ...NONE, mac: false }), 'Go');
   assert.equal(go.find((i) => i.label === 'Back')?.accelerator, 'Alt+Left');
   assert.equal(go.find((i) => i.label === 'Forward')?.accelerator, 'Alt+Right');
+});
+
+test("View leads with IDE and Town on Ctrl-Cmd-1 and 2, the page's mode checked, and none checked or enabled before the first pick", () => {
+  const seen: AppMode[] = [];
+  const view = (mode: AppMode | null) => sub(appMenu({ ...NONE, mac: true, mode, switchMode: (m) => seen.push(m) }), 'View').slice(0, 2);
+  assert.deepEqual(
+    view('town').map((i) => [i.label, i.type, i.accelerator, i.checked]),
+    [
+      ['IDE', 'checkbox', 'Ctrl+Cmd+1', false],
+      ['Town', 'checkbox', 'Ctrl+Cmd+2', true],
+    ],
+  );
+  assert.deepEqual(
+    view(null).map((i) => [i.checked, i.enabled]),
+    [
+      [false, false],
+      [false, false],
+    ],
+  );
+  for (const i of view('ide')) (i.click as () => void)();
+  assert.deepEqual(seen, ['ide', 'town']);
+  const other = sub(appMenu({ ...NONE, mac: false }), 'View').slice(0, 2);
+  assert.deepEqual(
+    other.map((i) => i.accelerator),
+    ['Ctrl+Alt+1', 'Ctrl+Alt+2'],
+  );
+});
+
+test('the mode the page says reaches the menu only from the app window, and only as ide, town or null', () => {
+  const origin = 'http://127.0.0.1:1';
+  const window = { senderFrame: { url: `${origin}/`, parent: null } };
+  const got: (AppMode | null)[] = [];
+  const say = (e: typeof window, arg: unknown) => modeSaid({ e, origin, arg, apply: (m) => got.push(m) }).ok;
+  assert.equal(say(window, 'town'), true);
+  assert.equal(say(window, null), true);
+  assert.equal(say(window, 'tow'), false);
+  assert.equal(say(window, undefined), false);
+  assert.equal(say({ senderFrame: { url: 'https://example.com/', parent: null } }, 'ide'), false);
+  assert.deepEqual(got, ['town', null]);
 });

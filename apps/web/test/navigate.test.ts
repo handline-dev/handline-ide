@@ -12,6 +12,12 @@ describe('where a navigate from the shell goes', () => {
     expect(at('stats')).toEqual({ to: 'page', opens: 'usage', label: 'Usage' });
   });
 
+  it("switches the mode by View's IDE and Town, and nothing for another id", () => {
+    expect(at('mode', 'ide')).toEqual({ to: 'mode', mode: 'ide' });
+    expect(at('mode', 'town')).toEqual({ to: 'mode', mode: 'town' });
+    expect(at('mode', 'other')).toBeNull();
+  });
+
   it('opens a notice of a machine in Settings > Devices and of an account in Usage', () => {
     expect(at('devices', '', 'notice')).toEqual({ to: 'settings', section: 'devices' });
     expect(at('usage', '', 'notice')).toEqual({ to: 'page', opens: 'usage', label: 'Usage' });

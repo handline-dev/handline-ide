@@ -10,6 +10,7 @@ import { doorsOf, type Door, type OfferInput } from '#src/mode.ts';
 
 export const CHANNELS = {
   minSize: 'handline:minSize',
+  appMode: 'handline:appMode',
   navigate: 'handline:navigate',
   fullScreen: 'handline:full-screen',
   wake: 'handline:wake',

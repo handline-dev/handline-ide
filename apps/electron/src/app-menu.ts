@@ -1,6 +1,33 @@
 // The application menu as plain data, so a test can read it; main.ts hands it to Electron's Menu.
 import type { MenuItemConstructorOptions } from 'electron';
+import type { Fail } from '@handline/app-core/shared';
+import { bad, fromWindow, type Sender } from '#src/bridge.ts';
 import type { WebAct } from '#src/web-chrome.ts';
+
+/** The app's two modes, as View lists them: the IDE and the town over the whole window. */
+export type AppMode = 'ide' | 'town';
+const MODES = [
+  { label: 'IDE', mode: 'ide', key: '1' },
+  { label: 'Town', mode: 'town', key: '2' },
+] as const;
+
+/** Gives `apply` the mode the page said it is in (null before the first screen's pick), when it came from the app window. */
+export function modeSaid({
+  e,
+  origin,
+  arg,
+  apply,
+}: {
+  e: Sender;
+  origin: string;
+  arg: unknown;
+  apply: (mode: AppMode | null) => void;
+}): { ok: true } | Fail<'bad_request'> {
+  if (!fromWindow(e, origin)) return bad('not from the app window');
+  if (arg !== 'ide' && arg !== 'town' && arg !== null) return bad("appMode takes 'ide', 'town' or null");
+  apply(arg);
+  return { ok: true };
+}
 
 /** The screens the Go menu opens, with the page route each one is. */
 export const GO_SCREENS = [
@@ -19,6 +46,10 @@ export interface MenuActions {
   reopenTab(): void;
   /** A browser key on the web tab's page that has the focus; byKey: pressed, not clicked. */
   web(act: WebAct, how: { byKey: boolean }): void;
+  /** Opens the window if it is closed, then switches the page to this mode. */
+  switchMode(mode: AppMode): void;
+  /** The mode the page said it is in, checked in View; null before the first screen's pick. */
+  mode?: AppMode | null;
   /** Where the app is a Mac app: the name leads the menu bar. */
   mac: boolean;
   /** A dev run (not the packaged app): View has Toggle Developer Tools. */
@@ -80,6 +111,16 @@ export function appMenu(a: MenuActions): MenuItemConstructorOptions[] {
     {
       label: 'View',
       submenu: [
+        ...MODES.map((m): MenuItemConstructorOptions => ({
+          label: m.label,
+          type: 'checkbox',
+          checked: a.mode === m.mode,
+          // Before the first screen's pick the page has no mode to switch: the pick is made there.
+          enabled: !!a.mode,
+          accelerator: a.mac ? `Ctrl+Cmd+${m.key}` : `Ctrl+Alt+${m.key}`,
+          click: () => a.switchMode(m.mode),
+        })),
+        { type: 'separator' },
         { role: 'reload' },
         { type: 'separator' },
         // The roles' keys and steps, on the web tab's page where it has the focus.

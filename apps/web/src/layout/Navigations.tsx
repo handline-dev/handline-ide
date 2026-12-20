@@ -1,11 +1,14 @@
-// The page's one reader of the shell's navigate (navigate.ts says where each goes). A join link is taken at once; the rest wait until the
-// app is up to open them, through goPage, goAgent and goAgents, so in Town mode they land in the town as any other going does.
+// The page's one reader of the shell's navigate (navigate.ts says where each goes). A join link and a mode are taken at once; the rest wait
+// until the app is up to open them, through goPage, goAgent and goAgents, so in Town mode they land in the town as any other going does.
+// It also tells the shell the mode, for View's IDE and Town to check the one on.
 import { useEffect } from 'react';
 import { joinWithLink } from '#src/connection/join.tsx';
+import { setAppMode, useAppMode } from '#src/layout/appMode.ts';
 import { routeOf, type Route } from '#src/layout/navigate.ts';
 import { goAgent, goAgents, goPage } from '#src/layout/openTab.tsx';
 import { bridge } from '#src/layout/historyBridge.ts';
 import { nav } from '#src/layout/nav.ts';
+import { useModeUnpicked } from '#src/onboarding/data/progress.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { shell } from '#src/shell.ts';
 
@@ -15,12 +18,13 @@ let waiting: Route[] = [];
 
 function take(r: Route) {
   if (r.to === 'join') void joinWithLink(r.link);
+  else if (r.to === 'mode') setAppMode(r.mode);
   else if (!up) waiting.push(r);
   else if (r.to === 'settings') openSettings(r.section ? { section: r.section } : {});
   else go(r);
 }
 
-function go(r: Exclude<Route, { to: 'join' | 'settings' }>) {
+function go(r: Exclude<Route, { to: 'join' | 'mode' | 'settings' }>) {
   if (r.to === 'agent') goAgent(r.key);
   else if (r.to === 'agents') goAgents();
   else goPage(r.opens, r.label);
@@ -28,6 +32,9 @@ function go(r: Exclude<Route, { to: 'join' | 'settings' }>) {
 
 /** Mounted once at the root, outside the app, so a join link works before the app is up. */
 export function Navigations() {
+  const mode = useAppMode();
+  const unpicked = useModeUnpicked();
+  useEffect(() => void shell()?.appMode?.(unpicked ? null : mode), [mode, unpicked]);
   useEffect(
     () =>
       shell()?.onNavigate?.((to) => {

@@ -145,6 +145,8 @@ export interface ShellApi {
   voice?: ShellVoice;
   /** The least size the window may be resized to, so the layout's panes keep their minimum. Absent from a shell without windows. */
   minSize?(s: { width: number; height: number }): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** The mode the app is in, for the View menu to check; null before the first screen's pick. Absent from a shell without a menu. */
+  appMode?(mode: 'ide' | 'town' | null): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Open a path a message holds in the default app, or reveal it when it is something that runs. Absent in a shell that lacks it. */
   openPath?(a: {
     path: string;

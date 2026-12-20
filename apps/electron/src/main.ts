@@ -431,7 +431,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       await board.load(win);
     };
     links.serve((url) => void (url ? openTo(openWindow, live, { screen: 'join', id: url, event: 'open-url' }) : openWindow()));
-    setMenu(openWindow, () => live()?.webContents, webAct);
+    setMenu({ origin, openWindow, page: () => live()?.webContents, web: webAct });
     // The app lives in the tray: closing the last window leaves it running.
     app.on('activate', () => void openWindow());
     app.on('window-all-closed', () => undefined);

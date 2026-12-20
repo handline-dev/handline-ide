@@ -1,6 +1,7 @@
-// What the shell's navigate means on the page: the app menu (Go, Settings), the tray and a clicked notice each name a screen and maybe an
+// What the shell's navigate means on the page: the app menu (Go, Settings, View's IDE and Town), the tray and a clicked notice each name a screen and maybe an
 // id (the daemon's notice targets). Kept as data, so where each lands is tested apart from how the page opens it.
 import type { NavigateTo } from '@handline/app-core/shared';
+import type { AppMode } from '#src/layout/appMode.ts';
 import { labelOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 
 export type Route =
@@ -8,7 +9,8 @@ export type Route =
   | { to: 'page'; opens: string; label: string }
   | { to: 'agent'; key: string }
   | { to: 'agents' }
-  | { to: 'join'; link: string };
+  | { to: 'join'; link: string }
+  | { to: 'mode'; mode: AppMode };
 
 const page = (opens: string): Route => ({ to: 'page', opens, label: labelOf(opens) });
 const num = (id: string) => (/^\d+$/.test(id) ? Number(id) : null);
@@ -19,6 +21,8 @@ export function routeOf({ screen, id }: NavigateTo): Route | null {
   switch (screen) {
     case 'join':
       return id ? { to: 'join', link: id } : null;
+    case 'mode':
+      return id === 'ide' || id === 'town' ? { to: 'mode', mode: id } : null;
     case 'settings':
       return { to: 'settings' };
     case 'devices':
