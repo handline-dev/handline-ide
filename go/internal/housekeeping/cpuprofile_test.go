@@ -51,7 +51,24 @@ func TestAStopMidProfileWritesItBeforeItReturns(t *testing.T) {
 	stop()
 	mu.Lock()
 	defer mu.Unlock()
-	if st, err := os.Stat(files[0]); err != nil || st.Size() == 0 || len(said) != 1 || !strings.Contains(said[0], files[0]) {
+	heaps, _ := filepath.Glob(filepath.Join(dir, "heap-*.pprof"))
+	if len(heaps) != 1 || len(said) != 2 || !strings.Contains(said[0], heaps[0]) {
+		t.Fatalf("heap profile: %v, said %q", heaps, said)
+	}
+	if st, err := os.Stat(files[0]); err != nil || st.Size() == 0 || !strings.Contains(said[1], files[0]) {
 		t.Fatalf("after stop: %v %v, said %q", st, err, said)
+	}
+}
+
+// A heap profile is written under the directory, and its line says where with the runtime's memory counts.
+func TestAHeapProfileIsWrittenWithTheMemoryCounts(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "logs")
+	said := profileHeap(dir)
+	files, _ := filepath.Glob(filepath.Join(dir, "heap-*.pprof"))
+	if len(files) != 1 || !strings.Contains(said, files[0]) || !strings.Contains(said, "HeapIdle") || !strings.Contains(said, "Sys") {
+		t.Fatalf("files %v, said %q", files, said)
+	}
+	if st, err := os.Stat(files[0]); err != nil || st.Size() == 0 {
+		t.Fatalf("an empty profile: %v %v", st, err)
 	}
 }

@@ -13,8 +13,9 @@ import (
 // ProfileFor is how long a CPU profile ProfileCPUOnUSR2 starts runs.
 const ProfileFor = 30 * time.Second
 
-// ProfileCPUOnUSR2 writes a CPU profile of the next ProfileFor to dir/cpu-<time>.pprof each time the process gets SIGUSR2, and logs
-// the path when it is written: `kill -USR2 <pid>`, then `go tool pprof -top <file>`, is how a daemon that runs hot is looked into. One
+// ProfileCPUOnUSR2 writes a heap profile to dir/heap-<time>.pprof and a CPU profile of the next ProfileFor to dir/cpu-<time>.pprof
+// each time the process gets SIGUSR2, and logs each path when it is written: `kill -USR2 <pid>`, then `go tool pprof -top <file>`, is
+// how a daemon that runs hot or grows is looked into. One
 // signal while a profile runs starts the next profile after it; more are dropped. The returned function stops it, ending a running
 // profile early.
 func ProfileCPUOnUSR2(dir string, log func(string)) (stop func()) {
@@ -26,6 +27,7 @@ func ProfileCPUOnUSR2(dir string, log func(string)) (stop func()) {
 		for {
 			select {
 			case <-ch:
+				log(profileHeap(dir))
 				log(profileCPU(dir, ProfileFor, done))
 			case <-done:
 				return
