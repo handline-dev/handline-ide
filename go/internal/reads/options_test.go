@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
@@ -71,6 +72,14 @@ func TestAgentOptionsGivesEachToolsModelsAndTheAgentsTools(t *testing.T) {
 	}
 	if tools := o["tools"].([]any); len(tools) != 2 || tools[1] != "codex" {
 		t.Fatalf("tools %v", tools)
+	}
+	if mm := o["move_models"].([]any); len(mm) != 0 {
+		t.Fatalf("a model of a tool that lists none: %v", mm)
+	}
+	teamtest.Set(t, e.Home, "shop/ann", "vendor", "codex", "model", "gpt-5", "effort", "high")
+	got, _ = e.agentOptions(nil, map[string]any{"agent": paths.ListAgents(e.Home)[0]})
+	if mm := got.(map[string]any)["move_models"].([]any); len(mm) != 1 || fmt.Sprint(mm[0]) != "map[effort:high model:fable tool:claude]" {
+		t.Fatalf("the model a move to Claude Code starts on: %v", mm)
 	}
 	if got, _ := e.agentOptions(nil, nil); got.(map[string]any)["tools"] != nil {
 		t.Fatal("tools with no agent named")

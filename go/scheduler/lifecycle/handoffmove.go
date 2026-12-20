@@ -96,6 +96,10 @@ type MoveEnv struct {
 	// StayOrMove is staymove.Decide, and WakeAfter tick.WakeAfter: the policy's pure functions, passed in so a test can fix them.
 	StayOrMove func(s staymove.Situation) (move bool, why string)
 	WakeAfter  func(kind string, shortReset, longReset, now int64) int64
+	// WriteModel writes the agent's model as setting.set does, by who (settingsreg.WriteField), and gives what puts back the model,
+	// tool, effort and pin it ran with: a person's move to another tool's account, as the move runs; why refuses a model the roster does
+	// not take. nil writes none, and a move that names a model is refused.
+	WriteModel func(q db.Q, agent, model, by string) (undo func() error, why string, err error)
 }
 
 // Background is the work a session still runs behind its prompt: Words names each job as a person reads it, Lines as it was started.
@@ -229,16 +233,16 @@ func (v *Mover) moveExclude(agent, here string) map[string]string {
 // closePlan is the account a close of kind moves the agent to, and why: dest held to the room test when one is given, else MovePlan's pick.
 func (v *Mover) closePlan(agent, kind, dest string) (string, string) {
 	if dest != "" {
-		return v.forcedPlan(agent, dest)
+		return v.forcedPlan(agent, dest, "") // a model a move names is written before its close
 	}
 	there, why, _ := v.plan(agent, kind, false)
 	return there, why
 }
 
 // forcedPlan holds a person's chosen destination to the same room test.
-func (v *Mover) forcedPlan(agent, dest string) (string, string) {
+func (v *Mover) forcedPlan(agent, dest, model string) (string, string) {
 	m := v.M
-	if can := m.Launch.CanChoose(agent, dest); !can.OK {
+	if can := m.Launch.CanChooseModel(agent, dest, model); !can.OK {
 		return "", m.name(dest) + " " + can.Why
 	}
 	return dest, "it has room"
@@ -495,8 +499,20 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 	if !kept.Pending() {
 		return v.perform(agent, t, dest), nil
 	}
+	// A kept move to another tool's account goes with its model, written before the close that is asked of it.
+	model, _ := must2(db.Meta(m.Q, db.MoveModelMeta(agent)))
+	by, _ := must2(db.Meta(m.Q, moveByKey(agent)))
+	restore, why := v.writeModel(agent, model, by)
+	if why != "" {
+		check(db.ClearSwitch(m.Q, agent))
+		check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
+		m.moveFailed(agent, kept.To, why)
+		return v.perform(agent, t, dest), nil
+	}
+	check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
 	ok := v.perform(agent, t, kept.To)
-	if m.Agents.CurrentAccount(m.Q, agent) != kept.To {
+	if landed := must(db.GetAgentState(m.Q, agent)); landed == nil || landed.Account.String != kept.To { // as moveIdle reads it
+		restore()
 		m.moveFailed(agent, kept.To, fmt.Sprintf("a %s handoff came first and could not take it there", t.Kind))
 	}
 	return ok, nil

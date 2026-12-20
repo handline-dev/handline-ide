@@ -648,7 +648,12 @@ func (e *Env) pendingMove(row *db.AgentState, now int64) (any, error) {
 	if err != nil || !s.Pending() {
 		return nil, err
 	}
-	return map[string]any{"to": s.To, "since": stamp(s.Since), "phase": s.Phase}, nil
+	out := map[string]any{"to": s.To, "since": stamp(s.Since), "phase": s.Phase}
+	model, _, err := db.Meta(e.Q, db.MoveModelMeta(row.Agent))
+	if model != "" {
+		out["model"] = model
+	}
+	return out, err
 }
 
 // wallBanner is the chat's limit banner: the wait the agent's wake is in, nil while it moves to another account or the limit holds nothing

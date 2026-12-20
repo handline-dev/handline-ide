@@ -640,6 +640,10 @@
            "stopping"
           ],
           "description": "`scheduled`: it waits for the turn under way to end (agent.move_cancel drops it). `stopping`: agent.move_now stopped the turn and the move waits for the handoff note; too late to cancel. A client draws a phase it does not know as `scheduled`."
+         },
+         "model": {
+          "type": "string",
+          "description": "The model the move names, written when it runs; absent when it names none."
          }
         },
         "required": [
@@ -954,6 +958,32 @@
       "description": "With `agent` only: the tools (vendors) it may move to, its own first; empty when it has no account it may run on.",
       "items": {
        "type": "string"
+      }
+     },
+     "move_models": {
+      "type": "array",
+      "description": "With `agent` only: for each tool in `tools` but its own, the model and effort a move there starts on, for a screen to choose first. The model is the one of the same tier: the agent's model's place among its own tool's short-listed families, most capable first (Claude Code's by family, another tool's in its own list order), taken in that tool's (the last when it has fewer). The effort is the agent's when the model takes it, else the model's default.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "tool": {
+         "type": "string",
+         "description": "The tool (vendor)."
+        },
+        "model": {
+         "type": "string",
+         "description": "A model id of that tool, as tool_models lists it."
+        },
+        "effort": {
+         "type": "string",
+         "description": "An effort that model takes."
+        }
+       },
+       "required": [
+        "tool",
+        "model",
+        "effort"
+       ]
       }
      }
     },
@@ -2054,7 +2084,7 @@
   },
   {
    "name": "agent.move",
-   "summary": "Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A pin, another vendor, an account that is not logged in or has no room, or one that cannot run the agent's model (AgentView.model_refused_on: its plan cannot run it without usage credits) refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.",
+   "summary": "Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A move to another tool's account names the model it runs there (`model`); the model is written only when the move runs, so a kept move cancelled or failed writes none. A pin, another tool's account with no model named, a model that account's tool does not run, an account that is not logged in or has no room, or one that cannot run the model it will run (AgentView.model_refused_on: its plan cannot run it without usage credits) refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2070,6 +2100,14 @@
      "schema": {
       "type": "string"
      }
+    },
+    {
+     "name": "model",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "A model id as agent.options lists it in tool_models: the model the agent runs on `account`, written as the move runs (by the mover, as setting.set writes it). Required when `account` is another tool's than the agent's, and refused when that account's tool does not run it."
     },
     {
      "name": "request_id",
@@ -2162,6 +2200,14 @@
       "type": "string"
      },
      "description": "The account to move to; absent, the one agent.move kept."
+    },
+    {
+     "name": "model",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "As agent.move's, and only with `account`; absent with no `account`, the kept move's model goes with it."
     },
     {
      "name": "request_id",

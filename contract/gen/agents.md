@@ -8,9 +8,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agents.list` | agent |  | `status?` | `{agents} & ReadCursor` | `bad_request` |  | `agents`, fed by agents |
 | `agent.get` | agent |  | `agent` | `AgentDetail & ReadCursor` | `not_found` |  | `agent` by agent, fed by agents |
 | `agent.options` | member |  | `agent?` | `AgentOptions` |  |  | `agent-options`, snapshot |
-| `agent.move` | agent | yes | `agent`, `account`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move |
+| `agent.move` | agent | yes | `agent`, `account`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move |
 | `agent.move_cancel` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: cancel move |
-| `agent.move_now` | owner | yes | `agent`, `account?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move now |
+| `agent.move_now` | owner | yes | `agent`, `account?`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move now |
 | `agent.switch_now` | owner | yes | `agent`, `account?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: switch |
 | `agent.unstall` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: clear stall |
 | `agent.force_start` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | state | decided: force start |
@@ -61,7 +61,7 @@ What the new-agent form and a model menu offer. tool_models is each tool's model
 
 ### `agent.move`
 
-Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A pin, another vendor, an account that is not logged in or has no room, or one that cannot run the agent's model (AgentView.model_refused_on: its plan cannot run it without usage credits) refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.
+Move an agent to another account. An idle or closed agent moves now (a closed one on its next wake). One mid-turn keeps the move (AgentView.pending_move, phase scheduled) and moves when the turn ends; a second call replaces the account. A move to another tool's account names the model it runs there (`model`); the model is written only when the move runs, so a kept move cancelled or failed writes none. A pin, another tool's account with no model named, a model that account's tool does not run, an account that is not logged in or has no room, or one that cannot run the model it will run (AgentView.model_refused_on: its plan cannot run it without usage credits) refuse at the call, and the room test is made again when the turn ends: a move that cannot run then clears itself and leaves a move_failed line in the agent's chat. Refused while another switch of the agent is under way, with its phase named.
 
 ### `agent.move_cancel`
 

@@ -20,7 +20,7 @@ import (
 // SessionRPC is the env of the session methods over the lifecycle: session.start, wake, stop, restart, park and interrupt.
 func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	c := controls{p: p, lc: p.LC}
-	env := &sessionrpc.Env{DB: p.db, Home: cfg.Home, Controls: c, Move: c.viaMover((*lifecycle.Mover).ForceMove), SwitchNow: c.viaMover((*lifecycle.Mover).SwitchNow),
+	env := &sessionrpc.Env{DB: p.db, Home: cfg.Home, Controls: c, Move: c.forceMove, SwitchNow: c.viaMover((*lifecycle.Mover).SwitchNow),
 		MoveNow: c.moveNow, CancelMove: c.cancelMove, Now: cfg.Now, Roster: p.LC.roster,
 		ForceStart: c.ForceStart, Unpass: c.Unpass, StartOwed: c.StartOwed, StartFailed: p.LC.Env.FailedSince, Launch: p.LC.prepareLaunch, RefreshView: p.RefreshView,
 		State: p.agentState, Jobs: sessiontoken.New(cfg.Home)}
@@ -211,12 +211,20 @@ func (c controls) viaMover(do func(m *lifecycle.Mover, agent, account, by string
 	}
 }
 
-// moveNow is agent.move_now over the lifecycle's mover.
-func (c controls) moveNow(call sessionrpc.Call, agent, account string, stop func() error) (bool, string, error) {
+// forceMove is agent.move over the lifecycle's mover.
+func (c controls) forceMove(call sessionrpc.Call, agent, account, model string) (bool, string, error) {
 	if c.lc.Mover == nil {
 		return false, addr.Ref(agent) + ": the move is the handoff's, which this daemon has not built", nil
 	}
-	return c.lc.Mover.MoveNow(agent, account, call.By, stop)
+	return c.lc.Mover.ForceMove(agent, account, model, call.By)
+}
+
+// moveNow is agent.move_now over the lifecycle's mover.
+func (c controls) moveNow(call sessionrpc.Call, agent, account, model string, stop func() error) (bool, string, error) {
+	if c.lc.Mover == nil {
+		return false, addr.Ref(agent) + ": the move is the handoff's, which this daemon has not built", nil
+	}
+	return c.lc.Mover.MoveNow(agent, account, model, call.By, stop)
 }
 
 // cancelMove is agent.move_cancel over the lifecycle's mover.

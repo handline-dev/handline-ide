@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,10 @@ type moveLaunch struct {
 	q               db.Q
 	asked           int
 	fitOnly         []bool // whether each pick was PlaceFit
+	// otherTool is the accounts of another tool than the agent's, and runs the models they run (Launcher.CanChooseModel's own test
+	// judges them for real): a move there names one of them.
+	otherTool map[string][]string
+	running   string // the model the agent runs, as the move's writer last wrote it
 }
 
 func (l *moveLaunch) Place(_ string, ex map[string]string, _ Asker) (string, string) {
@@ -54,7 +59,20 @@ func (l *moveLaunch) Closest(_ string, ex map[string]string) string {
 	l.excludedClosest = ex
 	return l.closest
 }
-func (l *moveLaunch) CanChoose(string, string) Verdict                { return verdictOf(l.roomOn + l.pastFit) }
+func (l *moveLaunch) CanChoose(string, string) Verdict { return verdictOf(l.roomOn + l.pastFit) }
+func (l *moveLaunch) CanChooseModel(agent, acct, model string) Verdict {
+	runs, other := l.otherTool[acct]
+	if model == "" {
+		model = l.running
+	}
+	switch {
+	case other && model == "":
+		return Verdict{Why: "is a Codex account: a move to Codex names the model to run there"}
+	case (other || model != "") && !slices.Contains(runs, model):
+		return Verdict{Why: "is a Codex account, which does not run " + model}
+	}
+	return l.CanChoose(agent, acct)
+}
 func (l *moveLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait { return l.wait }
 func (l *moveLaunch) DescribeWakeWait(*WakeWait) string               { return "held back" }
 func (l *moveLaunch) CommandFor(agent, account, why, by string) (string, error) {
@@ -245,17 +263,17 @@ func TestAForcedMoveIsRefusedForAnAccountThatCannotTakeItAndNothingIsEnded(t *te
 		{"nowhere", "account 'nowhere' does not exist"},
 		{"acct", "a is already on acct"},
 	} {
-		if ok, said, err := g.v.ForceMove("a", c.dest, "human"); ok || err != nil || said != c.want {
+		if ok, said, err := g.v.ForceMove("a", c.dest, "", "human"); ok || err != nil || said != c.want {
 			t.Errorf("%s: %v %q %v", c.dest, ok, said, err)
 		}
 	}
 	g.l.roomOn = "has no free slot"
-	if ok, said, _ := g.v.ForceMove("a", "beta", "human"); ok || said != "beta has no free slot - not moving a there" {
+	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); ok || said != "beta has no free slot - not moving a there" {
 		t.Fatalf("%v %q", ok, said)
 	}
 	db.SetAgentState(g.m.Q, "a", states.Stalled, 0, "x")
 	g.l.roomOn = ""
-	if ok, said, _ := g.v.ForceMove("a", "beta", "human"); ok || said != "a is STALLED" {
+	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); ok || said != "a is STALLED" {
 		t.Fatalf("%v %q", ok, said)
 	}
 	if len(g.pane.handles) != 0 || len(g.sp.startedIn) != 0 {
@@ -266,7 +284,7 @@ func TestAForcedMoveIsRefusedForAnAccountThatCannotTakeItAndNothingIsEnded(t *te
 func TestAForcedMoveEndsTheSessionStartsItOnTheOtherAccountAndRecordsWhoDidIt(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.account(t, "beta", true)
-	ok, said, err := g.v.ForceMove("a", "beta", "human (screen)")
+	ok, said, err := g.v.ForceMove("a", "beta", "", "human (screen)")
 	if !ok || err != nil || said != "a moved acct -> beta (forced by human (screen))" {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -284,7 +302,7 @@ func TestAForcedMoveOfAClosedAgentIsOwedToItsNextWake(t *testing.T) {
 	g.account(t, "beta", true)
 	db.SetClosed(g.m.Q, "a", "sess-1")
 	g.run.status = ""
-	ok, said, err := g.v.ForceMove("a", "beta", "human")
+	ok, said, err := g.v.ForceMove("a", "beta", "", "human")
 	if !ok || err != nil || said != "a is closed: its next wake starts it on beta (moved by human)" {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}

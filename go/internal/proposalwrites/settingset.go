@@ -253,16 +253,8 @@ func (e *Env) fieldWrite(r *team.Roster, q db.Q, agent, key, field string, value
 			moves = "; it moves to " + team.ToolTitle(to)
 		}
 	}
-	if why, err := r.SetField(agent, field, value); why != "" || err != nil {
+	if why, err := settingsreg.WriteField(r, q, agent, key, field, value, by, time.Now().Unix()); why != "" || err != nil {
 		return "", why, err
-	}
-	if key != "" {
-		if err := db.SetMeta(q, db.SettingsByMeta(key), by); err != nil {
-			return "", "", err
-		}
-		if err := settingsreg.Record(q, settingsreg.Agent, key, field, by, time.Now().Unix()); err != nil {
-			return "", "", err
-		}
 	}
 	return fmt.Sprintf("%s %s%s", field, settingsreg.TextOf(value), moves), "", nil
 }

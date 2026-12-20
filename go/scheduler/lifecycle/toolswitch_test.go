@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	cli "github.com/handline/handline/go/agentctl/agent"
@@ -200,5 +201,34 @@ func TestAModelByAnotherOfItsNamesIsNoChange(t *testing.T) {
 	teamtest.Set(t, r.l.Home, "ann", "model", "claude-opus-6")
 	if parts, err := r.l.PartsSince("ann"); err != nil || parts["model"] == launched {
 		t.Errorf("the newer opus after a launch on opus 5.5 counted as the same model (%v)", err)
+	}
+}
+
+// A person's move that names a model is judged as the agent on that model, with nothing written: an account that refused that model is
+// refused though it runs the agent's own, a model no tool of the account lists is refused, and another tool's account asks for its model.
+func TestCanChooseModelJudgesTheAgentOnTheModelItWouldRun(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	shop := keys["shop"]
+	if err := db.RefuseModel(r.l.Q, "a", "haiku", 1); err != nil {
+		t.Fatal(err)
+	}
+	if v := r.l.CanChooseModel(shop, "a", "haiku"); v.OK || v.Why != "can't run Haiku without usage credits" {
+		t.Fatalf("an account that refused the model: %+v", v)
+	}
+	if v := r.l.CanChooseModel(shop, "a", ""); !v.OK {
+		t.Fatalf("the agent's own model there: %+v", v)
+	}
+	if v := r.l.CanChooseModel(shop, "b", "haiku"); !v.OK {
+		t.Fatalf("one that runs it: %+v", v)
+	}
+	if v := r.l.CanChooseModel(shop, "b", "no-such-model"); v.OK || !strings.Contains(v.Why, "which does not run no-such-model") {
+		t.Fatalf("a model no tool lists: %+v", v)
+	}
+	r.l.Ports.Vendors = pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "claude", "main": "claude"}}
+	if v := r.l.CanChooseModel(shop, "b", ""); v.OK || !strings.Contains(v.Why, "names the model to run there") {
+		t.Fatalf("another tool's account with no model: %+v", v)
+	}
+	if v := r.l.CanChooseModel(shop, "b", "sonnet"); v.OK || !strings.Contains(v.Why, "which does not run sonnet") {
+		t.Fatalf("a model of the agent's tool on another tool's account: %+v", v)
 	}
 }

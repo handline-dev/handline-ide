@@ -107,9 +107,31 @@ func (e *Env) agentOptions(_ *rpc.Conn, params map[string]any) (any, error) {
 	out := map[string]any{"repos": e.repos(), "roles": roles, "models": strs(team.ClaudeFamilies), "model_versions": versions,
 		"efforts": strs(validEfforts), "accounts": accts, "default_names": defaults, "tool_models": toolModels(e.Home)}
 	if agent != "" {
-		out["tools"] = e.toolsOf(agent)
+		tools := e.toolsOf(agent)
+		out["tools"], out["move_models"] = tools, e.moveModels(agent, tools)
 	}
 	return out, nil
+}
+
+// moveModels is AgentOptions.move_models: for each of tools but agent's own, the model and effort a move there starts on (team.MoveModel).
+func (e *Env) moveModels(agent string, tools []any) []any {
+	out := []any{}
+	cfg, err := team.NewRoster(e.Home).Read(agent)
+	if err != nil {
+		return out
+	}
+	own, model, effort := team.Parts(cfg)
+	models := team.ToolModels(e.Home)
+	for _, t := range tools {
+		to, _ := t.(string)
+		if to == own {
+			continue
+		}
+		if m, eff, ok := team.MoveModel(models, own, model, effort, to); ok {
+			out = append(out, map[string]any{"tool": to, "model": m.ID, "effort": eff})
+		}
+	}
+	return out
 }
 
 // toolModels is every tool's models (team.ToolModels), Claude Code's first and then by vendor: each with its tool and the tool's title.

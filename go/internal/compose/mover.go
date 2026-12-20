@@ -3,12 +3,15 @@ package compose
 import (
 	"database/sql"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/words"
+	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/staymove"
 	"github.com/handline/handline/go/scheduler/tick"
@@ -81,6 +84,19 @@ func (p *Parts) newMover(m *lifecycle.Manager, uenv *usage.Env, env *supervisor.
 		MeasureForget: func(q db.Q, agent string) { _ = usage.ForgetColdStart(q, agent) },
 		StayOrMove:    staymove.Decide,
 		WakeAfter:     tick.WakeAfter,
+		WriteModel: func(q db.Q, agent, model, by string) (func() error, string, error) {
+			r := team.NewRosterOn(q, m.Home)
+			cfg, err := r.Read(agent)
+			if err != nil {
+				return nil, "", err
+			}
+			var was []yamlcompat.Pair // what a model write may change, as the row kept it: nil is none of its own
+			for _, k := range []string{"model", "vendor", "effort", "account"} {
+				was = append(was, yamlcompat.Pair{Key: k, Val: cfg[k]})
+			}
+			why, err := settingsreg.WriteField(r, q, agent, agent, "model", model, by, time.Now().Unix())
+			return func() error { return r.SetKeys(agent, was) }, why, err
+		},
 	}}
 }
 

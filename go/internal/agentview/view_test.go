@@ -940,3 +940,27 @@ func TestTheViewSaysSinceWhenADueCompactHasWaitedUntilItRuns(t *testing.T) {
 		t.Fatalf("the compact ran, got %v", w)
 	}
 }
+
+// A kept move shows the model it names, and none when it names none.
+func TestAPendingMoveShowsTheModelItNames(t *testing.T) {
+	r := newRig(t, "a")
+	r.state(t, "a", states.Idle, "")
+	pending := func() map[string]any {
+		t.Helper()
+		r.env.RefreshOne("a")
+		p, _ := r.stored(t, "a")["pending_move"].(map[string]any)
+		return p
+	}
+	if err := db.SetSwitch(r.env.Q, db.AccountSwitch{Agent: "a", Cause: "forced", From: "acct", To: "codex1", Phase: db.SwitchScheduled, Since: 5000}); err != nil {
+		t.Fatal(err)
+	}
+	if p := pending(); p == nil || p["to"] != "codex1" || p["model"] != nil {
+		t.Fatalf("no model named: %v", p)
+	}
+	if err := db.SetMeta(r.env.Q, db.MoveModelMeta("a"), "gpt-5"); err != nil {
+		t.Fatal(err)
+	}
+	if p := pending(); p["model"] != "gpt-5" {
+		t.Fatalf("the model named: %v", p)
+	}
+}

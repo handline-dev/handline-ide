@@ -86,11 +86,11 @@ type Env struct {
 	MoveWorkspace func(ws, machine string) (said string, err error)
 	Emit          func(topic, typ string, data any, agent string)
 	// Move moves the agent's session to another account now, a closed agent's next wake there, one mid-turn's when the turn
-	// ends; nil serves no agent.move.
-	Move func(call Call, agent, account string) (ok bool, said string, err error)
-	// MoveNow starts the agent's move, to account or with "" the one it keeps, once its note is in; stop ends a turn under way.
-	// CancelMove drops the move it keeps. nil serves no agent.move_now, no agent.move_cancel.
-	MoveNow    func(call Call, agent, account string, stop func() error) (ok bool, said string, err error)
+	// ends; model ("" none) is the model it runs there, which another tool's account needs. nil serves no agent.move.
+	Move func(call Call, agent, account, model string) (ok bool, said string, err error)
+	// MoveNow starts the agent's move, to account (with model, as Move's) or with "" the one it keeps, once its note is in; stop ends a
+	// turn under way. CancelMove drops the move it keeps. nil serves no agent.move_now, no agent.move_cancel.
+	MoveNow    func(call Call, agent, account, model string, stop func() error) (ok bool, said string, err error)
 	CancelMove func(call Call, agent string) (ok bool, said string, err error)
 	// SwitchNow moves an agent waiting at its wall to the account a person chose past the room test, "" for the closest (a switch_offer); nil serves no agent.switch_now.
 	SwitchNow func(call Call, agent, account string) (ok bool, said string, err error)
@@ -319,16 +319,24 @@ func (e *Env) move(c *rpc.Conn, params map[string]any) (any, error) {
 	if account == "" {
 		return nil, bad("account is the account to move the agent to", "account")
 	}
+	model, err := moveModel(params, account)
+	if err != nil {
+		return nil, err
+	}
 	return e.run(c, "agent.move", params, func(call Call, agent string) (map[string]any, error) {
-		return done(e.Move(call, agent, account))
+		return done(e.Move(call, agent, account, model))
 	})
 }
 
 // moveNow is agent.move_now: the turn under way is stopped as session.interrupt stops it, and the move runs once the note is in.
 func (e *Env) moveNow(c *rpc.Conn, params map[string]any) (any, error) {
 	account, _ := params["account"].(string)
+	model, err := moveModel(params, account)
+	if err != nil {
+		return nil, err
+	}
 	return e.run(c, "agent.move_now", params, func(call Call, agent string) (map[string]any, error) {
-		return done(e.MoveNow(call, agent, account, func() error {
+		return done(e.MoveNow(call, agent, account, model, func() error {
 			if e.InterruptTerminal == nil {
 				return errors.New("no terminal to stop it in")
 			}

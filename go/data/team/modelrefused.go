@@ -46,7 +46,15 @@ func RefusedAccounts(q db.Q, r *Roster, agent string) (map[string]Refusal, error
 	if err != nil || model == "" {
 		return nil, err
 	}
-	out, _, err := modelRefusals(q, r.Home, model)
+	return RefusedAccountsFor(q, r.Home, model)
+}
+
+// RefusedAccountsFor is RefusedAccounts for model, which an agent would run after a move to another tool.
+func RefusedAccountsFor(q db.Q, home, model string) (map[string]Refusal, error) {
+	if some, err := db.AnyRefusals(q); err != nil || !some {
+		return nil, err
+	}
+	out, _, err := modelRefusals(q, home, model)
 	return out, err
 }
 

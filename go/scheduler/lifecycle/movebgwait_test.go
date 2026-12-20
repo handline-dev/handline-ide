@@ -61,7 +61,7 @@ func TestMoveNowOnAMoveWaitingOnBackgroundWorkMovesAtOnce(t *testing.T) {
 	}
 	*clock += 601
 	stop := func() error { t.Fatal("an idle agent's turn was stopped"); return nil }
-	ok, said, err := g.v.MoveNow("a", "", "p1", stop)
+	ok, said, err := g.v.MoveNow("a", "", "", "p1", stop)
 	if !ok || err != nil || !strings.Contains(said, "-> beta") || len(g.sp.startedIn) != 1 || g.row(t).Account.String != "beta" {
 		t.Fatalf("%v %q %v, started %v", ok, said, err, g.sp.startedIn)
 	}
@@ -79,7 +79,7 @@ func TestMoveNowOnAMoveWaitingOnBackgroundWorkMovesAtOnce(t *testing.T) {
 	g, _ = bgWaitRig(t)
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
 	g.l.dest, g.l.why = "", "no account has room"
-	ok, said, err = g.v.MoveNow("a", "", "p1", stop)
+	ok, said, err = g.v.MoveNow("a", "", "", "p1", stop)
 	if ok || err != nil || !strings.Contains(said, "no account has room") || len(g.sp.startedIn) != 0 || len(g.pane.handles) != 0 {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -92,7 +92,7 @@ func TestMoveNowMidTurnIsNoMovePastBackgroundWork(t *testing.T) {
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
 	g.run.bgIdle = false // a turn began since
 	stopped := false
-	ok, said, err := g.v.MoveNow("a", "beta", "p1", func() error { stopped = true; return nil })
+	ok, said, err := g.v.MoveNow("a", "beta", "", "p1", func() error { stopped = true; return nil })
 	if ok || err != nil || stopped || len(g.sp.startedIn) != 0 || len(g.pane.handles) != 0 || !strings.Contains(said, "already switching") {
 		t.Fatalf("%v %q %v stopped %v started %v", ok, said, err, stopped, g.sp.startedIn)
 	}

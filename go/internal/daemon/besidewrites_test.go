@@ -18,8 +18,11 @@ type noControls struct{ sessionrpc.Controls }
 // holds its call here, and a read sent behind it is answered first.
 func TestAReadSentBehindAWriteThatMayWakeASessionIsAnsweredFirst(t *testing.T) {
 	move := func(sessionrpc.Call, string, string) (bool, string, error) { return true, "", nil }
-	session := &sessionrpc.Env{Controls: noControls{}, Move: move, SwitchNow: move,
-		MoveNow:    func(sessionrpc.Call, string, string, func() error) (bool, string, error) { return true, "", nil },
+	session := &sessionrpc.Env{Controls: noControls{}, SwitchNow: move,
+		Move: func(sessionrpc.Call, string, string, string) (bool, string, error) { return true, "", nil },
+		MoveNow: func(sessionrpc.Call, string, string, string, func() error) (bool, string, error) {
+			return true, "", nil
+		},
 		CancelMove: func(sessionrpc.Call, string) (bool, string, error) { return true, "", nil }}
 	dir := t.TempDir()
 	d, err := Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), Auth: fakeAuth{key: "k"},

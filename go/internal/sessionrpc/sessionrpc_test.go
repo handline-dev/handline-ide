@@ -412,14 +412,21 @@ func TestAgentUnstallClearsAStallForTheFounderAndRefusesAnAgentThatIsNotStalled(
 func TestAgentMoveIsAPersonsCallAndPassesTheAccountAndWhoAsked(t *testing.T) {
 	r := newRig(t)
 	var got []string
-	r.e.Move = func(call Call, agent, account string) (bool, string, error) {
-		got = append(got, fmt.Sprint(agent, " ", account, " ", call.Person))
+	r.e.Move = func(call Call, agent, account, model string) (bool, string, error) {
+		got = append(got, fmt.Sprint(agent, " ", account, " ", model, " ", call.Person))
 		return account != "full", agent + " moved a -> " + account, nil
 	}
 	c := r.dial(false)
 	res := result(t, c.call("agent.move", map[string]any{"agent": "ann", "account": "b", "request_id": rid("m1")}))
-	if res["said"] != r.ann+" moved a -> b" || len(got) != 1 || got[0] != r.ann+" b true" {
+	if res["said"] != r.ann+" moved a -> b" || len(got) != 1 || got[0] != r.ann+" b  true" {
 		t.Fatalf("%v %v", res, got)
+	}
+	result(t, c.call("agent.move", map[string]any{"agent": "ann", "account": "codex1", "model": "gpt-5", "request_id": rid("m6")}))
+	if len(got) != 2 || got[1] != r.ann+" codex1 gpt-5 true" {
+		t.Fatalf("a model for another tool's account is passed: %v", got)
+	}
+	if m := c.call("agent.move", map[string]any{"agent": "ann", "account": "b", "model": " ", "request_id": rid("m7")}); badField(m) != "model" {
+		t.Fatalf("a blank model: %v", m)
 	}
 	if m := c.call("agent.move", map[string]any{"agent": "ann", "account": "full", "request_id": rid("m2")}); refused(m) != "state" {
 		t.Fatalf("a refusal: %v", m)
@@ -430,7 +437,7 @@ func TestAgentMoveIsAPersonsCallAndPassesTheAccountAndWhoAsked(t *testing.T) {
 	if m := c.call("agent.move", map[string]any{"agent": "nobody", "account": "b", "request_id": rid("m4")}); m["error"].(map[string]any)["data"].(map[string]any)["code"] != "not_found" {
 		t.Fatalf("%v", m)
 	}
-	if m := r.dial(true).call("agent.move", map[string]any{"agent": "ann", "account": "b", "request_id": rid("m5")}); refused(m) != "role" || len(got) != 2 {
+	if m := r.dial(true).call("agent.move", map[string]any{"agent": "ann", "account": "b", "request_id": rid("m5")}); refused(m) != "role" || len(got) != 3 {
 		t.Fatalf("an agent's session moved an agent: %v %v", m, got)
 	}
 }
@@ -438,11 +445,11 @@ func TestAgentMoveIsAPersonsCallAndPassesTheAccountAndWhoAsked(t *testing.T) {
 func TestAgentMoveNowStopsTheTurnThroughTheInterrupt(t *testing.T) {
 	r := newRig(t)
 	var stopped []string
-	r.e.MoveNow = func(_ Call, agent, account string, stop func() error) (bool, string, error) {
+	r.e.MoveNow = func(_ Call, agent, account, model string, stop func() error) (bool, string, error) {
 		if account == "full" {
 			return false, agent + " refused", nil
 		}
-		return true, agent + " -> " + account + ": " + fmt.Sprint(stop()), nil
+		return true, agent + " -> " + account + model + ": " + fmt.Sprint(stop()), nil
 	}
 	r.e.CancelMove = func(_ Call, agent string) (bool, string, error) { return false, agent + " has no move waiting", nil }
 	r.e.InterruptTerminal = func(_ *rpc.Conn, agent string) error {
@@ -456,6 +463,13 @@ func TestAgentMoveNowStopsTheTurnThroughTheInterrupt(t *testing.T) {
 	}
 	if m := c.call("agent.move_now", map[string]any{"agent": "ann", "account": "full", "request_id": rid("n3")}); refused(m) != "state" {
 		t.Fatalf("%v", m)
+	}
+	if m := c.call("agent.move_now", map[string]any{"agent": "ann", "model": "gpt-5", "request_id": rid("n5")}); badField(m) != "model" {
+		t.Fatalf("a model with no account: %v", m)
+	}
+	res = result(t, c.call("agent.move_now", map[string]any{"agent": "ann", "account": "b", "model": " gpt-5", "request_id": rid("n6")}))
+	if res["said"] != r.ann+" -> bgpt-5: typing elsewhere" {
+		t.Fatalf("the model is passed: %v", res)
 	}
 	if m := c.call("agent.move_cancel", map[string]any{"agent": "ann", "request_id": rid("n4")}); refused(m) != "state" {
 		t.Fatalf("%v", m)

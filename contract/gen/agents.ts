@@ -163,6 +163,8 @@ export type AgentView = {
     since: Timestamp;
     /** `scheduled`: it waits for the turn under way to end (agent.move_cancel drops it). `stopping`: agent.move_now stopped the turn and the move waits for the handoff note; too late to cancel. A client draws a phase it does not know as `scheduled`. */
     phase: "scheduled" | "stopping";
+    /** The model the move names, written when it runs; absent when it names none. */
+    model?: string;
   } | null;
   /** The agent's newest request to the founder; null when it never wrote to them. Absent from a daemon that does not serve it yet. */
   last_to_founder?: {
@@ -243,6 +245,15 @@ export type AgentOptions = {
   tool_models: ToolModel[];
   /** With `agent` only: the tools (vendors) it may move to, its own first; empty when it has no account it may run on. */
   tools?: string[];
+  /** With `agent` only: for each tool in `tools` but its own, the model and effort a move there starts on, for a screen to choose first. The model is the one of the same tier: the agent's model's place among its own tool's short-listed families, most capable first (Claude Code's by family, another tool's in its own list order), taken in that tool's (the last when it has fewer). The effort is the agent's when the model takes it, else the model's default. */
+  move_models?: {
+    /** The tool (vendor). */
+    tool: string;
+    /** A model id of that tool, as tool_models lists it. */
+    model: string;
+    /** An effort that model takes. */
+    effort: string;
+  }[];
 };
 
 /** One model a tool offers. setting.set model takes its id. */
@@ -506,6 +517,7 @@ export interface AgentsMethods {
   "agent.move": { params: {
   agent: Who;
   account: string;
+  model?: string;
   request_id: RequestId;
 }; result: Accepted };
   "agent.move_cancel": { params: {
@@ -515,6 +527,7 @@ export interface AgentsMethods {
   "agent.move_now": { params: {
   agent: Who;
   account?: string;
+  model?: string;
   request_id: RequestId;
 }; result: Accepted };
   "agent.switch_now": { params: {

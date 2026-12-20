@@ -17,8 +17,9 @@ func moveByKey(agent string) string { return "move_by:" + agent }
 // ForceMove is agent.move: a person's move of the agent to dest. An idle agent's live session moves now, through the handoff's own move,
 // and a closed agent's next wake starts it there (move_owed). One mid-turn keeps the move, one per agent (a later call replaces its
 // target), and RunPendingMove runs it when the turn ends. Nothing is ended unless dest takes one more agent. by is recorded on the event.
+// model, "" for none, is the model it runs on dest, which a move to another tool's account must name: it is written as the move runs.
 // Whether it did or kept it and what it says; a refusal is the first false.
-func (v *Mover) ForceMove(agent, dest, by string) (ok bool, said string, err error) {
+func (v *Mover) ForceMove(agent, dest, model, by string) (ok bool, said string, err error) {
 	defer catch(&err)
 	m := v.M
 	defer m.lockAgent(agent)()
@@ -26,21 +27,21 @@ func (v *Mover) ForceMove(agent, dest, by string) (ok bool, said string, err err
 	if why := v.livePhase(row); why != "" {
 		return false, why, nil
 	}
-	if why := v.moveRefused(agent, dest, row); why != "" {
+	if why := v.moveRefused(agent, dest, model, row); why != "" {
 		return false, why, nil
 	}
 	if isClosed(row) || v.turnOver(agent) {
-		ok, said = v.moveIdle(agent, dest, by, row)
+		ok, said = v.moveIdle(agent, dest, model, by, row)
 		return ok, said, nil
 	}
-	v.reserve(agent, dest, by, db.SwitchScheduled)
+	v.reserve(agent, dest, model, by, db.SwitchScheduled)
 	return true, fmt.Sprintf("%s is mid-turn: it moves to %s when the turn ends (by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by)), nil
 }
 
 // MoveNow is agent.move_now: the agent's move, to dest or with dest "" the one it keeps, starts now. A turn under way is ended by stop,
 // under the agent's lock so it cannot hit the note's turn; RunPendingMove moves it once its handoff note is in. A turn stop cannot end
-// keeps the move for the turn's end, where it can still be cancelled.
-func (v *Mover) MoveNow(agent, dest, by string, stop func() error) (ok bool, said string, err error) {
+// keeps the move for the turn's end, where it can still be cancelled. model is ForceMove's; with dest "" the kept move's model goes with it.
+func (v *Mover) MoveNow(agent, dest, model, by string, stop func() error) (ok bool, said string, err error) {
 	defer catch(&err)
 	m := v.M
 	defer m.lockAgent(agent)()
@@ -49,7 +50,7 @@ func (v *Mover) MoveNow(agent, dest, by string, stop func() error) (ok bool, sai
 	if s != nil && s.Phase == db.SwitchSaving && wallTrigger(s.Cause) && strings.HasPrefix(s.Waits, BackgroundWaits) &&
 		row.State != states.Handoff && row.State != states.Stalled && m.agentState(agent).PastTurn() &&
 		must(db.InFlightFor(m.Q, agent)) == nil {
-		ok, said = v.moveOffBackground(agent, dest, by, s, row)
+		ok, said = v.moveOffBackground(agent, dest, model, by, s, row)
 		return ok, said, nil
 	}
 	if dest == "" {
@@ -57,39 +58,45 @@ func (v *Mover) MoveNow(agent, dest, by string, stop func() error) (ok bool, sai
 			return false, addr.Ref(agent) + " has no move waiting; name the account to move it to", nil
 		}
 		dest = s.To
+		model, _ = must2(db.Meta(m.Q, db.MoveModelMeta(agent)))
 	}
 	if why := v.livePhase(row); why != "" {
 		return false, why, nil
 	}
-	if why := v.moveRefused(agent, dest, row); why != "" {
+	if why := v.moveRefused(agent, dest, model, row); why != "" {
 		return false, why, nil
 	}
 	if isClosed(row) {
-		ok, said = v.moveIdle(agent, dest, by, row)
+		ok, said = v.moveIdle(agent, dest, model, by, row)
 		return ok, said, nil
 	}
 	if m.sessionBusy(agent) {
 		if err := stop(); err != nil {
-			v.reserve(agent, dest, by, db.SwitchScheduled)
+			v.reserve(agent, dest, model, by, db.SwitchScheduled)
 			return true, fmt.Sprintf("%s's turn could not be stopped (%v): it moves to %s when the turn ends (by %s)", addr.Ref(agent), err, m.name(dest), addr.Ref(by)), nil
 		}
 	}
-	v.reserve(agent, dest, by, db.SwitchStopping)
+	v.reserve(agent, dest, model, by, db.SwitchStopping)
 	return true, fmt.Sprintf("%s moves to %s once its handoff note is in (by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by)), nil
 }
 
 // moveOffBackground is MoveNow on a wall move that waits on the agent's background work: the move goes at once, to dest or with dest ""
 // where the daemon's own plan takes it, and its close ends the work, as past the background wait setting but with no note asked: a person's order is
 // not held for one. The next session is told what was stopped.
-func (v *Mover) moveOffBackground(agent, dest, by string, s *db.AccountSwitch, row *db.AgentState) (bool, string) {
+func (v *Mover) moveOffBackground(agent, dest, model, by string, s *db.AccountSwitch, row *db.AgentState) (bool, string) {
 	m := v.M
 	if dest != "" {
-		if why := v.moveRefused(agent, dest, row); why != "" {
+		if why := v.moveRefused(agent, dest, model, row); why != "" {
 			return false, why
 		}
 	}
-	there, why := v.closePlan(agent, s.Cause, dest)
+	restore, why := v.writeModel(agent, model, by)
+	if why != "" {
+		return false, why
+	}
+	there, why := v.closePlan(agent, s.Cause, dest) // asked on the model written: dest is that model's tool's
 	if there == "" {
+		restore()
 		return false, fmt.Sprintf("%s stays on %s: %s", addr.Ref(agent), m.name(s.From), why)
 	}
 	bg, now := v.E.BackgroundWork(m.Q, agent), m.now()
@@ -101,6 +108,7 @@ func (v *Mover) moveOffBackground(agent, dest, by string, s *db.AccountSwitch, r
 			db.KV{K: "waited_s", V: waited}, db.KV{K: "by", V: by}))
 		return true, fmt.Sprintf("%s moved %s -> %s (by %s); its background work was stopped", addr.Ref(agent), m.name(s.From), m.name(landed.Account.String), addr.Ref(by))
 	}
+	restore()
 	return false, fmt.Sprintf("%s did not move: its session did not close, or the new one did not start on %s - it stays on %s", addr.Ref(agent), m.name(there), m.name(s.From))
 }
 
@@ -117,6 +125,7 @@ func (v *Mover) CancelMove(agent string) (ok bool, said string, err error) {
 		return false, fmt.Sprintf("too late: %s's turn was stopped for the move to %s and its note is being written", addr.Ref(agent), m.name(s.To)), nil
 	}
 	check(db.ClearSwitch(m.Q, agent))
+	check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
 	m.refreshView(agent)
 	v.log("  %s: the move to %s is cancelled", agent, s.To)
 	return true, fmt.Sprintf("%s stays on %s: the move to %s is cancelled", addr.Ref(agent), m.name(s.From), m.name(s.To)), nil
@@ -150,16 +159,18 @@ func (v *Mover) RunPendingMove(agent string) (acted bool, err error) {
 		}
 	}
 	by, _ := must2(db.Meta(m.Q, moveByKey(agent)))
+	model, _ := must2(db.Meta(m.Q, db.MoveModelMeta(agent)))
 	check(db.ClearSwitch(m.Q, agent))
+	check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
 	why := "it broke off; the daemon log says why"
 	defer func() {
 		if why != "" {
 			v.M.moveFailed(agent, s.To, why)
 		}
 	}()
-	if why = v.moveRefused(agent, s.To, row); why == "" {
+	if why = v.moveRefused(agent, s.To, model, row); why == "" {
 		var ok bool
-		if ok, why = v.moveIdle(agent, s.To, by, row); ok {
+		if ok, why = v.moveIdle(agent, s.To, model, by, row); ok {
 			why = ""
 		}
 	}
@@ -175,10 +186,11 @@ func (v *Mover) turnOver(agent string) bool {
 	return stopped && v.M.now()-at >= states.LimitSettleS
 }
 
-// reserve keeps a person's move of the agent to dest at phase, replacing the one it kept.
-func (v *Mover) reserve(agent, dest, by, phase string) {
+// reserve keeps a person's move of the agent to dest, with the model it names ("" for none), at phase, replacing the one it kept.
+func (v *Mover) reserve(agent, dest, model, by, phase string) {
 	m := v.M
 	check(db.SetMeta(m.Q, moveByKey(agent), by))
+	check(db.SetMeta(m.Q, db.MoveModelMeta(agent), model))
 	m.noteSwitch(agent, "forced", m.Agents.CurrentAccount(m.Q, agent), dest, phase)
 	v.log("  %s: keeps a move to %s (%s, by %s)", agent, dest, phase, by)
 }
@@ -195,8 +207,8 @@ func (v *Mover) livePhase(row *db.AgentState) string {
 
 // moveRefused is why a person's move of the agent to dest cannot happen now, "" when it can: an account that is not there, the one it
 // is on, no session, a handoff under way or a stall, or what CanChoose refuses (forcedPlan): not logged in on the agent's machine, a
-// pin, another vendor or no room.
-func (v *Mover) moveRefused(agent, dest string, row *db.AgentState) string {
+// pin, another tool's account with no model of it named, a model that account cannot run, or no room for the agent on that model.
+func (v *Mover) moveRefused(agent, dest, model string, row *db.AgentState) string {
 	m := v.M
 	switch {
 	case !slices.Contains(paths.ListAccounts(m.Home), dest):
@@ -208,17 +220,27 @@ func (v *Mover) moveRefused(agent, dest string, row *db.AgentState) string {
 	case row.State == states.Handoff || row.State == states.Stalled:
 		return fmt.Sprintf("%s is %s", addr.Ref(agent), row.State)
 	}
-	if room, why := v.forcedPlan(agent, dest); room == "" {
+	if model != "" && v.E.WriteModel == nil {
+		return "no model can be written here - not moving " + addr.Ref(agent)
+	}
+	if room, why := v.forcedPlan(agent, dest, model); room == "" {
 		return fmt.Sprintf("%s - not moving %s there", why, addr.Ref(agent))
 	}
 	return ""
 }
 
-// moveIdle moves an agent that moveRefused lets go, under its lock: a closed one owes the move to its next wake.
-func (v *Mover) moveIdle(agent, dest, by string, row *db.AgentState) (bool, string) {
+// moveIdle moves an agent that moveRefused lets go, under its lock: a closed one owes the move to its next wake. A model it names is
+// written first, so the session it starts on dest runs it and nothing else restarts the agent for it; a move that does not land puts
+// the model back.
+func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (bool, string) {
 	m := v.M
 	here := m.Agents.CurrentAccount(m.Q, agent)
 	check(db.ClearSwitch(m.Q, agent)) // a move it kept is this one now
+	check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
+	restore, why := v.writeModel(agent, model, by)
+	if why != "" {
+		return false, why
+	}
 	// A closed agent has nothing to end: the move is owed to the next wake, which starts fresh on dest.
 	if isClosed(row) {
 		must(db.AddEvent(m.Q, agent, MoveOwedKind, db.KV{K: "to", V: dest}, db.KV{K: "by", V: by}))
@@ -226,12 +248,34 @@ func (v *Mover) moveIdle(agent, dest, by string, row *db.AgentState) (bool, stri
 		return true, fmt.Sprintf("%s is closed: its next wake starts it on %s (moved by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by))
 	}
 	if _, err := v.performHandoff(agent, HandoffTrigger{Kind: "forced", Reason: fmt.Sprintf("forced by %s: %s -> %s", by, m.name(here), m.name(dest))}, dest); err != nil {
+		restore()
 		return false, err.Error()
 	}
 	landed := must(db.GetAgentState(m.Q, agent))
 	if landed == nil || landed.Account.String != dest {
+		restore()
 		return false, fmt.Sprintf("%s did not move (mid-turn, or the new session did not start on %s) - it stays on %s", addr.Ref(agent), m.name(dest), m.name(here))
 	}
 	must(db.AddEvent(m.Q, agent, "forced_move", db.KV{K: "from", V: here}, db.KV{K: "to", V: dest}, db.KV{K: "by", V: by}))
 	return true, fmt.Sprintf("%s moved %s -> %s (forced by %s)", addr.Ref(agent), m.name(here), m.name(dest), addr.Ref(by))
+}
+
+// writeModel writes the model a person's move names, by who made the move, and what puts back what it ran (its model, tool, effort and
+// pin) should a live move not land; why refuses a model the roster does not take. No model writes nothing. A closed agent's move is owed
+// to its next wake on the new tool, which starts where that tool has room.
+func (v *Mover) writeModel(agent, model, by string) (restore func(), why string) {
+	m := v.M
+	if model == "" {
+		return func() {}, ""
+	}
+	undo, why, err := v.E.WriteModel(m.Q, agent, model, by)
+	check(err)
+	if why != "" {
+		return nil, fmt.Sprintf("%s not moved: %s", addr.Ref(agent), why)
+	}
+	return func() {
+		if err := undo(); err != nil {
+			v.log("  %s: the move did not land and the model it ran could not be put back: %v", agent, err)
+		}
+	}, ""
 }

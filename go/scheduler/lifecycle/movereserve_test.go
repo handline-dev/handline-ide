@@ -64,7 +64,7 @@ func runPending(t *testing.T, g *termMoveRig) bool {
 func TestF1AMoveMidTurnIsKeptAndRunsWhenTheTurnEnds(t *testing.T) {
 	g, _ := newReserveRig(t)
 	g.run.status = "busy"
-	ok, said, err := g.v.ForceMove("a", "beta", "human")
+	ok, said, err := g.v.ForceMove("a", "beta", "", "human")
 	if !ok || err != nil || said != "a is mid-turn: it moves to beta when the turn ends (by human)" {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -74,7 +74,7 @@ func TestF1AMoveMidTurnIsKeptAndRunsWhenTheTurnEnds(t *testing.T) {
 	if runPending(t, g) || len(g.pane.handles) != 0 {
 		t.Fatalf("ran mid-turn: closed %v", g.pane.handles)
 	}
-	if ok, _, _ := g.v.ForceMove("a", "gamma", "human"); !ok || pending(t, g).To != "gamma" {
+	if ok, _, _ := g.v.ForceMove("a", "gamma", "", "human"); !ok || pending(t, g).To != "gamma" {
 		t.Fatalf("a second call does not replace the target: %+v", pending(t, g))
 	}
 	if ok, said, _ := g.v.CancelMove("a"); !ok || said != "a stays on acct: the move to gamma is cancelled" || pending(t, g) != nil {
@@ -83,7 +83,7 @@ func TestF1AMoveMidTurnIsKeptAndRunsWhenTheTurnEnds(t *testing.T) {
 	if ok, said, _ := g.v.CancelMove("a"); ok || said != "a has no move waiting" {
 		t.Fatalf("a second cancel: %v %q", ok, said)
 	}
-	g.v.ForceMove("a", "beta", "human")
+	_, _, _ = g.v.ForceMove("a", "beta", "", "human")
 	g.run.status = "idle"
 	if !runPending(t, g) {
 		t.Fatal("not run at the turn's end")
@@ -102,7 +102,7 @@ func TestF1AMoveMidTurnIsKeptAndRunsWhenTheTurnEnds(t *testing.T) {
 // An idle agent moves at the call, as before; nothing is kept.
 func TestAMoveOfAnIdleAgentRunsAtTheCall(t *testing.T) {
 	g, _ := newReserveRig(t)
-	if ok, said, _ := g.v.ForceMove("a", "beta", "human"); !ok || said != "a moved acct -> beta (forced by human)" || pending(t, g) != nil {
+	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); !ok || said != "a moved acct -> beta (forced by human)" || pending(t, g) != nil {
 		t.Fatalf("%v %q %+v", ok, said, pending(t, g))
 	}
 }
@@ -112,7 +112,7 @@ func TestF2MoveNowWaitsForTheNoteThenMoves(t *testing.T) {
 	g, clock := newReserveRig(t)
 	g.run.status = "busy"
 	stops := 0
-	ok, said, err := g.v.MoveNow("a", "beta", "human", func() error { stops++; return nil })
+	ok, said, err := g.v.MoveNow("a", "beta", "", "human", func() error { stops++; return nil })
 	if !ok || stops != 1 || err != nil || said != "a moves to beta once its handoff note is in (by human)" {
 		t.Fatalf("%v %d %q %v", ok, stops, said, err)
 	}
@@ -122,7 +122,7 @@ func TestF2MoveNowWaitsForTheNoteThenMoves(t *testing.T) {
 	if ok, said, _ := g.v.CancelMove("a"); ok || said != "too late: a's turn was stopped for the move to beta and its note is being written" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	if ok, _, _ := g.v.ForceMove("a", "gamma", "human"); ok {
+	if ok, _, _ := g.v.ForceMove("a", "gamma", "", "human"); ok {
 		t.Fatal("a second move replaced one that is stopping")
 	}
 	hold, written := true, false
@@ -150,7 +150,7 @@ func TestF2MoveNowWaitsForTheNoteThenMoves(t *testing.T) {
 func TestF2AHangingNoteDoesNotHangTheMove(t *testing.T) {
 	g, clock := newReserveRig(t)
 	g.v.E.NoteHold = func(db.Q, string, string, int64) bool { return true }
-	if ok, _, _ := g.v.MoveNow("a", "beta", "human", noStop(t)); !ok {
+	if ok, _, _ := g.v.MoveNow("a", "beta", "", "human", noStop(t)); !ok {
 		t.Fatal("not kept")
 	}
 	*clock += db.NoteWaitStaleS
@@ -169,12 +169,12 @@ func TestF2AHangingNoteDoesNotHangTheMove(t *testing.T) {
 // move_now without an account runs the move kept for the turn's end; with none kept it is refused.
 func TestMoveNowWithoutAnAccountRunsTheKeptOne(t *testing.T) {
 	g, _ := newReserveRig(t)
-	if ok, said, _ := g.v.MoveNow("a", "", "human", noStop(t)); ok || said != "a has no move waiting; name the account to move it to" {
+	if ok, said, _ := g.v.MoveNow("a", "", "", "human", noStop(t)); ok || said != "a has no move waiting; name the account to move it to" {
 		t.Fatalf("%v %q", ok, said)
 	}
 	g.run.status = "busy"
-	g.v.ForceMove("a", "gamma", "human")
-	if ok, _, _ := g.v.MoveNow("a", "", "human", func() error { return nil }); !ok {
+	_, _, _ = g.v.ForceMove("a", "gamma", "", "human")
+	if ok, _, _ := g.v.MoveNow("a", "", "", "human", func() error { return nil }); !ok {
 		t.Fatal(ok)
 	}
 	if s := pending(t, g); s.Phase != db.SwitchStopping || s.To != "gamma" {
@@ -188,11 +188,11 @@ func TestF3AFullTargetRefusesOrFailsVisibly(t *testing.T) {
 	g, _ := newReserveRig(t)
 	g.run.status = "busy"
 	g.l.roomOn = "has no free slot"
-	if ok, said, _ := g.v.ForceMove("a", "beta", "human"); ok || said != "beta has no free slot - not moving a there" || pending(t, g) != nil {
+	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); ok || said != "beta has no free slot - not moving a there" || pending(t, g) != nil {
 		t.Fatalf("%v %q", ok, said)
 	}
 	g.l.roomOn = ""
-	g.v.ForceMove("a", "beta", "human")
+	_, _, _ = g.v.ForceMove("a", "beta", "", "human")
 	g.l.roomOn, g.run.status = "has no free slot", "idle"
 	if !runPending(t, g) {
 		t.Fatal("a failed move was silent")
@@ -214,14 +214,14 @@ func TestDAPinRefusesAPersonsMove(t *testing.T) {
 	g.run.status = "busy"
 	pinned := "is not acct, the account it is pinned to"
 	g.l.roomOn = pinned
-	if ok, said, _ := g.v.ForceMove("a", "beta", "human"); ok || said != "beta "+pinned+" - not moving a there" {
+	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); ok || said != "beta "+pinned+" - not moving a there" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	if ok, said, _ := g.v.MoveNow("a", "beta", "human", noStop(t)); ok || said != "beta "+pinned+" - not moving a there" {
+	if ok, said, _ := g.v.MoveNow("a", "beta", "", "human", noStop(t)); ok || said != "beta "+pinned+" - not moving a there" {
 		t.Fatalf("move_now: %v %q", ok, said)
 	}
 	g.l.roomOn = ""
-	g.v.ForceMove("a", "beta", "human")
+	_, _, _ = g.v.ForceMove("a", "beta", "", "human")
 	g.l.roomOn, g.run.status = pinned, "idle"
 	runPending(t, g)
 	if p := lastPayload(t, g, db.MoveFailedKind); p["reason"] != "beta "+pinned+" - not moving a there" || g.row(t).Account.String == "beta" {
@@ -233,7 +233,7 @@ func TestDAPinRefusesAPersonsMove(t *testing.T) {
 func TestF5AKeptMoveSurvivesARestart(t *testing.T) {
 	g, clock := newReserveRig(t)
 	g.run.status = "busy"
-	g.v.ForceMove("a", "beta", "human")
+	_, _, _ = g.v.ForceMove("a", "beta", "", "human")
 	*clock += 3 * db.NoteWaitStaleS
 	g.m.Locks = &AgentLocks{}
 	g.v = newMoveRigOn(g.m, g.l).v
@@ -250,7 +250,7 @@ func TestF5AKeptMoveSurvivesARestart(t *testing.T) {
 func TestF6ARestartMidMoveNowEndsOnOneAccount(t *testing.T) {
 	g, clock := newReserveRig(t)
 	g.run.status = "busy"
-	g.v.MoveNow("a", "beta", "human", func() error { return nil })
+	_, _, _ = g.v.MoveNow("a", "beta", "", "human", func() error { return nil })
 	*clock += db.NoteWaitStaleS + 1
 	g.v = newMoveRigOn(g.m, g.l).v
 	g.run.status = "idle"
@@ -266,7 +266,7 @@ func TestF6ARestartMidMoveNowEndsOnOneAccount(t *testing.T) {
 func TestAMoveIsRefusedWhileAnotherSwitchIsUnderWay(t *testing.T) {
 	g, _ := newReserveRig(t)
 	db.SetSwitch(g.m.Q, db.AccountSwitch{Agent: "a", Cause: "usage", From: "acct", To: "gamma", Phase: db.SwitchStarting, Since: g.m.now()})
-	if ok, said, _ := g.v.ForceMove("a", "beta", "human"); ok || said != "a is already switching accounts (starting acct -> gamma)" {
+	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); ok || said != "a is already switching accounts (starting acct -> gamma)" {
 		t.Fatalf("%v %q", ok, said)
 	}
 }
@@ -275,7 +275,7 @@ func TestAMoveIsRefusedWhileAnotherSwitchIsUnderWay(t *testing.T) {
 func TestMoveNowThatCannotStopTheTurnKeepsTheMove(t *testing.T) {
 	g, _ := newReserveRig(t)
 	g.run.status = "busy"
-	ok, said, _ := g.v.MoveNow("a", "beta", "human", func() error { return errors.New("typing elsewhere") })
+	ok, said, _ := g.v.MoveNow("a", "beta", "", "human", func() error { return errors.New("typing elsewhere") })
 	if !ok || said != "a's turn could not be stopped (typing elsewhere): it moves to beta when the turn ends (by human)" {
 		t.Fatalf("%v %q", ok, said)
 	}
@@ -291,7 +291,7 @@ func TestMoveNowThatCannotStopTheTurnKeepsTheMove(t *testing.T) {
 func TestAKeptMoveRunsBehindTheLimitDialog(t *testing.T) {
 	g, _ := newReserveRig(t)
 	g.run.status = "busy"
-	g.v.ForceMove("a", "beta", "human")
+	_, _, _ = g.v.ForceMove("a", "beta", "", "human")
 	g.v.E.LimitDialogOpen = func(string) bool { return true }
 	if !runPending(t, g) || g.row(t).Account.String != "beta" {
 		t.Fatalf("%+v", g.row(t))
@@ -302,14 +302,14 @@ func TestAKeptMoveRunsBehindTheLimitDialog(t *testing.T) {
 func TestAPolicyHandoffGoesWhereTheKeptMoveSays(t *testing.T) {
 	g, _ := newReserveRig(t)
 	g.run.status = "busy"
-	g.v.ForceMove("a", "gamma", "human")
+	_, _, _ = g.v.ForceMove("a", "gamma", "", "human")
 	g.run.status = "idle"
 	if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, ""); !ok || err != nil || g.row(t).Account.String != "gamma" {
 		t.Fatalf("%v %v %+v", ok, err, g.row(t))
 	}
 	g, _ = newReserveRig(t)
 	g.run.status = "busy"
-	g.v.ForceMove("a", "gamma", "human")
+	_, _, _ = g.v.ForceMove("a", "gamma", "", "human")
 	g.run.status, g.l.roomOn = "idle", "has no free slot"
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
 	if p := lastPayload(t, g, db.MoveFailedKind); p["reason"] != "a usage handoff came first and could not take it there" {
@@ -321,7 +321,7 @@ func TestAPolicyHandoffGoesWhereTheKeptMoveSays(t *testing.T) {
 func TestAKeptMoveStaysInSightThroughAStall(t *testing.T) {
 	g, _ := newReserveRig(t)
 	g.run.status = "busy"
-	g.v.ForceMove("a", "beta", "human")
+	_, _, _ = g.v.ForceMove("a", "beta", "", "human")
 	db.SetAgentState(g.m.Q, "a", states.Stalled, 0, "x")
 	if pending(t, g) == nil {
 		t.Fatal("hidden by the stall")
