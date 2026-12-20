@@ -1,4 +1,5 @@
 import { ACTIVITY_WORD, type Activity } from '@handline/app-core/shared';
+import { STATE } from '#src/ui/taskLook.tsx';
 import { useRest } from '#src/layout/useRest.ts';
 import { useEffect, useRef, useState } from 'react';
 
@@ -17,7 +18,6 @@ const shape: Record<Look, { r: number; w: number; tone: string }> = {
   fault: { r: 8.9, w: 2.2, tone: 'text-fault' },
 };
 const GLYPH: Partial<Record<Look, string[]>> = {
-  ask: ['M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3', 'M12 17h.01'],
   fault: ['M12 7v6', 'M12 17h.01'],
 };
 
@@ -38,6 +38,7 @@ export function ActivityIcon({ act: given, cacheUntil }: { act: Activity; cacheU
   const seen = useOnScreen(box, look === 'pulse');
   const s = shape[look];
   const glyph = GLYPH[look];
+  if (look === 'ask') return <YourTurnMark title={ACTIVITY_WORD[act]} />;
   return (
     <span
       ref={box}
@@ -72,6 +73,23 @@ export function ActivityIcon({ act: given, cacheUntil }: { act: Activity; cacheU
           )),
         )}
       </svg>
+    </span>
+  );
+}
+
+const Hand = STATE.waiting.icon;
+
+/** Your turn: the Tasks state's Hand on an amber disc, the one mark for it in every list. */
+export function YourTurnMark({ title = STATE.waiting.word }: { title?: string }) {
+  return (
+    <span
+      title={title}
+      role="img"
+      aria-label={title}
+      className="inline-grid place-items-center rounded-full bg-warning text-accent-fg"
+      style={{ width: SIZE, height: SIZE }}
+    >
+      <Hand size={9} aria-hidden strokeWidth={2.5} />
     </span>
   );
 }

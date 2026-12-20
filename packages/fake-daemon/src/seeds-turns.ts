@@ -6,6 +6,7 @@ type Seed = (d: FakeDaemon) => void;
 
 const ARCH = 'handline.architect';
 const ME = 'human';
+const SLEEPER = 'handline.sleeper'; // local-ref-ok: a fixture agent name
 
 export const TURN_SEEDS: Record<string, Seed> = {
   /** The architect waits on several tasks, its own among them, with no waits_on: its chat foot names the first with its title and how many more. */
@@ -51,6 +52,27 @@ export const TURN_SEEDS: Record<string, Seed> = {
       acting: FOUNDER,
     });
     d.inbox.add({ kind: 'decision', agent: ARCH, title: 'Bell redesign: how a pause is counted', body: ask, task: 8809 });
+  },
+
+  /** Three of a closed agent's tasks ask the founder, so its chat pins two asks over the box and counts the rest. */
+  'agent-asks-pinned': (d) => {
+    const since = new Date(Date.now() - 20 * 60_000).toISOString();
+    const asks: [number, string, string][] = [
+      [8811, 'Town city view: a person cannot find how to move a place', 'Move a place: A (Town · Arrange city) or B (Settings)?'],
+      [8812, 'People in one cluster: who is here now', 'Several people: show them to each other, no chat. OK?'],
+      [8813, 'Tab bar dimming', 'Dim the tabs of a closed pane?'],
+    ];
+    for (const [id, title, ask] of asks)
+      d.tasks.seed({
+        id,
+        from: ME,
+        to: SLEEPER,
+        title,
+        state: 'doing',
+        created: since,
+        turns: [{ agent: FOUNDER, ask, comment: null, by: ARCH, since, on_pass: null, evidence: null, edited: null, earlier: [] }],
+        acting: FOUNDER,
+      });
   },
 
   /** A turn passed back and forth, each time with a comment: the architect asked, the founder answered, a note to the founder came

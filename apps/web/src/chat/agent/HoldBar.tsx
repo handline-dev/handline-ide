@@ -5,6 +5,7 @@ import { useMe } from '@handline/app-react';
 import { type Activity, activityOf } from '@handline/app-core/shared';
 import { holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsFoot } from '#src/chat/agent/WaitsList.tsx';
+import { useAskPins } from '#src/chat/agent/AskPins.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { Dots } from '#src/chat/Dots.tsx';
@@ -33,7 +34,8 @@ export function useHoldLine(agent: string) {
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
   const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a, nameOf(agent)) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
-  const shownElsewhere = asked || login || a?.needs_you?.source === 'daemon';
+  const pinned = useAskPins(agent).length > 0;
+  const shownElsewhere = asked || login || pinned || a?.needs_you?.source === 'daemon';
   if (a && waits && !shownElsewhere) return { act: markActOf(a, me), line: (<WaitsFoot agent={agent} tasks={waits} />) as ReactNode };
   if (!a || !act || !line || shownElsewhere) return null;
   return { act, line: (<Linked text={line} />) as ReactNode };
