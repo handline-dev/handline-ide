@@ -3,7 +3,7 @@
 Effective December 19, 2026
 
 Handline runs on your own computers. Your tasks, chats, files, code and agents stay there. Our server keeps only what it
-needs to sign you in and connect your devices.
+needs to sign you in, connect your devices and keep the service safe.
 
 Handline is made by PIOTEE LLC, 440 N Barranca Ave #3696, Covina, CA 91723, USA ("we"). For anything about your data, write
 to [support@handline.dev](mailto:support@handline.dev).
@@ -22,6 +22,8 @@ a cluster whose owner has signed in. (A cluster is the computers, phones and peo
 | Invites and join links: a one-way hash, the cluster, for an invite the person's code, and when it ends                                                                     | To accept a link once                                                            | An unused one ends after 7 days (an invite) or 15 minutes (a join link). Its record may stay on our server after it is used or ends |
 | How many bytes passed through our relay per day, for the account that owns the cluster                                                                                     | To keep the relay within its limits                                              | Until your account is deleted                                                                                                       |
 | A sign-in in progress. For a sign-in with a code, also the country it was asked from, as our host Cloudflare reports it                                                    | To finish it, and to show the person who approves it where the request came from | A sign-in not finished stops working after 15 minutes. Its record may stay on our server                                            |
+| Each device's use per day: how many times it connected to our server, how long it stayed connected, how many bytes our relay passed for it, and the country the connection came from, as Cloudflare reports it. Never what was sent | To run the service, keep it secure and prevent abuse; use is also counted, only as totals | 12 months, then our server deletes it |
+| The IP address a device connects to our relay from, and the one you sign in from | To keep the service secure and prevent abuse | 30 days, then our server deletes it |
 
 When you sign in, Google or GitHub also sends us your name, your picture and an access token. We do not keep them.
 We never see your password.
@@ -33,7 +35,7 @@ While you sign in, our server sets cookies that the sign-in needs. We use no oth
 - Your tasks, chats, files, code, or anything your agents write
 - The names of people, devices or clusters. An invite link carries the inviter's name and the cluster's name after the `#`, and a browser does not send that part to us
 - Your Claude, ChatGPT or other AI account, or its keys
-- Your IP address or browser version. Our host, Cloudflare, handles IP addresses to deliver the traffic (see [Services your app talks to](#services-your-app-talks-to))
+- Your browser version, or an IP address beyond the 30 days above. Our host, Cloudflare, also handles IP addresses to deliver the traffic (see [Services your app talks to](#services-your-app-talks-to))
 
 Handline has no analytics, no advertising and no crash reporting that sends data to us. We do not sell personal data or
 share it for advertising. Nobody collects your activity across other sites through Handline, so a browser's
@@ -43,7 +45,7 @@ share it for advertising. Nobody collects your activity across other sites throu
 
 When two of your devices cannot reach each other directly, their traffic passes through our relay. It is encrypted between
 your devices, and the relay cannot read it. The relay sees which devices of the cluster are connected and how many bytes pass.
-It counts the bytes and does not keep the traffic.
+It counts the bytes and does not keep the traffic. Its records are about connections, never their content.
 
 ## People in the same cluster
 
@@ -83,13 +85,14 @@ use of your data, or to take it elsewhere; write to us and we will honour it. We
 
 ## Why we may use your data
 
-We use the data above to provide the service you asked for (our contract with you), and to keep it secure and within its
-limits (our legitimate interest). We make no automated decisions about you that have legal effects. Without an email we cannot sign you in, but
+We use the data above to provide the service you asked for (our contract with you), and to keep it secure, within its
+limits and free of abuse (our legitimate interest). We may suspend an account that abuses the service. We make no automated decisions about you that have legal effects. Without an email we cannot sign you in, but
 Handline still works on one computer.
 
 We are in the United States, and our host runs in many countries, so your data may be handled outside yours.
 
-We may disclose data if the law requires it. If the company or the service passes to someone else, the data above passes with it,
+We do not sell or share these records. We may disclose data if the law requires it, and answer such a request only from what we
+still hold. If the company or the service passes to someone else, the data above passes with it,
 and this page still applies to it until a new one is posted as below.
 
 ## Children

@@ -25,10 +25,17 @@ server repository; the daemon, the app and the relay are built against this page
 - Person invites: a hash, the cluster, the person key, and an expiry (the server's `INVITE_SECONDS`, 7 days).
 - Plans: state, renewal date and the Stripe subscription behind it. Nothing else of a payment.
 - Relayed bytes per account per day.
-- Sign-ins in flight: a browser's session (15 minutes, with no IP or browser string), a hashed one-time code
+- Device days (`device_days`): account, cluster, device, device kind, day, connects, seconds connected, relayed payload
+  bytes, and country (the edge's `request.cf.country`). One row per device per day; no content. Kept `USE_KEEP_DAYS` days
+  (365), a var of the account Worker.
+- IPs seen (`ip_seen`): account, device or the sign-in, IP (`CF-Connecting-IP`), kind (`relay` or `signin`), day. One row
+  per device, IP and day. Kept `IP_KEEP_DAYS` days (30), a var of the account Worker.
+- An account's `suspended_at`, set and cleared by the owner of the server by hand.
+- Sign-ins in flight: a browser's session (15 minutes, with no IP or browser string; the sign-in's IP goes to `ip_seen`), a hashed one-time code
   (3 minutes), a device code (15 minutes).
 
-No person, device or cluster names, no IP log, no work, no code, no model account, and nothing of a notice: not the
+A daily cron run of the account Worker deletes device days and IPs past their periods; both go with the account
+(`ON DELETE CASCADE`). No person, device or cluster names, no IP beyond `ip_seen`, no work, no code, no model account, and nothing of a notice: not the
 phone's push address, nor what was sent or when.
 
 ## Sign-in
