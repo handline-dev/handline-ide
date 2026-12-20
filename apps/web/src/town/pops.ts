@@ -1,9 +1,10 @@
 // The bubble over a person while it speaks (Marks.tsx draws it): what it says, as it says it, for a few seconds. Speech is its message
-// to anyone (an hl say) and its reply in a chat, each once, read off the chat feed. Plain sums (`saidOf`, `spoken`, `showing`); the store
-// lives outside React.
+// to the person viewing (an hl say) and a task comment or turn put to them, each once, read off the chat feed; what agents say among
+// themselves or in their own transcripts does not pop. Plain sums (`saidOf`, `spoken`, `showing`); the store lives outside React.
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { isPerson, isPersonKey } from '@handline/app-core/shared';
 import { useFeed } from '@handline/app-data';
-import { useStore } from '@handline/app-react';
+import { useMe, useStore } from '@handline/app-react';
 import type { ChatLine } from '@handline/client';
 import { cutTo } from '#src/town/marks.ts';
 import { useRefs } from '#src/ui/refs.tsx';
@@ -22,12 +23,15 @@ export type Pop = { key: string; text: string; at: number };
 /** Something said: by `key`, at `at` (ms), `id` the same however often it arrives. */
 export type Said = { id: string; key: string; text: string; at: number };
 
-/** What a chat event says, if it is speech: a message's sender and words, or an agent's reply in its chat. */
-export function saidOf(e: { type: string; agent?: string | null; data?: unknown }): Said | null {
+/** What a chat event says to `me`, the person viewing, if anything: an agent's message to them, or a task comment or turn put to them. */
+export function saidOf(e: { type: string; agent?: string | null; data?: unknown }, me: string): Said | null {
   if (e.type !== 'chat.line' || !e.agent) return null;
   const { message: m, item } = e.data as ChatLine;
-  if (m) return { id: `m${m.id}`, key: m.from, text: m.body, at: Date.parse(m.at) };
-  return item?.kind === 'reply' && item.text ? { id: `r${item.id}`, key: e.agent, text: item.text, at: Date.parse(item.at) } : null;
+  if (m) return !isPersonKey(m.from) && isPerson(m.to, me) ? { id: `m${m.id}`, key: m.from, text: m.body, at: Date.parse(m.at) } : null;
+  const c = item?.task_comment;
+  return item && c && (c.kind === 'turn' || c.kind === 'note') && !isPersonKey(c.who)
+    ? { id: `c${item.id}`, key: c.who, text: c.text, at: Date.parse(item.at) }
+    : null;
 }
 
 /** What a bubble keeps of what was said: the first line with words, no Markdown marks, its mentions still keys. */
@@ -96,21 +100,22 @@ export function popsOf(clock: () => number = Date.now): Pops {
   };
 }
 
-/** The bubbles to draw now: what each agent says while this is on screen. */
+/** The bubbles to draw now: what each agent says to the person viewing while this is on screen. */
 export function usePops(): readonly Pop[] {
   const { client } = useStore();
+  const me = useMe();
   const [pops] = useState(() => popsOf());
   useFeed('chat');
   useEffect(() => {
     const off = client.onEvent((e) => {
-      const said = saidOf(e);
+      const said = saidOf(e, me);
       if (said) pops.say(said);
     });
     return () => {
       off();
       pops.stop();
     };
-  }, [client, pops]);
+  }, [client, pops, me]);
   const shown = useSyncExternalStore(pops.subscribe, pops.get);
   const refs = useRefs();
   return worded(shown, refs);

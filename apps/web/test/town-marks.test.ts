@@ -130,22 +130,37 @@ describe('the papers on a desk', () => {
 });
 
 describe('what an agent says', () => {
-  const message = (id: number, from: string, body: string) => ({
+  const at = '2026-12-04T10:00:00Z';
+  const message = (id: number, from: string, to: string) => ({
     type: 'chat.line',
     agent: 'x',
-    data: { message: { id, from, body, at: '2026-12-04T10:00:00Z' } },
+    data: { message: { id, from, to, body: 'Done.', at } },
+  });
+  const comment = (kind: string, who = 'ui') => ({
+    type: 'chat.line',
+    agent: 'ui',
+    data: { item: { id: 3, kind: 'task_comment', at, task_comment: { task: 5, comment: 9, kind, who, text: 'Pick A or B' } } },
   });
 
-  it('is its message to anyone, or its reply in a chat; nothing else in the chat is', () => {
-    expect(saidOf(message(7, 'ui', 'Done.'))).toEqual({ id: 'm7', key: 'ui', text: 'Done.', at: Date.parse('2026-12-04T10:00:00Z') });
-    const item = (kind: string) => ({
-      type: 'chat.line',
-      agent: 'ui',
-      data: { item: { id: 3, kind, text: 'x', at: '2026-12-04T10:00:00Z' } },
-    });
-    expect(saidOf(item('reply'))?.id).toBe('r3');
-    expect(saidOf(item('tool'))).toBeNull();
-    expect(saidOf({ type: 'chat.working', agent: 'ui', data: {} })).toBeNull();
+  it('is its message to the person viewing, or a task comment or turn put to them', () => {
+    expect(saidOf(message(7, 'ui', 'p1'), 'p1')).toEqual({ id: 'm7', key: 'ui', text: 'Done.', at: Date.parse(at) });
+    expect(saidOf(message(8, 'ui', 'human'), 'p1')?.id).toBe('m8');
+    expect(saidOf(comment('turn'), 'p1')).toEqual({ id: 'c3', key: 'ui', text: 'Pick A or B', at: Date.parse(at) });
+    expect(saidOf(comment('note'), 'p1')?.id).toBe('c3');
+  });
+
+  it('is nothing said among agents, by the person, or in the transcript', () => {
+    expect(saidOf(message(7, 'ui', 'lander'), 'p1')).toBeNull();
+    expect(saidOf(message(7, 'ui', 'p2'), 'p1')).toBeNull();
+    expect(saidOf(message(7, 'p1', 'ui'), 'p1')).toBeNull();
+    expect(saidOf(message(7, 'human', 'ui'), 'p1')).toBeNull();
+    expect(saidOf(comment('turn', 'p1'), 'p1')).toBeNull();
+    expect(saidOf(comment('answer'), 'p1')).toBeNull();
+    expect(saidOf(comment('comment'), 'p1')).toBeNull();
+    const item = (kind: string) => ({ type: 'chat.line', agent: 'ui', data: { item: { id: 3, kind, text: 'x', at } } });
+    expect(saidOf(item('reply'), 'p1')).toBeNull();
+    expect(saidOf(item('prompt'), 'p1')).toBeNull();
+    expect(saidOf({ type: 'chat.working', agent: 'ui', data: {} }, 'p1')).toBeNull();
   });
 
   it('reads as plain words: the first line, mentions as names, no marks, cut short', () => {
