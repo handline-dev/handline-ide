@@ -148,11 +148,13 @@ export function sideOf(m: ChatMessage, agent: string, me: string): 'person' | 'a
 /** Queued behind a running turn: the agent has not been given it. */
 export const waiting = (m: ChatMessage) => (m.receipt ? m.receipt.state === 'queued' : m.landing === 'queued');
 
-/** How far the person's own message got, for the two ticks: 0 not sent yet, 1 sent and not read, 2 read. */
-export function tickLevel(m: ChatMessage): 0 | 1 | 2 {
-  if (m.id < 0 || waiting(m)) return 0;
-  if (m.receipt) return m.receipt.state === 'confirmed' ? 2 : 1;
-  return m.landing === 'typed' ? 1 : 2;
+/** How far the person's own message got, for the two ticks: 0 not with the daemon yet, 1 the daemon has it (held, or sent and not
+ * read), 2 the agent was told. `held` is one the daemon keeps until the agent can take it. */
+export function tickLevel(m: ChatMessage): { level: 0 | 1 | 2; held: boolean } {
+  if (m.id < 0) return { level: 0, held: false };
+  if (waiting(m)) return { level: 1, held: true };
+  const told = m.receipt ? m.receipt.state === 'confirmed' : m.landing !== 'typed';
+  return { level: told ? 2 : 1, held: false };
 }
 
 /** A task its last blocker freed, as its start card says it: `Started: T8632, its last blocker, is done`. Null for any other item. */

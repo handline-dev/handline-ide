@@ -144,8 +144,9 @@ export function ChatLine({
   const m = e.kind === 'message' ? e.message : null;
   const failed = mine && m?.state === 'failed';
   // Mine, not yet with the agent (behind an open prompt or a running turn): a dashed bubble that turns solid in place when it goes.
-  const sent = !!m && m.id > 0 && !failed;
-  const held = mine && sent && tickLevel(m) === 0;
+  const held = mine && !!m && !failed && tickLevel(m).held;
+  const level = m ? tickLevel(m).level : 2;
+  const onHover = 'transition-opacity group-hover:opacity-100 group-focus-within/foot:opacity-100';
   const side = mine && !bang ? 'items-end' : 'items-start';
   const sentComments = mine ? readSentComments(text) : null;
   // Its command fences run in the agent's terminal: an agent's reply item, or a message in this chat.
@@ -199,27 +200,31 @@ export function ChatLine({
       {failed ? (
         <NotSent agent={agent} id={m.id} reason={m.sending_reason} />
       ) : held ? (
-        <HeldLine agent={agent} id={m.id} />
+        <HeldLine agent={agent} id={m.id} at={e.at} left={bang} />
       ) : (
-        // On hover: the agent's [buttons] time; mine: read or not, time, [buttons].
-        <div
-          className={`flex h-6 items-center gap-1.5 text-xs text-muted transition-opacity group-hover:opacity-100 focus-within:opacity-100 ${spoken ? 'opacity-100' : 'opacity-0'}`}
-        >
-          {mine && e.kind === 'message' ? (
-            <>
-              <Ticks level={tickLevel(e.message)} />
-              <time dateTime={e.at} title={clockTime(e.at)}>
-                <Ago at={e.at} />
-              </time>
-              {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
-            </>
-          ) : (
-            <>
-              {onReply ? <Actions text={text} onQuote={() => reply()} listen={{ id: key, who: agent }} /> : <CopyButton text={text} />}
-              <time dateTime={e.at} title={clockTime(e.at)}>
-                <Ago at={e.at} />
-              </time>
-            </>
+        // On hover: the agent's [buttons] time; mine: time, [buttons], and at the bubble's edge its ticks, which stay until both are lit.
+        <div className="group/foot flex h-6 items-center gap-1.5 text-xs text-muted">
+          <span className={`flex items-center gap-1.5 ${onHover} ${spoken ? 'opacity-100' : 'opacity-0'}`}>
+            {mine ? (
+              <>
+                <time dateTime={e.at} title={clockTime(e.at)}>
+                  <Ago at={e.at} />
+                </time>
+                {onReply ? <Actions text={text} onQuote={() => reply()} /> : <CopyButton text={text} />}
+              </>
+            ) : (
+              <>
+                {onReply ? <Actions text={text} onQuote={() => reply()} listen={{ id: key, who: agent }} /> : <CopyButton text={text} />}
+                <time dateTime={e.at} title={clockTime(e.at)}>
+                  <Ago at={e.at} />
+                </time>
+              </>
+            )}
+          </span>
+          {mine && m && (
+            <span className={`flex ${bang ? 'order-first' : ''} ${level < 2 ? '' : `${onHover} opacity-0`}`}>
+              <Ticks level={level} />
+            </span>
           )}
         </div>
       )}

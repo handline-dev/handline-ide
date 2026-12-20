@@ -116,13 +116,15 @@ test("only the person's own words are on their side: the CLI, this device, to wh
   assert.equal(sideOf(pm({ from: 'schedule', to: A }), A, ''), 'other');
 });
 
-test('the ticks: none until sent, one sent and not read, two read', () => {
-  assert.equal(tickLevel(pm({ id: -1 })), 0);
-  assert.equal(tickLevel(pm({})), 0);
-  assert.equal(tickLevel(pm({ landing: 'typed' })), 1);
-  assert.equal(tickLevel(pm({ landing: 'delivered' })), 2);
-  assert.equal(tickLevel(pm({ landing: 'delivered', receipt: { state: 'sent' } as ChatMessage['receipt'] })), 1);
-  assert.equal(tickLevel(pm({ landing: 'delivered', receipt: { state: 'confirmed' } as ChatMessage['receipt'] })), 2);
+test('the ticks: none until the daemon has it, one held or sent and not read, two read', () => {
+  assert.equal(tickLevel(pm({ id: -1 })).level, 0);
+  assert.equal(tickLevel(pm({})).level, 1);
+  assert.equal(tickLevel(pm({})).held, true);
+  assert.equal(tickLevel(pm({ landing: 'typed' })).level, 1);
+  assert.equal(tickLevel(pm({ landing: 'typed' })).held, false);
+  assert.equal(tickLevel(pm({ landing: 'delivered' })).level, 2);
+  assert.equal(tickLevel(pm({ landing: 'delivered', receipt: { state: 'sent' } as ChatMessage['receipt'] })).level, 1);
+  assert.equal(tickLevel(pm({ landing: 'delivered', receipt: { state: 'confirmed' } as ChatMessage['receipt'] })).level, 2);
 });
 
 test('back-to-back restarts are one line saying all that changed; a resume that failed into a fresh start is that fresh start; a restart after a new conversation is its own line', () => {

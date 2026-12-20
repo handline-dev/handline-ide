@@ -1,9 +1,9 @@
 import { Check } from 'lucide-react';
 
 /** How far a message of mine got, as two checks: none lit while sending, one when sent, both when read. */
-export function Ticks({ level }: { level: 0 | 1 | 2 }) {
-  const word = ['Sending', 'Sent', 'Read'][level];
-  const tone = (on: boolean) => (on ? 'text-success' : 'text-border');
+export function Ticks({ level, title }: { level: 0 | 1 | 2; title?: string }) {
+  const word = title ?? ['Sending', 'Sent', 'Read'][level];
+  const tone = (on: boolean) => (on ? 'text-success' : 'text-muted');
   // The lit check is drawn in front, with a page-coloured border so the two do not run together.
   const [back, front] = level === 1 ? (['left-1.5', 'left-0'] as const) : (['left-0', 'left-1.5'] as const);
   return (
