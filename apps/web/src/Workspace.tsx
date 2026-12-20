@@ -29,7 +29,6 @@ import { askedOf, isTab } from '#src/layout/webFrom.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { KeyFoot, WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
-import { useInTown } from '#src/layout/appMode.ts';
 
 export type Dispatch = (a: Action) => void;
 /** What a tab bar's handle does, per pane; a place with its own (the town) gives it, else the whole tab bar moves within the layout. */
@@ -114,14 +113,13 @@ function PaneView({
   /** The agent the focused tab shows: the one a new tab's agent kind is for when this pane's own tab names none. */
   agent: string | null;
   dispatch: Dispatch;
-  /** Whether this pane is the focused one: a thin accent outline marks it when there are several. */
+  /** Whether this pane is the focused one: the others draw in the unfocused colours when there are several. */
   focused: boolean;
   onFocus: (pane: string) => void;
   lead?: ReactNode;
   /** The workspace takes no keys (Workspace's `quiet`): neither does what this pane shows. */
   quiet: boolean;
 }) {
-  const town = useInTown();
   const bar = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -191,8 +189,6 @@ function PaneView({
 
   // Its tabs' keys act here, and holding Cmd shows them here.
   const keyed = !quiet && (focused || root.kind === 'pane');
-  // The IDE's one pane needs no mark; the town's windows float beside another.
-  const marked = keyed && (root.kind !== 'pane' || town);
   const addTab = (kind: string, how: How) =>
     pick(kind, (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }));
   return (
@@ -204,9 +200,8 @@ function PaneView({
       onPointerDownCapture={() => onFocus(pane.id)}
       onFocusCapture={() => onFocus(pane.id)}
       tabIndex={-1}
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg outline-none"
+      className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg outline-none ${focused || root.kind === 'pane' ? '' : 'unfocused'}`}
     >
-      {marked && <span aria-hidden className="pointer-events-none absolute inset-0 z-40 border border-accent" />}
       <div {...{ [PANE_BAR]: pane.id }} className="app-drag relative flex items-center border-b border-border bg-surface pr-2">
         <PaneGrip
           label={labelOf(current?.opens ?? '', nameOf) || 'Tab bar'}

@@ -107,7 +107,7 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       onFocusCapture={() => nearHold(true)}
       {...{ [WINDOW]: '', ...(nearKeys && { [FOCUSED]: '' }) }}
       tabIndex={-1}
-      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden bg-bg outline-none ${frame} ${nearKeys ? 'border-accent' : 'border-border'}`}
+      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden bg-bg outline-none border-border ${frame} ${nearKeys ? '' : 'unfocused'}`}
       // A layer of its own, as a floating window's (FloatWindow.tsx).
       style={{ width: narrow ? undefined : nearBox.width, willChange: 'opacity' }}
     >
