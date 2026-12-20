@@ -1,7 +1,7 @@
 // The words every surface names what waits for the founder by: the count's name and each need, one and many, in the daemon's order.
 import type { RequestsViewRow } from '@handline/client';
 
-export type Need = Exclude<RequestsViewRow['need'], 'alert'>;
+export type Need = Exclude<RequestsViewRow['need'], 'alert' | 'running'>; // neither is in any count
 export type ByNeed = Record<Need, number>;
 
 export const YOUR_TURN = 'Your turn';

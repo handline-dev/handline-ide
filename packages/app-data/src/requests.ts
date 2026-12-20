@@ -29,7 +29,7 @@ export function useRequests() {
     return h ? [decision(p, h)] : [];
   });
   const by: ByNeed = { ...noNeeds(), ...v?.counts.by };
-  for (const p of rows) if (givenOf(p) && p.need && p.need !== 'alert') by[p.need] -= 1;
+  for (const p of rows) if (givenOf(p) && p.need && p.need !== 'alert' && p.need !== 'running') by[p.need] -= 1;
   const workspaces: Record<string, number> = { ...v?.counts.workspaces };
   for (const p of rows) if (givenOf(p) && p.workspace && workspaces[p.workspace]) workspaces[p.workspace] -= 1;
   return {

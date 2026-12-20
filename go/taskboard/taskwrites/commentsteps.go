@@ -256,6 +256,8 @@ func (e *commentRun) personTurn(tx *sql.Tx) (out map[string]any, err error) {
 		return nil, refusal(readyRefusal(e.tid))
 	case e.to != "":
 		return nil, refusal(fmt.Sprintf("T%d waits on you: answer with a comment and no turn, and it goes back to the agent that asked", e.tid))
+	case topRunWaits(e.home, turns): // a run proposal's turn: only its Allow or Deny answers it, never a comment's words
+		return nil, nil
 	case !ready && (e.owner != "" || !asksOthers(tx, e.home, e.tid, e.me, e.body, turns)):
 		e.given.passed, e.popped, err = endTurn(tx, e.home, e.tell, e.tid, e.me, e.body, e.added, e.owner, turns)
 		return nil, err

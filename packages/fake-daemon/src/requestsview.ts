@@ -1,4 +1,4 @@
-// requests.view on the fake: what waits on the founder in the sections the daemon decides (turn, alerts, later), the founder's decisions, the counts.
+// requests.view on the fake: what waits on the founder in the sections the daemon decides (turn, alerts, running, later), the founder's decisions, the counts.
 import type { Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import { FOUNDER } from '#src/founder.ts';
@@ -72,7 +72,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       ...r,
       state: t?.state ?? null,
       my_turn: !!t && open(t.id) && top?.agent === FOUNDER,
-      need: needOf(r, r.task !== null && ready.has(r.task)),
+      need: needOf(r, r.task !== null && ready.has(r.task), proposals),
       proposal: (r.source === 'proposal' && proposals.find((x) => String(x.id) === r.id)) || null,
       new: r.task !== null && r.unread > 0,
       workspace: workspaceOf(d, r, t),
@@ -81,8 +81,9 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   };
   const pending = split(d);
   const rows = pending.answer.map((r) => row(r));
-  const turn = rows.filter((r) => r.need !== 'alert');
+  const turn = rows.filter((r) => r.need !== 'alert' && r.need !== 'running');
   const alerts = rows.filter((r) => r.need === 'alert');
+  const running = rows.filter((r) => r.need === 'running');
   const put = pending.later.map((r) => row(r, r.later));
   // a decided task is new when its result is unseen: the fake keeps that per request
   const fresh = new Set(d.requests.unseen().map((r) => r.task));
@@ -113,6 +114,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   return {
     turn,
     alerts,
+    running,
     later: put,
     // the newest limit of all, as the daemon has it
     decided: all.slice(0, limit as number),
@@ -145,9 +147,9 @@ function byWorkspace(turn: { workspace: string | null }[]): Record<string, numbe
 const NEEDS = ['approval', 'decision', 'question', 'permission', 'proposal'] as const;
 
 /** RequestsViewRow.need, as the daemon decides it; ready, the row's task waits for the founder's Approve. */
-function needOf(r: Pending, ready: boolean): RequestsViewRow['need'] {
+function needOf(r: Pending, ready: boolean, proposals: readonly Proposal[]): RequestsViewRow['need'] {
   if (r.kind === 'warning') return 'alert';
-  if (r.source === 'proposal') return 'proposal';
+  if (r.source === 'proposal') return proposals.find((x) => String(x.id) === r.id)?.state === 'open' ? 'proposal' : 'running';
   if (r.kind === 'allow') return 'permission';
   if (r.kind === 'ask') return 'question';
   return ready ? 'approval' : 'decision';

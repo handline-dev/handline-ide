@@ -7,7 +7,7 @@ type Turned = Pick<RequestsView, 'turn' | 'later' | 'counts'>;
 
 /** Moves one row's count in or out of the founder's turn (`by` 1 or -1); a workspace left with none is dropped. */
 function recount(counts: RequestsCounts, row: RequestsViewRow, by: 1 | -1): RequestsCounts {
-  const need = row.need !== 'alert' ? row.need : null;
+  const need = row.need !== 'alert' && row.need !== 'running' ? row.need : null;
   const workspaces = { ...counts.workspaces };
   if (row.workspace) {
     const n = (workspaces[row.workspace] ?? 0) + by;

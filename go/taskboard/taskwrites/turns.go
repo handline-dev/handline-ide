@@ -61,6 +61,9 @@ func pushTurnPassing(tx *sql.Tx, home string, tell Teller, tid int64, by, to, as
 			t.Acting = base // a draft's opener asks a person on it
 		}
 	}
+	if why := ownRunRefusal(home, turns, tid, by); why != "" && actor.IsPerson(to) {
+		return Handover{}, nil, refusal(why)
+	}
 	if actor.IsPerson(to) && ask != "" && openRefusal(t, tid) == "" && actor.IsPerson(t.Acting) && len(turns) > 0 && by == Below(turns, base) {
 		// the founder's turn is their one question slot on the task: asking again rewrites it
 		changed, err := db.ReaskTopTurn(tx, tid, by, ask, comment)
@@ -194,7 +197,7 @@ func takeBackRefusal(tx *sql.Tx, home string, t *task, tid int64, by, outcome, n
 		return fmt.Sprintf("T%d: you take back the turn you put on %s with a pass, not a send-back", tid, addr.Ref(top.Agent)), nil
 	case note == "":
 		return fmt.Sprintf("T%d: taking back the turn you put on %s says why in note", tid, addr.Ref(top.Agent)), nil
-	case top.OnPass != "":
+	case top.OnPass != "" && top.OnPass != db.TurnOnPassRun: // a run proposal's turn comes off with its withdrawal
 		return fmt.Sprintf("T%d: the turn you put on %s runs a step on its pass, so only their answer takes it off", tid, addr.Ref(top.Agent)), nil
 	}
 	return "", nil
@@ -240,6 +243,12 @@ func turnPopMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			} else if ready && actor.IsPerson(me) {
 				return nil, refusal(readyRefusal(tid))
+			}
+			if why, err := runTurnRefusal(tx, home, tid); err != nil || why != "" {
+				if err != nil {
+					return nil, err
+				}
+				return nil, refusal(why)
 			}
 			var err error
 			if popped, err = popTurn(tx, home, tell, tid, me, outcome, note, 0); err != nil {

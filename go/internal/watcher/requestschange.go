@@ -10,7 +10,7 @@ import (
 // now. Each section is its rows' keys in order and the rows new to it or changed, with the counts, and the decided page when that changed.
 func requestsChange(before, now map[string]any) map[string]any {
 	v := map[string]any{"counts": now["counts"]}
-	v["order"], v["rows"] = sectionsChange(before, now, "turn", "alerts", "later")
+	v["order"], v["rows"] = sectionsChange(before, now, "turn", "alerts", "running", "later")
 	if before == nil || encoded(before["decided"]) != encoded(now["decided"]) || before["decided_more"] != now["decided_more"] {
 		v["decided"], v["decided_more"] = now["decided"], now["decided_more"]
 	}

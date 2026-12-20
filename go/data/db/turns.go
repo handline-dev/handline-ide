@@ -28,6 +28,10 @@ const (
 	TurnOnPassHandoff = "handoff"
 )
 
+// TurnOnPassRun is the person's turn an agent's run proposal on the task is: Evidence is the proposal's id, and only its answer (Allow or
+// Deny) or its withdrawal takes the turn off.
+const TurnOnPassRun = "run"
+
 // Turn is one turn on a task: who acts, what they were asked, who put them there and when, and what a pass does. Comment is the comment it
 // was handed over with, 0 for a turn from before; Ask is that comment's text when there is one.
 type Turn struct {

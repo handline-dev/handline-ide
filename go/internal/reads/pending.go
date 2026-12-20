@@ -108,9 +108,11 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 				line = w.title
 			}
 		}
-		if kind == KindMacAsk { // a row of its own: what macOS asks for, not the task's title
-			out := pendingRow(it["task"], it["title"].(string), ask, []int64{}, unread{}, it["since"])
-			out["need"], out["source"], out["id"], out["agent"], out["macos"] = need, kind, id, agent, it["macos"]
+		if kind == KindMacAsk || need == NeedRunning { // a row of its own: what macOS asks for, or a run that runs, which asks nothing
+			out, err := e.ownRow(it, ask)
+			if err != nil {
+				return nil, nil, err
+			}
 			answer = append(answer, out)
 			continue
 		}
@@ -190,6 +192,26 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 	}
 	slices.Reverse(answer) // newest first by each row's oldest item, which breaks a tie in orderRows
 	return answer, byTask, nil
+}
+
+// ownRow is the row of item it, a macOS ask or a run that runs, which is a row of its own beside its task's: a run's has its task's title.
+func (e *Env) ownRow(it map[string]any, kind string) (map[string]any, error) {
+	title := it["title"].(string)
+	if tid, _ := it["task"].(int64); tid != 0 && it["need"] == NeedRunning {
+		t, err := queryOne(e.DB, "SELECT title FROM tasks WHERE id = ?", tid)
+		if err != nil {
+			return nil, err
+		}
+		if t != nil {
+			title = t.str("title")
+		}
+	}
+	out := pendingRow(it["task"], title, kind, []int64{}, unread{}, it["since"])
+	out["need"], out["source"], out["id"], out["agent"] = it["need"], it["kind"], it["id"], it["agent"]
+	if m := it["macos"]; m != nil {
+		out["macos"] = m
+	}
+	return out, nil
 }
 
 // readyLed is ask, led by what changes for the founder when task tid is Ready with a summary.

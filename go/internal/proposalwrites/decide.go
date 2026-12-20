@@ -62,6 +62,9 @@ type Env struct {
 	// Tools is the tools (vendors) an agent may move to (lifecycle.Launcher.UsableTools): setting.set refuses a model of any other tool.
 	// nil refuses none.
 	Tools func(agent string) []string
+	// Turns puts the owner's turn a run proposal on its agent's task is, and takes it off with the proposal's answer; nil leaves every
+	// run proposal its own ask.
+	Turns RunTurner
 	// srv runs a settings proposal's setting.set calls as the founder (Register sets it).
 	srv *rpc.Server
 }
@@ -324,6 +327,12 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	finish("COMMIT")
+	by := c.Caller.Actor()
+	told := fmt.Sprintf("T%d is your turn again: %s withdrew your run proposal %s", runTask(prop), addr.Ref(by), prop.id())
+	if by == prop.str("requested_by") {
+		told = fmt.Sprintf("T%d is your turn again: you withdrew your run proposal %s", runTask(prop), prop.id())
+	}
+	e.endRunTurn(prop, by, db.TurnPass, "withdrew run proposal "+prop.id(), told)
 	if st == applying {
 		const applied = false
 		e.settled(prop.id(), applied, fmt.Sprintf("proposal %s was withdrawn, so nothing was changed", prop.id()))
@@ -410,6 +419,9 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 	}
 	finish("COMMIT")
 	if call == "rejected" {
+		if e.endRunTurn(prop, who.Actor(), db.TurnSendBack, "", runAnswered(prop, runTask(prop), who.Actor(), call, note, "")) {
+			tell = false // the task's return carries the answer
+		}
 		if tell {
 			text := fmt.Sprintf("proposal %s was rejected", pid)
 			if note != "" {
@@ -421,7 +433,18 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		}
 		return true, fmt.Sprintf("proposal %s rejected", pid), nil
 	}
-	return e.apply(pid, who, tell)
+	turn := e.runTurnOn(prop)
+	ok, said, err := e.apply(pid, who, tell && !turn) // with its turn on, the task's return carries the answer
+	switch {
+	case err != nil || !turn:
+	case !ok: // the turn stays, as the proposal waits for the owner again
+		if tell {
+			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the owner again: %s", pid, said))
+		}
+	case !e.endRunTurn(prop, who.Actor(), db.TurnPass, "", runAnswered(prop, runTask(prop), who.Actor(), call, note, said)) && tell:
+		e.tell(prop, fmt.Sprintf("proposal %s applied: %s", pid, said))
+	}
+	return ok, said, err
 }
 
 // apply carries out a proposal the founder approved. It refuses anything else, and anything whose recorded approval is not for the draft as it is now.

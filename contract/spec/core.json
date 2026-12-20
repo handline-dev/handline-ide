@@ -3459,7 +3459,7 @@
    },
    "ForYouItem": {
     "type": "object",
-    "description": "One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked.",
+    "description": "One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal` (a run proposal on the task its agent raised it on, standing for the owner's turn it put there, and listed with need running while the run it started runs), something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked.",
     "properties": {
      "kind": {
       "type": "string",
@@ -3511,10 +3511,11 @@
        "permission",
        "proposal",
        "review",
+       "running",
        "alert",
        "note"
       ],
-      "description": "What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert or a note is in no count."
+      "description": "What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), running (a run the founder allowed, while it runs: listed with its Stop, in no count), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert, a note or a running run is in no count."
      },
      "since": {
       "$ref": "#/components/schemas/Timestamp",
@@ -4014,6 +4015,12 @@
            "type": "string"
           }
          },
+         "running": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "later": {
           "type": "array",
           "items": {
@@ -4024,6 +4031,7 @@
         "required": [
          "turn",
          "alerts",
+         "running",
          "later"
         ],
         "description": "By section, the key of each of its rows, in order: a row not in rows is the one the section held before."
@@ -4043,6 +4051,12 @@
            "$ref": "#/components/schemas/RequestsViewRow"
           }
          },
+         "running": {
+          "type": "object",
+          "additionalProperties": {
+           "$ref": "#/components/schemas/RequestsViewRow"
+          }
+         },
          "later": {
           "type": "object",
           "additionalProperties": {
@@ -4053,6 +4067,7 @@
         "required": [
          "turn",
          "alerts",
+         "running",
          "later"
         ],
         "description": "By section, the rows new to it or changed since the change before, by row key."

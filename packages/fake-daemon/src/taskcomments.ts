@@ -165,28 +165,38 @@ export class TaskComments extends TaskStore {
       });
     }
     // A proposal waiting for the founder is its own row to allow, as the daemon lists it (open, never applying), and so is a run he
-    // started while it runs.
-    for (const p of this.host.script.proposals.proposals.filter((x) => x.state === 'open' || x.run?.state === 'running'))
-      answer.set(`proposal:${p.id}`, {
-        task: null,
-        title: p.title,
-        kind: 'allow',
-        source: 'proposal',
-        id: String(p.id),
-        agent: p.agent,
+    // started while it runs (requests.view lists it apart, in no count). A waiting run proposal on a task is that task's row: it stands
+    // for the turn it put there.
+    for (const p of this.host.script.proposals.proposals.filter((x) => x.state === 'open' || x.run?.state === 'running')) {
+      const task = p.kind === 'run' && p.task ? p.task : null;
+      const running = p.state !== 'open';
+      const key = task !== null && !running ? `task:${task}` : `proposal:${p.id}`;
+      const row = answer.get(key);
+      const asks = { kind: 'allow' as const, source: 'proposal' as const, id: String(p.id), agent: p.agent };
+      if (row) {
+        Object.assign(row, asks, { last_at: p.created > row.last_at ? p.created : row.last_at });
+        continue;
+      }
+      const t = task === null ? undefined : this.rows.find((r) => r.id === task);
+      const v = t && !running ? this.view(t) : undefined;
+      answer.set(key, {
+        task,
+        title: t?.title ?? p.title,
+        ...asks,
         ask: null,
         warning: null,
         items: [],
-        unread: 0,
-        first_unread: null,
+        unread: v?.unread ?? 0,
+        first_unread: v?.first_unread ?? null,
         last_at: p.created,
       });
+    }
     // The founder's turn on a task is a row to decide, its ask the first line of what was asked.
     for (const t of this.rows) {
       if (t.state === 'done' || t.state === 'discarded') continue;
       const top = t.turns?.at(-1);
       const v = this.view(t);
-      if (top?.agent !== FOUNDER) continue;
+      if (top?.agent !== FOUNDER || top.on_pass === 'run') continue; // a run proposal's turn: its proposal's row stands for it
       const asked = top.edited ?? top.since;
       const row = answer.get(`task:${t.id}`);
       if (row) row.asked = asked > row.last_at ? asked : row.last_at;

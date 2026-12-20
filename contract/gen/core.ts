@@ -629,7 +629,7 @@ export type AttachmentRemoved = {
 /** Why a For you item is out of its group and when it returns: at the time `until`, or when the task `after_task` is done or discarded; exactly one is present. The founder's choice, kept in NavPrefs.later under the item's `kind:id`, else the day the asking agent gave (task.comment.add from), as until; the daemon reads it in the for_you count, Task.waiting and Task.status (on and reason later) and AgentView.waits_on, and the apps hide and return the item on their clock and on task.changed. */
 export type Later = unknown | unknown;
 
-/** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked. */
+/** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal` (a run proposal on the task its agent raised it on, standing for the owner's turn it put there, and listed with need running while the run it started runs), something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked. */
 export type ForYouItem = {
   kind: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos";
   /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
@@ -640,8 +640,8 @@ export type ForYouItem = {
   title: string;
   /** The task the item is on; null for one on no task. The items of one task are one row of the turn and one in the count. */
   task: number | null;
-  /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert or a note is in no count. */
-  need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "alert" | "note";
+  /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), running (a run the founder allowed, while it runs: listed with its Stop, in no count), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert, a note or a running run is in no count. */
+  need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "running" | "alert" | "note";
   /** When it began to wait, or came back from later. */
   since: Timestamp;
   /** Only while the item is put off, by the founder (NavPrefs.later) or by the day its agent gave it, and that is not over. */
@@ -805,12 +805,14 @@ export type RequestsChange = {
     order: {
       turn: string[];
       alerts: string[];
+      running: string[];
       later: string[];
     };
     /** By section, the rows new to it or changed since the change before, by row key. */
     rows: {
       turn: { [key: string]: RequestsViewRow };
       alerts: { [key: string]: RequestsViewRow };
+      running: { [key: string]: RequestsViewRow };
       later: { [key: string]: RequestsViewRow };
     };
     counts: RequestsCounts;

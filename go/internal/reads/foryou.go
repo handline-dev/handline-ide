@@ -113,9 +113,14 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	owner, err := e.personIsOwner()
+	if err != nil {
+		return nil, 0, err
+	}
+	runs := e.runsAsking(owner)
 	for _, t := range open {
 		a := asked[t.i("id")]
-		if a == nil || !a.turn {
+		if a == nil || !a.turn || runs[a.run] { // a run proposal's turn: the proposal's own item stands for it
 			continue
 		}
 		need, err := e.taskNeed(t.i("id"))
@@ -136,11 +141,6 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		asks[forYouKey(it)] = max(asks[forYouKey(it)], ts(a.asked).(string))
 	}
 
-	owner, err := e.personIsOwner()
-	if err != nil {
-		return nil, 0, err
-	}
-
 	waits, err := e.waitItems(owner)
 	if err != nil {
 		return nil, 0, err
@@ -152,12 +152,21 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		}
 	}
 
-	// proposals that wait for the founder (a client counts the dot from open, never applying), and a run he started while it runs.
+	// proposals that wait for the founder (a client counts the dot from open, never applying), and a run he started while it runs, listed
+	// in no count. A run proposal is on the task its agent raised it on: that task's ask.
 	for _, p := range e.proposals() {
-		if owner && (p.state == "open" || e.running(p)) {
-			if err := add(forYouItem("proposal", fmt.Sprint(p.wireID), 0, p.shownAgent(), p.title(), NeedProposal, ts(p.created)), 0); err != nil {
-				return nil, 0, err
+		if !owner || p.state != "open" && !e.running(p) {
+			continue
+		}
+		need, task := NeedProposal, int64(0)
+		if p.text("kind") == "run" {
+			task, _ = p.get("task").(int64)
+			if p.state != "open" {
+				need = NeedRunning
 			}
+		}
+		if err := add(forYouItem("proposal", fmt.Sprint(p.wireID), task, p.shownAgent(), p.title(), need, ts(p.created)), task); err != nil {
+			return nil, 0, err
 		}
 	}
 
@@ -211,6 +220,21 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		return a["id"].(string) > b["id"].(string)
 	})
 	return items, TurnCount(items), nil
+}
+
+// runsAsking is the run proposals that wait for the person or run, by id, when they are an owner: each is its own item, which stands
+// for the turn on its task.
+func (e *Env) runsAsking(owner bool) map[string]bool {
+	out := map[string]bool{}
+	if !owner {
+		return out
+	}
+	for _, p := range e.proposals() {
+		if p.text("kind") == "run" && (p.state == "open" || e.running(p)) {
+			out[p.text("id")] = true
+		}
+	}
+	return out
 }
 
 // waitItems are what agents wait on that the person the reads are for answers, or sees answered elsewhere: the macOS permission windows

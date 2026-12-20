@@ -50,12 +50,14 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			proposals[fmt.Sprint(x.wireID)] = e.proposalView(x)
 		}
 	}
-	turn, alerts := []map[string]any{}, []map[string]any{}
+	turn, alerts, running := []map[string]any{}, []map[string]any{}, []map[string]any{}
 	for _, r := range p.answer {
 		switch r["need"] {
 		case NeedNote: // a task's news
 		case NeedAlert:
 			alerts = append(alerts, r)
+		case NeedRunning:
+			running = append(running, r)
 		default:
 			turn = append(turn, r)
 		}
@@ -65,7 +67,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 		return nil, err
 	}
 	news := len(fresh)
-	for _, rows := range [][]map[string]any{turn, alerts, p.later} {
+	for _, rows := range [][]map[string]any{turn, alerts, running, p.later} {
 		for _, r := range rows {
 			if err := e.viewRow(r, b, proposals); err != nil {
 				return nil, err
@@ -95,7 +97,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			workspaces[ws] = n + 1
 		}
 	}
-	out := map[string]any{"turn": turn, "alerts": alerts, "later": p.later, "decided": decided, "decided_more": more,
+	out := map[string]any{"turn": turn, "alerts": alerts, "running": running, "later": p.later, "decided": decided, "decided_more": more,
 		"counts": map[string]any{"turn": len(turn), "by": by, "new": news, "workspaces": workspaces}}
 	return out, nil
 }

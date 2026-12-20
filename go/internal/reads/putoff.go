@@ -27,7 +27,7 @@ func (e *Env) putOffTasks() (map[int64]map[string]any, error) {
 		task, _ := it["task"].(int64)
 		l, off := it["later"].(map[string]any)
 		switch {
-		case task == 0:
+		case task == 0, it["need"] == NeedRunning: // a run that runs asks nothing
 		case !off:
 			asking[task] = true
 		case later[task] == nil || it["kind"] == "task":

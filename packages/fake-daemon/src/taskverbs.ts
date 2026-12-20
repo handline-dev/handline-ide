@@ -62,10 +62,18 @@ export class TaskVerbs extends TaskComments {
     const { p, op, person, agent = false, from } = call;
     if (op === 'add' && p.turn !== undefined && p.turn !== 'human')
       throw new TaskFailure('refused', 'the fake daemon hands turns to human only');
+    const top = this.find(p.task).turns?.at(-1);
+    const run = top?.on_pass === 'run' ? top : undefined; // a run proposal's turn: only its answer ends it
+    const asksAgain = op === 'add' && p.turn === 'human' && agent;
+    if (asksAgain && run?.by === person)
+      throw new TaskFailure(
+        'refused',
+        `your run proposal ${run.evidence} already asks @${run.agent} on T${p.task}; its answer comes to you`,
+      );
     const id = super.comment(call);
     if (op === 'add' && p.turn === 'human')
       this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '', from });
-    else if (op === 'add' && !agent && !this.find(p.task).review?.ready && this.find(p.task).turns?.at(-1)?.agent === FOUNDER) {
+    else if (this.answersTurn(call, top) && !run) {
       const named = this.named(p.text, person);
       if (p.owner || named.length === 0 || named.includes(this.find(p.task).turns!.at(-1)!.by)) {
         this.turnPop(p);
@@ -74,6 +82,10 @@ export class TaskVerbs extends TaskComments {
       }
     }
     return id;
+  }
+  /** Whether a person's added comment answers the founder's turn on top, on a task not Ready. */
+  private answersTurn({ p, op, agent = false }: CommentCall, top: { agent: string } | undefined): boolean {
+    return op === 'add' && !agent && !this.find(p.task).review?.ready && top?.agent === FOUNDER;
   }
   /** The founder gives their turn back to whoever pushed it. */
   turnPop(p: Record<string, unknown>): void {

@@ -413,6 +413,9 @@ func (e *Env) raisedAs(c *rpc.Conn, prop *Prop, said string, approver *rpc.Calle
 	if err := e.save(prop); err != nil {
 		return refuse("could not write the proposal down, so nothing was raised: %v", err)
 	}
+	if c.Caller.Role == "agent" && approver == nil { // one an owner's OK decides at once asks nobody
+		e.pushRunTurn(prop, c.Caller.Actor())
+	}
 	who := c.Caller
 	if approver != nil {
 		who = *approver

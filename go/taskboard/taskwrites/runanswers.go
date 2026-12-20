@@ -73,7 +73,7 @@ func answerDrafts(tx *sql.Tx, home string, tell Teller, by, verb string, drafts 
 		if err != nil {
 			return out, err
 		}
-		if len(turns) == 0 || turns[len(turns)-1].OnPass == db.TurnOnPassDone { // a review's pass closes the task: a Run is not that
+		if len(turns) == 0 || turns[len(turns)-1].OnPass == db.TurnOnPassDone || topRunWaits(home, turns) { // a review's pass closes the task, a run proposal's answer ends its own: a Run is neither
 			continue
 		}
 		refs := slices.DeleteFunc(taskRefs(turns[len(turns)-1].Ask), func(r int64) bool { return r == tid })

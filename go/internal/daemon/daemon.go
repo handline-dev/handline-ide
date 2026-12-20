@@ -330,6 +330,9 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
+	if t := d.teller(); t != nil {
+		h.Turns = taskwrites.RunTurns{Home: d.cfg.Home, Tell: t}
+	}
 	if env.Observer != nil {
 		h.Live = env.Observer.LiveSessions
 	}

@@ -2489,14 +2489,15 @@
         "enum": [
          "done",
          "finish",
-         "handoff"
+         "handoff",
+         "run"
         ]
        },
        {
         "type": "null"
        }
       ],
-      "description": "done: a pass of this turn closes the task with evidence, through the usual done gates. finish: a person's turn holding the acting agent's own done behind the task's later comments; a pass runs that done as the agent. handoff: the same for the agent's handoff; a pass hands the task on as the agent asked."
+      "description": "done: a pass of this turn closes the task with evidence, through the usual done gates. finish: a person's turn holding the acting agent's own done behind the task's later comments; a pass runs that done as the agent. handoff: the same for the agent's handoff; a pass hands the task on as the agent asked. run: the owner's turn an agent's run proposal on the task is; only the proposal's Allow or Deny, or its withdrawal, takes it off, and the task goes back to the agent."
      },
      "evidence": {
       "oneOf": [
@@ -2507,7 +2508,7 @@
         "type": "null"
        }
       ],
-      "description": "The done evidence a pass closes the task with (on_pass done), the held done's words (finish), or the handoff's note (handoff)."
+      "description": "The done evidence a pass closes the task with (on_pass done), the held done's words (finish), the handoff's note (handoff), or the run proposal's id as the proposal store keeps it (run)."
      },
      "edited": {
       "oneOf": [
@@ -2707,9 +2708,10 @@
          "question",
          "permission",
          "proposal",
-         "alert"
+         "alert",
+         "running"
         ],
-        "description": "What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), alert (about the machine, or a macOS permission window: only in alerts, or in later when one about the machine was put off)."
+        "description": "What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), running (a run the founder allowed, while it runs: only in running), alert (about the machine, or a macOS permission window: only in alerts, or in later when one about the machine was put off)."
        },
        "proposal": {
         "oneOf": [
@@ -2720,7 +2722,7 @@
           "type": "null"
          }
         ],
-        "description": "The proposal a proposal row is, as proposal.list shows it; null for any other row."
+        "description": "The proposal the row is or holds, as proposal.list shows it: a proposal row's, or the run proposal on a task's row, which stands for the owner's turn on that task (its run state in run); null for any other row."
        },
        "new": {
         "type": "boolean",
@@ -2913,6 +2915,13 @@
       },
       "description": "The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice, and each row of macOS permission windows with one still up, source macos, which goes by itself and warning.dismiss never touches), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
      },
+     "running": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RequestsViewRow"
+      },
+      "description": "The runs the founder allowed that still run, each its own row with need running and its proposal (its Stop), on its task when it has one, newest first: no count holds them, and a row leaves when its run ends."
+     },
      "later": {
       "type": "array",
       "items": {
@@ -2938,6 +2947,7 @@
     "required": [
      "turn",
      "alerts",
+     "running",
      "later",
      "decided",
      "decided_more",

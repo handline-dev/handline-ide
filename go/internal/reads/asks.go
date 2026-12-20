@@ -15,6 +15,7 @@ const (
 	NeedProposal   = "proposal"   // a proposal that waits
 	NeedAlert      = "alert"      // what the machine needs done by hand
 	NeedNote       = "note"       // news of a task: its holder or opener acts on it
+	NeedRunning    = "running"    // a run the person allowed, while it runs: listed with its Stop, in no count
 )
 
 // needs are the needs a row of the turn counts by, in the order every count names them.
@@ -22,21 +23,22 @@ var needs = []string{NeedApproval, NeedDecision, NeedQuestion, NeedPermission, N
 
 // needKind is a need as a Requests row's kind.
 var needKind = map[string]string{NeedApproval: "decide", NeedDecision: "decide", NeedQuestion: "ask", NeedPermission: "allow",
-	NeedProposal: "allow", NeedAlert: "warning", NeedNote: "note"}
+	NeedProposal: "allow", NeedAlert: "warning", NeedNote: "note", NeedRunning: "allow"}
 
 // needRank orders needs: a task's row is named by its strongest ask.
-var needRank = map[string]int{NeedNote: 0, NeedAlert: 1, NeedQuestion: 3, NeedDecision: 4, NeedApproval: 4, NeedPermission: 5, NeedProposal: 5}
+var needRank = map[string]int{NeedNote: 0, NeedRunning: 0, NeedAlert: 1, NeedQuestion: 3, NeedDecision: 4, NeedApproval: 4, NeedPermission: 5, NeedProposal: 5}
 
-// inTurn is whether a row named by need is the person's turn: an alert or a note is not.
-func inTurn(need string) bool { return need != NeedAlert && need != NeedNote }
+// inTurn is whether a row named by need is the person's turn: an alert, a note or a run that runs is not.
+func inTurn(need string) bool { return need != NeedAlert && need != NeedNote && need != NeedRunning }
 
 // openAskSQL is a request r, linked to a task by l, that asks its target something: open, not a say, and not the brief of their own todo.
 const openAskSQL = "(r.state = 'queued' AND COALESCE(r.kind, '') != 'say' AND NOT " + selfTodoSQL + ")"
 
 // taskAsk is what a person is asked on one open task: their own turn on top, the open asks to them linked to it, and since when. A turn
-// also has when its newest ask was made and the time its agent dated it from (0: now).
+// also has when its newest ask was made, the time its agent dated it from (0: now), and the run proposal it is (db.TurnOnPassRun), "" for none.
 type taskAsk struct {
 	turn     bool
+	run      string
 	since    int64
 	asked    int64
 	from     int64
@@ -51,14 +53,14 @@ func (e *Env) asksOn(ids []int64, person string) (map[int64]*taskAsk, error) {
 		return out, nil
 	}
 	tops, err := query(e.DB, "SELECT task_id, agent, since, MAX(since, COALESCE((SELECT created_at FROM task_comments WHERE id = u.comment), 0)) AS asked, "+
-		"COALESCE(from_at, 0) AS from_at FROM task_turns u WHERE task_id IN ("+placeholders(len(ids))+
-		") AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = u.task_id)", db.Args(ids)...)
+		"COALESCE(from_at, 0) AS from_at, CASE WHEN on_pass = ? THEN COALESCE(evidence, '') ELSE '' END AS run FROM task_turns u WHERE task_id IN ("+placeholders(len(ids))+
+		") AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = u.task_id)", append([]any{db.TurnOnPassRun}, db.Args(ids)...)...)
 	if err != nil {
 		return nil, err
 	}
 	for _, t := range tops {
 		if t.str("agent") == person {
-			out[t.i("task_id")] = &taskAsk{turn: true, since: t.i("since"), asked: t.i("asked"), from: t.i("from_at")}
+			out[t.i("task_id")] = &taskAsk{turn: true, since: t.i("since"), asked: t.i("asked"), from: t.i("from_at"), run: t.str("run")}
 		}
 	}
 	// CROSS JOIN reads the tasks' few links first; left to plan, sqlite walks every request to the person for each task.

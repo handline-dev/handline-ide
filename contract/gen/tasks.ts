@@ -611,9 +611,9 @@ export type Turn = {
   /** Who put it there: the one acting below it, or the founder. */
   by: AgentRef | PersonRef;
   since: Timestamp;
-  /** done: a pass of this turn closes the task with evidence, through the usual done gates. finish: a person's turn holding the acting agent's own done behind the task's later comments; a pass runs that done as the agent. handoff: the same for the agent's handoff; a pass hands the task on as the agent asked. */
-  on_pass: ("done" | "finish" | "handoff") | null;
-  /** The done evidence a pass closes the task with (on_pass done), the held done's words (finish), or the handoff's note (handoff). */
+  /** done: a pass of this turn closes the task with evidence, through the usual done gates. finish: a person's turn holding the acting agent's own done behind the task's later comments; a pass runs that done as the agent. handoff: the same for the agent's handoff; a pass hands the task on as the agent asked. run: the owner's turn an agent's run proposal on the task is; only the proposal's Allow or Deny, or its withdrawal, takes it off, and the task goes back to the agent. */
+  on_pass: ("done" | "finish" | "handoff" | "run") | null;
+  /** The done evidence a pass closes the task with (on_pass done), the held done's words (finish), the handoff's note (handoff), or the run proposal's id as the proposal store keeps it (run). */
   evidence: string | null;
   /** When ask was last rewritten; null when it reads as pushed. */
   edited: Timestamp | null;
@@ -673,9 +673,9 @@ export type RequestsViewRow = PendingRequest & {
   state: ("draft" | "queued" | "doing" | "done" | "discarded") | null;
   /** The founder holds the top turn of the row's open task: only there does giving back pass a turn. */
   my_turn: boolean;
-  /** What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), alert (about the machine, or a macOS permission window: only in alerts, or in later when one about the machine was put off). */
-  need: "approval" | "decision" | "question" | "permission" | "proposal" | "alert";
-  /** The proposal a proposal row is, as proposal.list shows it; null for any other row. */
+  /** What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), running (a run the founder allowed, while it runs: only in running), alert (about the machine, or a macOS permission window: only in alerts, or in later when one about the machine was put off). */
+  need: "approval" | "decision" | "question" | "permission" | "proposal" | "alert" | "running";
+  /** The proposal the row is or holds, as proposal.list shows it: a proposal row's, or the run proposal on a task's row, which stands for the owner's turn on that task (its run state in run); null for any other row. */
   proposal: Proposal | null;
   /** The row's task has comments the founder has not read (unread above 0); never for a row with no task. Opening the task (task.seen) clears it. */
   new: boolean;
@@ -731,6 +731,8 @@ export type RequestsView = {
   turn: RequestsViewRow[];
   /** The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice, and each row of macOS permission windows with one still up, source macos, which goes by itself and warning.dismiss never touches), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
   alerts: RequestsViewRow[];
+  /** The runs the founder allowed that still run, each its own row with need running and its proposal (its Stop), on its task when it has one, newest first: no count holds them, and a row leaves when its run ends. */
+  running: RequestsViewRow[];
   /** The rows put off whose time has not come, by the founder (NavPrefs.later) or by the agent that dated its ask (task.comment.add from), each with later: the soonest back first, one that waits for a task after them. A row comes back to turn when its time passes, its task ends or a new ask is made on it, with last_at when it came back; a task with a row in turn is not here. */
   later: RequestsViewRow[];
   /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed. */

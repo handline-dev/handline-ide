@@ -144,7 +144,7 @@ func TestAnEndedRunProposalKeepsItsRows(t *testing.T) {
 	}
 }
 
-// A run the founder started stays in Your turn while it runs, and leaves for Decided once it ends.
+// A run the founder started is listed while it runs, in no count, and leaves for Decided once it ends.
 func TestARunningRunProposalStaysInYourTurnUntilItEnds(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -156,14 +156,64 @@ func TestARunningRunProposalStaysInYourTurnUntilItEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := requestsViewOf(t, e, map[string]any{})
-	if got := rowsOf(v["turn"].([]map[string]any)); got != "[P11:run]" || decidedOf(v) != "[]" {
-		t.Fatalf("running: turn %s, decided %s", got, decidedOf(v))
+	if got := rowsOf(v["running"].([]map[string]any)); got != "[P11:run]" || rowsOf(v["turn"].([]map[string]any)) != "[]" || decidedOf(v) != "[]" {
+		t.Fatalf("running: running %s, turn %v, decided %s", got, v["turn"], decidedOf(v))
 	}
 	if err := cmdruns.Replaced(e.DB, r, term.PaneRun{Dead: true, Status: 65, DeadTime: now - 1}, now-1, nil); err != nil {
 		t.Fatal(err)
 	}
 	v = requestsViewOf(t, e, map[string]any{})
-	if got := rowsOf(v["turn"].([]map[string]any)); got != "[]" || decidedOf(v) != "[P11:approved]" {
+	if got := rowsOf(append(v["turn"].([]map[string]any), v["running"].([]map[string]any)...)); got != "[]" || decidedOf(v) != "[P11:approved]" {
 		t.Fatalf("ended: turn %s, decided %s", got, decidedOf(v))
+	}
+}
+
+// A run proposal on a task is that task's one ask: its item stands for the turn it put there, so the task is one item and one in the count;
+// another agent's question on the task is a second item of the same row; while the run runs it is listed and counted nowhere.
+func TestARunProposalIsItsTasksOneAsk(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	now := time.Now().Unix()
+	me := e.person()
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'iOS build', 'bob', 'amy', 10)")
+	run(t, e, fmt.Sprintf("INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, on_pass, evidence) VALUES(1, 1, '%s', 'allow it', 'bob', %d, 'run', '0000000b')", me, now-5))
+	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: proposed\ntask: 1\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5))
+	items := func() (string, int) {
+		t.Helper()
+		got, n, err := e.ForYou()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range got {
+			out = append(out, fmt.Sprintf("%v:%v:T%v:%v", it["kind"], it["id"], it["task"], it["need"]))
+		}
+		return fmt.Sprint(out), n
+	}
+	if got, n := items(); got != "[proposal:11:T1:proposal]" || n != 1 {
+		t.Fatalf("waiting: %s, count %d", got, n)
+	}
+	v := requestsViewOf(t, e, map[string]any{})
+	if got := rowsOf(v["turn"].([]map[string]any)); got != "[P11:run]" || v["turn"].([]map[string]any)[0]["task"] != int64(1) {
+		t.Fatalf("waiting: turn %v", v["turn"])
+	}
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '@human register the iPhone?', 20)")
+	run(t, e, fmt.Sprintf("INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', %d, 'amy', '%s', '@human register the iPhone?', 'queued', 7, 1)", now-1, me))
+	if got, n := items(); got != "[comment:7:T1:question proposal:11:T1:proposal]" || n != 1 {
+		t.Fatalf("two asks: %s, count %d", got, n)
+	}
+	run(t, e, "DELETE FROM requests")
+	run(t, e, "DELETE FROM task_turns")
+	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: applied\napplied: %d\ntask: 1\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5, now-4))
+	if _, err := cmdruns.Start(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4); err != nil {
+		t.Fatal(err)
+	}
+	if got, n := items(); got != "[proposal:11:T1:running]" || n != 0 {
+		t.Fatalf("running: %s, count %d", got, n)
+	}
+	v = requestsViewOf(t, e, map[string]any{})
+	if got := rowsOf(v["running"].([]map[string]any)); got != "[P11:run]" || len(v["turn"].([]map[string]any)) != 0 || v["counts"].(map[string]any)["turn"] != 0 {
+		t.Fatalf("running: running %s, turn %v, counts %v", got, v["turn"], v["counts"])
 	}
 }
