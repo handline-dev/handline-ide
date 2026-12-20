@@ -111,7 +111,7 @@ export function StopRun({ terminal, proposal, agent }: { terminal: string; propo
   const stop = async () => {
     try {
       if (proposal) await stopProposal.mutateAsync({ proposal });
-      else await closeShell.mutateAsync({ terminal });
+      else await closeShell.mutateAsync({ terminal, stop: true });
     } catch (e) {
       toastFailed('It did not stop', e);
     }
