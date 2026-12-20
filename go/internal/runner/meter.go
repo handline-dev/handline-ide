@@ -294,7 +294,7 @@ func (r *Runner) reading(name, email string) (*BeatReading, bool) {
 		return nil, m.loginFailed
 	}
 	now := time.Now().Unix()
-	out := &BeatReading{AgeS: max(0, now-m.reading.At)}
+	out := &BeatReading{AgeS: max(0, now-m.reading.At), Plan: m.reading.Plan}
 	if m.reading.Said != 0 {
 		said := max(0, now-m.reading.Said)
 		out.SaidAgeS = &said

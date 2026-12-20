@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -81,7 +80,10 @@ func (p vendorPlans) Refresh(acct string) (string, error) {
 		if !ok || l.Plan == "" {
 			return recorded, nil
 		}
-		return l.Plan, p.record(acct, l.Plan, "")
+		if kept, err := (team.Accounts{Home: p.home}).RecordPlan(acct, l.Plan, "", min(l.At, time.Now().Unix())); !kept || err != nil {
+			return recorded, err
+		}
+		return l.Plan, nil
 	}
 	if !(team.Accounts{Home: p.home}).LoggedIn(acct) {
 		return recorded, nil
@@ -113,15 +115,8 @@ func (p vendorPlans) Refresh(acct string) (string, error) {
 	if err != nil || json.Unmarshal(out, &data) != nil || data.Sub == "" {
 		return recorded, nil
 	}
-	return data.Sub, p.record(acct, data.Sub, team.RateLimitTier(dir))
-}
-
-// record keeps the account's subscription type and rate-limit tier in its subscription.json.
-func (p vendorPlans) record(acct, sub, tier string) error {
-	f := filepath.Join(paths.AccountDir(p.home, acct), "subscription.json")
-	rec, _ := json.Marshal(map[string]any{"subscriptionType": sub, "rateLimitTier": tier, "recorded_at": time.Now().Unix()})
-	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-		return err
+	if kept, err := (team.Accounts{Home: p.home}).RecordPlan(acct, data.Sub, team.RateLimitTier(dir), time.Now().Unix()); !kept || err != nil {
+		return recorded, err
 	}
-	return os.WriteFile(f, rec, 0o644)
+	return data.Sub, nil
 }

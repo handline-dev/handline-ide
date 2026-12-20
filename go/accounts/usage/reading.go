@@ -14,6 +14,9 @@ type Reading struct {
 	// Models is the weekly windows the plan keeps for one model family apart from the account's own; nil when the answer named none
 	// (unknown), empty when it said there are none.
 	Models []ModelWindow
+	// Plan is the plan the vendor named with the figures, "" none: codex's plan_type. It goes to the master on a runner's beat, which
+	// records it as the account's plan; it is not kept in the reading's file.
+	Plan string
 }
 
 // ModelWindow is a weekly window kept for one model family, Name as the vendor labels it (Fable).

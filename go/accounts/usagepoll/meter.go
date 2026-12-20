@@ -124,7 +124,7 @@ func (m *Meter) localReading(acct string) *usage.Reading {
 		return nil
 	}
 	now := m.now().Unix()
-	r := &usage.Reading{Account: acct, At: now, Said: min(l.At, now)}
+	r := &usage.Reading{Account: acct, At: now, Said: min(l.At, now), Plan: l.Plan}
 	if len(l.Windows) == 1 && l.Windows[0].Minutes > FiveHourMinutes && usage.CodexWeekOnly(l.Plan) {
 		r.Windows = append(r.Windows, usage.ReadingWindow{Minutes: FiveHourMinutes})
 	}

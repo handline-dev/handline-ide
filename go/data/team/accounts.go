@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -243,6 +244,37 @@ func (a Accounts) RecordedPlan(acct string) (subscription, tier string) {
 	}
 	return data.Sub, data.Tier
 }
+
+// RecordPlan keeps the account's subscription type and rate-limit tier in its subscription.json as the vendor gave them at said (unix
+// seconds). A plan recorded as given later stays, so of two machines that read one account (the master's own files and a runner's) the
+// newer word wins; the same plan given at the same time is not written again. False when the held one is newer. The file is replaced in
+// one step, so a reader never sees it half written.
+func (a Accounts) RecordPlan(acct, sub, tier string, said int64) (bool, error) {
+	f := filepath.Join(paths.AccountDir(a.Home, acct), "subscription.json")
+	planMu.Lock()
+	defer planMu.Unlock()
+	var held struct {
+		Sub  string `json:"subscriptionType"`
+		Tier string `json:"rateLimitTier"`
+		Said int64  `json:"said_at"`
+	}
+	if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &held) == nil {
+		switch {
+		case held.Said > said:
+			return false, nil
+		case held.Said == said && held.Sub == sub && held.Tier == tier:
+			return true, nil
+		}
+	}
+	rec, _ := json.Marshal(map[string]any{"subscriptionType": sub, "rateLimitTier": tier, "said_at": said, "recorded_at": time.Now().Unix()})
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		return false, err
+	}
+	return true, atomicfile.Write(f, string(rec))
+}
+
+// planMu makes RecordPlan's read and write one step: a runner's beat and this machine's own read can arrive at once.
+var planMu sync.Mutex
 
 // RateLimitTier is the tier the vendor's own config file holds for the logged-in account (oauthAccount in .claude.json), the user's
 // over the organization's; "" when there is none.

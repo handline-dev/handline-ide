@@ -108,6 +108,8 @@ type BeatReading struct {
 	SaidAgeS *int64       `json:"said_age_s,omitempty"`
 	Windows  []BeatWindow `json:"windows"`
 	Extra    *BeatExtra   `json:"extra,omitempty"`
+	// Plan is the plan the vendor named with the figures (codex's plan_type), "" none; an older runner sends none.
+	Plan string `json:"plan,omitempty"`
 }
 
 // BeatExtra is a reading's extra usage (usage.Extra); Cap or Spent nil is not named, Currency "" none named.

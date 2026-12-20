@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -240,6 +241,11 @@ func (d *Daemon) wireNodeReports() {
 			r.Extra = &usage.Extra{On: x.On, Cap: x.Cap, Spent: x.Spent, Currency: x.Currency}
 		}
 		usage.RecordNewer(cfg.Home, r)
+		if b.Plan != "" { // a plan the runner's files name stands as the account's, unless the one held was given later
+			if _, err := (team.Accounts{Home: cfg.Home}).RecordPlan(acct, b.Plan, "", cmp.Or(r.Said, r.At)); err != nil {
+				cfg.Log("  nodes: %s: its plan not recorded: %v", acct, err)
+			}
+		}
 		if err := usagepoll.AnsweredBy(db, acct, r.At); err != nil {
 			cfg.Log("  nodes: %s: the ask to read it not cleared: %v", acct, err)
 		}

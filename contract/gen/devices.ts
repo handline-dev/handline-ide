@@ -322,7 +322,7 @@ export interface DevicesMethods {
   load?: { [key: string]: unknown };
   /** Each session it holds: agent and handle. */
   sessions?: { [key: string]: unknown }[];
-  /** Each Claude account folder there logged in to an account: name, email, dir (its config dir, relative to the runner's home), reading (its newest usage reading: age_s, said_age_s (how long ago the vendor gave the figures, for a Codex account, whose CLI keeps them in its own files), and windows of minutes, pct and reset) and login_failed (its login was refused even after a real turn). */
+  /** Each Claude account folder there logged in to an account: name, email, dir (its config dir, relative to the runner's home), reading (its newest usage reading: age_s, said_age_s (how long ago the vendor gave the figures, for a Codex account, whose CLI keeps them in its own files), windows of minutes, pct and reset, and plan (the plan a Codex account's CLI named with them, absent when none)) and login_failed (its login was refused even after a real turn). */
   accounts?: { [key: string]: unknown }[];
   /** What it has for an agent's work: clis, mcp, xcode, simulators. */
   has?: { [key: string]: unknown };

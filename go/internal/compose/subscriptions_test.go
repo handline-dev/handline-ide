@@ -7,6 +7,7 @@ import (
 
 	_ "github.com/handline/handline/go/agentctl/agent/codex" // the codex driver, as the daemon links it
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
@@ -86,5 +87,12 @@ func TestACodexPlanIsThePlanTypeItsLimitsName(t *testing.T) {
 	}
 	if got, _ := p.Recorded("cx"); got != "prolite" {
 		t.Fatalf("recorded %q", got)
+	}
+	// A plan a runner recorded as given later than this machine's rollout stands.
+	if _, err := (team.Accounts{Home: home}).RecordPlan("cx", "pro", "", 1797900000); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := p.Refresh("cx"); err != nil || got != "pro" {
+		t.Fatalf("after a later plan: got %q, %v", got, err)
 	}
 }
