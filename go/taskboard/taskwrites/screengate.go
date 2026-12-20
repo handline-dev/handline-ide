@@ -143,12 +143,15 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	switch {
 	case held.Old != nil && held.Judged != ch.ID: // judged over the OK by its screen lines (landok.Holds)
 		judged, s.okTip, s.fix, s.lines, s.why = held.Screen, held.Tip, held.Fix, held.Lines, held.Why
+		if held.Over != nil {
+			s.okTip = held.Over.Tip
+		}
 	case s.screen:
 		s.fix, s.lines, s.why = landok.Fix(judged, ui)
 	}
 	if s.fix {
-		okd := held.Old
-		if held.Auto {
+		okd := held.Over
+		if !held.Owner {
 			okd = nil
 		}
 		s.unknown = unknownFolders(q, repo, agent, tid, judged, okd)

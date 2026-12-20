@@ -42,6 +42,9 @@ type Review struct {
 	// Content and Tip are the change the newest Ready was made for (gitrun.Change: its id and the commit it ends at), "" when none was read;
 	// Judged and JudgedTip the same of the newest verdict, which holds only for that change.
 	Content, Tip, Judged, JudgedTip string
+	// OwnerTip is the tip of the change of the owner's newest own OK when every verdict after it is an automatic OK (JudgedTip when the
+	// newest verdict is the owner's OK); "" when there is none, or a Send back came after it.
+	OwnerTip string
 	// Request and FreshEyes are what the newest Ready of a screen change kept: the founder's words of the request and the fresh-eyes answer.
 	Request, FreshEyes string
 	// Delivery is what the land_by agent is told of the change the newest Ready was made for, after its result.
@@ -87,6 +90,12 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 		}
 		r.OK, r.Auto, newest = payloadStr(v.payload, "verdict") == VerdictOK, v.agent == AutoVerdictBy, v.id
 		r.Judged, r.JudgedTip, r.OKFrom = payloadStr(v.payload, "content"), payloadStr(v.payload, "tip"), payloadNum(v.payload, "evidence")
+		switch {
+		case !r.OK:
+			r.OwnerTip = ""
+		case !r.Auto:
+			r.OwnerTip = r.JudgedTip
+		}
 	}
 	if last.id > newest {
 		turns, err := Turns(q, tid)

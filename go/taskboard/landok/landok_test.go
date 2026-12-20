@@ -556,3 +556,74 @@ func TestOnlyScreenLinesOverTheOKCountUpToAFix(t *testing.T) {
 		})
 	}
 }
+
+// Each later version is judged over the owner's own OK, the automatic OKs written over it skipped: successive small fixes, each on a
+// rebase onto a newer main, all hold while their screen lines since his look stay within FixLines, and asks again past it.
+func TestFixesHoldOverTheOwnersOKUntilTheirTotalPassesAFix(t *testing.T) {
+	// edited is big.tsx with its first n lines rewritten: 2n lines changed over the owner's OK.
+	edited := func(n int) string {
+		var b strings.Builder
+		for i := range 100 {
+			word := "old"
+			if i < n {
+				word = "new"
+			}
+			fmt.Fprintf(&b, "%s %d\n", word, i)
+		}
+		return b.String()
+	}
+	e := newRepoEnv(t)
+	e.write("apps/web/src/big.tsx", edited(0))
+	base := e.commit("more")
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	e.ok(8, base, e.commit("the badge (T8)"))
+	owner := e.git("rev-parse", "HEAD")
+	for i, c := range []struct {
+		edit       int
+		holds, fix bool
+		lines      int
+	}{{20, true, true, 40}, {40, true, true, 80}, {70, true, true, 140}, {76, false, false, 152}} {
+		e.git("checkout", "-q", "main")
+		e.write("go/a.go", fmt.Sprintf("package a\n\n// %d\n", i))
+		e.commit(fmt.Sprintf("main %d", i))
+		e.git("checkout", "-q", "work")
+		e.git("rebase", "-q", "main")
+		e.write("apps/web/src/big.tsx", edited(c.edit))
+		tip := e.commit(fmt.Sprintf("fix %d (T8)", i))
+		base := e.git("merge-base", "main", tip)
+		ch, err := gitrun.ChangeBetween(e.repo, base, tip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := Holds(e.d, e.repo, 8, ch)
+		if err != nil || h.Holds != c.holds || h.Fix != c.fix || h.Lines != c.lines || !h.Owner || h.Over == nil || h.Over.Tip != owner {
+			t.Fatalf("version %d: Holds = %+v, %v", i, h, err)
+		}
+		if h.Holds {
+			e.autoOK(8, base, tip)
+		}
+	}
+}
+
+// A Send back after the owner's OK leaves no OK of his under a later automatic one: a fix over that does not hold.
+func TestAFixOverAnAutomaticOKAfterASendBackDoesNotHold(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	e.ok(8, base, e.commit("the badge (T8)"))
+	if err := db.AddVerdict(e.d, 8, "p1", db.VerdictRedo, 0); err != nil {
+		t.Fatal(err)
+	}
+	e.write("apps/web/src/a.tsx", "a\nB\nC\n")
+	e.autoOK(8, base, e.commit("again (T8)"))
+	e.write("apps/web/src/a.tsx", "A\nB\nC\n")
+	ch, err := gitrun.ChangeBetween(e.repo, base, e.commit("more (T8)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err := Holds(e.d, e.repo, 8, ch); err != nil || h.Holds || !h.Fix || h.Owner {
+		t.Fatalf("Holds = %+v, %v", h, err)
+	}
+}
