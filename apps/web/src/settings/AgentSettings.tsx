@@ -7,8 +7,6 @@ import { MacAccessRows } from '#src/settings/MacAccessRows.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
 import { count } from '@handline/app-core/shared';
 
-const AFTER: Record<string, string> = { context_k: 'k tokens' };
-
 /** The agent's spend this week and its own values of what the owner changes, each with Reset while it differs from the default. */
 export function AgentValues({ agent }: { agent: string }) {
   const list = useRead('settings.list', { agent }).data?.settings ?? [];
@@ -21,7 +19,7 @@ export function AgentValues({ agent }: { agent: string }) {
           {list
             .filter((s) => s.surface && s.group === g)
             .map((s) => (
-              <RegistryRow key={s.key} s={s} agent={agent} after={AFTER[s.key]} />
+              <RegistryRow key={s.key} s={s} agent={agent} />
             ))}
         </Section>
       ))}

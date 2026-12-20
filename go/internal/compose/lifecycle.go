@@ -22,7 +22,6 @@ import (
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/claudetrust"
 	"github.com/handline/handline/go/internal/cmdruns"
-	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/lock"
@@ -93,7 +92,6 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		lc.Env.FounderTyped = founderTyped
 		lc.Env.ShowsTyped = peerinbox.ShowsTyped
 		lc.Env.Carried = cmdruns.Carried
-		lc.Env.TaskNotes = reads.LeadFirstTaskNotes(home, cfg.Log)
 		if founderTyped != nil {
 			lc.Env.Typeable = p.typeable
 		}

@@ -36,6 +36,8 @@ vi.mock('#src/settings/data/machine.ts', () => ({
     stop: vi.fn(),
     setAwake: vi.fn(),
     awake: 'off',
+    awakeChoices: ['off', 'on', 'working'],
+    awakeLabel: 'Keep awake',
     record: false,
   }),
 }));

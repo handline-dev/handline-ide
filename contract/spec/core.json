@@ -132,7 +132,6 @@
   "hl team remove": "teams.change",
   "hl team undo": "teams.undo",
   "hl team history": "teams.changes",
-  "hl team cases": "team.cases",
   "hl ps": "agents.list",
   "hl account list": "accounts.list",
   "hl task request": "task.request",

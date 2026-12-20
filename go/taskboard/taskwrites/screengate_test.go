@@ -258,8 +258,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 20, 21, "color")
 	e.commit(1)
-	// The next fix is judged over the founder's OK again, the automatic one skipped: the lines of both fixes count.
-	if got := e.finish(1, withRecord); !strings.Contains(got, "with an automatic approval (a fix to a screen, 8 lines of at most 150 over the OK at "+shortID(r.Tip)) {
+	if got := e.finish(1, withRecord); !strings.Contains(got, "with an automatic approval (a fix to a screen, 2 lines of at most 150") {
 		t.Fatalf("a small fix with its record: %q", got)
 	}
 	r = e.review(1)

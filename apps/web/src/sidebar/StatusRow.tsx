@@ -19,11 +19,12 @@ import { useMasterName } from '#src/connection/master.tsx';
 import { clockOrDay } from '@handline/app-core/shared';
 import { useOpenable } from '#src/layout/openable.tsx';
 
-const AWAKE: { mode: KeepAwake; label: string; line: string }[] = [
-  { mode: 'off', label: 'Off', line: 'Sleeps as usual' },
-  { mode: 'on', label: 'Always on', line: 'Awake while Handline runs' },
-  { mode: 'working', label: 'While agents work', line: 'Awake while an agent works' },
-];
+/** Each keep_awake choice's words; the choices and their order come from settings.list. */
+const AWAKE: Record<KeepAwake, { label: string; line: string }> = {
+  off: { label: 'Off', line: 'Sleeps as usual' },
+  on: { label: 'Always on', line: 'Awake while Handline runs' },
+  working: { label: 'While agents work', line: 'Awake while an agent works' },
+};
 
 /** What holds now, in one line: the daemon's word, or the mode alone from a daemon that does not say. */
 const heldLine = (awake: KeepAwake, held: boolean | null): string =>
@@ -177,20 +178,22 @@ function KeepAwakeButton({ s, busy, bar }: { s: ReturnType<typeof useStatusRow>;
     >
       <div className="flex w-80 flex-col gap-1">
         <p className="px-2 pb-1 text-xs font-medium text-muted">Keep the device awake</p>
-        {AWAKE.map((a) => (
-          <button
-            key={a.mode}
-            type="button"
-            onClick={() => void s.setAwake(a.mode).catch((e: unknown) => toastFailed('Not changed', e))}
-            className={`flex gap-2 rounded-md px-2 py-1.5 text-left ${s.awake === a.mode ? 'bg-selected' : 'hover:bg-hover/30'}`}
-          >
-            <Check size={14} className={`mt-0.5 shrink-0 ${s.awake === a.mode ? '' : 'invisible'}`} />
-            <span className="flex flex-col">
-              <span className="text-fg">{a.label}</span>
-              <span className="text-xs text-muted">{a.line}</span>
-            </span>
-          </button>
-        ))}
+        {s.awakeChoices
+          .map((mode) => ({ mode, ...(AWAKE[mode] ?? { label: mode, line: '' }) }))
+          .map((a) => (
+            <button
+              key={a.mode}
+              type="button"
+              onClick={() => void s.setAwake(a.mode).catch((e: unknown) => toastFailed('Not changed', e))}
+              className={`flex gap-2 rounded-md px-2 py-1.5 text-left ${s.awake === a.mode ? 'bg-selected' : 'hover:bg-hover/30'}`}
+            >
+              <Check size={14} className={`mt-0.5 shrink-0 ${s.awake === a.mode ? '' : 'invisible'}`} />
+              <span className="flex flex-col">
+                <span className="text-fg">{a.label}</span>
+                <span className="text-xs text-muted">{a.line}</span>
+              </span>
+            </button>
+          ))}
         {heldLine(s.awake, s.held) && <p className="border-t border-border px-2 pt-2 text-xs text-muted">{heldLine(s.awake, s.held)}</p>}
       </div>
     </Popover>

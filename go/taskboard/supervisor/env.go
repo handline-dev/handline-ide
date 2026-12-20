@@ -48,9 +48,6 @@ type Env struct {
 	ShowsTyped func(line, text string) bool
 	// Carried is what message rid carries above its words: the founder's `!` commands that ended before it (cmdruns.Carried). Nil is none.
 	Carried func(q db.Q, rid int64) (string, error)
-	// TaskNotes is what the delivery of task tid to agent carries below its words, after the cut: the path of the "How the person already
-	// works" section on a workspace lead's first task. Nil is none.
-	TaskNotes func(q db.Q, agent string, tid int64) (string, error)
 	// Typeable is why the founder's words cannot be typed at agent now, "" when they can; nil is always. One that cannot be typed is
 	// said through the inbox instead (db.MarkFounderSaid).
 	Typeable func(agent string) string

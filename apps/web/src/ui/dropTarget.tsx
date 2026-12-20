@@ -19,11 +19,6 @@ export type DropOptions = {
   onDrop: (e: DragEvent) => void;
 };
 
-// Drops an inner place took for itself: the places around it end their hover but do not take it too.
-const claimed = new WeakSet<Event>();
-/** Keeps a drop for the place it landed on: an outer place (the chat's attach area) only ends its hover. */
-export const claimDrop = (e: DragEvent) => claimed.add(e.nativeEvent);
-
 /** The receiving side of a drag: `over` while a drag it takes is held over it. dragenter and dragleave also fire for its children,
  *  so a count of them, not the pointer's target, says when the drag has left. */
 export function useDropTarget({ accepts, dropEffect, onOver, onLeave, onDrop }: DropOptions): { over: boolean; handlers: Handlers } {
@@ -58,7 +53,7 @@ export function useDropTarget({ accepts, dropEffect, onOver, onLeave, onDrop }: 
         if (!accepts(e)) return;
         e.preventDefault();
         leave();
-        if (!claimed.has(e.nativeEvent)) onDrop(e);
+        onDrop(e);
       },
     },
   };

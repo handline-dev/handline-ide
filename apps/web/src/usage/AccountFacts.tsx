@@ -1,14 +1,15 @@
 import { APP_LOCALE } from '@handline/app-core/shared';
 import { creditsLine, unusedLine } from '@handline/app-core/usage';
-import { useAccountUsage, useOutlook, useRead, useSettings } from '@handline/app-data';
+import { useAccountUsage, useOutlook, useRead } from '@handline/app-data';
+import { useSettingItem } from '#src/settings/data/settingItem.ts';
 import type { Account } from '@handline/client';
 import type { ReactNode, MouseEvent } from 'react';
-import { Hand, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { AgentStack, useAccountAgents } from '#src/usage/AgentStack.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import { MachineChips } from '#src/usage/MachineChips.tsx';
-import { StopFoot } from '#src/usage/StopTime.tsx';
+import { StopTime } from '#src/usage/StopTime.tsx';
 import { accountAhead } from '#src/usage/pace.ts';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
@@ -77,11 +78,6 @@ export function AccountFacts({
             </IconButton>
           )}
           {plan && <span className="shrink-0 rounded border border-border px-1 text-xs font-normal text-muted capitalize">{plan}</span>}
-          {bars && credits?.chip && (
-            <span title={credits.text} className="shrink-0 rounded bg-warning/15 px-1 text-xs font-normal text-warning tabular-nums">
-              {credits.chip}
-            </span>
-          )}
           {out && <span className="shrink-0 rounded-full bg-warning/15 px-2 text-xs font-normal text-warning">Logged out</span>}
           {a.paused && <span className="shrink-0 rounded-full bg-fg px-2 text-xs font-normal text-bg">Paused</span>}
         </span>
@@ -98,15 +94,8 @@ export function AccountFacts({
       {bars && !out && (
         <div className="grid min-w-0 flex-1 gap-x-4" style={COLUMNS}>
           <div className="min-w-0">
-            <UsageBar
-              stacked
-              name={short.name}
-              span={short.spanMs}
-              w={short.w}
-              age={a.age_s}
-              none={noShort}
-              foot={<StopFoot account={a} />}
-            />
+            <UsageBar stacked name={short.name} span={short.spanMs} w={short.w} age={a.age_s} none={noShort} />
+            {!noShort && <StopTime account={a} />}
           </div>
           <div className="min-w-0">
             <UsageBar
@@ -120,9 +109,15 @@ export function AccountFacts({
               lead={accountAhead(pace)}
               tone={weekTone(long.w, weekShort)}
             />
+            {credits && (
+              <span title={credits.text} className={`block text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>
+                {credits.text}
+              </span>
+            )}
+            {held && <span className="block text-xs text-fg">No extra agents</span>}
           </div>
           <div className="min-w-0">
-            <AgentsBar account={a} held={held} />
+            <AgentsBar account={a} />
           </div>
         </div>
       )}
@@ -132,25 +127,18 @@ export function AccountFacts({
 
 /** Whether the pace policy keeps extra agents off this account: it is over its weekly pace line. */
 function useHeld(name: string): boolean {
-  const policy = (useSettings().data?.values as Record<string, unknown> | undefined)?.usage_policy ?? 'pace';
+  const policy = useSettingItem('usage_policy').value;
   const pace = useAccountUsage().data?.accounts.find((u) => u.name === name)?.pace;
   return policy === 'pace' && pace?.state === 'over';
 }
 
 /** The agents on an account as Town faces and how many sessions work over them. */
-function AgentsBar({ account: a, held }: { account: Account; held: boolean }) {
+function AgentsBar({ account: a }: { account: Account }) {
   const { ordered, working } = useAccountAgents(a);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1">
       <div className="flex justify-between gap-6 text-xs">
-        <span className="flex shrink-0 items-center gap-1 text-muted">
-          Agents
-          {held && (
-            <span role="img" aria-label="No extra agents" title="No extra agents" className="text-fg">
-              <Hand size={12} aria-hidden />
-            </span>
-          )}
-        </span>
+        <span className="shrink-0 text-muted">Agents</span>
         {a.agents.length > 0 && (
           <span className="truncate whitespace-nowrap text-fg tabular-nums">{a.paused ? 'moves next turn' : `${working} working`}</span>
         )}

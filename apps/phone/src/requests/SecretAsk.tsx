@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { secretVerb } from '@handline/app-core/requests';
 import { day } from '@handline/app-core/shared';
-import { classify, secretOpen, secretValuesToSave, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
+import { classify, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -24,14 +24,14 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
   const save = useWrite('proposal.secret_save');
   const { asked, answer } = useProposalAnswer(p.id);
   const names = p.secret?.names ?? [];
-  const open = (n: Name) => secretOpen(n, replacing);
+  const open = (n: Name) => n.op === 'add' && (!n.kept_at || replacing.has(n.name));
   const deletes = p.secret ? secretVerb(p.secret) === 'delete' : false;
   // A file's text is chosen on the Mac: a phone field keeps one line.
   const ready = names.every((n) => !open(n) || (!n.file && !!values[n.name]));
   const busy = save.isPending || !!asked;
   const send = () =>
     save.mutate(
-      { proposal: p.id, subject: p.subject, values: secretValuesToSave(names, values, replacing) },
+      { proposal: p.id, subject: p.subject, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v)) },
       { onSuccess: () => setValues({}), onError: (e) => notice(`Did not save: ${sentence(classify(e))}`) },
     );
   const deny = async () => {

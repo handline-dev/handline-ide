@@ -83,22 +83,3 @@ func TestAnAnswerCarriesOnlyTheImagesOfTheCommentsItBrings(t *testing.T) {
 		t.Fatalf("the answer's own image is carried: %q", got)
 	}
 }
-
-func TestATaskDeliveryCarriesItsTaskNotesAfterItsImages(t *testing.T) {
-	r := newRig(t)
-	r.agentUp("bob")
-	var asked []int64
-	r.TaskNotes = func(_ db.Q, agent string, tid int64) (string, error) {
-		asked = append(asked, tid)
-		return "How the person already works: /h/x.md", nil
-	}
-	tid := r.newTask("bob", "alice", "job")
-	rid := r.ask("alice", "bob", "fix it", "task")
-	r.must(db.LinkRequest(r.DB, tid, rid))
-	if got := r.imageLines(r.DB, mustReq(r, rid)); got != "How the person already works: /h/x.md" || len(asked) != 1 || asked[0] != tid {
-		t.Fatalf("%q %v", got, asked)
-	}
-	if got := r.imageLines(r.DB, mustReq(r, r.ask("alice", "bob", "hi", "say"))); got != "" {
-		t.Fatalf("a say carries none: %q", got)
-	}
-}

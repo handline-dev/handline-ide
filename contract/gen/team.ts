@@ -80,8 +80,6 @@ export type Proposal = {
     preflight?: string;
     /** Retire only, while open, when a worktree of the agent holds work: the answers proposal.decide takes for it in `worktrees`, the default first. save keeps the work on a new branch rescue/<agent>-<date> and removes the worktree; force removes it with what it holds. With no answer, save. */
     worktree?: ("save" | "force")[];
-    /** Add only: the agent's job in one line, what the person gains by it, as the bundle's change gave it (`job`). Text from an agent: draw as plain text. Absent when none was given. */
-    job?: string;
   }[];
   /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text. */
   kind?: string;
@@ -123,15 +121,6 @@ export type Proposal = {
       /** A mode change only: the mode it is kept in now. */
       from_runs_only?: boolean;
     }[];
-  };
-  /** Bundle only: what the lead saw of how the person works that led to the proposal, two or three lines in the order given (hl propose bundle --saw). Text from an agent: draw as plain text. Absent when none was given. */
-  saw?: string[];
-  /** Bundle only: the team case the proposal follows (hl propose bundle --case), as team.cases names it. Absent when it names none. */
-  follows?: {
-    /** The case's name, which team.cases {name} opens. */
-    name: string;
-    /** The case's title, the link's words. */
-    title: string;
   };
 };
 
@@ -187,10 +176,6 @@ export type ProposalArgs = {
   to_env?: string[];
   /** secret: keep them for the asking agent (the default; a temp's are its agent's) or for its workspace. */
   scope?: "agent" | "workspace";
-  /** bundle: the name of the team case it follows, as team.cases lists it; an unknown one is refused. Shown as Proposal.follows. */
-  case?: string;
-  /** bundle: two or three lines of what the lead saw of how the person works, each one line of at most 120 characters, said as what the person does. Shown as Proposal.saw. */
-  saw?: string[];
 };
 
 export type Person = {
@@ -579,21 +564,6 @@ export interface TeamMethods {
 }; result: {
     changes: TeamChange[];
   } };
-  "team.cases": { params: {
-  /** A case's name, as the list gives it. */
-  name?: string;
-}; result: {
-    cases: {
-      /** The case's name: its file's name, the word hl team cases and hl propose bundle --case take. */
-      name: string;
-      /** The case's title, its first line. */
-      title: string;
-      /** One line on what it is, the paragraph under its title. */
-      line: string;
-      /** The whole case as Markdown; only when the call names it. */
-      text?: string;
-    }[];
-  } };
 }
 
 export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -627,11 +597,10 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "teams.change": { role: "agent", callers: null, write: true, since: 1 },
   "teams.undo": { role: "agent", callers: null, write: true, since: 1 },
   "teams.changes": { role: "agent", callers: null, write: false, since: 1 },
-  "team.cases": { role: "agent", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes" | "team.cases"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "people.list": {"resource": "people", "feed": "people"},
   "github.list": {"resource": "github", "feed": "people"},
   "workspaces.list": {"resource": "workspaces", "feed": "workspaces"},
@@ -639,7 +608,6 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
   "team.get": {"resource": "team", "feed": null},
   "proposal.list": {"resource": "proposals", "feed": "proposals"},
   "teams.changes": {"resource": "team-changes", "id": "workspace", "feed": "workspaces"},
-  "team.cases": {"resource": "team-cases", "feed": null},
 };
 
 /** x-app-write of each write (x-app in core.json). */

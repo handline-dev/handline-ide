@@ -132,9 +132,7 @@ approval never adds to what is known. Anything else is Ready for the founder, a 
 screen lines that differ from the OK'd change count: tests, tools, generated files and every other file outside the screens never ask
 again. When no screen line differs (a clean rebase among them) the finish goes on as already approved, with no record needed and no new
 approval recorded; when the difference is edits of existing screen files within the 150 lines of a fix over the founder's own OK, in
-known folders, it goes on with an automatic approval over it, again with no record. A later version is judged over the founder's own OK
-again, the automatic approvals over it skipped, so the 150 lines bound every fix since the founder looked; over an automatic approval
-with no OK of the founder's under it a fix needs its record;
+known folders, it goes on with an automatic approval over it, again with no record (over an automatic approval a fix needs its record);
 a new or deleted screen file, a binary or more lines is Ready for the founder. The push check (`hl land check`) passes a push whose
 screen lines are as approved, or a fix by the automatic approval recorded for it. A task with the founder's turn open is not handed to the land_by
 agent at all.

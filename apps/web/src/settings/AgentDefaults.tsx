@@ -8,10 +8,9 @@ import { RegistryRow, Row, rowId, type SettingItem } from '#src/settings/Registr
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { ScreenCapture } from '#src/settings/ScreenCapture.tsx';
 import { Lessons } from '#src/settings/AgentPage.tsx';
+import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { useMe } from '@handline/app-react';
 
-/** What a value means, said after it. */
-const AFTER: Record<string, string> = { context_k: 'k tokens, then a fresh session' };
 const SERIES = ['bg-series-1', 'bg-series-2', 'bg-series-3', 'bg-series-4', 'bg-series-5', 'bg-series-6'];
 
 export const isAgentDefault = (s: SettingItem) => !!s.surface;
@@ -31,11 +30,12 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
           <section key={g} className="flex flex-col">
             <h2 className="pb-1 text-xs font-medium text-muted">{g}</h2>
             {rows.map((s) => (
-              <RegistryRow key={s.key} s={s} lit={shown === s.key} after={AFTER[s.key]} />
+              <RegistryRow key={s.key} s={s} lit={shown === s.key} />
             ))}
           </section>
         );
       })}
+      <Secrets owner={{}} />
       <ScreenCapture show={showCaptures} />
       {me && <Lessons agent={me} founder />}
     </SettingsPage>

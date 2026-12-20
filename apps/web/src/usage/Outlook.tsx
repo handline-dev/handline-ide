@@ -20,7 +20,6 @@ import { usePersisted } from '#src/persist/kv.ts';
 import { dayClock } from '#src/usage/clock.ts';
 import { LeftPlot } from '#src/usage/LeftPlot.tsx';
 import { PlotLegend } from '#src/usage/PlotLegend.tsx';
-import type { ReactNode } from 'react';
 
 type Range = Data['range'];
 const RANGES: Range[] = ['12h', '24h', '3d', '7d', '14d'];
@@ -36,26 +35,15 @@ export function Outlook({ labels }: { labels: Labels }) {
   const view = q.data && { o: q.data, unused: unusedAtResets(q.data) };
   return (
     <section aria-label="Week left" className="flex flex-col gap-3">
-      {/* Two lines always, each cut short rather than wrapped, so the graph under them never moves when the read lands. */}
-      {view ? (
-        <Readout
-          o={view.o}
-          unused={view.unused.sum}
-          range={<Segmented label="Range" value={range} options={RANGES} word={(r) => r} onChange={setRange} />}
-        />
-      ) : (
-        <div className={`flex flex-col ${q.isError ? '[&>*>span]:invisible' : ''}`}>
-          <div className="flex h-7 items-center justify-between gap-3">
-            <span className="h-5 w-64 min-w-0 shrink animate-pulse rounded-sm bg-surface" />
-            <Segmented label="Range" value={range} options={RANGES} word={(r) => r} onChange={setRange} />
-          </div>
-          <span className="flex h-5 items-center">
-            <span className="h-3 w-48 animate-pulse rounded-sm bg-surface" />
-          </span>
+      <div className="flex flex-wrap items-baseline gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+          {view && <Readout o={view.o} unused={view.unused.sum} />}
         </div>
-      )}
+        <Segmented label="Range" value={range} options={RANGES} word={(r) => r} onChange={setRange} />
+      </div>
       {q.isError && <LoadFailed what="Outlook" retry={q.refetch} error={q.error} busy={q.isFetching} />}
-      {view ? <Plot o={view.o} marks={view.unused.marks} labels={labels} /> : !q.isError && <PlotFrame />}
+      {!view && !q.isError && <div className="h-60 animate-pulse rounded-md bg-surface" />}
+      {view && <Plot o={view.o} marks={view.unused.marks} labels={labels} />}
     </section>
   );
 }
@@ -63,7 +51,7 @@ export function Outlook({ labels }: { labels: Labels }) {
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** "All accounts · 8% behind pace", and when the accounts together run out first, when; else what goes unused at the resets. */
-function Readout({ o, unused, range }: { o: Data; unused: Unused['sum']; range: ReactNode }) {
+function Readout({ o, unused }: { o: Data; unused: Unused['sum'] }) {
   // The week left weighted by each account's budget, and that in plan money.
   const recorded = o.past.filter((p) => p.left_pct !== null).at(-1)?.left_pct ?? null;
   const left = o.budget?.left_pct ?? recorded;
@@ -74,34 +62,25 @@ function Readout({ o, unused, range }: { o: Data; unused: Unused['sum']; range: 
     out && (creditsThenWords((o.budget?.accounts ?? []).map((a) => a.extra)) ?? (reset && `Then wait for reset ${dayClock(reset)}`));
   const credits = creditsMonthWords(o.budget?.extra_spent);
   const pace = usePace();
-  const next = then ?? credits;
-  const lost = !out && unused ? `${usd(unused.usd)} goes unused ${unused.several ? 'by' : 'at reset'} ${dayClock(unused.at)}` : null;
-  const line2 = [money, next, lost].filter(Boolean).join(' · ');
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="flex h-7 items-center justify-between gap-3">
-        <strong
-          title={left === null ? undefined : `Week ${shownLeft(left)}% left`}
-          className="min-w-0 truncate text-xl font-semibold text-fg tabular-nums"
-        >
-          {'All accounts · '}
-          {left === null || pace === null ? (
-            'Week: no reading'
-          ) : (
-            <span className={pace.ahead ? 'text-warning' : undefined}>{pace.text}</span>
-          )}
-          {left !== null && out && <span className="text-warning">{` · runs out ${dayClock(out)}`}</span>}
-        </strong>
-        {range}
-      </div>
-      <span title={line2 || undefined} className="h-5 truncate text-sm text-muted tabular-nums">
-        {money}
-        {money && next && ' · '}
-        {next && <span className="text-warning">{next}</span>}
-        {(money || next) && lost && ' · '}
-        {lost && <span className="text-fg">{lost}</span>}
-      </span>
-    </div>
+    <span className="flex flex-wrap items-baseline gap-x-2">
+      <strong title={left === null ? undefined : `Week ${shownLeft(left)}% left`} className="text-xl font-semibold text-fg tabular-nums">
+        {'All accounts · '}
+        {left === null || pace === null ? 'Week: no reading' : <span className={pace.ahead ? 'text-warning' : undefined}>{pace.text}</span>}
+        {left !== null && out && <span className="text-warning">{` · runs out ${dayClock(out)}`}</span>}
+      </strong>
+      {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
+      {then ? (
+        <span className="text-sm text-warning tabular-nums">{then}</span>
+      ) : (
+        credits && <span className="text-sm text-warning tabular-nums">{credits}</span>
+      )}
+      {!out && unused && (
+        <span className="basis-full text-sm text-fg tabular-nums">
+          {`${usd(unused.usd)} goes unused ${unused.several ? 'by' : 'at reset'} ${dayClock(unused.at)}`}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -148,16 +127,6 @@ function Plot({ o, marks, labels }: { o: Data; marks: Unused['marks']; labels: L
           );
         })}
       </LeftPlot>
-      <PlotLegend />
-    </div>
-  );
-}
-
-/** The graph before its read: the gridlines, the axis's room and the legend in place, so only the lines and words arrive later. */
-function PlotFrame() {
-  return (
-    <div className="flex flex-col" aria-busy="true">
-      <LeftPlot label="Week left, loading" height="h-60" frame from={0} to={1} now="" line={[]} guess={[]} resets={[]} />
       <PlotLegend />
     </div>
   );

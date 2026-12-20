@@ -64,7 +64,6 @@ export const reads = {
   "team.get": { resource: "team" },
   "proposal.list": { resource: "proposals", feed: "proposals" },
   "teams.changes": { resource: "team-changes", id: "workspace", feed: "workspaces" },
-  "team.cases": { resource: "team-cases" },
 } as const satisfies Record<string, { resource: string; id?: string; feed?: Topic }>;
 
 /** The reads the app does not cache (x-app-cache false). */

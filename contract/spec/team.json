@@ -214,10 +214,6 @@
           ]
          },
          "description": "Retire only, while open, when a worktree of the agent holds work: the answers proposal.decide takes for it in `worktrees`, the default first. save keeps the work on a new branch rescue/<agent>-<date> and removes the worktree; force removes it with what it holds. With no answer, save."
-        },
-        "job": {
-         "type": "string",
-         "description": "Add only: the agent's job in one line, what the person gains by it, as the bundle's change gave it (`job`). Text from an agent: draw as plain text. Absent when none was given."
         }
        },
        "required": [
@@ -342,32 +338,6 @@
        "scope",
        "names"
       ]
-     },
-     "saw": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      },
-      "description": "Bundle only: what the lead saw of how the person works that led to the proposal, two or three lines in the order given (hl propose bundle --saw). Text from an agent: draw as plain text. Absent when none was given."
-     },
-     "follows": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-       "name": {
-        "type": "string",
-        "description": "The case's name, which team.cases {name} opens."
-       },
-       "title": {
-        "type": "string",
-        "description": "The case's title, the link's words."
-       }
-      },
-      "required": [
-       "name",
-       "title"
-      ],
-      "description": "Bundle only: the team case the proposal follows (hl propose bundle --case), as team.cases names it. Absent when it names none."
      }
     },
     "required": [
@@ -448,7 +418,7 @@
       "type": "array",
       "items": {
        "type": "object",
-       "description": "A step: kind (add, retire, rename, team, context) and the other fields of this type, name included; an add may carry job, the agent's job in one line (at most 120 characters), what the person gains by it, which Proposal.changes shows."
+       "description": "A step: kind (add, retire, rename, team, context) and the other fields of this type, name included."
       },
       "description": "bundle: the steps, at most 40, each judged against the roster the earlier ones leave. name is then ignored (send the count, `3 changes`)."
      },
@@ -531,19 +501,6 @@
        "workspace"
       ],
       "description": "secret: keep them for the asking agent (the default; a temp's are its agent's) or for its workspace."
-     },
-     "case": {
-      "type": "string",
-      "description": "bundle: the name of the team case it follows, as team.cases lists it; an unknown one is refused. Shown as Proposal.follows."
-     },
-     "saw": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      },
-      "minItems": 2,
-      "maxItems": 3,
-      "description": "bundle: two or three lines of what the lead saw of how the person works, each one line of at most 120 characters, said as what the person does. Shown as Proposal.saw."
      }
     }
    },
@@ -2916,75 +2873,6 @@
     }
    ],
    "description": "An agent reads only its own workspace's (refused, gate not_self)."
-  },
-  {
-   "name": "team.cases",
-   "summary": "The team cases shipped with Handline: real teams, how each was built and grew, which a lead reads before it proposes agents and names in its proposal (Proposal.follows). With no name, every case by name, without its text; with a name, that case with its text. The same for every user: shipped as data, never written by a person or an agent.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "name",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "description": "A case's name, as the list gives it."
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "type": "object",
-     "additionalProperties": false,
-     "properties": {
-      "cases": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "name": {
-          "type": "string",
-          "description": "The case's name: its file's name, the word hl team cases and hl propose bundle --case take."
-         },
-         "title": {
-          "type": "string",
-          "description": "The case's title, its first line."
-         },
-         "line": {
-          "type": "string",
-          "description": "One line on what it is, the paragraph under its title."
-         },
-         "text": {
-          "type": "string",
-          "description": "The whole case as Markdown; only when the call names it."
-         }
-        },
-        "required": [
-         "name",
-         "title",
-         "line"
-        ]
-       }
-      }
-     },
-     "required": [
-      "cases"
-     ]
-    }
-   },
-   "x-role": "agent",
-   "x-write": false,
-   "x-app-cache": {
-    "resource": "team-cases",
-    "feed": null
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ]
   }
  ]
 }

@@ -12,10 +12,9 @@ import (
 // Held is how a task's OK stands for a change, as Holds read it.
 type Held struct {
 	// Holds is whether the OK holds for the change. Over a change other than the OK'd one, only its screen lines count: Rebased when
-	// none differ from the OK'd change's; else Screen are the files that differ from Over's, Fix whether they are a fix (Fix), Lines how
-	// many lines they change and Why, when they are no fix, what is not. A fix holds over the owner's own OK (Owner), which an automatic
-	// OK is then written over; a later version is judged over the owner's OK again, the automatic ones skipped, so the fixes since his
-	// look add up and are bounded together. Over an automatic OK with no OK of the owner's under it a fix holds not.
+	// none differ from the OK'd change's; else Screen are the files that differ, Fix whether they are a fix (Fix), Lines how many lines
+	// they change and Why, when they are no fix, what is not. A fix holds over the owner's OK, which an automatic OK is then written over;
+	// over an automatic one it holds not, so fixes do not pile up past what the owner saw.
 	Holds, Rebased bool
 	Screen         []gitrun.ChangedFile
 	Fix            bool
@@ -27,10 +26,6 @@ type Held struct {
 	Judged, Tip string
 	// Old is the OK'd change as the repo reads it now, nil when there is no OK or its change cannot be read.
 	Old *gitrun.Change
-	// Over is the OK'd change Screen was read over: the owner's newest own OK when Old is an automatic OK over it, else Old; Owner whether
-	// it is the owner's own OK.
-	Over  *gitrun.Change
-	Owner bool
 }
 
 // FixLines is how many lines a change may change and still be a fix to a screen: more is a change worth the founder's look.
@@ -38,7 +33,7 @@ const FixLines = 150
 
 // Holds is whether the OK of task tid holds for ch, read from repo: the task's newest verdict is an OK (the founder's or an automatic
 // one, with no Send back after it), and ch is the change it was given for, or differs from it in no screen line or, over the owner's
-// own newest OK, in its screen lines only by a fix (over).
+// OK, in its screen lines only by a fix (over).
 // An empty ch, nothing of the task left to land or no repo to read it in, is covered by any OK. It writes nothing.
 func Holds(q db.Q, repo string, tid int64, ch gitrun.Change) (Held, error) {
 	r, err := db.TaskReview(q, tid)
@@ -55,34 +50,22 @@ func Holds(q db.Q, repo string, tid int64, ch gitrun.Change) (Held, error) {
 	case ch.ID == "" || ch.ID == r.Judged:
 		h.Holds = true
 	case h.Old != nil:
-		owner := ""
-		if r.Auto {
-			owner = r.OwnerTip
-		}
-		h.over(repo, ch, owner)
+		h.over(repo, ch)
 	}
 	return h, nil
 }
 
 // over judges ch over the OK'd change, h.Old, by its screen lines alone: tests, tools, generated and every other non-screen file never
-// ask again. It holds as rebased when no screen line differs (a clean rebase, gitrun.Change.KeptFrom, is read first). Else, when Old is
-// an automatic OK over the owner's own OK at commit owner, the screen lines are read again over that change; it holds as a fix when the
-// screen lines that differ are edits of existing screen files within FixLines (Fix) and are read over the owner's OK, and asks again
-// otherwise. An owner's change that cannot be read leaves the read over Old.
-func (h *Held) over(repo string, ch gitrun.Change, owner string) {
+// ask again. It holds as rebased when no screen line differs (a clean rebase, gitrun.Change.KeptFrom, is read first), as a fix when the
+// screen lines that differ are edits of existing screen files within FixLines (Fix) and the OK is the owner's, and asks again
+// otherwise.
+func (h *Held) over(repo string, ch gitrun.Change) {
 	if ch.KeptFrom(repo, *h.Old) {
 		h.Holds, h.Rebased = true, true
 		return
 	}
 	ui := db.UIPackagesAt(repo, ch.Tip)
-	h.Over, h.Owner = h.Old, !h.Auto
 	screen, err := screenSince(repo, ch, *h.Old, ui)
-	if err == nil && len(screen) > 0 && owner != "" {
-		if c, cerr := gitrun.ChangeAt(repo, owner); cerr == nil && c.ID != "" {
-			h.Over, h.Owner = &c, true
-			screen, err = screenSince(repo, ch, c, ui)
-		}
-	}
 	if err != nil {
 		h.Why = "its screen lines since the OK could not be read: " + err.Error()
 		return
@@ -93,7 +76,7 @@ func (h *Held) over(repo string, ch gitrun.Change, owner string) {
 	}
 	h.Screen = screen
 	h.Fix, h.Lines, h.Why = Fix(screen, ui)
-	h.Holds = h.Fix && h.Owner
+	h.Holds = h.Fix && !h.Auto
 }
 
 // screenSince is the files of ch.Since(old) that are screen work and read otherwise at ch's tip than at old's: no test file, none

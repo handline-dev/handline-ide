@@ -1,6 +1,7 @@
 // Settings > Notifications: which events raise one and how (the daemon's settings, for every device), and a test.
-import { useSetOne } from '#src/settings/data/setOne.ts';
-import { useSettings } from '@handline/app-data';
+import { useWrite } from '@handline/app-data';
+import { useSettingList, valueOf } from '#src/settings/data/settingItem.ts';
+import type { SettingItem } from '#src/settings/RegistryRow.tsx';
 import { Bell } from 'lucide-react';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
@@ -8,15 +9,14 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-const KINDS = [
-  { key: 'push_allow', title: 'Allow', sample: ['Allow a command · shop', 'api: Add the refund endpoint'] },
-  { key: 'push_decide', title: 'Decide', sample: ['Decide · shop', 'lead: Which payment provider first?'] },
-  { key: 'push_review', title: 'Review', sample: ['Review · shop', 'web: Fix the cart overflow on phones'] }, // copy-ok: a sample task title
-  { key: 'push_done', title: 'Done', sample: ['Done · shop', 'web: Fix the cart overflow on phones'] }, // copy-ok: a sample task title
-  { key: 'push_by_hand', title: 'Do by hand', sample: ['Do by hand · shop', 'api: Log in to the payment dashboard'] }, // copy-ok: a sample task title
-] as const;
-
-const SOUND = { key: 'push_sound', title: 'Sound' } as const;
+/** A sample notice per event, under its row; a setting with none (Sound) is how notices come, not when. */
+const SAMPLE: Record<string, readonly [string, string]> = {
+  push_allow: ['Allow a command · shop', 'api: Add the refund endpoint'],
+  push_decide: ['Decide · shop', 'lead: Which payment provider first?'],
+  push_review: ['Review · shop', 'web: Fix the cart overflow on phones'], // copy-ok: a sample task title
+  push_done: ['Done · shop', 'web: Fix the cart overflow on phones'], // copy-ok: a sample task title
+  push_by_hand: ['Do by hand · shop', 'api: Log in to the payment dashboard'], // copy-ok: a sample task title
+};
 
 type Switch = {
   k: { key: string; title: string; sample?: readonly [string, string] };
@@ -44,10 +44,17 @@ const SWITCH = ({ k, on, busy, set }: Switch) => (
 
 export function NotificationsTab() {
   const o = useOnboarding();
-  const settings = useSettings();
-  const save = useSetOne();
-  const values: Record<string, unknown> = settings.data?.values ?? {};
-  const busy = !settings.isSuccess || save.isPending;
+  const { items, ready } = useSettingList();
+  const save = useWrite('setting.set');
+  const busy = !ready || save.isPending;
+  const rows = items.filter((s) => s.group === 'Notifications' && s.kind === 'bool');
+  const row = (s: SettingItem) =>
+    SWITCH({
+      k: { key: s.key, title: s.label, sample: SAMPLE[s.key] },
+      on: valueOf(s) !== false,
+      busy,
+      set: (on) => save.mutate({ key: s.key, value: on }),
+    });
   const sendTestNotification = () => {
     try {
       new Notification('Handline', { body: 'Test notification' });
@@ -57,11 +64,9 @@ export function NotificationsTab() {
   };
   return (
     <SettingsPage keep="settings-notifications" title="Notifications">
-      <Block title="Tell me when">
-        {KINDS.map((k) => SWITCH({ k, on: values[k.key] !== false, busy, set: (on) => save.set(k.key, on) }))}
-      </Block>
+      <Block title="Tell me when">{rows.filter((s) => SAMPLE[s.key]).map(row)}</Block>
       <Block title="How">
-        {SWITCH({ k: SOUND, on: values.push_sound !== false, busy, set: (on) => save.set(SOUND.key, on) })}
+        {rows.filter((s) => !SAMPLE[s.key]).map(row)}
         <Setting title="Test notification">
           <div className="flex gap-2">
             {o.notify === 'default' && (

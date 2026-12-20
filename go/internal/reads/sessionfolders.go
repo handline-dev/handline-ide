@@ -34,7 +34,7 @@ func sessionFolders(home string, now time.Time) []sessionFolder {
 	since := now.Add(-sessionWindow)
 	byRoot := map[string]*sessionFolder{}
 	roots := map[string]string{}
-	count := func(cwd string, at time.Time, _ string) {
+	count := func(cwd string, at time.Time) {
 		root, ok := roots[cwd]
 		if !ok {
 			root = gitRootOf(cwd, home)
@@ -73,7 +73,7 @@ func sessionFolders(home string, now time.Time) []sessionFolder {
 
 // claudeSessions counts each session file of the window under projects: one folder per project, every session in it run in the same
 // folder, so the folder is read from its newest session that names one.
-func claudeSessions(projects string, since time.Time, count func(cwd string, at time.Time, file string)) {
+func claudeSessions(projects string, since time.Time, count func(cwd string, at time.Time)) {
 	dirs, _ := os.ReadDir(projects)
 	for _, d := range dirs {
 		if !d.IsDir() {
@@ -110,14 +110,14 @@ func claudeSessions(projects string, since time.Time, count func(cwd string, at 
 		if cwd == "" {
 			continue
 		}
-		for i, at := range times {
-			count(cwd, at, paths[i])
+		for _, at := range times {
+			count(cwd, at)
 		}
 	}
 }
 
 // codexSessions counts each rollout file of the window under sessions, by the folder its opening session_meta line names.
-func codexSessions(sessions string, since time.Time, count func(cwd string, at time.Time, file string)) {
+func codexSessions(sessions string, since time.Time, count func(cwd string, at time.Time)) {
 	_ = filepath.WalkDir(sessions, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasPrefix(d.Name(), "rollout-") || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
@@ -139,7 +139,7 @@ func codexSessions(sessions string, since time.Time, count func(cwd string, at t
 			return l.Payload.Cwd
 		})
 		if cwd != "" {
-			count(cwd, fi.ModTime(), p)
+			count(cwd, fi.ModTime())
 		}
 		return nil
 	})

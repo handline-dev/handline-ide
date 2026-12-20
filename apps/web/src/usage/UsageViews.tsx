@@ -1,7 +1,7 @@
 import { Bar } from '#src/ui/Meter.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { MachinesOf, useMachines } from '#src/connection/PlaceWord.tsx';
+import { MachinesOf } from '#src/connection/PlaceWord.tsx';
 import { pct } from '#src/format/count.ts';
 // Under the Usage graph, one of four views at a time: the accounts, who used it (by agent), which models used it (each agent's use under
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
@@ -33,29 +33,15 @@ export const VIEW_WORD: Record<View, string> = { accounts: 'Accounts', agents: '
 export type Win = Stats['window'];
 export const WINDOWS: readonly Win[] = ['24h', '7d'];
 
-/** A ranked list's rows while it loads, each the shape and height of a real row (Ranked): a name, its sub line when the rows have one,
- * a bar and the figures, pulsing. */
-export function RowsLoading({ rows = 5, sub, place }: { rows?: number; sub?: boolean; place?: boolean }) {
-  // The machines line (MachinesOf) shows only when there are several.
-  const many = useMachines().many;
+/** A list's rows while it loads: the shape of a name and a bar each, pulsing. */
+export function RowsLoading({ rows = 5 }: { rows?: number }) {
   return (
     <div className="flex flex-col" aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex animate-pulse items-center gap-4 border-b border-border py-2 text-sm">
-          <div className="flex w-44 flex-col">
-            <span className="flex h-5 items-center">
-              <span className="h-3 w-24 rounded-sm bg-surface" />
-            </span>
-            {sub && (
-              <span className="flex h-4 items-center">
-                <span className="h-2.5 w-16 rounded-sm bg-surface" />
-              </span>
-            )}
-            {place && many && (
-              <span className="flex h-4 items-center">
-                <span className="h-2.5 w-12 rounded-sm bg-surface" />
-              </span>
-            )}
+        <div key={i} className="flex h-14 animate-pulse items-center gap-4 border-b border-border">
+          <div className="flex w-44 flex-col gap-1.5">
+            <span className="h-3 w-24 rounded-sm bg-surface" />
+            <span className="h-2.5 w-16 rounded-sm bg-surface" />
           </div>
           <span className="h-1.5 flex-1 rounded-full bg-surface" />
           <span className="h-3 w-24 rounded-sm bg-surface" />
@@ -265,7 +251,7 @@ export function ByModel({ win }: { win: Win }) {
   const top = Math.max(1e-9, ...rows.map(([, v]) => v.cost));
   return (
     <div className="flex flex-col gap-2">
-      {!loaded && <RowsLoading sub place />}
+      {!loaded && <RowsLoading />}
       <div className="flex flex-col">
         {rows.map(([m, v]) => (
           <Ranked
@@ -333,7 +319,7 @@ export function CostPerDay({ range }: { range: CostRange }) {
   const dir = useDirectory();
   if (!o)
     return (
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         <div className="h-48 animate-pulse rounded-md bg-surface" />
         <RowsLoading rows={4} />
       </div>
