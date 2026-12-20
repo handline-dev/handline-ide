@@ -114,30 +114,9 @@ func (e *Env) lookWaited(waits map[string]*waitsOn, byID map[int64]row, b *board
 	if !asks {
 		return nil
 	}
-	return e.laterWaited(waits)
-}
-
-// laterWaited gives each waited task the person has put off its Later, as For you gives its items: one decision for both. A task is put off
-// while every item on it is; the task's own item says until when, else the first.
-func (e *Env) laterWaited(waits map[string]*waitsOn) error {
-	items, _, err := e.ForYou()
+	later, err := e.putOffTasks()
 	if err != nil {
 		return err
-	}
-	later, asking := map[int64]map[string]any{}, map[int64]bool{}
-	for _, it := range items {
-		task, _ := it["task"].(int64)
-		l, off := it["later"].(map[string]any)
-		switch {
-		case task == 0:
-		case !off:
-			asking[task] = true
-		case later[task] == nil || it["kind"] == "task":
-			later[task] = l
-		}
-	}
-	for task := range asking {
-		delete(later, task)
 	}
 	for _, w := range waits {
 		for i := range w.tasks {
@@ -155,7 +134,7 @@ func lookWord(t row, state string, f *taskFacts) string {
 	switch {
 	case state == "draft":
 		return state
-	case waiting["on"] == "founder" || len(f.turns[id]) > 0 && actor.IsPerson(actingOf(t)):
+	case waiting["on"] == "founder" || waiting["on"] == "later" || len(f.turns[id]) > 0 && actor.IsPerson(actingOf(t)):
 		return "waiting"
 	case state != "queued" && waiting != nil:
 		return "blocked"

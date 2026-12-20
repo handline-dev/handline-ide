@@ -91,7 +91,7 @@ test('the founder’s comment naming no one on an agent’s draft is told to its
   s.client.close();
 });
 
-test('a draft’s opener asks the founder on it and it stays a draft: no decide row, their comment passes it back to the opener, an assignee edit or Run clears it', async () => {
+test('a draft’s opener asks the founder on it and it stays a draft: a decide row of its own (no story stands for it), their comment passes it back to the opener, an assignee edit or Run clears it', async () => {
   const s = setup({ client: 'boss' });
   await s.client.start();
   const owner = second(s.daemon, s.net, { client: ARCH });
@@ -108,7 +108,7 @@ test('a draft’s opener asks the founder on it and it stays a draft: no decide 
     );
   const get = () => s.client.call('task.get', { task });
   await ask();
-  assert.equal(await row(), undefined); // a draft's turn shows on the draft, not in Your turn
+  assert.equal((await row())?.kind, 'decide');
   const asked = await get();
   assert.deepEqual([asked.state, asked.turns?.length ?? 0], ['draft', 1]);
   const back = (await s.client.call('task.comment.recipients', { task, text: 'not yet' })).recipients as { agent: string }[];

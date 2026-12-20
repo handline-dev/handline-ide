@@ -607,7 +607,7 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 		waitList[i] = map[string]any{"task": w.i("task"), "open": w.i("open") == 1}
 	}
 	waiting, waitSince := waitingOf(t, state, waits, rec, f)
-	st, err := e.statusOf(t, state, waiting, waitSince, b)
+	st, err := e.statusOf(t, state, waiting, waitSince, f.later[id], b)
 	if err != nil {
 		return nil, err
 	}
@@ -712,7 +712,8 @@ func tids(ids []int64) string {
 }
 
 // waitingOf is the spec's Task.waiting for an open task: behind its open blockers (a child blocks its parent), else on an open request to
-// the founder, else the cause the supervisor's sweep stored with its reason, and since when, unix seconds. nil when nothing waits.
+// the founder (on later while the founder has it put off, putOffTasks), else the cause the supervisor's sweep stored with its reason, and
+// since when, unix seconds. nil when nothing waits.
 func waitingOf(t row, state string, waits []row, rec map[string]any, f *taskFacts) (map[string]any, int64) {
 	if state != "queued" && state != "doing" {
 		return nil, 0
@@ -732,6 +733,9 @@ func waitingOf(t row, state string, waits []row, rec map[string]any, f *taskFact
 		return map[string]any{"on": "task", "text": "blocked by " + tids(on), "tasks": on, "since": ts(since)}, since
 	}
 	if since, asked := f.asked[t.i("id")]; asked {
+		if l := f.later[t.i("id")]; l != nil {
+			return map[string]any{"on": "later", "text": "later", "tasks": []int64{}, "since": ts(since), "later": l}, since
+		}
 		return map[string]any{"on": "founder", "text": "needs you", "tasks": []int64{}, "since": ts(since)}, since
 	}
 	if len(rec) == 0 {

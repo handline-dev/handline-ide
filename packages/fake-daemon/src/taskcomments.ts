@@ -138,7 +138,7 @@ export class TaskComments extends TaskStore {
     const answer = new Map<string, Pending>();
     for (const i of this.host.inbox.list({ unread: true, limit: 500 }).items) {
       const kind = i.kind === 'ask' ? 'ask' : i.kind === 'decision' ? 'decide' : null;
-      if (!kind || this.isDraft(i.task)) continue;
+      if (!kind) continue;
       const key = i.task === null ? `item:${i.id}` : `task:${i.task}`;
       const row = answer.get(key);
       if (row) {
@@ -181,9 +181,9 @@ export class TaskComments extends TaskStore {
         first_unread: null,
         last_at: p.created,
       });
-    // The founder's turn on a task is a row to decide, its ask the first line of what was asked; a draft's turn waits on the draft.
+    // The founder's turn on a task is a row to decide, its ask the first line of what was asked.
     for (const t of this.rows) {
-      if (t.state === 'done' || t.state === 'discarded' || t.state === 'draft') continue;
+      if (t.state === 'done' || t.state === 'discarded') continue;
       const top = t.turns?.at(-1);
       const v = this.view(t);
       if (top?.agent !== 'p1') continue;
@@ -210,13 +210,21 @@ export class TaskComments extends TaskStore {
         });
     }
     const newest = (a: Pending, b: Pending) => b.last_at.localeCompare(a.last_at);
+    // As the daemon: an ask on a draft is left out while its story has a row, which asks for the draft's Run; a warning about a draft
+    // waits until it is queued.
+    for (const [key, r] of answer) if (this.storyStands(r.task, answer)) answer.delete(key);
     const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
     return [...answer.values(), ...prompts, ...shown].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest);
   }
 
-  /** A draft's items wait on the draft, as the daemon leaves them out. */
   private isDraft(task: number | null | undefined): boolean {
     return task != null && this.rows.some((r) => r.id === task && r.state === 'draft');
+  }
+
+  /** Whether task is a draft whose story (its parent) has a row of answer. */
+  private storyStands(task: number | null, answer: Map<string, Pending>): boolean {
+    const t = task === null ? undefined : this.rows.find((r) => r.id === task);
+    return t?.state === 'draft' && t.parent !== null && answer.has(`task:${t.parent}`);
   }
 
   comment({ p, op, person, agent = false }: CommentCall): number {

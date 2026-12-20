@@ -53,7 +53,8 @@ func (*Tasks) Name() string { return "tasks" }
 
 // Tables are the tables its reads touch (tables_test.go holds a list to what they touch).
 func (*Tasks) Tables() []string {
-	return []string{"agent_state", "agents", "cursors", "events", "meta", "people", "requests", "task_blocks", "task_comments", "task_requests", "task_tags", "task_turns", "tasks"}
+	return []string{"agent_state", "agents", "cursors", "events", "meta", "people", "prefs", "requests", "task_blocks", "task_comments", "task_requests", "task_tags",
+		"task_turns", "tasks"} // prefs: a Later puts a task off
 }
 
 // rowsPrint reads every row of query as text, keyed by its first column, so two reads are equal exactly when the rows are.

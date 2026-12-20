@@ -357,7 +357,7 @@
             },
             "later": {
              "$ref": "#/components/schemas/Later",
-             "description": "Present while the cluster's owner has the task put off, as its For you items carry it (every item on the task put off; the task's own item says until when): it is not their turn until then. Absent once the put-off ends, and from a daemon that does not send it. agent.changed sends it again when the person puts it off or brings it back; the apps return it on their clock at until."
+             "description": "Present while the cluster's owner has the task put off, as its For you items carry it (every item on the task put off; the task's own item says until when; a draft waited on for its Run takes its story's, whose item asks for the Run): it is not their turn until then. Absent once the put-off ends, and from a daemon that does not send it. agent.changed sends it again when the person puts it off or brings it back; the apps return it on their clock at until."
             }
            },
            "required": [

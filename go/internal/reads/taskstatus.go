@@ -5,12 +5,14 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/internal/prefs"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/actor"
 )
 
-// statusOf is the spec's Task.status: its state on the board, and for an open task the cause waitingOf found.
-func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64, b *board) (status.Status, error) {
+// statusOf is the spec's Task.status: its state on the board, and for an open task the cause waitingOf found; later is the task's Later
+// while the person has it put off (putOffTasks).
+func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64, later map[string]any, b *board) (status.Status, error) {
 	owner := t.str("owner")
 	at := func(st, reason, text string, since int64) status.Status {
 		return status.Status{State: st, Reason: reason, Text: text, Since: since}
@@ -21,21 +23,10 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 	case "discarded":
 		return at(status.Done, status.Discarded, "discarded: "+t.str("discard_reason"), t.i("discarded_at")), nil
 	case "draft":
-		if founder, err := b.personIsOwner(e); err != nil {
-			return status.Status{}, err
-		} else if founder { // only the founder runs it, so only their read says it waits on them
-			held, since, err := e.heldOn(t.i("id"), b)
-			if err != nil {
-				return status.Status{}, err
-			}
-			if len(held) > 0 {
-				return at(status.Waiting, status.You, "waits for you to run it: "+taskList(held)+waitVerb(len(held)), since), nil
-			}
-		}
-		return at(status.Waiting, status.Opener, "draft: "+t.str("opened_by")+" has not queued it", t.i("created_at")), nil
+		return e.draftStatus(t, b)
 	}
 	name := b.agentName(e, owner)
-	if on, _ := waiting["on"].(string); on != "task" && on != "founder" && actor.KindOf(owner) == actor.Agent {
+	if on, _ := waiting["on"].(string); on != "task" && on != "founder" && on != "later" && actor.KindOf(owner) == actor.Agent {
 		if why := b.agentAway(e, owner); why != "" { // nothing it does gets on until its machine can run it
 			if since == 0 {
 				since = t.i("created_at")
@@ -71,6 +62,8 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 		return s, nil
 	case "founder":
 		return at(status.Waiting, status.You, text, since), nil
+	case "later":
+		return laterStatus(later, since), nil
 	case "full":
 		return at(status.Stopped, status.Full, text, since), nil
 	case "wall":
@@ -100,4 +93,42 @@ func waitVerb(n int) string {
 		return " waits on it"
 	}
 	return " wait on it"
+}
+
+// laterStatus is the status of a task the person has put off: it comes back at until, or when the task it waits for ends.
+func laterStatus(later map[string]any, since int64) status.Status {
+	l := prefs.Later{}
+	l.Until, _ = later["until"].(string)
+	l.AfterTask, _ = later["after_task"].(int64)
+	s := status.Status{State: status.Waiting, Reason: status.Later, Text: "later", Since: since}
+	if until, ok := l.UntilUnix(); ok {
+		s.Until = until
+	} else {
+		s.Tasks = []int64{l.AfterTask}
+	}
+	return s
+}
+
+// draftStatus is a draft's status: for the founder, who alone runs it, waiting on them while queued work waits on it, or put off with its
+// story (putOffTasks); else waiting on its opener to queue it.
+func (e *Env) draftStatus(t row, b *board) (status.Status, error) {
+	opener := status.Status{State: status.Waiting, Reason: status.Opener, Text: "draft: " + t.str("opened_by") + " has not queued it",
+		Since: t.i("created_at")}
+	founder, err := b.personIsOwner(e)
+	if err != nil || !founder {
+		return opener, err
+	}
+	held, since, err := e.heldOn(t.i("id"), b)
+	if err != nil || len(held) == 0 {
+		return opener, err
+	}
+	later, err := e.putOffTasks()
+	if err != nil {
+		return status.Status{}, err
+	}
+	if l := later[t.i("id")]; l != nil {
+		return laterStatus(l, since), nil
+	}
+	text := "waits for you to run it: " + taskList(held) + waitVerb(len(held))
+	return status.Status{State: status.Waiting, Reason: status.You, Text: text, Since: since}, nil
 }

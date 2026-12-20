@@ -27,6 +27,7 @@ const (
 	Handoff    = "handoff"
 	Background = "background"
 	You        = "you"
+	Later      = "later"
 	Opener     = "opener"
 	Task       = "task"
 	Owner      = "owner"
@@ -44,7 +45,7 @@ const (
 // States and Reasons are every word, for the test that holds them to the contract.
 var (
 	States  = []string{Preparing, Starting, Running, Waiting, Stopped, Idle, Off, Done}
-	Reasons = []string{Work, Restart, Retry, Launch, Turn, Watch, Handoff, Background, You, Opener, Task, Owner, Clock, Move, Load,
+	Reasons = []string{Work, Restart, Retry, Launch, Turn, Watch, Handoff, Background, You, Later, Opener, Task, Owner, Clock, Move, Load,
 		Paused, Wall, Full, Stalled, None, Done, Discarded}
 )
 

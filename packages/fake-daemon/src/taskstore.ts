@@ -84,6 +84,7 @@ const personKey = (from: string) => (from === OWNER || /^p\d+$/.test(from) ? fro
 
 export class TaskStore {
   protected held: Row[] | null = null;
+  private putting = false;
   protected nextId = 2000;
   protected host: Host;
   readonly now: () => string;
@@ -210,8 +211,22 @@ export class TaskStore {
       const tasks = on.map((b) => b.task).sort((a, b) => a - b);
       return { on: 'task', text: `blocked by ${tasks.map((id) => `T${id}`).join(', ')}`, tasks, since: on[0].at ?? t.created };
     }
-    // a question open to the founder: theirs to answer, not a todo of their own, which asks them nothing
-    return t.to === 'human' && !t.own ? { on: 'founder', text: 'needs you', tasks: [], since: t.created } : null;
+    // a question open to the founder: theirs to answer, not a todo of their own, which asks them nothing; later while they put it off
+    if (t.to !== 'human' || t.own) return null;
+    const later = this.laterOf(t.id);
+    return later
+      ? { on: 'later', text: 'later', tasks: [], since: t.created, later }
+      : { on: 'founder', text: 'needs you', tasks: [], since: t.created };
+  }
+  /** The task's Later while the founder has it put off; putOffTasks reads the task views, which ask this again, so those read none. */
+  private laterOf(id: number) {
+    if (this.putting) return undefined;
+    this.putting = true;
+    try {
+      return this.host.putOffTasks().get(id);
+    } finally {
+      this.putting = false;
+    }
   }
   protected view(row: Row): Task {
     const {

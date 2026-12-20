@@ -31,10 +31,10 @@ func TestEveryReaderOfTheTurnGivesOneAnswer(t *testing.T) {
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'hers', 'a8', 'a8', 10, 'a8')",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p2', 'look', 'a8', 20)",
 		}, "", "", false, "map[]"},
-		"a turn on a draft, which shows on the draft only": {[]string{
+		"a turn on a draft of no story, an item of its own": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'draft', 'a8', 'a8', 10)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'a8', 20)",
-		}, "", "", true, "map[]"},
+		}, NeedDecision, "Decide · handline", true, "map[w1:1]"},
 		"a Ready": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'ready', 'a8', 'a8', 10, 'a8')",
 			"INSERT INTO task_tags(task_id, tag) VALUES(1, 'look')",

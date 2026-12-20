@@ -236,7 +236,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 | `preparing` | Has work and the daemon starts or sends it at its next tick; nothing stands in the way. Reasons: work, restart, retry. |
 | `starting` | A launch is in progress (agents). Reason: launch. |
 | `running` | Working: a turn runs, a hand-off is moving, background work runs while the agent owes something, or a task is with an owner that has it. Reasons: turn, watch, handoff, background. |
-| `waiting` | Held by something the daemon names: a person, another task, the owner, a clock, an account move, the machine's load, the founder's pause. Reasons: you, opener, task, owner, clock, move, load, paused. |
+| `waiting` | Held by something the daemon names: a person, another task, the owner, a clock, an account move, the machine's load, the founder's pause. Reasons: you, later, opener, task, owner, clock, move, load, paused. |
 | `stopped` | Will not go on by itself: no account has room (until the reset when it is known), nothing may start where it would run, or a person must unstall it. Reasons: wall, full, stalled. |
 | `idle` | At its prompt and takes work (agents). Reasons: none, background. |
 | `off` | Registered with no terminal and nothing waiting for it (agents). Reason: none. |
@@ -253,6 +253,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 | `handoff` | A hand-off to a new session is moving. |
 | `background` | Background work runs while the agent sits at its prompt. Running when the agent owes something (a queued request, an open ask, or a task it is doing): it may wait on the work to carry on, and text is 'waiting for' and the labels of AgentView.background joined by ' · ' ('waiting for check.sh · review subagent'). Idle when it owes nothing: it takes work, and text is the labels ('check.sh · dev server'). Never a count. |
 | `you` | A person must answer: a dialog or prompt on the agent, an open request to the founder on the task, or a task the founder owns. |
+| `later` | A person's answer the reader has put off (Later): every For you item of the task is, or, for a draft, its story's item that asks for its Run. until is the time it comes back; tasks names the task it waits for to end instead. |
 | `opener` | A draft: waits on its opener to queue it. |
 | `task` | Waits on other tasks; tasks lists them. |
 | `owner` | Waits on its owner, busy with something text names. |

@@ -21,6 +21,7 @@ type taskFacts struct {
 	turns    map[int64][]db.Turn      // the stack, bottom first
 	turnEvs  map[int64][]row          // the push and ask events of the tasks with turns
 	asked    map[int64]int64          // an open question to the founder, since when (personAsked)
+	later    map[int64]map[string]any // the tasks put off, with their Later (putOffTasks), read when one is asked
 	tags     map[int64][]string       // sorted
 	unread   map[int64]unread         // nil when the caller reads none
 	decided  map[int64]any            // decidedOf
@@ -74,6 +75,11 @@ func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
 	}
 	if f.asked, err = e.askedIn(open, e.person()); err != nil {
 		return nil, err
+	}
+	if len(f.asked) > 0 {
+		if f.later, err = e.putOffTasks(); err != nil {
+			return nil, err
+		}
 	}
 	if f.tags, err = e.tagsIn(ids); err != nil {
 		return nil, err

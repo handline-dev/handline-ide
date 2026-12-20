@@ -47,9 +47,13 @@ function split(d: ModuleHost) {
   };
 }
 
-/** The tasks whose For you row is put off, with its Later: what AgentView.waits_on says of a waited task, as the daemon decides it once. */
+/** The tasks whose For you row is put off, with its Later, and the drafts of such a story with the story's: what Task.waiting and
+ * AgentView.waits_on say of a task, as the daemon decides it once. */
 export function putOffTasks(d: ModuleHost): Map<number, Later> {
-  return new Map(split(d).later.flatMap((r) => (r.source === 'task' && r.task !== null ? [[r.task, r.later] as const] : [])));
+  const later = new Map(split(d).later.flatMap((r) => (r.source === 'task' && r.task !== null ? [[r.task, r.later] as const] : [])));
+  for (const t of d.tasks.all())
+    if (t.state === 'draft' && t.parent !== null && later.has(t.parent) && !later.has(t.id)) later.set(t.id, later.get(t.parent)!);
+  return later;
 }
 
 export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown {
@@ -76,8 +80,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   };
   const pending = split(d);
   const rows = pending.answer.map((r) => row(r));
-  // a draft he parked is not his turn: its question shows when he opens it
-  const turn = rows.filter((r) => r.need !== 'alert' && r.state !== 'draft');
+  const turn = rows.filter((r) => r.need !== 'alert');
   const alerts = rows.filter((r) => r.need === 'alert');
   const put = pending.later.map((r) => row(r, r.later));
   // a decided task is new when its result is unseen: the fake keeps that per request

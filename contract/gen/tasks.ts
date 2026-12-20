@@ -114,10 +114,12 @@ export type Task = {
 
 /** Why a task waits (Task.waiting). */
 export type TaskWaiting = {
-  /** The cause, one word of an open set (a client shows text for a word it does not know): task (behind its open blockers, tasks names them), founder (a question open to the founder on the task: their turn on top, or a decision raised for them; a task they only hold asks them nothing), full (nothing may start for the owner: its workspace is at its agent_cap or its account is paused), wall (the owner's account is at a usage limit), owner (the owner is busy: mid-turn, a dialog, closed, another task ahead), host (reserved: the host is full; not sent until the host cap exists). */
+  /** The cause, one word of an open set (a client shows text for a word it does not know): task (behind its open blockers, tasks names them), founder (a question open to the founder on the task: their turn on top, or a decision raised for them; a task they only hold asks them nothing), later (such a question the reader has put off: every For you item of the task is, as RequestRow.later says; later says until when, and it reads founder again once that ends), full (nothing may start for the owner: its workspace is at its agent_cap or its account is paused), wall (the owner's account is at a usage limit), owner (the owner is busy: mid-turn, a dialog, closed, another task ahead), host (reserved: the host is full; not sent until the host cap exists). */
   on: string;
-  /** The line every view shows for it: `blocked by T<n>`, `needs you`, else the daemon's own reason. */
+  /** The line every view shows for it: `blocked by T<n>`, `needs you`, `later`, else the daemon's own reason. */
   text: string;
+  /** For on later: when the task comes back to the reader. */
+  later?: Later;
   /** The tasks it waits on, for on task (by id, also one outside the caller's scope); empty otherwise. */
   tasks: number[];
   since: Timestamp;

@@ -127,3 +127,20 @@ test("requests.view puts a workspace lead's row in its workspace by key, which a
   lead.close();
   s.client.close();
 });
+
+test('a task whose row the founder put off waits on later in task.get, with its Later, until it comes back', async () => {
+  const s = setup({ client: 'boss' });
+  await s.client.start();
+  const byAgent = true;
+  const task = s.daemon.tasks.create({ owner: 'human', title: 'pick one', body: 'A or B' }, ARCH, byAgent);
+  s.daemon.tasks.comment({ p: { task, text: 'A or B?', turn: 'human' }, op: 'add', person: ARCH, agent: true });
+  assert.equal((await s.client.call('task.get', { task })).waiting?.on, 'founder');
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  await s.client.call('prefs.set', { changes: { nav: { later: { [`task:${task}`]: { until } } } }, request_id: 'l1' });
+  const put = (await s.client.call('task.get', { task })).waiting;
+  assert.deepEqual([put?.on, put?.later], ['later', { until }]);
+  const past = new Date(Date.now() - 1000).toISOString();
+  await s.client.call('prefs.set', { changes: { nav: { later: { [`task:${task}`]: { until: past } } } }, request_id: 'l2' });
+  assert.equal((await s.client.call('task.get', { task })).waiting?.on, 'founder');
+  s.client.close();
+});

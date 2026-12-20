@@ -625,7 +625,7 @@ export type AttachmentRemoved = {
   id: AttachmentId;
 };
 
-/** Why a For you item is out of its group and when it returns: at the time `until`, or when the task `after_task` is done or discarded; exactly one is present. The founder's choice, kept in NavPrefs.later under the item's `kind:id`, else the day the asking agent gave (task.comment.add from), as until; the daemon reads it in the for_you count and the apps hide and return the item on their clock and on task.changed. */
+/** Why a For you item is out of its group and when it returns: at the time `until`, or when the task `after_task` is done or discarded; exactly one is present. The founder's choice, kept in NavPrefs.later under the item's `kind:id`, else the day the asking agent gave (task.comment.add from), as until; the daemon reads it in the for_you count, Task.waiting and Task.status (on and reason later) and AgentView.waits_on, and the apps hide and return the item on their clock and on task.changed. */
 export type Later = unknown | unknown;
 
 /** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal`, something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked. */
@@ -1707,7 +1707,7 @@ export const STATE_WORDS = ["running", "idle", "queued", "starting", "parked", "
 
 /** x-status: the state and reason every agent and task carries; open sets for a client, which shows `text` for a word it does not know. */
 export const STATUS_STATES = ["preparing", "starting", "running", "waiting", "stopped", "idle", "off", "done"] as const;
-export const STATUS_REASONS = ["work", "restart", "retry", "launch", "turn", "watch", "handoff", "background", "you", "opener", "task", "owner", "clock", "move", "load", "paused", "wall", "full", "stalled", "none", "done", "discarded"] as const;
+export const STATUS_REASONS = ["work", "restart", "retry", "launch", "turn", "watch", "handoff", "background", "you", "later", "opener", "task", "owner", "clock", "move", "load", "paused", "wall", "full", "stalled", "none", "done", "discarded"] as const;
 
 /** x-task-state-groups: the states a tasks.list state filter names; any other word names only itself. */
 export const TASK_STATE_GROUPS: Record<string, readonly string[]> = {"open": ["queued", "doing"], "closed": ["done", "discarded"]};

@@ -332,7 +332,7 @@ func resultLines(r obj, tid int64, home string) []string {
 // waitsOn is what holds a task's clock: the founder when a question is open to them on it, else its open blockers and
 // open children, each the founder holds marked so; "" for none.
 func waitsOn(t obj) string {
-	if w, _ := t["waiting"].(map[string]any); w != nil && w["on"] == "founder" { // the daemon's word: a question open to the founder
+	if w, _ := t["waiting"].(map[string]any); w != nil && (w["on"] == "founder" || w["on"] == "later") { // the daemon's words: a question open to the founder, put off or not
 		return "human"
 	}
 	var on []string

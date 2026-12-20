@@ -24,14 +24,19 @@ func forYouItem(kind, id string, task int64, agent any, title, need string, sinc
 }
 
 // ForYou is the open items waiting on the founder, newest first, whatever each is made of, so a badge, a push and Later share one set;
-// and the count of the rows they make (TurnCount), the number every badge shows. An item of a draft is left out: its turn shows on the
-// draft, and in here once it is queued.
+// and the count of the rows they make (TurnCount), the number every badge shows. An ask on a draft is left out while its story (the
+// draft's parent) has an item, which asks for the draft's Run and so stands for it; else it is an item of its own.
 func (e *Env) ForYou() ([]map[string]any, int, error) {
 	b, err := e.loadBoard()
 	if err != nil {
 		return nil, 0, err
 	}
 	var items []map[string]any
+	type draftItem struct {
+		it    map[string]any
+		story int64
+	}
+	var drafts []draftItem
 	have := map[string]bool{}
 	asks := map[string]string{} // when each item's newest ask was made
 	from := map[string]int64{}  // the time an item's agent dated it from
@@ -41,11 +46,16 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		if have[key] {
 			return nil
 		}
-		if draft, err := e.isDraft(b, task); err != nil || draft {
+		have[key] = true
+		draft, story, err := e.draftStory(b, task)
+		if err != nil {
 			return err
 		}
-		have[key] = true
-		items = append(items, it)
+		if draft {
+			drafts = append(drafts, draftItem{it, story})
+		} else {
+			items = append(items, it)
+		}
 		return nil
 	}
 
@@ -163,6 +173,18 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	for _, w := range warnings {
 		if err := add(forYouItem("machine", w.id, w.task, nil, w.title, w.need(), w.since), w.task); err != nil {
 			return nil, 0, err
+		}
+	}
+
+	stories := map[int64]bool{} // the tasks with an item, which stands for their drafts
+	for _, it := range items {
+		if task, _ := it["task"].(int64); task != 0 {
+			stories[task] = true
+		}
+	}
+	for _, d := range drafts {
+		if !stories[d.story] && d.it["kind"] != "machine" { // a warning about a draft waits until it is queued
+			items = append(items, d.it)
 		}
 	}
 
@@ -306,13 +328,16 @@ func laterView(l prefs.Later) map[string]any {
 	return map[string]any{"until": l.Until}
 }
 
-// isDraft says whether task (0: none) is a draft.
-func (e *Env) isDraft(b *board, task int64) (bool, error) {
+// draftStory says whether task (0: none) is a draft, and its story: its parent, 0 for none.
+func (e *Env) draftStory(b *board, task int64) (bool, int64, error) {
 	if task == 0 {
-		return false, nil
+		return false, 0, nil
 	}
 	t, err := queryOne(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id = ?", task)
-	return t != nil && b.state(t) == "draft", err
+	if err != nil || t == nil || b.state(t) != "draft" {
+		return false, 0, err
+	}
+	return true, t.i("parent_task"), nil
 }
 
 // withoutLead is a comment's ask without the leading mention that addressed it (addr.Lead, as the daemon reads whom it is to).

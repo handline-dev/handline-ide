@@ -35,9 +35,9 @@ func requestRows(t *testing.T, e *Env) []string {
 	return out
 }
 
-// No draft or story is a request of the founder's: not one queued work waits on, not a story's drafts, not one its agent left behind, not
-// one its opener asked them on until it is queued.
-func TestNoDraftIsARequestRow(t *testing.T) {
+// A draft is a request of the founder's only by an ask on it no story item stands for: not one queued work waits on, not a story's drafts,
+// not one its agent left behind, not one asked on while its story asks them; one asked on alone is.
+func TestADraftIsARequestRowOnlyByAnAskNoStoryStandsFor(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		setup []string
@@ -58,7 +58,12 @@ func TestNoDraftIsARequestRow(t *testing.T) {
 		"asked": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'amy', 20)",
-		}, ""},
+		}, "for_you:1:decision pending:1:decide:GitLab too?:amy view:1:decide"},
+		"asked while its story asks": {[]string{
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, parent_task) VALUES" +
+				"(1, 'story', 'amy', 'p1', 10, 'p1', 20, NULL), (2, 'asked', 'bob', 'amy', 30, NULL, NULL, 1)",
+			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'Run them?', 'amy', 40), (2, 1, 'p1', 'GitLab too?', 'amy', 50)",
+		}, "for_you:1:decision pending:1:decide:Run them?:amy view:1:decide"},
 		"asked, then queued": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 30)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'amy', 20)",
@@ -67,7 +72,7 @@ func TestNoDraftIsARequestRow(t *testing.T) {
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
 			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
-		}, ""},
+		}, "for_you:7:question pending:1:ask:is it right?:amy view:1:ask"},
 		"a note": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
