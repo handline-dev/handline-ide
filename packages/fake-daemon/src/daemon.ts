@@ -392,7 +392,7 @@ export class FakeDaemon {
       const s = agent();
       const { chat, inbox, script } = this;
       const request = answerQuestion({ s, p, person: c.caller.key, actor, chat, inbox, script });
-      if (request !== null) return ok(`answered the question ${s.fx.name} asked`, { request });
+      if (request !== null) return ok(`answered the question <@${s.fx.name}> asked`, { request });
       // A message to an agent with no open session starts one: nobody wakes an agent by hand.
       if (!s.open) this.script.startSession(s, actor, { wake: false });
     }

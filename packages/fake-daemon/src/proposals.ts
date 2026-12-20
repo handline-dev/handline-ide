@@ -5,7 +5,7 @@ import { Later } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
-import { identOf, OWNER } from '#src/names.ts';
+import { identOf, OWNER, PEOPLE } from '#src/names.ts';
 import { refuseApprove, withKept } from '#src/secret-asks.ts';
 import { closeWindow, proposalRun } from '#src/runwindows.ts';
 
@@ -165,8 +165,8 @@ function checkWorktrees(w: unknown, prop: Proposal) {
   );
   if (typeof w !== 'object' || Array.isArray(w)) throw badRequest('worktrees maps a retired agent to save or force', 'worktrees');
   for (const [agent, v] of Object.entries(w)) {
-    if (v !== 'save' && v !== 'force') throw badRequest(`worktrees: ${agent} is save or force, not ${String(v)}`, 'worktrees');
-    if (!retired.has(agent)) throw badRequest(`worktrees: ${agent} is not retired by this proposal`, 'worktrees');
+    if (v !== 'save' && v !== 'force') throw badRequest(`worktrees: <@${agent}> is save or force, not ${String(v)}`, 'worktrees');
+    if (!retired.has(agent)) throw badRequest(`worktrees: <@${agent}> is not retired by this proposal`, 'worktrees');
   }
 }
 
@@ -222,16 +222,16 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     const s = agent();
     const to = typeof p.to === 'string' ? p.to.trim() : '';
     const from = s.fx.view?.hired_from;
-    if (from) throw refused({ gate: 'state', reason: `${s.fx.name} is a seat lent from ${from}: rename that agent, not the seat.` });
+    if (from) throw refused({ gate: 'state', reason: `<@${s.fx.name}> is a seat lent from <@${from}>: rename that agent, not the seat.` });
     const { name, workspace } = nameOf(s);
-    if (to === name) return script.accepted(`${s.fx.name} is named ${to} already.`);
+    if (to === name) return script.accepted(`<@${s.fx.name}> is named ${to} already.`);
     if (!/^[a-z][a-z0-9-]{0,31}$/.test(to) || /^[pwacd][0-9]+$/.test(to) || RESERVED.includes(to))
       throw refused({ gate: 'state', reason: `${to || 'an empty name'} is not a free name: a lowercase word of letters, digits and -` });
     const others = [...script.sessions.values()].filter((o) => o !== s).map(nameOf);
     if (others.some((o) => o.workspace === workspace && o.name === to))
       throw refused({ gate: 'state', reason: `${to} is taken in its workspace` });
     script.proposals.rename(s, to, actor);
-    return script.accepted(`${s.fx.name} is now named ${to}.`);
+    return script.accepted(`<@${s.fx.name}> is now named ${to}.`);
   },
   'proposal.withdraw': (h) => {
     const { p, script } = h;
@@ -243,13 +243,12 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
   },
 };
 
-/** team.get as the app reads it: every agent with its role, the owner, and no other workspaces. The fake names
- * agents by their name, so an agent's key is its name. */
+/** team.get as the app reads it: every agent with its role, the people, and no other workspaces. */
 export function teamOf(sessions: Session[]) {
   const agents = sessions.map((s) => ({
     key: s.fx.name,
-    name: s.fx.name,
+    name: nameOf(s).name,
     role: s.fx.role,
   }));
-  return { agents, people: [{ key: 'p1', name: 'human' }], workspaces: [] };
+  return { agents, people: PEOPLE.map((p) => ({ key: p.key, name: p.display_name })), workspaces: [] };
 }

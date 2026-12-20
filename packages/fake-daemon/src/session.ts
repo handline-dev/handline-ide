@@ -89,7 +89,14 @@ export interface Attach {
   seq: number;
 }
 
-export const tid = (s: Session) => s.handle ?? `term:${s.fx.name}`;
+/** An agent's terminal handle: opaque, as a tmux pane id, so no text a client reads carries the agent's key; the same for a key in every run. */
+export const tid = (s: Session) => s.handle ?? `%${fnv1a(s.fx.name).toString(16)}`;
+
+function fnv1a(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash;
+}
 
 /** The session whose terminal is `id`; not_found when none is. */
 export function byTerminal(sessions: Map<string, Session>, id: unknown): Session {

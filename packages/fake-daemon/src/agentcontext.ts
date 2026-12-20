@@ -74,7 +74,7 @@ export class FakeAgentContext {
     }
     const texts = Object.fromEntries(given.map((k) => [k, p[k] as string]));
     const changed = this.keep(agent, texts, actor.name);
-    if (!changed.length) return ok(`${agent}'s text is that already`);
+    if (!changed.length) return ok(`<@${agent}>'s text is that already`);
     return ok(`${agent}: ${changed.join(' and ')} replaced; applies when it next starts fresh`);
   }
 
@@ -106,6 +106,6 @@ export class FakeAgentContext {
       .split(/(?<=\n)/)
       .filter((line) => link(line) !== note.file)
       .join('');
-    return ok(`${agent}'s memory note ${note.name} removed`);
+    return ok(`<@${agent}>'s memory note ${note.name} removed`);
   }
 }

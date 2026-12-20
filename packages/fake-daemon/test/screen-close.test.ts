@@ -26,7 +26,7 @@ test('screen.close is refused while another person holds it; else its watchers a
     accepted: boolean;
     said: string;
   };
-  assert.equal(r.said, `closed ${ARCH}'s browser`);
+  assert.equal(r.said, `closed <@${ARCH}>'s browser`);
   await until(() => ended.length === 1, 'screen_ended');
   const last = () =>
     [...seen].reverse().find((e) => e.type === 'agent.changed' && e.agent === ARCH)?.data as { screens: { source: string }[] } | undefined;

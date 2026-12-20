@@ -54,7 +54,7 @@ export class FakeDesks {
         const d = this.desks.find((x) => x.path === p.desk || x.name === p.desk);
         if (!d) throw invalidParams(`${String(p.desk)} is not a desk`, 'desk');
         d.pinned_to = typeof p.to !== 'string' || !p.to ? '' : p.to.startsWith('p') ? 'founder' : p.to;
-        return { accepted: true, said: d.pinned_to ? `${d.name} is kept for ${d.pinned_to}` : `${d.name} goes to any agent` };
+        return { accepted: true, said: d.pinned_to ? `${d.name} is kept for <@${d.pinned_to}>` : `${d.name} goes to any agent` };
       }
     }
     return undefined;

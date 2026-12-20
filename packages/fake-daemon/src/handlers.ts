@@ -114,7 +114,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'agent.move_cancel': (h) => {
     const { actor, script, agent } = h;
     const s = agent();
-    if (s.fx.view?.pending_move?.phase !== 'scheduled') throw refused({ gate: 'state', reason: `${s.fx.name} has no move to cancel` });
+    if (s.fx.view?.pending_move?.phase !== 'scheduled') throw refused({ gate: 'state', reason: `<@${s.fx.name}> has no move to cancel` });
     s.fx.view = { ...s.fx.view, pending_move: null };
     script.setState(s, s.state, actor);
     return script.accepted('Cancelled.');
@@ -133,7 +133,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { p, actor, script, agent } = h;
     const s = agent();
     const sw = s.fx.view?.account_switch;
-    if (sw?.phase !== 'waiting') throw refused({ gate: 'state', reason: `${s.fx.name} is not waiting for an account` });
+    if (sw?.phase !== 'waiting') throw refused({ gate: 'state', reason: `<@${s.fx.name}> is not waiting for an account` });
     const offer = s.fx.view?.needs_you;
     const to = typeof p.account === 'string' && p.account ? p.account : (offer?.account ?? 'beta');
     s.fx.account = to;
@@ -146,22 +146,22 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'agent.unstall': (h) => {
     const { actor, script, agent } = h;
     const s = agent();
-    if (s.state !== 'stalled') throw refused({ gate: 'state', reason: `${s.fx.name} is ${s.state}, not stalled` });
+    if (s.state !== 'stalled') throw refused({ gate: 'state', reason: `<@${s.fx.name}> is ${s.state}, not stalled` });
     // As the daemon after T9318: it answers once the agent has started, its stall gone.
     s.fx.view = { ...s.fx.view, status: undefined, needs_you: null };
     if (s.open) script.setState(s, 'running', actor);
     else script.startSession(s, actor, { wake: true });
-    return script.accepted(`${s.fx.name}: started`);
+    return script.accepted(`<@${s.fx.name}>: started`);
   },
   'agent.force_start': (h) => {
     const { actor, script, agent } = h;
     const s = agent();
     const followed = script.proposals.started(s.fx.name);
     if (!followed && s.fx.view?.status?.reason !== 'load')
-      throw refused({ gate: 'state', reason: `${s.fx.name} is not held for machine load` });
+      throw refused({ gate: 'state', reason: `<@${s.fx.name}> is not held for machine load` });
     s.fx.view = { ...s.fx.view, status: undefined };
     script.setState(s, 'running', actor);
-    return script.accepted(`${s.fx.name}: started`);
+    return script.accepted(`<@${s.fx.name}>: started`);
   },
   'agent.retire': ({ p, actor, script, agent }) => script.retire(agent(), actor, p.worktree as string | undefined),
   'session.stop': (h) => {
@@ -176,20 +176,20 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'agent.job.stop': ({ p, script, agent }) => {
     const s = agent();
     const job = listedJobs(s).find((j) => j.id === p.job);
-    if (!job) throw new Failure('not_found', `${s.fx.name} runs no background job ${String(p.job)}`);
+    if (!job) throw new Failure('not_found', `<@${s.fx.name}> runs no background job ${String(p.job)}`);
     if (job.type !== 'shell') throw new Failure('refused', `${job.name} is no shell: only agent.jobs.stop stops it`, { gate: 'type' });
     s.jobs = listedJobs(s).filter((j) => j !== job);
-    return script.accepted(`${s.fx.name}: ${job.name} stopped`);
+    return script.accepted(`<@${s.fx.name}>: ${job.name} stopped`);
   },
   'agent.jobs.stop': (h) => {
     const { c, actor, script, agent } = h;
     const s = agent();
     const jobs = listedJobs(s);
-    if (!jobs.length) throw new Failure('refused', `${s.fx.name} runs nothing in the background`, { gate: 'state' });
+    if (!jobs.length) throw new Failure('refused', `<@${s.fx.name}> runs nothing in the background`, { gate: 'state' });
     script.gate(s, c);
     for (let i = 0; i < 2; i++) script.record({ s, kind: 'key', value: 'ctrl-x ctrl-k', actor: actor.name });
     s.jobs = jobs.filter((j) => j.type !== 'shell'); // as the daemon lists them: the shells end, the rest until the next Stop
-    return script.accepted(`${s.fx.name}: agent.jobs.stop sent`);
+    return script.accepted(`<@${s.fx.name}>: agent.jobs.stop sent`);
   },
   'session.interrupt': (h) => {
     const { c, actor, script, agent } = h;
@@ -204,22 +204,22 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'agent.open_terminal': (h) => {
     const { actor, script, agent } = h;
     const s = agent();
-    if (s.open && !s.structured) return script.accepted(`${s.fx.name}: runs in its terminal already`);
+    if (s.open && !s.structured) return script.accepted(`<@${s.fx.name}>: runs in its terminal already`);
     if (!s.open) {
       if (s.structured) s.terminalHold = 'on';
       s.structured = false;
       script.startSession(s, actor, { wake: false });
-      return script.accepted(`${s.fx.name}: started in its terminal`);
+      return script.accepted(`<@${s.fx.name}>: started in its terminal`);
     }
     if (s.state === 'running' || s.state === 'waiting') {
       s.terminalHold = 'asked';
-      return script.accepted(`${s.fx.name}: opens in its terminal when its turn ends, and any background work with it`);
+      return script.accepted(`<@${s.fx.name}>: opens in its terminal when its turn ends, and any background work with it`);
     }
     s.terminalHold = 'on';
     s.structured = false;
     s.hasTerminal = true;
     script.setState(s, s.state, actor);
-    return script.accepted(`${s.fx.name}: opened in its terminal, in the same conversation`);
+    return script.accepted(`<@${s.fx.name}>: opened in its terminal, in the same conversation`);
   },
   'prompt.answer': (h) => {
     const { c, p, actor, script, inbox, agent } = h;
@@ -309,7 +309,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'terminal.open': ({ p, agent }) => {
     if (typeof p.agent !== 'string') throw invalidParams('agent is required', 'agent');
     const s = agent();
-    if (!s.hasTerminal) throw new Failure('not_found', `${s.fx.name} has no terminal`, { field: 'terminal' });
+    if (!s.hasTerminal) throw new Failure('not_found', `<@${s.fx.name}> has no terminal`, { field: 'terminal' });
     return { agent: s.fx.name, terminal: tid(s), host: 'fake', attach: { argv: ['fake-attach', tid(s)] }, focused: false, local: true };
   },
   'shell.open': ({ p, script, chat, agent, iso }) => {

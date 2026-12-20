@@ -66,7 +66,7 @@ export class FakeScreens {
     if (method === 'screen.take') {
       this.holders.set(key, { kind: 'person', name: who, since: this.iso() });
       tell();
-      return ok(`you have ${agent}'s ${source}`, { holder: holder() });
+      return ok(`you have <@${agent}>'s ${source}`, { holder: holder() });
     }
     if (method === 'screen.release') {
       const held = this.holders.get(key);
@@ -99,7 +99,7 @@ export class FakeScreens {
       clearInterval(this.timer);
       this.timer = undefined;
     }
-    return ok(`closed ${agent}'s ${source}`);
+    return ok(`closed <@${agent}>'s ${source}`);
   }
 
   private send(key: string, method: string, params: object) {

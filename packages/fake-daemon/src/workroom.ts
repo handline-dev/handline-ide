@@ -169,7 +169,7 @@ export class FakeWork {
   }): Promise<void> {
     const report = (o: Partial<Operation>) => {
       Object.assign(op, o);
-      this.host.emit('operations', 'operation.progress', { agent: fx.name, title: `Creating ${fx.name}`, data: { ...op } });
+      this.host.emit('operations', 'operation.progress', { agent: fx.name, title: `Creating <@${fx.name}>`, data: { ...op } });
     };
     report({ step: STEPS[0] });
     await this.wait();

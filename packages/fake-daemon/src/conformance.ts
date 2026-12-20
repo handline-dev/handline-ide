@@ -50,7 +50,7 @@ export async function seedConformance(daemon: FakeDaemon): Promise<void> {
     daemon.sessions.set(name, newSession({ ...base, name }, new Date().toISOString()));
     daemon.structure(name);
     daemon.chat.seedItem(name, { kind: 'tool', tool: 'Read', text: 'src/main.ts' });
-    daemon.chat.seedItem(name, { kind: 'reply', text: `Read it; ${name} has one question.` });
+    daemon.chat.seedItem(name, { kind: 'reply', text: 'Read it; one question.' });
   }
   const at = new Date().toISOString();
   const clock = { length_s: 3600, default: false, start: at, end: at, overdue_since: null, told: 0, left_s: null };
