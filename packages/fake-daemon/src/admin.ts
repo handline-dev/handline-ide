@@ -228,7 +228,7 @@ export class FakeAdmin {
       case 'lease.get':
         return this.leases();
       case 'run.list':
-        return { runs: this.runs, presets: ['@build-test', '@simulator', '@browser'], share_heavy: false };
+        return { runs: this.runs, presets: ['@build-test', '@simulator', '@browser'], share_heavy: false, heavy_commands: [] };
       case 'run.set': {
         const scope = p.scope === 'workspace' ? String(p.workspace) : 'mac';
         const old = this.runs.find((r) => r.name === p.name && r.scope === scope);

@@ -247,3 +247,8 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   PreToolUse guard refuses a test run (`go test`, `pnpm test`, `pytest` and the like; not a build, whose output would stay on the
   lent Mac) made outside `hl use` and names the `hl use heavy -- <command>` line to run instead, for Claude Code and Codex alike. An
   agent holding a turn at a shared run that covers the command runs it under that turn.
+- **Learned heavy:** a command an agent typed in a Bash call, or ran here through `hl use` (the script an interpreter runs, else the
+  program: `gen.py`, `ffmpeg`), whose run took over two core-minutes at half a core or more on average is learned heavy in its
+  workspace, and the guard steers it the same way from then on. Three cheap runs in a row forget it, and so do 30 days with no heavy
+  run here. A command a script runs, a tool of many subcommands (`go`, `pnpm`, `git`), a wrapper (`timeout`, `env`) and a call to an
+  outside API, which costs this Mac nothing, are never learned. The list is kept per workspace and shown nowhere.

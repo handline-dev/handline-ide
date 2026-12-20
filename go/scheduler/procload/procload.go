@@ -129,6 +129,9 @@ type Tracker struct {
 	// DB receives the per-minute rows; nil keeps none.
 	DB  *sql.DB
 	Log func(string)
+	// Ended, when set, is told each agent's process that ended since the last sample: its command line, its parent's, its CPU seconds
+	// with its reaped children's as last read, and its wall seconds to that reading. It is told with no lock of the Tracker held.
+	Ended func(e Ending)
 	// Measured, when set, receives the whole machine's CPU (percent of the whole machine) and cores at each sample from the second on,
 	// under the Tracker's lock.
 	Measured func(at int64, pct float64, cores int)
@@ -240,8 +243,17 @@ func (t *Tracker) Sample(now int64) error {
 	}
 	m.DiskFree, m.DiskTotal, _ = disk(t.Home)
 
+	var endings []Ending
+	defer func() { // after the unlock below, deferred later
+		for _, e := range endings {
+			t.Ended(e)
+		}
+	}()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.Ended != nil {
+		endings = t.endings(rows)
+	}
 	if t.marks == nil {
 		t.marks, t.owners, t.sticky, t.ended, t.acc = map[key]cpuMark{}, map[key]owner{}, map[key]owner{}, map[key]Proc{}, map[string]*minuteAcc{}
 		t.simAsked = map[key]bool{}
@@ -304,6 +316,35 @@ func (t *Tracker) Sample(now int64) error {
 	t.costSum += t.cost
 	t.samples++
 	return nil
+}
+
+// Ending is an agent's process that ended (Tracker.Ended).
+type Ending struct {
+	Agent, Cmd, Parent string
+	CPUSecs            float64
+	WallS              int64
+}
+
+// endings are the agents' processes of the last sample that rows no longer hold, read before their marks are forgotten; t.mu is held.
+func (t *Tracker) endings(rows []Raw) []Ending {
+	live := make(map[key]bool, len(rows))
+	for _, r := range rows {
+		live[key{r.PID, r.Start}] = true
+	}
+	cmds := make(map[int]string, len(t.cur))
+	for _, p := range t.cur {
+		cmds[p.PID] = p.Cmd
+	}
+	var out []Ending
+	for _, p := range t.cur {
+		k := key{p.PID, p.Start}
+		m, ok := t.marks[k]
+		if p.Agent == "" || live[k] || !ok {
+			continue
+		}
+		out = append(out, Ending{Agent: p.Agent, Cmd: p.Cmd, Parent: cmds[p.PPID], CPUSecs: m.secs, WallS: m.at - p.Start})
+	}
+	return out
 }
 
 // attribute turns the table into processes with their owner and CPU, and forgets the marks of processes that are not in it.

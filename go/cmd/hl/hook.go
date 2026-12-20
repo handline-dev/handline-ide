@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -295,7 +296,12 @@ func sharedRuns(c *hlclient.Client, agent, tool string) []session.Run {
 		out = append(out, run)
 	}
 	if got["share_heavy"] == true {
-		out = append(out, session.HeavyRun)
+		heavy := session.HeavyRun
+		heavy.Cmds = slices.Clone(heavy.Cmds)
+		for _, k := range strs(got, "heavy_commands") {
+			heavy.Cmds = append(heavy.Cmds, session.Learned(k))
+		}
+		out = append(out, heavy)
 	}
 	return out
 }

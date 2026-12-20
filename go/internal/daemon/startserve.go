@@ -225,6 +225,7 @@ func (d *Daemon) wireStream() {
 		}
 		d.load.DB, d.load.Panes = db, d.agentPanes
 		d.load.Measured = func(at int64, pct float64, cores int) { d.nodes.Measured(d.nodes.Self, at, pct, cores) }
+		d.load.Ended = func(e procload.Ending) { learnCost(db, e, cfg.Log) }
 		if d.load.SimulatorOf == nil {
 			d.load.SimulatorOf = func(start int64) string {
 				a, err := agentload.SimulatorOf(db, start)

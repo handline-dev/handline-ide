@@ -18,7 +18,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `lease.release` | agent |  | `agent`, `lease?`, `kind?` | `{released}` | `refused`, `bad_request` |  | not cached |
 | `lease.extend` | agent |  | `agent`, `kind?` | `{extended}` | `refused`, `bad_request` |  | not cached |
 | `lease.get` | agent |  | none | `{kinds}` |  |  | `leases`, snapshot |
-| `run.list` | agent |  | `agent?` | `{runs, presets, share_heavy}` |  |  | `runs`, snapshot |
+| `run.list` | agent |  | `agent?` | `{runs, presets, share_heavy, heavy_commands}` |  |  | `runs`, snapshot |
 | `run.set` | agent | yes | `name`, `scope`, `workspace?`, `cmds`, `at_once?`, `why?`, `request_id` | `Accepted` | `bad_request`, `refused` |  | decided: keep a shared run |
 | `run.remove` | agent | yes | `name`, `scope`, `workspace?`, `request_id` | `Accepted` | `not_found`, `bad_request`, `refused` |  | decided: remove a shared run |
 | `load.get` | agent |  | `minutes?`, `agent?` | `{at, every_s, machine, total, agents, handline, other, processes, sampling, series} \| null` | `bad_request` |  | `load`, snapshot |

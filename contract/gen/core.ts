@@ -1049,6 +1049,8 @@ export interface CoreMethods {
     presets: string[];
     /** The sharing policy steers test runs through hl use heavy now: it is not never and another machine linked now, On and on the main computer's version, is lent. The PreToolUse guard then refuses a test run (not a build) made outside hl use unless the agent holds a turn at a shared run covering it, and lease.run places it. */
     share_heavy: boolean;
+    /** While share_heavy holds, for an agent's ask: the commands its workspace learned are heavy (a script, or a program with no script, that the agent typed or ran here through hl use, whose last such run took over two core-minutes at half a core or more), which the guard steers through hl use heavy too; three cheap runs in a row, or 30 days with no heavy run here, forget one. Empty otherwise. */
+    heavy_commands: string[];
   } };
   "run.set": { params: {
   name: string;

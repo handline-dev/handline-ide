@@ -101,6 +101,21 @@ func TestHookTellsAnHlUseCall(t *testing.T) {
 	}
 }
 
+// While the policy shares heavy runs, a command the workspace learned heavy is steered to hl use heavy as a test run is.
+func TestHookSteersACommandLearnedHeavy(t *testing.T) {
+	const on = true
+	r := hookRig(t, on)
+	r.daemon(map[string]string{"run.list": `{"runs": [], "presets": [], "share_heavy": true, "heavy_commands": ["gen.py"]}`})
+	in := preToolUse("Bash", map[string]any{"command": "python3 tools/gen.py --n 4"})
+	if out, _, _ := r.runIn(in, asAgent, "hook", "PreToolUse"); !strings.Contains(out, "hl use heavy -- python3 tools/gen.py --n 4") {
+		t.Fatalf("learned: %q", out)
+	}
+	r.daemon(map[string]string{"run.list": `{"runs": [], "presets": [], "share_heavy": false, "heavy_commands": []}`})
+	if out, _, _ := r.runIn(in, asAgent, "hook", "PreToolUse"); strings.TrimSpace(out) != "{}" {
+		t.Fatalf("not sharing: %q", out)
+	}
+}
+
 func TestHookLetsThroughWithEmptyJSON(t *testing.T) {
 	r := hookRig(t, true)
 	for name, c := range map[string]struct {

@@ -317,6 +317,9 @@ func eachCommand(script string, depth int, text func(*syntax.Word) string, visit
 // (xcodebuild covers /usr/bin/xcodebuild build) or by path (tools/check.sh covers bash -x ./tools/check.sh), with cmd's other words
 // first after the program's flags (go test covers go -C go test ./x). A version, help or listing call (xcodebuild -version) is not.
 func Covers(cmd string, words []string) bool {
+	if key, ok := strings.CutPrefix(cmd, learnedPrefix); ok {
+		return key != "" && CommandKey(words) == key && !slices.ContainsFunc(words[1:], func(a string) bool { return asks[a] })
+	}
 	if cmd == testsOnly {
 		return preset(words) == "@build-test" && testRun(path.Base(words[0]), words[1:])
 	}
@@ -418,7 +421,11 @@ func runRefusal(words []string, by []Run) string {
 	var what string
 	switch {
 	case len(shared) == 0:
-		return "Refused: " + cmd + " is a test run, which the sharing policy may send to a lent Mac; nothing ran. Run " + how + "."
+		what := "a test run"
+		if !Covers(testsOnly, words) {
+			what = "a heavy run (its last run here took over two core-minutes)"
+		}
+		return "Refused: " + cmd + " is " + what + ", which the sharing policy may send to a lent Mac; nothing ran. Run " + how + "."
 	case len(shared) == 1:
 		what = fmt.Sprintf("the shared run %s covers (at most %d at once, set by %s: %s)", one.Name, one.AtOnce, one.SetBy, one.Why)
 	default:

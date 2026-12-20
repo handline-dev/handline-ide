@@ -348,7 +348,8 @@ func (d *Daemon) wireLeases() {
 	cfg := d.cfg
 	ls := leasestore.Store{DB: d.db}
 	d.leases = &leases.Manager{Log: cfg.Log, Store: ls, WorkspaceOf: ls.WorkspaceOf}
-	d.runs = &runs.Book{DB: d.db, Log: cfg.Log, SharesHeavy: d.nodes.SharesHeavy}
+	d.runs = &runs.Book{DB: d.db, Log: cfg.Log, SharesHeavy: d.nodes.SharesHeavy,
+		HeavyCommands: func(ws int64) ([]string, error) { return dbpkg.HeavyCommands(d.db, ws, time.Now()) }}
 	d.leases.Shared, d.leases.Named = d.runs.Shared, d.runs.Named
 	d.leases.Tasks = leaseTasks{d}
 	d.leases.MaxHold = leases.MaxHold

@@ -117,3 +117,24 @@ func TestCPUTimesReadsThisProcess(t *testing.T) {
 		t.Errorf("cpuTimes %v ok %v, getrusage %v", own, ok, want)
 	}
 }
+
+// A command that ended is told once, with its parent's command line and its CPU with its reaped children's as last read; a process of
+// no agent's is not told.
+func TestAnEndedCommandIsToldWithItsCost(t *testing.T) {
+	rows := []Raw{
+		{PID: 100, PPID: 1, Start: 1, Cmd: "/bin/zsh -c python3 gen.py", Rusage: true},
+		{PID: 101, PPID: 100, Start: 900, Cmd: "python3 tools/gen.py --n 4", CPUSecs: 150, Reaped: 30, Rusage: true},
+		{PID: 200, PPID: 1, Start: 900, Cmd: "ffmpeg -i a.mov", CPUSecs: 500, Rusage: true},
+	}
+	tr := tracker(&rows, map[int]string{100: "a"}, nil)
+	var told []Ending
+	tr.Ended = func(e Ending) { told = append(told, e) }
+	sampleAt(t, tr, 1000)
+	rows = rows[:1]
+	sampleAt(t, tr, 1005)
+	sampleAt(t, tr, 1010)
+	want := Ending{Agent: "a", Cmd: "python3 tools/gen.py --n 4", Parent: "/bin/zsh -c python3 gen.py", CPUSecs: 180, WallS: 100}
+	if len(told) != 1 || told[0] != want {
+		t.Fatalf("told %+v, want %+v", told, want)
+	}
+}
