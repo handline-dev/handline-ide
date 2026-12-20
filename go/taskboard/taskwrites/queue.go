@@ -128,7 +128,7 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 	if t == nil {
 		return queuedSet{}, refusal(fmt.Sprintf("no task T%d", tid))
 	}
-	if err := queueRefusal(tx, tid, by, queued); err != nil {
+	if err := queueRefusal(tx, home, tid, by, queued); err != nil {
 		return queuedSet{}, err
 	}
 	st, err := state(tx, t)
@@ -366,9 +366,9 @@ func workKept(q *sql.DB, tid int64) (string, error) {
 
 // queueRefusal refuses by queueing or parking task tid: Run (queued) is a confirming act, any person's on the board; parking it as a
 // draft is the task's person's or an owner's.
-func queueRefusal(q db.Q, tid int64, by string, queued bool) error {
+func queueRefusal(q db.Q, home string, tid int64, by string, queued bool) error {
 	if !queued {
-		return refusePerson(q, tid, by, "park")
+		return refusePerson(q, home, tid, by, "park")
 	}
 	why, err := confirmRefusal(q, tid, by, "run")
 	if err != nil || why == "" {

@@ -55,7 +55,7 @@ func Reopen(tx *sql.Tx, home, by string, tid int64, note string) (string, []told
 	if t == nil {
 		return "", nil, refusal(fmt.Sprintf("no task T%d", tid))
 	}
-	if err := refusePerson(tx, tid, by, "reopen"); err != nil {
+	if err := refusePerson(tx, home, tid, by, "reopen"); err != nil {
 		return "", nil, err
 	}
 	discarded := t.DiscardedBy.Valid && t.DiscardedBy.String != ""

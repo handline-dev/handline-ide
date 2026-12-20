@@ -119,7 +119,7 @@ func (a *assigned) assign(tx *sql.Tx, tell Teller, home string, tid int64, by, o
 		return refusal(fmt.Sprintf("T%d is %s's already, and %s has a turn on it", tid, addr.Ref(to), addr.Ref(t.Acting)))
 	}
 	if a.passed || len(turns) > 0 {
-		h, asked, err := handOffTold(tx, tell, tid, by, to, "", body, paths.ListAgents(home), teamRouted)
+		h, asked, err := handOffTold(tx, home, tell, tid, by, to, "", body, paths.ListAgents(home), teamRouted)
 		if err != nil {
 			return err
 		}

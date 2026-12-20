@@ -32,7 +32,7 @@ const (
 )
 
 // OwnerKey is the key the first start gives the first owner (EnsureOwner). Code that means any person tests IsPerson, the owner role
-// addr.IsOwner, and a task's person asks addr.TaskPerson; this names only that first person.
+// owners.Is, and a task's person asks addr.TaskPerson; this names only that first person.
 const OwnerKey = "p1"
 
 // PersonSQL is the SQL test that column col holds a person's key.

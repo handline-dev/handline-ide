@@ -15,14 +15,14 @@ import (
 // sendNowMethod is task.send_now: while new work is paused, one task the pause holds (db.PauseHeldTasks) goes to its agent as one the
 // founder sent. Its delivery passes the pause (db.PausePassed) and goes to the front of the queue, and the agent takes it now (tell's
 // PassedPause); the rest stay held.
-func sendNowMethod(tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
+func sendNowMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		tid, err := taskID(p)
 		if err != nil {
 			return nil, err
 		}
 		var owner string
-		res, err := sendNow(c, tid, &owner)
+		res, err := sendNow(c, home, tid, &owner)
 		if err == nil && owner != "" && tell != nil {
 			tell.PassedPause(owner)
 		}
@@ -30,7 +30,7 @@ func sendNowMethod(tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	}
 }
 
-func sendNow(c *rpc.Conn, tid int64, owner *string) (map[string]any, error) {
+func sendNow(c *rpc.Conn, home string, tid int64, owner *string) (map[string]any, error) {
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		t, err := db.GetTask(tx, tid)
 		if err != nil {
@@ -39,7 +39,7 @@ func sendNow(c *rpc.Conn, tid int64, owner *string) (map[string]any, error) {
 		if t == nil {
 			return nil, rpc.NotFoundError(fmt.Sprintf("no task T%d", tid))
 		}
-		if err := refusePerson(tx, tid, c.Caller.Actor(), "send now"); err != nil {
+		if err := refusePerson(tx, home, tid, c.Caller.Actor(), "send now"); err != nil {
 			return nil, err
 		}
 		now := time.Now()

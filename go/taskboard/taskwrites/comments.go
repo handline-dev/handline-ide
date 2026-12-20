@@ -121,7 +121,7 @@ func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages
 	s.Register("task.comment.delete", rpc.Method{Waits: true, Handler: commentDelete(home, tell)})
 	s.Register("task.comment.recipients", rpc.Method{Handler: commentRecipients(tell)})
 	s.Register("task.seen", rpc.Method{Handler: seenMethod})
-	s.Register("task.send_now", rpc.Method{Handler: sendNowMethod(tell)})
+	s.Register("task.send_now", rpc.Method{Handler: sendNowMethod(home, tell)})
 }
 
 func claimImages(tx *sql.Tx, home, by, text, was, field string) error {

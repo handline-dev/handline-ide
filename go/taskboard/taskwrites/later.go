@@ -62,7 +62,7 @@ type laterHold struct {
 // holdForLater holds agent by's done (onPass finish, evidence its heldDone) or handoff (onPass handoff to passTo, evidence its note) of
 // task tid while later comments are open on it and by acts on it: one comment by by lists the open ones of the person the oldest is for,
 // and that person gets the turn hung on it. nil when nothing is held.
-func holdForLater(tx *sql.Tx, tell Teller, tid int64, by, onPass, evidence, passTo string) (*laterHold, error) {
+func holdForLater(tx *sql.Tx, home string, tell Teller, tid int64, by, onPass, evidence, passTo string) (*laterHold, error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil || t.Acting != by {
 		return nil, err // another closer, or a person's turn already on top: as before
@@ -93,7 +93,7 @@ func holdForLater(tx *sql.Tx, tell Teller, tid int64, by, onPass, evidence, pass
 	if err != nil {
 		return nil, err
 	}
-	h, asked, err := pushTurnPassing(tx, tell, tid, by, person, text, comment, onPass, evidence, passTo)
+	h, asked, err := pushTurnPassing(tx, home, tell, tid, by, person, text, comment, onPass, evidence, passTo)
 	if err != nil {
 		return nil, err
 	}
@@ -105,8 +105,11 @@ func holdForLater(tx *sql.Tx, tell Teller, tid int64, by, onPass, evidence, pass
 	return &laterHold{h: h, comment: comment, text: text, said: said}, nil
 }
 
+// runsInPlace is holdDone's again for a done the pass runs in its place.
+const runsInPlace = false
+
 // holdDone holds agent by's done of task tid, in as asked, behind its later steps; again when the pass cannot run it in its place.
-func holdDone(tx *sql.Tx, tell Teller, tid int64, by string, in DoneIn, again bool) (*laterHold, error) {
+func holdDone(tx *sql.Tx, home string, tell Teller, tid int64, by string, in DoneIn, again bool) (*laterHold, error) {
 	d := heldDone{Sha: in.Sha, Words: in.Words, Repo: in.Repo, Commit: in.Commit, Request: in.Request, Again: again, Answers: in.Answers}
 	if lk := in.look(); lk != nil {
 		d.Full, d.Refusal, d.CommitFull, d.CommitWhy, d.Branch, d.CommitOnBase = lk.full, lk.refusal, lk.commitFull, lk.commitWhy, lk.branch, lk.commitOnBase
@@ -115,11 +118,11 @@ func holdDone(tx *sql.Tx, tell Teller, tid int64, by string, in DoneIn, again bo
 	if err != nil {
 		return nil, err
 	}
-	return holdForLater(tx, tell, tid, by, db.TurnOnPassFinish, string(raw), "")
+	return holdForLater(tx, home, tell, tid, by, db.TurnOnPassFinish, string(raw), "")
 }
 
 // holdHandoff holds agent by's handoff of task tid to `to` behind its later steps, refused now as handOff would refuse it at the pass.
-func holdHandoff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents []string) (*laterHold, error) {
+func holdHandoff(tx *sql.Tx, home string, tell Teller, tid int64, by, to, note string, agents []string) (*laterHold, error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil {
 		return nil, err
@@ -138,7 +141,7 @@ func holdHandoff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents
 	} else if in {
 		return nil, refusal(fmt.Sprintf("%s already has a turn on T%d", addr.Ref(to), tid))
 	}
-	return holdForLater(tx, tell, tid, by, db.TurnOnPassHandoff, note, to)
+	return holdForLater(tx, home, tell, tid, by, db.TurnOnPassHandoff, note, to)
 }
 
 // tell is what a committed hold leaves: the turn handed over and its comment told.
@@ -164,7 +167,7 @@ func passHeld(tx *sql.Tx, home string, tell Teller, tid int64, by string, top db
 		if _, _, _, err := db.PopTurn(tx, tid, by, db.TurnPass, "", 0, 0); err != nil {
 			return Popped{}, true, err
 		}
-		h, asked, err := handOff(tx, tell, tid, top.By, top.PassTo, top.Evidence, paths.ListAgents(home), notSystem)
+		h, asked, err := handOff(tx, home, tell, tid, top.By, top.PassTo, top.Evidence, paths.ListAgents(home), notSystem)
 		if err == nil && !asked.OK {
 			return Popped{}, true, refusal(asked.Msg) // all of it rolls back: the turn stays, and a comment sends it back
 		}
@@ -219,7 +222,7 @@ func passNote(tx *sql.Tx, tid int64, by, note string) error {
 // holdReview holds a review turn's pass by `by` behind the task's later steps: the review comes off, and the done of the agent below with
 // the review's evidence waits on their person as that agent's own would. comment is the comment the pass is, 0 for none (note then is
 // written as by's). nil, with nothing changed, when nothing is held.
-func holdReview(tx *sql.Tx, tell Teller, tid int64, by, below, note string, comment int64, top db.Turn) (*laterHold, error) {
+func holdReview(tx *sql.Tx, home string, tell Teller, tid int64, by, below, note string, comment int64, top db.Turn) (*laterHold, error) {
 	if actor.IsPerson(below) {
 		return nil, nil
 	}
@@ -233,7 +236,7 @@ func holdReview(tx *sql.Tx, tell Teller, tid int64, by, below, note string, comm
 		if _, _, _, err := db.PopTurn(tx, tid, by, db.TurnPass, "", 0, 0); err != nil {
 			return nil, err
 		}
-		return holdDone(tx, tell, tid, below, DoneIn{Task: tid, Words: top.Evidence}, false)
+		return holdDone(tx, home, tell, tid, below, DoneIn{Task: tid, Words: top.Evidence}, runsInPlace)
 	}()
 	if err != nil {
 		return nil, err

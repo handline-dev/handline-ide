@@ -601,7 +601,7 @@ func (w *writes) sendTask(c *rpc.Conn, agent, body string, task any) (any, error
 			return nil, err
 		}
 		var err error
-		tid, asked, err = taskwrites.OpenTask(tx, w.tell, me, taskwrites.NewIn{Owner: agent, Title: strings.TrimSpace(textsafe.Oneline(title)),
+		tid, asked, err = taskwrites.OpenTask(tx, w.tell, me, taskwrites.NewIn{Home: w.e.Home, Owner: agent, Title: strings.TrimSpace(textsafe.Oneline(title)),
 			Body: brief, Secs: secs, Prio: db.DefaultPriority, Expects: "report"})
 		if err != nil {
 			return nil, err

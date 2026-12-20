@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -135,12 +136,12 @@ func assignable(q db.Q, home, key string) (bool, error) {
 
 // personRefusal is why by, a person, may not act on task tid, or "": only the task's person (the person it answers to) or an owner acts
 // on it; any other person reads it and comments. An agent is not refused here: its rules are the write's own.
-func personRefusal(q db.Q, tid int64, by, act string) (string, error) {
+func personRefusal(q db.Q, home string, tid int64, by, act string) (string, error) {
 	if !actor.IsPerson(by) {
 		return "", nil
 	}
-	if owner, err := addr.IsOwner(q, by); err != nil || owner {
-		return "", err
+	if owners.Is(home, by) {
+		return "", nil
 	}
 	if p, err := addr.TaskPerson(q, tid); err != nil || p == by {
 		return "", err
@@ -161,8 +162,8 @@ func confirmRefusal(q db.Q, tid int64, by, act string) (string, error) {
 }
 
 // refusePerson is personRefusal as a write's refusal error, nil when by may act.
-func refusePerson(q db.Q, tid int64, by, act string) error {
-	why, err := personRefusal(q, tid, by, act)
+func refusePerson(q db.Q, home string, tid int64, by, act string) error {
+	why, err := personRefusal(q, home, tid, by, act)
 	if err != nil || why == "" {
 		return err
 	}

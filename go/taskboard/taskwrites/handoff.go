@@ -141,7 +141,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		for i, f := range files {
 			attached[i] = finishFile{path: paths[i], name: f.Name, attachment: f.ID}
 		}
-		in := &handoffIn{tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, sum: sum, freshEyes: freshEyes, files: files,
+		in := &handoffIn{home: home, tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, sum: sum, freshEyes: freshEyes, files: files,
 			store: store, agents: agents}
 		var hold *laterHold
 		letGo := false
@@ -234,12 +234,12 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 
 // handOff routes task tid to `to` in tx and, once the ask is allowed, moves it (moveTask). A refusal is the error; asked.OK false is a denied
 // ask, whose writes stand. The caller runs asked.After and tell.HandedOver after the commit.
-func handOff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
-	return handOffTold(tx, tell, tid, by, to, note, note, agents, system, more...)
+func handOff(tx *sql.Tx, home string, tell Teller, tid int64, by, to, note string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
+	return handOffTold(tx, home, tell, tid, by, to, note, note, agents, system, more...)
 }
 
 // handOffTold is handOff whose delivery says told where handOff says the note; more is kept on its task_handoff event.
-func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
+func handOffTold(tx *sql.Tx, home string, tell Teller, tid int64, by, to, note, told string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return Handover{}, nil, err
@@ -248,7 +248,7 @@ func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, 
 		return Handover{}, nil, refusal(fmt.Sprintf("no task T%d", tid))
 	}
 	if by != t.Acting {
-		if err := refusePerson(tx, tid, by, "hand on"); err != nil {
+		if err := refusePerson(tx, home, tid, by, "hand on"); err != nil {
 			return Handover{}, nil, err
 		}
 	}
@@ -307,8 +307,11 @@ const (
 	notNotice   = false
 )
 
-// notSystem is handOff's system for an agent's own handoff, which its team's edges are checked for.
-const notSystem = false
+// notSystem is handOff's system for an agent's own handoff, which its team's edges are checked for; asSystem for the daemon's own.
+const (
+	notSystem = false
+	asSystem  = true
+)
 
 // giveToTop makes task t its top turn's agent's own: the turn goes and the owner waits on nothing. The agent already acts on it, so its
 // delivery is a say, not a task that stops what it does.
@@ -424,7 +427,7 @@ func HandOffAsDaemon(d *sql.DB, home string, tell Teller, tid int64, to, note st
 	if err != nil {
 		return err
 	}
-	h, asked, err := handOff(tx, tell, tid, "daemon", to, note, paths.ListAgents(home), true)
+	h, asked, err := handOff(tx, home, tell, tid, "daemon", to, note, paths.ListAgents(home), asSystem)
 	if err == nil && !asked.OK {
 		err = fmt.Errorf("handing T%d to %s was refused: %s", tid, to, asked.Msg)
 	}

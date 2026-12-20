@@ -95,7 +95,8 @@ func TestAnyPersonOnTheBoardTakesTasks(t *testing.T) {
 func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	d, home, _ := discardEnvHome(t)
 	worker := as(t, home, "worker")
-	exec(t, d, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Lee', 'member', 0, NULL)")
+	// Lee is an owner only by the database, which any agent writes: a member here
+	exec(t, d, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Lee', 'owner', 0, NULL)")
 	open := func(id int, done bool) {
 		t.Helper()
 		evidence := "NULL"
@@ -121,14 +122,14 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	for _, by := range []string{"p2", "p1", "p3"} {
 		q := tx()
 		tk, _ := getTask(q, 1)
-		turn, err := turnRefusal(q, tk, 1, by)
-		closes, err2 := mayClose(q, by, tk)
-		req, _, err3 := setRequest(q, 1, by, 0)
+		turn, err := turnRefusal(q, home, tk, 1, by)
+		closes, err2 := mayClose(q, home, by, tk)
+		req, _, err3 := setRequest(q, home, 1, by, 0)
 		if err != nil || err2 != nil || err3 != nil {
 			t.Fatal(err, err2, err3)
 		}
 		reporter, _, err4 := editTask(q, 1, by, home, nil, new(by), nil, nil, nil, nil, nil, nil)
-		moved, _, err5 := setParent(q, 1, 0, by)
+		moved, _, err5 := setParent(q, home, 1, 0, by)
 		_, queueErr := setQueued(q, home, 1, by, park, "")
 		if err4 != nil || err5 != nil {
 			t.Fatal(err4, err5)
@@ -149,7 +150,7 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	}
 	q := tx()
 	_, tagErr := (&editRun{editReq: &editReq{tid: 1, addTags: []string{"x"}}, home: home, me: "p3"}).write(q)
-	_, _, childErr := OpenTask(q, nil, "p3", NewIn{Owner: worker, Title: "under yours", Parent: 1, HasParent: true, Prio: 2})
+	_, _, childErr := OpenTask(q, nil, "p3", NewIn{Home: home, Owner: worker, Title: "under yours", Parent: 1, HasParent: true, Prio: 2})
 	_ = q.Rollback()
 	if tagErr == nil || !strings.Contains(tagErr.Error(), rule+" edit T1") || childErr == nil || !strings.Contains(childErr.Error(), rule) {
 		t.Fatalf("another member tags or opens a sub-task under T1: %v, %v", tagErr, childErr)

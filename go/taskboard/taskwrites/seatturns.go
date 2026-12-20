@@ -41,7 +41,7 @@ type seatNote struct {
 
 // noteToAgent writes a seat's note to origin: body is its text with its file lines, to the turn it named ("" none), later the person a
 // later step was for.
-func noteToAgent(tx *sql.Tx, tell Teller, store *attachments.Store, files []attachments.Info, tid int64, seat, origin, body, to, later, onPass, evidence string) (*seatNote, string, error) {
+func noteToAgent(tx *sql.Tx, home string, tell Teller, store *attachments.Store, files []attachments.Info, tid int64, seat, origin, body, to, later, onPass, evidence string) (*seatNote, string, error) {
 	if tell == nil {
 		return nil, "", fmt.Errorf("a temp's note needs the supervisor to reach its agent")
 	}
@@ -55,7 +55,7 @@ func noteToAgent(tx *sql.Tx, tell Teller, store *attachments.Store, files []atta
 		return nil, "", err
 	}
 	if to != "" && acting == seat && !in {
-		if n.pushed, n.asked, err = pushTurn(tx, tell, tid, seat, origin, SeatAskLine(tid, origin, to, body), 0, onPass, evidence); err != nil {
+		if n.pushed, n.asked, err = pushTurn(tx, home, tell, tid, seat, origin, SeatAskLine(tid, origin, to, body), 0, onPass, evidence); err != nil {
 			return nil, "", err
 		}
 		n.turned = true

@@ -35,7 +35,7 @@ func mergeMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 				return nil, err
 			}
 			for _, id := range append([]int64{keep}, others...) {
-				if err := refusePerson(tx, id, by, "merge"); err != nil {
+				if err := refusePerson(tx, home, id, by, "merge"); err != nil {
 					return nil, err
 				}
 			}

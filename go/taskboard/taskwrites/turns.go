@@ -38,12 +38,12 @@ func optText(p map[string]any, key string) (string, error) {
 // pushTurn puts `to` on top of task tid in tx, by the agent acting on it or the founder, and delivers the task to `to` (the founder is not
 // delivered to: the task is in front of them as theirs to act on). comment is the comment it is handed over with, whose text is ask; 0 for a
 // turn the daemon puts on with ask as its own text.
-func pushTurn(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence string) (Handover, *Asked, error) {
-	return pushTurnPassing(tx, tell, tid, by, to, ask, comment, onPass, evidence, "")
+func pushTurn(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence string) (Handover, *Asked, error) {
+	return pushTurnPassing(tx, home, tell, tid, by, to, ask, comment, onPass, evidence, "")
 }
 
 // pushTurnPassing is pushTurn of a turn whose pass hands the task to passTo (onPass handoff).
-func pushTurnPassing(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence, passTo string) (Handover, *Asked, error) {
+func pushTurnPassing(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence, passTo string) (Handover, *Asked, error) {
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return Handover{}, nil, err
@@ -69,7 +69,7 @@ func pushTurnPassing(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, com
 		}
 		return Handover{}, &Asked{OK: true, Msg: addr.Ref(t.Acting) + "'s turn now hangs on this comment", Reask: true}, nil
 	}
-	if why, err := turnRefusal(tx, t, tid, by); err != nil || why != "" {
+	if why, err := turnRefusal(tx, home, t, tid, by); err != nil || why != "" {
 		if err != nil {
 			return Handover{}, nil, err
 		}
@@ -154,7 +154,7 @@ func openRefusal(t *task, tid int64) string {
 }
 
 // turnRefusal is why by may not push or pop on task t now, or "": the task is open and by acts on it, or is the task's person or an owner.
-func turnRefusal(q db.Q, t *task, tid int64, by string) (string, error) {
+func turnRefusal(q db.Q, home string, t *task, tid int64, by string) (string, error) {
 	switch why := openRefusal(t, tid); {
 	case why != "":
 		return why, nil
@@ -163,14 +163,14 @@ func turnRefusal(q db.Q, t *task, tid int64, by string) (string, error) {
 	case !actor.IsPerson(by):
 		return fmt.Sprintf("T%d is %s's turn: only it, the task's person or an owner moves its turns", tid, addr.Ref(t.Acting)), nil
 	}
-	return personRefusal(q, tid, by, "move the turns of")
+	return personRefusal(q, home, tid, by, "move the turns of")
 }
 
 // takeBackRefusal is turnRefusal of a pop, which also lets the agent that put a person's turn on take it back while it is unanswered: a
 // pass with a note saying why, of a turn that runs nothing on its pass and is not a Ready's (which only the founder's verdict ends). A
 // person's turn is passed or sent back as a confirming act, so any person on the board pops it on an open task (confirmRefusal).
-func takeBackRefusal(tx *sql.Tx, t *task, tid int64, by, outcome, note string, turns []db.Turn) (string, error) {
-	why, err := turnRefusal(tx, t, tid, by)
+func takeBackRefusal(tx *sql.Tx, home string, t *task, tid int64, by, outcome, note string, turns []db.Turn) (string, error) {
+	why, err := turnRefusal(tx, home, t, tid, by)
 	if err != nil {
 		return "", err
 	}
@@ -317,7 +317,7 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 	if err != nil {
 		return Popped{}, err
 	}
-	if why, err := takeBackRefusal(tx, t, tid, by, outcome, note, turns); err != nil || why != "" {
+	if why, err := takeBackRefusal(tx, home, t, tid, by, outcome, note, turns); err != nil || why != "" {
 		if err != nil {
 			return Popped{}, err
 		}
@@ -337,7 +337,7 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 	below := Below(turns, base)
 	h := Handover{Task: tid, By: by, From: top.Agent, To: below, Title: t.Title}
 	if outcome == db.TurnPass && top.OnPass == db.TurnOnPassDone {
-		if hold, err := holdReview(tx, tell, tid, by, below, note, comment, top); err != nil || hold != nil {
+		if hold, err := holdReview(tx, home, tell, tid, by, below, note, comment, top); err != nil || hold != nil {
 			return Popped{Handover: hold.handover(), Asked: &Asked{OK: true}, hold: hold}, err
 		}
 		res, err := MarkDone(tx, home, top.Agent, DoneIn{Task: tid, Words: top.Evidence, TurnPassed: true})

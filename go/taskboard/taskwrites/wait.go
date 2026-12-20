@@ -84,11 +84,11 @@ func (g gateWait) tell(tell Teller, tid int64) {
 // request names it as the task's. A w that closes tid asks who may mark it done (closeRefusal).
 func waitOn(tx *sql.Tx, home string, tell Teller, me string, tid int64, w *db.Watch, title string, secs int64) (gateWait, error) {
 	var g gateWait
-	if err := refusePerson(tx, tid, me, "make wait"); err != nil {
+	if err := refusePerson(tx, home, tid, me, "make wait"); err != nil {
 		return g, err
 	}
 	if w.Closes != 0 {
-		if why, err := closeRefusal(tx, me, tid); err != nil || why != "" {
+		if why, err := closeRefusal(tx, home, me, tid); err != nil || why != "" {
 			if err == nil {
 				err = refusal(why)
 			}
@@ -136,12 +136,12 @@ func waitOn(tx *sql.Tx, home string, tell Teller, me string, tid int64, w *db.Wa
 // closeRefusal is why `by` may not have a merge close task tid, "" when it may: the gate closes the task in the name of the agent
 // acting on it, so asking for that is asking for a done, and only who may mark the task done (mayClose) may ask. Anyone may still make
 // a task wait; that only gives it back to its holder.
-func closeRefusal(tx *sql.Tx, by string, tid int64) (string, error) {
+func closeRefusal(tx *sql.Tx, home string, by string, tid int64) (string, error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil {
 		return fmt.Sprintf("no task T%d", tid), err
 	}
-	if ok, err := mayClose(tx, by, t); err != nil || ok {
+	if ok, err := mayClose(tx, home, by, t); err != nil || ok {
 		return "", err
 	}
 	return fmt.Sprintf("task T%d can be closed by its merge only on the word of who may mark it done: its assignee (%s), owner (%s), its parent's owner, "+

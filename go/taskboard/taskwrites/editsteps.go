@@ -194,7 +194,7 @@ func (e *editRun) write(tx *sql.Tx) (map[string]any, error) {
 		}
 		return nil, err
 	}
-	if err := refusePerson(tx, e.tid, e.me, "edit"); err != nil {
+	if err := refusePerson(tx, e.home, e.tid, e.me, "edit"); err != nil {
 		return nil, err
 	}
 	if err := e.begin(tx); err != nil {
@@ -252,9 +252,9 @@ func (e *editRun) moveTurn(tx *sql.Tx) error {
 	var h Handover
 	var asked *Asked
 	if toFounder {
-		h, asked, err = pushTurn(tx, e.tell, e.tid, e.me, *e.owner, "", 0, "", "")
+		h, asked, err = pushTurn(tx, e.home, e.tell, e.tid, e.me, *e.owner, "", 0, "", "")
 	} else {
-		h, asked, err = handOff(tx, e.tell, e.tid, e.me, *e.owner, "", paths.ListAgents(e.home), notSystem)
+		h, asked, err = handOff(tx, e.home, e.tell, e.tid, e.me, *e.owner, "", paths.ListAgents(e.home), notSystem)
 	}
 	if err != nil {
 		return err
@@ -291,7 +291,7 @@ func (e *editRun) steps() []func(*sql.Tx) error {
 		e.addBlockers,
 		e.moveUnder,
 		e.part(e.hasCovers, replyOnly, func(tx *sql.Tx) (string, string, error) { return setCovers(tx, e.tid, e.me, e.covers) }),
-		e.part(e.setReq, replyOnly, func(tx *sql.Tx) (string, string, error) { return setRequest(tx, e.tid, e.me, e.serves) }),
+		e.part(e.setReq, replyOnly, func(tx *sql.Tx) (string, string, error) { return setRequest(tx, e.home, e.tid, e.me, e.serves) }),
 		e.removeBlocker,
 	}
 }
@@ -382,7 +382,7 @@ func (e *editRun) moveUnder(tx *sql.Tx) error {
 	if !e.moveParent {
 		return nil
 	}
-	why, m, err := setParent(tx, e.tid, e.parent, e.me)
+	why, m, err := setParent(tx, e.home, e.tid, e.parent, e.me)
 	if err != nil {
 		return err
 	}

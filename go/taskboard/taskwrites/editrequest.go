@@ -12,7 +12,7 @@ import (
 
 // setRequest makes task tid serve the person's request of task serves, or none when serves is 0: by its opener or a person, on a task
 // with no parent and no sub-task that no other task serves. A task that was a request of its own from a message stops being one (its turn_origin goes).
-func setRequest(tx *sql.Tx, tid int64, by string, serves int64) (string, string, error) {
+func setRequest(tx *sql.Tx, home string, tid int64, by string, serves int64) (string, string, error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil {
 		return fmt.Sprintf("no task T%d", tid), "", err
@@ -21,7 +21,7 @@ func setRequest(tx *sql.Tx, tid int64, by string, serves int64) (string, string,
 		return fmt.Sprintf("T%d was opened by %s: only its opener, the task's person or an owner sets the request it serves", tid, addr.Ref(t.OpenedBy)), "", nil
 	}
 	if by != t.OpenedBy {
-		if why, err := personRefusal(tx, tid, by, "set the request of"); err != nil || why != "" {
+		if why, err := personRefusal(tx, home, tid, by, "set the request of"); err != nil || why != "" {
 			return why, "", err
 		}
 	}

@@ -424,12 +424,6 @@ func PersonRole(q Q, key string) (string, error) {
 	return role, err
 }
 
-// IsOwner is whether key is a person with the owner role who was not removed.
-func IsOwner(q Q, key string) (bool, error) {
-	role, err := PersonRole(q, key)
-	return role == "owner", err
-}
-
 // installOwner is the install's first owner, or OwnerKey on a board whose first start has not run.
 func installOwner(q Q) (string, error) {
 	who, err := actor.Owner(q)

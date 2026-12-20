@@ -16,43 +16,20 @@ type reparented struct {
 
 // setParent moves tid under parent (0: to the top): the old parent stops waiting on it, and an open new parent waits on it while it is
 // open. It answers the refusal ("" when it moved) and the move.
-func setParent(tx *sql.Tx, tid, parent int64, by string) (why string, m reparented, err error) {
+func setParent(tx *sql.Tx, home string, tid, parent int64, by string) (why string, m reparented, err error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil {
 		return fmt.Sprintf("no task T%d", tid), m, err
 	}
-	moved := []int64{tid}
-	for _, id := range []int64{parent, t.Parent.Int64} {
-		if id == 0 {
-			continue
-		}
-		if ok, err := hasTask(tx, id); err != nil || !ok {
-			return fmt.Sprintf("no task T%d", id), m, err
-		}
-		moved = append(moved, id)
-	}
-	for _, id := range moved {
-		if why, err := personRefusal(tx, id, by, "move tasks under or out of"); err != nil || why != "" {
-			return why, m, err
-		}
+	if why, err := moveRefusal(tx, home, t, parent, by); err != nil || why != "" {
+		return why, m, err
 	}
 	if t.Parent.Int64 == parent {
 		return fmt.Sprintf("task T%d already sits there - nothing to move", tid), m, nil
 	}
-	var p *task
-	if parent != 0 {
-		if parent == tid {
-			return fmt.Sprintf("task T%d cannot be its own parent", tid), m, nil
-		}
-		if p, err = getTask(tx, parent); err != nil || p == nil {
-			return fmt.Sprintf("no task T%d", parent), m, err
-		}
-		if p.DiscardedBy.Valid && p.DiscardedBy.String != "" {
-			return fmt.Sprintf("task T%d is discarded - a task cannot go under it", parent), m, nil
-		}
-		if under, err := isUnder(tx, parent, tid); err != nil || under {
-			return fmt.Sprintf("task T%d cannot go under T%d: T%d sits under it", tid, parent, parent), m, err
-		}
+	p, why, err := parentFor(tx, tid, parent)
+	if err != nil || why != "" {
+		return why, m, err
 	}
 	if t.Parent.Valid {
 		if old, err := getTask(tx, t.Parent.Int64); err != nil {
@@ -102,6 +79,47 @@ func setParent(tx *sql.Tx, tid, parent int64, by string) (why string, m reparent
 		m.msg += fmt.Sprintf(", leaving its %s of %s", coversWords(gone), old)
 	}
 	return "", m, nil
+}
+
+// moveRefusal is why by may not move t under parent, "" when it may: the task, its parent and the new one are each a person's to act on.
+func moveRefusal(tx *sql.Tx, home string, t *task, parent int64, by string) (string, error) {
+	moved := []int64{t.ID}
+	for _, id := range []int64{parent, t.Parent.Int64} {
+		if id == 0 {
+			continue
+		}
+		if ok, err := hasTask(tx, id); err != nil || !ok {
+			return fmt.Sprintf("no task T%d", id), err
+		}
+		moved = append(moved, id)
+	}
+	for _, id := range moved {
+		if why, err := personRefusal(tx, home, id, by, "move tasks under or out of"); err != nil || why != "" {
+			return why, err
+		}
+	}
+	return "", nil
+}
+
+// parentFor is the task tid would go under (nil for the top), or why it cannot go there.
+func parentFor(tx *sql.Tx, tid, parent int64) (*task, string, error) {
+	if parent == 0 {
+		return nil, "", nil
+	}
+	if parent == tid {
+		return nil, fmt.Sprintf("task T%d cannot be its own parent", tid), nil
+	}
+	p, err := getTask(tx, parent)
+	if err != nil || p == nil {
+		return nil, fmt.Sprintf("no task T%d", parent), err
+	}
+	if p.DiscardedBy.Valid && p.DiscardedBy.String != "" {
+		return nil, fmt.Sprintf("task T%d is discarded - a task cannot go under it", parent), nil
+	}
+	if under, err := isUnder(tx, parent, tid); err != nil || under {
+		return nil, fmt.Sprintf("task T%d cannot go under T%d: T%d sits under it", tid, parent, parent), err
+	}
+	return p, "", nil
 }
 
 // parentRef is a parent as an edit records it: T<n>, "" for none.

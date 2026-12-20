@@ -257,7 +257,7 @@ func (n *newRun) newIn(req sql.NullInt64) NewIn {
 	if actor.IsPerson(n.owner) && !actor.IsPerson(n.me) { // a task an agent gives a person is a decision
 		expects = "decision"
 	}
-	return NewIn{Owner: n.owner, Title: strings.TrimSpace(textsafe.Oneline(n.title)), Body: n.body, Secs: n.secs, Prio: n.prio, Estimate: n.points,
+	return NewIn{Home: n.home, Owner: n.owner, Title: strings.TrimSpace(textsafe.Oneline(n.title)), Body: n.body, Secs: n.secs, Prio: n.prio, Estimate: n.points,
 		Expects: expects, Parent: n.parent, HasParent: n.hasParent, Blockers: n.blockers, Reporter: n.reporter, UI: n.ui, DuplicateOK: n.duplicateOK,
 		Tags: n.tags, Watch: n.watched, Request: req, Serves: n.serves, Draft: n.draft, ForTemps: true, Lines: n.lines, Covers: n.covers}
 }

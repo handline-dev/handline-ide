@@ -132,7 +132,7 @@ func (e *commentRun) askerRefusal(tx *sql.Tx) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if cannot, err := takeBackRefusal(tx, t, e.tid, e.me, db.TurnPass, "settled", turns); err != nil || cannot != "" {
+	if cannot, err := takeBackRefusal(tx, e.home, t, e.tid, e.me, db.TurnPass, "settled", turns); err != nil || cannot != "" {
 		return "", err
 	}
 	question := "your question"
@@ -170,7 +170,7 @@ func (e *commentRun) toAgent(tx *sql.Tx, origin string) (map[string]any, error) 
 	if e.from != 0 {
 		return nil, refusal(tempDatesNone)
 	}
-	n, said, err := noteToAgent(tx, e.tell, e.store, e.files, e.tid, e.me, origin, e.told(), e.to, e.later, e.onPass(), e.evidence)
+	n, said, err := noteToAgent(tx, e.home, e.tell, e.store, e.files, e.tid, e.me, origin, e.told(), e.to, e.later, e.onPass(), e.evidence)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +291,7 @@ func (e *commentRun) handTurn(tx *sql.Tx) (string, error) {
 	if relayed && e.from != 0 {
 		return "", refusal(tempDatesNone)
 	}
-	if e.pushed, e.asked, err = pushTurn(tx, e.tell, e.tid, e.me, e.to, ask, e.added, e.onPass(), e.evidence); err != nil {
+	if e.pushed, e.asked, err = pushTurn(tx, e.home, e.tell, e.tid, e.me, e.to, ask, e.added, e.onPass(), e.evidence); err != nil {
 		return "", err
 	}
 	if !e.asked.OK { // the comment and the denied ask roll back together: a refused comment is not left on the task

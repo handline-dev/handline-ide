@@ -141,6 +141,7 @@ func requestHeld(tx *sql.Tx, agent string) (int64, error) {
 
 // NewIn is what OpenTask opens: the fields task.new has checked. Owner is an agent or the founder; Expects and Prio are set.
 type NewIn struct {
+	Home               string // the handline home, where an owner is proved: needed with a Parent
 	Owner, Title, Body string
 	Reporter           string // who the task answers to; "" is the opener
 	Tags               []string
@@ -264,7 +265,7 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		} else if !ok {
 			return 0, nil, refusal(fmt.Sprintf("no task T%d", parent))
 		}
-		if err := refusePerson(tx, parent, me, "open a sub-task under"); err != nil {
+		if err := refusePerson(tx, in.Home, parent, me, "open a sub-task under"); err != nil {
 			return 0, nil, err
 		}
 		if !in.DuplicateOK {

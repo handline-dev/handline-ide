@@ -142,7 +142,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 					if err := tempDoneRefusal(tx, by, t); err != nil {
 						return nil, err
 					}
-					if err := mayCloseRefusal(tx, by, t); err != nil {
+					if err := mayCloseRefusal(tx, home, by, t); err != nil {
 						return nil, err
 					}
 					if err := waitsRefusal(tx, by, t, sha != "" || in.Commit != ""); err != nil {
@@ -151,7 +151,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 					if sha != "" && in.looked.full == "" {
 						return nil, refusal(in.looked.refusal)
 					}
-					if hold, err = holdDone(tx, tell, tid, by, in, w != nil || len(in.Shots) > 0); err != nil {
+					if hold, err = holdDone(tx, home, tell, tid, by, in, w != nil || len(in.Shots) > 0); err != nil {
 						return nil, err
 					}
 					if hold != nil {
@@ -169,7 +169,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 					return nil, err
 				}
 				if t != nil && !t.ended() { // an ended one is refused by MarkDone, in its words
-					if err := mayCloseRefusal(tx, by, t); err != nil {
+					if err := mayCloseRefusal(tx, home, by, t); err != nil {
 						return nil, err
 					}
 					if err := waitsRefusal(tx, by, t, true); err != nil {
@@ -349,8 +349,8 @@ func tempDoneRefusal(tx *sql.Tx, by string, t *task) error {
 }
 
 // mayCloseRefusal refuses a done of t by who may not mark it done.
-func mayCloseRefusal(tx *sql.Tx, by string, t *task) error {
-	if ok, err := mayClose(tx, by, t); err != nil || ok {
+func mayCloseRefusal(tx *sql.Tx, home string, by string, t *task) error {
+	if ok, err := mayClose(tx, home, by, t); err != nil || ok {
 		return err
 	}
 	return refusal(fmt.Sprintf("task T%d can only be marked done by its assignee (%s), owner (%s), its parent's owner, the task's person or an owner", t.ID, addr.Ref(t.Owner), addr.Ref(t.reporter())))
@@ -423,7 +423,7 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 			if r.State != "queued" {
 				continue
 			}
-			if ok, err := leftoverSettler(tx, by, t); err != nil {
+			if ok, err := leftoverSettler(tx, home, by, t); err != nil {
 				return nil, err
 			} else if ok {
 				notes, err := endTask(tx, home, tid, by, t, doneText(tid, by, t.DoneEvidence.String), delivery.Failed(t.DoneEvidence.String), nil)
@@ -436,7 +436,7 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 		}
 		return nil, refusal(fmt.Sprintf("task T%d is already done (%s)", tid, t.DoneEvidence.String))
 	}
-	if err := mayCloseRefusal(tx, by, t); err != nil {
+	if err := mayCloseRefusal(tx, home, by, t); err != nil {
 		return nil, err
 	}
 	in.looked = in.look() // already asked by a caller that used Looked; else git is asked here, as it always was
@@ -533,20 +533,20 @@ func doneText(tid int64, by, evidence string) string {
 }
 
 // leftoverSettler is whether by may settle a done task's leftover request: its assignee, owner, the task's person or an owner.
-func leftoverSettler(tx *sql.Tx, by string, t *task) (bool, error) {
+func leftoverSettler(tx *sql.Tx, home, by string, t *task) (bool, error) {
 	if by == t.Owner || by == t.Acting || by == t.reporter() {
 		return true, nil
 	}
 	if !actor.IsPerson(by) {
 		return false, nil
 	}
-	why, err := personRefusal(tx, t.ID, by, "settle")
+	why, err := personRefusal(tx, home, t.ID, by, "settle")
 	return why == "", err
 }
 
 // mayClose is whether by may mark t done: its assignee, owner, the task's person or an owner, or the owner of its parent task.
-func mayClose(tx *sql.Tx, by string, t *task) (bool, error) {
-	if ok, err := leftoverSettler(tx, by, t); err != nil || ok {
+func mayClose(tx *sql.Tx, home, by string, t *task) (bool, error) {
+	if ok, err := leftoverSettler(tx, home, by, t); err != nil || ok {
 		return ok, err
 	}
 	if t.Parent.Valid {
