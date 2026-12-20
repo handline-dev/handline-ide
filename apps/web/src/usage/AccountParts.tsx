@@ -149,7 +149,7 @@ function RenameModal({ account: a, close }: { account: Account; close: Close<voi
           autoComplete="off"
           aria-label="Account name"
           maxLength={40}
-          placeholder={a.name}
+          placeholder={a.label}
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
