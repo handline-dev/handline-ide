@@ -9,6 +9,7 @@ import { holds, panes, type Tab } from '#src/layout/tree.ts';
 import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
 import { CARRIED } from '#src/layout/paneGrip.tsx';
 import { holdEdge } from '#src/ui/dragThrough.ts';
+import { LeavesWhole } from '#src/ui/Grow.tsx';
 import type { Shift } from '#src/town/carryWindow.ts';
 
 /** How far a closed window sits off its place toward its side, and how blurred, in px. */
@@ -133,17 +134,19 @@ export function FloatWindow({
           }
           style={folded ? { width: win.w } : undefined}
         >
-          <Workspace
-            root={win.root}
-            agent={null}
-            focus={focus}
-            onFocus={onFocus}
-            dispatch={dispatch}
-            reopenClosed={reopen}
-            quiet={!mine}
-            iconFor={iconFor}
-            grip={grip}
-          />
+          <LeavesWhole>
+            <Workspace
+              root={win.root}
+              agent={null}
+              focus={focus}
+              onFocus={onFocus}
+              dispatch={dispatch}
+              reopenClosed={reopen}
+              quiet={!mine}
+              iconFor={iconFor}
+              grip={grip}
+            />
+          </LeavesWhole>
         </div>
         {hidden ? (
           <button

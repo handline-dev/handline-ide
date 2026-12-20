@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import { SettingsFrame } from '#src/settings/SettingsFrame.tsx';
+import { LeavesWhole } from '#src/ui/Grow.tsx';
 import { LayerDragStrip, useLayer } from '#src/ui/layers.tsx';
 import { closeSettings, settingsTarget, useSettingsOpen, useSettingsOpening } from '#src/settings/open.ts';
 
@@ -20,7 +21,9 @@ export function Settings() {
           transition={{ duration: 0.12 }}
           className="fixed inset-x-0 top-0 bottom-7 z-40 flex bg-bg"
         >
-          <Frame key={opening} />
+          <LeavesWhole>
+            <Frame key={opening} />
+          </LeavesWhole>
         </motion.div>
       )}
     </AnimatePresence>

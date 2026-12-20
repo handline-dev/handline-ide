@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '#src/ui/Button.tsx';
+import { LeavesWhole } from '#src/ui/Grow.tsx';
 import { ModalFrame } from '#src/ui/modal.tsx';
 
 export type StepAction = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean };
@@ -96,7 +97,7 @@ export function StepModal({
             exit="out"
             transition={{ duration }}
           >
-            {finish ? <Finished {...finish}>{steps[step].body}</Finished> : steps[step].body}
+            <LeavesWhole>{finish ? <Finished {...finish}>{steps[step].body}</Finished> : steps[step].body}</LeavesWhole>
           </motion.div>
         </AnimatePresence>
       </motion.div>
