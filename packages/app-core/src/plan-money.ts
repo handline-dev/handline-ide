@@ -32,13 +32,13 @@ export function creditsMonthWords(spent: Record<string, number> | null | undefin
   return parts.length ? `${parts.join(' ')} credits this month` : null;
 }
 
-/** An account's usage credits under its Week bar, the amount first so a narrow column wraps after it: "Usage credits $12.40 of $50.00
- *  this month"; null when they are off or unknown. `spent` is true when it spent some this month. */
-export function creditsLine(x: Extra | null | undefined): { text: string; spent: boolean } | null {
+/** An account's usage credits: "Usage credits $12.40 of $50.00 this month", and `chip`, what was spent this month as "+$12.40", null when
+ *  nothing was; null when they are off or unknown. */
+export function creditsLine(x: Extra | null | undefined): { text: string; chip: string | null } | null {
   if (!x?.on) return null;
   const spent = x.spent ?? 0;
   const of = x.cap === null ? 'this month, no limit' : `of ${money(x.cap, x.currency)} this month`;
-  return { text: `Usage credits ${money(spent, x.currency)} ${of}`, spent: spent > 0 };
+  return { text: `Usage credits ${money(spent, x.currency)} ${of}`, chip: spent > 0 ? `+${money(spent, x.currency)}` : null };
 }
 
 /** What pays once the week runs out, from the accounts' usage credits: "Then credits · $35.50 of $50.00 left", or

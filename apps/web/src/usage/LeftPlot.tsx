@@ -34,6 +34,8 @@ function useWidth() {
 interface LeftPlotProps {
   label: string;
   height: 'h-40' | 'h-60';
+  /** Only the frame (gridlines, the axis's room), before the read: no now line and no day names. */
+  frame?: boolean;
   from: number;
   to: number;
   now: string;
@@ -46,7 +48,7 @@ interface LeftPlotProps {
   children?: ReactNode;
 }
 
-export function LeftPlot({ label, height, from, to, now, line, guess, read = line, resets, children }: LeftPlotProps) {
+export function LeftPlot({ label, height, frame, from, to, now, line, guess, read = line, resets, children }: LeftPlotProps) {
   const [box, width] = useWidth();
   const [cursor, setCursor] = useState<number | null>(null);
   const part = (at: string) => (to === from ? 0 : (Date.parse(at) - from) / (to - from));
@@ -70,7 +72,7 @@ export function LeftPlot({ label, height, from, to, now, line, guess, read = lin
     setCursor(inside);
   };
   const marks = inSpan.flatMap((r) => (r.top ? [{ at: r.at, text: r.top }] : []));
-  const ticks = axisTicks(from, to, marks.length ? Math.floor(width / TICK_PX) : undefined);
+  const ticks = frame ? [] : axisTicks(from, to, marks.length ? Math.floor(width / TICK_PX) : undefined);
   return (
     <div className="relative pl-10">
       <div ref={box} className="relative" onPointerMove={scrub} onPointerDown={scrub} onPointerLeave={() => setCursor(null)}>
@@ -98,10 +100,10 @@ export function LeftPlot({ label, height, from, to, now, line, guess, read = lin
           ))}
           <path d={leftPath({ points: line, from, to, w: W, h: H })} fill="none" stroke="var(--accent)" strokeWidth={2} style={THIN} />
           <path d={path(guess)} fill="none" stroke="var(--accent)" strokeWidth={2} strokeDasharray="5 4" style={THIN} />
-          <line x1={x(now)} x2={x(now)} y1={0} y2={H} stroke="var(--fg)" strokeWidth={2} style={THIN} />
+          {!frame && <line x1={x(now)} x2={x(now)} y1={0} y2={H} stroke="var(--fg)" strokeWidth={2} style={THIN} />}
           {near && <line x1={x(near.at)} x2={x(near.at)} y1={0} y2={H} stroke="var(--muted)" style={THIN} />}
         </svg>
-        {topLabels({ marks, now: Date.parse(now), from, to, width }).map((l) => (
+        {(frame ? [] : topLabels({ marks, now: Date.parse(now), from, to, width })).map((l) => (
           <span
             key={`${l.text}${l.x}`}
             className={`absolute -top-5 -translate-x-1/2 text-xs whitespace-nowrap tabular-nums ${l.now && marks.length ? 'text-fg' : 'text-muted'}`}

@@ -3,10 +3,10 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
-import { RowsLoading } from '#src/usage/UsageViews.tsx';
+import { AccountsLoading } from '#src/usage/AccountsLoading.tsx';
 import { useAccountUsage, useAccounts, useAnswered, usePending, useRead, useWrite } from '@handline/app-data';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
-import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { InCluster, useJoined } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { useFocused } from '#src/layout/focus.ts';
@@ -45,6 +45,12 @@ export function Usage() {
   const [win, setWin] = usePersisted<Win>('usage:window', '24h');
   const [range, setRange] = usePersisted<CostRange>('usage:cost-range', '7d');
   const accounts = list.data?.accounts ?? [];
+  // The rows a cold open draws while it loads: as many as the last read had.
+  const [lastRows, setLastRows] = usePersisted<number>('usage:account-rows', 3);
+  const rowCount = list.data ? accounts.length : null;
+  useEffect(() => {
+    if (rowCount !== null && rowCount !== lastRows) setLastRows(rowCount);
+  }, [rowCount, lastRows, setLastRows]);
   const box = useRef<HTMLDivElement>(null);
   const [marked, setMarked] = useState<string | null>(null);
   const show = useCallback((name: string) => {
@@ -71,7 +77,7 @@ export function Usage() {
           {view === 'models' && <ByModel win={win} />}
           {view === 'cost' && <CostPerDay range={range} />}
           {/* Each account on one row, to read them all at once: its name, its two windows, and the agents on it. */}
-          {view === 'accounts' && list.isPending && <RowsLoading rows={6} />}
+          {view === 'accounts' && list.isPending && <AccountsLoading rows={lastRows} />}
           {view === 'accounts' && list.isError && (
             <LoadFailed what="Accounts" retry={list.refetch} error={list.error} busy={list.isFetching} />
           )}

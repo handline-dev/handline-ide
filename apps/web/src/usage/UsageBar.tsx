@@ -1,6 +1,7 @@
 import { windowRead } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Clock } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useNow } from '@handline/app-react';
 import { toneFill, type Tone } from '#src/ui/Meter.tsx';
 
@@ -42,7 +43,7 @@ export function UsageBar({
   /** In place of the window's own verdict (an account's week reads amber only while the accounts together run short). */
   tone?: Tone;
   /** Said under a stacked bar in place of when it resets (an account's guessed week loss names its reset itself). */
-  foot?: string | null;
+  foot?: ReactNode;
   /** Said in amber before a stacked bar's figure: how far the window runs ahead of its pace. */
   lead?: string | null;
   /** The account has no such window at all (an Ultra's 5-hour): said in words, with no bar. */
@@ -94,7 +95,10 @@ export function UsageBar({
         )}
       </div>
       {stacked && (
-        <span className={`min-h-4 truncate text-xs ${high ? 'text-warning' : 'text-muted'}`} title={foot ?? undefined}>
+        <span
+          className={`min-h-4 truncate text-xs ${high ? 'text-warning' : 'text-muted'}`}
+          title={typeof foot === 'string' ? foot : undefined}
+        >
           {foot ?? (pct != null && resets ? `resets in ${resets}` : '')}
         </span>
       )}
