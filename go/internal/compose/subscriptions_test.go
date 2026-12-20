@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	_ "github.com/handline/handline/go/agentctl/agent/codex" // the codex driver, as the daemon links it
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
@@ -57,5 +58,33 @@ func TestAPlanIsAskedOfTheConfiguredClaude(t *testing.T) {
 	// No deadline: this checks which claude is asked, not how fast a fake written a moment ago first runs on a loaded machine.
 	if got, err := (vendorPlans{home: home, cli: cli, wait: -1}).Refresh("a1"); err != nil || got != "max" {
 		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+// A codex account's plan is the plan_type codex wrote with its last limits, asking no CLI.
+func TestACodexPlanIsThePlanTypeItsLimitsName(t *testing.T) {
+	_, _, _, home := wired(t)
+	t.Setenv("PATH", t.TempDir()) // nothing to ask
+	acct := teamtest.AccountDir(t, home, "cx")
+	day := filepath.Join(acct, ".codex", "sessions", "2026", "12", "14")
+	b, err := os.ReadFile(filepath.Join("..", "..", "agentctl", "agent", "codex", "testdata", "rollout-week.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []func() error{
+		func() error { return os.MkdirAll(day, 0o755) },
+		func() error { return os.WriteFile(filepath.Join(acct, "vendor"), []byte("codex\n"), 0o644) },
+		func() error { return os.WriteFile(filepath.Join(day, "rollout-x.jsonl"), b, 0o600) },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := vendorPlans{home: home}
+	if got, err := p.Refresh("cx"); err != nil || got != "prolite" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if got, _ := p.Recorded("cx"); got != "prolite" {
+		t.Fatalf("recorded %q", got)
 	}
 }

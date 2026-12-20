@@ -11,6 +11,8 @@ func TestCostMatchesThePriceTable(t *testing.T) {
 	for model, want := range map[string]float64{
 		"claude-opus-5-5-x": 0.084, "claude-opus-4-1": 0.18, "claude-sonnet-5": 0.072, "claude-haiku-5-5": 0.036,
 		"claude-sonnet-5-5": 0.042, "claude-fable-5-2": 0.108, "claude-fable-5-20260115": 0.36, "weird": 0.108, "claude-fable-5-1": 0.135, "Mythos-5": 0.36,
+		// OpenAI's (codex's) at their list prices: Sol 2 with a 0.05x cached read, GPT-5.6 Sol 5 with a 6x output, Luna 0.1, a new GPT as Sol.
+		"gpt-6.2-sol": 0.042, "gpt-5.6-sol": 0.1825, "gpt-6-luna": 0.0036, "gpt-7": 0.042,
 	} {
 		if got := Cost(model, tok, nil); math.Abs(got-want) > 1e-12 {
 			t.Errorf("%s: %v, want %v", model, got, want)

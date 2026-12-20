@@ -3,7 +3,9 @@ package usage
 import "strings"
 
 // What a token costs, by model and by kind. Only ratios enter a share, so these are list prices in USD per million
-// input tokens; output is 5x the input price, a cache write 1.25x and a cache read 0.1x except where CacheReadMult says otherwise.
+// input tokens; output is 5x the input price, a cache write 1.25x and a cache read 0.1x except where OutputMult and CacheReadMult say
+// otherwise. OpenAI's models (codex's) are at their standard prices up to 272,000 input tokens; a longer prompt costs more there, which
+// is not counted.
 
 // priceEntry is one pattern of the model id and its input price. The table runs most specific first: a model is priced by the first
 // pattern its id contains.
@@ -16,6 +18,9 @@ type priceEntry struct {
 var InputPrices = []priceEntry{
 	{"fable-5-2", 8}, {"mythos-5-2", 8}, {"fable-5-1", 10}, {"mythos-5-1", 10}, {"fable", 10}, {"mythos", 10},
 	{"opus-5-5", 4}, {"opus", 5}, {"sonnet-5-5", 2}, {"sonnet-5", 2}, {"sonnet", 3}, {"haiku", 1},
+	{"gpt-6.3-astra", 8}, {"gpt-6.2-astra", 8}, {"gpt-6.2-sol", 2}, {"gpt-6.1-sol", 2}, {"gpt-6.1-terra", 1},
+	{"gpt-6-astra", 10}, {"gpt-6-sol", 2}, {"gpt-6-luna", 0.1},
+	{"gpt-5.6-sol", 5}, {"gpt-5.6-terra", 2}, {"gpt-5.6-luna", 0.2}, {"gpt-5.5", 5}, {"gpt", 2},
 }
 
 // DefaultPattern prices a model that matches none.
@@ -24,7 +29,11 @@ const DefaultPattern = "sonnet"
 // CacheReadMult is a cache read as a multiple of the input price where it is not 0.1x.
 var CacheReadMult = map[string]float64{
 	"opus-5-5": 0.05, "sonnet-5-5": 0.05, "fable-5-2": 0.025, "mythos-5-2": 0.025, "fable-5-1": 0.025, "mythos-5-1": 0.025,
+	"gpt-6.3-astra": 0.05, "gpt-6.2-astra": 0.05, "gpt-6.2-sol": 0.05, "gpt-6.1-sol": 0.05, "gpt-6.1-terra": 0.05, "gpt": 0.05,
 }
+
+// OutputMult is output (and thinking) as a multiple of the input price where it is not 5x.
+var OutputMult = map[string]float64{"gpt-5.6-sol": 6, "gpt-5.6-terra": 6, "gpt-5.6-luna": 6, "gpt-5.5": 6}
 
 // Kinds in the order token_calls keeps them, with their multiple of the model's input price.
 var kindMult = []struct {
@@ -87,8 +96,13 @@ func ClassCosts(model string, t Tokens, table []priceEntry) map[string]float64 {
 	out := map[string]float64{}
 	for _, k := range kindMult {
 		m := k.Mult
-		if k.Kind == "cr" {
+		switch k.Kind {
+		case "cr":
 			if r, ok := CacheReadMult[pat]; ok {
+				m = r
+			}
+		case "out", "thinking":
+			if r, ok := OutputMult[pat]; ok {
 				m = r
 			}
 		}

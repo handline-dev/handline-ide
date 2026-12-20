@@ -92,3 +92,19 @@ func TestARunnersOlderFiguresDoNotHideATurnOnTheMaster(t *testing.T) {
 		t.Fatalf("one tick asked %v", r.m.asked)
 	}
 }
+
+// A codex Pro account's one window is its week: the reading carries an empty 5-hour window first, so the week reads as its longest and
+// the 5-hour one as none on this plan.
+func TestACodexPlanWithOnlyAWeekReadsAsNoFiveHourWindow(t *testing.T) {
+	m := &Meter{Home: codexAccount(t, "rollout-week.jsonl"), Now: func() time.Time { return time.Unix(1797207900, 0) }}
+	r, _ := m.Read(context.Background(), "cx")
+	if r == nil || len(r.Windows) != 2 || r.Windows[0].Minutes != FiveHourMinutes || r.Windows[0].Pct != nil ||
+		r.Windows[1].Minutes != SevenDayMinutes || *r.Windows[1].Pct != 12 {
+		t.Fatalf("%+v", r)
+	}
+	// The free plan's one window is its day, and it has its own limits: it stays as codex gave it.
+	m = &Meter{Home: codexAccount(t, "rollout-limits.jsonl"), Now: func() time.Time { return time.Unix(1797207900, 0) }}
+	if r, _ := m.Read(context.Background(), "cx"); r == nil || len(r.Windows) != 1 || r.Windows[0].Minutes != 1440 {
+		t.Fatalf("free: %+v", r)
+	}
+}

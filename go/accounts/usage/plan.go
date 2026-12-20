@@ -5,10 +5,13 @@ import "sort"
 // What the plans cost, as plan money: each account's monthly fee turned into a weekly budget, of which the week's percent used is spent.
 // Token list prices never size it; they only split an account's plan money between the agents that used it.
 
-// PlanFee is a plan's monthly fee in US dollars as Anthropic lists it: Pro 20, Max 100, Ultra (claude's max_20x tier) 200. 0 for a plan
-// with no listed fee (team, enterprise) or none recorded.
-func PlanFee(subscription, tier string) float64 {
-	switch PlanName(subscription, tier) {
+// PlanFee is a plan's monthly fee in US dollars as its vendor lists it: for claude Pro 20, Max 100, Ultra (claude's max_20x tier) 200;
+// for codex as codexPlans has it. 0 for a plan with no listed fee (team, enterprise) or none recorded.
+func PlanFee(vendor, subscription, tier string) float64 {
+	if vendor == codexVendor {
+		return codexPlans[subscription].fee
+	}
+	switch PlanName(vendor, subscription, tier) {
 	case "Ultra":
 		return 200
 	case "Max":
@@ -26,11 +29,11 @@ const MaxFee = 100_000
 func WeekBudget(fee float64) float64 { return fee * 12 / 52 }
 
 // FeeOf is the account's monthly fee: the one set on its row (plan_fee), else its plan's.
-func (c Config) FeeOf(acct, subscription, tier string) float64 {
+func (c Config) FeeOf(acct, vendor, subscription, tier string) float64 {
 	if v, ok := num(c["plan_fee_"+acct]); ok {
 		return v
 	}
-	return PlanFee(subscription, tier)
+	return PlanFee(vendor, subscription, tier)
 }
 
 // AccountBudget is one account's week in plan money.
@@ -40,7 +43,7 @@ type AccountBudget struct {
 	WeekUSD       float64
 	// UsedPct is the week's percent used now; nil with no reading. A week whose reset has passed is 0.
 	UsedPct *float64
-	// FiveHour is whether its reading carries a 5-hour window: an Ultra account has none.
+	// FiveHour is whether its reading carries a 5-hour window: an Ultra account has none, nor a codex Pro one.
 	FiveHour bool
 	// Extra is its extra usage (extra.go), beside the plan money and never in it; nil when unknown.
 	Extra *Extra

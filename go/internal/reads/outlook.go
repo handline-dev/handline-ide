@@ -276,7 +276,8 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 // accountBudget is a metered account's week in plan money, as stats.outlook's budget shows it.
 func (e *Env) accountBudget(cfg usage.Config, a string, st *usage.AccountStatus, now int64) usage.AccountBudget {
 	sub, tier := team.Accounts{Home: e.Home}.RecordedPlan(a)
-	b := usage.BudgetOf(st, usage.PlanName(sub, tier), cfg.FeeOf(a, sub, tier), now)
+	vendor := team.AccountVendor(e.Home, a)
+	b := usage.BudgetOf(st, usage.PlanName(vendor, sub, tier), cfg.FeeOf(a, vendor, sub, tier), now)
 	b.Account = a
 	return b
 }

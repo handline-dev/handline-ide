@@ -7,6 +7,8 @@ type Limits struct {
 	At      int64
 	Windows []LimitWindow
 	Reached string
+	// Plan is the plan the vendor named with them ("" none): codex's plan_type, such as plus or prolite.
+	Plan string
 }
 
 // LimitWindow is one window of Limits: its length, how much of it is used, and its reset (0 unknown).

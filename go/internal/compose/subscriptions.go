@@ -72,10 +72,18 @@ func (p vendorPlans) Recorded(acct string) (string, bool) {
 	return team.Accounts{Home: p.home}.RecordedSubscriptionType(acct)
 }
 
-// Refresh reads the account's subscription type anew from the claude CLI: a reading that cannot be taken leaves what is recorded.
+// Refresh reads the account's subscription type anew: from the claude CLI, or for another tool from the plan its CLI wrote with its last
+// limits (codex's plan_type), which asks no process. A reading that cannot be taken leaves what is recorded.
 func (p vendorPlans) Refresh(acct string) (string, error) {
 	recorded, _ := p.Recorded(acct)
-	if !(team.Accounts{Home: p.home}).LoggedIn(acct) || team.AccountVendor(p.home, acct) != team.DefaultVendor {
+	if team.AccountVendor(p.home, acct) != team.DefaultVendor {
+		l, ok := team.AccountLimits(p.home, acct)
+		if !ok || l.Plan == "" {
+			return recorded, nil
+		}
+		return l.Plan, p.record(acct, l.Plan, "")
+	}
+	if !(team.Accounts{Home: p.home}).LoggedIn(acct) {
 		return recorded, nil
 	}
 	dir, err := team.AccountConfigDir(p.home, acct)
@@ -105,10 +113,15 @@ func (p vendorPlans) Refresh(acct string) (string, error) {
 	if err != nil || json.Unmarshal(out, &data) != nil || data.Sub == "" {
 		return recorded, nil
 	}
+	return data.Sub, p.record(acct, data.Sub, team.RateLimitTier(dir))
+}
+
+// record keeps the account's subscription type and rate-limit tier in its subscription.json.
+func (p vendorPlans) record(acct, sub, tier string) error {
 	f := filepath.Join(paths.AccountDir(p.home, acct), "subscription.json")
-	rec, _ := json.Marshal(map[string]any{"subscriptionType": data.Sub, "rateLimitTier": team.RateLimitTier(dir), "recorded_at": time.Now().Unix()})
+	rec, _ := json.Marshal(map[string]any{"subscriptionType": sub, "rateLimitTier": tier, "recorded_at": time.Now().Unix()})
 	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-		return "", err
+		return err
 	}
-	return data.Sub, os.WriteFile(f, rec, 0o644)
+	return os.WriteFile(f, rec, 0o644)
 }

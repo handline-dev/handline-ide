@@ -115,7 +115,9 @@ func (m *Meter) Local(acct string) bool {
 
 // localReading is the limits the account's CLI wrote into its own files after its last turn here, nil when none are there yet. It stands
 // as of now: the figures move only with a turn, and the turn writes the next ones. One taken on another machine is written there, so the
-// reading says when its figures were given, and the newest stand (usage.Record).
+// reading says when its figures were given, and the newest stand (usage.Record). A plan with no 5-hour limit (a codex Pro plan, whose one
+// window is its week) carries an empty 5-hour window first, as claude's answer for an Ultra does, so its week reads as its longest and
+// the 5-hour one as none on this plan, not as unread.
 func (m *Meter) localReading(acct string) *usage.Reading {
 	l, ok := team.AccountLimits(m.Home, acct)
 	if !ok {
@@ -123,6 +125,9 @@ func (m *Meter) localReading(acct string) *usage.Reading {
 	}
 	now := m.now().Unix()
 	r := &usage.Reading{Account: acct, At: now, Said: min(l.At, now)}
+	if len(l.Windows) == 1 && l.Windows[0].Minutes > FiveHourMinutes && usage.CodexWeekOnly(l.Plan) {
+		r.Windows = append(r.Windows, usage.ReadingWindow{Minutes: FiveHourMinutes})
+	}
 	for _, w := range l.Windows {
 		r.Windows = append(r.Windows, usage.ReadingWindow{Minutes: w.Minutes, Pct: pctOf(w.Pct), Reset: w.Reset})
 	}

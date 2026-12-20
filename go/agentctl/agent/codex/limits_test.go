@@ -40,7 +40,7 @@ func TestTheReadingIsTheNewestRolloutsLastRateLimits(t *testing.T) {
 	placeRollout(t, home, "2026/12/12", "rollout-limits.jsonl", now)
 	l, ok := Account{}.Limits(home)
 	want := []agent.LimitWindow{{Minutes: 1440, Pct: 0, Reset: 1797294213}}
-	if !ok || l.Reached != "" || len(l.Windows) != 1 || l.Windows[0] != want[0] || l.At != 1797207816 {
+	if !ok || l.Reached != "" || len(l.Windows) != 1 || l.Windows[0] != want[0] || l.At != 1797207816 || l.Plan != "free" {
 		t.Fatalf("%v %+v", ok, l)
 	}
 

@@ -394,7 +394,8 @@ func (v *accountView) addUsage(acct map[string]any, a string, ld *usage.Load) {
 		burn = ld.Burn
 	}
 	var plan any
-	if p := usage.PlanName((team.Accounts{Home: v.e.Home}).RecordedPlan(a)); p != "" {
+	sub, tier := team.Accounts{Home: v.e.Home}.RecordedPlan(a)
+	if p := usage.PlanName(team.AccountVendor(v.e.Home, a), sub, tier); p != "" {
 		plan = p
 	}
 	var ctx, age any

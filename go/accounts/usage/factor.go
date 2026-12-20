@@ -86,9 +86,16 @@ type AccountFactors struct {
 	Scale float64 `json:"plan_scale"`
 }
 
-// PlanScale is a plan's weekly usage relative to Pro: Max is 5, Ultra (claude's max_20x tier) 10, as Anthropic lists them. The rate-limit
-// tier tells the two apart; a Max with no tier is taken as Max.
-func PlanScale(subscription, tier string) float64 {
+// PlanScale is a plan's weekly usage relative to its vendor's base plan. For claude, relative to Pro: Max is 5, Ultra (claude's max_20x
+// tier) 10, as Anthropic lists them; the rate-limit tier tells the two apart, and a Max with no tier is taken as Max. For codex, relative
+// to Plus, as codexPlans has it.
+func PlanScale(vendor, subscription, tier string) float64 {
+	if vendor == codexVendor {
+		if s := codexPlans[subscription].scale; s > 0 {
+			return s
+		}
+		return 1
+	}
 	switch {
 	case strings.Contains(tier, "max_20x"):
 		return 10
@@ -98,11 +105,14 @@ func PlanScale(subscription, tier string) float64 {
 	return 1
 }
 
-// PlanName is the plan as Anthropic names it now, from what claude reports: the 20x Max plan was renamed Ultra and the 5x one is just
-// Max, while claude still says subscription "max" with tier "default_claude_max_20x" or "default_claude_max_5x". A Max with no tier is
-// taken as Max, as PlanScale takes it. Any other subscription ("pro", "team", "enterprise") is its own word capitalized; ""
-// when none is recorded.
-func PlanName(subscription, tier string) string {
+// PlanName is the plan as its vendor names it now. For codex, the name codexPlans gives its plan_type. For claude, from what claude
+// reports: the 20x Max plan was renamed Ultra and the 5x one is just Max, while claude still says subscription "max" with tier
+// "default_claude_max_20x" or "default_claude_max_5x". A Max with no tier is taken as Max, as PlanScale takes it. Any other subscription
+// ("pro", "team", "enterprise") is its own word capitalized; "" when none is recorded.
+func PlanName(vendor, subscription, tier string) string {
+	if p, ok := codexPlans[subscription]; ok && vendor == codexVendor {
+		return p.name
+	}
 	switch {
 	case strings.Contains(tier, "max_20x"):
 		return "Ultra"
@@ -114,9 +124,11 @@ func PlanName(subscription, tier string) string {
 	return strings.ToUpper(subscription[:1]) + subscription[1:]
 }
 
-// FactorsOf are every account's factors from its stretches' dollars-per-point values (newest last) and plan scales. An account with
-// FactorOwnAfter of its own takes their recent median; else the pooled median (every account's values in Pro units) times its scale.
-func FactorsOf(short, long map[string][]float64, scale map[string]float64) map[string]AccountFactors {
+// FactorsOf are every account's factors from its stretches' dollars-per-point values (newest last), plan scales and vendors. An account
+// with FactorOwnAfter of its own takes their recent median; else the pooled median of the accounts of its own vendor (their values in
+// units of the vendor's base plan) times its scale: one vendor's dollars buy another's points at no known rate, so neither borrows the
+// other's.
+func FactorsOf(short, long map[string][]float64, scale map[string]float64, vendor map[string]string) map[string]AccountFactors {
 	one := func(per map[string][]float64, acct string) Factor {
 		own := per[acct]
 		if len(own) >= FactorOwnAfter {
@@ -124,6 +136,9 @@ func FactorsOf(short, long map[string][]float64, scale map[string]float64) map[s
 		}
 		var pool []float64
 		for a, vs := range per {
+			if vendor[a] != vendor[acct] {
+				continue
+			}
 			for _, v := range recent(vs) {
 				pool = append(pool, v/scaleOf(scale, a))
 			}
@@ -205,10 +220,10 @@ func perPoint(q db.Q, readings map[string][]WindowReading, table []priceEntry) (
 	return out, nil
 }
 
-// planScale is the account's plan scale from its recorded plan.
+// planScale is the account's plan scale from its vendor and recorded plan.
 func (e *Env) planScale(acct string) float64 {
 	sub, tier := team.Accounts{Home: e.Home}.RecordedPlan(acct)
-	return PlanScale(sub, tier)
+	return PlanScale(team.AccountVendor(e.Home, acct), sub, tier)
 }
 
 // RefreshFactors recomputes every account's factors from the last FactorWindowS of samples and keeps them in the meta table, at most
@@ -237,14 +252,13 @@ func (e *Env) RefreshFactors(q db.Q, now int64, force bool) error {
 	if err != nil {
 		return err
 	}
-	scale := map[string]float64{}
-	for acct := range shortR {
-		scale[acct] = e.planScale(acct)
+	scale, vendor := map[string]float64{}, map[string]string{}
+	for _, rs := range []map[string][]WindowReading{shortR, longR} {
+		for acct := range rs {
+			scale[acct], vendor[acct] = e.planScale(acct), team.AccountVendor(e.Home, acct)
+		}
 	}
-	for acct := range longR {
-		scale[acct] = e.planScale(acct)
-	}
-	b, err := json.Marshal(map[string]any{"at": now, "accounts": FactorsOf(short, long, scale)})
+	b, err := json.Marshal(map[string]any{"at": now, "accounts": FactorsOf(short, long, scale, vendor)})
 	if err != nil {
 		return err
 	}

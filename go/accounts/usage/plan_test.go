@@ -16,15 +16,28 @@ func TestAPlanFeeIsTheListedOneUnlessTheAccountSetsItsOwn(t *testing.T) {
 		{"pro", "", 20, 1}, {"max", "default_claude_max_5x", 100, 5}, {"max", "", 100, 5},
 		{"max", "default_claude_max_20x", 200, 10}, {"team", "", 0, 1}, {"", "", 0, 1},
 	} {
-		if PlanFee(c.sub, c.tier) != c.fee || PlanScale(c.sub, c.tier) != c.scale {
-			t.Errorf("%s %s: fee %v scale %v, want %v %v", c.sub, c.tier, PlanFee(c.sub, c.tier), PlanScale(c.sub, c.tier), c.fee, c.scale)
+		if PlanFee("claude", c.sub, c.tier) != c.fee || PlanScale("claude", c.sub, c.tier) != c.scale {
+			t.Errorf("%s %s: fee %v scale %v, want %v %v", c.sub, c.tier, PlanFee("claude", c.sub, c.tier), PlanScale("claude", c.sub, c.tier), c.fee, c.scale)
+		}
+	}
+	// A codex account's plan is ChatGPT's, by the plan_type codex writes: its "pro" is Pro 200, not claude's Pro.
+	for _, c := range []struct {
+		sub, name  string
+		fee, scale float64
+	}{
+		{"plus", "Plus", 20, 1}, {"prolite", "Pro 100", 100, 5}, {"pro", "Pro 200", 200, 10}, {"promax", "Pro 500", 500, 25},
+		{"team", "Business", 25, 1}, {"free", "Free", 0, 1}, {"enterprise", "Enterprise", 0, 1}, {"", "", 0, 1},
+	} {
+		if PlanFee("codex", c.sub, "") != c.fee || PlanScale("codex", c.sub, "") != c.scale || PlanName("codex", c.sub, "") != c.name {
+			t.Errorf("codex %q: fee %v scale %v name %q, want %v %v %q", c.sub, PlanFee("codex", c.sub, ""), PlanScale("codex", c.sub, ""),
+				PlanName("codex", c.sub, ""), c.fee, c.scale, c.name)
 		}
 	}
 	if !eq6(WeekBudget(200), 46.153846) || !eq6(WeekBudget(20), 4.615385) {
 		t.Errorf("a week of a fee: %v %v", WeekBudget(200), WeekBudget(20))
 	}
 	cfg := Config{"plan_fee_b": 150.0}
-	if cfg.FeeOf("b", "pro", "") != 150 || cfg.FeeOf("a", "pro", "") != 20 {
+	if cfg.FeeOf("b", "claude", "pro", "") != 150 || cfg.FeeOf("a", "claude", "pro", "") != 20 || cfg.FeeOf("a", "codex", "pro", "") != 200 {
 		t.Error("an account's own fee wins over its plan's")
 	}
 }

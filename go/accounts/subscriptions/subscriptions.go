@@ -263,7 +263,7 @@ func (e *Env) SweepPlans() error {
 		}
 		// An account asked before its first login landed (asked as it was added, the login still in the browser) is asked again as
 		// soon as the login is written, not an hour later.
-		// Only claude reports a plan: another vendor's token refresh asks nothing new.
+		// Only claude's plan comes with its login: another vendor's (codex's) comes with its turns, so a token refresh asks nothing new.
 		if at > 0 && !recorded[a] && team.AccountVendor(e.Home, a) == team.DefaultVendor && (team.Accounts{Home: e.Home}).LoggedInSince(a, at) {
 			at = 0
 		}

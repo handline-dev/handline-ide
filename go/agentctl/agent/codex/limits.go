@@ -45,7 +45,7 @@ func (Account) Limits(configDir string) (agent.Limits, bool) {
 			return false
 		}
 		r := rec.Payload.RateLimits
-		out = agent.Limits{At: rec.Timestamp.Unix()}
+		out = agent.Limits{At: rec.Timestamp.Unix(), Plan: r.PlanType}
 		if r.ReachedType != nil {
 			out.Reached = *r.ReachedType
 		}
@@ -63,6 +63,7 @@ type rateLimits struct {
 	Primary     *rateWindow `json:"primary"`
 	Secondary   *rateWindow `json:"secondary"`
 	ReachedType *string     `json:"rate_limit_reached_type"`
+	PlanType    string      `json:"plan_type"`
 }
 
 type rateWindow struct {

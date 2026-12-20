@@ -50,7 +50,7 @@ func TestAnAccountTakesItsOwnFactorAfterFiveStretchesAndThePooledOneScaledByItsP
 		"none": nil,
 	}
 	scale := map[string]float64{"pro": 1, "max": 20, "new": 5, "none": 1}
-	got := FactorsOf(short, map[string][]float64{}, scale)
+	got := FactorsOf(short, map[string][]float64{}, scale, map[string]string{})
 	check := func(acct string, f Factor, usd float64, source string, n int) {
 		t.Helper()
 		if math.Abs(f.USDPerPct-usd) > 1e-9 || f.Source != source || f.Samples != n {
@@ -63,6 +63,25 @@ func TestAnAccountTakesItsOwnFactorAfterFiveStretchesAndThePooledOneScaledByItsP
 	check("new", got["new"].Short, 5, FactorPooled, 1)
 	check("none", got["none"].Short, 1, FactorPooled, 0)
 	check("pro week", got["pro"].Long, 0, FactorNone, 0)
+}
+
+// The pool is per vendor: a new codex account borrows only codex accounts' factors, and a new claude account none of theirs.
+func TestEachVendorPoolsItsOwnFactors(t *testing.T) {
+	short := map[string][]float64{
+		"pro":    {1, 1, 1, 1, 1},
+		"plus":   {0.2, 0.2, 0.2, 0.2, 0.2},
+		"newpro": {},
+		"newcx":  {},
+	}
+	scale := map[string]float64{"pro": 1, "plus": 1, "newpro": 5, "newcx": 10}
+	vendor := map[string]string{"pro": "claude", "newpro": "claude", "plus": "codex", "newcx": "codex"}
+	got := FactorsOf(short, map[string][]float64{}, scale, vendor)
+	if f := got["newpro"].Short; f.Source != FactorPooled || math.Abs(f.USDPerPct-5) > 1e-9 {
+		t.Errorf("claude: %+v, want 5 pooled from claude alone", f)
+	}
+	if f := got["newcx"].Short; f.Source != FactorPooled || math.Abs(f.USDPerPct-2) > 1e-9 {
+		t.Errorf("codex: %+v, want 2 pooled from codex alone", f)
+	}
 }
 
 func TestThePlanScaleComesFromTheTierTheVendorRecords(t *testing.T) {
@@ -89,8 +108,8 @@ func TestThePlanScaleComesFromTheTierTheVendorRecords(t *testing.T) {
 	} {
 		write(c.oauth)
 		tier := team.RateLimitTier(dir)
-		if tier != c.tier || PlanScale(c.sub, tier) != c.scale {
-			t.Errorf("%v: tier %q scale %v, want %q %v", c.oauth, tier, PlanScale(c.sub, tier), c.tier, c.scale)
+		if tier != c.tier || PlanScale("claude", c.sub, tier) != c.scale {
+			t.Errorf("%v: tier %q scale %v, want %q %v", c.oauth, tier, PlanScale("claude", c.sub, tier), c.tier, c.scale)
 		}
 	}
 	if team.RateLimitTier(filepath.Join(dir, "missing")) != "" {
@@ -141,7 +160,7 @@ func TestThePlanNameComesFromTheTier(t *testing.T) {
 		{"", "", ""},
 		{"", "default_claude_max_20x", "Ultra"},
 	} {
-		if got := PlanName(c.sub, c.tier); got != c.want {
+		if got := PlanName("claude", c.sub, c.tier); got != c.want {
 			t.Errorf("PlanName(%q, %q) = %q, want %q", c.sub, c.tier, got, c.want)
 		}
 	}
