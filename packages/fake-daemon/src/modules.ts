@@ -13,7 +13,7 @@ import type { FakeDocs } from '#src/docs.ts';
 import type { Conn } from '#src/conn.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
-import { badRequest, invalidParams } from '#src/errors.ts';
+import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
 import type { Asker } from '#src/devicemay.ts';
 import { accountValue } from '#src/account-values.ts';
@@ -23,7 +23,7 @@ import { screenCall, type FakeCaptures } from '#src/screen.ts';
 import { checkConfig, regKnows, settingsRegCall } from '#src/settingsreg.ts';
 import { isAgentField, refuseAgentSetting, setAgentField } from '#src/settings.ts';
 import { keeperOf } from '#src/tempview.ts';
-import { toolsOf } from '#src/toolmodels.ts';
+import { toolOf, toolsOf } from '#src/toolmodels.ts';
 import { DEFAULTS } from '#src/settings-defaults.ts';
 import type { FakeScreens } from '#src/screens.ts';
 import type { FakeWebTabs } from '#src/webtabs.ts';
@@ -152,6 +152,32 @@ function fieldOrConfig({ d, method, p, ok }: Call): { value: unknown } | null {
   return (regKnows(key) ? settingsRegCall(d, method, p) : null) ?? { value: ok('Saved.') };
 }
 
+/** agent.move (and move_now, as agent.move) to another tool's account names the model it runs there, refused without one or with one that
+ * tool does not run; as the daemon, the model (and with it the tool) is written as the move runs: now for an agent not mid-turn, which
+ * the handler then moves; a kept move keeps it in pending_move. An account the fake does not know is left to the handler. */
+function moveModel({ d, method, p }: Call): null {
+  if (method !== 'agent.move' && method !== 'agent.move_now') return null;
+  if (p.model !== undefined && (typeof p.model !== 'string' || !p.model.trim()))
+    throw invalidParams('model is a model id, as agent.options lists it in tool_models', 'model');
+  const s = typeof p.agent === 'string' ? d.sessions.get(p.agent) : undefined;
+  if (!s) return null;
+  const kept = s.fx.view?.pending_move;
+  const named = typeof p.account === 'string' && p.account ? p.account : undefined;
+  if (!named && p.model !== undefined) throw invalidParams('model goes with the account it runs on', 'model');
+  const account = named ?? kept?.to;
+  const model = named ? p.model?.trim() : kept?.model;
+  const to = d.accounts.list().accounts.find((a) => a.name === account)?.vendor;
+  if (!account || !to) return null;
+  if (!model) {
+    if (to !== (s.settings.vendor ?? 'claude')) throw refused({ gate: 'state', reason: `${account} runs another tool: name the model` });
+    return null;
+  }
+  if (toolOf(model) !== to) throw refused({ gate: 'state', reason: `${account} does not run model '${model}'` });
+  if (s.state === 'running') return null; // a kept move writes it when it runs
+  setAgentField({ s, keeper: s, key: 'model', value: model, tools: [to] });
+  return null;
+}
+
 /** The rest of the settings; an agent given a look is told of on its feed. */
 function settingOrLook({ d, method, p }: Call): { value: unknown } | null {
   const said = settingsRegCall(d, method, p);
@@ -182,6 +208,7 @@ const AREAS: Area[] = [
   lendSetting,
   rowSetting,
   fieldOrConfig,
+  moveModel,
   ({ d, method, p, ok }) => (method === 'setting.set' ? d.spaces.setting(p, ok) : null),
   ({ d, c, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };

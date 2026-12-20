@@ -67,3 +67,36 @@ export function toolMove(model: string, own: string, tools: string[]): { refusal
     };
   return { to };
 }
+
+const FAMILIES = ['fable', 'mythos', 'opus', 'sonnet', 'haiku'];
+
+/** A tool's short list (all its models when none is short), most capable first: Claude Code's by family, any other's in list order. */
+function tiers(tool: string): ToolModel[] {
+  const all = TOOL_MODELS.filter((m) => m.tool === tool);
+  const short = all.filter((m) => m.short);
+  const out = short.length ? short : all;
+  const rank = (m: ToolModel) => (FAMILIES.includes(m.family) ? FAMILIES.indexOf(m.family) : FAMILIES.length);
+  return tool === 'claude' ? [...out].sort((a, b) => rank(a) - rank(b)) : out;
+}
+
+/** AgentOptions.move_models, as the Go daemon's MoveModel: for each of tools but own, the model at the place in its tiers that model
+ * has in own's (the last when it has fewer, the first when model is not among own's), with effort kept when that model takes it. */
+export function moveModels(
+  agent: { own: string; model: string; effort: string },
+  tools: string[],
+): { tool: string; model: string; effort: string }[] {
+  const { own, model, effort } = agent;
+  const family = listed(idOf(model))?.family ?? idOf(model);
+  const place = Math.max(
+    0,
+    tiers(own).findIndex((m) => m.family === family),
+  );
+  return tools
+    .filter((t) => t !== own)
+    .flatMap((tool) => {
+      const theirs = tiers(tool);
+      if (!theirs.length) return [];
+      const pick = theirs[Math.min(place, theirs.length - 1)];
+      return [{ tool, model: pick.id, effort: pick.efforts.includes(effort) ? effort : pick.default_effort }];
+    });
+}

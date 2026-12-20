@@ -103,7 +103,8 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (typeof p.account !== 'string' || !p.account) throw badRequest('account names an account', 'account');
     // As the daemon: a move asked mid-turn is kept and runs when the turn ends.
     if (s.state === 'running') {
-      s.fx.view = { ...s.fx.view, pending_move: { to: p.account, since: new Date().toISOString(), phase: 'scheduled' } };
+      const model = typeof p.model === 'string' ? { model: p.model.trim() } : {};
+      s.fx.view = { ...s.fx.view, pending_move: { to: p.account, ...model, since: new Date().toISOString(), phase: 'scheduled' } };
       script.setState(s, s.state, actor);
       return script.accepted('Kept until the turn ends.');
     }
@@ -123,9 +124,13 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'agent.move_now': (h) => {
     const { p, actor, script, agent } = h;
     const s = agent();
-    const to = typeof p.account === 'string' && p.account ? p.account : s.fx.view?.pending_move?.to;
+    const kept = s.fx.view?.pending_move;
+    const named = typeof p.account === 'string' && p.account ? p.account : undefined;
+    const to = named ?? kept?.to;
     if (!to) throw badRequest('account names an account', 'account');
-    s.fx.view = { ...s.fx.view, pending_move: { to, since: new Date().toISOString(), phase: 'stopping' } };
+    const given = typeof p.model === 'string' ? p.model.trim() : undefined;
+    const model = named ? given : kept?.model;
+    s.fx.view = { ...s.fx.view, pending_move: { to, ...(model ? { model } : {}), since: new Date().toISOString(), phase: 'stopping' } };
     script.setState(s, s.state, actor);
     return script.accepted('Stopping the turn.');
   },

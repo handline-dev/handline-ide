@@ -7,7 +7,7 @@ import { assignLooks } from '#src/looks.ts';
 import { identOf, segment } from '#src/names.ts';
 import { newSession, view, type Session, type TaskCounter } from '#src/session.ts';
 import { EFFORTS } from '#src/settings-defaults.ts';
-import { TOOL_MODELS, toolsOf } from '#src/toolmodels.ts';
+import { moveModels, TOOL_MODELS, toolsOf } from '#src/toolmodels.ts';
 import type { FakeWorktrees } from '#src/worktrees.ts';
 
 /** What the workroom needs of the daemon that hosts it: its topics, its agents and the repos and worktrees of its admin surface. */
@@ -83,7 +83,7 @@ export class FakeWork {
     const accounts = this.host.accounts.list().accounts;
     return {
       tool_models: TOOL_MODELS.map((m) => ({ ...m })),
-      ...(s ? { tools: toolsOf(accounts, s.settings.vendor ?? 'claude') } : {}),
+      ...(s ? this.moves(s, accounts) : {}),
       repos: admin.worktrees.repos.map((r) => ({ ...r })),
       roles: [...new Set([...sessions.values()].map((s) => s.fx.role))].map((r) => ({ name: r, description: ROLE_NOTES[r] ?? r })),
       models: MODELS,
@@ -91,6 +91,16 @@ export class FakeWork {
       efforts: [...EFFORTS],
       accounts: accounts.map((a) => ({ name: a.name, login_state: a.login_state })),
       default_names: Object.fromEntries(this.host.spaces.list().map((w) => [w.key, this.host.spaces.defaultName(w.key)])),
+    };
+  }
+
+  /** An agent's tools it may move to, and the model a move to each other one starts on. */
+  private moves(s: Session, accounts: { vendor?: string; login_state: string }[]): Pick<AgentOptions, 'tools' | 'move_models'> {
+    const own = s.settings.vendor ?? 'claude';
+    const tools = toolsOf(accounts, own);
+    return {
+      tools,
+      move_models: moveModels({ own, model: s.settings.model || s.fx.model, effort: s.settings.effort || s.fx.effort }, tools),
     };
   }
 
