@@ -5,8 +5,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/testfiles"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
 
@@ -56,5 +58,19 @@ func TestRepoSetRefusals(t *testing.T) {
 	}
 	if !worktreesetup.Get(protected.New(r.home), repo).Empty() {
 		t.Fatal("a refused call wrote")
+	}
+}
+
+// A folder added to a workspace beside its default is a repo agents work in, so its setup can be set.
+func TestRepoSetTakesAFolderAddedToAWorkspace(t *testing.T) {
+	r := newRig(t)
+	teamtest.Set(t, r.home, "alice", "repo", t.TempDir())
+	added := testfiles.GitCheckout(t)
+	if err := team.NewRoster(r.home).AddFolder(teamtest.WorkspaceKey(t, r.home, "alice"), added); err != nil {
+		t.Fatal(err)
+	}
+	r.result(r.one("repo.set", fmt.Sprintf(`{"path":%q,"copy":[".env"],"request_id":"a1"}`, added)))
+	if got := worktreesetup.Get(protected.New(r.home), added); !slices.Equal(got.Copy, []string{".env"}) {
+		t.Fatalf("the added folder's setup: %+v", got)
 	}
 }

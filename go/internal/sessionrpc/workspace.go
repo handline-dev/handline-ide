@@ -84,6 +84,10 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	extra, setups, err := createFolders(params, on, folder, top)
+	if err != nil {
+		return nil, err
+	}
 	retake := "" // the key of a workspace a failed first start left behind, which this call starts again
 	if name == "" {
 		from := "workspace"
@@ -135,16 +139,14 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	var registered atomic.Bool // set beside this call, which a timed-out wait leaves running
 	res, err := e.operate(c, workspaceCreateKind, name, top, "", func() error {
-		if retake != "" { // again under the operation: another retry may have started it since
-			if kept, err := e.unstarted(retake, name, top); err != nil {
-				return err
-			} else if kept == "" {
-				return errors.New("workspace " + name + " exists already")
-			}
-		} else if _, err := e.Roster.CreateOn(name, top, machine, owner); err != nil {
+		ws, err := e.registerWorkspace(retake, name, top, machine, owner)
+		if err != nil {
 			return err
 		}
 		registered.Store(true)
+		if err := e.keepFolders(ws, extra, setups); err != nil {
+			return fmt.Errorf("workspace %s was made, but it was not started: %w", name, err)
+		}
 		if err := e.leadTexts(name, texts, by); err != nil {
 			return fmt.Errorf("workspace %s was made, but its lead's role and standing context were not kept, so it was not started: "+
 				"set them with agent.context.set, then start it: %w", name, err)
@@ -155,6 +157,20 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		undo(true)
 	}
 	return res, err
+}
+
+// registerWorkspace registers workspace name on top with its lead and is its key; retake, the key of a workspace a failed first start left,
+// is taken again instead, checked again under the operation since another retry may have started it.
+func (e *Env) registerWorkspace(retake, name, top, machine, owner string) (string, error) {
+	if retake == "" {
+		return e.Roster.CreateOn(name, top, machine, owner)
+	}
+	if kept, err := e.unstarted(retake, name, top); err != nil {
+		return "", err
+	} else if kept == "" {
+		return "", errors.New("workspace " + name + " exists already")
+	}
+	return retake, nil
 }
 
 // unstarted is the folder of workspace ws (its key) when a workspace.create on folder (or none given) may start it again: nothing in

@@ -242,20 +242,31 @@ func Remove(path string) (ok bool, why string) {
 	return true, ""
 }
 
-// Repos are the repositories the agents were told to work in (their workspace folders), each once, sorted.
+// Repos are the repositories agents work in: every agent's folder and every workspace's folders that are git checkouts, each once,
+// sorted.
 func Repos(home string) []string {
 	seen := map[string]bool{}
 	var out []string
+	keep := func(repo string) {
+		if repo != "" && !seen[repo] && gitrun.IsDir(repo) {
+			seen[repo] = true
+			out = append(out, repo)
+		}
+	}
 	roster := team.NewRoster(home)
 	for _, name := range paths.ListAgents(home) {
 		cfg, err := roster.Read(name)
 		if err != nil {
 			continue
 		}
-		if repo, _ := cfg["repo"].(string); repo != "" && !seen[repo] {
-			if gitrun.IsDir(repo) {
-				seen[repo] = true
-				out = append(out, repo)
+		repo, _ := cfg["repo"].(string)
+		keep(repo)
+	}
+	if roster.DB != nil {
+		fs, _ := team.WorkspaceFolders(roster.DB) // unreadable, the agents' folders stand alone
+		for _, f := range fs {
+			if team.IsGit(f) { // a plain folder has no worktrees to set up or tidy
+				keep(f)
 			}
 		}
 	}

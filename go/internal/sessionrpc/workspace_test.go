@@ -4,16 +4,21 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/testfiles"
 	"github.com/handline/handline/go/kit/wslock"
+	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
 
 func TestWorkspaceCreateMakesItsLeadOnTheCheckoutTopAndStartsIt(t *testing.T) {
@@ -283,5 +288,74 @@ func TestWorkspaceCreateNumbersANameAnotherFolderHas(t *testing.T) {
 	var n int
 	if err := r.e.DB.QueryRow("SELECT COUNT(*) FROM workspaces WHERE name LIKE 'app%'").Scan(&n); err != nil || n != 3 {
 		t.Fatalf("three workspaces: %d %v", n, err)
+	}
+}
+
+// workspace.create adds its other folders and keeps each folder's setup before the lead starts, so the lead's first worktree gets them; a
+// setup repo.set would refuse fails the operation, naming its folder.
+func TestWorkspaceCreateKeepsItsFoldersAndTheirSetupsBeforeTheLeadStarts(t *testing.T) {
+	r, _, c := createRig(t)
+	var repos []string
+	for range 3 {
+		repo, err := filepath.EvalSymlinks(testfiles.GitCheckout(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		repos = append(repos, repo)
+	}
+	if err := os.WriteFile(filepath.Join(repos[2], ".env"), []byte("KEY=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": repos[0], "folders": []any{repos[1]},
+		"setups": map[string]any{t.TempDir(): map[string]any{"script": "x"}}, "request_id": rid("wk0")}); badField(m) != "setups" {
+		t.Fatalf("a setup for no folder of the call: %v", m)
+	}
+
+	r.ctl.hold, r.ctl.entered = make(chan struct{}), make(chan struct{}, 1)
+	done := make(chan map[string]any, 1)
+	go func() {
+		done <- c.call("workspace.create", map[string]any{"name": "shop", "folder": repos[0], "folders": []any{repos[1], repos[2]},
+			"setups":     map[string]any{repos[0]: map[string]any{"script": "pnpm install"}, repos[2]: map[string]any{"copy": []any{".env"}}},
+			"request_id": rid("wk1")})
+	}()
+	select {
+	case <-r.ctl.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the lead's start never came")
+	}
+	_, wsID, _ := actor.Parse(teamtest.WorkspaceKey(t, r.e.Home, "shop"))
+	if fs, err := team.Folders(r.e.DB, wsID); err != nil || !slices.Equal(fs, repos) {
+		t.Errorf("the workspace's folders as the lead starts: %v %v", fs, err)
+	}
+	st := protected.New(r.e.Home)
+	if got := worktreesetup.Get(st, repos[0]); got.Script != "pnpm install" {
+		t.Errorf("the first folder's setup: %+v", got)
+	}
+	wt := t.TempDir() // the lead's first worktree in the third folder, set up as a spawn sets one up
+	worktreesetup.Run(repos[2], wt, worktreesetup.Get(st, repos[2]), time.Now(), time.Minute)
+	if b, err := os.ReadFile(filepath.Join(wt, ".env")); err != nil || string(b) != "KEY=1\n" {
+		t.Errorf("the lead's worktree gets the copy: %q %v", b, err)
+	}
+	close(r.ctl.hold)
+	result(t, <-done)
+	r.ctl.hold, r.ctl.entered = nil, nil
+
+	other, err := filepath.EvalSymlinks(testfiles.GitCheckout(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := c.call("workspace.create", map[string]any{"name": "web", "folder": other,
+		"setups": map[string]any{other: map[string]any{"copy": []any{"../x"}}}, "request_id": rid("wk2")})
+	e, _ := m["error"].(map[string]any)
+	if msg, _ := e["message"].(string); badField(m) != "setups" || !strings.Contains(msg, "the setup of "+other) {
+		t.Fatalf("a setup repo.set would refuse is refused before anything is made, naming its folder: %v", m)
+	}
+	inside := filepath.Join(other, "web")
+	if err := os.Mkdir(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "web", "folder": other, "folders": []any{inside},
+		"request_id": rid("wk3")}); badField(m) != "folders" {
+		t.Fatalf("a folder inside another of the call: %v", m)
 	}
 }

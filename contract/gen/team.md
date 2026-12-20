@@ -21,7 +21,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `github.connect_cancel` | member | yes | `login_id`, `request_id` | `Accepted` | `refused`, `not_found` | role | decided: cancel GitHub login |
 | `github.disconnect` | member | yes | `login`, `machine`, `request_id` | `Accepted` | `refused`, `not_found` | role, state | decided: disconnect GitHub |
 | `workspaces.list` | agent |  | none | `{workspaces}` | `bad_request` |  | `workspaces`, fed by workspaces |
-| `workspace.create` | member | yes | `name?`, `folder?`, `machine?`, `account?`, `role?`, `base?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create workspace |
+| `workspace.create` | member | yes | `name?`, `folder?`, `folders?`, `setups?`, `machine?`, `account?`, `role?`, `base?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create workspace |
 | `workspace.set` | owner | yes | `workspace`, `name?`, `add_folder?`, `remove_folder?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | authored: rename workspace |
 | `workspace.delete` | owner | yes | `workspace`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, dirty, worktree | decided: delete workspace |
 | `workspace.move` | owner | yes | `workspace`, `machine`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |

@@ -2,9 +2,9 @@ package team
 
 import "github.com/handline/handline/go/data/db"
 
-// OpenFolders are the folders a person opens files in by path: every workspace's folders, ~ expanded, and every worktree the pool keeps.
-func OpenFolders(q db.Q) ([]string, error) {
-	rows, err := q.Query("SELECT folder, added_folders FROM workspaces")
+// WorkspaceFolders are every workspace's folders, ~ expanded: each one's default first, then the ones added.
+func WorkspaceFolders(q db.Q) ([]string, error) {
+	rows, err := q.Query("SELECT folder, added_folders FROM workspaces ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -23,7 +23,13 @@ func OpenFolders(q db.Q) ([]string, error) {
 			out = append(out, expandUser(f))
 		}
 	}
-	if err := rows.Err(); err != nil {
+	return out, rows.Err()
+}
+
+// OpenFolders are the folders a person opens files in by path: every workspace's folders, ~ expanded, and every worktree the pool keeps.
+func OpenFolders(q db.Q) ([]string, error) {
+	out, err := WorkspaceFolders(q)
+	if err != nil {
 		return nil, err
 	}
 	wts, err := q.Query("SELECT path FROM worktree_folders")
