@@ -11,7 +11,7 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { Check, ChevronRight, LogOut, Pencil, Plus } from 'lucide-react';
+import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
@@ -20,7 +20,7 @@ import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
-import { hasUpdate, MASTER, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
+import { afterMain, hasUpdate, MASTER, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -63,11 +63,37 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
 
 function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   const lit = useLitDevice({ id: r.id, here: r.here });
-  const busy = [`on:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
+  const busy = [`on:${r.id}`, `revoke:${r.id}`].includes(q.pending ?? '');
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
-      <ClusterRow r={r} open={open} busy={busy} updating={q.pending === `update:${r.id}`} lit={lit} update={() => q.update(r)} />
+      <ClusterRow
+        r={r}
+        open={open}
+        busy={busy}
+        updating={q.pending === `update:${r.id}`}
+        afterMain={afterMain(r, q.rows)}
+        lit={lit}
+        update={() => q.update(r)}
+      />
     </ContextMenu>
+  );
+}
+
+/** Updates every machine the owner may update that has an update, each row then showing its own Updating; a refusal toasts as a row's does. */
+function UpdateAll({ q }: { q: Devices }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      await Promise.allSettled(q.updatable.map((r) => q.update(r)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button icon={<Download />} busy={busy} onClick={() => void run()}>
+      Update all
+    </Button>
   );
 }
 
@@ -80,6 +106,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name ?? '';
+  const owner = useHello()?.role === 'owner';
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
@@ -112,13 +139,19 @@ export function DevicesTab({ open: start }: { open?: string }) {
         </div>
       }
     >
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-8 items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
-        {!q.newest && !behind && q.rows.length > 0 && (
-          <span className="flex items-center gap-1 text-sm text-success">
-            <Check size={14} />
-            Latest
-          </span>
+        {q.updatable.length > 0 && owner ? (
+          <UpdateAll q={q} />
+        ) : (
+          !q.newest &&
+          !behind &&
+          q.rows.length > 0 && (
+            <span className="flex items-center gap-1 text-sm text-success">
+              <Check size={14} />
+              Latest
+            </span>
+          )
         )}
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}

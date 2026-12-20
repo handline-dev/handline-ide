@@ -10,6 +10,7 @@ import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
+import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { DeviceAccounts } from '#src/settings/DeviceAccounts.tsx';
 import { canUpdate, isSpare, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -67,14 +68,14 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             end={
               <>
                 {/* A reason of its version has the Update on its own row below. */}
-                {canUpdate(row) && !row.blockers.some((b) => b.kind === 'version') && (
-                  <Button
-                    busy={q.pending === `update:${row.id}`}
-                    disabled={q.pending !== null}
-                    onClick={() => void q.update(row).catch(refused)}
-                  >
-                    {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
-                  </Button>
+                {!row.blockers.some((b) => b.kind === 'version') && (
+                  <DeviceUpdate row={row} offer={canUpdate(row)}>
+                    {canUpdate(row) && (
+                      <Button disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
+                        {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
+                      </Button>
+                    )}
+                  </DeviceUpdate>
                 )}
                 {row.runner && (
                   <label className="flex items-center gap-2 text-sm text-muted">

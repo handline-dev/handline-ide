@@ -8,7 +8,6 @@ import { useHello, useThisDevice } from '@handline/app-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
-import { toast } from '#src/ui/toast.tsx';
 
 export const STALE_DAYS = 30;
 export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.now()): boolean =>
@@ -34,6 +33,10 @@ export type DeviceRow = {
   here: boolean;
   /** Its person is the caller: only they switch it. */
   mine: boolean;
+  /** The key of the person whose device it is; null for one paired before people had keys. */
+  person: string | null;
+  /** The caller may update it, as the daemon rules: their own device, or the owner on an owner's device. */
+  mayUpdate: boolean;
   /** Its switch; null for a device that runs nothing. */
   on: boolean | null;
   /** What stops it taking work (node.status blockers). */
@@ -63,6 +66,15 @@ export const isPaired = (r: DeviceRow): boolean => r.node?.id !== r.id;
 /** Whether an Update of it, pressed here, has a version to install. */
 export const hasUpdate = (r: DeviceRow): boolean => isPaired(r) && !!r.node?.update_to && r.node.update_to !== r.node.version;
 
+/** A machine level with the main while the main has a newer version to take: what it takes once the main has, else null. */
+export function afterMain(r: DeviceRow, rows: DeviceRow[]): { version: string; main: string } | null {
+  const main = rows.find((m) => m.master)?.node;
+  const next = main?.update_to || main?.app?.ready;
+  const mainMoves = !!main?.version && !!next && next !== main.version;
+  if (r.master || !r.online || !mainMoves || r.node?.version !== main.version) return null;
+  return { version: next.split('+')[0] ?? next, main: main.name };
+}
+
 /** The first thing a person must fix before agents start there. */
 export const toFix = (r: DeviceRow) => r.blockers.find((b) => !passesByItself(b));
 
@@ -85,7 +97,7 @@ export function deviceRows({
   devices: Device[];
   nodes: Node[];
   /** onMaster: the app runs on the master's machine, whatever device it paired as. */
-  opts: { me: string | null; here: string | null; onMaster?: boolean; now?: number };
+  opts: { me: string | null; here: string | null; onMaster?: boolean; now?: number; owner?: boolean };
 }): DeviceRow[] {
   const self = nodes.find((n) => n.self);
   const rows: DeviceRow[] = [];
@@ -99,6 +111,8 @@ export function deviceRows({
       master: true,
       here: opts.onMaster ?? !devices.some((d) => d.id === opts.here),
       mine: self.person === opts.me,
+      person: self.person,
+      mayUpdate: self.person === opts.me || !!opts.owner,
       on: self.on,
       blockers: self.blockers,
       state: stateOf(self.on, { online: true, heard: true }),
@@ -134,6 +148,8 @@ export function deviceRows({
       master: false,
       here: !opts.onMaster && d.id === opts.here,
       mine: !!d.person && d.person === opts.me,
+      person: d.person ?? null,
+      mayUpdate: (!!d.person && d.person === opts.me) || (d.role === 'owner' && !!opts.owner),
       on: switched,
       blockers: node?.blockers ?? [],
       state:
@@ -190,7 +206,9 @@ export function useDevices() {
   const nodes = useRead('node.status', {});
   const status = useRead('daemon.status', {});
   const here = useThisDevice() ?? null;
-  const me = useHello()?.caller.key ?? null;
+  const hello = useHello();
+  const me = hello?.caller.key ?? null;
+  const owner = hello?.role === 'owner';
   const revoke = useWrite('device.revoke');
   const update = useWrite('device.update');
   const makeMaster = useWrite('device.make_master');
@@ -200,7 +218,7 @@ export function useDevices() {
   const rows = deviceRows({
     devices: list.data?.devices ?? [],
     nodes: nodes.data?.nodes ?? [],
-    opts: { me, here, onMaster: useOnMaster() },
+    opts: { me, here, onMaster: useOnMaster(), owner },
   });
   const pending = usePendingOf(rows);
   /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */
@@ -229,10 +247,9 @@ export function useDevices() {
     canRename: isPaired,
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
-    update: (row: DeviceRow) =>
-      said(() => update.mutateAsync({ device: row.id })).then(() => {
-        toast(`Updating ${row.name}`, { tone: 'info' });
-      }),
+    update: (row: DeviceRow) => said(() => update.mutateAsync({ device: row.id })),
+    /** The rows Update all updates: online, with an update, the caller's to update. */
+    updatable: rows.filter((r) => r.online && r.mayUpdate && hasUpdate(r)),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
     makeMaster: (row: DeviceRow) =>

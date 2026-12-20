@@ -5,6 +5,7 @@ import { useMe } from '@handline/app-react';
 import { ChevronDown, ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
+import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -77,16 +78,13 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
       return <AccountLink b={b} cluster={cluster} />;
     case 'version':
       return (
-        canUpdate(row) && (
-          <Button
-            icon={<RefreshCw />}
-            busy={q.pending === `update:${row.id}`}
-            disabled={q.pending !== null}
-            onClick={() => void q.update(row).catch(refused)}
-          >
-            Update
-          </Button>
-        )
+        <DeviceUpdate row={row} offer={canUpdate(row)}>
+          {canUpdate(row) && (
+            <Button icon={<RefreshCw />} disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
+              Update
+            </Button>
+          )}
+        </DeviceUpdate>
       );
     case 'cli':
       return (
