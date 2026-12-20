@@ -32,6 +32,8 @@
   --color-fault: var(--danger);
   --color-idle: var(--muted);
   /* The terminal: dark in both schemes, as the shared palette has it. */
+  /* Claude's own mark colour, the same in both themes. */
+  --color-claude: #d97757;
   --color-term-bg: var(--term-bg);
   --color-term-ink: var(--term-ink);
   /* Telling agents apart in a chart (where a task's time went): six hues, none of them a state's colour. */

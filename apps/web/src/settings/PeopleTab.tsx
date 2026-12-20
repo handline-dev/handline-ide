@@ -16,6 +16,7 @@ import { clockTime, day } from '@handline/app-core/shared';
 import { useClusterName } from '#src/connection/clusters.tsx';
 import { usePeople, usePeopleWrites, inviteState, type PersonRow } from '#src/settings/data/people.ts';
 import type { Person } from '@handline/client';
+import { YourGithub } from '#src/usage/GithubAccount.tsx';
 
 const ROW = 'flex items-center gap-3 border-b border-border py-2.5 text-sm';
 const NAME = 'flex min-w-0 flex-1 items-center gap-2';
@@ -152,6 +153,7 @@ export function PeopleTab() {
           ))}
         </ul>
       )}
+      <YourGithub />
     </SettingsPage>
   );
 }

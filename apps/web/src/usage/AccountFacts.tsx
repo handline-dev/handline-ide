@@ -61,11 +61,9 @@ export function AccountFacts({
     >
       <div className="flex min-w-0 flex-col @md:w-40 @md:shrink-0 @4xl:w-48">
         <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
-          {a.vendor === 'codex' && (
-            <span title="Codex">
-              <ToolLogo tool="codex" size={14} />
-            </span>
-          )}
+          <span title={a.vendor === 'codex' ? 'Codex' : 'Claude'}>
+            <ToolLogo tool={a.vendor} size={14} brand />
+          </span>
           <span className="truncate">{a.label}</span>
           {onRename && (
             <IconButton

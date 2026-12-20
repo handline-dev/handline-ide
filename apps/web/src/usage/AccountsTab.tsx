@@ -14,14 +14,14 @@ import { loginRunning } from '@handline/app-core/usage';
 import { olderCall, useAccounts, useAccountUsage, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ChevronDown, ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { ChevronDown, ChevronRight, Pause, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { GithubRows, useConnectGithub } from '#src/usage/GithubAccount.tsx';
 import { openLoginCode } from '#src/usage/LoginCode.tsx';
 import { openAccountSteps } from '#src/usage/LoginSteps.tsx';
-import { Installing, useInstall, useMissing } from '#src/install/install.tsx';
+import { useInstall, useMissing } from '#src/install/install.tsx';
+import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -57,7 +57,6 @@ export function AccountsTab({ focus }: { focus?: string }) {
           <div className="flex items-end justify-between gap-4">
             <h1 className="text-xl font-semibold text-fg">AI accounts</h1>
             <ClaudeNotice />
-            <Installing tool="codex" />
             <span className="flex-1" />
             <AddAccount onAdded={openAdded} />
           </div>
@@ -75,7 +74,6 @@ export function AccountsTab({ focus }: { focus?: string }) {
                 onStarted={() => setFresh(null)}
               />
             ))}
-            <GithubRows />
           </div>
           <h2 className="pt-6 text-base font-semibold text-fg">Settings</h2>
           <div className="flex flex-col divide-y divide-border border-y border-border">
@@ -89,34 +87,34 @@ export function AccountsTab({ focus }: { focus?: string }) {
 }
 
 /** One click adds an account of the picked tool and starts its login. The daemon names it: a name picked here from a list not yet showing
- *  the last add would be one already taken. Codex is installed first where it is missing. */
+ *  the last add would be one already taken. Codex missing is added all the same and installed meanwhile; its row shows the install. */
 function AddAccount({ onAdded }: { onAdded: (name: string) => void }) {
   const add = useWrite('account.add', 'new');
   const addAccount = (vendor: 'claude' | 'codex') => {
     add.mutate({ vendor }, { onSuccess: (r) => onAdded(r.account) });
   };
-  const github = useConnectGithub();
   const codexMissing = useMissing('codex') !== null;
   const codex = useInstall('codex');
+  const addCodex = () => {
+    addAccount('codex');
+    if (codexMissing) codex.start();
+  };
   return (
     <Menu
       align="end"
       trigger={
-        <Button variant="primary" icon={<Plus />} busy={add.isPending || github.busy}>
+        <Button variant="primary" icon={<Plus />} busy={add.isPending}>
           Add account
           <ChevronDown size={14} />
         </Button>
       }
     >
-      <MenuItem onClick={() => addAccount('claude')}>Claude</MenuItem>
-      {codexMissing ? (
-        <MenuItem disabled={codex.running} onClick={codex.start}>
-          Install Codex
-        </MenuItem>
-      ) : (
-        <MenuItem onClick={() => addAccount('codex')}>Codex</MenuItem>
-      )}
-      <MenuItem onClick={() => void github.start()}>GitHub</MenuItem>
+      <MenuItem icon={<ToolLogo tool="claude" size={14} brand />} onClick={() => addAccount('claude')}>
+        Claude
+      </MenuItem>
+      <MenuItem icon={<ToolLogo tool="codex" size={14} />} onClick={addCodex}>
+        Codex
+      </MenuItem>
     </Menu>
   );
 }
@@ -163,12 +161,43 @@ function Card({
           </button>
           <AccountFacts account={a} plan={plan} bars={!out} onRename={() => void renameAccount(a)} />
         </div>
-        {out && <Login account={a} autoStart={autoLogin} onStarted={onStarted} />}
+        {out && (
+          <NeedsTool tool={a.vendor}>
+            <Login account={a} autoStart={autoLogin} onStarted={onStarted} />
+          </NeedsTool>
+        )}
       </div>
       <Unfold open={open} className="flex flex-col gap-2 px-4 pb-4 pl-11">
         <AccountActions account={a} out={out} />
       </Unfold>
     </section>
+  );
+}
+
+/** A logged-out account whose tool is missing: its install in the row, Log in held until it lands (then `children`, whose login starts
+ * by itself on a fresh add). */
+function NeedsTool({ tool, children }: { tool: string; children: ReactNode }) {
+  const missing = useMissing(tool) !== null;
+  const install = useInstall(tool);
+  if (!missing) return children;
+  const name = tool === 'codex' ? 'Codex' : 'Claude';
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      {install.running ? (
+        <span className="flex items-center gap-2 text-muted">
+          <Spinner />
+          Installing {name}
+        </span>
+      ) : (
+        <>
+          <span className="text-danger">{install.failed ? 'Install failed' : `${name} not installed`}</span>
+          <Button size="sm" variant="ghost" icon={<RotateCw />} onClick={install.start}>
+            {install.failed ? 'Retry' : 'Install'}
+          </Button>
+        </>
+      )}
+      <Button disabled>Log in</Button>
+    </div>
   );
 }
 

@@ -1,8 +1,8 @@
-// The person's own GitHub in Settings > Accounts: Add account's GitHub choice, and its row once connected.
-import { useGithub, useWrite } from '@handline/app-data';
+// The person's own GitHub: People's Your GitHub rows, one a device, and a device page's Connect GitHub.
+import { useGithub, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Trash2 } from 'lucide-react';
-import { MachinesOf, useMachines } from '#src/connection/PlaceWord.tsx';
+import { Laptop, Trash2 } from 'lucide-react';
+import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
@@ -35,36 +35,61 @@ export function ConnectGithubButton({ machine }: { machine: string }) {
   );
 }
 
-/** A row for each GitHub connection of theirs, one a device. */
-export function GithubRows() {
-  const me = useMe();
-  const machines = useMachines();
+/** One device of theirs on People: its GitHub login or a dash, Connect when none, Remove when one. */
+function GithubLine({ machine, name, login }: { machine: string; name: string; login: string | null }) {
+  const { start, busy } = useConnectGithub({ machine });
   const disconnect = useWrite('github.disconnect');
-  const mine = (useGithub().data?.connections ?? []).filter((c) => c.person === me);
-  const remove = (anchor: HTMLElement, { login, machine }: { login: string; machine: string }) =>
+  const remove = (anchor: HTMLElement, gh: string) =>
     void confirmAt(anchor, {
-      title: `Remove ${login} on ${machines.name(machine)}?`,
+      title: `Remove ${gh} on ${name}?`,
       confirmText: 'Remove',
       danger: true,
       icon: <Trash2 />,
-      run: () => disconnect.mutateAsync({ login, machine }),
+      run: () => disconnect.mutateAsync({ login: gh, machine }),
     });
-  return mine.map((c) => (
-    <section key={`${c.machine} ${c.login}`} className="flex items-center gap-3 border-b border-border p-4 pl-11">
+  return (
+    <li className="flex items-center gap-3 border-b border-border py-2.5 text-sm">
       <span className="size-4 shrink-0 text-muted">
         <GitHubMark />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="flex gap-3">
-          <span className="truncate text-sm text-fg">{c.login}</span>
-          {c.name && <span className="truncate text-sm text-muted">{c.name}</span>}
-        </span>
-        <MachinesOf ids={[c.machine]} lead="Logged in on" />
-      </div>
-      <Button variant="ghost" className="text-danger" onClick={(e) => remove(e.currentTarget, c)}>
-        <Trash2 size={13} />
-        Remove
-      </Button>
+      <span className={`w-48 shrink-0 truncate ${login ? 'text-fg' : 'text-muted'}`}>{login ?? '—'}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-muted">
+        <Laptop size={14} className="shrink-0" />
+        {name}
+      </span>
+      {login ? (
+        <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 />} onClick={(e) => remove(e.currentTarget, login)}>
+          Remove
+        </Button>
+      ) : (
+        <Button size="sm" icon={<GitHubMark />} busy={busy} onClick={() => void start()}>
+          Connect
+        </Button>
+      )}
+    </li>
+  );
+}
+
+/** People > Your GitHub: a row for each device of theirs, with the GitHub it is logged in to there. */
+export function YourGithub() {
+  const me = useMe();
+  const nodes = (useRead('node.status', {}).data?.nodes ?? []).filter((n) => n.person === me);
+  const machines = useMachines();
+  const links = (useGithub().data?.connections ?? []).filter((c) => c.person === me);
+  if (!nodes.length) return null;
+  return (
+    <section className="flex flex-col gap-2 pt-8">
+      <h2 className="text-base font-semibold text-fg">Your GitHub</h2>
+      <ul className="border-t border-border">
+        {nodes.map((n) => (
+          <GithubLine
+            key={n.id}
+            machine={n.id}
+            name={machines.self(n.id) ? `${n.name} · this Mac` : n.name}
+            login={links.find((c) => c.machine === n.id)?.login ?? null}
+          />
+        ))}
+      </ul>
     </section>
-  ));
+  );
 }
