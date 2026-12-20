@@ -50,6 +50,7 @@ import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
 import { FakeOffices } from '#src/office.ts';
 import { FakeTeams } from '#src/teams.ts';
+import { FakeSetup } from '#src/setup.ts';
 
 export class FakeDaemon {
   readonly sessions = new Map<string, Session>();
@@ -86,6 +87,8 @@ export class FakeDaemon {
   readonly offices: FakeOffices = new FakeOffices(this);
   /** The teams a workspace's agents are grouped in. */
   readonly teams: FakeTeams = new FakeTeams(this);
+  /** The Bring your setup card's scan and bring, and the team cases. */
+  readonly setup = new FakeSetup(() => this.admin.recentAsks());
   /** An agent's role, standing context and memory notes: agent.context and agent.memory, and the owner's writes to them. */
   readonly context = new FakeAgentContext(this);
   /** The recurring messages schedules.list gives; a seed or a test puts its rows in. */

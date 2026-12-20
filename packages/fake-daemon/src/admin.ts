@@ -367,6 +367,8 @@ export class FakeAdmin {
   }
 
   projectsFolder = (): string => this.values.projects_folder as string;
+  /** The recent_asks setting: on unless set off. */
+  recentAsks = (): boolean => this.values.recent_asks !== false;
 
   /** The lent node a `machine` param names, null for the master's own; one not answering is refused. */
   reach = (machine: unknown): string | null => reachIn(machine, this.lentNodes(this.now()), this.devices);

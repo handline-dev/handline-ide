@@ -21,6 +21,7 @@ export const DEFAULTS: Settings['values'] = {
   default_model_codex: SETTINGS.default_model_codex.default,
   default_effort_codex: SETTINGS.default_effort_codex.default,
   projects_folder: '/Users/me/Handline',
+  recent_asks: SETTINGS.recent_asks.default,
 };
 /** The efforts a model takes. */
 export const EFFORTS: readonly string[] = SETTINGS.effort.choices;

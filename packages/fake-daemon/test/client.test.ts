@@ -454,8 +454,14 @@ test("repos.list, repos.recent, repo.facts and worktrees.list serve the repos, t
     ],
   );
   assert.deepEqual(
-    (await client.call('repos.recent', {})).folders.map((f) => f.name),
-    ['garden', 'notes-app'],
+    (await client.call('repos.recent', {})).folders.map((f) => [f.name, f.picked]),
+    [
+      ['shop-api', true],
+      ['shop-web', true],
+      ['infra', true],
+      ['garden', false],
+      ['notes-app', false],
+    ],
   );
   assert.equal((await client.call('repo.facts', { path: '/Users/me/code/garden' })).test_command, 'pnpm test');
   await assert.rejects(client.call('repo.facts', { path: '/nowhere' }), (e: RpcError) => e.code === 'not_found' && e.data?.what === 'path');

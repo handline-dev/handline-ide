@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import type { PullUnavailable, RecentFolder, Repo, Worktree } from '@handline/contract';
+import { RECENT } from '#src/recentfolders.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { FakeDesks } from '#src/desks.ts';
@@ -32,25 +33,6 @@ const REPOS: Repo[] = [
     },
   },
   { name: 'docs-site', path: '/work/docs-site', default_branch: 'master', setup: { script: '', copy: [], last: null } },
-];
-
-const RECENT: RecentFolder[] = [
-  {
-    path: '/Users/me/code/garden',
-    name: 'garden',
-    touched_at: '2026-11-06T09:12:00Z',
-    sessions_30d: 14,
-    picked: true,
-    setup: { script: 'pnpm install', copy: ['.env'], saved: false },
-  },
-  {
-    path: '/Users/me/side/notes-app',
-    name: 'notes-app',
-    touched_at: '2026-10-28T17:40:00Z',
-    sessions_30d: 0,
-    picked: false,
-    setup: { script: '', copy: [], saved: false },
-  },
 ];
 
 /** Lines a made-up diff shows, code for code files and prose for the rest, so it reads like a real one. */

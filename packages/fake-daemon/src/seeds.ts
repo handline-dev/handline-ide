@@ -8,6 +8,7 @@ import { DEVICE_SEEDS } from '#src/seeds-devices.ts';
 import { GIT_SEEDS } from '#src/seeds-git.ts';
 import { LEARNING_SEEDS } from '#src/seeds-learning.ts';
 import { PROPOSAL_SEEDS } from '#src/seeds-proposals.ts';
+import { BUNDLE_SEEDS } from '#src/seeds-bundle.ts';
 import { REQUEST_SEEDS } from '#src/seeds-requests.ts';
 import { SCHEDULE_SEEDS } from '#src/seeds-schedules.ts';
 import { STORY_SEEDS } from '#src/seeds-story.ts';
@@ -408,6 +409,7 @@ export const SEEDS: Record<string, Seed> = {
   },
   ...TURN_SEEDS,
   ...PROPOSAL_SEEDS,
+  ...BUNDLE_SEEDS,
   ...REQUEST_SEEDS,
   ...STORY_SEEDS,
   ...LINE_SEEDS,
