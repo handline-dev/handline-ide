@@ -1,4 +1,6 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
+import { KeyCap } from '#src/ui/KeyCap.tsx';
+import { useShortcutButton } from '#src/ui/shortcut.ts';
 import { ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core/shared';
 import { SEND_BACK, foundersTurn, openAsks, othersTurn, turnReply, type TaskReply } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
@@ -211,6 +213,7 @@ export function CommentBox({
   // Answering the founder's turn, not handing the task on: the box ends the turn, and empty it gives the turn back with no words.
   const answering = !!turn && !picked && !to;
   const passable = answering || (!!other && !picked && !to);
+  const assignKey = useShortcutButton('task.assign', {});
   const backingRow = (
     <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
       <Undo2 size={14} className="shrink-0" />
@@ -227,7 +230,11 @@ export function CommentBox({
         commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
         sendLabel={backing ? SEND_BACK.label : answering ? 'Answer' : undefined}
-        onEmpty={passable && !backing && !lost ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button) } : undefined}
+        onEmpty={
+          passable && !backing && !lost
+            ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button), shortcut: 'task.giveBack' }
+            : undefined
+        }
         locked={back.pending || (backing && lost)}
         focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
         above={
@@ -268,10 +275,12 @@ export function CommentBox({
             trigger={
               <button
                 type="button"
+                {...assignKey}
                 className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted hover:bg-hover/30 hover:text-fg"
               >
                 <UserRound size={14} />
                 {to ? `Assign to ${nameOf(to)}` : 'Assign'}
+                <KeyCap id="task.assign" />
               </button>
             }
           />

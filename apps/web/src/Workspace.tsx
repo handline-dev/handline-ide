@@ -27,6 +27,9 @@ import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import { askedOf, isTab } from '#src/layout/webFrom.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
+import { KeyFoot, WindowNumber } from '#src/ui/KeyCap.tsx';
+import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
+import { useInTown } from '#src/layout/appMode.ts';
 
 export type Dispatch = (a: Action) => void;
 /** What a tab bar's handle does, per pane; a place with its own (the town) gives it, else the whole tab bar moves within the layout. */
@@ -111,13 +114,14 @@ function PaneView({
   /** The agent the focused tab shows: the one a new tab's agent kind is for when this pane's own tab names none. */
   agent: string | null;
   dispatch: Dispatch;
-  /** Whether this pane is the focused one; the others draw in the unfocused colours when there are several. */
+  /** Whether this pane is the focused one: a thin accent outline marks it when there are several. */
   focused: boolean;
   onFocus: (pane: string) => void;
   lead?: ReactNode;
   /** The workspace takes no keys (Workspace's `quiet`): neither does what this pane shows. */
   quiet: boolean;
 }) {
+  const town = useInTown();
   const bar = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -185,17 +189,24 @@ function PaneView({
     },
   });
 
+  // Its tabs' keys act here, and holding Cmd shows them here.
+  const keyed = !quiet && (focused || root.kind === 'pane');
+  // The IDE's one pane needs no mark; the town's windows float beside another.
+  const marked = keyed && (root.kind !== 'pane' || town);
   const addTab = (kind: string, how: How) =>
     pick(kind, (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }));
   return (
     <section
       ref={section}
       data-pane={pane.id}
+      {...{ [WINDOW]: '' }}
+      {...(keyed && { [FOCUSED]: '' })}
       onPointerDownCapture={() => onFocus(pane.id)}
       onFocusCapture={() => onFocus(pane.id)}
       tabIndex={-1}
-      className={`flex outline-none min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg ${focused || root.kind === 'pane' ? '' : 'unfocused'}`}
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg outline-none"
     >
+      {marked && <span aria-hidden className="pointer-events-none absolute inset-0 z-40 border border-accent" />}
       <div {...{ [PANE_BAR]: pane.id }} className="app-drag relative flex items-center border-b border-border bg-surface pr-2">
         <PaneGrip
           label={labelOf(current?.opens ?? '', nameOf) || 'Tab bar'}
@@ -224,7 +235,9 @@ function PaneView({
             onAdd={addTab}
             onTabDragStart={(tab, tabs, e) => startTabDrag(e, { move: { pane: pane.id, tab, tabs } })}
           />
+          <PaneFocused.Provider value={keyed} children={<KeyFoot className="absolute inset-y-0 right-0 bg-surface" />} />
         </div>
+        <WindowNumber />
         {grip(pane).extra}
         {grip(pane).splits !== false && (
           <SplitButton
@@ -242,7 +255,7 @@ function PaneView({
         )}
       </div>
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="@container relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
-        <PaneFocused.Provider value={!quiet && (focused || root.kind === 'pane')}>
+        <PaneFocused.Provider value={keyed}>
           <PaneTakes.Provider value={() => onFocus(pane.id)}>
             <TabClose.Provider value={current ? () => close([current.id]) : undefined}>
               <PaneAgent.Provider value={whoKey}>

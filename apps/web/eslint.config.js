@@ -145,6 +145,7 @@ const actions = {
 // arrows.
 const KEY_OWNERS = [
   'src/ui/shortcut.ts',
+  'src/ui/keyHints.ts',
   'src/WorkspaceFolders.tsx',
   'src/changes/CommentNotes.tsx',
   'src/chat/Chat.tsx',

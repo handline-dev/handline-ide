@@ -1,4 +1,5 @@
 import { OlderBuild } from '#src/connection/OlderBuild.tsx';
+import { useWindowKeys } from '#src/ui/windows.ts';
 import { useShortcut } from '#src/ui/shortcut.ts';
 import { setAgentGo, setAgentsGo, setPageGo } from '#src/layout/openTab.tsx';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -86,6 +87,7 @@ function App() {
   const toggle = () => setOpen((o) => !o);
   // Cmd+B (Ctrl+B off a Mac) toggles the sidebar; captured so a terminal does not take it, but left to the editor's bold. The town has
   // no sidebar.
+  useWindowKeys();
   useShortcut('app.sidebar', () => setOpen((o) => !o), {
     capture: true,
     overCover: true,

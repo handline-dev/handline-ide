@@ -21,11 +21,12 @@ type Options = {
   when?: (e: KeyboardEvent) => boolean;
 };
 
-const typing = (t: EventTarget | null) =>
+/** Whether `t` is a text field, an editor or a terminal, which types plain keys. */
+export const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (!!t.closest('input, textarea, select, .cm-editor, .xterm') || t.isContentEditable);
 
 /** Whether a written key has no Cmd, Ctrl or Option: a plain letter or symbol, which a text field types instead. */
-const plain = (id: ShortcutId) => [...SHORTCUTS[id].mac, ...SHORTCUTS[id].other].every((k) => !/(Meta|Ctrl|Alt)\+/.test(k));
+export const plain = (id: ShortcutId) => [...SHORTCUTS[id].mac, ...SHORTCUTS[id].other].every((k) => !/(Meta|Ctrl|Alt)\+/.test(k));
 
 /** Listens for keydown on the window while `on`: the registry's own listener, which every shortcut goes through. */
 export function useKeydown(fn: (e: KeyboardEvent) => void, { on = true, capture = false }: { on?: boolean; capture?: boolean } = {}) {
@@ -59,10 +60,20 @@ export function useShortcut(
   );
 }
 
-/** A button's `shortcut` prop: its key presses it while it is mounted and enabled. Returns the attribute to spread on the button, which
- *  finds it again on the press. */
+/** A button's `shortcut` prop: its key presses it while it is mounted and enabled, and only the first such button of its window. A plain
+ *  letter acts only while that window holds the focus, so a key walking the town never presses a button in a window beside it. Returns
+ *  the attributes to spread on the button, which find it again on the press. */
 export function useShortcutButton(id: ShortcutId | undefined, { disabled }: { disabled?: boolean }) {
   const mark = useId();
-  useShortcut(id, () => document.querySelector<HTMLButtonElement>(`[data-shortcut-id="${CSS.escape(mark)}"]`)?.click(), { on: !disabled });
-  return id ? { 'data-shortcut-id': mark } : {};
+  const find = () => document.querySelector<HTMLButtonElement>(`[data-shortcut-id="${CSS.escape(mark)}"]`);
+  const first = () => {
+    const button = find();
+    const home = button?.closest('[data-window]');
+    if (!button) return false;
+    if (!home) return !plain(id!);
+    if (plain(id!) && !home.contains(document.activeElement)) return false;
+    return home.querySelector(`[data-shortcut="${CSS.escape(id!)}"]:not(:disabled)`) === button;
+  };
+  useShortcut(id, () => find()?.click(), { on: !disabled, when: first });
+  return id ? { 'data-shortcut-id': mark, 'data-shortcut': id } : {};
 }

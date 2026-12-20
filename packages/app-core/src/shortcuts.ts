@@ -24,6 +24,16 @@ const tabs = Object.fromEntries(
 
 const go = (n: number, label: string): Entry => ({ mac: [`Ctrl+Meta+${n}`], other: [`Ctrl+Alt+${n}`], scope: 'app', label });
 
+// Off a Mac Ctrl+Alt+digit is a Go screen's, so a window's number is Alt+digit there.
+const windows = Object.fromEntries(
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [
+    `window.${n}`,
+    { mac: [`Alt+Meta+${n}`], other: [`Alt+${n}`], scope: 'app', label: n ? `Window ${n}` : 'Sidebar or town' } satisfies Entry,
+  ]),
+) as unknown as Record<`window.${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`, Entry>;
+const toward = (arrow: string, label: string): Entry => ({ ...both([`Alt+Meta+${arrow}`]), scope: 'app', label });
+const task = (key: string, label: string): Entry => ({ mac: [key], other: [key], scope: 'window', window: 'task', label });
+
 export const SHORTCUTS = {
   // Off a Mac Ctrl+K is a terminal's kill-line, so the palette has no key there.
   'app.palette': { mac: ['Meta+K'], other: [], scope: 'app', label: 'Search' },
@@ -59,6 +69,17 @@ export const SHORTCUTS = {
   'web.zoomReset': { ...both(['Meta+0']), scope: 'window', window: 'web', label: 'Actual size' },
   'web.zoomIn': { ...both(['Meta+=']), scope: 'window', window: 'web', label: 'Zoom in' },
   'web.zoomOut': { ...both(['Meta+-']), scope: 'window', window: 'web', label: 'Zoom out' },
+  ...windows,
+  'window.left': toward('ArrowLeft', 'Window on the left'),
+  'window.right': toward('ArrowRight', 'Window on the right'),
+  'window.up': toward('ArrowUp', 'Window above'),
+  'window.down': toward('ArrowDown', 'Window below'),
+  'task.approve': task('A', 'Approve'),
+  'task.approveMain': { ...both(['Meta+Enter']), scope: 'window', window: 'task', label: 'Approve' },
+  'task.sendBack': task('S', 'Send back'),
+  'task.reply': task('R', 'Reply'),
+  'task.assign': task('@', 'Assign'),
+  'task.giveBack': task('G', 'Give back'),
   'requests.next': { mac: ['J'], other: ['J'], scope: 'window', window: 'requests', label: 'Next request' },
   'requests.prev': { mac: ['K'], other: ['K'], scope: 'window', window: 'requests', label: 'Previous request' },
   'town.up': { mac: ['ArrowUp', 'W'], other: ['ArrowUp', 'W'], scope: 'window', window: 'town', label: 'Walk up' },
@@ -115,15 +136,21 @@ const SIGN: Record<string, string> = {
   ArrowDown: '↓',
   ArrowLeft: '←',
   ArrowRight: '→',
+  // Drawn as text, not the emoji a Mac draws for a bare ↩.
+  Enter: '↩\uFE0E',
 };
+/** The order a Mac draws modifiers in. */
+const MAC_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'] as const;
 const WORD: Record<string, string> = { Meta: 'Ctrl', Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift' };
 
-/** A written key as it is shown: its signs on a Mac (⌘⇧T), words elsewhere (Ctrl+Shift+T). */
+/** A written key as it is shown: its signs on a Mac (⇧⌘T), words elsewhere (Ctrl+Shift+T). */
 export function keyLabel(written: string, { mac = MAC } = {}): string {
   const { mods, main } = parseKey(written);
-  const shown = SIGN[main] && main.startsWith('Arrow') ? SIGN[main] : main;
-  const order = MODS.filter((m) => mods.has(m));
-  return mac ? `${order.map((m) => SIGN[m]).join('')}${shown}` : [...order.map((m) => WORD[m]), shown].join('+');
+  if (mac)
+    return `${MAC_ORDER.filter((m) => mods.has(m))
+      .map((m) => SIGN[m])
+      .join('')}${SIGN[main] ?? main}`;
+  return [...MODS.filter((m) => mods.has(m)).map((m) => WORD[m]), main.startsWith('Arrow') ? SIGN[main] : main].join('+');
 }
 
 /** Two written keys that the same press can match. */

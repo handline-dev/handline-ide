@@ -11,6 +11,8 @@ import { note } from '#src/tools/Review.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Ended } from '#src/ui/Ended.tsx';
+import { FootKey } from '#src/ui/KeyCap.tsx';
+import { useShortcut } from '#src/ui/shortcut.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** The task's answers (app-data's useVerdictPress) on its page: a press takes the page to its end, a refusal is said in a toast. */
@@ -39,6 +41,10 @@ export function Verdict({
   const n = drafts.list.length;
   const answered = verdictOf(t);
   const lost = useLost();
+  const open = !!t.review?.ready && !answered && !pending;
+  const main = approveLook === 'primary' && open && !lost;
+  // Cmd+Enter is the blue Approve's, from the comment box too, which would send with it.
+  useShortcut('task.approveMain', approve, { on: main, capture: true, stop: true });
   if (pending) return <Given ok={pending.ok} at={pending.at} />;
   if (answered) return <Given {...answered} />;
   if (!t.review?.ready) return null;
@@ -86,12 +92,13 @@ export function Verdict({
           {redoLabel(n)}
         </Button>
       )}
-      <Button size={size} icon={<Undo2 />} disabled={lost} onClick={onSendBack ?? sendBackWithNote}>
+      <Button size={size} icon={<Undo2 />} disabled={lost} onClick={onSendBack ?? sendBackWithNote} shortcut="task.sendBack">
         {SEND_BACK.label}
       </Button>
-      <Button size={size} variant={approveLook} icon={<Check />} disabled={lost} onClick={approve}>
+      <Button size={size} variant={approveLook} icon={<Check />} disabled={lost} onClick={approve} shortcut="task.approve">
         Approve
       </Button>
+      {main && <FootKey id="task.approveMain" />}
     </span>
   );
 }

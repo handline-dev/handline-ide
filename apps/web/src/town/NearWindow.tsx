@@ -1,6 +1,8 @@
 // The nearby window: what the founder stopped beside (near.ts), a panel with no tab bar in the free place (a sheet on a phone); what opens
 // in it takes its place, never moving it over the other window. It follows the founder and closes as it walks off; its pin makes it a tab
 // in a window that stays. Enter while walking goes into its box, Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
+import { KeyFoot, WindowNumber } from '#src/ui/KeyCap.tsx';
+import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 import { chorded } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
 import { Footprints, Pin, X } from 'lucide-react';
@@ -103,7 +105,9 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       data-no-walk
       onPointerDownCapture={() => nearHold(true)}
       onFocusCapture={() => nearHold(true)}
-      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${frame} ${nearKeys ? '' : 'unfocused'}`}
+      {...{ [WINDOW]: '', ...(nearKeys && { [FOCUSED]: '' }) }}
+      tabIndex={-1}
+      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden bg-bg outline-none ${frame} ${nearKeys ? 'border-accent' : 'border-border'}`}
       // A layer of its own, as a floating window's (FloatWindow.tsx).
       style={{ width: narrow ? undefined : nearBox.width, willChange: 'opacity' }}
     >
@@ -115,6 +119,8 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
           Nearby
         </span>
         <span className="flex-1" />
+        <PaneFocused.Provider value={nearKeys} children={<KeyFoot />} />
+        <WindowNumber />
         <IconButton label="Pin" onClick={() => pin(near.opens, near.title, nearBox.side)}>
           <Pin size={14} />
         </IconButton>

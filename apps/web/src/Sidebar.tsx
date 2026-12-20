@@ -1,4 +1,6 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
+import { WindowNumber } from '#src/ui/KeyCap.tsx';
+import { HOME, WINDOW } from '#src/ui/windows.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { byWorkspace, pressChevron, pressMark, type GroupView } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNav } from '@handline/app-data';
@@ -241,7 +243,10 @@ export function Sidebar({
     setTimeout(() => scroller.current?.querySelector(`[data-agent="${CSS.escape(agent)}"]`)?.scrollIntoView({ block: 'center' }));
   };
   return (
-    <aside style={{ width }} className="flex min-h-0 flex-1 flex-col gap-4 bg-surface px-2 pb-2">
+    <aside style={{ width }} {...{ [WINDOW]: HOME }} className="relative flex min-h-0 flex-1 flex-col gap-4 bg-surface px-2 pb-2">
+      <span className="absolute right-2 bottom-2">
+        <WindowNumber />
+      </span>
       <nav className="flex flex-col gap-0.5">
         <SearchRow />
         {sidebarPages.map((p) => (

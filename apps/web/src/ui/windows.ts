@@ -1,0 +1,87 @@
+// The windows the keys move between: every pane of the IDE and of the town, the nearby window, and window 0 (the IDE's sidebar, or the
+// town's picture). Each marks its element with WINDOW; the one with the keys is the one holding the focus, else the one marked focused.
+import { isShortcut } from '@handline/app-core/shared';
+import { covered } from '#src/ui/layers.tsx';
+import { useKeydown } from '#src/ui/shortcut.ts';
+
+export const WINDOW = 'data-window';
+/** The value of WINDOW on the sidebar and the town's picture. */
+export const HOME = '0';
+/** Marks the window that has the keys while nothing in it holds the focus. */
+export const FOCUSED = 'data-window-focused';
+
+const seen = (el: HTMLElement) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
+
+/** The windows on screen: window 0 first when there is one, then the others left to right, top to bottom. */
+export function windowsOnScreen(): HTMLElement[] {
+  const all = [...document.querySelectorAll<HTMLElement>(`[${WINDOW}]`)].filter(seen);
+  const home = all.find((el) => el.getAttribute(WINDOW) === HOME);
+  const rest = all
+    .filter((el) => el !== home)
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .sort((a, b) => a.r.left - b.r.left || a.r.top - b.r.top)
+    .map((x) => x.el);
+  return home ? [home, ...rest] : rest;
+}
+
+/** The window's number for its key: 0 for the sidebar or the picture, then 1 on. */
+export function numberOf(el: HTMLElement): number {
+  const all = windowsOnScreen();
+  const home = all[0]?.getAttribute(WINDOW) === HOME;
+  const at = all.indexOf(el);
+  return at < 0 ? -1 : home ? at : at + 1;
+}
+
+/** The window with the keys. */
+export function keyWindow(): HTMLElement | null {
+  const active = document.activeElement;
+  const holding = active instanceof HTMLElement ? active.closest<HTMLElement>(`[${WINDOW}]`) : null;
+  return holding ?? document.querySelector<HTMLElement>(`[${FOCUSED}]`);
+}
+
+/** Gives the keys to a window: to itself when it can hold the focus (a pane, the town's picture), else to its first control (the
+ *  sidebar). A pane taking the focus tells its place that it has the keys. */
+function take(el: HTMLElement | undefined) {
+  if (!el) return;
+  const first = el.hasAttribute('tabindex') ? null : el.querySelector<HTMLElement>('[tabindex="0"], button, a[href]');
+  (first ?? el).focus();
+}
+
+const SIDES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as const;
+type Side = keyof typeof SIDES;
+
+/** The nearest window lying wholly on `side` of `from`. */
+function beside(from: HTMLElement, side: Side): HTMLElement | undefined {
+  const a = from.getBoundingClientRect();
+  const [dx, dy] = SIDES[side];
+  const past = (b: DOMRect) =>
+    dx > 0 ? b.left >= a.right - 4 : dx < 0 ? b.right <= a.left + 4 : dy > 0 ? b.top >= a.bottom - 4 : b.bottom <= a.top + 4;
+  const centre = (r: DOMRect) => [r.left + r.width / 2, r.top + r.height / 2];
+  const [ax, ay] = centre(a);
+  return windowsOnScreen()
+    .filter((el) => el !== from && past(el.getBoundingClientRect()))
+    .map((el) => {
+      const [bx, by] = centre(el.getBoundingClientRect());
+      return { el, d: Math.hypot(bx - ax, by - ay) };
+    })
+    .sort((x, y) => x.d - y.d)[0]?.el;
+}
+
+const NUMBERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+/** Option-Cmd with an arrow moves the keys to the window that way, with a digit to window N. Mounted once, where the app is drawn. */
+export function useWindowKeys() {
+  useKeydown(
+    (e) => {
+      const side = (Object.keys(SIDES) as Side[]).find((s) => isShortcut(`window.${s}`, e));
+      const n = NUMBERS.find((k) => isShortcut(`window.${k}`, e));
+      if ((side === undefined && n === undefined) || covered()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const from = keyWindow();
+      if (side) take(from ? beside(from, side) : windowsOnScreen()[0]);
+      else take(windowsOnScreen().find((el) => numberOf(el) === n));
+    },
+    { capture: true },
+  );
+}

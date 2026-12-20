@@ -23,6 +23,9 @@ import { takeFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useHoldToTalk } from '#src/chat/voice/HoldToTalk.tsx';
 import { useNameOf, useTagOf } from '@handline/app-data';
+import { KeyCap } from '#src/ui/KeyCap.tsx';
+import { useShortcut, useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
+import { WINDOW } from '#src/ui/windows.ts';
 
 /** The box a message is written in: grows to a cap, Enter sends, Shift+Enter breaks a line; attach and `leading` left, `trailing` and
  *  send right. While the agent works with nothing written, send is Stop (Esc too). A leading `!` is bash mode (orange border, Bash
@@ -69,7 +72,7 @@ export function Composer({
   /** A word on the send button beside its arrow (Answer while the box answers the founder's turn). */
   sendLabel?: string;
   /** Send with nothing written or going up runs this, with its label on the button, instead of staying disabled. */
-  onEmpty?: { label: string; icon: LucideIcon; run: (button: HTMLElement) => void };
+  onEmpty?: { label: string; icon: LucideIcon; run: (button: HTMLElement) => void; shortcut?: ShortcutId };
   /** The box takes the focus each time this changes to something: a reply picked. */
   focusOn?: unknown;
 }) {
@@ -115,6 +118,11 @@ export function Composer({
   const nothing = !body && !attach.ids.length && !marked.length;
   const empty = !bash && !locked && nothing && attach.sendable ? onEmpty : undefined;
   const label = bash ? undefined : (empty?.label ?? sendLabel);
+  const emptyKey = useShortcutButton(empty?.shortcut, { disabled: !empty });
+  // R from anywhere in its window goes into the box, and Esc leaves it for the window, whose letter keys then act.
+  useShortcut('task.reply', () => box.current?.focus(), {
+    when: () => !!box.current?.closest(`[${WINDOW}]`)?.contains(document.activeElement),
+  });
   const submit = () => {
     if (suggest.command(draft)) return;
     if (empty) return send.current && empty.run(send.current);
@@ -183,6 +191,10 @@ export function Composer({
       onStop();
       return;
     }
+    if (e.key === 'Escape') {
+      box.current?.closest<HTMLElement>(`[${WINDOW}]`)?.focus();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
@@ -248,6 +260,7 @@ export function Composer({
           placeholder={bash ? `A command for ${word}'s terminal` : (placeholder ?? `Message ${word}`)}
           className={`scrollbar-auto max-h-60 min-h-7 flex-1 resize-none bg-transparent py-0.5 pr-2 text-fg outline-none placeholder:text-muted ${bash ? 'font-mono text-sm' : 'text-base'}`}
         />
+        <KeyCap id="task.reply" className="mt-1.5 text-muted" />
       </div>
       <div className="-ml-2 flex items-center gap-1">
         {!talk.holding && <AttachButton onPick={attach.add} />}
@@ -268,6 +281,7 @@ export function Composer({
         ) : (
           <button
             ref={send}
+            {...emptyKey}
             type="submit"
             aria-label={bash ? 'Run' : (label ?? 'Send')}
             title={bash ? 'Run (Enter)' : (label ?? 'Send')}
@@ -276,6 +290,7 @@ export function Composer({
           >
             {bash ? <CornerDownLeft size={15} /> : empty ? <empty.icon size={14} /> : <ArrowUp size={16} />}
             {label}
+            {empty?.shortcut && <KeyCap id={empty.shortcut} />}
           </button>
         )}
       </div>

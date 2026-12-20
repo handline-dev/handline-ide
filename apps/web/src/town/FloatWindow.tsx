@@ -96,8 +96,6 @@ export function FloatWindow({
   const down = useTransform(() => GAP + (shift?.y.get() ?? 0));
   const up = useTransform(() => GAP - (shift?.y.get() ?? 0));
   const mine = holds(win.root, focus);
-  // The other window has the keys: this one draws in the unfocused colours, as a pane beside the focused one does.
-  const away = !!focus && !mine;
   const still = useReducedMotion();
   // Opening, it comes in a little from its side out of a blur; closing, it goes back the same way, easing in so the start shows.
   const shut = still ? { opacity: 0 } : { opacity: 0, x: (side === 'left' ? -1 : 1) * SHUT_BY, filter: `blur(${SHUT_BLUR}px)` };
@@ -121,7 +119,7 @@ export function FloatWindow({
         bottom: up,
         willChange: 'opacity',
       }}
-      className={`absolute flex ${lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}
+      className={`absolute flex ${lifted ? 'z-30' : 'z-20'}`}
     >
       <div inert={slidOut} className="relative flex min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-bg shadow-xl">
         <div

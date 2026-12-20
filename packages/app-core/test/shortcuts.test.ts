@@ -48,7 +48,9 @@ test('takes a bare symbol with or without Shift, and refuses it under a chord', 
 });
 
 test('shows a key as signs on a Mac and words elsewhere', () => {
-  assert.equal(keyLabel('Meta+Shift+T', { mac: true }), '⌘⇧T');
+  assert.equal(keyLabel('Meta+Shift+T', { mac: true }), '⇧⌘T');
+  assert.equal(keyLabel('Alt+Meta+1', { mac: true }), '⌥⌘1');
+  assert.equal(keyLabel('Meta+Enter', { mac: true }), '⌘↩\uFE0E');
   assert.equal(keyLabel('Ctrl+Shift+T', { mac: false }), 'Ctrl+Shift+T');
   assert.equal(keyLabel('ArrowUp', { mac: true }), '↑');
 });

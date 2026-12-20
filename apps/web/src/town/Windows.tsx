@@ -1,6 +1,8 @@
 // The town's windows (windows.ts holds them): at most two, floating over the picture in a place at its left and one at its right; two never
 // overlap. A tab, link or tab bar let go on the picture goes to the place on that half, joining the window there; on another tab bar it
 // joins that one, and at a side with no room it widens the window. On a phone's width the right one is a sheet below.
+import { WindowNumber } from '#src/ui/KeyCap.tsx';
+import { HOME, WINDOW } from '#src/ui/windows.ts';
 import { AnimatePresence } from 'framer-motion';
 import { createContext, useContext, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { type IconFor } from '#src/Workspace.tsx';
@@ -335,14 +337,9 @@ export function TownWindows({
         className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${narrow ? 'flex-col' : ''}`}
       >
         {/* A press moving over the picture would select every name on it, and a tab dragged then would carry them. */}
-        <div
-          {...{ [PANE_PLACE]: SCENE }}
-          onPointerDown={() => setOnMap(true)}
-          className="relative flex min-h-0 min-w-0 flex-1 select-none"
-          {...sceneDrop.handlers}
-        >
+        <Picture handlers={sceneDrop.handlers} onPress={() => setOnMap(true)}>
           {children}
-        </div>
+        </Picture>
         {sheet && (
           <SheetWindow win={sheet} focus={focus} onFocus={setFocus} dispatch={tree} reopen={reopen} iconFor={iconFor} grip={grip} />
         )}
@@ -386,5 +383,31 @@ export function TownWindows({
         </AnimatePresence>
       </div>
     </TownShown.Provider>
+  );
+}
+
+/** The town's picture: window 0, where the keys walk the founder. */
+function Picture({
+  handlers,
+  onPress,
+  children,
+}: {
+  handlers: ReturnType<typeof useDropTarget>['handlers'];
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      {...{ [PANE_PLACE]: SCENE, [WINDOW]: HOME }}
+      tabIndex={-1}
+      onPointerDown={onPress}
+      className="relative flex min-h-0 min-w-0 flex-1 outline-none select-none"
+      {...handlers}
+    >
+      <span className="absolute top-2 left-2 z-30">
+        <WindowNumber />
+      </span>
+      {children}
+    </div>
   );
 }

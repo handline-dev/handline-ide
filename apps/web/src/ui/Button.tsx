@@ -1,6 +1,7 @@
 import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
+import { KeyCap } from '#src/ui/KeyCap.tsx';
 import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 const variants = {
@@ -82,6 +83,7 @@ export function Button({
       ) : (
         children
       )}
+      {shortcut && <KeyCap id={shortcut} />}
     </button>
   );
 }
