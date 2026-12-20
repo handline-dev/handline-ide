@@ -1,4 +1,4 @@
-// The setup: the first screen picks the mode (ModePick.tsx), then three steps in a modal over it, each with Later; Continue on the setup
+// The setup: the first screen picks the mode (ModePick.tsx), then the steps in a modal over it, each with Later; Continue on the setup
 // card and in Settings reopens it where it stopped.
 import { Scrim } from '#src/ui/Scrim.tsx';
 import { Dialog } from '@base-ui/react/dialog';
@@ -9,6 +9,7 @@ import { AgentStep, FirstStart } from '#src/onboarding/AgentStep.tsx';
 import { ModePick } from '#src/onboarding/ModePick.tsx';
 import { ProjectStep } from '#src/onboarding/ProjectStep.tsx';
 import { AiStep } from '#src/onboarding/Steps.tsx';
+import { BringStep } from '#src/onboarding/BringStep.tsx';
 import { NavContext, type Nav } from '#src/onboarding/StepView.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { useRef, type RefObject } from 'react';
@@ -60,12 +61,16 @@ function Layer({
 
 function Body({ ob }: { ob: ReturnType<typeof useOnboarding> }) {
   const narrow = useNarrow();
-  const index = ob.step;
-  const id = STEPS[index];
+  // Bring your setup is left out when there is nothing to bring; only it can be, so a step not shown is the one after it.
+  const shown = STEPS.filter((s) => s !== 'bring' || ob.bringShown);
+  const id = shown.includes(STEPS[ob.step]) ? STEPS[ob.step] : 'project';
+  const at = shown.indexOf(id);
+  const go = (to: number) => ob.goTo(STEPS.indexOf(shown[to]));
   const nav: Nav = {
-    index,
-    back: index > 0 ? () => ob.goTo(index - 1) : null,
-    next: () => (index === STEPS.length - 1 ? closeOnboarding() : ob.goTo(index + 1)),
+    index: at,
+    total: shown.length,
+    back: at > 0 ? () => go(at - 1) : null,
+    next: () => (at === shown.length - 1 ? closeOnboarding() : go(at + 1)),
   };
   return (
     <Dialog.Popup
@@ -76,6 +81,7 @@ function Body({ ob }: { ob: ReturnType<typeof useOnboarding> }) {
     >
       <NavContext.Provider value={nav}>
         {id === 'ai' && <AiStep />}
+        {id === 'bring' && <BringStep onPass={ob.passBring} />}
         {id === 'project' && <ProjectStep />}
         {id === 'agent' && <AgentStep />}
       </NavContext.Provider>

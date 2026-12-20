@@ -1,5 +1,5 @@
 import { count } from '@handline/app-core/shared';
-// Settings > Onboarding: the three setup items, done or not by what is true on this machine, each leading to its own Settings page, and Continue,
+// Settings > Onboarding: the setup items, done or not by what is true on this machine, each leading to its own Settings page, and Continue,
 // which opens the setup where it was left.
 import { useAgents, useRead, useRepos } from '@handline/app-data';
 import { ArrowRight, Check } from 'lucide-react';
@@ -12,7 +12,8 @@ import { Button } from '#src/ui/Button.tsx';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
 const TITLE: Record<StepId, string> = {
-  ai: 'Claude',
+  ai: 'Sign in',
+  bring: 'Your setup',
   project: 'Workspace',
   agent: 'First agent',
 };
@@ -33,6 +34,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
     ai: ready.length
       ? ready.map((r) => `${r.vendor === 'codex' ? 'Codex' : 'Claude Code'}${r.email ? ` · ${r.email}` : ''}`).join(', ')
       : 'No AI tool logged in',
+    bring: o.done.bring ? 'Nothing left to bring' : 'From ~/.claude and ~/.codex',
     project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on ${mac.inline}` : ''}`,
     agent: agents ? `${count(agents, 'agent')}` : 'Not started',
   };

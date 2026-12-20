@@ -4,7 +4,6 @@ import { ArrowRight, X } from 'lucide-react';
 import { createContext, useContext, type ReactNode } from 'react';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { closeOnboarding } from '#src/onboarding/data/progress.ts';
-import { STEPS } from '#src/onboarding/data/steps.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { joinWithLink } from '#src/connection/join.tsx';
 import { shell } from '#src/shell.ts';
@@ -12,7 +11,8 @@ import { shell } from '#src/shell.ts';
 /** The primary button of a step: its words, its icon (an arrow by default), and what it does. */
 export type Primary = { label: ReactNode; onClick: () => void; disabled?: boolean; busy?: boolean; icon?: ReactNode };
 
-export type Nav = { index: number; back: (() => void) | null; next: () => void };
+/** index: where the step is of the `total` shown. */
+export type Nav = { index: number; total: number; back: (() => void) | null; next: () => void };
 export const NavContext = createContext<Nav | null>(null);
 /** The step being shown, and moves between steps. */
 export const useStepNav = () => {
@@ -22,14 +22,25 @@ export const useStepNav = () => {
 };
 
 /** One step's page: where it is of the steps and Later, its title, the body, then Back and the step's one button. */
-export function StepView({ title, primary, children }: { title: string; primary: Primary; children?: ReactNode }) {
+export function StepView({
+  title,
+  primary,
+  skip,
+  children,
+}: {
+  title: string;
+  primary: Primary;
+  /** Skip in Back's place: the step is passed with nothing done. */
+  skip?: () => void;
+  children?: ReactNode;
+}) {
   const narrow = useNarrow();
   const nav = useStepNav();
   return (
     <div className={`flex min-h-0 min-w-0 flex-1 flex-col gap-3 ${narrow ? 'p-4' : 'p-6'}`}>
       <div className="flex items-center justify-between text-xs text-muted">
         <span>
-          {nav.index + 1} of {STEPS.length}
+          {nav.index + 1} of {nav.total}
         </span>
         <button type="button" onClick={closeOnboarding} className="flex items-center gap-1 hover:text-fg">
           Later
@@ -39,9 +50,9 @@ export function StepView({ title, primary, children }: { title: string; primary:
       <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-sm">{children}</div>
       <div className="flex items-center gap-2 pt-2">
-        {nav.back && <Button onClick={nav.back}>Back</Button>}
+        {skip ? <Button onClick={skip}>Skip</Button> : nav.back && <Button onClick={nav.back}>Back</Button>}
         {/* The first step also offers joining a cluster set up on another computer. */}
-        {!nav.back && shell()?.joinCluster && <Button onClick={() => void joinWithLink()}>Join with a link</Button>}
+        {!nav.back && !skip && shell()?.joinCluster && <Button onClick={() => void joinWithLink()}>Join with a link</Button>}
         <span className="flex-1" />
         <Button
           variant="primary"

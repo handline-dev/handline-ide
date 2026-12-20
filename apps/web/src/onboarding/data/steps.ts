@@ -1,7 +1,7 @@
-// Onboarding's three steps, each done by what is true on the machine, not by having walked through it: Settings ticks them too.
+// Onboarding's four steps, each done by what is true on the machine, not by having walked through it: Settings ticks them too.
 import type { Account, Methods, VendorStatus } from '@handline/client';
 
-export const STEPS = ['ai', 'project', 'agent'] as const;
+export const STEPS = ['ai', 'bring', 'project', 'agent'] as const;
 export type StepId = (typeof STEPS)[number];
 
 /** The tool every agent needs, whatever AI tool it runs; tmux comes with the app. */
@@ -11,11 +11,14 @@ export type Facts = {
   accounts: Pick<Account, 'login_state'>[];
   repos: number;
   agents: number;
+  /** Bring your setup has nothing left to bring, or the person passed it (Bring or Skip). */
+  brought: boolean;
 };
 
 export function stepsDone(f: Facts): Record<StepId, boolean> {
   return {
     ai: f.accounts.some((a) => a.login_state === 'ok'),
+    bring: f.brought,
     // An empty start has no folder, and the first workspace's folder may not be a repo yet: its lead is what Start leaves behind.
     project: f.repos > 0 || f.agents > 0,
     agent: f.agents > 0,

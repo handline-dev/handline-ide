@@ -12,6 +12,7 @@ vi.mock('@handline/app-data', () => ({
   useRepos: () => ok({ repos: Array.from({ length: machine.repos }, () => ({})) }),
   useAgents: () => ok({ agents: Array.from({ length: machine.agents }, () => ({})) }),
   useFoundLogins: () => ({ isLoading: false, data: [] }),
+  useSetupScan: () => ({ isLoading: false, data: undefined }),
   useSettings: () => ok({ values: machine.push }),
   useAnswered: () => [],
   usePending: () => [],
@@ -46,9 +47,9 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 describe('Settings > Onboarding', () => {
-  it('shows which of the three are done, the count, and where Continue opens', async () => {
+  it('shows which of the four are done, the count, and where Continue opens', async () => {
     await mount(<OnboardingTab go={() => {}} />);
-    expect(el.textContent).toContain('1 of 3 done');
+    expect(el.textContent).toContain('2 of 4 done');
     expect(el.querySelector('[data-step=ai] [aria-label=Done]')).not.toBeNull();
     expect(el.querySelector('[data-step=tools]')).toBeNull();
     expect(el.querySelector('[data-step=project]')?.textContent).toContain('None yet · 2 found on this Mac');

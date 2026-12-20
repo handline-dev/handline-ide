@@ -1,6 +1,16 @@
 // Onboarding's progress and what of it is open: the first screen that picks the mode, or the steps' modal. Done-ness comes from the daemon
 // (steps.ts); this browser keeps only that it has opened once, the step it was closed on, that the mode was picked and a hidden card.
-import { useAccounts, useAgents, useAnswered, useFoundLogins, usePending, useRepos, useStatus, useWrite } from '@handline/app-data';
+import {
+  useAccounts,
+  useAgents,
+  useAnswered,
+  useFoundLogins,
+  usePending,
+  useRepos,
+  useSetupScan,
+  useStatus,
+  useWrite,
+} from '@handline/app-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
 import { setAppMode, type AppMode } from '#src/layout/appMode.ts';
@@ -8,9 +18,11 @@ import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
 import { aiRows, resumeAt, STEPS, stepsDone } from '#src/onboarding/data/steps.ts';
 
-type Kept = { opened: boolean; step: number; cardHidden: boolean };
-const KEY = 'onboarding';
-const FRESH: Kept = { opened: false, step: 0, cardHidden: false };
+/** bringPassed: Bring or Skip was pressed on Bring your setup, which is then done whatever is left to bring. */
+type Kept = { opened: boolean; step: number; cardHidden: boolean; bringPassed: boolean };
+// Renamed when Bring your setup became step 2, so a kept step number never points at another step.
+const KEY = 'onboarding-steps';
+const FRESH: Kept = { opened: false, step: 0, cardHidden: false, bringPassed: false };
 const clamp = (step: number) => Math.min(Math.max(step, 0), STEPS.length - 1);
 const permission = (): NotificationPermission | 'unsupported' =>
   typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
@@ -84,11 +96,16 @@ export function useOnboarding() {
   const accounts = useAccounts();
   const repos = useRepos();
   const agents = useAgents();
+  // Read until the step is passed, so Continue and the count know of it; once passed nothing scans the person's folders again.
+  const scan = useSetupScan({ enabled: !k.bringPassed });
+  // Shown while the scan finds something to bring; a daemon that does not scan, or a scan that failed, leaves it out.
+  const bringShown = (scan.data?.kinds.length ?? 0) > 0;
   const loaded = status.isSuccess && accounts.isSuccess && repos.isSuccess && agents.isSuccess;
   const done = stepsDone({
     accounts: accounts.data?.accounts ?? [],
     repos: repos.data?.repos.length ?? 0,
     agents: agents.data?.agents.length ?? 0,
+    brought: k.bringPassed || !bringShown,
   });
   const doneCount = STEPS.filter((s) => done[s]).length;
   const allDone = doneCount === STEPS.length;
@@ -118,6 +135,8 @@ export function useOnboarding() {
     goTo: (step: number) => keep({ step: clamp(step) }),
     cardVisible: loaded && k.opened && !allDone && !k.cardHidden && !joined, // eslint-disable-line no-restricted-syntax -- each part is one named flag
     hideCard: () => keep({ cardHidden: true }),
+    bringShown: bringShown || scan.isLoading,
+    passBring: () => keep({ bringPassed: true }),
     notify: perm,
     askNotify: async () => {
       if (typeof Notification === 'undefined') return;
@@ -131,7 +150,8 @@ export function useOnboarding() {
   };
 }
 
-type Login = { account: string; loginId: string; url: string; deviceCode: string | null };
+/** browserOpened: the CLI opened its own Authorize page on this Mac, which ends the login by itself; url stays as the fallback. */
+type Login = { account: string; loginId: string; url: string; deviceCode: string | null; browserOpened: boolean };
 
 /** The AI step: a row per vendor and the calls its button makes. */
 export function useAiTools() {
@@ -162,7 +182,7 @@ export function useAiTools() {
       const a = accounts.data?.accounts.find((x) => x.name === rows.find((r) => r.vendor === vendor)?.account);
       const r = started.filter((s) => s.answer.login_id === a?.login?.login_id).at(-1)?.answer;
       return a && r && (a.login?.state === 'waiting' || a.login?.state === 'code_sent')
-        ? { account: a.name, loginId: r.login_id, url: r.url, deviceCode: r.device_code ?? null }
+        ? { account: a.name, loginId: r.login_id, url: r.url, deviceCode: r.device_code ?? null, browserOpened: r.browser_opened ?? false }
         : null;
     },
     /** Uses a codex login found on this Mac as it is; the new account is logged in when this resolves. The daemon names it. */
@@ -173,7 +193,13 @@ export function useAiTools() {
       if (busy || row?.state === 'logging_in' || row?.state === 'ready') return null;
       const account = row?.account ?? made.current[vendor] ?? (made.current[vendor] = (await add.mutateAsync({ vendor })).account);
       const started = await login.mutateAsync({ account });
-      return { account, loginId: started.login_id, url: started.url, deviceCode: started.device_code ?? null };
+      return {
+        account,
+        loginId: started.login_id,
+        url: started.url,
+        deviceCode: started.device_code ?? null,
+        browserOpened: started.browser_opened ?? false,
+      };
     },
   };
 }

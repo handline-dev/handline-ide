@@ -9,7 +9,7 @@ import { goAgent } from '#src/layout/openTab.tsx';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { repoName } from '#src/NewWorkspace.tsx';
 import { freeName } from '#src/newTeam.ts';
-import { setPicked, usePicked, type Picked } from '#src/onboarding/data/picked.ts';
+import { setPicked, usePicked, type Picked, type PickedFolder } from '#src/onboarding/data/picked.ts';
 import { closeOnboarding, useAiTools } from '#src/onboarding/data/progress.ts';
 import { factCards, LOOK_AROUND, workspaceNameOf, type FactKind } from '#src/onboarding/firstTask.ts';
 import { Choice, StepView } from '#src/onboarding/StepView.tsx';
@@ -25,17 +25,18 @@ const KIND_ICON: Record<FactKind, ReactNode> = {
   uncommitted: <FileDiff />,
 };
 const baseOf = (p: Picked) =>
-  p.kind === 'folder' ? workspaceNameOf(p.name) : p.kind === 'clone' ? workspaceNameOf(repoName(p.url)) : p.name;
+  p.kind === 'folder' ? workspaceNameOf(p.folders[0].name) : p.kind === 'clone' ? workspaceNameOf(repoName(p.url)) : p.name;
 
 export function AgentStep() {
   const chosen = usePicked();
   const repo = useRepos().data?.repos[0];
   // Nothing picked in this window (a reload, or the project step passed as done): the project already added.
-  const picked: Picked | null = chosen ?? (repo ? { kind: 'folder', path: repo.path, name: repo.name } : null);
+  const picked: Picked | null = chosen ?? (repo ? { kind: 'folder', folders: [{ path: repo.path, name: repo.name }] } : null);
+  const first = picked?.kind === 'folder' ? picked.folders[0].path : '';
   const ai = useAiTools();
   const account = ai.rows.find((r) => r.state === 'ready')?.account ?? undefined;
   const taken = useTakenNames();
-  const facts = useRead('repo.facts', { path: picked?.kind === 'folder' ? picked.path : '' }, { enabled: picked?.kind === 'folder' });
+  const facts = useRead('repo.facts', { path: first }, { enabled: !!first });
   const offered = factCards(facts.data);
   const cards: { title: string; note: string; task: string; icon: ReactNode; more?: number }[] = [
     { title: 'Suggest 3 things to do', note: 'Changes nothing', task: LOOK_AROUND, icon: <Sparkles /> },
@@ -56,10 +57,12 @@ export function AgentStep() {
   };
   const create = useWrite('workspace.create');
   const clone = useWrite('folder.clone');
+  const addFolder = useWrite('workspace.set');
+  const setSetup = useWrite('repo.set');
   const started = useStarting();
   const busy = !!started;
   const folderOf = async (p: Picked) => {
-    if (p.kind !== 'clone') return p.kind === 'folder' ? p.path : undefined;
+    if (p.kind !== 'clone') return p.kind === 'folder' ? p.folders[0].path : undefined;
     const done = clonedPath(p.url);
     if (done) return done;
     const { path } = (await clone.mutateAsync({ url: p.url })) as { path: string };
@@ -73,6 +76,10 @@ export function AgentStep() {
     setStarting({ operation: null, task });
     void folderOf(picked)
       .then((folder) => create.mutateAsync({ name, ...(folder ? { folder } : {}), ...(account ? { account } : {}) }))
+      .then(async (r) => {
+        if (picked.kind === 'folder') await keepFolders(name, picked.folders);
+        return r;
+      })
       .then(
         (r) => {
           setPicked(null);
@@ -80,6 +87,15 @@ export function AgentStep() {
         },
         () => setStarting(null), // the write's own toast says why
       );
+  };
+  // The other folders ticked join the workspace, and each Setup ticked is saved; one refused is its write's own toast, the rest go on.
+  const keepFolders = async (workspace: string, folders: PickedFolder[]) => {
+    for (const f of folders.slice(1)) {
+      await addFolder.mutateAsync({ workspace, add_folder: f.path }).catch(() => undefined); // its write's own toast says why
+    }
+    for (const f of folders) {
+      if (f.setup) await setSetup.mutateAsync({ path: f.path, ...f.setup }).catch(() => undefined); // its write's own toast says why
+    }
   };
   return (
     <StepView title="What should it do first?" primary={{ label: 'Start', icon: <Play />, busy, disabled: !picked, onClick: start }}>

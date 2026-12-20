@@ -12,13 +12,15 @@ export type StepIn = {
   after?: string;
   preflight?: string;
   worktree?: readonly string[];
+  /** An add's job in one line, from the lead. */
+  job?: string;
 };
 
 /** `at`: the steps' places in the proposal, for a refusal that names one. */
 export type StepRow = { kind: string; at: number[] } & ({ names: string[] } | { step: StepIn });
 
 const onlyName = (s: StepIn) => {
-  const asks = Boolean(s.preflight || s.worktree?.length);
+  const asks = Boolean(s.preflight || s.worktree?.length || s.job);
   // A line other than the daemon's own "<kind> agent <name>" says something the name alone does not.
   const said = s.diff.split('\n').some((l) => l.trim() && l.trim() !== `${s.kind} agent ${s.agent}` && l.trim() !== s.agent);
   const detail = s.kind === 'run' || s.after != null || said || changeRows(s.diff, s.kind).some((r) => !('text' in r));

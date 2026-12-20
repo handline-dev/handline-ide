@@ -13,6 +13,7 @@ import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { TextDiff } from '#src/requests/TextDiff.tsx';
+import { ProposalSaw } from '#src/requests/ProposalSaw.tsx';
 
 export type WorktreeAnswer = 'save' | 'force';
 export type Answers = { of: Record<string, WorktreeAnswer>; set: (agent: string, a: WorktreeAnswer) => void };
@@ -58,6 +59,7 @@ function Steps({ p, ended, answers }: { p: Proposal; ended?: 'done' | 'not_run';
   const rest = rows.slice(head.length);
   return (
     <div className="flex flex-col divide-y divide-border">
+      <ProposalSaw p={p} />
       {head.map(draw)}
       {rest.length > 0 && (
         <div>
@@ -98,11 +100,16 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
   ) : ended === 'not_run' ? (
     <Minus size={14} className="text-muted" aria-label="Not run" />
   ) : null;
+  // An add's job, the lead's one line of what the agent does, sits muted under its name.
+  const job = 'step' in r ? r.step.job : undefined;
   const line = (body: ReactNode, end?: ReactNode, label = kindWord(r.kind)) => (
-    <div className={`flex min-h-7 items-center gap-2 py-1 ${ended === 'not_run' ? 'text-muted' : ''}`}>
+    <div className={`flex min-h-7 gap-2 py-1 ${job ? 'items-start' : 'items-center'} ${ended === 'not_run' ? 'text-muted' : ''}`}>
       {mark}
       <span className="w-18 shrink-0 text-muted">{label}</span>
-      <span className="min-w-0 flex-1">{body}</span>
+      <span className="min-w-0 flex-1">
+        {body}
+        {job && <span className="block text-xs text-muted">{job}</span>}
+      </span>
       {end}
     </div>
   );

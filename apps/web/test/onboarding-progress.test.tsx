@@ -11,6 +11,7 @@ vi.mock('@handline/app-data', () => ({
   useRepos: () => ok({ repos: Array.from({ length: machine.repos }, () => ({})) }),
   useAgents: () => ok({ agents: Array.from({ length: machine.agents }, () => ({})) }),
   useFoundLogins: () => ({ isLoading: false, data: [] }),
+  useSetupScan: () => ({ isLoading: false, data: undefined }),
   useWrite: () => ({ mutateAsync: vi.fn() }),
 }));
 import { appMode } from '#src/layout/appMode.ts';
@@ -49,7 +50,7 @@ describe('useOnboarding', () => {
     expect([seen.picking, seen.open, appMode()]).toEqual([false, true, 'town']);
     await act(async () => closeOnboarding());
     expect(seen.open).toBe(false);
-    expect([seen.o.doneCount, seen.o.total, seen.o.cardVisible]).toEqual([0, 3, true]);
+    expect([seen.o.doneCount, seen.o.total, seen.o.cardVisible]).toEqual([1, 4, true]);
   });
   it('does not open again after the first time, and keeps the step it was left on', async () => {
     await mount();

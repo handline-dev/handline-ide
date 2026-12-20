@@ -1,8 +1,10 @@
-// The Claude step: the login Handline will use, found or made here; it is passed over when one already works.
-import { Plus } from 'lucide-react';
-import { Installing, useInstall } from '#src/install/install.tsx';
+// The Sign in step: one row per AI tool on this Mac, the signed-in ones first and ticked; the button signs in or uses what is ticked.
+import { Download, ExternalLink } from 'lucide-react';
+import { useKept } from '@handline/app-react';
+import { InstallButton, Installing } from '#src/install/install.tsx';
 import { useAiTools } from '#src/onboarding/data/progress.ts';
-import { Choice, StepView, useStepNav } from '#src/onboarding/StepView.tsx';
+import type { AiRow } from '#src/onboarding/data/steps.ts';
+import { StepView, useStepNav, type Primary } from '#src/onboarding/StepView.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { LoginCode } from '#src/onboarding/LoginCode.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
@@ -24,55 +26,130 @@ export function Mark({ vendor, small }: { vendor: string; small?: boolean }) {
   );
 }
 
-const Dot = ({ on }: { on: boolean }) => <span className={`size-2 rounded-full ${on ? 'bg-success' : 'border border-muted'}`} />;
+const signedIn = (r: AiRow) => r.state === 'ready' || r.state === 'found';
+
+/** The rows shown: every tool installed or signed in, and Claude Code always, with Install when it is missing; signed-in ones first. */
+export function signInRows(rows: AiRow[]): AiRow[] {
+  const shown = rows.filter((r) => r.installed || r.state !== 'none' || r.vendor === 'claude');
+  return [...shown.filter(signedIn), ...shown.filter((r) => !signedIn(r))];
+}
 
 export function AiStep() {
   const nav = useStepNav();
   const ai = useAiTools();
-  const row = ai.rows[0];
-  const login = ai.loginOf(row?.vendor ?? 'claude');
-  const install = useInstall(row?.vendor ?? 'claude');
+  const rows = signInRows(ai.rows);
+  // The rows the person flipped: one signed in (or signing in) starts ticked, the rest unticked.
+  const [flipped, setFlipped] = useKept<string[]>('onboarding:signin', []);
+  const ticked = (r: AiRow) => r.state === 'ready' || (r.installed && (r.state !== 'none') !== flipped.includes(r.vendor));
+  const toggle = (v: string) => setFlipped(flipped.includes(v) ? flipped.filter((x) => x !== v) : [...flipped, v]);
   const run = (p: Promise<unknown>) => p.catch((e: unknown) => toastFailed('Not signed in', e));
-  const logIn = () =>
+  const logIn = (vendor: string) =>
     run(
-      ai.logIn(row?.vendor ?? 'claude').then((s) => {
-        if (s) window.open(s.url, '_blank', 'noopener,noreferrer');
+      ai.logIn(vendor).then((s) => {
+        if (s && !s.browserOpened) window.open(s.url, '_blank', 'noopener,noreferrer');
       }),
     );
-  const ready = row?.state === 'ready';
-  const found = row?.state === 'found';
-  const primary = ready
-    ? { label: 'Next', onClick: nav.next }
-    : found && row.source
+  const picked = rows.filter(ticked);
+  const waiting = picked.find((r) => r.state !== 'ready');
+  const lastWaiting = picked.filter((r) => r.state !== 'ready').length === 1;
+  const primary: Primary = !waiting
+    ? { label: 'Next', disabled: picked.length === 0, onClick: nav.next }
+    : waiting.state === 'found' && waiting.adoptable && waiting.source
       ? {
-          label: 'Use it',
+          label: 'Next',
           busy: ai.busy,
-          onClick: () => void (row.adoptable ? run(ai.adopt(row.vendor, row.source!)) : logIn()),
+          // Used as it is; the step moves on when nothing else ticked waits.
+          onClick: () => void run(ai.adopt(waiting.vendor, waiting.source!).then(() => lastWaiting && nav.next())),
         }
-      : row && !row.installed
-        ? { label: 'Install Claude Code', busy: install.running, onClick: install.start }
-        : { label: 'Sign in', busy: ai.busy || row?.state === 'logging_in', onClick: () => void logIn() };
+      : waiting.vendor === 'claude'
+        ? {
+            label: 'Authorize Claude in browser',
+            icon: <ExternalLink />,
+            busy: ai.busy || waiting.state === 'logging_in',
+            onClick: () => void logIn('claude'),
+          }
+        : {
+            label: `Sign in to ${vendorOf(waiting.vendor).name}`,
+            busy: ai.busy || waiting.state === 'logging_in',
+            onClick: () => void logIn(waiting.vendor),
+          };
+  const login = waiting && ai.loginOf(waiting.vendor);
   return (
-    <StepView title="Log in to Claude" primary={primary}>
+    <StepView title="Sign in" primary={primary}>
       {ai.loading && <Spinner size={16} className="text-muted" />}
-      {row && (ready || found || row.state === 'logging_in') && (
-        <Choice
-          picked={ready || found}
-          icon={<Dot on={ready} />}
-          name={ready ? 'Claude account' : found ? 'Claude account found' : 'Finish signing in in your browser'}
-          note={row.email ?? undefined}
+      {rows.map((r) => (
+        <ToolRow
+          key={r.vendor}
+          row={r}
+          ticked={ticked(r)}
+          onToggle={r.state === 'ready' || !r.installed ? undefined : () => toggle(r.vendor)}
         />
-      )}
-      {row?.installed && !ready && row.state !== 'logging_in' && (
-        <Choice picked={false} icon={<Plus />} name={found ? 'Sign in with another account' : 'Sign in'} onPick={() => void logIn()} />
-      )}
-      {row && <Installing tool={row.vendor} />}
+      ))}
       {login?.deviceCode && (
         <p className="text-xs text-muted">
           Code: <code className="font-mono text-fg">{login.deviceCode}</code>
         </p>
       )}
-      {login && !login.deviceCode && <LoginCode account={login.account} loginId={login.loginId} />}
+      {login && !login.deviceCode && (
+        <>
+          {login.browserOpened && (
+            <a
+              href={login.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 self-start text-xs text-muted hover:text-fg hover:underline"
+            >
+              <ExternalLink size={12} />
+              Sign-in page
+            </a>
+          )}
+          <LoginCode account={login.account} loginId={login.loginId} />
+        </>
+      )}
     </StepView>
+  );
+}
+
+const NOTE: Record<AiRow['state'], string> = {
+  ready: '',
+  found: 'Signed in on this Mac',
+  logging_in: 'Finish in your browser',
+  none: 'Not signed in',
+};
+
+function ToolRow({ row, ticked, onToggle }: { row: AiRow; ticked: boolean; onToggle?: () => void }) {
+  const name = vendorOf(row.vendor).name;
+  const ready = row.state === 'ready';
+  return (
+    <div className={`flex flex-col rounded-md border ${ticked ? 'border-accent bg-selected' : 'border-border'}`}>
+      <label className={`flex items-center gap-3 px-3 py-2.5 ${onToggle ? 'cursor-pointer' : ''}`}>
+        <input
+          type="checkbox"
+          aria-label={name}
+          checked={ticked}
+          disabled={!onToggle}
+          onChange={() => onToggle?.()}
+          className="size-4 shrink-0 accent-accent"
+        />
+        <Mark vendor={row.vendor} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-fg">{name}</span>
+          <span className="truncate text-xs text-muted">
+            {!row.installed ? 'Not installed' : ready ? (row.email ?? 'Signed in') : NOTE[row.state]}
+          </span>
+        </span>
+        {ready && <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />}
+        {!row.installed && (
+          <InstallButton tool={row.vendor} icon={<Download />}>
+            Install
+          </InstallButton>
+        )}
+      </label>
+      {!row.installed && (
+        <div className="px-3 empty:hidden">
+          <Installing tool={row.vendor} />
+        </div>
+      )}
+    </div>
   );
 }

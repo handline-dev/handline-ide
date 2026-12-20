@@ -110,6 +110,12 @@ test('steps that are only a name fold into one row; one with detail or a choice 
   assert.deepEqual(rows[0].at, [0, 2]);
   const sandbox = stepRows([{ kind: 'sandbox', agent: 'a10', diff: 'reach pypi.org' }], nameOf);
   assert.ok('step' in sandbox[0]);
+  const add = (agent: string, job?: string) => ({ kind: 'add', agent, diff: `add agent ${agent}`, ...(job && { job }) });
+  const jobs = stepRows([add('api', 'Fixes in shop-api'), add('web', 'Screens in shop-web'), add('kit')], nameOf);
+  assert.deepEqual(
+    jobs.map((r) => ('names' in r ? r.names : r.step.job)),
+    ['Fixes in shop-api', 'Screens in shop-web', ['kit']],
+  );
 });
 
 test('a refused apply is said on the step it names', () => {

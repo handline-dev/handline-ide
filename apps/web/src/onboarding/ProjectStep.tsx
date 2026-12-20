@@ -1,10 +1,11 @@
 // The project step: a folder on this Mac, a repository copied from GitHub, or an empty start; the last step makes the workspace from it.
 import { useKept } from '@handline/app-react';
 import { useRead, useRepos } from '@handline/app-data';
-import { Check, Download, Folder, FolderOpen, Plus } from 'lucide-react';
-import { baseName, tilde } from '#src/format/path.ts';
+import { Download, Folder, FolderOpen, Plus } from 'lucide-react';
+import { baseName } from '#src/format/path.ts';
 import { Installing, useInstall, useMissing } from '#src/install/install.tsx';
-import { setPicked, usePicked, type Picked } from '#src/onboarding/data/picked.ts';
+import { setPicked, usePicked, type Picked, type PickedFolder } from '#src/onboarding/data/picked.ts';
+import { FolderRow, type Offered } from '#src/onboarding/FolderRow.tsx';
 import { Choice, StepView, useStepNav } from '#src/onboarding/StepView.tsx';
 import { checkName } from '#src/newTeam.ts';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
@@ -21,22 +22,50 @@ export function ProjectStep() {
   const recent = useRead('repos.recent', {});
   const place = useMasterWord();
   const repos = useRepos().data?.repos ?? [];
-  const folders = [...repos.map((r) => ({ path: r.path, name: r.name })), ...(recent.data?.folders ?? [])];
+  const offered: Offered[] = [
+    ...repos.map((r) => ({ path: r.path, name: r.name, sessions: 0, picked: true, setup: null })),
+    ...(recent.data?.folders ?? []).map((f) => ({
+      path: f.path,
+      name: f.name,
+      sessions: f.sessions_30d,
+      picked: f.picked,
+      setup: f.setup,
+    })),
+  ];
   const [kind, setKind] = useKept<Kind>('onboarding:kind', was?.kind ?? 'folder');
-  const [folder, setFolder] = useKept('onboarding:folder', was?.kind === 'folder' ? { path: was.path, name: was.name } : null);
+  // The folders and Setup lines the person flipped from how they came: a folder ticked at first, a Setup ticked with its folder.
+  const [flipped, setFlipped] = useKept<string[]>('onboarding:folders', []);
+  const [others, setOthers] = useKept<{ path: string; name: string }[]>('onboarding:other', []);
+  const rows: Offered[] = [
+    ...offered,
+    ...others.filter((o) => !offered.some((f) => f.path === o.path)).map((o) => ({ ...o, sessions: 0, picked: true, setup: null })),
+  ];
+  const flip = (key: string) => setFlipped(flipped.includes(key) ? flipped.filter((x) => x !== key) : [...flipped, key]);
+  const ticked = (f: Offered) => f.picked !== flipped.includes(f.path);
+  const setupTicked = (f: Offered) => ticked(f) && !!f.setup && !f.setup.saved && !flipped.includes(`setup:${f.path}`);
+  const folders: PickedFolder[] = rows.filter(ticked).map((f) => ({
+    path: f.path,
+    name: f.name,
+    ...(setupTicked(f) && f.setup && { setup: { script: f.setup.script, copy: f.setup.copy } }),
+  }));
   const [url, setUrl] = useKept('onboarding:url', was?.kind === 'clone' ? was.url : '');
   const [name, setName] = useKept('onboarding:name', was?.kind === 'empty' ? was.name : '');
-  const sel = folder ?? folders[0] ?? null;
   const noGit = useMissing('git') !== null;
   const git = useInstall('git');
   const choose = shell()?.pickFolder;
+  // One already offered is ticked where it is; a new one is added once.
+  const chooseOther = (path: string) => {
+    const there = rows.find((f) => f.path === path);
+    if (!there) setOthers([...others, { path, name: baseName(path) }]);
+    else if (!ticked(there)) flip(path);
+  };
   const other = () =>
     void choose?.().then(
-      (r) => (r.ok ? r.path && setFolder({ path: r.path, name: baseName(r.path) }) : toastFailed('No folder', r.message)),
+      (r) => (r.ok ? r.path && chooseOther(r.path) : toastFailed('No folder', r.message)),
       (e: unknown) => toastFailed('No folder', e),
     );
   const named = checkName(name, []);
-  const pick = pickOf(kind, { folder: sel, url: url.trim(), name: named.error ? '' : named.name });
+  const pick = pickOf(kind, { folders, url: url.trim(), name: named.error ? '' : named.name });
   if (noGit)
     return (
       <StepView title="What will your agent work on?" primary={{ label: 'Install git', busy: git.running, onClick: git.start }}>
@@ -61,20 +90,19 @@ export function ProjectStep() {
           onPick={() => setKind('folder')}
           icon={<Folder />}
           name={`A folder on ${place.inline}`}
-          note={sel && kind !== 'folder' ? tilde(sel.path) : undefined}
+          note={folders.length && kind !== 'folder' ? folders.map((f) => f.name).join(', ') : undefined}
         >
           {recent.isPending && <Spinner size={14} className="text-muted" />}
-          {folders.slice(0, 5).map((f) => (
-            <button
+          {rows.slice(0, 12).map((f, i) => (
+            <FolderRow
               key={f.path}
-              type="button"
-              onClick={() => setFolder({ path: f.path, name: f.name })}
-              className="flex items-center gap-2 text-left text-xs"
-            >
-              {sel?.path === f.path ? <Check size={12} className="text-accent" /> : <span className="size-3" />}
-              <span className="w-28 shrink-0 truncate text-fg">{f.name}</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-muted">{tilde(f.path)}</span>
-            </button>
+              folder={f}
+              gap={i > 0 && rows[i - 1].sessions > 0 && f.sessions === 0}
+              ticked={ticked(f)}
+              setupTicked={setupTicked(f)}
+              onTick={() => flip(f.path)}
+              onSetup={() => flip(`setup:${f.path}`)}
+            />
           ))}
           {choose && (
             <button type="button" onClick={other} className="flex items-center gap-2 text-xs text-accent hover:underline">
@@ -95,8 +123,8 @@ export function ProjectStep() {
 }
 
 /** What Next keeps for the kind picked, or nothing while it is not filled in. */
-function pickOf(kind: Kind, f: { folder: { path: string; name: string } | null; url: string; name: string }): Picked | null {
-  if (kind === 'folder') return f.folder && { kind, ...f.folder };
+function pickOf(kind: Kind, f: { folders: PickedFolder[]; url: string; name: string }): Picked | null {
+  if (kind === 'folder') return f.folders.length ? { kind, folders: f.folders } : null;
   if (kind === 'clone') return f.url ? { kind, url: f.url } : null;
   return f.name ? { kind, name: f.name } : null;
 }

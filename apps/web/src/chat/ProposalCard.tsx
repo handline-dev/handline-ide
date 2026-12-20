@@ -133,7 +133,8 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
               </p>
             </Grow>
           )}
-          {!end && p.reason && (
+          {/* Saw says the grounds of a team proposal in its own rows, in the reason's place. */}
+          {!end && p.reason && !p.saw?.length && (
             <Grow key="why" appear={false}>
               <button type="button" onClick={() => setWhole(!whole)} className={`text-left text-muted ${whole ? '' : 'line-clamp-2'}`}>
                 <Refs text={p.reason} />

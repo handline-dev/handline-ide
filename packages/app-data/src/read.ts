@@ -138,6 +138,19 @@ export function useFoundLogins() {
     select: (r) => r.found,
   });
 }
+/** What the person's own Claude Code and Codex folders hold that Handline has not brought yet, for onboarding's Bring your setup step:
+ *  read when the step opens, not kept. */
+export function useSetupScan({ enabled = true }: { enabled?: boolean } = {}) {
+  const store = useStore();
+  const { daemon } = useData();
+  const { served, open } = useServes('setup.scan');
+  return useQuery({
+    queryKey: [daemon, 'setup.scan'],
+    queryFn: () => store.client.call('setup.scan', {}),
+    enabled: enabled && served && open,
+    gcTime: 0,
+  });
+}
 /** An agent's lessons, oldest first, as lessons.list gives them. No topic feeds them: read when the screen opens and after lesson.remove. */
 export function useLessons(agent: string) {
   const store = useStore();
