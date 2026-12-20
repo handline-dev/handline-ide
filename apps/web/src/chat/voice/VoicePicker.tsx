@@ -1,7 +1,7 @@
-// The Voice popover on Listen: the system voice or one of the ten natural presets (downloaded once per Mac, the picked chip filling a
-// ring as it comes), and the speed. Choices apply at once and stick app-wide.
+// The Voice popover on Listen: the system voice or one of the ten natural presets (downloaded once per Mac, the Natural
+// row's border filling as a ring as it comes), and the speed. Choices apply at once and stick app-wide.
 import { Popover as P } from '@base-ui/react/popover';
-import { Check, Circle, CircleDot, Download, Play } from 'lucide-react';
+import { Check, Circle, CircleDot, Download, Play, X } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 import { shell } from '#src/shell.ts';
@@ -25,7 +25,6 @@ const NAMES: Record<Preset, string> = {
   M4: 'Sam',
   M5: 'Theo',
 };
-const RING = { width: 'calc(100% - 1.5px)', height: 'calc(100% - 1.5px)' };
 const SAMPLE = "Hi, I'll read your agents' messages like this."; // copy-ok: spoken, never shown
 
 /** `anchor`: the Listen button it points at. */
@@ -62,6 +61,8 @@ export type Setup = { choice: Natural['voice']; choose: (v: Natural['voice']) =>
 export function Body({ n, set, model, setup }: { n: Natural; set: Set; model: Model; setup?: Setup }) {
   const voice = setup ? setup.choice : n.voice;
   const system = voice === 'system';
+  // the popover checks the voice that reads now: the system voice until the natural one is on this Mac
+  const reading = system || n.model.state !== 'ready';
   const [asking, setAsking] = useState(false);
   const reader = useVoice();
   const pick = (p: Preset) => {
@@ -105,9 +106,9 @@ export function Body({ n, set, model, setup }: { n: Natural; set: Set; model: Mo
         role={setup ? 'radio' : undefined}
         aria-checked={setup ? system : undefined}
         onClick={() => (setup ? setup.choose('system') : void set({ voice: 'system' }))}
-        className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent ${system && !setup ? 'border-accent text-accent' : 'border-border text-fg'}`}
+        className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent ${reading && !setup ? 'border-accent text-accent' : 'border-border text-fg'}`}
       >
-        {setup ? <Radio on={system} /> : system && <Check size={14} />}
+        {setup ? <Radio on={system} /> : reading && <Check size={14} />}
         <span className="flex-1">System voice</span>
         {setup && <span className="text-xs text-muted">Ready</span>}
       </button>
@@ -146,21 +147,13 @@ function NaturalPart({
   model: Model;
   setup?: Setup;
 }) {
+  if (!setup) return <NaturalRow n={n} voice={voice} pick={pick} model={model} />;
   const m = n.model;
   const note =
-    m.state === 'downloading' && setup ? (
+    m.state === 'downloading' ? (
       `${MODEL_MB} MB · stays on this Mac`
-    ) : m.state === 'downloading' ? (
-      `${MB(m.got)} of ${MB(m.total)} MB`
-    ) : m.state === 'ready' && setup ? (
-      'On this Mac'
     ) : m.state === 'ready' ? (
-      <>
-        On this Mac ·{' '}
-        <button type="button" onClick={() => model('remove')} className="hover:text-fg">
-          Remove
-        </button>
-      </>
+      'On this Mac'
     ) : m.state === 'failed' ? (
       <>
         <span className="text-danger">{m.message}</span> ·{' '}
@@ -168,44 +161,125 @@ function NaturalPart({
           Retry
         </button>
       </>
-    ) : setup ? (
+    ) : (
       <span className="flex items-center gap-1">
         <Download size={12} />
         {MODEL_MB} MB · stays on this Mac
       </span>
-    ) : (
-      `${MODEL_MB} MB · this Mac`
     );
   const natural = voice !== 'system';
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        {setup ? (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={natural}
-            onClick={() => pick(natural ? voice : 'F1')}
-            className="flex items-center gap-1.5 rounded-md px-2.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Radio on={natural} />
-            Natural
-          </button>
-        ) : (
-          <span className="font-medium text-muted">Natural</span>
-        )}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={natural}
+          onClick={() => pick(natural ? voice : 'F1')}
+          className="flex items-center gap-1.5 rounded-md px-2.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Radio on={natural} />
+          Natural
+        </button>
         <span className="truncate text-xs text-muted">{note}</span>
       </div>
-      {(['F', 'M'] as const).map((g) => (
-        <div key={g} className="flex items-center gap-1.5">
-          <span className="w-12 shrink-0 text-xs text-muted">{g === 'F' ? 'Female' : 'Male'}</span>
-          {[1, 2, 3, 4, 5].map((i) => (
-            <Chip key={i} preset={`${g}${i}` as Preset} n={n} voice={voice} pick={pick} plain={!!setup} />
-          ))}
-        </div>
-      ))}
+      <Chips n={n} voice={voice} pick={pick} plain />
     </>
   );
+}
+
+/** The popover's Natural row, drawn like the System voice row: its right side says what the download stands at. */
+function NaturalRow({ n, voice, pick, model }: { n: Natural; voice: Natural['voice']; pick: (p: Preset) => void; model: Model }) {
+  const m = n.model;
+  const natural = voice !== 'system';
+  const on = natural && m.state === 'ready';
+  const coming = m.state === 'downloading';
+  const side =
+    m.state === 'downloading' ? (
+      <>
+        {MB(m.got)} of {MB(m.total)} MB
+        <button
+          type="button"
+          aria-label="Stop download"
+          onClick={() => model('cancel')}
+          className="rounded p-0.5 hover:bg-hover hover:text-fg"
+        >
+          <X size={12} />
+        </button>
+      </>
+    ) : m.state === 'ready' ? (
+      <>
+        On this Mac ·
+        <button type="button" onClick={() => model('remove')} className="hover:text-fg">
+          Remove
+        </button>
+      </>
+    ) : m.state === 'failed' ? (
+      <>
+        <span className="truncate text-danger">{m.message}</span> ·
+        <button type="button" onClick={() => model('download')} className="hover:text-fg">
+          Retry
+        </button>
+      </>
+    ) : (
+      <>
+        <Download size={12} />
+        {MODEL_MB} MB
+      </>
+    );
+  return (
+    <>
+      <div
+        className={`relative flex h-8 items-center gap-1.5 rounded-md px-2.5 ${coming ? '' : 'border'} ${on ? 'border-accent text-accent' : 'border-border text-fg'}`}
+      >
+        {coming && <Ring share={m.total ? m.got / m.total : 0} />}
+        <button
+          type="button"
+          onClick={() => pick(natural ? voice : 'F1')}
+          className="flex h-full flex-1 items-center gap-1.5 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-accent"
+        >
+          {on && <Check size={14} />}
+          Natural
+        </button>
+        <span className="relative flex min-w-0 items-center gap-1 text-xs text-muted">{side}</span>
+      </div>
+      {(m.state === 'ready' || coming) && <Chips n={n} voice={voice} pick={pick} plain={false} />}
+    </>
+  );
+}
+
+const RING = { width: 'calc(100% - 1px)', height: 'calc(100% - 1px)' };
+
+/** A border that fills clockwise with the download's share. */
+function Ring({ share }: { share: number }) {
+  return (
+    <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden>
+      <rect x="0.5" y="0.5" style={RING} rx="6" fill="none" strokeWidth="1" className="stroke-border" />
+      <rect
+        x="0.5"
+        y="0.5"
+        style={RING}
+        rx="6"
+        fill="none"
+        strokeWidth="1.5"
+        pathLength={1}
+        strokeDasharray="1"
+        strokeDashoffset={1 - share}
+        className="stroke-accent"
+      />
+    </svg>
+  );
+}
+
+function Chips({ n, voice, pick, plain }: { n: Natural; voice: Natural['voice']; pick: (p: Preset) => void; plain: boolean }) {
+  return (['F', 'M'] as const).map((g) => (
+    <div key={g} className="flex items-center gap-1.5">
+      <span className="w-12 shrink-0 text-xs text-muted">{g === 'F' ? 'Female' : 'Male'}</span>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Chip key={i} preset={`${g}${i}` as Preset} n={n} voice={voice} pick={pick} plain={plain} />
+      ))}
+    </div>
+  ));
 }
 
 function Chip({
@@ -224,7 +298,6 @@ function Chip({
   const m = n.model;
   const picked = voice === preset;
   const coming = m.state === 'downloading';
-  const share = coming && m.total ? m.got / m.total : 0;
   const filled = picked && (m.state === 'ready' || plain);
   const absent = m.state === 'none' || m.state === 'failed';
   return (
@@ -233,25 +306,8 @@ function Chip({
       onClick={() => pick(preset)}
       disabled={coming}
       aria-pressed={picked}
-      className={`relative flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-accent ${filled ? 'border border-accent bg-selected text-accent' : picked && coming ? 'text-accent' : coming ? 'border border-border/50 text-muted/50' : 'border border-border text-fg hover:bg-hover'}`}
+      className={`relative flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-accent ${filled ? 'border border-accent bg-selected text-accent' : picked && coming ? 'border border-accent/50 text-accent/70' : coming ? 'border border-border/50 text-muted/50' : 'border border-border text-fg hover:bg-hover'}`}
     >
-      {picked && coming && !plain && (
-        <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden>
-          <rect x="0.75" y="0.75" style={RING} rx="13" fill="none" strokeWidth="1.5" className="stroke-border" />
-          <rect
-            x="0.75"
-            y="0.75"
-            style={RING}
-            rx="13"
-            fill="none"
-            strokeWidth="1.5"
-            pathLength={1}
-            strokeDasharray="1"
-            strokeDashoffset={1 - share}
-            className="stroke-accent"
-          />
-        </svg>
-      )}
       {absent ? (
         !plain && <Download size={10} className="shrink-0 text-muted" />
       ) : coming && plain ? null : (
