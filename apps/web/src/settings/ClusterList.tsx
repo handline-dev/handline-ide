@@ -2,13 +2,14 @@
 // percent (amber with a warning mark over 80%), and Update when it is behind. A row opens its page.
 import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
+import { useNameOf } from '@handline/app-data';
 import { hasUpdate, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { Spinner } from '#src/ui/Loading.tsx';
 import { MachineMarks } from '#src/settings/MachineItem.tsx';
+import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { shell } from '#src/shell.ts';
-import { ownShare, updateReady, updatingLabel, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
 const HOT = 80;
 const GRID = 'flex items-center gap-2';
@@ -31,6 +32,7 @@ export function ClusterRow({
   update,
   busy,
   updating,
+  afterMain,
   lit,
 }: {
   r: DeviceRow;
@@ -39,17 +41,20 @@ export function ClusterRow({
   busy: boolean;
   /** Its Update is on its way to the daemon. */
   updating: boolean;
+  /** Level with the main while the main has a newer version to take: the main's version and name, else null. */
+  afterMain: { version: string; main: string } | null;
   /** Lit for a moment: it just joined. */
   lit: boolean;
 }) {
   const Icon = KIND_ICON[r.kind ?? 'desktop'];
   const n = r.node;
-  const on = r.online;
+  // A machine restarting into its update is not offline.
+  const on = r.online || !!n?.updating;
   const dash = <span className="text-muted">—</span>;
   const [restarting, setRestarting] = useState(false);
   const press = (e: MouseEvent) => {
     e.stopPropagation();
-    if (updating || restarting) return;
+    if (updating || restarting || n?.updating) return;
     if (!restart) return void update().catch(refused);
     setRestarting(true);
     void (shell()?.updateAct?.('restart') ?? Promise.resolve()).catch(refused).finally(() => setRestarting(false));
@@ -58,9 +63,9 @@ export function ClusterRow({
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
-  // This Mac's app is at its own update.
-  const moving = r.here && shellUpdate?.phase === 'preparing';
-  const done = ownShare(shellUpdate);
+  const live = r.online;
+  const nameOf = useNameOf();
+  const held = !r.mayUpdate ? `Only ${r.person ? nameOf(r.person) : 'the owner'} can update it` : `Updates once ${r.name} is back online`;
   return (
     <div
       data-device={r.id}
@@ -86,20 +91,30 @@ export function ClusterRow({
         {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
-        {on && n?.agents ? `${n.agents.working} working / ${n.agents.total}` : dash}
+        {live && n?.agents ? `${n.agents.working} working / ${n.agents.total}` : dash}
       </span>
-      <span className="w-20 shrink-0">{on && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
-      <span className="w-20 shrink-0">{on && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
+      <span className="w-20 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
+      <span className="w-20 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
       <span className="flex w-42 shrink-0 items-center justify-end gap-2">
-        {moving ? (
-          <Button icon={<Spinner />} progress={done ?? 0}>
-            <span className="min-w-24 text-center tabular-nums">{updatingLabel('Updating', done)}</span>
-          </Button>
-        ) : behind || restart ? (
-          <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={updating || restarting} onClick={press}>
-            {restart ? 'Restart' : 'Update'}
-          </Button>
-        ) : null}
+        <DeviceUpdate row={r} offer={behind || restart}>
+          {behind && !restart && (!r.mayUpdate || !on) ? (
+            <span title={held} onClick={(e) => e.stopPropagation()}>
+              <Button icon={<Download />} disabled>
+                Update
+              </Button>
+            </span>
+          ) : behind || restart ? (
+            <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={restarting} onClick={press}>
+              {restart ? 'Restart' : 'Update'}
+            </Button>
+          ) : (
+            afterMain && (
+              <span className="text-sm text-muted" title={`Takes ${afterMain.version} once ${afterMain.main} updates`}>
+                After main
+              </span>
+            )
+          )}
+        </DeviceUpdate>
         <ChevronRight size={14} className="shrink-0 text-muted" />
       </span>
     </div>
