@@ -43,7 +43,7 @@ export function UsageBar({
   tone?: Tone;
   /** Said under a stacked bar in place of when it resets (an account's guessed week loss names its reset itself). */
   foot?: string | null;
-  /** Said in amber between a stacked bar and its foot: how far the window runs ahead of its pace. */
+  /** Said in amber before a stacked bar's figure: how far the window runs ahead of its pace. */
   lead?: string | null;
   /** The account has no such window at all (an Ultra's 5-hour): said in words, with no bar. */
   none?: boolean;
@@ -67,9 +67,10 @@ export function UsageBar({
   const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / span) * 100));
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex justify-between gap-6 text-xs">
-        <span className="text-muted">{name}</span>
-        <span className="whitespace-nowrap text-fg tabular-nums">
+      <div className="flex justify-between gap-2 text-xs">
+        <span className="shrink-0 text-muted">{name}</span>
+        <span className="truncate whitespace-nowrap text-fg tabular-nums">
+          {stacked && lead && <span className="text-warning">{`${lead} · `}</span>}
           {stale && (
             <span role="img" aria-label={stale} className="mr-1 inline-flex align-middle text-muted" title={stale}>
               <Clock size={12} aria-hidden />
@@ -92,7 +93,6 @@ export function UsageBar({
           />
         )}
       </div>
-      {stacked && lead && <span className="truncate text-xs text-warning tabular-nums">{lead}</span>}
       {stacked && (
         <span className={`min-h-4 truncate text-xs ${high ? 'text-warning' : 'text-muted'}`} title={foot ?? undefined}>
           {foot ?? (pct != null && resets ? `resets in ${resets}` : '')}

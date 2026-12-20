@@ -84,14 +84,16 @@ export function StatusRow() {
                   ? undefined
                   : `All accounts · Week ${shownLeft(s.weekLeft)}% left`
           }
-          className={`flex items-center gap-1 tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning' : ''}`}
+          className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning' : ''}`}
         >
-          <Gauge size={14} />
-          {wait
-            ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
-            : (s.weekLeft === null && !s.weekShort) || pace === null
-              ? 'Usage'
-              : `Usage · ${pace.text}`}
+          <Gauge size={14} className="shrink-0" />
+          <span className="truncate">
+            {wait
+              ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
+              : (s.weekLeft === null && !s.weekShort) || pace === null
+                ? 'Usage'
+                : `Usage · ${pace.text}`}
+          </span>
         </button>
       </span>
       <BackgroundButton bar={bar} />

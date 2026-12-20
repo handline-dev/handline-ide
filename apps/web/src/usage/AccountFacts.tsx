@@ -15,6 +15,8 @@ import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
 import { UsageBar, until, weekTone } from '#src/usage/UsageBar.tsx';
 
 const FIVE_HOURS = 5 * 3_600_000;
+/** 5-hour and Week share the room; Agents keeps enough for its label and "64 working" on one line. */
+const COLUMNS = { gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) 8rem' };
 
 /** The day a subscription ends, as "Nov 30"; null when it does not end. */
 function endsOn(a: Account): string | null {
@@ -56,7 +58,7 @@ export function AccountFacts({
     <div
       className={`group/account flex min-w-0 flex-1 flex-col gap-3 @md:flex-row @md:items-center @md:gap-6 ${a.paused ? 'opacity-60' : ''}`}
     >
-      <div className="flex min-w-0 flex-col @md:w-48 @md:shrink-0">
+      <div className="flex min-w-0 flex-col @md:w-40 @md:shrink-0 @4xl:w-48">
         <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
           {a.vendor === 'codex' && (
             <span title="Codex">
@@ -84,16 +86,17 @@ export function AccountFacts({
             {ends && <span className="shrink-0">{`${a.email ? '· ' : ''}ends ${ends}`}</span>}
           </span>
         )}
+        {bars && <MachineChips ids={a.machines ?? []} />}
         {note}
       </div>
-      {bars && <MachineChips ids={a.machines ?? []} />}
+      {/* One grid for every row, whatever it holds, so the columns line up from row to row. */}
       {bars && !out && (
-        <div className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-2">
-          <div className="min-w-24 flex-1">
+        <div className="grid min-w-0 flex-1 gap-x-4" style={COLUMNS}>
+          <div className="min-w-0">
             <UsageBar stacked name={short.name} span={short.spanMs} w={short.w} age={a.age_s} none={noShort} />
             {!noShort && <StopTime account={a} />}
           </div>
-          <div className="min-w-24 flex-1">
+          <div className="min-w-0">
             <UsageBar
               stacked
               name={long.name}
@@ -106,11 +109,13 @@ export function AccountFacts({
               tone={weekTone(long.w, weekShort)}
             />
             {credits && (
-              <span className={`block text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>{credits.text}</span>
+              <span title={credits.text} className={`block text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>
+                {credits.text}
+              </span>
             )}
             {held && <span className="block text-xs text-fg">No extra agents</span>}
           </div>
-          <div className="min-w-24 flex-1">
+          <div className="min-w-0">
             <AgentsBar account={a} />
           </div>
         </div>
@@ -132,8 +137,10 @@ function AgentsBar({ account: a }: { account: Account }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex justify-between gap-6 text-xs">
-        <span className="text-muted">Agents</span>
-        {a.agents.length > 0 && <span className="text-fg tabular-nums">{a.paused ? 'moves next turn' : `${working} working`}</span>}
+        <span className="shrink-0 text-muted">Agents</span>
+        {a.agents.length > 0 && (
+          <span className="truncate whitespace-nowrap text-fg tabular-nums">{a.paused ? 'moves next turn' : `${working} working`}</span>
+        )}
       </div>
       {a.agents.length ? <AgentStack ordered={ordered} /> : <span className="text-xs text-muted">{a.paused ? 'paused' : 'No agents'}</span>}
     </div>

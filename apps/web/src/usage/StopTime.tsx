@@ -3,6 +3,7 @@
 import { stopTime, windowRead } from '@handline/app-core/usage';
 import { useAccountUsage, useAccounts, useOutlook } from '@handline/app-data';
 import type { Account } from '@handline/client';
+import { ArrowRight } from 'lucide-react';
 import { clockOf } from '#src/usage/clock.ts';
 import { useNow } from '@handline/app-react';
 
@@ -21,8 +22,13 @@ export function StopTime({ account: a }: { account: Account }) {
   const to = useAccounts().data?.accounts.find((x) => x.name === room?.name)?.label ?? room?.name;
   if (!stop) return null;
   return (
-    <span title={`In ${stop.left}`} className={`mt-1 block text-xs ${stop.tone === 'bad' ? 'text-danger' : 'text-warning'}`}>
-      {`${to ? `Moves to ${to}` : 'Stops'} at ${clockOf(stop.at)}`}
+    <span
+      title={`${to ? `Moves to ${to}` : 'Stops'} at ${clockOf(stop.at)} · in ${stop.left}`}
+      className={`mt-1 flex min-w-0 items-center gap-1 text-xs ${stop.tone === 'bad' ? 'text-danger' : 'text-warning'}`}
+    >
+      {/* The arrow says "moves to", so the line fits its column without wrapping; the hover says it in words. */}
+      {to && <ArrowRight size={12} className="shrink-0" aria-label="Moves to" />}
+      <span className="truncate">{`${to ?? 'Stops'} at ${clockOf(stop.at)}`}</span>
     </span>
   );
 }

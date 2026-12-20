@@ -12,7 +12,7 @@ export function MachineChips({ ids }: { ids: readonly string[] }) {
     openSettings({ section: 'devices', device: id });
   };
   return (
-    <span className="flex min-w-0 shrink-0 flex-wrap items-center gap-1">
+    <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
       {ids.map((id) => (
         <button
           key={id}
