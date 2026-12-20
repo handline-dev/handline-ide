@@ -154,6 +154,7 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
           {i.running && <span aria-hidden className="size-2 shrink-0 self-center rounded-full bg-warning" />}
           <span className="min-w-0 truncate">{i.description || (thinking ? 'Thought' : stepLine(i))}</span>
           <DiffCount added={i.added} deleted={i.removed} />
+          {i.ran_on && <span className="shrink-0">Ran on {i.ran_on}</span>}
           {meta && <span className="shrink-0 tabular-nums">{meta}</span>}
           {has && <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />}
         </>

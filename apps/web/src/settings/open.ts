@@ -11,6 +11,7 @@ export const SECTIONS = [
   'captures',
   'notifications',
   'devices',
+  'sharing',
   'people',
   'workspace',
   'agent',

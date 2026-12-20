@@ -6,6 +6,7 @@ import { GeneralTab } from '#src/settings/GeneralTab.tsx';
 import { useState } from 'react';
 import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
+import { SharingTab } from '#src/settings/SharingTab.tsx';
 import { AccountsTab } from '#src/usage/AccountsTab.tsx';
 import { PeopleTab } from '#src/settings/PeopleTab.tsx';
 import { NotificationsTab } from '#src/settings/NotificationsTab.tsx';
@@ -76,6 +77,7 @@ export function SettingsFrame({ to, inWindow = false }: { to: SettingsTarget; in
             {section === 'captures' && <CapturesTab />}
             {section === 'notifications' && <NotificationsTab />}
             {section === 'devices' && <DevicesTab open={to.device} />}
+            {section === 'sharing' && <SharingTab />}
             {section === 'people' && <PeopleTab />}
             {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
             {section === 'agent' && !!agent && <AgentInSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}

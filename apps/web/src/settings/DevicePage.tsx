@@ -1,6 +1,6 @@
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useServes } from '@handline/app-data';
-import { BatteryMedium, Ellipsis, Pencil, Plug } from 'lucide-react';
+import { ArrowRightLeft, BatteryMedium, Ellipsis, Pencil, Plug } from 'lucide-react';
 import { useRef } from 'react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
@@ -24,9 +24,16 @@ type Devices = ReturnType<typeof useDevices>;
 /** A lent machine's load and agents. */
 function LentSections({ row }: { row: DeviceRow }) {
   const battery = row.node?.online ? row.node.battery : null;
+  const lent = row.node?.lent_week;
   return (
     <>
       <DeviceResources node={row.node} />
+      {lent && (
+        <p className="flex items-center gap-2 text-xs text-muted">
+          <ArrowRightLeft size={14} />
+          Took {lent.runs} heavy {lent.runs === 1 ? 'run' : 'runs'} · {Math.round(lent.minutes)} min this week
+        </p>
+      )}
       {typeof battery === 'boolean' && (
         <p className="flex items-center gap-2 text-xs text-muted">
           {battery ? <BatteryMedium size={14} /> : <Plug size={14} />}
