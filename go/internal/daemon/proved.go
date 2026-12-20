@@ -12,6 +12,21 @@ import (
 	"github.com/handline/handline/go/protocol/devices"
 )
 
+// keepFounder keeps the board's first owner as the person the founder key acts as, unless one is kept: once, at the first start that
+// keeps it, from the board as it is then, the trust fillProved's copy has. After that no row of the board changes whose the key is.
+func keepFounder(db *sql.DB, kept owners.Kept) error {
+	if _, ok := owners.Founder(kept); ok {
+		return nil
+	}
+	who, err := actor.Owner(db)
+	if errors.Is(err, actor.ErrNoOwner) {
+		who = actor.OwnerKey
+	} else if err != nil {
+		return err
+	}
+	return owners.KeepFounder(kept, who)
+}
+
 // fillProved copies the board's pairings and owner roles into kept, the protected store, unless a generation of pairings is kept there
 // already. A store is filled once, when the daemon first starts on a version that proves devices there (the devices paired before need
 // no new pairing), and again after a takeover, which drops the generation (runner.lead): the new master proves the devices of the board

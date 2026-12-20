@@ -93,6 +93,8 @@ type Server struct {
 	Log       func(format string, args ...any)
 	DB        *sql.DB // the database the write methods keep their replies in
 	Net       NetGate // the paired devices of a network server; nil on the local one
+	// Founder is the person the founder key acts as, kept where no agent writes; nil is the first person.
+	Founder func() string
 	// Event, when set, keeps an event (its payload JSON) where the data layer keeps them: a write's generic one and each use of the
 	// founder key. With none, no event is kept.
 	Event func(ts int64, agent, kind, payload string) error
@@ -693,17 +695,12 @@ func (s *Server) keyed(c Caller) Caller {
 	return c
 }
 
-// owner is the owner's key: p1 when there is no database to ask, or it cannot say (logged).
+// owner is the person the founder key acts as: Founder's, else the first person.
 func (s *Server) owner() string {
-	if s.DB == nil {
+	if s.Founder == nil {
 		return actor.OwnerKey
 	}
-	k, err := actor.Owner(s.DB)
-	if err != nil {
-		s.Log("  the owner's key could not be read, so p1 is taken: %v", err)
-		return actor.OwnerKey
-	}
-	return k
+	return s.Founder()
 }
 
 // deviceCaller is the paired device id acting as its person, an owner only when Net proves it. A device with no person is the owner's;

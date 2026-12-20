@@ -16,11 +16,13 @@ import (
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/taskboard/watch"
@@ -129,10 +131,8 @@ func (e *Env) person() string {
 	if e.Person != "" {
 		return e.Person
 	}
-	if e.DB != nil {
-		if k, err := actor.Owner(e.DB); err == nil {
-			return k
-		}
+	if k, ok := owners.Founder(protected.New(e.Home)); ok {
+		return k
 	}
 	return actor.OwnerKey
 }

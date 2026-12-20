@@ -150,6 +150,9 @@ func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 		db.Close()
 		return nil, serving, fmt.Errorf("take over as the main computer: %w", err)
 	}
+	if err := keepFounder(db, protected.New(cfg.Home)); err != nil {
+		cfg.Log("founder key: whose it is was not kept, so its calls act as the first person until a start keeps it: %v", err)
+	}
 	if err := fillProved(db, protected.New(cfg.Home)); err != nil {
 		cfg.Log("devices: the pairings and owner roles were not copied to the protected store, so devices paired before are refused until a start copies them: %v", err)
 	}

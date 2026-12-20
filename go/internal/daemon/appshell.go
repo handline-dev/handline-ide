@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -298,14 +299,13 @@ func (d *Daemon) worksFor(agent string) (string, bool, error) {
 	return person, owners.Is(d.cfg.Home, person), nil
 }
 
-// firstOwner is the first owner's key, whose a device paired before people had keys is; "" when it cannot be read.
-func (d *Daemon) firstOwner() string {
-	who, err := actor.Owner(d.db)
-	if errors.Is(err, actor.ErrNoOwner) {
-		return actor.OwnerKey
-	} else if err != nil {
-		d.cfg.Log("devices: the first owner could not be read: %v", err)
-		return ""
+// firstOwner is the founder key's person, whose a device paired before people had keys is.
+func (d *Daemon) firstOwner() string { return founderOf(d.cfg.Home) }
+
+// founderOf is the person the founder key of home acts as: the one kept beside it, else the first person.
+func founderOf(home string) string {
+	if who, ok := owners.Founder(protected.New(home)); ok {
+		return who
 	}
-	return who
+	return actor.OwnerKey
 }

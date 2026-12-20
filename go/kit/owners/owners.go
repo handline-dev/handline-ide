@@ -30,9 +30,13 @@ func Keep(k Kept, person, role string) error {
 	return k.Delete(NS, person)
 }
 
-// Proved is whether person's owner role is proved in k: the first owner, whom no one demotes or removes, or a recorded owner.
+// Proved is whether person's owner role is proved in k: the first owner, whom no one demotes or removes, the person the founder key acts
+// as, or a recorded owner.
 func Proved(k Reader, person string) bool {
 	if person == actor.OwnerKey {
+		return true
+	}
+	if founder, ok := Founder(k); ok && founder == person {
 		return true
 	}
 	v, ok := k.Get(NS, person)
@@ -41,3 +45,22 @@ func Proved(k Reader, person string) bool {
 
 // Is is Proved in the protected store of home.
 func Is(home, person string) bool { return Proved(protected.New(home), person) }
+
+// FounderNS is the folder the founder key is kept in; beside the key, founderPerson keeps the person the key acts as.
+const FounderNS = "founder-keys"
+
+const founderPerson = "person"
+
+// Founder is the person the founder key acts as, as kept beside it; false when none is kept.
+func Founder(k Reader) (string, bool) {
+	v, ok := k.Get(FounderNS, founderPerson)
+	return v, ok && v != ""
+}
+
+// KeepFounder keeps person as the one the founder key acts as, unless one is kept already.
+func KeepFounder(k Kept, person string) error {
+	if _, ok := Founder(k); ok {
+		return nil
+	}
+	return k.Put(FounderNS, founderPerson, person)
+}

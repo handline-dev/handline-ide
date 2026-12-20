@@ -557,6 +557,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	s := rpc.NewServer(d.cfg.Auth, version.Sha, store.LatestVersion(), transport, d.cfg.Log)
 	s.DB = d.db
 	s.Names = d.db
+	s.Founder = func() string { return founderOf(d.cfg.Home) }
 	s.SessionGate = d.sessionSeat
 	s.Event = func(ts int64, agent, kind, payload string) error {
 		_, err := dbpkg.AddEventJSON(d.db, ts, agent, "", kind, payload)

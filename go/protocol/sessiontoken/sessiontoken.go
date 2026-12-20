@@ -22,6 +22,7 @@ import (
 
 	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/peer"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/secrets"
@@ -30,7 +31,7 @@ import (
 const (
 	NS        = "session-tokens" // the store folder keeps its name; renaming it would orphan the records
 	JobsNS    = "agent-jobs"     // the detached jobs an agent's session handed its proof to; never read as a running session
-	FounderNS = "founder-keys"   // the daemon's key for the founder's own callers; hidden from sessions
+	FounderNS = owners.FounderNS // the daemon's key for the founder's own callers; hidden from sessions
 	RelayNS   = "relay-keys"     // this home's account server grant and its static key for the relay; hidden from sessions
 	maxDepth  = 64
 )

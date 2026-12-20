@@ -143,3 +143,30 @@ func TestAnAgentsPersonIsAnOwnerOnlyAsTheProtectedStoreSays(t *testing.T) {
 		t.Fatalf("a kept owner: %v %v", owner, err)
 	}
 }
+
+// The founder key acts as the person kept beside it at the first start, whatever the board's people rows say after: an agent that demotes
+// the first person and raises another in the database does not move the founder's calls to that person.
+func TestTheFounderKeysPersonIsKeptNotReadFromTheBoard(t *testing.T) {
+	d := startNet(t)
+	for _, q := range []string{
+		"UPDATE people SET role = 'member' WHERE id = 1",
+		"INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)",
+	} {
+		if _, err := d.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := keepFounder(d.db, protected.New(d.cfg.Home)); err != nil {
+		t.Fatal(err)
+	}
+	if got, s := d.firstOwner(), d.newServer("local"); got != "p1" || s.Founder() != "p1" {
+		t.Fatalf("the founder key acts as %q, its server as %q", got, s.Founder())
+	}
+	other := keptMap{}
+	if err := keepFounder(d.db, other); err != nil {
+		t.Fatal(err)
+	}
+	if who, _ := owners.Founder(other); who != "p2" {
+		t.Fatalf("a store with none kept takes the board's first owner then, not %q", who)
+	}
+}
