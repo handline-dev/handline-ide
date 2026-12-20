@@ -158,7 +158,7 @@ func (m matcher) heldByTask(i int) (int, error) {
 			}
 			// A fix over the OK passes only by the automatic OK the handoff wrote for it: a commit of an OK'd task must not carry
 			// screen lines of other work.
-			if h, err := Holds(m.q, m.repo, tid, ch); err != nil || h.Holds && h.Lines == 0 {
+			if h, err := holdsOn(m.q, m.repo, m.points[i], tid, ch); err != nil || h.Holds && h.Lines == 0 {
 				return j, err
 			}
 		}
@@ -213,7 +213,8 @@ func cherry(repo, upstream, head, limit string) (picks, bool) {
 	return p, true
 }
 
-// okedChange is task tid's newest OK'd change as repo reads it now, nil when its newest verdict is no OK or that change cannot be read.
+// okedChange is task tid's newest OK'd change as repo reads it now, its commits the push or main holds already kept in, so a part is
+// counted of the whole, nil when its newest verdict is no OK or that change cannot be read.
 func (m matcher) okedChange(tid int64) (*gitrun.Change, error) {
 	if old, seen := m.oked[tid]; seen {
 		return old, nil
@@ -223,7 +224,7 @@ func (m matcher) okedChange(tid int64) (*gitrun.Change, error) {
 	if err != nil || r == nil || !r.OK || r.JudgedTip == "" {
 		return nil, err
 	}
-	if old, err := gitrun.ChangeAt(m.repo, r.JudgedTip); err == nil && old.ID != "" {
+	if old, err := okdChange(m.q, m.repo, tid, r.JudgedTip, ""); err == nil && old.ID != "" {
 		m.oked[tid] = &old
 	}
 	return m.oked[tid], nil

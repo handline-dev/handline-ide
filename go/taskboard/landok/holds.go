@@ -41,13 +41,23 @@ const FixLines = 150
 // own newest OK, in its screen lines only by a fix (over).
 // An empty ch, nothing of the task left to land or no repo to read it in, is covered by any OK. It writes nothing.
 func Holds(q db.Q, repo string, tid int64, ch gitrun.Change) (Held, error) {
+	main := ""
+	if repo != "" {
+		main = gitrun.BaseOf(repo).FullRef()
+	}
+	return holdsOn(q, repo, main, tid, ch)
+}
+
+// holdsOn is Holds with the OK'd change read less the task's commits main, a commit or ref of the default branch, holds under a new sha
+// (okdChange): the default branch at a handoff, and the base of the commits a push check judges, which the push itself does not hold.
+func holdsOn(q db.Q, repo, main string, tid int64, ch gitrun.Change) (Held, error) {
 	r, err := db.TaskReview(q, tid)
 	if err != nil || r == nil || !r.OK {
 		return Held{}, err
 	}
 	h := Held{OK: true, Auto: r.Auto, Judged: r.Judged, Tip: r.JudgedTip}
 	if repo != "" && r.JudgedTip != "" {
-		if old, err := gitrun.ChangeAt(repo, r.JudgedTip); err == nil && old.ID != "" {
+		if old, err := okdChange(q, repo, tid, r.JudgedTip, main); err == nil && old.ID != "" {
 			h.Old = &old
 		}
 	}
@@ -59,9 +69,40 @@ func Holds(q db.Q, repo string, tid int64, ch gitrun.Change) (Held, error) {
 		if r.Auto {
 			owner = r.OwnerTip
 		}
-		h.over(repo, ch, owner)
+		h.over(q, repo, main, tid, ch, owner)
 	}
 	return h, nil
+}
+
+// okdChange is the change of task tid's that an OK given at tip was for, as repo reads it now: tip's commits off the default branch as
+// a finish reads them (gitrun.ChangeOfOwn), less those another task's change records (work the task's was stacked on) and those main
+// (a commit or ref of the default branch; "" keeps them) holds under a new sha (a rebase landed them), so work that landed before is not
+// read as the task's. The zero Change when none is left.
+func okdChange(q db.Q, repo string, tid int64, tip, main string) (gitrun.Change, error) {
+	all, err := gitrun.Unlanded(repo, tip)
+	if err != nil {
+		return gitrun.Change{}, err
+	}
+	landed := map[string]bool{}
+	if main != "" {
+		found, err := gitrun.Find(repo, all, main)
+		if err != nil {
+			return gitrun.Change{}, err
+		}
+		for _, f := range found {
+			for _, i := range f.Of {
+				landed[all[i].SHA] = true
+			}
+		}
+	}
+	c, _, err := gitrun.ChangeOfOwn(repo, tip, "", all, func(c gitrun.AuthoredCommit) bool {
+		if landed[c.SHA] {
+			return false
+		}
+		others, err := db.OthersCommit(q, tid, c)
+		return err != nil || !others
+	})
+	return c, err
 }
 
 // over judges ch over the OK'd change, h.Old, by its screen lines alone: tests, tools, generated and every other non-screen file never
@@ -69,7 +110,7 @@ func Holds(q db.Q, repo string, tid int64, ch gitrun.Change) (Held, error) {
 // an automatic OK over the owner's own OK at commit owner, the screen lines are read again over that change; it holds as a fix when the
 // screen lines that differ are edits of existing screen files within FixLines (Fix) and are read over the owner's OK, and asks again
 // otherwise. An owner's change that cannot be read leaves the read over Old.
-func (h *Held) over(repo string, ch gitrun.Change, owner string) {
+func (h *Held) over(q db.Q, repo, main string, tid int64, ch gitrun.Change, owner string) {
 	if ch.KeptFrom(repo, *h.Old) {
 		h.Holds, h.Rebased = true, true
 		return
@@ -78,7 +119,7 @@ func (h *Held) over(repo string, ch gitrun.Change, owner string) {
 	h.Over, h.Owner = h.Old, !h.Auto
 	screen, err := screenSince(repo, ch, *h.Old, ui)
 	if err == nil && len(screen) > 0 && owner != "" {
-		if c, cerr := gitrun.ChangeAt(repo, owner); cerr == nil && c.ID != "" {
+		if c, cerr := okdChange(q, repo, tid, owner, main); cerr == nil && c.ID != "" {
 			h.Over, h.Owner = &c, true
 			screen, err = screenSince(repo, ch, c, ui)
 		}
