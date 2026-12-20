@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/ownercomments"
 )
 
 const raisedWords = "proposal %s raised. Nothing changes until the owner decides it; an approve is applied then, and you are told how it went."
@@ -76,7 +77,9 @@ func (e *Env) proposeSettings(c *rpc.Conn, kind string, args map[string]any, why
 	return e.raisedAs(c, prop, "", &owner)
 }
 
-// ownerComment is the owner whose comment mid is, on an open task agent holds: their OK of one proposal. Any other comment is refused.
+// ownerComment is the owner whose comment mid is, on an open task agent holds: their OK of one proposal. Who wrote it, and on which
+// task, is the record the daemon kept where no agent writes when an owner added it (ownercomments); a comment with none is refused,
+// whatever the board's row says.
 func (e *Env) ownerComment(agent string, mid int64) (rpc.Caller, error) {
 	m, err := db.GetComment(e.DB, mid)
 	if err != nil {
@@ -85,7 +88,11 @@ func (e *Env) ownerComment(agent string, mid int64) (rpc.Caller, error) {
 	if m == nil {
 		return rpc.Caller{}, rpc.NotFoundError(fmt.Sprintf("no comment %d", mid))
 	}
-	byOwner, err := addr.IsOwner(e.DB, m.Author)
+	author, kept := ownercomments.Author(e.Home, m.TaskID, mid)
+	if !kept {
+		return rpc.Caller{}, rpc.Refused(fmt.Sprintf("comment %d is not a comment the owner wrote here: only an owner's own comment is their OK", mid), "founder", "")
+	}
+	byOwner, err := addr.IsOwner(e.DB, author)
 	if err != nil {
 		return rpc.Caller{}, err
 	}
@@ -99,5 +106,5 @@ func (e *Env) ownerComment(agent string, mid int64) (rpc.Caller, error) {
 	if task == nil || task.Owner != agent || task.DoneAt.Valid || task.DiscardedAt.Valid {
 		return rpc.Caller{}, rpc.Refused(fmt.Sprintf("comment %d is not on an open task you hold: name the owner's comment on your task", mid), "founder", "")
 	}
-	return rpc.Caller{Kind: "person", Key: m.Author, Role: "owner", Info: map[string]any{"kind": "person", "key": m.Author, "name": m.Author}}, nil
+	return rpc.Caller{Kind: "person", Key: author, Role: "owner", Info: map[string]any{"kind": "person", "key": author, "name": author}}, nil
 }

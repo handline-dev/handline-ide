@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
+	"github.com/handline/handline/go/taskboard/ownercomments"
 )
 
 // CancelVerdict is what a request the founder cancels says it was closed under.
@@ -117,7 +118,7 @@ func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages
 	s.Register("task.merge", rpc.Method{Waits: true, Handler: mergeMethod(home, tell)})
 	s.Register("task.comment.add", rpc.Method{Waits: true, Handler: commentAdd(home, tell, pages)})
 	s.Register("task.comment.edit", rpc.Method{Waits: true, Handler: commentEdit(home, tell)})
-	s.Register("task.comment.delete", rpc.Method{Waits: true, Handler: commentDelete(tell)})
+	s.Register("task.comment.delete", rpc.Method{Waits: true, Handler: commentDelete(home, tell)})
 	s.Register("task.comment.recipients", rpc.Method{Handler: commentRecipients(tell)})
 	s.Register("task.seen", rpc.Method{Handler: seenMethod})
 	s.Register("task.send_now", rpc.Method{Handler: sendNowMethod(tell)})
@@ -210,6 +211,22 @@ func guard(q db.Q, by, author string, mid int64) error {
 	return refusal(fmt.Sprintf("comment %d is %s's: only its author or an owner edits or deletes it", mid, author))
 }
 
+// keepOwners keeps comment mid, which an owner's call just added on task tid, as theirs where no agent writes: after the commit, so a
+// record never names a comment that is not there. A task closed meanwhile has its records forgotten again, as its close would have.
+// The role is the caller's as the connection proved it: the founder key, or a paired device of a person whose role is owner.
+func keepOwners(q db.Q, home string, tid, mid int64, author string, out map[string]any) {
+	err := ownercomments.Keep(home, tid, mid, author)
+	if err == nil {
+		var t *db.Task
+		if t, err = db.GetTask(q, tid); err == nil && (t == nil || t.DoneAt.Valid || t.DiscardedAt.Valid) {
+			err = ownercomments.Forget(home, tid)
+		}
+	}
+	if err != nil {
+		addTail(out, fmt.Sprintf("comment %d could not be kept as yours where agents cannot write, so it approves no change: %v", mid, err))
+	}
+}
+
 // The holder of a doing task is not told of a comment change here: the telling is a typed say, the delivery layer's.
 
 func commentAdd(home string, tell Teller, pages Pages) func(*rpc.Conn, map[string]any) (any, error) {
@@ -226,6 +243,9 @@ func commentAdd(home string, tell Teller, pages Pages) func(*rpc.Conn, map[strin
 		}
 		e := &commentRun{commentReq: req, c: c, home: home, tell: tell, me: me, store: store, pages: pages, files: files}
 		out, err := c.Effect(e.write)
+		if err == nil && c.Caller.Role == "owner" && e.added > 0 {
+			keepOwners(c.Server().DB, home, e.tid, e.added, me, out)
+		}
 		e.after(out, err)
 		return out, err
 	}
@@ -343,7 +363,7 @@ func commentEdit(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 	}
 }
 
-func commentDelete(tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
+func commentDelete(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		tid, err := taskID(p)
 		if err != nil {
@@ -378,6 +398,9 @@ func commentDelete(tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 				return nil, err
 			}
 			if err := attachments.UnlinkComment(tx, mid); err != nil {
+				return nil, err
+			}
+			if err := ownercomments.Drop(home, tid, mid); err != nil { // before the commit: a rollback leaves the comment, unkept
 				return nil, err
 			}
 			return accepted(fmt.Sprintf("comment %d deleted from T%d", mid, tid), nil), nil

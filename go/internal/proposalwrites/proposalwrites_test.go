@@ -32,6 +32,7 @@ import (
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/loadgate"
+	"github.com/handline/handline/go/taskboard/ownercomments"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -119,6 +120,20 @@ func (r *rig) who(word string) string { return paths.WhoKey(r.home, word) }
 
 func (r *rig) call(method, params string) map[string]any {
 	return r.callHello(`{"client":"t","protocol":1,"key":"founder"}`, method, params)
+}
+
+// ownersComment is a comment the owner adds on task tid, as task.comment.add keeps one for an owner: on the board and in the
+// protected store.
+func (r *rig) ownersComment(tid int64, text string) int64 {
+	r.t.Helper()
+	mid, err := dbpkg.AddComment(r.db, tid, actor.OwnerKey, text)
+	if err == nil {
+		err = ownercomments.Keep(r.e.Home, tid, mid, actor.OwnerKey)
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return mid
 }
 
 type agentAuth struct{ name string }
@@ -1578,7 +1593,7 @@ func TestAgentSetKeepsWhoMadeTheChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok, _ := dbpkg.AddComment(r.db, tid, actor.OwnerKey, "raise your effort")
+	ok := r.ownersComment(tid, "raise your effort")
 	ask := fmt.Sprintf(`{"kind":"settings","args":{"agent":"alice","sets":{"effort":"high"},"comment":%d},"why":"asked","request_id":"b2"}`, ok)
 	if res := r.callAs("alice", "proposal.propose", ask); res["result"] == nil || by() != r.who("alice") {
 		t.Fatalf("%v %q", res, by())

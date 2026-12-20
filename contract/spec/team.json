@@ -412,7 +412,7 @@
      },
      "comment": {
       "type": "integer",
-      "description": "settings, rules, sandbox: the owner's comment on an open task the asking agent holds that orders the change: the proposal is applied at once, as approved by that comment, which approves this one proposal only (one named by an earlier proposal is refused, gate founder, as is another's comment or one on a task the agent does not hold or that is closed)."
+      "description": "settings, rules, sandbox: the owner's comment on an open task the asking agent holds that orders the change: the proposal is applied at once, as approved by that comment, which approves this one proposal only (one named by an earlier proposal is refused, gate founder, as is another's comment or one on a task the agent does not hold or that is closed). Who wrote it is what the daemon kept, where no agent writes, when an owner's call added it: a comment with no such record (one added before it kept them, or a row written into the board) is refused, gate founder; a task's records go once it is done or discarded, a comment's once it is deleted."
      },
      "changes": {
       "type": "array",

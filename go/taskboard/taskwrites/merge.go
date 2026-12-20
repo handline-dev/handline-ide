@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/ownercomments"
 )
 
 // mergeMethod is task.merge, anyone's call: each named task's title is added to the kept one's, its requests,
@@ -59,6 +60,7 @@ func mergeMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 				if n, _ := res.RowsAffected(); n == 0 {
 					return nil, refusal(fmt.Sprintf("task T%d was done or discarded by someone else just now", r.ID))
 				}
+				_ = ownercomments.Forget(home, r.ID) // one left behind approves nothing while the task is closed
 				if actor.IsPerson(by) {
 					if err := markResultSeen(tx, by, r.ID); err != nil {
 						return nil, err

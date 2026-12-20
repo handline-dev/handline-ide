@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/ownercomments"
 	"github.com/handline/handline/go/taskboard/requestref"
 	"github.com/handline/handline/go/taskboard/taskresult"
 )
@@ -485,6 +486,7 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 	if !won {
 		return nil, refusal(fmt.Sprintf("task T%d was marked done by someone else just now", tid))
 	}
+	_ = ownercomments.Forget(home, tid) // one left behind approves nothing while the task is closed; a close is never held up by it
 	if letGo {
 		if err := clearProgress(tx, by, tid); err != nil {
 			return nil, err

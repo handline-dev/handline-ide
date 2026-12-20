@@ -144,7 +144,7 @@ export type ProposalArgs = {
   sets?: { [key: string]: string };
   /** settings: keys to put back to their default at the scope, so the wider scope's value applies; the card shows the default each falls back to. A key in sets too, one with no default (repo, cluster_name) or one at its default already is refused. */
   resets?: string[];
-  /** settings, rules, sandbox: the owner's comment on an open task the asking agent holds that orders the change: the proposal is applied at once, as approved by that comment, which approves this one proposal only (one named by an earlier proposal is refused, gate founder, as is another's comment or one on a task the agent does not hold or that is closed). */
+  /** settings, rules, sandbox: the owner's comment on an open task the asking agent holds that orders the change: the proposal is applied at once, as approved by that comment, which approves this one proposal only (one named by an earlier proposal is refused, gate founder, as is another's comment or one on a task the agent does not hold or that is closed). Who wrote it is what the daemon kept, where no agent writes, when an owner's call added it: a comment with no such record (one added before it kept them, or a row written into the board) is refused, gate founder; a task's records go once it is done or discarded, a comment's once it is deleted. */
   comment?: number;
   /** bundle: the steps, at most 40, each judged against the roster the earlier ones leave. name is then ignored (send the count, `3 changes`). */
   changes?: { [key: string]: unknown }[];

@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/ownercomments"
 )
 
 // discardMethod is task.discard: anyone's call, with a one-line reason its opener, assignee and asker are told; the founder's is optional.
@@ -335,6 +336,7 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, refusal(fmt.Sprintf("task T%d was done or discarded by someone else just now", tid))
 	}
+	_ = ownercomments.Forget(home, tid) // one left behind approves nothing while the task is closed; a close is never held up by it
 	if err := endHeld(tx, tid); err != nil {
 		return nil, err
 	}
