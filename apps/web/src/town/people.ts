@@ -160,10 +160,11 @@ const besideStanding = ({ x, z }: { x: number; z: number }): Pick<Spot, 'at' | '
 type Drawing = { name: PoseName; pose: Posed; at: [number, number]; rule: Rule; more?: Partial<Figure> };
 
 /** One facing the camera: at a table on its laptop, or at its desk, its chair turned. Typing or waiting across its desk, the desk hides
- *  what is under its far edge; on a break, it sips from a mug now and then. */
+ *  what is under its far edge; on a break, it sips from a mug now and then. Its own chair, under and behind it, never hides it: the seat's
+ *  front edge stands nearer than its body does. */
 function facingUs(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, less: number) => Pick<Rule, 'a' | 'b'>): Drawing {
   const z = place.z - (place.pulled ?? 0);
-  const rule = byRowAt(z + 0.1, 0.05);
+  const rule: Rule = { ...byRowAt(z + 0.1, 0.05), ...(place.chair && { seat: place.chair }) };
   if (place.how === 'table') return { name: 'type', pose: posed('type', 'front'), at: toPixel(place.x, CHAIR_SEAT, place.z + 0.1), rule };
   // Its chair turned out from the desk: its body over the seat, its feet on the floor before the chair.
   if (!place.down) {

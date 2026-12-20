@@ -36,7 +36,8 @@ export function walkerSprite(
     // Across its desk, its body as high over the desk's far edge as a seated agent's facing us, the desk hiding what is under that edge.
     const edge = ground.toPixel(x, DESK_TOP, z + ACROSS_SEAT)[1];
     const y = edge - (stood.h / ch) * OVER_DESK;
-    const rule = byRow({ toPixel: ground.toPixel, depthOf: ground.depthOf, at: [x, z + 0.1], less: 0.05 });
+    // Its own chair, under and behind it, never hides it, as for an agent sitting there.
+    const rule = { ...byRow({ toPixel: ground.toPixel, depthOf: ground.depthOf, at: [x, z + 0.1], less: 0.05 }), seat: sit.chair };
     return { key, url: sheet.url, cell: { x: col * cw, y: 0, w: cw, h: ch }, box: { ...stood, y }, flip, at, shown: edge - y, rule };
   }
   const top = sit ? (ground.boxOf?.(sit.chair)?.y ?? null) : null;

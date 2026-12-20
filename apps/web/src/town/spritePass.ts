@@ -67,6 +67,7 @@ uniform bool ruled;
 uniform vec2 line;
 uniform ivec2 probe;
 uniform int tag;
+uniform int seat;
 uniform int skip;
 uniform bool see;
 uniform float seeThrough;
@@ -105,7 +106,9 @@ void paint() {
     vec2 under = roomAt(probe);
     near += under.x == 0.0 ? ${FARTHEST.toFixed(1)} : under.y;
   }
-  bool mine = tag > 0 && int(round(f.g)) * 256 + int(round(f.b)) == tag;
+  int tagged = int(round(f.g)) * 256 + int(round(f.b));
+  if (seat > 0 && tagged == seat) return;
+  bool mine = tag > 0 && tagged == tag;
   if (!mine && room.y >= near) return;
   if (see && (bits & 4) != 0) colour *= seeThrough;
   else discard;
@@ -224,6 +227,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform2f(where('line'), r.a + (r.probe && off ? FARTHEST : 0), r.b);
     gl.uniform2i(where('probe'), off ? -1 : px, off ? -1 : py);
     gl.uniform1i(where('tag'), (r.tag && room.tags.get(r.tag)) || 0);
+    gl.uniform1i(where('seat'), (r.seat && room.tags.get(r.seat)) || 0);
     gl.uniform1i(where('skip'), r.skip ?? 0);
     gl.uniform1i(where('see'), r.see ? 1 : 0);
   };

@@ -35,8 +35,9 @@ export function flagsOf(meta: readonly Meta[]): { flags: Uint8Array; tags: Map<s
 }
 
 /** Which of the room's pixels hide a person: one not `skip`ped (IS bits) whose tag is `tag`, or nearer than `a + b * row` metres, plus the
- *  room's own depth at picture pixel `probe` when given. `see`: a wall hiding it is see-through. */
-export type Rule = { a: number; b: number; probe?: [number, number]; tag?: string; skip?: number; see?: boolean };
+ *  room's own depth at picture pixel `probe` when given; never its own seat, tagged `seat`, which it sits on and in front of. `see`: a
+ *  wall hiding it is see-through. */
+export type Rule = { a: number; b: number; probe?: [number, number]; tag?: string; seat?: string; skip?: number; see?: boolean };
 
 /** Hidden only by `tag`. */
 export const onlyBy = (tag: string): Rule => ({ a: -1e9, b: 0, tag });
