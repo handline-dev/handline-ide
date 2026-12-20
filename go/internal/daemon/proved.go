@@ -8,6 +8,7 @@ import (
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/protocol/devices"
 )
 
@@ -44,7 +45,7 @@ func fillProved(db *sql.DB, kept devices.Kept) error {
 		}
 	}
 	for person, role := range roles {
-		if err := devices.KeepRole(kept, person, role); err != nil {
+		if err := owners.Keep(kept, person, role); err != nil {
 			errs = append(errs, fmt.Errorf("person %s: %w", person, err))
 		}
 	}

@@ -200,13 +200,10 @@ func commentOf(tx *sql.Tx, tid, mid int64) (author, body string, err error) {
 	return author, body, err
 }
 
-// guard: a comment is anyone's to add; only its author or an owner edits or deletes it.
-func guard(q db.Q, by, author string, mid int64) error {
-	if by == author {
+// guard: a comment is anyone's to add; only its author or an owner (owner: by's role as its call proves it) edits or deletes it.
+func guard(by, author string, mid int64, owner bool) error {
+	if by == author || owner {
 		return nil
-	}
-	if owner, err := addr.IsOwner(q, by); err != nil || owner {
-		return err
 	}
 	return refusal(fmt.Sprintf("comment %d is %s's: only its author or an owner edits or deletes it", mid, author))
 }
@@ -369,7 +366,7 @@ func commentEdit(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 			if err != nil {
 				return nil, err
 			}
-			if err := guard(tx, c.Caller.Actor(), author, mid); err != nil {
+			if err := guard(c.Caller.Actor(), author, mid, c.Caller.Role == "owner"); err != nil {
 				return nil, err
 			}
 			if body, err = c.MentionsOn(tid, body); err != nil {
@@ -414,7 +411,7 @@ func commentDelete(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if err != nil {
 				return nil, err
 			}
-			if err := guard(tx, c.Caller.Actor(), author, mid); err != nil {
+			if err := guard(c.Caller.Actor(), author, mid, c.Caller.Role == "owner"); err != nil {
 				return nil, err
 			}
 			var hung int

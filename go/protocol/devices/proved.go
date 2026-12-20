@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/owners"
 )
 
 // Kept is the protected store (go/kit/protected): what only the daemon writes, out of an agent session's reach. Every agent can write the
@@ -20,8 +20,6 @@ const (
 	// PairingsNS keeps one record per paired device, by its id: its token's hash and its person. It is where pairings go only while no
 	// generation is kept; a fill (NewGeneration) starts a namespace of its own.
 	PairingsNS = "pairings"
-	// RolesNS keeps "owner" for each person made an owner, by their key.
-	RolesNS = "roles"
 	// GenerationNS and GenerationName keep the namespace the pairings are in now. A store with none has not been filled from its board;
 	// a takeover drops it, so the pairings of the board it took over replace every record kept before, which no one reads again.
 	GenerationNS   = "pairing"
@@ -82,23 +80,6 @@ func pairingOf(k Kept, id string) (pairing, bool) {
 	return p, true
 }
 
-// KeepRole records person's role: an owner's is kept, a member's is the absence of one.
-func KeepRole(k Kept, person, role string) error {
-	if role == "owner" {
-		return k.Put(RolesNS, person, "owner")
-	}
-	return k.Delete(RolesNS, person)
-}
-
-// IsOwner is whether person's owner role is proved: the first owner, whom no one demotes or removes, or a recorded owner.
-func IsOwner(k Kept, person string) bool {
-	if person == actor.OwnerKey {
-		return true
-	}
-	v, ok := k.Get(RolesNS, person)
-	return ok && v == "owner"
-}
-
 // Proved is a Store whose devices a token finds only through their pairing record in Kept: a row of the database with no record, or
 // with another token's hash, is not paired, and the record, not the row, says whose the device is. Pairing, joining again and revoking
 // keep the record with the row.
@@ -119,7 +100,7 @@ func (p Proved) ByTokenHash(hash string) (Device, bool, error) {
 		return Device{}, false, nil
 	}
 	d.Person, d.Role = rec.Person, "member"
-	if IsOwner(p.Kept, rec.Person) {
+	if owners.Proved(p.Kept, rec.Person) {
 		d.Role = "owner"
 	}
 	return d, true, nil
@@ -135,7 +116,7 @@ func (p Proved) List() ([]Device, error) {
 	for i, d := range ds {
 		if rec, ok := pairingOf(p.Kept, d.ID); ok {
 			ds[i].Person, ds[i].Role = rec.Person, "member"
-			if IsOwner(p.Kept, rec.Person) {
+			if owners.Proved(p.Kept, rec.Person) {
 				ds[i].Role = "owner"
 			}
 		}
@@ -185,7 +166,7 @@ func (p Proved) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
 		return got, found, err
 	}
 	rec, ok := pairingOf(p.Kept, got.ID)
-	if !ok || d.Person != "" && rec.Person != d.Person || d.Person == "" && !IsOwner(p.Kept, rec.Person) {
+	if !ok || d.Person != "" && rec.Person != d.Person || d.Person == "" && !owners.Proved(p.Kept, rec.Person) {
 		return Device{}, false, ErrAlreadyJoined
 	}
 	if err := KeepPairing(p.Kept, got.ID, tokenHash, rec.Person); err != nil {

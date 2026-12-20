@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -338,9 +339,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 	if call != "approved" && call != "rejected" {
 		return false, "decide `approved` or `rejected`", nil
 	}
-	if owner, err := addr.IsOwner(e.DB, who.Actor()); err != nil {
-		return false, "", err
-	} else if !owner {
+	if !owners.Is(e.Home, who.Actor()) {
 		return false, fmt.Sprintf("proposal %s is an owner's to decide, not %s's", pid, addr.Ref(who.Actor())), nil
 	}
 	if call == "approved" && subject == "" {

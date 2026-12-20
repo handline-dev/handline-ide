@@ -184,9 +184,7 @@ func (e *Env) stopMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if owner, err := addr.IsOwner(e.DB, c.Caller.Actor()); err != nil {
-		return nil, err
-	} else if !owner {
+	if c.Caller.Role != "owner" {
 		return nil, rpc.Refused("a proposal's command is an owner's to stop", "role", "")
 	}
 	if prop.kind() != "run" {

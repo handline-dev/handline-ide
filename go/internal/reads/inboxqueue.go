@@ -7,7 +7,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -41,7 +40,7 @@ func (e *Env) inboxQueue(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil || (wait != nil && (*wait < 0 || *wait > maxWaitS)) {
 		return nil, badParam("wait_s is an integer from 0 to 600", "wait_s")
 	}
-	if why := e.listingRefusal(caller, whose); why != "" {
+	if why := listingRefusal(caller, whose, c.Caller.Role == "owner"); why != "" {
 		return nil, rpc.Refused(why, "listing", "")
 	}
 	var until time.Time
@@ -70,11 +69,8 @@ func (e *Env) inboxQueue(c *rpc.Conn, params map[string]any) (any, error) {
 }
 
 // listingRefusal is why caller may not list whose messages, "" when it may. An owner and whose itself may.
-func (e *Env) listingRefusal(caller, whose string) string {
-	if caller == whose {
-		return ""
-	}
-	if owner, err := addr.IsOwner(e.DB, caller); err == nil && owner { // the owner may list anyone's
+func listingRefusal(caller, whose string, owner bool) string {
+	if caller == whose || owner {
 		return ""
 	}
 	return caller + " may not list " + whose + "'s messages: only " + whose + " and the human may. " +

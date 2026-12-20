@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -294,8 +295,7 @@ func (d *Daemon) worksFor(agent string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	owner, err := addr.IsOwner(d.db, person)
-	return person, owner, err
+	return person, owners.Is(d.cfg.Home, person), nil
 }
 
 // firstOwner is the first owner's key, whose a device paired before people had keys is; "" when it cannot be read.

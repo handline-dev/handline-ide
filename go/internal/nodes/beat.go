@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -617,7 +618,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if owner, err := r.ownerNode(node); err != nil {
 		return nil, err
 	} else if owner { // only the owner's machines can be made the master, so only they look for one
-		if reply["doors"], err = Doors(r.DB); err != nil {
+		if reply["doors"], err = Doors(r.DB, r.Home); err != nil {
 			return nil, err
 		}
 	}
@@ -714,23 +715,24 @@ func (r *Registry) readAsks(meter []string, accounts map[string]string) map[stri
 	return out
 }
 
-// ownerNode is whether node is a machine of the owner.
+// ownerNode is whether node is a machine of an owner.
 func (r *Registry) ownerNode(node string) (bool, error) {
-	var role string
-	err := r.DB.QueryRow("SELECT p.role FROM nodes n JOIN people p ON p.id = n.person WHERE n.id = ?", node).Scan(&role)
+	var person int64
+	err := r.DB.QueryRowContext(context.Background(), "SELECT person FROM nodes WHERE id = ? AND person IS NOT NULL", node).Scan(&person)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	return role == "owner", err
+	return err == nil && owners.Is(r.Home, actor.Key(actor.Person, person)), err
 }
 
-// Doors is the owner's machines that have a door, in the order they joined (the master's own first): where a runner looks for the
-// master once the one it knew is gone, and whom a master asks at its start whether one outranks it.
+// Doors is the owners' machines that have a door, in the order they joined (the master's own first): where a runner looks for the
+// master once the one it knew is gone, and whom a master asks at its start whether one outranks it. home's protected store says who
+// is an owner.
 func Doors(q interface {
 	Query(string, ...any) (*sql.Rows, error)
-}) ([]runner.NodeDoor, error) {
-	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, '') FROM nodes n JOIN people p ON p.id = n.person
-		WHERE p.role = 'owner' AND n.door IS NOT NULL AND n.door != '' ORDER BY n.joined_at, n.id`)
+}, home string) ([]runner.NodeDoor, error) {
+	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, ''), n.person FROM nodes n
+		WHERE n.person IS NOT NULL AND n.door IS NOT NULL AND n.door != '' ORDER BY n.joined_at, n.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -738,10 +740,13 @@ func Doors(q interface {
 	out := []runner.NodeDoor{}
 	for rs.Next() {
 		var d runner.NodeDoor
-		if err := rs.Scan(&d.Node, &d.Addr, &d.FP); err != nil {
+		var person int64
+		if err := rs.Scan(&d.Node, &d.Addr, &d.FP, &person); err != nil {
 			return nil, err
 		}
-		out = append(out, d)
+		if owners.Is(home, actor.Key(actor.Person, person)) {
+			out = append(out, d)
+		}
 	}
 	return out, rs.Err()
 }

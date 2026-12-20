@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/devices"
 )
@@ -115,5 +117,29 @@ func TestTheProtectedStoreIsFilledFromTheBoardOnceAndAgainOnlyAfterATakeover(t *
 	}
 	if recorded(kept, "dev_phone") {
 		t.Error("a device revoked on the board taken over keeps its record")
+	}
+}
+
+// An agent works for an owner only when the protected store proves its person one: a people.role raised to owner in the database gives
+// its agent no owner's Remove.
+func TestAnAgentsPersonIsAnOwnerOnlyAsTheProtectedStoreSays(t *testing.T) {
+	d := startNet(t)
+	for _, q := range []string{
+		"INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)",
+		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(70, 'harbor', '/w', 1)",
+		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(70, 70, 'bob', 'p2', 1)",
+	} {
+		if _, err := d.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if person, owner, err := d.worksFor("a70"); err != nil || person != "p2" || owner {
+		t.Fatalf("a role only the database says: %q %v %v", person, owner, err)
+	}
+	if err := owners.Keep(protected.New(d.cfg.Home), "p2", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, owner, err := d.worksFor("a70"); err != nil || !owner {
+		t.Fatalf("a kept owner: %v %v", owner, err)
 	}
 }

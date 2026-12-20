@@ -7,7 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/ownercomments"
@@ -92,11 +92,7 @@ func (e *Env) ownerComment(agent string, mid int64) (rpc.Caller, error) {
 	if !kept {
 		return rpc.Caller{}, rpc.Refused(fmt.Sprintf("comment %d is not a comment the owner wrote here: only an owner's own comment is their OK", mid), "founder", "")
 	}
-	byOwner, err := addr.IsOwner(e.DB, author)
-	if err != nil {
-		return rpc.Caller{}, err
-	}
-	if !byOwner {
+	if !owners.Is(e.Home, author) {
 		return rpc.Caller{}, rpc.Refused(fmt.Sprintf("comment %d is not an owner's: only an owner's own comment is their OK", mid), "founder", "")
 	}
 	task, err := db.GetTask(e.DB, m.TaskID)

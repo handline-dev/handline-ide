@@ -258,9 +258,7 @@ func (e *Env) secretAnswered(c *rpc.Conn, params map[string]any) (*Prop, string,
 	if err != nil {
 		return nil, "", err
 	}
-	if owner, err := addr.IsOwner(e.DB, c.Caller.Actor()); err != nil {
-		return nil, "", err
-	} else if !owner {
+	if c.Caller.Role != "owner" {
 		return nil, "", rpc.Refused("a secret is the owner's to give", "role", "")
 	}
 	if prop.kind() != "secret" {

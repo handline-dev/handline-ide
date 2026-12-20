@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -33,7 +34,7 @@ const inviteFor = 7 * 24 * time.Hour
 type Env struct {
 	DB  *sql.DB
 	Dev *devices.Manager
-	// Kept is the protected store, where a person's owner role is proved (devices.KeepRole); nil keeps no role there.
+	// Kept is the protected store, where a person's owner role is proved (owners.Keep); nil keeps no role there.
 	Kept  devices.Kept
 	roles sync.Mutex
 	// Invite makes a person invite at the account server for person, the inviter and the invited role named in its link: the link, and
@@ -93,7 +94,7 @@ func (e *Env) keepRole(person, role string) error {
 	if e.Kept == nil || person == "" {
 		return nil
 	}
-	return devices.KeepRole(e.Kept, person, role)
+	return owners.Keep(e.Kept, person, role)
 }
 
 // inviteLink adds the link of res's person to res and keeps when it expires: after the reply is kept, as the link carries the invite's
@@ -228,7 +229,7 @@ func (e *Env) setRole(c *rpc.Conn, p map[string]any) (any, error) {
 	defer e.roles.Unlock()
 	// A demotion drops the proof before the write and a promotion keeps it after: a record that fails to follow leaves a member, never an
 	// owner, as a retry gets the kept reply without coming here.
-	proved := e.Kept != nil && devices.IsOwner(e.Kept, key)
+	proved := e.Kept != nil && owners.Proved(e.Kept, key)
 	if role != "owner" && proved {
 		if err := e.keepRole(key, role); err != nil {
 			return nil, err

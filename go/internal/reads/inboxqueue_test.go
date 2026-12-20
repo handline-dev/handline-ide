@@ -215,6 +215,12 @@ func TestInboxQueueListsOnlyForTheAgentAndTheFounder(t *testing.T) {
 	if _, err := e.inboxQueue(asFounder, map[string]any{"whose": amy}); err != nil {
 		t.Fatal(err)
 	}
+	// a member's device whose people.role an agent raised to owner still lists only its own
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'owner', 0)")
+	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
+	if _, err := e.inboxQueue(kim, map[string]any{"whose": amy}); err == nil {
+		t.Fatal("a role only the database says lists another's messages")
+	}
 }
 
 func TestInboxQueueWaitsForSomethingNewerThanSince(t *testing.T) {

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -14,6 +16,9 @@ func TestAProposalIsAnyOwnersToDecide(t *testing.T) {
 	r := newRig(t)
 	bobWithKid(t, r)
 	if _, err := r.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0), (3, 'Lee', 'owner', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := owners.Keep(protected.New(r.e.Home), "p3", "owner"); err != nil {
 		t.Fatal(err)
 	}
 	n, v := proposeRules(t, r, "bob", `{"land_by":"kid"}`)

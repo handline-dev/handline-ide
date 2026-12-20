@@ -26,7 +26,7 @@ func (d *Daemon) watchOutranked() {
 	var said string // the last reason a pass asked nobody, logged when it changes
 	for first := true; ; first = false {
 		now := time.Now()
-		if doors, err := nodes.Doors(d.db); err != nil {
+		if doors, err := nodes.Doors(d.db, d.cfg.Home); err != nil {
 			if err.Error() != said {
 				said = err.Error()
 				d.cfg.Log("master: the owner's machines could not be read, so none was asked: %v; again every %s", err, AskEvery)

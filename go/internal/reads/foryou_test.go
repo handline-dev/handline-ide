@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 )
 
 // seedForYou makes one open item of every kind, and returns their (kind, id) keys.
@@ -241,6 +243,12 @@ func TestAMembersForYouHoldsOnlyTheirOwn(t *testing.T) {
 		t.Fatalf("Kim the member sees %v", got)
 	}
 	run(t, e, "UPDATE people SET role = 'owner' WHERE id = 2")
+	if got, _ := forYou(t, e.For("p2")); len(got) != 0 {
+		t.Fatalf("Kim, an owner only by the database, sees %v", got)
+	}
+	if err := owners.Keep(protected.New(e.Home), "p2", "owner"); err != nil {
+		t.Fatal(err)
+	}
 	got, _ := forYou(t, e.For("p2"))
 	if len(got) != 3 || got["proposal\x0011"] == nil || got["proposal\x0012"] == nil || got["machine\x00disk"] == nil {
 		t.Fatalf("Kim the owner sees %v", got)

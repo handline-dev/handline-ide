@@ -754,7 +754,7 @@ func (n *netDoors) pageOrigin(r *http.Request) bool {
 	if err != nil || u.Host == "" {
 		return false
 	}
-	doors, err := nodes.Doors(n.d.db)
+	doors, err := nodes.Doors(n.d.db, n.d.cfg.Home)
 	if err != nil {
 		return false
 	}

@@ -40,6 +40,7 @@ var layer = map[string]int{
 	"kit/jsontext":                    0,
 	"kit/lock":                        0,
 	"kit/names":                       0,
+	"kit/owners":                      0,
 	"kit/paths":                       0,
 	"kit/peer":                        0,
 	"kit/policy":                      0,

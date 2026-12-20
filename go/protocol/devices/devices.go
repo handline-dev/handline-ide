@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -182,12 +183,12 @@ func NewProved(store Store, kept Kept) *Manager {
 	return m
 }
 
-// Owner is whether person's owner role is proved (IsOwner).
+// Owner is whether person's owner role is proved (owners.Proved).
 func (m *Manager) Owner(person string) bool {
 	if m.kept == nil {
 		return person == actor.OwnerKey
 	}
-	return IsOwner(m.kept, person)
+	return owners.Proved(m.kept, person)
 }
 
 func hashOf(s string) string {

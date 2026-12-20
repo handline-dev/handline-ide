@@ -1,8 +1,6 @@
 package reads
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -10,8 +8,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/prefs"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
 
@@ -351,11 +349,5 @@ func withoutLead(text string) string {
 
 // personIsOwner is whether the person the reads are for is an owner: the proposals and machine needs are theirs.
 func (e *Env) personIsOwner() (bool, error) {
-	_, id, _ := actor.Parse(e.person())
-	var role string
-	err := e.DB.QueryRow("SELECT role FROM people WHERE id = ? AND removed_at IS NULL", id).Scan(&role)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return role == "owner", err
+	return owners.Is(e.Home, e.person()), nil
 }

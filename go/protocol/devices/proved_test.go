@@ -3,6 +3,8 @@ package devices
 import (
 	"testing"
 	"time"
+
+	"github.com/handline/handline/go/kit/owners"
 )
 
 // memKept is the protected store in memory.
@@ -71,10 +73,10 @@ func TestAnOwnerRoleIsProvedOnlyByItsRecord(t *testing.T) {
 	if !m.Owner("p1") || m.Owner("p2") {
 		t.Fatal("only the first owner is an owner with no record")
 	}
-	if err := KeepRole(kept, "p2", "owner"); err != nil || !m.Owner("p2") {
+	if err := owners.Keep(kept, "p2", "owner"); err != nil || !m.Owner("p2") {
 		t.Fatal("a recorded owner", err)
 	}
-	if err := KeepRole(kept, "p2", "member"); err != nil || m.Owner("p2") {
+	if err := owners.Keep(kept, "p2", "member"); err != nil || m.Owner("p2") {
 		t.Fatal("a member again", err)
 	}
 }
