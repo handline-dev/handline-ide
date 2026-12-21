@@ -3,13 +3,17 @@
 // places. Each tab keeps its own pages (layout/tree.ts), so nothing here keeps a step.
 import { createStore } from '#src/persist/store.ts';
 
-export type Walker = { go: (by: -1 | 1) => boolean; can: (by: -1 | 1) => boolean };
+/** `over`: it covers the whole app, so it is in front of a screen that comes up under it later. */
+export type Walker = { go: (by: -1 | 1) => boolean; can: (by: -1 | 1) => boolean; over?: boolean };
 
 /** The screens that walk, the one in front last. */
 const walkers: Walker[] = [];
 const shown = createStore({ back: false, forward: false });
 
-const top = () => walkers[walkers.length - 1];
+/** The pages of its own that what the focused town window shows has (Settings); walked before the window's tab. */
+let inPage: Walker | null = null;
+
+const top = () => [...walkers].reverse().find((w) => w.over) ?? walkers[walkers.length - 1];
 const refresh = () => {
   const w = top();
   const now = { back: !!w?.can(-1), forward: !!w?.can(1) };
@@ -31,6 +35,17 @@ export const nav = {
       refresh();
     };
   },
+  /** The focused window's page walks its own pages with `w` until the returned leave. */
+  walkPage: (w: Walker) => {
+    inPage = w;
+    refresh();
+    return () => {
+      if (inPage !== w) return;
+      inPage = null;
+      refresh();
+    };
+  },
+  page: () => inPage,
   /** What a walker can go to changed. */
   refresh,
 };

@@ -1,5 +1,5 @@
-// Back and Forward in the town (layout/nav.ts): the focused window's shown tab goes through its pages; with no window focused (the
-// map pressed last), the town walks its places (history.ts).
+// Back and Forward in the town (layout/nav.ts): the focused window's shown tab goes through its pages, Settings
+// through its own pages first; with no window focused (the map pressed last), the town walks its places (history.ts).
 import { useEffect, useRef } from 'react';
 import { nav } from '#src/layout/nav.ts';
 import { canStep, findPane, type Action, type Tab } from '#src/layout/tree.ts';
@@ -25,10 +25,14 @@ export function useWindowWalk(w: Windows, setW: SetWindows, pane: string) {
   useEffect(
     () =>
       nav.walk({
-        can: (by) => (now.current.pane ? !!stepIn(now.current.w, now.current.pane, by) : townPlaces().can(by)),
+        can: (by) => {
+          const { w: at, pane: on } = now.current;
+          return on ? !!nav.page()?.can(by) || !!stepIn(at, on, by) : townPlaces().can(by);
+        },
         go: (by) => {
           const { w: at, pane: on } = now.current;
           if (!on) return townPlaces().go(by);
+          if (nav.page()?.go(by)) return true;
           const step = stepIn(at, on, by);
           if (step) setW((v) => reduceWindows(v, { type: 'tree', action: step }));
           return !!step;

@@ -34,22 +34,20 @@ export type SettingsTarget = {
 
 /** Whether Settings covers the app: opened from the sidebar or a link, closed by its X or Escape. */
 const open = createStore(false);
-/** Counts the openings, so one while it is open starts it again at its new target. */
-const openings = createStore(0);
-let target: SettingsTarget = {};
+/** Where it was last opened and a count of the openings, so one while it is open goes to its new target; `first`: the count it came up at. */
+const openings = createStore<{ to: SettingsTarget; n: number; first: number }>({ to: {}, n: 0, first: 0 });
 export const openSettings = (to: SettingsTarget = {}) => {
-  target = to;
-  openings.set(openings.get() + 1);
+  const { n, first } = openings.get();
+  openings.set({ to, n: n + 1, first: open.get() ? first : n + 1 });
   open.set(true);
 };
 export const closeSettings = () => open.set(false);
-export const settingsTarget = () => target;
 export const useSettingsOpen = open.useValue;
 export const settingsOpen = open.get;
 export const useSettingsOpening = openings.useValue;
 
 /** Settings in a town window, one per cluster ('' this Mac's): where its tab opens next, and a count of the openings, so one while it
- *  shows starts it again there. The window takes the target once; opened again without one, it shows the section it was last on. */
+ *  shows goes there. The window takes the target once; opened again without one, it shows the section it was last on. */
 type Aim = { to: SettingsTarget; n: number };
 const NO_AIM: Aim = { to: {}, n: 0 };
 const windowAims = createStore<Record<string, Aim>>({});

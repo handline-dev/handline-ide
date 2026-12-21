@@ -3,7 +3,6 @@ import { useHello } from '@handline/app-react';
 import { useNameOf, useRead } from '@handline/app-data';
 import { InCluster, useJoined } from '#src/connection/clusters.tsx';
 import { GeneralTab } from '#src/settings/GeneralTab.tsx';
-import { useState } from 'react';
 import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
 import { SharingTab } from '#src/settings/SharingTab.tsx';
@@ -21,40 +20,22 @@ import { WorkspaceSettings } from '#src/settings/WorkspaceSettings.tsx';
 import { AgentPage } from '#src/settings/AgentPage.tsx';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { Bot } from 'lucide-react';
-import { usePersisted } from '#src/persist/kv.ts';
-import { isSection, type Section, type SettingsTarget } from '#src/settings/open.ts';
+import type { Section, SettingsTarget } from '#src/settings/open.ts';
+import { useSettingsSteps } from '#src/settings/steps.ts';
 
-/** `inWindow`: in a town window's tab, with no Back to app, the menu a select at the top when the window is narrow. */
-export function SettingsFrame({ to, inWindow = false }: { to: SettingsTarget; inWindow?: boolean }) {
-  const [saved, save] = usePersisted<Section>('settings:section', 'general');
-  const [savedWs, saveWs] = usePersisted<string>('settings:workspace', '');
-  const [savedAgent, saveAgent] = usePersisted<string>('settings:agent', '');
-  // A link's section wins until the menu is used.
-  const [picked, pick] = useState(to.section);
-  const [pickedWs, pickWs] = useState(to.workspace);
-  const [pickedAgent, pickAgent] = useState(to.agent);
-  const kept = picked ?? saved;
-  const section = isSection(kept) ? kept : 'general';
+/** `to`: where the last link led, `opening` its count. `inWindow`: in a town window's tab, with no Back to app, the menu a select at the
+ *  top when the window is narrow. */
+export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsTarget; opening: number; inWindow?: boolean }) {
+  const { place, go: goTo, closeDevice } = useSettingsSteps({ to, opening, inWindow });
+  const { section, workspace: ws, agent } = place;
   // Folders and agent defaults are an owner's; a member who reaches them by a kept section sees nothing there.
   const owner = useHello()?.role !== 'member';
-  const ws = pickedWs ?? savedWs;
-  const agent = pickedAgent ?? savedAgent;
-  const go = (s: Section, w?: string, a?: string) => {
-    pick(s);
-    save(s);
-    if (w !== undefined) {
-      pickWs(w);
-      saveWs(w);
-    }
-    if (a !== undefined) {
-      pickAgent(a);
-      saveAgent(a);
-    }
-  };
+  const go = (s: Section, w?: string, a?: string) =>
+    goTo({ section: s, ...(w !== undefined && { workspace: w }), ...(a !== undefined && { agent: a }) });
   // With several clusters, whose settings show; a cluster left meanwhile goes back to this Mac's. This app's sections are always this Mac's.
   const joined = useJoined();
-  const [chosen, setCluster] = useState(to.cluster ?? '');
-  const cluster = joined.some((j) => j.id === chosen) ? chosen : '';
+  const cluster = joined.some((j) => j.id === place.cluster) ? place.cluster : '';
+  const setCluster = (c: string) => goTo({ cluster: c });
   const menu = { section, ws, agent, go, cluster, setCluster };
   const local = section === 'general' || section === 'notifications' || section === 'permissions' || section === 'onboarding';
   return (
@@ -67,7 +48,7 @@ export function SettingsFrame({ to, inWindow = false }: { to: SettingsTarget; in
             <h1 className="text-sm font-medium text-fg">Settings</h1>
           </div>
         )}
-        <main key={local ? '' : cluster} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pt-4">
+        <main key={`${opening}:${local ? '' : cluster}`} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pt-4">
           <InCluster id={local ? '' : cluster}>
             {section === 'general' && <GeneralTab />}
             {section === 'onboarding' && <OnboardingTab go={(s) => go(s)} />}
@@ -78,7 +59,9 @@ export function SettingsFrame({ to, inWindow = false }: { to: SettingsTarget; in
             {section === 'captures' && <CapturesTab />}
             {section === 'notifications' && <NotificationsTab />}
             {section === 'permissions' && <PermissionsTab />}
-            {section === 'devices' && <DevicesTab open={to.device} />}
+            {section === 'devices' && (
+              <DevicesTab open={place.device} setOpen={(device) => goTo({ device })} close={() => closeDevice(place.device)} />
+            )}
             {section === 'sharing' && <SharingTab />}
             {section === 'people' && <PeopleTab />}
             {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}

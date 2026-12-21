@@ -14,5 +14,5 @@ export function SettingsWindow() {
   useEffect(() => {
     if (Object.keys(aim.to).length) settingsWindowTaken(cluster);
   }, [aim, cluster]);
-  return <SettingsFrame key={aim.n} to={aim.to} inWindow />;
+  return <SettingsFrame to={aim.to} opening={aim.n} inWindow />;
 }
