@@ -1,5 +1,6 @@
 import { ByteTerminalView, toBase64, type ByteListener, type ByteNotice } from '#src/byte-terminal-view.ts';
 import type { CallParams } from '#src/client.ts';
+import { RpcError } from '#src/errors.ts';
 import type { MethodName, Methods, Notifications } from '#src/protocol.ts';
 
 const byteNotices = new Set<string>(['output', 'snapshot', 'marker', 'holder', 'run', 'closed']);
@@ -7,6 +8,9 @@ const isByteNotice = (method: string): method is ByteNotice => byteNotices.has(m
 
 /** The key a pane watched by handle is kept under; no agent name holds a NUL. */
 export const paneKey = (handle: string): string => `\0pane:${handle}`;
+
+/** Whether an attach by handle was refused because the window's host answered that it is gone; a host that could not be asked refuses otherwise. */
+export const isWindowGone = (e: unknown): boolean => e instanceof RpcError && e.code === 'not_found' && e.data?.what === 'terminal';
 
 type Call = <M extends MethodName>(method: M, params: CallParams<M>) => Promise<Methods[M]['result']>;
 
@@ -85,6 +89,7 @@ export class BytesChannel {
     try {
       await this.attach(v, connecting);
     } catch (e) {
+      if (v.pane && isWindowGone(e)) v.closed = true;
       v.setState('failed', (e as { reason?: string }).reason ?? (e as Error).message);
     } finally {
       this.resyncing.delete(v);

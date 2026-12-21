@@ -1,10 +1,10 @@
 import { Play } from 'lucide-react';
-import { putShellEnd, type ShellEnd } from '#src/terminal/shellEnd.ts';
+import { putShellEnd, putShellGone, type ShellEnd } from '#src/terminal/shellEnd.ts';
 import { RunFoot } from '#src/terminal/RunFoot.tsx';
 // An agent's terminal on the `bytes` channel: xterm.js draws the host's own escape codes, colour and cursor included.
 import { useContext, useEffect, useRef, useState } from 'react';
 import { PaneFocused } from '#src/layout/openTab.tsx';
-import { paneKey, type AgentDetail, type ByteListener, type ByteTerminalView, type ByteViewState } from '@handline/client';
+import { isWindowGone, paneKey, type AgentDetail, type ByteListener, type ByteTerminalView, type ByteViewState } from '@handline/client';
 import { useStore } from '@handline/app-react';
 import { useAgents, useAgentDetail, useNameOf, useWrite } from '@handline/app-data';
 import { activityOf } from '@handline/app-core/shared';
@@ -234,10 +234,11 @@ function BytesTab({
       /** The view's state, holders included: what the person sees, and whether this pane sizes the host (on going live and on any change). */
       const settle = (v: ByteTerminalView) => {
         setState(v.state);
-        if (shell && !follows) {
+        // A view that never attached knows no run: it must not wipe the one last heard.
+        if (shell && !follows && v.terminal) {
           putShellEnd(shell, { run: v.run, closed: v.closed });
           setEnd({ run: v.run, closed: v.closed });
-        }
+        } else if (shell && !follows && v.closed) setEnd(putShellGone(shell));
         setFailure(v.failure);
         const now = v.state === 'live' && (!!shell || v.holders.some((h) => h.kind !== 'daemon' && mine(h)));
         const other = v.state === 'live' && v.holders.some((h) => h.kind !== 'daemon' && !mine(h));
@@ -274,6 +275,7 @@ function BytesTab({
         layout(); // a state notice that came while opening found no view yet
       } catch (e) {
         setState('failed');
+        if (shell && !follows) setEnd(isWindowGone(e) ? putShellGone(shell) : null);
         setFailure(reasonOf(e));
       }
       cleanup = () => {
@@ -307,7 +309,8 @@ function BytesTab({
     if (v) store.client.bytes.input(v, utf8.encode(text)).catch((e: unknown) => setRefused(reasonOf(e)));
   });
   const skeleton = useSkeleton(hasTerminal && state === 'attaching' && !everLive);
-  const note = !hasTerminal ? '' : state === 'failed' ? failure : NOTE[state];
+  const failed = state === 'failed' && !end?.closed; // a window that is gone has its footer: no reason, nothing to retry
+  const note = hasTerminal && failed ? failure : hasTerminal ? NOTE[state] : '';
 
   return (
     <div className="terminal-tab flex min-h-0 min-w-0 flex-1 flex-col">
@@ -347,7 +350,7 @@ function BytesTab({
         <div className="grid-status px-2.5 pb-1.5 text-xs text-warning empty:hidden">
           {note}
           {refused || (takeInput.error ? `Could not take the input: ${reasonOf(takeInput.error)}` : '')}
-          {state === 'failed' && (
+          {failed && (
             <Button className="ml-2" onClick={() => setAttempt((n) => n + 1)}>
               Retry
             </Button>

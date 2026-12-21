@@ -154,3 +154,24 @@ test('terminal.input is refused while the daemon holds the input, and types for 
   assert.ok(daemon.sessions.get(A)!.received.some((r) => r.kind === 'text' && r.value === 'hi'));
   client.close();
 });
+
+test('a shell that ended while the connection was down is closed after the reconnect; any other refusal is not', async () => {
+  const { daemon, client, net } = setup();
+  await client.start();
+  const { terminal } = await client.call('shell.open', {});
+  const { view } = await client.bytes.openPane(terminal, () => {});
+  const drop = async (meanwhile: () => void) => {
+    net.down = true;
+    daemon.dropConnections();
+    await until(() => view.state === 'stale');
+    meanwhile();
+    net.down = false;
+    await until(() => view.state === 'failed');
+  };
+  const shell = daemon.script.shells.get(terminal)!;
+  await drop(() => (shell.hasTerminal = false)); // refused with gate state, as a host that cannot be reached is
+  assert.equal(view.closed, false);
+  await drop(() => daemon.script.closeShell(terminal));
+  assert.equal(view.closed, true);
+  client.close();
+});

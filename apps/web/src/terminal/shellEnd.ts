@@ -16,6 +16,13 @@ export function putShellEnd(handle: string, end: ShellEnd): void {
   for (const h of heard) h();
 }
 
+/** Records that the window of `handle` is gone, found on opening its pane; the run last heard for it stays named. */
+export function putShellGone(handle: string): ShellEnd {
+  const end = { run: ends.get(handle)?.run ?? null, closed: true };
+  putShellEnd(handle, end);
+  return end;
+}
+
 const subscribe = (f: () => void) => {
   heard.add(f);
   return () => void heard.delete(f);
