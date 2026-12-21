@@ -180,10 +180,11 @@ type Daemon struct {
 	hclock *reads.HealthClock // since when health has had its level, for every server
 	// headless is whether a terminal runs a Chat session now, as agent.open_terminal tells it: for the agent rows' session_mode_now.
 	headless          func(agent, handle string) bool
-	tally             rpc.Tally       // the calls both servers answer, logged each minute (tallyLoop)
-	enrollMu          sync.Mutex      // one machine registers at the account server at a time (relayEnroll)
-	joinMu            sync.Mutex      // serializes joins and invite record changes
-	inviteWake        chan struct{}   // a new invite to check
+	tally             rpc.Tally     // the calls both servers answer, logged each minute (tallyLoop)
+	enrollMu          sync.Mutex    // one machine registers at the account server at a time (relayEnroll)
+	joinMu            sync.Mutex    // serializes joins and invite record changes
+	inviteWake        chan struct{} // a new invite to check
+	deviceAsks        *deviceAsks
 	traffic           traffic.Meter   // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views             reads.ViewCache // the agents' view fields, shared by every read of them
 	weeks             reads.WeekLog   // what the accounts' weeks used, shared by every read of them
@@ -642,6 +643,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Kept: protected.New(d.cfg.Home), Invite: d.invitePerson,
 		Leave: d.personLeaves, LogOut: d.personLogsOut})
 	d.registerJoin(s)
+	d.registerDeviceAsks(s)
 	stream.Register(s, d.hub)
 	s.DeclareCapabilities(func() map[string]any { return map[string]any{"patches": true} })
 	reads.Register(s, d.readsEnv())

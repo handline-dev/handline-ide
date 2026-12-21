@@ -31,13 +31,17 @@ func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) 
 	if err != nil {
 		return false, err
 	}
-	if _, err = tx.ExecContext(context.Background(), "INSERT INTO devices(id, person, name, token_hash, created, last_seen, address, kind, enc_pub) VALUES(?,?,?,?,?,NULL,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''))",
-		d.ID, person, d.Name, tokenHash, d.Created, d.Address, d.Kind, d.EncPub); err != nil {
+	if _, err = tx.ExecContext(context.Background(), "INSERT INTO devices(id, person, name, token_hash, created, last_seen, address, kind, enc_pub, account_device) VALUES(?,?,?,?,?,NULL,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),NULLIF(?,''))",
+		d.ID, person, d.Name, tokenHash, d.Created, d.Address, d.Kind, d.EncPub, d.AccountDevice); err != nil {
 		return false, err
 	}
 	if d.Node != "" {
 		var has int
-		if err := tx.QueryRow("SELECT COUNT(*) FROM nodes WHERE id = ?", d.Node).Scan(&has); err != nil {
+		var machine string
+		if d.AccountDevice != "" {
+			machine = d.Machine
+		}
+		if err := tx.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM nodes WHERE id = ? OR machine = NULLIF(?, '')", d.Node, machine).Scan(&has); err != nil {
 			return false, err
 		}
 		if has > 0 {
@@ -106,8 +110,9 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 	var node, device string
 	err = tx.QueryRowContext(ctx, `SELECT n.id, n.device FROM nodes n JOIN devices d ON d.id = n.device
 		WHERE d.person = ? AND n.id <> ?
+		AND (? = '' OR (d.id = ? AND n.id = ? AND d.last_seen IS NULL AND d.enc_pub = ?))
 		AND (n.id = ? AND (n.machine IS NULL OR ? = '' OR n.machine = ?) OR n.machine = NULLIF(?, '')) ORDER BY n.id = ? DESC LIMIT 1`,
-		person, self, d.Node, d.Machine, d.Machine, d.Machine, d.Node).Scan(&node, &device)
+		person, self, d.RecoverDevice, d.RecoverDevice, d.Node, d.EncPub, d.Node, d.Machine, d.Machine, d.Machine, d.Node).Scan(&node, &device)
 	if errors.Is(err, sql.ErrNoRows) {
 		return devices.Device{}, false, nil
 	} else if err != nil {
@@ -116,6 +121,11 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 	if _, err := tx.ExecContext(ctx, "UPDATE devices SET token_hash = ?, kind = NULLIF(?, ''), address = NULLIF(?, '') WHERE id = ?",
 		tokenHash, d.Kind, d.Address, device); err != nil {
 		return devices.Device{}, false, err
+	}
+	if d.AccountDevice != "" {
+		if _, err := tx.ExecContext(ctx, "UPDATE devices SET account_device = ?, enc_pub = ? WHERE id = ?", d.AccountDevice, d.EncPub, device); err != nil {
+			return devices.Device{}, false, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET working = 1, machine = COALESCE(NULLIF(?, ''), machine) WHERE id = ?",
 		d.Machine, node); err != nil {

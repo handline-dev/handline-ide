@@ -81,6 +81,9 @@ func (d *Daemon) personLeaves(person string) {
 		d.cfg.Log("people: the account of %s was not dropped: %v", person, err)
 	}
 	d.joinMu.Unlock()
+	if d.deviceAsks != nil {
+		d.deviceAsks.endPerson(person)
+	}
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
 		return

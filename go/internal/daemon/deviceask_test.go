@@ -1,0 +1,383 @@
+package daemon
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/accountsrv/accounttest"
+	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/relay"
+	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+type askApplicant struct {
+	device accounttest.Device
+	keys   relay.Keypair
+	main   []byte
+	dialer *relay.Dialer
+}
+
+const approveAsk, refuseAsk = true, false
+
+func newAskApplicant(t *testing.T, daemon *Daemon, server *accounttest.Server, person string) askApplicant {
+	t.Helper()
+	key, err := relay.NewKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	main, err := accountsrv.StaticKey(daemon.cfg.Home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return registeredAskApplicant(t, server, person, key, main.Public)
+}
+
+func registeredAskApplicant(t *testing.T, server *accounttest.Server, person string, key relay.Keypair, main []byte) askApplicant {
+	t.Helper()
+	device, ok := server.AppDevice(person, relay.EncodeKey(key.Public))
+	if !ok {
+		t.Fatal("the account has no membership")
+	}
+	tokens := &accountsrv.Tokens{C: accountsrv.New(server.URL), Key: device.Key}
+	dialer := &relay.Dialer{Base: server.URL, Token: tokens.Get, Key: key, Keys: func() [][]byte { return [][]byte{main} }}
+	t.Cleanup(dialer.Close)
+	return askApplicant{device: device, keys: key, main: main, dialer: dialer}
+}
+
+func (app askApplicant) dial(t *testing.T) *wsClient {
+	t.Helper()
+	dialer := websocket.Dialer{NetDialContext: app.dialer.DialContext, HandshakeTimeout: hangWait}
+	ws, response, err := dialer.Dial("ws://master/rpc", nil)
+	if response != nil {
+		response.Body.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ws.Close() })
+	return &wsClient{t: t, ws: ws}
+}
+
+func askWire(method string, params map[string]any) map[string]any {
+	return map[string]any{"jsonrpc": "2.0", "id": 51, "method": method, "params": params}
+}
+
+func askCall(t *testing.T, client *wsClient, method string, params map[string]any) map[string]any {
+	t.Helper()
+	if err := client.ws.WriteJSON(askWire(method, params)); err != nil {
+		t.Fatal(err)
+	}
+	return askedReply(t, client)
+}
+
+func askedReply(t *testing.T, client *wsClient) map[string]any {
+	t.Helper()
+	for until := time.Now().Add(hangWait); ; {
+		got, ok := client.recv(time.Until(until))
+		if !ok {
+			t.Fatal("no approval RPC reply")
+		}
+		if got["id"] == float64(51) {
+			return got
+		}
+		client.held = append(client.held, got)
+	}
+}
+
+func startDeviceAsk(t *testing.T, connection *wsClient, name, node string, nonce [32]byte) map[string]any {
+	t.Helper()
+	digest := sha256.Sum256(nonce[:])
+	reply := askCall(t, connection, "device.ask", map[string]any{
+		"name": name, "node": node, "commitment": base64.RawURLEncoding.EncodeToString(digest[:]), "request_id": "ask",
+	})
+	result, ok := reply["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("start device.ask: %v", reply)
+	}
+	return result
+}
+
+func revealDeviceAsk(t *testing.T, connection *wsClient, ask map[string]any, nonce [32]byte) map[string]any {
+	t.Helper()
+	return askCall(t, connection, "device.ask_reveal", map[string]any{
+		"ask": ask["ask"], "challenge": ask["challenge"], "nonce": base64.RawURLEncoding.EncodeToString(nonce[:]), "request_id": "reveal",
+	})
+}
+
+func decideAsk(t *testing.T, connection *wsClient, id any, approve bool) map[string]any {
+	t.Helper()
+	return askCall(t, connection, "device.ask_decide", map[string]any{"ask": id, "approve": approve, "request_id": "decide"})
+}
+
+func askRows(t *testing.T, connection *wsClient) []any {
+	t.Helper()
+	reply := askCall(t, connection, "device.asks", map[string]any{})
+	return reply["result"].(map[string]any)["asks"].([]any)
+}
+
+func askOwner(t *testing.T, daemon *Daemon) *wsClient {
+	t.Helper()
+	if _, err := daemon.startSignIn("browser-code", "verifier"); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := pairCode(daemon.dev)
+	token := joinAs(t, daemon, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string)
+	return helloAs(t, daemon, token)
+}
+
+func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testing.T) {
+	daemon, server := startSignedIn(t)
+	owner := askOwner(t, daemon)
+	invite, err := hlclient.ReadInvite(inviteLink(t, daemon, owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, _, err := hlclient.JoinInvite(t.TempDir(), invite, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"},
+		hlclient.Joining{Name: "Mina", DeviceName: "Mina's phone", Kind: "ios"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := helloAs(t, daemon, joined.Token)
+	if reply := rpcAs(member, "subscribe", `{"topics":["device_asks"]}`); reply["result"] == nil {
+		t.Fatalf("subscribe: %v", reply)
+	}
+	app := newAskApplicant(t, daemon, server, "p2")
+	connection := app.dial(t)
+	var nonce [32]byte
+	_, _ = rand.Read(nonce[:])
+	started := startDeviceAsk(t, connection, "new laptop", "new-member-node", nonce)
+	approvers, _ := started["approvers"].([]any)
+	if len(approvers) != 1 || approvers[0].(map[string]any)["kind"] != "ios" {
+		t.Fatalf("the response did not identify the approver's platform: %v", approvers)
+	}
+	if rows := askRows(t, member); len(rows) != 0 {
+		t.Fatalf("request before reveal: %v", rows)
+	}
+	if reply := revealDeviceAsk(t, app.dial(t), started, nonce); gate(reply) != "device_ask" {
+		t.Fatalf("different connection could reveal: %v", reply)
+	}
+	if reply := revealDeviceAsk(t, connection, started, nonce); reply["result"] == nil {
+		t.Fatalf("reveal: %v", reply)
+	}
+	checkMemberAskNumber(t, member, app, started, nonce)
+	if len(askRows(t, owner)) != 0 || gate(decideAsk(t, owner, started["ask"], approveAsk)) != "device_ask" {
+		t.Fatal("owner could see or approve someone else's request")
+	}
+	if reply := decideAsk(t, member, started["ask"], approveAsk); reply["result"] == nil {
+		t.Fatalf("approve: %v", reply)
+	}
+	if err := connection.ws.Close(); err != nil {
+		t.Fatal(err)
+	}
+	connection, recoveredID := requestAndApproveMac(t, app, member, "new laptop", "new-member-node")
+	grant := approvedAskGrant(t, connection, recoveredID)
+	relayGrant := grant["relay"].(map[string]any)
+	if relayGrant["device"] != app.device.ID || relayGrant["owner"] != false || relayGrant["key"] != nil ||
+		daemon.accountDevice(grant["device"].(string)) != app.device.ID {
+		t.Fatalf("member registration changed: %v", relayGrant)
+	}
+	helloAs(t, daemon, grant["token"].(string))
+	if duplicate := askCall(t, connection, "device.ask_wait", map[string]any{"ask": recoveredID}); gate(duplicate) != "device_ask" {
+		t.Fatalf("read pairing twice: %v", duplicate)
+	}
+}
+
+func requestAndApproveMac(t *testing.T, app askApplicant, approver *wsClient, name, node string) (*wsClient, any) {
+	t.Helper()
+	connection := app.dial(t)
+	var nonce [32]byte
+	_, _ = rand.Read(nonce[:])
+	retry := startDeviceAsk(t, connection, name, node, nonce)
+	if reply := revealDeviceAsk(t, connection, retry, nonce); reply["result"] == nil {
+		t.Fatalf("recovery reveal: %v", reply)
+	}
+	if reply := decideAsk(t, approver, retry["ask"], approveAsk); reply["result"] == nil {
+		t.Fatalf("recovery approval: %v", reply)
+	}
+	return connection, retry["ask"]
+}
+
+func checkMemberAskNumber(t *testing.T, member *wsClient, app askApplicant, started map[string]any, nonce [32]byte) {
+	t.Helper()
+	event, delivered := member.next(hangWait)
+	if !delivered || event["params"].(map[string]any)["type"] != "device.ask_changed" {
+		t.Fatalf("no targeted approval notification: %v", event)
+	}
+	challenge, err := relay.DecodeKey(started["challenge"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := devices.ApprovalCode([32]byte(app.main), [32]byte(app.keys.Public), nonce, [32]byte(challenge))
+	rows := askRows(t, member)
+	if len(rows) != 1 || rows[0].(map[string]any)["code"] != want {
+		t.Fatalf("approver saw %v, wanted code %s", rows, want)
+	}
+}
+
+func approvedAskGrant(t *testing.T, client *wsClient, id any) map[string]any {
+	t.Helper()
+	reply := askCall(t, client, "device.ask_wait", map[string]any{"ask": id})
+	result, _ := reply["result"].(map[string]any)
+	if result["state"] != "approved" {
+		t.Fatalf("approval result: %v", reply)
+	}
+	return result["grant"].(map[string]any)
+}
+
+func TestDeviceAskMintsAnOwnerGrantOnlyAfterApproval(t *testing.T) {
+	daemon, server := startSignedIn(t, func(cfg *Config) { cfg.Auth = fakeAuth{key: "k"} })
+	askOwner(t, daemon)
+	founder := pipeTo(t, daemon, "k")
+	app := newAskApplicant(t, daemon, server, "")
+	connection := app.dial(t)
+	var nonce [32]byte
+	_, _ = rand.Read(nonce[:])
+	started := startDeviceAsk(t, connection, "Studio", "new-owner-node", nonce)
+	if reply := revealDeviceAsk(t, connection, started, nonce); reply["result"] == nil {
+		t.Fatalf("reveal: %v", reply)
+	}
+	if len(server.Devices()) != 2 || app.device.Owner {
+		t.Fatal("opening an ask minted an owner grant")
+	}
+	id := started["ask"].(string)
+	if err := connection.ws.WriteJSON(askWire("device.ask_wait", map[string]any{"ask": id})); err != nil {
+		t.Fatal(err)
+	}
+	if reply := founder.ask(`{"jsonrpc":"2.0","id":4,"method":"device.ask_decide","params":{"ask":"` + id + `","approve":true,"request_id":"decide"}}`); reply["result"] == nil {
+		t.Fatalf("approve on main: %v", reply)
+	}
+	got := askedReply(t, connection)["result"].(map[string]any)
+	if got["state"] != "approved" {
+		t.Fatalf("the applicant's waiting call: %v", got["state"])
+	}
+	grant := got["grant"].(map[string]any)
+	relayGrant := grant["relay"].(map[string]any)
+	if relayGrant["owner"] != true || relayGrant["device"] == app.device.ID || relayGrant["key"] == nil ||
+		daemon.accountDevice(grant["device"].(string)) != relayGrant["device"] {
+		t.Fatal("approval did not bind a new owner registration")
+	}
+}
+
+func TestDeviceAskRefusesADifferentChallengeOrNonce(t *testing.T) {
+	daemon, server := startSignedIn(t)
+	owner := askOwner(t, daemon)
+	app := newAskApplicant(t, daemon, server, "")
+	for _, field := range []string{"challenge", "nonce"} {
+		connection := app.dial(t)
+		var nonce [32]byte
+		_, _ = rand.Read(nonce[:])
+		started := startDeviceAsk(t, connection, "new Mac", "new-node", nonce)
+		params := map[string]any{"ask": started["ask"], "request_id": "reveal",
+			"challenge": started["challenge"], "nonce": base64.RawURLEncoding.EncodeToString(nonce[:])}
+		nonce[0] ^= 1
+		params[field] = base64.RawURLEncoding.EncodeToString(nonce[:])
+		if got := askCall(t, connection, "device.ask_reveal", params); gate(got) != "device_ask" {
+			t.Fatalf("changed %s: %v", field, got)
+		}
+		if len(askRows(t, owner)) != 0 || gate(decideAsk(t, owner, started["ask"], approveAsk)) != "device_ask" {
+			t.Fatalf("a wrong %s could still be approved", field)
+		}
+	}
+}
+
+func TestDeviceAskCanRecoverAnUnusedOwnerPairing(t *testing.T) {
+	daemon, server := startSignedIn(t)
+	owner := askOwner(t, daemon)
+	app := newAskApplicant(t, daemon, server, "")
+	original, _ := requestAndApproveMac(t, app, owner, "Studio", "owner-recovery-node")
+	if err := original.ws.Close(); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the used provisional registration to go away", func() bool { return len(server.Devices()) == 2 })
+	app = registeredAskApplicant(t, server, "", app.keys, app.main)
+	replacement, approval := requestAndApproveMac(t, app, owner, "Studio", "owner-recovery-node")
+	grant := approvedAskGrant(t, replacement, approval)
+	if relayGrant := grant["relay"].(map[string]any); relayGrant["owner"] != true || relayGrant["key"] == nil {
+		t.Fatal("the replacement did not have an owner relay grant")
+	}
+	helloAs(t, daemon, grant["token"].(string))
+	if err := replacement.ws.Close(); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "superseded account registrations to go away", func() bool { return len(server.Devices()) == 2 })
+}
+
+func TestDeviceAskEndsWhenRefusedOrDisconnected(t *testing.T) {
+	daemon, server := startSignedIn(t)
+	owner := askOwner(t, daemon)
+	app := newAskApplicant(t, daemon, server, "")
+	connection := app.dial(t)
+	var nonce [32]byte
+	_, _ = rand.Read(nonce[:])
+	started := startDeviceAsk(t, connection, "Studio", "new-node", nonce)
+	if reply := revealDeviceAsk(t, connection, started, nonce); reply["result"] == nil {
+		t.Fatalf("reveal: %v", reply)
+	}
+	if reply := decideAsk(t, owner, started["ask"], refuseAsk); reply["result"] == nil {
+		t.Fatalf("refuse: %v", reply)
+	}
+	result := askCall(t, connection, "device.ask_wait", map[string]any{"ask": started["ask"]})
+	if result["result"].(map[string]any)["state"] != "refused" {
+		t.Fatalf("refusal result: %v", result)
+	}
+	retry := app.dial(t)
+	started = startDeviceAsk(t, retry, "Studio", "new-node", nonce)
+	if reply := revealDeviceAsk(t, retry, started, nonce); reply["result"] == nil {
+		t.Fatalf("retry reveal: %v", reply)
+	}
+	if err := retry.ws.Close(); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the disconnected ask to clear", func() bool { return len(askRows(t, owner)) == 0 })
+	if gate(decideAsk(t, owner, started["ask"], approveAsk)) != "device_ask" || len(server.Devices()) != 2 {
+		t.Fatal("a disconnected ask registered an owner grant")
+	}
+}
+
+func TestDeviceAskStateLimitsStartsAndExpires(t *testing.T) {
+	kept := protected.New(t.TempDir())
+	if err := kept.Ensure(accountsrv.NS); err != nil {
+		t.Fatal(err)
+	}
+	asks := newDeviceAsks(kept, func(string) {})
+	now := time.Now()
+	asks.now = func() time.Time { return now }
+	first := &deviceAsk{person: "p1", connection: &rpc.Conn{}}
+	if err := asks.start(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := asks.start(&deviceAsk{person: first.person, connection: &rpc.Conn{}}); err == nil {
+		t.Fatal("a second ask started for the same person")
+	}
+	asks.disconnect(first)
+	for count := 1; count < deviceAskLimit; count++ {
+		ask := &deviceAsk{person: first.person, connection: &rpc.Conn{}}
+		if err := asks.start(ask); err != nil {
+			t.Fatal(err)
+		}
+		asks.disconnect(ask)
+	}
+	last := &deviceAsk{person: first.person, connection: &rpc.Conn{}}
+	asks = newDeviceAsks(kept, func(string) {})
+	asks.now = func() time.Time { return now }
+	if err := asks.start(last); err == nil {
+		t.Fatal("allowed a sixth start in ten minutes")
+	}
+	now = now.Add(deviceAskTTL)
+	if err := asks.start(last); err != nil {
+		t.Fatal(err)
+	}
+	last.code = "123456"
+	now = now.Add(deviceAskTTL)
+	if _, err := asks.claim(last.person, last.id, approveAsk); err == nil || last.result["state"] != "expired" {
+		t.Fatalf("expired approval: %v, %v", last.result, err)
+	}
+	asks.disconnect(last)
+}

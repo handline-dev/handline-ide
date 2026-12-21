@@ -161,6 +161,12 @@ func (p Proved) AddReplacing(d Device, tokenHash, replaces string) (bool, error)
 // (an owner's, for the owner's code). The store picks the machine by its rows, so one whose record says otherwise is refused as joined
 // already: its new token is not recorded, and neither token logs in until it joins as its own person.
 func (p Proved) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
+	if d.RecoverDevice != "" {
+		rec, ok := pairingOf(p.Kept, d.RecoverDevice)
+		if !ok || rec.Person != d.Person {
+			return Device{}, false, ErrAlreadyJoined
+		}
+	}
 	got, found, err := p.Store.Rejoin(d, tokenHash, self)
 	if !found || err != nil {
 		return got, found, err

@@ -25,7 +25,7 @@ const (
 )
 
 var topics = map[string]bool{"status": true, "accounts": true, "agents": true, "inbox": true, "tasks": true,
-	"operations": true, "chat": true, devicesTopic: true, "proposals": true, "prefs": true,
+	"operations": true, "chat": true, devicesTopic: true, deviceAsksTopic: true, "proposals": true, "prefs": true,
 	"for_you": true, "people": true, "workspaces": true, "nodes": true, "office": true}
 
 // Hub fans events out to the connections subscribed to them.
@@ -315,6 +315,9 @@ var personal = map[string]bool{"for_you": true}
 func (s *sub) wants(ev *Event) bool {
 	if !s.topics[ev.Topic] {
 		return false
+	}
+	if ev.Topic == deviceAsksTopic {
+		return ev.Agent != nil && actor.IsPerson(*ev.Agent) && *ev.Agent == s.person
 	}
 	if personal[ev.Topic] && ev.Agent != nil && actor.IsPerson(*ev.Agent) {
 		return *ev.Agent == s.person
@@ -653,7 +656,7 @@ func check(p map[string]any) (map[string]bool, error) {
 
 // memberTopics are the topics an agent may not follow: the reads behind them (chat.*, operation.get, prefs.get) are a member's, and an
 // agent reads its office when it acts on it.
-var memberTopics = map[string]bool{"chat": true, "operations": true, "prefs": true, "for_you": true, "office": true}
+var memberTopics = map[string]bool{"chat": true, "operations": true, "prefs": true, "for_you": true, "office": true, deviceAsksTopic: true}
 
 // Allowed refuses a caller below a member any of the named topics that are a member's.
 func Allowed(c *rpc.Conn, names ...string) error {
@@ -679,6 +682,3 @@ func AgentMay(name, topic, typ, who string) bool {
 	}
 	return false
 }
-
-// Daemon reports whether name is a topic of stream_log (every topic but devices, which is live from memory).
-func Daemon(name string) bool { return topics[name] && name != devicesTopic }

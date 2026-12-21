@@ -35,20 +35,22 @@ const (
 
 // Device is a paired device as devices.list shows it.
 type Device struct {
-	ID       string
-	Name     string
-	Created  int64
-	LastSeen *int64
-	Address  string // the host it was paired on; "" for a device paired before addresses were kept
-	Push     *Push  // nil until the device gives a push token
-	Kind     string // what the client said it is at device.redeem (ios, android, web, desktop); "" when it did not say
-	Client   string // the client its last hello named; "" before one
-	Person   string // the person's key it belongs to: whose pairing code it redeemed; "" for the owner's
-	Role     string // that person's role, owner or member; "" read as owner
-	Node     string // a mac's or a server's node id, the machine it lends; "" for a phone or a browser
-	On       bool   // its machine's switch: On takes new work, Off starts nothing new there; false with no node
-	Machine  string // the hardware fingerprint a joining machine named (sysres.MachineID); kept on its node, not listed
-	EncPub   string // its public key (X25519, base64url), which its notices are sealed for; "" until it gave one
+	ID            string
+	Name          string
+	Created       int64
+	LastSeen      *int64
+	Address       string // the host it was paired on; "" for a device paired before addresses were kept
+	Push          *Push  // nil until the device gives a push token
+	Kind          string // what the client said it is at device.redeem (ios, android, web, desktop); "" when it did not say
+	Client        string // the client its last hello named; "" before one
+	Person        string // the person's key it belongs to: whose pairing code it redeemed; "" for the owner's
+	Role          string // that person's role, owner or member; "" read as owner
+	Node          string // a mac's or a server's node id, the machine it lends; "" for a phone or a browser
+	On            bool   // its machine's switch: On takes new work, Off starts nothing new there; false with no node
+	Machine       string // the hardware fingerprint a joining machine named (sysres.MachineID); kept on its node, not listed
+	EncPub        string // its public key (X25519, base64url), which its notices are sealed for; "" until it gave one
+	AccountDevice string // the account-server registration to bind when pairing
+	RecoverDevice string // an approved pairing with this id that has yet to say hello
 	// TokenHash is the hash of its token as the store keeps it: what the device and this daemon share and the account server does not.
 	TokenHash string
 	Notices   Notices
@@ -315,6 +317,8 @@ func pairingRefused() *rpc.Error {
 // ("" on the local socket, where any code redeems). Replaces is the device id the client held for this daemon before.
 type Redeeming struct {
 	Code, Name, Kind, Node, Machine, Remote, Door, Replaces, EncPub string
+	AccountDevice                                                   string
+	RecoverDevice                                                   string
 	// CloseOld, when set, is given what closes the old token's connections, to run once the new token is answered: a machine whose link
 	// drops before it keeps the new token reads the refusal of the old one as having been removed. nil closes them at once.
 	CloseOld func(closeAll func())
@@ -413,12 +417,16 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 	}
 	token = "hld_" + random(32)
 	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node,
-		Machine: r.Machine, EncPub: r.EncPub, Notices: Notices{Waiting: true, Replies: true}}
+		Machine: r.Machine, EncPub: r.EncPub, AccountDevice: r.AccountDevice, RecoverDevice: r.RecoverDevice,
+		Notices: Notices{Waiting: true, Replies: true}}
 	d.On = r.Node != "" // a machine joins On
 	if r.Node != "" && r.Node == m.Self {
 		return "", Device{}, "", false, alreadyJoined(r.Name)
 	}
-	if r.Node != "" {
+	if r.RecoverDevice != "" && len(m.conns[r.RecoverDevice]) != 0 {
+		return "", Device{}, "", false, alreadyJoined(r.Name)
+	}
+	if r.Node != "" && (r.AccountDevice == "" || r.RecoverDevice != "") {
 		again, found, err := m.store.Rejoin(d, hashOf(token), m.Self)
 		if errors.Is(err, ErrNoPerson) {
 			delete(m.codes, h)
@@ -432,6 +440,9 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 			delete(m.codes, h)
 			return token, again, live.id, false, nil
 		}
+	}
+	if r.RecoverDevice != "" {
+		return "", Device{}, "", false, alreadyJoined(r.Name)
 	}
 	if replaced, err = m.store.AddReplacing(d, hashOf(token), r.Replaces); errors.Is(err, ErrAlreadyJoined) {
 		return "", Device{}, "", false, alreadyJoined(r.Name)
@@ -695,6 +706,12 @@ func (m *Manager) List(self, person string, asker *Asker) ([]map[string]any, err
 
 // Devices is every paired device as the store keeps it.
 func (m *Manager) Devices() ([]Device, error) { return m.store.List() }
+
+// PairedPerson returns the person of the device's current, proved pairing.
+func (m *Manager) PairedPerson(device Device) (string, bool, error) {
+	proved, ok, err := m.store.ByTokenHash(device.TokenHash)
+	return proved.Person, ok && proved.ID == device.ID, err
+}
 
 // Row is a device as the Device schema shows it, for an event.
 func (m *Manager) Row(d Device) map[string]any {

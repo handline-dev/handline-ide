@@ -235,18 +235,20 @@ type Conn struct {
 	// Remote is the peer's host on the network listener, "" elsewhere; Door is the IP of the listener's door it came through.
 	Remote, Door string
 	// PeerKey is the public key (base64url) the device at the other end of a relay connection proved in its handshake; "" elsewhere.
-	PeerKey     string
-	closeFn     func()
-	device      string // the paired device this connection hello'd with
-	deviceName  string
-	release     func()
-	wmu         sync.Mutex
-	done        <-chan struct{} // closed when the client is gone
-	callContext context.Context
-	cancelCalls sync.Map // ID to context.CancelFunc, only for opted-in waiting calls
-	forwarding  atomic.Int64
-	waiting     sync.WaitGroup
-	reads       chan struct{} // a slot per read running beside the loop
+	PeerKey        string
+	closeFn        func()
+	deviceRevoked  atomic.Bool
+	device         string // the paired device this connection hello'd with
+	deviceName     string
+	release        func()
+	wmu            sync.Mutex
+	done           <-chan struct{} // closed when the client is gone
+	relayReadUntil time.Time       // an authorized pre-hello relay exchange's deadline
+	callContext    context.Context
+	cancelCalls    sync.Map // ID to context.CancelFunc, only for opted-in waiting calls
+	forwarding     atomic.Int64
+	waiting        sync.WaitGroup
+	reads          chan struct{} // a slot per read running beside the loop
 	// afterReply runs once the reply of the call in hand is sent; onClose when the connection ends.
 	afterReply, onClose []func()
 	// callName and callRID name the write in hand while its handler runs (see Effect); calls on a plain connection run one at a time,
@@ -339,6 +341,17 @@ func (c *Conn) KeepAlive(dead time.Duration) {
 // Done is closed once the client has hung up: a call that waits stops then.
 func (c *Conn) Done() <-chan struct{} { return c.done }
 
+// DeviceRevoked reports that the connection's paired token was revoked or replaced while a call was running.
+func (c *Conn) DeviceRevoked() bool { return c.Root().deviceRevoked.Load() }
+
+// ExtendRelayRead lets a pre-hello relay exchange wait on this connection until its own deadline.
+// Set it from its first handler on the connection loop.
+func (c *Conn) ExtendRelayRead(until time.Time) {
+	if c.Door == RelayDoor && !c.saidHello {
+		c.relayReadUntil = until
+	}
+}
+
 // Serve answers calls on tr until it ends. pid is the peer process on the local socket, 0 elsewhere.
 func (s *Server) Serve(tr Transport, pid int) { s.serve(tr, pid, "", "", "", nil) }
 
@@ -374,6 +387,8 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 		timeout := RecvTimeout
 		if c.saidHello && !tr.Pending() {
 			timeout = IdleTimeout
+		} else if !c.saidHello {
+			timeout = max(timeout, time.Until(c.relayReadUntil))
 		}
 		raw, err := tr.ReadMessage(timeout)
 		if err != nil {
@@ -420,7 +435,8 @@ const (
 )
 
 // admit is the network gate, before the message is even parsed into a call: a connection no device token opened
-// may call device.redeem, person.join through the relay, or hello with a token that is paired; a paired one stays only while its device does.
+// may redeem a pairing code, begin or finish a relay join, or say hello with a paired token.
+// A paired connection stays only while its device does.
 func (c *Conn) admit(raw []byte) admission {
 	if c.device != "" {
 		if c.srv.Net.Live(c.device) {
@@ -433,7 +449,7 @@ func (c *Conn) admit(raw []byte) admission {
 			switch obj["method"] {
 			case "device.redeem":
 				return let
-			case "person.join": // the account server's word on who the device is comes only through the relay
+			case "person.join", "device.ask", "device.ask_reveal", "device.ask_wait":
 				if c.Door == RelayDoor {
 					return let
 				}
@@ -664,7 +680,7 @@ func (c *Conn) route(msg any) (routed, error) {
 		}
 		params = pm
 	}
-	if name != "hello" && name != "device.redeem" && name != "person.join" && !c.saidHello {
+	if !c.saidHello && !preHello(name) {
 		return routed{}, BadRequestError("the first call is hello", "method", BadRequest)
 	}
 	m, found := c.srv.methods[name]
@@ -733,6 +749,15 @@ func (c *Conn) route(msg any) (routed, error) {
 		}
 		return result, nil
 	}}, nil
+}
+
+func preHello(name string) bool {
+	switch name {
+	case "hello", "device.redeem", "person.join", "device.ask", "device.ask_reveal", "device.ask_wait":
+		return true
+	default:
+		return false
+	}
 }
 
 // gatedWrite is runWrite counted by gate while it runs (nil counts nothing), so a drain waits for it to commit.
@@ -1033,7 +1058,12 @@ func hello(c *Conn, params map[string]any) (any, error) {
 			c.device, c.deviceName, c.release = "", "", nil
 			c.Caller = anonymous()
 		}
-		id, name, person, release, ok, err := c.srv.Net.Login(tok, c.helloClient, c.closeFn)
+		id, name, person, release, ok, err := c.srv.Net.Login(tok, c.helloClient, func() {
+			c.deviceRevoked.Store(true)
+			if c.closeFn != nil {
+				c.closeFn()
+			}
+		})
 		if err != nil {
 			c.srv.Log("  a hello's device could not be read: %v", err)
 			return nil, errUnreadDevices

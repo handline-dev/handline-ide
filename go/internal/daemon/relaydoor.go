@@ -243,6 +243,10 @@ func (d *Daemon) unenroll(device string) {
 	if acct == "" || !ok || !k.Owner {
 		return
 	}
+	d.removeRelayRegistration(k, acct, device)
+}
+
+func (d *Daemon) removeRelayRegistration(k accountsrv.Kept, acct, device string) {
 	go func() {
 		c := accountsrv.New(k.Server)
 		for wait := time.Second; ; wait = min(2*wait, time.Minute) {

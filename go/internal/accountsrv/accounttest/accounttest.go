@@ -262,6 +262,19 @@ func (s *Server) AcceptInvite(ticket, email, provider string) bool {
 	return ok
 }
 
+// AppDevice simulates account-key registration as an unpaired desktop, after accepting a membership or for the account's owner.
+func (s *Server) AppDevice(person, encPub string) (Device, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	account, ok := s.members[person]
+	if person != "" && !ok {
+		return Device{}, false
+	}
+	device := s.addLocked("desktop", notOwner, encPub)
+	device.Person, device.Email, device.Provider = person, account.Email, account.Provider
+	return *device, true
+}
+
 func (s *Server) acceptInvite(ticket, email, provider string) (member, bool) {
 	person, ok := s.invites[ticket]
 	if !ok {
