@@ -25,9 +25,10 @@ which the preload and the page both import.
 
 ## The Web tab's page
 
-A Web tab shows its page in a `<webview>` the window locks down (`apps/electron/src/preview.ts`): no preload, a sandbox, its
-own session that grants no permission, http(s) only, no new windows. Nothing is ever put into the page. Two calls read it,
-each naming the page by its id, which must be a page of the window that calls:
+A Web tab's page is an offscreen page of the shell's, drawn on a canvas in the tab (`apps/electron/src/web-paint/`) and locked
+down (`apps/electron/src/preview.ts`): no preload but the script for its dropdowns (`web-paint/select-preload.ts`), a sandbox,
+its own session that grants no permission, http(s) only, no new windows but a sign-in's popup. Two calls read it, each naming the page by its id,
+which must be a page of the window that calls:
 
 - `capturePreview(id)`: the page as drawn now, a PNG. The person marks it up and sends it to the agent's chat.
 - `pickElement(id)`: one element, picked by the person's next click in the page (`apps/electron/src/pick.ts`). For the

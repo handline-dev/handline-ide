@@ -132,7 +132,8 @@ export class TabWatches {
     this.casts.delete(tab);
     if (!want) return;
     const cast = new PageCast(want, { send: (f) => this.d.send(tab, f), scale: () => this.d.scale(want) });
-    // Passkey notes are off by the founder's choice; to turn them back on, restore this call and its import:
+    // Passkey notes are off by the founder's choice; to turn them back on, restore this call and its import,
+    // and have followPasskeys send Runtime.enable, without which its binding is lost at the next page:
     // const passkeys = followPasskeys(want, (pending) => this.d.passkey(tab, pending));
     const passkeys = (): void => undefined;
     this.casts.set(tab, { page: want, cast, passkeys, lease: this.lease(want) });

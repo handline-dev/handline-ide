@@ -16,6 +16,8 @@ const common: BuildOptions = {
 
 await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs' });
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs' });
+// What a web tab's page carries for its dropdowns.
+await build({ ...common, entryPoints: ['src/web-paint/select-preload.ts'], outfile: 'dist/select-preload.cjs' });
 // The natural voice's worker, run as a utility process (src/voice/natural-app.ts).
 await build({ ...common, entryPoints: ['src/voice/natural-worker.ts'], outfile: 'dist/voice-worker.cjs' });
 await build({ ...common, entryPoints: ['src/voice/hearing-worker.ts'], outfile: 'dist/hearing-worker.cjs' });

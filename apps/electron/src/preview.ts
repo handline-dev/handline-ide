@@ -1,6 +1,6 @@
 // The web tab's pages: offscreen pages drawn inside the app window (web-paint/), so its menus and dialogs show over them. Each gets no
-// preload, a sandbox, http(s) only and one shared on-disk session that grants no permission, so a sign-in lasts a restart. A popup (a
-// sign-in window) opens under the same rules, as a window of its own, and keeps window.opener, through which it answers its page.
+// preload but the one for its dropdowns, a sandbox, http(s) only and one shared on-disk session that grants no permission, so a sign-in
+// lasts a restart. A popup (a sign-in window) has the same rules and a window of its own, and answers its page by window.opener.
 import {
   app,
   BrowserWindow,
