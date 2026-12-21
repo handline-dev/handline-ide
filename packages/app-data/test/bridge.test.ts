@@ -411,6 +411,30 @@ describe('what a list or a conversation kept beside another kind holds', () => {
   });
 });
 
+describe('a proposal, whose event leaves its changes out', () => {
+  const changes = [{ kind: 'context', agent: 'a', file: 'rules', before: 'old', after: 'new' }];
+  const raised = (id: number) => apply('proposal.raised', { proposal: { id, subject: 's' } }, { topic: 'proposals', cursor: 5 });
+  const open = async (held: object[]) => {
+    const queryFn = vi.fn(() => Promise.resolve({ proposals: [{ id: 3, subject: 's', changes }], cursor: 9 }));
+    qc.setQueryData(qk.hrs(D), { proposals: held, cursor: 1 });
+    const off = new QueryObserver(qc, { queryKey: qk.hrs(D), queryFn, staleTime: Infinity }).subscribe(() => {});
+    raised(3);
+    await vi.waitFor(() => expect(qc.isFetching()).toBe(0));
+    off();
+    return queryFn;
+  };
+  it('raised while the list is open: the list is read again for its before and after', async () => {
+    const queryFn = await open([]);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(qc.getQueryData(qk.hrs(D))).toMatchObject({ proposals: [{ id: 3, changes }] });
+  });
+  it('already in the list with them: they stay, and nothing is read', async () => {
+    const queryFn = await open([{ id: 3, subject: 's', changes }]);
+    expect(queryFn).not.toHaveBeenCalled();
+    expect(qc.getQueryData(qk.hrs(D))).toMatchObject({ proposals: [{ id: 3, changes }] });
+  });
+});
+
 describe('an event while an entry it may concern is first read', () => {
   const cases: [string, readonly unknown[], () => void][] = [
     ['the accounts, for a login', qk.accounts(D), () => apply('account.changed', { name: 'x', login_state: 'ok' }, { topic: 'accounts' })],

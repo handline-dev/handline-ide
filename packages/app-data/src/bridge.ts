@@ -192,9 +192,11 @@ function forYou({ qc, d, rereads }: BridgeCtx, e: WireEvent) {
   if (rereads && agent) reread(qc, { queryKey: qk.agent(d, agent) });
 }
 
-/** Reads again each entry under `key` whose data `holds` what the event at `cursor` changed. Of one being read, the answer is asked. */
-function rereadIf({ qc, key, holds, cursor }: { qc: QueryClient; key: Key; holds: (data: unknown) => boolean; cursor?: number }) {
-  for (const q of qc.getQueryCache().findAll({ queryKey: key })) {
+/** Reads again each entry under `key` (`exact`: that one alone) whose data `holds` what the event at `cursor` changed. Of one being read, the
+ *  answer is asked. */
+function rereadIf(o: { qc: QueryClient; key: Key; exact?: boolean; holds: (data: unknown) => boolean; cursor?: number }) {
+  const { qc, key, exact = false, holds, cursor } = o;
+  for (const q of qc.getQueryCache().findAll({ queryKey: key, exact })) {
     const ask = () => {
       const { data } = q.state;
       if (data !== undefined && !inRead(data, cursor) && holds(data)) reread(qc, { queryKey: q.queryKey, exact: true });
@@ -223,7 +225,8 @@ function taskInChat(chat: ChatPages, t: Task): ChatPages {
 const taskInWindow = (w: Methods['chat.locate']['result'], t: Task) =>
   w.tasks.some((x) => x.id === t.id) ? { ...w, tasks: withTasks(w.tasks, [t]) } : w;
 
-/** A proposal takes its place in the unfiltered list at once (the dot's count follows); a filtered list is read again. */
+/** A proposal takes its place in the unfiltered list at once (the dot's count follows), which is read again for the changes of one it did
+ *  not hold: the event leaves them out. A filtered list is read again. */
 function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
   const p = data<{ proposal: Proposal }>(e).proposal;
   // A run asked on a task is a row of that task's timeline.
@@ -243,6 +246,8 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
       });
     else reread(qc, { queryKey: q.queryKey, exact: true });
   }
+  const bare = (l: unknown) => (l as { proposals: Proposal[] }).proposals.some((x) => x.id === p.id && !x.changes);
+  rereadIf({ qc, key: qk.hrs(d), exact: true, holds: bare, cursor: e.cursor });
 }
 
 /** An unfiltered list takes the item in place; a filtered one may or may not now hold it, so it is read again. */

@@ -24,6 +24,8 @@ const RUN_FX = {
   branch: '',
   session: null,
 };
+/** A proposal as its events carry it: without its changes, whole file texts, which are proposal.list's alone. */
+const told = ({ changes: _, ...p }: Proposal): Proposal => p;
 const digest = (p: Proposal) => `d:${p.id}:${p.diff.length}:${p.reason ?? ''}`;
 
 export class FakeProposals {
@@ -49,7 +51,7 @@ export class FakeProposals {
     };
     full.subject ||= digest(full);
     this.proposals.push(full);
-    this.host.emit('proposals', 'proposal.raised', { agent: full.agent, title: full.title, data: { proposal: this.view(full) } });
+    this.host.emit('proposals', 'proposal.raised', { agent: full.agent, title: full.title, data: { proposal: told(this.view(full)) } });
     this.host.emit('for_you', 'for_you.opened', { title: full.title, data: { kind: 'proposal', id: String(full.id) } });
     return full;
   }
@@ -58,7 +60,7 @@ export class FakeProposals {
     p.error = error;
     if (note) p.note = note;
     p.settled = this.host.iso();
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
+    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(p) } });
     // Out of the founder's waiting rows, as the daemon's watcher tells it.
     if (!WAITING.has(state)) this.host.emit('for_you', 'for_you.closed', { title: p.title, data: { kind: 'proposal', id: String(p.id) } });
   }
@@ -77,14 +79,14 @@ export class FakeProposals {
   notApplied(p: Proposal, why: string) {
     p.error = why;
     p.settled = null;
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: this.view(p) } });
+    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(this.view(p)) } });
   }
   /** The start an approved proposal's agent was waiting for went through: its follow_up goes. False when none waited on `agent`. */
   started(agent: string): boolean {
     const p = this.proposals.find((x) => x.follow_up?.agent === agent);
     if (!p) return false;
     delete p.follow_up;
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
+    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(p) } });
     return true;
   }
   /** Calls waiting on a held change, by proposal id: told how it ended. */
@@ -147,7 +149,7 @@ export class FakeProposals {
   stop(p: Proposal, run: NonNullable<Proposal['run']>): void {
     if (run.terminal) closeWindow(this.host, this.shells, run.terminal);
     p.run = { ...run, state: 'stopped', ended: this.host.iso() };
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
+    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(p) } });
   }
   find(id: unknown): Proposal {
     const p = this.proposals.find((x) => x.id === id);
