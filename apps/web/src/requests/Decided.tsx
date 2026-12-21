@@ -43,7 +43,6 @@ export function Decided({
         <button type="button" {...keep} aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-w-0 items-center gap-1.5">
           <ChevronRight size={14} aria-hidden className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
           Decided
-          <span className="text-muted">{items.length}</span>
           {!open && fresh && <UnreadDot label="New" />}
         </button>
         {word}
