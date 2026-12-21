@@ -70,7 +70,7 @@ export type Port = { ask: (ask: Ask) => void; hear: (id: number, on: (answer: An
 
 let shared: Port | null = null;
 /** The one worker every office on the page is drawn by, started with the first. */
-function workerPort(): Port {
+export function workerPort(): Port {
   if (shared) return shared;
   const worker = new Worker(new URL('./office.worker.ts', import.meta.url), { type: 'module' });
   const ears = new Map<number, (answer: Answer) => void>();

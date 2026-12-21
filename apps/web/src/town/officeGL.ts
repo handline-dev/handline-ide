@@ -140,9 +140,25 @@ function fadeOf(wall: { alpha: number; at: number }, goal: number, now: number) 
   return wall.alpha !== goal;
 }
 
-/** The office on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing; `shown`, once, when
- *  the room is first on it. */
-export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: () => void) {
+/** What it shows till it is told more. */
+const BARE: Partial<Look> = {
+  lean: { skew: 0, shift: 0 },
+  shadows: [],
+  screens: [],
+  sprites: [],
+  swing: null,
+  seeThrough: false,
+  wallRows: null,
+  evening: 0,
+  off: new Map(),
+};
+
+/** Who hears of an office's canvas: `lost`, when the page takes its graphics context away, after which it draws nothing; `shown`, once,
+ *  when the room is first on it; `drawn`, each time it is drawn, `whole` once everyone in it is there and nothing in it still moves. */
+type Hears = { lost: () => void; shown?: () => void; drawn?: (whole: boolean) => void };
+
+/** The office on `canvas`. */
+export function officeGLOf(canvas: HTMLCanvasElement, { lost, shown, drawn }: Hears) {
   const renderer = rendererOf(1, 1, canvas);
   // three.js only ever draws the office into pictures, which take it unconverted: its shaders compiled ahead are then the ones it draws with.
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -170,17 +186,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: 
     passes = true;
     schedule();
   });
-  const look: Partial<Look> = {
-    lean: { skew: 0, shift: 0 },
-    shadows: [],
-    screens: [],
-    sprites: [],
-    swing: null,
-    seeThrough: false,
-    wallRows: null,
-    evening: 0,
-    off: new Map(),
-  };
+  const look: Partial<Look> = { ...BARE };
   const builds = buildsOf({ renderer, gone: () => gone, shown: schedule });
   const wall = { alpha: 1, at: 0 };
 
@@ -210,15 +216,22 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: 
     [b.swing, b.rows] = [swing, rows];
   };
 
-  /** Onto the canvas: the room, the people in it, the front wall over them. True while something on it still moves; a person's next frame
-   *  and the working screens' next beat are drawn when they are due. */
+  /** Onto the canvas: the room, the people in it, the front wall over them. `moving` while something on it still moves, `waiting` while
+   *  someone's sheet still loads; a person's next frame and the working screens' next beat are drawn when they are due. */
   const drawCanvas = (b: Built, now: number) => {
     const fading = fadeOf(wall, look.seeThrough ? SEE_THROUGH : 1, now);
-    const { moving, next } = paint({ gl, renderer, passes: { copy, people }, built: b, look: look as Look, wallAlpha: wall.alpha });
+    const { moving, next, waiting } = paint({
+      gl,
+      renderer,
+      passes: { copy, people },
+      built: b,
+      look: look as Look,
+      wallAlpha: wall.alpha,
+    });
     clearTimeout(later);
     const wait = Math.min(next - Date.now(), b.beat !== null ? BEAT_MS - (now % BEAT_MS) : Infinity);
     if (wait < Infinity) later = setTimeout(schedule, Math.max(0, wait));
-    return moving || fading;
+    return { moving: moving || fading, waiting };
   };
 
   function draw(now: number) {
@@ -232,11 +245,13 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: 
     if (!built || !passes || built.plan !== plan) return;
     const beat = stillWanted() ? null : now;
     drawRoom(built, eye, beat);
-    if (drawCanvas(built, now)) schedule();
+    const { moving, waiting } = drawCanvas(built, now);
+    if (moving) schedule();
     if (first) {
       first = false;
       shown?.();
     }
+    drawn?.(!moving && !waiting);
   }
 
   const drawSoon = soonOf(

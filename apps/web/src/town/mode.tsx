@@ -9,8 +9,10 @@ export { editLook } from '#src/town/LookEditor.tsx';
 export { seekInTown } from '#src/town/whereabouts.ts';
 // The town's tabs count as laid out from the start, Town shown or not (persist/tabState sweeps what no layout has).
 import '#src/town/placesKept.ts';
+import type { Proposal } from '@handline/client';
 import { lazy } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
+import { StillLoading } from '#src/town/StillLoading.tsx';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -21,6 +23,18 @@ const TownTab = lazy(() => import('#src/town/Town.tsx').then((m) => ({ default: 
 
 /** What hangs on an office's board, in a tab (layout/TabBody.tsx). */
 export const HungTab = lazy(() => import('#src/town/HungTab.tsx').then((m) => ({ default: m.HungTab })));
+
+const Still = lazy(() => import('#src/town/PlaceStill.tsx').then((m) => ({ default: m.PlaceStill })));
+
+/** Where what an agent asks to hang will hang, drawn on the card that asks: nothing with no place for it, or when it cannot be drawn. */
+export function PlaceStill({ hang }: { hang: NonNullable<Proposal['hang']> }) {
+  if (!hang.place) return null;
+  return (
+    <Boundary loading={<StillLoading />} failed={() => null}>
+      <Still hang={hang} />
+    </Boundary>
+  );
+}
 
 export function TownMode() {
   return useInTown() ? <Full /> : null;

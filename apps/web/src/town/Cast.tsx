@@ -85,6 +85,12 @@ function castOf({
   return [...items.slice(0, behind).flatMap((i) => i.sprites), ...(mine ? [mine] : []), ...items.slice(behind).flatMap((i) => i.sprites)];
 }
 
+/** Everyone of `drawn` where it has them, nobody walking and the founder not there: a still of the office (still.ts). */
+export const seatedOf = (drawn: Drawn) => ({
+  sprites: [...drawn.cast.figures].sort((a, b) => a.z - b.z).flatMap((f) => figureSprites(f)),
+  shadows: drawn.cast.shadows,
+});
+
 /** The shadow under each one standing or walking where its figure is drawn now: a walker's under its feet on the way, not waiting where
  *  it goes; none under the founder seated. */
 function shadowsOf(drawn: Drawn, me: Walker | null, movers: Movers) {

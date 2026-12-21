@@ -232,8 +232,8 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform1i(where('see'), r.see ? 1 : 0);
   };
   /** Draws `sprites`, back to front, at `now` (ms, Date.now), over what the canvas holds. `moving` while one of them still moves (a cheer),
-   *  `next` when one steps to its next frame (ms, Date.now; Infinity for none). */
-  const draw = ({ sprites, room, frame, now }: Drawing): { moving: boolean; next: number } => {
+   *  `next` when one steps to its next frame (ms, Date.now; Infinity for none), `waiting` while a sheet of theirs is still loading. */
+  const draw = ({ sprites, room, frame, now }: Drawing): { moving: boolean; next: number; waiting: boolean } => {
     const { size, scale, ratio, lean, origin } = frame;
     const [w0, h0] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     gl.useProgram(program);
@@ -250,9 +250,11 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform2f(where('canvas'), w0, h0);
     gl.uniform1f(where('height'), h0);
     gl.uniform1f(where('seeThrough'), 1 - SEE_THROUGH);
-    let [moving, next] = [false, Infinity];
+    let [moving, next, waiting] = [false, Infinity, false];
     for (const s of sprites) {
-      const sheet = sheetOf(s.url, s.look) ?? (s.until ? sheetOf(s.until, s.look) : null);
+      const own = sheetOf(s.url, s.look);
+      waiting ||= !own;
+      const sheet = own ?? (s.until ? sheetOf(s.until, s.look) : null);
       if (!sheet) continue;
       bindOn(gl, 0, sheet.t);
       gl.uniform1f(where('up'), sheet.up);
@@ -272,7 +274,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
       gl.uniform3f(where('dark'), ...(s.dark ?? NO_DARK));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    return { moving, next };
+    return { moving, next, waiting };
   };
   const dispose = () => {
     for (const v of sheets.values()) if (v) gl.deleteTexture(v.t);

@@ -46,10 +46,10 @@ function ReadPicture({ id, onRead }: { id: string; onRead: (cells: number[][]) =
   return null;
 }
 
-/** The pictures on `layout`'s easels as read so far, and `readers`, which read them, to be drawn anywhere. */
-export function useHungArt(layout: OfficeLayout | null): { art: Art; readers: ReactNode } {
+/** The pictures on `layout`'s easels as read so far, whether that is all of them, and `readers`, which read them, to be drawn anywhere. */
+export function useHungArt(layout: OfficeLayout | null): { art: Art; all: boolean; readers: ReactNode } {
   const [art, setArt] = useState<Art>({});
   const ids = new Set((layout?.pieces ?? []).flatMap((p) => (p.kind === 'easel' ? (p.pins ?? []).map((x) => x.ref) : [])));
   const readers = [...ids].map((id) => <ReadPicture key={id} id={id} onRead={(cells) => setArt((a) => ({ ...a, [id]: cells }))} />);
-  return { art, readers };
+  return { art, all: [...ids].every((id) => id in art), readers };
 }

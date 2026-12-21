@@ -58,7 +58,7 @@ export function OfficePicture({
   const [life, setLife] = useState(0);
   const shown = useEffectEvent(() => onShown?.());
   useLayoutEffect(() => {
-    const made = ref.current && officeGLOf(ref.current, () => setLife((n) => n + 1), shown);
+    const made = ref.current && officeGLOf(ref.current, { lost: () => setLife((n) => n + 1), shown });
     setGl(made);
     return () => made?.dispose();
   }, [life]);
@@ -143,7 +143,7 @@ const PIXELATED = { imageRendering: 'pixelated' } as const;
 const DOOR_REACH = 24;
 
 /** The picture rows the front wall takes, from the top of its highest column, with room for its door; null with no wall. */
-function wallRowsOf({ front: { top }, h }: Drawn): [number, number] | null {
+export function wallRowsOf({ front: { top }, h }: Drawn): [number, number] | null {
   const highest = top.reduce((m, t) => Math.min(m, t), h);
   return highest >= h ? null : [Math.max(0, highest - DOOR_REACH), h];
 }
