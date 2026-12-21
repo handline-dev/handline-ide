@@ -90,6 +90,13 @@ func TestThePaceIsTheLastThreeDays(t *testing.T) {
 	if p := poolFrom(young, nil, nil, WeekWeights{"a": 100}); math.Abs(p.PerDay-10) > 1e-9 {
 		t.Errorf("an hour's readings: $%v a day, want 10", p.PerDay)
 	}
+	joined := append(old, ultraRow("b", poolNow-3600, 0, reset), ultraRow("b", poolNow, 12, reset))
+	if p := poolFrom(joined, nil, nil, WeekWeights{"a": 100, "b": 100}); math.Abs(p.PerDay-7) > 1e-9 {
+		t.Errorf("a late join contributes $12 over the existing three-day span: $%v a day, want 7", p.PerDay)
+	}
+	if p := poolFrom(joined, nil, nil, WeekWeights{"b": 100}); math.Abs(p.PerDay-12) > 1e-9 {
+		t.Errorf("an unweighted account does not set the pool's span: $%v a day, want 12", p.PerDay)
+	}
 }
 
 // A reading that falls a few points within its week is a correction, not a new week; one that falls at the reset is.

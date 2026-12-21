@@ -104,13 +104,20 @@ func PoolOf(u WeekUse, accounts []string, now int64, ends, outSince map[string]f
 	pool := Pool{Weeks: map[string]PoolWeek{}}
 	var as []*poolAccount
 	until := now + GuessS
+	span := int64(poolPaceMinS)
+	var spent float64
 	for _, name := range accounts {
-		pool.PerDay += u.points[name] / 100 * w.of(name) * 86400 / float64(u.span)
+		weight := w.of(name)
+		spent += u.points[name] / 100 * weight
+		if first, read := u.first[name]; read && weight > 0 {
+			span = max(span, min(PoolPaceS, now-first))
+		}
 		if a := poolAccountOf(u, name, now, ends, outSince, w); a != nil {
 			as = append(as, a)
 			until = max(until, a.reset)
 		}
 	}
+	pool.PerDay = spent * 86400 / float64(span)
 	slices.SortStableFunc(as, func(a, b *poolAccount) int { return cmp.Compare(a.name, b.name) })
 	pool.spend(as, now, until)
 	for _, a := range as {

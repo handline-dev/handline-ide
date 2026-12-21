@@ -107,8 +107,8 @@ type vendorOutlook struct {
 	} `json:"by_account"`
 }
 
-// twoVendors seeds c, a Claude Pro account that used 60 points of its week over the last day, x, a Codex Pro 100 one that used 6, its last
-// turn at said, y, a Codex one never read, and z, the one account of a vendor never read; both weeks reset in four days.
+// twoVendors seeds c, a Claude Pro account with three days of readings and 60 points used over the last day, x, a Codex Pro 100
+// account with twelve hours of readings and 6 points used at said, and two unread accounts. Both weeks reset in four days.
 func twoVendors(t *testing.T, e *Env, now, said int64) {
 	t.Helper()
 	reset := now + 4*86400
@@ -127,10 +127,17 @@ func twoVendors(t *testing.T, e *Env, now, said int64) {
 		`{"minutes": 10080, "used_percent": %[3]d, "resets_at": %[4]d, "observed_at": %[1]d}]}`
 	write("c", "status.json", fmt.Sprintf(status, now, "", 80, reset))
 	write("x", "status.json", fmt.Sprintf(status, now, fmt.Sprintf(` "said_at": %d,`, said), 16, reset))
+	claudeStart := now - 3*86400
+	run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('c',?,?)", claudeStart,
+		fmt.Sprintf(`[{"minutes":10080,"used_percent":20,"resets_at":%d,"observed_at":%d}]`, reset, claudeStart))
+	codexStart := now - 43200
 	for ts := now - 86400; ts <= now; ts += 1800 {
 		run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('c',?,?)", ts,
 			fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d,"observed_at":%d}]`, 80-60*(now-ts)/86400, reset, ts))
-		used, given := 10, now-86400-600 // one turn just before the samples, one at said
+		if ts < codexStart {
+			continue
+		}
+		used, given := 10, codexStart-600 // one turn just before the samples, one at said
 		if ts >= said {
 			used, given = 16, said
 		}
@@ -185,7 +192,7 @@ func TestEachVendorsWeekIsGuessedFromItsOwnAccounts(t *testing.T) {
 	for _, r := range codex.Readings {
 		dots = append(dots, r.At, r.Left)
 	}
-	is("a dot at each of x's two figures, not at each look at them", dots, []any{ts(now - 86400), 90, ts(said), 84})
+	is("a dot at each of x's two figures, not at each look at them", dots, []any{ts(now - 43200), 90, ts(said), 84})
 	y, _ := json.Marshal(codex.Budget.Accounts[1])
 	is("y was never read", string(y), `{"Account":"y","Used_pct":null,"Read_at":null}`)
 	is("a vendor never read is listed, empty", []any{none.Past != nil, len(none.Past), len(none.Future), len(none.Trace), none.Read_at == ""}, "[true 0 0 0 true]")

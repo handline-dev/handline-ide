@@ -8,7 +8,7 @@ import (
 
 // WeekLog is what the samples given to Add tell of the accounts' weeks: each one's last reading, and when it rose. The zero value is ready.
 type WeekLog struct {
-	first int64 // the first sample's time
+	first map[string]int64 // each account's first valid weekly sample
 	last  map[string]windowPoint
 	rises []weekRise // of the last PoolPaceS, as they came
 }
@@ -28,10 +28,11 @@ func (l *WeekLog) Add(account string, ts int64, windows string, loggedOut bool) 
 		return
 	}
 	if l.last == nil {
-		l.first, l.last = ts, map[string]windowPoint{}
+		l.first, l.last = map[string]int64{}, map[string]windowPoint{}
 	}
 	l.last[account] = week
 	if !seen {
+		l.first[account] = ts
 		return
 	}
 	up := week.Used // a new week's
@@ -46,16 +47,16 @@ func (l *WeekLog) Add(account string, ts int64, windows string, loggedOut bool) 
 	}
 }
 
-// WeekUse is a WeekLog as it stood at a time: each account's last reading, and the points it used over the last span seconds.
+// WeekUse is a WeekLog as it stood at a time: each account's first sample time, last reading and points used over the last PoolPaceS.
 type WeekUse struct {
+	first  map[string]int64
 	last   map[string]windowPoint
 	points map[string]float64
-	span   int64
 }
 
-// At is the log at now: what was used over the last PoolPaceS, or since the first sample when that is later (poolPaceMinS at least).
+// At is the log at now, including only rises within the last PoolPaceS.
 func (l *WeekLog) At(now int64) WeekUse {
-	u := WeekUse{last: maps.Clone(l.last), points: map[string]float64{}, span: min(PoolPaceS, max(poolPaceMinS, now-l.first))}
+	u := WeekUse{first: maps.Clone(l.first), last: maps.Clone(l.last), points: map[string]float64{}}
 	for _, r := range l.rises {
 		if r.ts > now-PoolPaceS {
 			u.points[r.account] += r.points
