@@ -15,6 +15,7 @@ import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 const LABEL: Record<string, string> = {
   add: 'Add agents',
   context: 'Change context',
+  hang: 'Hang in Town',
   retire: 'Retire agents',
   rules: 'Change rules',
   run: 'Run a command',

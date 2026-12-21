@@ -1,5 +1,6 @@
 // A proposal's steps as one-line rows between hairlines, in the chat's card and in Requests alike. Waiting, a step that needs the
 // founder's word carries its choice; decided, each row says how it ended.
+import { HangAsk } from '#src/requests/HangAsk.tsx';
 import { SecretAsk } from '#src/requests/SecretAsk.tsx';
 import { changeRows, refusedStep, stepRows, type StepIn, type StepRow } from '@handline/app-core/requests';
 import { plainRefs, runOutcome, textDiff } from '@handline/app-core/shared';
@@ -42,6 +43,7 @@ const SHOWN = 5;
 export function ProposalSteps({ p, ended, answers }: { p: Proposal; ended?: 'done' | 'not_run'; answers?: Answers }) {
   // A secret ask's body has its own fields and its own Deny and Save.
   if (p.kind === 'secret' && p.secret) return <SecretAsk p={p} ask={p.secret} answerable={!ended} />;
+  if (p.hang) return <HangAsk hang={p.hang} error={p.state === 'open' ? p.error : null} />;
   return <Steps p={p} ended={ended} answers={answers} />;
 }
 

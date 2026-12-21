@@ -17,6 +17,7 @@ import {
   Lightbulb,
   Minus,
   Pencil,
+  Pin,
   ScrollText,
   Settings,
   Trash2,
@@ -88,6 +89,7 @@ const KIND_ICON: Record<string, typeof Lightbulb> = {
   rename: Pencil,
   team: FolderPlus,
   secret: KeyRound,
+  hang: Pin,
 };
 
 type CardProps = {

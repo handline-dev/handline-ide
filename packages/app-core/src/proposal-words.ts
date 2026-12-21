@@ -102,6 +102,17 @@ export function decidedTitle(p: P & { reason?: string | null }, nameOf: (key: st
   return plain(proposalTitle(p, nameOf));
 }
 
+const HANG = { link: 'Link', page: 'Page', picture: 'Picture', file: 'File' } as const;
+
+/** What a hang asks to put up: a link or a page by its whole address, a picture or a file by its name. */
+export function hangRow(h: { kind: keyof typeof HANG; ref: string; title?: string; file?: { name: string } }): {
+  what: string;
+  to: string;
+} {
+  const address = h.kind === 'link' || h.kind === 'page';
+  return { what: HANG[h.kind], to: address ? h.ref : (h.file?.name ?? h.title ?? h.ref) };
+}
+
 /** One line of a change, read for a person: what it sets, from what (when the line says), to what. */
 /** `reset`: `to` is the default the setting falls back to ("effort: high -> default medium"). */
 export type ChangeRow = { what: string; from?: string; to: string; reset?: true } | { text: string };

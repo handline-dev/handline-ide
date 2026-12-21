@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { refusedStep, stepRows } from '#src/proposal-steps.ts';
-import { MANY, PHRASE, PROPOSAL_KINDS, changeRows, decidedTitle, proposalTitle } from '#src/proposal-words.ts';
+import { MANY, PHRASE, PROPOSAL_KINDS, changeRows, decidedTitle, hangRow, proposalTitle } from '#src/proposal-words.ts';
 
 const nameOf = (k: string) => ({ a10: 'ui' })[k] ?? k;
 
@@ -194,4 +194,16 @@ test("a change in its own agent's chat names no one", () => {
     proposalTitle({ ...p, kind: 'retire' }, (k) => k, { chatOf: 'a' }),
     'Retire a',
   );
+});
+
+test('a hang is said by its whole address, or by the name of its file while that is kept', () => {
+  const url = 'https://example.com/board?view=all#top';
+  assert.deepEqual(hangRow({ kind: 'link', ref: url, title: 'Board' }), { what: 'Link', to: url });
+  assert.deepEqual(hangRow({ kind: 'page', ref: '/usage', title: 'Usage' }), { what: 'Page', to: '/usage' });
+  assert.deepEqual(hangRow({ kind: 'picture', ref: 'a1', title: 'Use', file: { name: 'usage.png' } }), {
+    what: 'Picture',
+    to: 'usage.png',
+  });
+  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1', title: 'Notes' }), { what: 'File', to: 'Notes' });
+  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1' }), { what: 'File', to: 'a1' });
 });

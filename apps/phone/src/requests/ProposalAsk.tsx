@@ -1,13 +1,14 @@
 // A change or a command an agent asks the person to allow, and its answers.
-import { Check, KeyRound, Play, X } from 'lucide-react-native';
+import { Check, KeyRound, Pin, Play, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { changeRows, decidedTitle, refusedStep, stepRows, type StepIn } from '@handline/app-core/requests';
+import { changeRows, decidedTitle, hangRow, refusedStep, stepRows, type StepIn } from '@handline/app-core/requests';
 import { commandSteps, plainRefs, textDiff } from '@handline/app-core/shared';
 import { useDirectory, useNameOf, useProposalAnswer } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { Pager } from '#src/ui/Pictures.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -23,14 +24,22 @@ export const firstWorktrees = (p: Proposal | undefined): Worktrees =>
 export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Worktrees; pick?: (w: Worktrees) => void }) {
   const nameOf = useNameOf();
   const dir = useDirectory();
+  const theme = useTheme();
   const steps: StepIn[] = p.changes?.length ? p.changes : [{ kind: p.kind ?? '', agent: p.agent, diff: p.diff }];
   const refused = refusedStep(p.error, steps.length);
   return (
     <View style={s.ask}>
-      <Txt kind="title">{decidedTitle(p, nameOf, (t) => plainRefs(dir, t))}</Txt>
+      <View style={s.head}>
+        {p.hang && <Pin size={18} color={theme.wait} />}
+        <Txt kind="title" style={s.title}>
+          {decidedTitle(p, nameOf, (t) => plainRefs(dir, t))}
+        </Txt>
+      </View>
       {p.reason && <Markdown text={p.reason} />}
       {p.run ? (
         <Command text={p.run.command} folder={p.run.cwd} secrets={p.run.secrets} />
+      ) : p.hang ? (
+        <Hang hang={p.hang} error={p.error} />
       ) : (
         stepRows(steps, nameOf).map((r, i) => (
           <View key={i} style={s.step}>
@@ -53,6 +62,26 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
         </Txt>
       ))}
     </View>
+  );
+}
+
+function Hang({ hang, error }: { hang: NonNullable<Proposal['hang']>; error?: string | null }) {
+  const { what, to } = hangRow(hang);
+  const lost = (hang.kind === 'picture' || hang.kind === 'file') && !hang.file;
+  return (
+    <>
+      <Txt>
+        <Txt tone="muted">{`${what}  `}</Txt>
+        {to}
+        {lost && <Txt tone="muted"> · Not kept</Txt>}
+      </Txt>
+      {hang.kind === 'picture' && hang.file && <Pager ids={[hang.file.id]} />}
+      {error && (
+        <Txt kind="sub" tone="block">
+          {error}
+        </Txt>
+      )}
+    </>
   );
 }
 
@@ -173,6 +202,8 @@ export function ProposalBar({ id, worktrees, flush = false }: { id: number; work
 const s = StyleSheet.create({
   fill: { flex: 1 },
   ask: { gap: 14 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { flexShrink: 1 },
   step: { gap: 4 },
   command: { gap: 6 },
   code: { borderRadius: 10 },
