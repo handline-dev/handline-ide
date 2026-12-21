@@ -39,13 +39,15 @@ export type Task = {
   my_request?: boolean;
   /** The key of the person whose request the task is, when it is a request of its own (my_request): its reporter or its opener when that is a person, else the person whose message it became a request from, else the first person who sent a request linked to it. An agent may have opened it for them, and then asker can be that agent. Null when it is not a request of its own, or when no person is found. Absent from a daemon that does not send it. */
   requested_by?: (AgentRef | PersonRef) | null;
-  /** The founder's newest decision on the task: a turn of his he gave back with a comment. null for none. Absent from a daemon that does not send it. */
+  /** The founder's newest decision on the task: a Ready verdict or a turn given back with a comment. null for none. Absent from a daemon that does not send it. */
   decided?: {
     at: Timestamp;
     /** The ask of the turn the founder was given: its own text, else the comment it was pushed with, as it reads now; empty when neither. Already stripped of control characters. */
     ask: string;
-    /** The comment the founder gave the turn back with, as it reads now. Already stripped of control characters. */
+    /** The comment the founder gave the turn back with, as it reads now. Empty for an approval without a note. Already stripped of control characters. */
     answer: string;
+    /** The person's verdict on a Ready turn. Absent for an ordinary answer. */
+    verdict?: "approved" | "sent_back";
   } | null;
   /** work or check: check when the owner's row says role: check (an audit or landing agent, whose tasks gate other work), else work. Read from the owner's row when the task is read, not stored. Absent from a daemon that does not send it. */
   role?: "work" | "check";
@@ -707,8 +709,10 @@ export type RequestsDecision = {
       at: Timestamp;
       /** The ask of the turn the founder was given: its own text, else the comment it was pushed with, as it reads now; empty when neither. Already stripped of control characters. */
       ask: string;
-      /** The comment the founder gave the turn back with, as it reads now. Already stripped of control characters. */
+      /** The comment the founder gave the turn back with, as it reads now. Empty for an approval without a note. Already stripped of control characters. */
       answer: string;
+      /** The person's verdict on a Ready turn. Absent for an ordinary answer. */
+      verdict?: "approved" | "sent_back";
     };
   } | null;
   /** The proposal approved, rejected or failed to apply, for kind proposal; else null. */
@@ -784,7 +788,7 @@ export interface TasksMethods {
   request?: number;
   /** Only the founder's requests (Task.my_request); with the other filters, open only unless all or a closed state is asked. */
   my_requests?: boolean;
-  /** Only the tasks the founder decided on since then (a turn of his given back with a comment; Task.decided), open and closed alike (all is implied); within the caller's scope, newest first by id and paged as without it, or by the decision with order decided. */
+  /** Only the tasks the founder decided on since then (a Ready verdict or a turn given back with a comment; Task.decided), open and closed alike (all is implied); within the caller's scope, newest first by id and paged as without it, or by the decision with order decided. */
   decided_since?: Timestamp;
   /** Only these tasks, at most 200, newest id first (all is implied; the caller's scope still holds). An id that is not found or out of scope is left out, never an error. limit defaults to the number of ids. Not with before, cursor or order closed or decided: bad_request. */
   ids?: number[];

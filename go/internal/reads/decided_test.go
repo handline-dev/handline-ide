@@ -2,10 +2,92 @@ package reads
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/protocol/rpc"
 )
+
+func TestRequestsDecidedIncludesReadyVerdicts(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	comment := func(task int64, by, text string) int64 {
+		id, err := db.AddComment(e.DB, task, by, text)
+		must(err)
+		return id
+	}
+	pop := func(task int64, outcome string, note int64) {
+		_, _, ok, err := db.PopTurn(e.DB, task, "p1", outcome, "", 0, note)
+		must(err)
+		if !ok {
+			t.Fatalf("task %d has no turn", task)
+		}
+	}
+	for task := int64(1); task <= 6; task++ {
+		run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'work', 'bob', 'p1', 1)", task))
+	}
+	for _, task := range []int64{1, 2, 3, 5} {
+		ready := comment(task, "bob", "Review this change.")
+		if task != 5 {
+			must(db.PushTurn(e.DB, task, db.Turn{Agent: "p1", By: "bob", Since: 1, Comment: ready}))
+		}
+		must(db.AddReady(e.DB, task, "bob", "lander", ready))
+	}
+	pop(1, db.TurnPass, 0)
+	must(db.AddVerdict(e.DB, 1, "p1", db.VerdictOK, 0))
+	pop(2, db.TurnPass, 0)
+	must(db.AddVerdict(e.DB, 2, "p1", db.VerdictOK, comment(2, "p1", "Looks good.")))
+	note := comment(3, "p1", "Tighten the spacing.")
+	must(db.AddVerdict(e.DB, 3, "p1", db.VerdictRedo, note))
+	pop(3, db.TurnSendBack, note)
+	must(db.PushTurn(e.DB, 4, db.Turn{Agent: "p1", By: "bob", Since: 1, Ask: "Which color?"}))
+	pop(4, db.TurnSendBack, comment(4, "p1", "Blue."))
+	must(db.AddVerdict(e.DB, 5, db.AutoVerdictBy, db.VerdictOK, 0))
+	must(db.AddVerdict(e.DB, 5, "p1", db.VerdictRedo, comment(5, "p1", "Change the automatic approval.")))
+	must(db.PushTurn(e.DB, 6, db.Turn{Agent: "p1", By: "bob", Since: 1, OnPass: db.TurnOnPassDone}))
+	_, err := db.ClearTurns(e.DB, 6, "p1", db.TurnPass)
+	must(err)
+
+	view := requestsViewOf(t, e, nil)
+	decisions := view["decided"].([]map[string]any)
+	if len(decisions) != 4 {
+		t.Fatalf("decisions = %v", decisions)
+	}
+	asks := []string{"Review this change.", "Review this change.", "Review this change.", "Which color?"}
+	answers := []string{"", "Looks good.", "Tighten the spacing.", "Blue."}
+	verdicts := []string{"approved", "approved", "sent_back", ""}
+	tasks, err := e.Tasks([]int64{1, 2, 3, 4, 5, 6})
+	must(err)
+	for _, row := range decisions {
+		task := row["task"].(map[string]any)
+		id := num(task["id"])
+		index := int(id - 1)
+		if index < 0 || index >= len(asks) {
+			t.Fatalf("unexpected decision: %v", row)
+		}
+		decision := task["decided"].(map[string]any)
+		want := map[string]any{"at": row["at"], "ask": asks[index], "answer": answers[index]}
+		if verdicts[index] != "" {
+			want["verdict"] = verdicts[index]
+		}
+		if !reflect.DeepEqual(decision, want) || !reflect.DeepEqual(tasks[id]["decided"], want) {
+			t.Errorf("task %d: requests %v, task %v, want %v", id, decision, tasks[id]["decided"], want)
+		}
+	}
+	for _, id := range []int64{5, 6} {
+		if tasks[id]["decided"] != nil {
+			t.Errorf("task %d: unexpected decision %v", id, tasks[id]["decided"])
+		}
+	}
+}
 
 // A task says whether it is a founder request of its own and the founder's newest decision on it (a turn of his given back with a comment);
 // tasks.list keeps only the founder's requests, or only the tasks he decided on since a time, closed ones too.

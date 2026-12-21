@@ -164,8 +164,8 @@ func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[strin
 // decided is the founder's newest limit decisions, newest first, of the tasks they answered and the proposals they settled, and whether
 // older ones are left. A task's is new when it is in fresh; a proposal's never is.
 func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fresh map[int64]bool) ([]map[string]any, bool, error) {
-	// The newest decisions by their events, once over task_turn_pop: tasks.list's decided order works it out per task.
-	newest, err := query(e.DB, "SELECT "+eventTask+" AS task, MAX(id) AS at FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND "+decisionSQL+
+	// The newest decisions by their events, once over the decision events: tasks.list's decided order works it out per task.
+	newest, err := query(e.DB, "SELECT "+eventTask+" AS task, MAX(id) AS at FROM events WHERE agent = ? AND "+decisionSQL+
 		" GROUP BY 1 HAVING task IS NOT NULL ORDER BY at DESC LIMIT ?", e.person(), limit+1)
 	if err != nil {
 		return nil, false, err

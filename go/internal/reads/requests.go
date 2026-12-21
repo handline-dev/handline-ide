@@ -52,7 +52,7 @@ const (
 // after their mark.
 func (e *Env) decidedNew(clock int64) (map[int64]bool, error) {
 	since := clock - requestWindowS
-	rows, err := query(e.DB, "SELECT id, "+endedAt+" FROM tasks WHERE id IN (SELECT "+eventTask+" FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND "+
+	rows, err := query(e.DB, "SELECT id, "+endedAt+" FROM tasks WHERE id IN (SELECT "+eventTask+" FROM events WHERE agent = ? AND "+
 		decisionSQL+") AND "+endedSQL, e.person(), since, since)
 	if err != nil {
 		return nil, err

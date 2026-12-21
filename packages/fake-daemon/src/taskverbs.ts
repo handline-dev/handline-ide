@@ -70,8 +70,8 @@ export class TaskVerbs extends TaskComments {
   }
   /** The founder's comment while their turn is on top passes it (docs/design/turns.md), unless the task is Ready for them: then it is a
    * question to its assignee and the turn stays for Approve or Send back, or it names agents but not the one below the turn. A comment with turn human puts the founder on top. */
-  override comment(call: CommentCall): number {
-    const { p, op, person, agent = false, from } = call;
+  override comment(call: CommentCall & { recordDecision?: boolean }): number {
+    const { p, op, person, agent = false, from, recordDecision = true } = call;
     if (op === 'add' && p.turn !== undefined && p.turn !== 'human')
       throw new TaskFailure('refused', 'the fake daemon hands turns to human only');
     const top = this.find(p.task).turns?.at(-1);
@@ -88,10 +88,10 @@ export class TaskVerbs extends TaskComments {
     if (op === 'add' && p.turn === 'human')
       this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '', from });
     else if (people.named.length) this.mentionTurns(p, id, people.named);
-    else if (this.answersTurn(call, top) && !run) {
+    else if (top && this.answersTurn(call, top) && !run) {
       const named = this.named(p.text, person);
-      if (p.owner || named.length === 0 || named.includes(this.find(p.task).turns!.at(-1)!.by)) {
-        this.turnPop(p);
+      if (p.owner || named.length === 0 || named.includes(top.by)) {
+        this.turnPop(p, recordDecision ? String(p.text).trim() : undefined);
         const t = this.find(p.task);
         if (typeof p.owner === 'string' && p.owner && !t.turns?.length) this.change(t, { acting: p.owner }); // the new assignee, not the one below
       }
@@ -184,7 +184,7 @@ export class TaskVerbs extends TaskComments {
     return op === 'add' && !agent && !this.find(p.task).review?.ready && top?.agent === FOUNDER;
   }
   /** The founder gives their turn back to whoever pushed it. */
-  turnPop(p: Record<string, unknown>): void {
+  turnPop(p: Record<string, unknown>, answer?: string): void {
     const t = this.find(p.task);
     const top = t.turns?.at(-1);
     if (top?.agent !== FOUNDER) throw new TaskFailure('refused', `task ${t.id} is not the founder's turn`);
@@ -194,7 +194,7 @@ export class TaskVerbs extends TaskComments {
         'refused',
         `T${t.id} waits on run proposal ${top.evidence}: its Allow or Deny answers it, or <@${top.by}> withdraws it`,
       );
-    this.give(t);
+    this.give(t, answer);
   }
   /** Whether `top` is a run proposal's turn whose proposal still waits for its Allow or Deny. */
   private runWaits(top: { on_pass: string | null; evidence: string | null } | undefined): boolean {
@@ -217,11 +217,12 @@ export class TaskVerbs extends TaskComments {
     this.change(t, { turns: turns.filter((_, i) => i !== at) });
   }
   /** The founder's turn on top goes back to whoever pushed it. */
-  private give(t: Row): void {
+  private give(t: Row, answer?: string): void {
     const top = t.turns!.at(-1)!;
     const log = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${top.by}`, text: '', turn: 'pop' as const }];
     const back = this.openerAsked(t) && t.turns!.length === 1 ? t.to : top.by; // a draft goes back to no one: its opener is told
-    this.change(t, { turns: t.turns!.slice(0, -1), acting: back, turnLog: log });
+    const decided = answer && { at: this.now(), ask: top.ask, answer };
+    this.change(t, { turns: t.turns!.slice(0, -1), acting: back, turnLog: log, ...(decided ? { decided } : {}) });
   }
   /** As the daemon: a draft whose turns rest on the agent that opened it, who asked a person on it; it stays a draft. */
   protected openerAsked(t: Row): boolean {

@@ -24,7 +24,7 @@ export class TaskReviews extends TaskVerbs {
     if (p.note != null && typeof p.note !== 'string') throw invalidParams('note is text', 'note');
     const t = this.readyTask(p);
     const to = t.review.land_by;
-    const note = p.note?.trim();
+    const note = p.note?.trim() ?? '';
     if (note) {
       this.images({ text: note, was: '', field: 'note', agent: false });
       const finisher = agentOf(this.host.sessions, t.turns?.at(-1)?.by ?? t.to);
@@ -35,7 +35,16 @@ export class TaskReviews extends TaskVerbs {
     }
     const handoffLog = [...(t.handoffLog ?? []), { at: this.now(), who: `human → ${to}`, text: 'Approved (the founder).' }];
     const turnLog = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${t.to}`, text: '', turn: 'pop' as const }];
-    this.change(t, { turns: t.turns?.slice(0, -1), acting: to, to, handoffLog, turnLog, review: { ...t.review, ready: false, ok: true } });
+    const decided = { at: this.now(), ask: this.readyAsk(t), answer: note, verdict: 'approved' as const };
+    this.change(t, {
+      turns: t.turns?.slice(0, -1),
+      acting: to,
+      to,
+      handoffLog,
+      turnLog,
+      decided,
+      review: { ...t.review, ready: false, ok: true },
+    });
     return `T${t.id} is approved: handed to ${to} to merge`;
   }
 
@@ -47,10 +56,16 @@ export class TaskReviews extends TaskVerbs {
     if (pick && /^p[1-9]\d*$/.test(pick)) throw invalidParams('to is an agent', 'to'); // a person key, as actor.IsPerson reads it
     if (pick && !this.isAgent(pick)) throw new Failure('not_found', `no agent named ${pick}`, { what: 'agent', name: pick });
     const redo = t.review.redo + 1;
+    const decided = { at: this.now(), ask: this.readyAsk(t), answer: p.note.trim(), verdict: 'sent_back' as const };
     this.change(t, { review: { ...t.review, ready: false, redo } });
-    const comment = this.comment({ p: { task: t.id, text: p.note }, op: 'add', person }); // no longer Ready, the founder's comment passes their turn back
+    // The comment passes the turn back. Publish it as a verdict after the turn is off.
+    const comment = this.comment({ p: { task: t.id, text: p.note }, op: 'add', person, recordDecision: false });
+    this.change(t, { decided, ...(pick && { to: pick, acting: pick }) });
     if (!pick) return { said: `T${t.id} sent back to ${t.to} (${redo}×)`, comment };
-    this.change(this.find(t.id), { to: pick, acting: pick });
     return { said: `T${t.id} sent back (${redo}×) and given to ${pick}`, comment };
+  }
+
+  private readyAsk(t: Row & { review: NonNullable<Row['review']> }): string {
+    return t.comments?.find((comment) => comment.id === t.review.comment)?.text ?? t.turns?.at(-1)?.ask ?? '';
   }
 }

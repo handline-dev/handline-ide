@@ -178,7 +178,12 @@
          },
          "answer": {
           "type": "string",
-          "description": "The comment the founder gave the turn back with, as it reads now. Already stripped of control characters."
+          "description": "The comment the founder gave the turn back with, as it reads now. Empty for an approval without a note. Already stripped of control characters."
+         },
+         "verdict": {
+          "type": "string",
+          "enum": ["approved", "sent_back"],
+          "description": "The person's verdict on a Ready turn. Absent for an ordinary answer."
          }
         },
         "required": [
@@ -191,7 +196,7 @@
         "type": "null"
        }
       ],
-      "description": "The founder's newest decision on the task: a turn of his he gave back with a comment. null for none. Absent from a daemon that does not send it."
+      "description": "The founder's newest decision on the task: a Ready verdict or a turn given back with a comment. null for none. Absent from a daemon that does not send it."
      },
      "role": {
       "type": "string",
@@ -2820,7 +2825,12 @@
            },
            "answer": {
             "type": "string",
-            "description": "The comment the founder gave the turn back with, as it reads now. Already stripped of control characters."
+            "description": "The comment the founder gave the turn back with, as it reads now. Empty for an approval without a note. Already stripped of control characters."
+           },
+           "verdict": {
+            "type": "string",
+            "enum": ["approved", "sent_back"],
+            "description": "The person's verdict on a Ready turn. Absent for an ordinary answer."
            }
           },
           "required": [
@@ -3117,7 +3127,7 @@
      "required": false,
      "schema": {
       "$ref": "#/components/schemas/Timestamp",
-      "description": "Only the tasks the founder decided on since then (a turn of his given back with a comment; Task.decided), open and closed alike (all is implied); within the caller's scope, newest first by id and paged as without it, or by the decision with order decided."
+      "description": "Only the tasks the founder decided on since then (a Ready verdict or a turn given back with a comment; Task.decided), open and closed alike (all is implied); within the caller's scope, newest first by id and paged as without it, or by the decision with order decided."
      }
     },
     {

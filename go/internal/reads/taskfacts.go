@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // taskFacts is what taskOf reads of a task beyond its row, for a set of tasks at once: each fact is one query over all of them, so a
@@ -242,8 +243,9 @@ func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 	if len(ids) == 0 {
 		return out, nil
 	}
-	pops, err := query(e.DB, "SELECT id, ts, "+eventTask+" AS task, (SELECT body FROM task_comments WHERE id = json_extract(payload, '$.comment')) AS answer "+
-		"FROM events WHERE kind = 'task_turn_pop' AND "+eventTask+" IN ("+placeholders(len(ids))+") AND +agent = ? AND "+decisionSQL+" ORDER BY id", // + keeps the
+	pops, err := query(e.DB, "SELECT id, ts, "+eventTask+" AS task, CASE WHEN kind = '"+db.VerdictKind+"' THEN 'approved' "+
+		"WHEN "+readyRedoSQL+" THEN 'sent_back' END AS verdict, (SELECT body FROM task_comments WHERE id = json_extract(payload, '$.comment')) AS answer "+
+		"FROM events WHERE "+eventTask+" IN ("+placeholders(len(ids))+") AND +agent = ? AND "+decisionSQL+" ORDER BY id", // + keeps the
 		// planner on the task's events, not every event of the founder's
 		append(db.Args(ids), e.person())...)
 	if err != nil || len(pops) == 0 {
@@ -257,15 +259,16 @@ func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 	for id := range last {
 		popped = append(popped, id)
 	}
-	pushes, err := query(e.DB, "SELECT id, "+eventTask+" AS task, json_extract(payload, '$.ask') AS ask, (SELECT body FROM task_comments WHERE id = "+
-		"json_extract(payload, '$.comment')) AS comment_body FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask') AND "+eventTask+" IN ("+
-		placeholders(len(popped))+") AND ? IN (json_extract(payload, '$.to'), json_extract(payload, '$.agent')) ORDER BY id", append(db.Args(popped), e.person())...)
+	pushes, err := query(e.DB, "SELECT id, kind, "+eventTask+" AS task, json_extract(payload, '$.ask') AS ask, (SELECT body FROM task_comments WHERE id = "+
+		"json_extract(payload, '$.comment')) AS comment_body FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask', '"+db.ReadyKind+"') AND "+eventTask+" IN ("+
+		placeholders(len(popped))+") AND (kind = '"+db.ReadyKind+"' OR ? IN (json_extract(payload, '$.to'), json_extract(payload, '$.agent'))) ORDER BY id", append(db.Args(popped), e.person())...)
 	if err != nil {
 		return nil, err
 	}
 	asked := map[int64]row{} // the newest push or ask before each task's decision
 	for _, p := range pushes {
-		if p.i("id") < last[p.i("task")].i("id") {
+		pop := last[p.i("task")]
+		if p.i("id") < pop.i("id") && (p.str("kind") == db.ReadyKind) == (pop.str("verdict") != "") {
 			asked[p.i("task")] = p
 		}
 	}
@@ -276,7 +279,11 @@ func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 				ask = push.str("comment_body")
 			}
 		}
-		out[id] = decision(pop, ask)
+		decision := map[string]any{"at": ts(pop["ts"]), "ask": textsafe.Text(ask), "answer": textsafe.Text(pop.str("answer"))}
+		if verdict := pop.str("verdict"); verdict != "" {
+			decision["verdict"] = verdict
+		}
+		out[id] = decision
 	}
 	return out, nil
 }

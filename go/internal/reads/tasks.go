@@ -15,7 +15,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/taskresult"
@@ -373,7 +372,7 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 		cond("request = id")
 	}
 	if decidedSince != nil {
-		cond("id IN (SELECT "+eventTask+" FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND ts >= ? AND "+decisionSQL+")", e.person(), *decidedSince)
+		cond("id IN (SELECT "+eventTask+" FROM events WHERE agent = ? AND ts >= ? AND "+decisionSQL+")", e.person(), *decidedSince)
 	}
 	if ids != nil {
 		cond("id IN ("+placeholders(len(ids))+")", ids...)
@@ -498,7 +497,7 @@ const closedAtSQL = "(CASE WHEN COALESCE(discarded_by, '') != '' THEN COALESCE(d
 // decidedSQL is the newest decision of person on a task (Task.decided) as the id of its event: events are numbered as they are written,
 // so the id orders decisions by time and, unlike the time, never ties. person is a key actor.Parse accepts, so it is safe inline.
 func decidedSQL(person string) string {
-	return "(SELECT MAX(id) FROM events WHERE kind = 'task_turn_pop' AND agent = '" + person + "' AND " + eventTask +
+	return "(SELECT MAX(id) FROM events WHERE agent = '" + person + "' AND " + eventTask +
 		" = tasks.id AND " + decisionSQL + ")"
 }
 
@@ -683,15 +682,21 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 	return task, nil
 }
 
-// decisionSQL is, on a task_turn_pop event row, whether it is a decision: a person's turn given back by that person with a comment. A pass
-// that closes the task (on_pass done) carries no comment, so it is none.
-const decisionSQL = "json_valid(payload) AND json_extract(payload, '$.agent') = agent AND COALESCE(json_extract(payload, '$.comment'), 0) != 0"
+// A Send back from Ready writes a verdict and a pop with the same comment. Matching them keeps an ordinary send-back distinct
+// and leaves a redo after automatic approval out, since there was no Ready turn to pop.
+const readyRedoSQL = "json_extract(events.payload, '$.outcome') = '" + db.TurnSendBack +
+	"' AND EXISTS (SELECT 1 FROM events verdict WHERE kind = '" + db.VerdictKind + "' AND " + eventTask +
+	" = " + eventTaskOfOuter + " AND verdict.agent = events.agent AND verdict.id < events.id " +
+	"AND json_extract(verdict.payload, '$.verdict') = '" + db.VerdictRedo + "' " +
+	"AND json_extract(verdict.payload, '$.comment') = json_extract(events.payload, '$.comment'))"
 
-// decision is Task.decided: the founder's newest decision, its event row pop, on the ask of the turn the founder was given (its own text,
-// else the comment pushed with it), and the comment the founder gave it back with, as each reads now.
-func decision(pop row, ask string) map[string]any {
-	return map[string]any{"at": ts(pop["ts"]), "ask": textsafe.Text(ask), "answer": textsafe.Text(pop.str("answer"))}
-}
+const eventTaskOfOuter = "CASE WHEN json_valid(events.payload) THEN json_extract(events.payload, '$.task_id') END"
+
+// decisionSQL is used with the reader's person as the event author. Automatic approvals have a system author.
+const decisionSQL = "kind IN ('task_turn_pop', '" + db.VerdictKind + "') AND json_valid(payload) AND " +
+	"((kind = '" + db.VerdictKind + "' AND json_extract(payload, '$.verdict') = '" + db.VerdictOK + "') OR " +
+	"(kind = 'task_turn_pop' AND COALESCE(json_extract(payload, '$.comment'), 0) != 0 AND " +
+	"(json_extract(payload, '$.agent') = agent OR " + readyRedoSQL + ")))"
 
 // mapOrNil is m, or an untyped nil for a nil map, which would not read as nil.
 func mapOrNil(m map[string]any) any {
