@@ -30,9 +30,10 @@ const sat = new Map<string, Map<string, Chair>>();
 
 const same = (a: Chair, b: Chair) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01;
 
-/** A laptop open on `chair`'s table toward its sitter, the lid's back to the camera at the laptop's near edge, and a lamp by it. */
+/** A laptop open on `chair`'s table toward its sitter, its far edge just under their hands, the lid's back to the camera at the laptop's
+ *  near edge, and a lamp by it. */
 function laptopAt({ blocks, put }: ReturnType<typeof pen>, key: string, chair: Chair) {
-  const [x0, z0, y] = [chair.x - LAPTOP.w / 2, chair.z + 0.06, chair.top];
+  const [x0, z0, y] = [chair.x - LAPTOP.w / 2, chair.z + 0.03, chair.top];
   const part = `laptop:${key}`;
   blocks.push({ from: [x0, y, z0], to: [x0 + LAPTOP.w, y + 0.012, z0 + LAPTOP.d], kind: 'thing', part, colour: BASE });
   blocks.push({
@@ -42,7 +43,7 @@ function laptopAt({ blocks, put }: ReturnType<typeof pen>, key: string, chair: C
     part,
     colour: LID,
   });
-  deskLamp({ put, x: x0 + LAPTOP.w + 0.04, z: z0, y });
+  deskLamp({ put, x: x0 + LAPTOP.w + 0.04, z: chair.z + 0.06, y });
 }
 
 /** `room` with each agent's temps at work seated at its tables, a laptop open before each and a lamp by it, but for those in `away` (not
