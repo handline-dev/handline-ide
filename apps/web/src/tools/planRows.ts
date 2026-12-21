@@ -6,6 +6,8 @@ import type { Word } from '#src/tools/storyWords.ts';
 export const FOLD_MERGED = 2;
 /** A plan with more steps than this starts closed to one line. */
 export const OPEN_UP_TO = 6;
+/** The most sub-tasks a plan reads: tasks.list's own maximum (it answers 50 when not told). */
+export const MOST_SUBTASKS = 200;
 
 export type Group = 'merged' | 'you' | 'working' | 'waiting' | 'draft';
 export type PlanRow = { kind: 'step'; task: Task; word: Word; group: Group } | { kind: 'merged'; n: number };

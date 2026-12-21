@@ -8,6 +8,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { FaceName } from '#src/ui/Face.tsx';
 import { PanZoom } from '#src/ui/PanZoom.tsx';
 import { Covers } from '#src/tools/coversWord.tsx';
+import { MOST_SUBTASKS } from '#src/tools/planRows.ts';
 
 const BOX = { w: 200, h: 96 };
 /** The graph's height at 100%, past which it opens fitted. */
@@ -15,7 +16,7 @@ const MAX_H = 360;
 
 export function PlanGraph({ parent, coversOf }: { parent: number; coversOf: (id: number) => number[] | undefined }) {
   const me = useMe();
-  const kids = [...(useTasks({ parent, all: true }).data?.items ?? [])].sort((a, b) => a.id - b.id);
+  const kids = [...(useTasks({ parent, all: true, limit: MOST_SUBTASKS }).data?.items ?? [])].sort((a, b) => a.id - b.id);
   const g = taskGraph(kids, { me, closed: true, size: BOX });
   const byId = new Map(kids.map((x) => [x.id, x]));
   return (

@@ -10,7 +10,7 @@ import { useLost } from '#src/connection/lost.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useKept } from '@handline/app-react';
-import { countIn, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
+import { countIn, MOST_SUBTASKS, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
 import { useRun } from '#src/tools/RunPlan.tsx';
 import { PlanGraph } from '#src/tools/PlanGraph.tsx';
 import { DoneLines, openLines } from '#src/tools/DoneLines.tsx';
@@ -33,7 +33,7 @@ const GRAPH_FIRST = false;
 
 export function PlanStrip({ t }: { t: TaskDetail }) {
   const me = useMe();
-  const kids = useTasks({ parent: t.id, all: true }).data?.items ?? [];
+  const kids = useTasks({ parent: t.id, all: true, limit: MOST_SUBTASKS }).data?.items ?? [];
   const subOf = new Map(t.subtasks.map((x) => [x.id, x]));
   const live = kids.filter((x) => x.state !== 'discarded');
   const open = new Set(live.filter((x) => x.state !== 'done').map((x) => x.id));
