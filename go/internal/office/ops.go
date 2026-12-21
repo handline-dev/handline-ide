@@ -77,9 +77,11 @@ func holdsOf(kind string) []string {
 	return nil
 }
 
-// change is a change being made: the layout it works on, and each piece it touched as it was first, in the order it touched them.
+// change is a change being made: the layout it works on, the floor one walked to from the door before it, and each piece it touched as it
+// was first, in the order it touched them.
 type change struct {
 	l        *Layout
+	reach    map[int]bool
 	who      Who
 	before   map[string]*Piece
 	index    map[string]int
@@ -92,7 +94,6 @@ type change struct {
 // Apply makes ops on l as who, all or nothing: the pieces placed and what each touched piece was and became, or why not.
 func Apply(l *Layout, ops []Op, who Who) ([]string, []Touch, *Refusal) {
 	c := begin(l, who)
-	reach := l.floorOf().reached(l.Entry[0], l.Entry[1])
 	for i, op := range ops {
 		if r := c.apply(op); r != nil {
 			if len(ops) > 1 {
@@ -101,7 +102,7 @@ func Apply(l *Layout, ops []Op, who Who) ([]string, []Touch, *Refusal) {
 			return nil, nil, r
 		}
 	}
-	if r := c.check(reach); r != nil {
+	if r := c.check(); r != nil {
 		return nil, nil, r
 	}
 	*l = *c.l
@@ -115,7 +116,8 @@ func begin(l *Layout, who Who) *change {
 	for i, p := range l.Pieces {
 		work.Pieces[i] = clonePiece(p)
 	}
-	return &change{l: &work, who: who, before: map[string]*Piece{}, index: map[string]int{}, moved: map[string]bool{}, desksWas: l.desks()}
+	reach := l.floorOf().reached(l.Entry[0], l.Entry[1])
+	return &change{l: &work, reach: reach, who: who, before: map[string]*Piece{}, index: map[string]int{}, moved: map[string]bool{}, desksWas: l.desks()}
 }
 
 // touch keeps piece id as it was before the change first touched it.
@@ -201,6 +203,9 @@ func (c *change) apply(op Op) *Refusal {
 	if op.Op == "place" {
 		return c.place(op)
 	}
+	if op.Op == "hang" && op.Piece == "" {
+		return c.hangOnStand(op)
+	}
 	i, r := c.piece(op)
 	if r != nil {
 		return r
@@ -243,6 +248,9 @@ func (c *change) apply(op Op) *Refusal {
 			return refused("role", "%s was hung by %s: only they or the owner take it down", op.PinID, p.Pins[k].By)
 		}
 		p.Pins = slices.Delete(p.Pins, k, k+1)
+		if p.Stand && len(p.Pins) == 0 && !p.Lock {
+			return c.remove(i)
+		}
 	case "lock", "unlock":
 		p.Lock = op.Op == "lock"
 	case "share":
@@ -377,7 +385,7 @@ func pinRef(in *PinIn) *Refusal {
 
 // check is why the layout the change left cannot stand: a piece moved or placed off the floor, on another, out of reach, floor one
 // walked to shut off, or fewer desks than the team.
-func (c *change) check(reach map[int]bool) *Refusal {
+func (c *change) check() *Refusal {
 	if d := c.l.desks(); d < c.who.Team && d < c.desksWas {
 		return refused("state", "the team has %d agents: the office keeps %d desks at least", c.who.Team, c.who.Team)
 	}
@@ -385,13 +393,13 @@ func (c *change) check(reach map[int]bool) *Refusal {
 		if !c.moved[p.ID] {
 			continue
 		}
-		if why := c.l.check(i, reach); why != "" {
+		if why := c.l.check(i, c.reach); why != "" {
 			return refused("state", "%s", why)
 		}
 	}
 	f := c.l.floorOf()
 	now := f.reached(c.l.Entry[0], c.l.Entry[1])
-	for sq := range reach {
+	for sq := range c.reach {
 		if f.free[sq] && !now[sq] {
 			return refused("state", "the change would shut off floor one walks to from the door (square %s)", square(sq%f.cols, sq/f.cols))
 		}
@@ -401,7 +409,6 @@ func (c *change) check(reach map[int]bool) *Refusal {
 
 // Undo takes back a change that touched touched, as who: refused when a piece no longer stands as the change left it.
 func Undo(kept *Layout, touched []Touch, who Who) ([]Touch, *Refusal) {
-	reach := kept.floorOf().reached(kept.Entry[0], kept.Entry[1])
 	c := begin(kept, who)
 	l := c.l
 	for k := len(touched) - 1; k >= 0; k-- {
@@ -437,7 +444,7 @@ func Undo(kept *Layout, touched []Touch, who Who) ([]Touch, *Refusal) {
 			}
 		}
 	}
-	if r := c.check(reach); r != nil {
+	if r := c.check(); r != nil {
 		return nil, r
 	}
 	*kept = *l

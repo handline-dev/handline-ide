@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
@@ -31,18 +32,31 @@ func Roots(q db.Q, home, agent string, founder bool) ([]string, error) {
 	return roots, nil
 }
 
-// under resolves links on both sides, so a link cannot lead outside a root.
-func under(path string, roots []string) bool {
+// openUnder opens the regular file at path inside one of roots, false when it is in none. Links are resolved on both sides and the file is
+// opened through its root, so neither a link nor one swapped in meanwhile leads outside. A nil file: in a root, but no file to read.
+func openUnder(path string, roots []string) (*os.File, bool) {
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return false
+		return nil, false
 	}
 	for _, r := range roots {
-		if root, err := filepath.EvalSymlinks(r); err == nil && strings.HasPrefix(real, root+string(filepath.Separator)) {
-			return true
+		root, err := filepath.EvalSymlinks(r)
+		if err != nil {
+			continue
 		}
+		rel, ok := strings.CutPrefix(real, root+string(filepath.Separator))
+		if !ok {
+			continue
+		}
+		dir, err := os.OpenRoot(root)
+		if err != nil {
+			return nil, true
+		}
+		defer dir.Close()
+		f, _ := openRegular(dir, rel)
+		return f, true
 	}
-	return false
+	return nil, false
 }
 
 // ReadUnder refuses a relative path, since the daemon's working folder is not the agent's.
@@ -50,11 +64,17 @@ func ReadUnder(p string, roots []string, max int64, what, field string) ([]byte,
 	if !filepath.IsAbs(p) {
 		return nil, badParam("a "+what+" is named by its absolute path: "+p, field)
 	}
-	if roots != nil && !under(p, roots) {
+	var f *os.File
+	in := true
+	if roots != nil {
+		f, in = openUnder(p, roots)
+	} else {
+		f, _ = os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) // a FIFO must not hold the call
+	}
+	if !in {
 		return nil, badParam(p+" is outside the places a "+what+" may be taken from: the agent's worktree, its folder and the scratch folder", field)
 	}
-	f, err := os.Open(p)
-	if err != nil {
+	if f == nil {
 		return nil, badParam("cannot read the "+what+" "+p, field)
 	}
 	defer f.Close()

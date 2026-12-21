@@ -84,17 +84,9 @@ func addDesk(l *Layout, who Who) (op Op, touched []Touch, ok bool) {
 	if len(desks) > 0 {
 		near, _ = l.Shown(desks[0])
 	}
-	var rest [][2]int
-	for r := range l.Rows() {
-		for c := range l.Cols() {
-			rest = append(rest, [2]int{c, r})
-		}
-	}
-	far := func(at [2]int) float64 { return math.Hypot(float64(at[0]-near[0]), float64(at[1]-near[1])) }
-	slices.SortStableFunc(rest, func(a, b [2]int) int { return cmp.Compare(far(a), far(b)) })
 	sat := l.satAt()
 	k := Kinds["desk"]
-	for _, at := range append(places, rest...) {
+	for _, at := range append(places, l.squaresFrom(near)...) {
 		if l.blocked(Piece{Solid: k.Solid, Bounds: k.Bounds, Shift: l.shiftTo(k.Bounds, at[0], at[1])}, -1) != "" {
 			continue // most squares, told without walking the floor
 		}
@@ -104,12 +96,8 @@ func addDesk(l *Layout, who Who) (op Op, touched []Touch, ok bool) {
 		if refused != nil {
 			continue
 		}
-		now := try.satAt()
 		sat[placed[0]] = true
-		shut := false
-		for id, could := range sat {
-			shut = shut || could && !now[id]
-		}
+		shut := try.shutsDesk(sat)
 		delete(sat, placed[0])
 		if shut {
 			continue
@@ -118,6 +106,30 @@ func addDesk(l *Layout, who Who) (op Op, touched []Touch, ok bool) {
 		return op, touched, true
 	}
 	return Op{}, nil, false
+}
+
+// squaresFrom is every square of the office as shown, the nearest to near first.
+func (l *Layout) squaresFrom(near [2]int) [][2]int {
+	var out [][2]int
+	for r := range l.Rows() {
+		for c := range l.Cols() {
+			out = append(out, [2]int{c, r})
+		}
+	}
+	far := func(at [2]int) float64 { return math.Hypot(float64(at[0]-near[0]), float64(at[1]-near[1])) }
+	slices.SortStableFunc(out, func(a, b [2]int) int { return cmp.Compare(far(a), far(b)) })
+	return out
+}
+
+// shutsDesk is whether a desk one could sit down at (sat, a satAt from before) no longer lets one.
+func (l *Layout) shutsDesk(sat map[string]bool) bool {
+	now := l.satAt()
+	for id, could := range sat {
+		if could && !now[id] {
+			return true
+		}
+	}
+	return false
 }
 
 // satAt is the desks, the owner's too, by id, with a square behind the chair that one walks to from the door.

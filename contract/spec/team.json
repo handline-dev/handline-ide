@@ -229,7 +229,7 @@
      },
      "kind": {
       "type": "string",
-      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text."
+      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change). An open set: a client draws a word it does not know as text."
      },
      "run": {
       "type": "object",
@@ -341,6 +341,54 @@
       "required": [
        "scope",
        "names"
+      ]
+     },
+     "hang": {
+      "type": "object",
+      "description": "Kind hang only: what approving hangs in the workspace's office, by the agent, as an office.change hang op does.",
+      "properties": {
+       "workspace": {
+        "type": "string",
+        "x-ref": "workspace"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "file",
+         "picture",
+         "link",
+         "page"
+        ]
+       },
+       "ref": {
+        "type": "string",
+        "description": "As OfficePin.ref of its kind: the whole URL, the app's path or the attachment's id. Text from an agent: draw it whole, as text."
+       },
+       "title": {
+        "type": "string"
+       },
+       "piece": {
+        "type": "string",
+        "description": "The piece it hangs on; absent, a stand is placed for it."
+       },
+       "at": {
+        "type": "array",
+        "items": {
+         "type": "integer"
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "The square the stand goes nearest to, as OfficeOp.at; absent, a free place near the door."
+       },
+       "file": {
+        "$ref": "#/components/schemas/Attachment",
+        "description": "A file's or picture's attachment (attachment.get serves it); absent once it is no longer kept."
+       }
+      },
+      "required": [
+       "workspace",
+       "kind",
+       "ref"
       ]
      },
      "saw": {

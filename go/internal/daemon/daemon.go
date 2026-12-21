@@ -482,13 +482,16 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { landok.Register(s, d.db, d.cfg.Home) },
 		func(s *rpc.Server) { d.screens.Register(s) },
 		func(s *rpc.Server) { d.webtabs.Register(s) },
-		func(s *rpc.Server) { proposalwrites.Register(s, d.proposalEnv()) },
+		func(s *rpc.Server) {
+			proposals := d.proposalEnv()
+			proposalwrites.Register(s, proposals)
+			office.Register(s, d.cfg.Home, proposals.AskToHang)
+		},
 		func(s *rpc.Server) { prompts.Register(s, d.prompts) },
 		func(s *rpc.Server) {
 			founder := &reads.Env{DB: d.db, Home: d.cfg.Home}
 			prefs.Register(s, d.cfg.Home, founder.Waiting)
 			prefs.RegisterDismiss(s, founder.WarningSinces, founder.WarningAbout)
-			office.Register(s, d.cfg.Home)
 			teams.Register(s)
 		},
 		func(s *rpc.Server) {

@@ -41,6 +41,7 @@ type Pin struct {
 
 // Piece is one piece of an office: its kind, the arguments the app draws it with, how many squares it was moved, its footprints
 // where it was first drawn (`solid` what one walks round, `bounds` all of it), and how many quarters it turned clockwise about pivot.
+// Stand: a hang that named no piece placed it, so it goes with the last thing on it, unless it is locked.
 type Piece struct {
 	ID     string          `json:"id"`
 	Kind   string          `json:"kind"`
@@ -52,6 +53,7 @@ type Piece struct {
 	Pivot  *[2]float64     `json:"pivot,omitempty"`
 	Lock   bool            `json:"lock,omitempty"`
 	Shared bool            `json:"shared,omitempty"`
+	Stand  bool            `json:"stand,omitempty"`
 	Pins   []Pin           `json:"pins,omitempty"`
 }
 

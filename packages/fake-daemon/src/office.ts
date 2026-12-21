@@ -2,10 +2,12 @@
 // the undo of the last, a reset that sets the arrangement aside and the restore that brings it back. An agent who joins an arranged office
 // gets a desk there. Each change tells the office topic.
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/contract';
-import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, OfficeRect, Workspace } from '@handline/contract';
+import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, OfficeRect, Proposal } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import { identOf, OWNER } from '#src/names.ts';
 import { desksOf, freeSeat, reseated, sharedSeat, squares, tooFew, without } from '#src/officedesks.ts';
+import { askToHang, mayAsk, nearestFirst, STANDS } from '#src/officehang.ts';
+import type { AskHost } from '#src/officehang.ts';
 import type { Session } from '#src/session.ts';
 
 interface Kept {
@@ -21,10 +23,9 @@ interface Kept {
   made: Map<number, { before: OfficeLayout; after: OfficeLayout; joined: boolean }>;
 }
 const unkept = (): Kept => ({ version: 0, offered: null, arranged: null, declined: false, aside: null, changes: [], made: new Map() });
-interface Host {
+interface Host extends AskHost {
   iso(): string;
   sessions: Map<string, Pick<Session, 'fx' | 'renamed'>>;
-  spaces: { list(): Workspace[] };
   emit(topic: 'office', type: string, f?: { data?: Record<string, unknown> }): void;
 }
 type Ok = (said: string, extra?: object) => object;
@@ -140,12 +141,27 @@ export class FakeOffices {
   }
 
   private change({ ws, k, p, actor, owner }: { ws: string; k: Kept; p: Record<string, unknown>; actor: Actor; owner: boolean }) {
-    if (!owner) throw refused({ gate: 'role', reason: 'only the founder arranges this office' });
+    const ops = (p.ops ?? []) as OfficeOp[];
+    if (!owner) mayAsk(ws, actor, ops);
     if (p.base !== k.version) throw refused({ gate: 'state', reason: 'the office changed since it was read: read it again' });
+    const by = owner ? OWNER : actor.name;
+    const { from, after } = this.tried({ ws, k, ops, by });
+    const said = typeof p.said === 'string' ? p.said : '';
+    if (!owner) {
+      const asked = { version: k.version, change: null, placed: [], said: 'it fits; the owner is asked before it hangs' };
+      if (p.dry_run === true) return asked;
+      const { id } = askToHang(this.host, { ws, agent: by, op: ops[0], said });
+      return { ...asked, proposal: id, said: `the owner is asked: proposal ${id}. It hangs when they allow it, and you are told.` };
+    }
+    const placed = after.placed;
+    if (p.dry_run === true) return { version: k.version, change: null, placed, said: '' };
+    return { ...this.keep({ ws, k, from, next: kept(after), row: { by, ops, said } }), placed, said };
+  }
+
+  /** What `ops` by `by` make of the office as it is, refused when they break a rule. */
+  private tried({ ws, k, ops, by }: { ws: string; k: Kept; ops: OfficeOp[]; by: string }): { from: OfficeLayout; after: Working } {
     const from = k.arranged ?? k.offered;
     if (!from) throw refused({ gate: 'state', reason: 'nothing was offered to start from' });
-    const ops = (p.ops ?? []) as OfficeOp[];
-    const by = owner ? OWNER : actor.name;
     const after = changed({ from, ops, by: { key: by, at: this.host.iso() } });
     const few = tooFew(from, after, this.team(ws).length);
     if (few) throw refused({ gate: 'state', reason: few });
@@ -153,10 +169,24 @@ export class FakeOffices {
       const why = misplaced(after, id);
       if (why) throw refused({ gate: 'state', reason: why });
     }
-    const placed = after.placed;
-    if (p.dry_run === true) return { version: k.version, change: null, placed, said: '' };
-    const said = typeof p.said === 'string' ? p.said : '';
-    return { ...this.keep({ ws, k, from, next: kept(after), row: { by, ops, said } }), placed, said };
+    return { from, after };
+  }
+
+  /** Makes hang proposal `p`, which the owner allowed, on the office as it is now, by the agent that asked: why it cannot be, or null. */
+  hangAllowed(p: Proposal): string | null {
+    if (!p.hang) return 'the proposal names nothing to hang';
+    const { workspace: ws, piece, at, kind, ref, title } = p.hang;
+    const k = this.kept.get(ws);
+    if (!k) return 'nothing was offered to start from';
+    const ops: OfficeOp[] = [{ op: 'hang', ...(piece && { piece }), ...(at && { at }), pin: { kind, ref, ...(title && { title }) } }];
+    try {
+      const { from, after } = this.tried({ ws, k, ops, by: p.agent });
+      this.keep({ ws, k, from, next: kept(after), row: { by: p.agent, ops, said: p.reason ?? '' } });
+      return null;
+    } catch (e) {
+      if (e instanceof Failure) return e.message;
+      throw e;
+    }
   }
 
   /** Keeps `next` as the arranged office, a change of `from`. */
@@ -305,17 +335,36 @@ function applied(l: Working, op: OfficeOp, by: By): Working {
     const piece = { id, kind: kind.piece, args, shift: [sx, sz], solid: [...kind.solid], bounds: b };
     return { ...l, next: l.next + 1, pieces: [...l.pieces, piece], placed: [...l.placed, id], moved: [...l.moved, id] };
   }
+  if (op.op === 'hang' && !op.piece) return hungOnStand(l, op, by);
   if (!l.pieces.some((x) => x.id === op.piece)) throw refused({ gate: 'state', reason: `there is no piece ${String(op.piece)}` });
   if (op.op === 'remove') return { ...l, pieces: without(l.pieces, op.piece!) };
   if (op.op === 'turn') {
     const pieces = l.pieces.map((x) => (x.id === op.piece ? turnedOnce(l, x) : x));
     return { ...l, pieces, moved: [...l.moved, op.piece!] };
   }
-  if (op.op !== 'move') return { ...l, ...pinned(l, op, by) };
+  if (op.op !== 'move') {
+    const now = { ...l, ...pinned(l, op, by) };
+    const p = now.pieces.find((x) => x.id === op.piece)!;
+    return op.op === 'unhang' && p.stand && !p.lock && !p.pins?.length ? { ...now, pieces: without(now.pieces, p.id) } : now;
+  }
   if (!op.by) throw badRequest('move needs by', 'ops');
   const [dc, dr] = [l.flip ? -op.by[0] : op.by[0], op.by[1]];
   const pieces = l.pieces.map((x) => (x.id === op.piece ? { ...x, shift: [(x.shift[0] ?? 0) + dc, (x.shift[1] ?? 0) + dr] } : x));
   return { ...l, pieces, moved: [...l.moved, op.piece!] };
+}
+
+/** `l` with a stand for the op's pin on the free place nearest its square, or nearest the door, and the pin hung there. */
+function hungOnStand(l: Working, op: OfficeOp, by: By): Working {
+  const stand = op.pin && STANDS[op.pin.kind];
+  if (!stand) throw refused({ gate: 'state', reason: 'hang needs a pin {kind, ref}' });
+  for (const at of nearestFirst(l, op.at)) {
+    const put = applied(l, { op: 'place', kind: stand.kind, at }, by);
+    const id = put.placed.at(-1)!;
+    if (misplaced(put, id) || crowded(put, id)) continue;
+    const held = { ...put, pieces: put.pieces.map((p) => (p.id === id ? { ...p, stand: true } : p)) };
+    return { ...held, ...pinned(held, { ...op, piece: id }, by) };
+  }
+  throw refused({ gate: 'state', reason: `there is no free place for ${stand.named}: move or take something away first` });
 }
 
 /** The office's pieces and next pin with `op` done on its piece: hang, unhang, lock, unlock or share. */
@@ -327,6 +376,9 @@ function pinned(l: Working, op: OfficeOp, by: By): Pick<OfficeLayout, 'pieces' |
   let now: OfficePiece;
   if (op.op === 'hang') {
     if (!holds || !op.pin) throw refused({ gate: 'state', reason: `nothing hangs on ${p.id}` });
+    const { kind, ref } = op.pin;
+    if (kind === 'link' && !/^https?:\/\//.test(ref)) throw refused({ gate: 'state', reason: 'a link is an http or https URL' });
+    if (kind === 'page' && !ref.startsWith('/')) throw refused({ gate: 'state', reason: 'a page is a path of the app, starting with /' });
     if (pins.length >= (p.kind === 'board' || p.kind === 'teamBoard' ? 12 : 1))
       throw refused({ gate: 'state', reason: `${p.id} is full: take something down first` });
     next++;
@@ -340,6 +392,25 @@ function pinned(l: Working, op: OfficeOp, by: By): Pick<OfficeLayout, 'pieces' |
   return { pieces: l.pieces.map((x) => (x.id === p.id ? now : x)), next_pin: next };
 }
 
+const overlaps = (a: OfficeRect, b: OfficeRect) => a.x0 < b.x1 - 0.1 && b.x0 < a.x1 - 0.1 && a.z0 < b.z1 - 0.1 && b.z0 < a.z1 - 0.1;
+
+/** `r` out to the edges of the floor squares it lies on: a board is thinner than what two footprints may share. */
+const onSquares = (r: OfficeRect): OfficeRect => {
+  const lo = (m: number) => Math.floor(m / OFFICE_SQUARE + 1e-6) * OFFICE_SQUARE;
+  const hi = (m: number) => Math.ceil(m / OFFICE_SQUARE - 1e-6) * OFFICE_SQUARE;
+  return { x0: lo(r.x0), z0: lo(r.z0), x1: hi(r.x1), z1: hi(r.z1) };
+};
+
+/** Whether stand `id` of `l` is within another thing's whole footprint, or by the door. */
+function crowded(l: OfficeLayout, id: string): boolean {
+  const stand = l.pieces.find((p) => p.id === id)!;
+  const mine = onSquares(standing(stand, stand.bounds));
+  const [x, z] = l.entry;
+  const door = { x0: x - 1.5 * OFFICE_SQUARE, z0: z - 1.5 * OFFICE_SQUARE, x1: x + 1.5 * OFFICE_SQUARE, z1: z + 1.5 * OFFICE_SQUARE };
+  const things = l.pieces.filter((p) => p.id !== id && p.solid.length).map((p) => onSquares(standing(p, p.bounds)));
+  return [door, ...l.fixed_solid, ...things].some((r) => overlaps(mine, r));
+}
+
 /** Why piece `id` cannot stand where it is in `l`: off the floor or on another's footprint; null when it can. */
 function misplaced(l: OfficeLayout, id: string): string | null {
   const p = l.pieces.find((x) => x.id === id);
@@ -351,6 +422,5 @@ function misplaced(l: OfficeLayout, id: string): string | null {
   const outside = b.x0 < -0.06 || b.z0 < -0.06 || b.x1 > l.w + 0.06 || b.z1 > l.d;
   if (outside || mine.some(off)) return `${id} would stand off the floor`;
   const others = [...l.fixed_solid, ...l.pieces.filter((x) => x.id !== id).flatMap((x) => x.solid.map((r) => standing(x, r)))];
-  const overlaps = (a: OfficeRect, b: OfficeRect) => a.x0 < b.x1 - 0.1 && b.x0 < a.x1 - 0.1 && a.z0 < b.z1 - 0.1 && b.z0 < a.z1 - 0.1;
   return mine.some((r) => others.some((o) => overlaps(r, o))) ? `${id} would stand on something` : null;
 }

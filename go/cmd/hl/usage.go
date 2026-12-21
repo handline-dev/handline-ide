@@ -113,7 +113,7 @@ var usages = map[string][2]string{
 	"office place":     {`hl office place <kind> <column>,<row>   (hl office kinds lists the kinds; squares count from 1,1 at the left back corner)`, `hl office place plant 1,4 --say "a plant by the window"`},
 	"office move":      {`hl office move <piece> <left|right|back|front> [squares] ...`, `hl office move p3 right 2 back 1`},
 	"office turn":      {`hl office turn <piece>   (a quarter clockwise as shown)`, `hl office turn p3`},
-	"office hang":      {`hl office hang <piece> <link|page|file|picture> <ref> [--title "<title>"]`, `hl office hang p7 page /tasks --title "Our board" --say "the task board where everyone sees it"`},
+	"office hang":      {`hl office hang <https://... | /page | file path> [--at <column>,<row>] [--title "<title>"] | hl office hang <piece> <link|page|file|picture> <ref> [--title "<title>"]   (hangs a site, an app page or a local file in your team's office in Town: a stand is placed for it, near --at or the door, or it goes on the piece you name; when the rules do not let you hang, the owner is asked with a card)`, `hl office hang https://example.com --title "Our site"`},
 	"office unhang":    {`hl office unhang <piece> <pin>`, `hl office unhang p7 h2`},
 	"team new":         {`hl team new <name> <agent> ... [--say "<why>"]`, `hl team new Core api worker --say "they build the server"`},
 	"team move":        {`hl team move <agent> <team>|none [--say "<why>"]   (a team goes with its last agent)`, `hl team move api Core`},

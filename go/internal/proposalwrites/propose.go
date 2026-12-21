@@ -30,7 +30,7 @@ import (
 var proposable = []string{"add", "retire", "rename", "team", "context", "settings", "schedule", "run", "sandbox", "rules", "secret"}
 
 // alone are the kinds no bundle holds.
-var alone = []string{"run", "sandbox", "rules", "secret"}
+var alone = []string{"run", "sandbox", "rules", "secret", "hang"}
 
 // maxSteps bounds a team diff.
 const maxSteps = 40
@@ -405,16 +405,8 @@ func (e *Env) raised(c *rpc.Conn, prop *Prop, said string) (any, error) {
 
 // raisedAs is raised; approver, the owner whose comment an agent named as their OK, decides it at once, as the owner's own ask is.
 func (e *Env) raisedAs(c *rpc.Conn, prop *Prop, said string, approver *rpc.Caller) (any, error) {
-	if c.Caller.Role == "agent" {
-		// The task the agent is doing as it asks, so the task's conversation shows the ask where it was made.
-		if tid, err := db.DoingTask(e.DB, c.Caller.Actor()); err != nil {
-			e.logf("proposal %s: the task %s is doing cannot be read, so it names none: %v", prop.id(), c.Caller.Actor(), err)
-		} else if tid != 0 {
-			prop.set("task", tid)
-		}
-	}
-	if err := e.save(prop); err != nil {
-		return refuse("could not write the proposal down, so nothing was raised: %v", err)
+	if err := e.writeDown(c, prop); err != nil {
+		return nil, err
 	}
 	if c.Caller.Role == "agent" && approver == nil { // one an owner's OK decides at once asks nobody
 		e.pushRunTurn(prop, c.Caller.Actor())
@@ -439,6 +431,23 @@ func (e *Env) raisedAs(c *rpc.Conn, prop *Prop, said string, approver *rpc.Calle
 	return c.Effect(func(*sql.Tx) (map[string]any, error) {
 		return map[string]any{"accepted": true, "proposal": proposalNumber(prop.id()), "said": said}, nil
 	})
+}
+
+// writeDown keeps a proposal c raises, with the task its agent is doing.
+func (e *Env) writeDown(c *rpc.Conn, prop *Prop) error {
+	if c.Caller.Role == "agent" {
+		// The task the agent is doing as it asks, so the task's conversation shows the ask where it was made.
+		if tid, err := db.DoingTask(e.DB, c.Caller.Actor()); err != nil {
+			e.logf("proposal %s: the task %s is doing cannot be read, so it names none: %v", prop.id(), c.Caller.Actor(), err)
+		} else if tid != 0 {
+			prop.set("task", tid)
+		}
+	}
+	if err := e.save(prop); err != nil {
+		_, refused := refuse("could not write the proposal down, so nothing was raised: %v", err)
+		return refused
+	}
+	return nil
 }
 
 // proposeMethod is proposal.propose: check what was asked for and write it down for the founder. Nothing changes yet.

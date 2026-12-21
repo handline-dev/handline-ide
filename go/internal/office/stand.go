@@ -1,0 +1,112 @@
+package office
+
+import (
+	"math"
+	"slices"
+)
+
+// standFor is the catalog kind a thing of kind pin hangs on when its hang names no piece.
+func standFor(pin string) string {
+	switch pin {
+	case "link", "page":
+		return "screen"
+	case "picture":
+		return "easel"
+	case "file":
+		return "board"
+	}
+	return ""
+}
+
+// hangOnStand is a hang that names no piece: it places a stand for the thing at the free place nearest op.At, or nearest the door when it
+// names none, and hangs the thing there.
+func (c *change) hangOnStand(op Op) *Refusal {
+	if op.Pin == nil {
+		return refused("state", "hang needs a pin {kind, ref}")
+	}
+	kind := standFor(op.Pin.Kind)
+	if kind == "" {
+		return refused("state", "no kind %q to hang: link, page, file or picture", op.Pin.Kind)
+	}
+	if r := pinRef(op.Pin); r != nil {
+		return r
+	}
+	near := c.l.door()
+	if op.At != nil {
+		near = *op.At
+	}
+	at, ok := c.standAt(Kinds[kind], near)
+	if !ok {
+		return refused("state", "there is no free place for %s: move or take something away first", kindNamed[kind])
+	}
+	if r := c.place(Op{Op: "place", Kind: kind, At: &at}); r != nil {
+		return r
+	}
+	p := &c.l.Pieces[len(c.l.Pieces)-1]
+	p.Stand = true
+	return c.hang(p, op.Pin)
+}
+
+// kindNamed is a stand's kind as a refusal says it.
+var kindNamed = map[string]string{"screen": "a screen", "easel": "an easel", "board": "a board"}
+
+// door is the square one comes in on, as the office shows it.
+func (l *Layout) door() [2]int {
+	x := l.Entry[0]
+	if l.Flip {
+		x = l.W - x
+	}
+	return [2]int{int(math.Floor(x / Square)), int(math.Floor(l.Entry[1] / Square))}
+}
+
+// standAt is the square nearest near where a stand of kind k may go: on open floor clear of the door, where one stops in front of it, and
+// passing the checks of any piece placed.
+func (c *change) standAt(k Kind, near [2]int) ([2]int, bool) {
+	l := c.l
+	f := l.floorOf()
+	reached := f.reached(l.Entry[0], l.Entry[1])
+	things := l.boundsOfThings()
+	sat := l.satAt()
+	for _, at := range l.squaresFrom(near) {
+		p := Piece{Solid: k.Solid, Bounds: k.Bounds, Shift: l.shiftTo(k.Bounds, at[0], at[1])}
+		if l.blocked(p, -1) != "" || !l.opensOn(p.boundsNow(), f, reached) ||
+			slices.ContainsFunc(things, p.boundsNow().overlaps) {
+			continue
+		}
+		try := *l
+		try.Pieces = append(slices.Clip(l.Pieces), p)
+		if try.check(len(try.Pieces)-1, c.reach) == "" && !try.shutsDesk(sat) {
+			return at, true
+		}
+	}
+	return [2]int{}, false
+}
+
+// boundsOfThings is the whole footprint of each thing standing in the office. The legs of an easel or a board alone are too thin for
+// another piece to stand on.
+func (l *Layout) boundsOfThings() []Rect {
+	out := slices.Clone(l.FixedSolid)
+	for _, p := range l.Pieces {
+		if len(p.Solid) > 0 { // a rug is stood on
+			out = append(out, p.boundsNow())
+		}
+	}
+	return out
+}
+
+// opensOn is whether b lies on floor one walks to (reached, on f), off the door's square and those round it, with a square before it that
+// one stops on.
+func (l *Layout) opensOn(b Rect, f floor, reached map[int]bool) bool {
+	under := f.under(b)
+	doorCol, doorRow := int(math.Floor(l.Entry[0]/Square)), int(math.Floor(l.Entry[1]/Square))
+	front := false
+	for _, sq := range under {
+		col, row := sq%f.cols, sq/f.cols
+		if !f.free[sq] || !reached[sq] || max(col-doorCol, doorCol-col, row-doorRow, doorRow-row) <= 1 {
+			return false
+		}
+		below := sq + f.cols
+		front = front || !slices.Contains(under, below) && f.opens(col, row, 0, 1) && reached[below]
+	}
+	return front
+}

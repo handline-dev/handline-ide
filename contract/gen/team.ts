@@ -1,6 +1,7 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { AgentLook, OperationStarted } from './agents.ts';
+import type { Attachment } from './chat.ts';
 import type { Accepted, AgentRef, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 
 export type TeamAgent = {
@@ -83,7 +84,7 @@ export type Proposal = {
     /** Add only: the agent's job in one line, what the person gains by it, as the bundle's change gave it (`job`). Text from an agent: draw as plain text. Absent when none was given. */
     job?: string;
   }[];
-  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text. */
+  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change). An open set: a client draws a word it does not know as text. */
   kind?: string;
   /** Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press. Its last rows stay here too, as output, for the person who ran it. */
   run?: {
@@ -123,6 +124,20 @@ export type Proposal = {
       /** A mode change only: the mode it is kept in now. */
       from_runs_only?: boolean;
     }[];
+  };
+  /** Kind hang only: what approving hangs in the workspace's office, by the agent, as an office.change hang op does. */
+  hang?: {
+    workspace: WorkspaceRef;
+    kind: "file" | "picture" | "link" | "page";
+    /** As OfficePin.ref of its kind: the whole URL, the app's path or the attachment's id. Text from an agent: draw it whole, as text. */
+    ref: string;
+    title?: string;
+    /** The piece it hangs on; absent, a stand is placed for it. */
+    piece?: string;
+    /** The square the stand goes nearest to, as OfficeOp.at; absent, a free place near the door. */
+    at?: number[];
+    /** A file's or picture's attachment (attachment.get serves it); absent once it is no longer kept. */
+    file?: Attachment;
   };
   /** Bundle only: what the lead saw of how the person works that led to the proposal, two or three lines in the order given (hl propose bundle --saw). Text from an agent: draw as plain text. Absent when none was given. */
   saw?: string[];

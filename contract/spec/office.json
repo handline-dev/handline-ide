@@ -685,7 +685,7 @@
    },
    "OfficePiece": {
     "type": "object",
-    "description": "One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. turn: quarter turns clockwise seen from above (x right, z toward the front) about pivot, the [x, z] centre of the floor square under its bounds' centre at shift 0, kept from the first turn on; both left out while it has not turned. Its footprints now are solid and bounds turned turn times about pivot, then shifted. lock: only the founder moves it. shared: a board whose pins the team reads.",
+    "description": "One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. turn: quarter turns clockwise seen from above (x right, z toward the front) about pivot, the [x, z] centre of the floor square under its bounds' centre at shift 0, kept from the first turn on; both left out while it has not turned. Its footprints now are solid and bounds turned turn times about pivot, then shifted. lock: only the founder moves it. shared: a board whose pins the team reads. stand: a hang that named no piece placed it, so the last thing taken off it takes it away too, unless it is locked.",
     "properties": {
      "id": {
       "type": "string"
@@ -730,6 +730,9 @@
       "type": "boolean"
      },
      "shared": {
+      "type": "boolean"
+     },
+     "stand": {
       "type": "boolean"
      },
      "pins": {
@@ -820,7 +823,7 @@
    },
    "OfficeOp": {
     "type": "object",
-    "description": "One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown; hang: pin on piece; unhang: pin_id off piece; lock, unlock and share (on) are the founder's.",
+    "description": "One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown; hang: pin on piece, or with no piece on a stand placed for it in the same op (a link or page on a screen, a picture on an easel, another file on a board), at the free place nearest at, or nearest the door without at; unhang: pin_id off piece, and with the last one a stand placed so; lock, unlock and share (on) are the founder's.",
     "properties": {
      "op": {
       "type": "string",
@@ -872,7 +875,8 @@
         "description": "file: an attachment id; picture: an attachment id the app shows as a picture; link: an http(s) URL; page: a path of the app, such as /tasks/12."
        },
        "ref": {
-        "type": "string"
+        "type": "string",
+        "description": "As kind says; of a file or picture also the absolute path of a local file, which the daemon keeps as an attachment first (title: its name, when none is given; at most 6 in one change). An agent's comes from its worktree, its folder or the scratch folder."
        },
        "title": {
         "type": "string"
@@ -1258,6 +1262,10 @@
       },
       "said": {
        "type": "string"
+      },
+      "proposal": {
+       "type": "integer",
+       "description": "The agent's rules do not let it hang things, so the owner is asked: the hang proposal raised (Proposal.hang). change is then null and the office as it was."
       }
      },
      "required": [
@@ -1285,7 +1293,7 @@
      "$ref": "#/components/errors/refused"
     }
    ],
-   "description": "Refused, gate state, when base is not the version (read it again), when nothing was offered to start from, or when an op breaks a rule: a piece off the floor, on another, shutting floor off from the door or out of reach of it, fewer desks than the team, the founder's desk removed, a locked piece moved by an agent; the reason names the piece. Gate role when the office rules do not let the caller arrange or hang, and for lock, unlock and share from an agent; not_self for another workspace's office. dry_run checks and changes nothing (change null)."
+   "description": "Refused, gate state, when base is not the version (read it again), when nothing was offered to start from, or when an op breaks a rule: a piece off the floor, on another, shutting floor off from the door or out of reach of it, fewer desks than the team, the founder's desk removed, a locked piece moved by an agent; the reason names the piece. Gate state too when there is no free place for a hang with no piece. An agent that may not hang things and sends one hang alone is not refused: when the hang fits, the owner is asked (proposal), and their approve makes it, by that agent, on the office as it is then. Gate role when the office rules do not let the caller arrange, or hang in any other change, and for lock, unlock and share from an agent; not_self for another workspace's office. dry_run checks and changes nothing (change null)."
   },
   {
    "name": "office.undo",

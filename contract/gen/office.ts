@@ -21,7 +21,7 @@ export type OfficePin = {
   at: Timestamp;
 };
 
-/** One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. turn: quarter turns clockwise seen from above (x right, z toward the front) about pivot, the [x, z] centre of the floor square under its bounds' centre at shift 0, kept from the first turn on; both left out while it has not turned. Its footprints now are solid and bounds turned turn times about pivot, then shifted. lock: only the founder moves it. shared: a board whose pins the team reads. */
+/** One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. turn: quarter turns clockwise seen from above (x right, z toward the front) about pivot, the [x, z] centre of the floor square under its bounds' centre at shift 0, kept from the first turn on; both left out while it has not turned. Its footprints now are solid and bounds turned turn times about pivot, then shifted. lock: only the founder moves it. shared: a board whose pins the team reads. stand: a hang that named no piece placed it, so the last thing taken off it takes it away too, unless it is locked. */
 export type OfficePiece = {
   id: string;
   kind: string;
@@ -33,6 +33,7 @@ export type OfficePiece = {
   pivot?: number[];
   lock?: boolean;
   shared?: boolean;
+  stand?: boolean;
   pins?: OfficePin[];
 };
 
@@ -53,7 +54,7 @@ export type OfficeLayout = {
   next_pin?: number;
 };
 
-/** One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown; hang: pin on piece; unhang: pin_id off piece; lock, unlock and share (on) are the founder's. */
+/** One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown; hang: pin on piece, or with no piece on a stand placed for it in the same op (a link or page on a screen, a picture on an easel, another file on a board), at the free place nearest at, or nearest the door without at; unhang: pin_id off piece, and with the last one a stand placed so; lock, unlock and share (on) are the founder's. */
 export type OfficeOp = {
   op: "move" | "place" | "remove" | "turn" | "hang" | "unhang" | "lock" | "unlock" | "share";
   piece?: string;
@@ -63,6 +64,7 @@ export type OfficeOp = {
   pin?: {
     /** file: an attachment id; picture: an attachment id the app shows as a picture; link: an http(s) URL; page: a path of the app, such as /tasks/12. */
     kind: "file" | "picture" | "link" | "page";
+    /** As kind says; of a file or picture also the absolute path of a local file, which the daemon keeps as an attachment first (title: its name, when none is given; at most 6 in one change). An agent's comes from its worktree, its folder or the scratch folder. */
     ref: string;
     title?: string;
   };
@@ -144,6 +146,8 @@ export interface OfficeMethods {
     /** The ids of the pieces placed, in op order. */
     placed: string[];
     said?: string;
+    /** The agent's rules do not let it hang things, so the owner is asked: the hang proposal raised (Proposal.hang). change is then null and the office as it was. */
+    proposal?: number;
   } };
   "office.undo": { params: {
   /** The workspace key (w<id>) whose office it is. */

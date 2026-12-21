@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/kit/textsafe"
+	"github.com/handline/handline/go/taskboard/attachments"
 )
 
 // officeCmd shows and changes the caller's team office in the town: `hl office [show]`, `hl office kinds`, `hl office history`, and
@@ -65,12 +67,15 @@ type officeChangeArgs struct {
 }
 
 func officeOp(sub string, args []string) (officeChangeArgs, bool) {
-	p, ok := parse(args, []string{"--workspace", "--say", "--title"}, []string{"--dry-run"}, nil)
+	p, ok := parse(args, []string{"--workspace", "--say", "--title", "--at"}, []string{"--dry-run"}, nil)
 	if !ok {
 		return officeChangeArgs{}, false
 	}
 	op := office.Op{Op: sub}
 	want := map[string]int{"place": 2, "move": len(p.pos), "turn": 1, "remove": 1, "hang": 3, "unhang": 2}[sub]
+	if sub == "hang" && len(p.pos) == 1 {
+		return hangOne(p)
+	}
 	if want == 0 || len(p.pos) != want {
 		return officeChangeArgs{}, false
 	}
@@ -94,6 +99,9 @@ func officeOp(sub string, args []string) (officeChangeArgs, bool) {
 	case "hang":
 		op.Piece, op.Pin = p.pos[0], &office.PinIn{Kind: p.pos[1], Ref: p.pos[2]}
 		op.Pin.Title, _ = p.opt("--title")
+		if (op.Pin.Kind == "file" || op.Pin.Kind == "picture") && !attachments.ValidID(op.Pin.Ref) {
+			op.Pin.Ref = absPaths([]string{op.Pin.Ref})[0]
+		}
 	case "unhang":
 		op.Piece, op.PinID = p.pos[0], p.pos[1]
 	}
@@ -101,7 +109,62 @@ func officeOp(sub string, args []string) (officeChangeArgs, bool) {
 		wrongArgs("--title is a hung thing's title, for hl office hang")
 		return officeChangeArgs{}, false
 	}
+	if _, has := p.opt("--at"); has {
+		wrongArgs("--at is where a thing hung with no piece goes, for hl office hang <https://... | /page | file path>")
+		return officeChangeArgs{}, false
+	}
 	return officeChangeArgs{op, p}, true
+}
+
+// hangOne is a hang that names no piece: the daemon places a stand for the thing, whose kind is read from what is given.
+func hangOne(p parsed) (officeChangeArgs, bool) {
+	pin, why := pinOf(p.pos[0])
+	if why != "" {
+		wrongArgs("%s", why)
+		return officeChangeArgs{}, false
+	}
+	pin.Title, _ = p.opt("--title")
+	op := office.Op{Op: "hang", Pin: pin}
+	if text, has := p.opt("--at"); has {
+		at, ok := squareArg(text)
+		if !ok {
+			wrongArgs("--at <column>,<row>: the square it hangs near, from 1,1")
+			return officeChangeArgs{}, false
+		}
+		op.At = &[2]int{at[0] - 1, at[1] - 1}
+	}
+	return officeChangeArgs{op, p}, true
+}
+
+// pinOf is what word names: a link by its https://, a local file there is (a picture by its first bytes), else an app page by its slash;
+// or why it names nothing.
+func pinOf(word string) (*office.PinIn, string) {
+	if strings.HasPrefix(word, "https://") || strings.HasPrefix(word, "http://") {
+		return &office.PinIn{Kind: "link", Ref: word}, ""
+	}
+	if st, err := os.Stat(word); err == nil && st.IsDir() {
+		return nil, word + " is a folder: hang one file"
+	} else if err != nil {
+		if first, _, _ := strings.Cut(strings.TrimPrefix(word, "/"), "/"); strings.HasPrefix(word, "/") {
+			if _, err := os.Lstat("/" + first); first != "" && err == nil { // a path of this machine, mistyped
+				return nil, "no file " + word
+			}
+			return &office.PinIn{Kind: "page", Ref: word}, ""
+		}
+		return nil, "no file " + word + ": a link starts with https://, a page of the app with / (/tasks/12)"
+	}
+	f, err := os.Open(word)
+	if err != nil {
+		return nil, "cannot read " + word
+	}
+	defer f.Close()
+	head := make([]byte, 16)
+	n, _ := io.ReadFull(f, head)
+	kind := "file"
+	if attachments.Sniff(head[:n]) != "" {
+		kind = "picture"
+	}
+	return &office.PinIn{Kind: kind, Ref: absPaths([]string{word})[0]}, ""
 }
 
 // squareArg reads "column,row", each from 1.
@@ -200,7 +263,7 @@ func officeChange(c *hlclient.Client, a officeChangeArgs) int {
 		params["dry_run"] = true
 	}
 	ok, text, res := c.Written("office.change", params)
-	if placed, _ := res["placed"].([]any); ok && len(placed) > 0 {
+	if placed, _ := res["placed"].([]any); ok && res["proposal"] == nil && len(placed) > 0 {
 		text += fmt.Sprintf(": placed %v", placed[0])
 	}
 	return said(ok, text)

@@ -154,6 +154,14 @@ export class FakeAttachments {
     };
   }
 
+  /** What kept attachment `id` is; null when there is none. */
+  info(id: string): Attachment | null {
+    const f = this.files.get(id);
+    if (!f) return null;
+    const { data: _d, sent: _s, ...a } = f;
+    return a;
+  }
+
   /** The thumbnail is the original here (no image library): tests use images small enough for one reply. */
   get(p: Record<string, unknown>) {
     const folder = this.folders.get(String(p.id));

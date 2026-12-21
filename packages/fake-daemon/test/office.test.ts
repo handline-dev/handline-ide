@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Event, OfficeLayout, OfficeOp } from '@handline/client';
-import { setup, until } from '#src/helpers.ts';
+import { second, setup, until } from '#src/helpers.ts';
 import { newSession } from '#src/session.ts';
 
 const layout = (w: number): OfficeLayout => ({
@@ -99,7 +99,7 @@ test('a thing hangs on a board as the founder, a full easel refuses another, and
 
 /** A new workspace, so its lead is its only agent, with an office of `w` by 6 m offered, nothing in it. */
 async function bare(w: number) {
-  const { daemon, client } = setup();
+  const { daemon, client, net } = setup();
   await client.start();
   await client.call('workspace.create', { name: 'desks', request_id: 'w-1' });
   const workspace = () => daemon.spaces.list().find((x) => x.name === 'desks')!.key;
@@ -121,7 +121,8 @@ async function bare(w: number) {
   const changes = async () => (await client.call('office.changes', { workspace: ws })).changes;
   const call = (method: 'office.reset' | 'office.restore') => client.call(method, { workspace: ws, request_id: request_id() });
   const undo = (id: number) => client.call('office.undo', { workspace: ws, change: id, request_id: request_id() });
-  return { daemon, client, change, seats, join, changes, call, undo };
+  const layoutNow = async () => (await get()).layout!;
+  return { daemon, net, client, workspace: ws, change, seats, join, changes, call, undo, layoutNow };
 }
 const desk = (col: number): OfficeOp => ({ op: 'place', kind: 'desk', at: [col, 5] });
 
@@ -270,5 +271,60 @@ test('a turn is refused where the turned piece would stand on another', async ()
   await client.call('office.offer', { workspace, layout: { ...layout(4), pieces: [strip, box], next: 2 }, request_id: 'o-1' });
   const turn = client.call('office.change', { workspace, base: 1, ops: [{ op: 'turn', piece: 'p1' }], request_id: 'o-2' });
   await assert.rejects(turn, /p1 would stand on something/);
+  client.close();
+});
+
+const link = { kind: 'link' as const, ref: 'https://example.com/board' };
+
+test('a hang with no piece stands a screen for the link near the square in one change; one undo or the take down removes both', async () => {
+  const { client, change, changes, undo, layoutNow } = await bare(8);
+  const hung = await change([{ op: 'hang', pin: link, at: [6, 5] }]);
+  const [stand] = (await layoutNow()).pieces;
+  assert.deepEqual([hung.placed, stand.kind, stand.stand, stand.pins?.map((p) => p.ref)], [[stand.id], 'screen', true, [link.ref]]);
+  assert.equal((await changes()).length, 1);
+  await undo(Number(hung.change));
+  assert.deepEqual((await layoutNow()).pieces, []);
+
+  await change([{ op: 'hang', pin: { kind: 'picture', ref: 'a1' } }]);
+  const [easel] = (await layoutNow()).pieces;
+  assert.equal(easel.kind, 'easel');
+  await change([{ op: 'unhang', piece: easel.id, pin_id: easel.pins![0].id }]);
+  assert.deepEqual((await layoutNow()).pieces, []);
+  client.close();
+});
+
+test('two files hung at one square stand on boards apart', async () => {
+  const { client, change, layoutNow } = await bare(8);
+  const file = (ref: string): OfficeOp => ({ op: 'hang', pin: { kind: 'file', ref }, at: [6, 5] });
+  await change([file('a1'), file('a2')]);
+  const [one, two] = (await layoutNow()).pieces.map((p) => p.shift);
+  assert.notDeepEqual(one, two);
+  client.close();
+});
+
+test('a hang with no piece is refused where nothing fits', async () => {
+  const { client, change } = await bare(0.4);
+  await assert.rejects(change([{ op: 'hang', pin: link }]), /there is no free place for a screen/);
+  client.close();
+});
+
+test("an agent's hang asks the owner with a card, and Allow hangs it by that agent; anything else of its is refused", async () => {
+  const { client, net, daemon, workspace, layoutNow } = await bare(8);
+  const agent = second(daemon, net, { role: 'agent', client: 'desks' });
+  await agent.start();
+  const { version } = await client.call('office.get', { workspace });
+  const ask = (ops: OfficeOp[], request_id: string) => agent.call('office.change', { workspace, base: version, ops, request_id });
+  await assert.rejects(ask([desk(0)], 'k-1'), /only the founder arranges/);
+  const asked = await ask([{ op: 'hang', pin: link }], 'k-2');
+  assert.deepEqual([asked.change, asked.placed, (await layoutNow()).pieces], [null, [], []]);
+  await assert.rejects(ask([{ op: 'hang', pin: link }], 'k-3'), /already/);
+  const card = (await client.call('proposal.list', {})).proposals.find((p) => p.id === asked.proposal)!;
+  assert.deepEqual([card.title, card.kind, card.diff, card.hang], ['Hang in desks', 'hang', `link: ${link.ref}`, { workspace, ...link }]);
+  await client.call('proposal.decide', { proposal: card.id, decision: 'approve', subject: card.subject, request_id: 'k-4' });
+  assert.deepEqual(
+    (await layoutNow()).pieces.map((p) => [p.kind, p.pins?.[0].by]),
+    [['screen', 'desks']],
+  );
+  agent.close();
   client.close();
 });

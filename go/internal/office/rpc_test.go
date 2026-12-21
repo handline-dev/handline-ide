@@ -22,13 +22,18 @@ func (a auth) SessionsReadable() error    { return nil }
 
 // caller calls one method on a server of its own as as (an agent key, "" for the founder); a write gets a request id of its own.
 func caller(t *testing.T, d *sql.DB, home string) func(as, method, params string) map[string]any {
+	return callerAsking(t, d, home, nil)
+}
+
+// callerAsking is caller on servers whose agents' hangs go to ask.
+func callerAsking(t *testing.T, d *sql.DB, home string, ask Asker) func(as, method, params string) map[string]any {
 	n := 0
 	return func(as, method, params string) map[string]any {
 		n++
 		params += fmt.Sprintf(`,"request_id":"r%d"`, n)
 		s := rpc.NewServer(auth{as}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = d
-		Register(s, home)
+		Register(s, home, ask)
 		return rpctest.Call(t, s, "founder", `{"jsonrpc":"2.0","id":2,"method":"`+method+`","params":{`+params+`}}`)[0]
 	}
 }

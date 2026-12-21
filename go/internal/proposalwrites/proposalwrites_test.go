@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/adminwrites"
+	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
@@ -111,6 +112,7 @@ func newRig(t *testing.T) *rig {
 	s := rpc.NewServer(auth{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB, s.Names = d, teamtest.DB(r.t, r.home)
 	Register(s, r.e)
+	office.Register(s, r.home, r.e.AskToHang)
 	r.srv = s
 	return r
 }
@@ -150,6 +152,7 @@ func (r *rig) callAs(agent, method, params string) map[string]any {
 	s := rpc.NewServer(agentAuth{r.who(agent)}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB, s.Names = r.db, teamtest.DB(r.t, r.home)
 	Register(s, r.e)
+	office.Register(s, r.home, r.e.AskToHang)
 	r.srv = s
 	return r.callHello(`{"client":"t","protocol":1}`, method, params)
 }

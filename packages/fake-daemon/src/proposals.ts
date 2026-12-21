@@ -65,6 +65,10 @@ export class FakeProposals {
   endRunTurn(p: Proposal) {
     if (p.kind === 'run' && p.task) this.host.tasks.endRunTurn(p.task, p.id);
   }
+  /** Makes what approving `p` changes, as far as the fake does: why it cannot be made, or null. */
+  apply(p: Proposal): string | null {
+    return this.failApply.get(p.id) ?? (p.kind === 'hang' ? this.host.hang(p) : null);
+  }
   /** An approve whose apply failed: open again with the sentence, nothing settled. */
   notApplied(p: Proposal, why: string) {
     p.error = why;
@@ -197,12 +201,13 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.decision === 'reject') {
       book.settle({ p: prop, state: 'rejected', error: null, note });
       book.endRunTurn(prop);
-    } else if (book.failApply.has(prop.id)) {
-      // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
-      const why = book.failApply.get(prop.id) ?? '';
-      book.notApplied(prop, why);
-      throw new Failure('refused', why, { reason: why });
     } else {
+      const why = book.apply(prop);
+      if (why !== null) {
+        // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
+        book.notApplied(prop, why);
+        throw new Failure('refused', why, { reason: why });
+      }
       book.settle({ p: prop, state: 'approved', error: null, note });
       if (prop.kind === 'run' && prop.run) book.startRun(prop, prop.run);
       book.endRunTurn(prop);

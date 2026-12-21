@@ -7,7 +7,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `office.get` | agent |  | `workspace` | `Office` | `not_found`, `refused` |  | `office` by workspace, fed by office |
 | `office.offer` | owner | yes | `workspace`, `layout`, `request_id` | `Accepted` | `bad_request`, `not_found`, `refused` |  | decided: keep the office as drawn |
-| `office.change` | agent | yes | `workspace`, `base`, `ops`, `said?`, `dry_run?`, `request_id` | `{version, change, placed, said}` | `bad_request`, `not_found`, `refused` |  | decided: change the office |
+| `office.change` | agent | yes | `workspace`, `base`, `ops`, `said?`, `dry_run?`, `request_id` | `{version, change, placed, said, proposal}` | `bad_request`, `not_found`, `refused` |  | decided: change the office |
 | `office.undo` | agent | yes | `workspace`, `change`, `request_id` | `{version, change}` | `bad_request`, `not_found`, `refused` |  | decided: undo an office change |
 | `office.reset` | owner | yes | `workspace`, `request_id` | `Accepted` | `not_found`, `refused` |  | decided: reset the office |
 | `office.restore` | owner | yes | `workspace`, `request_id` | `Accepted` | `not_found`, `refused` |  | decided: bring back the office's arrangement |
@@ -23,7 +23,7 @@ The office as the app draws it while nobody has arranged it: the layout the firs
 
 ### `office.change`
 
-Change an office: move, place, remove, hang and unhang, all or nothing. The first change arranges it from the layout last offered. Refused, gate state, when base is not the version (read it again), when nothing was offered to start from, or when an op breaks a rule: a piece off the floor, on another, shutting floor off from the door or out of reach of it, fewer desks than the team, the founder's desk removed, a locked piece moved by an agent; the reason names the piece. Gate role when the office rules do not let the caller arrange or hang, and for lock, unlock and share from an agent; not_self for another workspace's office. dry_run checks and changes nothing (change null).
+Change an office: move, place, remove, hang and unhang, all or nothing. The first change arranges it from the layout last offered. Refused, gate state, when base is not the version (read it again), when nothing was offered to start from, or when an op breaks a rule: a piece off the floor, on another, shutting floor off from the door or out of reach of it, fewer desks than the team, the founder's desk removed, a locked piece moved by an agent; the reason names the piece. Gate state too when there is no free place for a hang with no piece. An agent that may not hang things and sends one hang alone is not refused: when the hang fits, the owner is asked (proposal), and their approve makes it, by that agent, on the office as it is then. Gate role when the office rules do not let the caller arrange, or hang in any other change, and for lock, unlock and share from an agent; not_self for another workspace's office. dry_run checks and changes nothing (change null).
 
 ### `office.undo`
 

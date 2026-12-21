@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -337,6 +338,17 @@ func changeLines(it flat) []string {
 		}
 		if len(ask.remove) > 0 {
 			out = append(out, fmt.Sprintf("delete %s of %s", strings.Join(ask.remove, ", "), whose))
+		}
+		return out
+	case "hang":
+		_, v := it.sets()
+		what := cmp.Or(v["name"], v["ref"]) // a file's ref is an id no one reads
+		out := []string{v["kind"] + ": " + what}
+		if v["title"] != "" && v["title"] != what {
+			out = append(out, "title: "+v["title"])
+		}
+		if v["piece"] != "" {
+			out = append(out, "on: "+v["piece"])
 		}
 		return out
 	case "run":

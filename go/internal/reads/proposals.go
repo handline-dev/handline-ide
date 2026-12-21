@@ -30,7 +30,7 @@ const (
 )
 
 var proposalKinds = map[string]bool{"add": true, "retire": true, "rename": true,
-	"team": true, "settings": true, "context": true, "schedule": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true}
+	"team": true, "settings": true, "context": true, "schedule": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true, "hang": true}
 
 // proposalState is the wire word for a proposal file's state: "proposed" waits for the founder, and so does "approved", an approval whose
 // apply never finished; "applying" waits for running turns to end, "applied" is done. "enacting" and "failed" are a human's own change,
@@ -133,7 +133,7 @@ const (
 func (e *Env) proposalView(p proposal) map[string]any { return e.proposalViewOf(p, withDryRun) }
 
 func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
-	v := map[string]any{"id": p.wireID, "kind": p.text("kind"), "agent": p.shownAgent(), "title": p.title(), "diff": p.diff(),
+	v := map[string]any{"id": p.wireID, "kind": p.text("kind"), "agent": p.shownAgent(), "title": e.titleOf(p), "diff": p.diff(),
 		"subject": p.subject(), "state": p.state, "created": ts(p.created), "settled": nil, "error": nil}
 	switch p.state {
 	case "open":
@@ -204,6 +204,9 @@ func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
 	}
 	if p.text("kind") == "secret" {
 		v["secret"] = e.secretView(p)
+	}
+	if p.text("kind") == "hang" {
+		v["hang"] = e.hangView(p)
 	}
 	if p.text("kind") == "bundle" {
 		bundleCard(p, v)

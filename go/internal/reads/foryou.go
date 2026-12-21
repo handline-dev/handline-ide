@@ -165,7 +165,7 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 				need = NeedRunning
 			}
 		}
-		if err := add(forYouItem("proposal", fmt.Sprint(p.wireID), task, p.shownAgent(), p.title(), need, ts(p.created)), task); err != nil {
+		if err := add(forYouItem("proposal", fmt.Sprint(p.wireID), task, p.shownAgent(), e.titleOf(p), need, ts(p.created)), task); err != nil {
 			return nil, 0, err
 		}
 	}

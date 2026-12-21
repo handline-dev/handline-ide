@@ -16,8 +16,8 @@ import (
 )
 
 // Register adds office.get, office.offer, office.change, office.undo, office.reset, office.restore and office.changes; home keeps the files and
-// pictures that hang.
-func Register(s *rpc.Server, home string) {
+// pictures that hang, and ask raises the card of a hang its agent may not make (nil: it is refused).
+func Register(s *rpc.Server, home string, ask Asker) {
 	s.Register("office.get", rpc.Method{Read: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		q := c.Server().DB
 		ws, err := workspaceOf(q, c, p)
@@ -41,7 +41,7 @@ func Register(s *rpc.Server, home string) {
 	}})
 	s.Register("office.offer", rpc.Method{Handler: offer})
 	s.Register("office.change", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
-		return changeOffice(c, p, attachments.New(home))
+		return changeOffice(c, p, home, ask)
 	}, OwnEvent: true})
 	s.Register("office.undo", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		return undo(c, p, attachments.New(home))
@@ -100,11 +100,29 @@ func workspaceOf(q db.Q, c *rpc.Conn, p map[string]any) (site, error) {
 	if !ok || k != actor.Workspace {
 		return site{}, rpc.BadRequestError("workspace is a workspace key, such as w1", "workspace", rpc.InvalidParams)
 	}
-	w := site{id: id, key: key}
+	w, err := siteOf(q, id)
+	if err != nil {
+		return w, err
+	}
+	if c.Caller.Kind == "agent" {
+		mine, _, err := team.AgentWorkspace(q, c.Caller.Key)
+		if err != nil {
+			return w, err
+		}
+		if mine != id {
+			return w, rpc.Refused("an agent changes and reads only its own workspace's office", "not_self", "")
+		}
+	}
+	return w, nil
+}
+
+// siteOf is workspace id: not_found for none.
+func siteOf(q db.Q, id int64) (site, error) {
+	w := site{id: id, key: actor.Key(actor.Workspace, id)}
 	var lead sql.NullInt64
 	err := q.QueryRow("SELECT lead FROM workspaces WHERE id = ?", id).Scan(&lead)
 	if errors.Is(err, sql.ErrNoRows) {
-		return w, rpc.NotFoundError("no workspace " + key)
+		return w, rpc.NotFoundError("no workspace " + w.key)
 	}
 	if err != nil {
 		return w, err
@@ -118,15 +136,6 @@ func workspaceOf(q db.Q, c *rpc.Conn, p map[string]any) (site, error) {
 	}
 	if lead.Valid {
 		w.lead = actor.Key(actor.Agent, lead.Int64)
-	}
-	if c.Caller.Kind == "agent" {
-		mine, _, err := team.AgentWorkspace(q, c.Caller.Key)
-		if err != nil {
-			return w, err
-		}
-		if mine != id {
-			return w, rpc.Refused("an agent changes and reads only its own workspace's office", "not_self", "")
-		}
 	}
 	rules, err := team.KeptRules(q, id)
 	if err != nil {
@@ -210,7 +219,8 @@ func offer(c *rpc.Conn, p map[string]any) (any, error) {
 
 func refusal(r *Refusal) error { return rpc.Refused(r.Reason, r.Gate, "") }
 
-func changeOffice(c *rpc.Conn, p map[string]any, files *attachments.Store) (any, error) {
+func changeOffice(c *rpc.Conn, p map[string]any, home string, ask Asker) (any, error) {
+	files := attachments.New(home)
 	raw, err := json.Marshal(p["ops"])
 	if err != nil {
 		return nil, err
@@ -223,16 +233,43 @@ func changeOffice(c *rpc.Conn, p map[string]any, files *attachments.Store) (any,
 	if !ok {
 		return nil, rpc.BadRequestError("base is the version the change was made from", "base", rpc.InvalidParams)
 	}
-	// a dry run only reads: it keeps nothing and says nothing happened
-	if dry, _ := p["dry_run"].(bool); dry {
-		t, err := tryChange(c.Server().DB, c, p, files, base, ops, true)
+	read, err := readFiles(c, p, home, ops)
+	if err != nil {
+		return nil, err
+	}
+	dry, _ := p["dry_run"].(bool)
+	w, err := workspaceOf(c.Server().DB, c, p)
+	if err != nil {
+		return nil, err
+	}
+	me := w.who(c)
+	asks := ask != nil && c.Caller.Kind == "agent" && !me.Hang && len(ops) == 1 && ops[0].Op == "hang"
+	if asks {
+		me.Hang = true // the owner may allow it
+	}
+	if asks || dry || len(read) > 0 { // tried first, so a refused change keeps no file
+		t, err := tryChange(c.Server().DB, w, me, files, base, ops, idsOf(read), aDryRun)
+		switch {
+		case err != nil:
+			return nil, err
+		case dry && asks:
+			return map[string]any{"version": t.version, "change": nil, "placed": []string{}, "said": "it fits; the owner is asked before it hangs"}, nil
+		case dry:
+			return map[string]any{"version": t.version, "change": nil, "placed": t.placed, "said": "the change fits"}, nil
+		case asks:
+			return askToHang(c, p, files, ask, t, ops[0], read)
+		}
+	}
+	drop, err := files.Keep(read)
+	if err != nil {
+		return nil, err
+	}
+	out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		w, err := workspaceOf(tx, c, p)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"version": t.version, "change": nil, "placed": t.placed, "said": "the change fits"}, nil
-	}
-	out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		t, err := tryChange(tx, c, p, files, base, ops, false)
+		t, err := tryChange(tx, w, w.who(c), files, base, ops, idsOf(read), itsChange)
 		if err != nil {
 			return nil, err
 		}
@@ -243,6 +280,7 @@ func changeOffice(c *rpc.Conn, p map[string]any, files *attachments.Store) (any,
 		return map[string]any{"version": version, "change": id, "placed": t.placed, "said": "the office is changed"}, nil
 	})
 	if err != nil {
+		drop()
 		return nil, err
 	}
 	return out, c.RecordWrite("office.change", p["request_id"].(string))
@@ -257,11 +295,14 @@ type tried struct {
 	touched         []Touch
 }
 
-func tryChange(q db.Q, c *rpc.Conn, p map[string]any, files *attachments.Store, base int64, ops []Op, dry bool) (tried, error) {
-	w, err := workspaceOf(q, c, p)
-	if err != nil {
-		return tried{}, err
-	}
+// What tryChange's and claim's dry says.
+const (
+	aDryRun   = true
+	itsChange = false
+)
+
+// tryChange makes ops on w's office as me, from version base. read is the attachments the change itself put in, which nothing names yet.
+func tryChange(q db.Q, w site, me Who, files *attachments.Store, base int64, ops []Op, read []string, dry bool) (tried, error) {
 	r, err := load(q, w.id)
 	if err != nil {
 		return tried{}, err
@@ -275,7 +316,6 @@ func tryChange(q db.Q, c *rpc.Conn, p map[string]any, files *attachments.Store, 
 			return tried{}, rpc.Refused("nobody has drawn this office yet: the owner opens it in the town once", "state", "")
 		}
 	}
-	me := w.who(c)
 	placed, touched, refused := Apply(l, ops, me)
 	if refused != nil {
 		return tried{}, refusal(refused)
@@ -283,15 +323,16 @@ func tryChange(q db.Q, c *rpc.Conn, p map[string]any, files *attachments.Store, 
 	if placed == nil {
 		placed = []string{}
 	}
-	if err := claim(q, files, touched, "ops", c.Caller.Kind == "agent", dry); err != nil {
+	if err := claim(q, files, touched, read, "ops", isAgent(me.Key), dry); err != nil {
 		return tried{}, err
 	}
 	return tried{ws: w.id, version: r.version, at: me.Now, by: me.Key, l: l, placed: placed, touched: touched}, nil
 }
 
 // claim keeps each file or picture a change hangs as long as it hangs: it must be an upload that finished and is still kept, and for
-// an agent one a task or a message already shows, as for any text that names one. A dry run only checks.
-func claim(q db.Q, files *attachments.Store, touched []Touch, field string, agent, dry bool) error {
+// an agent one a task or a message already shows, as for any text that names one, or one in read, which it just put in. A dry run only
+// checks.
+func claim(q db.Q, files *attachments.Store, touched []Touch, read []string, field string, agent, dry bool) error {
 	var ids []string
 	for _, t := range touched {
 		if t.After == nil {
@@ -306,94 +347,12 @@ func claim(q db.Q, files *attachments.Store, touched []Touch, field string, agen
 	if len(ids) == 0 {
 		return nil
 	}
-	if err := files.Usable(q, ids, field, agent); err != nil || dry {
+	named := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return slices.Contains(read, id) })
+	if err := files.Usable(q, named, field, agent); err != nil || dry {
 		return err
 	}
 	_, err := files.Claim(ids)
 	return err
-}
-
-func undo(c *rpc.Conn, p map[string]any, files *attachments.Store) (any, error) {
-	id, ok := rpc.AsInt(p["change"])
-	if !ok {
-		return nil, rpc.BadRequestError("change is a change's id", "change", rpc.InvalidParams)
-	}
-	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		w, err := workspaceOf(tx, c, p)
-		if err != nil {
-			return nil, err
-		}
-		m, err := kept(tx, w.id, id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, rpc.NotFoundError("no change " + itoa(id) + " of this office")
-		}
-		if err != nil {
-			return nil, err
-		}
-		if m.undone != 0 {
-			return nil, rpc.Refused("change "+itoa(id)+" was undone by change "+itoa(m.undone), "state", "")
-		}
-		r, err := load(tx, w.id)
-		if err != nil {
-			return nil, err
-		}
-		if r.layout == nil || m.version <= r.reset {
-			return nil, rpc.Refused("the office was reset since: nothing of that change stands", "state", "")
-		}
-		me := w.who(c)
-		if r := mayUndo(me, m, r.layout); r != nil {
-			return nil, refusal(r)
-		}
-		var deskUpto *int64
-		if m.deskUpto != nil {
-			me.Team = 0 // a desk nobody asked for may go, though the team then has fewer than its agents
-			deskUpto = &w.newest
-		}
-		back, refused := Undo(r.layout, m.touched, me)
-		if refused != nil {
-			return nil, refusal(refused)
-		}
-		if err := claim(tx, files, back, "change", c.Caller.Kind == "agent", false); err != nil {
-			return nil, err
-		}
-		undoes := id
-		version, change, err := commit(tx, w.id, r.layout, record{by: me.Key, said: rpc.Said(p), at: me.Now, ops: []Op{}, touched: back, undoes: &undoes, deskUpto: deskUpto}, aChange)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"version": version, "change": change, "said": "the change is undone"}, nil
-	})
-}
-
-// mayUndo is why me may not undo m on l: another's change, or one touching a piece since locked, is the founder's to undo.
-func mayUndo(me Who, m made, l *Layout) *Refusal {
-	if me.Founder {
-		return nil
-	}
-	if m.by != me.Key {
-		return refused("role", "only the owner undoes a change %s did not make", me.Key)
-	}
-	bare := func(p *Piece) *Piece {
-		if p == nil {
-			return nil
-		}
-		q := clonePiece(*p)
-		q.Pins = nil
-		return &q
-	}
-	for _, t := range m.touched {
-		arranged := !same(bare(t.Before), bare(t.After))
-		if i := l.find(t.ID); arranged && i >= 0 && l.Pieces[i].Lock {
-			return refused("state", "%s is locked: only the owner moves it", t.ID)
-		}
-		if !me.Arrange && arranged {
-			return refused("role", "the office's rules no longer let %s arrange it, so only the owner undoes this change", me.Key)
-		}
-		if !me.Hang && !arranged && !same(t.Before, t.After) {
-			return refused("role", "the office's rules no longer let %s hang things in it, so only the owner undoes this change", me.Key)
-		}
-	}
-	return nil
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

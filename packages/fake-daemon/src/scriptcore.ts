@@ -1,6 +1,6 @@
 // The core of what the scripted sessions do: the screen text, the turn script, the prompt and the session lifecycle. The daemon owns
 // the connections and the event log; this class reaches them through `Host`.
-import type { Actor, Caller, Notifications, Prompt, TerminalRun, Timestamp, Topic } from '@handline/contract';
+import type { Actor, Caller, Notifications, Prompt, Proposal, TerminalRun, Timestamp, Topic } from '@handline/contract';
 import { FakeProposals } from '#src/proposals.ts';
 import { BANNER, PROMPT_LINES } from '#src/fixtures.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
@@ -11,6 +11,8 @@ import { row, tid, view, visible, type Session, type TaskCounter } from '#src/se
 
 export interface Host {
   iso(): Timestamp;
+  /** Hangs what an allowed hang proposal asked for in its office: why it cannot, or null. */
+  hang(p: Proposal): string | null;
   /** The tasks, and the turn a run proposal on one is, which its answer takes off. */
   tasks: TaskCounter & { endRunTurn(task: number, pid: number): void };
   sessions(): Map<string, Session>;

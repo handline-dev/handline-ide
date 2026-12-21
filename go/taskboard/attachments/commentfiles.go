@@ -109,12 +109,22 @@ func FileMime(name string, b []byte) (string, error) {
 
 // Add keeps b unclaimed, so it is swept after UnsentTTL unless a comment links it.
 func (s *Store) Add(name, mime string, b []byte) (Info, error) {
+	return s.add(newID(), name, mime, b)
+}
+
+func (s *Store) add(id, name, mime string, b []byte) (Info, error) {
 	if err := s.ensure(); err != nil {
 		return Info{}, err
 	}
-	im := stored{Info: Info{ID: newID(), Name: FileName(name), Mime: mime, Bytes: int64(len(b))}, Created: s.now().Unix()}
+	im := stored{Info: Info{ID: id, Name: FileName(name), Mime: mime, Bytes: int64(len(b))}, Created: s.now().Unix()}
+	if ext(mime) == "" {
+		im.Ending = endingFor(im.Name, b[:min(len(b), 16)])
+	}
 	if err := os.WriteFile(s.Path(im.Info), b, 0o600); err != nil {
 		return Info{}, err
+	}
+	if _, image := kinds[mime]; image {
+		im.Width, im.Height = dimensions(s.Path(im.Info), mime)
 	}
 	if err := writeJSON(s.sub("meta", im.ID+".json"), im); err != nil {
 		os.Remove(s.Path(im.Info))
