@@ -74,6 +74,10 @@ export type House = {
 /** `loose`: the agents of no workspace, who sit at the HQ. */
 export type Town = { houses: House[]; loose: Person[] };
 
+/** `was`, one placed in `house`'s office when it was last drawn, as the newest data has it: one of its people, their temps or its visitors. */
+export const newestOf = (house: House, was: Person): Person =>
+  [...house.people, ...house.people.flatMap((p) => p.helpers ?? []), ...(house.visitors ?? [])].find((p) => p.key === was.key) ?? was;
+
 /** What the town shows a person doing: working too while it rests at its prompt and its subagents or background commands run; a
  *  Monitor watch is waiting, not work. One with no session or waiting for a time rests: its prompt cache alone says whether it stays at its desk. */
 const backgroundWork = (a: AgentView) => (a.background ?? []).some((j) => j.kind !== 'monitor');

@@ -17,7 +17,7 @@ import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 import { useFounder, type Founder } from '#src/town/founder.tsx';
 import { asksOf, tipOf } from '#src/town/marks.ts';
-import type { House, Person } from '#src/town/model.ts';
+import { newestOf, type House, type Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { type Box, type Cast } from '#src/town/people.ts';
 import { nameSize } from '#src/town/Cast.tsx';
@@ -199,7 +199,7 @@ export function Targets({
   const drops = useDrops();
   useSpots(root, (d) => spotsOf(d, nameSize(scale)), scale);
   const personAt = (s: Box & { person: Person }, id: string) => {
-    const found = house.people.find((p) => p.key === s.person.key) ?? s.person;
+    const found = newestOf(house, s.person);
     // Its card names its team only in an office not its own (the HQ).
     const person = found.team === workspace?.name ? { ...found, team: undefined } : found;
     const opens = chatOf(person.key);

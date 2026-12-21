@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentView, RequestsViewRow, Workspace } from '@handline/client';
-import { townOf } from '#src/town/model.ts';
+import { newestOf, townOf } from '#src/town/model.ts';
 import { awayHouse, bareHouse, chatIn } from '#src/town/awayKeys.ts';
 
 const agent = ({ key, name, workspace, state = 'idle' }: { key: string; name: string; workspace: string; state?: string }) =>
@@ -130,6 +130,37 @@ describe('townOf', () => {
     const [a] = t.houses[0].people;
     expect([a.activity, a.motion, a.helpers?.map((h) => h.key)]).toEqual(['working', 'running', ['a-2']]);
     expect([a.helper, a.helpers?.map((h) => h.helper)]).toEqual([undefined, [true]]);
+  });
+});
+
+describe('newestOf', () => {
+  /** The office core at a context percent: a with its temp a-2, and v of web, who asks and so stands by its door. */
+  const core = (ctx_pct: number) =>
+    townOf({
+      workspaces: [ws('w', 'core', null), ws('w2', 'web', null)],
+      agents: [
+        { ...agent({ key: 'a', name: 'a', workspace: 'w' }), ctx_pct },
+        { ...agent({ key: 'v', name: 'v', workspace: 'w2' }), ctx_pct },
+      ],
+      turn: [ask(1, 'v', 'w2')],
+      counts: {},
+      seats: [
+        { ...agent({ key: 'a-2', name: 'a-2', workspace: '', state: 'running' }), hired_from: 'a', task: { id: 7 }, ctx_pct } as AgentView,
+      ],
+    }).houses[0];
+  const [drawn, now] = [core(10), core(60)];
+  const placed = [drawn.people[0], ...(drawn.people[0].helpers ?? []), ...(drawn.visitors ?? [])];
+
+  it('gives one of the office, a temp and a visitor by the door as the newest data has them', () => {
+    expect(placed.map((p) => [p.key, p.ctx, newestOf(now, p).ctx])).toEqual([
+      ['a', 10, 60],
+      ['a-2', 10, 60],
+      ['v', 10, 60],
+    ]);
+  });
+
+  it('gives one gone since as it was drawn', () => {
+    expect(newestOf({ ...now, people: [] }, placed[1])).toBe(placed[1]);
   });
 });
 
