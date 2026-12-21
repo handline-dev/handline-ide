@@ -1,9 +1,12 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Sender } from '#src/bridge.ts';
+import { makeApi } from '#src/api.ts';
+import { scratch } from '#src/git-view.ts';
 import { Opener } from '#src/open.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
@@ -215,4 +218,68 @@ test('a path that climbs out is never given to git', async () => {
   const { o, log } = withGit({ files: { main: { '../x': 'no' } }, branches: [] });
   assert.equal((await callB(o, '../x', [])).ok, false);
   assert.deepEqual(log, []);
+});
+
+/** An opener that writes real copies under the test's folder. */
+function attached({ err = '' } = {}) {
+  const opened: string[] = [];
+  const o = new Opener(ORIGIN, {
+    worktreeOf: async () => null,
+    open: async (p) => {
+      opened.push(p);
+      return err;
+    },
+    reveal: (p) => void opened.push(`reveal ${p}`),
+    scratch: (name, bytes, how) => scratch(root, { name, bytes, ...how }),
+  });
+  return { o, opened };
+}
+const bytes = new TextEncoder().encode('a,b\n1,2\n');
+
+test('an attached file opens from a read-only copy under its own name, inside a folder made for it', async () => {
+  const { o, opened } = attached();
+  for (const [name, kept] of [
+    ['usage.csv', 'usage.csv'],
+    ['사용량 (1).pdf', '사용량 (1).pdf'],
+    ['../../up.txt', '.._.._up.txt'],
+  ] as const) {
+    assert.deepEqual(await o.openFile(top, { name, bytes }), { ok: true });
+    const file = opened.pop()!;
+    assert.equal(path.basename(file), kept);
+    assert.equal(path.dirname(path.dirname(file)), root);
+    assert.deepEqual(new Uint8Array(fs.readFileSync(file)), bytes);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o444);
+    if (process.platform === 'darwin')
+      assert.match(execFileSync('/usr/bin/xattr', ['-p', 'com.apple.quarantine', file], { encoding: 'utf8' }), /;Handline;/);
+  }
+});
+
+test('an attached file that can run is neither opened nor revealed, and the page is told so before it asks', async () => {
+  const { o, opened } = attached();
+  const api = makeApi({ invoke: async () => ({ ok: false }), on: () => undefined });
+  for (const name of ['setup.sh', 'Setup.COMMAND', 'page.html', 'logo.svg', 'a.csv.app', 'disk.img', 'Main.class', 'saved.webarchive']) {
+    assert.equal((await o.openFile(top, { name, bytes })).ok, false, name);
+    assert.equal(api.opensFile!(name), false, name);
+  }
+  assert.deepEqual(opened, []);
+  for (const name of ['usage.csv', 'a.sh.pdf', 'sh', 'README']) assert.equal(api.opensFile!(name), true, name);
+});
+
+test('an attached file no app opens answers unavailable; a call from elsewhere or with other arguments is refused', async () => {
+  const { o, opened } = attached({ err: 'no app' });
+  assert.deepEqual(await o.openFile(top, { name: 'x.dat', bytes }), { ok: false, code: 'unavailable', message: 'no app' });
+  opened.length = 0;
+  const elsewhere: Sender = { senderFrame: { url: 'https://example.com/', parent: null } };
+  assert.equal((await o.openFile(elsewhere, { name: 'x.csv', bytes })).ok, false);
+  for (const arg of [
+    null,
+    'x',
+    {},
+    { name: 'x.csv' },
+    { name: '', bytes },
+    { name: 'x.csv', bytes: 'text' },
+    { name: 'x.csv', bytes, more: 1 },
+  ])
+    assert.equal((await o.openFile(top, arg)).ok, false);
+  assert.deepEqual(opened, []);
 });

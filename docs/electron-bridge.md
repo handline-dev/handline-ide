@@ -8,7 +8,8 @@ which the preload and the page both import.
   page. The window sets `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`.
 - Each call is one `ipcRenderer.invoke` on its own channel (`CHANNELS` in `apps/electron/src/bridge.ts`). Before it does
   anything, the shell checks where the call came from (the window's top frame, on the origin the shell serves) and what it
-  was given (exact keys and types, bounded strings); anything else is `bad_request`.
+  was given (exact keys and types, bounded strings); anything else is `bad_request`. `opensFile` alone is answered in the
+  preload, at once: whether a file's name is one `openFile` opens, by the list both share (`apps/electron/src/runs.ts`).
 - What the shell sends the page rides one `MessagePort` the preload makes at load and gives the shell
   (`apps/electron/src/page-port/`), never `webContents.send`: once a frame has taken a shared texture (a web tab drawn
   from its offscreen page), Electron drops every later `webContents.send` to it.

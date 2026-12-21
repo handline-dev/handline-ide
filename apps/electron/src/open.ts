@@ -1,25 +1,16 @@
 // openPath (docs/electron-bridge.md): a path from a message opens in the default app, or is revealed when it is something that runs.
+// openFile: an attached file, handed over as its bytes, opens there from a copy, and one that runs is refused.
 // Electron's openers and the worktree lookup are injected, so this runs under node. Nothing here runs a shell.
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Fail } from '@handline/app-core/shared';
-import { fromWindow, type Sender } from '#src/bridge.ts';
+import { bad, fromWindow, type Reply, type Sender } from '#src/bridge.ts';
+import { runs } from '#src/runs.ts';
 
 export type OpenReply =
   { ok: true; how: 'opened' | 'revealed' | 'branch' | 'main' | 'github' } | Fail<'bad_request' | 'not_found' | 'unavailable'>;
 const fail = (code: 'bad_request' | 'not_found' | 'unavailable', message: string): OpenReply => ({ ok: false, code, message });
-
-/** Extensions of things the OS would run, install or script when opened: these are revealed, never opened. A minimum, not a complete list. */
-const RUNS = new Set(
-  (
-    'app command tool terminal workflow action scpt scptd applescript sh bash zsh fish csh ksh pl rb py pyw js mjs jse jar jnlp exe bat cmd com scr ps1 vbs vbe wsf wsh hta cpl msc run appimage desktop ' +
-    'pkg mpkg dmg iso msi msp msix appx appinstaller deb rpm flatpakref snap reg pif mobileconfig settingcontent-ms appref-ms ' +
-    'lnk url webloc inetloc fileloc scf shortcut ' +
-    'html htm xhtml svg ' +
-    'prefpane saver qlgenerator plugin bundle'
-  ).split(' '),
-);
 
 export interface OpenDeps {
   home?: string;
@@ -39,8 +30,8 @@ export interface OpenDeps {
     defaultBranch?(cwd: string): Promise<string | null>;
   };
   openExternal?(url: string): Promise<void>;
-  /** Where a git version is written to be opened: a fresh folder, the file read-only. */
-  scratch?(name: string, bytes: Buffer): Promise<string>;
+  /** Where a git version or an attached file is written to be opened: a fresh folder, the file read-only. */
+  scratch?(name: string, bytes: Buffer, how?: { foreign: boolean }): Promise<string>;
 }
 
 // eslint-disable-next-line no-control-regex
@@ -98,14 +89,30 @@ export class Opener {
       }
       return fail('not_found', abs ? `${raw} does not exist` : `${raw} is not in its worktree`);
     }
-    const ext = path.extname(real).slice(1).toLowerCase();
-    const runs = st.isDirectory() ? ext !== '' : !st.isFile() || (st.mode & 0o111) !== 0 || RUNS.has(ext);
-    if (runs) {
+    const ext = path.extname(real);
+    const never = st.isDirectory() ? ext !== '' : !st.isFile() || (st.mode & 0o111) !== 0 || runs(real);
+    if (never) {
       this.deps.reveal(real);
       return { ok: true, how: 'revealed' };
     }
     const err = await this.deps.open(real);
     return err ? fail('unavailable', err) : { ok: true, how: 'opened' };
+  }
+
+  /** An attached file's bytes, from a read-only copy in the default app. */
+  async openFile(e: Sender, arg: unknown): Promise<Reply | Fail<'unavailable'>> {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    const { name, bytes, ...rest } = (arg ?? {}) as Record<string, unknown>;
+    if (Object.keys(rest).length || !(bytes instanceof Uint8Array)) return bad('openFile takes { name, bytes }');
+    if (typeof name !== 'string' || !name || name.length > 512) return bad('name is text');
+    if (runs(name)) return bad('a file that can run is not opened');
+    try {
+      const file = await this.deps.scratch!(name, Buffer.from(bytes), { foreign: true });
+      const err = await this.deps.open(file);
+      return err ? { ok: false, code: 'unavailable', message: err } : { ok: true };
+    } catch (err) {
+      return { ok: false, code: 'unavailable', message: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   /** The git versions of a repo path, read-only: the named branches, or (`last`) the repo's default branch (how `main`, whatever the
@@ -128,8 +135,7 @@ export class Opener {
       const bytes = await git.show(wt, ref, rel).catch(() => null);
       if (!bytes || !this.deps.scratch) continue;
       const file = await this.deps.scratch(path.posix.basename(rel), bytes);
-      const ext = path.extname(file).slice(1).toLowerCase();
-      if (RUNS.has(ext)) {
+      if (runs(file)) {
         this.deps.reveal(file);
         return { ok: true, how: 'revealed' };
       }

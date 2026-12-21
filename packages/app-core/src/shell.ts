@@ -155,6 +155,10 @@ export interface ShellApi {
     /** Branch names the message holds: a repo path opens the version on one of them (read-only), else the worktree's file, else main, else GitHub. */
     branches?: string[];
   }): Promise<{ ok: true; how: 'opened' | 'revealed' | 'branch' | 'main' | 'github' } | Fail<'bad_request' | 'not_found' | 'unavailable'>>;
+  /** Whether `openFile` opens a file of this name: not one the OS would run. Answered at once, by the shell's own list. */
+  opensFile?(name: string): boolean;
+  /** Open an attached file, handed over as its bytes, in the app this machine uses for it. Absent in a shell that lacks it. */
+  openFile?(a: { name: string; bytes: Uint8Array }): Promise<{ ok: true } | Fail<'bad_request' | 'unavailable'>>;
   /** The agent's folder in VS Code or Terminal, or its Claude Code session in Terminal. The shell resolves the folder and the command itself; macOS only. Absent in a shell that lacks it. */
   openIn?(a: {
     app: 'vscode' | 'terminal' | 'claude';

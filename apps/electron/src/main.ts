@@ -16,9 +16,7 @@ import { ownRelay, shellClient } from '#src/shell-client.ts';
 import { pageBoard } from '#src/page-board.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
 import { chooseFolder, serveFolderPick } from '#src/folder-pick.ts';
-import { gitView, scratch } from '#src/git-view.ts';
-import { Opener } from '#src/open.ts';
-import { handleOpenIn } from '#src/open-in-serve.ts';
+import { handleOpen, handleOpenIn } from '#src/open-in-serve.ts';
 import { Devices } from '#src/devices.ts';
 import { handleMacAccess } from '#src/mac-access-app.ts';
 import { handlePreview } from '#src/preview.ts';
@@ -301,16 +299,7 @@ function handleUpdate(origin: string, flow: UpdateFlow, redraw: () => void): voi
 function handleFounderCalls(origin: string, client: DaemonClient, tmp: string): void {
   handleSettings(origin, client);
   handleOpenIn(origin, client, tmp);
-  // The worktree of an agent comes from the shell's own daemon connection, never from the page.
-  const opener = new Opener(origin, {
-    worktreeOf: async (agent) => (await client.call('agent.get', { agent })).worktree?.path ?? null,
-    open: (p) => shell.openPath(p),
-    reveal: (p) => shell.showItemInFolder(p),
-    git: gitView,
-    openExternal: (url) => shell.openExternal(url),
-    scratch: (name, bytes) => scratch(tmp, name, bytes),
-  });
-  ipcMain.handle(CHANNELS.openPath, (e, arg) => opener.openPath(e, arg));
+  handleOpen(origin, client, tmp);
 }
 
 // A port for DevTools protocol checks of a run (HANDLINE_DEBUG_PORT=9333).

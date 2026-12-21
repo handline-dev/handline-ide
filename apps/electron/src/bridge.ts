@@ -18,6 +18,7 @@ export const CHANNELS = {
   deviceToken: 'handline:device-token',
   pairAgain: 'handline:pairAgain',
   openPath: 'handline:openPath',
+  openFile: 'handline:openFile',
   openIn: 'handline:openIn',
   openInApps: 'handline:openInApps',
   compose: 'handline:compose',

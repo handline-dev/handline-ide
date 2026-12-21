@@ -1,12 +1,16 @@
 // A picture or any other file by itself in a tab (`attached:<id>/<name>`): a picture fitted to the tab, a press opening it in the viewer; any other
-// file its name and size with Save, which alone saves it.
+// file its name and size with Open, in the Mac's own app for it, and Save. Neither reads the file before a press.
 import { useAttachmentUrl, useReadAttachment } from '@handline/app-data';
-import { Download } from 'lucide-react';
+import { Download, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { FileKindIcon, formatSize, PicturesViewer, saveAttachment } from '#src/chat/MessageImages.tsx';
+import { shell } from '#src/shell.ts';
+import { blobOf } from '#src/ui/blob.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
+import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { FileNotice } from '#src/viewer/CodeView.tsx';
 
 export function AttachedTab({ at }: { at: string }) {
@@ -54,20 +58,36 @@ function OtherFile({ id, name, mime, size }: { id: string; name: string; mime: s
   const read = useReadAttachment();
   const save = saveAttachment(read);
   const saving = useAction();
+  const opening = useAction();
+  // Absent in a browser; a file that can run is only saved.
+  const opens = !!shell()?.openFile && !!shell()?.opensFile?.(name);
+  const open = async () => {
+    const file = await read(id).catch((e: unknown) => void toastFailed(`${name} did not open`, e));
+    if (!file) return;
+    const bytes = new Uint8Array(await blobOf(file).arrayBuffer());
+    const r = await shell()!.openFile!({ name, bytes });
+    if (!r.ok) toast(`${name} did not open`, { tone: 'warning' });
+  };
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center text-sm">
       <FileKindIcon name={name} mime={mime} size={32} />
       <p className="mt-2 max-w-full font-medium text-fg [overflow-wrap:anywhere]">{name}</p>
       {size !== null && <p className="text-xs text-muted tabular-nums">{formatSize(size)}</p>}
-      <Button
-        variant="primary"
-        icon={<Download />}
-        busy={saving.busy}
-        onClick={() => void saving.go(() => save(id, name))}
-        className="mt-3"
-      >
-        Save
-      </Button>
+      <div className="mt-3 flex gap-2">
+        {opens && (
+          <Button variant="primary" icon={<ExternalLink />} busy={opening.busy} onClick={() => void opening.go(open)}>
+            Open
+          </Button>
+        )}
+        <Button
+          variant={opens ? 'secondary' : 'primary'}
+          icon={<Download />}
+          busy={saving.busy}
+          onClick={() => void saving.go(() => save(id, name))}
+        >
+          Save
+        </Button>
+      </div>
     </div>
   );
 }

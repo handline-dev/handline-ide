@@ -4,6 +4,7 @@ import type { NavigateTo, ShellApi, ShellWebTabNotice, ShellCluster, ShellDaemon
 import type { WebPaintNotice } from '#src/web-paint/types.ts';
 import type { ShellVoice, ShellVoiceEvent } from '@handline/app-core/voice';
 import { CHANNELS } from '#src/bridge.ts';
+import { runs } from '#src/runs.ts';
 
 export interface Ipc {
   invoke(channel: string, arg: unknown): Promise<unknown>;
@@ -60,6 +61,8 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     appMode: (m) => call(CHANNELS.appMode, m),
     webTabFocus: (t) => call(CHANNELS.webTabFocus, t),
     openPath: (a) => call(CHANNELS.openPath, a),
+    opensFile: (name) => !runs(name),
+    openFile: (a) => call(CHANNELS.openFile, a),
     openIn: (a) => call(CHANNELS.openIn, a),
     openInApps: () => call(CHANNELS.openInApps),
     compose: (a) => call(CHANNELS.compose, a ?? {}),
