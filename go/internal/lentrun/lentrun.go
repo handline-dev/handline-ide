@@ -79,27 +79,18 @@ func Project(top string) (string, error) {
 	return key(common), nil
 }
 
-// Snapshot is the commit the worktree at top is now: HEAD when nothing differs from it, else one commit on HEAD holding every tracked
-// and untracked file git does not ignore, made in an index of its own so the worktree's index and branch stay as they are.
-func Snapshot(top string) (string, error) {
-	head, err := git(top, nil, nil, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return "", err
-	}
-	changed, err := git(top, nil, nil, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all")
-	if err != nil || changed == "" {
-		return head, err
-	}
-	tree, err := treeOf(top)
-	if err != nil {
-		return "", err
-	}
-	return git(top, nil, nil, "commit-tree", tree, "-p", head, "-m", "A run on a lent Mac")
-}
-
 // treeOf is the tree of the worktree at dir as git add -A would stage it, written through a copy of its index (whose file stats spare
 // hashing every file again).
 func treeOf(dir string) (string, error) {
+	return withIndex(dir, func(env []string, _ string) (string, error) {
+		if _, err := git(dir, env, nil, "add", "-A", "."); err != nil {
+			return "", err
+		}
+		return git(dir, env, nil, "write-tree")
+	})
+}
+
+func withIndex(dir string, use func(env []string, scratch string) (string, error)) (string, error) {
 	index, err := git(dir, nil, nil, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
 		return "", err
@@ -117,11 +108,7 @@ func treeOf(dir string) (string, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	env := []string{"GIT_INDEX_FILE=" + own}
-	if _, err := git(dir, env, nil, "add", "-A", "."); err != nil {
-		return "", err
-	}
-	return git(dir, env, nil, "write-tree")
+	return use([]string{"GIT_INDEX_FILE=" + own}, tmp)
 }
 
 // Bundle writes to file what tips need that none of have holds, from the repo at top, and says whether there was anything to send; a
@@ -197,22 +184,29 @@ func Have(dir string) ([]string, error) {
 	return have, nil
 }
 
-// Fetch takes bundle into the clone at dir and keeps the Kept newest commits named.
+// Fetch takes bundle into the clone at dir. Reclamation waits until the run has checked out its commit.
 func Fetch(dir, bundle string) error {
-	if _, err := git(dir, nil, nil, gitrun.WithoutAutoMaintenance("fetch", "-q", bundle, "+"+Ref+"*:"+Ref+"*")...); err != nil {
-		return err
-	}
+	_, err := git(dir, nil, nil, gitrun.WithoutAutoMaintenance("fetch", "-q", bundle, "+"+Ref+"*:"+Ref+"*")...)
+	return err
+}
+
+// Prune keeps the Kept newest snapshot refs and reclaims unreachable objects. The runner holds the clone lock.
+func Prune(dir string) error {
 	out, err := git(dir, nil, nil, "for-each-ref", "--sort=-creatordate", "--format=%(refname)", Ref)
 	if err != nil {
 		return err
 	}
 	refs := strings.Split(out, "\n")
-	for i := Kept; i < len(refs); i++ {
-		if _, err := git(dir, nil, nil, "update-ref", "-d", refs[i]); err != nil {
-			return err
-		}
+	if len(refs) <= Kept {
+		return nil
 	}
-	return nil
+	if err := unname(dir, refs[Kept:]); err != nil {
+		return err
+	}
+	// This clone is disposable. Its refs and current checkout keep the objects the next run can use.
+	_, err = git(dir, nil, nil, "-c", "gc.reflogExpire=now", "-c", "gc.reflogExpireUnreachable=now",
+		"-c", "gc.cruftPacks=false", "gc", "--prune=now")
+	return err
 }
 
 // Checkout puts the clone at dir at commit exactly: what git tracks as it holds it, and no untracked file git does not ignore. Ignored

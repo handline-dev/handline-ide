@@ -51,7 +51,7 @@ func newLentRig(t *testing.T, files map[string]string) *lentRig {
 // send sends the worktree as it is now, its bundle in two pieces, and is its commit.
 func (g *lentRig) send(also ...string) string {
 	g.t.Helper()
-	commit, err := lentrun.Snapshot(g.top)
+	commit, _, err := lentrun.Snapshot(g.top)
 	if err != nil {
 		g.t.Fatal(err)
 	}

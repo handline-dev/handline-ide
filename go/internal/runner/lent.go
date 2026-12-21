@@ -187,6 +187,9 @@ func (r *Runner) lentRun(p map[string]any, notify func(string, map[string]any) b
 		end := r.lentWork(ctx, clone, wd, commit, stream, argv, ask, func(fd int, b []byte) {
 			notify("runner.output", map[string]any{"stream": stream, "fd": fd, "data": b})
 		})
+		if err := lentrun.Prune(clone); err != nil && r.cfg.Log != nil {
+			r.cfg.Log("lent run: could not reclaim space in %s: %v", clone, err)
+		}
 		end["stream"], end["end"] = stream, true
 		notify("runner.output", end)
 	}()

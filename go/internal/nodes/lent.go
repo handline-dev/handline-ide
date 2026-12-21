@@ -124,7 +124,7 @@ func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map
 	if err != nil {
 		return homeAs("%v", err)
 	}
-	commit, err := lentrun.Snapshot(top)
+	commit, omitted, err := lentrun.Snapshot(top)
 	if err != nil {
 		return homeAs("the worktree could not be taken as a commit: %v", err)
 	}
@@ -137,6 +137,17 @@ func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map
 	tips := append([]string{commit}, base.Commits()...)
 	if err := r.sendCommit(node, project, top, tips, filepath.Join(tmp, "run.bundle"), filepath.Base(tmp)); err != nil {
 		return homeAs("its clone could not take the worktree: %v", err)
+	}
+	if len(omitted) > 0 {
+		for index, name := range omitted {
+			omitted[index] = strconv.Quote(name)
+		}
+		line := "hl use: left out private untracked files: " + strings.Join(omitted, ", ") + "\n"
+		for start := 0; start < len(line); start += CopyChunk {
+			if !sendRunOutput(c, 2, []byte(line[start:min(start+CopyChunk, len(line))])) {
+				return map[string]any{"home": "the caller hung up"}
+			}
+		}
 	}
 	end := r.streamRun(c, node, name, map[string]any{"project": project, "commit": commit, "dir": rel, "argv": argv,
 		"base": map[string]any{"refs": base.Refs, "origin_head": base.OriginHead}, "identity": lentrun.Identity(top)})
@@ -266,13 +277,17 @@ func (r *Registry) streamRun(c *rpc.Conn, node, name string, params map[string]a
 				n["stream"] = id
 				return n
 			}
-			b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "lease.run.output",
-				"params": map[string]any{"fd": n["fd"], "data": n["data"]}})
-			if err == nil && !c.SendRaw(b) {
+			if !sendRunOutput(c, n["fd"], n["data"]) {
 				return nil
 			}
 		}
 	}
+}
+
+func sendRunOutput(c *rpc.Conn, fd, data any) bool {
+	line, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "lease.run.output",
+		"params": map[string]any{"fd": fd, "data": data}})
+	return err == nil && c.SendRaw(line)
 }
 
 // takePatch reads the changes of node's run stream into file, piece by piece.

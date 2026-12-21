@@ -30,11 +30,13 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	gitIn(t, repo, "init", "-q", "-b", "main")
 	gitIn(t, repo, "config", "user.name", "Test")
 	gitIn(t, repo, "config", "user.email", "test@example.invalid")
-	put(t, filepath.Join(repo, "gen.sh"), "cat a.txt\necho made > out.txt\necho warn >&2\nexit 3\n", 0o644)
+	put(t, filepath.Join(repo, "gen.sh"), "test ! -e .env || exit 9\ncat a.txt draft.go\necho made > out.txt\necho warn >&2\nexit 3\n", 0o644)
 	put(t, filepath.Join(repo, "a.txt"), "a\n", 0o644)
 	gitIn(t, repo, "add", "-A")
 	gitIn(t, repo, "commit", "-q", "-m", "first")
 	put(t, filepath.Join(repo, "a.txt"), "uncommitted\n", 0o644)
+	put(t, filepath.Join(repo, ".env"), "test-only value\n", 0o644)
+	put(t, filepath.Join(repo, "draft.go"), "package draft\n", 0o644)
 
 	heard := make(chan struct{}, 1) // the run's first output: its command is running on the runner
 	run := func(argv ...any) (map[string]any, string, error) {
@@ -69,7 +71,8 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	if err != nil || got["exit"] != float64(3) || got["files"] != float64(1) || got["home"] != nil {
 		t.Fatalf("%v %v", got, err)
 	}
-	if out != "uncommitted\nwarn\n" && out != "warn\nuncommitted\n" {
+	if !strings.HasPrefix(out, "hl use: left out private untracked files: \".env\"\n") ||
+		!strings.Contains(out, "uncommitted\npackage draft\n") || !strings.Contains(out, "warn\n") || strings.Contains(out, "test-only value") {
 		t.Fatalf("output %q", out)
 	}
 	if b, _ := os.ReadFile(filepath.Join(repo, "out.txt")); string(b) != "made\n" {
@@ -88,6 +91,22 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	}
 
 	<-heard // the first run's
+	big := filepath.Join(repo, "oversized")
+	put(t, big, "", 0o644)
+	if err := os.Truncate(big, 50_000_001); err != nil {
+		t.Fatal(err)
+	}
+	got, out, err = run("sh", "-c", "echo unexpected")
+	home, _ := got["home"].(string)
+	if err != nil || !strings.Contains(home, "untracked files exceed") || out != "" {
+		t.Fatalf("oversized snapshot should run locally: %v %q %v", got, out, err)
+	}
+	if err := os.Remove(big); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(repo, ".env")); err != nil {
+		t.Fatal(err)
+	}
 	go func() {
 		<-heard
 		_ = c.Runners[0].Kill()

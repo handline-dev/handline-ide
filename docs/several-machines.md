@@ -226,11 +226,14 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
 ## 9. A command run on another machine (`lease.run`, `go/internal/lentrun`)
 
 - **What goes:** a session on the main computer runs `hl use <run> -- <command>`, and the command runs on another machine of the
-  cluster at the session's worktree as it is now: HEAD, or one commit on HEAD holding its uncommitted and untracked files git does
-  not ignore (made in an index of its own, so the worktree's index and branch stay). That machine keeps one scratch clone per repo
+  cluster at the session's worktree as it is now: HEAD, or one commit on HEAD holding tracked changes and untracked files git does
+  not ignore. Untracked files with private names, such as `.env`, `auth.json`, `.credentials.json`, or private key extensions, stay
+  on the main computer. `hl use` lists their paths without their contents. A private file already tracked by Git goes with its
+  other tracked files. The snapshot uses its own index. That machine keeps one scratch clone per repo
   (`<home>/lent/<key>`, one key for every worktree of a repo), which the main computer sends what it lacks as an incremental git
   bundle over the link (no GitHub login there). The clone checks out exactly that commit and drops untracked files git does not
-  ignore; ignored ones (installed packages, build caches) stay for the next run. One run at a time uses a clone.
+  ignore; ignored ones (installed packages, build caches) stay for the next run. One run at a time uses a clone. As old snapshot
+  refs fall out of the 16 kept, the clone reclaims unreachable objects under the same lock.
 - **Prepare:** by what the repo holds. A lockfile at its top that changed since the clone's last install gets its own installer's
   frozen install (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lock`); Go needs nothing. Tools are found on the login
   shell's PATH of that Mac's user. The caller's environment stays on the main computer, since it holds the session's keys: a
@@ -238,7 +241,8 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
 - **What comes back:** the output, as it comes, and the exit code, in the caller's `hl use`; once the command ends, what it changed,
   added or removed in files git does not ignore is applied to the caller's worktree. What the install changed does not come back.
 - **Home:** the machine not linked or going away mid-run, lacking the command or the installer, or the command exiting 127: the
-  caller's `hl use` says why in one line and runs the command here, once. A caller that stops stops the run there.
+  caller's `hl use` says why in one line and runs the command here, once. It also runs here when the snapshot would send more than
+  50 MB or 5,000 untracked files, or contains an untracked nested Git repository. A caller that stops stops the run there.
 - **Kept:** each run is a `lent_run` event: the machine, wall minutes, exit, why it went home, and the caller's tool call that ran
   `hl use`.
 - **Placement:** `hl use heavy -- <command>` lets the main computer place the run by the cluster's `sharing` setting. Under

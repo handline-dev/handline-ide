@@ -31,9 +31,6 @@ func refuse(field, format string, a ...any) *Refusal {
 	return &Refusal{Why: fmt.Sprintf(format, a...), Field: field}
 }
 
-// secretExcludes keep secrets out of the first commit and of every later add; they go to .git/info/exclude, never to a file of the folder.
-var secretExcludes = []string{".env", ".env.*", "!.env.example", "*.pem", "*.p12", "id_rsa*", "id_ed25519*", ".DS_Store"}
-
 const (
 	InitLimit  = 4 * time.Minute // git add and commit of a big folder
 	CloneLimit = 7 * time.Minute // under hl's deadline for the call (hlclient.Timeout)
@@ -137,7 +134,7 @@ func firstCommit(ctx context.Context, path string) (branch, why string) {
 	if err != nil {
 		return "", err.Error()
 	}
-	_, err = f.WriteString("\n# secrets Handline keeps out of commits\n" + strings.Join(secretExcludes, "\n") + "\n")
+	_, err = f.WriteString("\n# secrets Handline keeps out of commits\n" + strings.Join(gitrun.SecretExcludes, "\n") + "\n")
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

@@ -54,14 +54,14 @@ func repo(t *testing.T) string {
 func TestASnapshotGoesOverABundleAndTheNextBundleSendsOnlyWhatIsNew(t *testing.T) {
 	top := repo(t)
 	head := run(t, top, "rev-parse", "HEAD")
-	if sha, err := Snapshot(top); err != nil || sha != head {
+	if sha, _, err := Snapshot(top); err != nil || sha != head {
 		t.Fatalf("a clean worktree: %q %v; want HEAD %s", sha, err, head)
 	}
 	write(t, filepath.Join(top, "a.txt"), "changed\n")
 	write(t, filepath.Join(top, "b.txt"), "new\n")
 	write(t, filepath.Join(top, "ignored", "x"), "cache\n")
 	status := run(t, top, "status", "--porcelain")
-	sha, err := Snapshot(top)
+	sha, _, err := Snapshot(top)
 	if err != nil || sha == head {
 		t.Fatalf("snapshot %q %v", sha, err)
 	}
@@ -112,7 +112,7 @@ func TestASnapshotGoesOverABundleAndTheNextBundleSendsOnlyWhatIsNew(t *testing.T
 // nextBundle sends the clone holding have a new change of top: only what it lacks goes, and it checks the change out.
 func nextBundle(t *testing.T, top, clone string, have []string) {
 	write(t, filepath.Join(top, "c.txt"), "next\n")
-	next, err := Snapshot(top)
+	next, _, err := Snapshot(top)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func nextBundle(t *testing.T, top, clone string, have []string) {
 func TestWhatARunChangesComesBackAndIgnoredFilesStay(t *testing.T) {
 	top := repo(t)
 	write(t, filepath.Join(top, "b.txt"), "b\n")
-	sha, err := Snapshot(top)
+	sha, _, err := Snapshot(top)
 	if err != nil {
 		t.Fatal(err)
 	}
