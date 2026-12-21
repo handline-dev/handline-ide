@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/kit/actor"
 )
 
 func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
@@ -34,6 +35,16 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 	if r := rpcAs(owner, "person.invite", `{"request_id":"invite"}`); gate(r) != "signin" {
 		t.Fatalf("an invite the server refused: %v", r)
 	}
+	var reservedID int64
+	if err := d.db.QueryRow("SELECT id FROM people WHERE invite_expires_at = 0").Scan(&reservedID); err != nil {
+		t.Fatalf("invite reservation: %v", err)
+	}
+	reserved := actor.Key(actor.Person, reservedID)
+	for _, raw := range rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any) {
+		if raw.(map[string]any)["key"] == reserved {
+			t.Fatal("the refused invite is visible in People")
+		}
+	}
 	if _, again, err := d.checkInvites(0); err != nil || again || reads.Load() != 0 {
 		t.Fatalf("checking with no issued invites: again %t, member reads %d, error %v", again, reads.Load(), err)
 	}
@@ -44,13 +55,9 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 		t.Fatal(err)
 	}
 	person := invite["person"].(string)
-	if r := rpcAs(owner, "subscribe", `{"topics":["people"]}`); r["result"] == nil {
-		t.Fatalf("subscribe: %v", r)
+	if person != reserved {
+		t.Fatalf("invite replay used %s, want the reserved person %s", person, reserved)
 	}
-	if !server.AcceptInvite(link.Ticket, "mina@example.com", "google") {
-		t.Fatal("browser did not accept the invite")
-	}
-	d.wakeInvites()
 	row := func(c *wsClient) map[string]any {
 		t.Helper()
 		for _, raw := range rpcAs(c, "people.list", `{}`)["result"].(map[string]any)["people"].([]any) {
@@ -62,6 +69,17 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 		t.Fatal("invitee missing from People")
 		return nil
 	}
+	if issued := row(owner); issued["join_state"] != "invited" || issued["invited_until"] != invite["expires_at"] {
+		t.Fatalf("replayed invite in People: state %v, expiry %v, want invited until %v",
+			issued["join_state"], issued["invited_until"], invite["expires_at"])
+	}
+	if r := rpcAs(owner, "subscribe", `{"topics":["people"]}`); r["result"] == nil {
+		t.Fatalf("subscribe: %v", r)
+	}
+	if !server.AcceptInvite(link.Ticket, "mina@example.com", "google") {
+		t.Fatal("browser did not accept the invite")
+	}
+	d.wakeInvites()
 	waitForInviteAcceptance(t, owner, row)
 	accepted := row(owner)
 	account, _ := accepted["account"].(map[string]any)

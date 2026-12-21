@@ -90,14 +90,15 @@ func lookView(l team.Look) map[string]any {
 	return look
 }
 
-// peopleList is people.list: every person, by key, and with each other person who is not removed the tasks that wait between them and
-// the person the reads are for (peopleWaits).
+// peopleList is people.list: people and issued invites, by key, and with each other person who is not removed the tasks that wait
+// between them and the person the reads are for (peopleWaits).
 func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 	mainOwner, mainAccount, err := e.mainAccount()
 	if err != nil {
 		return nil, err
 	}
-	rs, err := e.DB.QueryContext(context.Background(), "SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at, created_at, COALESCE(look, '') FROM people ORDER BY id")
+	rs, err := e.DB.QueryContext(context.Background(), `SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at, created_at, COALESCE(look, '')
+		FROM people WHERE invite_expires_at IS NULL OR invite_expires_at != 0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
