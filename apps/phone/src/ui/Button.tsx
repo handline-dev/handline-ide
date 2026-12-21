@@ -17,6 +17,8 @@ interface Press {
   /** A brand's own mark, drawn in its colours, in place of an icon. */
   mark?: ReactNode;
   onPress: () => void;
+  /** Pressed and held: runs in place of the press. */
+  onHold?: () => void;
   tone?: Tone;
   busy?: boolean;
   disabled?: boolean;
@@ -24,7 +26,7 @@ interface Press {
 }
 
 /** A capsule 50 high, its icon beside its word. */
-export function Button({ label, icon: Icon, mark, onPress, tone = 'plain', busy = false, disabled = false, style }: Press) {
+export function Button({ label, icon: Icon, mark, onPress, onHold, tone = 'plain', busy = false, disabled = false, style }: Press) {
   const theme = useTheme();
   const { ground, ink } = look(theme, tone);
   return (
@@ -34,6 +36,7 @@ export function Button({ label, icon: Icon, mark, onPress, tone = 'plain', busy 
       accessibilityState={{ busy, disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={onPress}
+      onLongPress={onHold}
       style={({ pressed }) => [s.capsule, { backgroundColor: ground, opacity: pressed || (disabled && !busy) ? 0.5 : 1 }, style]}
     >
       {busy ? <ActivityIndicator color={ink} /> : (mark ?? (Icon && <Icon size={20} color={ink} />))}

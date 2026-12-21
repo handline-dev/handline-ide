@@ -2,6 +2,7 @@
 import { RpcError, type HangPlace, type Proposal } from '@handline/client';
 import { useState } from 'react';
 import { classify, isSettled, sentence } from '#src/errors.ts';
+import { useData } from '#src/provider.ts';
 import { useProposals } from '#src/read.ts';
 import { usePending, useWrite } from '#src/write.ts';
 
@@ -18,20 +19,28 @@ function placeTaken({ subject, hang_place }: Asked, e: unknown): boolean {
   return (e.data?.proposal as Proposal | undefined)?.subject === subject;
 }
 
+type Decision = 'approve' | 'reject';
+/** An answer's words by what they answer, until it is taken. */
+const notes = new Map<string, string>();
+
 /** The answers of proposal `id`. An Allow names the subject proposal.list showed; one the daemon refuses as changed since leaves `changed`
  * set, so a changed proposal is opened and read before it is allowed. `asked` is an answer given anywhere, until the list shows it.
- * `noPlace`: a thing to hang has no free place now, so it cannot be allowed. */
+ * `noPlace`: a thing to hang has no free place now, so it cannot be allowed. `keptNote` gives the words of a refused answer. */
 export function useProposalAnswer(id: number) {
+  const { daemon } = useData();
+  const keyOf = (decision: Decision) => `${daemon}:${id}:${decision}`;
   const decide = useWrite('proposal.decide');
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
   const [changed, setChanged] = useState(false);
   const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
   const noPlace = !!listed?.hang?.place_error;
-  /** `worktrees`: the person's answer for each retire step whose worktree holds work. `place`: where the screen said a thing will hang. */
+  /** `worktrees`: the person's answer for each retire step whose worktree holds work. `place`: where the screen said a thing will hang.
+   * `note`: their words to the agent. */
   const answer = async (
-    decision: 'approve' | 'reject',
-    { worktrees = {}, place }: { worktrees?: Record<string, 'save' | 'force'>; place?: HangPlace } = {},
+    decision: Decision,
+    { worktrees = {}, place, note }: { worktrees?: Record<string, 'save' | 'force'>; place?: HangPlace; note?: string } = {},
   ): Promise<AnswerEnd> => {
+    if (note !== undefined) notes.set(keyOf(decision), note); // until it is taken: a refusal gives the words back, an emptied box none
     const allow = decision === 'approve';
     const subject = listed?.subject;
     try {
@@ -41,7 +50,9 @@ export function useProposalAnswer(id: number) {
         ...(allow && listed ? { subject } : {}),
         ...(allow && Object.keys(worktrees).length ? { worktrees } : {}),
         ...(allow && place ? { hang_place: place } : {}),
+        ...(note && { note }),
       });
+      notes.delete(keyOf(decision));
       return { end: 'taken' };
     } catch (e) {
       if (placeTaken({ subject, hang_place: place }, e)) return { end: 'moved' };
@@ -54,5 +65,5 @@ export function useProposalAnswer(id: number) {
       return { end: 'refused', said: isSettled(e) ? null : sentence(f), onStep: f.kind === 'refused' && !f.gate };
     }
   };
-  return { listed, asked, changed, noPlace, answer };
+  return { listed, asked, changed, noPlace, answer, keptNote: (decision: Decision) => notes.get(keyOf(decision)) };
 }

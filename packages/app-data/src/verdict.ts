@@ -8,7 +8,7 @@ export interface Verdict {
   ok: boolean;
   /** The comment of the Ready it answers: the daemon refuses it once a newer result has replaced that one. */
   ready: number;
-  /** A Send back's words, as they show while it is on its way. */
+  /** The words that go with it, as they show while it is on its way; an Approve's may be empty. */
   said: string;
 }
 /** A verdict on its way: pressed, not yet in the task as read. */
@@ -45,8 +45,9 @@ export function useVerdict(task: number) {
     mutationFn: async ({ confirm, note, ...v }: Pressed & { task: number }) => {
       if (!(await confirm())) return false;
       const params = { task, ready: v.ready };
+      const words = note?.() ?? v.said;
       // A refusal (a newer result came) reads the task again too.
-      await (v.ok ? ok(params) : redo({ ...params, note: note?.() ?? v.said })).finally(again);
+      await (v.ok ? ok({ ...params, ...(words && { note: words }) }) : redo({ ...params, note: words })).finally(again);
       return true;
     },
   });

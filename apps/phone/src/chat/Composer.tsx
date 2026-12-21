@@ -1,5 +1,5 @@
 import { ArrowUp, Plus, RotateCw, Square, X } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useDraft } from '@handline/app-data';
 import { useBox, usePictures } from '#src/chat/pictures.ts';
@@ -10,6 +10,8 @@ interface Props {
   /** Whose unsent words and pictures it holds: an agent's key, or `task:<id>`. */
   box: string;
   placeholder: string;
+  /** Words it opens with when it holds none. */
+  initial?: string;
   onSend: (text: string, pictures: string[]) => void;
   /** Shows Stop in place of Send while nothing is written. */
   stop?: () => void;
@@ -19,23 +21,44 @@ interface Props {
   autoFocus?: boolean;
   /** False where an answer takes words alone. */
   withPictures?: boolean;
+  /** Sends with nothing written too. */
+  mayBeEmpty?: boolean;
+  /** Inside content that has its own margins. */
+  flush?: boolean;
 }
 
 /** The box a person writes in: + for pictures, the words, and one round button. */
-export function Composer({ box: name, placeholder, onSend, stop, above, sendAs, autoFocus = false, withPictures = true }: Props) {
+export function Composer(p: Props) {
+  const {
+    box: name,
+    placeholder,
+    initial,
+    onSend,
+    stop,
+    above,
+    sendAs,
+    autoFocus = false,
+    withPictures = true,
+    mayBeEmpty = false,
+    flush = false,
+  } = p;
   const theme = useTheme();
   const box = useBox(name);
   const [text, setText] = useDraft(box);
   const pictures = usePictures(box);
+  useEffect(() => {
+    if (initial && !text) setText(initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const empty = !text.trim() && !pictures.drafts.length;
-  const disabled = empty || pictures.busy;
+  const disabled = (empty && !mayBeEmpty) || pictures.busy;
   const press = () => {
     onSend(text.trim(), pictures.ids);
     setText('');
     pictures.clear();
   };
   return (
-    <View style={[s.bar, { borderColor: theme.line, backgroundColor: theme.bg }]}>
+    <View style={[s.bar, { borderColor: theme.line, backgroundColor: theme.bg }, flush && s.flush]}>
       {above}
       {pictures.drafts.length > 0 && (
         <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={s.pictures}>
@@ -100,6 +123,7 @@ function Picture({ draft, retry, remove }: { draft: Draft; retry: () => void; re
 
 const s = StyleSheet.create({
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
+  flush: { borderTopWidth: 0, paddingHorizontal: 0, paddingVertical: 0 },
   line: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   box: {
     flex: 1,

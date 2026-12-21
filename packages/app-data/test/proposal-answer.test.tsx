@@ -25,6 +25,33 @@ it('an Allow names the subject that was shown; a Deny names none', async () => {
   expect(allow).toMatchObject({ proposal: 4, decision: 'approve', subject: 's1', worktrees: { ui: 'save' } });
   expect(deny).not.toHaveProperty('subject');
   expect(deny).not.toHaveProperty('worktrees');
+  expect(deny).not.toHaveProperty('note');
+});
+
+it('words go with either answer; a refused one gives them back, for that answer alone', async () => {
+  let full = true;
+  const { stub, v } = await screen(() => {
+    if (full) throw refuse('no room', 'limit');
+    return {};
+  });
+  await act(() => v.get().answer('approve', { note: 'once only' }));
+  expect(v.get().keptNote('approve')).toBe('once only');
+  expect(v.get().keptNote('reject')).toBeUndefined();
+  await act(() => v.get().answer('approve'));
+  expect(v.get().keptNote('approve')).toBe('once only'); // a short press has no box to empty
+  await act(() => v.get().answer('approve', { note: '' }));
+  expect(v.get().keptNote('approve')).toBe('');
+  full = false;
+  await act(() => v.get().answer('approve', { note: 'once only' }));
+  expect(v.get().keptNote('approve')).toBeUndefined();
+  await act(() => v.get().answer('reject', { note: 'after the release' }));
+  expect(stub.calls.filter((c) => c.method === 'proposal.decide').map((c) => (c.params as { note?: string }).note)).toEqual([
+    'once only',
+    undefined,
+    undefined,
+    'once only',
+    'after the release',
+  ]);
 });
 
 it('one changed since it was shown stays off; another no is said in its words', async () => {

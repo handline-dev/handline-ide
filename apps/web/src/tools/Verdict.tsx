@@ -55,7 +55,7 @@ export function Verdict({
       go: SEND_BACK.label,
       icon: <Undo2 />,
       required: false,
-      initial: keptNote(),
+      initial: keptNote('back'),
     }).then((lead) => {
       if (lead === undefined) return;
       const sent = drafts.now();
@@ -78,7 +78,7 @@ export function Verdict({
       go: SEND_BACK.label,
       icon: <Undo2 />,
       required: true,
-      initial: keptNote(),
+      initial: keptNote('back'),
     }).then((words) => words && sendBack(words));
   // In a title line, small, so the title keeps its room.
   const size = bare ? 'sm' : 'md';

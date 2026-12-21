@@ -1,23 +1,17 @@
-import { Check, MessageCircle, Play, Undo2, X } from 'lucide-react-native';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Check, MessageCircle, Play, Undo2 } from 'lucide-react-native';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { renderRefs, toRefs, withImages } from '@handline/app-core/shared';
 import { foundersTurn, openAsks, SEND_BACK, turnReply } from '@handline/app-core/tasks';
-import { knownAttachments, useDirectory, useDraft, useNameOf, useVerdictPress, useWrite, why } from '@handline/app-data';
+import { useDraft, useNameOf, usePendingVerdicts, useVerdictPress, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { useBox } from '#src/chat/pictures.ts';
 import { Composer } from '#src/chat/Composer.tsx';
 import { unanswered } from '#src/keptAnswers.ts';
 import { Button, RoundButton } from '#src/ui/Button.tsx';
+import { BoxHead, NoteBox, useWords } from '#src/ui/NoteBox.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
-import { Txt } from '#src/ui/Txt.tsx';
-
-const uploads = (ids: string[]) => {
-  const known = knownAttachments(ids);
-  return ids.map((id) => ({ id, name: known.find((a) => a.id === id)?.name ?? '' }));
-};
 
 /** The answers of a task at the foot of its screen: Approve or Send back, Run for a draft, else the box that answers the person's turn or
  *  comments. */
@@ -25,12 +19,13 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   const me = useMe();
   const nameOf = useNameOf();
   const theme = useTheme();
-  const [writing, setWriting] = useState<'comment' | 'back' | null>(null);
+  const [writing, setWriting] = useState<'comment' | 'back' | 'approve' | null>(null);
   const isReady = !!t.review?.ready;
   const draft = t.state === 'draft';
   const turn = foundersTurn(t, me) ? t.turns?.at(-1) : undefined;
   const close = () => setWriting(null);
   if (writing === 'back' && isReady) return <SendBackBox t={t} close={close} />;
+  if (writing === 'approve' && isReady) return <ApproveBox t={t} close={close} />;
   if (writing || !(isReady || draft)) {
     const placeholder = writing || !turn ? `Comment to ${nameOf(t.to)}` : `Your answer to ${nameOf(turn.by)}`;
     return (
@@ -46,31 +41,27 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   return (
     <View style={s.bar}>
       <RoundButton label={`Comment to ${nameOf(t.to)}`} icon={MessageCircle} onPress={() => setWriting('comment')} />
-      {isReady ? <Verdict t={t} back={() => setWriting('back')} /> : <Run t={t} />}
-    </View>
-  );
-}
-
-function BoxHead({ icon, label, close }: { icon: ReactNode; label: string; close: () => void }) {
-  return (
-    <View style={s.head}>
-      {icon}
-      <Txt kind="sub" tone="muted" style={s.fill} numberOfLines={1}>
-        {label}
-      </Txt>
-      <RoundButton label="Cancel" icon={X} size={28} onPress={close} />
+      {isReady ? <Verdict t={t} write={setWriting} /> : <Run t={t} />}
     </View>
   );
 }
 
 const refusedPress = (e: unknown) => notice(why(e));
 
-function Verdict({ t, back }: { t: TaskDetail; back: () => void }) {
+function Verdict({ t, write }: { t: TaskDetail; write: (answer: 'back' | 'approve') => void }) {
   const { approve } = useVerdictPress(t, { refused: refusedPress });
+  const given = usePendingVerdicts().has(t.id); // a second answer meanwhile is none, and its words would be lost
   return (
     <>
-      <Button label={SEND_BACK.label} icon={Undo2} onPress={back} style={s.fill} />
-      <Button label="Approve" icon={Check} tone="primary" onPress={approve} style={s.fill} />
+      <Button label={SEND_BACK.label} icon={Undo2} onPress={() => write('back')} style={s.fill} />
+      <Button
+        label="Approve"
+        icon={Check}
+        tone="primary"
+        onPress={approve}
+        onHold={given ? undefined : () => write('approve')}
+        style={s.fill}
+      />
     </>
   );
 }
@@ -83,35 +74,35 @@ function Run({ t }: { t: TaskDetail }) {
 }
 
 function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
-  const dir = useDirectory();
   const nameOf = useNameOf();
-  const theme = useTheme();
-  const box = `back:${t.id}`;
-  const keptIn = useBox(box);
-  const [draft, setDraft] = useDraft(keptIn);
   const { keptNote, sendBack } = useVerdictPress(t, { pressed: close, refused: refusedPress });
-  // The words of one that did not go (an Undo, a refusal) are in the box again.
-  useEffect(() => {
-    const words = keptNote();
-    if (words && !draft) setDraft(renderRefs(dir, words));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const label = SEND_BACK.to(nameOf(t.to));
-  const send = (text: string, ids: string[]) => {
-    const pictures = uploads(ids);
-    const words = withImages(toRefs(dir, text), pictures);
-    sendBack(words);
-  };
   return (
-    <Composer
-      box={box}
-      placeholder={SEND_BACK.hint}
-      above={<BoxHead icon={<Undo2 size={16} color={theme.muted} />} label={label} close={close} />}
-      autoFocus
-      onSend={send}
-      sendAs={({ press, disabled }) => (
-        <Button label={SEND_BACK.label} icon={Undo2} tone="primary" disabled={disabled} onPress={press} style={s.send} />
-      )}
+    <NoteBox
+      box={`back:${t.id}`}
+      head={SEND_BACK.to(nameOf(t.to))}
+      hint={SEND_BACK.hint}
+      label={SEND_BACK.label}
+      icon={Undo2}
+      kept={keptNote('back')}
+      send={sendBack}
+      close={close}
+    />
+  );
+}
+
+function ApproveBox({ t, close }: { t: TaskDetail; close: () => void }) {
+  const { keptNote, approveWith } = useVerdictPress(t, { pressed: close, refused: refusedPress });
+  return (
+    <NoteBox
+      box={`approve:${t.id}`}
+      head="Approve with a note"
+      hint="Anything to add"
+      label="Approve"
+      icon={Check}
+      kept={keptNote('approve')}
+      send={approveWith}
+      close={close}
+      mayBeEmpty
     />
   );
 }
@@ -119,7 +110,7 @@ function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
 function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; autoFocus: boolean; sent: () => void }) {
   const { t, placeholder, above, autoFocus, sent } = p;
   const me = useMe();
-  const dir = useDirectory();
+  const wordsOf = useWords();
   const box = `task:${t.id}`;
   const keptIn = useBox(box);
   const [, setDraft] = useDraft(keptIn);
@@ -128,8 +119,7 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
   const send = (text: string, ids: string[]) => {
     const asked = foundersTurn(t, me) && !t.review?.ready && turnReply(t)?.text.includes(`<@${me}>`);
     const answers = asked ? openAsks(t, me).map((r) => r.id) : [];
-    const pictures = uploads(ids);
-    const words = withImages(toRefs(dir, text), pictures);
+    const words = wordsOf(text, ids);
     // Refused, the box gets its words back; one with no answer yet is kept and goes again.
     add.mutateAsync({ task: t.id, text: words }).catch((e: unknown) => {
       if (!unanswered(e)) setDraft((d) => d || text);
@@ -143,6 +133,4 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
 const s = StyleSheet.create({
   fill: { flex: 1 },
   bar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
-  send: { height: 40, paddingHorizontal: 14 },
 });

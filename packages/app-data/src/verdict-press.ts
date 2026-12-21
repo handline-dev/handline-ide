@@ -6,18 +6,23 @@ import { useData } from '#src/provider.ts';
 import { undoable } from '#src/undo.ts';
 import { useVerdict } from '#src/verdict.ts';
 
-/** A Send back's words by what they answer, until it is sent. */
+/** An answer's words by what they answer, until it is sent. */
 const notes = new Map<string, string>();
 
-/** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `note` read as it goes), `approve`.
- * `keptNote` gives a Send back's words that did not go (an Undo, a refusal). `pressed` runs at each press, `refused` takes the daemon's no. */
+/** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `note` read as it goes), `approve`,
+ * `approveWith` words. `keptNote` gives the words of such an answer that did not go (an Undo, a refusal). `pressed` runs at each press, `refused` takes the daemon's no. */
 export function useVerdictPress(
   t: Pick<TaskDetail, 'id' | 'title' | 'review'>,
   { pressed, refused }: { pressed?: () => void; refused: (e: unknown) => void },
 ) {
   const { daemon } = useData();
   const { answer } = useVerdict(t.id);
-  const key = `${daemon}:${t.id}`;
+  const keyOf = (answer: 'back' | 'approve') => `${daemon}:${t.id}:${answer}`;
+  /** An answer went: words kept for either one were about the result it answered. */
+  const forget = () => {
+    notes.delete(keyOf('back'));
+    notes.delete(keyOf('approve'));
+  };
   const press = (p: { ok: boolean; said?: string; note?: () => string; then?: () => void }) => {
     answer({
       ok: p.ok,
@@ -32,16 +37,21 @@ export function useVerdictPress(
     pressed?.();
   };
   const sendBack = (words: string, note = () => words, then = () => {}) => {
-    notes.set(key, words); // until it is sent: an Undo or a refusal gives the words back
+    notes.set(keyOf('back'), words); // until it is sent: an Undo or a refusal gives the words back
     press({
       ok: false,
       said: note(),
       note,
       then: () => {
-        notes.delete(key);
+        forget();
         then();
       },
     });
   };
-  return { keptNote: () => notes.get(key), sendBack, approve: () => press({ ok: true }) };
+  const approve = (words = '') => press({ ok: true, said: words, then: forget });
+  const approveWith = (words: string) => {
+    notes.set(keyOf('approve'), words);
+    approve(words);
+  };
+  return { keptNote: (answer: 'back' | 'approve') => notes.get(keyOf(answer)), sendBack, approve: () => approve(), approveWith };
 }

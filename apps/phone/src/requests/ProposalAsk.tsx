@@ -9,6 +9,7 @@ import type { HangPlace, Proposal } from '@handline/client';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Pager } from '#src/ui/Pictures.tsx';
+import { NoteBox } from '#src/ui/NoteBox.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -208,31 +209,60 @@ function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick?: (w: Worktre
   );
 }
 
-/** Deny, and Allow or Run; a refusal is said. `flush`: inside content that has its own margins. `place`: where the screen says a
- *  thing will hang. */
+/** Deny, and Allow or Run, each held to add words; a refusal is said. `flush`: inside content that has its own margins. `place`: where the
+ *  screen says a thing will hang. */
 export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boolean; place?: HangPlace }) {
   const { id, worktrees, flush = false, place } = b;
-  const { listed, asked, changed, noPlace, answer } = useProposalAnswer(id);
+  const { listed, asked, changed, noPlace, answer, keptNote } = useProposalAnswer(id);
   const [pressed, setPressed] = useState<'approve' | 'reject' | null>(null);
+  const [writing, setWriting] = useState<'approve' | 'reject' | null>(null);
   const run = listed?.kind === 'run';
-  const press = async (decision: 'approve' | 'reject') => {
+  const allow = run ? { label: 'Run', icon: Play } : { label: 'Allow', icon: Check };
+  const deny = { label: 'Deny', icon: X };
+  const press = async (decision: 'approve' | 'reject', note?: string) => {
+    setWriting(null);
     setPressed(decision);
-    const r = await answer(decision, { worktrees, place });
+    const r = await answer(decision, { worktrees, place, note });
     setPressed(null);
     if (r.end === 'changed') notice('Proposal changed · open it first');
     else if (r.end === 'refused' && r.said) notice(r.said);
   };
   const busy = asked ?? pressed;
+  if (writing) {
+    const { label, icon } = writing === 'approve' ? allow : deny;
+    return (
+      <NoteBox
+        box={`${writing}:proposal:${id}`}
+        head={`${label} with a note`}
+        hint="Anything to add"
+        label={label}
+        icon={icon}
+        kept={keptNote(writing)}
+        send={(words) => void press(writing, words)}
+        close={() => setWriting(null)}
+        mayBeEmpty
+        withPictures={false}
+        flush={flush}
+      />
+    );
+  }
   return (
     <View style={[s.bar, flush && s.flush]}>
-      <Button label="Deny" icon={X} busy={busy === 'reject'} disabled={!!busy} onPress={() => void press('reject')} style={s.fill} />
       <Button
-        label={run ? 'Run' : 'Allow'}
-        icon={run ? Play : Check}
+        {...deny}
+        busy={busy === 'reject'}
+        disabled={!!busy}
+        onPress={() => void press('reject')}
+        onHold={() => setWriting('reject')}
+        style={s.fill}
+      />
+      <Button
+        {...allow}
         tone="primary"
         busy={busy === 'approve'}
         disabled={!!busy || !listed || changed || noPlace}
         onPress={() => void press('approve')}
+        onHold={() => setWriting('approve')}
         style={s.fill}
       />
     </View>
