@@ -30,13 +30,18 @@ test('an office keeps what was offered till a change arranges it, then keeps tha
   const get = () => client.call('office.get', { workspace });
   assert.deepEqual(await get(), { ...(await get()), version: 0, arranged: false, layout: null });
   await client.call('office.offer', { workspace, layout: layout(4), request_id: 'o-1' });
+  assert.deepEqual(await get(), { ...(await get()), version: 0, arranged: false, layout: layout(4) });
   await client.call('office.offer', { workspace, layout: layout(4), request_id: 'o-2' });
+  assert.equal((await get()).version, 0);
+  await client.call('office.offer', { workspace, layout: layout(5), request_id: 'o-3' });
   assert.equal((await get()).version, 1);
-  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'move', piece: 'p1', by: [2, 1] }], request_id: 'o-3' });
-  await client.call('office.offer', { workspace, layout: layout(5), request_id: 'o-4' });
+  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'move', piece: 'p1', by: [2, 1] }], request_id: 'o-4' });
+  await client.call('office.offer', { workspace, layout: layout(6), request_id: 'o-5' });
   const now = await get();
-  assert.deepEqual([now.version, now.arranged, now.layout?.w, now.layout?.pieces[0].shift], [2, true, 4, [2, 1]]);
-  await until(() => seen.filter((e) => e.type === 'office.changed').length === 2, 'office.changed');
+  assert.deepEqual([now.version, now.arranged, now.layout?.w, now.layout?.pieces[0].shift], [2, true, 5, [2, 1]]);
+  const versions = () => seen.filter((e) => e.type === 'office.changed').map((e) => e.data?.version);
+  await until(() => versions().length >= 3, 'office.changed');
+  assert.deepEqual(versions(), [0, 1, 2]);
   client.close();
 });
 
@@ -51,14 +56,14 @@ test('a change places a kind, refuses one onto another, its undo puts the office
   });
   const placed = await client.call('office.change', {
     workspace,
-    base: 1,
+    base: 0,
     ops: [{ op: 'place', kind: 'sofa', at: [5, 5] }],
     request_id: 'o-2',
   });
   assert.deepEqual(placed.placed, ['p2']);
   const onIt = client.call('office.change', {
     workspace,
-    base: 2,
+    base: 1,
     ops: [{ op: 'place', kind: 'sofa', at: [6, 5] }],
     dry_run: true,
     request_id: 'o-3',
@@ -84,17 +89,17 @@ test('a thing hangs on a board as the founder, a full easel refuses another, and
   const easel = { id: 'p2', kind: 'easel', args: {}, shift: [0, 0], solid: [], bounds: { x0: 2, z0: 0, x1: 2.4, z1: 0.3 } };
   await client.call('office.offer', { workspace, layout: { ...layout(4), pieces: [...layout(4).pieces, easel] }, request_id: 'h-1' });
   const pin = { kind: 'picture' as const, ref: 'a1', title: 'Plan' };
-  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'hang', piece: 'p2', pin }], request_id: 'h-2' });
+  await client.call('office.change', { workspace, base: 0, ops: [{ op: 'hang', piece: 'p2', pin }], request_id: 'h-2' });
   const hung = (await client.call('office.get', { workspace })).layout?.pieces[1].pins;
   assert.deepEqual(
     hung?.map((p) => [p.id, p.kind, p.by]),
     [['h1', 'picture', 'human']],
   );
   await assert.rejects(
-    client.call('office.change', { workspace, base: 2, ops: [{ op: 'hang', piece: 'p2', pin }], request_id: 'h-3' }),
+    client.call('office.change', { workspace, base: 1, ops: [{ op: 'hang', piece: 'p2', pin }], request_id: 'h-3' }),
     /full/,
   );
-  await client.call('office.change', { workspace, base: 2, ops: [{ op: 'unhang', piece: 'p2', pin_id: 'h1' }], request_id: 'h-4' });
+  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'unhang', piece: 'p2', pin_id: 'h1' }], request_id: 'h-4' });
   assert.deepEqual((await client.call('office.get', { workspace })).layout?.pieces[1].pins, []);
   client.close();
 });
@@ -222,9 +227,9 @@ test('a placed desk takes the first seat no desk has, and the desks after a remo
   await client.call('office.offer', { workspace, layout: { ...layout(6), d: 6, floor, pieces, next: 3 }, request_id: 's-1' });
   const seats = async () =>
     Object.fromEntries((await client.call('office.get', { workspace })).layout!.pieces.map((p) => [p.id, p.args.seat]));
-  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'place', kind: 'desk', at: [4, 4] }], request_id: 's-2' });
+  await client.call('office.change', { workspace, base: 0, ops: [{ op: 'place', kind: 'desk', at: [4, 4] }], request_id: 's-2' });
   assert.deepEqual(await seats(), { p1: 0, p2: 2, p3: 3, p4: 1 });
-  await client.call('office.change', { workspace, base: 2, ops: [{ op: 'remove', piece: 'p2' }], request_id: 's-3' });
+  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'remove', piece: 'p2' }], request_id: 's-3' });
   assert.deepEqual(await seats(), { p1: 0, p3: 2, p4: 1 });
   client.close();
 });
@@ -239,10 +244,10 @@ test('a turn turns a piece a quarter clockwise as shown about its square, three 
   const turn = (base: number, piece: string, id: string) =>
     client.call('office.change', { workspace, base, ops: [{ op: 'turn', piece }], request_id: id });
   const sofa = async () => (await client.call('office.get', { workspace })).layout!.pieces[0];
-  const done = await turn(1, 'p1', 'o-2');
+  const done = await turn(0, 'p1', 'o-2');
   const centre = 1.5 * 0.367;
   assert.deepEqual([(await sofa()).turn, (await sofa()).pivot], [1, [centre, centre]]);
-  await assert.rejects(turn(2, 'p2', 'o-3'), /p2 does not turn/);
+  await assert.rejects(turn(1, 'p2', 'o-3'), /p2 does not turn/);
   await client.call('office.undo', { workspace, change: Number(done.change), request_id: 'o-4' });
   const back = await sofa();
   assert.deepEqual([back.turn, back.pivot], [undefined, undefined]);
@@ -252,7 +257,7 @@ test('a turn turns a piece a quarter clockwise as shown about its square, three 
   await flipped.client.start();
   const ws = flipped.daemon.spaces.list()[0].key;
   await flipped.client.call('office.offer', { workspace: ws, layout: offered(true), request_id: 'f-1' });
-  await flipped.client.call('office.change', { workspace: ws, base: 1, ops: [{ op: 'turn', piece: 'p1' }], request_id: 'f-2' });
+  await flipped.client.call('office.change', { workspace: ws, base: 0, ops: [{ op: 'turn', piece: 'p1' }], request_id: 'f-2' });
   assert.equal((await flipped.client.call('office.get', { workspace: ws })).layout!.pieces[0].turn, 3);
   flipped.client.close();
 });
@@ -271,7 +276,7 @@ test('a turn is refused where the turned piece would stand on another', async ()
     bounds: { x0: 0.85, z0: 0.5, x1: 1.1, z1: 0.9 },
   };
   await client.call('office.offer', { workspace, layout: { ...layout(4), pieces: [strip, box], next: 2 }, request_id: 'o-1' });
-  const turn = client.call('office.change', { workspace, base: 1, ops: [{ op: 'turn', piece: 'p1' }], request_id: 'o-2' });
+  const turn = client.call('office.change', { workspace, base: 0, ops: [{ op: 'turn', piece: 'p1' }], request_id: 'o-2' });
   await assert.rejects(turn, /p1 would stand on something/);
   client.close();
 });

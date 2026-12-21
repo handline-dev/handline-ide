@@ -74,13 +74,15 @@ export class FakeOffices {
         return this.office({ ws, k, actor, owner });
       case 'office.changes':
         return { changes: k.changes.slice(0, typeof p.limit === 'number' ? p.limit : undefined) };
-      case 'office.offer':
+      case 'office.offer': {
         if (!owner) throw refused({ gate: 'role', reason: 'only the founder offers an office' });
         if (k.arranged) return ok('The office is arranged; it stays as it is.');
         if (JSON.stringify(k.offered) === JSON.stringify(p.layout)) return ok('The office is kept as drawn.');
+        const version = k.offered === null && k.version === 0 ? 0 : k.version + 1;
         k.offered = p.layout as OfficeLayout;
-        k.generation = k.version + 1;
-        return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is kept as drawn.'));
+        k.generation = version;
+        return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is kept as drawn.'), version);
+      }
       case 'office.reset':
         if (!owner) throw refused({ gate: 'role', reason: 'only the founder resets an office' });
         if (k.arranged) k.aside = { arranged: k.arranged, declined: k.declined, generation: k.generation };
@@ -279,8 +281,12 @@ export class FakeOffices {
     return this.moved({ ws, k, what: { change: id, by, said: '' } }, { version: k.version + 1, change: id });
   }
 
-  private moved<T>({ ws, k, what }: { ws: string; k: Kept; what: { change: number | null; by: string; said: string } }, answer: T): T {
-    k.version++;
+  private moved<T>(
+    { ws, k, what }: { ws: string; k: Kept; what: { change: number | null; by: string; said: string } },
+    answer: T,
+    version = k.version + 1,
+  ): T {
+    k.version = version;
     this.host.emit('office', 'office.changed', { data: { workspace: ws, version: k.version, aside: k.aside !== null, ...what } });
     return answer;
   }
