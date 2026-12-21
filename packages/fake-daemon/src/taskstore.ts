@@ -3,28 +3,18 @@ import type { FakeInbox } from '#src/inbox.ts';
 import type { Script } from '#src/script.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import { TASK_STATE_GROUPS } from '@handline/contract';
-import type {
-  HistoryRow,
-  LineAnswer,
-  Lesson,
-  Comment,
-  Task,
-  TaskClock,
-  TaskDetail,
-  TaskLook,
-  TaskPR,
-  TimeSegment,
-} from '@handline/contract';
+import type { HistoryRow, Lesson, Task, TaskDetail, TaskLook } from '@handline/contract';
 import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
-import type { SeedCommit } from '#src/taskchanges.ts';
+import { taskFields, type Row } from '#src/taskrow.ts';
 import { invalidParams } from '#src/errors.ts';
-import { OWNER } from '#src/names.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
 import { lineFields } from '#src/tasklines.ts';
+
+export type { Row } from '#src/taskrow.ts';
 
 export class TaskFailure extends Error {
   code: 'not_found' | 'refused' | 'bad_request';
@@ -47,44 +37,6 @@ export interface Host {
   /** The waited tasks put off, with their Later (putOffTasks). */
   putOffTasks(): Map<number, { until?: string; after_task?: number }>;
 }
-export type Row = Task & {
-  body: string;
-  comments?: Comment[];
-  notes?: { at: string; who: string; text: string }[]; // the notes it was sent back with
-  turnLog?: { at: string; who: string; text: string; turn: 'push' | 'pop'; comment?: number }[]; // turns pushed (`by → to`, the ask) and given back (`from → to`)
-  turnFrom?: string; // the time the founder's turn on top is dated from
-  asked?: number[]; // the comments each turn to the founder was given or moved to, kept after the turn is gone (the daemon's turn events)
-  handoffLog?: { at: string; who: string; text: string }[]; // handoffs (`from → to`, the note)
-  blockers: { task: number; reason: string; at?: string }[];
-  /** A todo the founder opened for themselves: it asks them nothing, so it does not wait on them. */
-  own?: boolean;
-  clock?: TaskClock | null;
-  /** The working session's to-do list; task.get serves it, and leaves it out when there is none. */
-  todo?: TaskDetail['todo'];
-  /** What task.time answers for it when it is not the plain queued-then-working of its delivery. */
-  segments?: TimeSegment[];
-  /** Story points; task.time serves it. */
-  estimate?: number | null;
-  /** What changed, oldest first; task.history answers it newest first. */
-  history?: HistoryRow[];
-  /** How a story's sub-task stands with the founder (TaskDetail.review); a seed makes one Ready. */
-  review?: TaskDetail['review'];
-  /** The commits that name it in their subject (task.changes), oldest first; a seed sets them. */
-  commits?: SeedCommit[];
-  /** What the task and its sub-tasks cost (TaskDetail.spend); a seed sets it. Only task.get serves it: a list row and a change notice carry none. */
-  spend?: TaskDetail['spend'];
-  /** Its pull request as GitHub has it (task.pr); a seed sets it. Without it a task that names one reads as gh logged out. */
-  pull?: TaskPR;
-  /** Its done lines, and the lines of its parent it covers; a seed sets them. */
-  lines?: { n: number; text: string }[];
-  covers?: number[];
-  /** The parent's lines its newest finish answered (TaskDetail.answers); a seed sets them. */
-  answers?: LineAnswer[];
-};
-
-/** The person a request opened by `from` is from; null for an agent's, whose row names the person itself (requested_by). */
-const personKey = (from: string) => (from === OWNER || /^p\d+$/.test(from) ? from : null);
-
 export class TaskStore {
   protected held: Row[] | null = null;
   private putting = false;
@@ -241,37 +193,14 @@ export class TaskStore {
     return this.putOff.get(id);
   }
   protected view(row: Row): Task {
-    const {
-      body: _b,
-      comments: _m,
-      notes: _n,
-      blockers,
-      clock,
-      estimate: _e,
-      todo: _todo,
-      spend: _spend,
-      pull: _pull,
-      own: _own,
-      turnLog: _turnLog,
-      asked: _asked,
-      turnFrom: _turnFrom,
-      handoffLog: _handoffLog,
-      segments: _segments,
-      history: _history,
-      review: _review,
-      commits: _commits,
-      lines: _lines,
-      covers: _covers,
-      answers: _answers,
-      ...t
-    } = row;
-    const ended = t.state === 'done' || t.state === 'discarded';
+    const { blockers, clock } = row;
+    const ended = row.state === 'done' || row.state === 'discarded';
     const fresh = (row.comments ?? []).filter(
       (m) => m.author !== 'human' && m.id > (this.seenUpto.get(row.id) ?? 0) && !tempComment(this.host.sessions, row, m),
     );
     const opener = this.draftOpener(row);
     return {
-      ...t,
+      ...taskFields(row),
       ...(opener ? { acting: opener } : {}),
       unread: fresh.length,
       first_unread: fresh.length ? Math.min(...fresh.map((m) => m.id)) : null,
@@ -279,8 +208,6 @@ export class TaskStore {
       waits: blockers.map((b) => ({ task: b.task, open: this.open(b.task) })),
       waiting: this.waiting(row),
       time: ended ? null : (clock ?? null),
-      spent_usd: _spend?.usd ?? null,
-      requested_by: t.my_request ? (t.requested_by ?? personKey(t.from)) : null,
     };
   }
   /** As the daemon: what a client reads to draw the state of a task another one lists. */

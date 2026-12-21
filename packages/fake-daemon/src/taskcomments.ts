@@ -292,7 +292,8 @@ export class TaskComments extends TaskStore {
 
   protected addComment(t: Row, fields: Omit<Comment, 'id' | 'task' | 'at'>): Comment {
     const comments = (t.comments ??= []);
-    const id = comments.reduce((last, comment) => Math.max(last, comment.id), 0) + 1;
+    const lastUsed = (t.history ?? []).reduce((last, row) => Math.max(last, row.comment ?? 0), 0);
+    const id = comments.reduce((last, comment) => Math.max(last, comment.id), lastUsed) + 1;
     const at = this.now();
     const comment = { ...fields, id, task: t.id, at };
     comments.push(comment);

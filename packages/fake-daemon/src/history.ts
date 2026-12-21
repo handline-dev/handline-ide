@@ -2,7 +2,11 @@
 import type { AgentRef, HistoryRow, Methods, Task, TaskClock, TimeSegment } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 
-type Fields = Task & { body: string; evidence?: string | null; blockers: { task: number }[]; estimate?: number | null };
+type Fields = Pick<Task, 'title' | 'to' | 'evidence' | 'priority' | 'time_box' | 'state' | 'parent'> & {
+  body: string;
+  blockers: { task: number }[];
+  estimate?: number | null;
+};
 
 export function changes({ t, patch, at, by }: { t: Fields; patch: Partial<Fields>; at: string; by: string }): HistoryRow[] {
   const rows: HistoryRow[] = [];

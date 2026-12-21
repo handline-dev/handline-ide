@@ -60,6 +60,13 @@ test('Approve saves its note with images and sends it to the finisher only once'
   assert.equal(reader.request, sent.mock.calls[0].result);
   await assert.rejects(client.call('task.ok', { task, ready: ready.comment, note }), /not Ready/);
   assert.equal(sent.mock.callCount(), 1);
+
+  await client.call('task.comment.edit', { task, comment: ready.comment, text: 'Updated finish.' });
+  await client.call('task.comment.edit', { task, comment: comment.id, text: 'Updated approval.' });
+  const edited = { ...approved.decided, ask: 'Updated finish.', answer: 'Updated approval.' };
+  assert.deepEqual((await client.call('task.get', { task })).decided, edited);
+  const updatedRequests = await client.call('requests.view', {});
+  assert.deepEqual(updatedRequests.decided.find((row) => row.task?.id === task)?.task?.decided, edited);
 });
 
 test('Send back keeps the Ready finisher when the result comment is gone', async (context) => {
@@ -267,6 +274,16 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   assert.deepEqual([sentBack?.verdict, sentBack?.answer, sentBack?.asked_by], ['sent_back', 'Make the badge round.', back.to]);
   assert.deepEqual([approved?.verdict, approved?.answer, approved?.asked_by], ['approved', '', finisher]);
   assert.notEqual(approved?.asked_by, merged.to);
+
+  assert.ok(typeof sent.comment === 'number');
+  await client.call('task.comment.edit', { task: 9411, comment: sent.comment, text: 'Make the badge smaller.' });
+  const edited = { ...back.decided, answer: 'Make the badge smaller.' };
+  assert.deepEqual((await client.call('task.get', { task: 9411 })).decided, edited);
+  const updatedRequests = await client.call('requests.view', {});
+  assert.deepEqual(updatedRequests.decided.find((row) => row.task?.id === 9411)?.task?.decided, edited);
+  await client.call('task.comment.delete', { task: 9411, comment: sent.comment });
+  await client.call('task.comment.add', { task: 9411, text: 'A separate comment.' });
+  assert.deepEqual((await client.call('task.get', { task: 9411 })).decided, { ...edited, answer: '' });
 
   const ask = 'Which color?';
   daemon.tasks.turnPush({ task: 9411, comment: 0, ask, agent: back.to });

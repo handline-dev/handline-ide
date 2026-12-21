@@ -34,17 +34,19 @@ export class TaskReviews extends TaskVerbs {
     const t = this.readyTask(p);
     const to = t.review.land_by;
     const note = p.note?.trim() ?? '';
+    let answerComment: number | undefined;
     if (note) {
       this.images({ text: note, was: '', field: 'note', agent: false });
       const finisher = agentOf(this.host.sessions, t.turns?.at(-1)?.by ?? t.to);
       const comment = this.addComment(t, { author: person, text: note });
+      answerComment = comment.id;
       const body = `T${t.id} approved by <@${person}> (comment ${comment.id}): ${note}`;
       const request = this.host.script.boardSay(finisher, body);
       comment.readers = [{ agent: finisher, request, state: 'read', at: comment.at }];
     }
     const handoffLog = [...(t.handoffLog ?? []), { at: this.now(), who: `human → ${to}`, text: 'Approved (the founder).' }];
     const turnLog = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${t.to}`, text: '', turn: 'pop' as const }];
-    const decided = { at: this.now(), ...this.readyAsk(t), answer: note, verdict: 'approved' as const };
+    const decided = { at: this.now(), ...this.readyAsk(t), answerComment, verdict: 'approved' as const };
     this.change(t, {
       turns: t.turns?.slice(0, -1),
       acting: to,
@@ -65,19 +67,19 @@ export class TaskReviews extends TaskVerbs {
     if (pick && /^p[1-9]\d*$/.test(pick)) throw invalidParams('to is an agent', 'to'); // a person key, as actor.IsPerson reads it
     if (pick && !this.isAgent(pick)) throw new Failure('not_found', `no agent named ${pick}`, { what: 'agent', name: pick });
     const redo = t.review.redo + 1;
-    const decided = { at: this.now(), ...this.readyAsk(t), answer: p.note.trim(), verdict: 'sent_back' as const };
+    const ask = this.readyAsk(t);
     this.change(t, { review: { ...t.review, ready: false, redo } });
     // The comment passes the turn back. Publish it as a verdict after the turn is off.
-    const comment = this.comment({ p: { task: t.id, text: p.note }, op: 'add', person, recordDecision: false });
+    const comment = this.comment({ p: { task: t.id, text: p.note.trim() }, op: 'add', person, recordDecision: false });
+    const decided = { at: this.now(), ...ask, answerComment: comment, verdict: 'sent_back' as const };
     this.change(t, { decided, ...(pick && { to: pick, acting: pick }) });
     if (!pick) return { said: `T${t.id} sent back to ${t.to} (${redo}×)`, comment };
     return { said: `T${t.id} sent back (${redo}×) and given to ${pick}`, comment };
   }
 
-  private readyAsk(t: Row & { review: ReadyReview }): { ask: string; asked_by?: string } {
-    const comment = t.comments?.find((entry) => entry.id === t.review.comment);
-    const finisher = this.readyFinishers.get(t.review);
-    if (finisher) return { ask: comment?.text ?? '', asked_by: finisher };
-    return comment ? { ask: comment.text, asked_by: comment.author } : { ask: t.turns?.at(-1)?.ask ?? '' };
+  private readyAsk(t: Row & { review: ReadyReview }): { askComment: number; asked_by?: string } {
+    const askComment = t.review.comment;
+    const asked_by = this.readyFinishers.get(t.review) ?? t.comments?.find((entry) => entry.id === askComment)?.author;
+    return { askComment, asked_by };
   }
 }
