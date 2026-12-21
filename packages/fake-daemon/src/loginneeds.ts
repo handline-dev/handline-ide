@@ -18,16 +18,29 @@ export function workspaceMoveLoginNeeds(d: ModuleHost, p: Record<string, unknown
     return identity.workspace === workspace.key && identity.owner === person;
   });
   const accounts = d.accounts.list().accounts.filter((account) => account.person?.key === person);
-  return { needs: moveNeeds(sessions, accounts, p.machine) };
+  const allowed = d.rules.allowedAccounts(workspace.key);
+  return { needs: moveNeeds({ sessions, accounts, machine: p.machine, allowed }) };
 }
 
-function moveNeeds(sessions: Session[], accounts: Account[], machine: string) {
+function moveNeeds({
+  sessions,
+  accounts,
+  machine,
+  allowed,
+}: {
+  sessions: Session[];
+  accounts: Account[];
+  machine: string;
+  allowed: readonly string[] | undefined;
+}) {
   const groups = new Map<string, { login_need: LoginNeed; agent_count: number; current: Map<string, number> }>();
   for (const s of sessions) {
     const vendor = s.settings.vendor ?? 'claude';
     const pin = s.settings.account;
-    const eligible = accounts.filter((a) => a.vendor === vendor && !a.paused && (!pin || pin === a.name));
-    if (eligible.some((a) => a.machines.includes(machine)) || (pin && eligible.length === 0)) continue;
+    const eligible = accounts.filter(
+      (a) => a.vendor === vendor && !a.paused && (!pin || pin === a.name) && (!allowed || allowed.includes(a.name)),
+    );
+    if (eligible.some((a) => a.machines.includes(machine)) || ((pin || allowed) && eligible.length === 0)) continue;
     const key = JSON.stringify([vendor, pin]);
     const group = groups.get(key) ?? {
       login_need: { machine, vendor, accounts: eligible.map((a) => a.name) },

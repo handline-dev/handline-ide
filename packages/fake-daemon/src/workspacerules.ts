@@ -85,6 +85,10 @@ export class FakeRules {
     return this.inForce(ws).some((rule) => rule.key === 'office_hang' && rule.on);
   }
 
+  allowedAccounts(ws: string): readonly string[] | undefined {
+    return this.inForce(ws).find((rule) => rule.key === 'accounts' && rule.on)?.value as string[] | undefined;
+  }
+
   private inForce(ws: string): WorkspaceRule[] {
     const own = this.rows.get(ws);
     const machine = this.rows.get(MACHINE);

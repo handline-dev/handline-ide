@@ -36,3 +36,37 @@ test('the move fixture previews logins for both tools before the workspace moves
   );
   client.close();
 });
+
+test('move login needs intersect the effective accounts rule with an agent pin', async (t) => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, ['move-login-needs']);
+  const claude = daemon.sessions.get('studio')!;
+  await client.start();
+  t.after(() => client.close());
+  const setAccounts = (value: string[] | null, workspace?: string) =>
+    client.call('workspace.rule.set', { workspace, key: 'accounts', value, request_id: JSON.stringify([workspace, value]) });
+  const choices = async () => {
+    const { needs } = await client.call('workspace.move.login_needs', { workspace: 'studio', machine: RUNNER_NODE });
+    return needs.map(({ login_need }) => [login_need.vendor, login_need.accounts]);
+  };
+
+  await setAccounts(['sigma']);
+  assert.deepEqual(await choices(), [['codex', ['sigma']]]);
+
+  await setAccounts(['alpha', 'beta'], 'studio');
+  assert.deepEqual(await choices(), [['claude', ['alpha', 'beta']]]);
+  claude.settings.account = 'beta';
+  assert.deepEqual(await choices(), [['claude', ['beta']]]);
+
+  await setAccounts(['alpha'], 'studio');
+  assert.deepEqual(await choices(), []);
+
+  await setAccounts([], 'studio');
+  assert.deepEqual(await choices(), [
+    ['claude', ['beta']],
+    ['codex', ['sigma']],
+  ]);
+
+  await setAccounts(null, 'studio');
+  assert.deepEqual(await choices(), [['codex', ['sigma']]]);
+});
