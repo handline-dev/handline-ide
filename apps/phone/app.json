@@ -15,8 +15,7 @@
         "NSPhotoLibraryAddUsageDescription": "Handline saves the pictures you pick to your photos.",
         "NSSpeechRecognitionUsageDescription": "Handline turns what you say into text on this iPhone.",
         "HandlineKeychainGroup": "$(AppIdentifierPrefix)dev.handline.shared",
-        "UIBackgroundModes": ["remote-notification"],
-        "ITSAppUsesNonExemptEncryption": true
+        "UIBackgroundModes": ["remote-notification"]
       },
       "entitlements": {
         "aps-environment": "development",
