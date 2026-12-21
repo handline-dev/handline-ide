@@ -31,7 +31,7 @@ func TestRequestsDecidedIncludesReadyVerdicts(t *testing.T) {
 			t.Fatalf("task %d has no turn", task)
 		}
 	}
-	for task := int64(1); task <= 6; task++ {
+	for task := int64(1); task <= 7; task++ {
 		run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'work', 'bob', 'p1', 1)", task))
 	}
 	for _, task := range []int64{1, 2, 3, 5} {
@@ -43,6 +43,8 @@ func TestRequestsDecidedIncludesReadyVerdicts(t *testing.T) {
 	}
 	pop(1, db.TurnPass, 0)
 	must(db.AddVerdict(e.DB, 1, "p1", db.VerdictOK, 0))
+	addAgent(t, e, "lander", "")
+	run(t, e, "UPDATE tasks SET owner = 'lander' WHERE id = 1")
 	pop(2, db.TurnPass, 0)
 	must(db.AddVerdict(e.DB, 2, "p1", db.VerdictOK, comment(2, "p1", "Looks good.")))
 	note := comment(3, "p1", "Tighten the spacing.")
@@ -55,26 +57,39 @@ func TestRequestsDecidedIncludesReadyVerdicts(t *testing.T) {
 	must(db.PushTurn(e.DB, 6, db.Turn{Agent: "p1", By: "bob", Since: 1, OnPass: db.TurnOnPassDone}))
 	_, err := db.ClearTurns(e.DB, 6, "p1", db.TurnPass)
 	must(err)
+	_, err = db.AddEvent(e.DB, "p1", "task_turn_pop", db.KV{K: "task_id", V: 7},
+		db.KV{K: "agent", V: "p1"}, db.KV{K: "comment", V: comment(7, "p1", "Yes.")})
+	must(err)
 
 	view := requestsViewOf(t, e, nil)
 	decisions := view["decided"].([]map[string]any)
-	if len(decisions) != 4 {
+	if len(decisions) != 5 {
 		t.Fatalf("decisions = %v", decisions)
 	}
 	asks := []string{"Review this change.", "Review this change.", "Review this change.", "Which color?"}
 	answers := []string{"", "Looks good.", "Tighten the spacing.", "Blue."}
 	verdicts := []string{"approved", "approved", "sent_back", ""}
-	tasks, err := e.Tasks([]int64{1, 2, 3, 4, 5, 6})
+	tasks, err := e.Tasks([]int64{1, 2, 3, 4, 5, 6, 7})
 	must(err)
 	for _, row := range decisions {
 		task := row["task"].(map[string]any)
 		id := num(task["id"])
+		decision := task["decided"].(map[string]any)
+		if id == 7 {
+			want := map[string]any{"at": row["at"], "ask": "", "answer": "Yes."}
+			if !reflect.DeepEqual(decision, want) {
+				t.Errorf("decision without an ask event = %v, want %v", decision, want)
+			}
+			continue
+		}
+		if id == 1 && task["to"] != "lander" {
+			t.Errorf("approved task assignee = %v, want lander", task["to"])
+		}
 		index := int(id - 1)
 		if index < 0 || index >= len(asks) {
 			t.Fatalf("unexpected decision: %v", row)
 		}
-		decision := task["decided"].(map[string]any)
-		want := map[string]any{"at": row["at"], "ask": asks[index], "answer": answers[index]}
+		want := map[string]any{"at": row["at"], "ask": asks[index], "asked_by": "bob", "answer": answers[index]}
 		if verdicts[index] != "" {
 			want["verdict"] = verdicts[index]
 		}
@@ -112,7 +127,7 @@ func TestATaskCarriesMyRequestAndTheFoundersNewestDecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"at": ts(int64(200)), "ask": "A or B?", "answer": "A"}
+	want := map[string]any{"at": ts(int64(200)), "ask": "A or B?", "asked_by": "bob", "answer": "A"}
 	if d, _ := got[1]["decided"].(map[string]any); fmt.Sprint(d) != fmt.Sprint(want) || got[1]["my_request"] != true {
 		t.Errorf("T1: decided %v my_request %v", got[1]["decided"], got[1]["my_request"])
 	}

@@ -32,6 +32,7 @@ test('Approve saves its note with images and sends it to the finisher only once'
   assert.deepEqual(approved.decided, {
     at: approved.decided?.at,
     ask: before.comments.find((comment) => comment.id === ready.comment)?.text,
+    asked_by: finisher,
     answer: note,
     verdict: 'approved',
   });
@@ -226,6 +227,7 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   assert.deepEqual([back.review?.ready, back.review?.redo, back.turns?.length ?? 0], [false, 1, 0]);
 
   daemon.tasks.find(9412).review = { ...daemon.tasks.find(9412).review!, ready: true };
+  const finisher = daemon.tasks.find(9412).to;
   const okd = await client.call('task.ok', { task: 9412, request_id: 'ok-9412b' });
   assert.equal(okd.said, 'T9412 is approved: handed to handline.architect to merge'); // local-ref-ok
   const merged = await client.call('task.get', { task: 9412 });
@@ -235,15 +237,16 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   const approved = requests.decided.find((row) => row.task?.id === 9412)?.task?.decided;
   assert.deepEqual(sentBack, back.decided);
   assert.deepEqual(approved, merged.decided);
-  assert.deepEqual([sentBack?.verdict, sentBack?.answer], ['sent_back', 'Make the badge round.']);
-  assert.deepEqual([approved?.verdict, approved?.answer], ['approved', '']);
+  assert.deepEqual([sentBack?.verdict, sentBack?.answer, sentBack?.asked_by], ['sent_back', 'Make the badge round.', back.to]);
+  assert.deepEqual([approved?.verdict, approved?.answer, approved?.asked_by], ['approved', '', finisher]);
+  assert.notEqual(approved?.asked_by, merged.to);
 
   const ask = 'Which color?';
   daemon.tasks.turnPush({ task: 9411, comment: 0, ask, agent: back.to });
   await client.call('task.comment.add', { task: 9411, text: 'Blue.', request_id: 'answer-color' });
   const after = await client.call('requests.view', {});
   const answered = after.decided.find((row) => row.task?.id === 9411)?.task?.decided;
-  assert.deepEqual(answered, { at: answered?.at, ask, answer: 'Blue.' });
+  assert.deepEqual(answered, { at: answered?.at, ask, asked_by: back.to, answer: 'Blue.' });
   client.close();
 });
 

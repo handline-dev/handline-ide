@@ -44,6 +44,8 @@ export type Task = {
     at: Timestamp;
     /** The ask of the turn the founder was given: its own text, else the comment it was pushed with, as it reads now; empty when neither. Already stripped of control characters. */
     ask: string;
+    /** The key of who asked the question or submitted the Ready result. Absent when the ask or Ready event is unavailable. */
+    asked_by?: string;
     /** The comment the founder gave the turn back with, as it reads now. Empty for an approval without a note. Already stripped of control characters. */
     answer: string;
     /** The person's verdict on a Ready turn. Absent for an ordinary answer. */
@@ -709,6 +711,8 @@ export type RequestsDecision = {
       at: Timestamp;
       /** The ask of the turn the founder was given: its own text, else the comment it was pushed with, as it reads now; empty when neither. Already stripped of control characters. */
       ask: string;
+      /** Task.decided.asked_by. */
+      asked_by?: string;
       /** The comment the founder gave the turn back with, as it reads now. Empty for an approval without a note. Already stripped of control characters. */
       answer: string;
       /** The person's verdict on a Ready turn. Absent for an ordinary answer. */

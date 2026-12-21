@@ -221,7 +221,7 @@ export class TaskVerbs extends TaskComments {
     const top = t.turns!.at(-1)!;
     const log = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${top.by}`, text: '', turn: 'pop' as const }];
     const back = this.openerAsked(t) && t.turns!.length === 1 ? t.to : top.by; // a draft goes back to no one: its opener is told
-    const decided = answer && { at: this.now(), ask: top.ask, answer };
+    const decided = answer && { at: this.now(), ask: top.ask, asked_by: top.by, answer };
     this.change(t, { turns: t.turns!.slice(0, -1), acting: back, turnLog: log, ...(decided ? { decided } : {}) });
   }
   /** As the daemon: a draft whose turns rest on the agent that opened it, who asked a person on it; it stays a draft. */

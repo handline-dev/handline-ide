@@ -259,7 +259,7 @@ func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 	for id := range last {
 		popped = append(popped, id)
 	}
-	pushes, err := query(e.DB, "SELECT id, kind, "+eventTask+" AS task, json_extract(payload, '$.ask') AS ask, (SELECT body FROM task_comments WHERE id = "+
+	pushes, err := query(e.DB, "SELECT id, kind, agent, "+eventTask+" AS task, json_extract(payload, '$.ask') AS ask, (SELECT body FROM task_comments WHERE id = "+
 		"json_extract(payload, '$.comment')) AS comment_body FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask', '"+db.ReadyKind+"') AND "+eventTask+" IN ("+
 		placeholders(len(popped))+") AND (kind = '"+db.ReadyKind+"' OR ? IN (json_extract(payload, '$.to'), json_extract(payload, '$.agent'))) ORDER BY id", append(db.Args(popped), e.person())...)
 	if err != nil {
@@ -273,13 +273,15 @@ func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 		}
 	}
 	for id, pop := range last {
-		ask := ""
-		if push := asked[id]; push != nil {
-			if ask = push.str("ask"); ask == "" {
-				ask = push.str("comment_body")
-			}
+		push := asked[id]
+		ask := push.str("ask")
+		if ask == "" {
+			ask = push.str("comment_body")
 		}
 		decision := map[string]any{"at": ts(pop["ts"]), "ask": textsafe.Text(ask), "answer": textsafe.Text(pop.str("answer"))}
+		if by := push.str("agent"); by != "" {
+			decision["asked_by"] = by
+		}
 		if verdict := pop.str("verdict"); verdict != "" {
 			decision["verdict"] = verdict
 		}
