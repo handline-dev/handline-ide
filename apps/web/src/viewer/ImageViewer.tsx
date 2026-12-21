@@ -249,10 +249,15 @@ export function ImageViewer({
         {at > 0 && <Side side="left" onClick={() => step(-1)} />}
         {at < pictures.length - 1 && <Side side="right" onClick={() => step(1)} />}
       </div>
-      <div className="flex h-14 flex-none items-center justify-center gap-3 px-4 text-sm text-muted">
+      <div className="flex h-14 flex-none items-center justify-center px-4 text-sm text-muted">
         {canMark && (marks.marks.length > 0 || kept > 0 || sendBare || changed) && (
-          <>
-            {kept > 0 && <span className="tabular-nums">{count(kept, 'comment')}</span>}
+          // The count hangs off the button's left, out of the row, so the button stays centred as it comes and grows.
+          <span className="relative flex">
+            {kept > 0 && (
+              <span className="absolute inset-y-0 right-full mr-3 flex items-center whitespace-nowrap tabular-nums">
+                {count(kept, 'comment')}
+              </span>
+            )}
             <Button
               variant="primary"
               icon={<SendHorizontal />}
@@ -263,7 +268,7 @@ export function ImageViewer({
             >
               {doneLabel}
             </Button>
-          </>
+          </span>
         )}
       </div>
     </div>,
