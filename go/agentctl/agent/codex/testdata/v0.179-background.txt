@@ -1,0 +1,39 @@
+  >_ OpenAI Codex (v0.179.0)
+     /workspace/example
+
+
+› Run sleep
+
+    ▸ Running sleep 40
+
+■ Conversation interrupted - use /feedback if something went wrong
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  1 background terminal running · /ps to view · /stop to close
+
+
+› Ask Codex to do anything
+
+  gpt-5 default · /workspace/example · Run sleep
+  ← for agents · ? for shortcuts                                                              ⚠ 2 warnings · f2 to view

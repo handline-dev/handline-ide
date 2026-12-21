@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/claudecode"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/kit/addr"
@@ -300,6 +302,13 @@ func (e *Env) stopJobs(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		if why := e.Term.ShellLeft(handle); why != "" {
 			return false, why
+		}
+		switch e.Term.DriverName(handle) {
+		case codex.Vendor:
+			return false, "use /stop in Codex to stop its background terminals"
+		case (claudecode.Screen{}).Name():
+		default:
+			return false, "this terminal has no background stop control"
 		}
 		for range 2 {
 			if ok, out := e.Term.Send(handle, stopAllKeys, false); !ok {

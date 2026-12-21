@@ -1,0 +1,39 @@
+  >_ OpenAI Codex (v0.179.0)
+     /workspace/example
+
+
+› Stream an example
+
+
+• The example is streaming.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Ask Codex to do anything
+
+  gpt-5 default · /workspace/example · Stream an example
+  ← for agents · esc to interrupt                                                             ⚠ 2 warnings · f2 to view

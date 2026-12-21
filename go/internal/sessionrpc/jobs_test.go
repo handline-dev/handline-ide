@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 
@@ -195,6 +196,15 @@ func TestStopAllPressesCtrlXCtrlKTwiceOnlyWhileSomethingRuns(t *testing.T) {
 	result(t, c.call("agent.jobs.stop", map[string]any{"agent": "ann", "request_id": rid("all")}))
 	if !slices.Equal(h.sent, []string{stopAllKeys, stopAllKeys}) {
 		t.Fatalf("sent %q", h.sent)
+	}
+}
+
+func TestStopAllPressesNothingOnCodex(t *testing.T) {
+	r, h, c := jobsRig(t, []RunningJob{{ID: "b1", Type: "shell", Name: "sleep 40"}})
+	r.e.Term.Driver = func(string) term.Driver { return codex.Screen{} }
+	h.rows = []string{"  1 background terminal running · /ps to view · /stop to close", "", "› Ask Codex to do anything"}
+	if gate := refused(c.call("agent.jobs.stop", map[string]any{"agent": "ann", "request_id": rid("codex")})); gate != "state" || len(h.sent) != 0 {
+		t.Fatalf("gate %q, sent %q", gate, h.sent)
 	}
 }
 

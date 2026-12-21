@@ -1,0 +1,39 @@
+  >_ OpenAI Codex (v0.179.0)
+     /workspace/example
+
+
+› Request approval
+
+
+    ▸ Running echo approved
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: May I run this example?
+
+  $ echo approved
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `echo approved` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

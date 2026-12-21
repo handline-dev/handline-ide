@@ -64,6 +64,9 @@ func (t *Term) driver(handle string) Driver {
 	return Blind{}
 }
 
+// DriverName is the vendor whose terminal controls apply to this handle.
+func (t *Term) DriverName(handle string) string { return t.driver(handle).Name() }
+
 // screen is the rendered screen of handle, or nil when it cannot be read: a source other than the screen is the accumulated
 // stream, whose history is the conversation and not what is drawn now.
 func (t *Term) screen(handle string, limit int) *Screen {
@@ -335,58 +338,6 @@ func (t *Term) ScreenBlocker(handle string) *Blocker {
 		return &Blocker{Kind: Unreadable}
 	}
 	return t.driver(handle).ScreenBlocker(scr.Tail)
-}
-
-// BackgroundWork is what the session itself says is still running behind its prompt ("2 monitors"), "" when it says nothing; ok
-// is false when its screen could not be read.
-func (t *Term) BackgroundWork(handle string) (string, bool) {
-	if t.headless(handle) {
-		if running, known := t.Chat.Background(handle); known {
-			return running, true
-		}
-	}
-	if running, known := t.hookBackground(handle); known {
-		return running, true
-	}
-	scr := t.screen(handle, 40)
-	if scr == nil {
-		return "", false
-	}
-	return FooterBackground(scr.Tail)
-}
-
-// IdleWithBackground is whether the screen shows a session idle at its prompt with work running behind it.
-func (t *Term) IdleWithBackground(handle string) bool {
-	if t.headless(handle) {
-		idle, idleKnown := t.Chat.Idle(handle)
-		running, known := t.Chat.Background(handle)
-		if idleKnown && known {
-			return idle && running != ""
-		}
-	}
-	if running, known := t.hookBackground(handle); known {
-		return running != ""
-	}
-	scr := t.screen(handle, 40)
-	return scr != nil && t.driver(handle).IdleWithBackground(scr.Tail)
-}
-
-// hookBackground is what the last Stop said still runs, unless a readable footer shows nothing behind the prompt: the Stop's list can
-// keep an entry the session no longer shows, and the footer is what the user sees.
-func (t *Term) hookBackground(handle string) (string, bool) {
-	if t.Turns == nil {
-		return "", false
-	}
-	running, known := t.Turns.Background(handle)
-	if !known || running == "" {
-		return running, known
-	}
-	if scr := t.screen(handle, 40); scr != nil {
-		if shown, ok := FooterBackground(scr.Tail); ok && shown == "" {
-			return "", true
-		}
-	}
-	return running, true
 }
 
 // UsageLimitOpen is whether the dialog on this terminal's screen is the usage-limit one, the only dialog that waiting does not

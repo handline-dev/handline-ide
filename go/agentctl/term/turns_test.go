@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/term"
 )
 
@@ -57,6 +58,19 @@ func TestAFooterShowingNothingRunningOutranksAStaleStopEntry(t *testing.T) {
 	tm.Turns = fakeTurns{idle: true, known: true, running: "1 background task", bgKnown: true}
 	if got, ok := tm.BackgroundWork("%1"); got != "1 background task" || !ok || !tm.IdleWithBackground("%1") {
 		t.Fatalf("work the footer shows: %q %v", got, ok)
+	}
+}
+
+func TestCodexBackgroundComesFromItsScreen(t *testing.T) {
+	rows := []string{"  2 background terminals running · /ps to view · /stop to close", rule, "› Ask Codex to do anything", rule}
+	tm := term.New(&fakeHost{screenAt: func(int) []string { return rows }}, func(string) term.Driver { return codex.Screen{} })
+	tm.Turns = fakeTurns{idle: true, known: true, bgKnown: true}
+	if got, known := tm.BackgroundWork("%1"); got != "2 background terminals" || !known || !tm.IdleWithBackground("%1") {
+		t.Fatalf("Codex background work: %q known %v", got, known)
+	}
+	rows[0] = "  Worked for 7s • 00:54"
+	if got, known := tm.BackgroundWork("%1"); got != "" || !known || tm.IdleWithBackground("%1") {
+		t.Fatalf("ended Codex background work: %q known %v", got, known)
 	}
 }
 

@@ -47,6 +47,11 @@ type Driver interface {
 	FirstRunScreen(tail []string) bool
 }
 
+// screenBackgroundReader reads background work from a vendor's screen instead of the Stop hook and Claude Code footer.
+type screenBackgroundReader interface {
+	ScreenBackground(tail []string) (running string, known bool)
+}
+
 // Blind is the driver of a screen whose wording nobody here knows: it finds no turn and no dialog, and presses nothing. Term
 // uses it where its lookup gives no driver; the vendor's own wording is in the agent's package.
 type Blind struct{}
