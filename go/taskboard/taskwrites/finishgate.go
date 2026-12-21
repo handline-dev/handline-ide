@@ -46,22 +46,28 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 	if err != nil || t == nil || actor.IsPerson(by) {
 		return gate{}, err // no task: handOff refuses it
 	}
-	if t.Acting == by { // a finish to the land_by agent by the agent working it records the change it read
-		if err := s.found.keep(tx, tid); err != nil {
-			return gate{}, err
-		}
-	}
 	r, err := db.TaskReview(tx, tid)
 	if err != nil {
 		return gate{}, err
 	}
 	if r != nil && r.Ready {
 		landBy, replace, err := replaceReady(tx, t, r, by, to, s)
+		if err != nil {
+			return gate{}, err
+		}
+		if err := s.found.keep(tx, tid); err != nil {
+			return gate{}, err
+		}
 		g := gate{kind: gateReady, landBy: landBy, replace: replace}
 		if s.screen {
 			g.why = "it replaces the result they are looking at"
 		}
-		return g, err
+		return g, nil
+	}
+	if t.Acting == by { // a finish to the land_by agent by the agent working it records the change it read
+		if err := s.found.keep(tx, tid); err != nil {
+			return gate{}, err
+		}
 	}
 	if actor.IsPerson(to) || !goesToLandBy(tx, tid, to) {
 		return gate{}, nil

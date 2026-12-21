@@ -62,6 +62,51 @@ func TestANewerFinishReplacesTheReady(t *testing.T) {
 	}
 }
 
+func TestAReplacementRecordsItsChangeAndReleasesTheOldCommits(t *testing.T) {
+	e := newScreenEnv(t)
+	e.worktree()
+	e.plainTask(1, "first-result", "main")
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.git("commit", "-q", "-m", "first result")
+	first := e.git("rev-parse", "HEAD")
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
+		t.Fatal(got)
+	}
+
+	e.git("checkout", "-q", "-b", "new-result", "main")
+	e.edit("apps/web/src/a.tsx", 10, 12, "spacing")
+	e.git("commit", "-q", "-m", "new result")
+	replacement := e.git("rev-parse", "HEAD")
+
+	assertChange := func(branch, tip string) {
+		t.Helper()
+		change, err := db.TaskChangeOf(e.d, 1)
+		if err != nil || change == nil || change.Branch != branch || change.Tip != tip ||
+			len(change.Commits) != 1 || change.Commits[0].SHA != tip {
+			t.Fatalf("recorded change: %+v %v, want %s at %s", change, err, branch, tip)
+		}
+	}
+	params := fmt.Sprintf(`"task":1,"to":%q,"branch":"new-result",`, e.lander)
+	if got := errText(e.as(e.worker, "task.handoff", params)); !strings.Contains(got, "say in note what you did") {
+		t.Fatalf("replacement without a note: %q", got)
+	}
+	assertChange("first-result", first)
+
+	if got := errText(e.as(e.worker, "task.handoff", params+`"note":"new result",`)); got != "" {
+		t.Fatal(got)
+	}
+	assertChange("new-result", replacement)
+
+	e.plainTask(2, "reclaimed-result", "first-result")
+	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for human") {
+		t.Fatal(got)
+	}
+	change, err := db.TaskChangeOf(e.d, 2)
+	if err != nil || change == nil || len(change.Commits) != 1 || change.Commits[0].SHA != first {
+		t.Fatalf("the next task's change: %+v %v", change, err)
+	}
+}
+
 // A story's sub-task with no screen work is replaced the same way, never skipping the founder, and its replacement is marked so its OK
 // is no first-look OK; a Send back given on the Ready shown goes through.
 func TestANonScreenReadyIsReplacedAndMarked(t *testing.T) {
