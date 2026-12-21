@@ -68,7 +68,8 @@ across the provider redirect.
   A refusal leaves the invite unchanged. While the invite is live, the same account can accept it again
   successfully. An account that owns the cluster or is in it as another person cannot accept it.
 - The browser returns to `https://handline.dev/join/<ticket>#joined=<cluster id>&email=<email>&provider=<provider>`
-  or `https://handline.dev/join/<ticket>#failed=<code>`. Fragment values are URL-encoded. The failure codes are
+  or `https://handline.dev/join/<ticket>#failed=<code>`. Both fragments include `as=<account server origin>` so
+  the page can retry against the same server. Fragment values are URL-encoded. The failure codes are
   `invite_used`, `invite_ended`, `already_member`, `cancelled`, `signin_failed`, and `suspended`.
 - The page opens the Mac app with `handline://team/<cluster id>#name=<team name>`. The app uses its Handline
   account and the cluster id from the link. On a phone, the invite can still go to the phone app for redemption.
@@ -86,7 +87,8 @@ across the provider redirect.
 3. With `Authorization: Bearer <account key>`, `GET /v1/account` answers the account and clusters.
    `DELETE /v1/account/key` revokes that key and answers `204`. A missing or revoked key answers
    `401 unauthorized`. Memberships are listed newest first. App sign-in and account-key calls for a suspended
-   account answer `403 suspended`.
+   account answer `403 suspended`, except `DELETE /v1/account/key`, which still revokes the presented key
+   without returning account data.
 4. The app opens the cluster named by the link. Without a link, it uses the newest membership, then its own
    cluster if there are no memberships. If the account has no matching cluster, the app shows “No team on this account.” `POST /v1/clusters/<id>/devices` with the account key and `{"kind","enc_pub"}`
    returns the device grant below. The account must belong to the cluster. A member's grant binds the device
