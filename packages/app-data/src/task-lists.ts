@@ -86,7 +86,9 @@ export function placeTask({
 function placed({ page, f, t, holds }: { page: TaskPage; f: TaskFilter; t: Task; holds: boolean | undefined }): TaskPage {
   const has = page.items.some((x) => x.id === t.id);
   if (has && holds === false) return { ...page, items: page.items.filter((x) => x.id !== t.id) };
-  if (has) return { ...page, items: page.items.map((x) => (x.id === t.id ? { ...x, ...t } : x)) };
+  // A task's event says no spend (null), which only a read counts: the row keeps the one it was read with.
+  const spent = (x: Task) => t.spent_usd ?? x.spent_usd;
+  if (has) return { ...page, items: page.items.map((x) => (x.id === t.id ? { ...x, ...t, spent_usd: spent(x) } : x)) };
   if (!holds) return page;
   const fresh = t.id < 0; // a row the daemon has not numbered yet: the newest
   const last = page.items[page.items.length - 1];

@@ -115,6 +115,11 @@ describe('agents', () => {
 describe('tasks and inbox', () => {
   const task = (id: number, state = 'queued') => ({ id, title: `t${id}`, state });
   const ids = (key: readonly unknown[]) => qc.getQueryData<{ items: { id: number }[] }>(key as never)!.items.map((t) => t.id);
+  it("task.changed keeps the spend a list's row was read with, which the event leaves null", () => {
+    qc.setQueryData(qk.tasks(D), { items: [{ id: 7, title: 'was', state: 'doing', spent_usd: 3.2 }], more: false });
+    apply('task.changed', { id: 7, title: 'now', state: 'doing', spent_usd: null }, { topic: 'tasks' });
+    expect(qc.getQueryData(qk.tasks(D))).toMatchObject({ items: [{ title: 'now', spent_usd: 3.2 }] });
+  });
   it('task.changed patches the cached task and each list by its own filter, reading no list again', () => {
     qc.setQueryData(qk.task(D, 7), { ...task(7), body: 'b' });
     const open = qk.tasks(D);
