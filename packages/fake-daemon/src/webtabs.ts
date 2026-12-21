@@ -69,6 +69,8 @@ export class FakeWebTabs {
   /** Told the tab the app opened for the demo agent, so its screen names it. */
   onTab: ((tab: string) => void) | null = null;
   private server: Conn | null = null;
+  /** Whether the app was asked for the demo agent's tab. */
+  private asked = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private notify: Notify;
   /** The endpoint the app serves the demo tab on, the latest webtab.set's: a hold serves it anew. */
@@ -84,14 +86,18 @@ export class FakeWebTabs {
   call(method: string, p: Record<string, unknown>, c: Conn): unknown {
     if (method === 'webtab.serve') {
       this.server = p.stop ? null : c;
-      if (this.server && this.demo) this.notify(c, 'webtab_open', { open: 'demo', agent: this.demo, url: PAGE });
+      // Asked for once until the app stops serving: it serves again on the person's presses and after a drop, its tab still there.
+      if (!this.server) this.asked = false;
+      else if (this.demo && !this.asked) {
+        this.asked = true;
+        this.notify(c, 'webtab_open', { open: 'demo', agent: this.demo, url: PAGE });
+      }
     }
     if (method === 'webtab.set' && typeof p.endpoint === 'string') this.endpoint = p.endpoint;
     // An app back after a drop names the user it last heard of: told the one this daemon knows, or none.
     if (method === 'webtab.drop') this.users.delete(String(p.tab));
     const user = method === 'webtab.set' ? (this.users.get(String(p.tab)) ?? null) : null;
-    if (method === 'webtab.set' && typeof p.user === 'string' && p.user !== user)
-      this.notify(c, 'webtab_user', { tab: p.tab, agent: user });
+    if (method === 'webtab.set' && typeof p.user === 'string') this.notify(c, 'webtab_user', { tab: p.tab, agent: user });
     // Given the tab, its page blank, the agent goes to its address.
     const toAgent = method === 'webtab.set' && !p.open && !!this.timer;
     if (toAgent && p.url === 'about:blank' && this.endpoint) void drive(this.endpoint, [['Page.navigate', { url: PAGE }]]);
