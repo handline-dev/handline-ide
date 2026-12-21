@@ -61,7 +61,12 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 	}
 	db := c.e.DB
 	if len(sends) > 0 {
-		ops, err := query(db, "SELECT id, state, result_json FROM operations WHERE kind = 'send' AND id IN ("+placeholders(len(sends))+")", sends...)
+		keys := placeholders(len(sends))
+		ops, err := query(db, "WITH wanted(id) AS (SELECT name FROM cursors WHERE name IN ("+keys+") "+
+			"UNION SELECT id FROM operations WHERE kind = 'send' AND id IN ("+keys+")) "+
+			"SELECT wanted.id, operations.state, operations.result_json, cursors.row_id FROM wanted "+
+			"LEFT JOIN operations ON operations.id = wanted.id AND operations.kind = 'send' "+
+			"LEFT JOIN cursors ON cursors.name = wanted.id", append(sends, sends...)...)
 		if err != nil {
 			return nil, err
 		}

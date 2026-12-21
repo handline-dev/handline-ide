@@ -241,8 +241,22 @@ func RaiseCursor(q Q, name string, id int64) error {
 
 // MoveCursor sets the row id under name to to while it is still from, stamped now.
 func MoveCursor(q Q, name string, from, to int64) error {
-	_, err := q.Exec("UPDATE cursors SET row_id = ?, updated = ? WHERE name = ? AND row_id = ?", to, Now(), name, from)
+	_, err := moveCursor(q, name, from, to)
 	return err
+}
+
+// TryMoveCursor returns whether the cursor was still at from and was moved to to.
+func TryMoveCursor(q Q, name string, from, to int64) (bool, error) {
+	result, err := moveCursor(q, name, from, to)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
+}
+
+func moveCursor(q Q, name string, from, to int64) (sql.Result, error) {
+	return q.Exec("UPDATE cursors SET row_id = ?, updated = ? WHERE name = ? AND row_id = ?", to, Now(), name, from)
 }
 
 // TouchCursor stamps the cursor under name at without moving its row id; a new one starts at 0.
@@ -284,6 +298,16 @@ func CursorsWithPrefix(q Q, prefix string) (map[string]int64, error) {
 func ClearCursor(q Q, name string) error {
 	_, err := q.Exec("DELETE FROM cursors WHERE name = ?", name)
 	return err
+}
+
+// ClearCursorAt deletes the cursor only while it is at id and reports whether it did so.
+func ClearCursorAt(q Q, name string, id int64) (bool, error) {
+	result, err := q.Exec("DELETE FROM cursors WHERE name = ? AND row_id = ?", name, id)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
 }
 
 // MarkToldAhead records that request rid was told to agent out of turn. The marks of requests not in keep are dropped.

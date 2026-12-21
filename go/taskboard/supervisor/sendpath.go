@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,10 +23,11 @@ import (
 
 // The states of a send, as the ledger holds them.
 const (
-	sendWritten   = 1 // written to the session, not yet echoed
-	sendConfirmed = 2 // the session echoed it
-	sendUnknown   = 3 // the session ended after the write and before the echo: it may or may not have run
-	sendHeld      = 4 // held behind a running turn, not yet written
+	sendWritten     = 1 // written to the session, not yet echoed
+	sendConfirmed   = 2 // the session echoed it
+	sendUnknown     = 3 // the session ended after the write and before the echo: it may or may not have run
+	sendHeld        = 4 // held behind a running turn, not yet written
+	sendWritingHeld = 5 // a held message whose terminal write is in progress
 )
 
 // SendState is where a send is, in words.
@@ -41,7 +43,8 @@ const (
 
 func ledgerKey(agent, op string) string { return "send:" + agent + ":" + op }
 
-func stateOfLedger(v int64) SendState {
+// SendStateFromCursor decodes a delivery ledger cursor.
+func SendStateFromCursor(v int64) SendState {
 	switch v {
 	case sendWritten:
 		return Written
@@ -49,7 +52,7 @@ func stateOfLedger(v int64) SendState {
 		return Confirmed
 	case sendUnknown:
 		return Unknown
-	case sendHeld:
+	case sendHeld, sendWritingHeld:
 		return Held
 	}
 	return NotSent
@@ -102,7 +105,7 @@ func (e *Env) sendOnce(q db.Q, agent, op, text string, d delivery.Delivery) (Sen
 	defer lock.Unlock()
 	key := ledgerKey(agent, op)
 	if v := must(db.Cursor(q, key)); v != 0 {
-		return stateOfLedger(v), ""
+		return SendStateFromCursor(v), ""
 	}
 	if !e.Agents.Live(agent) {
 		return NotSent, addr.Ref(agent) + " has no live session"
@@ -131,7 +134,7 @@ func (e *Env) sendOnce(q db.Q, agent, op, text string, d delivery.Delivery) (Sen
 	if v == 0 { // the echo landed every request while Send answered, and that took it off the ledger: it is delivered
 		return Confirmed, ""
 	}
-	return stateOfLedger(v), ""
+	return SendStateFromCursor(v), ""
 }
 
 // arrivedDuringRestart is the line that heads a message held while its agent restarted, so the new session knows why it comes first.
@@ -191,7 +194,8 @@ func (e *Env) SessionConfirmed(q db.Q, agent, op string) (err error) {
 	was := must(db.Cursor(q, key))
 	check(moveLedger(q, key, sendWritten, sendConfirmed))
 	check(moveLedger(q, key, sendHeld, sendConfirmed))
-	if (was != sendWritten && was != sendHeld) || must(db.Cursor(q, key)) != sendConfirmed {
+	check(moveLedger(q, key, sendWritingHeld, sendConfirmed))
+	if (was != sendWritten && was != sendHeld && was != sendWritingHeld) || must(db.Cursor(q, key)) != sendConfirmed {
 		return nil
 	}
 	for _, rid := range ridsOfOp(op) {
@@ -211,7 +215,7 @@ func (e *Env) SessionConfirmed(q db.Q, agent, op string) (err error) {
 func (e *Env) ResumeSends(q db.Q, agent string, rewatch func(op string, written time.Time) bool) (err error) {
 	defer Catch(&err)
 	prefix := ledgerKey(agent, "")
-	rows := must(q.Query("SELECT name, row_id FROM cursors WHERE name LIKE ? ESCAPE '\\' ORDER BY name", likeEscape(prefix)+"%"))
+	rows := must(q.Query("SELECT name, row_id FROM cursors WHERE name LIKE ? ESCAPE '\\' ORDER BY rowid", likeEscape(prefix)+"%"))
 	type lost struct {
 		op string
 		v  int64
@@ -221,7 +225,7 @@ func (e *Env) ResumeSends(q db.Q, agent string, rewatch func(op string, written 
 		var name string
 		var v int64
 		check(rows.Scan(&name, &v))
-		if v == sendWritten || v == sendHeld {
+		if v == sendWritten || v == sendHeld || v == sendWritingHeld {
 			ops = append(ops, lost{strings.TrimPrefix(name, prefix), v})
 		}
 	}
@@ -231,8 +235,16 @@ func (e *Env) ResumeSends(q db.Q, agent string, rewatch func(op string, written 
 		key := ledgerKey(agent, l.op)
 		if l.v == sendHeld {
 			check(db.ClearCursor(q, key))
-			for _, rid := range ridsOfOp(l.op) {
+			rids := ridsOfOp(l.op)
+			for _, rid := range rids {
 				check(db.ClearDelivered(q, rid))
+			}
+			if len(rids) == 1 && e.openSession(agent, stateOf(q, agent)) && e.structuredAgent(agent) {
+				row := must(db.GetRequest(q, rids[0]))
+				if row != nil && row.Kind.String == "say" && row.State == "queued" {
+					_, err := e.tellStructured(q, row, delivery.Queue)
+					check(err)
+				}
 			}
 			continue
 		}
@@ -246,6 +258,30 @@ func (e *Env) ResumeSends(q db.Q, agent string, rewatch func(op string, written 
 		check(db.SetCursor(q, key, sendUnknown))
 		e.deliveryUnknown(q, agent, l.op, "was written to its session, and the session ended before it confirmed it: it may or may not have been read",
 			"ask "+addr.Ref(agent)+" whether it saw it, or send it again")
+	}
+	return nil
+}
+
+// WriteHeld records that typing began before writing to the terminal, so a daemon restart cannot replay a write that may have happened.
+// A refused write returns the operation to the queue. The typing itself holds no database transaction.
+func (e *Env) WriteHeld(agent, op string, write func() error) error {
+	key := ledgerKey(agent, op)
+	started, err := db.TryMoveCursor(e.DB, key, sendHeld, sendWritingHeld)
+	if err != nil {
+		return err
+	}
+	if !started {
+		state, err := db.Cursor(e.DB, key)
+		if err == nil && state == sendWritten {
+			return errors.New("the queued send is still being recorded")
+		}
+		return err
+	}
+	if err := write(); err != nil {
+		return errors.Join(err, moveLedger(e.DB, key, sendWritingHeld, sendHeld))
+	}
+	if err := e.SessionWritten(e.DB, agent, op); err != nil {
+		e.log("  %s: recording that %s was written failed: %v", agent, op, err)
 	}
 	return nil
 }
@@ -352,7 +388,7 @@ func (e *Env) tellStructured(q db.Q, row *db.Request, d delivery.Delivery) (what
 		check(db.ClearDelivered(q, rid))
 		return "queued - " + why, nil
 	case Held:
-		check(db.ClearDelivered(q, rid))
+		check(db.ClearDeliveredWhileHeld(q, rid, ledgerKey(agent, requestOp(rid)), sendHeld, sendWritingHeld))
 		return "held behind the running turn", nil
 	}
 	session := e.liveSession(q, agent)

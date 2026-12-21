@@ -15,10 +15,13 @@ import (
 
 // Deliver types a message into the codex session's terminal (codex has no inbox) and confirms it once the session's transcript records
 // it as a message from the person; one the transcript has not shown within the wait is settled as written, maybe not read. A message
-// typed mid-turn is taken by codex as the turn goes on, and shows in the transcript then.
+// typed mid-turn is taken by codex as the turn goes on, and shows in the transcript then. Queue waits for the turn to end.
 func (Driver) Deliver(env agent.DeliverEnv) agent.Port {
-	return &Port{env: env, now: time.Now, poll: time.Second, wait: 10 * time.Minute, receipts: map[string]delivery.Receipt{}, typing: map[string]bool{}}
+	return &Port{env: env, now: time.Now, poll: time.Second, wait: 10 * time.Minute,
+		receipts: map[string]delivery.Receipt{}, typing: map[string]bool{}, queues: map[string][]held{}}
 }
+
+type held struct{ op, text string }
 
 type Port struct {
 	env        agent.DeliverEnv
@@ -28,6 +31,7 @@ type Port struct {
 	mu       sync.Mutex
 	receipts map[string]delivery.Receipt // agent+"\x00"+op
 	typing   map[string]bool             // ops being typed now
+	queues   map[string][]held           // agent -> held messages in send order
 }
 
 func (*Port) Structured(string) bool { return true }
@@ -40,9 +44,9 @@ func (p *Port) Live(a string) bool {
 	return err == nil
 }
 
-// Send types text now, a Queue message too, mid-turn or not: codex keeps a line typed during a turn, so nothing is held. An error means
-// nothing was typed.
-func (p *Port) Send(a, op, text string, _ delivery.Delivery) (delivery.Receipt, error) {
+// Send types Now immediately and holds Queue until the session is idle. An error means nothing was typed.
+func (p *Port) Send(a, op, text string, mode delivery.Delivery) (delivery.Receipt, error) {
+	idle := mode != delivery.Queue || p.env.TurnIdle == nil || p.env.TurnIdle(a)
 	k := a + "\x00" + op
 	p.mu.Lock()
 	if r, ok := p.receipts[k]; ok {
@@ -52,6 +56,17 @@ func (p *Port) Send(a, op, text string, _ delivery.Delivery) (delivery.Receipt, 
 	if p.typing[k] { // the first Send of op is typing it now
 		p.mu.Unlock()
 		return delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Sent}, nil
+	}
+	queue, watching := p.queues[a]
+	if mode == delivery.Queue && (!idle || len(queue) > 0) {
+		r := delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Queued}
+		p.receipts[k] = r
+		p.queues[a] = append(queue, held{op, text})
+		p.mu.Unlock()
+		if !watching {
+			go p.release(a)
+		}
+		return r, nil
 	}
 	p.typing[k] = true
 	p.mu.Unlock()
@@ -136,16 +151,91 @@ func shows(file string, from int64, text string) (bool, int64) {
 	return false, from + int64(end) + 1
 }
 
-// Withdraw cannot take back a message: it is typed as it is sent.
+// Withdraw takes back a message that has yet to begin typing.
 func (p *Port) Withdraw(a, op string) (delivery.Receipt, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.receipts[a+"\x00"+op], false, nil
+	key := a + "\x00" + op
+	r := p.receipts[key]
+	if p.typing[key] {
+		return r, false, agent.ErrWriting
+	}
+	if r.State == delivery.Queued {
+		p.removeHeld(a, op)
+		r.State = delivery.Withdrawn
+		p.receipts[key] = r
+	}
+	return r, r.State == delivery.Withdrawn, nil
 }
 
-// Promote has nothing to promote: nothing is held.
+// Promote types a held message now. A failed write leaves it in the queue.
 func (p *Port) Promote(a, op string) (delivery.Receipt, error) {
 	p.mu.Lock()
+	key := a + "\x00" + op
+	r := p.receipts[key]
+	if r.State != delivery.Queued || p.typing[key] {
+		p.mu.Unlock()
+		return r, nil
+	}
+	var text string
+	for _, message := range p.queues[a] {
+		if message.op == op {
+			text = message.text
+			break
+		}
+	}
+	p.typing[key] = true
+	p.mu.Unlock()
+
+	r.State = delivery.Withdrawn // the ledger can retire the operation before a write starts
+	write := func() error {
+		var err error
+		r, err = p.typeIn(a, op, text)
+		return err
+	}
+	var err error
+	if p.env.WriteHeld != nil {
+		err = p.env.WriteHeld(a, op, write)
+	} else {
+		err = write()
+	}
+	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.receipts[a+"\x00"+op], nil
+	delete(p.typing, key)
+	if err == nil {
+		p.removeHeld(a, op)
+		p.receipts[key] = r
+	}
+	return r, err
+}
+
+func (p *Port) removeHeld(a, op string) {
+	queue := p.queues[a]
+	for index, message := range queue {
+		if message.op == op {
+			copy(queue[index:], queue[index+1:])
+			queue[len(queue)-1] = held{}
+			p.queues[a] = queue[:len(queue)-1]
+			return
+		}
+	}
+}
+
+func (p *Port) release(a string) {
+	ticker := time.NewTicker(p.poll)
+	defer ticker.Stop()
+	for range ticker.C {
+		p.mu.Lock()
+		queue := p.queues[a]
+		if len(queue) == 0 {
+			delete(p.queues, a)
+			p.mu.Unlock()
+			return
+		}
+		op := queue[0].op
+		p.mu.Unlock()
+		if p.env.TurnIdle(a) {
+			_, _ = p.Promote(a, op) // a refused write stays queued for the next idle check
+		}
+	}
 }

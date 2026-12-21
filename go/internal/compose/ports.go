@@ -131,6 +131,13 @@ func (stuck) DeliveryBlock(db.Q, string) (string, bool) { return "", false }
 // agent of another launchable vendor goes through that vendor's own port. The outcomes go to whatever Bind gave as the telling.
 func (p *Parts) agentsPort() supervisor.Agents {
 	typed := agent.DeliverEnv{Typed: p.typedOp, Typeable: p.typeable, TypeIn: p.typeIn}
+	typed.TurnIdle = func(agent string) bool { return p.agentState(agent).Typeable() }
+	typed.WriteHeld = func(agent, op string, write func() error) error {
+		if p.tell != nil {
+			return p.tell.WriteHeld(agent, op, write)
+		}
+		return write()
+	}
 	port := func(ag agent.Agent) agent.Port {
 		typed := typed
 		if ag.Name() == codex.Vendor {

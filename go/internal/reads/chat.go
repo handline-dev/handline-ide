@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/temps"
@@ -22,6 +23,7 @@ import (
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/requestref"
+	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 // chat.transcript, chat.locate and chat.search, and the messages and items they and chat.page are made of.
@@ -141,13 +143,18 @@ func receiptIn(sends map[string]row, r row) (map[string]any, string) {
 	}
 	op := sends[sendID(r)]
 	state := op.str("state")
-	if !op.set("state") || state == "withdrawn" {
-		return nil, landing
-	}
 	var kept struct {
 		UUID string `json:"uuid"`
 	}
-	json.Unmarshal([]byte(op.str("result_json")), &kept)
+	if state == "" {
+		state = string(supervisor.SendStateFromCursor(op.i("row_id")))
+		kept.UUID = delivery.UUIDFor(supervisor.RequestOp(r.i("id")))
+	} else {
+		_ = json.Unmarshal([]byte(op.str("result_json")), &kept)
+	}
+	if state == "" || state == "withdrawn" {
+		return nil, landing
+	}
 	switch state {
 	case "queued":
 		landing = "queued"

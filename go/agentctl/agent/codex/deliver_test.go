@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -172,5 +173,40 @@ func TestTheWaitEndsWithTheSession(t *testing.T) {
 	wait(t, o)
 	if len(o.failed) != 1 {
 		t.Fatalf("%+v", o)
+	}
+}
+
+func TestQueuedMessagesWaitAndCanBeWithdrawnOrPromoted(t *testing.T) {
+	config := t.TempDir()
+	file := rollout(t, config, "/w", time.Now(), "s")
+	const echoWrites = true
+	p, output := port(t, config, "/w", file, echoWrites)
+	var idle atomic.Bool
+	p.env.TurnIdle = func(string) bool { return idle.Load() }
+	for _, op := range []string{"withdraw", "promote", "release"} {
+		receipt, err := p.Send("agent", op, op, delivery.Queue)
+		if err != nil || receipt.State != delivery.Queued {
+			t.Fatalf("%s: %+v %v", op, receipt, err)
+		}
+	}
+	for range 2 {
+		if receipt, ok, err := p.Withdraw("agent", "withdraw"); err != nil || !ok || receipt.State != delivery.Withdrawn {
+			t.Fatalf("withdraw: %+v %v %v", receipt, ok, err)
+		}
+	}
+	if receipt, err := p.Send("agent", "now", "now", delivery.Now); err != nil || receipt.State != delivery.Sent {
+		t.Fatalf("now: %+v %v", receipt, err)
+	}
+	wait(t, output)
+	for range 2 {
+		if receipt, err := p.Promote("agent", "promote"); err != nil || receipt.State != delivery.Sent {
+			t.Fatalf("promote: %+v %v", receipt, err)
+		}
+	}
+	wait(t, output)
+	idle.Store(true)
+	wait(t, output)
+	if got := strings.Join(output.typed, ","); got != "now,promote,release" {
+		t.Fatalf("typed %s", got)
 	}
 }

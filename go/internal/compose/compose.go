@@ -117,6 +117,7 @@ func (p *Parts) Wait() {
 // what the last daemon wrote and did not see shown goes back to a watch, or is unknown (supervisor.Env).
 type Telling interface {
 	SessionWritten(q db.Q, agent, op string) error
+	WriteHeld(agent, op string, write func() error) error
 	SessionConfirmed(q db.Q, agent, op string) error
 	ResumeSends(q db.Q, agent string, rewatch func(op string, written time.Time) bool) error
 }

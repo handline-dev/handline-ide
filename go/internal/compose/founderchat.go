@@ -4,7 +4,9 @@ import (
 	"errors"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/lock"
 )
@@ -19,19 +21,23 @@ func (p *Parts) typedOp(agent, op string) bool {
 	return ok && p.db != nil && t.TypedOp(p.db, agent, op)
 }
 
-// typeable is "" when the founder's words may be typed at agent now, else why not: its hooks must have said where its turn is (idle, or
-// mid-turn, where the line is queued into the turn), nothing on its screen may be what a typed line would answer, and no shell may be left
+// typeable is "" when the founder's words may be typed at agent now, else why not: its hooks or Codex session record must say where its
+// turn is, nothing on its screen may be what a typed line would answer, and no shell may be left
 // in place of its session (term.ShellLeft). A person or device holding its input does not stop it: the typing takes the terminal lock,
 // so it never lands between someone's keys. A Chat session takes them on its stream like any message, with no screen to read.
 func (p *Parts) typeable(agent string) string {
 	if p.chatSession(agent) {
 		return ""
 	}
-	if p.turns == nil || p.turns.State(agent) == turns.Unknown {
-		return "its turn is not known from its hooks yet"
-	}
 	if p.LC == nil || p.LC.term == nil || p.db == nil {
 		return "no terminal host"
+	}
+	if p.turns == nil || p.turns.State(agent) == turns.Unknown {
+		record, account, found := p.terminalSession(agent, p.LC.term.LocalTerminals())
+		if found != sessionFound || team.AccountVendor(p.home, account) != codex.Vendor ||
+			(record.Status != "idle" && record.Status != "busy") {
+			return "its turn is not known from its hooks yet"
+		}
 	}
 	handle, err := db.Terminal(p.db, agent)
 	if err != nil || handle == "" {

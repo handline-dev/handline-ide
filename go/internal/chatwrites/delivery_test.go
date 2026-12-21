@@ -1,11 +1,14 @@
 package chatwrites
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/delivery"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -13,7 +16,7 @@ import (
 )
 
 // fakeSessions is the structured sessions as chat.send sees them: bob has one, alice is a terminal agent. A session records what it takes in
-// the operations table, as the real one does; busy makes a queue message wait, and echo confirms what is written.
+// the operations table; busy makes a queue message wait, and echo confirms what is written.
 type fakeSessions struct {
 	mu      sync.Mutex
 	r       *rig
@@ -135,6 +138,65 @@ func (r *rig) delivered(rid int64) (delivered, typed bool) {
 	r.t.Helper()
 	return r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND delivered_at IS NOT NULL", rid) == 1,
 		r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND typed_at IS NOT NULL", rid) == 1
+}
+
+func TestCodexChatControlsUseTheDaemonLedgerAfterRestart(t *testing.T) {
+	r := newRig(t)
+	server := r.server("")
+	var typed []string
+	refuseWrite := false
+	config := t.TempDir()
+	env := agent.DeliverEnv{
+		Where:    func(string) (agent.Place, error) { return agent.Place{Config: config, Cwd: config}, nil },
+		TurnIdle: func(string) bool { return false },
+		TypeIn: func(_, text string) error {
+			if refuseWrite {
+				return errors.New("terminal is temporarily unavailable")
+			}
+			typed = append(typed, text)
+			return nil
+		},
+		WriteHeld: r.env.WriteHeld,
+	}
+	r.env.Agents = codex.Driver{}.Deliver(env)
+	queue := func(text, key string) int64 {
+		result := r.result(r.one(server, "chat.send", send(text, key, "")))
+		if receiptOf(t, result)["state"] != "queued" {
+			t.Fatalf("expected queued: %v", result)
+		}
+		return int64(result["request"].(float64))
+	}
+	cancel := queue("take this back", "cancel")
+	promote := queue("send this now", "promote")
+	// The old port's memory is gone. ResumeSends runs against the same DB and a new port.
+	for _, rid := range []int64{cancel, promote} {
+		if _, withdrawn, err := r.env.Agents.Withdraw(r.k("bob"), supervisor.RequestOp(rid)); err != nil || !withdrawn {
+			t.Fatalf("clear old port's held request %d: withdrawn=%v, %v", rid, withdrawn, err)
+		}
+	}
+	r.env.Agents = codex.Driver{}.Deliver(env)
+	if err := r.env.ResumeSends(r.db, r.k("bob"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(typed) != 0 {
+		t.Fatalf("restart typed into a running turn: %v", typed)
+	}
+	r.result(r.one(server, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"cancel-now"}`, cancel)))
+	refuseWrite = true
+	if result := r.one(server, "chat.send_now", fmt.Sprintf(`{"request":%d,"request_id":"failed-send-now"}`, promote)); result["error"] == nil {
+		t.Fatalf("refused typing succeeded: %v", result)
+	}
+	refuseWrite = false
+	result := r.result(r.one(server, "chat.send_now", fmt.Sprintf(`{"request":%d,"request_id":"send-now"}`, promote)))
+	if receipt, _ := result["receipt"].(map[string]any); receipt["state"] != "sent" {
+		t.Fatalf("send now: %v", result)
+	}
+	if len(typed) != 1 || !strings.Contains(typed[0], "send this now") {
+		t.Fatalf("typed %v", typed)
+	}
+	if delivered, markedTyped := r.delivered(promote); !delivered || !markedTyped {
+		t.Fatalf("sent message recorded as delivered=%v typed=%v", delivered, markedTyped)
+	}
 }
 
 func TestAMessageToAnIdleStructuredAgentIsWrittenAtOnceAndAnswersItsReceipt(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/team/teamtest"
 
 	"github.com/handline/handline/go/internal/cmdruns"
@@ -48,6 +49,8 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(4, 4, 'p1', '" + bob + "', 'lost', 'queued', 'say')",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(5, 5, 'p1', '" + bob + "', 'taken back', 'withdrawn', 'say')",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(6, 6, 'p1', '" + bob + "', 'to a terminal', 'queued', 'say')",
+		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(7, 7, 'p1', '" + bob + "', 'held by the daemon', 'queued', 'say')",
+		"INSERT INTO cursors(name, row_id, updated) VALUES('send:" + bob + ":request:7', 4, 1)",
 		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:1', 'send', 'queued', '{\"uuid\":\"u1\"}', '" + bob + "', 1, 1)",
 		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:2', 'send', 'sent', '{\"uuid\":\"u2\"}', '" + bob + "', 1, 1)",
 		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:3', 'send', 'confirmed', '{\"uuid\":\"u3\"}', '" + bob + "', 1, 1)",
@@ -70,14 +73,18 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 	}
 	json.Unmarshal(b, &out)
 	type want struct{ landing, receipt string }
-	wants := map[int64]want{1: {"queued", "queued"}, 2: {"typed", "sent"}, 3: {"delivered", "confirmed"}, 4: {"typed", "unknown"}, 6: {"queued", ""}}
+	wants := map[int64]want{1: {"queued", "queued"}, 2: {"typed", "sent"}, 3: {"delivered", "confirmed"}, 4: {"typed", "unknown"}, 6: {"queued", ""}, 7: {"queued", "queued"}}
 	if len(out.Messages) != len(wants) { // the taken-back message is not drawn
 		t.Fatalf("%s", b)
 	}
 	for _, m := range out.Messages {
 		w := wants[m.ID]
 		state, _ := m.Receipt["state"].(string)
-		if m.Landing != w.landing || state != w.receipt || (w.receipt != "" && m.Receipt["uuid"] != "u"+string(rune('0'+m.ID))) {
+		uuid := "u" + string(rune('0'+m.ID))
+		if m.ID == 7 {
+			uuid = delivery.UUIDFor("request:7")
+		}
+		if m.Landing != w.landing || state != w.receipt || (w.receipt != "" && m.Receipt["uuid"] != uuid) {
 			t.Errorf("#%d: landing %s receipt %v, want %s %s", m.ID, m.Landing, m.Receipt, w.landing, w.receipt)
 		}
 		if m.ID == 4 && m.SendingReason != "unknown" {

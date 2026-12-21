@@ -2,8 +2,10 @@ package chatwrites
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
@@ -95,6 +97,9 @@ func (w *writes) withdrawHeld(rid int64, from string) error {
 		return err
 	}
 	_, err = w.e.WithdrawHeld(w.e.DB, row)
+	if errors.Is(err, agent.ErrWriting) {
+		return rpc.Refused(err.Error(), "state", "")
+	}
 	return err
 }
 
@@ -105,7 +110,7 @@ func (w *writes) promoteHeld(c *rpc.Conn, rid int64) (out map[string]any, handle
 	if err != nil || row == nil {
 		return nil, false, err
 	}
-	state, _, found, err := db.SendOp(w.e.DB, row.Target, supervisor.RequestOp(rid))
+	state, _, found, err := supervisor.SendStateOf(w.e.DB, row.Target, supervisor.RequestOp(rid))
 	if err != nil || !found {
 		return nil, false, err
 	}

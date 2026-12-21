@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
@@ -15,6 +16,19 @@ import (
 
 // ChatReceipt is Receipt in the contract: State is queued, sent, confirmed or unknown.
 type ChatReceipt struct{ State, UUID string }
+
+// SendStateOf reads the daemon's delivery ledger, with the session ledger for ports that keep their own receipts.
+func SendStateOf(q db.Q, agent, op string) (state, uuid string, found bool, err error) {
+	state, uuid, found, err = db.SendOp(q, agent, op)
+	if err != nil || found {
+		return
+	}
+	value, err := db.Cursor(q, ledgerKey(agent, op))
+	if err != nil || value == 0 {
+		return "", "", false, err
+	}
+	return string(SendStateFromCursor(value)), delivery.UUIDFor(op), true, nil
+}
 
 // RequestOp is the operation id of the message that tells the agent about request rid.
 func RequestOp(rid int64) string { return requestOp(rid) }
@@ -29,7 +43,7 @@ func (e *Env) ReceiptOf(q db.Q, row *db.Request) (r ChatReceipt, ok bool, err er
 		return r, false, nil
 	}
 	op := requestOp(row.ID)
-	state, uuid, found, err := db.SendOp(q, row.Target, op)
+	state, uuid, found, err := SendStateOf(q, row.Target, op)
 	if err != nil {
 		return r, false, err
 	}
@@ -64,31 +78,43 @@ func (e *Env) SendChat(q db.Q, row *db.Request, d delivery.Delivery) (r ChatRece
 // written: it was never held or was taken back now. When the session had written it, the row is marked as written and the cancel needs the confirm.
 func (e *Env) WithdrawHeld(q db.Q, row *db.Request) (ok bool, err error) {
 	defer Catch(&err)
-	agent, op := row.Target, requestOp(row.ID)
-	if !e.structuredAgent(agent) {
+	target, op := row.Target, requestOp(row.ID)
+	if !e.structuredAgent(target) {
 		return true, nil
 	}
-	state, _, found, err := db.SendOp(q, agent, op)
+	state, _, found, err := SendStateOf(q, target, op)
 	check(err)
 	switch {
 	case !found || state == string(delivery.Withdrawn):
 		return true, nil
 	case state == string(delivery.Queued):
-		if e.Agents.Live(agent) {
-			_, ok, err := e.Agents.Withdraw(agent, op)
-			if err != nil {
-				return false, err
-			}
-			if ok {
-				check(db.ClearCursor(q, ledgerKey(agent, op)))
-				return true, nil
-			}
-		} else if must(db.SetSendOpState(q, agent, op, string(delivery.Queued), string(delivery.Withdrawn))) {
-			check(db.ClearCursor(q, ledgerKey(agent, op)))
-			return true, nil
+		withdrawn, err := e.withdrawQueued(q, target, op)
+		if err != nil || withdrawn {
+			return withdrawn, err
 		}
 	}
 	e.markWritten(q, row)
+	return false, nil
+}
+
+func (e *Env) withdrawQueued(q db.Q, target, op string) (bool, error) {
+	key := ledgerKey(target, op)
+	if e.Agents.Live(target) {
+		_, withdrawn, err := e.Agents.Withdraw(target, op)
+		if err != nil || !withdrawn {
+			return false, err
+		}
+		check(db.ClearCursor(q, key))
+		return true, nil
+	}
+	inSession := must(db.SetSendOpState(q, target, op, string(delivery.Queued), string(delivery.Withdrawn)))
+	inDaemon := must(db.ClearCursorAt(q, key, sendHeld))
+	if inSession || inDaemon {
+		return true, nil
+	}
+	if must(db.Cursor(q, key)) == sendWritingHeld {
+		return false, agent.ErrWriting
+	}
 	return false, nil
 }
 
@@ -96,7 +122,7 @@ func (e *Env) WithdrawHeld(q db.Q, row *db.Request) (ok bool, err error) {
 func (e *Env) PromoteHeld(q db.Q, row *db.Request) (r ChatReceipt, ok bool, err error) {
 	defer Catch(&err)
 	agent, op := row.Target, requestOp(row.ID)
-	state, _, found, err := db.SendOp(q, agent, op)
+	state, _, found, err := SendStateOf(q, agent, op)
 	check(err)
 	if found && state == string(delivery.Queued) && e.Agents.Live(agent) {
 		rcpt, err := e.Agents.Promote(agent, op)
@@ -108,7 +134,11 @@ func (e *Env) PromoteHeld(q db.Q, row *db.Request) (r ChatReceipt, ok bool, err 
 	if ok {
 		check(e.SessionWritten(q, agent, op))
 	}
-	r, has, err := e.ReceiptOf(q, must(db.GetRequest(q, row.ID)))
+	current := must(db.GetRequest(q, row.ID))
+	if ok && current.LandedAt.Valid {
+		return ChatReceipt{string(delivery.Confirmed), delivery.UUIDFor(op)}, true, nil
+	}
+	r, has, err := e.ReceiptOf(q, current)
 	return r, ok && has, err
 }
 
@@ -116,6 +146,7 @@ func (e *Env) PromoteHeld(q db.Q, row *db.Request) (r ChatReceipt, ok bool, err 
 func (e *Env) SessionWritten(q db.Q, agent, op string) (err error) {
 	defer Catch(&err)
 	check(moveLedger(q, ledgerKey(agent, op), sendHeld, sendWritten))
+	check(moveLedger(q, ledgerKey(agent, op), sendWritingHeld, sendWritten))
 	for _, rid := range ridsOfOp(op) {
 		if row := must(db.GetRequest(q, rid)); row != nil {
 			e.markWritten(q, row)

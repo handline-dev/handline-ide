@@ -472,6 +472,13 @@ func ClearDelivered(q Q, rid int64) error {
 	return err
 }
 
+// ClearDeliveredWhileHeld clears the request's delivery stamp only while its send cursor still holds it.
+func ClearDeliveredWhileHeld(q Q, rid int64, cursor string, held, writing int64) error {
+	_, err := q.Exec("UPDATE requests SET delivered_at = NULL WHERE id = ? AND state = 'queued' "+
+		"AND EXISTS (SELECT 1 FROM cursors WHERE name = ? AND row_id IN (?, ?))", rid, cursor, held, writing)
+	return err
+}
+
 // MarkTyped records that the send went through into session's terminal; not delivered until MarkLanded. The CLI's echo can land the
 // request before the send records its typing: a landed request is stamped only when it has no typing yet.
 func MarkTyped(q Q, rid int64, session string) error {

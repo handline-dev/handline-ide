@@ -9,6 +9,9 @@ import (
 // ErrNoSession is the answer of a DeliverEnv.Where for an agent with no live session.
 var ErrNoSession = errors.New("no live session")
 
+// ErrWriting is returned when a queued message is already being typed.
+var ErrWriting = errors.New("the message is being typed")
+
 // Port is how messages reach an agent's session: the supervisor's one send path asks only this.
 type Port interface {
 	// Structured says whether agent runs as a structured session: its kind, not whether the process is up.
@@ -43,4 +46,8 @@ type DeliverEnv struct {
 	Typed    func(agent, op string) bool
 	Typeable func(agent string) string
 	TypeIn   func(agent, text string) error
+	// TurnIdle reports that the session is between turns.
+	TurnIdle func(agent string) bool
+	// WriteHeld records the start and outcome of writing an operation that was queued.
+	WriteHeld func(agent, op string, write func() error) error
 }

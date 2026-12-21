@@ -1,13 +1,18 @@
 package compose
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 )
 
 // The founder's words are typed even while a person or device holds the input (the founder's own app takes it with a click), but never at
@@ -34,6 +39,33 @@ func TestTheFoundersWordsAreTypedAtAHeldTerminalButNotAtAShell(t *testing.T) {
 	ft.screen = []string{"~/work $ "}
 	if why := p.typeable("alice"); why == "" {
 		t.Fatal("a shell prompt is typed at")
+	}
+}
+
+func TestTypingToCodexAfterRestartUsesTheRecordedTurn(t *testing.T) {
+	p, terminals, worktree := termTickRig(t)
+	terminals.screen = []string{strings.Repeat("─", 40), "│ > │", strings.Repeat("─", 40), "  ? for shortcuts"}
+	account := teamtest.Account(t, p.home, "a1")
+	if err := os.WriteFile(filepath.Join(teamtest.AccountDir(t, p.home, "a1"), "vendor"), []byte(codex.Vendor), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	config, err := team.AccountConfigDir(p.home, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := filepath.Join(config, team.SessionRecordsDir(codex.Vendor))
+	if err := os.MkdirAll(records, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(records, fmt.Sprintf("%d.json", os.Getpid()))
+	for _, status := range []string{"idle", "busy", "waiting"} {
+		record := fmt.Sprintf(`{"sessionId":"session","cwd":%q,"status":%q}`, worktree, status)
+		if err := os.WriteFile(path, []byte(record), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if why := p.typeable(teamtest.Key(t, p.home, "bob")); (why == "") != (status != "waiting") {
+			t.Fatalf("%s: %q", status, why)
+		}
 	}
 }
 

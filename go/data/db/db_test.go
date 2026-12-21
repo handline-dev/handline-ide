@@ -225,4 +225,16 @@ func TestCursorsMoveOnlyAsTheirWriteSays(t *testing.T) {
 	if at, _, _ := CursorUpdated(q, "c"); at != 77 {
 		t.Fatal(at)
 	}
+	if moved, err := TryMoveCursor(q, "c", 8, 11); err != nil || moved {
+		t.Fatalf("moved a cursor at a different row: %v, %v", moved, err)
+	}
+	if moved, err := TryMoveCursor(q, "c", 10, 11); err != nil || !moved {
+		t.Fatalf("did not move a cursor at the expected row: %v, %v", moved, err)
+	}
+	if cleared, err := ClearCursorAt(q, "c", 10); err != nil || cleared {
+		t.Fatalf("cleared a cursor at a different row: %v, %v", cleared, err)
+	}
+	if cleared, err := ClearCursorAt(q, "c", 11); err != nil || !cleared {
+		t.Fatalf("did not clear a cursor at the expected row: %v, %v", cleared, err)
+	}
 }

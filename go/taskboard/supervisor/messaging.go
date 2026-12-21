@@ -80,6 +80,9 @@ func (e *Env) TellUndelivered(q db.Q, agent string) (err error) {
 		return nil // starting or waking it is the supervisor's own step, with its own gates
 	}
 	for _, row := range must(db.UndeliveredFor(q, agent)) {
+		if must(db.Cursor(q, ledgerKey(agent, requestOp(row.ID)))) != 0 {
+			continue // its port already owns the send, including a queued write in progress
+		}
 		if row.Kind.String != "task" || row.SendNow.Valid {
 			if _, err := e.TellNow(q, row.ID); err != nil {
 				return err
@@ -97,7 +100,8 @@ func (e *Env) SettleInterruptedSends(q db.Q) (err error) {
 	defer Catch(&err)
 	ids := must(db.IDs(q, "SELECT r.id FROM requests r WHERE r.state = 'queued' AND r.kind = 'say' AND NOT "+actor.PersonSQL("r.target")+" AND r.delivered_at IS NOT NULL "+
 		"AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.kind = 'send' AND o.agent = r.target AND o.id LIKE 'send:' || r.target || ':request:%' "+
-		"AND ',' || substr(o.id, length('send:' || r.target || ':request:') + 1) || ',' LIKE '%,' || r.id || ',%')"))
+		"AND ',' || substr(o.id, length('send:' || r.target || ':request:') + 1) || ',' LIKE '%,' || r.id || ',%') "+
+		"AND NOT EXISTS (SELECT 1 FROM cursors WHERE name = 'send:' || r.target || ':request:' || r.id AND row_id > 0)"))
 	for _, id := range ids {
 		if _, _, err := e.Resolve(q, ResolveIn{RID: id}); err != nil {
 			return err
