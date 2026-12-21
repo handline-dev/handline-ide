@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/lock"
 )
@@ -51,16 +52,16 @@ func (p *Parts) typeable(agent string) string {
 
 // typeIn types the founder's words at agent and presses Enter, under the terminal lock a person typing there holds too.
 func (p *Parts) typeIn(agent, text string) error {
-	const bracketedPaste = false
-	return p.typeMessage(agent, text, bracketedPaste)
+	const bracketedPaste, requireEmpty = false, false
+	return p.typeMessage(agent, text, bracketedPaste, requireEmpty)
 }
 
 func (p *Parts) pasteIn(agent, text string) error {
-	const bracketedPaste = true
-	return p.typeMessage(agent, text, bracketedPaste)
+	const bracketedPaste, requireEmpty = true, false
+	return p.typeMessage(agent, text, bracketedPaste, requireEmpty)
 }
 
-func (p *Parts) typeMessage(agent, text string, paste bool) error {
+func (p *Parts) typeMessage(agent, text string, paste, requireEmpty bool) error {
 	hold := lock.TakeTerminal(p.home, agent)
 	if hold == nil {
 		return errors.New(sessionrpc.TypingElsewhere)
@@ -72,6 +73,19 @@ func (p *Parts) typeMessage(agent, text string, paste bool) error {
 	handle, err := db.Terminal(p.db, agent)
 	if err != nil {
 		return err
+	}
+	if requireEmpty {
+		store := inputhold.Store{DB: p.db}
+		holders, err := store.View(agent)
+		if err != nil {
+			return err
+		}
+		if holders[0]["kind"] != "daemon" {
+			return errors.New("its terminal input is held")
+		}
+		if draft, known := p.LC.term.ComposerOnScreen(handle); !known || draft != "" {
+			return errors.New("its composer is not confirmed empty")
+		}
 	}
 	var ok bool
 	var why string

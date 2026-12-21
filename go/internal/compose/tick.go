@@ -108,6 +108,12 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		LiftLogin: logins.lift(func(q db.Q, agent, acct string) bool {
 			to, _ := lc.Launch.Place(agent, map[string]string{acct: "is logged out"}, lifecycle.ForTheDaemon)
 			return to != ""
+		}, func(q db.Q, agent string) bool {
+			sent, err := p.resumeAfterLogin(env, q, agent)
+			if err != nil {
+				cfg.Log("  %s: telling it its login works again: %v", agent, err)
+			}
+			return sent
 		}),
 		StillDrawn:       func(string) bool { return false },
 		ResumableSession: func(q db.Q, agent string) string { return p.resumableSession(q, agent, tu) },

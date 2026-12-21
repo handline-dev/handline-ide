@@ -35,7 +35,20 @@ func TestTheFoundersWordsAreTypedAtAHeldTerminalButNotAtAShell(t *testing.T) {
 	if why := p.typeable("alice"); why != "" {
 		t.Fatalf("a held terminal is not typed at: %q", why)
 	}
+	const bracketedPaste, requireEmpty = false, true
+	ft.screen = []string{idle[0], "❯ ", idle[2]}
+	if err := p.typeMessage("alice", "Carry on", bracketedPaste, requireEmpty); err == nil || len(ft.sent) != 0 {
+		t.Fatalf("automated typing reached held input: %v, %v", err, ft.sent)
+	}
 	p.db.Exec("DELETE FROM input_holders")
+	ft.screen = []string{idle[0], "❯ unfinished draft", idle[2]}
+	if err := p.typeMessage("alice", "Carry on", bracketedPaste, requireEmpty); err == nil || len(ft.sent) != 0 {
+		t.Fatalf("automated typing submitted a draft: %v, %v", err, ft.sent)
+	}
+	ft.screen = []string{idle[0], "❯ ", idle[2]}
+	if err := p.typeMessage("alice", "Carry on", bracketedPaste, requireEmpty); err != nil || len(ft.sent) != 1 {
+		t.Fatalf("automated typing did not reach the empty composer: %v, %v", err, ft.sent)
+	}
 	ft.screen = []string{"~/work $ "}
 	if why := p.typeable("alice"); why == "" {
 		t.Fatal("a shell prompt is typed at")

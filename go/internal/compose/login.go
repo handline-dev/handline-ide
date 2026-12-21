@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
+	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 // loginLifted is the cursor holding the id of the failed turn a lift has passed. That turn stays the agent's last event
@@ -22,6 +23,16 @@ func loginLifted(agent string) string { return "login_lifted_event:" + agent }
 type loginRecovery struct {
 	accounts team.Accounts
 	nodes    *nodes.Registry
+}
+
+func (p *Parts) resumeAfterLogin(env *supervisor.Env, q db.Q, agent string) (bool, error) {
+	const prompt = "Your login works again. Carry on with what your last turn was doing."
+	if p.chatSession(agent) {
+		return env.TypeNotice(q, agent, prompt)
+	}
+	const bracketedPaste, requireEmpty = false, true
+	err := p.typeMessage(agent, prompt, bracketedPaste, requireEmpty)
+	return err == nil, err
 }
 
 func (l loginRecovery) failure(q db.Q, agent, acct string) (handoff.Failure, bool) {
@@ -128,7 +139,7 @@ func refusedOn(q db.Q, home, agent, acct string) string {
 
 // liftLogin releases an agent stalled with its account once the account's stall ends. One held because its account cannot run its
 // model is released once that ends or another account has room for it (roomFor), and the tick moves it there.
-func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool) func(db.Q, string, *db.AgentState, *[]string) {
+func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resume func(db.Q, string) bool) func(db.Q, string, *db.AgentState, *[]string) {
 	accounts := l.accounts
 	return func(q db.Q, agent string, row *db.AgentState, actions *[]string) {
 		if row.State != states.Stalled || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin {
@@ -139,19 +150,37 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool) func(
 			return
 		}
 		facts := row.StallFacts()
+		failure, failed := l.failure(q, agent, acct)
+		failureID := failure.ID
 		if node := facts["login_node"]; node != "" {
-			failureID, err := strconv.ParseInt(facts["failure_event"], 10, 64)
+			var err error
+			failureID, err = strconv.ParseInt(facts["failure_event"], 10, 64)
 			if err != nil || failureID <= 0 || l.nodes == nil || !l.nodes.LoginRecovered(node, acct, facts["login_folder"], failureID) {
 				return
 			}
-			_ = db.SetCursor(q, loginLifted(agent), failureID)
-		} else if f, ok, _ := handoff.LastFailure(q, agent, acct); ok {
-			_ = db.SetCursor(q, loginLifted(agent), f.ID)
+		}
+		cursor, err := db.Cursor(q, loginLifted(agent))
+		if err != nil {
+			return
+		}
+		if failureID > cursor {
+			// A successful turn on a local account can end the stall, while this agent's own failed turn still needs to resume.
+			ownFailure := (failed || failure.LoginNode == "") && failure.ID == failureID && failure.Error != "" &&
+				(&team.Stall{Error: failure.Error}).LoginExpired()
+			// Claude is the vendor whose hooks report an authentication failure on StopFailure.
+			if resume != nil && ownFailure && team.AccountVendor(accounts.Home, acct) == team.DefaultVendor && !resume(q, agent) {
+				return
+			}
+			if err := db.SetCursor(q, loginLifted(agent), failureID); err != nil {
+				return
+			}
 		}
 		if acct == "" {
 			acct = "its account"
 		}
-		_ = db.SetAgentState(q, agent, states.Idle, 0, acct+" is usable again; the stall is lifted")
+		if err := db.SetAgentState(q, agent, states.Idle, 0, acct+" is usable again; the stall is lifted"); err != nil {
+			return
+		}
 		*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (%s usable again)", agent, acct))
 	}
 }

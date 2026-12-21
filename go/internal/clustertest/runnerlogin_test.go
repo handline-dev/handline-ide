@@ -2,6 +2,7 @@ package clustertest
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
@@ -91,21 +94,39 @@ hook() {
 hook SessionStart
 hook UserPromptSubmit
 touch "$root/$HANDLINE_AGENT.started"
+read_resume() {
+    printf '%%s\n' '────────────────' '❯ ' '────────────────'
+    while IFS= read -r prompt; do
+        case "$prompt" in
+            "Your login works again."*) return 0 ;;
+        esac
+    done
+    return 1
+}
 if [ "$HANDLINE_AGENT" = typist ]; then
-    (
-        while [ ! -f "$root/task" ]; do sleep 0.1; done
-        read -r task < "$root/task"
-        "$hl" task start "$task"
-        while [ ! -f "$root/fail-login" ]; do sleep 0.1; done
-        hook StopFailure authentication_failed
-        while [ ! -f "$root/resume-work" ]; do sleep 0.1; done
-        hook UserPromptSubmit
-        "$hl" task comment "$task" add 'Resumed the held task' && touch "$root/work-resumed"
-        hook Stop
-        while [ ! -f "$root/fail-billing" ]; do sleep 0.1; done
-        hook UserPromptSubmit
-        hook StopFailure billing_error
-    ) &
+    while [ ! -f "$root/task" ]; do sleep 0.1; done
+    read -r task < "$root/task"
+    "$hl" task start "$task"
+    while [ ! -f "$root/fail-login" ]; do sleep 0.1; done
+    hook StopFailure authentication_failed
+    read_resume || exit 1
+    hook UserPromptSubmit
+    "$hl" task comment "$task" add 'Resumed the held task' && touch "$root/work-resumed"
+    hook Stop
+    "$hl" task done "$task" 'Resumed after login' || exit 1
+    touch "$root/ready-for-direct-prompt"
+    while IFS= read -r prompt; do
+        [ "$prompt" = "Review the direct prompt" ] && break
+    done
+    hook UserPromptSubmit
+    hook StopFailure authentication_failed
+    read_resume || exit 1
+    hook UserPromptSubmit
+    touch "$root/direct-resumed"
+    hook Stop
+    while [ ! -f "$root/fail-billing" ]; do sleep 0.1; done
+    hook UserPromptSubmit
+    hook StopFailure billing_error
 fi
 exec cat > /dev/null
 `
@@ -191,22 +212,33 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 		t.Fatalf("local launch should use %s: %+v, %v", account, localState, err)
 	}
 
-	login, err := master.Call("account.login", map[string]any{"account": account, "machine": remoteNode, "request_id": "retry-login"})
-	if err != nil {
-		t.Fatal(err)
+	loginAgain := func(request string) {
+		t.Helper()
+		login, err := master.Call("account.login", map[string]any{"account": account, "machine": remoteNode, "request_id": "retry-login-" + request})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := master.Call("account.login_code", map[string]any{"login_id": login["login_id"], "code": "test-code", "request_id": "retry-code-" + request}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := master.Call("account.login_code", map[string]any{"login_id": login["login_id"], "code": "test-code", "request_id": "retry-code"}); err != nil {
-		t.Fatal(err)
+	fileAppears := func(file string) {
+		t.Helper()
+		waitFor(t, file, func() bool {
+			_, err := os.Stat(filepath.Join(root, file))
+			return err == nil
+		})
 	}
-	waitFor(t, "the login stall lifted with the task still held", func() bool {
+	loginAgain("task")
+	fileAppears("work-resumed")
+	fileAppears("ready-for-direct-prompt")
+	typeDirectLoginTestPrompt(t, master, term.RunnerHandle(remoteNode, original))
+	waitFor(t, "the direct prompt to stall without a task", func() bool {
 		state, _ := db.GetAgentState(board, "a91")
-		return state != nil && state.State == states.Idle && fmt.Sprint(state.CurrentTask.Int64) == fmt.Sprint(task["task"])
+		return state != nil && state.State == states.Stalled && state.StallKind.String == "login" && !state.CurrentTask.Valid
 	})
-	put(t, filepath.Join(root, "resume-work"), "", 0o600)
-	waitFor(t, "the recovered terminal to continue the held task", func() bool {
-		_, err := os.Stat(filepath.Join(root, "work-resumed"))
-		return err == nil
-	})
+	loginAgain("direct")
+	fileAppears("direct-resumed")
 	if got := handle(); got != original {
 		t.Fatalf("the runner reopened the terminal: %s became %s", original, got)
 	}
@@ -222,4 +254,20 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 	waitFor(t, "the billed account to stop runner placement", func() bool {
 		return strings.Contains(fmt.Sprint(blockersOf(cluster, remoteNode)), "None of their accounts can start here")
 	})
+}
+
+func typeDirectLoginTestPrompt(t *testing.T, master *cluster.Node, handle string) {
+	t.Helper()
+	if _, err := master.Call("input.take", map[string]any{"agent": "typist", "request_id": "direct-take"}); err != nil {
+		t.Fatal(err)
+	}
+	data := base64.StdEncoding.EncodeToString([]byte("Review the direct prompt\r"))
+	if _, err := master.Call("terminal.input", map[string]any{
+		"terminal": handle, "data": data, "request_id": "direct-input",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := master.Call("input.release", map[string]any{"agent": "typist", "request_id": "direct-release"}); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -65,7 +65,7 @@ func (l *Launcher) LoginNeededOn(agent, person string, destination LoginTarget) 
 			continue
 		}
 		allowedVendor = true
-		if l.loggedInOn(target, account) {
+		if destination.Required == "" && l.loggedInOn(target, account) {
 			return nil, false
 		}
 		if isRefused(refused, account) || !l.fitsAfterLogin(agent, account, vendor, pin) {

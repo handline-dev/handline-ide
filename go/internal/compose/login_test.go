@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -115,16 +116,17 @@ func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) 
 	}
 	logins := loginRecovery{accounts: accounts, nodes: registry}
 	ports := logins.ports(nil, nil)
-	lift := logins.lift(func(db.Q, string, string) bool { return false })
+	lift := logins.lift(func(db.Q, string, string) bool { return false }, nil)
 	now := time.Now()
-	beat := func(failed bool) {
-		registry.Hear("runner", runner.Beat{Accounts: []runner.BeatAccount{
+	beat := func(wire int, failed bool) {
+		registry.Hear("runner", runner.Beat{Wire: wire, Accounts: []runner.BeatAccount{
 			{Name: "session-folder", LoginFailed: failed},
 			{Name: "other-folder"},
 		}}, now)
 	}
 
-	beat(false)
+	const loginFailed, loginGood = true, false
+	beat(runner.Wire, loginGood)
 	addEvent(t, board, now.Add(-time.Minute).Unix(), "a", "StopFailure", `{"error":"authentication_failed","runner_login_folder":"session-folder","runner_login_node":"runner"}`)
 	addEvent(t, board, now.Unix(), "local", "Stop", `{}`)
 	kind, _, _, facts, ok := ports.Failed(board, "a", "acct")
@@ -143,13 +145,21 @@ func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) 
 	if len(actions) != 0 {
 		t.Fatal("good heartbeat from before the failure lifted the stall")
 	}
+	beat(runner.WireLoginRecovery-1, loginGood)
+	failureID, err := strconv.ParseInt(facts["failure_event"], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registry.LoginRecovered("runner", "acct", "", failureID) {
+		t.Fatal("a positive heartbeat from an old runner with no failed folder lifted the stall")
+	}
 	addEvent(t, board, now.Unix(), "a", "UserPromptSubmit", `{}`)
-	beat(true)
+	beat(runner.Wire, loginFailed)
 	lift(board, "a", row, &actions)
 	if len(actions) != 0 {
 		t.Fatal("another folder's good login lifted the stall")
 	}
-	beat(false)
+	beat(runner.Wire, loginGood)
 	lift(board, "a", row, &actions)
 	if len(actions) != 1 {
 		t.Fatal("fresh good heartbeat for the failed folder did not lift the stall")
@@ -173,7 +183,7 @@ func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) 
 	if _, err := d.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = 'a'"); err != nil {
 		t.Fatal(err)
 	}
-	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return false })
+	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return false }, nil)
 	var actions []string
 	row, _ := db.GetAgentState(d, "a")
 	if lift(d, "a", row, &actions); len(actions) != 0 {
@@ -185,6 +195,52 @@ func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) 
 	}
 	if row, _ = db.GetAgentState(d, "a"); row.State != states.Idle {
 		t.Fatalf("%+v", row)
+	}
+}
+
+func TestLoginLiftRetriesAnUnsentResumeAndDoesNotPromptOtherAgents(t *testing.T) {
+	board, accounts, _ := stallWorld(t)
+	now := time.Now().Unix()
+	addEvent(t, board, now-10, "failed", "StopFailure", `{"error":"authentication_failed"}`)
+	if _, err := accounts.StallAccount("acct", "authentication_failed", "turn failed", time.Unix(now-10, 0)); err != nil {
+		t.Fatal(err)
+	}
+	addEvent(t, board, now, "other", "Stop", `{}`)
+	for _, agent := range []string{"failed", "idle"} {
+		if err := db.SetStalled(board, agent, string(verdict.StuckLogin), "login failed", nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := board.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = ?", agent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	attempts := 0
+	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return false }, func(_ db.Q, agent string) bool {
+		if agent != "failed" {
+			t.Fatalf("prompted %s, which did not fail a turn", agent)
+		}
+		attempts++
+		return attempts > 1
+	})
+	try := func(agent, want string) {
+		t.Helper()
+		row, err := db.GetAgentState(board, agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var actions []string
+		lift(board, agent, row, &actions)
+		row, err = db.GetAgentState(board, agent)
+		if err != nil || row.State != want {
+			t.Fatalf("%s after lift: %+v, want %s (%v)", agent, row, want, err)
+		}
+	}
+	try("idle", states.Idle)
+	try("failed", states.Stalled)
+	try("failed", states.Idle)
+	try("failed", states.Idle)
+	if attempts != 2 {
+		t.Fatalf("%d prompts, want one refusal and one delivery", attempts)
 	}
 }
 
@@ -215,7 +271,7 @@ func TestAnAgentHeldOnAModelItsAccountRefusesIsLiftedOnlyWhenItCanGoOn(t *testin
 		t.Fatalf("%q", got)
 	}
 	room := false
-	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return room })
+	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return room }, nil)
 	var actions []string
 	if lift(d, "a", row, &actions); len(actions) != 0 {
 		t.Fatalf("lifted while refused with nowhere to go: %v", actions)

@@ -3,6 +3,7 @@ package compose
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -35,8 +36,9 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	teamtest.Set(t, home, "bob", "account", "primary")
+	reg.AccountFor = func(team.MachineFolder) (string, error) { return "primary", nil }
 	hear := func(accounts ...runner.BeatAccount) {
-		reg.Hear("runner", runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"claude"}}, Accounts: accounts}, time.Now())
+		reg.Hear("runner", runner.Beat{Version: "test", Wire: runner.Wire, Has: runner.Has{CLIs: []string{"claude"}}, Accounts: accounts}, time.Now())
 	}
 	hear()
 	loginFor := func(agent, person, target string) (*team.LoginNeed, string, error) {
@@ -86,6 +88,25 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	if warnings := readRows("p2", "alerts"); len(warnings) != 0 {
 		t.Fatalf("another person saw the fallback warning: %v", warnings)
 	}
+	write("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, 'runner', 'pane', 1)", bob)
+	failureID, err := db.AddEventFor(p.db, bob, "primary", "StopFailure",
+		db.KV{K: "error", V: "authentication_failed"}, db.KV{K: "runner_login_node", V: "runner"}, db.KV{K: "runner_login_folder", V: "primary"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetStalled(p.db, bob, string(verdict.StuckLogin), "login failed", map[string]string{
+		"login_node": "runner", "login_folder": "primary", "failure_event": strconv.FormatInt(failureID, 10),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ClearNoRoom(p.db, "primary"); err != nil {
+		t.Fatal(err)
+	}
+	reg.Hear("runner", runner.Beat{Version: "old", Wire: runner.WireLoginRecovery - 1, MinWire: runner.MinWire,
+		Has: runner.Has{CLIs: []string{"claude"}}, Accounts: []runner.BeatAccount{beatAccount}}, time.Now())
+	if rows := readRows("p1", "turn"); len(rows) != 0 {
+		t.Fatalf("an old runner raised a login request: %v", rows)
+	}
 	beatAccount.LoginFailed = true
 	hear(beatAccount)
 	write("DELETE FROM requests WHERE target = ?", bob)
@@ -102,12 +123,63 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	if warnings := readRows("p1", "alerts"); len(warnings) != 0 {
 		t.Fatalf("the actionable row duplicated a warning: %v", warnings)
 	}
-	beatAccount.LoginFailed = false
-	hear(beatAccount)
-	if err := db.ClearNoRoom(p.db, "primary"); err != nil {
-		t.Fatal(err)
+	otherFolder := runner.BeatAccount{Name: "second", Email: beatAccount.Email, Dir: "accounts/second/.claude"}
+	hear(beatAccount, otherFolder)
+	if rows := readRows("p1", "turn"); len(rows) != 1 {
+		t.Fatalf("a healthy second folder hid the failed folder: %v", rows)
 	}
+	beatAccount.LoginFailed = false
+	otherFolder.LoginFailed = true
+	hear(beatAccount, otherFolder)
 	if rows, warnings := readRows("p1", "turn"), readRows("p1", "alerts"); len(rows) != 0 || len(warnings) != 0 {
 		t.Fatalf("the login landed, but the row stayed: rows %v, alerts %v", rows, warnings)
+	}
+}
+
+func TestALocalFailedPromptNeedsLoginEvenWithNoPendingDelivery(t *testing.T) {
+	p, home := rig(t)
+	cfg := cfgOf(p)
+	env := &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}
+	t.Cleanup(env.Wait)
+	env.Ports = p.SupervisorPorts(p.Lifecycle(cfg, LifecycleConfig{Env: env}))
+	p.Bind(p.db, env)
+	accounts := team.Accounts{Home: home, Owner: "p1"}
+	if _, err := accounts.Add("primary", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, err := accounts.StallAccount("primary", "authentication_failed", "turn failed", now); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"alice", "bob"} {
+		teamtest.Set(t, home, name, "account", "primary")
+		agent := teamtest.Key(t, home, name)
+		if _, err := p.db.Exec("INSERT INTO agent_state(agent, state, updated, terminal, account, stall_kind) VALUES(?, 'STALLED', ?, ?, 'primary', ?)",
+			agent, now.Unix(), name+"-pane", string(verdict.StuckLogin)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bob := teamtest.Key(t, home, "bob")
+	if _, err := db.AddEventFor(p.db, bob, "primary", "StopFailure", db.KV{K: "error", V: "authentication_failed"}); err != nil {
+		t.Fatal(err)
+	}
+	rd := (&reads.Env{DB: p.db, Home: home, LoginNeedFor: func(agent, person, target string) (*team.LoginNeed, string, error) {
+		return p.LoginNeedFor(cfg, agent, person, target)
+	}}).For("p1")
+	out, err := rd.RequestsNow(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := out["turn"].([]map[string]any)
+	if len(rows) != 1 || !slices.Equal(rows[0]["agents"].([]string), []string{bob}) {
+		t.Fatalf("only the agent whose own prompt failed should wait for login: %v", rows)
+	}
+	accounts.ClearStall("primary")
+	out, err = rd.RequestsNow(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := out["turn"].([]map[string]any); len(rows) != 0 {
+		t.Fatalf("the recovered login still raised a request: %v", rows)
 	}
 }

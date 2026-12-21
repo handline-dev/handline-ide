@@ -114,15 +114,26 @@ func (r *Registry) beatEventID() int64 {
 
 // LoginRecovered reports whether a heartbeat handled after the failed turn confirms its folder's login.
 func (r *Registry) LoginRecovered(node, acct, folder string, failureID int64) bool {
+	const failed = false
+	return r.loginReported(node, acct, folder, failureID, failed)
+}
+
+// AccountLoginFailed reports the refused login of the folder that the session uses.
+func (r *Registry) AccountLoginFailed(node, acct, folder string, failureID int64) bool {
+	const failed = true
+	return folder != "" && r.loginReported(node, acct, folder, failureID, failed)
+}
+
+func (r *Registry) loginReported(node, acct, folder string, failureID int64, failed bool) bool {
 	r.mu.Lock()
-	h := r.beats[node]
+	heartbeat := r.beats[node]
 	r.mu.Unlock()
-	if h.eventID < failureID {
+	if heartbeat.beat.Wire < runner.WireLoginRecovery || heartbeat.eventID < failureID {
 		return false
 	}
-	accounts := h.live(r.accountKeys())
-	for _, login := range h.beat.Accounts {
-		if (folder == "" || login.Name == folder) && accounts[login.Name] == acct && !login.LoginFailed {
+	accounts := heartbeat.live(r.accountKeys())
+	for _, login := range heartbeat.beat.Accounts {
+		if (folder == "" || login.Name == folder) && accounts[login.Name] == acct && login.LoginFailed == failed {
 			return true
 		}
 	}
@@ -292,20 +303,6 @@ func (r *Registry) Accounts(node string) map[string]string {
 		}
 	}
 	return out
-}
-
-// AccountLoginFailed reports a refused login for a board account in the runner's newest heartbeat.
-func (r *Registry) AccountLoginFailed(node, account string) bool {
-	r.mu.Lock()
-	heartbeat := r.beats[node]
-	r.mu.Unlock()
-	accounts := heartbeat.live(r.accountKeys())
-	for _, reported := range heartbeat.beat.Accounts {
-		if reported.LoginFailed && accounts[reported.Name] == account {
-			return true
-		}
-	}
-	return false
 }
 
 // loginsMoved tells LoginMoved each board account logged in on a runner in only one of before and now (Accounts).

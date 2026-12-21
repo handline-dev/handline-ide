@@ -2,6 +2,7 @@ package compose
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
@@ -48,13 +49,17 @@ func (p *Parts) hasLoginTool(cfg Config, machine, agent string) bool {
 	return slices.Contains(beat.Has.CLIs, p.LC.Launch.Ports.Vendors.AgentVendor(agent))
 }
 
-func (p *Parts) expiredLogin(cfg Config, agent, account string) bool {
+func (p *Parts) expiredLogin(cfg Config, agent string, row *db.AgentState) bool {
+	account := row.Account.String
 	if account == "" {
 		return false
 	}
 	if cfg.Nodes != nil {
 		if node := cfg.Nodes.DeviceOf(agent); node != "" {
-			return cfg.Nodes.AccountLoginFailed(node, account)
+			facts := row.StallFacts()
+			failureID, err := strconv.ParseInt(facts["failure_event"], 10, 64)
+			return facts["login_node"] == node && err == nil && failureID > 0 &&
+				cfg.Nodes.AccountLoginFailed(node, account, facts["login_folder"], failureID)
 		}
 	}
 	return (team.Accounts{Home: cfg.Home}).Stalled(account).LoginExpired()
@@ -66,7 +71,7 @@ func (p *Parts) loginStart(cfg Config, agent string, row *db.AgentState) (requir
 		switch {
 		case row.State == states.Stalled && verdict.ParseStuckKind(row.StallKind.String) == verdict.StuckLogin:
 			required = row.Account.String
-			if !p.expiredLogin(cfg, agent, required) {
+			if !p.expiredLogin(cfg, agent, row) {
 				return "", false, nil
 			}
 		case row.Terminal.String != "" || !states.Evaluated[row.State]:
@@ -104,6 +109,12 @@ func (p *Parts) pendingLoginTarget(cfg Config, agent string) (lifecycle.LoginTar
 	waiting, err := p.LC.Manager.WaitingFor(agent)
 	if err == nil && !waiting && required != "" {
 		waiting, err = db.CurrentTaskStillAsking(p.db, agent)
+		if err == nil && !waiting {
+			recovery := loginRecovery{accounts: team.Accounts{Home: cfg.Home}, nodes: cfg.Nodes}
+			failure, failed := recovery.failure(p.db, agent, required)
+			waiting = failed && (&team.Stall{Error: failure.Error}).LoginExpired() &&
+				!recovery.lifted(p.db, agent, required, failure)
+		}
 	}
 	if err != nil || !waiting {
 		return lifecycle.LoginTarget{}, false, err

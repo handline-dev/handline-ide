@@ -77,11 +77,12 @@ func sinceWorked(q db.Q, acct string) (int64, error) {
 }
 
 // LastFailure is the StopFailure this agent's last turn ended on, if nothing has run since and it happened on acct. A later Stop on
-// the account supersedes account-wide failures. For a runner login refusal only that runner can establish recovery.
+// the account supersedes account-wide failures. It returns the failure with ok=false in that case, so recovery can still see the
+// agent's own failed turn. For a runner login refusal only that runner can establish recovery.
 func LastFailure(q db.Q, agent, acct string) (f Failure, ok bool, err error) {
 	var kind string
 	var payload, account sql.NullString
-	err = q.QueryRow("SELECT id, ts, kind, payload, account FROM events WHERE agent = ? AND kind IN ('StopFailure', 'UserPromptSubmit') ORDER BY id DESC LIMIT 1",
+	err = q.QueryRow("SELECT id, ts, kind, payload, account FROM events WHERE agent = ? AND kind IN ('StopFailure', 'Stop', 'UserPromptSubmit') ORDER BY id DESC LIMIT 1",
 		agent).Scan(&f.ID, &f.TS, &kind, &payload, &account)
 	if err == sql.ErrNoRows {
 		return Failure{}, false, nil
@@ -100,8 +101,12 @@ func LastFailure(q db.Q, agent, acct string) (f Failure, ok bool, err error) {
 	f.LoginFolder, _ = data["runner_login_folder"].(string)
 	f.LoginNode, _ = data["runner_login_node"].(string)
 	if !f.RunnerLogin() {
-		if worked, err := sinceWorked(q, acct); err != nil || f.ID <= worked {
+		worked, err := sinceWorked(q, acct)
+		if err != nil {
 			return Failure{}, false, err
+		}
+		if f.ID <= worked {
+			return f, false, nil
 		}
 	}
 	return f, true, nil
