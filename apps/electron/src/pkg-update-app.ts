@@ -6,7 +6,7 @@ import { app, ipcMain } from 'electron';
 import { CHANNELS } from '#src/bridge.ts';
 import { UpdateChannelCalls } from '#src/update-calls.ts';
 import { downloadTo, sha512Of, unpackApp } from '#src/pkg-files.ts';
-import { SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import { SelfUpdater, type PkgPorts, type VersionInstall } from '#src/pkg-update.ts';
 import { leftovers, rmBundle, STAGING, swapBundle } from '#src/swap.ts';
 import { isMisplaced, moveToApplications, takeUpdateAfterMove } from '#src/app-place.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
@@ -35,12 +35,17 @@ export function packagedRelease(appPath: string): { repo: string; channel: Updat
   }
 }
 
-/** A GitHub API answer; null for a 404 (no such release yet). */
-async function apiJson(url: string): Promise<unknown> {
-  const r = await fetch(url, { headers: { accept: 'application/vnd.github+json' } });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return r.json();
+/** Metadata requests must answer before the daemon's app.update deadline. */
+async function getMetadata(url: string, method: 'GET' | 'HEAD' = 'GET'): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, { method, signal: AbortSignal.timeout(12_000) });
+  } catch {
+    throw new Error('could not connect to GitHub for the update');
+  }
+  if (!response.ok && !(method === 'HEAD' && response.status === 404))
+    throw new Error(`GitHub returned HTTP ${response.status} for the update`);
+  return response;
 }
 
 /** Removes what an earlier swap left beside the app. */
@@ -57,11 +62,7 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
   return {
     current: () => app.getVersion(),
     arch: () => (process.arch === 'x64' ? 'x64' : 'arm64'),
-    text: async (url) => {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`${url}: ${r.status}`);
-      return r.text();
-    },
+    text: async (url) => (await getMetadata(url)).text(),
     download: (url, progress) => downloadTo(app.getPath('temp'), url, { progress }),
     sha512: sha512Of,
     discard: (zip) => fs.rmSync(zip, { force: true }),
@@ -103,7 +104,7 @@ export function startPkgUpdate(o: {
   repo: string | null;
   known: () => string;
   onKnown: (f: () => void) => void;
-  install: (version: string) => Promise<UpdateLooked>;
+  install: (version: string) => Promise<VersionInstall>;
   installOffered: (version: string) => boolean;
   following: () => boolean;
 } {
@@ -118,7 +119,7 @@ export function startPkgUpdate(o: {
       repo: null,
       known: () => '',
       onKnown: () => undefined,
-      install: async () => 'failed',
+      install: async () => ({ error: 'this build reads no updates' }),
       installOffered: () => false,
       following: () => false,
     };
@@ -133,10 +134,10 @@ export function startPkgUpdate(o: {
     where: () => ({ channel: channel(), switched: channel() !== built }),
     find: async (c) => {
       if (!isChannel(c)) return null;
-      const base = await findRelease({ repo: pkg.repo, channel: c, arch, json: apiJson });
+      const base = await findRelease({ repo: pkg.repo, channel: c, json: async (url) => (await getMetadata(url)).json() });
       return base ? { base, file: ymlFile(c, arch) } : null;
     },
-    findVersion: (version) => findVersion({ repo: pkg.repo, version, arch, json: apiJson }),
+    findVersion: (version) => findVersion({ repo: pkg.repo, version, arch, exists: async (url) => (await getMetadata(url, 'HEAD')).ok }),
     following: () => o.follow.following(),
     auto: moved,
     aheadOn: o.ahead,

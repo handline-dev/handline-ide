@@ -53,7 +53,7 @@ function pickIn(own: 'stable' | null = 'stable') {
 }
 
 /** The release updater's side: the version its channel's last check found, and the versions asked of installVersion. */
-function releaseOf(answer: 'installing' | 'none' | 'failed' = 'installing') {
+function releaseOf(answer: 'installing' | 'none' | { error: string } = 'installing') {
   const subs: (() => void)[] = [];
   const r = {
     known: '',
@@ -119,10 +119,15 @@ test('the app says its version and the newer one its channel has, offered or not
   d.client.close();
 
   const missing = fakeDaemon();
-  serveAppState(missing.client, { version: '0.42.1', flow: new UpdateFlow(), channel: pickIn().channel, ...releaseOf('failed').ports });
+  serveAppState(missing.client, {
+    version: '0.42.1',
+    flow: new UpdateFlow(),
+    channel: pickIn().channel,
+    ...releaseOf({ error: 'GitHub returned HTTP 403 for the update' }).ports,
+  });
   await missing.client.start();
   const none = await missing.ask('app.update', { version: '0.44.0' });
-  assert.match(String((none.error as { message: string }).message), /release of 0.44.0 could not be read/);
+  assert.match(String((none.error as { message: string }).message), /GitHub returned HTTP 403 for the update/);
   missing.client.close();
 });
 

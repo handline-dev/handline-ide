@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import type { UpdateLooked } from '@handline/app-core/shared';
 import { Follow, masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
-import { SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import { SelfUpdater, type PkgPorts, type VersionInstall } from '#src/pkg-update.ts';
 import { RETRY_MS, UpdateFlow } from '#src/update-flow.ts';
 
 const yml = (v: string) => `version: ${v}\npath: Handline-${v}-mac.zip\nsha512: S${v}\n`;
@@ -68,7 +67,10 @@ test("a version asked by its number is installed from its own release, not the c
     'download https://dl/v0.1.44/Handline-0.1.44-mac.zip',
     'swap /stage/Handline.app',
   ]);
-  assert.equal(await updater().u.installVersion('0.1.99'), 'failed');
+  assert.deepEqual(await updater().u.installVersion('0.1.99'), {
+    error: 'GitHub has no Mac update for version 0.1.99 on this architecture',
+  });
+  assert.deepEqual(await updater({ offline: () => true }).u.installVersion('0.1.44'), { error: 'ENOTFOUND' });
   assert.equal(await updater().u.installVersion('0.1.40'), 'none');
 });
 
@@ -77,13 +79,13 @@ function follower({
   windowOpen = true,
   answer = 'installing',
   kept = { v: '' },
-}: { windowOpen?: boolean; answer?: UpdateLooked; kept?: { v: string } } = {}) {
+}: { windowOpen?: boolean; answer?: VersionInstall; kept?: { v: string } } = {}) {
   const flow = new UpdateFlow();
   const installs: string[] = [];
   const f = new Follow({
     current: '0.1.40',
     flow,
-    install: async (v): Promise<UpdateLooked> => {
+    install: async (v) => {
       installs.push(v);
       return answer;
     },
@@ -174,14 +176,14 @@ test("an Update here wired to the real updater installs the master's release", a
 });
 
 test('a failed install is not asked at each beat', async () => {
-  const gone = follower({ windowOpen: false, answer: 'failed' });
+  const gone = follower({ windowOpen: false, answer: { error: 'GitHub returned HTTP 403 for the update' } });
   gone.f.take(ask('0.1.45', 'now'));
   await tick();
   gone.f.take(ask('0.1.45', 'now'));
   await tick();
   assert.deepEqual(gone.installs, ['0.1.45']);
   assert.equal(gone.flow.view.phase, 'failed');
-  assert.equal(gone.flow.view.reason, 'Release 0.1.45 unreadable');
+  assert.equal(gone.flow.view.reason, 'GitHub returned HTTP 403 for the update');
   assert.equal(await gone.f.press(), 'failed', 'a press waits for its retry');
   gone.f.take(null); // it stopped following: the failure's timer must not install the old release
   assert.equal(gone.flow.view.phase, 'idle');
@@ -330,7 +332,7 @@ test('a retry still reading when its failure was put aside neither installs nor 
 });
 
 test('a failure names the version that failed, not the one shown before it', async () => {
-  const unreadable = follower({ answer: 'failed' });
+  const unreadable = follower({ answer: { error: 'could not connect to GitHub for the update' } });
   unreadable.f.take(ask('0.1.45'));
   unreadable.f.take(ask('0.1.46', 'now'));
   await tick();

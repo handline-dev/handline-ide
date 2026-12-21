@@ -215,7 +215,7 @@ jobs:
               [ -n "$want" ] && [ "$want" = "$got" ] || { echo "sha512 of $f is not the one in $yml"; exit 1; }
             done
           done
-      - name: Make the release, then prune the channel's oldest
+      - name: Make the release, publish the channel index, and prune the channel's oldest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -229,10 +229,62 @@ jobs:
           esac
           gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap ./*-mac.yml \
             --repo "$R" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/release.md" "${kind[@]}"
+
+          # Use a public raw file for update discovery. Keep the versioned release assets and Latest setting for older apps.
+          branch=mac-release-index
+          endpoint="repos/$R/contents/channels.json"
+          if ! gh api "repos/$R/git/ref/heads/$branch" >/dev/null 2>&1; then
+            gh api "repos/$R/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" >/dev/null ||
+              gh api "repos/$R/git/ref/heads/$branch" >/dev/null
+          fi
+          publish_index() {
+            local index current content releases candidate files channel prefix
+            local -a args
+            # Read the file revision before the release snapshot. Retry if another publisher changes it.
+            current="$(gh api "$endpoint?ref=$branch" --jq '.sha' 2>/dev/null)" || current=""
+            releases="$(gh release list --repo "$R" --limit 200 --json tagName,name,publishedAt,isDraft,isLatest)" || return 1
+            index='{}'
+            for channel in stable nightly canary; do
+              case "$channel" in stable) prefix=latest ;; *) prefix="$channel" ;; esac
+              while read -r candidate; do
+                [ -n "$candidate" ] || continue
+                files="$(gh release view "$candidate" --repo "$R" --json assets --jq '[.assets[].name]')" || return 1
+                jq -e --arg p "$prefix" --arg v "${candidate#v}" '
+                  . as $all | ["arm64", "x64"] | all(. as $arch |
+                    ($all | index("Handline-\($v)-\($arch).dmg")) != null and
+                    ($all | index("Handline-\($v)-\($arch)-mac.zip")) != null and
+                    ($all | index(if $arch == "x64" then "\($p)-x64-mac.yml" else "\($p)-mac.yml" end)) != null
+                  )
+                ' <<< "$files" >/dev/null || continue
+                index="$(jq --arg channel "$channel" --arg version "${candidate#v}" '.[$channel] = $version' <<< "$index")" || return 1
+                break
+              done < <(jq -r --arg channel "$channel" '
+                map(select(.isDraft == false and (.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))))
+                | sort_by(.publishedAt) | reverse | .[]
+                | select(if $channel == "stable" then .isLatest else
+                    (.name | endswith(if $channel == "canary" then " (Canary)" else " (Nightly)" end)) end)
+                | .tagName
+              ' <<< "$releases")
+            done
+            jq -e --arg channel "$CHANNEL" 'has($channel)' <<< "$index" >/dev/null || return 1
+            content="$(printf '%s\n' "$index" | base64 | tr -d '\n')" || return 1
+            args=(-X PUT -f branch="$branch" -f message=$'Publish the Mac release index\n\nRelease-note: none' -f content="$content")
+            [ -z "$current" ] || args+=(-f sha="$current")
+            gh api "$endpoint" "${args[@]}" >/dev/null || return 1
+            indexed="v$(jq -r --arg channel "$CHANNEL" '.[$channel]' <<< "$index")"
+          }
+          for attempt in 1 2 3 4 5; do
+            if publish_index; then break; fi
+            [ "$attempt" -lt 5 ] || exit 1
+            sleep "$attempt"
+          done
+
           [ -n "$keep" ] || exit 0
           label=" ${title##* }"
-          gh release list --repo "$R" --limit 500 --json tagName,name -q '.[]|[.tagName,.name]|@tsv' |
-            awk -F'\t' -v w="$label" -v k="$keep" 'substr($2, length($2) - length(w) + 1) == w && ++n > k { print $1 }' |
+          gh release list --repo "$R" --limit 500 --json tagName,name,isDraft,publishedAt \
+            -q 'map(select(.isDraft == false)) | sort_by(.publishedAt) | reverse | .[] | [.tagName,.name] | @tsv' |
+            awk -F'\t' -v w="$label" -v k="$keep" -v indexed="$indexed" \
+              'substr($2, length($2) - length(w) + 1) == w && ++n > k && $1 != indexed { print $1 }' |
             while read -r old; do gh release delete "$old" --repo "$R" --cleanup-tag --yes; done
       - if: failure()
         env:

@@ -9,7 +9,8 @@ import { app, ipcMain, shell } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { ClusterCalls, CHANNELS, fromWindow } from '#src/bridge.ts';
-import type { ShellCluster, UpdateLooked } from '@handline/app-core/shared';
+import type { ShellCluster } from '@handline/app-core/shared';
+import type { VersionInstall } from '#src/pkg-update.ts';
 import { Clusters } from '#src/clusters.ts';
 import { engineEnv } from '#src/engine-cmd.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
@@ -269,7 +270,7 @@ interface AppAround {
   channel: ChannelPick;
   windowOpen: () => boolean;
   /** Installs exactly one release (pkg-update.ts installVersion). */
-  install: (version: string) => Promise<UpdateLooked>;
+  install: (version: string) => Promise<VersionInstall>;
 }
 
 /** How often each engine's home is looked at for its master no longer knowing this Mac's device. */

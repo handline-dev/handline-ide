@@ -2,7 +2,7 @@
 // (docs/several-machines.md): its app installs the version the master names when it runs an older one, never going back, by itself
 // once its engine says no agent turn runs here, and at once at a person's Update here, which updates this Mac alone.
 import type { UpdateLooked } from '@handline/app-core/shared';
-import { isNewer } from '#src/pkg-update.ts';
+import { isNewer, type VersionInstall } from '#src/pkg-update.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
 /** What a master asks of this app through an engine (app-update.json, node.heartbeat's app_update): its release, and when to install
@@ -27,7 +27,7 @@ export class Follow {
   private o: {
     current: string;
     flow: UpdateFlow;
-    install: (version: string) => Promise<UpdateLooked>;
+    install: (version: string) => Promise<VersionInstall>;
     windowOpen: () => boolean;
     /** A version's release page, '' when this build has no repo. */
     page: (version: string) => string;
@@ -117,7 +117,13 @@ export class Follow {
         if (this.ask?.version === version) this.installMaster(version);
         else this.o.flow.idle();
       };
-      this.o.flow.failed({ reason: `Release ${version} unreadable`, retry: again, again, version, page: this.o.page(version) });
+      this.o.flow.failed({
+        reason: r === 'none' ? `it runs ${version} already` : r.error,
+        retry: again,
+        again,
+        version,
+        page: this.o.page(version),
+      });
     });
     return 'installing';
   }

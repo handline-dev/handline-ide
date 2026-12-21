@@ -67,6 +67,10 @@ export interface Release {
   file: string;
 }
 
+export type VersionInstall = 'installing' | 'none' | { error: string };
+
+const failureReason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 export interface PkgPorts {
   /** The version of the app that runs. */
   current(): string;
@@ -188,26 +192,31 @@ export class SelfUpdater implements PkgUpdater {
 
   /** Installs exactly `version` at once, read from its own release, whichever channel it was built for: what the master asks of
    * this Mac, or of the master's own app its Update. */
-  async installVersion(version: string): Promise<UpdateLooked> {
-    if (this.going) return this.goingTo === version ? 'installing' : 'failed';
+  async installVersion(version: string): Promise<VersionInstall> {
+    if (this.going) return this.versionWhileInstalling(version);
     if (version === this.ports.current()) return 'none';
-    const latest = await this.readVersion(version);
-    if (!latest) return 'failed';
-    void this.install(latest);
-    return 'installing';
+    try {
+      const latest = await this.readVersion(version);
+      if (this.going) return this.versionWhileInstalling(version);
+      void this.install(latest);
+      return 'installing';
+    } catch (error) {
+      return { error: failureReason(error) };
+    }
   }
 
-  /** `version`'s own release, null when it cannot be read. */
-  private async readVersion(version: string): Promise<Latest | null> {
-    try {
-      const at = await this.findVersion(version);
-      if (!at) return null;
-      const base = at.base.replace(/\/+$/, '');
-      const latest = parseLatest(await this.ports.text(`${base}/${at.file}`));
-      return latest?.version === version ? { ...latest, base } : null;
-    } catch {
-      return null;
-    }
+  private versionWhileInstalling(version: string): VersionInstall {
+    return this.goingTo === version ? 'installing' : { error: `version ${this.goingTo} is already installing` };
+  }
+
+  /** Reads exactly the version requested by this Mac or its master. */
+  private async readVersion(version: string): Promise<Latest> {
+    const at = await this.findVersion(version);
+    if (!at) throw new Error(`GitHub has no Mac update for version ${version} on this architecture`);
+    const base = at.base.replace(/\/+$/, '');
+    const latest = parseLatest(await this.ports.text(`${base}/${at.file}`));
+    if (latest?.version !== version) throw new Error(`the Mac update file for version ${version} is invalid`);
+    return { ...latest, base };
   }
 
   /** Settings turned downloading ahead off. */
@@ -329,11 +338,13 @@ export class SelfUpdater implements PkgUpdater {
   /** The retry of a version asked for by its number. One that cannot be read fails again, so its timer runs again. Nothing
    * once the failure was put aside, or another version failed, while it was read. */
   private async installAgain(version: string): Promise<void> {
-    const latest = await this.readVersion(version);
-    const { phase, version: shown } = this.flow.view;
-    if (phase !== 'failed' || shown !== version) return;
-    if (latest) return this.install(latest);
-    this.flow.failed({ reason: `Release ${version} unreadable`, retry: () => void this.installAgain(version) });
+    const stillWanted = () => this.flow.view.phase === 'failed' && this.flow.view.version === version;
+    try {
+      const latest = await this.readVersion(version);
+      if (stillWanted()) await this.install(latest);
+    } catch (error) {
+      if (stillWanted()) this.flow.failed({ reason: failureReason(error), version, retry: () => void this.installAgain(version) });
+    }
   }
 
   /** Downloads, checks and unpacks. One unpacking at a time: they share a folder. `live` false by then: what came is dropped. */

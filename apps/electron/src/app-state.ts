@@ -1,10 +1,10 @@
 // This app on its own daemon's connection: app.state says what it runs, the newer version its channel has, the channel it reads and
 // the update it is running; app.update installs the offered version once its answer is written, any other release by its version at
 // once, and with idle (Auto) only while no window is open; app.set_channel is setting.set of this Mac's channel.
-import type { UpdateLooked } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
 import type { UpdateFlow, UpdateView } from '#src/update-flow.ts';
 import { askedChannel, type ChannelPick } from '#src/channel-pick.ts';
+import type { VersionInstall } from '#src/pkg-update.ts';
 
 /** How finely a phase's fraction is told: the daemon hears one of this many steps, not every byte. */
 const FRACTION_STEPS = 20;
@@ -31,7 +31,7 @@ export function serveAppState(
     /** The newer version the channel's last check found, offered or not. */
     known: () => string;
     onKnown: (f: () => void) => void;
-    install: (version: string) => Promise<UpdateLooked>;
+    install: (version: string) => Promise<VersionInstall>;
     /** Installs the offered release when it is version, bypassing the cluster press its button makes; false when it is not. */
     installOffered: (version: string) => boolean;
     windowOpen: () => boolean;
@@ -66,7 +66,7 @@ export function serveAppState(
       if (!a.channel.own) throw new Error('this build reads no updates');
       const r = await a.install(version);
       if (r === 'installing') return {};
-      throw new Error(r === 'none' ? `it runs ${version} already` : `the release of ${version} could not be read`);
+      throw new Error(r === 'none' ? `it runs ${version} already` : r.error);
     }
     if (a.flow.view.phase !== 'ready' && a.flow.view.phase !== 'later') throw new Error(`the update is ${a.flow.view.phase} now`);
     after(() => a.installOffered(version));
