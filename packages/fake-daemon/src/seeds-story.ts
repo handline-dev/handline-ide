@@ -131,7 +131,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
     const result = 'Done: the count comes from chat.list. Changed from the plan: nothing. Before and after, and the badge counting up.';
     const comment = d.tasks.commentWithFiles({ task: ready, author: TERM, text: result, files });
     d.tasks.turnPush({ task: ready, comment, ask: result, agent: TERM });
-    d.tasks.find(ready).review = {
+    const review = {
       ready: true,
       land_by: ARCH,
       comment,
@@ -148,6 +148,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
         now: 'A count at the right of each unread chat',
       },
     };
+    d.tasks.seedReady(ready, review, TERM);
     // its code: a commit on the agent's branch, recorded at its finish
     const file = ({ path, added, deleted, diff }: { path: string; added: number; deleted: number; diff: string }) => ({
       path,

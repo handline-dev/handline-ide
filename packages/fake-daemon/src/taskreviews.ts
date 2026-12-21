@@ -5,8 +5,17 @@ import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskVerbs } from '#src/taskverbs.ts';
 import { agentOf } from '#src/tempview.ts';
 
+type ReadyReview = NonNullable<Row['review']>;
+
 export class TaskReviews extends TaskVerbs {
-  private readyTask(p: Record<string, unknown>): Row & { review: NonNullable<Row['review']> } {
+  private readonly readyFinishers = new WeakMap<ReadyReview, string>();
+
+  seedReady(task: number, review: ReadyReview, finisher: string): void {
+    this.find(task).review = review;
+    this.readyFinishers.set(review, finisher);
+  }
+
+  private readyTask(p: Record<string, unknown>): Row & { review: ReadyReview } {
     if (!Number.isInteger(p.task)) throw invalidParams('task is a task number', 'task');
     const t = this.find(p.task);
     if (!t.review?.ready || t.state === 'done' || t.state === 'discarded')
@@ -17,7 +26,7 @@ export class TaskReviews extends TaskVerbs {
     if (p.ready !== undefined && !(Number.isInteger(p.ready) && Number(p.ready) > 0))
       throw invalidParams('ready is a comment number', 'ready');
     if (p.ready !== undefined && p.ready !== t.review.comment) throw new TaskFailure('refused', 'a newer result came: look again');
-    return t as Row & { review: NonNullable<Row['review']> };
+    return t as Row & { review: ReadyReview };
   }
 
   ok(p: Record<string, unknown>, person: string): string {
@@ -65,8 +74,10 @@ export class TaskReviews extends TaskVerbs {
     return { said: `T${t.id} sent back (${redo}×) and given to ${pick}`, comment };
   }
 
-  private readyAsk(t: Row & { review: NonNullable<Row['review']> }): { ask: string; asked_by?: string } {
+  private readyAsk(t: Row & { review: ReadyReview }): { ask: string; asked_by?: string } {
     const comment = t.comments?.find((entry) => entry.id === t.review.comment);
+    const finisher = this.readyFinishers.get(t.review);
+    if (finisher) return { ask: comment?.text ?? '', asked_by: finisher };
     return comment ? { ask: comment.text, asked_by: comment.author } : { ask: t.turns?.at(-1)?.ask ?? '' };
   }
 }

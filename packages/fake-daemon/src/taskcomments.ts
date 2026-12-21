@@ -275,6 +275,11 @@ export class TaskComments extends TaskStore {
       comments[i] = { ...comments[i], text: String(p.text) };
       this.askFor(t, comments[i], { adding: false });
     } else {
+      if (t.turns?.some((turn) => turn.comment === p.comment))
+        throw new TaskFailure(
+          'refused',
+          `comment ${String(p.comment)} is what a turn on T${t.id} asks: edit it instead; the turn comes off with its answer`,
+        );
       (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: comments[i].text, now: '', comment: comments[i].id });
       this.askFor(t, comments[i], { adding: false, gone: true });
       const { id: gone, revises } = comments[i];

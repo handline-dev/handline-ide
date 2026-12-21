@@ -23,6 +23,10 @@ test('Approve saves its note with images and sends it to the finisher only once'
   const attachment = upload.attachment!;
   const note = `Keep the badge round.\n![Badge](attachment:${attachment.id})`;
   const sent = context.mock.method(daemon.chat, 'seed');
+  await assert.rejects(
+    client.call('task.comment.delete', { task, comment: ready.comment }),
+    /edit it instead; the turn comes off with its answer/,
+  );
   await assert.rejects(client.call('task.ok', { task, ready: ready.comment + 1, note }), /a newer result came: look again/);
   assert.deepEqual(await client.call('task.get', { task }), before);
   assert.equal(sent.mock.callCount(), 0);
@@ -40,6 +44,7 @@ test('Approve saves its note with images and sends it to the finisher only once'
   assert.deepEqual(requests.decided.find((row) => row.task?.id === task)?.task?.decided, approved.decided);
   assert.equal(approved.review?.ok, true);
   assert.equal(approved.to, ready.land_by);
+  assert.notEqual(approved.to, finisher);
   assert.equal(approved.comments.length, before.comments.length + 1);
   const comment = approved.comments.at(-1)!;
   assert.equal(comment.author, 'human');
@@ -55,6 +60,28 @@ test('Approve saves its note with images and sends it to the finisher only once'
   assert.equal(reader.request, sent.mock.calls[0].result);
   await assert.rejects(client.call('task.ok', { task, ready: ready.comment, note }), /not Ready/);
   assert.equal(sent.mock.callCount(), 1);
+});
+
+test('Send back keeps the Ready finisher when the result comment is gone', async (context) => {
+  const { client, daemon } = setup();
+  context.after(() => client.close());
+  applySeeds(daemon, 'story-review');
+  await client.start();
+  const task = 9411;
+  const before = await client.call('task.get', { task });
+  const ready = before.review!;
+  const finisher = before.turns!.at(-1)!.by;
+  const ask = 'One more thing to check.';
+  const comment = daemon.tasks.comment({ p: { task, text: ask }, op: 'add', person: finisher, agent: true });
+  daemon.tasks.turnPush({ task, comment, ask, agent: finisher });
+  await client.call('task.comment.delete', { task, comment: ready.comment });
+
+  const note = 'Make the badge round.';
+  await client.call('task.redo', { task, ready: ready.comment, note });
+  const back = await client.call('task.get', { task });
+  assert.deepEqual(back.decided, { at: back.decided?.at, ask: '', asked_by: finisher, answer: note, verdict: 'sent_back' });
+  const requests = await client.call('requests.view', {});
+  assert.deepEqual(requests.decided.find((row) => row.task?.id === task)?.task?.decided, back.decided);
 });
 
 test('an unknown seed is refused with the known names', () => {
