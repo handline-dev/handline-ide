@@ -1,4 +1,4 @@
-// On the week graph, what a tool's account leaves unused at its reset: an outlined box on the tool's line, its money beside it.
+// On the week graph, what a tool's account leaves unused at its reset: an outlined box on the tool's line, its money beside it where there is room.
 import { placeWords } from '#src/usage/plotWords.ts';
 import { lookOf } from '#src/usage/tools.ts';
 import { useWidth } from '#src/usage/useWidth.ts';
@@ -9,11 +9,13 @@ export type Unused = { vendor: string; at: number; top: number; height: number; 
 /** The graph's height (h-60) in pixels. */
 const HEIGHT = 240;
 
-export function UnusedMarks({ marks }: { marks: Unused[] }) {
+/** `now` is how far across the now line stands, 0 to 1. */
+export function UnusedMarks({ marks, now }: { marks: Unused[]; now: number }) {
   const [box, width] = useWidth();
   const down = (points: number) => ((100 - points) / 100) * HEIGHT;
   const words = placeWords({
     marks: marks.map((m) => ({ x: m.at * width, top: down(m.top), bottom: down(m.top - m.height), text: wordsOf(m) })),
+    now: now * width,
     width,
     height: HEIGHT,
   });

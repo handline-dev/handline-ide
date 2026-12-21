@@ -94,7 +94,7 @@ function Plot({ o, views, labels }: { o: Data; views: ToolView[]; labels: Labels
       lines={views.flatMap(lineOf)}
       resets={weekResets(o).map((r) => ({ at: r.at, read: `${named(labels, r.account)} resets ${dayClock(r.at)}` }))}
     >
-      <UnusedMarks marks={marks} />
+      <UnusedMarks marks={marks} now={(Date.parse(o.now) - from) / (to - from)} />
     </LeftPlot>
   );
 }

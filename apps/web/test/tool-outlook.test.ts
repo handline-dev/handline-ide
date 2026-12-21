@@ -81,7 +81,7 @@ describe('levelAt', () => {
 
 describe('placeWords', () => {
   const mark = (x: number, top = 100, bottom = 120) => ({ x, top, bottom, text: '$5.54 unused' });
-  const place = (...marks: ReturnType<typeof mark>[]) => placeWords({ marks, width: 400, height: 240 });
+  const place = (...marks: ReturnType<typeof mark>[]) => placeWords({ marks, now: 0, width: 400, height: 240 });
   it('goes right of its mark, and left of one near the right edge', () => {
     assert.deepEqual(place(mark(100)), [{ left: 108, top: 102 }]);
     const [edge] = place(mark(390));
@@ -97,7 +97,19 @@ describe('placeWords', () => {
     const [, low] = place(mark(380, 20, 240), mark(395, 215, 240));
     assert.ok(low && low.left + 88 < 380 && low.top > 200);
   });
+  it('takes the other side when the now line is in the way, and none when neither side has room', () => {
+    assert.deepEqual(placeWords({ marks: [mark(200)], now: 190, width: 400, height: 240 }), [{ left: 208, top: 102 }]);
+    assert.deepEqual(
+      placeWords({ marks: [mark(200)], now: 240, width: 400, height: 240 }).map((p) => p && p.left < 120),
+      [true],
+    );
+    assert.deepEqual(placeWords({ marks: [mark(195)], now: 125, width: 250, height: 240 }), [null]);
+  });
+  it('leaves out words that would lie over others', () => {
+    const [a, b] = placeWords({ marks: [mark(20, 0, 16), mark(24, 0, 16)], now: 0, width: 130, height: 16 });
+    assert.ok(a && b === null);
+  });
   it('has no place in a chart narrower than its words', () => {
-    assert.deepEqual(placeWords({ marks: [mark(20)], width: 40, height: 240 }), [null]);
+    assert.deepEqual(placeWords({ marks: [mark(20)], now: 0, width: 40, height: 240 }), [null]);
   });
 });
