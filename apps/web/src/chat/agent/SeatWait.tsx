@@ -3,9 +3,7 @@ import type { AgentView } from '@handline/client';
 import { useRead, useWrite } from '@handline/app-data';
 import { Ban, KeyRound, PowerOff } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';
-import { openAccountSteps } from '#src/usage/LoginSteps.tsx';
-
-const VENDOR_NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
+import { addTitle, openAccountSteps } from '#src/usage/LoginSteps.tsx';
 
 export type SeatWaitWord = NonNullable<AgentView['seat_wait']>;
 
@@ -34,7 +32,7 @@ function SeatHeld({ agent, wait }: { agent: AgentView; wait: Exclude<SeatWaitWor
 function AddSeatAccount({ agent }: { agent: AgentView }) {
   const seat = agent.seat_login;
   const vendor = seat?.vendor ?? 'claude';
-  const title = `Add your ${VENDOR_NAME[vendor] ?? vendor} account`;
+  const title = addTitle(vendor);
   const machine = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === agent.workspace)?.machine;
   const add = useWrite('account.add', 'new');
   const login = useWrite('account.login');
@@ -42,7 +40,8 @@ function AddSeatAccount({ agent }: { agent: AgentView }) {
     try {
       // One added before, its login cancelled or failed, is logged in rather than another added.
       const account = seat?.account ?? (await add.mutateAsync({ vendor })).account;
-      openAccountSteps(title, account, await login.mutateAsync({ account, ...(machine ? { machine } : {}) }));
+      const started = await login.mutateAsync({ account, ...(machine ? { machine } : {}) });
+      openAccountSteps({ account, started, adding: title });
     } catch {
       // The write has told the refusal.
     }

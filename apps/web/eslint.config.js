@@ -200,7 +200,6 @@ const KEY_OWNERS = [
   'src/ui/modal.tsx',
   'src/usage/AccountName.tsx',
   'src/usage/AccountParts.tsx',
-  'src/usage/LoginCode.tsx',
   'src/usage/LoginSteps.tsx',
   'src/usage/Usage.tsx',
   'src/viewer/FileBytes.tsx',

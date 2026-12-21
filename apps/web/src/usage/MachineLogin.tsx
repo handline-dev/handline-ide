@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { openLoginCode } from '#src/usage/LoginCode.tsx';
+import { openAccountSteps } from '#src/usage/LoginSteps.tsx';
 
 /** `node` is the device's node id; `here` runs the login on this daemon's own machine; `vendor` is whose login is missing; `account`, when
  * given, is the one account it logs in. */
@@ -26,10 +26,10 @@ export function MachineLogin({
   const accounts = (useAccounts().data?.accounts ?? []).filter((a) => (account ? a.name === account : a.vendor === vendor));
   const login = useWrite('account.login');
   const started = login.data;
-  const name = login.variables?.account;
+  const { account: name, machine: on } = login.variables ?? {};
   useEffect(() => {
-    if (started?.url && name) openLoginCode(name, started);
-  }, [started, name]);
+    if (started?.url && name) openAccountSteps({ account: name, started, machine: on });
+  }, [started, name, on]);
   if (!here && !node) return null;
   const running = accounts.find((a) => loginRunning(a) && a.login?.machine === machine);
   if (running) return <Running account={running} />;

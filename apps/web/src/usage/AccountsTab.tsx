@@ -18,7 +18,7 @@ import { ChevronDown, ChevronRight, Pause, Play, Plus, RotateCw, Trash2 } from '
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { openLoginCode } from '#src/usage/LoginCode.tsx';
+import { addTitle, openAccountSteps } from '#src/usage/LoginSteps.tsx';
 import { useInstall, useMissing } from '#src/install/install.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { Page } from '#src/ui/Page.tsx';
@@ -246,8 +246,8 @@ export function ResumeButton({ account: a }: { account: Account }) {
   );
 }
 
-/** Log in by URL and code: account.login starts the vendor's login and gives its URL, which opens in the browser with a modal for the code
- * (account.login_code); Codex's shows the code to type there. The code is never kept. A login another window started can be cancelled here. */
+/** Log in by URL and code: account.login starts the vendor's login and gives its URL, which opens in the browser beside the steps dialog,
+ * which takes the page's code (account.login_code) or shows the one to type there (Codex). The code is never kept. A login another window started can be cancelled here. */
 export function Login({
   account: a,
   autoStart,
@@ -255,6 +255,7 @@ export function Login({
   bare,
 }: {
   account: Account;
+  /** It was just added: its login starts by itself. */
   autoStart?: boolean;
   onStarted?: () => void;
   /** Only the button (an opened row, where the email is already on its first line). */
@@ -263,17 +264,20 @@ export function Login({
   const login = useWrite('account.login', a.name);
   const cancel = useWrite('account.login_cancel', a.name);
   const startedRef = useRef(false);
+  // The login that started by itself adds the account; one pressed after it logs in an account that exists.
+  const addingRef = useRef(false);
   useEffect(() => {
     if (!autoStart || startedRef.current) return;
     startedRef.current = true;
+    addingRef.current = true;
     login.mutate({ account: a.name });
     onStarted?.();
   }, [autoStart, onStarted, login, a.name]);
   // Each login this window starts: its page in the browser, the code in a modal.
   const started = login.data;
   useEffect(() => {
-    if (started?.url) openLoginCode(a.name, started);
-  }, [started, a.name]);
+    if (started?.url) openAccountSteps({ account: a.name, started, adding: addingRef.current ? addTitle(a.vendor) : undefined });
+  }, [started, a.name, a.vendor]);
   const run = loginRunning(a);
   const id = started?.login_id ?? a.login?.login_id ?? '';
   if (run)
@@ -286,9 +290,13 @@ export function Login({
         </Button>
       </p>
     );
+  const press = () => {
+    addingRef.current = false;
+    login.mutate({ account: a.name });
+  };
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <Button busy={login.isPending} onClick={() => login.mutate({ account: a.name })}>
+      <Button busy={login.isPending} onClick={press}>
         {a.login_state === 'ok' ? 'Log in again' : 'Log in'}
       </Button>
       {!bare && <AccountEmail account={a} before="as" />}

@@ -1,20 +1,30 @@
-// Adding an account in two numbered steps: open the login page, then paste its code (Claude) or type the shown code there (Codex, GitHub).
+// Every login in one dialog of two numbered steps: open the login page, then paste its code (Claude) or type the shown code there (Codex,
+// GitHub).
 import { useKept } from '@handline/app-react';
-import { useAccounts, useGithub, useWrite, why } from '@handline/app-data';
+import { useAccounts, useGithub, useRead, useWrite, why } from '@handline/app-data';
 import { Check, ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
+import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { PlacementAsk } from '#src/usage/Placement.tsx';
 
 type Started = { url: string; login_id: string; device_code?: string };
 
+const VENDOR_NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
+export const addTitle = (vendor: string) => `Add your ${VENDOR_NAME[vendor] ?? vendor} account`;
+
+/** `adding`: the title when the account is new; one that exists is named in it. `machine`: the node the login runs on, the daemon's own
+ *  when left out. */
+type AccountLogin = { account: string; started: Started; adding?: string; machine?: string };
+
 /** An AI account's login, started with account.login: the dialog closes once the login ends. */
-export function openAccountSteps(title: string, account: string, started: Started) {
-  window.open(started.url, '_blank', 'noopener,noreferrer');
-  void openModal<true>((close) => <AccountSteps title={title} account={account} started={started} close={close} />);
+export function openAccountSteps(login: AccountLogin) {
+  window.open(login.started.url, '_blank', 'noopener,noreferrer');
+  void openModal<true>((close) => <AccountSteps {...login} close={close} />);
 }
 
 /** A GitHub connection, started with github.connect: the dialog closes once github.list says the login ended. */
@@ -44,10 +54,20 @@ function useLoginEnd(state: EndState, close: Close<true>, { cancel, stay = false
   }, [state, close, stay]);
 }
 
-function AccountSteps({ title, account, started, close }: { title: string; account: string; started: Started; close: Close<true> }) {
+/** The name of the device a login runs on; none on the one the app runs on. */
+function useOtherDevice(machine?: string): string | undefined {
+  const machines = useMachines();
+  const nodes = useRead('node.status', {}).data?.nodes;
+  const at = nodes?.find((n) => (machine ? n.id === machine : n.self));
+  return at && !machines.self(at.id) ? at.name : undefined;
+}
+
+function AccountSteps({ account, started, adding, machine, close }: AccountLogin & { close: Close<true> }) {
   const sendCode = useWrite('account.login_code', account);
   const cancel = useWrite('account.login_cancel', account);
   const added = useAccounts().data?.accounts.find((x) => x.name === account);
+  const device = useOtherDevice(machine);
+  const title = adding ?? `Log in to ${added?.label ?? account}${device ? ` on ${device}` : ''}`;
   const row = added?.login;
   const login = row?.login_id === started.login_id ? row : undefined;
   // Asked once the login ends, while the account's person has no placement of their own; kept up until they answer.
@@ -59,9 +79,10 @@ function AccountSteps({ title, account, started, close }: { title: string; accou
   if (ask) return <PlacementAsk title={title} account={account} close={() => close(true)} />;
   const failed = login?.state === 'failed';
   const error = failed ? `Login failed: ${login.reason ?? ''}` : why(sendCode.error);
+  const steps = { title, url: started.url, email: added?.email, close, error, failed };
   if (started.device_code)
     return (
-      <Steps title={title} url={started.url} close={close} error={error} add={{ busy: !failed, disabled: failed }}>
+      <Steps {...steps}>
         <Shown code={started.device_code} />
       </Steps>
     );
@@ -70,14 +91,7 @@ function AccountSteps({ title, account, started, close }: { title: string; accou
     if (code.trim() && !busy && !failed) sendCode.mutate({ login_id: started.login_id, code: code.trim() });
   };
   return (
-    <Steps
-      title={title}
-      url={started.url}
-      close={close}
-      step2="Paste the code"
-      error={error}
-      add={{ busy, disabled: failed || !code.trim(), onClick: submit }}
-    >
+    <Steps {...steps} send={{ label: adding ? 'Add account' : 'Log in', busy, disabled: !code.trim(), onClick: submit }}>
       <Input
         autoFocus
         aria-label="Code"
@@ -98,13 +112,7 @@ function GithubSteps({ title, started, close }: { title: string; started: Starte
   useLoginEnd(login?.state, close, { cancel: () => cancel.mutate({ login_id: started.login_id }) });
   const failed = login?.state === 'failed';
   return (
-    <Steps
-      title={title}
-      url={started.url}
-      close={close}
-      error={failed ? `Login failed: ${login.reason ?? ''}` : undefined}
-      add={{ busy: !failed, disabled: failed }}
-    >
+    <Steps title={title} url={started.url} close={close} error={failed ? `Login failed: ${login.reason ?? ''}` : undefined} failed={failed}>
       <Shown code={started.device_code ?? ''} />
     </Steps>
   );
@@ -119,22 +127,25 @@ function Shown({ code }: { code: string }) {
   );
 }
 
-/** A code shown here is typed on the page, so Add account only waits, busy, for that login to end. */
+/** `send`: sends the pasted code; without it the code shown here is typed on the page, and there is only the login to wait for. A failed
+ *  login leaves nothing to do but close. */
 function Steps({
   title,
   url,
+  email,
   close,
-  step2 = 'Enter the code',
   error,
-  add,
+  failed,
+  send,
   children,
 }: {
   title: string;
   url: string;
+  email?: string | null;
   close: Close<true>;
-  step2?: string;
   error?: string;
-  add: { disabled: boolean; busy: boolean; onClick?: () => void };
+  failed: boolean;
+  send?: { label: string; disabled: boolean; busy: boolean; onClick: () => void };
   children: ReactNode;
 }) {
   return (
@@ -142,22 +153,37 @@ function Steps({
       title={title}
       size="sm"
       footer={
-        <>
-          <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" icon={<Check />} disabled={add.disabled} busy={add.busy} onClick={add.onClick}>
-            Add account
-          </Button>
-        </>
+        failed ? (
+          <Button onClick={() => close()}>Close</Button>
+        ) : (
+          <>
+            {!send && (
+              <span role="status" className="mr-auto flex items-center gap-2 text-sm text-muted">
+                <Spinner />
+                Waiting for login
+              </span>
+            )}
+            <Button onClick={() => close()}>Cancel</Button>
+            {send && (
+              <Button variant="primary" icon={<Check />} disabled={send.disabled} busy={send.busy} onClick={send.onClick}>
+                {send.label}
+              </Button>
+            )}
+          </>
+        )
       }
     >
       <ol className="flex flex-col gap-4">
         <Step n={1} label="Open the login page">
-          <a className="inline-flex items-center gap-1.5 text-sm text-accent" href={url} target="_blank" rel="noreferrer">
-            <ExternalLink size={14} />
-            {new URL(url).host}
-          </a>
+          <div className="flex flex-wrap items-center gap-x-3 text-sm">
+            <a className="inline-flex items-center gap-1.5 text-accent" href={url} target="_blank" rel="noreferrer">
+              <ExternalLink size={14} />
+              {new URL(url).host}
+            </a>
+            {email && <span className="min-w-0 wrap-anywhere text-muted">{email}</span>}
+          </div>
         </Step>
-        <Step n={2} label={step2}>
+        <Step n={2} label={send ? 'Paste the code from the page' : 'Enter this code on the page'}>
           {children}
           {error && <p className="text-sm text-danger">{error}</p>}
         </Step>
