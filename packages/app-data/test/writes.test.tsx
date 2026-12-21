@@ -2,7 +2,7 @@ import { act } from 'react';
 import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
-import { DEFAULT_NAV, Store } from '@handline/app-core/shared';
+import { navOf, Store } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
 import {
   NOT_FOR_STRUCTURED,
@@ -128,7 +128,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
     ],
     true,
   ],
-  ['prefs.set', { changes: { nav: { pins: ['a'] } } }, [[qk.prefs(D), { nav: DEFAULT_NAV }]], true],
+  ['prefs.set', { changes: { nav: { pins: ['a'] } } }, [[qk.prefs(D), { nav: navOf(undefined) }]], true],
   ['setting.set', { account: 'x', key: 'label', value: 'Main' }, [[qk.accounts(D), { accounts: [account] }]], true],
   [
     'setting.set',

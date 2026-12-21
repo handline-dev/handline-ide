@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_NAV } from '@handline/app-core/shared';
+import { navOf } from '@handline/app-core/shared';
 import { useRead, useWrite } from '#src/index.ts';
 import { mount, openStore, probe, refuse, stubClient, unmount, until } from '#test/harness.tsx';
 
@@ -12,7 +12,7 @@ describe('later', () => {
     const counts = { turn: 1, new: 0, by: { approval: 0, decision: 1, question: 0, permission: 0, proposal: 0 }, workspaces: { w: 1 } };
     const stub = stubClient(async (m) => {
       if (m === 'requests.view') return { turn: [row], later: [], alerts: [], decided: [], counts };
-      if (m === 'prefs.get') return { nav: DEFAULT_NAV };
+      if (m === 'prefs.get') return { nav: navOf(undefined) };
       await new Promise((r) => setTimeout(r, 30));
       throw refuse('no');
     });

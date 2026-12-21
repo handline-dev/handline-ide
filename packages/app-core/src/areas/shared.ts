@@ -50,7 +50,7 @@ export {
   toRefs,
 } from '#src/names.ts';
 export { type ByNeed, YOUR_TURN, needParts, noNeeds, sumNeeds } from '#src/needs.ts';
-export { DEFAULT_NAV, addPin, movePin, navOf, toggleIn, togglePin } from '#src/nav.ts';
+export { addPin, movePin, navOf, toggleIn, togglePin } from '#src/nav.ts';
 export { OPEN_IN_APPS, type OpenInApp, folderIsHere } from '#src/open-in.ts';
 export { goMatches, hitGroups, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
 export { previewText } from '#src/preview.ts';
