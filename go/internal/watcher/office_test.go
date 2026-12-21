@@ -22,19 +22,27 @@ func TestAnOfficeAtANewVersionIsToldOnceWithWhoChangedItAndWhy(t *testing.T) {
 		}
 		return out
 	}
+	exec(t, d, `INSERT INTO office_layouts(workspace, offered) VALUES(3, '{}')`)
 	exec(t, d, `INSERT INTO office_layouts(workspace, version, layout) VALUES(1, 2, '{}')`)
 	if got := told(); len(got) != 0 {
 		t.Fatalf("a first look told %v", got)
 	}
-	exec(t, d, `INSERT INTO office_layouts(workspace, offered) VALUES(2, '{}')`) // an offer is no change
+	exec(t, d, `INSERT INTO office_layouts(workspace, offered) VALUES(2, '{}')`)
+	if got := told(); len(got) != 1 || !strings.HasPrefix(got[0], "office.changed ") ||
+		!strings.Contains(got[0], `"workspace":"w2"`) || !strings.Contains(got[0], `"version":0`) {
+		t.Fatalf("a first offer: %v", got)
+	}
+	if got := told(); len(got) != 1 {
+		t.Fatalf("a repeat scan after a first offer: %v", got)
+	}
 	exec(t, d, `UPDATE office_layouts SET version = 3, change = 9, by = 'a2', said = 'the sofa by the window' WHERE workspace = 1`)
 	got := told()
-	if len(got) != 1 || !strings.HasPrefix(got[0], "office.changed ") || !strings.Contains(got[0], `"workspace":"w1"`) ||
-		!strings.Contains(got[0], `"change":9`) || !strings.Contains(got[0], `"said":"the sofa by the window"`) {
+	if len(got) != 2 || !strings.HasPrefix(got[1], "office.changed ") || !strings.Contains(got[1], `"workspace":"w1"`) ||
+		!strings.Contains(got[1], `"change":9`) || !strings.Contains(got[1], `"said":"the sofa by the window"`) {
 		t.Fatalf("%v", got)
 	}
 	exec(t, d, `UPDATE office_layouts SET version = 4, change = NULL, aside = layout, layout = NULL WHERE workspace = 1`) // a reset
-	if got := told(); len(got) != 2 || !strings.Contains(got[1], `"change":null`) || !strings.Contains(got[1], `"aside":true`) {
+	if got := told(); len(got) != 3 || !strings.Contains(got[2], `"change":null`) || !strings.Contains(got[2], `"aside":true`) {
 		t.Fatalf("a reset: %v", got)
 	}
 }

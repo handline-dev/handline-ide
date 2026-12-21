@@ -8,7 +8,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 )
 
-// Office is the office topic: office.changed whenever a workspace's office moves to a new version (a change, an undo, a reset or a restore), with whether an arrangement is set aside.
+// Office emits office.changed for a newly offered office or a new version, with whether an arrangement is set aside.
 type Office struct {
 	seen map[int64]int64
 }
@@ -34,7 +34,8 @@ func (o *Office) Scan(q *sql.DB, emit Emit) error {
 			return err
 		}
 		now[ws] = version
-		if o.seen != nil && o.seen[ws] != version {
+		previousVersion, seen := o.seen[ws]
+		if o.seen != nil && (!seen || previousVersion != version) {
 			var id any
 			if change.Valid {
 				id = change.Int64
