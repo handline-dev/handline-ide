@@ -9,7 +9,6 @@ import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '
 import { sendKey, sendPress } from '#src/web-input.ts';
 import { devtoolsInput, InputMarks, type Clip, type InputPage } from '#src/devtools-input.ts';
 import { focusActs, type FocusActs } from '#src/web-act-focus.ts';
-import { handsFree, keepFocus, movesFocus } from '#src/web-focus.ts';
 import { attachable } from '#src/web-address.ts';
 import { sizeOf, type Size } from '#src/web-size.ts';
 
@@ -158,16 +157,12 @@ export class PageEndpoints {
     this.person.set(page.id, Date.now());
   }
 
-  /** Waits for the person's quiet, and before a press for their hands to be free elsewhere in the window; the page held, taken or moved
-   * on meanwhile refuses the input. */
-  private async waitQuiet(s: Served, check: () => void, { press }: { press: boolean }): Promise<void> {
+  /** Waits for the person's quiet; the page held, taken or moved on meanwhile refuses the input. */
+  private async waitQuiet(s: Served, check: () => void): Promise<void> {
     const url = s.page.getURL();
     s.quieting = true;
     try {
-      do {
-        await this.untilQuiet(s.page);
-        if (press) await handsFree(s.page, this.pages);
-      } while (this.quietLeft(s.page) > 0);
+      await this.untilQuiet(s.page);
     } finally {
       s.quieting = false;
     }
@@ -176,12 +171,9 @@ export class PageEndpoints {
     if (s.page.getURL() !== url) throw new Error('the page moved on while the person used it');
   }
 
-  private pages = () => this.served.keys();
-  private quietLeft = (page: EndpointPage) => (this.person.get(page.id) ?? 0) + this.quiet() - Date.now();
-
   private async untilQuiet(page: EndpointPage): Promise<void> {
     for (;;) {
-      const left = this.quietLeft(page);
+      const left = (this.person.get(page.id) ?? 0) + this.quiet() - Date.now();
       if (left <= 0) return;
       await new Promise((r) => setTimeout(r, left));
     }
@@ -349,7 +341,7 @@ export class PageEndpoints {
     try {
       if (m.sessionId !== undefined) throw new Error('this endpoint has the page only');
       check();
-      if (m.method.startsWith('Input.')) await this.waitQuiet(s, check, { press: movesFocus(m.method, params) });
+      if (m.method.startsWith('Input.')) await this.waitQuiet(s, check);
       await this.keepOn(s.page, m.method, params);
       check(); // a person may have taken the page in either wait
       const method = m.method;
@@ -387,14 +379,13 @@ export class PageEndpoints {
     if (this.sized && SIZE_METHODS.has(method)) return this.sized(page, agentSize(method, params));
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
     const send = (m: string, p: Record<string, unknown>, session?: string) => page.debugger.sendCommand(m, p, session);
-    const own = devtoolsInput(page, { send, marks: this.marks, pages: this.pages, clip: this.clip });
+    const own = devtoolsInput(page, { send, marks: this.marks, clip: this.clip });
     if (method === 'Input.insertText') return own.insertText(typeof params.text === 'string' ? params.text : '');
     if (method === 'Input.dispatchKeyEvent') {
       if (!(await sendKey(own, params))) throw new Error('not a key this page can be sent');
       return;
     }
     if (method === 'Input.dispatchMouseEvent' && (await sendPress(own, params))) return;
-    if (movesFocus(method, params)) return keepFocus(page, this.pages, () => send(method, params));
     return send(method, params);
   }
 

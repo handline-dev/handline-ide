@@ -1,7 +1,9 @@
 // One close rule for every window the app makes. A window showing the app's own page leaves Cmd-W to that page, whose stack closes its
 // top layer, then a tab, then a secondary window itself; Cmd-W never closes the main window from here, and Shift-Cmd-W stays the menu's.
 // A window showing a foreign page (a sign-in popup a web tab opened) closes on Cmd-W, as a browser's popup does.
-import type { KeyInput } from '#src/web-chrome.ts';
+
+/** The part of Electron's before-input-event input this reads. */
+type KeyInput = { type: string; key?: string; code?: string; meta?: boolean; control?: boolean; alt?: boolean; shift?: boolean };
 
 /** Cmd-W on a Mac, Ctrl-W elsewhere: by the key's letter, or by its place where it types no Latin letter (Cyrillic, say). */
 export function closeChord(input: KeyInput, { mac }: { mac: boolean }): boolean {

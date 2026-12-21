@@ -37,9 +37,11 @@ export interface WebRules {
   covered(from: WebContents): void;
   /** The person's browser key, which the tab's page left alone. */
   leftAlone(tab: string, act: BrowserAct): void;
+  /** The person composes letters in the page (Korean), which fires none of a key's events there. */
+  composed(page: { id: number }): void;
 }
 
-/** Each tab's page by its id, with the window page that showed it last: the app window the page is part of, as a <webview>'s host was. */
+/** Each tab's page by its id, with the window page that showed it last: the app window the page is part of, hidden or not. */
 const pages = new Map<number, { page: WebContents; home: () => WebContents | null }>();
 /** A web tab's page by its id; null for any other webContents. */
 export const tabPage = (id: number): WebContents | null => pages.get(id)?.page ?? null;
@@ -61,6 +63,7 @@ export function handleWebPaint(origin: string, rules: WebRules): PageOf {
   const calls: PaintCalls<WebContents> = new PaintCalls(origin, tabs, {
     partition: rules.partition,
     covered: rules.covered,
+    composed: rules.composed,
     tell: (to, n) => toPage(to, CHANNELS.webPaintNotice, n),
     make: (tab, o) => {
       const ctl: TabCtl = makePage(tab, o, {

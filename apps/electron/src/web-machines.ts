@@ -93,7 +93,7 @@ export class WebMachines {
     return this.machines.get(partitionOf(cluster, node))?.sameNetworkOnly ?? false;
   }
 
-  /** Whether a webview may attach in `partition`: the own one, or a machine's readied one. */
+  /** Whether a web tab's page may load in `partition`: the own one, or a machine's readied one. */
   attachable(partition: string): boolean {
     return partition === PARTITION || this.machines.has(partition);
   }

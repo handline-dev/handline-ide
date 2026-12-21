@@ -6,7 +6,7 @@ import type { Conn } from '#src/conn.ts';
 type Notify = (c: Conn, method: string, params: unknown) => void;
 const STEP_MS = 2500;
 
-/** A sign-up page: HANDLINE_FAKE_WEBTAB_URL serves it over http (the app's webview loads no data: page). */
+/** A sign-up page: HANDLINE_FAKE_WEBTAB_URL serves it over http (a web tab loads no data: page). */
 const PAGE =
   process.env.HANDLINE_FAKE_WEBTAB_URL ??
   'data:text/html,' +

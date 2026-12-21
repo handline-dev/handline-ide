@@ -10,14 +10,13 @@ import { leases as appLeases, type DebugLeases, type Lease } from '#src/debug-le
 import type { EndpointPage } from '#src/web-endpoint.ts';
 import { devtoolsInput, InputMarks, type Clip, type InputPage } from '#src/devtools-input.ts';
 import { focusActs, type FocusActs } from '#src/web-act-focus.ts';
-import { handsFree, type FocusPage } from '#src/web-focus.ts';
 
 export type WatchPage = CastPage &
   KeyPage &
   NavPage &
   PasskeyPage &
   InputPage &
-  Pick<EndpointPage, 'debugger' | 'getURL'> & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
+  Pick<EndpointPage, 'debugger'> & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
 type Ask = Extract<WebTabNotice, { kind: 'webtab_watch' | 'webtab_input' }>;
 type InputAsk = Extract<Ask, { kind: 'webtab_input' }>;
 export interface WatchDeps {
@@ -25,8 +24,6 @@ export interface WatchDeps {
   scale(page: WatchPage): number;
   /** Whether the watched page waits on a passkey request (web-passkey.ts). */
   passkey(tab: string, pending: boolean): void;
-  /** Every web tab's page. */
-  pages(): Iterable<FocusPage>;
   clip: Clip;
   leases?: DebugLeases;
 }
@@ -87,12 +84,7 @@ export class TabWatches {
         await given(() => sendScreenInput(keys, ev));
         return;
       }
-      if (ev.kind === 'mouse' && ev.action === 'down') {
-        const [url, cast] = [page.getURL(), this.casts.get(n.tab)];
-        await handsFree(page, this.d.pages);
-        if (page.isDestroyed() || page.getURL() !== url || this.casts.get(n.tab) !== cast) return;
-        if (ev.button) this.pressed.set(page.id, ev.button);
-      }
+      if (ev.kind === 'mouse' && ev.action === 'down' && ev.button) this.pressed.set(page.id, ev.button);
       const held = ev.kind === 'mouse' && ev.action === 'move' ? this.pressed.get(page.id) : undefined;
       if (ev.kind === 'mouse' && ev.action === 'up') this.pressed.delete(page.id);
       this.input.add(page.id);
@@ -118,7 +110,7 @@ export class TabWatches {
     const check = () => {
       if (at.over) throw new Error('the page was too slow to take it');
     };
-    return devtoolsInput(page, { send, marks: this.marks, pages: this.d.pages, clip: this.d.clip, check });
+    return devtoolsInput(page, { send, marks: this.marks, clip: this.d.clip, check });
   }
 
   /** The tab shows page now (undefined: none): its pictures follow it while it is watched. */

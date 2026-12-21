@@ -35,8 +35,6 @@ function setup(frames = fakeFrames()) {
   const page = {
     id: 1,
     isDestroyed: () => false,
-    focusedFrame: null,
-    hostWebContents: null,
     on: () => undefined,
     removeListener: () => undefined,
     sendInputEvent: (e: unknown) => void own.push(e),
@@ -44,7 +42,7 @@ function setup(frames = fakeFrames()) {
   } as unknown as InputPage;
   const marks = new InputMarks();
   const clip = async () => ({ text: 'clip', html: '' });
-  const input = devtoolsInput(page, { send: frames.send, marks, pages: () => [], clip });
+  const input = devtoolsInput(page, { send: frames.send, marks, clip });
   return { page, own, marks, input, ...frames };
 }
 
@@ -88,21 +86,12 @@ test('in a frame from another site they go over that frame’s own session, whic
   assert.deepEqual(f.asked.at(-1)?.params.autoAttach, false);
 });
 
-test('a mouse move or release leaves the focus alone: a person who presses in the page meanwhile stays there', async () => {
-  const { page, input } = setup();
-  const given: unknown[] = [];
-  Object.assign(page, { hostWebContents: { isDestroyed: () => false, sendInputEvent: (e: unknown) => given.push(e) }, focusedFrame: {} });
-  await input.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
-  await input.sendInputEvent({ type: 'mouseUp', x: 1, y: 1, button: 'left', clickCount: 1 });
-  assert.deepEqual(given, []);
-});
-
 test('an input given up while the page was busy is not given later', async () => {
   const { page, own, marks, send } = setup();
   const check = () => {
     throw new Error('given up');
   };
-  const input = devtoolsInput(page, { send, marks, pages: () => [], clip: async () => ({ text: '', html: '' }), check });
+  const input = devtoolsInput(page, { send, marks, clip: async () => ({ text: '', html: '' }), check });
   await assert.rejects(async () => input.sendInputEvent({ type: 'keyDown', keyCode: 'a' }), /given up/);
   assert.deepEqual(own, []);
 });

@@ -7,8 +7,7 @@ import type { ShellVoice } from '#src/voice-shell.ts';
 import type { WebPaintAct, WebPaintInput, WebPaintNotice, WebPaintOpened } from '#src/web-paint.ts';
 
 /** A daemon notice to the app that serves web tabs, or the shell's own word. webtab_person is anyone's use of a tab an agent drives, from
- * a watch too; webtab_pressed only the person's on this Mac, on any tab. window_focus is the system's: the window cannot tell a press in a
- * web tab's page from another app coming to the front. */
+ * a watch too; window_focus is the system's word on whether the app window has the focus. */
 export type ShellWebTabNotice =
   | Exclude<WebTabNotice, { kind: 'webtab_open' | 'webtab_go' | 'webtab_dial' }>
   | WebTabOpen
@@ -19,7 +18,6 @@ export type ShellWebTabNotice =
   | { kind: 'webtab_password'; tab: string }
   | { kind: 'webtab_resumed'; tab: string }
   | { kind: 'webtab_person'; tab: string }
-  | { kind: 'webtab_pressed'; tab: string }
   | { kind: 'window_focus'; focused: boolean }
   | { kind: 'webtab_resume_failed'; tab: string; message: string }
   | { kind: 'webtab_here_failed'; tab: string; message: string }

@@ -18,9 +18,6 @@ export interface MenuParams {
 /** The part of Electron's input-event input this reads. */
 export type Press = { type: string; key?: string; code?: string; modifiers?: string[] };
 
-/** The part of Electron's before-input-event input this reads. */
-export type KeyInput = { type: string; key?: string; code?: string; meta?: boolean; control?: boolean; alt?: boolean; shift?: boolean };
-
 /** The part of a web tab's page (WebContents) this uses. */
 export interface ChromePage {
   readonly id: number;

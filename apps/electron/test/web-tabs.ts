@@ -24,7 +24,6 @@ export function setup() {
       goBack: () => void moves.push('back'),
       goForward: () => void moves.push('forward'),
     },
-    executeJavaScriptInIsolatedWorld: async () => false,
     reload: () => void moves.push('reload'),
     stop: () => void moves.push('stop'),
     loadURL: (url: string) => {

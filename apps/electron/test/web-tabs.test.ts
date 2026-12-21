@@ -195,29 +195,28 @@ test("the app window's press or key, or its losing focus, counts as going elsewh
   assert.equal(on.size, 0);
 });
 
-test("the person's press or key in a tab's page here is told to the window, driven or not; an agent's input and a watch's are not", async () => {
+test('letters composed in a page, which fire no key there, are the person’s as a key is: the agent waits and the tab is held', async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  t.tabs.composed({ id: 4 });
+  assert.deepEqual(t.touched, [], 'another page');
+  t.agentActs.on = true; // its own input is still on its way
+  t.tabs.composed({ id: 3 });
+  assert.deepEqual(t.touched, [3]);
+  assert.equal(t.forwarded.filter((k) => k === 'webtab_held').length, 1);
+});
+
+test("a watch's press in a page an agent drives is told to the window as a person's", async () => {
   const t = setup();
   const tick = () => new Promise((r) => setImmediate(r));
-  const pressed = () => t.forwarded.filter((k) => k === 'webtab_pressed').length;
   await t.tabs.show(caller, { tab: 'w1', id: 3 });
-  t.emit('before-mouse-event', { type: 'mouseDown' });
-  t.emit('before-input-event', { type: 'keyDown' });
-  assert.equal(pressed(), 2, 'a page no agent drives');
   t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
-  await tick();
-  t.agentActs.on = true;
-  t.emit('before-mouse-event', { type: 'mouseDown' });
-  t.agentActs.on = false;
-  assert.equal(pressed(), 2, "the agent's own press");
-  t.emit('before-mouse-event', { type: 'mouseDown' });
-  assert.equal(pressed(), 3, 'a page an agent drives');
   t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ann' });
   await tick();
-  const persons = t.forwarded.filter((k) => k === 'webtab_person').length;
   t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'mouse', action: 'down', x: 5, y: 6, button: 'left', clicks: 1 } });
   await tick();
-  assert.equal(t.forwarded.filter((k) => k === 'webtab_person').length, persons + 1, "the watch's press reached the page");
-  assert.equal(pressed(), 3, 'a person at a watch is on another device');
+  assert.equal(t.forwarded.filter((k) => k === 'webtab_person').length, 1);
 });
 
 test('the app window is told as it gains and loses the focus, and what it has now when asked', () => {

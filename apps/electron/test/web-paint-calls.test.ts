@@ -25,12 +25,14 @@ function setup() {
   const given: [string, WebPaintInput][] = [];
   const did: string[] = [];
   const covered: number[] = [];
+  const composed: number[] = [];
   const ctls: TabCtl[] = [];
   const tabs = new PaintTabs<PaintWindow>({ import: (t) => t, send: async () => undefined });
   const calls = new PaintCalls(ORIGIN, tabs, {
     partition: (p) => (p === undefined || p === 'persist:preview' ? 'persist:preview' : null),
     tell: (to, n) => told.push([to.id, n]),
     covered: (w) => covered.push(w.id),
+    composed: (page) => composed.push(page.id),
     make: (tab, o) => {
       made.push({ tab, o: { ...o, from: o.from.id } });
       const ctl: TabCtl = {
@@ -61,7 +63,7 @@ function setup() {
       return ctl;
     },
   });
-  return { tabs, calls, told, made, given, did, covered, ctls };
+  return { tabs, calls, told, made, given, did, covered, composed, ctls };
 }
 
 test('open makes the page once and shows it in the caller; an open of a tab that is there shows it, its page kept', () => {
@@ -195,6 +197,16 @@ test('input reaches only the tab the calling window shows, and only a well-forme
   t.calls.input(from(a), 'w', { ...click, button: 'back' });
   t.calls.input(from(a), 'w', click);
   assert.deepEqual(t.given, [['w', click]]);
+});
+
+test('a letter being composed is told as the person’s; its commit, which also comes as they leave the page, is not', () => {
+  const t = setup();
+  const a = win(1);
+  t.calls.act(from(a), { act: 'open', tab: 'w', url: 'https://a.test/', width: 400, height: 300 });
+  t.calls.input(from(a), 'w', { type: 'commit', text: '한' });
+  assert.deepEqual(t.composed, []);
+  t.calls.input(from(a), 'w', { type: 'compose', text: '하', start: 1, end: 1 });
+  assert.deepEqual(t.composed, [100]);
 });
 
 test('what a page says goes to its window, a tab hidden there included; a window that loads anew shows its tabs no more', () => {

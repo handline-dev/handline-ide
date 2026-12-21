@@ -38,11 +38,11 @@ export interface HoldDeps {
   pressed(page: { id: number }, by: 'press' | 'key'): void;
 }
 
-/** Follows the person's presses and keys on tab's page; answers what stops following. A key of theirs marks the password field it
- * lands in, driven or not, so a tab an agent takes later is emptied of it too (the main frame's fields only). */
-export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => void {
+/** Follows the person's presses and keys on tab's page; answers what stops following, and what counts text they compose in the page,
+ * which fires no key there, as a key of theirs. A key of theirs marks the password field it lands in, driven or not, so a tab an agent
+ * takes later is emptied of it too (the main frame's fields only). */
+export function followPerson(tab: string, page: HoldPage, d: HoldDeps): { off: () => void; composed: () => void } {
   const person = (key: boolean) => {
-    if (d.acting(page)) return;
     d.pressed(page, key ? 'key' : 'press');
     if (d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
     if (key)
@@ -51,15 +51,16 @@ export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => vo
         () => undefined,
       );
   };
-  const onKey = (_e: unknown, input: { type: string }) => input.type === 'keyDown' && person(true);
-  const onMouse = (_e: unknown, input: { type: string }) => input.type === 'mouseDown' && person(false);
+  const onKey = (_e: unknown, input: { type: string }) => input.type === 'keyDown' && !d.acting(page) && person(true);
+  const onMouse = (_e: unknown, input: { type: string }) => input.type === 'mouseDown' && !d.acting(page) && person(false);
   page.on('before-input-event', onKey);
   page.on('before-mouse-event', onMouse);
-  return () => {
+  const off = () => {
     if (page.isDestroyed()) return;
     page.removeListener('before-input-event', onKey);
     page.removeListener('before-mouse-event', onMouse);
   };
+  return { off, composed: () => person(true) }; // never an agent's: it may not compose (web-endpoint.ts)
 }
 
 type InputListener = (e: unknown, input: { type: string }) => void;

@@ -3,10 +3,9 @@
 // (sweepTabState). An agent's tab opens at once. In a plain browser a tab's page is an iframe in its slot.
 import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
-import { useContext, useEffect, useEffectEvent, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { windowFocus } from '#src/theme.ts';
-import { PaneTakes } from '#src/layout/openTab.tsx';
 import { askedOn, awayEnded, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
 import { heldHere, hereFailed, takeGiven } from '#src/tools/webHere.ts';
@@ -14,7 +13,7 @@ import { setRemote, usePartition, type On } from '#src/tools/webSession.ts';
 import { useWebSize, webSizes } from '#src/tools/webSizes.ts';
 import { useWebTitles, webTitles } from '#src/tools/webTitles.ts';
 import { UNLAID } from '#src/tools/webBox.ts';
-import { barKeys, linkOpens, pagePresses } from '#src/tools/webLinks.ts';
+import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { downloaded } from '#src/tools/webDownload.tsx';
 import { WebCanvas } from '#src/tools/WebCanvas.tsx';
@@ -53,8 +52,6 @@ type Page = {
 const BLANK = 'about:blank';
 
 const pages = new Map<string, Page>();
-/** The slots showing each tab, the newest last: a press in the page is one in the newest drawn. */
-const slots = new Map<string, HTMLElement[]>();
 /** The webtab_open each new tab answers on its first webTab call. */
 const opens = new Map<string, string>();
 let list: Page[] = [];
@@ -148,13 +145,6 @@ export function webPage(tab: string) {
   };
 }
 
-/** The slot the tab's page is laid over: the newest drawn, else the newest on screen. The IDE and the town show one tab each in a slot
- *  of its own (layout/carry.ts), and the IDE's stays mounted, not drawn, under the town. */
-function slotOf(tab: string) {
-  const on = slots.get(tab)?.filter((b) => b.isConnected) ?? [];
-  return [...on].reverse().find((b) => b.checkVisibility({ visibilityProperty: true })) ?? on.at(-1);
-}
-
 /** Where the tab's page shows: its canvas, or its iframe in a plain browser. `children` show in its place where its load failed. */
 export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null | undefined; children?: ReactNode }) {
   const node = on?.node ?? '';
@@ -175,28 +165,11 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
       if (moved) webPage(tab).load(url); // its src names the address already
     }
   }, [tab, url, cluster, node, unknown]);
-  // A press in the page is not one in this pane's own elements: the shell tells it (webtab_pressed).
-  const mine = useRef<HTMLDivElement>(null);
-  const takeKeys = useContext(PaneTakes);
-  const onPress = useEffectEvent(() => {
-    if (slotOf(tab) === mine.current) takeKeys();
-  });
-  useEffect(() => pagePresses.on(tab, onPress), [tab]);
-  const ref = (box: HTMLDivElement | null) => {
-    mine.current = box;
-    if (!box) return;
-    slots.set(tab, [...(slots.get(tab) ?? []), box]);
-    return () =>
-      void slots.set(
-        tab,
-        (slots.get(tab) ?? []).filter((b) => b !== box),
-      );
-  };
   const size = useWebSize(tab);
   const failed = !!useWebTitles()[tab]?.failed;
   const page = useSyncExternalStore(subscribe, () => pages.get(tab));
   return (
-    <div ref={ref} className="relative min-h-0 flex-1 bg-bg">
+    <div className="relative min-h-0 flex-1 bg-bg">
       {painted() ? (
         <WebCanvas tab={tab} size={size} hidden={failed} />
       ) : (
@@ -371,7 +344,6 @@ function serveAgents() {
     else if (n.kind === 'webtab_here_failed') hereFailed.add(n.tab, n.message);
     else if (n.kind === 'webtab_open_link') linkOpens.emit(n.tab, n.url);
     else if (n.kind === 'webtab_key') barKeys.emit(n.tab, n.act);
-    else if (n.kind === 'webtab_pressed') pagePresses.emit(n.tab);
     else if (n.kind === 'window_focus') windowFocus(n);
     else webAgents.apply(n);
   });

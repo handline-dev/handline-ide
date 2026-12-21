@@ -4,7 +4,7 @@ import { useShortcut } from '#src/ui/shortcut.ts';
 import { useFloor } from '#src/ui/layers.tsx';
 import { useAgents, useTagOf, useWrite } from '@handline/app-data';
 import { helperLabel, joinedLabel } from '#src/layout/tabTitles.tsx';
-import { PaneAgent, PaneFocused, PaneTakes, setShownWorkspace, TabClose, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, setShownWorkspace, TabClose, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
@@ -251,27 +251,25 @@ function PaneView({
       </div>
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="@container relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
         <PaneFocused.Provider value={keyed}>
-          <PaneTakes.Provider value={() => onFocus(pane.id)}>
-            <TabClose.Provider value={current ? () => close([current.id]) : undefined}>
-              <PaneAgent.Provider value={whoKey}>
-                <TabBody
-                  tab={current}
-                  cluster={there}
-                  who={who}
-                  onOpen={(opens, how, made) =>
-                    openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
-                  }
-                  onChoose={(opens, title) =>
-                    current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens: opensIn(there, opens), title })
-                  }
-                  onLeave={() =>
-                    current &&
-                    (canStep(current, -1) ? dispatch({ type: 'step', pane: pane.id, tab: current.id, by: -1 }) : close([current.id]))
-                  }
-                />
-              </PaneAgent.Provider>
-            </TabClose.Provider>
-          </PaneTakes.Provider>
+          <TabClose.Provider value={current ? () => close([current.id]) : undefined}>
+            <PaneAgent.Provider value={whoKey}>
+              <TabBody
+                tab={current}
+                cluster={there}
+                who={who}
+                onOpen={(opens, how, made) =>
+                  openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
+                }
+                onChoose={(opens, title) =>
+                  current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens: opensIn(there, opens), title })
+                }
+                onLeave={() =>
+                  current &&
+                  (canStep(current, -1) ? dispatch({ type: 'step', pane: pane.id, tab: current.id, by: -1 }) : close([current.id]))
+                }
+              />
+            </PaneAgent.Provider>
+          </TabClose.Provider>
         </PaneFocused.Provider>
         {current && !current.opens && (
           <EmptyTab

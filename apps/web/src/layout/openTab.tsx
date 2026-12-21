@@ -29,8 +29,6 @@ export const PaneAgent = createContext<string | null | undefined>(undefined);
 export const FilesOf = createContext<string | null>(null);
 /** Whether the pane a view is drawn in has the keys; true outside a pane. */
 export const PaneFocused = createContext(true);
-/** Gives the pane a view is drawn in the keys, for a press it does not see itself (one in a web page laid over it); nothing outside one. */
-export const PaneTakes = createContext<() => void>(() => {});
 /** Closes the tab on screen in this pane, as its × does. */
 export const TabClose = createContext<(() => void) | undefined>(undefined);
 /** What every pane of the workspace shows now (its active tab's `opens`); empty outside a workspace. */

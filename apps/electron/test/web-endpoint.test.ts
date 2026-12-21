@@ -19,8 +19,6 @@ function fakePage(id = 7) {
   const page = {
     id,
     isDestroyed: () => s.destroyed,
-    focusedFrame: null,
-    hostWebContents: null,
     sendInputEvent: (e: unknown) => void input.push(e),
     insertText: async (text: string) => void input.push({ text }),
     getURL: () => 'https://example.com/',

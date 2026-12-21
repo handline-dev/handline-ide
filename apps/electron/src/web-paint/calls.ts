@@ -32,6 +32,8 @@ export interface PaintCallsDeps<S extends PaintWindow> {
   tell(to: S, n: WebPaintNotice): void;
   /** A press in `from` where it draws a page fell on something of the app over the page: it was the window's own. */
   covered(from: S): void;
+  /** The person composes letters in the page. */
+  composed(page: { id: number }): void;
 }
 
 export const MAX_TAB = 128;
@@ -163,7 +165,10 @@ export class PaintCalls<S extends PaintWindow> {
   input(e: Sender & { sender: S }, tab: unknown, ev: unknown): void {
     if (!fromWindow(e, this.origin) || !isTab(tab) || this.tabs.shower(tab)?.id !== e.sender.id) return;
     const given = inputOf(ev);
-    if (given) this.ctls.get(tab)?.input(given);
+    const ctl = this.ctls.get(tab);
+    if (!given || !ctl) return;
+    if (given.type === 'compose') this.d.composed(ctl); // not its commit, which also comes as the person leaves the page
+    ctl.input(given);
   }
 
   /** The window that showed the tab last, while it is there: a tab hidden behind another stays its. */

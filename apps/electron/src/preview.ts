@@ -24,7 +24,6 @@ import { ElementPicker } from '#src/pick.ts';
 import { showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followFocus, followHost, type Outside } from '#src/web-hold.ts';
-import { COMPOSING, givingBack, givingPress, hostComposes, hostPointer } from '#src/web-focus.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, openDownloads, saveInto, showDownload } from '#src/web-download.ts';
 import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
@@ -201,14 +200,11 @@ type Window = {
 /** Follows the app window: `left` as the person presses or types in it, outside a web tab's page, or goes to another app, `press` each
  * of its input events, with the page it is for. */
 function followWindow(w: WebContents, { left, press, pageOf }: Window): void {
-  followHost(w, BrowserWindow.fromWebContents(w), (by, input) => !givingBack() && !(input && pageOf(input) !== null) && left(by));
+  followHost(w, BrowserWindow.fromWebContents(w), (by, input) => !(input && pageOf(input) !== null) && left(by));
   w.on('input-event', (_e, p) => {
-    if (givingPress()) return;
-    hostPointer(w, p);
     const page = pageOf(p);
     press(page === null ? w : { id: page }, p);
   });
-  w.ipc.on(COMPOSING, (_e, said) => hostComposes(w, { on: (said as { on?: unknown } | null)?.on === true }));
 }
 
 /** The person pressed something of the app over a web tab's page: the window's own press, taken for the page's until now. */
@@ -246,6 +242,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     lockDown,
     guard,
     covered: (w) => w === window && pressedOver(w, { tabs, chrome }),
+    composed: (page) => tabs.composed(page),
     leftAlone: (tab, act) => chrome.tabAct(tab, act),
   });
   handlePageTools(origin);

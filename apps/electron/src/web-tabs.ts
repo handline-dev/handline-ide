@@ -8,7 +8,6 @@ import type { WebSocket } from 'ws';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import { followPerson, type Outside } from '#src/web-hold.ts';
 import { personIn } from '#src/web-act-focus.ts';
-import { pageComposes } from '#src/web-focus.ts';
 import { carried } from '#src/web-own.ts';
 import { Remakes, type Go } from '#src/web-remake.ts';
 import { TabWatches } from '#src/web-watch.ts';
@@ -17,7 +16,7 @@ import { isOn, type On, type PageEvent, type TabPage, type WebTabsDeps } from '#
 export type { TabPage, WebTabsDeps };
 
 type Caller = Sender & { sender: unknown };
-type Held = { page: TabPage; endpoint: string; off: () => void; open?: string; here?: string };
+type Held = { page: TabPage; endpoint: string; off: () => void; composed: () => void; open?: string; here?: string };
 
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
 const rid = () => randomUUID();
@@ -57,7 +56,6 @@ export class WebTabs {
     this.watches = new TabWatches({
       send: (tab, f) => d.call('webtab.frame', { tab, ...f, request_id: rid() }),
       scale: (page) => d.scale(page as TabPage),
-      pages: () => [...this.tabs.values()].map((h) => h.page),
       clip: d.clip,
       passkey: (tab, pending) => void d.call('webtab.passkey', { tab, pending, request_id: rid() }).catch(() => undefined),
     });
@@ -142,6 +140,11 @@ export class WebTabs {
    * hold stays until the next press outside. A watch's hold is the watch's to end. */
   outside(page: { id: number } | null): void {
     for (const tab of this.mine) if (this.tabs.get(tab)?.page.id !== page?.id) void this.giveBack(tab);
+  }
+
+  /** The person composes letters in the page: theirs as a key in it is. */
+  composed(page: { id: number }): void {
+    [...this.tabs.values()].find((h) => h.page.id === page.id)?.composed();
   }
 
   /** The person pressed or typed in the app window itself, or left it. */
@@ -306,7 +309,7 @@ export class WebTabs {
     this.tabs.set(tab, {
       page,
       endpoint,
-      off: this.follow(tab, page),
+      ...this.follow(tab, page),
       ...(typeof ask === 'string' && ask ? { open: ask } : {}),
       ...(typeof here === 'string' && here ? { here } : {}),
     });
@@ -330,14 +333,12 @@ export class WebTabs {
     for (const tab of this.tabs.keys()) this.tell(tab);
   }
 
-  private follow(tab: string, page: TabPage): () => void {
+  private follow(tab: string, page: TabPage): Pick<Held, 'off' | 'composed'> {
     const tell = () => this.tell(tab);
     const navigated = () => {
       if (this.typed.has(tab)) void this.giveBack(tab);
       tell();
-      void pageComposes(page);
     };
-    void pageComposes(page);
     const gone = () => {
       this.said.delete(tab);
       this.drop(tab);
@@ -355,7 +356,6 @@ export class WebTabs {
         if (!this.watches.remote(p)) {
           personIn(p, by);
           this.used();
-          this.d.forward({ kind: 'webtab_pressed', tab });
         }
         this.d.endpoints.personActed(p);
         if (this.users.has(tab)) this.d.forward({ kind: 'webtab_person', tab });
@@ -375,13 +375,14 @@ export class WebTabs {
         this.d.forward({ kind: 'webtab_password', tab: t });
       },
     });
-    return () => {
-      person();
+    const off = () => {
+      person.off();
       if (page.isDestroyed()) return;
       for (const ev of events) page.removeListener(ev, tell);
       page.removeListener('did-navigate', navigated);
       page.removeListener('destroyed', gone);
     };
+    return { off, composed: person.composed };
   }
 
   /** Serves the tab's page under a new token and tells it: the old endpoint answers no more. */

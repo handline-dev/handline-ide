@@ -7,6 +7,6 @@ export const showable = (src: string): boolean => {
   }
 };
 
-/** What a web tab's webview may start on: also the blank page an agent's tab starts on before it navigates. Its popups and
+/** What a web tab's page may start on: also the blank page an agent's tab starts on before it navigates. Its popups and
  * navigations stay to showable. */
 export const attachable = (src: string): boolean => src === 'about:blank' || showable(src);

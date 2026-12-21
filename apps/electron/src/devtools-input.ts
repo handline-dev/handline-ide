@@ -2,11 +2,16 @@
 // frame; keys and text go to the frame with the page's own focus (web-frame.ts), as DevTools gives them to the window's focus. A page
 // fires its event before or after the command's answer, so the input stays marked as given until then.
 import type { KeyPage } from '#src/web-input.ts';
-import { keepFocus, movesFocus, type FocusPage } from '#src/web-focus.ts';
 import { focusedFrame, keyArrives, textArrives, type FocusedFrame } from '#src/web-frame.ts';
 
+type InputListener = (e: unknown, input: { type: string }) => void;
 /** The part of a page (Electron's WebContents) whose input events tell given input from the person's. */
-export type InputPage = FocusPage;
+export interface InputPage extends KeyPage {
+  readonly id: number;
+  isDestroyed(): boolean;
+  on(event: 'input-event', listener: InputListener): unknown;
+  removeListener(event: 'input-event', listener: InputListener): unknown;
+}
 export type Send = (method: string, params: Record<string, unknown>, sessionId?: string) => Promise<unknown>;
 /** What the window's clipboard holds, for a paste. */
 export type Clip = () => Promise<{ text: string; html: string }>;
@@ -135,15 +140,13 @@ const pasteScript = (clip: { text: string; html: string }) => `(() => {
 export interface InputDeps {
   send: Send;
   marks: InputMarks;
-  /** Every page open, one of which may have the person's focus. */
-  pages: () => Iterable<FocusPage>;
   clip: Clip;
   /** Throws once the input is given up: what waited on the page is not given after the next. */
   check?: () => void;
 }
 
 /** The page's input calls, each marked until the page fires its event. A key or text the page did not take is an error. */
-export function devtoolsInput(page: InputPage, { send, marks, pages, clip, check = () => undefined }: InputDeps): KeyPage {
+export function devtoolsInput(page: InputPage, { send, marks, clip, check = () => undefined }: InputDeps): KeyPage {
   let gone = false; // a key moved the page on, or opened a dialog: the rest of it has nowhere to go
   const inFrame = async (give: (frame: FocusedFrame) => Promise<void>) => {
     const frame = await focusedFrame(send);
@@ -181,14 +184,11 @@ export function devtoolsInput(page: InputPage, { send, marks, pages, clip, check
       } else await frame.run(`document.execCommand(${JSON.stringify(c)})`);
     });
   return {
-    sendInputEvent(e) {
+    async sendInputEvent(e) {
       if ('keyCode' in e) return key(e);
       const { method, params, fires } = devtoolsEvent(e);
-      const give = async () => {
-        marks.expect(page, fires);
-        await send(method, params);
-      };
-      return movesFocus(method, params) ? keepFocus(page, pages, give) : give();
+      marks.expect(page, fires);
+      await send(method, params);
     },
     insertText: (text) =>
       inFrame(async (frame) => {

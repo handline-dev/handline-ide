@@ -10,7 +10,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
-import { PaneAgent, PaneFocused, PaneTakes, TabClose } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, TabClose } from '#src/layout/openTab.tsx';
 import { PANE_BODY } from '#src/layout/paneGrip.tsx';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -130,22 +130,20 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       </div>
       <div className="@container relative flex min-h-0 flex-1">
         <PaneFocused.Provider value={nearKeys}>
-          <PaneTakes.Provider value={() => nearHold(true)}>
-            <PaneAgent.Provider value={agent}>
-              <TabClose.Provider value={() => setShut(near.key)}>
-                <TabBody
-                  tab={tab}
-                  cluster={cluster}
-                  who={agentOf(near.opens)}
-                  onOpen={(opens, _how, made) =>
-                    openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
-                  }
-                  onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
-                  onLeave={() => setShut(near.key)}
-                />
-              </TabClose.Provider>
-            </PaneAgent.Provider>
-          </PaneTakes.Provider>
+          <PaneAgent.Provider value={agent}>
+            <TabClose.Provider value={() => setShut(near.key)}>
+              <TabBody
+                tab={tab}
+                cluster={cluster}
+                who={agentOf(near.opens)}
+                onOpen={(opens, _how, made) =>
+                  openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
+                }
+                onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
+                onLeave={() => setShut(near.key)}
+              />
+            </TabClose.Provider>
+          </PaneAgent.Provider>
         </PaneFocused.Provider>
       </div>
     </div>
