@@ -41,7 +41,10 @@ type LaunchEnvArgs struct {
 // LaunchArgs are what a vendor's launch line is built from.
 type LaunchArgs struct {
 	// Cwd is the worktree the session starts in.
-	Cwd                       string
+	Cwd    string
+	GitDir string
+	// BinaryVersion is the version reported by the machine that will run the binary. Nil asks the local driver to check.
+	BinaryVersion             *string
 	Model, Effort, Disallowed string
 	MCPArgs                   []string
 	Preamble                  string

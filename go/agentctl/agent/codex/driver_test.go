@@ -219,17 +219,7 @@ func TestLaunchArgvLetsTheWorktreeCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	stubVersions(t, map[string][3]int{exe: {0, 174, 0}})
-	linked, rel, checkout, plain := filepath.Join(dir, "linked"), filepath.Join(dir, "rel"), filepath.Join(dir, "checkout"), filepath.Join(dir, "plain")
-	for _, d := range []string{linked, rel, filepath.Join(checkout, ".git"), plain} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for f, body := range map[string]string{filepath.Join(linked, ".git"): "gitdir: /r/.git/worktrees/linked\n", filepath.Join(rel, ".git"): "gitdir: ../r/.git/worktrees/rel\n"} {
-		if err := os.WriteFile(f, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	gitDir := filepath.Join(dir, "repo", ".git", "worktrees", "linked")
 	added := func(argv []string) []string {
 		var out []string
 		for i, a := range argv {
@@ -240,14 +230,11 @@ func TestLaunchArgvLetsTheWorktreeCommit(t *testing.T) {
 		return out
 	}
 	for _, d := range []Driver{{Host: agent.Host{Socket: "/h/d.sock"}}, {}} { // a permission profile, and workspace-write
-		for cwd, want := range map[string][]string{linked: {"/r/.git/worktrees/linked"}, rel: {filepath.Join(dir, "r/.git/worktrees/rel")},
-			checkout: {filepath.Join(checkout, ".git")}, plain: nil} {
-			if got := added(d.LaunchArgv(exe, agent.LaunchArgs{Cwd: cwd})); !slices.Equal(got, want) {
-				t.Errorf("%s: %q", cwd, got)
-			}
+		if got := added(d.LaunchArgv(exe, agent.LaunchArgs{GitDir: gitDir})); !slices.Equal(got, []string{gitDir}) {
+			t.Errorf("linked worktree: %q", got)
 		}
 	}
-	if got := added(Driver{}.LaunchArgv(exe, agent.LaunchArgs{Cwd: linked, SandboxOff: true})); got != nil {
+	if got := added(Driver{}.LaunchArgv(exe, agent.LaunchArgs{GitDir: gitDir, SandboxOff: true})); got != nil {
 		t.Errorf("sandbox off: %q", got)
 	}
 }

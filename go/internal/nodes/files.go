@@ -23,6 +23,8 @@ type Launched struct {
 	Argv, Env, Warnings []string
 	CodexMCP            string
 	CodexSetup          bool
+	// RunnerBinary means argv[0] is already a runner path and must be kept as given.
+	RunnerBinary bool
 	// Trust is whether the runner marks the session's folder trusted in its claude accounts' configs: the agent runs claude.
 	Trust bool
 	// Hold is a Chat session's holder, nil for a terminal one; its socket is the master's path.
@@ -401,9 +403,14 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := r.sendFiles(node, files, nil); err != nil { // ahead of the answer, in messages the link takes
 		return nil, err
 	}
-	out := map[string]any{"person": person, "argv": homefiles.Swap(got.Argv, r.Home, home), "env": homefiles.Swap(got.Env, r.Home, home),
+	argv := homefiles.Swap(got.Argv, r.Home, home).([]string)
+	out := map[string]any{"person": person, "argv": argv, "env": homefiles.Swap(got.Env, r.Home, home),
 		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "trust": got.Trust, "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir,
 		"memory_dir": memRel, "protected": swap(protected.RootFor(r.Home), r.Home, home)} // its key folders, as the swaps left them: the runner names its own
+	if got.RunnerBinary && len(argv) != 0 {
+		argv[0] = got.Argv[0]
+		out["binary_local"] = true
+	}
 	if h := got.Hold; h != nil {
 		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": homefiles.Swap(h.Init, r.Home, home), "secret": h.Secret}
 	}

@@ -1027,20 +1027,23 @@ func (l *Launcher) git(worktree string, args ...string) string {
 	return strings.TrimSpace(r.Stdout)
 }
 
-// MainRefFiles are the files git rewrites to move the repository's default branch (gitrun.DefaultBranch), which a session may not
+// launchGitPaths returns the worktree's git directory and the files git rewrites to move the repository's default branch, which a session may not
 // write though the sandbox lets it write .git for its own commits: the branch's ref, the packed refs, origin/HEAD, and their locks.
 // origin/HEAD is among them because it says which branch the default is: a session that repointed it would leave the real branch
 // unguarded here and unseen by the land guard, a done and a prune. A launch names it first (gitrun.NameOriginHead), and puts
 // followRemoteHEAD=never in the session's environment (leaveOriginHead) so the session's fetch does not try to write it and complain.
-func (l *Launcher) MainRefFiles(worktree string) []string {
-	common := l.git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if common == "" {
-		return nil
+func (l *Launcher) launchGitPaths(worktree string) (gitDir string, mainRefs []string) {
+	if worktree == "" {
+		return "", nil
+	}
+	common, gitDir, found := strings.Cut(l.git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"), "\n")
+	if !found {
+		return "", nil
 	}
 	ref := filepath.Join(common, "refs", "heads", filepath.FromSlash(gitrun.DefaultBranch(worktree)))
 	packed := filepath.Join(common, "packed-refs")
 	head := filepath.Join(common, "refs", "remotes", "origin", "HEAD")
-	return []string{ref, ref + ".lock", packed, packed + ".lock", head, head + ".lock"}
+	return gitDir, []string{ref, ref + ".lock", packed, packed + ".lock", head, head + ".lock"}
 }
 
 // learnsAs is the agent a temp was hired from, whose lessons, memory folder and record it works with; agent itself for an agent of its own
@@ -1125,6 +1128,7 @@ type Transcripts interface {
 
 // Confined is what a session may not read or write beyond the sandbox's own limits.
 type Confined struct {
+	gitDir string
 	// Hide is what it may not read: other agents' transcripts and memories, the key folders and other people's GitHub folders. AskRead is the part of Hide, the
 	// transcripts and memories, whose Read tool asks the founder instead of refusing.
 	Hide, AskRead []string
@@ -1160,7 +1164,8 @@ func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted [
 		return c, err
 	}
 	c.Hide = append(append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...), others...)
-	c.NoWrite, c.DenyWrite = l.MainRefFiles(worktree), append(others, github.NotConnected(l.Home))
+	c.gitDir, c.NoWrite = l.launchGitPaths(worktree)
+	c.DenyWrite = append(others, github.NotConnected(l.Home))
 	return c, nil
 }
 

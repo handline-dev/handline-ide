@@ -1089,7 +1089,10 @@ func (r *Runner) respawn(handle string) (any, error) {
 // launch is hl launch's session.launch_prepare: the master builds the launch for this home and sends the files it starts with, which are
 // written here before hl execs what it answered. An account folder it names is AccountsHome's.
 func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, error) {
-	got, err := l.Call("node.launch", map[string]any{"agent": agent, "params": params}, hlclient.DeadlineOf("session.launch_prepare"))
+	forwarded := make(map[string]any, len(params)+1)
+	maps.Copy(forwarded, params)
+	forwarded["runner_clis"] = launchCLIs()
+	got, err := l.Call("node.launch", map[string]any{"agent": agent, "params": forwarded}, hlclient.DeadlineOf("session.launch_prepare"))
 	if err != nil {
 		return nil, err
 	}
@@ -1167,7 +1170,13 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	env := homefiles.Strings(logins(got["env"]))
 	env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, runnerHookBin+"=") })
 	env = append(env, runnerHookBin+"="+r.cfg.HL)
-	out := map[string]any{"argv": logins(got["argv"]), "env": env, "warnings": got["warnings"]}
+	argv := logins(got["argv"])
+	if local, _ := got["binary_local"].(bool); local {
+		if translated, ok := argv.([]any); ok && len(translated) != 0 {
+			translated[0] = got["argv"].([]any)[0]
+		}
+	}
+	out := map[string]any{"argv": argv, "env": env, "warnings": got["warnings"]}
 	config, codexSetup := logins(got["codex_mcp"]).(string)
 	trust, _ := got["trust"].(bool)
 	switch {
@@ -1194,6 +1203,26 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		r.trust(agent, s.Folder)
 	}
 	return out, nil
+}
+
+func launchCLIs() map[string]map[string]string {
+	clis := make(map[string]map[string]string)
+	for _, vendor := range team.KnownVendors() {
+		driver, ok := agent.New(vendor, agent.Host{})
+		if !ok {
+			continue
+		}
+		path := driver.Binary()
+		if !filepath.IsAbs(path) {
+			continue
+		}
+		cli := map[string]string{"path": path}
+		if vendor == codex.Vendor {
+			cli["version"] = codex.BinaryVersion(path)
+		}
+		clis[vendor] = cli
+	}
+	return clis
 }
 
 func (r *Runner) setupSharedLaunch(out map[string]any, env []string, agent, cwd, vendor, config string) {

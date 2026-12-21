@@ -3,6 +3,7 @@ package compose
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/handline/handline/go/agentctl/term"
@@ -53,13 +54,14 @@ func (lc *Lifecycle) prepareLaunch(r sessionrpc.LaunchRequest) (sessionrpc.Launc
 
 // runnerLaunch is node.launch: Prepare for hl launch on node, in the terminal the master opened there; its paths are the master's
 // until the registry makes them node's.
-func (lc *Lifecycle) runnerLaunch(node, agent string, params map[string]any) (*nodes.Launched, error) {
+func (lc *Lifecycle) runnerLaunch(node, nodeName, agent string, params map[string]any) (*nodes.Launched, error) {
 	r, err := sessionrpc.ParseLaunch(params)
 	if err != nil {
 		return nil, err
 	}
 	var warnings []string
 	site := &lifecycle.Site{Cwd: r.Cwd, Env: r.Env, Binary: r.Binary, HlExe: r.HlExe, WorktreeID: r.WorktreeID, Node: node,
+		NodeName: nodeName, RunnerCLIs: runnerLaunchCLIs(params),
 		Warn: func(s string) { warnings = append(warnings, s) }}
 	if r.Handle != "" {
 		site.Handle = term.RunnerHandle(node, r.Handle)
@@ -72,12 +74,30 @@ func (lc *Lifecycle) runnerLaunch(node, agent string, params map[string]any) (*n
 	if err != nil {
 		return nil, err
 	}
-	out := &nodes.Launched{Argv: got.Argv, Env: got.Env, Warnings: warnings, CodexMCP: got.CodexMCP, CodexSetup: got.CodexSetup}
+	out := &nodes.Launched{Argv: got.Argv, Env: got.Env, Warnings: warnings, CodexMCP: got.CodexMCP, CodexSetup: got.CodexSetup,
+		RunnerBinary: site.RunnerCLIs != nil}
 	out.Trust = lc.runsClaude != nil && lc.runsClaude(agent)
 	if h := got.Hold; h != nil {
 		out.Hold = &nodes.Hold{Socket: h.Socket, Init: h.Init, Secret: h.Secret}
 	}
 	return out, nil
+}
+
+func runnerLaunchCLIs(params map[string]any) map[string]lifecycle.RunnerCLI {
+	if _, reported := params["runner_clis"]; !reported {
+		return nil
+	}
+	tools, _ := params["runner_clis"].(map[string]any)
+	clis := make(map[string]lifecycle.RunnerCLI, len(tools))
+	for vendor, raw := range tools {
+		install, _ := raw.(map[string]any)
+		path, _ := install["path"].(string)
+		if filepath.IsAbs(path) {
+			version, _ := install["version"].(string)
+			clis[vendor] = lifecycle.RunnerCLI{Path: path, Version: version}
+		}
+	}
+	return clis
 }
 
 // ForceStart is agent.force_start: work the machine's load, its account's pace or its 5-hour limit holds for the agent goes past them for its next start,

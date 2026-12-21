@@ -94,7 +94,7 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if efforts[o.Effort] {
 		argv = append(argv, "-c", "model_reasoning_effort="+tomlString(o.Effort))
 	}
-	profile := !o.SandboxOff && hasProfiles(exe)
+	profile := !o.SandboxOff && launchHasProfiles(exe, o.BinaryVersion)
 	switch {
 	case o.SandboxOff:
 		argv = append(argv, "-s", "danger-full-access")
@@ -118,8 +118,8 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	}
 	// The sandbox keeps the worktree's own git dir read-only, a linked worktree's under <repo>/.git/worktrees too even with <repo>/.git
 	// added, so a commit is refused on its index.lock; naming that dir lets the session commit.
-	if g := gitDir(o.Cwd); g != "" && !o.SandboxOff {
-		dirs = append(dirs, g)
+	if o.GitDir != "" && !o.SandboxOff {
+		dirs = append(dirs, o.GitDir)
 	}
 	for _, dir := range dirs {
 		if !profile || !readOnlyRoot(dir, o) {
@@ -193,33 +193,6 @@ func (d Driver) profileArgv(o agent.LaunchArgs) []string {
 	return argv
 }
 
-// gitDir is the git dir of the worktree cwd: its .git folder, or the folder a linked worktree's .git file names; "" when there is none.
-func gitDir(cwd string) string {
-	if cwd == "" {
-		return ""
-	}
-	dot := filepath.Join(cwd, ".git")
-	fi, err := os.Stat(dot)
-	if err != nil {
-		return ""
-	}
-	if fi.IsDir() {
-		return dot
-	}
-	b, err := os.ReadFile(dot)
-	if err != nil {
-		return ""
-	}
-	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
-	if !ok || dir == "" {
-		return ""
-	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(cwd, dir)
-	}
-	return dir
-}
-
 // profilesSince is the first codex whose sessions were seen to hold a permission profile's socket and domains (0.157 did not).
 var profilesSince = [3]int{0, 167, 0}
 
@@ -262,6 +235,14 @@ func hasProfiles(exe string) bool {
 	return versionAtLeast(exe, profilesSince)
 }
 
+func launchHasProfiles(exe string, reported *string) bool {
+	if reported == nil {
+		return hasProfiles(exe)
+	}
+	version, ok := parseVersion(*reported)
+	return ok && slices.Compare(version[:], profilesSince[:]) >= 0
+}
+
 // HasLaunchProfiles reports whether exe supports separate named profile files.
 func HasLaunchProfiles(argv []string) bool {
 	if len(argv) == 0 {
@@ -279,22 +260,35 @@ func HasLaunchProfiles(argv []string) bool {
 }
 
 func versionAtLeast(exe string, minimum [3]int) bool {
+	version, ok := cachedVersion(exe)
+	return ok && slices.Compare(version[:], minimum[:]) >= 0
+}
+
+// BinaryVersion is the installed binary's version, or empty if it cannot be read.
+func BinaryVersion(exe string) string {
+	version, ok := cachedVersion(exe)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d", version[0], version[1], version[2])
+}
+
+func cachedVersion(exe string) ([3]int, bool) {
 	fi, err := os.Stat(exe)
 	if err != nil {
-		return false
+		return [3]int{}, false
 	}
 	k := binaryKey{exe, fi.Size(), fi.ModTime()}
 	got, ok := versions.Load(k)
 	if !ok {
 		v, read := versionOf(exe)
 		if !read {
-			return false
+			return [3]int{}, false
 		}
 		versions.Store(k, v)
 		got = v
 	}
-	v := got.([3]int)
-	return slices.Compare(v[:], minimum[:]) >= 0
+	return got.([3]int), true
 }
 
 // tomlString is s as a TOML basic string: codex parses each -c value as TOML.

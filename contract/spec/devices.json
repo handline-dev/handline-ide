@@ -2357,7 +2357,21 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "session.launch_prepare's own params, as hl launch sent them on the runner."
+      "description": "session.launch_prepare's own params, as hl launch sent them on the runner, plus runner_clis from the runner daemon. When present, runner_clis maps installed vendor names to objects with the absolute executable path (path) and, for Codex, its version (version, empty if unreadable). A vendor omitted from a supplied map is not installed. Older runners omit runner_clis.",
+      "additionalProperties": true,
+      "properties": {
+       "runner_clis": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "object",
+         "required": ["path"],
+         "properties": {
+          "path": {"type": "string"},
+          "version": {"type": "string"}
+         }
+        }
+       }
+      }
      }
     }
    ],
@@ -2365,8 +2379,9 @@
     "name": "result",
     "schema": {
      "type": "object",
-     "description": "argv, env and warnings as session.launch_prepare answers, their paths the runner's; files, the agent's memory, handoff note and MCP config, each {path under the home, data in base64, mode}, while they fit in one message, else sent ahead of this answer as runner.files calls like the shared items and attachments; shipped, the path of each of the agent's own files, whichever way it went; agent_dir, the agent's folder under the home; memory_dir, the memory folder under the home its session works with: the agent's own, or for a temp the agent's it was hired from.",
+     "description": "argv, env and warnings as session.launch_prepare answers, their paths the runner's; binary_local is true when argv[0] is the executable the runner reported, so it remains unchanged when the runner translates account paths; files, the agent's memory, handoff note and MCP config, each {path under the home, data in base64, mode}, while they fit in one message, else sent ahead of this answer as runner.files calls like the shared items and attachments; shipped, the path of each of the agent's own files, whichever way it went; agent_dir, the agent's folder under the home; memory_dir, the memory folder under the home its session works with: the agent's own, or for a temp the agent's it was hired from.",
      "properties": {
+      "binary_local": {"type": "boolean"},
       "argv": {
        "type": "array",
        "items": {

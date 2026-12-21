@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/claudetrust"
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -260,7 +261,9 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	p.LC.Mover = p.newMover(m, uenv, lc.Env)
 	if cfg.Nodes != nil { // an agent on a runner is launched from here, on an account logged in there, and its note brought here before it is read
-		cfg.Nodes.Launch = p.LC.runnerLaunch
+		cfg.Nodes.Launch = func(node, agent string, params map[string]any) (*nodes.Launched, error) {
+			return p.LC.runnerLaunch(node, cfg.Nodes.NodeName(node), agent, params)
+		}
 		p.LC.Launch.Ports.Devices = cfg.Nodes
 		cfg.Nodes.StartsOn = p.LC.Launch.StartsOn
 		p.LC.Launch.Ports.OwnLogins = func() map[string]bool {

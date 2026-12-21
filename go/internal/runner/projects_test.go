@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -580,6 +581,7 @@ func TestALaunchsGitHubFolderIsOneOfTheHomes(t *testing.T) {
 // launchMaster is a master's end of a link that answers node.launch with launch.
 type launchMaster struct {
 	launch  map[string]any
+	params  map[string]any
 	answers chan []byte
 }
 
@@ -592,17 +594,63 @@ func (m *launchMaster) ReadMessage(time.Duration) ([]byte, error) {
 
 func (m *launchMaster) WriteMessage(b []byte) error {
 	var call struct {
-		ID string `json:"id"`
+		ID     string         `json:"id"`
+		Params map[string]any `json:"params"`
 	}
 	if err := json.Unmarshal(b, &call); err != nil {
 		return err
 	}
+	m.params, _ = call.Params["params"].(map[string]any)
 	answer, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": call.ID, "result": m.launch})
 	m.answers <- answer
 	return err
 }
 
 func (m *launchMaster) Pending() bool { return false }
+
+func TestLaunchForwardsTheRunnersCLIPathsAndCodexVersion(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	home, accountsHome := t.TempDir(), t.TempDir()
+	runner, err := Start(Config{Home: home, AccountsHome: accountsHome, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	dir := paths.AccountsDir(home)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	for _, name := range []string{"claude", "codex"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\necho 'codex-cli 0.179.0'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := &launchMaster{answers: make(chan []byte, 1), launch: map[string]any{
+		"files": []any{}, "agent_dir": filepath.Join("agents", "a1"), "binary_local": true,
+		"argv": []any{filepath.Join(dir, "codex"), filepath.Join(dir, "settings")},
+	}}
+	link := rpc.NewLink(m, nil)
+	go func() { _ = link.Run(time.Minute) }()
+	defer close(m.answers)
+	result, err := runner.launch(link, "bob", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv, _ := result.(map[string]any)["argv"].([]any)
+	if len(argv) != 2 || argv[0] != filepath.Join(dir, "codex") || argv[1] != filepath.Join(paths.AccountsDir(accountsHome), "settings") {
+		t.Fatalf("executable should stay literal while the account path is translated: %q", argv)
+	}
+	tools, _ := m.params["runner_clis"].(map[string]any)
+	codex, _ := tools["codex"].(map[string]any)
+	claude, _ := tools["claude"].(map[string]any)
+	if codex["path"] != filepath.Join(dir, "codex") || codex["version"] != "0.179.0" || claude["path"] != filepath.Join(dir, "claude") {
+		t.Fatalf("runner CLI facts: %v", tools)
+	}
+}
 
 // A launch keeps the GitHub folder the master named for the session's gh, which its pushes then run as.
 func TestALaunchKeepsItsGitHubFolderForThePush(t *testing.T) {

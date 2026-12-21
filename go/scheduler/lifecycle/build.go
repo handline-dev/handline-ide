@@ -30,6 +30,9 @@ type Site struct {
 	Env map[string]string
 	// Binary is the vendor's binary found on the caller's PATH; "" asks the driver.
 	Binary string
+	// RunnerCLIs are binaries reported at launch. A nil map comes from an older runner.
+	RunnerCLIs map[string]RunnerCLI
+	NodeName   string
 	// HlExe is the hl the vendor's hooks call.
 	HlExe string
 	// Handle and WorktreeID are the terminal the caller runs in ("" for none).
@@ -43,6 +46,10 @@ type Site struct {
 	Warn       func(string)
 	codexMCP   string // a runner writes this in the account directory on its own machine
 	codexSetup bool
+}
+
+type RunnerCLI struct {
+	Path, Version string
 }
 
 func (s *Site) warn(format string, a ...any) {
@@ -211,6 +218,7 @@ func (l *Launcher) mayRun(site *Site, m machine, agent, acct string, force bool)
 // launchBase is what a launch reads of the agent before its access is worked out.
 type launchBase struct {
 	exe, effort, preamble, memoryDir, chosen string
+	version                                  *string
 	cfg                                      team.Config
 	mcpArg, mode                             []string
 }
@@ -219,6 +227,13 @@ type launchBase struct {
 func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase, error) {
 	var b launchBase
 	b.exe = site.Binary
+	if site.RunnerCLIs != nil {
+		installed := site.RunnerCLIs[drv.Name()]
+		if installed.Path == "" {
+			return b, refuse("cannot find %s on PATH on %s", drv.Name(), site.NodeName)
+		}
+		b.exe, b.version = installed.Path, &installed.Version
+	}
 	if b.exe == "" {
 		b.exe = drv.Binary()
 	}
@@ -326,7 +341,8 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 	}
 	argv = drv.LaunchArgv(b.exe, cli.LaunchArgs{
 		Cwd: cwd, Model: modelOf(b.cfg), Effort: b.effort, Disallowed: l.disallowed(agent),
-		MCPArgs:  append(b.mcpArg, mcp...),
+		MCPArgs:       append(b.mcpArg, mcp...),
+		BinaryVersion: b.version, GitDir: confined.gitDir,
 		Preamble: b.preamble, Hide: confined.Hide, AskRead: confined.AskRead,
 		NoWrite: confined.NoWrite, DenyWrite: confined.DenyWrite,
 		MemoryDir: b.memoryDir, Trusted: trusted, Chrome: team.Chrome(b.cfg),
