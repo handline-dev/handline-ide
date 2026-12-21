@@ -23,6 +23,7 @@ case "$4" in
   has-session) [ -f ` + dir + `/up ] && exit 0; echo "no server running on x" >&2; exit 1;;
   new-session) touch ` + dir + `/up; echo %7;;
   new-window) echo %7;;
+  load-buffer) cat > ` + filepath.Join(dir, "paste") + `;;
 esac
 exit 0
 `
@@ -65,6 +66,29 @@ func TestATerminalIsOpenedInTheWorktreeAndTheLaunchLineTypedAtItsShell(t *testin
 	got = calls(t, log)
 	if !strings.HasPrefix(got[len(got)-4], "-u -L t new-window -t handline: -n bob -c /wt/bob") {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestPasteSubmitsSingleLineAsBracketedPaste(t *testing.T) {
+	log := fakeTmux(t)
+	text := strings.Repeat("single line ", 108) + "done"
+	if ok, why := atH.Paste("%7", text); !ok {
+		t.Fatal(why)
+	}
+	got := calls(t, log)
+	if len(got) != 3 {
+		t.Fatalf("expected three tmux calls, got %q", got)
+	}
+	buffer, found := strings.CutPrefix(got[0], "-u -L t load-buffer -b handline-send-")
+	buffer, terminated := strings.CutSuffix(buffer, " -")
+	if !found || !terminated ||
+		got[1] != "-u -L t paste-buffer -p -d -b handline-send-"+buffer+" -t %7" ||
+		got[2] != "-u -L t send-keys -t %7 Enter" {
+		t.Fatalf("expected bracketed paste followed by Enter, got %q", got)
+	}
+	input, err := os.ReadFile(filepath.Join(filepath.Dir(log), "paste"))
+	if err != nil || string(input) != text {
+		t.Fatalf("paste input: got %d bytes, want %d, error %v", len(input), len(text), err)
 	}
 }
 

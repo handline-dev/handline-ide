@@ -94,6 +94,13 @@ func (t *Term) Send(handle, text string, enter bool) (bool, string) {
 	return t.Backend.Send(handle, text, enter)
 }
 
+func (t *Term) Paste(handle, text string) (bool, string) {
+	if t.headless(handle) {
+		return false, ErrHeadless.Error()
+	}
+	return Paste(t.Backend, handle, text)
+}
+
 // sendKey sends one named key: Enter is a bare Enter, anything else is typed with no Enter.
 func (t *Term) sendKey(handle, key string) (bool, string) {
 	if key == Enter {

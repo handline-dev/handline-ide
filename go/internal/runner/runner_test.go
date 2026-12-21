@@ -41,6 +41,10 @@ func (f *fakeTerm) Send(h, text string, enter bool) (bool, string) {
 	f.typed = append(f.typed, text)
 	return true, ""
 }
+func (f *fakeTerm) Paste(handle, text string) (bool, string) {
+	f.typed = append(f.typed, "paste "+handle+" "+text)
+	return true, ""
+}
 func (f *fakeTerm) ReadScreen(h string, n int) *term.Screen {
 	return &term.Screen{Tail: []string{"$ " + h}}
 }
@@ -79,6 +83,9 @@ func TestTheMastersCallsReachTheTerminalAndOnlyOverTheLink(t *testing.T) {
 	if _, err := r.serve("runner.keys", map[string]any{"handle": "%1", "keys": "ls", "enter": true}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := r.serve("runner.keys", map[string]any{"handle": "%1", "keys": "a message", "enter": true, "paste": true}); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ := r.serve("runner.screen", map[string]any{"handle": "%1"}); got.(map[string]any)["rows"].([]string)[0] != "$ %1" {
 		t.Fatalf("screen: %v", got)
 	}
@@ -103,7 +110,7 @@ func TestTheMastersCallsReachTheTerminalAndOnlyOverTheLink(t *testing.T) {
 	if _, err := r.serve("runner.stop", map[string]any{"agent": "bob", "handle": "%1"}); err != nil || len(tok.kept) != 0 || len(tm.closed) != 1 {
 		t.Fatalf("stop: %v %v %v", err, tok.kept, tm.closed)
 	}
-	if strings.Join(tm.typed, ",") != "claude,ls" {
+	if strings.Join(tm.typed, ",") != "claude,ls,paste %1 a message" {
 		t.Fatalf("typed: %v", tm.typed)
 	}
 	_, err = r.local.Dispatch(r.local.AgentCaller("bob"), "hl", "", "runner.terminal.open", map[string]any{"agent": "bob", "folder": home})

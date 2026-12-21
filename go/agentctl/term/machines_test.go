@@ -29,6 +29,10 @@ func (f *fakeRemote) Keys(node, handle, keys string, enter bool) error {
 	f.log("keys " + node + " " + handle + " " + keys)
 	return nil
 }
+func (f *fakeRemote) Paste(node, handle, text string) error {
+	f.log("paste " + node + " " + handle + " " + text)
+	return nil
+}
 func (f *fakeRemote) Screen(node, handle string, rows int) ([]string, error) {
 	f.log("screen " + node + " " + handle)
 	return f.screen, nil
@@ -115,6 +119,9 @@ func TestMachinesRoutesEachCallByItsHandle(t *testing.T) {
 	if ok, _ := tm.Send("box:%7", "ls", true); !ok {
 		t.Fatal("send to box")
 	}
+	if ok, why := tm.Paste("box:%7", "a message"); !ok {
+		t.Fatal(why)
+	}
 	if s := tm.Backend.ReadScreen("box:%7", 40); s == nil || s.Tail[0] != "on box" {
 		t.Fatalf("box's screen: %v", s)
 	}
@@ -133,7 +140,7 @@ func TestMachinesRoutesEachCallByItsHandle(t *testing.T) {
 		t.Fatal("a local handle did not reach the local host")
 	}
 
-	want := []string{"open box bob /w claude", "keys box %7 ls", "screen box %7", "respawn box %7", "close box %7"}
+	want := []string{"open box bob /w claude", "keys box %7 ls", "paste box %7 a message", "screen box %7", "respawn box %7", "close box %7"}
 	if !reflect.DeepEqual(remote.calls, want) {
 		t.Fatalf("box got %q, want %q", remote.calls, want)
 	}

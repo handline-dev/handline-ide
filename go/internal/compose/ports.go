@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -131,6 +132,10 @@ func (stuck) DeliveryBlock(db.Q, string) (string, bool) { return "", false }
 func (p *Parts) agentsPort() supervisor.Agents {
 	typed := agent.DeliverEnv{Typed: p.typedOp, Typeable: p.typeable, TypeIn: p.typeIn}
 	port := func(ag agent.Agent) agent.Port {
+		typed := typed
+		if ag.Name() == codex.Vendor {
+			typed.TypeIn = p.pasteIn
+		}
 		return NewPeerPort(ag, p.home, p.db, p.panePid, peerTell{p}, typed, p.log)
 	}
 	others := map[string]supervisor.Agents{}

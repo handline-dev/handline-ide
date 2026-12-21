@@ -5,10 +5,13 @@ package tmux
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -47,6 +50,8 @@ func run(timeout time.Duration, stdin string, name string, args ...string) (int,
 }
 
 var paneRE = regexp.MustCompile(`^%\d+$`)
+
+var pasteSequence atomic.Uint64
 
 // A lone terminal escape sequence is sent as the key tmux names, not as bytes tmux may deliver one at a time.
 var tmuxKeys = map[string]string{"\x1b[A": "Up", "\x1b[B": "Down", "\x1b[C": "Right", "\x1b[D": "Left", "\x1b": "Escape", "\x03": "C-c"}
@@ -113,6 +118,15 @@ func (t Tmux) ReadScreen(handle string, limit int) *term.Screen {
 }
 
 func (t Tmux) Send(handle, text string, enter bool) (bool, string) {
+	return t.send(handle, text, enter, strings.Contains(text, "\n"))
+}
+
+func (t Tmux) Paste(handle, text string) (bool, string) {
+	const pressEnter, bracketedPaste = true, true
+	return t.send(handle, text, pressEnter, bracketedPaste)
+}
+
+func (t Tmux) send(handle, text string, enter, paste bool) (bool, string) {
 	if !paneRE.MatchString(handle) {
 		return false, "not a tmux pane: " + term.Quote(handle)
 	}
@@ -120,13 +134,17 @@ func (t Tmux) Send(handle, text string, enter bool) (bool, string) {
 		var code int
 		var err string
 		switch {
-		case tmuxKeys[text] != "":
+		case !paste && tmuxKeys[text] != "":
 			code, _, err = t.tmux(tmuxTimeout, "", "send-keys", "-t", handle, tmuxKeys[text])
-		case strings.Contains(text, "\n"):
-			// Several lines go as one bracketed paste, so a newline is text and not a submit.
-			code, _, err = t.tmux(tmuxTimeout, text, "load-buffer", "-b", "handline-send", "-")
+		case paste:
+			// Codex can absorb Enter into a stream of literal keystrokes. Paste the text as one input before submitting.
+			buffer := fmt.Sprintf("handline-send-%d-%d", os.Getpid(), pasteSequence.Add(1))
+			code, _, err = t.tmux(tmuxTimeout, text, "load-buffer", "-b", buffer, "-")
 			if code == 0 {
-				code, _, err = t.tmux(tmuxTimeout, "", "paste-buffer", "-p", "-d", "-b", "handline-send", "-t", handle)
+				code, _, err = t.tmux(tmuxTimeout, "", "paste-buffer", "-p", "-d", "-b", buffer, "-t", handle)
+				if code != 0 {
+					t.tmux(tmuxTimeout, "", "delete-buffer", "-b", buffer)
+				}
 			}
 		default:
 			code, _, err = t.tmux(tmuxTimeout, "", "send-keys", "-t", handle, "-l", "--", text)

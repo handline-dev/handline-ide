@@ -439,7 +439,16 @@ func (r *Runner) Open(agent, folder, command string) (string, error) {
 
 // Keys types keys into the terminal, then Enter when enter.
 func (r *Runner) Keys(handle, keys string, enter bool) error {
-	_, err := r.c.Call("runner.keys", map[string]any{"handle": handle, "keys": keys, "enter": enter}, CallWait)
+	const bracketedPaste = false
+	return r.keys(handle, keys, enter, bracketedPaste)
+}
+
+func (r *Runner) keys(handle, keys string, enter, paste bool) error {
+	args := map[string]any{"handle": handle, "keys": keys, "enter": enter}
+	if paste {
+		args["paste"] = true
+	}
+	_, err := r.c.Call("runner.keys", args, CallWait)
 	return err
 }
 
@@ -529,6 +538,16 @@ func (m remote) Open(node, agent, cwd, command string) (string, error) {
 }
 
 func (m remote) Keys(node, handle, keys string, enter bool) error {
+	const bracketedPaste = false
+	return m.keys(node, handle, keys, enter, bracketedPaste)
+}
+
+func (m remote) Paste(node, handle, text string) error {
+	const pressEnter, bracketedPaste = true, true
+	return m.keys(node, handle, text, pressEnter, bracketedPaste)
+}
+
+func (m remote) keys(node, handle, keys string, enter, paste bool) error {
 	run, err := m.r.Runner(node)
 	if err != nil {
 		return err
@@ -536,7 +555,7 @@ func (m remote) Keys(node, handle, keys string, enter bool) error {
 	if keys, err = m.r.forRunner(node, keys); err != nil {
 		return err
 	}
-	return run.Keys(handle, keys, enter)
+	return run.keys(handle, keys, enter, paste)
 }
 
 func (m remote) Screen(node, handle string, rows int) ([]string, error) {

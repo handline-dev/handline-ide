@@ -45,6 +45,16 @@ func (p *Parts) typeable(agent string) string {
 
 // typeIn types the founder's words at agent and presses Enter, under the terminal lock a person typing there holds too.
 func (p *Parts) typeIn(agent, text string) error {
+	const bracketedPaste = false
+	return p.typeMessage(agent, text, bracketedPaste)
+}
+
+func (p *Parts) pasteIn(agent, text string) error {
+	const bracketedPaste = true
+	return p.typeMessage(agent, text, bracketedPaste)
+}
+
+func (p *Parts) typeMessage(agent, text string, paste bool) error {
 	hold := lock.TakeTerminal(p.home, agent)
 	if hold == nil {
 		return errors.New(sessionrpc.TypingElsewhere)
@@ -57,7 +67,15 @@ func (p *Parts) typeIn(agent, text string) error {
 	if err != nil {
 		return err
 	}
-	if ok, why := p.LC.term.Send(handle, text, true); !ok {
+	var ok bool
+	var why string
+	if paste {
+		ok, why = p.LC.term.Paste(handle, text)
+	} else {
+		const pressEnter = true
+		ok, why = p.LC.term.Send(handle, text, pressEnter)
+	}
+	if !ok {
 		return errors.New(why)
 	}
 	return nil

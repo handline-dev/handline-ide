@@ -13,6 +13,7 @@ type Remote interface {
 	Nodes() []string
 	Open(node, agent, cwd, command string) (handle string, err error)
 	Keys(node, handle, keys string, enter bool) error
+	Paste(node, handle, text string) error
 	Screen(node, handle string, rows int) ([]string, error)
 	Close(node, handle string) error
 	Respawn(node, handle string) error
@@ -146,6 +147,17 @@ func (m *Machines) Send(handle, text string, enter bool) (bool, string) {
 		return m.Local.Send(handle, text, enter)
 	}
 	if err := m.Remote.Keys(node, h, text, enter); err != nil {
+		return false, err.Error()
+	}
+	return true, ""
+}
+
+func (m *Machines) Paste(handle, text string) (bool, string) {
+	node, pane, remote := m.remote(handle)
+	if !remote {
+		return Paste(m.Local, handle, text)
+	}
+	if err := m.Remote.Paste(node, pane, text); err != nil {
 		return false, err.Error()
 	}
 	return true, ""

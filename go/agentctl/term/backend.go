@@ -23,11 +23,26 @@ type Backend interface {
 	ListTerminals() map[string]bool
 	// ReadScreen is the bottom limit rows of the rendered frame.
 	ReadScreen(handle string, limit int) *Screen
-	// Send types text (raw bytes pass through), then Enter if asked.
-	Send(handle, text string, enter bool) (bool, string)
+	Sender
 	// WaitIdle is whether the terminal's program is quiet within timeoutMs; a timeout is false. turn is the vendor's reading of
 	// whether a screen shows a turn in progress, for a host that must read the screen to tell.
 	WaitIdle(handle string, timeoutMs int, turn func(tail []string) bool) bool
+}
+
+type Sender interface {
+	// Send types text (raw bytes pass through), then Enter if asked.
+	Send(handle, text string, enter bool) (bool, string)
+}
+
+// Paste submits a message as a bracketed paste on hosts that support it.
+func Paste(b Sender, handle, text string) (bool, string) {
+	if host, ok := b.(interface {
+		Paste(string, string) (bool, string)
+	}); ok {
+		return host.Paste(handle, text)
+	}
+	const pressEnter = true
+	return b.Send(handle, text, pressEnter)
 }
 
 // Place is where a program keeps its terminals: Key names its set (an in-process host keys its panes by it), Socket is the tmux server
@@ -77,6 +92,7 @@ func (d dynamic) Available() bool                             { return d.cur().A
 func (d dynamic) ListTerminals() map[string]bool              { return d.cur().ListTerminals() }
 func (d dynamic) ReadScreen(h string, n int) *Screen          { return d.cur().ReadScreen(h, n) }
 func (d dynamic) Send(h, t string, enter bool) (bool, string) { return d.cur().Send(h, t, enter) }
+func (d dynamic) Paste(h, t string) (bool, string)            { return Paste(d.cur(), h, t) }
 func (d dynamic) WaitIdle(h string, ms int, turn func([]string) bool) bool {
 	return d.cur().WaitIdle(h, ms, turn)
 }

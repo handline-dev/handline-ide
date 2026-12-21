@@ -184,7 +184,7 @@ except Exception as e:
 			}
 		},
 		TypeIn: func(_, text string) error {
-			if ok, why := host.Send(pane, text, true); !ok {
+			if ok, why := host.Paste(pane, text); !ok {
 				return errors.New(why)
 			}
 			return nil
@@ -192,12 +192,14 @@ except Exception as e:
 		OnDelivered: func(_, op string) { delivered <- op },
 		OnFailed:    func(_, _, why string, _ bool) { failed <- why },
 	})
-	const ask = "Run the shell command `python3 probe.py` and reply with its output only."
+	const instruction = "Run the shell command `python3 probe.py` and reply with its output only. Ignore this padding: "
+	ask := instruction + strings.Repeat("x", 1300-len(instruction))
 	if _, err := port.Send("live", "op-1", ask, ""); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	select {
 	case <-delivered:
+		t.Logf("confirmed the %d-character prompt in the rollout", len(ask))
 	case why := <-failed:
 		t.Fatalf("not delivered: %s", why)
 	case <-time.After(2 * time.Minute):
@@ -239,8 +241,9 @@ except Exception as e:
 		}
 	}
 	waitFor("the turn ended on screen", 30*time.Second, func() bool {
-		working, known := Screen{}.WorkingOnScreen(screen())
-		return known && !working
+		rows := screen()
+		working, _ := Screen{}.WorkingOnScreen(rows)
+		return !working && Screen{}.ScreenBlocker(rows) == nil
 	})
 
 	// Stop: Ctrl-C twice on an empty composer ends codex.

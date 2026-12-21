@@ -782,7 +782,16 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.open(str("agent"), str("folder"), str("command"))
 	case "runner.keys":
 		enter, _ := p["enter"].(bool)
-		if ok, why := r.cfg.Term.Send(str("handle"), str("keys"), enter); !ok {
+		paste, _ := p["paste"].(bool)
+		handle, keys := str("handle"), str("keys")
+		var ok bool
+		var why string
+		if paste {
+			ok, why = term.Paste(r.cfg.Term, handle, keys)
+		} else {
+			ok, why = r.cfg.Term.Send(handle, keys, enter)
+		}
+		if !ok {
 			return nil, rpc.Refused("could not type into "+str("handle")+": "+why, "terminal", "")
 		}
 		return map[string]any{"accepted": true}, nil
