@@ -100,10 +100,17 @@ function fnv1a(text: string): number {
 }
 
 /** The session whose terminal is `id`; not_found when none is. */
-export function byTerminal(sessions: Map<string, Session>, id: unknown): Session {
+export function byTerminal(sessions: Map<string, Session>, id: unknown, method?: 'terminal.attach'): Session {
   const s = [...sessions.values()].find((x) => tid(x) === id);
-  if (!s) throw new Failure('not_found', `no terminal ${String(id)}`);
-  return s;
+  if (s) return s;
+  if (method === 'terminal.attach' && typeof id === 'string') {
+    // Match the live host lookup. The fake has a local terminal list and no runner terminal hosts.
+    const separator = id.indexOf(':');
+    if (separator > 0 && separator < id.length - 1 && !id.startsWith('%'))
+      throw refused({ gate: 'state', reason: 'the terminal host could not be reached' });
+    throw new Failure('not_found', `no terminal ${id}`, { what: 'terminal', name: id });
+  }
+  throw new Failure('not_found', `no terminal ${String(id)}`);
 }
 
 export function newSession(fx: AgentFixture, since: Timestamp): Session {

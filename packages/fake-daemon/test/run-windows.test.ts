@@ -54,9 +54,31 @@ test('a plain shell that exits, or one shell.close closes, sends closed and no l
     if (how === 'exit') await client.call('terminal.input', { terminal, data: toBase64(new TextEncoder().encode('exit\r')) });
     else await client.call('shell.close', { terminal });
     await until(() => view.closed);
-    await assert.rejects(client.call('terminal.attach', { terminal, format: 'bytes' }));
+    await assert.rejects(client.call('terminal.attach', { terminal, format: 'bytes' }), {
+      code: 'not_found',
+      data: { code: 'not_found', what: 'terminal', name: terminal },
+    });
   }
   client.close();
+});
+
+test('attach refuses an unknown runner terminal when its host cannot confirm it is missing', async (t) => {
+  const { client } = setup();
+  t.after(() => client.close());
+  await client.start();
+  await assert.rejects(client.call('terminal.attach', { terminal: 'unknown-runner:%9', format: 'bytes' }), {
+    code: 'refused',
+    data: { code: 'refused', gate: 'state', reason: 'the terminal host could not be reached' },
+  });
+});
+
+test('attach rejects invalid parameters before checking whether the terminal exists', async (t) => {
+  const { daemon, client } = setup();
+  t.after(() => client.close());
+  await client.start();
+  const agent = [...daemon.sessions.keys()][0];
+  await assert.rejects(client.call('terminal.attach', { terminal: '' }), { code: 'bad_request' });
+  await assert.rejects(client.call('terminal.attach', { agent, terminal: 'unknown-runner:%9' }), { code: 'bad_request' });
 });
 
 test("closing a running proposal's window without stop keeps it running; stop ends it", async () => {

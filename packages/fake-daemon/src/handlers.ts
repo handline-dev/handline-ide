@@ -54,7 +54,7 @@ export interface Call {
   chat: FakeChat;
   inbox: FakeInbox;
   agent(): Session;
-  byTerminal(id: unknown): Session;
+  byTerminal(id: unknown, method?: 'terminal.attach'): Session;
   iso(): Timestamp;
 }
 
@@ -285,8 +285,9 @@ const BASE: Record<string, (h: Call) => unknown> = {
   },
   'terminal.attach': (h) => {
     const { c, p, agent, byTerminal } = h;
-    const s = p.terminal !== undefined ? byTerminal(p.terminal) : agent();
     if (p.terminal !== undefined && p.agent !== undefined) throw badRequest('give agent or terminal, not both', 'terminal');
+    if (p.terminal !== undefined && (typeof p.terminal !== 'string' || !p.terminal)) throw badRequest('terminal is a handle', 'terminal');
+    const s = p.terminal !== undefined ? byTerminal(p.terminal, 'terminal.attach') : agent();
     if (!s.hasTerminal) throw refused({ gate: 'state', reason: 'the agent has no terminal' });
     const format = formatOf(p);
     const want = typeof p.history === 'number' ? p.history : 100;

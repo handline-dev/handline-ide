@@ -430,7 +430,7 @@ export class FakeDaemon {
         chat: this.chat,
         inbox: this.inbox,
         agent,
-        byTerminal: (id) => byTerminal(new Map([...this.sessions, ...this.script.shells]), id),
+        byTerminal: (id, lookup) => byTerminal(new Map([...this.sessions, ...this.script.shells]), id, lookup),
         iso: () => this.iso(),
       });
       return value;
