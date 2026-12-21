@@ -1,5 +1,6 @@
-// The frame of a web tab's page that has the page's own focus, wherever the person's is, and whether a key or text reached it. DevTools
-// gives the page's keys to whatever has the window's focus, the person's composer too; a frame's own session keeps them in that frame.
+// The frame of a web tab's page that has the page's own focus, wherever the person's is, and whether a key or text reached it. A key or
+// text DevTools is given on the page's own session never reaches a frame from another site, even one with the focus: that one takes them
+// on a session of its own.
 import type { Send } from '#src/devtools-input.ts';
 
 /** `session`: the DevTools session of a frame from another site, which runs in its own process; undefined in the page's own. */

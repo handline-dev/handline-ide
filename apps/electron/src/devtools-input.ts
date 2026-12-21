@@ -1,6 +1,6 @@
 // Input given to a web tab's page, wherever the person's focus is. The mouse goes through its debugger, to the frame under it
-// (frame-mouse.ts); keys and text go to the frame with the page's own focus (web-frame.ts), as DevTools gives them to the window's
-// focus. A page fires its event before or after the command's answer, so the input stays marked as given until then.
+// (frame-mouse.ts); keys and text go to the frame with the page's own focus (web-frame.ts), which DevTools does not look for. A page
+// fires its event before or after the command's answer, so the input stays marked as given until then.
 import type { KeyPage } from '#src/web-input.ts';
 import { mouseTo } from '#src/web-paint/frame-mouse.ts';
 import type { FramedPage } from '#src/web-paint/frames.ts';

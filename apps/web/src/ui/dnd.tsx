@@ -167,7 +167,7 @@ export function ZoneHighlight() {
       removeEventListener('drop', ended);
     };
   }, []);
-  // Over a web page laid over Town's layer (layer 40, page 41, its marks 42), which would hide the drop place under it; under menus (z-50).
+  // Over Town's layer (z-40), which would hide the drop place under it; under menus (z-50).
   return (
     <>
       <motion.div

@@ -64,7 +64,7 @@ const REFUSED_METHODS = new Set([
   'Page.crash',
   'Page.setDownloadBehavior',
   'Page.bringToFront',
-  'Input.imeSetComposition', // composes in whatever has the window's focus, the person's composer too
+  'Input.imeSetComposition', // would break off the letters the person composes in the page
 ]);
 /** Events not passed on: the raw Cookie and Set-Cookie headers, HttpOnly ones included, and the frames web-frame.ts attaches to. */
 const HELD_EVENTS = new Set([
