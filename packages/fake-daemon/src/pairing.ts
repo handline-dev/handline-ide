@@ -30,12 +30,20 @@ type Accepted = (said: string, extra: Record<string, unknown>) => unknown;
 
 /** A live code: the host its link names and the IP of its door ('' redeems through any), and the pairing device.paired names. */
 type Code = { host: string; ip: string; expires: number; pairing: string };
+type Approval = { person: string; role: Device['role']; key?: string; recover?: string };
+type PairedToken = {
+  id: string;
+  name: string;
+  person: string;
+  role?: Device['role'];
+  approval?: { key: string; node: string; used: boolean };
+};
 
 export class FakePairing {
   /** The paired device a page on this machine is, for a page away from the master; '' for the master's own. */
   here = '';
   private codes = new Map<string, Code>();
-  private tokens = new Map<string, { id: string; name: string; person: string; role?: Device['role'] }>();
+  private tokens = new Map<string, PairedToken>();
   /** The host each device was paired on, by device id. */
   private paired = new Map<string, string>();
 
@@ -64,8 +72,25 @@ export class FakePairing {
     return typeof token === 'string' && this.tokens.has(token);
   }
 
-  device(token: unknown) {
-    return typeof token === 'string' ? this.tokens.get(token) : undefined;
+  hello(token: unknown) {
+    const paired = typeof token === 'string' ? this.tokens.get(token) : undefined;
+    if (paired?.approval) paired.approval.used = true;
+    return paired;
+  }
+
+  approvalFor(key: string) {
+    for (const { id, person, approval } of this.tokens.values()) {
+      if (approval?.key === key) return { id, person, ...approval };
+    }
+    return undefined;
+  }
+
+  hasDevice(id: string): boolean {
+    return [...this.tokens.values()].some((device) => device.id === id);
+  }
+
+  hasApprovedNode(node: string): boolean {
+    return [...this.tokens.values()].some((device) => device.approval?.node === node);
   }
 
   /** A revoked device names its host no more, and its token says hello no more. */
@@ -128,11 +153,7 @@ export class FakePairing {
 
   /** Trades a code for a token through door, the IP the caller came in on ('' for the local socket): a code that is wrong, expired or
    * made for another door is refused alike. */
-  redeem(
-    p: Record<string, unknown>,
-    door: string,
-    { at, approval }: { at: Timestamp; approval?: { person: string; role: Device['role'] } },
-  ) {
+  redeem(p: Record<string, unknown>, door: string, { at, approval }: { at: Timestamp; approval?: Approval }) {
     if (typeof p.code !== 'string') throw badRequest('code is a string', 'code');
     if (typeof p.name !== 'string' || p.name === '') throw badRequest("name is the device's name, a string", 'name');
     const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null; // one it does not know is kept as none
@@ -144,14 +165,23 @@ export class FakePairing {
     if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
       throw refused({ gate: 'pairing_code', reason: 'This link is no longer valid: make a new one on the other Mac (Connect a device)' });
     this.codes.delete(key);
-    const token = 'hld_' + crypto.randomBytes(32).toString('hex'),
-      id = 'dev_' + crypto.randomBytes(6).toString('hex');
+    const token = 'hld_' + crypto.randomBytes(32).toString('hex');
+    const id = approval?.recover ?? 'dev_' + crypto.randomBytes(6).toString('hex');
+    const previous = approval?.recover ? [...this.tokens.values()].find((device) => device.id === id) : undefined;
+    if (approval?.recover) this.forget(id);
     const person = approval?.person ?? OWNER;
-    this.tokens.set(token, { id, name: p.name, person, role: approval?.role });
+    const name = previous?.name ?? p.name;
+    this.tokens.set(token, {
+      id,
+      name,
+      person,
+      role: approval?.role,
+      approval: approval?.key ? { key: approval.key, node, used: false } : undefined,
+    });
     if (c.host) this.paired.set(id, c.host);
     const device: Device = {
       id,
-      name: p.name,
+      name,
       role: approval?.role ?? 'owner',
       person,
       created: at,

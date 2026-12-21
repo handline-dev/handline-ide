@@ -33,11 +33,12 @@ export interface Conn {
   network: boolean; // came in through the paired-device listener
   door: string; // the IP of the network door it came in on; '' for the local socket
   paired: boolean; // a local connection always; a network one once hello carried a known token
+  approvalKey?: string; // the applicant's public key supplied by the fake relay fixture
 }
 
 export const viewerOf = (c: Conn): string => (c.role === 'anonymous' || c.caller.kind === 'agent' ? '' : c.caller.key);
 
-export type AcceptOptions = { role?: Role; name?: string; person?: string; network?: boolean; door?: string };
+export type AcceptOptions = { role?: Role; name?: string; person?: string; network?: boolean; door?: string; approvalKey?: string };
 
 export interface FakeDaemonOptions {
   retention?: number; // events kept for resume; older ones give `gap`

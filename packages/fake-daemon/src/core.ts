@@ -55,7 +55,7 @@ export const mayCall = (role: Role, lowest: Role): boolean => ROLE_ORDER.indexOf
 export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown {
   if (typeof p.client !== 'string') throw badRequest('hello needs client', 'client');
   if (typeof p.protocol !== 'number') throw badRequest('hello needs protocol', 'protocol');
-  const device = c.network ? d.pairing.device(p.token) : undefined;
+  const device = c.network ? d.pairing.hello(p.token) : undefined;
   if (device) {
     c.role = device.role ?? d.deviceRole;
     c.paired = true;

@@ -170,7 +170,10 @@ export class FakeDaemon {
   // ---- hosting ----
 
   /** Serves one connection; `dropConnections` cuts them. */
-  accept(transport: Transport, { role = 'owner', name = 'unknown', person = OWNER, network = false, door = '' }: AcceptOptions = {}): void {
+  accept(
+    transport: Transport,
+    { role = 'owner', name = 'unknown', person = OWNER, network = false, door = '', approvalKey }: AcceptOptions = {},
+  ): void {
     const kind = role === 'agent' ? 'agent' : role === 'member' ? 'device' : 'person';
     const conn: Conn = {
       transport,
@@ -182,6 +185,7 @@ export class FakeDaemon {
       attached: new Map(),
       network,
       door,
+      approvalKey,
       paired: !network,
     };
     this.conns.add(conn);

@@ -24,6 +24,9 @@ type Ask = {
   person: string;
   name: string;
   node: string;
+  key: string;
+  publicKey: Buffer;
+  recover?: string;
   challenge: string;
   commitment: string;
   expires: number;
@@ -81,12 +84,25 @@ export class FakeDeviceAsks {
     return ask;
   }
 
+  private recover(person: string, node: string, key: string): string | undefined {
+    const previous = this.daemon.pairing.approvalFor(key);
+    if (!previous) return undefined;
+    if (previous.person !== person || previous.node !== node || previous.used) throw startAgain();
+    return previous.id;
+  }
+
   private start(c: Conn, p: Record<string, unknown>) {
     const person = c.caller.key;
     const name = typeof p.name === 'string' ? p.name.trim() : '';
     if (!name || name.length > 256 || /[\r\n\t]/.test(name)) throw badRequest('name is how the new Mac is listed', 'name');
     if (typeof p.node !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(p.node)) throw invalidParams('node is the Mac’s node ID', 'node');
     const commitment = bytes(p.commitment, 'commitment').toString('base64url');
+    const publicKey = c.approvalKey === undefined ? sampleNewKey : bytes(c.approvalKey, 'approvalKey');
+    // Fixtures without a relay key still model distinct applicants on distinct nodes.
+    const key = c.approvalKey ?? `fixture:${p.node}`;
+    const approvers = this.daemon.admin.approvers(person);
+    if (!approvers.length) throw startAgain();
+    const recover = this.recover(person, p.node, key);
     if (this.connections.has(c)) throw startAgain();
     if (this.active(person)) throw refused({ gate: 'ask_open', reason: 'this person already has a device approval open' });
     const now = this.daemon.now().getTime();
@@ -104,6 +120,9 @@ export class FakeDeviceAsks {
       person,
       name,
       node: p.node,
+      key,
+      publicKey,
+      recover,
       challenge,
       commitment,
       expires,
@@ -119,7 +138,7 @@ export class FakeDeviceAsks {
     };
     this.open.set(person, ask);
     this.connections.set(c, ask);
-    return { ask: id, challenge, expires_at: new Date(expires).toISOString(), approvers: [{ name: 'Mac', kind: 'mac' }] };
+    return { ask: id, challenge, expires_at: new Date(expires).toISOString(), approvers };
   }
 
   private reveal(ask: Ask, p: Record<string, unknown>) {
@@ -131,7 +150,7 @@ export class FakeDeviceAsks {
       const digest = createHash('sha256')
         .update('handline approve v1')
         .update(sampleMainKey)
-        .update(sampleNewKey)
+        .update(ask.publicKey)
         .update(nonce)
         .update(challenge)
         .digest('hex');
@@ -155,12 +174,22 @@ export class FakeDeviceAsks {
     if (typeof p.approve !== 'boolean') throw invalidParams('approve is true or false', 'approve');
     if (!p.approve) ask.finish({ state: 'refused' });
     else {
+      try {
+        if (!this.daemon.admin.approvers(person).length || this.recover(person, ask.node, ask.key) !== ask.recover) throw startAgain();
+        if (!ask.recover && this.daemon.pairing.hasApprovedNode(ask.node)) throw startAgain();
+      } catch (error) {
+        ask.finish({ state: 'ended' });
+        throw error;
+      }
       const owner = person === OWNER;
       const role = c.role === 'owner' ? 'owner' : 'member';
       const params = { code: this.daemon.pairing.issueCode(), name: ask.name, node: ask.node, kind: 'mac' };
-      const { token, device, node } = this.daemon.pairing.redeem(params, 'relay', { at: this.daemon.iso(), approval: { person, role } });
-      this.daemon.admin.join(device);
-      this.daemon.emit('devices', 'device.paired', { data: { ...device } });
+      const { token, device, node } = this.daemon.pairing.redeem(params, 'relay', {
+        at: this.daemon.iso(),
+        approval: { person, role, key: ask.key, recover: ask.recover },
+      });
+      const paired = this.daemon.admin.join(device);
+      this.daemon.emit('devices', 'device.paired', { data: { ...paired } });
       const account = { server: 'https://account.example.test', device: device.id, owner, keys: [sampleMainKey.toString('base64url')] };
       const relay = owner ? { ...account, key: 'hld_fake_relay' } : account;
       ask.finish({ state: 'approved', grant: { accepted: true, token, device: device.id, node, relay } });

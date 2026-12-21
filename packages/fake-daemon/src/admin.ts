@@ -219,8 +219,20 @@ export class FakeAdmin {
     row.blockers = left;
     return true;
   }
-  /** A device that just redeemed a code. */
-  join = (d: Device) => void this.devices.push(d);
+  /** Devices bound to this person, including the owner's primary Mac. */
+  approvers(person: string) {
+    const devices = this.devices.filter((device) => device.person === person || (person === OWNER && !device.person));
+    if (person === OWNER) devices.unshift(masterDevice(this.now()));
+    return devices.flatMap(({ id, name, kind }) => (kind || this.pairing.hasDevice(id) ? [{ name, kind: kind ?? '' }] : []));
+  }
+
+  /** A device that joined or recovered an unused approval. */
+  join(device: Device) {
+    const existing = this.devices.find(({ id }) => id === device.id);
+    if (existing) return existing;
+    this.devices.push(device);
+    return device;
+  }
   owns = (name: string): boolean => ADMIN.test(name) || this.worktrees.owns(name) || this.prefs.owns(name);
 
   call(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
