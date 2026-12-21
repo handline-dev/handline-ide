@@ -241,7 +241,9 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
         fn: (l) => {
           const previous = l.proposals.find((x) => x.id === p.id);
           const refresh = settled && previous?.state !== p.state && previous?.changes?.some((change) => change.kind === 'context');
-          const changes = p.changes ?? (refresh ? undefined : previous?.changes);
+          // Another subject asks for another text, which is not here yet.
+          const replaced = previous?.subject !== p.subject;
+          const changes = p.changes ?? (refresh || replaced ? undefined : previous?.changes);
           const row = changes ? { ...p, changes } : p;
           return { ...l, proposals: upsert({ list: l.proposals, item: row, same: (x) => x.id === p.id, at: 'start' }) };
         },

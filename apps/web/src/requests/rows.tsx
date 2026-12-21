@@ -1,7 +1,7 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
-import { useLoginNeed, useNameOf, useRead, useWrite, type LoginNeed } from '@handline/app-data';
+import { useLoginNeed, useNameOf, useProposalWords, useRead, useWrite, type LoginNeed } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
-import { askerName, pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core/requests';
+import { askerName, pickGroup, turnRow, type Picked } from '@handline/app-core/requests';
 import type { HardDrive } from 'lucide-react';
 import {
   AtSign,
@@ -350,6 +350,7 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
   // A Requests row carries its proposal; a row from elsewhere (a workspace page) reads it.
   const carried = 'proposal' in p ? (p as RequestsViewRow).proposal : undefined;
   const listed = useRead('proposal.list', {}, { enabled: carried === undefined && p.source === 'proposal' }).data?.proposals;
+  const words = useProposalWords();
   const proposal = carried ?? listed?.find((x) => p.source === 'proposal' && String(x.id) === p.id);
   const opens = turnOpens(p, proposal?.requested_by !== 'human' ? proposal?.requested_by : null);
   const login = p.warning?.kind === 'login' ? p.warning.account : undefined;
@@ -388,7 +389,7 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
       chosen={chosen}
       title={
         proposal && !taskRun
-          ? proposalTitle(proposal, nameOf)
+          ? words.title(proposal)
           : head
             ? refs(head.title)
             : (peek && p.warning && alertWords(p.warning, nameOf, accountLabel)) || refs(p.title)

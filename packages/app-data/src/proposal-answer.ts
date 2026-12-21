@@ -23,14 +23,35 @@ type Decision = 'approve' | 'reject';
 /** An answer's words by what they answer, until it is taken. */
 const notes = new Map<string, string>();
 
-/** The answers of proposal `id`. An Allow names the subject proposal.list showed; one the daemon refuses as changed since leaves `changed`
- * set, so a changed proposal is opened and read before it is allowed. `asked` is an answer given anywhere, until the list shows it.
- * `noPlace`: a thing to hang has no free place now, so it cannot be allowed. `keptNote` gives the words of a refused answer. */
+/** A prompt change whose new text is not here: its event leaves the changes out until the list is read again. A bundle may hold one. */
+const textMissing = (p: Proposal) =>
+  (p.kind === 'context' || p.kind === 'bundle') && (!p.changes || p.changes.some((c) => c.kind === 'context' && c.after == null));
+
+/** Whether what proposal `p` changes can be read yet; `failed`: the read ended without it, and `retry` asks again. */
+export function useProposalText(p: Proposal | undefined): { text: 'read' | 'reading' | 'failed'; retry: () => void } {
+  const list = useProposals();
+  const missing = p !== undefined && textMissing(p);
+  return { text: !missing ? 'read' : list.isFetching ? 'reading' : 'failed', retry: () => void list.refetch() };
+}
+
+/** Whether any of these proposals changes something not read yet: they are not to be allowed together until it is. */
+export function useAnyUnread(ids: readonly number[]): boolean {
+  const list = useProposals().data?.proposals;
+  return ids.some((id) => {
+    const p = list?.find((x) => x.id === id);
+    return !p || textMissing(p);
+  });
+}
+
+/** The answers of proposal `id`. An Allow names the subject the list showed; one refused as changed since leaves `changed` set until it is
+ * opened and read. `noPlace` (a thing to hang has no free place) and `unread` (what it changes is not here yet) also hold Allow back.
+ * `asked` is an answer given anywhere, until the list shows it. `keptNote` gives the words of a refused answer. */
 export function useProposalAnswer(id: number) {
   const { daemon } = useData();
   const keyOf = (decision: Decision) => `${daemon}:${id}:${decision}`;
   const decide = useWrite('proposal.decide');
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
+  const unread = useProposalText(listed).text !== 'read';
   const [changed, setChanged] = useState(false);
   const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
   const noPlace = !!listed?.hang?.place_error;
@@ -65,5 +86,5 @@ export function useProposalAnswer(id: number) {
       return { end: 'refused', said: isSettled(e) ? null : sentence(f), onStep: f.kind === 'refused' && !f.gate };
     }
   };
-  return { listed, asked, changed, noPlace, answer, keptNote: (decision: Decision) => notes.get(keyOf(decision)) };
+  return { listed, asked, changed, noPlace, unread, answer, keptNote: (decision: Decision) => notes.get(keyOf(decision)) };
 }

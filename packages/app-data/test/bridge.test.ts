@@ -438,6 +438,11 @@ describe('a proposal, whose event leaves its changes out', () => {
     expect(queryFn).not.toHaveBeenCalled();
     expect(qc.getQueryData(qk.hrs(D))).toMatchObject({ proposals: [{ id: 3, changes }] });
   });
+  it('open again with another subject: the text of the one before does not stay as its own', async () => {
+    const queryFn = await open([{ id: 3, subject: 'before', state: 'applying', changes: [{ ...changes[0], after: 'old' }] }]);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(qc.getQueryData(qk.hrs(D))).toMatchObject({ proposals: [{ id: 3, changes }] });
+  });
   it.each([
     { kind: 'context', from: 'open', to: 'rejected', otherSteps: [] },
     { kind: 'bundle', from: 'applying', to: 'approved', otherSteps: [{ kind: 'rename', agent: 'a', diff: 'Rename' }] },

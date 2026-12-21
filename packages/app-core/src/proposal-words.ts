@@ -8,7 +8,7 @@ type P = {
   agent: string;
   title: string;
   diff: string;
-  changes?: readonly { kind: string; agent: string }[] | null;
+  changes?: readonly { kind: string; agent: string; diff?: string }[] | null;
   secret?: { names: readonly { op?: string }[] } | null;
 };
 
@@ -48,11 +48,40 @@ export const MANY: Record<string, (who: string[]) => string> = {
 
 export { PHRASE };
 
+/** The name of the workspace an agent is in; '' when it is not known. */
+export type TeamOf = (agent: string) => string;
+
+/** The texts a prompt change replaces (role, base, rules), as the daemon's lines name them. */
+const textsIn = (diff: string) => [...diff.matchAll(/^\s*replace (role|base|rules) of /gm)].map((m) => m[1] ?? '');
+
+const onlyRules = (diff: string) => new Set(textsIn(diff)).size === 1 && textsIn(diff)[0] === 'rules';
+
+/** A prompt change is called by the text it replaces and whose that is: the rules are the whole workspace's, whichever agent it names. */
+function promptTitle(c: { agent: string; diff?: string }, nameOf: (key: string) => string, teamOf: TeamOf): string {
+  const texts = new Set(textsIn(c.diff ?? ''));
+  const [only] = texts;
+  if (texts.size !== 1 || !only) return `Change ${nameOf(c.agent)}'s prompt`;
+  if (only !== 'rules') return `Change ${nameOf(c.agent)}'s ${only}`;
+  const team = teamOf(c.agent);
+  return team ? `Change ${team}'s rules` : 'Change workspace rules';
+}
+
+/** A bundle's prompt changes: one named whole, several counted; the texts of one agent are its one prompt. */
+function promptsTitle(changes: NonNullable<P['changes']>, nameOf: (key: string) => string, teamOf: TeamOf): string {
+  const diffs = new Map<string, string[]>();
+  for (const c of changes) if (c.kind === 'context') diffs.set(c.agent, [...(diffs.get(c.agent) ?? []), c.diff ?? '']);
+  const titles = [...diffs].map(([agent, diff]) => promptTitle({ agent, diff: diff.join('\n') }, nameOf, teamOf));
+  return titles.length === 1 && titles[0] ? titles[0] : `Change ${titles.length} prompts`;
+}
+
 const scheduleVerb = (diff: string) => (/^\s*change /.test(diff) ? 'Change' : /^\s*stop /.test(diff) ? 'Stop' : 'New');
 /** In the chat of the agent it is for, a change needs no name: "Change settings", "New schedule". */
 const OWN: Record<string, (diff: string) => string> = {
   settings: () => 'Change settings',
-  context: () => 'Change prompt',
+  context: (diff) => {
+    const texts = new Set(textsIn(diff));
+    return `Change ${texts.size === 1 ? [...texts].join('') : 'prompt'}`;
+  },
   rules: () => 'Change rules',
   schedule: (diff) => `${scheduleVerb(diff)} schedule`,
 };
@@ -69,15 +98,18 @@ export function secretVerb(ask: { names: readonly { op?: string }[] }): 'add' | 
 
 const SECRET_VERB = { add: 'Add', delete: 'Delete', change: 'Change' } as const;
 
-export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { chatOf?: string } = {}): string {
+export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { chatOf?: string; teamOf?: TeamOf } = {}): string {
+  const teamOf = opts.teamOf ?? (() => '');
   const own = opts.chatOf !== undefined && p.agent === opts.chatOf && p.kind ? OWN[p.kind] : undefined;
-  if (own) return own(p.diff);
+  // The rules are not that agent's own: they are named by their workspace in its chat too.
+  if (own && !(p.kind === 'context' && onlyRules(p.diff))) return own(p.diff);
   if (p.kind === 'bundle') {
     const byKind = new Map<string, string[]>();
     for (const c of p.changes ?? []) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), nameOf(c.agent)]);
-    const parts = [...byKind].map(
-      ([kind, who]) => (who.length === 1 ? PHRASE[kind]?.(who[0]) : MANY[kind]?.(who)) ?? `${kind} ${names(who)}`,
-    );
+    const parts = [...byKind].map(([kind, who]) => {
+      if (kind === 'context') return promptsTitle(p.changes ?? [], nameOf, teamOf);
+      return (who.length === 1 ? PHRASE[kind]?.(who[0]) : MANY[kind]?.(who)) ?? `${kind} ${names(who)}`;
+    });
     return parts.length ? parts.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ') : p.title;
   }
   // A secret ask is called by what it does and to how many: all adds Add, all deletes Delete, a mix Change.
@@ -87,19 +119,24 @@ export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { cha
   }
   // A sandbox ask's one line is what it lets the agent do: "Let web reach pypi.org".
   if (p.kind === 'sandbox' && p.diff.trim()) return `Let ${nameOf(p.agent)} ${p.diff.trim()}`;
+  if (p.kind === 'context') return promptTitle(p, nameOf, teamOf);
   const phrase = p.kind ? PHRASE[p.kind] : undefined;
   return phrase ? phrase(nameOf(p.agent)) : p.title;
 }
 
 /** A decided proposal's title, where no line under it says why: a command run is called by its Why's first line (never the command,
  *  which can be cut at an id), any other by what it does; `plain` writes the ids inside as names. */
-export function decidedTitle(p: P & { reason?: string | null }, nameOf: (key: string) => string, plain: (text: string) => string): string {
+export function decidedTitle(
+  p: P & { reason?: string | null },
+  nameOf: (key: string) => string,
+  { plain, teamOf }: { plain: (text: string) => string; teamOf?: TeamOf },
+): string {
   const why = p.reason
     ?.split('\n')
     .find((l) => l.trim())
     ?.trim();
   if (p.kind === 'run') return why ? plain(why) : 'Run a command';
-  return plain(proposalTitle(p, nameOf));
+  return plain(proposalTitle(p, nameOf, { teamOf }));
 }
 
 const HANG = { link: 'Link', page: 'Page', picture: 'Picture', file: 'File' } as const;

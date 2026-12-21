@@ -1,6 +1,6 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
 import { bulkNames, bulkOf, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
-import { unlessSettled, useNameOf, usePending, useWrite } from '@handline/app-data';
+import { unlessSettled, useAnyUnread, useNameOf, usePending, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -170,6 +170,7 @@ function useBulk() {
   const act = useRowActions();
   const picked = [...(pick?.picked.values() ?? [])];
   const b = bulkOf(picked, myTurns(picked));
+  const unread = useAnyUnread(b.answer.map((x) => x.proposal));
   const name = bulkNames(b);
   // Done, the picks keep only the rows that failed.
   const then = (run: Promise<string[]>) => void run.then((failed) => pick?.keep(new Set(failed)));
@@ -177,7 +178,9 @@ function useBulk() {
   return {
     later: b.later.length ? { label: name.later, keys: keys(b.later), run: (until: string) => then(act.later(b.later, until)) } : null,
     giveBack: b.giveBack.length ? { label: name.giveBack, keys: keys(b.giveBack), run: () => then(act.giveBack(b.giveBack)) } : null,
-    allow: b.answer.length ? { label: name.allow, keys: keys(b.answer), run: () => then(act.answer(b.answer, 'approve')) } : null,
+    allow: b.answer.length
+      ? { label: name.allow, keys: keys(b.answer), off: unread, run: () => then(act.answer(b.answer, 'approve')) }
+      : null,
     deny: b.answer.length ? { label: name.deny, keys: keys(b.answer), run: () => then(act.answer(b.answer, 'reject')) } : null,
   };
 }
@@ -247,7 +250,7 @@ export function BulkButtons() {
         </Button>
       )}
       {b.allow && (
-        <Button variant="primary" icon={<Check />} disabled={lost} {...hint('allow')} onClick={b.allow.run}>
+        <Button variant="primary" icon={<Check />} disabled={lost || b.allow.off} {...hint('allow')} onClick={b.allow.run}>
           {b.allow.label}
         </Button>
       )}

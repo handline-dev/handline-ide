@@ -74,8 +74,9 @@ export function ProposalAnswers({
   refusalOnRow?: boolean;
   place?: HangPlace;
 }) {
-  const { listed, asked, changed, noPlace, answer: press } = useProposalAnswer(id);
+  const { listed, asked, changed, noPlace, unread, answer: press } = useProposalAnswer(id);
   const off = useLost() || !!asked;
+  const cannotAllow = changed || noPlace || unread;
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
     const r = await press(decision, { worktrees, place });
@@ -102,9 +103,9 @@ export function ProposalAnswers({
   );
   const run = (
     <Button
-      disabled={off || !listed || changed || noPlace}
+      disabled={off || !listed || cannotAllow}
       busy={asked === 'approve'}
-      title={changed ? 'Changed · open it first' : noPlace ? 'No place to hang it' : listed ? undefined : 'Reading the proposal'}
+      title={changed ? 'Changed · open it first' : noPlace ? 'No place to hang it' : listed && !unread ? undefined : 'Reading the proposal'}
       onClick={() => void answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}
     >

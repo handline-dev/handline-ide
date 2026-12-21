@@ -1,6 +1,6 @@
 // Proposals of one kind waiting together fold into one row of Your turn, answered at once: Deny all, Allow all (Run all for commands).
 import { Unfold } from '#src/ui/Grow.tsx';
-import { usePending } from '@handline/app-data';
+import { useAnyUnread, usePending } from '@handline/app-data';
 import { turnKey } from '@handline/app-core/requests';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, ChevronRight, Lightbulb, Play, X } from 'lucide-react';
@@ -14,7 +14,7 @@ import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 // @sort-keys
 const LABEL: Record<string, string> = {
   add: 'Add agents',
-  context: 'Change context',
+  context: 'Change prompts',
   hang: 'Hang in Town',
   retire: 'Retire agents',
   rules: 'Change rules',
@@ -64,6 +64,7 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
   const busy = usePending('proposal.decide').find((w) => rows.some((p) => Number(p.id) === w.proposal))?.decision;
   const act = useRowActions();
   const lost = useLost();
+  const unread = useAnyUnread(rows.map((p) => Number(p.id)));
   const keep = useKeepPlace(open);
   const run = kind === 'run';
   const answer = (decision: 'approve' | 'reject') => {
@@ -90,7 +91,12 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
         <Button icon={<X />} busy={busy === 'reject'} disabled={!!busy || lost} onClick={() => answer('reject')}>
           Deny all
         </Button>
-        <Button icon={run ? <Play /> : <Check />} busy={busy === 'approve'} disabled={!!busy || lost} onClick={() => answer('approve')}>
+        <Button
+          icon={run ? <Play /> : <Check />}
+          busy={busy === 'approve'}
+          disabled={!!busy || lost || unread}
+          onClick={() => answer('approve')}
+        >
           Allow all
         </Button>
       </div>

@@ -3,8 +3,8 @@
 // answers its Requests row gives. Once answered here, the card turns into how it ended.
 import { Refs } from '#src/ui/refs.tsx';
 import { byCreated, groupSameChange } from '@handline/app-core/chat';
-import { proposalTitle, secretVerb } from '@handline/app-core/requests';
-import { useNameOf, useProposals, useRequests } from '@handline/app-data';
+import { secretVerb } from '@handline/app-core/requests';
+import { useProposals, useProposalWords, useRequests } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
 import {
@@ -43,7 +43,7 @@ export function useProposalCards(agent: string, since: number): { at: string | n
   const listed = useProposals().data?.proposals ?? [];
   const asked = (id: string) => listed.find((x) => String(x.id) === id && x.requested_by === agent);
   const turns = useRequests().turn.filter((x) => x.source === 'proposal' && x.id && asked(x.id));
-  const nameOf = useNameOf();
+  const words = useProposalWords();
   // A command to run is drawn where it was asked, among the chat's lines (Rows).
   const { left, toggle } = useLeftOut();
   const waiting = turns.map((t) => ({ t, p: asked(t.id!)! })).filter((x) => x.p.kind !== 'run');
@@ -65,9 +65,8 @@ export function useProposalCards(agent: string, since: number): { at: string | n
           answered={g.every((x) => x.state !== 'open' && !waiting.some((w) => w.p.id === x.id))}
           left={left}
           toggle={toggle}
-          title={proposalTitle(
+          title={words.title(
             g.length > 1 ? { ...g[0], kind: 'bundle', changes: g.map((x) => ({ kind: 'settings', agent: x.agent })) } : g[0],
-            nameOf,
             { chatOf: agent },
           )}
         />

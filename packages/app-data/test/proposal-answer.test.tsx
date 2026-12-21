@@ -1,7 +1,7 @@
 import { RpcError } from '@handline/client';
 import { act } from 'react';
 import { afterEach, expect, it } from 'vitest';
-import { useProposalAnswer } from '#src/index.ts';
+import { useAnyUnread, useProposalAnswer, useProposalText } from '#src/index.ts';
 import { mount, openStore, probe, refuse, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -90,4 +90,22 @@ it('a hang whose place was taken is told apart from a changed one, and can be al
   expect(await act(() => v.get().answer('approve', { place: v.get().listed?.hang?.place }))).toEqual({ end: 'taken' });
   const sent = stub.calls.filter((c) => c.method === 'proposal.decide').map((c) => c.params);
   expect(sent).toMatchObject([{ hang_place: old }, { hang_place: now }]);
+});
+
+it('a prompt change is not to be allowed until its new text is read, and a read that brings none says so', async () => {
+  const row: { changes?: object[] } = {};
+  const stub = stubClient((m) =>
+    m === 'proposal.list' ? { proposals: [{ id: 4, kind: 'context', subject: 's1', state: 'open', ...row }] } : {},
+  );
+  const v = probe(() => {
+    const a = useProposalAnswer(4);
+    return { ...a, ...useProposalText(a.listed), any: useAnyUnread([4]) };
+  });
+  await mount(openStore(stub), v.node);
+  await until(() => v.get().text === 'failed', 'the read to end');
+  expect(v.get()).toMatchObject({ unread: true, any: true });
+  row.changes = [{ kind: 'context', agent: 'a1', file: 'role', diff: '', after: 'New' }];
+  await act(async () => v.get().retry());
+  await until(() => v.get().text === 'read', 'the text');
+  expect(v.get()).toMatchObject({ unread: false, any: false });
 });

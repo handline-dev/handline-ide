@@ -1,4 +1,4 @@
-import { changeRows } from '#src/proposal-words.ts';
+import { changeRows, type TeamOf } from '#src/proposal-words.ts';
 
 // A proposal's steps as the rows a card draws: steps of one kind that are only a name fold into one row of names; a step with
 // detail, or one that needs the founder's word, keeps its own row. Pure.
@@ -16,8 +16,8 @@ export type StepIn = {
   job?: string;
 };
 
-/** `at`: the steps' places in the proposal, for a refusal that names one. */
-export type StepRow = { kind: string; at: number[] } & ({ names: string[] } | { step: StepIn });
+/** `at`: the steps' places in the proposal, for a refusal that names one. `text`: a step that replaces a text, by which text and who reads it. */
+export type StepRow = { kind: string; at: number[] } & ({ names: string[] } | { step: StepIn; text?: { what: string; who: string } });
 
 const onlyName = (s: StepIn) => {
   const asks = Boolean(s.preflight || s.worktree?.length || s.job);
@@ -27,11 +27,27 @@ const onlyName = (s: StepIn) => {
   return !asks && !detail;
 };
 
-export function stepRows(steps: readonly StepIn[], nameOf: (key: string) => string): StepRow[] {
+type Steps = { kind?: string; agent: string; diff: string; changes?: readonly StepIn[] | null };
+
+/** A proposal's rows: its steps, or itself when it has no list of them. */
+export const proposalRows = (p: Steps, nameOf: (key: string) => string, teamOf: TeamOf): StepRow[] =>
+  stepRows(p.changes?.length ? p.changes : [{ kind: p.kind ?? '', agent: p.agent, diff: p.diff }], nameOf, teamOf);
+
+const TEXT: Record<string, string> = { role: 'Role', base: 'Base', rules: 'Rules' };
+
+/** The rules are every agent's of the workspace, though the step names one. */
+function textOf(s: StepIn, nameOf: (key: string) => string, teamOf: TeamOf) {
+  const what = s.kind === 'context' && s.file ? TEXT[s.file] : undefined;
+  if (!what) return undefined;
+  if (s.file !== 'rules') return { what, who: nameOf(s.agent) };
+  return { what, who: `Every agent in ${teamOf(s.agent) || 'the workspace'}` };
+}
+
+export function stepRows(steps: readonly StepIn[], nameOf: (key: string) => string, teamOf: TeamOf = () => ''): StepRow[] {
   const out: StepRow[] = [];
   const folded = new Map<string, { kind: string; at: number[]; names: string[] }>();
   steps.forEach((s, i) => {
-    if (!onlyName(s)) return void out.push({ kind: s.kind, at: [i], step: s });
+    if (!onlyName(s)) return void out.push({ kind: s.kind, at: [i], step: s, ...(s.after != null && { text: textOf(s, nameOf, teamOf) }) });
     const row = folded.get(s.kind);
     if (row) {
       row.names.push(nameOf(s.agent));

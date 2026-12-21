@@ -3,7 +3,7 @@ import { useNavigation, type StaticScreenProps } from '@react-navigation/native'
 import { Check, Minus, RotateCw, Undo2, X, type LucideIcon } from 'lucide-react-native';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
-import { proposalTitle, secretVerb, turnKey } from '@handline/app-core/requests';
+import { secretVerb, turnKey } from '@handline/app-core/requests';
 import { agoOrDate, isPerson, previewText, runOutcome, type RunOutcome } from '@handline/app-core/shared';
 import { foundersTurn, verdictOf, verdictWord } from '@handline/app-core/tasks';
 import {
@@ -15,6 +15,7 @@ import {
   usePromptAnswer,
   usePromptAnswered,
   useProposals,
+  useProposalWords,
   useRequests,
   useTask,
   useTaskSeen,
@@ -150,10 +151,10 @@ function ProposalItem({ p, gone }: { p: RequestsViewRow; gone: boolean }) {
 
 /** A secret ask: its fields and Save while it waits, then how it ended. */
 function SecretItem({ p, gone }: { p: Proposal; gone: boolean }) {
-  const nameOf = useNameOf();
+  const words = useProposalWords();
   const listed = useProposals().data?.proposals.find((x) => x.id === p.id) ?? p;
   const end = listed.state === 'open' ? null : runOutcome(listed);
-  const { body, bar } = useSecretAsk(listed, proposalTitle(listed, nameOf), !end && !gone);
+  const { body, bar } = useSecretAsk(listed, words.title(listed), !end && !gone);
   const done = listed.secret && secretVerb(listed.secret) === 'delete' ? 'Deleted' : 'Saved';
   const ended = end ? <EndedBar icon={PROPOSAL_ICON[end.mark]} said={end.mark === 'ok' ? done : end.word} /> : gone && <GoneBar />;
   return <Whole bar={bar ?? ended}>{body}</Whole>;

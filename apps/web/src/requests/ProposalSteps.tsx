@@ -2,18 +2,20 @@
 // founder's word carries its choice; decided, each row says how it ended.
 import { HangAsk } from '#src/requests/HangAsk.tsx';
 import { SecretAsk } from '#src/requests/SecretAsk.tsx';
-import { changeRows, refusedStep, stepRows, type StepIn, type StepRow } from '@handline/app-core/requests';
-import { plainRefs, runOutcome, textDiff } from '@handline/app-core/shared';
+import { changeRows, refusedStep, type StepRow } from '@handline/app-core/requests';
+import { plainRefs, runOutcome } from '@handline/app-core/shared';
 import { RunCard } from '#src/chat/RunCard.tsx';
-import { useDirectory, useNameOf } from '@handline/app-data';
+import { useDirectory, useNameOf, useProposalText, useProposalWords } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
-import { ArrowRight, Check, ChevronDown, ChevronRight, Minus, TriangleAlert, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Minus, RotateCw, TriangleAlert, X } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { CommandText } from '#src/ui/CommandText.tsx';
-import { TextDiff } from '#src/requests/TextDiff.tsx';
+import { TextChange } from '#src/requests/TextChange.tsx';
+import { Button } from '#src/ui/Button.tsx';
+import { LinesLoading } from '#src/ui/Loading.tsx';
 import { ProposalSaw } from '#src/requests/ProposalSaw.tsx';
 
 export type WorktreeAnswer = 'save' | 'force';
@@ -48,17 +50,34 @@ export function ProposalSteps({ p, ended, answers }: { p: Proposal; ended?: 'don
 }
 
 function Steps({ p, ended, answers }: { p: Proposal; ended?: 'done' | 'not_run'; answers?: Answers }) {
-  const nameOf = useNameOf();
-  const steps: StepIn[] = p.changes?.length ? p.changes : [{ kind: p.kind ?? '', agent: p.agent, diff: p.diff }];
-  const rows = stepRows(steps, nameOf);
-  const refused = p.state === 'open' ? refusedStep(p.error, steps.length) : null;
+  const rows = useProposalWords().rows(p);
+  const { text, retry } = useProposalText(p);
+  const refused = p.state === 'open' ? refusedStep(p.error, p.changes?.length || 1) : null;
   const [more, setMore] = useState(false);
   const keep = useKeepPlace(more);
   const draw = (r: StepRow, k: number) => (
     <Row key={k} r={r} p={p} ended={ended} refused={refused && r.at.includes(refused.at) ? refused.why : null} answers={answers} />
   );
+  if (text === 'reading')
+    return (
+      <div className="py-1.5">
+        <LinesLoading lines={2} label="Reading the change" />
+      </div>
+    );
+  if (text === 'failed')
+    return (
+      <div className="flex min-h-7 items-center gap-3 text-muted">
+        Couldn't read the change
+        <Button icon={<RotateCw />} onClick={retry}>
+          Try again
+        </Button>
+      </div>
+    );
   const head = rows.length > SHOWN ? rows.slice(0, SHOWN - 1) : rows;
-  const rest = rows.slice(head.length);
+  const after = rows.slice(head.length);
+  // A text he is asked to allow is never behind the fold.
+  const texts = ended ? [] : after.filter((r) => 'step' in r && r.text);
+  const rest = after.filter((r) => !texts.includes(r));
   return (
     <div className="flex flex-col divide-y divide-border">
       <ProposalSaw p={p} />
@@ -80,6 +99,7 @@ function Steps({ p, ended, answers }: { p: Proposal; ended?: 'done' | 'not_run';
           </button>
         </div>
       )}
+      {texts.map(draw)}
       {p.state === 'open' && p.error && !(refused && rows.some((r) => r.at.includes(refused.at))) && (
         <p className="py-1 text-danger">{p.error}</p>
       )}
@@ -92,8 +112,6 @@ type RowProps = { r: StepRow; p: Proposal; ended?: 'done' | 'not_run'; refused: 
 function Row({ r, p, ended, refused, answers }: RowProps) {
   const nameOf = useNameOf();
   const dir = useDirectory();
-  const [open, setOpen] = useState(false);
-  const keep = useKeepPlace(open);
   // Waiting, no row has a mark, so a refused one says it in its words' icon and the columns stay in line.
   const mark = !ended ? null : refused ? (
     <X size={14} className="text-danger" aria-label="Refused" />
@@ -124,20 +142,20 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
     );
   const s = r.step;
   const who = s.kind === 'rules' && s.agent === 'machine' ? 'this device' : nameOf(s.agent);
-  if (s.after != null)
+  if (r.text && s.after != null)
     return (
-      <div>
-        <button type="button" aria-expanded={open} {...keep} onClick={() => setOpen(!open)} className="w-full text-left">
-          {line(
-            <>
-              {who}'s {s.file} <span className="text-muted">· {lines(s.before ?? '', s.after)}</span>
-            </>,
-            <ChevronRight size={14} className={`text-muted transition-transform ${open ? 'rotate-90' : ''}`} />,
-          )}
-        </button>
-        <Unfold open={open} className="pb-2">
-          <TextDiff before={s.before ?? ''} after={s.after} />
-        </Unfold>
+      <div className="border-border last:border-b">
+        {line(
+          <>
+            {r.text.who}
+            {refused && <Said tone="danger">{refused}</Said>}
+          </>,
+          undefined,
+          r.text.what,
+        )}
+        <div className="border-t border-border">
+          <TextChange before={s.before} after={s.after} waits={!ended} />
+        </div>
       </div>
     );
   if (s.kind === 'run') {
@@ -243,9 +261,3 @@ function Said({ tone, children }: { tone: 'warning' | 'danger'; children: ReactN
     </span>
   );
 }
-
-/** "+3 −1": the lines the new text adds and removes. */
-const lines = (before: string, after: string) => {
-  const d = textDiff(before, after);
-  return `+${d.filter((l) => l.kind === 'add').length} −${d.filter((l) => l.kind === 'del').length}`;
-};

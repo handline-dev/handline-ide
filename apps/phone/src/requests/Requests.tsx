@@ -1,8 +1,8 @@
 import { useNavigation } from '@react-navigation/native';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { askerName, decidedTitle, proposalTitle, turnKey, waitingMark } from '@handline/app-core/requests';
-import { agoOrDate, findImageRefs, promptHead, plainRefs, previewText, YOUR_TURN } from '@handline/app-core/shared';
-import { useDirectory, useNameOf, useRequests, useTask } from '@handline/app-data';
+import { askerName, turnKey, waitingMark } from '@handline/app-core/requests';
+import { agoOrDate, findImageRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
+import { useDirectory, useNameOf, useProposalWords, useRequests, useTask } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { RequestsViewRow } from '@handline/client';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
@@ -32,11 +32,11 @@ export function Requests() {
 /** A row's title and the line under it: a command by why it is asked, over the command. */
 export function useRowWords(): (p: RequestsViewRow) => { title: string; line: string } {
   const dir = useDirectory();
-  const nameOf = useNameOf();
+  const words = useProposalWords();
   return (p) => {
     const x = p.proposal;
-    if (x?.run) return { title: decidedTitle(x, nameOf, (t) => plainRefs(dir, t)), line: x.run.command };
-    if (x) return { title: proposalTitle(x, nameOf), line: previewText(dir, x.reason) };
+    if (x?.run) return { title: words.decided(x), line: x.run.command };
+    if (x) return { title: words.title(x), line: previewText(dir, x.reason) };
     if (p.prompt) {
       const head = promptHead(p.prompt);
       return { title: previewText(dir, head.title), line: head.line };

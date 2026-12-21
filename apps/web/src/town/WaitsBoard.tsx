@@ -1,8 +1,7 @@
 // The HQ's screen: what waits for the founder (waits.ts), the largest thing in the city. The count in a red disc, the first few by title
 // and how many more; a click opens Requests. Close up it fills the screen street.ts builds; zoomed out it is a plate over it of the count
 // and the title alone, as large on screen at any zoom and over the people.
-import { proposalTitle } from '@handline/app-core/requests';
-import { useNameOf } from '@handline/app-data';
+import { useProposalWords } from '@handline/app-data';
 import type { ReactNode } from 'react';
 import { useAllRequests, useTurnCount } from '#src/requests/shared.tsx';
 import { leadOf } from '#src/requests/rows.tsx';
@@ -37,7 +36,7 @@ function fit(text: string, { size, weight, room }: { size: number; weight: numbe
  *  they did not load, so the screen stays dark rather than saying nothing waits. */
 function useWaits(): Waits | null {
   const all = useAllRequests();
-  const nameOf = useNameOf();
+  const words = useProposalWords();
   const refs = useRefs();
   const count = useTurnCount();
   const own = all?.find((a) => a.cluster === '')?.data;
@@ -46,7 +45,7 @@ function useWaits(): Waits | null {
     all.map((a) => a.data.turn),
     count,
     {
-      titleOf: (p) => refs(p.proposal ? proposalTitle(p.proposal, nameOf) : p.title),
+      titleOf: (p) => refs(p.proposal ? words.title(p.proposal) : p.title),
       // A proposal has no lead in Requests, where its icon says what it is; the board has no icons.
       leadOf: (p) => (p.task !== null ? `T${p.task}` : leadOf(p) || (p.source === 'proposal' ? 'Proposal' : '')),
     },

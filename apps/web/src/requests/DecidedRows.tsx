@@ -3,10 +3,9 @@ import { UnreadDot } from '#src/ui/Dot.tsx';
 import type { MouseEvent } from 'react';
 import { Bell, Lightbulb, ListChecks } from 'lucide-react';
 import type { Proposal, RequestsDecision } from '@handline/client';
-import { decidedTitle } from '@handline/app-core/requests';
-import { plainRefs, previewText, runOutcome } from '@handline/app-core/shared';
+import { previewText, runOutcome } from '@handline/app-core/shared';
 import { RunMark } from '#src/chat/RunMark.tsx';
-import { useDirectory, useNameOf } from '@handline/app-data';
+import { useDirectory, useNameOf, useProposalWords } from '@handline/app-data';
 import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { WARN } from '#src/requests/warnings.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -24,6 +23,7 @@ const ANSWER: Record<string, string> = { approved: 'Allowed', rejected: 'Denied'
 export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: boolean; onPick?: () => void }) {
   const nameOf = useNameOf();
   const dir = useDirectory();
+  const words = useProposalWords();
   const asker = x.requested_by ?? x.agent;
   const open = useOpenable(chatOf(asker));
   // A command he ran says how it ended, not that he allowed it.
@@ -40,7 +40,7 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
           <span className="grid h-lh w-4 shrink-0 self-start place-items-center text-muted">
             <Lightbulb size={16} />
           </span>
-          <span className="truncate font-medium text-fg">{decidedTitle(x, nameOf, (t) => plainRefs(dir, t))}</span>
+          <span className="truncate font-medium text-fg">{words.decided(x)}</span>
           <span className="shrink-0 text-muted">{nameOf(asker)}</span>
           <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">
             <Ago at={x.settled!} />

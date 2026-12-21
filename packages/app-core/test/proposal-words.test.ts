@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { refusedStep, stepRows } from '#src/proposal-steps.ts';
+import { proposalRows, refusedStep, stepRows } from '#src/proposal-steps.ts';
 import { MANY, PHRASE, PROPOSAL_KINDS, changeRows, decidedTitle, hangRow, proposalTitle } from '#src/proposal-words.ts';
 
 const nameOf = (k: string) => ({ a10: 'ui' })[k] ?? k;
@@ -139,9 +139,12 @@ test('change lines read as what, from and to', () => {
 test('a decided command run is called by its Why, ids as names, never by the command cut at an id', () => {
   const plain = (t: string) => t.replace(/<@(a\d+)>/g, (_, k: string) => nameOf(k));
   const run = { kind: 'run', agent: 'a10', title: 'run in /work, with its output told to <@a10>', diff: 'run: ls' };
-  assert.equal(decidedTitle({ ...run, reason: 'The push needs <@a10> keychain.\nMore.' }, nameOf, plain), 'The push needs ui keychain.');
-  assert.equal(decidedTitle({ ...run, reason: null }, nameOf, plain), 'Run a command');
-  assert.equal(decidedTitle({ kind: 'mystery', agent: 'a10', title: 'mystery <@a10>', diff: '' }, nameOf, plain), 'mystery ui');
+  assert.equal(
+    decidedTitle({ ...run, reason: 'The push needs <@a10> keychain.\nMore.' }, nameOf, { plain }),
+    'The push needs ui keychain.',
+  );
+  assert.equal(decidedTitle({ ...run, reason: null }, nameOf, { plain }), 'Run a command');
+  assert.equal(decidedTitle({ kind: 'mystery', agent: 'a10', title: 'mystery <@a10>', diff: '' }, nameOf, { plain }), 'mystery ui');
 });
 
 test('a change names each setting as the Settings screen does', () => {
@@ -237,4 +240,39 @@ test("a hang's title is said only when it says more than its address or its file
     assert.equal(link(same), null);
   const picture = (title: string) => hangRow({ kind: 'picture', ref: 'a1', title, file: { name: 'usage.png' } }).title;
   assert.deepEqual([picture('Usage.png'), picture('usage'), picture('This week')], [null, null, 'This week']);
+});
+
+test('a prompt change is called by the text it replaces, the rules by their workspace', () => {
+  const teamOf = (k: string) => (k === 'a10' ? 'shop' : '');
+  const title = (diff: string, opts: { chatOf?: string } = {}) =>
+    proposalTitle({ kind: 'context', agent: 'a10', title: '', diff }, nameOf, { ...opts, teamOf });
+  assert.equal(title('replace rules of <@a10>'), "Change shop's rules");
+  assert.equal(title('replace rules of <@a10>', { chatOf: 'a10' }), "Change shop's rules");
+  assert.equal(title('replace role of <@a10>'), "Change ui's role");
+  assert.equal(title('replace base of <@a10>', { chatOf: 'a10' }), 'Change base');
+  assert.equal(title('replace role of <@a10>\nreplace rules of <@a10>'), "Change ui's prompt");
+  assert.equal(
+    proposalTitle({ kind: 'context', agent: 'a9', title: '', diff: 'replace rules of <@a9>' }, nameOf),
+    'Change workspace rules',
+  );
+  const step = (agent: string, file: string) => ({ kind: 'context', agent, diff: `replace ${file} of <@${agent}>` });
+  const bundle = (...changes: ReturnType<typeof step>[]) =>
+    proposalTitle({ kind: 'bundle', agent: '', title: '', diff: '', changes }, nameOf, { teamOf });
+  assert.equal(bundle(step('a10', 'rules')), "Change shop's rules");
+  assert.equal(bundle(step('a10', 'role'), step('a10', 'base')), "Change ui's prompt");
+  assert.equal(bundle(step('a10', 'role'), step('a9', 'base')), 'Change 2 prompts');
+});
+
+test('a row of a text says which text and who reads it', () => {
+  const step = (file: string) => ({ kind: 'context', agent: 'a10', file, diff: `replace ${file} of <@a10>`, after: 'x' });
+  const rows = proposalRows({ kind: 'context', agent: 'a10', diff: '', changes: [step('rules'), step('role')] }, nameOf, () => 'shop');
+  assert.deepEqual(
+    rows.map((r) => 'step' in r && r.text),
+    [
+      { what: 'Rules', who: 'Every agent in shop' },
+      { what: 'Role', who: 'ui' },
+    ],
+  );
+  const alone = proposalRows({ kind: 'sandbox', agent: 'a10', diff: 'reach pypi.org' }, nameOf, () => '');
+  assert.ok('step' in alone[0] && !alone[0].text);
 });

@@ -6,7 +6,7 @@ import { matchSeq } from '#src/line-match.ts';
 export type Span = readonly [from: number, to: number];
 
 /** A word, a run of spaces, or one other character. */
-const TOKEN = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
+export const TOKEN = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
 /** The longest lines (in characters) whose words are compared; a longer pair, minified code say, is drawn without marks. */
 const MAX_LINE = 1000;
 /** Below this share of a pair's characters (spaces left out) kept, the two are different lines rather than one edited, and marking

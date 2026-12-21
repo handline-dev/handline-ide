@@ -2,11 +2,12 @@
 import { Check, KeyRound, Pin, Play, TriangleAlert, X } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { changeRows, decidedTitle, hangRow, refusedStep, stepRows, type StepIn } from '@handline/app-core/requests';
-import { commandSteps, plainRefs, textDiff } from '@handline/app-core/shared';
-import { useDirectory, useNameOf, useProposalAnswer } from '@handline/app-data';
+import { changeRows, hangRow, refusedStep, type StepRow } from '@handline/app-core/requests';
+import { commandSteps, plainRefs } from '@handline/app-core/shared';
+import { useDirectory, useProposalAnswer, useProposalText, useProposalWords } from '@handline/app-data';
 import type { HangPlace, Proposal } from '@handline/client';
-import { Button } from '#src/ui/Button.tsx';
+import { ChangeLoading, TextChange } from '#src/requests/TextChange.tsx';
+import { Button, TextButton } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Pager } from '#src/ui/Pictures.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
@@ -23,17 +24,16 @@ export const firstWorktrees = (p: Proposal | undefined): Worktrees =>
 
 /** `pick`: none once it is answered. */
 export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Worktrees; pick?: (w: Worktrees) => void }) {
-  const nameOf = useNameOf();
-  const dir = useDirectory();
+  const words = useProposalWords();
   const theme = useTheme();
-  const steps: StepIn[] = p.changes?.length ? p.changes : [{ kind: p.kind ?? '', agent: p.agent, diff: p.diff }];
-  const refused = refusedStep(p.error, steps.length);
+  const { text, retry } = useProposalText(p);
+  const refused = refusedStep(p.error, p.changes?.length || 1);
   return (
     <View style={s.ask}>
       <View style={s.head}>
         {p.hang && <Pin size={18} color={theme.wait} />}
         <Txt kind="title" style={s.title}>
-          {decidedTitle(p, nameOf, (t) => plainRefs(dir, t))}
+          {words.decided(p)}
         </Txt>
       </View>
       {p.reason && <Markdown text={p.reason} />}
@@ -41,11 +41,23 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
         <Command text={p.run.command} folder={p.run.cwd} secrets={p.run.secrets} />
       ) : p.hang ? (
         <Hang hang={p.hang} error={pick ? p.error : null} />
+      ) : text === 'reading' ? (
+        <ChangeLoading />
+      ) : text === 'failed' ? (
+        <View style={s.failed}>
+          <Txt tone="muted">Couldn't read the change</Txt>
+          <TextButton label="Try again" onPress={retry} />
+        </View>
       ) : (
-        stepRows(steps, nameOf).map((r, i) => (
+        words.rows(p).map((r, i, all) => (
           <View key={i} style={s.step}>
             {'names' in r ? (
               <Txt>{r.names.join(', ')}</Txt>
+            ) : r.text && r.step.after != null ? (
+              <>
+                {all.length === 1 && r.text.what === 'Rules' ? <Txt>{r.text.who}</Txt> : <Line what={r.text.what}>{r.text.who}</Line>}
+                <TextChange before={r.step.before} after={r.step.after} waits={p.state === 'open'} />
+              </>
             ) : (
               <Step step={r.step} worktree={worktrees[r.step.agent]} pick={pick} all={worktrees} />
             )}
@@ -152,24 +164,15 @@ export function Command({ text, folder, secrets = [] }: { text: string; folder?:
   );
 }
 
-function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick?: (w: Worktrees) => void; all: Worktrees }) {
+function Step(p: {
+  step: Extract<StepRow, { step: unknown }>['step'];
+  worktree?: 'save' | 'force';
+  pick?: (w: Worktrees) => void;
+  all: Worktrees;
+}) {
   const { step, worktree, pick, all } = p;
-  const nameOf = useNameOf();
   const dir = useDirectory();
   const theme = useTheme();
-  if (step.after != null)
-    return (
-      <>
-        <Txt>{`${step.kind === 'rules' && step.agent === 'machine' ? 'This device' : nameOf(step.agent)} · ${step.file ?? ''}`}</Txt>
-        {textDiff(step.before ?? '', step.after)
-          .filter((l) => l.kind !== 'same')
-          .map((l, i) => (
-            <Txt key={i} kind="sub" style={{ backgroundColor: `${l.kind === 'add' ? theme.ok : theme.block}22` }}>
-              {`${l.kind === 'add' ? '+' : '−'} ${l.text}`}
-            </Txt>
-          ))}
-      </>
-    );
   return (
     <>
       {changeRows(plainRefs(dir, step.diff), step.kind).map((c, i) =>
@@ -213,14 +216,14 @@ function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick?: (w: Worktre
  *  screen says a thing will hang. */
 export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boolean; place?: HangPlace }) {
   const { id, worktrees, flush = false, place } = b;
-  const { listed, asked, changed, noPlace, answer, keptNote } = useProposalAnswer(id);
+  const { listed, asked, changed, noPlace, unread, answer, keptNote } = useProposalAnswer(id);
   const [pressed, setPressed] = useState<'approve' | 'reject' | null>(null);
-  const [writing, setWriting] = useState<'approve' | 'reject' | null>(null);
+  const [held, setHeld] = useState<{ decision: 'approve' | 'reject'; subject?: string } | null>(null);
   const run = listed?.kind === 'run';
   const allow = run ? { label: 'Run', icon: Play } : { label: 'Allow', icon: Check };
   const deny = { label: 'Deny', icon: X };
   const press = async (decision: 'approve' | 'reject', note?: string) => {
-    setWriting(null);
+    setHeld(null);
     setPressed(decision);
     const r = await answer(decision, { worktrees, place, note });
     setPressed(null);
@@ -228,6 +231,10 @@ export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boole
     else if (r.end === 'refused' && r.said) notice(r.said);
   };
   const busy = asked ?? pressed;
+  const cannotAllow = changed || noPlace || unread;
+  // An Allow is for what was on the screen as he held it: another text, or one not here, brings the buttons back.
+  const stale = cannotAllow || held?.subject !== listed?.subject;
+  const writing = held?.decision === 'approve' && stale ? null : held?.decision;
   if (writing) {
     const { label, icon } = writing === 'approve' ? allow : deny;
     return (
@@ -239,7 +246,7 @@ export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boole
         icon={icon}
         kept={keptNote(writing)}
         send={(words) => void press(writing, words)}
-        close={() => setWriting(null)}
+        close={() => setHeld(null)}
         mayBeEmpty
         withPictures={false}
         flush={flush}
@@ -253,16 +260,16 @@ export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boole
         busy={busy === 'reject'}
         disabled={!!busy}
         onPress={() => void press('reject')}
-        onHold={() => setWriting('reject')}
+        onHold={() => setHeld({ decision: 'reject' })}
         style={s.fill}
       />
       <Button
         {...allow}
         tone="primary"
         busy={busy === 'approve'}
-        disabled={!!busy || !listed || changed || noPlace}
+        disabled={!!busy || !listed || cannotAllow}
         onPress={() => void press('approve')}
-        onHold={() => setWriting('approve')}
+        onHold={() => setHeld({ decision: 'approve', subject: listed?.subject })}
         style={s.fill}
       />
     </View>
@@ -277,6 +284,7 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', gap: 12 },
   what: { minWidth: 58 },
   step: { gap: 4 },
+  failed: { gap: 8, alignItems: 'flex-start' },
   command: { gap: 6 },
   code: { borderRadius: 10 },
   codeIn: { padding: 12 },
