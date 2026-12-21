@@ -131,10 +131,11 @@ seen. `GET /v1/relay-key` answers `{"alg": "Ed25519", "public_key": "<32 bytes, 
 A token is three dot-separated parts: `v1.<payload>.<signature>`.
 
 - `payload`: base64url, no padding, of the UTF-8 JSON
-  `{"cluster": string, "device": string, "role": "owner"|"device"|"guest", "allowance": integer, "exp": integer}`.
+  `{"cluster": string, "device": string, "role": "owner"|"device"|"guest", "account"?: string, "kind"?: "desktop"|"phone", "allowance": integer, "exp": integer}`.
   `role` is `owner` for an owner machine, `device` for any other device, `guest` for a redeemed ticket (its
-  `device` is `guest-<random>`). `allowance` is the relayed bytes a month the cluster owner's
-  account may use, 0 for no limit. `exp` is unix seconds.
+  `device` is `guest-<random>`). Tokens issued to devices include `account`, the device's account ID (which may
+  belong to a cluster member), and `kind`, the device's kind. Guest tokens omit both fields. `allowance` is the
+  relayed bytes a month the cluster owner's account may use, 0 for no limit. `exp` is unix seconds.
 - `signature`: base64url, no padding, of the Ed25519 signature over the ASCII bytes of `v1.<payload>`.
 
 A relay checks the signature with the public key alone and refuses a token whose `exp` has passed, so a relay on
