@@ -2,10 +2,12 @@
 // the thing when that says more, where it will hang, and the picture beside a still of that place.
 import { hangRow } from '@handline/app-core/requests';
 import type { Proposal } from '@handline/client';
-import { TriangleAlert } from 'lucide-react';
+import { Building2, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
-import { PlaceStill } from '#src/town/mode.tsx';
+import { useCluster, spaceOf } from '#src/connection/clusters.tsx';
+import { setAppMode, useInTown } from '#src/layout/appMode.ts';
+import { PlaceStill, seekInTown } from '#src/town/mode.tsx';
 
 export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['hang']> }) {
   const { what, to, title, noPlace, moved, refused } = hangRow(hang, p.state === 'open' ? p.error : null);
@@ -24,14 +26,17 @@ export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['
           {moved && (
             <>
               <span className="text-muted"> · </span>
-              <Warn>Place changed</Warn>
+              <Warn>{moved}</Warn>
             </>
           )}
         </Line>
       )}
       {noPlace && (
         <Line what="Where">
-          <Warn>{noPlace}</Warn>
+          <span className="flex flex-wrap items-center gap-x-3">
+            <Warn>{noPlace.said}</Warn>
+            {noPlace.inTown && <OpenTown workspace={hang.workspace} />}
+          </span>
         </Line>
       )}
       {(picture || hang.place) && (
@@ -42,6 +47,23 @@ export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['
       )}
       {refused && <p className="py-1 text-danger">{refused}</p>}
     </div>
+  );
+}
+
+/** Town, at the building of `workspace` (from a chat, in the office of its agent); nothing in Town itself. */
+function OpenTown({ workspace }: { workspace: string }) {
+  const cluster = useCluster();
+  const inTown = useInTown();
+  if (inTown) return null;
+  const open = () => {
+    seekInTown(spaceOf(cluster, workspace));
+    setAppMode('town');
+  };
+  return (
+    <button type="button" onClick={open} className="flex items-center gap-1 text-accent hover:underline">
+      <Building2 size={14} aria-hidden />
+      Open Town
+    </button>
   );
 }
 

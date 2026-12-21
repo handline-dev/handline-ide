@@ -94,14 +94,14 @@ function Hang({ hang, error }: { hang: NonNullable<Proposal['hang']>; error?: st
           {moved && (
             <>
               <Txt tone="muted"> · </Txt>
-              <Warn>{'Place\u00a0changed'}</Warn>
+              <Warn>{moved}</Warn>
             </>
           )}
         </Line>
       )}
       {noPlace && (
         <Line what="Where">
-          <Warn>{noPlace}</Warn>
+          <Warn>{noPlace.onPhone ?? noPlace.said}</Warn>
         </Line>
       )}
       {hang.kind === 'picture' && hang.file && <Pager ids={[hang.file.id]} />}

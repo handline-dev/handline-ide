@@ -143,22 +143,27 @@ const HANG = { link: 'Link', page: 'Page', picture: 'Picture', file: 'File' } as
 
 type Hang = { kind: keyof typeof HANG; ref: string; title?: string; file?: { name: string }; place_error?: string };
 
-type HangRow = { what: string; to: string; title: string | null; noPlace: string | null; moved: boolean; refused: string | null };
+/** Why a thing has no place to hang; `inTown`: the person can make one there; `onPhone`: the words where there is no Town to open. */
+type NoPlace = { said: string; inTown: boolean; onPhone?: string };
+type HangRow = { what: string; to: string; title: string | null; noPlace: NoPlace | null; moved: string | null; refused: string | null };
 
 /** What a hang asks to put up: a link or a page by its whole address, a picture or a file by its name; and the agent's own title for it, null
- *  when it says no more than that. `noPlace`: why there is no place for it. `error` is the waiting proposal's own: `moved` when its place was
- *  taken before the last Allow, else said as `refused`. */
+ *  when it says no more than that. `noPlace`: why there is no place for it. `error` is the waiting proposal's own: `moved` says its place was
+ *  taken before the last Allow, `refused` any other. */
 export function hangRow(h: Hang, error?: string | null): HangRow {
   const address = h.kind === 'link' || h.kind === 'page';
   const to = address ? h.ref : (h.file?.name ?? h.title ?? h.ref);
-  const noPlace = h.place_error ? noPlaceWords(h.place_error) : null;
-  const moved = !!error && /^the place to hang this changed/i.test(error);
+  const noPlace = h.place_error ? noPlaceFor(h.place_error) : null;
+  const moved = error && /^the place to hang this changed/i.test(error) ? 'Place changed · Allow again' : null;
   return { what: HANG[h.kind], to, title: titleBeside(h, to), noPlace, moved, refused: moved ? null : (error ?? null) };
 }
 
-/** Why a thing has no place to hang, from the daemon's `place_error`: a full office in three words, anything else in the daemon's own. */
-function noPlaceWords(why: string): string {
-  return /no free place/i.test(why) ? 'No free place' : why.charAt(0).toUpperCase() + why.slice(1);
+/** From the daemon's `place_error`: a full office or one never opened in few words, anything else in the daemon's own. */
+function noPlaceFor(why: string): NoPlace {
+  if (/no free place/i.test(why)) return { said: 'No free place', inTown: true };
+  if (/nobody has drawn this office/i.test(why))
+    return { said: 'Office not opened yet', inTown: true, onPhone: 'Open the office on your Mac' };
+  return { said: why.charAt(0).toUpperCase() + why.slice(1), inTown: false };
 }
 
 /** A title or an address with what says nothing more left out: case, the ends' spaces, http(s)://, www. and a last slash. */

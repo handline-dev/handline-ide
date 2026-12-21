@@ -221,16 +221,27 @@ test("a hang's taken place is told from any other refusal", () => {
     const { moved, refused } = hangRow({ kind: 'link', ref: 'x' }, error);
     return { moved, refused };
   };
-  assert.deepEqual(row(null), { moved: false, refused: null });
-  assert.deepEqual(row('The place to hang this changed. Review the new place before allowing it.'), { moved: true, refused: null });
-  assert.deepEqual(row('the file is gone'), { moved: false, refused: 'the file is gone' });
+  assert.deepEqual(row(null), { moved: null, refused: null });
+  assert.deepEqual(row('The place to hang this changed. Review the new place before allowing it.'), {
+    moved: 'Place changed · Allow again',
+    refused: null,
+  });
+  assert.deepEqual(row('the file is gone'), { moved: null, refused: 'the file is gone' });
 });
 
-test('a hang with no place says a full office shortly and any other reason as the daemon does', () => {
+test('a hang with no place says a full or unopened office shortly and any other reason as the daemon does', () => {
   const noPlace = (place_error?: string) => hangRow({ kind: 'link', ref: 'x', place_error }).noPlace;
   assert.equal(noPlace(), null);
-  assert.equal(noPlace('there is no free place for a screen: move or take something away first'), 'No free place');
-  assert.equal(noPlace('nobody has drawn this office yet'), 'Nobody has drawn this office yet');
+  assert.deepEqual(noPlace('there is no free place for a screen: move or take something away first'), {
+    said: 'No free place',
+    inTown: true,
+  });
+  assert.deepEqual(noPlace('nobody has drawn this office yet: the owner opens it in the town once'), {
+    said: 'Office not opened yet',
+    inTown: true,
+    onPhone: 'Open the office on your Mac',
+  });
+  assert.deepEqual(noPlace('there is no piece p2'), { said: 'There is no piece p2', inTown: false });
 });
 
 test("a hang's title is said only when it says more than its address or its file's name", () => {
