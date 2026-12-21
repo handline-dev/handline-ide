@@ -7,12 +7,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
+import { openAccountSteps } from '#src/usage/LoginSteps.tsx';
 import { PlacementAsk } from '#src/usage/Placement.tsx';
 
-type Started = { url: string; login_id: string };
+type Started = { url: string; login_id: string; device_code?: string };
 
-/** Opens a started login's page and its code modal. Esc ends the login as Cancel does; a sent code or a login that ended closes it. */
-export function openLoginCode(name: string, { url, login_id }: Started) {
+/** Opens a started login's page and its code modal; one with a device code (Codex) shows that code, to type on the page. Esc ends the
+ * login as Cancel does; a sent code or a login that ended closes it. */
+export function openLoginCode(name: string, started: Started) {
+  if (started.device_code) return openAccountSteps('Log in to Codex', name, started);
+  const { url, login_id } = started;
   window.open(url, '_blank', 'noopener,noreferrer');
   void openModal<true>((close) => <CodeModal name={name} loginId={login_id} url={url} close={close} />);
 }

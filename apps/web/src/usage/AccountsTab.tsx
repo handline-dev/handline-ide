@@ -19,7 +19,6 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { openLoginCode } from '#src/usage/LoginCode.tsx';
-import { openAccountSteps } from '#src/usage/LoginSteps.tsx';
 import { useInstall, useMissing } from '#src/install/install.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { Page } from '#src/ui/Page.tsx';
@@ -273,9 +272,7 @@ export function Login({
   // Each login this window starts: its page in the browser, the code in a modal.
   const started = login.data;
   useEffect(() => {
-    if (!started?.url) return;
-    if (started.device_code) openAccountSteps('Log in to Codex', a.name, started);
-    else openLoginCode(a.name, started);
+    if (started?.url) openLoginCode(a.name, started);
   }, [started, a.name]);
   const run = loginRunning(a);
   const id = started?.login_id ?? a.login?.login_id ?? '';
