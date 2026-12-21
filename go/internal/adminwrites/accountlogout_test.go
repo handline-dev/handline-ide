@@ -27,6 +27,8 @@ func TestAccountLogoutLogsOutOneMachineAndLeavesTheOther(t *testing.T) {
 		return 0
 	}
 	var runners []string
+	var localLogouts []string
+	r.e.LocalLoggedOut = func(account string) { localLogouts = append(localLogouts, account) }
 	r.e.LogOutOn = func(node, acct string) error {
 		if node == "n-off" {
 			return &weblogin.Refusal{Reason: "n-off is offline"}
@@ -58,6 +60,9 @@ func TestAccountLogoutLogsOutOneMachineAndLeavesTheOther(t *testing.T) {
 	}
 	if m := r.one("account.logout", `{"account":"main","request_id":"lo4"}`); r.code(m) != "refused" || !strings.Contains(r.reason(m), "not logged in on ") {
 		t.Fatalf("logged out again: %v", m)
+	}
+	if !slices.Equal(localLogouts, []string{"main"}) {
+		t.Fatalf("local logout observations: %v", localLogouts)
 	}
 }
 

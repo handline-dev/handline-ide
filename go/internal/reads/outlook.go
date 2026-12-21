@@ -116,17 +116,16 @@ func overlayOf(rows usage.Samples, uses []usage.AgentUse, pick string, past []us
 	return out
 }
 
-// accountEnds is when each of accounts ends (its subscription), and from when each that cannot be used now (its login gone or expired)
-// could not.
-func (e *Env) accountEnds(cfg usage.Config, accounts []string, clock time.Time) (ends, outSince map[string]float64) {
-	now := float64(clock.Unix())
-	ends, outSince = endsOf(cfg, accounts), map[string]float64{}
+// loggedOutSince is when each account whose login is gone or expired became unusable.
+func (e *Env) loggedOutSince(accounts []string, now int64, login func(string) (bool, bool)) map[string]float64 {
+	outSince := map[string]float64{}
+	states := team.Accounts{Home: e.Home, Login: login}
 	for _, a := range accounts {
-		if since, gone := (team.Accounts{Home: e.Home, Login: e.loginState}).GoneSince(a, now); gone {
+		if since, gone := states.GoneSince(a, float64(now)); gone {
 			outSince[a] = since
 		}
 	}
-	return ends, outSince
+	return outSince
 }
 
 // endsOf is when each of accounts that ends does.
@@ -210,7 +209,7 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	weekBack = usage.SamplesOf(weekBack, listed) // the lines read the accounts the title and the rows show
 	all := usage.SamplesFrom(weekBack, now-max(span, 86400)-usage.OutlookMaxAgeS)
 	rows := usage.SamplesFrom(all, now-span-usage.OutlookMaxAgeS)
-	ends, outSince := e.accountEnds(cfg, listed, clock)
+	ends, outSince := endsOf(cfg, listed), e.loggedOutSince(listed, now, e.loginState)
 	loads, err := ue.ReadAll(e.DB, "")
 	if err != nil {
 		return nil, err

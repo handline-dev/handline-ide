@@ -178,15 +178,16 @@ type Daemon struct {
 	health healthWatch        // the health the status topic was last told
 	hclock *reads.HealthClock // since when health has had its level, for every server
 	// headless is whether a terminal runs a Chat session now, as agent.open_terminal tells it: for the agent rows' session_mode_now.
-	headless func(agent, handle string) bool
-	tally    rpc.Tally         // the calls both servers answer, logged each minute (tallyLoop)
-	enrollMu sync.Mutex        // one machine registers at the account server at a time (relayEnroll)
-	joinMu   sync.Mutex        // one person.join at a time
-	traffic  traffic.Meter     // what the network doors carry to each kind of device, written each minute (tallyLoop)
-	views    reads.ViewCache   // the agents' view fields, shared by every read of them
-	weeks    reads.WeekLog     // what the accounts' weeks used, shared by every read of them
-	logins   *weblogin.Manager // the web logins
-	ghLogins *ghlogin.Manager  // the people's GitHub logins
+	headless          func(agent, handle string) bool
+	tally             rpc.Tally       // the calls both servers answer, logged each minute (tallyLoop)
+	enrollMu          sync.Mutex      // one machine registers at the account server at a time (relayEnroll)
+	joinMu            sync.Mutex      // one person.join at a time
+	traffic           traffic.Meter   // what the network doors carry to each kind of device, written each minute (tallyLoop)
+	views             reads.ViewCache // the agents' view fields, shared by every read of them
+	weeks             reads.WeekLog   // what the accounts' weeks used, shared by every read of them
+	loginObservations reads.LoginObservations
+	logins            *weblogin.Manager // the web logins
+	ghLogins          *ghlogin.Manager  // the people's GitHub logins
 
 	acctMu    sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
 	acctSeq   map[string]uint64 // the number of the last move published for each account
@@ -286,7 +287,7 @@ func (d *Daemon) teller() taskwrites.Teller {
 // adminEnv is what the founder's configuration writes run on.
 func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
-		NodesChanged: d.nodesChanged, Network: d.networkSetting()}
+		LocalLoggedOut: d.loginObservations.LoggedOut, NodesChanged: d.nodesChanged, Network: d.networkSetting()}
 	if d.nodes != nil {
 		env.Machine, env.GitHubOn, env.NodeLoggedIn = d.nodes.Project, d.nodes.GitHub, d.nodes.LoggedIn
 		logins := nodes.Logins{R: d.nodes}
@@ -356,7 +357,9 @@ func (d *Daemon) accountChanged(name string, login weblogin.Login) {
 	if login.Seq <= d.acctSeq[name] {
 		return
 	}
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Weeks: &d.weeks, Login: func(string) *weblogin.Login { return &login }}).Account(name)
+	env := d.readsEnv()
+	env.Login = func(string) *weblogin.Login { return &login }
+	acct, ok := env.Account(name)
 	if !ok {
 		return
 	}
@@ -388,7 +391,9 @@ func (d *Daemon) accountAdded(name string) {
 
 // accountRowChanged says on the accounts topic that account's row changed, as accounts.list shows it, with no login.
 func (d *Daemon) accountRowChanged(name string) {
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Weeks: &d.weeks, Login: func(string) *weblogin.Login { return nil }}).Account(name)
+	env := d.readsEnv()
+	env.Login = nil
+	acct, ok := env.Account(name)
 	if !ok {
 		return
 	}
@@ -553,7 +558,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views, Weeks: &d.weeks, MacApps: d.macApp, Tools: d.cfg.Tools}
+		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, MacApps: d.macApp, Tools: d.cfg.Tools}
 	if d.presence != nil {
 		renv.Presence = d.presence.Here
 	}

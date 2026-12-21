@@ -53,6 +53,8 @@ type Env struct {
 	// LoginState is whether an account has credentials, known false when this process cannot tell; nil asks the machine
 	// (team.Accounts).
 	LoginState func(account string) (loggedIn, known bool)
+	// LoginObservations is shared by the daemon's account reads and status watcher.
+	LoginObservations *LoginObservations
 	// Issues is the two newest open issues of the GitHub repo of a git folder, as {number, title}, and how many are open; nil asks gh.
 	Issues func(ctx context.Context, dir string) (newest []any, open int, err error)
 	// Resources is the latest measure of what the machine and each agent use (procload.Tracker.Resources); nil serves none.
@@ -413,8 +415,33 @@ func decodeObject(s string) map[string]any {
 
 // logins is where the accounts are logged in: this machine as the daemon's login check answers it, and the runners.
 func (e *Env) logins() team.Logins {
-	return team.Logins{Home: e.Home, Here: e.LoginState, Runners: e.NodeLoggedIn}
+	here := e.LoginState
+	if e.LoginObservations != nil {
+		probe := here
+		if probe == nil {
+			probe = (team.Accounts{Home: e.Home}).LoginState
+		}
+		here = func(account string) (bool, bool) { return e.LoginObservations.check(account, probe) }
+	}
+	return team.Logins{Home: e.Home, Here: here, Runners: e.NodeLoggedIn}
 }
 
 // loginState is an account's login in the cluster (team.Logins.State): one logged in on a runner only is logged in.
 func (e *Env) loginState(account string) (loggedIn, known bool) { return e.logins().State(account) }
+
+// observedLogins uses recent local checks, alongside current stall and runner state.
+func (e *Env) observedLogins() team.Logins {
+	here := e.LoginState
+	if e.LoginObservations != nil {
+		here = e.LoginObservations.state
+	}
+	if here == nil {
+		here = func(string) (bool, bool) { return false, false }
+	}
+	var runners func() map[string][]string
+	if e.NodeLoggedIn != nil {
+		loggedIn := e.NodeLoggedIn()
+		runners = func() map[string][]string { return loggedIn }
+	}
+	return team.Logins{Home: e.Home, Here: here, Runners: runners}
+}

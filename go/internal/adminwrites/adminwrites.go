@@ -34,6 +34,8 @@ type Env struct {
 	LogOutElsewhere func(account string) error
 	// LogOutOn logs an account out of the runner node alone (nodes.Logins.LogOutOn); nil logs out of this machine only.
 	LogOutOn func(node, account string) error
+	// LocalLoggedOut observes a successful logout on this machine.
+	LocalLoggedOut func(account string)
 	// NodeLoggedIn is, by account, the runners it is logged in on (nodes.Registry.LoggedIn); nil is none.
 	NodeLoggedIn func() map[string][]string
 	// LoginsElsewhere is, by node id, the folders an account may be logged in to on the other machines; nil knows none.

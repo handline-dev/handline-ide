@@ -28,7 +28,7 @@ type VendorWeek struct {
 // VendorWeeks is DaemonStatus.weeks: every vendor that has an account, by name.
 func (e *Env) VendorWeeks(now int64) []VendorWeek {
 	out := []VendorWeek{}
-	for _, v := range e.weeksNow(now) {
+	for _, v := range e.weeksNow(now, e.observedLogins().State) {
 		w := VendorWeek{Vendor: v.vendor, Short: v.pool.RunsOut != nil}
 		if t := usage.TotalOf(v.budgets); t.LeftPct != nil {
 			w.LeftPct = round(*t.LeftPct, 2)
@@ -99,16 +99,15 @@ func poolTogether(vendors []vendorWeek) usage.Pool {
 	return all
 }
 
-// weeksNow is the guess stats.outlook makes at now for the accounts listed; none when their samples cannot be read. Whether an account
-// is logged out is its last sample's word: the health check asks every few seconds, and asking a vendor's tool starts a process.
-func (e *Env) weeksNow(now int64) []vendorWeek {
+// weeksNow is the guess stats.outlook makes at now for the accounts listed; none when their samples cannot be read.
+func (e *Env) weeksNow(now int64, login func(string) (bool, bool)) []vendorWeek {
 	use, err := e.weekUse(now)
 	if err != nil {
 		return nil
 	}
 	bs, cfg := e.weekBudgets(now)
 	listed := paths.ListAccounts(e.Home)
-	return e.vendorWeeks(listed, bs, use, now, endsOf(cfg, listed), nil)
+	return e.vendorWeeks(listed, bs, use, now, endsOf(cfg, listed), e.loggedOutSince(listed, now, login))
 }
 
 // weekBudgets are the metered accounts' weeks in plan money, and the config they were read with.

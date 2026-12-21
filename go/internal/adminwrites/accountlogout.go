@@ -76,5 +76,8 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 	case err != nil:
 		return nil, refused(err.Error(), "state")
 	}
+	if node == "" && e.LocalLoggedOut != nil {
+		e.LocalLoggedOut(acct)
+	}
 	return wrote(c, "logged "+e.accountLabel(acct)+" out", nil)
 }

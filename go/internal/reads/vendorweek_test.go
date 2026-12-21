@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
@@ -30,6 +31,69 @@ type vendorLine struct {
 			Used_pct *float64
 			Read_at  *string
 		}
+	}
+}
+
+func TestKnownLogoutChangesVendorWeekBeforeAnotherSample(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	e.LoginObservations = &LoginObservations{}
+	clock := time.Now()
+	now := clock.Unix()
+	twoVendors(t, e, now, now-7200)
+	loggedOut, probes := false, 0
+	e.LoginState = func(account string) (bool, bool) {
+		probes++
+		return account != "x" || !loggedOut, true
+	}
+	if _, err := e.outlookAt("24h", 24, clock, nil); err != nil {
+		t.Fatal(err)
+	}
+	if weeks := e.VendorWeeks(now); weeks[1].Short {
+		t.Fatalf("Codex is short before logout: %v", weeks)
+	}
+	loggedOut = true
+	account, _ := e.Account("x")
+	if got := account["weekly"].(map[string]any)["outlook"]; got != usage.OutlookOut {
+		t.Errorf("weekly outlook after logout = %v, want %s", got, usage.OutlookOut)
+	}
+	before := probes
+	if weeks := e.VendorWeeks(now); !weeks[1].Short || weeks[2].Short {
+		t.Errorf("only the metered logged-out vendor should become short: %v", weeks)
+	}
+	if probes != before {
+		t.Errorf("VendorWeeks ran %d login probes", probes-before)
+	}
+	got, err := e.outlookAt("24h", 24, clock, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byVendor := got.(map[string]any)["by_vendor"].([]any)
+	data, err := json.Marshal(byVendor[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codex vendorLine
+	if err := json.Unmarshal(data, &codex); err != nil {
+		t.Fatal(err)
+	}
+	if len(codex.Future) == 0 || codex.Future[0].Left_pct == nil || *codex.Future[0].Left_pct != 0 {
+		t.Errorf("Codex's forecast should start at zero after logout: %v", codex.Future)
+	}
+	e.LoginObservations = &LoginObservations{}
+	e.LoginObservations.record("x", loginObservation{at: clock.Add(-time.Hour), known: true, logout: true})
+	if weeks := e.VendorWeeks(now); !weeks[1].Short {
+		t.Errorf("a confirmed logout still applies before another reading: %v", weeks)
+	}
+	e.NodeLoggedIn = func() map[string][]string { return map[string][]string{"x": {"runner"}} }
+	if weeks := e.VendorWeeks(now); weeks[1].Short {
+		t.Errorf("the runner still has the Codex login: %v", weeks)
+	}
+	e.NodeLoggedIn = nil
+	loggedOut = false
+	e.Account("x")
+	if weeks := e.VendorWeeks(now); weeks[1].Short {
+		t.Errorf("a confirmed login supersedes the logout: %v", weeks)
 	}
 }
 

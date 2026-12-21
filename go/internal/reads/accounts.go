@@ -145,7 +145,8 @@ func emailFor(c *rpc.Conn) func(holder string) bool {
 func (e *Env) accounts(withUsage, withRoster bool, withEmail func(holder string) bool) ([]map[string]any, error) {
 	var err error
 	recorded := team.Accounts{Home: e.Home}
-	v := e.accountView()
+	names := paths.ListAccounts(e.Home)
+	v := e.accountView(names)
 	var loads map[string]*usage.Load
 	var notPicked map[string]any
 	if withUsage {
@@ -165,7 +166,6 @@ func (e *Env) accounts(withUsage, withRoster bool, withEmail func(holder string)
 			return nil, err
 		}
 	}
-	names := paths.ListAccounts(e.Home)
 	accts := make([]map[string]any, 0, len(names))
 	machines := e.machines()
 	for _, a := range names {
@@ -259,7 +259,7 @@ func (v *accountView) addRoster(acct map[string]any, a string, midTurn map[strin
 func (e *Env) Account(name string) (map[string]any, bool) {
 	for _, a := range paths.ListAccounts(e.Home) {
 		if a == name {
-			return e.accountView().of(a), true
+			return e.accountView([]string{a}).of(a), true
 		}
 	}
 	return nil, false
@@ -274,6 +274,7 @@ type accountView struct {
 	on    map[string]string // agent -> the account it is on
 	now   time.Time
 	pool  usage.Pool
+	login func(string) (bool, bool)
 	// holders are the people the accounts are kept for, by account.
 	holders map[string]team.Holder
 	// factors are the accounts' dollars per point, read with usage only.
@@ -292,18 +293,19 @@ func (e *Env) limitRefused(acct string, since int64) int64 {
 	return at
 }
 
-func (e *Env) accountView() *accountView {
+func (e *Env) accountView(accounts []string) *accountView {
 	ue := e.usageEnv()
 	names, now := paths.ListAgents(e.Home), time.Now()
 	holders, _ := team.AccountHolders(e.DB)
-	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, pool: poolTogether(e.weeksNow(now.Unix())),
-		holders: holders}
+	login := e.accountLogins(accounts)
+	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now,
+		pool: poolTogether(e.weeksNow(now.Unix(), login)), login: login, holders: holders}
 }
 
 func (v *accountView) of(a string) map[string]any {
 	e, cfg := v.e, v.cfg
 	st := usage.ReadStatus(e.Home, a)
-	in, known := e.loginState(a)
+	in, known := v.login(a)
 	on := []any{}
 	for _, n := range v.names {
 		if v.on[n] == a {
@@ -314,7 +316,12 @@ func (v *accountView) of(a string) map[string]any {
 	five := func(usedPct float64, reset int64) string {
 		return usage.WindowOutlook(usedPct, usage.SpanOf(reset, int64(st.Short.Minutes)*60), now)
 	}
-	week := func(usedPct float64, reset int64) string { return v.pool.Weeks[a].WeekOutlook(usedPct, reset, now) }
+	week := func(usedPct float64, reset int64) string {
+		if known && !in {
+			return usage.OutlookOut
+		}
+		return v.pool.Weeks[a].WeekOutlook(usedPct, reset, now)
+	}
 	var end any
 	if d := cfg.EndDate(a); d != "" {
 		end = d
