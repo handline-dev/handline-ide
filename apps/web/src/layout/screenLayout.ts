@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { read, write } from '#src/persist/kv.ts';
 import { laysTabs } from '#src/persist/laid.ts';
 import { sweepLaid } from '#src/persist/tabState.ts';
-import { carry, chatOf, ownedBy, pages } from '#src/layout/kinds.tsx';
+import { carry, chatOf, opened, ownedBy, pages } from '#src/layout/kinds.tsx';
 import { spaceOf, splitSpace } from '#src/connection/clusters.tsx';
+import type { ShownOffice } from '#src/connection/TellOffice.tsx';
 import { isWebTab } from '#src/layout/webTabsHere.tsx';
 import { nav } from '#src/layout/nav.ts';
 import {
@@ -64,6 +65,15 @@ export function agentOf(opens: string | undefined): string | null {
   const { cluster, agent: inner } = splitSpace(opens ?? '');
   const name = inner.startsWith('chat:') ? inner.slice(5) : (ownedBy(inner)?.agent ?? null);
   return name ? spaceOf(cluster, name) : null;
+}
+/** The office a tab shows: its workspace's page, or its agent's, each with its cluster; null for a page of no workspace. */
+export function officeOf(opens: string | undefined): ShownOffice {
+  const { cluster, agent: inner } = splitSpace(opens ?? '');
+  const ws = opened(inner, 'ws');
+  if (ws) return { workspace: spaceOf(cluster, ws) };
+  const settings = opened(inner, 'agent'); // an agent's settings page
+  const agent = settings ? spaceOf(cluster, settings) : agentOf(opens);
+  return agent ? { agent } : null;
 }
 /** `opens` naming agent `space` (its key with its cluster) when it is one of an agent's kinds that names none yet, so the tab keeps
  *  drawing that agent of that cluster whichever tab has the focus. An `opens` of another cluster than the agent's is left as it is. */

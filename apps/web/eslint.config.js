@@ -73,6 +73,7 @@ const town = unit(import.meta.dirname, {
     'onboarding/firstTask.ts',
     'connection/clusters.tsx',
     'connection/ClusterWord.tsx',
+    'connection/TellOffice.tsx',
     'sidebar/Row.tsx',
     // a workspace's building moved in the person's order as the sidebar moves its section
     'sidebar/workspaceDrag.ts',

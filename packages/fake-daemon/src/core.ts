@@ -26,7 +26,12 @@ export interface CoreHost {
   readonly admin: FakeAdmin;
   readonly script: Script;
   readonly accounts: FakeAccounts;
-  readonly spaces: { folderFor(key: string): string | null; modeOf(key: string): 'terminal' | 'chat'; machineOf(key: string): string };
+  readonly spaces: {
+    folderFor(key: string): string | null;
+    modeOf(key: string): 'terminal' | 'chat';
+    machineOf(key: string): string;
+    list(): { key: string }[];
+  };
   readonly rules: FakeRules;
   readonly pairing: FakePairing;
   readonly people: FakePeople;
@@ -166,6 +171,16 @@ export function coreCall({
       };
     case 'people.list':
       return d.people.listFor(c.caller.key, c.role, (other) => d.tasks.waitsBetween(c.caller.key, other));
+    case 'presence.office': {
+      const office = p.workspace;
+      if (office !== null && (typeof office !== 'string' || !/^w\d+$/.test(office)))
+        throw invalidParams('workspace is a workspace key, such as w1, or null', 'workspace');
+      if (office !== null && !d.spaces.list().some((w) => w.key === office))
+        throw new Failure('not_found', `no workspace ${office}`, { what: 'workspace' });
+      if (c.caller.kind === 'agent') throw refused({ gate: 'role', reason: "only a person's app reports the office it has open" });
+      if (d.people.shows(c, office)) d.emit('people', 'people.changed', {});
+      return ok('office told');
+    }
     case 'person.invite':
     case 'person.rename':
     case 'person.set_look':

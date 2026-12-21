@@ -32,6 +32,7 @@ import { TownList, usePictureShown } from '#src/town/List.tsx';
 import { InHouse, JoinedTowns, type Away } from '#src/town/joined.tsx';
 import { chatIn } from '#src/town/awayKeys.ts';
 import { opensIn, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
+import { TellOffice } from '#src/connection/TellOffice.tsx';
 import { Tour } from '#src/town/Tour.tsx';
 import { TourNote } from '#src/town/TourNote.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
@@ -128,6 +129,8 @@ export function TownTab() {
     // However it goes back to the city (its door, Back, the bar), the founder steps out of the house it was in.
     if (was.picked && !picked) setLeft(was.picked);
   }
+  // The office in view, for the others to see: until the city is read, the one it was left in.
+  const office = touring || picked === HQ ? null : read ? (house?.key ?? null) : picked;
   const covered = !!house && entering === house.key;
   // A room that is never drawn (its read or its drawing fails) does not keep the city up.
   useEffect(() => {
@@ -225,7 +228,7 @@ export function TownTab() {
       <TownBar>
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
           <GoTo houses={workspaces && agents && !pending ? [...houses, hq] : null} enter={enter} out={backToTown} />
-          <ListOr houses={houses}>
+          <ListOr houses={houses} office={office}>
             {touring ? (
               <Tour onDone={() => setTouring(false)} />
             ) : !read ? (
@@ -293,10 +296,16 @@ export function TownTab() {
 }
 
 /** On a phone's width, the list in place of the picture until the picture is asked for. */
-function ListOr({ houses, children }: { houses: readonly House[]; children: ReactNode }) {
+function ListOr({ houses, office, children }: { houses: readonly House[]; office: string | null; children: ReactNode }) {
   const { narrow } = useTownShown();
   const picture = usePictureShown();
-  return narrow && !picture ? <TownList houses={houses} /> : children;
+  const list = narrow && !picture;
+  return (
+    <>
+      <TellOffice shown={office === null || list ? null : { workspace: office }} />
+      {list ? <TownList houses={houses} /> : children}
+    </>
+  );
 }
 
 /** Takes every going while the town is up: goto.ts's, and goAgent's and goPage's from anywhere (a face, a task's agent, the palette, the

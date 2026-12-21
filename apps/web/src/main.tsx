@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { Connect } from '#src/connection/Connect.tsx';
 import { TabId } from '#src/persist/tabState.ts';
 import { InCluster, SpaceCluster, splitSpace, useJoined, useJoinedReady } from '#src/connection/clusters.tsx';
+import { TellOffice } from '#src/connection/TellOffice.tsx';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
 import { Gallery } from '#src/Gallery.tsx';
 import { WebPages } from '#src/tools/webPages.tsx';
@@ -21,7 +22,7 @@ import { ZoneHighlight } from '#src/ui/dnd.tsx';
 import { OpenMenuHost } from '#src/layout/openable.tsx';
 import { StoreToasts, ToastHost, ToastNames } from '#src/ui/toast.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
-import { useScreenLayout } from '#src/layout/screenLayout.ts';
+import { officeOf, useScreenLayout } from '#src/layout/screenLayout.ts';
 import { useIdeCarry } from '#src/layout/carry.ts';
 import { goneTabs, leftKeys } from '#src/layout/goneTabs.ts';
 import { Workspace } from '#src/Workspace.tsx';
@@ -96,6 +97,8 @@ function App() {
 
   return (
     <RequestsAcross>
+      {/* In Town, the town tells the office it is in. */}
+      {!town && <TellOffice shown={officeOf(shown)} />}
       <div className="flex h-full flex-col">
         {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things, and not drawn: the town
             gets the graphics memory, and a piece of the town the page could not keep drawn shows nothing of the IDE through it. */}

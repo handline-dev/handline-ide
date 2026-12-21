@@ -1,6 +1,7 @@
 // The fake's people: the owner first, people an owner invites by a link (listed with no name until they join), their roles, a person's own
 // name, handle and look, and removing one, as the daemon answers people.list and person.*.
 import type { Person } from '@handline/contract';
+import type { Conn } from '#src/conn.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { LOOK_RULE, lookIn } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
@@ -20,6 +21,9 @@ export class FakePeople {
   private people: Person[] = PEOPLE.map((p) => ({ ...p }));
   private next = 2;
   private accounts = new Map<string, NonNullable<Person['account']>>(); // a joined person's own sign-in; the owner's is the main's
+
+  /** The office each connection of the owner's told last (presence.office), newest last; null for none. */
+  private offices = new Map<Conn, string | null>();
 
   private readonly signedIn: () => boolean;
   private readonly now: () => Date;
@@ -48,8 +52,25 @@ export class FakePeople {
     return this.signedIn() ? { email: EMAIL, provider: 'google' } : undefined;
   }
 
-  /** A seed's person who joined. */
-  add(p: { display_name: string; role: Person['role'] }): string {
+  /** `c` shows `office`, or none; whether the owner's office moved. The fake has no member's connection: each is the owner's. */
+  shows(c: Conn, office: string | null): boolean {
+    this.offices.delete(c);
+    this.offices.set(c, office);
+    return this.placeOwner();
+  }
+  /** `c` closed, and the office it told with it; whether the owner's office moved. */
+  closed(c: Conn): boolean {
+    return this.offices.delete(c) && this.placeOwner();
+  }
+  private placeOwner(): boolean {
+    const owner = this.find(OWNER)!;
+    const was = owner.office;
+    owner.office = [...this.offices.values()].at(-1) ?? null;
+    return owner.office !== was;
+  }
+
+  /** A seed's person who joined; `office`: here now, with that office open, or 'phone'. Left out, not here. */
+  add(p: { display_name: string; role: Person['role']; office?: string }): string {
     const key = `p${this.next++}`;
     this.people.push({
       key,
@@ -58,8 +79,8 @@ export class FakePeople {
       removed: false,
       invited_until: null,
       invited_at: null,
-      here: false,
-      office: null,
+      here: p.office !== undefined,
+      office: p.office ?? null,
     });
     this.accounts.set(key, { email: `${this.find(key)?.handle ?? key}@example.com`, provider: 'github' });
     return key;
@@ -126,6 +147,8 @@ export class FakePeople {
         if (!who) throw refused({ gate: 'person', reason: 'no such person' });
         if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the cluster stays' });
         who.removed = true;
+        who.here = false;
+        who.office = null;
         this.accounts.delete(who.key);
         who.invited_until = null;
         delete who.invite_link;

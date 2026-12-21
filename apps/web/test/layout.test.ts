@@ -498,6 +498,14 @@ describe('the agent a tab shows', () => {
     expect(agentOf('tasks')).toBeNull();
     expect(agentOf(undefined)).toBeNull();
   });
+  it('the office of a tab is that of its workspace page or its agent, with its cluster; a page of no workspace has none', async () => {
+    const { officeOf } = await import('#src/layout/screenLayout.ts');
+    expect(officeOf('ws:w2/settings')).toEqual({ workspace: 'w2' });
+    expect(officeOf('@c1/ws:w2')).toEqual({ workspace: '@c1/w2' });
+    expect(officeOf('@c1/chat:a5')).toEqual({ agent: '@c1/a5' });
+    expect(officeOf('@c1/agent:a5')).toEqual({ agent: '@c1/a5' });
+    expect([officeOf('tasks'), officeOf(undefined)]).toEqual([null, null]);
+  });
 });
 
 it('dropTabs leaves out closed tabs, so Back does not bring them back; a pane left empty goes', async () => {

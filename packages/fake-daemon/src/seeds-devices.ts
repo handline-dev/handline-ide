@@ -121,10 +121,12 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     });
     d.spaces.putOn('handline', 'n-d-pro');
   },
-  /** People (HANDLINE_FAKE_SEEDS=all,people): the owner named, a member with a Mac, and an invite link still open. */
+  /** People (HANDLINE_FAKE_SEEDS=all,people): the owner named, a member with a Mac here in the handline office, one task
+   *  waiting each way between them, a member here on a phone, and an invite link still open. */
   people: (d) => {
     d.people.call('person.rename', { name: 'Alex Park' }, OWNER);
-    const mina = d.people.add({ display_name: 'Mina Lee', role: 'member' });
+    const mina = d.people.add({ display_name: 'Mina Lee', role: 'member', office: identOf('handline').workspace });
+    d.people.add({ display_name: 'Sam Cho', role: 'member', office: 'phone' });
     const at = ago(30);
     d.admin.join({
       id: 'd-mina',
@@ -144,6 +146,14 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.tasks.seed({ ...asked, id: 9601, from: OWNER, requested_by: OWNER, title: 'Group the bell by agent', created: ago(90) });
     d.tasks.seed({ ...asked, id: 9602, from: mina, title: 'Print the weekly report as a PDF', created: ago(50) });
     d.tasks.seed({ ...asked, id: 9603, from: agent, requested_by: mina, title: 'Keep the sidebar width', created: ago(20) });
+    const turn = (on: string, by: string, ask: string) => ({
+      acting: on,
+      turns: [{ agent: on, ask, comment: null, by, since: ago(10), on_pass: null, evidence: null, edited: null, earlier: [] }],
+    });
+    const open = { to: agent, state: 'doing' as const, body: '' };
+    const [toOwner, toMina] = [turn(OWNER, mina, 'Which of the two titles?'), turn(mina, OWNER, 'Is the report right for you?')];
+    d.tasks.seed({ ...open, ...toOwner, id: 9604, from: mina, title: 'Name the weekly report', created: ago(40) });
+    d.tasks.seed({ ...open, ...toMina, id: 9605, from: OWNER, title: 'Check the report before it goes out', created: ago(30) });
   },
   /** Placement (HANDLINE_FAKE_SEEDS=all,placement): a member with two accounts of her own and no account_split yet, so her rows carry
    *  placement_ask until she answers (setting.set account_split with person). */
