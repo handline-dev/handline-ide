@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import { WebSocket } from 'ws';
 import { DebugLeases } from '#src/debug-lease.ts';
@@ -237,6 +238,47 @@ test('the debugger is leased: the endpoint and the pick share one attach, and th
   assert.deepEqual([f.s.attached, f.s.detaches, f.listeners('message'), f.listeners('detach')], [false, 1, 0, 1]);
 });
 
+test('what a console read turned on is off once its connection ends, though the app keeps the debugger', async (t) => {
+  const { endpoints, leases, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  leases.take(f.page); // as the app does for the life of a tab's page
+  const visit = async (...methods: string[]) => {
+    const c = await connect(ws);
+    for (const m of methods) await c.call(m);
+    c.ws.close();
+    await c.closed;
+    await new Promise((r) => setTimeout(r, 20));
+    return f.sent.splice(0);
+  };
+  const read = ['Runtime.enable', 'Log.enable'];
+  const off = ['Runtime.disable', 'Log.disable'];
+  assert.deepEqual(await visit(...read), [...read, ...off]);
+  assert.deepEqual(await visit('Page.enable'), ['Page.enable'], 'one that never turned it on turns nothing off');
+  assert.deepEqual(await visit(...read), [...read, ...off], 'turned on anew, so each tells the next read what it kept');
+});
+
+test('Runtime stays on for an agent connected since, and goes off with its connection', async (t) => {
+  const { endpoints, leases, f } = await served();
+  t.after(() => endpoints.stop());
+  leases.take(f.page);
+  /** A connection that turns Runtime on, and whose end comes only when the test says so. */
+  const joined = async () => {
+    const ws = Object.assign(new EventEmitter(), { OPEN: 1, readyState: 1, resume() {}, close() {}, terminate() {}, send() {} });
+    assert.ok(endpoints.join(f.page, ws as unknown as WebSocket));
+    ws.emit('message', JSON.stringify({ id: 1, method: 'Runtime.enable' }));
+    await new Promise((r) => setTimeout(r, 20));
+    return ws;
+  };
+  const first = await joined();
+  endpoints.drop(f.page);
+  await endpoints.serve(f.page);
+  const second = await joined();
+  first.emit('close');
+  assert.deepEqual(f.sent, ['Runtime.enable', 'Runtime.enable'], 'the second is not cut off');
+  second.emit('close');
+  assert.deepEqual(f.sent.slice(2), ['Runtime.disable']);
+});
+
 test('a lease from before the developer tools took the page gives back nothing of a later attach', () => {
   const leases = new DebugLeases();
   const f = fakePage();
@@ -291,7 +333,7 @@ test('a page taken away runs nothing more of the connection it had, even a comma
   await c.closed;
   go();
   await bothEnded;
-  assert.deepEqual(asked, ['Runtime.enable']);
+  assert.deepEqual(asked, ['Runtime.enable', 'Runtime.disable'], 'only what the end of its connection turns off');
 });
 
 test('opening the page’s developer tools ends the connection; with them open a new one is closed at once', async (t) => {

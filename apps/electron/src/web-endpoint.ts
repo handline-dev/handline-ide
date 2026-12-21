@@ -88,6 +88,10 @@ async function goesTo(page: EndpointPage, method: string, params: Record<string,
   return h.entries.find((e) => e.id === params.entryId)?.url;
 }
 
+/** What a console read turns on. Left on, Runtime is a known sign of an automated browser while the person browses on, and neither tells
+ * the next read what it kept: each does so only as it is turned on. */
+const CONSOLE_ON = new Set(['Runtime.enable', 'Log.enable']);
+
 const SIZE_METHODS = new Set(['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride']);
 
 /** The tab size an agent's command asks for: a width and height of 0 clears it, as DevTools has it. */
@@ -132,6 +136,8 @@ export class PageEndpoints {
   /** Why the agent driving the page may not go to this address in it, or null (web-tabs.ts). */
   private astray?: (page: EndpointPage, url: string) => Promise<string | null>;
   private clip: Clip;
+  /** What agents turned on in each page to read its console, off again once their connection ends. */
+  private turnedOn = new WeakMap<EndpointPage, Set<string>>();
   /** What the page was refused, for its log (web-own.ts): told to the agent alone, never to the page. */
   private refusals?: (page: EndpointPage) => string[];
   constructor(
@@ -320,8 +326,16 @@ export class PageEndpoints {
       if (s.socket === ws) s.socket = null;
       if (!page.isDestroyed()) page.debugger.removeListener('message', onEvent);
       acts.end();
+      this.turnOff(page, lease);
       lease.give();
     });
+  }
+
+  /** Turns off what agents turned on in a page none is connected to; one connected since does it as its own connection ends. */
+  private turnOff(page: EndpointPage, lease: Lease): void {
+    if (this.served.get(page)?.socket || !lease.held() || page.isDestroyed()) return;
+    for (const domain of this.turnedOn.get(page) ?? []) void page.debugger.sendCommand(`${domain}.disable`).catch(() => undefined);
+    this.turnedOn.delete(page);
   }
 
   private async command({ s, ws, lease, acts, data }: Command): Promise<void> {
@@ -377,6 +391,7 @@ export class PageEndpoints {
     if (why) throw new Error(why);
     if (page.isDestroyed()) throw new Error('the page is gone');
     if (this.sized && SIZE_METHODS.has(method)) return this.sized(page, agentSize(method, params));
+    if (CONSOLE_ON.has(method)) this.turnedOn.set(page, (this.turnedOn.get(page) ?? new Set()).add(method.split('.')[0]));
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
     const send = (m: string, p: Record<string, unknown>, session?: string) => page.debugger.sendCommand(m, p, session);
     const own = devtoolsInput(page, { send, marks: this.marks, clip: this.clip });
