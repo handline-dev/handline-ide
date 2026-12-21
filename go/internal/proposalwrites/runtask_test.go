@@ -74,7 +74,10 @@ func TestARunProposalIsItsTasksTurnUntilItsAnswer(t *testing.T) {
 			t.Fatalf("%s: the turn put on: %+v", c.decision, u)
 		}
 		n, _ := hexNum(pid)
-		if m := r.decide(n, c.decision, r.e.ProposalView(pid)["subject"].(string), "d-"+c.decision); m["result"] == nil {
+		note := "Decision note for " + c.decision
+		params := fmt.Sprintf(`{"proposal":%d,"decision":%q,"subject":%q,"note":%q,"request_id":%q}`,
+			n, c.decision, r.e.ProposalView(pid)["subject"], note, "d-"+c.decision)
+		if m := r.call("proposal.decide", params); m["result"] == nil {
 			t.Fatalf("%v", m)
 		}
 		if u := top(); u.Agent != "" {
@@ -82,8 +85,12 @@ func TestARunProposalIsItsTasksTurnUntilItsAnswer(t *testing.T) {
 		}
 		var body string
 		if err := r.db.QueryRow("SELECT body FROM requests WHERE target = ? AND kind = 'task' ORDER BY id DESC LIMIT 1", r.who("alice")).Scan(&body); err != nil ||
-			!strings.Contains(body, c.told) {
+			!strings.Contains(body, c.told) || strings.Count(body, note) != 1 {
 			t.Fatalf("%s: T7 went back to alice with %q (%v)", c.decision, body, err)
+		}
+		var count int
+		if err := r.db.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND instr(body, ?) > 0", r.who("alice"), note).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("%s: %d deliveries with the note (%v)", c.decision, count, err)
 		}
 	}
 	if len(f.started) != 1 {

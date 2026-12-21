@@ -123,8 +123,10 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 	if running {
 		return nil // the next tick looks again
 	}
+	const tellProposer = true
 	if why := e.unapproved(prop); why != "" {
-		_, _, err := e.record(prop, false, why, true)
+		const applied = false
+		_, _, err := e.record(prop, applied, why, "", tellProposer)
 		return err
 	}
 	ok, said, err := e.runApproved(prop)
@@ -152,7 +154,8 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 	if len(unstarted) > 0 {
 		prop.set("start_state", startState(prop.str("start_why")))
 	}
-	_, _, err = e.record(prop, ok, said, true)
+	// The approval message already carried the note.
+	_, _, err = e.record(prop, ok, said, "", tellProposer)
 	return err
 }
 

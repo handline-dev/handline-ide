@@ -160,7 +160,7 @@ func (e *Env) waitHeld(pid string, got <-chan outcome, hungUp <-chan struct{}, l
 		if closed(hungUp) {
 			why = "the call that asked for it ended while it waited on " + waiting
 		}
-		e.tell(prop, fmt.Sprintf("proposal %s was dropped: %s, so nothing was changed", pid, why))
+		e.tell(prop, fmt.Sprintf("proposal %s was dropped: %s, so nothing was changed", pid, why), "")
 	}
 	return outcome{}, false
 }

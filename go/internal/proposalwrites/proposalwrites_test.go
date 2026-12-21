@@ -1252,6 +1252,38 @@ func (r *rig) followUp(pid string) map[string]any {
 
 // A renamed agent whose start is held for machine load: the change is applied (approved on the wire), the follow-up waits, and the
 // sweep starts the agent by itself once the load allows, with nothing left on the proposal.
+func TestAnApprovedChangeTellsTheProposerTheNoteOnce(t *testing.T) {
+	t.Parallel()
+	for _, held := range []bool{false, true} {
+		t.Run(fmt.Sprintf("held=%t", held), func(t *testing.T) {
+			r := newRig(t)
+			p, id := r.propose("aaaa000b", "kind", "rename", "agent", "bob", "to", "robert")
+			const note = "Use this name in the next report."
+			params := fmt.Sprintf(`{"proposal":%d,"decision":"approve","subject":%q,"note":%q,"request_id":"note"}`, id, p.subject(), note)
+			if held {
+				const sessionRunning = true
+				r.setLive("bob", sessionRunning)
+				answer := r.behind("proposal.decide", params, r.anyHeld)
+				r.sweepEnded(func(string) (bool, string) { return true, "" })
+				if got := answer(); got["result"] == nil {
+					t.Fatal(got)
+				}
+			} else if got := r.call("proposal.decide", params); got["result"] == nil {
+				t.Fatal(got)
+			}
+			if got := r.state(p.id()); got != "applied" {
+				t.Fatal(got)
+			}
+			if got := r.told("alice"); strings.Count(strings.Join(got, "\n"), note) != 1 {
+				t.Fatalf("proposer was told %q", got)
+			}
+			if got := r.told("robert"); strings.Contains(strings.Join(got, "\n"), note) {
+				t.Fatalf("other agent was told %q", got)
+			}
+		})
+	}
+}
+
 func TestAHeldRenameWhoseStartIsHeldIsAppliedAndStartsByItself(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

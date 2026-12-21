@@ -106,5 +106,5 @@ func runAnswered(p *Prop, tid int64, by, call, note, said string) string {
 		}
 		return text
 	}
-	return fmt.Sprintf("T%d is your turn again: %s allowed your run proposal %s (%s); its end comes to you", tid, addr.Ref(by), p.id(), said)
+	return withApprovalNote(fmt.Sprintf("T%d is your turn again: %s allowed your run proposal %s (%s); its end comes to you", tid, addr.Ref(by), p.id(), said), note)
 }

@@ -90,69 +90,6 @@ func readyTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 	return r, nil
 }
 
-// okMethod is task.ok, "OK, merge": the founder's turn on a Ready task comes off, and the task goes to the land_by agent it waited for,
-// with the assignee's result as the note, as the assignee's own handoff would have. Its assignee records it so from the founder's comment.
-func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
-	return func(c *rpc.Conn, p map[string]any) (any, error) {
-		tid, err := taskID(p)
-		if err != nil {
-			return nil, err
-		}
-		me := c.Caller.Actor()
-		evidence, err := okEvidence(p, me)
-		if err != nil {
-			return nil, err
-		}
-		shown, err := readyShown(p)
-		if err != nil {
-			return nil, err
-		}
-		var (
-			h     Handover
-			asked *Asked
-		)
-		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			var r *db.Review
-			approver := me
-			if evidence == 0 {
-				r, err = readyTask(tx, tid, me)
-			} else {
-				r, approver, err = readyFromComment(tx, tid, me, evidence)
-			}
-			if err == nil {
-				err = staleReady(r, shown)
-			}
-			if err != nil {
-				return nil, err
-			}
-			_, result, err := commentOf(tx, tid, r.Comment)
-			if err != nil {
-				return nil, err
-			}
-			if _, _, _, err := db.PopTurn(tx, tid, approver, db.TurnPass, "", 0, 0); err != nil {
-				return nil, err
-			}
-			if err := db.AddVerdict(tx, tid, approver, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {
-				return nil, err
-			}
-			note := okNote(r, approver, evidence) + result + r.Delivery
-			if h, asked, err = confirmedHandOff(tx, tell, tid, me, r.LandBy, note, note, paths.ListAgents(home), teamRouted); err != nil {
-				return nil, err
-			}
-			if !asked.OK { // all of it rolls back: the task stays Ready
-				return nil, refusal(asked.Msg)
-			}
-			return accepted(fmt.Sprintf("T%d is approved: handed to %s to merge", tid, addr.Ref(r.LandBy)), nil), nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		h.After = asked.After
-		tell.HandedOver(h)
-		return out, nil
-	}
-}
-
 // redoMethod is task.redo: the founder sends a Ready task back with a note, kept as their comment, to its assignee or to another agent (to).
 func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {

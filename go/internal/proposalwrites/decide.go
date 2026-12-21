@@ -146,13 +146,24 @@ func (e *Env) open(pid string) (*Prop, string) {
 
 // tell sends the outcome from the board, not the founder, so it asks nothing. The proposer may wait on it, so its copy is told at once (a closed
 // session is woken); the other agents named get a notice for their digest. A failed telling never undoes the decision.
-func (e *Env) tell(p *Prop, text string) {
+func (e *Env) tell(p *Prop, text, note string) {
 	if e.Say == nil {
 		return
 	}
 	for _, who := range e.concerned(p) {
-		e.notify(p, who, text)
+		body := text
+		if who == p.str("requested_by") {
+			body = withApprovalNote(body, note)
+		}
+		e.notify(p, who, body)
 	}
+}
+
+func withApprovalNote(text, note string) string {
+	if note != "" {
+		return text + "\n\nOwner's note: " + note
+	}
+	return text
 }
 
 // concerned is the proposer and the registered agents the proposal or its items name, once each.
@@ -437,7 +448,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 			} else {
 				text += "."
 			}
-			e.tell(prop, text)
+			e.tell(prop, text, "")
 		}
 		return true, fmt.Sprintf("proposal %s rejected", pid), nil
 	}
@@ -446,22 +457,22 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 
 func (e *Env) applyDecision(pid string, prop *Prop, who rpc.Caller, note string, tell bool) (bool, string, error) {
 	turn := e.runTurnOn(prop)
-	ok, said, err := e.apply(pid, who, tell && !turn) // with its turn on, the task's return carries the answer
+	ok, said, err := e.apply(pid, who, note, tell && !turn) // with its turn on, the task's return carries the answer
 	switch {
 	case err != nil || !turn:
 	case !ok: // the turn stays, as the proposal waits for the owner again
 		if tell {
-			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the owner again: %s", pid, said))
+			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the owner again: %s", pid, said), note)
 		}
 	case !e.endRunTurn(prop, who.Actor(), db.TurnPass, "", runAnswered(prop, runTask(prop), who.Actor(), "approved", note, said)) && tell:
-		e.tell(prop, fmt.Sprintf("proposal %s applied: %s", pid, said))
+		e.tell(prop, fmt.Sprintf("proposal %s applied: %s", pid, said), note)
 	}
 	return ok, said, err
 }
 
 // apply carries out a proposal the founder approved. It refuses anything else, and anything whose recorded approval is not for the draft as it is now.
 // A change to an agent with a session running is held until its turn ends (SweepHeld applies it then).
-func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, error) {
+func (e *Env) apply(pid string, founder rpc.Caller, note string, tell bool) (bool, string, error) {
 	prop, why := e.open(pid)
 	if why != "" {
 		return false, why, nil
@@ -480,21 +491,21 @@ func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, er
 		if err != nil {
 			return false, "", err
 		}
-		return e.record(prop, ok, said, tell)
+		return e.record(prop, ok, said, note, tell)
 	}
 	if prop.kind() == "secret" { // its values were kept by the owner's answer (proposal.secret_save)
 		ok, said, err := e.secretsSaved(prop)
 		if err != nil {
 			return false, "", err
 		}
-		return e.record(prop, ok, said, tell)
+		return e.record(prop, ok, said, note, tell)
 	}
 	if prop.kind() == "settings" { // each pair through setting.set, which keeps its own writes
 		ok, said, err := e.applySettings(prop, founder)
 		if err != nil {
 			return false, "", err
 		}
-		return e.record(prop, ok, said, tell)
+		return e.record(prop, ok, said, note, tell)
 	}
 	if busy := e.heldBy(prop); len(busy) > 0 {
 		if err := e.hold(prop, busy); err != nil {
@@ -502,7 +513,7 @@ func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, er
 		}
 		said := fmt.Sprintf("proposal %s approved: it is applied when %s ends the turn running now", pid, strings.Join(busy, ", "))
 		if tell {
-			e.tell(prop, said+".")
+			e.tell(prop, said+".", note)
 		}
 		return true, said, nil
 	}
@@ -510,7 +521,7 @@ func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, er
 	if err != nil {
 		return false, "", err
 	}
-	return e.record(prop, ok, said, tell)
+	return e.record(prop, ok, said, note, tell)
 }
 
 // unapproved is why prop may not be applied: no approval from the founder on record, or one for another draft. "" when it may.
@@ -529,7 +540,7 @@ func (e *Env) unapproved(prop *Prop) string {
 // record keeps how an apply went and tells the proposer: applied, or, refused, open again for the founder with the refusal as its error,
 // so they can answer it differently or reject it. A call waiting on it hears first: one that reads the proposal once it left applying then
 // finds its outcome there.
-func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string, error) {
+func (e *Env) record(prop *Prop, ok bool, said, note string, tell bool) (bool, string, error) {
 	pid := prop.id()
 	e.settled(pid, ok, said)
 	prop.pop("waiting_on")
@@ -550,7 +561,7 @@ func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string,
 			return false, "", err
 		}
 		if tell {
-			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the owner again: %s", pid, said))
+			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the owner again: %s", pid, said), note)
 		}
 		return false, said, nil
 	}
@@ -562,7 +573,7 @@ func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string,
 		return false, "", err
 	}
 	if tell {
-		e.tell(prop, fmt.Sprintf("proposal %s applied: %s", pid, said))
+		e.tell(prop, fmt.Sprintf("proposal %s applied: %s", pid, said), note)
 	}
 	return true, said, nil
 }

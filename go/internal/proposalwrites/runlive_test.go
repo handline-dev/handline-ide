@@ -95,7 +95,7 @@ func TestARunProposalRunsInARealWindowAndItsAgentIsToldHowItEnded(t *testing.T) 
 		t.Fatal(err)
 	}
 	const tellProposer = false
-	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, tellProposer); ok || !strings.Contains(said, "no approval from the owner") {
+	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, "", tellProposer); ok || !strings.Contains(said, "no approval from the owner") {
 		t.Fatalf("%v %s", ok, said)
 	}
 	if err := r.e.recordDecision(edited, "approved", p.subject(), nil, nil); err != nil {
@@ -103,7 +103,7 @@ func TestARunProposalRunsInARealWindowAndItsAgentIsToldHowItEnded(t *testing.T) 
 	}
 	b, _ := os.ReadFile(path)
 	os.WriteFile(path, []byte(strings.Replace(string(b), `\"true\"`, `\"rm -r keep\"`, 1)), 0o644)
-	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, tellProposer); ok || !strings.Contains(said, "changed after the owner approved it") {
+	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, "", tellProposer); ok || !strings.Contains(said, "changed after the owner approved it") {
 		t.Fatalf("%v %s", ok, said)
 	}
 	_, rejected := r.proposeRun("alice", "alice", "rm -r keep", work)

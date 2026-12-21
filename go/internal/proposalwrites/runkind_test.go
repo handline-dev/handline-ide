@@ -128,13 +128,15 @@ func TestTheFoundersApproveRunsTheCommandOnce(t *testing.T) {
 			t.Fatalf("an agent called %s on its own run: %v", method, m)
 		}
 	}
-	if m := r.decide(n, "approve", subject, "d1"); m["result"] == nil {
+	const note = "Run this before retrying the build."
+	approval := fmt.Sprintf(`{"proposal":%d,"decision":"approve","subject":%q,"note":%q,"request_id":"d1"}`, n, subject, note)
+	if m := r.call("proposal.decide", approval); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
 	if want := r.who("alice") + " " + dir + " p" + fmt.Sprint(n) + ":0 rm -r build"; !slices.Equal(f.started, []string{want}) || r.state(pid) != "applied" {
 		t.Fatalf("%q %s", f.started, r.state(pid))
 	}
-	if told := r.told("alice"); len(told) == 0 || !strings.Contains(told[len(told)-1], "its command runs in window %9") {
+	if told := r.told("alice"); len(told) == 0 || !strings.Contains(told[len(told)-1], "its command runs in window %9") || strings.Count(strings.Join(told, "\n"), note) != 1 {
 		t.Fatalf("alice: %q", told)
 	}
 	if run := r.e.ProposalView(pid)["run"].(map[string]any); run["state"] != "running" || run["terminal"] != "%9" {
@@ -195,7 +197,7 @@ func TestACommandEditedAfterTheApproveDoesNotRun(t *testing.T) {
 		t.Fatalf("no command to edit in:\n%s", b)
 	}
 	os.WriteFile(path, []byte(edited), 0o644)
-	if ok, said, _ := r.e.apply(pid, rpc.Caller{}, tellNobody); ok || !strings.Contains(said, "changed after the owner approved it") || len(f.started) != 0 {
+	if ok, said, _ := r.e.apply(pid, rpc.Caller{}, "", tellNobody); ok || !strings.Contains(said, "changed after the owner approved it") || len(f.started) != 0 {
 		t.Fatalf("an edited command ran: %v %s %q", ok, said, f.started)
 	}
 }
@@ -226,7 +228,7 @@ func TestASecondApproveThatRacedTheFirstLeavesItApplied(t *testing.T) {
 	if err := r.e.save(p); err != nil {
 		t.Fatal(err)
 	}
-	if ok, said, err := r.e.apply(pid, rpc.Caller{}, tellNobody); !ok || err != nil || !strings.Contains(said, "started already") || len(f.started) != 1 || r.state(pid) != "applied" {
+	if ok, said, err := r.e.apply(pid, rpc.Caller{}, "", tellNobody); !ok || err != nil || !strings.Contains(said, "started already") || len(f.started) != 1 || r.state(pid) != "applied" {
 		t.Fatalf("%v %s %v %q %s", ok, said, err, f.started, r.state(pid))
 	}
 }

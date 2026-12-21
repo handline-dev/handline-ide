@@ -5943,6 +5943,14 @@
      }
     },
     {
+     "name": "note",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The approving person's optional note, kept as their task comment and delivered to the agent who made the result Ready. Supports attachment references."
+     }
+    },
+    {
      "name": "ready",
      "required": false,
      "schema": {

@@ -1206,6 +1206,8 @@ export interface TasksMethods {
   task: number;
   /** The founder's comment on the task, written after its newest Ready, that the agent takes as their approval. An agent caller must give it; the founder gives none. */
   comment?: number;
+  /** The approving person's optional note, kept as their task comment and delivered to the agent who made the result Ready. Supports attachment references. */
+  note?: string;
   /** The comment of the Ready the page showed (TaskDetail.review.comment). When a newer result has replaced that Ready since, the call is refused, so a press never answers a result not seen. */
   ready?: number;
   request_id: RequestId;

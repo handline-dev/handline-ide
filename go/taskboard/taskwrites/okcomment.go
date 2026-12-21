@@ -6,8 +6,118 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
+
+// okMethod is task.ok, "OK, merge": the founder's turn on a Ready task comes off, and the task goes to the land_by agent it waited for,
+// with the assignee's result as the note, as the assignee's own handoff would have. Its assignee records it so from the founder's comment.
+func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
+	return func(c *rpc.Conn, p map[string]any) (any, error) {
+		tid, err := taskID(p)
+		if err != nil {
+			return nil, err
+		}
+		me := c.Caller.Actor()
+		evidence, err := okEvidence(p, me)
+		if err != nil {
+			return nil, err
+		}
+		approvalNote, err := optText(p, "note")
+		if err != nil {
+			return nil, err
+		}
+		if approvalNote != "" && evidence != 0 {
+			return nil, badParam("only the person approving can add a note", "note")
+		}
+		shown, err := readyShown(p)
+		if err != nil {
+			return nil, err
+		}
+		var (
+			h        Handover
+			asked    *Asked
+			comment  int64
+			delivery told
+		)
+		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+			var r *db.Review
+			approver := me
+			if evidence == 0 {
+				r, err = readyTask(tx, tid, me)
+			} else {
+				r, approver, err = readyFromComment(tx, tid, me, evidence)
+			}
+			if err == nil {
+				err = staleReady(r, shown)
+			}
+			if err != nil {
+				return nil, err
+			}
+			_, result, err := commentOf(tx, tid, r.Comment)
+			if err != nil {
+				return nil, err
+			}
+			if _, _, _, err := db.PopTurn(tx, tid, approver, db.TurnPass, "", 0, 0); err != nil {
+				return nil, err
+			}
+			if approvalNote != "" {
+				comment, delivery, err = addApprovalNote(tx, home, tid, approver, r.By, approvalNote)
+				if err != nil {
+					return nil, err
+				}
+			}
+			if err := db.AddVerdict(tx, tid, approver, db.VerdictOK, comment, okFields(r, me, evidence)...); err != nil {
+				return nil, err
+			}
+			note := okNote(r, approver, evidence) + result + r.Delivery
+			if h, asked, err = confirmedHandOff(tx, tell, tid, me, r.LandBy, note, note, paths.ListAgents(home), teamRouted); err != nil {
+				return nil, err
+			}
+			if !asked.OK { // all of it rolls back: the task stays Ready
+				return nil, refusal(asked.Msg)
+			}
+			return accepted(fmt.Sprintf("T%d is approved: handed to %s to merge", tid, addr.Ref(r.LandBy)), nil), nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		h.After = asked.After
+		if comment != 0 && c.Caller.Role == "owner" {
+			keepOwners(c.Server().DB, home, tid, comment, me, out)
+		}
+		tell.HandedOver(h)
+		if comment != 0 {
+			tell.Notified([]told{delivery})
+		}
+		return out, nil
+	}
+}
+
+// addApprovalNote keeps the person's comment and queues it for the agent whose result was approved.
+func addApprovalNote(tx *sql.Tx, home string, tid int64, by, finisher, note string) (int64, told, error) {
+	if err := claimImages(tx, home, by, note, "", "note"); err != nil {
+		return 0, told{}, err
+	}
+	comment, err := db.AddComment(tx, tid, by, note)
+	if err != nil {
+		return 0, told{}, err
+	}
+	to, err := paths.LearnsAs(tx, finisher)
+	if err != nil {
+		return 0, told{}, err
+	}
+	text := fmt.Sprintf("T%d approved by %s (comment %d): %s", tid, addr.Ref(by), comment, note)
+	rid, err := addSay(tx, to, text, notNotice)
+	if err != nil {
+		return 0, told{}, err
+	}
+	if err := db.LinkCommentTell(tx, comment, to, rid); err != nil {
+		return 0, told{}, err
+	}
+	return comment, told{RID: rid, To: to, Text: text}, nil
+}
 
 // An agent records a person's "OK, merge" on a Ready task only from a comment of theirs it names as the evidence: the daemon checks
 // the comment, never its words. The OK is any person's on the board.

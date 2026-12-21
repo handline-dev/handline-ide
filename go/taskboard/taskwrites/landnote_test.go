@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/taskboard/attachments"
 )
 
 // handTo is the worker's handoff of task id to the lander with note, and what the lander's ask says.
@@ -86,6 +87,60 @@ func TestTheFoundersOKTellsTheLanderTheChangeRead(t *testing.T) {
 	want := "built it\n\nThe change the daemon read: branch t1, tip " + e.git("rev-parse", "t1") + ", 1 commit, 1 files, +2 -2\n  M apps/web/src/a.tsx +2 -2"
 	if got := e.lastAsk(); !strings.Contains(got, want) {
 		t.Fatalf("want %q in %q", want, got)
+	}
+}
+
+func TestApprovalNoteIsTheApproversCommentAndReachesTheFinisher(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
+		t.Fatal(got)
+	}
+	review, err := db.TaskReview(e.d, 1)
+	if err != nil || review == nil {
+		t.Fatal(review, err)
+	}
+	image := putImage(t, e.d, attachments.New(e.home))
+	note := "The spacing looks good. " + ref(image)
+	approve := func(by string, ready int64, more string) map[string]any {
+		return e.as(by, "task.ok", fmt.Sprintf(`"task":1,"ready":%d,"note":%q,%s`, ready, note, more))
+	}
+	e.tell.deny = "no route"
+	if got := errCode(approve("", review.Comment, "")); got != "refused" {
+		t.Fatal(got)
+	}
+	e.tell.deny = ""
+	if got := errCode(approve("", review.Comment+1, "")); got != "refused" {
+		t.Fatal(got)
+	}
+	if got := errCode(approve(e.worker, review.Comment, fmt.Sprintf(`"comment":%d,`, review.Comment))); got != "bad_request" {
+		t.Fatalf("an agent supplied an owner's note: %s", got)
+	}
+	comments := "SELECT COUNT(*) FROM task_comments WHERE task_id = 1 AND author = 'p1'"
+	if count(t, e.d, comments) != 0 {
+		t.Fatal("a refused approval kept a comment")
+	}
+	if got := errText(approve("", review.Comment, "")); got != "" {
+		t.Fatal(got)
+	}
+	var comment int64
+	var body string
+	if err := e.d.QueryRow("SELECT id, body FROM task_comments WHERE task_id = 1 AND author = 'p1'").Scan(&comment, &body); err != nil || body != note {
+		t.Fatalf("comment = %q, %v", body, err)
+	}
+	if held, err := attachments.Held(e.d, 5); err != nil || held[image] == 0 {
+		t.Fatalf("the comment keeps its image: %v, %v", held, err)
+	}
+	if len(e.tell.notified) != 1 || !strings.Contains(e.tell.notified[0].Text, note) {
+		t.Fatalf("approval delivery: %v", e.tell.notified)
+	}
+	if err := e.d.QueryRow("SELECT r.body FROM comment_tells c JOIN requests r ON r.id = c.request_id WHERE c.comment_id = ? AND r.target = ?", comment, e.worker).Scan(&body); err != nil || !strings.Contains(body, note) {
+		t.Fatalf("delivery to the finisher = %q, %v", body, err)
+	}
+	if got := e.lastAsk(); !strings.Contains(got, "built it") || strings.Contains(got, note) {
+		t.Fatalf("handoff to the lander: %q", got)
 	}
 }
 
