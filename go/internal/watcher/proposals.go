@@ -3,7 +3,6 @@ package watcher
 import (
 	"database/sql"
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/handline/handline/go/data/stream"
@@ -37,7 +36,7 @@ func key(w map[string]any) string {
 func (h *Proposals) Scan(q *sql.DB, emit Emit) error {
 	now := map[int64]map[string]any{}
 	ids := []int64{}
-	for _, w := range h.Reads.ProposalList() {
+	for _, w := range h.Reads.ProposalList(false) {
 		id := w["id"].(int64)
 		now[id] = w
 		ids = append(ids, id)
@@ -72,9 +71,6 @@ func (h *Proposals) Scan(q *sql.DB, emit Emit) error {
 		}
 		title, _ := w["title"].(string)
 		title = named(q, title)
-		// An event carries the proposal without its changes: those, whole file texts, are proposal.list's alone.
-		w = maps.Clone(w)
-		delete(w, "changes")
 		if _, err := emit(stream.Entry{Topic: "proposals", Type: typ, Data: map[string]any{"proposal": w}, Agent: agent, Title: title,
 			Target: map[string]any{"screen": "proposals", "id": fmt.Sprint(id)}}); err != nil {
 			return err

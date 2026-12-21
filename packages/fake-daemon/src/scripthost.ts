@@ -11,6 +11,7 @@ interface Hub {
   readonly conns: Set<Conn>;
   readonly chat: FakeChat;
   readonly tasks: Host['tasks'];
+  readonly context: Host['context'];
   readonly offices: { hangAllowed: Host['hang']; hangPreview: Host['previewHang'] };
   iso(): Timestamp;
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; title?: string; data?: Record<string, unknown> }): void;
@@ -20,6 +21,7 @@ interface Hub {
 export const scriptHost = (d: Hub): Host => ({
   iso: () => d.iso(),
   tasks: d.tasks,
+  context: d.context,
   hang: (p, place) => d.offices.hangAllowed(p, place),
   previewHang: (p) => d.offices.hangPreview(p),
   emit: (topic, type, f) => d.emit(topic, type, f),

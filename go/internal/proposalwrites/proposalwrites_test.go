@@ -653,6 +653,59 @@ func TestContextScheduleGlobalAndSettingsAreAppliedAsProposed(t *testing.T) {
 
 func (auth) SessionsReadable() error { return nil }
 
+func TestDecidedContextChangesKeepTheirPreviousInstructionVersions(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	firstRole := r.agentPart("alice", db.PartRole).Text
+	workspace, err := db.InstructionOwner(r.db, r.who("alice"), db.PartRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstRules, err := db.InstructionText(r.db, workspace, db.PartRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.Exec("DELETE FROM instructions WHERE owner = ? AND part = ?", r.who("alice"), db.PartBase); err != nil {
+		t.Fatal(err)
+	}
+	approved, approvedID := r.propose("aaaa0020", "kind", "context", "agent", "alice",
+		"set.role", `"First role"`, "set.base", `"First base"`, "set.rules", `"First rules"`)
+	rejected, rejectedID := r.propose("aaaa0021", "kind", "context", "agent", "alice",
+		"set.role", `"Rejected role"`)
+	later, laterID := r.propose("aaaa0022", "kind", "context", "agent", "alice",
+		"set.role", `"Later role"`, "set.rules", `"Later rules"`)
+	accepted(t, r.decide(approvedID, "approve", approved.subject(), "context-first"))
+	accepted(t, r.decide(rejectedID, "reject", "", "context-rejected"))
+
+	check := func() {
+		t.Helper()
+		for _, want := range []struct{ id, state, part, before, after string }{
+			{approved.id(), "approved", "role", firstRole, "First role"},
+			{approved.id(), "approved", "base", "", "First base"},
+			{approved.id(), "approved", "rules", firstRules, "First rules"},
+			{rejected.id(), "rejected", "role", "First role", "Rejected role"},
+		} {
+			view := r.e.ProposalView(want.id)
+			if view["state"] != want.state {
+				t.Fatalf("wanted %s: %v", want.state, view)
+			}
+			index := slices.IndexFunc(view["changes"].([]any), func(step any) bool {
+				return step.(map[string]any)["file"] == want.part
+			})
+			if index == -1 {
+				t.Fatalf("missing %s %s: %v", want.state, want.part, view)
+			}
+			change := view["changes"].([]any)[index].(map[string]any)
+			if change["before"] != want.before || change["after"] != want.after {
+				t.Errorf("%s %s: %v", want.state, want.part, change)
+			}
+		}
+	}
+	check()
+	accepted(t, r.decide(laterID, "approve", later.subject(), "context-later"))
+	check()
+}
+
 func TestAContextFileHasNoSizeLimit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

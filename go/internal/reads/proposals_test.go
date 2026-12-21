@@ -236,7 +236,7 @@ func TestAskedSetsAreOnlyForSettingsAndABundleNamesItsChanges(t *testing.T) {
 	putProposal(t, e, "0000000b", "id: \"0000000b\"\nkind: settings\nagent: w\nrequested_by: boss\ncreated: 1\nstate: proposed\nset.model: opus\n")
 	putProposal(t, e, "0000000c", "id: \"0000000c\"\nkind: bundle\nagent: x\nrequested_by: boss\ncreated: 1\nstate: proposed\ni1.kind: retire\ni1.agent: old\ni2.kind: add\ni2.agent: new\n")
 	got := map[int64]map[string]any{}
-	for _, v := range e.ProposalList() {
+	for _, v := range e.ProposalList(true) {
 		got[v["id"].(int64)] = v
 	}
 	if _, has := got[10]["asked"]; has {
@@ -325,7 +325,7 @@ func TestAContextChangeCarriesItsFileTextBeforeAndAfterWhileItWaits(t *testing.T
 	}
 	putProposal(t, e, "0000000d", "id: \"0000000d\"\nkind: context\nagent: w\nrequested_by: boss\ncreated: 1\nstate: proposed\nset.rules: \"\\\"New rules.\\\"\"\n")
 	got := map[int64][]any{}
-	for _, v := range e.ProposalList() {
+	for _, v := range e.ProposalList(true) {
 		got[v["id"].(int64)] = v["changes"].([]any)
 	}
 	open := map[string]any{"kind": "context", "agent": "w", "file": "role", "diff": "replace role of w", "before": "Old role.", "after": "New role."}

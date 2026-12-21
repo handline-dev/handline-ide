@@ -42,6 +42,30 @@ test('the proposal-context seed lists a context change with its file before and 
   client.close();
 });
 
+test('decided context changes keep the text in force at the time', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'proposal-context');
+  await client.start();
+  const list = async () => (await client.call('proposal.list', {})).proposals;
+  const [first] = await list();
+  const role = first.changes![0];
+  const rejected = daemon.script.proposals.raise({
+    id: 920,
+    kind: 'context',
+    agent: role.agent,
+    title: first.title,
+    diff: first.diff,
+    changes: [{ ...role, after: 'Rejected role' }],
+  });
+  await client.call('proposal.decide', { proposal: first.id, decision: 'approve', subject: first.subject });
+  await client.call('proposal.decide', { proposal: rejected.id, decision: 'reject' });
+  await client.call('agent.context.set', { agent: role.agent, role: 'Later role' });
+  const decided = await list();
+  assert.equal(decided.find((p) => p.id === first.id)?.changes?.[0].before, role.before);
+  assert.equal(decided.find((p) => p.id === rejected.id)?.changes?.[0].before, role.after);
+  client.close();
+});
+
 test('an approve whose apply fails is refused with its sentence and leaves the proposal open with it; worktrees answers only retired agents', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'proposal-bundles');

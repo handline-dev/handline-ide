@@ -34,6 +34,7 @@ export class FakeProposals {
   readonly failApply = new Map<number, string>();
   private host: Host;
   private shells: Map<string, Session>;
+  private rulesText = new Map<string, string>();
   constructor(host: Host, shells: Map<string, Session>) {
     this.host = host;
     this.shells = shells;
@@ -56,6 +57,8 @@ export class FakeProposals {
     return full;
   }
   settle({ p, state, error = null, note }: { p: Proposal; state: string; error?: string | null; note?: string }) {
+    if (state === 'approved' || state === 'rejected') this.settleContext(p, state === 'approved');
+    if (state === 'withdrawn') p.changes?.forEach((change) => delete change.before);
     p.state = state;
     p.error = error;
     if (note) p.note = note;
@@ -73,7 +76,31 @@ export class FakeProposals {
     return this.failApply.get(p.id) ?? (p.kind === 'hang' ? this.host.hang(p, place) : null);
   }
   view(p: Proposal): Proposal {
-    return p.kind === 'hang' ? this.host.previewHang(p) : p;
+    if (p.kind === 'hang') return this.host.previewHang(p);
+    if (WAITING.has(p.state) || p.state === 'applying') {
+      return { ...p, changes: p.changes?.map((change) => this.contextChange(change)) };
+    }
+    return p;
+  }
+
+  private contextChange(change: NonNullable<Proposal['changes']>[number], applyBy?: string) {
+    const { kind, agent, file, after } = change;
+    if (kind !== 'context') return change;
+    const baseline = change.before ?? (this.host.sessions().has(agent) ? '' : undefined);
+    if (file === 'rules') {
+      const workspace = identOf(agent).workspace;
+      const before = this.rulesText.get(workspace) ?? baseline;
+      if (applyBy !== undefined && after !== undefined) this.rulesText.set(workspace, after);
+      return { ...change, before };
+    }
+    if (file !== 'role' && file !== 'base') return change;
+    const before = this.host.context.texts.get(agent)?.[file]?.text ?? baseline;
+    if (applyBy !== undefined && after !== undefined) this.host.context.keep(agent, { [file]: after }, applyBy);
+    return { ...change, before };
+  }
+
+  private settleContext(p: Proposal, approved: boolean) {
+    if (p.changes) p.changes = p.changes.map((change) => this.contextChange(change, approved ? (p.requested_by ?? '') : undefined));
   }
   /** An approve whose apply failed: open again with the sentence, nothing settled. */
   notApplied(p: Proposal, why: string) {

@@ -205,8 +205,9 @@ func namesOf(items []*Prop) map[string]bool {
 // step is what a doer is given: the change, the transaction the database changes are made in, and what to do after the last step.
 type step struct {
 	*Prop
-	tx    *sql.Tx
-	after *[]func() string
+	tx     *sql.Tx
+	after  *[]func() string
+	before map[string]int64
 }
 
 // approver is the owner who decided the proposal.
@@ -251,6 +252,15 @@ func stepsOf(prop *Prop) []*Prop {
 	return []*Prop{prop}
 }
 
+func (e *Env) runApproved(prop *Prop) (bool, string, error) {
+	answered := e.answered(prop)
+	ok, said, err := e.run(answered)
+	if ok && err == nil {
+		prop.previous = answered.previous
+	}
+	return ok, said, err
+}
+
 // run carries out a proposal. A step that is refused or fails puts back everything the steps before it did; a diff says which step and why.
 func (e *Env) run(prop *Prop) (bool, string, error) {
 	isBundle := prop.kind() == bundle
@@ -269,6 +279,7 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 	}
 	var after []func() string
 	var said []string
+	before := make(map[int]map[string]int64)
 	fail := func(err error) (bool, string, error) {
 		snap.undo(tx, e.DB, e.logf)
 		return false, "", err
@@ -286,7 +297,11 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 		if doer == nil {
 			return fail(fmt.Errorf("no applier for %s", item.kind()))
 		}
-		ok, text, err := doer(e, step{cur, tx, &after})
+		current := step{Prop: cur, tx: tx, after: &after}
+		if item.kind() == "context" {
+			current.before = make(map[string]int64)
+		}
+		ok, text, err := doer(e, current)
 		if err != nil && team.IsRefusal(err) { // a name taken, a value refused: an answer to the change, not a failure
 			ok, text, err = false, err.Error(), nil
 		}
@@ -301,6 +316,9 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 			return false, fmt.Sprintf("step %d of %d (%s %s) failed: %s Nothing was changed: the steps before it were put back.",
 				n+1, len(items), kindWord(item.kind()), item.str("agent"), text), nil
 		}
+		if len(current.before) != 0 {
+			before[n] = current.before
+		}
 		said = append(said, text)
 	}
 	added, err := addedAgents(tx, e.DB)
@@ -313,6 +331,7 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 		snap.restore()
 		return false, "", err
 	}
+	prop.previous = before
 	var notes string
 	for _, fn := range after {
 		notes += fn()

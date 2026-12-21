@@ -26,6 +26,10 @@ type Instruction struct {
 
 const instructionCols = "id, owner, part, text, actor, approver, at"
 
+type instructionReader interface {
+	QueryRow(query string, args ...any) *sql.Row
+}
+
 func scanInstruction(s interface{ Scan(...any) error }) (Instruction, error) {
 	var in Instruction
 	err := s.Scan(&in.ID, &in.Owner, &in.Part, &in.Text, &in.Actor, &in.Approver, &in.At)
@@ -33,7 +37,7 @@ func scanInstruction(s interface{ Scan(...any) error }) (Instruction, error) {
 }
 
 // CurrentInstruction is the version of owner's part in force, nil when it has none.
-func CurrentInstruction(q Q, owner, part string) (*Instruction, error) {
+func CurrentInstruction(q instructionReader, owner, part string) (*Instruction, error) {
 	in, err := scanInstruction(q.QueryRow("SELECT "+instructionCols+" FROM instructions WHERE owner = ? AND part = ? ORDER BY id DESC LIMIT 1",
 		owner, part))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -43,6 +47,16 @@ func CurrentInstruction(q Q, owner, part string) (*Instruction, error) {
 		return nil, err
 	}
 	return &in, nil
+}
+
+// InstructionTextByID reads a recorded version. ID zero records that no version was in force.
+func InstructionTextByID(q Q, id int64, part string) (string, error) {
+	if id == 0 {
+		return "", nil
+	}
+	var text string
+	err := q.QueryRow("SELECT text FROM instructions WHERE id = ? AND part = ?", id, part).Scan(&text)
+	return text, err
 }
 
 // InstructionText is the text of owner's part in force, "" for none.
@@ -114,7 +128,7 @@ func LastInstructionID(q Q, at int64) (int64, error) {
 }
 
 // InstructionOwner is the key that keeps agent's part: agent itself, or for rules its workspace.
-func InstructionOwner(q Q, agent, part string) (string, error) {
+func InstructionOwner(q instructionReader, agent, part string) (string, error) {
 	if part != PartRules {
 		return agent, nil
 	}

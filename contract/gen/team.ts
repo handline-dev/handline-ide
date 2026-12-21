@@ -73,7 +73,7 @@ export type Proposal = {
     diff: string;
     /** Context only: the instruction it replaces, role, base or rules. */
     file?: string;
-    /** Context only: the file's whole text in force now, "" for none yet. Set only while the proposal waits (open, applying) and the agent exists; a client diffs it against `after`. */
+    /** Context only: the file's whole text in force while waiting, at rejection, or just before an approved step applied. An empty string means no previous text. Omitted when the previous text is unknown. A client diffs it against `after` and renders it as plain text. */
     before?: string;
     /** Context only: the whole text approving sets, trimmed as it is kept. Text from an agent: draw as plain text. */
     after?: string;

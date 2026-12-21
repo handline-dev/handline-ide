@@ -405,6 +405,10 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		finish("ROLLBACK")
 		return false, err.Error(), nil
 	}
+	if call == "rejected" {
+		prop.rememberRejectedInstructions(decisionReader{conn})
+		e.keepProposalContext(prop, "rejected")
+	}
 	prop.set("state", call)
 	prop.pop("error")
 	verdict := note
@@ -502,7 +506,7 @@ func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, er
 		}
 		return true, said, nil
 	}
-	ok, said, err := e.run(e.answered(prop))
+	ok, said, err := e.runApproved(prop)
 	if err != nil {
 		return false, "", err
 	}
@@ -551,6 +555,7 @@ func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string,
 		return false, said, nil
 	}
 	prop.set("state", "applied")
+	e.keepProposalContext(prop, "approved")
 	prop.set("applied", time.Now().Unix())
 	prop.pop("error")
 	if err := e.save(prop); err != nil {

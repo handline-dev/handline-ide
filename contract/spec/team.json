@@ -194,7 +194,7 @@
         },
         "before": {
          "type": "string",
-         "description": "Context only: the file's whole text in force now, \"\" for none yet. Set only while the proposal waits (open, applying) and the agent exists; a client diffs it against `after`."
+         "description": "Context only: the file's whole text in force while waiting, at rejection, or just before an approved step applied. An empty string means no previous text. Omitted when the previous text is unknown. A client diffs it against `after` and renders it as plain text."
         },
         "after": {
          "type": "string",

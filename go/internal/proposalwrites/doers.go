@@ -458,9 +458,14 @@ func (e *Env) doContext(p step) (bool, string, error) {
 		if err != nil {
 			return false, "", err
 		}
+		version, err := instructionVersionID(p.tx, owner, t[0])
+		if err != nil {
+			return false, "", err
+		}
 		if _, err := db.SetInstruction(p.tx, owner, t[0], t[1], p.str("requested_by"), approver, time.Now().Unix()); err != nil {
 			return false, "", err
 		}
+		p.before[t[0]] = version
 		names[i] = t[0]
 	}
 	return true, fmt.Sprintf("%s: %s replaced, from its next launch", addr.Ref(agent), strings.Join(names, ", ")), nil

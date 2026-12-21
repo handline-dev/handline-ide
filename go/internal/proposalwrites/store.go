@@ -55,7 +55,10 @@ func contains(xs []string, x string) bool {
 }
 
 // Prop is one proposal as its file holds it, in file order.
-type Prop struct{ pairs []yamlcompat.Pair }
+type Prop struct {
+	pairs    []yamlcompat.Pair
+	previous map[int]map[string]int64
+}
 
 func (p *Prop) get(k string) any {
 	for _, x := range p.pairs {
@@ -106,7 +109,7 @@ func (p *Prop) pop(k string) {
 	}
 }
 
-func (p *Prop) clone() *Prop { return &Prop{append([]yamlcompat.Pair(nil), p.pairs...)} }
+func (p *Prop) clone() *Prop { return &Prop{pairs: append([]yamlcompat.Pair(nil), p.pairs...)} }
 
 func (p *Prop) id() string   { return p.str("id") }
 func (p *Prop) kind() string { return p.str("kind") }
@@ -228,7 +231,7 @@ func parseProp(text string) (*Prop, bool, error) {
 	if err != nil || !isMap {
 		return nil, false, err
 	}
-	return &Prop{pairs}, true, nil
+	return &Prop{pairs: pairs}, true, nil
 }
 
 // listing is every proposal that can be read; a file that cannot be is left out.

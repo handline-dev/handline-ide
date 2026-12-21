@@ -2,6 +2,7 @@
 // the connections and the event log; this class reaches them through `Host`.
 import type { Actor, Caller, HangPlace, Notifications, Prompt, Proposal, TerminalRun, Timestamp, Topic } from '@handline/contract';
 import { FakeProposals } from '#src/proposals.ts';
+import type { FakeAgentContext } from '#src/agentcontext.ts';
 import { BANNER, PROMPT_LINES } from '#src/fixtures.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { outputFor, snapshotOf } from '#src/bytes.ts';
@@ -10,6 +11,7 @@ import { promptTitle } from '#src/promptrows.ts';
 import { row, tid, view, visible, type Session, type TaskCounter } from '#src/session.ts';
 
 export interface Host {
+  context: FakeAgentContext;
   iso(): Timestamp;
   /** Hangs what an allowed hang proposal asked for in its office: why it cannot, or null. */
   hang(p: Proposal, place?: HangPlace): string | null;

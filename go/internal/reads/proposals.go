@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/secrets"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -113,18 +114,18 @@ func (p proposal) shownAgent() string {
 	return p.text("agent")
 }
 
-// dryRun is whether a view's open retire steps say what their apply would meet (retireStep), which asks git: the watcher's scan, whose
-// events leave the changes out, does not.
-type dryRun bool
+// proposalDetails controls whether a view includes changes and checks the worktrees an open retire step would meet.
+type proposalDetails int
 
 const (
-	withDryRun    dryRun = true
-	withoutDryRun dryRun = false
+	summaryOnly proposalDetails = iota
+	withoutDryRun
+	withDryRun
 )
 
 func (e *Env) proposalView(p proposal) map[string]any { return e.proposalViewOf(p, withDryRun) }
 
-func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
+func (e *Env) proposalViewOf(p proposal, details proposalDetails) map[string]any {
 	v := map[string]any{"id": p.wireID, "kind": p.text("kind"), "agent": p.shownAgent(), "title": e.titleOf(p), "diff": p.diff(),
 		"subject": p.subject(), "state": p.state, "created": ts(p.created), "settled": nil, "error": nil}
 	switch p.state {
@@ -168,6 +169,28 @@ func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
 	if n, _ := p.get("comment").(int64); n > 0 {
 		v["comment"] = n
 	}
+	if asked := p.asked(); len(asked) > 0 && p.text("kind") != "bundle" {
+		v["asked"] = asked
+	}
+	if p.text("kind") == "run" {
+		v["run"] = e.runView(p)
+	}
+	if p.text("kind") == "secret" {
+		v["secret"] = e.secretView(p)
+	}
+	if p.text("kind") == "hang" {
+		v["hang"] = e.hangView(p)
+	}
+	if p.text("kind") == "bundle" {
+		bundleCard(p, v)
+	}
+	if details != summaryOnly {
+		v["changes"] = e.changes(p, details == withDryRun)
+	}
+	return v
+}
+
+func (p proposal) asked() map[string]any {
 	asked := map[string]any{}
 	for _, k := range []string{"vendor", "model", "effort", "team", "repo", "to"} {
 		if p.truthy(k) {
@@ -188,23 +211,7 @@ func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
 		}
 		asked["resets"] = resets
 	}
-	if len(asked) > 0 && p.text("kind") != "bundle" {
-		v["asked"] = asked
-	}
-	if p.text("kind") == "run" {
-		v["run"] = e.runView(p)
-	}
-	if p.text("kind") == "secret" {
-		v["secret"] = e.secretView(p)
-	}
-	if p.text("kind") == "hang" {
-		v["hang"] = e.hangView(p)
-	}
-	if p.text("kind") == "bundle" {
-		bundleCard(p, v)
-	}
-	v["changes"] = e.changes(p, dry)
-	return v
+	return asked
 }
 
 // bundleCard puts on v what a bundle's card shows beside its changes: saw, the lines of what the lead saw, and follows, the case it
@@ -230,11 +237,14 @@ func bundleCard(p proposal, v map[string]any) {
 	v["follows"] = map[string]any{"name": name, "title": title}
 }
 
-// changes is Proposal.changes: each step in the order it is applied, a context step once per file with the text it sets and, while the
-// proposal waits, the text in force now.
-func (e *Env) changes(p proposal, dry dryRun) []any {
+// changes is Proposal.changes: each step in apply order, a context step once per file with the text it sets and the version it compares to.
+func (e *Env) changes(p proposal, dry bool) []any {
 	out := []any{}
-	for _, it := range p.steps() {
+	var previous map[int]map[string]int64
+	if (p.state == "approved" || p.state == "rejected") && (p.text("kind") == "context" || p.text("kind") == "bundle") {
+		previous = protected.New(e.Home).ProposalContext(p.text("id"), p.subject(), p.state)
+	}
+	for step, it := range p.steps() {
 		kind, agent, lines := it.text("kind"), it.text("agent"), changeLines(it)
 		keys, vals := it.sets()
 		if kind != "context" || len(keys) == 0 {
@@ -260,6 +270,11 @@ func (e *Env) changes(p proposal, dry dryRun) []any {
 			}
 			if key != "" && slices.Contains(team.InstructionParts, file) {
 				if before, ok := e.instructionNow(key, file); ok {
+					c["before"] = before
+				}
+			}
+			if id, ok := previous[step][file]; ok {
+				if before, err := db.InstructionTextByID(e.DB, id, file); err == nil {
 					c["before"] = before
 				}
 			}
@@ -408,13 +423,17 @@ func (e *Env) ProposalView(pid string) map[string]any {
 }
 
 // ProposalList is every proposal proposal.list can show, as it shows it, in no bound and by wire id: what a change in the store is told from.
-func (e *Env) ProposalList() []map[string]any {
+func (e *Env) ProposalList(includeChanges bool) []map[string]any {
 	ps := e.proposals()
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].wireID < ps[j].wireID })
 	out := make([]map[string]any, 0, len(ps))
 	seen := map[int64]int{}
+	details := summaryOnly
+	if includeChanges {
+		details = withoutDryRun
+	}
 	for _, p := range ps {
-		v := e.proposalViewOf(p, withoutDryRun)
+		v := e.proposalViewOf(p, details)
 		if at, dup := seen[p.wireID]; dup { // two files with one id: the later one stands, in the earlier one's place
 			out[at] = v
 			continue
