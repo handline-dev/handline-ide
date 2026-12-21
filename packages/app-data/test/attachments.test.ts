@@ -168,6 +168,7 @@ describe('uploadFolder', () => {
     const got = await uploadFolder({
       call,
       name: 'notes',
+      draft: 'folder-draft-key',
       files: [
         { path: 'notes/a.md', file: file(CHUNK + 1), mime: 'text/plain' },
         { path: 'notes/sub/b.md', file: file(3), mime: 'text/plain' },
@@ -175,11 +176,11 @@ describe('uploadFolder', () => {
       onProgress: (s) => seen.push(s),
     });
     expect(got).toMatchObject({ id: 'd1', files: 2 });
-    expect(calls.map(([m, p]) => [m, p.folder, p.rel_path, p.offset ?? 0])).toEqual([
-      ['attachment.folder', undefined, undefined, 0],
-      ['attachment.put', 'd1', 'a.md', 0],
-      ['attachment.put', undefined, undefined, CHUNK],
-      ['attachment.put', 'd1', 'sub/b.md', 0],
+    expect(calls.map(([m, p]) => [m, p.draft, p.folder, p.rel_path, p.offset ?? 0])).toEqual([
+      ['attachment.folder', 'folder-draft-key', undefined, undefined, 0],
+      ['attachment.put', undefined, 'd1', 'a.md', 0],
+      ['attachment.put', undefined, undefined, undefined, CHUNK],
+      ['attachment.put', undefined, 'd1', 'sub/b.md', 0],
     ]);
     expect(seen.at(-1)).toBe(CHUNK + 4);
   });

@@ -97,4 +97,17 @@ describe('an answer kept until the daemon answered it', () => {
     await new KeptAnswers(store, newId).resend(failing(lost), () => expect.unreachable());
     expect(store.read()).toHaveLength(1);
   });
+
+  it('skips a discarded message even when it was already loaded for replay', async () => {
+    const store = storage();
+    const before = new KeptAnswers(store, newId);
+    await before.call(failing(lost), 'chat.send', { agent: 'a', body: 'discard me', request_id: 'message' }).catch(() => {});
+    const next = new KeptAnswers(store, newId);
+    next.abandon('message');
+    await next.resend(
+      () => expect.unreachable('discarded message was replayed'),
+      () => expect.unreachable(),
+    );
+    expect(store.read()).toEqual([]);
+  });
 });

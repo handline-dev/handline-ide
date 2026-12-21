@@ -1,6 +1,7 @@
 // The operation id of a message belongs to the message, not its text: each send makes one, and a retry of a failed row sends the
 // row's own, which a refusal made anew (chat-writes). Two messages with the same text are two operations.
 import type { ChatMessage, Receipt } from '@handline/client';
+import type { DraftKey } from '#src/kept-files.ts';
 
 export const newOperationId = () => `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
@@ -16,9 +17,20 @@ export interface Operation {
   message: ChatMessage;
   delivery?: Delivery;
   task?: SendTask;
+  attachmentDrafts?: DraftKey[];
+}
+const draftTransfers = new Map<string, DraftKey[]>();
+export function transferDrafts(op: string, drafts: DraftKey[]) {
+  if (drafts.length) draftTransfers.set(op, drafts);
+}
+export function takeDraftTransfer(op: string) {
+  const drafts = draftTransfers.get(op);
+  draftTransfers.delete(op);
+  return drafts;
 }
 /** The operation of each row a send put in the cache, by the row's provisional id. */
 const ops = new Map<number, Operation>();
+export const discardingRows = new Set<number>();
 const heard = new Set<(o: Operation, now: 'kept' | 'gone') => void>();
 /** Hears each operation as it is remembered or changed, and once more when it is gone; returns the way to stop. */
 export function onOperation(f: (o: Operation, now: 'kept' | 'gone') => void): () => void {
@@ -33,7 +45,9 @@ export function rememberOperation(o: Operation): void {
 }
 /** The messages to an agent that did not go and were neither sent again nor discarded: the daemon has none of them, so a read adds them. */
 export const failedTo = (daemon: string, agent: string): ChatMessage[] =>
-  [...ops.values()].filter((o) => o.daemon === daemon && o.message.to === agent && o.message.state === 'failed').map((o) => o.message);
+  [...ops.values()]
+    .filter((o) => o.daemon === daemon && o.message.to === agent && o.message.state === 'failed' && !discardingRows.has(o.message.id))
+    .map((o) => o.message);
 export const operationOf = (row: number) => ops.get(row);
 export const forgetOperation = (op: string) => {
   for (const [row, x] of ops) if (x.op === op) forgetRow(row);

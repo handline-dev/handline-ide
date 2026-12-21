@@ -11,7 +11,7 @@ import {
   type QueryClient,
   type UseInfiniteQueryResult,
 } from '@tanstack/react-query';
-import { toRefs } from '@handline/app-core/shared';
+import { toRefs, type Store } from '@handline/app-core/shared';
 import { useStore } from '@handline/app-react';
 import type { ChatMessage, Task, TranscriptItem, Working } from '@handline/client';
 import { mapChat, NOT_WORKING, withTasks, type ChatPage, type ChatPages } from '#src/chat-events.ts';
@@ -20,7 +20,18 @@ import { useOrLost } from '#src/lost.ts';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { qk } from '#src/reads.ts';
 import { rememberAttachment } from '#src/attachments.ts';
-import { failedTo, forgetRow, newOperationId, operationOf, type Delivery, type SendTask } from '#src/send-ops.ts';
+import {
+  discardingRows,
+  failedTo,
+  forgetRow,
+  newOperationId,
+  operationOf,
+  transferDrafts,
+  type Delivery,
+  type SendTask,
+} from '#src/send-ops.ts';
+import { takeUploadedDrafts } from '#src/attachment-drafts/ownership.ts';
+import { discardDrafts } from '#src/attachment-drafts/discard.ts';
 import { useDirectory } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
@@ -149,9 +160,28 @@ export function useChatServed(): boolean {
   return served && open;
 }
 
+function discardChatOperation(row: number, store: Store, restore: () => void): void {
+  const operation = operationOf(row);
+  if (!operation) return;
+  store.client.abandon?.(operation.op);
+  if (!operation.attachmentDrafts?.length) return forgetRow(row);
+  discardingRows.add(row);
+  void discardDrafts({ store, daemon: operation.daemon, drafts: operation.attachmentDrafts }).then(
+    () => {
+      forgetRow(row);
+      discardingRows.delete(row);
+    },
+    () => {
+      discardingRows.delete(row);
+      restore();
+    },
+  );
+}
+
 /** The ready-made verbs of a conversation. A refused send stays as a `failed` row: Retry sends its text again, Discard drops it. */
 export function useChatActions(agent: string) {
   const qc = useQueryClient();
+  const store = useStore();
   const { daemon } = useData();
   const send = useWrite('chat.send', agent);
   const dir = useDirectory();
@@ -190,7 +220,8 @@ export function useChatActions(agent: string) {
     parentItem?: number;
     quote?: string;
     task?: SendTask;
-  }) =>
+  }) => {
+    transferDrafts(op, takeUploadedDrafts(daemon, attachments));
     send.mutate({
       agent: to,
       body: toRefs(dir, body),
@@ -202,6 +233,7 @@ export function useChatActions(agent: string) {
       ...(task ? { task } : {}),
       request_id: op,
     });
+  };
   return {
     /** `parent` replies to a message, `parent_item` to one of the agent's own replies; `to` is another agent's chat. */
     send: (
@@ -229,9 +261,11 @@ export function useChatActions(agent: string) {
         task: opts?.task,
       }),
     retry: (id: number) => {
+      if (discardingRows.has(id)) return;
       const m = failed(id);
       if (!m) return;
       const was = operationOf(id);
+      if (was) transferDrafts(was.op, was.attachmentDrafts ?? []);
       m.attachments?.forEach(rememberAttachment); // the new row shows them, and keeps them for another retry
       rows((x) => x.id !== id);
       post({
@@ -247,8 +281,9 @@ export function useChatActions(agent: string) {
       });
     },
     discard: (id: number) => {
+      if (discardingRows.has(id)) return;
       rows((x) => x.id !== id);
-      forgetRow(id);
+      discardChatOperation(id, store, () => void qc.invalidateQueries({ queryKey: qk.chatPage(daemon, agent) }));
     },
     /** Writes a queued message to the agent now; its receipt goes to sent. */
     sendNow: (request: number) => sendNow.mutate({ request }),

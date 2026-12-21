@@ -6,7 +6,16 @@ import { isCommandLine } from '@handline/app-core/shared';
 import { classify, sentence } from '#src/errors.ts';
 import { edit, type Ctx } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
-import { forgetOperation, laterReceipt, newOperationId, operationOf, rememberOperation, type SendTask } from '#src/send-ops.ts';
+import {
+  forgetOperation,
+  laterReceipt,
+  newOperationId,
+  operationOf,
+  rememberOperation,
+  takeDraftTransfer,
+  transferDrafts,
+  type SendTask,
+} from '#src/send-ops.ts';
 import { mapChat, patchMessage, type ChatPages } from '#src/chat-events.ts';
 import type { Patch } from '#src/write-spec.ts';
 
@@ -111,7 +120,8 @@ export const chatWrites: Record<string, Patch> = {
         parentItem: text == null ? null : { id: parent_item!, text: [...text].slice(0, 300).join('') },
         quote,
       });
-      if (request_id) rememberOperation({ daemon: c.d, op: request_id, message: row, delivery, task });
+      if (request_id)
+        rememberOperation({ daemon: c.d, op: request_id, message: row, delivery, task, attachmentDrafts: takeDraftTransfer(request_id) });
       // Only the chat of the agent it is said to: another agent's chat must not show it.
       editChat(c, agent, (d) => mapChat(d, (page, i) => (i === 0 ? { ...page, messages: [...page.messages, row] } : page)));
     },
@@ -136,6 +146,7 @@ export const chatWrites: Record<string, Patch> = {
       const was = operationOf(c.row);
       if (!was) return null;
       was.message.attachments?.forEach(rememberAttachment);
+      transferDrafts(was.op, was.attachmentDrafts ?? []);
       editChat(c, sendParams(p).agent, (d) => mapChat(d, (page) => ({ ...page, messages: page.messages.filter((m) => m.id !== c.row) })));
       return { ...sendParams(p), request_id: was.op };
     },

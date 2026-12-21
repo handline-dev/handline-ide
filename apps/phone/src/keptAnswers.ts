@@ -43,6 +43,10 @@ export class KeptAnswers {
     this.store.write(this.store.read().filter((x) => x.params.request_id !== id));
   }
 
+  abandon(id: string): void {
+    this.drop(id);
+  }
+
   /** Keeps an answer from its press on, also while it waits behind another write; returns it with the operation id it goes with. */
   pressed<M extends MethodName>(method: M, params: CallParams<M>): CallParams<M> {
     if (!ANSWERS.has(method)) return params;
@@ -74,6 +78,7 @@ export class KeptAnswers {
   /** Sends what an earlier run left, in its order, once; `refused` hears each the daemon would not take. */
   async resend(call: Call, refused: (e: unknown) => void): Promise<void> {
     for (const { method, params } of this.left.splice(0)) {
+      if (!this.store.read().some((entry) => entry.params.request_id === params.request_id)) continue;
       try {
         await this.settled(call(method, params as unknown as CallParams<typeof method>), params.request_id);
       } catch (e) {

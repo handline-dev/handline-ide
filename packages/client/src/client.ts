@@ -273,6 +273,8 @@ export class DaemonClient extends SessionControl {
   /** Set by an app that keeps the person's writes on the device until the daemon answered: told of each at its press, before it waits its
    *  turn, it returns the params to send. */
   pressed?: <M extends MethodName>(method: M, params: CallParams<M>) => CallParams<M>;
+  /** Stops a discarded unanswered write from being replayed by the app on its next launch. */
+  abandon?: (requestId: string) => void;
 
   /** Calls a method. Writes get a request_id here unless the caller gave one. */
   async call<M extends MethodName>(method: M, params: CallParams<M>): Promise<Methods[M]['result']> {

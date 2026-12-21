@@ -72,6 +72,7 @@ export type Upload = {
   onProgress?: (sent: number, total: number) => void;
   signal?: { aborted: boolean };
   into?: { folder: string; rel_path: string };
+  draft?: string;
 };
 
 export async function uploadImage(upload: Upload): Promise<Attachment> {
@@ -80,7 +81,7 @@ export async function uploadImage(upload: Upload): Promise<Attachment> {
 
 /** A file dropped on a shell or command window on another machine: sent to that machine (attachment.put, destination drop) and
  * answered with its path there. */
-export async function uploadDrop(upload: Omit<Upload, 'into'> & { terminal: string }): Promise<string> {
+export async function uploadDrop(upload: Omit<Upload, 'into' | 'draft'> & { terminal: string }): Promise<string> {
   const { terminal, ...rest } = upload;
   return (await putChunks(rest, { destination: 'drop', terminal })).path!;
 }
@@ -89,7 +90,7 @@ type Put = { upload: string; received: number; attachment?: Attachment; path?: s
 
 /** The chunks of one file, `every` sent with each; resolves with the last reply, the one that names the attachment or the path. */
 async function putChunks(
-  { call, file, name, mime, onProgress = () => {}, signal, into }: Upload,
+  { call, file, name, mime, onProgress = () => {}, signal, into, draft }: Upload,
   every: Record<string, string>,
 ): Promise<Put> {
   const bytes = file.size;
@@ -105,6 +106,7 @@ async function putChunks(
       data,
       ...every,
       ...(offset ? { offset } : (into ?? {})),
+      ...(!offset && !upload && !into && draft ? { draft } : {}),
       ...(upload ? { upload } : {}),
       request_id: newOperationId(),
     };
@@ -138,15 +140,20 @@ export async function uploadFolder({
   files,
   onProgress = () => {},
   signal,
+  draft,
 }: {
   call: Call;
   name: string;
   files: { path: string; file: Blob; mime: Mime }[];
   onProgress?: (sent: number, total: number) => void;
   signal?: { aborted: boolean };
+  draft?: string;
 }): Promise<Attachment> {
   const total = files.reduce((n, f) => n + f.file.size, 0);
-  const opened = (await call('attachment.folder', { name, request_id: newOperationId() })) as { attachment: Attachment };
+  if (signal?.aborted) throw new Error('cancelled');
+  const opened = (await call('attachment.folder', { name, ...(draft ? { draft } : {}), request_id: newOperationId() })) as {
+    attachment: Attachment;
+  };
   let folder = opened.attachment;
   let done = 0;
   try {
@@ -170,7 +177,7 @@ export async function uploadFolder({
     }
   } catch (e) {
     // A failed folder is not kept half full: a retry opens a fresh one.
-    await call('attachment.remove', { id: folder.id, request_id: newOperationId() }).catch(() => {});
+    if (!draft) await call('attachment.remove', { id: folder.id, request_id: newOperationId() }).catch(() => {});
     throw e;
   }
   return folder;
@@ -185,7 +192,7 @@ export function useUploadImage() {
 /** `uploadDrop` through the write door. */
 export function useUploadDrop() {
   const put = useWrite('attachment.put');
-  return (upload: Omit<Upload, 'call' | 'into'> & { terminal: string }) =>
+  return (upload: Omit<Upload, 'call' | 'into' | 'draft'> & { terminal: string }) =>
     uploadDrop({ ...upload, call: (_m, p) => put.mutateAsync(p as never) });
 }
 

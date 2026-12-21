@@ -3,22 +3,10 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect } from 'react';
 import { ActionSheetIOS } from 'react-native';
-import {
-  atMost,
-  dropAllKept,
-  dropKept,
-  keepAdded,
-  MAX_PER_MESSAGE,
-  takeKept,
-  useData,
-  useImageDrafts,
-  type ImageSource,
-} from '@handline/app-data';
+import { atMost, MAX_PER_MESSAGE, takeKept, useData, useDraftOwnership, useImageDrafts, type ImageSource } from '@handline/app-data';
 import { blobAt, dataUriOf } from '#src/port.ts';
 import { notice } from '#src/ui/toasts.ts';
 
-/** By box: each shown picture's entry among the kept files. */
-const entries = new Map<string, Map<number, string>>();
 const restored = new Set<string>();
 type Added = ImageSource & { blob: File };
 
@@ -61,27 +49,23 @@ export const tellTooMany = () => notice(atMost('images'));
 /** The pictures persisted for this composer and cluster. */
 export function usePictures(name: string) {
   const box = `${useData().daemon}/${name}`;
-  const up = useImageDrafts({ agent: box, onRefused: notice });
-  const kept = entries.get(box) ?? new Map<number, string>();
-  entries.set(box, kept);
-  const add = (list: Added[], how?: { restored: boolean }) =>
-    up.add(list, how).forEach((key, i) => {
-      const { name, blob: file } = list[i];
-      kept.set(key, keepAdded(box, { kind: 'file', name, files: [{ path: name, file }] }));
-    });
+  const up = useImageDrafts({ agent: box, box, onRefused: notice });
+  const ownership = useDraftOwnership(box);
+  const { daemon } = useData();
   useEffect(() => {
     if (restored.has(box)) return;
     restored.add(box);
-    void takeKept(box).then(async (back) => {
-      const files = back.flatMap((d) => d.files.map((f) => f.file));
+    void takeKept(box, daemon).then(async (back) => {
+      for (const item of back) if (!item.files.length) void ownership.remove(item.entry);
+      const files = back.flatMap((item) => item.files.map(({ file }) => ({ blob: file, entry: item.entry })));
       const list = await Promise.all(
-        files.map(async (blob) => ({ blob, name: blob.name, mime: blob.type, preview: await dataUriOf(blob) })),
+        files.map(async ({ blob, entry }) => ({ blob, entry, name: blob.name, mime: blob.type, preview: await dataUriOf(blob) })),
       );
-      add(list, { restored: true });
+      up.add(list, { restored: true });
     });
-    // add reads this render's hooks; it runs once for a box
+    // The restore runs once for a box.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [box]);
+  }, [box, daemon]);
   return {
     drafts: up.drafts,
     ids: up.ids,
@@ -94,21 +78,12 @@ export function usePictures(name: string) {
       const room = MAX_PER_MESSAGE - up.now();
       if (room <= 0) return tellTooMany();
       try {
-        add(await Promise.all((await picked(room)).map(added)));
+        up.add(await Promise.all((await picked(room)).map(added)));
       } catch (e) {
         notice(e instanceof Error ? e.message : String(e));
       }
     },
-    remove: (key: number) => {
-      const id = kept.get(key);
-      if (id) dropKept(box, id);
-      kept.delete(key);
-      up.remove(key);
-    },
-    clear: () => {
-      kept.clear();
-      void dropAllKept(box);
-      up.clear();
-    },
+    remove: up.remove,
+    clear: up.clear,
   };
 }

@@ -7,6 +7,7 @@ import { createBridge, resume, resync } from '#src/bridge.ts';
 import { placesHeld } from '#src/chat.ts';
 import { port } from '#src/port.ts';
 import { retryDelay, retryRead } from '#src/errors.ts';
+import { drainAttachmentDiscards } from '#src/attachment-drafts/discard.ts';
 
 interface Data {
   daemon: string;
@@ -63,6 +64,7 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
       patches: () => store.client.hello?.capabilities.patches === true,
     });
     const offs = [
+      drainAttachmentDiscards(store, daemonId),
       store.client.onEvent((e) => bridge.push(e)),
       store.client.onGap(() => resync(queries, daemonId)),
       store.client.onResume((r) => {

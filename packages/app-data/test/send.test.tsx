@@ -4,7 +4,7 @@ import { setup } from '@handline/fake-daemon/helpers';
 import { RpcError } from '@handline/client';
 import { Store } from '@handline/app-core/shared';
 import { rememberAttachment } from '#src/attachments.ts';
-import { keepData, makeQueryClient, restoreKept, useChat, useChatActions } from '#src/index.ts';
+import { keepData, makeQueryClient, restoreKept, useChat, useChatActions, useImageDrafts } from '#src/index.ts';
 import { forgetRow } from '#src/send-ops.ts';
 import { DAEMON, mount, probe, unmount, until } from '#test/harness.tsx';
 
@@ -147,6 +147,34 @@ describe('send as one operation with a receipt', () => {
       act(() => v.get().act.retry(id));
       await until(() => rows('look').length === 1 && rows('look')[0].id !== id, 'its new row');
     }
+  });
+
+  it('keeps a draft through a failed send and retry, then gives it back on Discard', async () => {
+    const { client, daemon } = setup();
+    const store = new Store(client);
+    await store.start();
+    const v = probe(() => ({
+      chat: useChat(AUD),
+      actions: useChatActions(AUD),
+      box: useImageDrafts({ box: 'discard-row', anyFile: true }),
+    }));
+    await mount(store, v.node);
+    await until(() => v.get().chat.status === 'ready', 'the conversation');
+    act(() => void v.get().box.add([{ blob: new Blob(['x']), name: 'note.txt', mime: 'text/plain', preview: '' }]));
+    await until(() => v.get().box.ids.length === 1, 'the uploaded file');
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no' });
+    act(() => {
+      v.get().actions.send('discard me', { attachments: v.get().box.ids });
+      v.get().box.clear();
+    });
+    const failed = () => v.get().chat.messages.find((message) => message.body === 'discard me' && message.state === 'failed');
+    await until(failed, 'the first failed send');
+    const first = failed()!.id;
+    act(() => v.get().actions.retry(first));
+    await until(() => failed() && failed()!.id !== first, 'the failed retry');
+    expect(daemon.uploads.count).toBe(1);
+    act(() => v.get().actions.discard(failed()!.id));
+    await until(() => !failed() && daemon.uploads.count === 0, 'the row and its upload discarded');
   });
 
   it('a send whose answer was lost is retried under the same operation id, so it cannot go twice', async () => {

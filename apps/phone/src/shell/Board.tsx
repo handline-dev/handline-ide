@@ -28,6 +28,7 @@ class PhoneClient extends DaemonClient {
     super({ client: 'ios', connect: () => connect(cluster), newRequestId: newId });
     this.kept = new KeptAnswers(storeOf(cluster), newId);
     this.pressed = (m, p) => this.kept.pressed(m, p);
+    this.abandon = (id) => this.kept.abandon(id);
     void this.kept.resend(
       (m, p) => super.call(m, p),
       (e) => !isSettled(e) && notice(why(e)),
