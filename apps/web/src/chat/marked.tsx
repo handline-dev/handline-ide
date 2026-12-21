@@ -21,6 +21,8 @@ export function useMarked(box: string) {
   return {
     box,
     list,
+    /** How many there are at this moment, between renders too. */
+    now: () => held.get().list.length,
     /** Kept marks across the chips: where a picture marked next starts its numbers. */
     count: list.reduce((n, d) => n + keptMarks(d.marks).length, 0),
     add: (marked: MarkedPicture[]) => {

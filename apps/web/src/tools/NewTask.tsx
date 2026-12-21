@@ -5,7 +5,7 @@ import { ArrowRight, ChevronDown, Paperclip, Plus } from 'lucide-react';
 import { useKept } from '@handline/app-react';
 import { useContext, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { PaneAgent } from '#src/layout/openTab.tsx';
-import { FolderChip, UploadChip, useAttachments } from '#src/chat/attachments.tsx';
+import { FolderChip, tellTooMany, UploadChip, useAttachments } from '#src/chat/attachments.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
@@ -53,6 +53,7 @@ function NewTask({ agent, here, close }: { agent: string | null; here?: string; 
   const ready = !!to && !!title.trim() && attach.sendable;
   const send = () => {
     if (!to || !ready) return;
+    if (attach.over) return tellTooMany();
     const known = knownAttachments(attach.ids);
     const files = attach.ids.map((id) => ({ id, name: known.find((a) => a.id === id)?.name ?? '' }));
     giving.current = true;

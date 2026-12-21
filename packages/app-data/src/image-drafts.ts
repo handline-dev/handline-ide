@@ -3,7 +3,15 @@
 import type { Attachment } from '@handline/client';
 import { why } from '#src/errors.ts';
 import { keptState } from '#src/kept.ts';
-import { MAX_PER_MESSAGE, forgetAttachment, rememberAttachment, useUploadImage, whyNotFile, whyNotImage } from '#src/attachments.ts';
+import {
+  MAX_PER_MESSAGE,
+  atMost,
+  forgetAttachment,
+  rememberAttachment,
+  useUploadImage,
+  whyNotFile,
+  whyNotImage,
+} from '#src/attachments.ts';
 
 export interface ImageSource {
   blob: Blob;
@@ -35,11 +43,10 @@ const useHeld = keptState<Held>(() => ({ drafts: [], live: new Map() }));
  * `anyFile`: files of any type are taken too, not images alone (a non-image has an empty preview). `onRefused` is told why an add took
  * no more, once, as it happens: a refusal belongs to that add, so a later mount for the agent does not tell it again. */
 export function useImageDrafts({
-  max = MAX_PER_MESSAGE,
   agent,
   anyFile = false,
   onRefused,
-}: { max?: number; agent?: string; anyFile?: boolean; onRefused?: (why: string) => void } = {}) {
+}: { agent?: string; anyFile?: boolean; onRefused?: (why: string) => void } = {}) {
   const upload = useUploadImage();
   const held = useHeld(agent);
   const { drafts } = held.state;
@@ -69,8 +76,9 @@ export function useImageDrafts({
     );
   };
 
-  /** Adds and starts each source; answers the keys of those taken, in order (a refused one ends the list). */
-  const add = (sources: ImageSource[]): number[] => {
+  /** Adds and starts each source; answers the keys of those taken, in order (a refused one ends the list). `besides`: what else the message
+   * carries. `restored`: a draft kept from before, which comes back whole. */
+  const add = (sources: ImageSource[], { besides = 0, restored = false } = {}): number[] => {
     const keys: number[] = [];
     for (const src of sources) {
       const why = (anyFile ? whyNotFile : whyNotImage)({ type: src.mime, size: src.blob.size, name: src.name });
@@ -78,8 +86,8 @@ export function useImageDrafts({
         onRefused?.(why);
         return keys;
       }
-      if (live.size >= max) {
-        onRefused?.(`${max} ${anyFile ? 'files' : 'images'} at most`);
+      if (!restored && live.size + besides >= MAX_PER_MESSAGE) {
+        onRefused?.(atMost(anyFile ? 'files' : 'images'));
         return keys;
       }
       const key = nextKey++;
@@ -111,6 +119,8 @@ export function useImageDrafts({
     retry,
     remove,
     clear,
+    /** How many it holds at this moment, between renders too. */
+    now: () => held.get().drafts.length,
     /** Uploaded in full: the ids to name in the text. */
     ids: drafts.flatMap((d) => d.attachment?.id ?? []),
     /** Still going, or failed: the text waits. */

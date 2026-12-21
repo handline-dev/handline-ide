@@ -13,6 +13,8 @@ import { useWrite } from '#src/write.ts';
 export const CHUNK = 512 * 1024;
 export const MAX_IMAGE = 10 * 1024 * 1024;
 export const MAX_PER_MESSAGE = 20;
+/** What a person is told when a message would carry more. */
+export const atMost = (what: 'files' | 'images'): string => `${MAX_PER_MESSAGE} ${what} at most`;
 export const IMAGE_TYPES: Attachment['mime'][] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 const known = new Map<string, Attachment>();

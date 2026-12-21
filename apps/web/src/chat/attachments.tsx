@@ -2,10 +2,12 @@
 // so a reload brings them back (app-data's kept-files.ts). A folder is one attachment; a daemon without folders holds it as a chip and `sendable`
 // stays false meanwhile, so nothing is dropped unseen.
 import {
+  atMost,
   dropAllKept,
   dropKept,
   keepAdded,
   keptState,
+  MAX_PER_MESSAGE,
   takeKept,
   uploadFolder,
   useImageDrafts,
@@ -37,6 +39,9 @@ let nextKey = 1;
 const entries = new Map<string, Map<string, string>>();
 const restored = new Set<string>();
 const useHeld = keptState<{ folders: FolderDraft[] }>(() => ({ folders: [] }));
+
+/** Says that a message carries too many files. */
+export const tellTooMany = () => toast(atMost('files'), { tone: 'warning' });
 
 /** An agent's attachments for its next message, kept while the founder looks elsewhere. */
 export function useAttachments(agent: string) {
@@ -71,7 +76,9 @@ export function useAttachments(agent: string) {
     if (id) dropKept(agent, id);
     kept.delete(chip);
   };
-  const take = (dropped: Dropped[]) => {
+  // One total for the message: files, folders and marked pictures. What fits is taken, and one toast says the rest is not.
+  const take = (dropped: Dropped[], { restored: whole = false } = {}) => {
+    const besides = held.get().folders.length + marked.now();
     const singles = dropped.filter((d) => d.kind === 'file');
     const files = singles.flatMap((d) => d.files.map((f) => f.file));
     const keys = uploads.add(
@@ -82,12 +89,17 @@ export function useAttachments(agent: string) {
         // Only an image has a picture to show while it goes up.
         preview: IMAGE.test(file.type) ? URL.createObjectURL(file) : '',
       })),
+      { besides, restored: whole },
     );
     keys.forEach((k, i) =>
       kept.set(`u${k}`, keepAdded(agent, { kind: 'file', name: files[i].name, files: [{ path: files[i].name, file: files[i] }] })),
     );
-    const more = dropped
-      .filter((d) => d.kind === 'folder')
+    const droppedFolders = dropped.filter((d) => d.kind === 'folder');
+    const room = whole ? droppedFolders.length : Math.max(0, MAX_PER_MESSAGE - besides - uploads.now());
+    // A refused file has told already.
+    if (droppedFolders.length > room && keys.length === files.length) tellTooMany();
+    const more = droppedFolders
+      .slice(0, room)
       .map((d): FolderDraft => ({ ...d, key: nextKey++, state: takes ? 'uploading' : 'unsupported', progress: 0 }));
     if (!more.length) return;
     for (const d of more) kept.set(`f${d.key}`, keepAdded(agent, d));
@@ -98,7 +110,7 @@ export function useAttachments(agent: string) {
   useEffect(() => {
     if (restored.has(agent)) return;
     restored.add(agent);
-    void takeKept(agent).then((back) => back.length && take(back));
+    void takeKept(agent).then((back) => back.length && take(back, { restored: true }));
     // take reads this render's hooks; it runs once per agent
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent]);
@@ -134,6 +146,8 @@ export function useAttachments(agent: string) {
     },
     /** Uploaded in full: the ids to name in the text. */
     ids: [...uploads.ids, ...folders.flatMap((f) => (f.id ? [f.id] : []))],
+    /** More than one message carries: a restored draft or a marked picture can make it so. */
+    over: uploads.drafts.length + folders.length + marked.list.length > MAX_PER_MESSAGE,
     /** Every file and folder is up and nothing is held back. */
     sendable: !uploads.busy && folders.every((f) => f.state === 'up'),
   };

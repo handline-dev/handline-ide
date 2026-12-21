@@ -15,6 +15,9 @@ vi.mock('@handline/app-data', async (real) => ({
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),
 }));
 
+const told = vi.hoisted(() => vi.fn());
+vi.mock('#src/ui/toast.tsx', async (real) => ({ ...(await real<object>()), toast: told }));
+
 let root: Root;
 let el: HTMLDivElement;
 beforeEach(() => {
@@ -41,13 +44,13 @@ const attach = (over: Partial<Attachments> = {}) =>
   }) as unknown as Attachments;
 
 function box(draft: string, over: { attach?: Attachments; locked?: boolean } = {}) {
-  const on = { send: vi.fn(), empty: vi.fn() };
+  const on = { send: vi.fn(), empty: vi.fn(), draft: vi.fn() };
   act(() =>
     root.render(
       <Composer
         agent="task:1"
         draft={draft}
-        setDraft={() => {}}
+        setDraft={on.draft}
         attach={over.attach ?? attach()}
         locked={over.locked}
         onSend={on.send}
@@ -80,4 +83,19 @@ it('a picture still going up, or a locked box, is not empty: nothing is given ba
   expect(locked.send.disabled).toBe(true);
   act(() => locked.send.click());
   expect(locked.on.empty).not.toHaveBeenCalled();
+});
+
+it('over the limit, send says so and keeps the words and the files; at the limit it goes', () => {
+  const clear = vi.fn();
+  const over = box('look', { attach: attach({ ids: ['a'], over: true, clear }) });
+  expect(over.send.disabled).toBe(false);
+  act(() => over.send.click());
+  expect(told).toHaveBeenCalledWith('20 files at most', { tone: 'warning' });
+  expect(over.on.send).not.toHaveBeenCalled();
+  expect(over.on.draft).not.toHaveBeenCalled();
+  expect(clear).not.toHaveBeenCalled();
+  const fits = box('look', { attach: attach({ ids: ['a'], over: false, clear }) });
+  act(() => fits.send.click());
+  expect(fits.on.send).toHaveBeenCalledWith('look', ['a']);
+  expect(clear).toHaveBeenCalledTimes(1);
 });

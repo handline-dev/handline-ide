@@ -2,7 +2,7 @@ import { ArrowUp, Plus, RotateCw, Square, X } from 'lucide-react-native';
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useDraft } from '@handline/app-data';
-import { useBox, usePictures } from '#src/chat/pictures.ts';
+import { tellTooMany, useBox, usePictures } from '#src/chat/pictures.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 
@@ -53,6 +53,7 @@ export function Composer(p: Props) {
   const empty = !text.trim() && !pictures.drafts.length;
   const disabled = (empty && !mayBeEmpty) || pictures.busy;
   const press = () => {
+    if (pictures.over) return tellTooMany();
     onSend(text.trim(), pictures.ids);
     setText('');
     pictures.clear();

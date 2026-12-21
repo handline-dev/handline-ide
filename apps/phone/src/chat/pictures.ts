@@ -3,7 +3,17 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect } from 'react';
 import { ActionSheetIOS } from 'react-native';
-import { dropAllKept, dropKept, keepAdded, MAX_PER_MESSAGE, takeKept, useData, useImageDrafts, type ImageSource } from '@handline/app-data';
+import {
+  atMost,
+  dropAllKept,
+  dropKept,
+  keepAdded,
+  MAX_PER_MESSAGE,
+  takeKept,
+  useData,
+  useImageDrafts,
+  type ImageSource,
+} from '@handline/app-data';
 import { blobAt, dataUriOf } from '#src/port.ts';
 import { notice } from '#src/ui/toasts.ts';
 
@@ -48,13 +58,16 @@ const added = async (a: ImagePicker.ImagePickerAsset): Promise<Added> => {
 /** The name a box's unsent words and pictures are kept under: agents and tasks are numbered alike in every cluster. */
 export const useBox = (box: string) => `${useData().daemon}/${box}`;
 
+/** Says that a message carries too many pictures. */
+export const tellTooMany = () => notice(atMost('images'));
+
 /** The pictures of the box `box` (useBox). */
 export function usePictures(box: string) {
   const up = useImageDrafts({ agent: box, onRefused: notice });
   const kept = entries.get(box) ?? new Map<number, string>();
   entries.set(box, kept);
-  const add = (list: Added[]) =>
-    up.add(list).forEach((key, i) => {
+  const add = (list: Added[], how?: { restored: boolean }) =>
+    up.add(list, how).forEach((key, i) => {
       const { name, blob: file } = list[i];
       kept.set(key, keepAdded(box, { kind: 'file', name, files: [{ path: name, file }] }));
     });
@@ -63,7 +76,10 @@ export function usePictures(box: string) {
     restored.add(box);
     void takeKept(box).then(async (back) => {
       const files = back.flatMap((d) => d.files.map((f) => f.file));
-      add(await Promise.all(files.map(async (blob) => ({ blob, name: blob.name, mime: blob.type, preview: await dataUriOf(blob) }))));
+      const list = await Promise.all(
+        files.map(async (blob) => ({ blob, name: blob.name, mime: blob.type, preview: await dataUriOf(blob) })),
+      );
+      add(list, { restored: true });
     });
     // add reads this render's hooks; it runs once for a box
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,12 +87,16 @@ export function usePictures(box: string) {
   return {
     drafts: up.drafts,
     ids: up.ids,
+    /** More than one message carries: a restored draft can be. */
+    over: up.drafts.length > MAX_PER_MESSAGE,
     /** One is still going up, or failed. */
     busy: up.busy,
     retry: up.retry,
     pick: async () => {
+      const room = MAX_PER_MESSAGE - up.now();
+      if (room <= 0) return tellTooMany();
       try {
-        add(await Promise.all((await picked(MAX_PER_MESSAGE - up.drafts.length)).map(added)));
+        add(await Promise.all((await picked(room)).map(added)));
       } catch (e) {
         notice(e instanceof Error ? e.message : String(e));
       }

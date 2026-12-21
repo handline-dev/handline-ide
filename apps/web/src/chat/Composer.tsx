@@ -17,7 +17,7 @@ import {
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
 import { MarkedChip, useBakeMarked } from '#src/chat/marked.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { FolderChip, UploadChip, type Attachments } from '#src/chat/attachments.tsx';
+import { FolderChip, tellTooMany, UploadChip, type Attachments } from '#src/chat/attachments.tsx';
 import { readDropped } from '#src/ui/fileDrop.tsx';
 import { takesFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
@@ -133,6 +133,7 @@ export function Composer({
       setDraft('');
       return;
     }
+    if (attach.over) return tellTooMany();
     if (!marked.length) {
       onSend(body, attach.ids);
       setDraft('');
