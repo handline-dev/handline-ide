@@ -51,7 +51,7 @@ export function Composer({
 }: {
   agent: string;
   draft: string;
-  setDraft: (v: string) => void;
+  setDraft: (next: string | ((d: string) => string)) => void;
   attach: Attachments;
   /** `task`: the message opens a task for the agent, its first line the title. */
   onSend: (body: string, attachments: string[], task?: { title: string }) => void;

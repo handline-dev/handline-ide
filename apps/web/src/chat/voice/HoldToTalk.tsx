@@ -1,11 +1,32 @@
 import { Mic, MicOff, Settings } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+} from 'react';
 import { toast } from '#src/ui/toast.tsx';
-import { clock, useDictation, useVoice } from '#src/chat/voice/voice.ts';
+import { HearingPicker } from '#src/chat/voice/HearingPicker.tsx';
+import { landing } from '#src/chat/voice/landing.ts';
+import { RoundRing } from '#src/chat/voice/Ring.tsx';
+import { clock, useDictation, useHearing, useVoice } from '#src/chat/voice/voice.ts';
+import { Spinner } from '#src/ui/Loading.tsx';
 
 /** How long Space is held on an empty box before it listens; a shorter press types a space. */
 const SPACE_HOLD_MS = 300;
 const BARS = 18;
+
+/** Ends following the hold under way, for the next one: the app has one dictation, so a hold's words go to the box it began in only. */
+let release: (() => void) | null = null;
+function takeOver(next: (() => void) | null) {
+  const last = release;
+  release = next;
+  last?.();
+}
 
 /** Push-to-talk for the message box: hold the mic, or Space on an empty box. The words land at the caret as they come, stay when
  *  let go, and Esc while holding takes them back out. */
@@ -16,11 +37,13 @@ export function useHoldToTalk({
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
   draft: string;
-  setDraft: (v: string) => void;
+  setDraft: (next: string | ((d: string) => string)) => void;
 }) {
   const voice = useVoice();
   const d = useDictation();
   const [holding, setHolding] = useState(false);
+  const finishing = holding && d.status === 'finishing';
+  const spaceHeld = useRef(false);
   const spaceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -35,27 +58,44 @@ export function useHoldToTalk({
   // What the person writes picks the language the system listener hears in; a model that finds the language itself ignores it.
   useEffect(() => voice?.dictation.note(draft), [voice, draft]);
 
+  // The caret goes after the words that landed, or stays where the person is typing. In a command the box shows the draft without its `!`.
+  const caret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (caret.current === null || !box.current) return;
+    const at = caret.current - (draft.length - box.current.value.length);
+    box.current.setSelectionRange(at, at);
+    caret.current = null;
+  }, [draft, box]);
+
   if (!voice) return { holding: false, mic: null, onKeyDown: () => false, onKeyUp: () => false };
 
-  // The box as it was, split at the caret: the words go between as they come, and a cancel puts it back.
+  // The words go in at the caret as they come, and a cancel takes them back out.
   const start = () => {
-    const at = box.current?.selectionStart ?? draft.length;
-    const before = draft.slice(0, at);
-    const after = draft.slice(at);
-    const gap = before && !/\s$/.test(before) ? ' ' : '';
+    const land = landing();
+    const put = (words: string) =>
+      setDraft((now) => {
+        const b = box.current;
+        const landed = land(words, now, b ? b.selectionStart + now.length - b.value.length : now.length);
+        caret.current = landed.caret;
+        return landed.text;
+      });
+    takeOver(null);
     setHolding(true);
     box.current?.focus();
     voice.dictation.start();
     const off = voice.dictation.subscribe((s) => {
-      if (s.ended === 'cancelled') setDraft(before + after);
-      else if (s.text) setDraft(before + gap + s.text + after);
-      if (s.status !== 'idle') return;
+      if (s.ended === 'cancelled') put('');
+      else if (s.text) put(s.text);
+      if (s.status === 'idle') takeOver(null);
+    });
+    takeOver(() => {
       off();
       setHolding(false);
     });
   };
   const stop = () => void voice.dictation.stop();
   const press = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || e.ctrlKey) return; // the right click opens Voice input
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     start();
@@ -67,43 +107,71 @@ export function useHoldToTalk({
       voice.dictation.cancel();
       return true;
     }
-    if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const modified = e.metaKey || e.ctrlKey || e.altKey;
+    if (e.key !== ' ' || modified || finishing) return false;
     if (holding || spaceTimer.current) {
       e.preventDefault();
       return true;
     }
     if (draft !== '' || e.repeat) return false;
     e.preventDefault();
-    spaceTimer.current = setTimeout(start, SPACE_HOLD_MS);
+    spaceHeld.current = false;
+    spaceTimer.current = setTimeout(() => {
+      spaceHeld.current = true;
+      start();
+    }, SPACE_HOLD_MS);
     return true;
   };
   const onKeyUp = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== ' ' || !spaceTimer.current) return false;
     clearTimeout(spaceTimer.current);
     spaceTimer.current = null;
-    if (holding) stop();
-    else setDraft(' ');
+    if (!spaceHeld.current) setDraft(' ');
+    else if (holding) stop();
     return true;
   };
 
-  const mic = (
+  const talking = holding && !finishing;
+  const mic = finishing ? (
+    <span className="grid size-7 shrink-0 place-items-center text-muted">
+      <Spinner label="Recognising" />
+    </span>
+  ) : (
     <>
-      {holding && <Level level={d.level} />}
+      {talking && <Level level={d.level} />}
+      <MicButton talking={talking} press={press} stop={stop} />
+    </>
+  );
+  return { holding: talking, mic, onKeyDown, onKeyUp };
+}
+
+/** The mic: held to talk, right-clicked for Voice input. A thin ring fills around it while the best model downloads. */
+function MicButton({ talking, press, stop }: { talking: boolean; press: (e: PointerEvent<HTMLButtonElement>) => void; stop: () => void }) {
+  const at = useRef<HTMLSpanElement>(null);
+  const [picking, setPicking] = useState(false);
+  const model = useHearing()?.model;
+  const menu = (e: MouseEvent) => {
+    e.preventDefault();
+    if (!talking) setPicking(true);
+  };
+  return (
+    <span ref={at} onContextMenu={menu} className="relative inline-flex shrink-0">
       <button
         type="button"
         aria-label="Hold to talk"
         title="Hold to talk · hold Space"
-        aria-pressed={holding}
+        aria-pressed={talking}
         onPointerDown={press}
-        onPointerUp={stop}
+        onPointerUp={(e) => e.button === 0 && stop()}
         onPointerCancel={stop}
-        className={`grid size-7 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent ${holding ? 'bg-danger text-bg' : 'text-muted hover:bg-hover/30 hover:text-fg'}`}
+        className={`grid size-7 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent ${talking ? 'bg-danger text-bg' : 'text-muted hover:bg-hover/30 hover:text-fg'}`}
       >
         <Mic size={15} />
       </button>
-    </>
+      {!talking && model?.state === 'downloading' && <RoundRing share={model.total ? model.got / model.total : 0} width={1.5} />}
+      <HearingPicker anchor={at} open={picking} onOpenChange={setPicking} />
+    </span>
   );
-  return { holding, mic, onKeyDown, onKeyUp };
 }
 
 /** The hold's timer and a waveform of the last moments' loudness. */

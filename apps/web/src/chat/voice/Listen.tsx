@@ -1,6 +1,7 @@
 import { Pause, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { setUpVoice } from '#src/chat/voice/VoiceSetup.tsx';
+import { RoundRing } from '#src/chat/voice/Ring.tsx';
 import { VoicePicker } from '#src/chat/voice/VoicePicker.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { listen, useNatural, useReading, useVoice } from '#src/chat/voice/voice.ts';
@@ -57,21 +58,7 @@ export function ListenButton({ id, who, text }: { id: string; who: string; text:
   const share = reading.totalMs > 0 ? Math.min(1, reading.elapsedMs / reading.totalMs) : 0;
   return (
     <span ref={at} onContextMenu={menu} className="relative grid size-7 place-items-center">
-      <svg className="pointer-events-none absolute inset-0 -rotate-90" viewBox="0 0 28 28" aria-hidden>
-        <circle cx="14" cy="14" r="13" fill="none" strokeWidth="2" className="stroke-border" />
-        <circle
-          cx="14"
-          cy="14"
-          r="13"
-          fill="none"
-          strokeWidth="2"
-          pathLength={1}
-          strokeDasharray="1"
-          strokeDashoffset={1 - share}
-          style={{ transition: 'stroke-dashoffset 300ms linear' }}
-          className={`${speaking ? 'stroke-accent' : 'stroke-muted'}`}
-        />
-      </svg>
+      <RoundRing share={share} tone={speaking ? 'stroke-accent' : 'stroke-muted'} />
       {button}
       {picker}
     </span>

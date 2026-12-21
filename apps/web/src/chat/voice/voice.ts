@@ -1,5 +1,12 @@
 // The Mac app's one reader and one dictation (app-core voice), made once on window.handline.voice; none in a plain browser.
-import { voiceOfShell, type DictationState, type ReaderState, type ShellVoiceEvent, type Voice } from '@handline/app-core/voice';
+import {
+  voiceOfShell,
+  type DictationState,
+  type ReaderState,
+  type ShellVoice,
+  type ShellVoiceEvent,
+  type Voice,
+} from '@handline/app-core/voice';
 import { useSyncExternalStore } from 'react';
 import { takeSound } from '#src/chat/sound.ts';
 import { shell } from '#src/shell.ts';
@@ -84,20 +91,39 @@ export function listen(voice: Voice, r: Omit<Reading, 'first'>, text: string) {
 
 /** The natural voice as the Mac tells it: the voice picked, speed, licence, model; null in a plain browser or before the first answer. */
 export type Natural = Extract<ShellVoiceEvent, { ev: 'natural' }>['natural'];
-let natural: Natural | null = null;
-const onNatural = (f: () => void) => {
-  const v = shell()?.voice;
-  if (!v) return () => {};
-  if (!natural)
-    void v.natural().then((r) => {
-      if (!r.ok) return;
-      natural = r.natural;
-      f();
-    });
-  return v.onEvent((e) => {
-    if (e.ev !== 'natural') return;
-    natural = e.natural;
-    f();
-  });
-};
-export const useNatural = (): Natural | null => useSyncExternalStore(onNatural, () => natural);
+export const useNatural = told<Natural>(
+  (v) => v.natural().then((r) => (r.ok ? r.natural : null)),
+  (e) => (e.ev === 'natural' ? e.natural : null),
+);
+
+/** Voice input's engine as the Mac tells it: the one picked, Apple's language, the best model; null in a plain browser or before the
+ *  first answer. */
+export type Hearing = Extract<ShellVoiceEvent, { ev: 'hearing' }>['hearing'];
+export const useHearing = told<Hearing>(
+  (v) => v.hearing().then((r) => (r.ok ? r.hearing : null)),
+  (e) => (e.ev === 'hearing' ? e.hearing : null),
+);
+
+/** A hook on a state the Mac answers once when asked, then tells as an event on each change. The events are followed for good from the
+ *  first use, so a change while nothing shows the state is not missed. */
+function told<T>(ask: (v: ShellVoice) => Promise<T | null>, of: (e: ShellVoiceEvent) => T | null): () => T | null {
+  let now: T | null = null;
+  let following = false;
+  const showing = new Set<() => void>();
+  const take = (next: T | null) => {
+    if (!next) return;
+    now = next;
+    showing.forEach((f) => f());
+  };
+  const on = (f: () => void) => {
+    showing.add(f);
+    const v = shell()?.voice;
+    if (v && !following) {
+      following = true;
+      v.onEvent((e) => take(of(e)));
+    }
+    if (v && !now) void ask(v).then((first) => take(now ?? first));
+    return () => void showing.delete(f);
+  };
+  return () => useSyncExternalStore(on, () => now);
+}
