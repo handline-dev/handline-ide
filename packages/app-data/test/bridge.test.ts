@@ -41,6 +41,13 @@ const agent = (name: string, state = 'idle') => ({
 });
 const stale = (key: readonly unknown[]) => qc.getQueryState(key)?.isInvalidated === true;
 
+it('a live Mac approval change rereads the pending approval', () => {
+  const key = keyOf(D, 'device.asks');
+  qc.setQueryData(key, { asks: [] });
+  apply('device.ask_changed', {}, { topic: 'device_asks', cursor: 0 });
+  expect(stale(key)).toBe(true);
+});
+
 describe('agents', () => {
   beforeEach(() => {
     qc.setQueryData(qk.agents(D), { agents: [agent('a'), agent('b')] });

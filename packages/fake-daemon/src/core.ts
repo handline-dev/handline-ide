@@ -57,9 +57,9 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
   if (typeof p.protocol !== 'number') throw badRequest('hello needs protocol', 'protocol');
   const device = c.network ? d.pairing.device(p.token) : undefined;
   if (device) {
-    c.role = d.deviceRole;
+    c.role = device.role ?? d.deviceRole;
     c.paired = true;
-    c.caller = { kind: 'device', key: OWNER, device: device.id, name: device.name };
+    c.caller = { kind: 'device', key: device.person, device: device.id, name: device.name };
   } else if (d.pairing.here) c.caller = { ...c.caller, device: d.pairing.here };
   c.helloed = true;
   c.client = p.client;
@@ -118,7 +118,7 @@ function nodeStatus(d: CoreHost) {
 }
 
 function redeemDevice(d: CoreHost, p: Record<string, unknown>, door: string): object {
-  const { token, device, pairing, node } = d.pairing.redeem(p, door, d.iso());
+  const { token, device, pairing, node } = d.pairing.redeem(p, door, { at: d.iso() });
   d.admin.join(device);
   d.emit('devices', 'device.paired', { title: `${device.name} paired`, data: { ...device, pairing } });
   return {
@@ -218,7 +218,10 @@ export function coreCall({
       return loginNeedFor(detail(s, d, mode), viewerOf(c));
     }
     case 'subscribe': {
-      c.topics = new Set(subscribeTopics(p, d.unservedTopics));
+      const topics = subscribeTopics(p, d.unservedTopics);
+      if (topics.includes('device_asks') && !mayCall(c.role, 'member'))
+        throw refused({ gate: 'role', reason: 'device_asks is for a member' });
+      c.topics = new Set(topics);
       return { cursor: d.log.head };
     }
     case 'unsubscribe':

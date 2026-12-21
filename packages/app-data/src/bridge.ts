@@ -152,6 +152,7 @@ const rules: Record<string, Rule> = {
   'device.paired': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.revoked': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
+  'device.ask_changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'device.asks') }),
   'people.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'people.list') });
     reread(qc, { queryKey: qk.resource(d, 'github.list') });

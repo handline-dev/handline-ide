@@ -3,14 +3,24 @@
 import { RPC_CODES, type Caller, type Role, type Topic } from '@handline/contract';
 import type { Transport } from '@handline/client';
 import type { Attach } from '#src/session.ts';
-import type { Failure } from '#src/errors.ts';
+import { badRequest, type Failure } from '#src/errors.ts';
 
 export const TERMINAL_CAPS = { terminal_format: ['text', 'bytes', 'styled'], terminal_hosts: { fake: ['text', 'bytes', 'styled'] } };
 export const TEXT_CAPS = { terminal_format: ['text'], terminal_hosts: { fake: ['text'] } };
 
 // Writes whose reply is never replayed: a retry runs again and is judged on its own (a token is handed out once; a login code is kept
 // nowhere; an office is told per connection).
-export const UNKEPT = new Set(['device.pair', 'device.redeem', 'account.login_code', 'signin.start', 'signin.out', 'presence.office']);
+export const UNKEPT = new Set([
+  'device.pair',
+  'device.redeem',
+  'device.ask',
+  'device.ask_reveal',
+  'device.ask_decide',
+  'account.login_code',
+  'signin.start',
+  'signin.out',
+  'presence.office',
+]);
 
 export interface Conn {
   transport: Transport;
@@ -40,6 +50,22 @@ export interface FakeDaemonOptions {
 }
 
 export type Body = { result?: unknown; error?: { code: number; message: string; data: Record<string, unknown> } };
+
+type IncomingCall = { id: number | string; method: string; params: Record<string, unknown> };
+
+/** Read the RPC envelope before the connection checks whether it can call the method. */
+export function readCall(line: string): IncomingCall | { id: unknown; body: Body } {
+  let request: Partial<IncomingCall>;
+  try {
+    request = JSON.parse(line);
+  } catch {
+    return { id: null, body: { error: { code: -32700, message: 'The request is not valid JSON.', data: { code: 'bad_request' } } } };
+  }
+  if (typeof request.method !== 'string' || request.id === undefined) {
+    return { id: request.id ?? null, body: failBody(badRequest('A request needs an id and a method.')) };
+  }
+  return { id: request.id, method: request.method, params: request.params ?? {} };
+}
 
 /** The error body a failure answers with. */
 export const failBody = (e: Failure): Body => ({ error: { code: e.rpc ?? RPC_CODES[e.code] ?? -32603, message: e.message, data: e.data } });

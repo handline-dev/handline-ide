@@ -31,7 +31,7 @@ import { scriptHost } from '#src/scripthost.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { refuseMember, wireFor } from '#src/owners.ts';
 import { Knobs } from '#src/knobs.ts';
-import { Later, UNKEPT, failBody, type AcceptOptions, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
+import { Later, UNKEPT, failBody, readCall, type AcceptOptions, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
 export type { FakeDaemonOptions };
 export type { FakeProposals } from '#src/proposals.ts';
@@ -48,6 +48,7 @@ import { FakeScreens } from '#src/screens.ts';
 import { FakeCaptures } from '#src/screen.ts';
 import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
+import { admitPairing, FakeDeviceAsks, isDeviceAsk, isJoiningAsk } from '#src/deviceasks.ts';
 import { FakeOffices } from '#src/office.ts';
 import { FakeTeams } from '#src/teams.ts';
 import { FakeSetup } from '#src/setup.ts';
@@ -121,6 +122,7 @@ export class FakeDaemon {
   private timer: ReturnType<typeof setInterval> | null = null;
   readonly now: () => Date;
   readonly pairing = new FakePairing(() => this.now());
+  private readonly deviceAsks = new FakeDeviceAsks(this);
   readonly people = new FakePeople(
     () => this.pairing.signin.signedIn,
     () => this.now(),
@@ -186,6 +188,7 @@ export class FakeDaemon {
     transport.onmessage = (m) => this.onMessage(conn, m);
     transport.onclose = () => {
       this.conns.delete(conn);
+      this.deviceAsks.closed(conn);
       this.admin.nodeUpdate.appClosed(conn);
       if (this.people.closed(conn)) this.emit('people', 'people.changed', {});
       this.script.gone(conn.attached);
@@ -282,9 +285,10 @@ export class FakeDaemon {
       data: f.data ?? {},
     };
     // devices is live only, as the daemon's: cursor 0 and never in the log
-    const e = topic === 'devices' ? { cursor: 0, ...fields } : this.log.append(fields);
+    const e = topic === 'devices' || topic === 'device_asks' ? { cursor: 0, ...fields } : this.log.append(fields);
     if (this.seeded) carryRequests(this, e);
-    for (const c of this.conns) if (c.topics?.has(topic)) this.notify(c, 'event', eventForViewer(e, c));
+    for (const c of this.conns)
+      if (c.topics?.has(topic) && (topic !== 'device_asks' || f.agent === c.caller.key)) this.notify(c, 'event', eventForViewer(e, c));
     if (type === 'agent.removed' && f.agent) {
       this.admin.prefs.forget(f.agent);
       this.teams.left();
@@ -304,22 +308,13 @@ export class FakeDaemon {
   }
 
   private onMessage(c: Conn, line: string) {
-    let req: { id?: number | string; method?: string; params?: Record<string, unknown> };
-    try {
-      req = JSON.parse(line);
-    } catch {
-      return this.reply(c, null, { error: { code: -32700, message: 'The request is not valid JSON.', data: { code: 'bad_request' } } });
-    }
-    if (typeof req.method !== 'string' || req.id === undefined) {
-      const failure = badRequest('A request needs an id and a method.');
-      return this.reply(c, req.id ?? null, failBody(failure));
-    }
-    const params = req.params ?? {};
-    if (c.network && !c.paired && !(req.method === 'device.redeem' || (req.method === 'hello' && this.pairing.knows(params.token)))) {
+    const request = readCall(line);
+    if ('body' in request) return this.reply(c, request.id, request.body);
+    const { id, method, params } = request;
+    if (!admitPairing(c, method, this.pairing.knows(params.token))) {
       // The listener's one reply to anyone unpaired, the same words whatever was asked.
-      return this.reply(c, req.id, failBody(new Failure('refused', 'refused', { gate: 'unpaired', reason: 'not paired' })));
+      return this.reply(c, id, failBody(new Failure('refused', 'refused', { gate: 'unpaired', reason: 'not paired' })));
     }
-    const { id, method } = req;
     this.knobs.defer(method, () => this.handle({ c, id, method, params }));
   }
 
@@ -376,13 +371,14 @@ export class FakeDaemon {
   private dispatch(c: Conn, method: string, p: Record<string, unknown>): unknown {
     const spec = METHODS[method as MethodName];
     if (method === 'hello') return hello(this, c, p);
-    if (!c.helloed && method !== 'device.redeem') throw badRequest('say hello first'); // an unpaired caller redeems with no hello
+    if (!c.helloed && method !== 'device.redeem' && !isJoiningAsk(c, method)) throw badRequest('say hello first');
     if (!spec) throw new Failure('not_found', `unknown method ${method}`);
     if (!mayCall(c.role, spec.role)) throw refused({ gate: 'role', reason: `the ${c.role} role may not call ${method}` });
     refuseMember(c.role, method);
     if (spec.write && typeof p.request_id !== 'string') throw badRequest(`${method} needs a request_id`, 'request_id');
     if (!this.served.every((m) => m.lists(method)))
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
+    if (isDeviceAsk(method)) return this.deviceAsks.call(c, method, p);
     const actor = this.actor(c);
     const agent = () => this.session(p.agent);
     const ok = (said: string, extra = {}) => ({ ...this.script.accepted(said), ...extra });

@@ -19,6 +19,8 @@ export { reads };
 export const NOT_QUERIES = [
   'hello',
   'whoami',
+  // The new Mac waits on its pairing connection and keeps the one-time grant.
+  'device.ask_wait',
   // A runner's own calls on its link to the master, for one of its agents.
   'node.forward',
   'node.copy.pull',

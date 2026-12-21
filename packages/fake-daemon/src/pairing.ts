@@ -35,7 +35,7 @@ export class FakePairing {
   /** The paired device a page on this machine is, for a page away from the master; '' for the master's own. */
   here = '';
   private codes = new Map<string, Code>();
-  private tokens = new Map<string, { id: string; name: string }>();
+  private tokens = new Map<string, { id: string; name: string; person: string; role?: Device['role'] }>();
   /** The host each device was paired on, by device id. */
   private paired = new Map<string, string>();
 
@@ -64,7 +64,7 @@ export class FakePairing {
     return typeof token === 'string' && this.tokens.has(token);
   }
 
-  device(token: unknown): { id: string; name: string } | undefined {
+  device(token: unknown) {
     return typeof token === 'string' ? this.tokens.get(token) : undefined;
   }
 
@@ -128,7 +128,11 @@ export class FakePairing {
 
   /** Trades a code for a token through door, the IP the caller came in on ('' for the local socket): a code that is wrong, expired or
    * made for another door is refused alike. */
-  redeem(p: Record<string, unknown>, door: string, at: Timestamp): { token: string; device: Device; pairing: string; node: string | null } {
+  redeem(
+    p: Record<string, unknown>,
+    door: string,
+    { at, approval }: { at: Timestamp; approval?: { person: string; role: Device['role'] } },
+  ) {
     if (typeof p.code !== 'string') throw badRequest('code is a string', 'code');
     if (typeof p.name !== 'string' || p.name === '') throw badRequest("name is the device's name, a string", 'name');
     const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null; // one it does not know is kept as none
@@ -142,13 +146,14 @@ export class FakePairing {
     this.codes.delete(key);
     const token = 'hld_' + crypto.randomBytes(32).toString('hex'),
       id = 'dev_' + crypto.randomBytes(6).toString('hex');
-    this.tokens.set(token, { id, name: p.name });
+    const person = approval?.person ?? OWNER;
+    this.tokens.set(token, { id, name: p.name, person, role: approval?.role });
     if (c.host) this.paired.set(id, c.host);
     const device: Device = {
       id,
       name: p.name,
-      role: 'owner',
-      person: OWNER,
+      role: approval?.role ?? 'owner',
+      person,
       created: at,
       last_seen: null,
       connected: false,
