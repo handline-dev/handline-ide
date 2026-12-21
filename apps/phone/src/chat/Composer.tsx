@@ -95,15 +95,7 @@ export function Composer(p: Props) {
           {stop && empty ? (
             <RoundButton label="Stop" icon={Square} solid size={40} ground={theme.ink} ink={theme.bg} onPress={stop} />
           ) : (
-            <RoundButton
-              label="Send"
-              icon={ArrowUp}
-              size={40}
-              ground={theme.accent}
-              ink={theme.accentInk}
-              disabled={disabled}
-              onPress={press}
-            />
+            <RoundButton label="Send" icon={ArrowUp} size={40} tone="primary" disabled={disabled} onPress={press} />
           )}
         </View>
       )}

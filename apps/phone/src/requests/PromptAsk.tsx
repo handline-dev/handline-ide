@@ -195,7 +195,8 @@ export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name: string 
           label="Submit"
           icon={Check}
           tone="primary"
-          disabled={!a.picked.length || !!a.sending}
+          busy={!!a.sending}
+          disabled={!a.picked.length}
           onPress={() => a.send(checkedKeys(a.opts, a.picked))}
           style={s.fill}
         />

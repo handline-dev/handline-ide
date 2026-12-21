@@ -45,7 +45,7 @@ export function Paste({ route }: { route: { params?: { link?: string } } }) {
       <SheetHead
         title="Paste link"
         close={() => nav.goBack()}
-        right={<Button label="Join" tone={ready ? 'primary' : 'plain'} busy={busy} disabled={!ready} onPress={join} style={s.join} />}
+        right={<Button label="Join" tone="primary" busy={busy} disabled={!ready} onPress={join} style={s.join} />}
       />
       <Txt kind="sub" tone="muted" style={s.words}>
         {COPY_ON_MAC}

@@ -11,6 +11,9 @@ const look = (t: Theme, tone: Tone): { ground: string; ink: string } => {
   return { ground: t.raised, ink: t.ink };
 };
 
+/** Disabled, a filled button loses its colour, which means it can be pressed; the others fade. */
+const greys = (tone: Tone) => tone === 'primary' || tone === 'danger';
+
 interface Press {
   label: string;
   icon?: LucideIcon;
@@ -28,7 +31,8 @@ interface Press {
 /** A capsule 50 high, its icon beside its word. */
 export function Button({ label, icon: Icon, mark, onPress, onHold, tone = 'plain', busy = false, disabled = false, style }: Press) {
   const theme = useTheme();
-  const { ground, ink } = look(theme, tone);
+  const off = disabled && !busy;
+  const { ground, ink } = off && greys(tone) ? { ground: theme.raised, ink: theme.muted } : look(theme, tone);
   return (
     <Pressable
       accessibilityRole="button"
@@ -37,7 +41,7 @@ export function Button({ label, icon: Icon, mark, onPress, onHold, tone = 'plain
       disabled={busy || disabled}
       onPress={onPress}
       onLongPress={onHold}
-      style={({ pressed }) => [s.capsule, { backgroundColor: ground, opacity: pressed || (disabled && !busy) ? 0.5 : 1 }, style]}
+      style={({ pressed }) => [s.capsule, { backgroundColor: ground, opacity: pressed || (off && !greys(tone)) ? 0.5 : 1 }, style]}
     >
       {busy ? <ActivityIndicator color={ink} /> : (mark ?? (Icon && <Icon size={20} color={ink} />))}
       <Text numberOfLines={1} style={[s.word, { color: ink }]}>
@@ -48,8 +52,21 @@ export function Button({ label, icon: Icon, mark, onPress, onHold, tone = 'plain
 }
 
 /** A round button of an icon alone; `label` says it to a screen reader. */
-export function RoundButton({ label, icon: Icon, onPress, size = 50, ground, ink, solid = false, disabled = false }: RoundPress) {
+export function RoundButton({
+  label,
+  icon: Icon,
+  onPress,
+  tone = 'plain',
+  size = 50,
+  solid = false,
+  disabled = false,
+  ...own
+}: RoundPress) {
   const theme = useTheme();
+  const grey = disabled && greys(tone);
+  const its = look(theme, tone);
+  const ground = grey ? theme.raised : (own.ground ?? its.ground);
+  const ink = grey ? theme.muted : (own.ink ?? its.ink);
   if (!Icon) return null;
   return (
     <Pressable
@@ -61,14 +78,14 @@ export function RoundButton({ label, icon: Icon, onPress, size = 50, ground, ink
       onPress={onPress}
       style={({ pressed }) => [
         s.round,
-        { width: size, height: size, backgroundColor: ground ?? theme.raised, opacity: pressed || disabled ? 0.5 : 1 },
+        { width: size, height: size, backgroundColor: ground, opacity: pressed || (disabled && !grey) ? 0.5 : 1 },
       ]}
     >
-      <Icon size={size < 44 ? 20 : 22} color={ink ?? theme.ink} fill={solid ? (ink ?? theme.ink) : 'none'} />
+      <Icon size={size < 44 ? 20 : 22} color={ink} fill={solid ? ink : 'none'} />
     </Pressable>
   );
 }
-type RoundPress = Pick<Press, 'label' | 'icon' | 'onPress' | 'disabled'> & {
+type RoundPress = Pick<Press, 'label' | 'icon' | 'onPress' | 'tone' | 'disabled'> & {
   size?: number;
   ground?: string;
   ink?: string;
