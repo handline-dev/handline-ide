@@ -11,6 +11,8 @@ import { useTownShown } from '#src/town/Windows.tsx';
 import { stepOf, useCity } from '#src/town/cityPicture.ts';
 import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
+import { useByHq } from '#src/town/others.ts';
+import { PeopleByHq } from '#src/town/OtherPeople.tsx';
 import { Lawn } from '#src/town/Lawn.tsx';
 import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_OUT, lawnAt } from '#src/town/palette.ts';
@@ -225,6 +227,7 @@ export function CityView({
     clearTimeout(opening.current);
     opening.current = window.setTimeout(() => void newWorkspace('New workspace').then((made) => made && onMade(made.name)), FORM_MS);
   };
+  const others = useByHq(city, drawn.stops);
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_OUT);
   if (pw === 0) return <div ref={setPane} className="min-h-0 flex-1" />;
@@ -295,6 +298,7 @@ export function CityView({
         pane={[pw, ph]}
         founder={founder}
         ground={walk}
+        others={others}
       />
       <Placed camera={camera} from={from}>
         <svg
@@ -327,6 +331,7 @@ export function CityView({
             <FounderName founder={founder} ground={walk} text="You" scale={scale} />
           )}
         </svg>
+        <PeopleByHq others={others} ground={walk} scale={scale} arranging={arranging} />
         <MyLook founder={founder} ground={() => walk} scale={scale} />
         {waitsBox && scale < 1 && (
           <svg

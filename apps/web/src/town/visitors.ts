@@ -44,3 +44,13 @@ export function inLine(room: Room, visitors: readonly Person[]): Room {
   const places = visitors.map((person, i) => ({ person, x: x - SQUARE * (i + 2), z, how: 'door' as const }));
   return { ...room, people: [...room.people, ...visitors], places: [...room.places, ...places] };
 }
+
+/** `room` with `others` standing along its front wall, right of the door, a square between two; the floor's squares settle where each can
+ *  stand (ground.ts onSquares). */
+export function withOthers(room: Room, others: readonly Person[]): Room {
+  if (!others.length) return room;
+  const [x, z] = room.entry;
+  const last = room.w - SQUARE / 2;
+  const places = others.map((person, i) => ({ person, x: Math.min(last, x + SQUARE * 2 * (i + 1)), z, how: 'door' as const }));
+  return { ...room, people: [...room.people, ...others], places: [...room.places, ...places] };
+}

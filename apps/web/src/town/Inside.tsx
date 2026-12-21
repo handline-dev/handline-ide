@@ -21,6 +21,7 @@ import { KindsOf, screenKind } from '#src/town/monitors.tsx';
 import { Globes } from '#src/town/Globes.tsx';
 import { stageLooks, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { useErrands } from '#src/town/errands.ts';
+import { useWithOthers } from '#src/town/others.ts';
 import { fitAround, litFrame, roomFit } from '#src/town/pan.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
@@ -101,11 +102,12 @@ export function Inside(props: Props) {
   const density = demo ? (shown ?? 'wide') : chosen;
   const [layout, reroll] = useLayout(room, density === 'roomy' && hasMeeting(house));
   const [history, setHistory] = useState(false);
-  // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
-  const steady = useSteady(house);
-  const desks = useToDesks(crowd, steady);
-  // The HQ and an example office are drawn as the town fits them; a team's office as the daemon keeps it.
+  // The HQ and an example office are drawn as the town fits them; a team's office as the daemon keeps it, with the people who have it open.
   const kept = !demo && !house.hq;
+  const peopled = useWithOthers(house, kept);
+  // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
+  const steady = useSteady(peopled);
+  const desks = useToDesks(crowd, steady);
   const { arranged, held } = useKeptOffice(house.key, kept);
   // Arranged, the office is drawn from the layout the daemon holds, so its pieces are the ones a change names.
   const [arranging, setArranging] = useState(false);

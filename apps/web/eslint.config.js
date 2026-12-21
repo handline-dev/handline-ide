@@ -82,6 +82,8 @@ const town = unit(import.meta.dirname, {
     'sidebar/Beside.tsx',
     'settings/DeviceControls.tsx',
     'settings/data/devices.ts',
+    // the card a click on another person opens
+    'settings/PersonWaits.tsx',
     'chat/agent/BackgroundItem.tsx',
     // an agent's web page, opened from the globe by its name as the chat's Open page opens it
     'tools/OpenPage.tsx',

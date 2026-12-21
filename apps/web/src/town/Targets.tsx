@@ -27,6 +27,7 @@ import { useWithSeats } from '#src/sidebar/Beside.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import { PapersCard } from '#src/town/PapersCard.tsx';
+import { OtherTarget } from '#src/town/OtherPeople.tsx';
 import { useOfficeNow, useSpots, type Spot } from '#src/town/spots.ts';
 import { useRefs } from '#src/ui/refs.tsx';
 import { useDropOn, useDrops } from '#src/town/dropOn.tsx';
@@ -190,7 +191,7 @@ export function Targets({
   };
   const nameOf = (key: string) => unpinned.find((a) => a.key === key)?.name ?? key;
   const looks = stageLooks(drawn.stage);
-  const { mine, hire, join, desks, papers, spots, board } = drawn.cast;
+  const { mine, hire, join, desks, papers, spots, others, board } = drawn.cast;
   const door = drawn.front.door;
   const decisions = house.turn;
   const root = useRef<HTMLDivElement>(null);
@@ -278,6 +279,10 @@ export function Targets({
           {...dragsOpen(workspaceOf(workspace.key), workspace.name)}
         />
       )}
+      {/* Over the board, which they may stand before. */}
+      {others.map(({ person }) => (
+        <OtherTarget key={person.key} person={person} data-at={`other-${person.key}`} />
+      ))}
       {hire && hires && workspace && (
         <button type="button" title={`Hire an agent for ${workspace.name}`} data-at="hire" className={look(false)} onClick={hireAgent} />
       )}
@@ -336,7 +341,7 @@ function hireBox(hire: Box & { name: readonly [number, number] }, font: number):
 
 /** Where each target falls in `drawn`, by its key; `font`, how tall a name is drawn, in picture pixels. */
 function spotsOf({ cast, front }: Drawn, font: number): Map<string, Spot> {
-  const { mine, hire, join, desks, papers, spots, board } = cast;
+  const { mine, hire, join, desks, papers, spots, others, board } = cast;
   return new Map<string, Spot>([
     ...(mine ? [['mine', padded(mine)] as const] : []),
     ...desks.flatMap((d) => {
@@ -345,6 +350,7 @@ function spotsOf({ cast, front }: Drawn, font: number): Map<string, Spot> {
     }),
     ...papers.map((p) => [`papers-${p.person.key}`, padded(p)] as const),
     ...spots.map((s) => [`at-${s.person.key}`, padded(s)] as const),
+    ...others.map((o) => [`other-${o.person.key}`, padded(o)] as const),
     ...(board ? [['board', padded(board)] as const] : []),
     ...(hire ? [['hire', padded(hireBox(hire, font))] as const] : []),
     ...(join ? [['join', padded(join)] as const] : []),

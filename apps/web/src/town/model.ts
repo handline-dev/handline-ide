@@ -49,6 +49,8 @@ export type Person = {
   /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says;
    *  `more`, on the first in line only, how many more wait than stand. */
   visit?: { tag: string; more?: number };
+  /** Another person of the board, not an agent (others.ts). */
+  other?: boolean;
 };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
 export type House = {
@@ -66,6 +68,8 @@ export type House = {
   cluster?: string;
   /** Who waits on the founder from other offices, standing by this one's door, the longest waiting first (visitors.ts). */
   visitors?: Person[];
+  /** The other people of the board who have it open (others.ts). */
+  others?: Person[];
 };
 /** `loose`: the agents of no workspace, who sit at the HQ. */
 export type Town = { houses: House[]; loose: Person[] };

@@ -93,6 +93,8 @@ export type Cast = {
   /** The mail bubble over one that wrote to the founder unread. */
   bubbles: (Box & { key: string })[];
   spots: Spot[];
+  /** The other people of the board standing in it (others.ts), each a click opens the card of. */
+  others: (Box & { person: Person })[];
   /** `sitter`: what shows of the one sitting at it with its back to us, which takes the click in the desk's place. */
   desks: (Spot & { sitter?: Box })[];
   /** The stacks of papers on agents' desks: their queued tasks. */
@@ -224,7 +226,7 @@ function nameOf(place: Place, seen: Box, places: readonly Place[]): Name {
 
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
 export function castOf(frame: Seen, room: Room): Cast {
-  const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
+  const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], others: [], desks: [], papers: [], names: [], shadows: [] };
   const tags = tagsOf(room.blocks, frame);
   const looks = looksOf(room.people);
   const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
@@ -309,12 +311,14 @@ export function castOf(frame: Seen, room: Room): Cast {
     const seen = sofa
       ? draw(onSofa(place, frame.toPixel, byRowAt))
       : draw({ name: 'walk', pose: STANDING, at: frame.toPixel(place.x, 0, place.z), rule: { a: body, b: 0, skip: IS.flat } });
-    cast.spots.push({
-      person: p,
-      ...seen,
-      ...(sofa ? inFrontOf(place) : besideStanding(place)),
-      where: [place.x, place.z],
-    });
+    if (p.other) cast.others.push({ person: p, ...seen });
+    else
+      cast.spots.push({
+        person: p,
+        ...seen,
+        ...(sofa ? inFrontOf(place) : besideStanding(place)),
+        where: [place.x, place.z],
+      });
     bubble(p, seen);
     cast.names.push(nameOf(place, seen, room.places));
   }
