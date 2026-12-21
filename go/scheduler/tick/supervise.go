@@ -106,7 +106,7 @@ func (t *Tick) readUsage(a *agentTurn) bool {
 		return false
 	}
 	a.st = t.Usage.ReadForAgent(a.agent, acct)
-	a.ctxLimit = t.Usage.ContextLimit(a.agent, a.st.ModelID)
+	a.ctxLimit = t.Usage.ContextLimit(a.agent, a.st.ModelID, a.st.ContextWindow)
 	return true
 }
 

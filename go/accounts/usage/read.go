@@ -234,6 +234,9 @@ func (e *Env) ReadFile(acct, path string) *AccountStatus {
 	st.Short, st.Long = WindowsOf(raw)
 	st.Models = modelWindowsOf(raw)
 	st.CtxPct = asPct(raw["ctx_pct"])
+	if size := asInt64(raw["ctx_size"]); size != nil {
+		st.CtxSize = max(0, *size)
+	}
 	// The snapshot's own field is the raw usage breakdown, not a total: its counts summed, nil when nothing was written,
 	// never 0. A bare number is read as it is.
 	if m, isMap := raw["ctx_used"].(map[string]any); isMap {
@@ -287,9 +290,12 @@ func (e *Env) ReadForAgent(agent, account string) *AccountStatus {
 	own := e.ReadFile(account, paths.AgentStatusFile(e.Home, agent))
 	if _, err := os.Stat(paths.AgentStatusFile(e.Home, agent)); err != nil || own.Error != "" || own.Stale() {
 		st.CtxPct, st.CtxUsed, st.SessionID, st.Transcript, st.ModelID = nil, nil, "", "", ""
+		st.CtxSize = 0
 		return st
 	}
 	st.CtxPct, st.CtxUsed, st.SessionID, st.Transcript, st.ModelID = own.CtxPct, own.CtxUsed, own.SessionID, own.Transcript, own.ModelID
+	st.CtxSize = own.CtxSize
+	st.ownContext = true
 	return st
 }
 

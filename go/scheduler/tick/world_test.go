@@ -106,9 +106,9 @@ func (u wUsage) Label(acct string) string {
 	}
 	return acct
 }
-func (u wUsage) ContextLimit(string, string) int { return u.w.ctxLimit }
-func (u wUsage) AtLimit(db.Q, string) *Limit     { return u.w.atLimit }
-func (u wUsage) Settle(db.Q, string)             { u.w.call("settle") }
+func (u wUsage) ContextLimit(string, string, int64) int { return u.w.ctxLimit }
+func (u wUsage) AtLimit(db.Q, string) *Limit            { return u.w.atLimit }
+func (u wUsage) Settle(db.Q, string)                    { u.w.call("settle") }
 
 type wDelivery struct {
 	Delivery

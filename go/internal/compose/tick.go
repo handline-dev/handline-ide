@@ -390,10 +390,12 @@ type tickUsage struct {
 
 func statusOf(st *usage.AccountStatus) tick.Status {
 	out := tick.Status{ModelID: st.ModelID, SessionID: st.SessionID, TranscriptPath: st.Transcript,
-		ShortTrusted: st.ShortTrusted(), LongTrusted: st.LongTrusted(), WeekLine: st.WeekLine}
+		ShortTrusted: st.ShortTrusted(), LongTrusted: st.LongTrusted(), WeekLine: st.WeekLine,
+		TrustedCtxPct: st.TrustedCtxPct()}
 	if used := st.TrustedCtxUsed(); used != nil {
 		n := int(*used)
 		out.TrustedCtxUsed = &n
+		out.ContextWindow = st.CtxSize
 	}
 	return out
 }
@@ -431,18 +433,26 @@ func (t tickUsage) fillFromSession(agent, acct string, st *tick.Status) {
 	if st.TranscriptPath == "" {
 		st.TranscriptPath = t.p.LC.Handoff.FindTranscript(st.SessionID, acct)
 	}
-	if used, model, ok := lastContext(st.TranscriptPath); ok {
+	if used, model, window, ok := sessionContext(st.TranscriptPath); ok {
 		n := int(used)
 		st.TrustedCtxUsed, st.ModelID = &n, model
+		st.ContextWindow = window
+		if window > 0 {
+			pct := usage.ContextPercent(used, window)
+			st.TrustedCtxPct = &pct
+		}
 	}
 }
 
 // ContextLimit is the context limit an agent works to: its own figure, held to a share of the model's window when the window is known.
-func (t tickUsage) ContextLimit(agent, modelID string) int {
+func (t tickUsage) ContextLimit(agent, modelID string, window int64) int {
 	cfg, _ := t.roster.Read(agent)
 	limit := int(team.ContextTokensOf(cfg))
-	if size := usage.ContextWindow(modelID); size > 0 {
-		limit = min(limit, int(float64(size)*tick.ContextClampFraction))
+	if window == 0 {
+		window = usage.ContextWindow(modelID)
+	}
+	if window > 0 {
+		limit = min(limit, max(1, int(float64(window)*tick.ContextClampFraction)))
 	}
 	return limit
 }

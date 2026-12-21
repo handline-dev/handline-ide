@@ -5,7 +5,20 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/handline/handline/go/accounts/usage"
 )
+
+func sessionContext(path string) (used int64, model string, window int64, ok bool) {
+	if strings.HasPrefix(filepath.Base(path), "rollout-") {
+		context := usage.ReadRolloutContext(path)
+		return context.Used, context.Model, context.Window, context.Used > 0
+	}
+	used, model, ok = lastContext(path)
+	return used, model, 0, ok
+}
 
 // tailBytes is how much of a transcript's end is read for its last reply: a reply with a long thinking block or a large tool result is big.
 const tailBytes = 8 << 20

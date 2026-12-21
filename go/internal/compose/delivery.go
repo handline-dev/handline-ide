@@ -127,6 +127,6 @@ func (d queueReasons) Trigger(q db.Q, agent string, row *db.AgentState, account 
 	}
 	tu := tickUsage{p: d.p, u: d.p.LC.usage, roster: d.p.LC.roster}
 	st := tu.ReadForAgent(agent, account)
-	t := tick.Evaluate(st.ShortTrusted, st.TrustedCtxUsed, st.LongTrusted, tu.ContextLimit(agent, st.ModelID))
+	t := tick.Evaluate(st.ShortTrusted, st.TrustedCtxUsed, st.LongTrusted, tu.ContextLimit(agent, st.ModelID, st.ContextWindow))
 	return reads.Trigger{Applies: true, Fired: t.Fired, Kind: t.Kind, Reason: t.Reason}, nil
 }

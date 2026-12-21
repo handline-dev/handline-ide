@@ -77,6 +77,8 @@ type AccountStatus struct {
 	Models      []AcctWindow
 	CtxPct      *int
 	CtxUsed     *int64
+	CtxSize     int64
+	ownContext  bool // ReadForAgent has already checked the session snapshot's age.
 	CostUSD     *float64
 	SessionID   string
 	Transcript  string
@@ -221,14 +223,14 @@ func (s *AccountStatus) LongTrusted() *int {
 
 // TrustedCtxPct and TrustedCtxUsed are nil while the snapshot is stale.
 func (s *AccountStatus) TrustedCtxPct() *int {
-	if s.Stale() {
+	if !s.ownContext && s.Stale() {
 		return nil
 	}
 	return s.CtxPct
 }
 
 func (s *AccountStatus) TrustedCtxUsed() *int64 {
-	if s.Stale() {
+	if !s.ownContext && s.Stale() {
 		return nil
 	}
 	return s.CtxUsed

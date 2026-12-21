@@ -7,6 +7,8 @@ import "github.com/handline/handline/go/data/db"
 type Status struct {
 	ModelID, SessionID, TranscriptPath string
 	TrustedCtxUsed                     *int
+	TrustedCtxPct                      *int
+	ContextWindow                      int64
 	ShortTrusted, LongTrusted          *int
 	// WeekLine is the percent of its week at which an agent moves off the account (states.WeekLine).
 	WeekLine int
@@ -45,7 +47,7 @@ type Usage interface {
 	// Label is the account's name as a person sees it, the key when it has none.
 	Label(acct string) string
 	// ContextLimit is the agent's context threshold, held to a share of the model's context window.
-	ContextLimit(agent, modelID string) int
+	ContextLimit(agent, modelID string, window int64) int
 	// AtLimit is the limit the agent's last turn ended on, nil when it did not.
 	AtLimit(q db.Q, agent string) *Limit
 	// Settle closes the agent's cold-start measurement once its first turn has ended.

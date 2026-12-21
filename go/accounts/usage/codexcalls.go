@@ -65,23 +65,29 @@ func codexCalls(path string, lines []byte) []Call {
 
 // rolloutCwd is the folder a codex rollout's session started in, from its first line's session_meta; "" when it cannot be read.
 func rolloutCwd(path string) string {
+	_, cwd := rolloutSession(path)
+	return cwd
+}
+
+func rolloutSession(path string) (id, cwd string) {
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	defer f.Close()
 	line, err := bufio.NewReader(io.LimitReader(f, MaxRecordBytes)).ReadBytes('\n')
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	var meta struct {
 		Type    string `json:"type"`
 		Payload struct {
+			ID  string `json:"id"`
 			Cwd string `json:"cwd"`
 		} `json:"payload"`
 	}
 	if json.Unmarshal(line, &meta) != nil || meta.Type != "session_meta" {
-		return ""
+		return "", ""
 	}
-	return meta.Payload.Cwd
+	return meta.Payload.ID, meta.Payload.Cwd
 }

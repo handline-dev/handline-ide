@@ -85,3 +85,44 @@ func TestAPulledSnapshotIsTheLastRealTurnOfTheSessionsOwnTranscript(t *testing.T
 		t.Fatal("window by prefix, none for an unknown model")
 	}
 }
+
+func TestACodexSnapshotReadsTheLastCallOfTheNamedRollout(t *testing.T) {
+	home := t.TempDir()
+	account := teamtest.AccountDir(t, home, "alpha")
+	day := filepath.Join(account, ".codex", "sessions", "2026", "12", "21")
+	if err := os.MkdirAll(day, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(account, "vendor"), []byte("codex"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := os.ReadFile("testdata/rollout-context.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(day, "rollout-2026-12-21T10-01-01-context-session.jsonl")
+	if err := os.WriteFile(path, fixture, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	for _, query := range []struct{ cwd, session string }{
+		{"/w/codex", ""},
+		{"/w/codex/subdir", "context-session"},
+	} {
+		snap := PullSnapshot(home, "agent", query.cwd, query.session, now)
+		if snap["account"] != "alpha" || snap["session_id"] != "context-session" || snap["model_id"] != "gpt-6.2-sol" ||
+			snap["ctx_used"] != int64(50_939) || snap["ctx_size"] != int64(475_000) || snap["ctx_pct"] != 11 {
+			t.Fatalf("snapshot for %+v: %v", query, snap)
+		}
+	}
+	if PullSnapshot(home, "agent", "/w/codex", "session", now) != nil {
+		t.Fatal("a suffix of the session ID must not match")
+	}
+	if !CollectSnapshot(home, "agent", "/w/codex", "context-session", now) {
+		t.Fatal("snapshot was not written")
+	}
+	status := (&Env{Home: home}).ReadForAgent("agent", "alpha")
+	if used := status.TrustedCtxUsed(); used == nil || *used != 50_939 || status.CtxSize != 475_000 {
+		t.Fatalf("status missing the rollout figures: %+v", status)
+	}
+}

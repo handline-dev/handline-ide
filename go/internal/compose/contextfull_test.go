@@ -6,11 +6,45 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/lifecycle"
+	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
+
+func TestCodexRolloutContextFeedsTheLiveAndClosedSessionLimits(t *testing.T) {
+	home := t.TempDir()
+	account := teamtest.AccountDir(t, home, "alpha")
+	day := filepath.Join(account, ".codex", "sessions", "2026", "12", "21")
+	if err := os.MkdirAll(day, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(account, "vendor"), []byte("codex"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(day, "rollout-2026-12-21T10-01-01-context-session.jsonl")
+	rollout := `{"type":"turn_context","payload":{"model":"gpt-6.2-sol"}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":155040},"model_context_window":258400}}}
+`
+	if err := os.WriteFile(path, []byte(rollout), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	database := teamtest.DB(t, home)
+	context := tickUsage{roster: &team.Roster{Home: home, DB: database}}
+	status := tick.Status{SessionID: "context-session", TranscriptPath: path}
+	context.fillFromSession("agent", "alpha", &status)
+	if status.ModelID != "gpt-6.2-sol" || status.TrustedCtxUsed == nil || *status.TrustedCtxUsed != 155_040 ||
+		status.TrustedCtxPct == nil || *status.TrustedCtxPct != 60 ||
+		context.ContextLimit("agent", status.ModelID, status.ContextWindow) != 155_040 {
+		t.Fatalf("status at the window's context limit: %+v", status)
+	}
+	port := &handoffPort{env: &handoff.Env{Home: home}, limit: context.ContextLimit}
+	if !port.ContextFull(database, "agent", "context-session") {
+		t.Fatal("closed session at its Codex window threshold must start fresh")
+	}
+}
 
 // A closed session is full when its last reply held at least the agent's context limit; an unreadable session, a limit of 0 or no
 // limit at all is never full.
@@ -29,11 +63,13 @@ func TestAClosedSessionIsFullAtTheAgentsContextLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	at := func(limit int) func(string, string) int { return func(string, string) int { return limit } }
+	at := func(limit int) func(string, string, int64) int {
+		return func(string, string, int64) int { return limit }
+	}
 	for _, c := range []struct {
 		name    string
 		session string
-		limit   func(string, string) int
+		limit   func(string, string, int64) int
 		want    bool
 	}{
 		{"at the limit", "sess-1", at(100), true},

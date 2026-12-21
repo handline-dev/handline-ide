@@ -1,0 +1,5 @@
+{"type":"session_meta","payload":{"id":"context-session","cwd":"/w/codex"}}
+{"type":"turn_context","payload":{"model":"gpt-6.2-sol"}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":271559,"cached_input_tokens":232314,"output_tokens":798,"total_tokens":272357},"last_token_usage":{"input_tokens":50747,"cached_input_tokens":46597,"output_tokens":192,"reasoning_output_tokens":0,"total_tokens":50939},"model_context_window":475000}}}
+{"type":"turn_context","payload":{"model":"gpt-6.2"}}
+{"type":"event_msg","payload":{"type":"token_count","info":null}}

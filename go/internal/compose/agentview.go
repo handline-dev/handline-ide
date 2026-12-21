@@ -75,7 +75,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		},
 		CtxPct: func(agent, acct string) *int {
 			st := tu.ReadForAgent(agent, acct)
-			limit := tu.ContextLimit(agent, st.ModelID)
+			limit := tu.ContextLimit(agent, st.ModelID, st.ContextWindow)
 			if st.TrustedCtxUsed == nil || limit <= 0 {
 				return nil
 			}
@@ -189,7 +189,7 @@ func (p *Parts) limitDialogOwned(agent string, tu tickUsage, now int64) bool {
 	_, atLimit := tu.limitAt(p.db, agent)
 	acct, _ := team.CurrentAccount(p.db, agent)
 	st := tu.ReadForAgent(agent, acct)
-	t := tick.Evaluate(st.ShortTrusted, st.TrustedCtxUsed, st.LongTrusted, tu.ContextLimit(agent, st.ModelID))
+	t := tick.Evaluate(st.ShortTrusted, st.TrustedCtxUsed, st.LongTrusted, tu.ContextLimit(agent, st.ModelID, st.ContextWindow))
 	failedAt, failed, err := db.LastEventTS(p.db, agent, "close_failed")
 	return err == nil && limitHandled(atLimit, t, now-failedAt, failed)
 }

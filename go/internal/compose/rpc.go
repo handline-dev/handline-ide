@@ -235,9 +235,8 @@ func (c controls) cancelMove(_ sessionrpc.Call, agent string) (bool, string, err
 	return c.lc.Mover.CancelMove(agent)
 }
 
-// Context is the model id and context figures of an agent on an account (agent.strip). The percent is the status file's own, nil when
-// stale, as the usage read gives it; the tokens and the limit are the ones the policy tick judges the agent by. Before the lifecycle is
-// built there are none.
+// Context is the model id and context figures of an agent on an account (agent.strip).
+// The tokens and limit are the ones the policy tick judges the agent by.
 func (p *Parts) Context(agent, account string) (string, *int, *int64, int) {
 	if p.LC == nil {
 		return "", nil, nil, 0
@@ -249,7 +248,7 @@ func (p *Parts) Context(agent, account string) (string, *int, *int64, int) {
 		n := int64(*st.TrustedCtxUsed)
 		used = &n
 	}
-	return st.ModelID, p.LC.usage.ReadForAgent(agent, account).TrustedCtxPct(), used, tu.ContextLimit(agent, st.ModelID)
+	return st.ModelID, st.TrustedCtxPct, used, tu.ContextLimit(agent, st.ModelID, st.ContextWindow)
 }
 
 // UsableTools is the tools agent may move to (lifecycle.Launcher.UsableTools); nil before the lifecycle is built.

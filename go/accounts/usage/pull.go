@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/codex"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -17,7 +20,7 @@ import (
 // The pull side of a session's status: what the session's own transcript says about its
 // context, found under the account whose directory the session writes into, and left where the status readers already look.
 
-// ctxSizes is each model's context window, by id prefix: the transcript does not carry it. An unknown model gets no figure, never a guess.
+// ctxSizes is each Claude model's context window, by id prefix: Claude's transcript does not carry it.
 var ctxSizes = []struct {
 	prefix string
 	size   int64
@@ -126,19 +129,26 @@ var notAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 // located is the transcript a session writes, and what its path says for free.
 type located struct {
 	account, sessionID, path string
-	at                       int64
+	at                       time.Time
+	codex                    bool
 }
 
 // locate is the newest transcript for cwd across every account, or with sessionID that session's and no other: the session chose the
 // directory it writes into, so its path names the account. A named session is looked for in every project directory: that directory is
 // the cwd the session started in, and a hook's cwd is wherever the agent has cd'd to since.
-func locate(home, cwd, sessionID string) *located {
+func locate(home, cwd, sessionID string, now time.Time) *located {
 	project, name := notAlnum.ReplaceAllString(cwd, "-"), "*"
 	if sessionID != "" {
 		project, name = "*", filepath.Base(sessionID)
 	}
 	var best *located
 	for _, acct := range paths.ListAccounts(home) {
+		if team.AccountVendor(home, acct) == codex.Vendor {
+			if found := locateRollout(home, acct, cwd, sessionID, now); found != nil && (best == nil || found.at.After(best.at)) {
+				best = found
+			}
+			continue
+		}
 		files, _ := filepath.Glob(filepath.Join(paths.AccountDir(home, acct), ".claude", "projects", project, name+".jsonl"))
 		for _, f := range files {
 			stem := strings.TrimSuffix(filepath.Base(f), ".jsonl")
@@ -149,7 +159,7 @@ func locate(home, cwd, sessionID string) *located {
 			if err != nil {
 				continue
 			}
-			if at := st.ModTime().Unix(); best == nil || at > best.at {
+			if at := st.ModTime(); best == nil || at.After(best.at) {
 				best = &located{account: acct, sessionID: stem, path: f, at: at}
 			}
 		}
@@ -157,43 +167,86 @@ func locate(home, cwd, sessionID string) *located {
 	return best
 }
 
+func locateRollout(home, account, cwd, sessionID string, now time.Time) *located {
+	dir, err := team.AccountConfigDir(home, account)
+	if err != nil {
+		return nil
+	}
+	var path string
+	if sessionID != "" {
+		if strings.ContainsAny(sessionID, "/\\*?[") {
+			return nil
+		}
+		path = (codex.Driver{}).ResumeFile(dir, sessionID)
+	} else {
+		path, _ = codex.SessionFile(dir, cwd, now)
+	}
+	if path == "" {
+		return nil
+	}
+	id, _ := rolloutSession(path)
+	if id == "" || (sessionID != "" && id != sessionID) {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	return &located{account: account, sessionID: id, path: path, at: info.ModTime(), codex: true}
+}
+
 // PullSnapshot is one session's snapshot, in the shape the status readers expect; nil when no transcript is found.
 func PullSnapshot(home, agent, cwd, sessionID string, now int64) map[string]any {
-	found := locate(home, cwd, sessionID)
+	found := locate(home, cwd, sessionID, time.Unix(now, 0))
 	if found == nil {
 		return nil
 	}
-	used, model, whole := lastTurn(found.path)
-	size := ContextWindow(model)
+	var size, sum int64
+	var model string
 	var pct, sizeV, usedV, modelV any
-	if used != nil {
-		var sum int64
-		for _, v := range used {
-			sum += v
+	var cost map[string]any
+	if found.codex {
+		context := ReadRolloutContext(found.path)
+		size, sum, model = context.Window, context.Used, context.Model
+		if sum > 0 {
+			usedV = sum
 		}
-		usedV = used
-		if size > 0 && sum > 0 {
-			pct = max(0, min(100, int(float64(sum)*100/float64(size)+0.5)))
+	} else {
+		used, modelID, whole := lastTurn(found.path)
+		model, size = modelID, ContextWindow(modelID)
+		if used != nil {
+			for _, v := range used {
+				sum += v
+			}
+			usedV = used
+		} else if whole {
+			pct = 0 // answered nothing yet: its context is its preamble
 		}
-	} else if whole {
-		pct = 0 // answered nothing yet: its context is its preamble
+		cost = costState(found.path)
 	}
 	if size > 0 {
 		sizeV = size
+		if sum > 0 {
+			pct = ContextPercent(sum, size)
+		}
 	}
 	if model != "" {
 		modelV = model
 	}
-	cost := costState(found.path)
 	return map[string]any{
 		"account": found.account, "agent": agent,
 		// When the session last wrote, not when this read: the figure staleness is judged by.
-		"collected_at": found.at, "pulled_at": now,
+		"collected_at": found.at.Unix(), "pulled_at": now,
 		"session_id": found.sessionID, "transcript_path": found.path, "model_id": modelV, "cwd": cwd,
 		"ctx_used": usedV, "ctx_size": sizeV, "ctx_pct": pct,
 		"cost_usd": cost["totalCostUSD"], "lines_added": cost["totalLinesAdded"], "lines_removed": cost["totalLinesRemoved"],
 		"source": "pull",
 	}
+}
+
+// ContextPercent is the occupied share of a known context window, rounded to a whole percent.
+func ContextPercent(used, window int64) int {
+	return int(math.Round(min(1, float64(used)/float64(window)) * 100))
 }
 
 // sessionOnFile is the session a status file was written for, "" when it cannot be read.

@@ -79,7 +79,7 @@ func (p *Parts) newMover(m *lifecycle.Manager, uenv *usage.Env, env *supervisor.
 			if st.TrustedCtxUsed == nil {
 				return -1, 0
 			}
-			return *st.TrustedCtxUsed, tickUsage{p: p, u: uenv, roster: p.LC.roster}.ContextLimit(agent, st.ModelID)
+			return *st.TrustedCtxUsed, tickUsage{p: p, u: uenv, roster: p.LC.roster}.ContextLimit(agent, st.ModelID, st.ContextWindow)
 		},
 		MeasureForget: func(q db.Q, agent string) { _ = usage.ForgetColdStart(q, agent) },
 		StayOrMove:    staymove.Decide,

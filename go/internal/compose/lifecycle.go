@@ -599,7 +599,7 @@ type handoffPort struct {
 	q     db.Q
 	now   func() time.Time
 	mover func() *lifecycle.Mover
-	limit func(agent, modelID string) int // the agent's context limit
+	limit func(agent, modelID string, window int64) int // the agent's context limit
 }
 
 var _ lifecycle.HandoffPort = (*handoffPort)(nil)
@@ -666,16 +666,16 @@ func (h *handoffPort) CacheClock(_ db.Q, agent, session string) (int64, int64, b
 func (h *handoffPort) CacheMargin(ttl int64) int64 { return int64(handoff.Margin(int(ttl))) }
 
 func (h *handoffPort) ContextUsed(q db.Q, agent, session string) (int64, bool) {
-	used, _, ok := lastContext(h.transcript(q, agent, session))
+	used, _, _, ok := sessionContext(h.transcript(q, agent, session))
 	return used, ok
 }
 
 func (h *handoffPort) ContextFull(q db.Q, agent, session string) bool {
-	used, model, ok := lastContext(h.transcript(q, agent, session))
+	used, model, window, ok := sessionContext(h.transcript(q, agent, session))
 	if !ok || h.limit == nil {
 		return false
 	}
-	limit := h.limit(agent, model)
+	limit := h.limit(agent, model, window)
 	return limit > 0 && used >= int64(limit)
 }
 
