@@ -287,7 +287,8 @@ export function TownWindows({
     onOver: (e) => {
       const tabs = carriedTabs();
       const top = tabs && toppedBy(e, tabs);
-      const filled = top && reduceWindows(w, top);
+      // Without the tab: the Nearby preview carried is not one of the window's own until it is let go.
+      const filled = top && reduceWindows(w, { type: 'top', side: top.side });
       if (filled) return showBox(boxIn(filled, top.side));
       showBox(boxOf(narrow ? 'right' : halfAt(e, e.currentTarget as HTMLElement)));
     },

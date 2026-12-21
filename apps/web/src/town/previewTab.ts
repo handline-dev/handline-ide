@@ -38,6 +38,12 @@ function showsIn(a: WindowAction, after: Windows, pane: string): boolean {
   return !!paneIn(after, pane)?.tabs.some((x) => (t.id && x.id === t.id) || isTab(x, t));
 }
 
+/** Whether `a` gives all the room to a tab the preview in `pane` would cover: one under it, or the other window, which it would move to. */
+function fillsOver(w: Windows, a: WindowAction, pane: string): boolean {
+  if ((a.type !== 'top' && a.type !== 'fill') || !a.side) return false;
+  return a.side !== sideOf(w, pane) || (a.type === 'top' && a.tab?.pane === pane);
+}
+
 /** What `a` does with the preview `p` up: `act`, what goes to the windows (null: nothing), and `shut`, whether the preview goes for this
  *  stop. Picking another tab of its tab bar, or anything that brings another tab up there, takes its place; its × closes it; its pin, or
  *  a drag of it, makes it a tab that stays. */
@@ -71,5 +77,6 @@ export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: 
   if (t?.type === 'closeTab' || t?.type === 'closePane' || t?.type === 'drop' || a.type === 'closeTabs') return { act: a, shut: false };
   const after = reduceWindows(w, a);
   const picked = t?.type === 'select' && t.pane === p.pane;
+  if (after !== w && fillsOver(w, a, p.pane)) return { act: a, shut: true };
   return { act: a, shut: picked || showsIn(a, after, p.pane) || paneIn(after, p.pane)?.active !== paneIn(w, p.pane)?.active };
 }

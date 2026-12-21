@@ -290,6 +290,9 @@ function change(w: Windows, a: WindowAction): Windows {
     }
     case 'top': {
       if (!w[a.side]) return w;
+      // A tab gone by the time it is let go does nothing, as a move of one does.
+      const { tab } = a;
+      if (tab && !tab.made && !allPanes(w).some((p) => p.id === tab.pane && p.tabs.some((t) => t.id === tab.tab))) return w;
       const beside = other(a.side);
       const hid = w[beside] ? change(w, { type: 'hide', side: beside }) : w;
       return change(a.tab ? showingTab(hid, a.tab) : hid, { type: 'fill', side: a.side });

@@ -249,6 +249,7 @@ describe('a window that fills the room', () => {
     expect(topped).toMatchObject({ fill: 'right', folded: null, left: { hidden: true } });
     expect(first(topped.right!.root).active).toBe(p.tabs[0].id);
     expect(wide(1200, topped)).toEqual({ left: 520, right: 1200 - 2 * GAP - EDGE });
+    expect(run(more, { type: 'top', side: 'right', tab: { pane: p.id, tab: 'gone' } })).toBe(more);
     expect(run(NONE, show('a'), { type: 'top', side: 'right' })).toMatchObject({ fill: 'right', left: null });
     expect(run(full, { type: 'top', side: 'left' })).toMatchObject({ fill: 'left', folded: null, right: { hidden: true } });
     const hid = run(two, { type: 'hide', side: 'left' }, { type: 'top', side: 'right' });

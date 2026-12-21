@@ -57,6 +57,17 @@ describe('the nearby window as a preview tab', () => {
     expect(first(run(w, followed.act!).right!.root).tabs.map((t) => t.opens)).toEqual(['web:x', 'tasks', 'task:7']);
   });
 
+  it('goes as a tab it would cover gets all the room: the one under it, or one of the other window', () => {
+    const left = first(w.left!.root);
+    const shutBy = (a: WindowAction) => throughPreview(w, a, p).shut;
+    expect(shutBy({ type: 'top', side: 'right', tab: { pane, tab: was } })).toBe(true);
+    expect(shutBy({ type: 'top', side: 'left', tab: { pane: left.id, tab: left.active } })).toBe(true);
+    expect([shutBy({ type: 'top', side: 'left' }), shutBy({ type: 'fill', side: 'left' })]).toEqual([true, true]);
+    // Its own window filled whole still shows it, and a tab that is gone fills nothing.
+    expect([shutBy({ type: 'top', side: 'right' }), shutBy({ type: 'fill', side: 'right' })]).toEqual([false, false]);
+    expect(shutBy({ type: 'top', side: 'right', tab: { pane, tab: 'gone' } })).toBe(false);
+  });
+
   it('becomes a tab that stays, on what its page moved to', () => {
     const board = previewOf({ id: 'near', opens: 'ws:x', title: 'x' }, pane);
     const settings = tree({ type: 'choose', pane, tab: board.tab.id, opens: 'ws:x/settings', title: 'x' });
