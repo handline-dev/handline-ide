@@ -199,7 +199,7 @@ export function Composer({
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      submit();
+      if (!e.repeat) submit();
     }
   };
   return (

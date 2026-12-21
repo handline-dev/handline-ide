@@ -43,6 +43,12 @@ export function useAnyUnread(ids: readonly number[]): boolean {
   });
 }
 
+/** The person's words that went with their answer to `p`, from the press on; none while it waits. */
+export function useProposalNote(p: Proposal | undefined): string | undefined {
+  const sent = usePending('proposal.decide').find((w) => w.proposal === p?.id)?.note;
+  return sent?.trim() || (p?.state === 'open' ? undefined : p?.note); // an apply cut short leaves it open with the note
+}
+
 /** The answers of proposal `id`. An Allow names the subject the list showed; one refused as changed since leaves `changed` set until it is
  * opened and read. `noPlace` (a thing to hang has no free place) and `unread` (what it changes is not here yet) also hold Allow back.
  * `asked` is an answer given anywhere, until the list shows it. `keptNote` gives the words of a refused answer. */

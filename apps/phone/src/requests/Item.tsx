@@ -12,6 +12,7 @@ import {
   useNameOf,
   usePromptAnswer,
   usePromptAnswered,
+  useProposalNote,
   useProposals,
   useProposalWords,
   useRequests,
@@ -100,6 +101,7 @@ type Asked = {
 function ProposalItem({ p, listed, gone }: Asked) {
   const [picked, setPicked] = useState(() => firstWorktrees(p));
   const end = listed && runOutcome(listed);
+  const note = useProposalNote(listed ?? p);
   // While it waits it is as the daemon has it now; once answered it stays as it was asked.
   const shown = listed?.state === 'open' ? listed : p;
   let bar: ReactNode = <ProposalBar id={shown.id} worktrees={picked} place={shown.hang?.place} />;
@@ -107,7 +109,7 @@ function ProposalItem({ p, listed, gone }: Asked) {
   else if (gone && !listed) bar = <GoneBar />;
   return (
     <Whole bar={bar}>
-      <ProposalAsk p={shown} worktrees={picked} pick={end ? undefined : setPicked} />
+      <ProposalAsk p={shown} worktrees={picked} pick={end ? undefined : setPicked} note={note} />
     </Whole>
   );
 }

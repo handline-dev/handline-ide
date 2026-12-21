@@ -1,6 +1,6 @@
 // An HR proposal read whole: what it does, who asked and why, each change, and Allow or Deny while it waits on the founder.
 import { Refs } from '#src/ui/refs.tsx';
-import { useDraft, usePending, useProposals, useProposalWords, useRequests } from '@handline/app-data';
+import { useDraft, usePending, useProposalNote, useProposals, useProposalWords, useRequests } from '@handline/app-data';
 import { NoteBox } from '#src/requests/NoteBox.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
@@ -24,6 +24,7 @@ export function ProposalView({ id }: { id: number }) {
   const turn = useRequests().turn.find((x) => x.source === 'proposal' && x.id === String(id));
   const [draft, setDraft] = useDraft(`proposal:${id}`);
   const answering = usePending('proposal.decide').some((w) => w.proposal === id);
+  const note = useProposalNote(p);
   const end = p && p.kind !== 'run' ? runOutcome(p) : null;
   if (!list.data)
     return (
@@ -82,13 +83,21 @@ export function ProposalView({ id }: { id: number }) {
               </p>
             </section>
           )}
+          {note && (
+            <section className="flex flex-col gap-1">
+              <h2 className="text-xs font-medium text-muted">Note</h2>
+              <p className="whitespace-pre-wrap text-fg">
+                <Refs text={note} />
+              </p>
+            </section>
+          )}
           <section className="flex flex-col gap-1">
             <h2 className="text-xs font-medium text-muted">{p.kind === 'run' ? 'Command' : 'What changes'}</h2>
             <ProposalSteps p={p} answers={answers} ended={p.state === 'approved' ? 'done' : p.state === 'open' ? undefined : 'not_run'} />
           </section>
         </div>
       </div>
-      {asks && p.kind !== 'secret' && <NoteBox words={draft} write={setDraft} off={answering} />}
+      {asks && p.kind !== 'secret' && !note && <NoteBox words={draft} write={setDraft} off={answering} />}
     </div>
   );
 }

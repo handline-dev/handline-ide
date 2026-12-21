@@ -1,7 +1,7 @@
 import { RpcError } from '@handline/client';
 import { act } from 'react';
 import { afterEach, expect, it } from 'vitest';
-import { useAnyUnread, useProposalAnswer, useProposalText } from '#src/index.ts';
+import { useAnyUnread, useProposalAnswer, useProposalNote, useProposalText } from '#src/index.ts';
 import { mount, openStore, probe, refuse, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -108,4 +108,30 @@ it('a prompt change is not to be allowed until its new text is read, and a read 
   await act(async () => v.get().retry());
   await until(() => v.get().text === 'read', 'the text');
   expect(v.get()).toMatchObject({ unread: false, any: false });
+});
+
+it('the words that went with an answer show from the press, then as the daemon kept them', async () => {
+  let take = (_: object) => {};
+  const kept = { id: 4, kind: 'add', subject: 's1', state: 'open' };
+  const stub = stubClient((m) => {
+    if (m === 'proposal.list') return { proposals: [{ ...kept }] };
+    return m === 'proposal.decide' ? new Promise((r) => (take = r)) : {};
+  });
+  const v = probe(() => {
+    const a = useProposalAnswer(4);
+    return { ...a, note: useProposalNote(a.listed) };
+  });
+  await mount(openStore(stub), v.node);
+  await until(() => v.get().listed, 'the proposal');
+  expect(v.get().note).toBeUndefined();
+  let said: Promise<unknown> = Promise.resolve();
+  await act(async () => void (said = v.get().answer('reject', { note: 'Not now\nAsk again' })));
+  await until(() => v.get().note, 'the note at the press');
+  expect(v.get().note).toBe('Not now\nAsk again');
+  Object.assign(kept, { state: 'rejected', note: 'Not now Ask again' });
+  await act(async () => {
+    take({});
+    await said;
+  });
+  await until(() => v.get().note === 'Not now Ask again', 'the note as kept');
 });

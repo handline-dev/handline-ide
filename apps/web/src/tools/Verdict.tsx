@@ -13,7 +13,7 @@ import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Ended } from '#src/ui/Ended.tsx';
 import { KeyCap } from '#src/ui/KeyCap.tsx';
-import { useShortcut } from '#src/ui/shortcut.ts';
+import { typing, useShortcut } from '#src/ui/shortcut.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** The task's answers (app-data's useVerdictPress) on its page: a press takes the page to its end, a refusal is said in a toast. */
@@ -30,6 +30,7 @@ export function Verdict({
   approveLook = 'primary',
   oneLine,
   boxNote,
+  boxTaken = false,
 }: {
   t: TaskDetail;
   /** No "Finish this task?": the card it ends asks it. */ bare?: boolean;
@@ -38,6 +39,7 @@ export function Verdict({
   approveLook?: 'primary' | 'secondary';
   /** Beside a title: never wraps, the title does. */ oneLine?: boolean;
   /** The comment box has something in it: Approve takes it along. */ boxNote?: BoxNote | null;
+  /** The comment box is for something else (a Send back, a handover): Cmd+Enter sends that, and never approves. */ boxTaken?: boolean;
 }) {
   const { keptNote, sendBack, approve: approveAlone } = useAnswer(t);
   const approve = boxNote?.approve ?? approveAlone;
@@ -51,11 +53,15 @@ export function Verdict({
   const main = approveLook === 'primary' && open && !lost;
   // Cmd+Enter is the blue Approve's, from the comment box too, which would send with it.
   // Not while a syllable is being composed: the input method would write it into the emptied box.
-  useShortcut('task.approveMain', approve, {
+  // A held key approves nothing: its press may have been for what closed over this page.
+  const approveOnKey = (e: KeyboardEvent) => {
+    if (!e.repeat && !boxTaken) approve();
+  };
+  useShortcut('task.approveMain', approveOnKey, {
     on: main && !held && !boxNote?.busy,
     capture: true,
     stop: true,
-    when: (e) => !e.isComposing,
+    when: (e) => !e.isComposing && !(boxTaken && typing(e.target)),
   });
   if (pending) return <Given ok={pending.ok} at={pending.at} />;
   if (answered) return <Given {...answered} />;
@@ -118,7 +124,7 @@ export function Verdict({
         shortcut="task.approve"
       >
         {boxNote ? 'Approve with note' : 'Approve'}
-        {main && <KeyCap id="task.approveMain" />}
+        {main && !boxTaken && <KeyCap id="task.approveMain" />}
       </Button>
     </span>
   );

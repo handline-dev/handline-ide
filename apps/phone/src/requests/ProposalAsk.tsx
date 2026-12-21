@@ -22,9 +22,11 @@ const WORKTREE = { save: 'Keep work', force: 'Delete work' } as const;
 export const firstWorktrees = (p: Proposal | undefined): Worktrees =>
   Object.fromEntries((p?.changes ?? []).flatMap((c) => (c.worktree?.[0] ? [[c.agent, c.worktree[0]]] : [])));
 
-/** `pick`: none once it is answered. */
-export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Worktrees; pick?: (w: Worktrees) => void }) {
+/** `pick`: none once it is answered. `note`: the person's words that went with the answer. */
+export function ProposalAsk(a: { p: Proposal; worktrees: Worktrees; pick?: (w: Worktrees) => void; note?: string }) {
+  const { p, worktrees, pick, note } = a;
   const words = useProposalWords();
+  const dir = useDirectory();
   const theme = useTheme();
   const { text, retry } = useProposalText(p);
   const refused = refusedStep(p.error, p.changes?.length || 1);
@@ -37,6 +39,14 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
         </Txt>
       </View>
       {p.reason && <Markdown text={p.reason} />}
+      {note && (
+        <View style={s.step}>
+          <Txt kind="sub" tone="muted">
+            Note
+          </Txt>
+          <Txt>{plainRefs(dir, note)}</Txt>
+        </View>
+      )}
       {p.run ? (
         <Command text={p.run.command} folder={p.run.cwd} secrets={p.run.secrets} />
       ) : p.hang ? (

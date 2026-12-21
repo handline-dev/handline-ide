@@ -46,11 +46,11 @@ export interface BoxNote {
 const useBaking = keptState(() => ({ on: false }));
 
 /** The Approve that takes the box's words and files, while there are any. None while the box is for something else: a Send back being
- *  written, or a comment that hands the task to someone. */
+ *  written, or a comment that hands the task to someone (`taken`). */
 export function useBoxNote(
   t: TaskDetail | undefined,
   { draft, setDraft, attach, reply, setReply }: TaskBox,
-): { note: BoxNote | null; hand: Hand } {
+): { note: BoxNote | null; hand: Hand; taken: boolean } {
   const { approveWith } = useAnswer({ id: t?.id ?? 0, title: t?.title ?? '', review: t?.review ?? null });
   const dir = useDirectory();
   const bake = useBakeMarked();
@@ -59,13 +59,14 @@ export function useBoxNote(
   const baking = useBaking(`task:${t?.id ?? 0}`);
   const busy = baking.state.on;
   const hand = { to, setTo, busy };
+  const taken = !!to || backing;
   const words = draft.trim();
   const marked = attach.marked.list;
   const empty = !words && !attach.uploads.length && !attach.folders.length && !marked.length;
-  if (!t?.review?.ready) return { note: null, hand };
+  if (!t?.review?.ready) return { note: null, hand, taken };
   // The box is already empty by then: this keeps a second Approve from going first.
-  if (busy) return { note: { approve: () => {}, busy }, hand };
-  if (empty || to || backing) return { note: null, hand };
+  if (busy) return { note: { approve: () => {}, busy }, hand, taken };
+  if (empty || taken) return { note: null, hand, taken };
   const approve = () => {
     if (attach.over) return tellTooMany();
     // Out at the press, so what is written or added from here on stays in the box.
@@ -96,5 +97,5 @@ export function useBoxNote(
       },
     );
   };
-  return { note: { approve, busy, waits: attach.sendable ? undefined : 'Files are not up yet' }, hand };
+  return { note: { approve, busy, waits: attach.sendable ? undefined : 'Files are not up yet' }, hand, taken };
 }
