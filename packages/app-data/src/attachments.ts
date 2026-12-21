@@ -12,7 +12,7 @@ import { useWrite } from '#src/write.ts';
 // These mirror the daemon's limits (contract x-attachments); the contract carries them as prose, not as constants.
 export const CHUNK = 512 * 1024;
 export const MAX_IMAGE = 10 * 1024 * 1024;
-export const MAX_PER_MESSAGE = 6;
+export const MAX_PER_MESSAGE = 20;
 export const IMAGE_TYPES: Attachment['mime'][] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 const known = new Map<string, Attachment>();

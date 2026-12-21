@@ -64,7 +64,7 @@ export type OfficeOp = {
   pin?: {
     /** file: an attachment id; picture: an attachment id the app shows as a picture; link: an http(s) URL; page: a path of the app, such as /tasks/12. */
     kind: "file" | "picture" | "link" | "page";
-    /** As kind says; of a file or picture also the absolute path of a local file, which the daemon keeps as an attachment first (title: its name, when none is given; at most 6 in one change). An agent's comes from its worktree, its folder or the scratch folder. */
+    /** As kind says; of a file or picture also the absolute path of a local file, which the daemon keeps as an attachment first (title: its name, when none is given; at most 20 in one change). An agent's comes from its worktree, its folder or the scratch folder. */
     ref: string;
     title?: string;
   };

@@ -46,7 +46,7 @@ test("a message's images are its body's references, then the listed ids it does 
     client.call('chat.send', {
       agent: AUD,
       body: refs,
-      attachments: ['0000000000000005', '0000000000000006', '0000000000000007'],
+      attachments: Array.from({ length: 17 }, (_, i) => String(i + 5).padStart(16, '0')),
       request_id: 'op-n',
     }),
     (e: { data?: { field?: string } }) => e.data?.field === 'attachments',
@@ -129,7 +129,7 @@ test("a task's text names only finished, kept images; an agent only one a task a
     'not_found',
   );
   assert.equal((await fail(s.client.call('task.comment.add', { task, text: ref('nope'), request_id: 'm1' })))?.field, 'text');
-  assert.equal((await fail(s.client.call('task.comment.add', { task, text: ref(img).repeat(7), request_id: 'm2' })))?.field, 'text');
+  assert.equal((await fail(s.client.call('task.comment.add', { task, text: ref(img).repeat(21), request_id: 'm2' })))?.field, 'text');
   assert.equal((await fail(agent.call('task.comment.add', { task, text: ref(img), request_id: 'm3' })))?.gate, 'role');
   await s.client.call('task.edit', { task, body: `cut off ${ref(img)}`, request_id: 'e1' });
   await agent.call('task.comment.add', { task, text: `from the brief ${ref(img)}`, request_id: 'm4' });

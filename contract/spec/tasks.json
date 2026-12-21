@@ -4121,7 +4121,7 @@
      "required": false,
      "schema": {
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 20,
       "items": {
        "type": "string"
       },
@@ -4863,7 +4863,7 @@
      "required": false,
      "schema": {
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 20,
       "items": {
        "type": "string"
       },

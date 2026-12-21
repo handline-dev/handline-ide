@@ -25,10 +25,10 @@ import (
 
 const (
 	MaxImage      = 10 << 20  // bytes of one image
-	MaxPerMessage = 6         // images on one message
+	MaxPerMessage = 20        // images on one message
 	MaxChunk      = 512 << 10 // bytes of file in one chunk
-	MaxOpen       = 20        // uploads open at once
-	MaxUnsent     = 100 << 20 // bytes of uploads open and images no message names
+	MaxOpen       = 60        // uploads open at once: a full message's go up together, from more than one box or device
+	MaxUnsent     = 400 << 20 // bytes of uploads open and images no message names: a full message of the largest, twice
 	MaxName       = 128       // characters of a file name kept
 	UploadTTL     = policy.UploadOpen
 	UnsentTTL     = policy.ImageUnsent

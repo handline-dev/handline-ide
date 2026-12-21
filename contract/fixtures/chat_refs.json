@@ -223,9 +223,9 @@
    ]
   },
   {
-   "name": "chat.send.refs_and_attachments_are_at_most_six",
+   "name": "chat.send.refs_and_attachments_are_at_most_twenty",
    "spec": "chat.send",
-   "about": "Refs count with attachments: five attachments and two refs is bad_request, field refs, though each list alone is under 6.",
+   "about": "Refs count with attachments: five attachments and sixteen refs is bad_request, field refs, though each list alone is under 20.",
    "as": "founder",
    "steps": [
     {
@@ -360,8 +360,22 @@
        "agent": "{{ask_agent}}",
        "body": "see these",
        "refs": [
-        "/tmp",
-        "/usr"
+        "/nowhere/n0",
+        "/nowhere/n1",
+        "/nowhere/n2",
+        "/nowhere/n3",
+        "/nowhere/n4",
+        "/nowhere/n5",
+        "/nowhere/n6",
+        "/nowhere/n7",
+        "/nowhere/n8",
+        "/nowhere/n9",
+        "/nowhere/n10",
+        "/nowhere/n11",
+        "/nowhere/n12",
+        "/nowhere/n13",
+        "/nowhere/n14",
+        "/nowhere/n15"
        ],
        "request_id": "conf-rf-15",
        "attachments": [

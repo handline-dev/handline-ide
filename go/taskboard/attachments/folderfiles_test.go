@@ -67,7 +67,7 @@ func TestARefusedFolderFileIsNamedAndLogged(t *testing.T) {
 	_, err = s.Put(q, PutIn{Name: "intro.mov", Mime: "video/quicktime", Bytes: MaxUnsent + 1, Data: []byte("x"), Folder: f.ID, Rel: "assets/intro.mov"})
 	wantErr(t, err, "refused", "", "limit")
 	e := err.(*rpc.Error)
-	if want := "assets/intro.mov is 100.0 MB, and 0 B waits to send already: the files waiting to send hold at most 100.0 MB"; e.Message != want || e.Data["reason"] != want {
+	if want := "assets/intro.mov is 400.0 MB, and 0 B waits to send already: the files waiting to send hold at most 400.0 MB"; e.Message != want || e.Data["reason"] != want {
 		t.Errorf("%q, want %q (reason %v)", e.Message, want, e.Data["reason"])
 	}
 	out, err := s.Put(q, PutIn{Name: "a.txt", Mime: "text/plain", Bytes: 2, Data: []byte("a"), Folder: f.ID, Rel: "docs/a.txt"})

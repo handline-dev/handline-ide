@@ -73,7 +73,7 @@ Upload a file for a message, in chunks; the last chunk returns the Attachment to
 
 ### `attachment.folder`
 
-Open a folder attachment that attachment.put then fills file by file, for a dropped folder. See x-attachments, folders. An empty name is bad_request, field name. An agent is refused, gate role, as for attachment.put; more than 20 unsent uploads and folders open at once is refused, gate limit.
+Open a folder attachment that attachment.put then fills file by file, for a dropped folder. See x-attachments, folders. An empty name is bad_request, field name. An agent is refused, gate role, as for attachment.put; more than 60 unsent uploads and folders open at once is refused, gate limit.
 
 ### `attachment.get`
 

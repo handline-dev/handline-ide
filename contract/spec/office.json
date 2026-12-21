@@ -876,7 +876,7 @@
        },
        "ref": {
         "type": "string",
-        "description": "As kind says; of a file or picture also the absolute path of a local file, which the daemon keeps as an attachment first (title: its name, when none is given; at most 6 in one change). An agent's comes from its worktree, its folder or the scratch folder."
+        "description": "As kind says; of a file or picture also the absolute path of a local file, which the daemon keeps as an attachment first (title: its name, when none is given; at most 20 in one change). An agent's comes from its worktree, its folder or the scratch folder."
        },
        "title": {
         "type": "string"

@@ -1688,9 +1688,9 @@
       "items": {
        "$ref": "#/components/schemas/AttachmentId"
       },
-      "maxItems": 6,
+      "maxItems": 20,
       "uniqueItems": true,
-      "description": "Attachments from attachment.put (images, files, folders) to send with this message, drawn after those the body names (x-attachments, flow); an id the body names too counts once, and the two together are at most 6 (bad_request, field attachments when the list goes over). Then body may be empty. An id may be sent again. A malformed id or an unfinished upload or a folder with no file finished is bad_request, field attachments; an attachment never put or no longer kept is not_found, what attachment. Not with task (bad_request): a brief names its images in its text."
+      "description": "Attachments from attachment.put (images, files, folders) to send with this message, drawn after those the body names (x-attachments, flow); an id the body names too counts once, and the two together are at most 20 (bad_request, field attachments when the list goes over). Then body may be empty. An id may be sent again. A malformed id or an unfinished upload or a folder with no file finished is bad_request, field attachments; an attachment never put or no longer kept is not_found, what attachment. Not with task (bad_request): a brief names its images in its text."
      }
     },
     {
@@ -1703,9 +1703,9 @@
        "pattern": "^/",
        "maxLength": 4096
       },
-      "maxItems": 6,
+      "maxItems": 20,
       "uniqueItems": true,
-      "description": "Files and folders on the daemon's machine named by absolute path, not copied (x-attachments, refs). Founder only: another caller is refused, gate role. Counted with attachments, at most 6 in all (bad_request, field refs). Then body may be empty. Not with task (bad_request, field refs)."
+      "description": "Files and folders on the daemon's machine named by absolute path, not copied (x-attachments, refs). Founder only: another caller is refused, gate role. Counted with attachments, at most 20 in all (bad_request, field refs). Then body may be empty. Not with task (bad_request, field refs)."
      }
     },
     {
@@ -2217,7 +2217,7 @@
     "role",
     "limit"
    ],
-   "description": "See x-attachments, folders. An empty name is bad_request, field name. An agent is refused, gate role, as for attachment.put; more than 20 unsent uploads and folders open at once is refused, gate limit."
+   "description": "See x-attachments, folders. An empty name is bad_request, field name. An agent is refused, gate role, as for attachment.put; more than 60 unsent uploads and folders open at once is refused, gate limit."
   },
   {
    "name": "attachment.get",

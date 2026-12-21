@@ -7,9 +7,9 @@ import { Failure, invalidParams, refused } from '#src/errors.ts';
 // These mirror the contract's x-attachments limits (kept in prose there; app-data holds the client's copy).
 export const CHUNK = 512 * 1024;
 export const MAX_IMAGE = 10 * 1024 * 1024;
-export const MAX_PER_MESSAGE = 6;
-const MAX_OPEN = 20;
-const MAX_UNSENT = 100 * 1024 * 1024;
+export const MAX_PER_MESSAGE = 20;
+const MAX_OPEN = 60;
+const MAX_UNSENT = 400 * 1024 * 1024;
 
 type Mime = string;
 const MAGIC: [Mime, number[]][] = [
@@ -198,14 +198,14 @@ export class FakeAttachments {
   }
 
   /** What a message carries (x-attachments, flow): the images its body names, then the listed ids (chat.send attachments) it does not name,
-   * each once and at most 6 in all, checked as a task's text is and claimed. Not listed with a task. An id may be sent again. */
+   * each once and at most MAX_PER_MESSAGE in all, checked as a task's text is and claimed. Not listed with a task. An id may be sent again. */
   message = (body: string, ids: unknown, task: unknown): { attachments: Attachment[]; parts?: (TextPart | ImagePart)[] } => {
     if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length > MAX_PER_MESSAGE || task !== undefined))
-      throw invalidParams('attachments is 1 to 6 attachment ids, and not with a task.', 'attachments');
+      throw invalidParams(`attachments is 1 to ${MAX_PER_MESSAGE} attachment ids, and not with a task.`, 'attachments');
     const named = refs(body);
     const extra = [...new Set(((ids ?? []) as unknown[]).map(String))].filter((id) => !named.includes(id));
     if (extra.length && new Set([...named, ...extra]).size > MAX_PER_MESSAGE)
-      throw invalidParams('At most 6 images to a message.', 'attachments');
+      throw invalidParams(`At most ${MAX_PER_MESSAGE} images to a message.`, 'attachments');
     this.check(body, { was: '', field: 'body', agent: false, shown: () => new Set() });
     for (const id of extra) this.checkId(id, 'attachments');
     for (const id of extra) this.files.get(id)!.sent = true;
@@ -222,11 +222,11 @@ export class FakeAttachments {
     return { attachments, ...(parts ? { parts } : {}) };
   };
 
-  /** What a task write may name in `field` (x-attachments, texts): at most 6 images, each finished and kept, and for an agent only one a
+  /** What a task write may name in `field` (x-attachments, texts): at most MAX_PER_MESSAGE images, each finished and kept, and for an agent only one a
    * task already shows. An image the replaced text (`was`) names is not checked again. The new ones are claimed, as a message's are. */
   check(text: string, { was, field, agent, shown }: { was: string; field: string; agent: boolean; shown: () => Set<string> }): void {
     const ids = refs(text);
-    if (ids.length > MAX_PER_MESSAGE) throw invalidParams(`${field} names more than 6 images`, field);
+    if (ids.length > MAX_PER_MESSAGE) throw invalidParams(`${field} names more than ${MAX_PER_MESSAGE} images`, field);
     const kept = new Set(refs(was));
     const named = ids.filter((id) => !kept.has(id));
     for (const id of named) {

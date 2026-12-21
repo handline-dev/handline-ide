@@ -61,12 +61,16 @@ func TestSendRefusesWhatIsNotAnImageList(t *testing.T) {
 	r := newRig(t)
 	s := r.server("")
 	img := putImage(t, r)
+	var tooMany []string
+	for i := range attachments.MaxPerMessage + 1 {
+		tooMany = append(tooMany, fmt.Sprintf(`"%016x"`, i+1))
+	}
 	for i, params := range []string{
 		`"attachments":[]`,
 		`"attachments":"x"`,
 		`"attachments":[1]`,
 		`"attachments":["../x"]`,
-		`"attachments":["0000000000000001","0000000000000002","0000000000000003","0000000000000004","0000000000000005","0000000000000006","0000000000000007"]`,
+		`"attachments":[` + strings.Join(tooMany, ",") + `]`,
 		fmt.Sprintf(`"task":{"title":"t"},"attachments":[%q]`, img.ID),
 	} {
 		e, _ := r.one(s, "chat.send", fmt.Sprintf(`{"agent":"alice","body":"x",%s,"request_id":"b%d"}`, params, i))["error"].(map[string]any)
@@ -103,10 +107,13 @@ func TestASendsBodyNamesImagesAsATasksTextDoes(t *testing.T) {
 	for _, img := range []*attachments.Info{a, b, putImage(t, r), putImage(t, r)} {
 		refs += fmt.Sprintf("![x](attachment:%s)", img.ID)
 	}
-	more := []*attachments.Info{putImage(t, r), putImage(t, r), putImage(t, r)}
-	e, _ := r.one(s, "chat.send", fmt.Sprintf(`{"agent":"alice","body":%q,"attachments":[%q,%q,%q],"request_id":"d3"}`, refs, more[0].ID, more[1].ID, more[2].ID))["error"].(map[string]any)
+	var more []string
+	for range attachments.MaxPerMessage - 3 {
+		more = append(more, fmt.Sprintf("%q", putImage(t, r).ID))
+	}
+	e, _ := r.one(s, "chat.send", fmt.Sprintf(`{"agent":"alice","body":%q,"attachments":[%s],"request_id":"d3"}`, refs, strings.Join(more, ",")))["error"].(map[string]any)
 	if e == nil || e["data"].(map[string]any)["field"] != "attachments" {
-		t.Fatalf("4 referenced and 3 listed are over 6: %v", e)
+		t.Fatalf("4 referenced and the listed are one over: %v", e)
 	}
 	e, _ = r.one(s, "chat.send", `{"agent":"alice","body":"![x](attachment:0000000000000000)","request_id":"d4"}`)["error"].(map[string]any)
 	if e == nil || e["data"].(map[string]any)["what"] != "attachment" {
@@ -206,29 +213,29 @@ func TestSendKeepsPathRefsAndTellsThemAfterTheAttachments(t *testing.T) {
 	}
 	founder := &rpc.Conn{Caller: rpc.Caller{Role: "owner"}}
 	for name, p := range map[string]map[string]any{
-		"seven with the attachments": {"refs": []any{"/a", "/b"}}, "with a task": {"refs": []any{"/a"}, "task": map[string]any{}},
+		"one over with the attachments": {"refs": []any{"/a", "/b"}}, "with a task": {"refs": []any{"/a"}, "task": map[string]any{}},
 		"empty": {"refs": []any{}}, "twice": {"refs": []any{"/a", "/a"}}, "not text": {"refs": []any{5}}, "not a list": {"refs": "/a"},
 	} {
 		n := 0
-		if name == "seven with the attachments" {
-			n = 5
+		if name == "one over with the attachments" {
+			n = attachments.MaxPerMessage - 1
 		}
 		if _, err := refPaths(founder, p, n); err == nil || err.(*rpc.Error).Data["field"] != "refs" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if got, err := refPaths(founder, map[string]any{"refs": []any{"/a"}}, 5); err != nil || len(got) != 1 {
-		t.Fatalf("six in all: %v %v", got, err)
+	if got, err := refPaths(founder, map[string]any{"refs": []any{"/a"}}, attachments.MaxPerMessage-1); err != nil || len(got) != 1 {
+		t.Fatalf("the most in all: %v %v", got, err)
 	}
 	// The images the body names count too.
 	named := fmt.Sprintf("![a](attachment:%s)", img.ID)
-	for i := 0; i < 5; i++ {
+	for i := 0; i < attachments.MaxPerMessage-1; i++ {
 		named += fmt.Sprintf(" ![x](attachment:%s)", putImage(t, r).ID)
 	}
 	e, _ := r.call(s, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"key":"founder"}}`,
 		fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"chat.send","params":{"agent":"alice","body":%q,"refs":[%q],"request_id":"r3"}}`, named, dir))[1]["error"].(map[string]any)
 	if e == nil || e["data"].(map[string]any)["field"] != "refs" {
-		t.Fatalf("six named images and a ref: %v", e)
+		t.Fatalf("the most named images and a ref: %v", e)
 	}
 	if _, err := attachments.CheckPathRefs([]string{dir + "/a\nb"}); err == nil {
 		t.Fatal("a path on two lines")

@@ -507,9 +507,9 @@
    ]
   },
   {
-   "name": "chat.send.more_than_six_attachments_is_bad_request",
+   "name": "chat.send.more_than_twenty_attachments_is_bad_request",
    "spec": "chat.send",
-   "about": "Seven attachments are bad_request naming attachments.",
+   "about": "Twenty-one attachments are bad_request naming attachments.",
    "as": "founder",
    "steps": [
     {
@@ -540,7 +540,21 @@
         "0000000000000003",
         "0000000000000004",
         "0000000000000005",
-        "0000000000000006"
+        "0000000000000006",
+        "0000000000000007",
+        "0000000000000008",
+        "0000000000000009",
+        "0000000000000010",
+        "0000000000000011",
+        "0000000000000012",
+        "0000000000000013",
+        "0000000000000014",
+        "0000000000000015",
+        "0000000000000016",
+        "0000000000000017",
+        "0000000000000018",
+        "0000000000000019",
+        "0000000000000020"
        ],
        "request_id": "conf-at-10"
       }
@@ -838,9 +852,9 @@
    ]
   },
   {
-   "name": "chat.send.references_and_the_list_together_are_at_most_six",
+   "name": "chat.send.references_and_the_list_together_are_at_most_twenty",
    "spec": "chat.send",
-   "about": "Four images named in the body and three more listed are seven: bad_request naming attachments, before any id is looked up.",
+   "about": "Four images named in the body and seventeen more listed are twenty-one: bad_request naming attachments, before any id is looked up.",
    "as": "founder",
    "steps": [
     {
@@ -867,7 +881,21 @@
        "attachments": [
         "0000000000000005",
         "0000000000000006",
-        "0000000000000007"
+        "0000000000000007",
+        "0000000000000008",
+        "0000000000000009",
+        "0000000000000010",
+        "0000000000000011",
+        "0000000000000012",
+        "0000000000000013",
+        "0000000000000014",
+        "0000000000000015",
+        "0000000000000016",
+        "0000000000000017",
+        "0000000000000018",
+        "0000000000000019",
+        "0000000000000020",
+        "0000000000000021"
        ],
        "request_id": "conf-at-46"
       }
@@ -1004,9 +1032,9 @@
    ]
   },
   {
-   "name": "task.comment.add.more_than_six_images_is_bad_request",
+   "name": "task.comment.add.more_than_twenty_images_is_bad_request",
    "spec": "task.comment.add",
-   "about": "A text names at most 6 images; a comment naming 7 is bad_request, field text.",
+   "about": "A text names at most 20 images; a comment naming 21 is bad_request, field text.",
    "as": "founder",
    "steps": [
     {
@@ -1070,7 +1098,7 @@
       "method": "task.comment.add",
       "params": {
        "task": "{{tid}}",
-       "text": "![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})",
+       "text": "![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})![the button](attachment:{{aid}})",
        "request_id": "conf-at-16"
       }
      },

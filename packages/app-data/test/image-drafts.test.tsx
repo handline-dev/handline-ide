@@ -3,9 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
 import { Store } from '@handline/app-core/shared';
 import { useImageDrafts } from '#src/index.ts';
-import { mount, probe, unmount } from '#test/harness.tsx';
+import { mount, probe, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
+
+/** Over one chunk, so every upload is open at once. */
+const PNG = new Uint8Array(600 * 1024);
+PNG.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 describe('a refused attach', () => {
   it('is told once, by the add that caused it, and never again by a later mount for the same agent', async () => {
@@ -23,5 +27,21 @@ describe('a refused attach', () => {
     await mount(store, again.node);
     expect(told).toHaveLength(1);
     expect(again.get().drafts).toEqual([]);
+  });
+});
+
+describe('attaching many at once', () => {
+  it('uploads twenty together and says why the next is not taken', async () => {
+    const s = setup();
+    const store = new Store(s.client);
+    await store.start();
+    const told: string[] = [];
+    const box = probe(() => useImageDrafts({ agent: 'b', onRefused: (why) => told.push(why) }));
+    await mount(store, box.node);
+    const shot = { blob: new Blob([PNG]), name: 'shot.png', mime: 'image/png', preview: '' };
+    await act(async () => void box.get().add(Array.from({ length: 21 }, () => shot)));
+    await until(() => !box.get().busy, 'every upload');
+    expect(box.get().ids).toHaveLength(20);
+    expect(told).toEqual(['20 images at most']);
   });
 });

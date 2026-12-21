@@ -1,4 +1,4 @@
-// What a message carries besides its text: files go up as added (attachment.put; 10 MB each, 6 a message), kept per browser until sent
+// What a message carries besides its text: files go up as added (attachment.put; 10 MB each, 20 a message), kept per browser until sent
 // so a reload brings them back (app-data's kept-files.ts). A folder is one attachment; a daemon without folders holds it as a chip and `sendable`
 // stays false meanwhile, so nothing is dropped unseen.
 import {

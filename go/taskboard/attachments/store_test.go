@@ -150,9 +150,18 @@ func TestLimits(t *testing.T) {
 	wantErr(t, err, "not_found", "", "")
 }
 
+func TestAFullMessageOfTheLargestFilesGoesUpTogether(t *testing.T) {
+	s, _, q := testStore(t)
+	for range 2 * MaxPerMessage { // two boxes at once
+		if _, err := s.Put(q, PutIn{Name: "a.png", Mime: "image/png", Bytes: MaxImage, Data: []byte("\x89PNG")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestUnsentTotalIsLimited(t *testing.T) {
 	s, _, q := testStore(t)
-	for i := 0; i < 10; i++ { // 10 uploads of 10 MiB open: 100 MiB
+	for i := 0; i < MaxUnsent/MaxImage; i++ {
 		if _, err := s.Put(q, PutIn{Name: "a.png", Mime: "image/png", Bytes: MaxImage, Data: []byte("\x89PNG")}); err != nil {
 			t.Fatal(err)
 		}
@@ -352,12 +361,13 @@ func TestKeepRefsPutsBackWhatACutLost(t *testing.T) {
 func TestAMessagesImagesAreItsReferencesThenWhatItWasSentWith(t *testing.T) {
 	s, _, q := testStore(t)
 	var ids []string
-	for i := range 7 {
+	for i := range MaxPerMessage + 1 {
 		ids = append(ids, putAll(t, s, q, "i.png", "image/png", pngOf(2+i, 2), 1000).ID)
 	}
 	ref := func(id string) string { return "![c](attachment:" + id + ")" }
 	body := "look " + ref(ids[0]) + " and " + ref(ids[1])
-	_, err := s.CheckMessage(q, body+ref(ids[2])+ref(ids[3]), "body", ids[3:7], false)
+	const byPerson = false
+	_, err := s.CheckMessage(q, body+ref(ids[2])+ref(ids[3]), "body", ids[3:], byPerson)
 	wantErr(t, err, "bad_request", "attachments", "")
 	listed, err := s.CheckMessage(q, body, "body", []string{ids[2], ids[1]}, false)
 	if err != nil || len(listed) != 1 || listed[0].ID != ids[2] {

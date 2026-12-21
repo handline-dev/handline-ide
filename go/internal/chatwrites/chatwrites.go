@@ -220,7 +220,7 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	named := map[string]bool{} // what counts toward the six: the images the body names and those listed
+	named := map[string]bool{} // what counts toward attachments.MaxPerMessage: the images the body names and those listed
 	body0, _ := p["body"].(string)
 	for _, r := range attachments.Refs(body0) {
 		named[r.ID] = true

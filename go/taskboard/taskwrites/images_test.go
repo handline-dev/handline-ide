@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/kit/paths"
@@ -59,15 +60,12 @@ func TestATaskTextNamesOnlyFinishedImagesThatAreStillKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seven := ""
-	for range 7 {
-		seven += ref(img)
-	}
+	tooMany := strings.Repeat(ref(img), attachments.MaxPerMessage+1)
 	for i, c := range []struct{ text, code, field, what string }{
 		{"see " + ref("0000000000000000"), "not_found", "", "attachment"},
 		{"see " + ref("not-an-id"), "bad_request", "text", ""},
 		{"see " + ref(unfinished.Upload), "bad_request", "text", ""},
-		{seven, "bad_request", "text", ""},
+		{tooMany, "bad_request", "text", ""},
 	} {
 		r := run("", "task.comment.add", fmt.Sprint("m", i), params(1, "text", c.text))
 		if d := errData(r); d["code"] != c.code || d["field"] != nil && d["field"] != c.field || c.what != "" && d["what"] != c.what {
