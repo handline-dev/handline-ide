@@ -2,6 +2,7 @@ package reads
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,13 +11,17 @@ import (
 	"syscall"
 )
 
-// runIndex is each home's run proposals by the task they were asked on, parsed again only when ProposalSignature changes, so a
-// task.get reads no proposal file. Keyed by home, as each caller builds its own Env.
-var runIndex sync.Map // home -> *taskRuns
+// proposalCache shares parsed proposals and their task index across the read Envs for a home.
+var proposalCache sync.Map // home -> *proposalCacheEntry
 
-type taskRuns struct {
-	mu     sync.Mutex
-	sig    string
+type proposalCacheEntry struct {
+	mu       sync.Mutex
+	sig      string
+	snapshot *proposalSnapshot
+}
+
+type proposalSnapshot struct {
+	all    []proposal
 	byTask map[int64][]proposal
 }
 
@@ -40,19 +45,53 @@ func ProposalSignature(home string) string {
 	return b.String()
 }
 
-// taskRuns is the run proposals asked while their agent was doing task tid, as last parsed.
-func (e *Env) taskRuns(tid int64) []proposal {
-	v, _ := runIndex.LoadOrStore(e.Home, &taskRuns{})
-	c := v.(*taskRuns)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if sig := ProposalSignature(e.Home); c.byTask == nil || sig != c.sig {
-		c.byTask, c.sig = map[int64][]proposal{}, sig
-		for _, p := range e.proposals() {
-			if t, _ := p.get("task").(int64); t > 0 && p.text("kind") == "run" {
-				c.byTask[t] = append(c.byTask[t], p)
-			}
+func (e *Env) proposalSnapshot() *proposalSnapshot {
+	if e.once == nil {
+		return e.currentProposalSnapshot()
+	}
+	if e.once.proposals == nil {
+		e.once.proposals = e.currentProposalSnapshot()
+	}
+	return e.once.proposals
+}
+
+func (e *Env) currentProposalSnapshot() *proposalSnapshot {
+	value, _ := proposalCache.LoadOrStore(e.Home, &proposalCacheEntry{})
+	entry := value.(*proposalCacheEntry)
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	sig := ProposalSignature(e.Home)
+	if entry.snapshot != nil && entry.sig == sig {
+		return entry.snapshot
+	}
+	all, complete := e.readProposals()
+	snapshot := &proposalSnapshot{all: all, byTask: map[int64][]proposal{}}
+	for _, proposal := range all {
+		if task, _ := proposal.get("task").(int64); task > 0 && proposal.text("kind") == "run" {
+			snapshot.byTask[task] = append(snapshot.byTask[task], proposal)
 		}
 	}
-	return c.byTask[tid]
+	if complete {
+		entry.sig, entry.snapshot = sig, snapshot
+	}
+	return snapshot
+}
+
+// cloneProposals gives readers their own order and flat fields. Flat values are scalars.
+func cloneProposals(proposals []proposal) []proposal {
+	out := slices.Clone(proposals)
+	for index := range out {
+		out[index].keys = slices.Clone(out[index].keys)
+		out[index].m = maps.Clone(out[index].m)
+	}
+	return out
+}
+
+func (e *Env) proposals() []proposal {
+	return cloneProposals(e.proposalSnapshot().all)
+}
+
+// taskRuns is the run proposals asked while their agent was doing task tid.
+func (e *Env) taskRuns(tid int64) []proposal {
+	return cloneProposals(e.proposalSnapshot().byTask[tid])
 }

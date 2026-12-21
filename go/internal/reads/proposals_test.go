@@ -47,6 +47,54 @@ func proposalIDs(t *testing.T, e *Env, params map[string]any) []int64 {
 	return ids
 }
 
+func TestProposalReadsShareAnIsolatedSnapshotUntilFilesChange(t *testing.T) {
+	env := &Env{Home: t.TempDir()}
+	putRun := func(id, state string, task int) {
+		t.Helper()
+		putProposal(t, env, id, fmt.Sprintf("id: %q\nkind: run\nagent: builder\nstate: %s\ntask: %d\n", id, state, task))
+	}
+	putRun("aa", "proposed", 1)
+	list := env.proposals()
+	if len(list) != 1 {
+		t.Fatalf("proposals = %v, want one", list)
+	}
+	snapshot := env.proposalSnapshot()
+	list[0].keys[0], list[0].m["agent"], list[0].state = "", "changed", "withdrawn"
+	runs := env.taskRuns(1)
+	if len(runs) != 1 || runs[0].keys[0] != "id" || runs[0].text("agent") != "builder" || runs[0].state != "open" {
+		t.Fatalf("task runs changed with caller's copy: %v", runs)
+	}
+	runs[0].m["agent"] = "changed"
+	if env.proposals()[0].text("agent") != "builder" || env.proposalSnapshot() != snapshot {
+		t.Fatal("unchanged files should keep the original parsed snapshot")
+	}
+
+	answer := env.oneAnswer()
+	if got := answer.proposals(); len(got) != 1 || got[0].state != "open" {
+		t.Fatalf("proposal before rewrite = %v, want open", got)
+	}
+	putRun("aa", "applied", 2)
+	if len(answer.taskRuns(1)) != 1 || len(answer.taskRuns(2)) != 0 {
+		t.Fatal("one answer used different snapshots for proposals and task runs")
+	}
+	if got := env.proposals(); len(got) != 1 || got[0].state != "approved" {
+		t.Fatalf("rewritten proposal = %v, want approved", got)
+	}
+	if len(env.taskRuns(1)) != 0 || len(env.taskRuns(2)) != 1 {
+		t.Fatal("rewrite did not move the run to the new task")
+	}
+	putRun("bb", "proposed", 2)
+	if got := env.taskRuns(2); len(got) != 2 {
+		t.Fatalf("task runs after adding a file = %v, want two", got)
+	}
+	if err := os.Remove(filepath.Join(env.Home, "proposals", "aa.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.proposals(); len(got) != 1 || got[0].text("id") != "bb" {
+		t.Fatalf("proposals after removal = %v, want bb", got)
+	}
+}
+
 func TestHrListServesWaitingOldestFirstThenSettledNewestFirstWithinAWeek(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)

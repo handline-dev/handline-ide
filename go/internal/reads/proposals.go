@@ -67,24 +67,16 @@ func (e *Env) running(p proposal) bool {
 	return err == nil && ok && r.State == "running"
 }
 
-// proposals is every proposal file under proposals/ that reads as one: one that does not parse, or is not a proposal, is left out.
-func (e *Env) proposals() []proposal {
-	if e.once == nil {
-		return e.readProposals()
-	}
-	if !e.once.proposed {
-		e.once.proposals, e.once.proposed = e.readProposals(), true
-	}
-	return slices.Clone(e.once.proposals)
-}
-
-func (e *Env) readProposals() []proposal {
+// readProposals parses the proposal files. A file that cannot be read leaves the snapshot incomplete and eligible for retry.
+func (e *Env) readProposals() ([]proposal, bool) {
 	files, _ := filepath.Glob(filepath.Join(e.Home, "proposals", "*.yaml"))
 	sort.Strings(files)
 	var out []proposal
+	complete := true
 	for _, file := range files {
 		raw, err := os.ReadFile(file)
 		if err != nil {
+			complete = false
 			continue
 		}
 		f, err := parseFlat(string(raw))
@@ -110,7 +102,7 @@ func (e *Env) readProposals() []proposal {
 		}
 		out = append(out, p)
 	}
-	return out
+	return out, complete
 }
 
 // shownAgent is Proposal.agent: the agent's name, or a bundle's count of changes.

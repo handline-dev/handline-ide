@@ -25,6 +25,9 @@ func forYouItem(kind, id string, task int64, agent any, title, need string, sinc
 // and the count of the rows they make (TurnCount), the number every badge shows. An ask on a draft is left out while its story (the
 // draft's parent) has an item, which asks for the draft's Run and so stands for it; else it is an item of its own.
 func (e *Env) ForYou() ([]map[string]any, int, error) {
+	if e.once == nil {
+		e = e.oneAnswer()
+	}
 	b, err := e.loadBoard()
 	if err != nil {
 		return nil, 0, err

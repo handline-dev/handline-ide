@@ -112,12 +112,11 @@ type Env struct {
 	once    *readOnce          // what one answer reads more than once (oneAnswer)
 }
 
-// readOnce keeps, for one answer, the parts its pieces each read: the founder's warnings, the proposals and the temps' talk.
+// readOnce keeps the founder's warnings, the proposal snapshot and the temps' talk for one answer.
 type readOnce struct {
 	warnings  []founderWarning
 	warned    bool
-	proposals []proposal
-	proposed  bool
+	proposals *proposalSnapshot
 	temps     *tempTalk
 }
 
