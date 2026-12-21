@@ -4,11 +4,13 @@
 /** A footprint on the ground. */
 export type Rect = { x0: number; z0: number; x1: number; z1: number };
 /** `shut`, on a floor of squares: for each square, whether a wall runs along its right edge and along its bottom edge (two flags a
- *  square), which nobody walks across. */
+ *  square), which nobody walks across: shut all along (WALL), or by a wall that ends on it, open past its end toward the square before
+ *  (BEFORE) or after (AFTER) along the wall, as beside a doorway centred on a square. */
 export type Floor = { cols: number; rows: number; cell: number; free: Uint8Array; shut?: Uint8Array };
 /** Whether a square is on the floor's grid. */
 export const onFloor = (f: Floor, c: number, r: number) => c >= 0 && r >= 0 && c < f.cols && r < f.rows;
 export type Spot = [number, number];
+const [WALL, BEFORE, AFTER] = [1, 2, 3];
 
 /** `cell`: the grid's step; `body`: how far the body keeps from anything; `top`: what is blocked along the top edge (an office's
  *  baseboard). The defaults are an office's, in metres. */
@@ -68,14 +70,18 @@ export function squaresOf({ w, d, solid, tile }: { w: number; d: number; solid: 
   // ending at a square's middle (a doorway centred on a square) covers exactly half, which rounding must not open, or the body walking
   // through that square's middle is half inside the wall.
   const shut = new Uint8Array(cols * rows * 2);
-  const along = (a0: number, a1: number, k: number) => Math.min(a1, (k + 1) * tile) - Math.max(a0, k * tile) >= tile / 2 - 1e-6;
+  const shutBy = (edge: number, [a0, a1]: [number, number], k: number) => {
+    if (Math.min(a1, (k + 1) * tile) - Math.max(a0, k * tile) < tile / 2 - 1e-6) return;
+    const by = a0 >= (k + 0.25) * tile ? BEFORE : a1 <= (k + 0.75) * tile ? AFTER : WALL;
+    shut[edge] = !shut[edge] || shut[edge] === by ? by : WALL;
+  };
   for (const { x0, z0, x1, z1 } of solid) {
     for (let c = Math.max(1, Math.ceil(x0 / tile)); c < Math.min(cols, Math.ceil(x1 / tile)); c++)
       for (let r = Math.max(0, Math.floor(z0 / tile)); r < Math.min(rows, Math.ceil(z1 / tile)); r++)
-        if (along(z0, z1, r)) shut[(r * cols + c - 1) * 2] = 1;
+        shutBy((r * cols + c - 1) * 2, [z0, z1], r);
     for (let r = Math.max(1, Math.ceil(z0 / tile)); r < Math.min(rows, Math.ceil(z1 / tile)); r++)
       for (let c = Math.max(0, Math.floor(x0 / tile)); c < Math.min(cols, Math.ceil(x1 / tile)); c++)
-        if (along(x0, x1, c)) shut[((r - 1) * cols + c) * 2 + 1] = 1;
+        shutBy(((r - 1) * cols + c) * 2 + 1, [x0, x1], c);
   }
   return { cols, rows, cell: tile, free, shut };
 }
@@ -263,6 +269,10 @@ export function nearestTile(f: Floor, tile: number, at: Spot): Spot | null {
   return null;
 }
 
+/** What shuts the edge between square (c, r) and the one beside it along (sx, sz), one of which is 0; 0 or undefined when nothing does. */
+const shutAt = (f: Floor, [c, r]: Spot, [sx, sz]: Spot) =>
+  f.shut?.[sx ? (r * f.cols + (sx > 0 ? c : c - 1)) * 2 : ((sz > 0 ? r : r - 1) * f.cols + c) * 2 + 1];
+
 /** The next square's middle one `tile` along `dir` (its larger part) from the square `at` is in, when that square is free and the way to it
  *  is clear; else null. */
 function straightStep({ floor: f, tile, at, dir: [dx, dz] }: { floor: Floor; tile: number; at: Spot; dir: Spot }): Spot | null {
@@ -270,10 +280,8 @@ function straightStep({ floor: f, tile, at, dir: [dx, dz] }: { floor: Floor; til
   const [sx, sz] = Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
   if (!sx && !sz) return null;
   const next: Spot = [mx + sx * tile, mz + sz * tile];
-  const [c, r] = [Math.floor(mx / tile), Math.floor(mz / tile)];
   // Across a wall on the edge between the two squares, never.
-  const edge = sx ? (r * f.cols + (sx > 0 ? c : c - 1)) * 2 : ((sz > 0 ? r : r - 1) * f.cols + c) * 2 + 1;
-  if (f.shut?.[edge]) return null;
+  if (shutAt(f, [Math.floor(mx / tile), Math.floor(mz / tile)], [sx, sz])) return null;
   return tileFree(f, tile, [Math.floor(next[0] / tile), Math.floor(next[1] / tile)]) && clear(f, [mx, mz], next) ? next : null;
 }
 
@@ -291,6 +299,39 @@ export function tileStep({ floor, tile, at, dir: [dx, dz] }: { floor: Floor; til
   const corner = a && b && step(a, down);
   if (Math.abs(dx) === Math.abs(dz) && corner && step(b, across)) return corner;
   return Math.abs(dx) >= Math.abs(dz) ? (a ?? b) : (b ?? a);
+}
+
+/** The squares held keys walk to next, as tileStep, but two keys held turn into an opening passed: by the way round that is open to the
+ *  corner between them, or, with neither, off `along`, the way it faces; and past a doorway's middle, beside its wall's end, back to that
+ *  middle and through. */
+export function heldStep({ along, ...way }: { floor: Floor; tile: number; at: Spot; dir: Spot; along: Spot }): Spot[] | null {
+  const { floor, tile, at, dir } = way;
+  const straight = tileStep(way);
+  const to = straight && [straight];
+  if (!dir[0] || Math.abs(dir[0]) !== Math.abs(dir[1])) return to;
+  const step = (from: Spot | null, d: Spot) => from && straightStep({ floor, tile, at: from, dir: d });
+  const across: Spot = [Math.sign(dir[0]), 0];
+  const down: Spot = [0, Math.sign(dir[1])];
+  const [a, b] = [step(at, across), step(at, down)];
+  if (a && b) {
+    const [byA, byB] = [step(a, down), step(b, across)];
+    if (byA && byB) return to;
+    if (byA || byB) return [byA ? a : b];
+    // Not into a square with no way on, as a held diagonal would leave by the front door it only passes.
+    return along[1] ? [step(a, across) ? a : b] : [step(b, down) ? b : a];
+  }
+  const here = tileMiddle(tile, at).map((v) => Math.floor(v / tile)) as Spot;
+  for (const [on, off] of [
+    [down, across],
+    [across, down],
+  ]) {
+    const back: Spot = [-off[0] || 0, -off[1] || 0];
+    if (shutAt(floor, here, on) !== (back[0] + back[1] < 0 ? BEFORE : AFTER)) continue;
+    const middle = step(at, back);
+    const through = step(middle, on);
+    if (middle && through) return [middle, through];
+  }
+  return to;
 }
 
 /** Corner to corner, or along a side, from one square to the next. */

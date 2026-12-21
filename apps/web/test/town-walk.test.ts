@@ -2,7 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { standOf } from '#src/town/squares.ts';
 import { facingAlong } from '#src/town/poses.ts';
 import { onSquare, sq, SQUARE } from '#src/town/room.ts';
-import { floorOf, freeAt, nearestTile, pathTo, reach, squaresOf, step, tilePath, tileStep } from '#src/town/walk.ts';
+import {
+  floorOf,
+  freeAt,
+  heldStep,
+  nearestTile,
+  pathTo,
+  reach,
+  squaresOf,
+  step,
+  tilePath,
+  tileStep,
+  type Rect,
+  type Spot,
+} from '#src/town/walk.ts';
 
 // A 4 x 3 m room with a table across its middle, open only along the left wall.
 const floor = floorOf({ w: 4, d: 3, solid: [{ x0: 0.6, z0: 1.4, x1: 4, z1: 1.6 }] });
@@ -132,5 +145,55 @@ describe('squares', () => {
     const f = squaresOf({ w: sq(16), d: sq(2), solid: [wall(0, gap - sq(1)), wall(gap + sq(1), sq(16))], tile: SQUARE });
     const down = (col: number) => tileStep({ floor: f, tile: SQUARE, at: [onSquare(sq(col)), onSquare(0)], dir: [0, 1] });
     expect([down(10), down(11), down(12)]).toEqual([null, [onSquare(sq(11)), onSquare(sq(1))], null]);
+  });
+});
+
+type Turn = (r: Rect) => Rect;
+describe('two keys held past an opening', () => {
+  // Each of the four diagonals, past an opening in what stands along x and along z.
+  const cases = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => (['x', 'z'] as const).map((wall) => ({ dir: [x, z] as Spot, wall }))));
+  const T = 0.5;
+  /** Walks a 7 x 7 floor with `dir` held along the line between rows 2 and 3 (columns, for a wall along z), from `off` squares before the
+   *  opening's middle, column 3, till it is through; gives each square walked to as [squares past the middle, squares through]. */
+  const walkIn = ({ dir, wall, off, solid }: { dir: Spot; wall: 'x' | 'z'; off: number; solid: (turn: Turn) => Rect[] }) => {
+    const [along, into] = wall === 'x' ? dir : [dir[1], dir[0]];
+    const swap = ([a, b]: Spot): Spot => (wall === 'x' ? [a, b] : [b, a]);
+    const turn: Turn = (r) => (wall === 'x' ? r : { x0: r.z0, z0: r.x0, x1: r.z1, z1: r.x1 });
+    const floor = squaresOf({ w: 7 * T, d: 7 * T, solid: solid(turn), tile: T });
+    const row = into < 0 ? 3 : 2;
+    let at = swap([(3 - along * off + 0.5) * T, (row + 0.5) * T]);
+    let facing = swap([along, 0]);
+    const walked: Spot[] = [];
+    for (let i = 0; i < 4 && !walked.at(-1)?.[1]; i++)
+      for (const p of heldStep({ floor, tile: T, at, dir, along: facing }) ?? []) {
+        facing = [Math.sign(p[0] - at[0]), Math.sign(p[1] - at[1])];
+        at = p;
+        const [a, b] = swap(at);
+        walked.push([(Math.floor(a / T) - 3) * along || 0, (Math.floor(b / T) - row) * into || 0]);
+      }
+    return walked;
+  };
+
+  it.each(cases)('turns into a doorway in a wall along $wall with $dir held, from a little past its middle too', ({ dir, wall }) => {
+    // Two squares wide, centred on the middle of a square, as an office's are.
+    const solid = (turn: Turn) => [
+      turn({ x0: 0, z0: 3 * T - 0.06, x1: 2.5 * T, z1: 3 * T + 0.06 }),
+      turn({ x0: 4.5 * T, z0: 3 * T - 0.06, x1: 7 * T, z1: 3 * T + 0.06 }),
+    ];
+    const from = (off: number) => walkIn({ dir, wall, off, solid }).join(' ');
+    expect(from(2)).toBe('-1,0 0,0 0,1');
+    expect(from(0)).toBe('0,1');
+    expect(from(-1)).toBe('0,0 0,1');
+    // Clear past the doorway, it goes on along the wall.
+    expect(from(-2)).toBe('3,0');
+  });
+
+  it.each(cases)('turns into a gap one square wide in furniture along $wall with $dir held', ({ dir, wall }) => {
+    const row = dir[wall === 'x' ? 1 : 0] < 0 ? 2 : 3;
+    const solid = (turn: Turn) => [0, 4].map((c) => turn({ x0: c * T, z0: row * T, x1: (c + 3) * T, z1: (row + 1) * T }));
+    expect(walkIn({ dir, wall, off: 2, solid }).join(' ')).toBe('-1,0 0,0 0,1');
+    // One square deep, as the front door is, it is passed.
+    const niche = (turn: Turn) => [...solid(turn), turn({ x0: 0, z0: (row === 2 ? 1 : 4) * T, x1: 7 * T, z1: (row === 2 ? 2 : 5) * T })];
+    expect(walkIn({ dir, wall, off: 2, solid: niche }).join(' ')).toBe('-1,0 0,0 1,0 2,0');
   });
 });

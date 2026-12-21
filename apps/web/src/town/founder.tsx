@@ -6,11 +6,11 @@ import type { Box } from '#src/town/people.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import type { AgentLook } from '@handline/client';
-import { facingAlong, founderHead, founderPose, STANDING } from '#src/town/poses.ts';
+import { AHEAD, facingAlong, founderHead, founderPose, STANDING } from '#src/town/poses.ts';
 import { MY_CHAIR } from '#src/town/room.ts';
 import { standOf } from '#src/town/squares.ts';
 import { covered } from '#src/ui/layers.tsx';
-import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
+import { freeAt, heldStep, nearestFree, nearestTile, pathTo, reach, step, tilePath, type Floor, type Spot } from '#src/town/walk.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
 
@@ -211,14 +211,18 @@ function walkerOf() {
     if (g.tile && set && cornerNow && Math.hypot(m.at[0] - set.from[0], m.at[1] - set.from[1]) < g.tile / 2) s.plan = null;
     const walking = !!s.plan?.path.length || !!s.plan?.through;
     if (g.tile && (dir[0] || dir[1]) && !off && !walking) {
-      const to = tileStep({ floor: g.floor, tile: g.tile, at: m.at, dir });
+      const to = heldStep({ floor: g.floor, tile: g.tile, at: m.at, dir, along: AHEAD[m.facing] });
       const mid = nearestTile(g.floor, g.tile, m.at);
       const on = mid && Math.hypot(mid[0] - m.at[0], mid[1] - m.at[1]) < 1e-6;
       // Off a square's middle (out of a chair, in by the door), it goes on the way the key says, never back to a square behind it.
       const ahead = (p: Spot) => (p[0] - m.at[0]) * dir[0] + (p[1] - m.at[1]) * dir[1] > 0;
-      // It faces the way from the middle of the square it sets off from to the one it goes to.
-      const keyedTo = (p: Spot) => ({ path: [p], keyed: { from: m.at, dir, way: mid ? ([p[0] - mid[0], p[1] - mid[1]] as Spot) : dir } });
-      if (!on && mid) s.plan = keyedTo(ahead(mid) || !to ? mid : to);
+      // It faces the way from the middle of the square it sets off from to the one it goes to, sidling back to a doorway's middle too.
+      const keyedTo = (path: Spot[]) => {
+        const [x, z] = path[path.length - 1];
+        const held = (by: number, i: number) => (by * dir[i] < 0 ? 0 : by);
+        return { path, keyed: { from: m.at, dir, way: mid ? ([x - mid[0], z - mid[1]].map(held) as Spot) : dir } };
+      };
+      if (!on && mid) s.plan = keyedTo(ahead(mid) || !to ? [mid] : to);
       else if (to) s.plan = keyedTo(to);
       else {
         bump.current?.(m.at, dir, founder);
