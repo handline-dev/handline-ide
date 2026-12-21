@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +29,12 @@ type reply struct {
 
 // call sends method with params as a request of its own id and waits up to timeout for the answer.
 func (p *outCalls) call(send func(map[string]any) bool, method string, params map[string]any, timeout time.Duration) (map[string]any, error) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	return p.wait(send, method, params, timer.C, timeout, nil, 0)
+}
+
+func (p *outCalls) wait(send func(map[string]any) bool, method string, params map[string]any, deadline <-chan time.Time, timeout time.Duration, caller <-chan struct{}, settle time.Duration) (map[string]any, error) {
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
@@ -49,14 +56,40 @@ func (p *outCalls) call(send func(map[string]any) bool, method string, params ma
 	if params == nil {
 		params = map[string]any{}
 	}
-	if !send(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}) {
+	select {
+	case <-caller:
+		return nil, context.Canceled
+	default:
+	}
+	request := map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}
+	if caller != nil {
+		request["cancelable"] = true
+	}
+	if !send(request) {
 		return nil, ErrHungUp
 	}
 	select {
 	case r := <-ch:
 		return r.result, r.err
-	case <-time.After(timeout):
+	case <-deadline:
 		return nil, errors.New(method + ": no answer in " + timeout.String())
+	case <-caller:
+		select {
+		case r := <-ch:
+			return r.result, r.err
+		default:
+		}
+		sent := send(map[string]any{"jsonrpc": "2.0", "method": CancelCallNotice, "params": map[string]any{"id": id}})
+		if sent && settle > 0 {
+			timer := time.NewTimer(settle)
+			defer timer.Stop()
+			select {
+			case r := <-ch:
+				return r.result, r.err
+			case <-timer.C:
+			}
+		}
+		return nil, context.Canceled
 	}
 }
 
@@ -146,6 +179,34 @@ func (l *Link) Call(method string, params map[string]any, timeout time.Duration)
 	return l.calls.call(l.send, method, params, timeout)
 }
 
+// CancelCallNotice names a link notification that cancels one request on that link.
+const CancelCallNotice = "rpc.cancel"
+
+// CallUntil waits for an answer, the end of the link or the caller's departure. The server must support CancelCallNotice.
+// If settle is positive, keep listening that long after cancellation to collect a result that may need cleanup.
+func (l *Link) CallUntil(method string, params map[string]any, caller <-chan struct{}, settle time.Duration) (map[string]any, error) {
+	return l.calls.wait(l.send, method, params, nil, 0, caller, settle)
+}
+
+// CallContext is canceled when the sender cancels this request. It is nil for a request that did not opt in.
+func (c *Conn) CallContext() context.Context { return c.callContext }
+
+// WaitContext follows the call's lifetime or, on a regular connection, the client's departure.
+func (c *Conn) WaitContext() (context.Context, context.CancelFunc) {
+	if c.callContext != nil {
+		return context.WithCancel(c.callContext)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		select {
+		case <-c.Done():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
+}
+
 // Notify sends the other end a notification; false when it cannot be sent.
 func (l *Link) Notify(method string, params map[string]any) bool {
 	return l.send(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
@@ -203,10 +264,19 @@ func (s *Server) AgentCaller(agent string) Caller {
 // Dispatch runs one call as caller, past hello, as if it came on a connection of its own whose hello named client from cwd: a call a
 // runner forwards for its agent. What the call keeps on its connection ends with it.
 func (s *Server) Dispatch(caller Caller, client, cwd, name string, params map[string]any) (any, error) {
-	c := &Conn{srv: s, tr: noTransport{}, Caller: caller, saidHello: true, helloClient: client, cwd: cwd, done: make(chan struct{}),
+	return s.DispatchContext(context.Background(), caller, client, cwd, name, params)
+}
+
+// DispatchContext gives a forwarded call the lifetime and cancellation cause of ctx.
+func (s *Server) DispatchContext(ctx context.Context, caller Caller, client, cwd, name string, params map[string]any) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	c := &Conn{srv: s, tr: noTransport{}, Caller: caller, saidHello: true, helloClient: client, cwd: cwd, done: ctx.Done(), callContext: ctx,
 		reads: make(chan struct{}, ReadsBeside)}
 	defer func() {
-		close(c.done)
+		cancel()
 		for _, f := range c.onClose {
 			f()
 		}

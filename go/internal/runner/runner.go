@@ -120,8 +120,8 @@ type Config struct {
 // Waits are a runner's waits, each 0 for its own: how long a heartbeat waits for its answer before the link is ended (hlclient.Quick),
 // how long after a direct link ended only the direct door is dialled (DirectFirst), how often a relayed runner asks the direct
 // doors (AskDirectEvery), how often one with no place on the relay asks for it (AskPlaceEvery), and how long asking xcode-select or simctl
-// what the machine has may take (ProbeWait).
-type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe time.Duration }
+// what the machine has may take (ProbeWait). Forward is the deadline override for forwarding to older masters.
+type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Forward time.Duration }
 
 // Runner is one runner daemon.
 type Runner struct {
@@ -143,6 +143,9 @@ type Runner struct {
 	beatNow  chan struct{} // the link came up: a heartbeat goes at once
 	hasKept  hasKept
 	procs    *procload.Tracker // every process here and whose it is, and its agents' servers: sampled every procload.Every
+
+	forwardCancel bool          // the link's master supports caller cancellation (under mu)
+	linkReady     chan struct{} // closed when a new link is published (under mu)
 
 	mu          sync.Mutex
 	link        *rpc.Link                             // nil while the master is not reached
@@ -404,6 +407,7 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	}
 	r.mu.Lock()
 	l := r.link
+	cancelable := r.forwardCancel
 	r.mu.Unlock()
 	if l == nil {
 		return nil, rpc.Refused("the main computer cannot be reached now", "master", "")
@@ -412,9 +416,9 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	case "session.launch_prepare":
 		return r.launch(l, c.Caller.Key, params)
 	case "lease.take":
-		return r.takeLease(l, c, params)
+		return r.takeLease(l, cancelable, c, params)
 	}
-	res, err := r.forwardOn(l, c, name, params)
+	res, err := r.forwardOn(l, cancelable, c, name, params, 0)
 	if err != nil {
 		return res, err
 	}
@@ -720,6 +724,8 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		return true, errors.New("the runner is stopping")
 	}
 	r.link, r.relayed, r.onPath = l, relayed, onPath
+	r.forwardCancel, _ = got[ForwardCancelCapability].(bool)
+	r.wakeForwarders()
 	agents := make([]string, 0, len(r.sessions))
 	for a := range r.sessions {
 		agents = append(agents, a)
@@ -748,6 +754,7 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	close(over)
 	r.mu.Lock()
 	r.link, r.relayed, r.onPath = nil, false, nil
+	r.forwardCancel = false
 	if !relayed {
 		r.directUntil = time.Now().Add(r.cfg.Waits.DirectFirst)
 	}

@@ -1,11 +1,115 @@
 package rpc
 
 import (
+	"context"
+	"errors"
 	"net"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestALinkCallWaitsForItsCallerAndCancelsOnlyThatRequest(t *testing.T) {
+	client, server := net.Pipe()
+	srv := NewServer(fakeAuth{key: "k"}, "", 0, "local", t.Logf)
+	opened := make(chan *Conn, 2)
+	reply := make(chan struct{})
+	srv.Register("test.wait", Method{Role: "owner", Waits: true, Cancelable: true, Handler: func(c *Conn, _ map[string]any) (any, error) {
+		opened <- c
+		var canceled <-chan struct{}
+		if ctx := c.CallContext(); ctx != nil {
+			canceled = ctx.Done()
+		}
+		select {
+		case <-canceled:
+		case <-reply:
+		case <-c.Done():
+		}
+		return map[string]any{"answered": true}, nil
+	}})
+	srv.Wrap("hello", func(next func(*Conn, map[string]any) (any, error)) func(*Conn, map[string]any) (any, error) {
+		return func(c *Conn, p map[string]any) (any, error) {
+			res, err := next(c, p)
+			c.OnNotice(func(method string, params map[string]any) {
+				if method == CancelCallNotice {
+					id, _ := params["id"].(string)
+					c.CancelCall(id)
+				}
+			})
+			return res, err
+		}
+	})
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		defer server.Close()
+		srv.Serve(NewLineTransport(server), 0)
+	}()
+	link := NewLink(NewLineTransport(client), nil)
+	go func() { _ = link.Run(time.Minute) }()
+	defer func() { link.Close(); <-served }()
+	if _, err := link.Call("hello", map[string]any{"client": "test", "protocol": Protocol, "key": "k"}, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	start := func(caller <-chan struct{}, settle time.Duration) (*Conn, <-chan replyResult) {
+		t.Helper()
+		result := make(chan replyResult, 1)
+		go func() {
+			got, err := link.CallUntil("test.wait", nil, caller, settle)
+			result <- replyResult{got, err}
+		}()
+		select {
+		case conn := <-opened:
+			return conn, result
+		case <-ctx.Done():
+			t.Fatal("call did not reach the server")
+			return nil, nil
+		}
+	}
+	cancelCaller := make(chan struct{})
+	first, canceled := start(cancelCaller, 0)
+	second, answered := start(ctx.Done(), 0)
+	close(cancelCaller)
+	select {
+	case <-first.CallContext().Done():
+	case <-ctx.Done():
+		t.Fatal("the server did not receive cancellation")
+	}
+	if result := <-canceled; !errors.Is(result.err, context.Canceled) {
+		t.Fatalf("canceled caller got %+v", result)
+	}
+	if err := second.CallContext().Err(); err != nil {
+		t.Fatalf("another request was canceled: %v", err)
+	}
+	select {
+	case result := <-answered:
+		t.Fatalf("call returned before the answer: %+v", result)
+	default:
+	}
+	departed := make(chan struct{})
+	_, settled := start(departed, time.Second)
+	close(departed)
+	if result := <-settled; result.err != nil || result.got["answered"] != true {
+		t.Fatalf("reply collected after cancellation: %+v", result)
+	}
+	close(reply)
+	if result := <-answered; result.err != nil || result.got["answered"] != true {
+		t.Fatalf("waiting caller got %+v", result)
+	}
+	if _, err := link.Call("test.wait", nil, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if legacy := <-opened; legacy.CallContext() != nil {
+		t.Fatal("a legacy call opted into cancellation")
+	}
+}
+
+type replyResult struct {
+	got map[string]any
+	err error
+}
 
 // The server calls the client over the client's own connection: two calls in flight are each answered by id, the client's own call
 // is served meanwhile, an error comes back typed, and a call after the hang-up fails at once.

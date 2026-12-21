@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/user"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/kit/actor"
@@ -46,6 +48,8 @@ type Method struct {
 	// Waits marks a method that may hold its call for a long time: it runs beside the connection's other calls
 	// and stops when the client hangs up (Conn.Done).
 	Waits bool
+	// Cancelable lets a link cancel a waiting call by its request ID.
+	Cancelable bool
 	// Read marks a method that only reads and keeps nothing on the connection: it runs beside the connection's other calls, up to
 	// ReadsBeside at once, so a slow read does not hold up the calls sent after it.
 	Read bool
@@ -174,6 +178,20 @@ var specByName = func() map[string]SpecMethod {
 // Spec is the contract's entry for a method.
 func Spec(name string) (SpecMethod, bool) { m, ok := specByName[name]; return m, ok }
 
+// HasAskKey reports whether the method declares an ask key and the caller supplied one.
+func HasAskKey(name string, params map[string]any) bool {
+	key, _ := params["ask"].(string)
+	if key == "" {
+		return false
+	}
+	for _, param := range specByName[name].Params {
+		if param.Name == "ask" && param.Type == "string" {
+			return true
+		}
+	}
+	return false
+}
+
 // Register adds a method by name: a method of the contract takes its Role and Write from it, so a registration gives the handler and
 // the flags the spec does not hold. A Role or Write that disagrees with the spec panics. A name the spec lacks keeps the Role it gives
 // (a test's method), and must give one; the conformance run fails a daemon that serves one.
@@ -217,15 +235,18 @@ type Conn struct {
 	// Remote is the peer's host on the network listener, "" elsewhere; Door is the IP of the listener's door it came through.
 	Remote, Door string
 	// PeerKey is the public key (base64url) the device at the other end of a relay connection proved in its handshake; "" elsewhere.
-	PeerKey    string
-	closeFn    func()
-	device     string // the paired device this connection hello'd with
-	deviceName string
-	release    func()
-	wmu        sync.Mutex
-	done       chan struct{} // closed when the client is gone
-	waiting    sync.WaitGroup
-	reads      chan struct{} // a slot per read running beside the loop
+	PeerKey     string
+	closeFn     func()
+	device      string // the paired device this connection hello'd with
+	deviceName  string
+	release     func()
+	wmu         sync.Mutex
+	done        <-chan struct{} // closed when the client is gone
+	callContext context.Context
+	cancelCalls sync.Map // ID to context.CancelFunc, only for opted-in waiting calls
+	forwarding  atomic.Int64
+	waiting     sync.WaitGroup
+	reads       chan struct{} // a slot per read running beside the loop
 	// afterReply runs once the reply of the call in hand is sent; onClose when the connection ends.
 	afterReply, onClose []func()
 	// callName and callRID name the write in hand while its handler runs (see Effect); calls on a plain connection run one at a time,
@@ -333,11 +354,12 @@ func (s *Server) ServeRelay(tr Transport, remote, peerKey string, closeConn func
 }
 
 func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, closeConn func()) {
-	c := &Conn{srv: s, tr: tr, Pid: pid, Remote: remote, Door: door, PeerKey: peerKey, closeFn: closeConn, done: make(chan struct{}), reads: make(chan struct{}, ReadsBeside),
+	done := make(chan struct{})
+	c := &Conn{srv: s, tr: tr, Pid: pid, Remote: remote, Door: door, PeerKey: peerKey, closeFn: closeConn, done: done, reads: make(chan struct{}, ReadsBeside),
 		calls: outCalls{prefix: "d"}}
 	defer func() {
 		c.calls.close()
-		close(c.done)
+		close(done)
 		c.waiting.Wait()
 		for _, f := range c.onClose {
 			f()
@@ -355,6 +377,11 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 		}
 		raw, err := tr.ReadMessage(timeout)
 		if err != nil {
+			var timedOut net.Error
+			if s.Transport == "local" && timeout == IdleTimeout && !tr.Pending() && c.forwarding.Load() > 0 &&
+				errors.As(err, &timedOut) && timedOut.Timeout() {
+				continue // a forwarded call is still waiting on this socket
+			}
 			if e, ok := err.(*Error); ok {
 				c.send(map[string]any{"jsonrpc": "2.0", "id": nil, "error": e.wire()})
 			}
@@ -543,9 +570,29 @@ func (c *Conn) one(raw []byte) bool {
 		}
 	}
 	if call.waits {
+		finish := func() {}
+		if id, ok := rid.(string); ok && call.cancelable && obj["cancelable"] == true {
+			ctx, cancel := context.WithCancel(context.Background())
+			if _, exists := c.cancelCalls.LoadOrStore(id, cancel); exists {
+				cancel()
+				return c.fail(rid, BadRequestError("request id already in use", "id", InvalidParams))
+			}
+			call.on.callContext = ctx
+			finish = func() {
+				c.cancelCalls.Delete(id)
+				cancel()
+			}
+		}
+		if call.forwarded {
+			c.forwarding.Add(1)
+		}
 		c.waiting.Add(1)
 		go func() {
 			defer c.waiting.Done()
+			defer finish()
+			if call.forwarded {
+				defer c.forwarding.Add(-1)
+			}
 			answer()
 			if call.read {
 				<-c.reads
@@ -554,6 +601,13 @@ func (c *Conn) one(raw []byte) bool {
 		return true
 	}
 	return answer()
+}
+
+// CancelCall cancels the request with id on this connection, if it is still running.
+func (c *Conn) CancelCall(id string) {
+	if cancel, ok := c.Root().cancelCalls.Load(id); ok {
+		cancel.(context.CancelFunc)()
+	}
 }
 
 // ReadsBeside is how many Read calls of one connection run at once beside its loop.
@@ -570,10 +624,17 @@ func (c *Conn) fail(rid any, err error) bool {
 
 // routed is a call that passed every check before its handler: run it now, or beside the connection's other calls.
 type routed struct {
-	waits bool // it runs beside the loop
-	read  bool // a Read, which takes one of the connection's read slots to run beside it
-	run   func() (any, error)
-	on    *Conn // the Conn it runs on: a waiting call's own, whose AfterReply runs once its answer is sent
+	waits      bool // it runs beside the loop
+	read       bool // a Read, which takes one of the connection's read slots to run beside it
+	run        func() (any, error)
+	on         *Conn // the Conn it runs on: a waiting call's own, whose AfterReply runs once its answer is sent
+	cancelable bool
+	forwarded  bool
+}
+
+func (c *Conn) beside() *Conn {
+	return &Conn{srv: c.srv, tr: c.tr, Pid: c.Pid, Remote: c.Remote, Door: c.Door, Caller: c.Caller, saidHello: c.saidHello, done: c.done,
+		helloClient: c.helloClient, cwd: c.cwd, root: c.Root(), callContext: c.callContext}
 }
 
 func (c *Conn) route(msg any) (routed, error) {
@@ -608,8 +669,8 @@ func (c *Conn) route(msg any) (routed, error) {
 	}
 	m, found := c.srv.methods[name]
 	if !found && c.srv.Fallback != nil {
-		at := c
-		return routed{run: func() (any, error) { return c.srv.Fallback(at, name, params) }}, nil
+		at := c.beside()
+		return routed{waits: true, forwarded: true, on: at, run: func() (any, error) { return at.srv.Fallback(at, name, params) }}, nil
 	}
 	if !found {
 		return routed{}, BadRequestError("no such method: "+name, "method", NoSuchMethod)
@@ -641,10 +702,9 @@ func (c *Conn) route(msg any) (routed, error) {
 	beside := m.Waits || m.Read
 	at := c
 	if beside {
-		at = &Conn{srv: c.srv, tr: c.tr, Pid: c.Pid, Remote: c.Remote, Door: c.Door, Caller: c.Caller, saidHello: c.saidHello, done: c.done,
-			helloClient: c.helloClient, cwd: c.cwd, root: c.Root()}
+		at = c.beside()
 	}
-	return routed{waits: beside, read: m.Read && !m.Waits, on: at, run: func() (any, error) {
+	return routed{waits: beside, read: m.Read && !m.Waits, on: at, cancelable: m.Cancelable, run: func() (any, error) {
 		defer func(began time.Time) { at.srv.Tally.add(name, at.helloClient, time.Since(began)) }(time.Now())
 		var result any
 		var err error

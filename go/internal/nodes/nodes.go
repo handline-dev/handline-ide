@@ -166,6 +166,11 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 	r.beats[node] = h
 	r.mu.Unlock()
 	c.OnNotice(func(method string, p map[string]any) {
+		if method == rpc.CancelCallNotice {
+			id, _ := p["id"].(string)
+			c.CancelCall(id)
+			return
+		}
 		id, _ := p["stream"].(string)
 		r.mu.Lock()
 		s := r.streams[id]
@@ -725,7 +730,7 @@ func notForwarded(method string) bool {
 // local is the master's local server, asked at the call: on that server itself node.forward is refused, as no connection there is a link.
 func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 	r.local = local
-	s.Register("node.forward", rpc.Method{Waits: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+	s.Register("node.forward", rpc.Method{Waits: true, Cancelable: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		node := r.NodeOf(c.Root())
 		if node == "" {
 			return nil, rpc.Refused("node.forward is a runner's own call, on its link", "node", "")
@@ -749,7 +754,9 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 			return nil, err
 		}
 		l := local()
-		res, err := l.Dispatch(l.AgentCaller(agent), client, cwd, method, params)
+		ctx, cancel := forwardContext(c, rpc.HasAskKey(method, params))
+		defer cancel()
+		res, err := l.DispatchContext(ctx, l.AgentCaller(agent), client, cwd, method, params)
 		if err != nil {
 			return res, err
 		}

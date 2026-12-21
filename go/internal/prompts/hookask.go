@@ -333,15 +333,8 @@ func (e *Env) permissionAsk(c *rpc.Conn, params map[string]any) (any, error) {
 	if ask == "" {
 		return nil, bad("ask is the key the hook's run sends on each of its tries", "ask")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := c.WaitContext()
 	defer cancel()
-	go func() {
-		select {
-		case <-c.Done():
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
 	d, answered, err := e.AskPermission(ctx, agent, ask, tool, input)
 	if err != nil || !answered {
 		return map[string]any{"behavior": nil}, err

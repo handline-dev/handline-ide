@@ -223,19 +223,6 @@ func (e *Env) alwaysChanged() {
 	}
 }
 
-// callCtx is a context that ends when c's connection closes, with its cancel.
-func callCtx(c *rpc.Conn) (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		select {
-		case <-c.Done():
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
-	return ctx, cancel
-}
-
 func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	agent, err := e.own(c, p)
 	if err != nil {
@@ -291,7 +278,7 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		note(Window{App: app}, "", "failed", "no on-screen window for "+what)
 		return nil, rpc.NotFoundError("no on-screen window for " + what)
 	}
-	ctx, cancel := callCtx(c)
+	ctx, cancel := c.WaitContext()
 	defer cancel()
 	if err := e.allowed(ctx, agent, ask, why, *w); err != nil {
 		var re *rpc.Error

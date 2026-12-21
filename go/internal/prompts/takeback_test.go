@@ -3,12 +3,67 @@ package prompts
 import (
 	"context"
 	"database/sql"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/db"
 )
+
+func TestAForwardedHookRecoversItsAskAfterTheLinkDrops(t *testing.T) {
+	for _, pastGrace := range []bool{false, true} {
+		name := "within grace"
+		if pastGrace {
+			name = "past grace"
+		}
+		t.Run(name, func(t *testing.T) {
+			e := testEnv(t)
+			var now atomic.Int64
+			now.Store(time.Now().Unix())
+			e.Now = func() time.Time { return time.Unix(now.Load(), 0) }
+			register(t, e)
+			ask := func(ctx context.Context) chan asked {
+				out := make(chan asked, 1)
+				go func() {
+					d, ok, err := e.AskPermission(ctx, backendKey(e), "same-ask", "Bash", map[string]any{"command": "make build"})
+					out <- asked{map[string]any{"answered": ok, "allow": d.Allow}, err}
+				}()
+				return out
+			}
+			ctx, disconnect := context.WithCancelCause(context.Background())
+			first := ask(ctx)
+			original := waitOpen(t, e, "make build")
+			disconnect(agent.ErrAskHeld)
+			if r := reply(t, first); r["answered"] != false {
+				t.Fatalf("dropped link: %v", r)
+			}
+			if pastGrace {
+				now.Add(StaleS + 1)
+			}
+			if err := e.SweepOrphans(); err != nil {
+				t.Fatal(err)
+			}
+			if label, open := labelOf(t, e, original.ID); pastGrace && (open || label != Withdrawn) || !pastGrace && !open {
+				t.Fatalf("after sweep: %q open %v", label, open)
+			}
+			retryCtx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			retry := ask(retryCtx)
+			recovered := waitOpen(t, e, "make build")
+			waitTaken(t, e, recovered.ID)
+			if sameRow := recovered.ID == original.ID; sameRow == pastGrace {
+				t.Fatalf("original row %d, recovered row %d", original.ID, recovered.ID)
+			}
+			if _, err := answers(e, recovered.Fingerprint, "allow"); err != nil {
+				t.Fatal(err)
+			}
+			if r := reply(t, retry); r["answered"] != true || r["allow"] != true {
+				t.Fatalf("recovered answer: %v", r)
+			}
+		})
+	}
+}
 
 // nextDaemon is the prompt code of a daemon started now on e's board, as after a restart.
 func nextDaemon(e *Env) *Env {

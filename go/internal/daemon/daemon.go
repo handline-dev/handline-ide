@@ -921,6 +921,9 @@ func (d *Daemon) linkRunner(next func(*rpc.Conn, map[string]any) (any, error)) f
 		for _, dev := range ds {
 			if dev.ID == id && dev.Node != "" {
 				d.nodes.Link(dev.Node, c)
+				if hello, ok := res.(map[string]any); ok {
+					hello[runner.ForwardCancelCapability] = true
+				}
 			}
 		}
 		return res, nil
