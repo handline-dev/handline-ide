@@ -35,12 +35,11 @@ export function keptStore(max = MAX) {
       for (const key of [...held.keys()]) if (key.startsWith(`${scope}/`)) drop(key);
     },
     count: () => held.size,
-    /** Drops every secret whose scope no tab shows: `live` holds the tab ids and what each tab opens. */
+    /** Drops every secret whose scope no tab shows: `live` holds the tab ids and each tab's view. */
     sweep(live: ReadonlySet<string>) {
       for (const key of [...secrets]) {
         const scope = key.slice(0, key.lastIndexOf('/'));
-        const opens = scope.slice(scope.indexOf('|') + 1);
-        if (!live.has(scope) && !(scope.includes('|') && live.has(opens))) drop(key);
+        if (!live.has(scope)) drop(key);
       }
     },
     clear() {

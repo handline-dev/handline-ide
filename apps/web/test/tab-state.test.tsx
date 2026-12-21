@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { names, read, write } from '#src/persist/kv.ts';
 import { kept, useKept, type KeptOptions } from '@handline/app-react';
+import { tabIn } from '#src/connection/clusters.tsx';
 import { laysTabs } from '#src/persist/laid.ts';
 import { strayTabNames, sweepLaid, sweepTabState as sweepIds, TabId, tabIds, tabViews, viewOf } from '#src/persist/tabState.ts';
 import { initial, panes, reduce, type Action, type Node, type Pane } from '#src/layout/tree.ts';
@@ -177,6 +178,19 @@ describe('tab state', () => {
     );
     sweep(root);
     expect((await draw(view, { options: { secret: true } })).text).toBe('open');
+  });
+
+  it("a secret on a joined cluster's page stays while its tab is there, and is not kept by the same page of this Mac's", async () => {
+    const options = { secret: true } as const;
+    const opens = '@east/ws:w/settings';
+    const root = run(workspace(), { type: 'show', opens, title: 'Settings' });
+    const { tab, cluster } = tabIn(tabOf(root, opens).t);
+    const view = viewOf(tab, cluster);
+    await (await draw(view, { click: true, options })).gone();
+    sweep(root);
+    expect((await draw(view, { options })).text).toBe('closed');
+    sweep(run(workspace(), { type: 'show', opens: 'ws:w/settings', title: 'Settings' }));
+    expect((await draw(view, { options })).text).toBe('open');
   });
 
   it('a secret in Settings, which no tab shows, stays through a sweep', async () => {

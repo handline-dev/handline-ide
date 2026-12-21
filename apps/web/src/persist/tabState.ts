@@ -2,6 +2,7 @@
 // another page and back opens it in a new tab, so state kept by tab id would start fresh. A reload starts it fresh. What a Markdown
 // or Web tab keeps in storage goes with its tab.
 import { KeptScope, setKeptStorage, sweepKept } from '@handline/app-react';
+import { tabIn } from '#src/connection/clusters.tsx';
 import { names, read, write } from '#src/persist/kv.ts';
 import { laidTrees } from '#src/persist/laid.ts';
 import { mountKey } from '#src/layout/address.ts';
@@ -36,9 +37,18 @@ export const tabIds = (layouts: Node[]) =>
     .sort()
     .join(' ');
 
-/** What every tab in `layouts` opens, with its id: the views a secret kept by useKept may stay for. */
+/** Every tab in `layouts` by its id and by its view, named as it is drawn (viewOf): the views a secret kept by useKept may stay for. */
 export const tabViews = (layouts: Node[]) =>
-  new Set(layouts.flatMap((l) => panes(l).flatMap((p) => p.tabs.flatMap((t) => (t.opens ? [t.id, mountKey(t.opens)!] : [t.id])))));
+  new Set(
+    layouts.flatMap((l) =>
+      panes(l).flatMap((p) =>
+        p.tabs.flatMap((t) => {
+          const { tab, cluster } = tabIn(t);
+          return [t.id, viewOf(tab, cluster)!];
+        }),
+      ),
+    ),
+  );
 
 /** Drops what a Markdown or Web tab keeps in storage (persist/kv.ts) for tabs not among `laid`. A Web tab kept for an agent is in no
  * layout yet, and one closed while an agent holds it goes on in the background (the status bar's Background lists it); the rest the
