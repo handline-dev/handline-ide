@@ -9,6 +9,7 @@ import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { namesIn, type ThreadItem } from '#src/task/thread.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
+import { Fold } from '#src/ui/Fold.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -16,7 +17,7 @@ import { Txt } from '#src/ui/Txt.tsx';
 
 const EVENT_ICON = { Hand, UserRound, Check, Trash2, Pencil, Undo2, Send, Play, CircleDot };
 
-/** `asks`: a command here waits on the person. `brief`: its words show under an event's line, as a question's do. */
+/** `asks`: a command here waits on the person. `brief`: its words show whole under an event's line, as a question's do; a handoff's are cut. */
 export function Activity({ i, asks, brief }: { i: ThreadItem; asks: boolean; brief?: boolean }) {
   return i.kind === 'event' ? <Event i={i} brief={brief} /> : <Said i={i} asks={asks} />;
 }
@@ -40,6 +41,7 @@ function Event({ i, brief }: { i: ThreadItem; brief?: boolean }) {
           <Txt kind="meta" tone="muted">{`  ${agoOrDate(i.at, now)}`}</Txt>
         </Txt>
         {(brief || i.icon === 'Hand') && !!i.note.trim() && <Markdown text={i.note} />}
+        {i.icon === 'UserRound' && !!i.note.trim() && <Fold text={i.note} />}
       </View>
     </View>
   );

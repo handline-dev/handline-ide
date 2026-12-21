@@ -1,11 +1,11 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
 // Requests' Decided rows: a task the founder answered, a proposal they settled, and a warning they dismissed.
 import type { MouseEvent } from 'react';
-import { Bell, Check, Lightbulb, ListChecks, Undo2 } from 'lucide-react';
+import { Bell, Check, Lightbulb, ListChecks, Minus, Undo2, X } from 'lucide-react';
 import type { Proposal, RequestsDecision } from '@handline/client';
-import { previewText, runOutcome } from '@handline/app-core/shared';
+import { runOutcome } from '@handline/app-core/shared';
 import { RunMark } from '#src/chat/RunMark.tsx';
-import { decidedSaid, useDirectory, useNameOf, useProposalWords } from '@handline/app-data';
+import { decidedSaid, proposalSaid, useNameOf, useProposalWords } from '@handline/app-data';
 import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { WARN } from '#src/requests/warnings.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -16,18 +16,18 @@ import { ByComment, byComment } from '#src/requests/ByComment.tsx';
 type DecidedTask = NonNullable<RequestsDecision['task']>;
 export type DecidedWarning = NonNullable<RequestsDecision['warning']>;
 
-const ANSWER: Record<string, string> = { approved: 'Allowed', rejected: 'Denied' };
-
 /** A proposal the founder answered, drawn as a task decision is: what it asked, the answer, and when. A click shows it beside the
  *  list (onPick), else opens the asking agent's chat. */
 export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: boolean; onPick?: () => void }) {
   const nameOf = useNameOf();
-  const dir = useDirectory();
+  const preview = usePreview();
   const words = useProposalWords();
   const asker = x.requested_by ?? x.agent;
   const open = useOpenable(chatOf(asker));
+  const said = proposalSaid(x, preview);
+  const Mark = said?.mark === 'ok' ? Check : said?.mark === 'denied' ? X : Minus;
   // A command he ran says how it ended, not that he allowed it.
-  const ran = x.kind === 'run' && x.state === 'approved' ? runOutcome(x) : null;
+  const ran = x.run?.state && x.state === 'approved' ? runOutcome(x) : null;
   return (
     <button
       type="button"
@@ -56,10 +56,12 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
         ) : byComment(x) ? (
           <ByComment p={x} />
         ) : (
-          <span className="truncate text-muted">
-            You {ANSWER[x.state] ?? x.state}
-            {x.note ? ` “${previewText(dir, x.note)}”` : ''}
-          </span>
+          said && (
+            <span className="flex min-w-0 items-center gap-1.5 text-muted">
+              <Mark size={14} className={`shrink-0 ${said.mark === 'ok' ? 'text-success' : ''}`} />
+              <span className="truncate">{said.line}</span>
+            </span>
+          )
         )}
       </span>
     </button>
@@ -127,7 +129,7 @@ export function DecidedWarningLine({ w }: { w: DecidedWarning }) {
           <Ago at={w.at} />
         </span>
       </span>
-      <span className="truncate text-muted">You Dismissed</span>
+      <span className="truncate text-muted">Dismissed</span>
     </span>
   );
   return <div className="flex w-full gap-2.5 border-b border-border px-2 py-3 text-left">{body}</div>;

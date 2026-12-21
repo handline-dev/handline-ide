@@ -46,7 +46,8 @@ function Whole({ t }: { t: TaskDetail }) {
         <FlatList
           ref={list}
           data={open ? [...earlier, ...since] : since}
-          keyExtractor={(i, at) => `${i.kind}${i.comment ?? ''}${i.at}${at}`}
+          // Counted from the first row after the ask, so opening Earlier keeps the rows under it as they are.
+          keyExtractor={(i, at) => `${i.kind}${i.comment ?? ''}${i.at}${at - (open ? earlier.length : 0)}`}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={

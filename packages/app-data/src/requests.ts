@@ -1,8 +1,8 @@
 // What waits on the person and what they decided, in one read.
-import { noNeeds, type ByNeed } from '@handline/app-core/shared';
+import { noNeeds, runOutcome, type ByNeed, type RunOutcome } from '@handline/app-core/shared';
 import { verdictWord } from '@handline/app-core/tasks';
 import type { LaterAt } from '@handline/app-core/shared';
-import type { RequestsDecision, RequestsViewRow } from '@handline/client';
+import type { Proposal, RequestsDecision, RequestsViewRow } from '@handline/client';
 import { useFeed } from '#src/provider.ts';
 import { useRead } from '#src/read.ts';
 import { sharedValue } from '#src/shared-value.ts';
@@ -82,4 +82,12 @@ export function decidedSaid({ decided, state }: DecidedTask, write: (text: strin
   }
   const after = state === 'done' || state === 'discarded' ? state : 'on it';
   return { line: `You “${words}” → ${after}` };
+}
+
+/** What the person answered to a proposal, in a line with its mark: Allowed or Denied and their words; a command that ran says its result. */
+export function proposalSaid(p: Proposal, write: (text: string) => string): { mark: RunOutcome['mark']; line: string } | null {
+  const end = runOutcome(p);
+  if (!end) return null;
+  const words = p.note && !p.run?.state ? write(p.note) : '';
+  return { mark: end.mark, line: [end.word, words].filter(Boolean).join(' · ') };
 }

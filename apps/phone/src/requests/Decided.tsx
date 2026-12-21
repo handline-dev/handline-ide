@@ -2,8 +2,8 @@
 import { useNavigation } from '@react-navigation/native';
 import { Bell, Check, Undo2, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { agoOrDate, previewText, runOutcome } from '@handline/app-core/shared';
-import { decidedSaid, useDirectory, useNameOf, useProposalWords } from '@handline/app-data';
+import { agoOrDate, previewText } from '@handline/app-core/shared';
+import { decidedSaid, proposalSaid, useDirectory, useNameOf, useProposalWords } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { RequestsDecision } from '@handline/client';
 import { PROPOSAL_ICON } from '#src/requests/EndedBar.tsx';
@@ -33,13 +33,13 @@ function useRow(d: RequestsDecision): Row {
     };
   }
   if (proposal) {
-    const end = runOutcome(proposal);
+    const said = proposalSaid(proposal, (text) => previewText(dir, text));
     return {
       who: proposal.requested_by ?? proposal.agent,
       title: words.decided(proposal),
-      line: end?.word ?? '',
-      icon: end ? PROPOSAL_ICON[end.mark] : undefined,
-      ok: end?.mark === 'ok',
+      line: said?.line ?? '',
+      icon: said ? PROPOSAL_ICON[said.mark] : undefined,
+      ok: said?.mark === 'ok',
       open: () => nav.navigate('Item', { row: `turn:proposal:${proposal.id}` }),
     };
   }
