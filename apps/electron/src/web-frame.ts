@@ -43,11 +43,7 @@ export async function focusedFrame(send: Send): Promise<FocusedFrame> {
   const world = async (frameId: string, session?: string) =>
     ((await send('Page.createIsolatedWorld', { frameId, worldName: WORLD }, session)) as { executionContextId: number }).executionContextId;
   const enter = async (frameId: string, parent?: string) => {
-    const auto = (autoAttach: boolean) =>
-      send('Target.setAutoAttach', { autoAttach, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'iframe' }] }, parent);
-    await auto(true); // a frame can be attached to only once this has found it
-    undo.push(() => auto(false));
-    await over();
+    await send('Target.getTargets', {}); // a frame can be attached to only once the browser has listed it
     const { sessionId } = (await send('Target.attachToTarget', { targetId: frameId, flatten: true }, parent)) as { sessionId: string };
     undo.push(() => send('Target.detachFromTarget', { sessionId }, parent));
     await over();

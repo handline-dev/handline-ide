@@ -29,3 +29,16 @@ export function fakeFrames({ focus = [], took = () => true }: { focus?: Frame[];
   };
   return { send, asked };
 }
+
+const main = { processId: 1, parent: null };
+const quad = [0, 100, 400, 100, 400, 400, 0, 400];
+/** A page with a frame from another site from 100 down, and what each answers when asked what is under a point (web-paint/frames.ts). */
+export const payFrame = {
+  frames: [main, { processId: 2, parent: main }],
+  answer(method: string, p: Record<string, unknown>, session?: string): unknown {
+    if (method === 'DOM.getNodeForLocation') return { backendNodeId: !session && Number(p.y) >= 100 ? 2 : 1, frameId: session ?? 'main' };
+    if (method === 'DOM.describeNode') return { node: p.backendNodeId === 2 ? { frameId: 'pay' } : {} };
+    if (method === 'DOM.getBoxModel') return { model: { content: quad, border: quad, width: 400, height: 300 } };
+    return method === 'Target.attachToTarget' ? { sessionId: 'in-pay' } : {};
+  },
+};

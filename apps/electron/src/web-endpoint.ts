@@ -9,6 +9,8 @@ import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '
 import { sendKey, sendPress } from '#src/web-input.ts';
 import { devtoolsInput, InputMarks, type Clip, type InputPage } from '#src/devtools-input.ts';
 import { focusActs, type FocusActs } from '#src/web-act-focus.ts';
+import { isMouse, mouseTo } from '#src/web-paint/frame-mouse.ts';
+import type { FrameLike } from '#src/web-paint/frames.ts';
 import { attachable } from '#src/web-address.ts';
 import { sizeOf, type Size } from '#src/web-size.ts';
 
@@ -21,7 +23,7 @@ export interface EndpointPage extends InputPage {
   getTitle(): string;
   reload(): void;
   reloadIgnoringCache(): void;
-  readonly mainFrame: { readonly framesInSubtree: readonly { executeJavaScript(code: string): Promise<unknown> }[] };
+  readonly mainFrame: { readonly framesInSubtree: readonly (FrameLike & { executeJavaScript(code: string): Promise<unknown> })[] };
   debugger: Leased['debugger'] & {
     sendCommand(method: string, params?: object, sessionId?: string): Promise<unknown>;
     on(event: 'message', listener: OnMessage): unknown;
@@ -123,6 +125,9 @@ type Served = {
 
 /** One message of a page's connection, with what it came over. */
 type Command = { s: Served; ws: WebSocket; lease: Lease; acts: FocusActs; data: RawData };
+
+/** A command to carry out; `check` throws once the page is no longer the agent's. */
+type Asked = { method: string; params: Record<string, unknown>; check: () => void };
 
 const isInput = (data: RawData) => /"method"\s*:\s*"Input\./.test(data.toString());
 
@@ -368,7 +373,7 @@ export class PageEndpoints {
       await this.keepOn(s.page, m.method, params);
       check(); // a person may have taken the page in either wait
       const method = m.method;
-      const did = await acts.run(method.startsWith('Input.') ? 'input' : 'other', () => this.run(s, method, params));
+      const did = await acts.run(method.startsWith('Input.') ? 'input' : 'other', () => this.run(s, { method, params, check }));
       reply = { id: m.id, result: did ?? {} };
       if (m.method === 'Log.enable') this.logRefused(s.page, ws); // before the reply, as the page's own kept entries come
     } catch (e) {
@@ -395,7 +400,7 @@ export class PageEndpoints {
     if (stray) throw new Error(stray);
   }
 
-  private async run(s: Served, method: string, params: Record<string, unknown>): Promise<unknown> {
+  private async run(s: Served, { method, params, check }: Asked): Promise<unknown> {
     const { page } = s;
     const why = refusal(method, params);
     if (why) throw new Error(why);
@@ -405,13 +410,18 @@ export class PageEndpoints {
     if (method === ADD_SCRIPT) return this.addScript(s, params);
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
     const send = (m: string, p: Record<string, unknown>, session?: string) => page.debugger.sendCommand(m, p, session);
-    const own = devtoolsInput(page, { send, marks: this.marks, clip: this.clip });
+    const own = devtoolsInput(page, { send, marks: this.marks, clip: this.clip, check });
     if (method === 'Input.insertText') return own.insertText(typeof params.text === 'string' ? params.text : '');
     if (method === 'Input.dispatchKeyEvent') {
       if (!(await sendKey(own, params))) throw new Error('not a key this page can be sent');
       return;
     }
     if (method === 'Input.dispatchMouseEvent' && (await sendPress(own, params))) return;
+    if (isMouse(method)) {
+      const give = await mouseTo(page, method, params);
+      check();
+      return give();
+    }
     return send(method, params);
   }
 

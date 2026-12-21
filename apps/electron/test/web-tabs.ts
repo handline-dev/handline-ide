@@ -56,6 +56,7 @@ export function setup() {
   const inputs: unknown[] = [];
   const byWatch: boolean[] = []; // whether each input the page fires is told apart as a watch's
   Object.assign(page, {
+    mainFrame: { framesInSubtree: [{ processId: 1, parent: null }] },
     beginFrameSubscription: () => void pictured.on++,
     endFrameSubscription: () => void pictured.off++,
     capturePage: async () => ({

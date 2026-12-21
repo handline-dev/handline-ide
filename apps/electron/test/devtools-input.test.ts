@@ -37,6 +37,8 @@ function setup(frames = fakeFrames()) {
     isDestroyed: () => false,
     on: () => undefined,
     removeListener: () => undefined,
+    mainFrame: { framesInSubtree: [] },
+    debugger: { sendCommand: async (method: string) => void own.push(method) },
     sendInputEvent: (e: unknown) => void own.push(e),
     insertText: async (text: string) => void own.push(text),
   } as unknown as InputPage;
@@ -83,7 +85,7 @@ test('in a frame from another site they go over that frame’s own session, whic
   const count = (method: string) => f.asked.filter((a) => a.method === method).length;
   assert.equal(count('Target.attachToTarget'), 3);
   assert.equal(count('Target.detachFromTarget'), 3);
-  assert.deepEqual(f.asked.at(-1)?.params.autoAttach, false);
+  assert.equal(count('Target.setAutoAttach'), 0);
 });
 
 test('an input given up while the page was busy is not given later', async () => {
@@ -93,6 +95,7 @@ test('an input given up while the page was busy is not given later', async () =>
   };
   const input = devtoolsInput(page, { send, marks, clip: async () => ({ text: '', html: '' }), check });
   await assert.rejects(async () => input.sendInputEvent({ type: 'keyDown', keyCode: 'a' }), /given up/);
+  await assert.rejects(async () => input.sendInputEvent({ type: 'mouseDown', x: 1, y: 2, button: 'left', clickCount: 1 }), /given up/);
   assert.deepEqual(own, []);
 });
 

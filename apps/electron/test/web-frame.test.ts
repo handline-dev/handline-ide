@@ -19,5 +19,4 @@ test('a frame that answers after the wait was over is let go of', async (t) => {
   for (let i = 0; i < 50; i++) await Promise.resolve();
   const after = asked.slice(asked.findIndex((a) => a.method === 'Target.attachToTarget')).map((a) => a.method);
   assert.deepEqual(after, ['Target.attachToTarget', 'Target.detachFromTarget']);
-  assert.equal(asked.filter((a) => a.method === 'Target.setAutoAttach').at(-1)?.params.autoAttach, false);
 });

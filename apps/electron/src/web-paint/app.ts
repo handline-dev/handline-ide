@@ -20,7 +20,7 @@ import { toPage } from '#src/page-port/main.ts';
 import { zoomed } from '#src/web-chrome.ts';
 import { PaintCalls, type TabCtl } from '#src/web-paint/calls.ts';
 import { followPage } from '#src/web-paint/follow.ts';
-import { apart, PageFrames } from '#src/web-paint/frames.ts';
+import { apart, frameAt, framesOf } from '#src/web-paint/frames.ts';
 import { PageInput } from '#src/web-paint/input.ts';
 import { pageTakes } from '#src/web-paint/page-key.ts';
 import { followSelects, SELECT_CHOSEN } from '#src/web-paint/select.ts';
@@ -107,12 +107,11 @@ function makePage(
   pages.set(id, { page, home });
   page.setFrameRate(FRAME_RATE);
   rules.guard(page);
-  const frames = new PageFrames((method, params, session) => page.debugger.sendCommand(method, params, session));
   const input = new PageInput({
     sendInputEvent: (e) => page.sendInputEvent(e as unknown as Electron.MouseInputEvent),
     focus: () => page.focus(),
-    command: (method, params, session) => frames.ask(method, params, session),
-    frameAt: async (at) => (page.mainFrame.framesInSubtree.some(apart) ? frames.under(at, page.getZoomFactor()) : null),
+    command: (method, params, session) => framesOf(page).ask(method, params, session),
+    frameAt: (at) => frameAt(page, at, page.getZoomFactor()),
     typesApart: () => apart(page.focusedFrame),
     typedApart: () => page.emit('before-input-event', { preventDefault: () => undefined }, { type: 'keyDown' }),
     takes: (send) => pageTakes(page.focusedFrame ?? page.mainFrame, send),

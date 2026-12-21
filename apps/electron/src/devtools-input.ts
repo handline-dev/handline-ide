@@ -1,12 +1,14 @@
-// Input given to a web tab's page, wherever the person's focus is. Presses go through its debugger, as Electron's reach only the top
-// frame; keys and text go to the frame with the page's own focus (web-frame.ts), as DevTools gives them to the window's focus. A page
-// fires its event before or after the command's answer, so the input stays marked as given until then.
+// Input given to a web tab's page, wherever the person's focus is. The mouse goes through its debugger, to the frame under it
+// (frame-mouse.ts); keys and text go to the frame with the page's own focus (web-frame.ts), as DevTools gives them to the window's
+// focus. A page fires its event before or after the command's answer, so the input stays marked as given until then.
 import type { KeyPage } from '#src/web-input.ts';
+import { mouseTo } from '#src/web-paint/frame-mouse.ts';
+import type { FramedPage } from '#src/web-paint/frames.ts';
 import { focusedFrame, keyArrives, textArrives, type FocusedFrame } from '#src/web-frame.ts';
 
 type InputListener = (e: unknown, input: { type: string }) => void;
 /** The part of a page (Electron's WebContents) whose input events tell given input from the person's. */
-export interface InputPage extends KeyPage {
+export interface InputPage extends KeyPage, FramedPage {
   readonly id: number;
   isDestroyed(): boolean;
   on(event: 'input-event', listener: InputListener): unknown;
@@ -204,8 +206,10 @@ export function devtoolsInput(page: InputPage, { send, marks, clip, check = () =
     async sendInputEvent(e) {
       if ('keyCode' in e) return key(e);
       const { method, params, fires } = devtoolsEvent(e);
+      const give = await mouseTo(page, method, params);
+      check();
       marks.expect(page, fires);
-      await send(method, params);
+      await give();
     },
     insertText: (text) =>
       inFrame(async (frame) => {

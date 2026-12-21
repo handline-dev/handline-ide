@@ -15,8 +15,7 @@ export type WatchPage = CastPage &
   KeyPage &
   NavPage &
   PasskeyPage &
-  InputPage &
-  Pick<EndpointPage, 'debugger'> & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
+  Pick<EndpointPage, keyof InputPage> & { executeJavaScript(code: string): Promise<unknown> };
 type Ask = Extract<WebTabNotice, { kind: 'webtab_watch' | 'webtab_input' }>;
 type InputAsk = Extract<Ask, { kind: 'webtab_input' }>;
 export interface WatchDeps {

@@ -17,6 +17,12 @@ export interface FrameLike {
   readonly parent: FrameLike | null;
 }
 
+/** The part of a page (Electron's WebContents) its frames are found by. */
+export interface FramedPage {
+  readonly mainFrame: { readonly framesInSubtree: readonly FrameLike[] };
+  debugger: { sendCommand(method: string, params?: object, session?: string): Promise<unknown> };
+}
+
 /** Whether the frame gets no input given to its page: it, or a frame it is in, runs in another process than the one around it. */
 export function apart(frame: FrameLike | null): boolean {
   for (let f = frame; f?.parent; f = f.parent) if (f.processId !== f.parent.processId) return true;
@@ -41,6 +47,19 @@ export function within({ content: c, border: b, width, height }: Box, p: Point):
 
 /** How long a command waits for its answer: a frame that hangs does not stop the page's input. */
 const ANSWER_MS = 1000;
+
+const known = new WeakMap<FramedPage, PageFrames>();
+
+/** The page's frames, the same for all who give it input: each frame is attached to once. */
+export function framesOf(page: FramedPage): PageFrames {
+  let frames = known.get(page);
+  if (!frames) known.set(page, (frames = new PageFrames((method, params, session) => page.debugger.sendCommand(method, params, session))));
+  return frames;
+}
+
+/** PageFrames.under, asked only of a page with a frame that runs apart. */
+export const frameAt = async (page: FramedPage, at: Point, zoom: number): Promise<FrameAt | null | undefined> =>
+  page.mainFrame.framesInSubtree.some(apart) ? framesOf(page).under(at, zoom) : null;
 
 export class PageFrames {
   /** The session of each frame attached to, by the frame's id. */

@@ -5,7 +5,7 @@ import http from 'node:http';
 import { WebSocket } from 'ws';
 import { DebugLeases } from '#src/debug-lease.ts';
 import { OWN_DIALOGS, PageEndpoints, type EndpointPage } from '#src/web-endpoint.ts';
-import { fakeFrames } from '#test/fake-frames.ts';
+import { fakeFrames, payFrame } from '#test/fake-frames.ts';
 
 /** A web tab's page: its debugger answers every command with its name, and keeps what was asked of it. `asFocused`: each word that it acts as if it had the focus. */
 function fakePage(id = 7) {
@@ -16,7 +16,7 @@ function fakePage(id = 7) {
   const ran: string[] = [];
   const scripts = new Map<string, unknown>(); // what a new document gets
   let added = 0;
-  const frame = { executeJavaScript: async (code: string) => void ran.push(code) };
+  const frame = { processId: 1, parent: null, executeJavaScript: async (code: string) => void ran.push(code) };
   const on = new Map<string, Set<(...a: never[]) => void>>();
   const listen = (ev: string, f: (...a: never[]) => void) => void (on.get(ev) ?? on.set(ev, new Set()).get(ev)!).add(f);
   const emit = (ev: string, ...a: unknown[]) => [...(on.get(ev) ?? [])].forEach((f) => (f as (...x: unknown[]) => void)(...a));
@@ -228,6 +228,32 @@ test('the agent’s press is marked as the agent’s until the page fires its ev
   const odd = await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 2, button: 'back' });
   assert.match(odd.error?.message ?? '', /left, middle or right/);
   c.ws.close();
+});
+
+test('a press and a wheel over a frame from another site go to it; one the agent lost the page before is not given', async (t) => {
+  const { endpoints, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  const given: unknown[] = [];
+  let looked = () => undefined as void;
+  Object.assign(f.page.mainFrame, { framesInSubtree: payFrame.frames });
+  f.page.debugger.sendCommand = async (method, params = {}, session) => {
+    const p = params as Record<string, unknown>;
+    if (method === 'DOM.getNodeForLocation') looked();
+    if (method === 'Input.dispatchMouseEvent' && session) given.push([session, p.type, p.y]);
+    return payFrame.answer(method, p, session);
+  };
+  const c = await connect(ws);
+  await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 10, y: 120, button: 'left' });
+  await c.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 10, y: 130, deltaX: 0, deltaY: 5 });
+  assert.deepEqual(given, [
+    ['in-pay', 'mousePressed', 20],
+    ['in-pay', 'mouseWheel', 30],
+  ]);
+  looked = () => endpoints.drop(f.page);
+  void c.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 10, y: 130, deltaX: 0, deltaY: 5 });
+  await c.closed;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(given.length, 2);
 });
 
 test('the debugger is leased: the endpoint and the pick share one attach, and the last to let go detaches', async (t) => {
