@@ -11,6 +11,9 @@ describe('tab address', () => {
     expect(placeOf('requests/7')).toBe('requests');
     expect(placeOf('requests')).toBe('requests');
     expect(placeOf('task:3')).toBe('task:3');
+    expect(placeOf('@east/requests/7')).toBe('@east/requests');
+    expect(sameTab('@east/ws:w/settings', '@east/ws:w')).toBe(true);
+    expect(sameTab('@east/ws:w/settings', 'ws:w')).toBe(false);
   });
 
   it('carries the chosen request row and gives it back', () => {

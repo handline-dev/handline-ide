@@ -49,6 +49,9 @@ describe('the nearby window as a preview tab', () => {
     expect(panes(run(w, dragged.act!).left!.root)[0].tabs.map((t) => t.opens)).toEqual(['chat:api', 'chat:ui']);
     const aside = throughPreview(w, { type: 'place', what: { from: pane, tabs: [id], shown: id }, side: 'left' }, p);
     expect(first(run(w, aside.act!).left!.root).tabs.at(-1)).toMatchObject({ id, opens: 'chat:ui' });
+    const topped = run(w, throughPreview(w, { type: 'top', side: 'right', tab: { pane, tab: id } }, p).act!);
+    expect(first(topped.right!.root)).toMatchObject({ active: id, tabs: [{}, {}, { id, opens: 'chat:ui' }] });
+    expect(topped).toMatchObject({ fill: 'right', left: { hidden: true } });
     const followed = throughPreview(w, tree({ type: 'navigate', pane, opens: 'task:7', title: '7' }), p);
     expect(followed.shut).toBe(true);
     expect(first(run(w, followed.act!).right!.root).tabs.map((t) => t.opens)).toEqual(['web:x', 'tasks', 'task:7']);

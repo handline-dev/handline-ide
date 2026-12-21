@@ -58,6 +58,8 @@ export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: 
     if (!rest.length) return { act: { type: 'place', what: { opens: p.tab.opens, title: p.tab.title, id }, side: a.side }, shut: false };
     return { act: { ...a, what: { ...a.what, tabs: rest, shown: rest.includes(a.what.shown) ? a.what.shown : rest[0] } }, shut: false };
   }
+  if (a.type === 'top' && a.tab?.tab === id)
+    return { act: { ...a, tab: { pane: p.pane, tab: id, made: { opens: p.tab.opens, title: p.tab.title } } }, shut: false };
   // A link followed in it opens in a tab of its own there, as one followed in the floating window does.
   if (t?.type === 'navigate' && t.pane === p.pane)
     return { act: tree({ type: 'open', opens: t.opens, from: t.from, title: t.title, to: { pane: p.pane } }), shut: true };

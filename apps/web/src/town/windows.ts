@@ -60,8 +60,8 @@ export type WindowAction =
   /** Gives the window at `side` all the room, the other folded unless it is hidden; none: both are back at their widths. */
   | { type: 'fill'; side: Side | null }
   /** A tab bar or tab let go at the town's top: the window at `side` gets all the room and the other slides out past its side; `tab`: the
-   *  tab of its pane `pane` it shows then. */
-  | { type: 'top'; side: Side; tab?: { pane: string; tab: string } }
+   *  tab of its pane `pane` it shows then, put there first as `made` when the pane has it not yet (the Nearby preview). */
+  | { type: 'top'; side: Side; tab?: { pane: string; tab: string; made?: { opens: string; title: string } } }
   /** Slides the window at `side` out past that side, or back in at its width. */
   | { type: 'hide'; side: Side }
   | { type: 'unhide'; side: Side }
@@ -226,6 +226,12 @@ export function grownAs(win: Win, { pane, edge, grow }: { pane: string; edge: 'l
   return { w: widthOf(next, widths), left: leftOf(next, added, widths) };
 }
 
+/** `w` with `tab` on top in its pane, as let go at the town's top. */
+function showingTab(w: Windows, { pane, tab, made }: { pane: string; tab: string; made?: { opens: string; title: string } }): Windows {
+  if (made) return change(w, { type: 'tree', action: { type: 'open', ...made, id: tab, to: { pane } } });
+  return onTree(w, pane, (n) => reduce(n, { type: 'select', pane, tab }));
+}
+
 function change(w: Windows, a: WindowAction): Windows {
   switch (a.type) {
     case 'tree': {
@@ -286,9 +292,7 @@ function change(w: Windows, a: WindowAction): Windows {
       if (!w[a.side]) return w;
       const beside = other(a.side);
       const hid = w[beside] ? change(w, { type: 'hide', side: beside }) : w;
-      const tab = a.tab;
-      const shown = tab ? onTree(hid, tab.pane, (n) => reduce(n, { type: 'select', ...tab })) : hid;
-      return change(shown, { type: 'fill', side: a.side });
+      return change(a.tab ? showingTab(hid, a.tab) : hid, { type: 'fill', side: a.side });
     }
     case 'hide': {
       const win = w[a.side];
