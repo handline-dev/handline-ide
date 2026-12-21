@@ -13,7 +13,7 @@ describe('the nearby window as a preview tab', () => {
   const pane = first(base.right!.root).id;
   const w = run(base, { type: 'show', opens: 'tasks', title: 'tasks', pane });
   const was = first(w.right!.root).active;
-  const p = previewOf({ key: 'desk:ui', opens: 'chat:ui', title: 'ui' }, pane);
+  const p = previewOf({ id: 'near', opens: 'chat:ui', title: 'ui' }, pane);
   const id = p.tab.id;
 
   it('is drawn last and on top, the windows themselves left as they were', () => {
@@ -43,10 +43,12 @@ describe('the nearby window as a preview tab', () => {
     const pinned = throughPreview(w, tree({ type: 'keep', pane, tab: id }), p);
     expect(pinned.shut).toBe(false);
     const bar = first(run(w, pinned.act!).right!.root);
-    expect([bar.tabs.map((t) => t.opens), bar.tabs.at(-1)!.id === bar.active]).toEqual([['web:x', 'tasks', 'chat:ui'], true]);
+    expect([bar.tabs.map((t) => t.opens), bar.active]).toEqual([['web:x', 'tasks', 'chat:ui'], id]);
     const to = first(w.left!.root).id;
     const dragged = throughPreview(w, tree({ type: 'move', from: pane, tab: id, to: { pane: to } }), p);
     expect(panes(run(w, dragged.act!).left!.root)[0].tabs.map((t) => t.opens)).toEqual(['chat:api', 'chat:ui']);
+    const aside = throughPreview(w, { type: 'place', what: { from: pane, tabs: [id], shown: id }, side: 'left' }, p);
+    expect(first(run(w, aside.act!).left!.root).tabs.at(-1)).toMatchObject({ id, opens: 'chat:ui' });
     const followed = throughPreview(w, tree({ type: 'navigate', pane, opens: 'task:7', title: '7' }), p);
     expect(followed.shut).toBe(true);
     expect(first(run(w, followed.act!).right!.root).tabs.map((t) => t.opens)).toEqual(['web:x', 'tasks', 'task:7']);

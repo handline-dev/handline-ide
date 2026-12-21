@@ -17,7 +17,9 @@ import {
   MessageSquareDot,
   Monitor,
   Network,
+  Paperclip,
   Plus,
+  Presentation,
   SquareTerminal,
   type LucideIcon,
 } from 'lucide-react';
@@ -92,13 +94,20 @@ export const fileOf = (path: string) => `file:${path}`;
 export const textOf = (when: string, name: string) => `text:${when}/${name}`;
 /** A Markdown file attached to a message or a task (tools/DocTab): `doc:<attachment id>/<name>`, titled by its name. */
 export const docOf = (id: string, name: string) => `doc:${id}/${name}`;
+/** Any other attachment by itself, a picture or a file (tools/AttachedTab): `attached:<attachment id>/<name>`, titled by its name. */
+export const attachedOf = (id: string, name: string) => `attached:${id}/${name}`;
+/** What hangs on an office's board, as a list (town/HungTab): `hung:<workspace>/<piece>`. */
+export const hungOf = (workspace: string, piece: string) => `hung:${workspace}/${piece}`;
 /** An HR proposal's detail (requests/ProposalView): `proposal:41`. */
 export const proposalOf = (id: number) => `proposal:${id}`;
 /** One agent's settings (its role, memory, what it learned, what it may do), a tab of their own. */
 export const agentSettingsOf = (agent: string) => `agent:${agent}`;
 /** A workspace's page. */
 export const workspaceOf = (key: string) => `ws:${key}`;
-export const opened = (kind: string, prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg') => {
+export const opened = (
+  kind: string,
+  prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'attached' | 'hung' | 'proposal' | 'ws' | 'agent' | 'msg',
+) => {
   const place = prefix === 'ws' ? placeOf(kind) : kind;
   return place.startsWith(`${prefix}:`) ? place.slice(prefix.length + 1) : null;
 };
@@ -128,6 +137,9 @@ const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
     const { path } = parseFileLink(file);
     return { label: baseName(path), icon: isMarkdownPath(path) ? kinds.markdown.icon : <FileCode size={14} /> };
   }
+  const attached = opened(kind, 'attached');
+  if (attached) return { label: attached.slice(attached.indexOf('/') + 1), icon: <Paperclip size={14} /> };
+  if (opened(kind, 'hung')) return { label: 'Board', icon: <Presentation size={14} /> };
   const hr = opened(kind, 'proposal');
   if (hr) return { label: `Proposal ${hr}`, icon: kinds.markdown.icon };
   const text = opened(kind, 'text') ?? opened(kind, 'doc');

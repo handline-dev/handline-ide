@@ -1,7 +1,7 @@
 // What hangs on an office's boards, easels and screens (HangPanel.tsx): what a piece holds and how many, each pin's title as the screen
 // says it, and what opening it opens. The daemon checks the same (go/internal/office hang).
 import { OFFICE_CATALOG } from '@handline/client';
-import { labelOf as tabLabelOf } from '#src/layout/kinds.tsx';
+import { attachedOf, docOf, labelOf as tabLabelOf, webOf } from '#src/layout/kinds.tsx';
 import { routeOf } from '#src/layout/navigate.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
 
@@ -45,6 +45,18 @@ export function titleOf(pin: Pick<Pin, 'kind' | 'ref' | 'title'>): string {
   }
   return pin.kind === 'picture' ? 'Picture' : 'File';
 }
+
+/** The tab `pin` opens as a page of its own: a link's, a page of the app's, a Markdown file's; null for any other file or a picture. */
+export function pageTabOf(pin: Pick<Pin, 'kind' | 'ref' | 'title'>): string | null {
+  if (pin.kind === 'page') return pageOf(pin.ref);
+  if (pin.kind === 'link') return webOf(pin.ref);
+  const title = titleOf(pin);
+  return pin.kind === 'file' && /\.(md|markdown)$/i.test(title) ? docOf(pin.ref, title) : null;
+}
+
+/** What standing before `pin` opens; null for a page the app does not have. */
+export const opensOf = (pin: Pick<Pin, 'kind' | 'ref' | 'title'>): string | null =>
+  pageTabOf(pin) ?? (pin.kind === 'page' ? null : attachedOf(pin.ref, titleOf(pin)));
 
 /** Why `ref` cannot hang as `kind`, said for the screen; null when it can. */
 export function whyNotRef(kind: 'link' | 'page', ref: string): string | null {

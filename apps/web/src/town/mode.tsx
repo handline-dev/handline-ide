@@ -19,6 +19,9 @@ import { Spinner } from '#src/ui/Loading.tsx';
 // (TownBar.tsx) is then the window's strip.
 const TownTab = lazy(() => import('#src/town/Town.tsx').then((m) => ({ default: m.TownTab })));
 
+/** What hangs on an office's board, in a tab (layout/TabBody.tsx). */
+export const HungTab = lazy(() => import('#src/town/HungTab.tsx').then((m) => ({ default: m.HungTab })));
+
 export function TownMode() {
   return useInTown() ? <Full /> : null;
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Person } from '#src/town/model.ts';
+import { hungIn, type Hung } from '#src/town/hung.ts';
+import type { OfficeLayout } from '#src/town/offer.ts';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf, type Near } from '#src/town/near.ts';
-import { floorOf, nearestTile, squaresOf } from '#src/town/walk.ts';
+import { floorOf, nearestTile, squaresOf, type Rect } from '#src/town/walk.ts';
 import { fittedRoom, type Density } from '#src/town/fit.ts';
 import { onSquares } from '#src/town/ground.ts';
 import { inFrontOf } from '#src/town/people.ts';
@@ -159,5 +161,58 @@ describe('one standing', () => {
     expect(nearOf({ me: still(1, 1.4), things: [standing], was: null })?.key).toBe('a');
     expect(nearOf({ me: still(1, 0.6), things: [standing], was: null })?.key).toBe('a');
     expect(nearOf({ me: still(1, 2.2), things: [standing], was: null })).toBeNull();
+  });
+});
+
+describe('a thing hung', () => {
+  const by = { by: 'founder', at: '2026-01-01T00:00:00Z' };
+  const link = { id: 'h1', kind: 'link' as const, ref: 'https://www.example.com/a', ...by };
+  const picture = { id: 'h2', kind: 'picture' as const, ref: 'f00', title: 'usage.png', ...by };
+  // A piece as wide as two squares standing in the first row, from the second square on.
+  const bounds: Rect = { x0: SQUARE * 1.1, z0: SQUARE * 0.2, x1: SQUARE * 2.9, z1: SQUARE * 0.7 };
+  const layoutOf = (kind: string, pins: (typeof link | typeof picture)[]) =>
+    ({
+      w: 6 * SQUARE,
+      flip: false,
+      pieces: [{ id: 'p1', kind, args: {}, shift: [0, 0], solid: [], bounds, pins }],
+    }) as unknown as OfficeLayout;
+  const floor = (solid: Rect[] = []) => squaresOf({ w: 6 * SQUARE, d: 4 * SQUARE, solid, tile: SQUARE });
+  const hungOn = (kind: string, pins: (typeof link | typeof picture)[], solid?: Rect[]) =>
+    hungIn({ workspace: 'w1', layout: layoutOf(kind, pins), floor: floor(solid) });
+  const square = (c: number, r: number): [number, number] => [(c + 0.5) * SQUARE, (r + 0.5) * SQUARE];
+  const cast = { desks: [], spots: [], papers: [] };
+  const near = (hung: Hung[], at: [number, number]) =>
+    nearOf({ me: { at, moving: false, facing: 'up' }, things: thingsOf({ cast, people: [], desk: DESKLIKE, hung }), was: null });
+
+  it('opens from each free square in front of it, and from none behind or past it', () => {
+    const hung = hungOn('screen', [link]);
+    expect(near(hung, square(1, 1))).toMatchObject({ opens: 'web:https://www.example.com/a', title: 'example.com' });
+    expect(near(hung, square(2, 1))?.opens).toBe('web:https://www.example.com/a');
+    expect(near(hung, square(3, 1))).toBeNull();
+    expect(near(hung, square(1, 0))).toBeNull();
+    expect(near(hung, square(1, 2))).toBeNull();
+  });
+
+  it('leaves out a square taken, one past a wall, and a thing with neither free', () => {
+    const taken = (c: number): Rect => ({ x0: c * SQUARE, z0: SQUARE, x1: (c + 1) * SQUARE, z1: 2 * SQUARE });
+    expect(hungOn('easel', [picture], [taken(1)])[0].at).toEqual([square(2, 1)]);
+    expect(near(hungOn('easel', [picture], [taken(1), taken(2)]), square(2, 1))).toBeNull();
+    const wall = { x0: SQUARE, z0: SQUARE - 0.02, x1: 3 * SQUARE, z1: SQUARE + 0.02 };
+    expect(hungOn('easel', [picture], [wall])[0].at).toEqual([]);
+  });
+
+  it('opens the one thing on a board, and the list of several; an empty one, or the team board, is not a thing', () => {
+    expect(hungOn('board', [picture])[0]).toMatchObject({ opens: 'attached:f00/usage.png', title: 'usage.png' });
+    expect(hungOn('board', [picture, link])[0]).toMatchObject({ opens: 'hung:w1/p1', title: 'Board', one: null });
+    expect(hungOn('board', [])).toEqual([]);
+    expect(hungOn('teamBoard', [link])).toEqual([]);
+  });
+
+  it('gives way to a person beside the founder when that is who it faces', () => {
+    const sitter = { person: { key: 'a', name: 'a' } as Person, at: square(1, 1), where: square(0, 1) };
+    const things = thingsOf({ cast: { ...cast, spots: [sitter] }, people: [], desk: DESKLIKE, hung: hungOn('screen', [link]) });
+    const facing = (f: 'up' | 'left') => nearOf({ me: { at: square(1, 1), moving: false, facing: f }, things, was: null })?.key;
+    expect(facing('up')).toBe('hung:p1.h1');
+    expect(facing('left')).toBe('spot:a');
   });
 });

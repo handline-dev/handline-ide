@@ -5,13 +5,12 @@ import { useKept } from '@handline/app-react';
 import { useReadAttachment } from '@handline/app-data';
 import { AppWindow, Check, Eye, File, Image, Link2, Lock, Plus, X, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
-import { docOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { PicturesViewer, saveAttachment } from '#src/chat/MessageImages.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
 import { labelOf } from '#src/town/arrange.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
-import { holdsOf, mostOf, pageOf, titleOf, whyNotRef, type Pin, type PinKind } from '#src/town/pins.ts';
+import { holdsOf, mostOf, pageTabOf, titleOf, whyNotRef, type Pin, type PinKind } from '#src/town/pins.ts';
 import type { Hanging } from '#src/town/useHang.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -22,7 +21,8 @@ import { useLayer } from '#src/ui/layers.tsx';
 
 type Piece = OfficeLayout['pieces'][number];
 
-const KIND: Record<PinKind, { label: string; icon: LucideIcon }> = {
+/** Each kind's name and icon. */
+export const KIND: Record<PinKind, { label: string; icon: LucideIcon }> = {
   link: { label: 'Link', icon: Link2 },
   page: { label: 'App page', icon: AppWindow },
   file: { label: 'File', icon: File },
@@ -182,14 +182,7 @@ function AddRef({
 function PinRow({ pin, viewer, onDown }: { pin: Pin; viewer: Viewer; onDown: () => void }) {
   const { icon: Icon } = KIND[pin.kind];
   const title = titleOf(pin);
-  const tab =
-    pin.kind === 'page'
-      ? pageOf(pin.ref)
-      : pin.kind === 'link'
-        ? webOf(pin.ref)
-        : /\.(md|markdown)$/i.test(title)
-          ? docOf(pin.ref, title)
-          : null;
+  const tab = pageTabOf(pin);
   const open = useOpenable(tab);
   const read = useReadAttachment();
   const [viewing, setViewing] = useState(false);

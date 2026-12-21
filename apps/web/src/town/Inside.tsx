@@ -2,13 +2,12 @@
 // A click on a person, a desk or its papers opens its chat or tasks; on the floor it walks there. Standing beside one opens the same in the
 // nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { workspaceOf } from '#src/layout/kinds.tsx';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { Layer } from '#src/town/Layer.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
-import { DESK, Targets } from '#src/town/Targets.tsx';
+import { DESK, Targets, teamOf } from '#src/town/Targets.tsx';
 import { SLAB, SQUARE } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
 import { EVENING_YARD } from '#src/town/palette.ts';
@@ -46,7 +45,8 @@ import { holdsDrawn, useArrangeAsked, useKeptOffice, useOfferOffice } from '#src
 import { offOf, type Off } from '#src/town/laid.ts';
 import { ArrangeLayers } from '#src/town/Arrange.tsx';
 import { ArrangePanel, type OfficeShape } from '#src/town/ArrangePanel.tsx';
-import { Hanging, hangsOn } from '#src/town/Hanging.tsx';
+import { useHungArt } from '#src/town/hungArt.tsx';
+import { HungThings, HungTitles, useHung } from '#src/town/HungThings.tsx';
 import { OfficeHistory } from '#src/town/OfficeHistory.tsx';
 import { Told } from '#src/town/Told.tsx';
 import { wayOut } from '#src/town/moves.ts';
@@ -59,13 +59,8 @@ import { usePan } from '#src/town/arrangePan.ts';
 import { useLookAround } from '#src/town/lookAround.ts';
 import { useSize } from '#src/ui/useSize.ts';
 
-/** What a team's board opens: its page. The HQ has none. */
-const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
-
 /** No piece off from where it is drawn. */
 const NONE_OFF: Off = new Map();
-/** How much of the pane's bottom a phone's history keeps clear of: the zoom. */
-const HISTORY_CLEAR = 56;
 
 type Props = {
   house: House;
@@ -115,7 +110,8 @@ export function Inside(props: Props) {
   const [picked, setPicked] = useState(false);
   const editing: Held | null = arranging && !picked && held?.layout ? { version: held.version, layout: held.layout } : null;
   const given = useErrands(crowd, steady);
-  const { office, drawn } = useOffice({ house: given, dark: desks, density, layout, arranged: editing ?? arranged, where: room });
+  const { art, readers } = useHungArt(arranged?.layout ?? null);
+  const { office, drawn } = useOffice({ house: given, dark: desks, density, layout, arranged: editing ?? arranged, art, where: room });
   const offer = kept ? (drawn?.plan.offer ?? null) : null;
   const sent = useOfferOffice({ workspace: house.key, held, drawn: offer });
   const owner = useHello()?.role === 'owner';
@@ -155,6 +151,7 @@ export function Inside(props: Props) {
         )}
         <HereWord />
       </InBar>
+      {readers}
       {/* Until the worker hands over the first drawing, the pane stays empty. */}
       {drawn ? (
         <InRoom
@@ -169,6 +166,7 @@ export function Inside(props: Props) {
           history={history}
           onHistory={setHistory}
           onDone={() => setArranging(false)}
+          onArrange={actions.onArrange}
           menu={!demo && !house.hq && <OfficeItems team={house.key} {...actions} />}
         />
       ) : (
@@ -196,6 +194,7 @@ function InRoom({
   history,
   onHistory,
   onDone,
+  onArrange,
   onShown,
   menu,
 }: Props & {
@@ -210,6 +209,8 @@ function InRoom({
   history: boolean;
   onHistory: (open: boolean) => void;
   onDone: () => void;
+  /** Opens arranging; none for one who may not. */
+  onArrange?: () => void;
   /** What a right-click on its floor opens. */
   menu: ReactNode;
 }) {
@@ -328,7 +329,15 @@ function InRoom({
   // Those standing in line by the door carry a mark too.
   const marked = [...house.people, ...(house.visitors ?? [])];
   const kinds = new Map(house.people.map((p) => [p.key, screenKind(p.motion, { page: !!p.pages?.length })]));
-  const things = thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) });
+  const hanging = useHung({ held, drawn, founder });
+  const things = thingsOf({
+    cast: drawn.cast,
+    people: house.people,
+    desk: DESK,
+    onto: squareOf(drawn.ground),
+    team: teamOf(house),
+    hung: hanging.hung,
+  });
   // As they stand when a walk ends, not when it was clicked.
   const thingsNow = useRef(things);
   useEffect(() => {
@@ -344,13 +353,10 @@ function InRoom({
     });
   };
 
-  // The board, easel or screen whose pins are open (Hanging.tsx).
-  const [pinned, setPinned] = useState<string | null>(null);
   const pointAtRoom = (what: 'move' | 'leave' | 'click', at?: [number, number], piece?: string | null) => {
     if (what === 'leave' || !at) return cursor.out();
     if (what === 'move') return cursor.over(...at);
-    if (piece && hangsOn(held, piece, drawn.plan.offer)) return setPinned(piece);
-    setPinned(null);
+    if (hanging.press(piece ?? null)) return;
     // Stopped beside someone, the founder turns to them.
     founder.go((office.shown() ?? drawn).ground.toFloor(...at), () => {
       const me = founder.get();
@@ -415,6 +421,7 @@ function InRoom({
                     <People founder={founder} crowd={crowd} cheers={cheers} />
                     <Layer drawn={drawn} scale={scale}>
                       {!previewed && <Names drawn={drawn} crowd={crowd} scale={scale} />}
+                      {!open && <HungTitles hung={hanging.hung} tall={drawn.plan.tall} scale={scale} />}
                     </Layer>
                     {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
                   </OfficePicture>
@@ -427,32 +434,18 @@ function InRoom({
                 </div>
               </KindsOf>
               {!demo && !open && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
+              {held && !open && (
+                <HungThings held={held} hanging={hanging} people={house.people} scale={scale} onArrange={onArrange} pick={arranging.pick} />
+              )}
               {!demo && !open && !previewed && <Globes house={house} crowd={crowd} scale={scale} />}
               {held?.arranged && !open && <Told held={held} scale={scale} undoes={undoes} />}
-              {held && pinned && !open && (
-                <Hanging
-                  key={pinned}
-                  held={held}
-                  piece={pinned}
-                  people={house.people}
-                  toPixel={drawn.ground.toPixel}
-                  scale={scale}
-                  onClose={() => setPinned(null)}
-                />
-              )}
             </ContextMenu>
           )}
         </Followed>
         {!near && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
-        {!demo && !open && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} />}
+        {!demo && !open && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} again={hanging.again} />}
         {held && history && (
-          <OfficeHistory
-            workspace={house.key}
-            undoes={undoes}
-            bottom={narrow ? HISTORY_CLEAR : 12}
-            onUndone={arranging.undone}
-            onClose={() => onHistory(false)}
-          />
+          <OfficeHistory workspace={house.key} undoes={undoes} onUndone={arranging.undone} onClose={() => onHistory(false)} />
         )}
         {open && <ArrangePanel a={arranging} workspace={house.key} shape={shape} onClose={done} />}
       </div>

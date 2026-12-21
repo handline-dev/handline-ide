@@ -16,18 +16,19 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { useLayer } from '#src/ui/layers.tsx';
 
-/** The history of `workspace`'s office; `bottom`: how much of the pane's bottom it keeps clear of; `undoes`: whoever looks may take a change
- *  of the office back, told to `onUndone`; the owner may take back a change to the teams. */
+/** How much of the pane's bottom a phone's history keeps clear of: the zoom. */
+const CLEAR = 56;
+
+/** The history of `workspace`'s office; `undoes`: whoever looks may take a change of the office back, told to `onUndone`; the owner may
+ *  take back a change to the teams. */
 export function OfficeHistory({
   workspace,
   undoes,
-  bottom,
   onUndone,
   onClose,
 }: {
   workspace: string;
   undoes: boolean;
-  bottom: number;
   onUndone: (change: number) => void;
   onClose: () => void;
 }) {
@@ -45,7 +46,7 @@ export function OfficeHistory({
   return (
     <div
       className={`pointer-events-none absolute top-3 z-10 flex flex-col ${narrow ? 'left-3' : 'w-96'}`}
-      style={{ right: 12 + rightCover, bottom }}
+      style={{ right: 12 + rightCover, bottom: narrow ? CLEAR : 12 }}
     >
       <div data-no-walk className="pointer-events-auto flex min-h-0 flex-col rounded-lg border border-border bg-bg text-sm">
         <div className="flex shrink-0 items-center gap-2 py-2 pr-2 pl-3">

@@ -1,12 +1,14 @@
 // What the nearby window shows (NearWindow.tsx): the thing the founder has stopped beside in an office, a person (its chat), the papers
-// on a desk (its tasks), the founder's own desk (the decisions) or the team's board inside the door (its page). Never chosen while walking; kept while the founder is still close to
+// on a desk (its tasks), the founder's own desk (the decisions), the team's board inside the door (its page) or a thing hung (hung.ts). Never chosen while walking; kept while the founder is still close to
 // it, so the window does not blink while it turns or takes a step; gone once it walks off.
 import type { Facing } from '#src/town/founder.tsx';
+import type { Hung } from '#src/town/hung.ts';
 import type { Person } from '#src/town/model.ts';
 import { nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
 
 /** A thing the founder can stand beside: where it stands for it (`at`, or `right`, the desk's other side, or any of `around`, the other
- *  squares about one standing), and what that opens. `where`: where its person is, which settles a square two share (sofa neighbours). */
+ *  squares about one standing), and what that opens. `where`: where its person or the thing hung is, which settles a square two share (sofa
+ *  neighbours). */
 export type Near = { key: string; at: Spot; right?: Spot; around?: Spot[]; opens: string; title: string; person?: Person; where?: Spot };
 
 /** How close to a thing's spot the founder stops to be beside it, and how far it walks off before it has left it, in metres. */
@@ -20,7 +22,7 @@ const apart = (me: Spot, t: Pick<Near, 'at' | 'right' | 'around'>) =>
 /** Each facing's way on the floor. */
 const AHEAD: Record<Facing, Spot> = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
 
-/** Of `things`, the one whose person is the nearest within a quarter turn either side of the way the founder at `at` faces. */
+/** Of `things`, the one whose person, or the thing hung, is the nearest within a quarter turn either side of the way the founder at `at` faces. */
 function faced(at: Spot, facing: Facing, things: Near[]): Near | null {
   const [fx, fz] = AHEAD[facing];
   let best: Near | null = null;
@@ -34,7 +36,7 @@ function faced(at: Spot, facing: Facing, things: Near[]): Near | null {
 }
 
 /** What the founder at `me` is beside now, among `things`, having been beside `was`. Beside
- *  several, the one whose person it faces, so turning picks between them. Two things can share a spot (a desk's side is the
+ *  several, the one it faces, a person or a thing hung, so turning picks between them. Two things can share a spot (a desk's side is the
  *  next desk's papers, two on a sofa the square between them): else the one whose person is nearer, else the one listed first. */
 export function nearOf({
   me,
@@ -85,23 +87,28 @@ export function pushesInto({ tile, at, dir: [dx, dz], seat }: { tile: number; at
   return r === square(seat[1]) && (c === square(seat[0] - tile / 2) || c === square(seat[0] + tile / 2));
 }
 
+/** The key of a thing hung: another thing on its piece is another thing to stand beside; a board of several stays one. */
+export const hungKey = (h: Pick<Hung, 'piece' | 'one'>) => `hung:${h.piece}${h.one ? `.${h.one.id}` : ''}`;
+
 type Placed = { person: Person; at: Spot; right?: Spot; around?: Spot[]; where?: Spot };
 
 /** The things of an office drawn as `cast` to stand beside: each person at its desk and where it sits elsewhere (its chat), the papers on
- *  each desk (its tasks), the founder's desk (`desk`) and the team's board (`team`, its page); `people` the newest of them. `onto`: the
- *  square a walk to a spot stops on. */
+ *  each desk (its tasks), the founder's desk (`desk`), the team's board (`team`, its page) and what is hung (`hung`); `people` the newest
+ *  of them. `onto`: the square a walk to a spot stops on. */
 export function thingsOf({
   cast,
   people,
   desk,
   onto = (at) => at,
   team,
+  hung = [],
 }: {
   cast: { desks: Placed[]; spots: Placed[]; papers: Placed[]; mine?: { seat: Spot }; board?: { at: Spot } };
   people: Person[];
   desk: { opens: string; title: string };
   onto?: (at: Spot) => Spot;
   team?: { opens: string; title: string };
+  hung?: Hung[];
 }): Near[] {
   const chat =
     (where: string) =>
@@ -121,5 +128,8 @@ export function thingsOf({
     })),
     ...(cast.mine ? [{ key: 'mine', at: cast.mine.seat, ...desk }] : []),
     ...(cast.board && team ? [{ key: 'board', at: onto(cast.board.at), ...team }] : []),
+    ...hung
+      .filter((h) => h.at.length > 0)
+      .map((h) => ({ key: hungKey(h), at: h.at[0], around: h.at.slice(1), where: h.where, opens: h.opens, title: h.title })),
   ];
 }

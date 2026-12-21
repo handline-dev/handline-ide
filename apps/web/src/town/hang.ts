@@ -1,6 +1,6 @@
 // The pieces things hang on (files, pictures, links, pages of the app): a cork board on legs, an easel with a frame, and a screen on a
 // stand, each facing the camera with its left edge at x and its face at z. `pins`, the kinds of what hangs on one (offer.ts keptOfLayout):
-// a board shows a card for each, an easel its picture, a screen lit.
+// a board shows a card for each, an easel its picture (`art`), a screen lit.
 import { piece } from '#src/town/pieces.ts';
 import type { Put } from '#src/town/room.ts';
 
@@ -14,7 +14,7 @@ const CARD: Record<string, RGB> = { file: [250, 250, 244], picture: [150, 196, 2
 /** A board's cards: four to a row, three rows. */
 const CARD_W = 0.09;
 const CARD_H = 0.11;
-type Hung = { put: Put; x: number; z: number; pins?: string[] };
+type Hung = { put: Put; x: number; z: number; pins?: string[]; art?: number[][] | null };
 
 /** A cork board 0.5 m wide on two posts. */
 export const board = piece('board', function board({ put, x, z, pins = [] }: Hung) {
@@ -29,7 +29,7 @@ export const board = piece('board', function board({ put, x, z, pins = [] }: Hun
 });
 
 /** An easel holding a frame 0.36 m wide: two legs in front, one behind. */
-export const easel = piece('easel', function easel({ put, x, z, pins = [] }: Hung) {
+export const easel = piece('easel', function easel({ put, x, z, art }: Hung) {
   const part = `easel:${x},${z}`;
   for (const lx of [x + 0.02, x + 0.3])
     put({ from: [lx, 0, z - 0.02], to: [lx + 0.03, 1.0, z + 0.01], kind: 'thing', part, colour: WOOD, solid: true });
@@ -37,10 +37,17 @@ export const easel = piece('easel', function easel({ put, x, z, pins = [] }: Hun
   put({ from: [x, 0.36, z + 0.01], to: [x + 0.36, 0.39, z + 0.06], kind: 'thing', part, colour: WOOD });
   put({ from: [x, 0.39, z + 0.01], to: [x + 0.36, 0.85, z + 0.03], kind: 'thing', part, colour: WOOD });
   put({ from: [x + 0.03, 0.42, z + 0.03], to: [x + 0.33, 0.82, z + 0.035], kind: 'paper', part, colour: [250, 250, 244] });
-  if (!pins.length) return;
-  // A picture hung: sky over a green hill.
-  put({ from: [x + 0.05, 0.58, z + 0.035], to: [x + 0.31, 0.8, z + 0.04], kind: 'paper', part, colour: CARD.picture });
-  put({ from: [x + 0.05, 0.44, z + 0.035], to: [x + 0.31, 0.58, z + 0.04], kind: 'paper', part, colour: [120, 176, 104] });
+  // The picture hung, a cell a block, cells of one colour side by side drawn as one.
+  const cell = art?.[0] && [0.3 / art[0].length, 0.4 / art.length];
+  if (!art || !cell) return;
+  art.forEach((row, r) => {
+    for (let c = 0, end = 0; c < row.length; c = end) {
+      while (row[end] === row[c]) end++;
+      const [left, top] = [x + 0.03 + c * cell[0], 0.82 - r * cell[1]];
+      const colour: RGB = [row[c] >> 16, (row[c] >> 8) & 255, row[c] & 255];
+      put({ from: [left, top - cell[1], z + 0.035], to: [x + 0.03 + end * cell[0], top, z + 0.04], kind: 'paper', part, colour });
+    }
+  });
 });
 
 /** A screen 0.6 m wide on a pole and a foot. */

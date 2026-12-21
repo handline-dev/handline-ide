@@ -6,6 +6,8 @@ import type { House } from '#src/town/model.ts';
 import { redraw, type Json } from '#src/town/pieces.ts';
 import { crew, FRONT, pen, SQUARE, standsOn, type Block, type Room } from '#src/town/room.ts';
 
+/** Pictures hung in an office, by attachment: each row by row, a colour (0xrrggbb) a cell. */
+export type Art = { [attachment: string]: number[][] };
 export type OfficeLayout = Methods['office.offer']['params']['layout'];
 type Rect = OfficeLayout['floor'];
 
@@ -53,8 +55,8 @@ function offerOfKept(kept: Kept, drawn: Block[], spans: [number, number][]): Off
 }
 
 /** A layout the daemon keeps, as the town draws it (kept.ts keptRoom): it keeps no place among the fixed blocks, so each piece is
- *  drawn after them. */
-export function keptOfLayout(layout: OfficeLayout): Kept {
+ *  drawn after them. `art`: the pictures hung, by attachment, as an easel draws them (hungArt.tsx). */
+export function keptOfLayout(layout: OfficeLayout, art: Art = {}): Kept {
   const { w, d, wallH, entry, flip } = layout;
   const fixed = layout.fixed as unknown as Kept['fixed'];
   return {
@@ -62,7 +64,7 @@ export function keptOfLayout(layout: OfficeLayout): Kept {
     pieces: layout.pieces.map(({ kind, args, shift, pins, turn, pivot }) => ({
       at: fixed.length,
       kind,
-      args: (pins?.length ? { ...args, pins: pins.map((p) => p.kind) } : args) as { [k: string]: Json },
+      args: (pins?.length ? { ...args, pins: pins.map((p) => p.kind), art: art[pins[0].ref] ?? null } : args) as { [k: string]: Json },
       shift: [shift[0] ?? 0, shift[1] ?? 0],
       ...(turn && pivot && { turn, pivot: [pivot[0] ?? 0, pivot[1] ?? 0] as [number, number] }),
     })),

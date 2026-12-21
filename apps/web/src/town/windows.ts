@@ -44,8 +44,8 @@ export const GAP = 16;
 /** How much of a hidden window stays in view, in px. */
 export const EDGE = 40;
 
-/** What goes somewhere: tabs taken from a pane, or a thing to open (a link dragged in, a person clicked). */
-export type Moving = { from: string; tabs: string[]; shown: string } | (Asked & { title: string });
+/** What goes somewhere: tabs taken from a pane, or a thing to open (a link dragged in, a person clicked; `id`: the tab it is already). */
+export type Moving = { from: string; tabs: string[]; shown: string } | (Asked & { title: string; id?: string });
 
 export type WindowAction =
   /** A tab bar's own change, made in the window that holds the pane it names; a move into the other window goes across. `grow`: the
@@ -130,7 +130,7 @@ function take(w: Windows, what: Moving): [Windows, Pane] | null {
   if ('opens' in what) {
     // Open already: that tab goes, so nothing is open twice.
     const at = allPanes(w).find((p) => p.tabs.some((t) => isTab(t, what)));
-    if (!at) return [w, paneOn(what, what.title)];
+    if (!at) return [w, paneOn(what, what.title, what.id)];
     const t = at.tabs.find((x) => isTab(x, what))!;
     return take(w, { from: at.id, tabs: [t.id], shown: t.id });
   }

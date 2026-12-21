@@ -1,23 +1,25 @@
-// The nearby window: what the founder stopped beside (near.ts), a panel with no tab bar in the free place (a sheet on a phone); what opens
-// in it takes its place, never moving it over the other window. It follows the founder and closes as it walks off; its pin makes it a tab
-// in a window that stays. Enter while walking goes into its box, Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
+// The nearby window: what the founder stopped beside (near.ts), a panel with no tab bar in the free place (a sheet on a phone), closed as
+// it walks off; its pin makes it a tab in a window that stays. What opens in it takes its place, a board's pick (HungTab.tsx) with Back.
+// Enter while walking goes into its box, Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
 import { KeyFoot, WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 import { chorded } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
-import { Footprints, Pin, X } from 'lucide-react';
+import { ChevronLeft, Footprints, Pin, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
-import { PaneAgent, PaneFocused, TabClose } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, TabClose, type Open } from '#src/layout/openTab.tsx';
 import { PANE_BODY } from '#src/layout/paneGrip.tsx';
+import { newId } from '#src/layout/tree.ts';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
 import { Face } from '#src/town/face.tsx';
 import { notMine, type Founder } from '#src/town/founder.tsx';
 import { nearOf, type Near } from '#src/town/near.ts';
+import { useLaidNear } from '#src/town/nearLaid.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 
 /** What the founder is beside, kept as it walks; its person as `things` has it now. */
@@ -38,17 +40,46 @@ export function useNear(founder: Founder, things: Near[]): Near | null {
       off();
     };
   }, [founder]);
+  // Hung or taken down while the founder stands there, a thing opens or closes with no step.
+  const hung = things.flatMap((t) => (t.key.startsWith('hung:') ? [t.key] : [])).join(' ');
+  useEffect(() => {
+    const drawn = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(drawn);
+  }, [hung]);
   return near && (things.find((t) => t.key === near.key) ?? null);
 }
 
-/** `looks`: what each person is drawn as, for its face. */
-export function NearWindow({ founder, things, looks }: { founder: Founder; things: Near[]; looks: ReadonlyMap<string, AgentLook> }) {
+/** `looks`: what each person is drawn as, for its face. `again`: a thing clicked, which comes up again if it was shut for this stop. */
+export function NearWindow({
+  founder,
+  things,
+  looks,
+  again,
+}: {
+  founder: Founder;
+  things: Near[];
+  looks: ReadonlyMap<string, AgentLook>;
+  again: { key: string } | null;
+}) {
   const { show, pin, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold } = useTownShown();
   const here = useCluster();
   const near = useNear(founder, things);
   // Shut by Esc or ×: stays shut while the founder is beside the same thing.
   const [shut, setShut] = useState<string | null>(null);
   if (shut && shut !== near?.key) setShut(null);
+  const [heard, setHeard] = useState(again);
+  if (heard !== again) {
+    setHeard(again);
+    if (again?.key === shut) setShut(null);
+  }
+  // What was picked in a board's list, shown in the list's place for as long as the founder is beside that board.
+  const [picked, setPicked] = useState<{ key: string; opens: string; title: string } | null>(null);
+  if (picked && picked.key !== near?.key) setPicked(null);
+  // Kept as a tab, it is that tab's, and the board is done with for this stop.
+  if (picked && near && keeps(picked.opens)) {
+    setPicked(null);
+    setShut(near.key);
+  }
   const pinned = !!near && keeps(near.opens);
   // Beside something already in a tab bar, that tab comes up, unless it is up already.
   const bringUp = useEffectEvent((key: string) => {
@@ -65,6 +96,11 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
   useEffect(() => {
     if (key) bringUp(key);
   }, [key]);
+  // Clicked again while beside it, too.
+  const clicked = useEffectEvent((it: string) => it === key && bringUp(it));
+  useEffect(() => {
+    if (again) clicked(again.key);
+  }, [again]);
   const open = !!near && !pinned && shut !== near.key;
   const root = useRef<HTMLDivElement>(null);
   // Esc and Cmd-W shut it, last, as in a tab bar: a key the chat takes first (closing a list) does not shut the window.
@@ -74,28 +110,48 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
   const box = () => (tabbed ? document.querySelector<HTMLElement>(`[${PANE_BODY}="${CSS.escape(nearBox.pane ?? '')}"]`) : root.current);
   useEnterTypes(box, open);
   useEscapeWalks(box, open);
-  const upKey = open && !narrow ? near.key : null;
-  const report = useEffectEvent((up: boolean) => nearUp(up && near ? { ...near, shut: () => setShut(near.key) } : null));
+  // What it shows as a tab, a new one each time it comes up: pinned, that tab stays, its page as it was.
+  const showing = open ? `${near.key} ${picked?.opens ?? ''}` : null;
+  const [made, setMade] = useState({ showing, id: newId() });
+  if (made.showing !== showing) setMade({ showing, id: newId() });
+  const shown = near && {
+    id: made.id,
+    opens: opensIn(here, picked?.opens ?? near.opens),
+    title: picked?.title ?? near.title,
+  };
+  useLaidNear(open ? shown : null);
+  const report = useEffectEvent((up: boolean) => {
+    // The provider adds the cluster to what it opens (ShownIn).
+    nearUp(up && near && shown ? { ...shown, opens: picked?.opens ?? near.opens, shut: () => setShut(near.key) } : null);
+  });
+  const reported = open && !narrow ? made.id : null;
   useEffect(() => {
-    report(!!upKey);
+    report(!!reported);
     return () => report(false);
-  }, [upKey, near?.opens, near?.title]);
+  }, [reported, near?.opens, near?.title]);
   // Up, or turned to someone else, it has the keys as a window brought up has them; gone, it gives them back.
   const hold = useEffectEvent(nearHold);
-  const showing = open ? near.key : null;
+  const upKey = open ? near.key : null;
   useEffect(() => {
-    hold(!!showing);
+    hold(!!upKey);
     return () => hold(false);
-  }, [showing]);
-  if (!open || tabbed) return null;
+  }, [upKey]);
+  if (!open || tabbed || !shown) return null;
   const p = near.person;
   const openHere = (opens: string, title: string, from?: string | null) => {
     show(opens, title, { side: nearBox.side, from });
     setShut(near.key);
   };
   const look = p && looks.get(p.key);
-  const agent = agentOf(opensIn(here, near.opens));
-  const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: opensIn(here, near.opens) });
+  const agent = agentOf(shown.opens);
+  const { tab, cluster } = tabIn(shown);
+  const pinShown = () => pin(picked?.opens ?? near.opens, shown.title, { side: nearBox.side, id: shown.id });
+  // A thing pressed in a board's list takes the list's place, unless a tab has it; what anything else links to opens in a tab.
+  const listed = near.opens.startsWith('hung:') && !picked;
+  const openFrom: Open = (opens, how, made) => {
+    if (listed && how === 'here' && !keeps(opens)) return setPicked({ key: near.key, opens, title: labelOf(opens) });
+    openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from);
+  };
   const frame = narrow
     ? 'inset-x-0 bottom-0 h-1/2 border-t'
     : `rounded-md border shadow-xl ${nearBox.side === 'left' ? 'left-4' : 'right-4'} top-4 bottom-4`;
@@ -113,7 +169,12 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
         {look && <Face look={look} size={20} />}
-        <span className="truncate font-medium">{p?.name ?? near.title}</span>
+        {picked && (
+          <IconButton label="Back" onClick={() => setPicked(null)} className="-ml-1.5">
+            <ChevronLeft size={14} />
+          </IconButton>
+        )}
+        <span className="truncate font-medium">{p?.name ?? shown.title}</span>
         <span className="flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted">
           <Footprints size={12} />
           Nearby
@@ -121,7 +182,7 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
         <span className="flex-1" />
         <PaneFocused.Provider value={nearKeys} children={<KeyFoot />} />
         <WindowNumber />
-        <IconButton label="Pin" onClick={() => pin(near.opens, near.title, nearBox.side)}>
+        <IconButton label="Pin" onClick={pinShown}>
           <Pin size={14} />
         </IconButton>
         <IconButton label="Close" onClick={() => setShut(near.key)}>
@@ -135,10 +196,8 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
               <TabBody
                 tab={tab}
                 cluster={cluster}
-                who={agentOf(near.opens)}
-                onOpen={(opens, _how, made) =>
-                  openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
-                }
+                who={agentOf(picked?.opens ?? near.opens)}
+                onOpen={openFrom}
                 onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
                 onLeave={() => setShut(near.key)}
               />

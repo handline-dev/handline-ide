@@ -62,7 +62,8 @@ const NEAR_KEYS = 'near';
 type Shown = {
   /** `tab`: the IDE's id of the tab, which it keeps here (layout/carry.ts). */
   show: (opens: string, title: string, at?: { side?: Side; from?: string | null; tab?: string }) => void;
-  pin: (opens: string, title: string, side?: Side) => void;
+  /** `id`: the tab it is already, in the nearby window. */
+  pin: (opens: string, title: string, at?: { side?: Side; id?: string }) => void;
   shows: (opens: string) => boolean;
   keeps: (opens: string) => boolean;
   narrow: boolean;
@@ -105,7 +106,7 @@ export function ShownIn({ cluster, children }: { cluster: string; children: Reac
   const shown: Shown = {
     ...up,
     show: (opens, title, how) => up.show(at(opens), title, how),
-    pin: (opens, title, side) => up.pin(at(opens), title, side),
+    pin: (opens, title, how) => up.pin(at(opens), title, how),
     shows: (opens) => up.shows(at(opens)),
     keeps: (opens) => up.keeps(at(opens)),
     nearUp: (near) => up.nearUp(near && { ...near, opens: at(near.opens) }),
@@ -305,9 +306,9 @@ export function TownWindows({
       keysTo(d.open);
     },
   });
-  const pin = (opens: string, title: string, side: Side = 'right') => {
+  const pin: Shown['pin'] = (opens, title, { side = 'right', id } = {}) => {
     if (paneShowing(w, { opens })) return open(opens, title);
-    act({ type: 'place', what: { opens, title }, side });
+    act({ type: 'place', what: { opens, title, id }, side });
   };
   const nearCover = nearUp && nearSide === 'right' ? nearWidth + GAP : 0;
   const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearCover);

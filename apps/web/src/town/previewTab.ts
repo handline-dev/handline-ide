@@ -5,14 +5,14 @@ import { panes } from '#src/layout/tree.ts';
 import { isTab } from '#src/layout/webFrom.ts';
 import { reduceWindows, sideOf, type WindowAction, type Windows } from '#src/town/windows.ts';
 
-/** What the nearby window shows: the thing beside the founder (near.ts), by its key. */
-export type NearShown = { key: string; opens: string; title: string };
+/** What the nearby window shows, the thing beside the founder (near.ts) or a board's pick, as the tab it is; pinned, it keeps its `id`. */
+export type NearShown = { id: string; opens: string; title: string };
 /** The preview tab `tab`, last in pane `pane`. */
 export type Preview = { pane: string; tab: Tab & { opens: string } };
 
-export const previewOf = ({ key, opens, title }: NearShown, pane: string): Preview => ({
+export const previewOf = ({ id, opens, title }: NearShown, pane: string): Preview => ({
   pane,
-  tab: { id: `near:${key}`, title, opens, preview: true },
+  tab: { id, title, opens, preview: true },
 });
 
 function withTab(n: Node, pane: string, tab: Tab): Node {
@@ -43,9 +43,9 @@ function showsIn(a: WindowAction, after: Windows, pane: string): boolean {
  *  a drag of it, makes it a tab that stays. */
 export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: WindowAction | null; shut: boolean } {
   const t = a.type === 'tree' ? a.action : null;
-  const tree = (action: Action): WindowAction => ({ type: 'tree', action });
-  const keepAt = (to: Target) => tree({ type: 'open', opens: p.tab.opens, title: p.tab.title, to });
   const id = p.tab.id;
+  const tree = (action: Action): WindowAction => ({ type: 'tree', action });
+  const keepAt = (to: Target) => tree({ type: 'open', opens: p.tab.opens, title: p.tab.title, id, to });
   if ((t?.type === 'select' || t?.type === 'closeTab') && t.tab === id) return { act: null, shut: t.type !== 'select' };
   if (t?.type === 'keep' && t.tab === id) return { act: keepAt({ pane: p.pane }), shut: false };
   if (t?.type === 'move' && (t.tab === id || t.tabs?.includes(id))) {
@@ -55,7 +55,7 @@ export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: 
   }
   if (a.type === 'place' && 'tabs' in a.what && a.what.tabs.includes(id)) {
     const rest = a.what.tabs.filter((x) => x !== id);
-    if (!rest.length) return { act: { type: 'place', what: { opens: p.tab.opens, title: p.tab.title }, side: a.side }, shut: false };
+    if (!rest.length) return { act: { type: 'place', what: { opens: p.tab.opens, title: p.tab.title, id }, side: a.side }, shut: false };
     return { act: { ...a, what: { ...a.what, tabs: rest, shown: rest.includes(a.what.shown) ? a.what.shown : rest[0] } }, shut: false };
   }
   // A link followed in it opens in a tab of its own there, as one followed in the floating window does.

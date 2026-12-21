@@ -33,13 +33,15 @@ import { useRefs } from '#src/ui/refs.tsx';
 import { useDropOn, useDrops } from '#src/town/dropOn.tsx';
 
 /** Cmd-click (Ctrl-click off a Mac): open in a tab bar docked on the right. */
-const pinChord = (e: MouseEvent) => e.metaKey || e.ctrlKey;
+export const pinChord = (e: MouseEvent) => e.metaKey || e.ctrlKey;
 
 /** What the founder's own desk opens: the decisions waiting for them. */
 export const DESK = { opens: 'requests', title: 'Requests' };
+/** What a team's board opens: its page. The HQ has none. */
+export const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
 
 /** A target's look: outlined under the pointer or the keyboard's focus, and all the time while a tab bar shows what it opens. */
-const look = (on: boolean) =>
+export const look = (on: boolean) =>
   `pointer-events-auto absolute cursor-pointer rounded-sm outline-accent ${on ? 'outline' : 'hover:outline focus-visible:outline'}`;
 
 /** A person or its desk: its card while the pointer rests on it, `onShow` on a click (`pin` with Cmd, or from the menu), the agent menu
@@ -323,7 +325,7 @@ export function Targets({
 }
 
 /** A box of the picture on the page, a picture pixel wider all round. */
-const padded = (b: Box, pad = 1): Box => ({ x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad });
+export const padded = (b: Box, pad = 1): Box => ({ x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad });
 
 /** What of a desk takes the click: the desk while nobody sits there, else the one sitting, never the desk; one sitting facing us is its
  *  own target (at-), which leaves the desk none. */

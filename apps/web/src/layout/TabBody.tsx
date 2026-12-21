@@ -11,6 +11,7 @@ import { PageTab } from '#src/layout/pageTab.tsx';
 import type { Tab } from '#src/layout/tree.ts';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { AgentPage } from '#src/settings/AgentPage.tsx';
+import { AttachedTab } from '#src/tools/AttachedTab.tsx';
 import { DocTab } from '#src/tools/DocTab.tsx';
 import { FileTab } from '#src/viewer/FileTab.tsx';
 import { MarkdownTab } from '#src/tools/MarkdownTab.tsx';
@@ -21,6 +22,7 @@ import { AnyShellTab, TerminalTab } from '#src/tools/TerminalTab.tsx';
 import { ScreenTab } from '#src/tools/ScreenTab.tsx';
 import { TextTab } from '#src/tools/TextTab.tsx';
 import { WebTab } from '#src/tools/WebTab.tsx';
+import { HungTab } from '#src/town/mode.tsx';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
 import { WorkspacePage } from '#src/workspace/WorkspacePage.tsx';
 
@@ -75,6 +77,8 @@ export function TabBody({
           {current?.opens?.startsWith('text:') && <TextTab key={current.opens} id={current.opens.slice(5)} />}
           {current?.opens?.startsWith('proposal:') && <ProposalView key={current.opens} id={Number(current.opens.slice(9))} />}
           {current?.opens?.startsWith('doc:') && <DocTab key={current.opens} at={current.opens.slice(4)} />}
+          {current?.opens?.startsWith('attached:') && <AttachedTab key={current.opens} at={current.opens.slice(9)} />}
+          {current?.opens?.startsWith('hung:') && <HungTab key={current.opens} at={current.opens.slice(5)} />}
           {opened(current?.opens ?? '', 'agent') && <AgentPage key={current!.opens} agent={opened(current!.opens!, 'agent')!} />}
           {opened(current?.opens ?? '', 'ws') && (
             <TabRoute.Provider value={(opens) => onChoose(opens, labelOf(opens))}>

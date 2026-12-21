@@ -23,7 +23,7 @@ import { lettering, signBlocks, signsOf } from '#src/town/teamSigns.ts';
 import { highestOn, touches } from '#src/town/officeShape.ts';
 import type { Block } from '#src/town/room.ts';
 import { keptRoom } from '#src/town/kept.ts';
-import { keptOfLayout, offered, type OfficeLayout } from '#src/town/offer.ts';
+import { keptOfLayout, offered, type Art, type OfficeLayout } from '#src/town/offer.ts';
 
 /** What an office is drawn from: `dark`, the keys, comma-joined, whose screens stay dark (a temp's laptop not out) till they sit; `arranged`, the layout the
  *  founder arranged at its version, which it is drawn from instead of the density and layout, null when nobody has. */
@@ -33,6 +33,8 @@ export type Input = {
   density: Density;
   layout: number;
   arranged: { version: number; layout: OfficeLayout } | null;
+  /** The pictures hung in it, as they are read. */
+  art?: Art;
 };
 /** The door turned `angle` radians open, toward the viewer when `out`; null, shut. */
 export type Swing = { angle: number; out: boolean } | null;
@@ -85,14 +87,14 @@ function tallOf(blocks: readonly Block[]): Map<string, number> {
 }
 
 /** The office for `input`, laid out now; `shot` places what is in it as seen from a place. */
-export function officeOf({ house, dark, density, layout, arranged }: Input) {
+export function officeOf({ house, dark, density, layout, arranged, art }: Input) {
   const darkSet = new Set(dark ? dark.split(',') : []);
   // Not arranged yet, the office drawn is the one offered, its pieces carrying the offer's ids.
   const generated = arranged ? null : fittedRoom({ house, dark: darkSet, density, layout });
   const made = generated && offered(generated, house);
   const laid = generated
     ? (made?.room ?? generated)
-    : keptRoom({ kept: keptOfLayout(arranged!.layout), house, dark: darkSet, ids: arranged!.layout.pieces.map((p) => p.id) });
+    : keptRoom({ kept: keptOfLayout(arranged!.layout, art), house, dark: darkSet, ids: arranged!.layout.pieces.map((p) => p.id) });
   const yard = yardOf(withHelpers(laid, darkSet));
   const fitted = withOthers(inLine(yard, house.visitors ?? []), house.others ?? []);
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.

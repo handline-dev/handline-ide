@@ -289,7 +289,7 @@ const HALO = 2.5 / 11;
 
 /** A name under a person or desk, centred on 0 with its top at 0, `font` picture pixels tall, in the names' ink unless `fill` gives
  *  another; a helper's with its badge before it, after it in the page so the name is the first text. */
-function Label({ font, text, fill = NAME_INK, helper }: { font: number; text: string; fill?: string; helper?: boolean }) {
+export function Label({ font, text, fill = NAME_INK, helper }: { font: number; text: string; fill?: string; helper?: boolean }) {
   return (
     <>
       <text
