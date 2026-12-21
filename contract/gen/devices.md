@@ -5,6 +5,11 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
+| `device.ask` | anonymous | yes | `name`, `node`, `machine?`, `commitment`, `request_id` | `{ask, challenge, expires_at, approvers}` | `refused` | device_ask, ask_open, attempt_limit | not from the app |
+| `device.ask_reveal` | anonymous | yes | `ask`, `challenge`, `nonce`, `request_id` | `Accepted` | `refused` | device_ask | not from the app |
+| `device.ask_wait` | anonymous |  | `ask` | `{state, grant} \| {state}` | `refused` | device_ask | not cached |
+| `device.asks` | member |  | none | `{asks}` |  |  | `device_asks`, fed by device_asks |
+| `device.ask_decide` | member | yes | `ask`, `approve`, `request_id` | `Accepted` | `refused` | device_ask | decided: answer device approval |
 | `devices.list` | member |  | none | `{devices, push_platforms}` |  |  | `devices`, fed by devices |
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, login_owner, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
@@ -34,6 +39,26 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.agent_files` | owner |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
 | `traffic.get` | agent |  | `days?` | `{days, since, rows}` | `bad_request` |  | not cached |
 
+### `device.ask`
+
+Start the approval of this new Mac. Only on an unpaired relay connection proving the key of a desktop device registered to this cluster at the account server. The account's owner can ask, as can a member with a paired device already. One open ask per person. At most five starts in ten minutes per person. The ask ends after ten minutes, when this connection closes, or when the daemon stops. Use this same connection for device.ask_reveal and device.ask_wait. If the approval reply was lost before the new Mac said hello, the Mac can request approval again using the same node and key. A device that already said hello uses its paired token.
+
+### `device.ask_reveal`
+
+Reveal the new Mac's nonce for its approval. On the same unpaired relay connection as device.ask. A different challenge or a nonce that does not match the commitment ends the ask. Once revealed, the person's paired devices can read the ask and compare the code. Interpret SHA-256 of the concatenation of the ASCII text handline approve v1, the main computer's proved relay public key, the new Mac's proved relay public key, the new Mac's nonce and the main computer's nonce as a big-endian unsigned integer modulo 1000000, left-padded to six decimal digits. Keys and nonces enter the hash as their decoded 32 bytes.
+
+### `device.ask_wait`
+
+Wait for the person to decide this Mac's approval. On the same unpaired relay connection, after a successful device.ask_reveal. The approved reply gives the same pairing fields as device.redeem and can be read once. An owner Mac receives an owner relay grant here. Its provisional account-server registration is retired when the connection closes. If this reply was lost, the Mac calls POST /v1/clusters/<id>/devices again with the same public key before asking again. The connection closing without a reply ends the request, including when the daemon stops.
+
+### `device.asks`
+
+Read this person's pending Mac approval. Only the person's own paired devices can read it, including the main computer for its signed-in owner. Holds at most one ask. Subscribe to device_asks and read again after device.ask_changed or a reconnect.
+
+### `device.ask_decide`
+
+Approve or refuse the Mac after comparing the number. Only the same person's paired device can decide its ask. The main computer counts for its signed-in owner. Approval requires the applicant to remain connected, eligible and unchanged. A settled or expired ask cannot be decided again.
+
 ### `devices.list`
 
 Paired devices with last seen and whether each is connected. What a machine runs, its load and its version are node.status's. The owner sees every person's devices, a member only their own. The master's own machine is listed too, marked master.
@@ -44,7 +69,7 @@ Make a one-time pairing code. Founder only. The code is single use and expires: 
 
 ### `device.redeem`
 
-Trade a pairing code for a device token. With person.join, the only method an unpaired network caller may call. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which, with words a person reads ("This link is no longer valid: make a new one on the other Mac (Connect a device)"), which the app shows as they are; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server of the code's person that joined before (the same node id, or the same machine) joins again: it keeps its device id and node, its device takes the new token, name and address, its old token's connections close, and it is On. A node id this master has as another person's machine, or as its own, is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing).
+Trade a pairing code for a device token. An unpaired network caller may redeem a pairing code. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which, with words a person reads ("This link is no longer valid: make a new one on the other Mac (Connect a device)"), which the app shows as they are; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server of the code's person that joined before (the same node id, or the same machine) joins again: it keeps its device id and node, its device takes the new token, name and address, its old token's connections close, and it is On. A node id this master has as another person's machine, or as its own, is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing).
 
 ### `signin.status`
 

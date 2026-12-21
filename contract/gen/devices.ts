@@ -2,6 +2,29 @@
 /* eslint-disable */
 import type { Accepted, AccountRef, AgentRef, Cluster, NodeRef, PersonRef, RequestId, Role, Timestamp, Topic, WorkspaceRef, WriteKind } from './core.ts';
 
+export type DeviceApprovalGrant = {
+  accepted: true;
+  token: string;
+  device: string;
+  node: unknown;
+  login_owner?: string;
+  relay: {
+    server: string;
+    device: string;
+    key?: string;
+    owner?: boolean;
+    keys: string[];
+  };
+};
+
+export type DeviceAsk = {
+  id: string;
+  name: string;
+  /** The six digits to compare with the new Mac, with any leading zeroes. */
+  code: string;
+  expires_at: Timestamp;
+};
+
 export type Device = {
   id: string;
   name: string;
@@ -141,6 +164,55 @@ export type AppUpdating = {
 };
 
 export interface DevicesMethods {
+  "device.ask": { params: {
+  /** How this Mac is listed. */
+  name: string;
+  /** The Mac's node ID. */
+  node: string;
+  /** The Mac's machine ID, as in device.redeem. */
+  machine?: string;
+  /** SHA-256 of the new Mac's 32-byte nonce, in unpadded base64url. */
+  commitment: string;
+  request_id: RequestId;
+}; result: {
+    ask: string;
+    /** The main computer's 32-byte nonce in unpadded base64url. */
+    challenge: string;
+    expires_at: Timestamp;
+    approvers: {
+      /** A device's display name. */
+      name: string;
+      /** The paired device's kind, as in devices.list, or empty when unknown. The app uses it to show devices whose app can present approvals. */
+      kind: string;
+    }[];
+  } };
+  "device.ask_reveal": { params: {
+  /** The ID device.ask answered on this connection. */
+  ask: string;
+  /** The exact challenge answered by device.ask. */
+  challenge: string;
+  /** The new Mac's 32-byte nonce in unpadded base64url. */
+  nonce: string;
+  request_id: RequestId;
+}; result: Accepted };
+  "device.ask_wait": { params: {
+  /** The ID device.ask answered on this connection. */
+  ask: string;
+}; result: {
+    state: "approved";
+    grant: DeviceApprovalGrant;
+  } | {
+    state: "refused" | "expired" | "ended";
+  } };
+  "device.asks": { params: { [key: string]: unknown }; result: {
+    asks: DeviceAsk[];
+  } };
+  "device.ask_decide": { params: {
+  /** The pending approval's ID from device.asks. */
+  ask: string;
+  approve: boolean;
+  request_id: RequestId;
+}; result: Accepted };
   "devices.list": { params: { [key: string]: unknown }; result: {
     devices: Device[];
     /** The platforms a notice can be sent to now: apns while this master is signed in at the account server, which sends them. Empty is push off: no device is sent a notice, whatever token it gave. */
@@ -456,6 +528,11 @@ export interface DevicesMethods {
 }
 
 export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
+  "device.ask": { role: "anonymous", callers: null, write: true, since: 1 },
+  "device.ask_reveal": { role: "anonymous", callers: null, write: true, since: 1 },
+  "device.ask_wait": { role: "anonymous", callers: null, write: false, since: 1 },
+  "device.asks": { role: "member", callers: null, write: false, since: 1 },
+  "device.ask_decide": { role: "member", callers: null, write: true, since: 1 },
   "devices.list": { role: "member", callers: null, write: false, since: 1 },
   "device.pair": { role: "member", callers: null, write: true, since: 1 },
   "device.redeem": { role: "anonymous", callers: null, write: true, since: 1 },
@@ -487,7 +564,9 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+  "device.ask_wait": false,
+  "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
   "app.state": false,
@@ -508,7 +587,10 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
+  "device.ask": false,
+  "device.ask_reveal": false,
+  "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "signin.start": {"kind": "decided", "label": "sign in"},

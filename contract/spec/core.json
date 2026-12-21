@@ -250,6 +250,12 @@
     "device.revoked": "{device}"
    }
   },
+  "device_asks": {
+   "snapshot": "device.asks",
+   "data": {
+    "device.ask_changed": "{}"
+   }
+  },
   "proposals": {
    "snapshot": "proposal.list",
    "data": {
@@ -1202,6 +1208,7 @@
      "operations",
      "chat",
      "devices",
+     "device_asks",
      "proposals",
      "prefs",
      "for_you",

@@ -93,7 +93,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [accounts](gen/accounts.md): 17 methods
 - [agents](gen/agents.md): 41 methods
 - [chat](gen/chat.md): 22 methods
-- [devices](gen/devices.md): 28 methods
+- [devices](gen/devices.md): 33 methods
 - [office](gen/office.md): 7 methods
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 8 methods
@@ -193,6 +193,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 | `chat` | `chat.line` (ChatLine), `chat.line_removed` (ChatLineRemoved), `chat.working` (Working), `attachment.removed` (AttachmentRemoved) | `chat.page` |
 | `operations` | `operation.progress` (Operation) | `operation.get` |
 | `devices` | `device.paired` (Device), `device.changed` (Device), `device.revoked` ({device}) | `devices.list` |
+| `device_asks` | `device.ask_changed` ({}) | `device.asks` |
 | `proposals` | `proposal.raised` ({proposal}), `proposal.settled` ({proposal}) | `proposal.list` |
 | `prefs` | `prefs.changed` (Prefs) | `prefs.get` |
 | `for_you` | `for_you.opened` (ForYouOpened), `for_you.closed` (ForYouClosed), `for_you.changed` (ForYouChanged), `for_you.notice` (ForYouNotice) | `requests.view` |
