@@ -42,7 +42,7 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
   const held = mine && !failed && kept;
   const answers = m.parent != null ? m.parent_text : m.parent_item?.text;
   const body = (
-    <View style={[s.said, mine && s.mine, mine && !failed && s.width]}>
+    <View style={[s.said, mine ? s.mine : s.whole, mine && !failed && !held && s.place]}>
       {answers !== undefined && <Answers text={answers} />}
       {(!!text || pictures.length > 0) && (
         <View
@@ -69,9 +69,8 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
   );
   if (held)
     return (
-      <HeldMenu text={text} onSend={() => resend.sendNow(m.id)} onCancel={() => resend.cancel(m.id)}>
-        {/* The menu sets its child's width to the row's, so the bubble keeps its own cap one level in. */}
-        <View>{body}</View>
+      <HeldMenu text={text} onSend={() => resend.sendNow(m.id)} onCancel={() => resend.cancel(m.id)} style={s.place}>
+        {body}
       </HeldMenu>
     );
   if (!failed)
@@ -169,8 +168,11 @@ export function Aside({ m }: { m: ChatMessage }) {
 const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
   said: { gap: 8 },
-  mine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
-  width: { maxWidth: '86%' },
+  mine: { alignItems: 'flex-end' },
+  /** An agent's: its menu would shrink it to its words, and a code box in it with them. */
+  whole: { width: '100%' },
+  /** Where a message of mine stands in its row. */
+  place: { alignSelf: 'flex-end', maxWidth: '86%' },
   bubble: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
   faint: { opacity: 0.55 },
   held: { borderWidth: 1, borderStyle: 'dashed' },

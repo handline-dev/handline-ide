@@ -1,7 +1,7 @@
 // Reading an agent's message aloud: Listen from its iOS long-press menu, and a pill under it while it is read.
 import { Pause, Volume2 } from 'lucide-react-native';
-import { Button, ContextMenu, Host, RNHostView } from '@expo/ui/swift-ui';
-import { useSyncExternalStore, type ReactElement } from 'react';
+import { MenuView } from '@expo/ui/community/menu';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { ReaderState } from '@handline/app-core/voice';
@@ -21,18 +21,15 @@ const onReader = (f: () => void) =>
 const useReading = () => useSyncExternalStore(onReader, () => told);
 
 /** The iOS long-press menu of an agent's message: Listen reads it, replacing whatever was being read. */
-export function ListenMenu({ id, text, children }: { id: string; text: string; children: ReactElement }) {
+export function ListenMenu({ id, text, children }: { id: string; text: string; children: ReactNode }) {
   return (
-    <Host matchContents={{ vertical: true }}>
-      <ContextMenu>
-        <ContextMenu.Items>
-          <Button label="Listen" systemImage="speaker.wave.2" onPress={() => void reader().speak(id, text)} />
-        </ContextMenu.Items>
-        <ContextMenu.Trigger>
-          <RNHostView matchContents={{ vertical: true }}>{children}</RNHostView>
-        </ContextMenu.Trigger>
-      </ContextMenu>
-    </Host>
+    <MenuView
+      shouldOpenOnLongPress
+      onPressAction={() => void reader().speak(id, text)}
+      actions={[{ title: 'Listen', image: 'speaker.wave.2' }]}
+    >
+      {children}
+    </MenuView>
   );
 }
 
