@@ -8,14 +8,14 @@ import { identOf, segment } from '#src/names.ts';
 import { newSession, view, type Session, type TaskCounter } from '#src/session.ts';
 import { EFFORTS } from '#src/settings-defaults.ts';
 import { moveModels, TOOL_MODELS, toolsOf } from '#src/toolmodels.ts';
-import type { FakeWorktrees } from '#src/worktrees.ts';
+import type { FakeAdmin } from '#src/admin.ts';
 
 /** What the workroom needs of the daemon that hosts it: its topics, its agents and the repos and worktrees of its admin surface. */
 interface Host {
   emit(topic: 'operations' | 'agents', type: string, f: { agent?: string; title?: string; data: Record<string, unknown> }): void;
   sessions: Map<string, Session>;
   tasks: TaskCounter;
-  admin: { worktrees: FakeWorktrees };
+  admin: Pick<FakeAdmin, 'worktrees' | 'effortDefaults'>;
   accounts: { list(): { accounts: { name: string; login_state: string; vendor?: string }[] } };
   spaces: {
     place(name: string, workspace: unknown, folder: unknown): { name: string; repo: Repo; git: boolean };
@@ -100,7 +100,7 @@ export class FakeWork {
     const tools = toolsOf(accounts, own);
     return {
       tools,
-      move_models: moveModels({ own, model: s.settings.model || s.fx.model, effort: s.settings.effort || s.fx.effort }, tools),
+      move_models: moveModels({ own, model: s.settings.model, effort: s.settings.effort }, tools, this.host.admin.effortDefaults()),
     };
   }
 

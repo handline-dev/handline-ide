@@ -159,17 +159,19 @@ export function coreCall({
     }
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
-    case 'agents.list':
+    case 'agents.list': {
       assignLooks(d.sessions);
+      const defaults = d.admin.effortDefaults();
       return {
         agents: [...d.sessions.values()]
-          .map((s) => view(s, d.tasks))
+          .map((s) => view(s, d.tasks, defaults))
           .map((v) => ({
             ...v,
             folder: d.spaces.folderFor(v.key),
             node: d.spaces.machineOf(v.key),
           })),
       };
+    }
     case 'people.list':
       return d.people.listFor(c.caller.key, c.role, (other) => d.tasks.waitsBetween(c.caller.key, other));
     case 'presence.office': {

@@ -3,8 +3,49 @@ import assert from 'node:assert/strict';
 import { type RpcError } from '@handline/client';
 import { AGENTS } from '#src/fixtures.ts';
 import { setup } from '#src/helpers.ts';
+import { TOOL_MODELS } from '#src/toolmodels.ts';
 
 const AGENT = AGENTS[0].name;
+
+test('cross-tool preview, stored effort and agent views use the same effort', async (t) => {
+  const target = TOOL_MODELS.find((model) => model.id === 'gpt-5.6-sol')!;
+  const efforts = target.efforts;
+  const defaultEffort = target.default_effort;
+  t.after(() => Object.assign(target, { efforts, default_effort: defaultEffort }));
+  Object.assign(target, { efforts: ['low', 'medium', 'high'], default_effort: 'high' });
+
+  for (const [effort, configured, expected, write] of [
+    ['max', 'low', 'low', 'move'],
+    ['max', 'max', 'high', 'move'],
+    ['medium', 'low', 'medium', 'move'],
+    ['max', 'low', 'low', 'setting'],
+  ]) {
+    const { client, daemon } = setup();
+    await client.start();
+    try {
+      daemon.accounts.add({ name: 'cx', vendor: 'codex' });
+      const session = daemon.sessions.get(AGENT)!;
+      session.state = 'idle';
+      session.settings = { ...session.settings, model: 'claude-sonnet-5-5', effort };
+      await client.call('setting.set', { key: 'default_effort_codex', value: configured, request_id: 'configure' });
+      const options = await client.call('agent.options', { agent: AGENT });
+      assert.deepEqual(options.move_models, [{ tool: 'codex', model: target.id, effort: expected }]);
+      if (write === 'move') {
+        await client.call('agent.move', { agent: AGENT, account: 'cx', model: target.id, request_id: 'move' });
+      } else {
+        await client.call('setting.set', { key: 'model', agent: AGENT, value: target.id, request_id: 'model' });
+      }
+      assert.equal(session.settings.effort, expected);
+      const detail = await client.call('agent.get', { agent: AGENT });
+      assert.equal(detail.effort, expected);
+      assert.equal(detail.settings?.effort, expected);
+      const { agents } = await client.call('agents.list', {});
+      assert.equal(agents.find((agent) => agent.key === AGENT)?.effort, expected);
+    } finally {
+      client.close();
+    }
+  }
+});
 
 test('a model of another tool moves the agent to it only once an account of that tool is logged in', async () => {
   const { client, daemon } = setup();

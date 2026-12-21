@@ -5,7 +5,7 @@ import type { Conn } from '#src/conn.ts';
 import type { Session } from '#src/session.ts';
 import { regDefault, regTakes } from '#src/settingsreg.ts';
 import { HELD, hiredFrom } from '#src/tempview.ts';
-import { toolMove } from '#src/toolmodels.ts';
+import { effortFor, toolMove, type EffortDefaults } from '#src/toolmodels.ts';
 
 /** What a new session starts with: every value a string, as an agent's settings keep it. */
 export const defaultSettings = (model: string, effort: string): Record<string, string> => ({
@@ -69,6 +69,7 @@ export function setAgentField(h: {
   keeper: Session;
   key: string;
   value: unknown;
+  defaults: EffortDefaults;
   /** The tools the agent may move to (agent.options tools); a model of another refuses. */
   tools?: string[];
 }): void {
@@ -82,9 +83,12 @@ export function setAgentField(h: {
     const move = toolMove(text, own, h.tools ?? [own]);
     if ('refusal' in move) throw refused({ gate: '', reason: `not saved: ${move.refusal}` });
     s.settings = { ...s.settings, vendor: move.to }; // the tool goes with the model, in the same write
+    const effort = effortFor(checked, keeper.settings.effort, h.defaults);
+    keeper.settings = { ...keeper.settings, model: checked, effort };
+    if (s.state !== 'running') s.fx.model = text; // a working agent takes it when the work ends
+    return;
   }
   keeper.settings = { ...keeper.settings, [key]: checked };
-  if (key === 'model' && s.state !== 'running') s.fx.model = text; // a working agent takes it when the work ends
 }
 
 /** An agent's own field, as setting.set takes it at an agent. */

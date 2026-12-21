@@ -376,6 +376,11 @@ export class FakeAdmin {
   }
 
   projectsFolder = (): string => this.values.projects_folder as string;
+
+  effortDefaults = () => {
+    const { default_effort_claude, default_effort_codex } = this.values;
+    return { default_effort_claude, default_effort_codex };
+  };
   /** The recent_asks setting: on unless set off. */
   recentAsks = (): boolean => this.values.recent_asks !== false;
 

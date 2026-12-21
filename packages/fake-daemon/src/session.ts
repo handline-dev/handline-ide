@@ -15,13 +15,14 @@ import type {
 } from '@handline/contract';
 import { BANNER, type AgentFixture } from '#src/fixtures.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
+import type { FakeAdmin } from '#src/admin.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import { identOf } from '#src/names.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { lookOf } from '#src/looks.ts';
 import { defaultSettings, settingsOf } from '#src/settings.ts';
 import { regDefault } from '#src/settingsreg.ts';
-import { effortFor } from '#src/toolmodels.ts';
+import { effortFor, type EffortDefaults } from '#src/toolmodels.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
 
 export const ROWS = 24,
@@ -144,13 +145,13 @@ export interface TaskCounter {
 }
 
 /** The agent's view, with task_count as the daemon counts it unless the fixture pins one. */
-export function view(s: Session, tasks: TaskCounter): AgentView {
+export function view(s: Session, tasks: TaskCounter, defaults?: EffortDefaults): AgentView {
   return {
     ...identOf(s.fx.name, s.fx.view?.hired_from),
     ...(s.renamed && { name: s.renamed }),
     role: s.fx.role,
     model: s.fx.model,
-    effort: effortFor(s.settings.model, s.fx.effort),
+    effort: effortFor(s.settings.model, s.settings.effort, defaults),
     state: s.state,
     state_since: s.since,
     state_detail: '',
@@ -198,11 +199,13 @@ export function detail(
     rules,
     inbox,
     accounts,
-  }: { sessions: Map<string, Session>; tasks: TaskCounter; rules: FakeRules; inbox: FakeInbox; accounts: FakeAccounts },
+    admin,
+  }: { sessions: Map<string, Session>; tasks: TaskCounter; rules: FakeRules; inbox: FakeInbox; accounts: FakeAccounts; admin: FakeAdmin },
   wsMode: 'terminal' | 'chat' = 'terminal',
 ): AgentDetail {
   const settings = settingsOf(sessions, s);
-  const row = view(s, tasks);
+  const defaults = admin.effortDefaults();
+  const row = view(s, tasks, defaults);
   return {
     ...row,
     worktree: { path: s.fx.worktree, branch: s.fx.branch, repo: s.fx.repo ?? null },
@@ -219,7 +222,7 @@ export function detail(
     settings: {
       ...settings,
       mode: rules.capMode(row.workspace, settings.mode || String(regDefault('mode'))),
-      effort: effortFor(settings.model, settings.effort),
+      effort: effortFor(settings.model, settings.effort, defaults),
       session_mode_in_force: settings.session_mode || wsMode,
     } as AgentDetail['settings'],
     mcp_servers: [

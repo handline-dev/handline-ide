@@ -143,7 +143,7 @@ function fieldOrConfig({ d, method, p, ok }: Call): { value: unknown } | null {
   if (s && isAgentField(key)) {
     const tools = toolsOf(d.accounts.list().accounts, s.settings.vendor ?? 'claude');
     const keeper = d.sessions.get(keeperOf(d.sessions, s.fx.name, key)) ?? s;
-    setAgentField({ s, keeper, key, value, tools });
+    setAgentField({ s, keeper, key, value, tools, defaults: d.admin.effortDefaults() });
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
     if (p.reset !== true) checkConfig(key, value);
@@ -175,7 +175,7 @@ function moveModel({ d, method, p }: Call): null {
   }
   if (toolOf(model) !== to) throw refused({ gate: 'state', reason: `${account} does not run model '${model}'` });
   if (s.state === 'running') return null; // a kept move writes it when it runs
-  setAgentField({ s, keeper: s, key: 'model', value: model, tools: [to] });
+  setAgentField({ s, keeper: s, key: 'model', value: model, tools: [to], defaults: d.admin.effortDefaults() });
   return null;
 }
 

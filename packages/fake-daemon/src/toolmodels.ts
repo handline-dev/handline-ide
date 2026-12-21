@@ -1,5 +1,5 @@
 // Each tool's models as agent.options lists them, and the tool a model moves an agent to (setting.set model), as the Go daemon has them.
-import type { ToolModel } from '@handline/contract';
+import type { Settings, ToolModel } from '@handline/contract';
 import { DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
 const ALL = [...EFFORTS];
@@ -42,13 +42,15 @@ export function toolOf(model: string): string | null {
   return ['fable', 'mythos', 'opus', 'sonnet', 'haiku'].includes(id) || id.startsWith('claude-') ? 'claude' : null;
 }
 
-/** The effort a session on model starts with, as the Go daemon's EffortFor: effort where model takes it or is not listed, else its
- * tool's default for a new agent (the stock one, not one set in this run), else the model's own. */
-export function effortFor(model: string, effort: string): string {
+export type EffortDefaults = Pick<Settings['values'], 'default_effort_claude' | 'default_effort_codex'>;
+
+/** Keep the agent's effort where supported or unknown, else try the configured tool default, then the model's own. */
+export function effortFor(model: string, effort: string, defaults: EffortDefaults = DEFAULTS): string {
   const m = listed(idOf(model));
   if (!m || !m.efforts.length || m.efforts.includes(effort)) return effort;
-  const stock = m.tool === 'codex' ? DEFAULTS.default_effort_codex : DEFAULTS.default_effort_claude;
-  return stock && m.efforts.includes(stock) ? stock : m.default_effort || effort;
+  const configured = m.tool === 'codex' ? defaults.default_effort_codex : defaults.default_effort_claude;
+  if (configured && m.efforts.includes(configured)) return configured;
+  return EFFORTS.includes(m.default_effort) ? m.default_effort : effort;
 }
 
 /** The tools an agent may move to: each with a logged-in account, its own first. */
@@ -84,6 +86,7 @@ function tiers(tool: string): ToolModel[] {
 export function moveModels(
   agent: { own: string; model: string; effort: string },
   tools: string[],
+  defaults: EffortDefaults,
 ): { tool: string; model: string; effort: string }[] {
   const { own, model, effort } = agent;
   const family = listed(idOf(model))?.family ?? idOf(model);
@@ -97,6 +100,6 @@ export function moveModels(
       const theirs = tiers(tool);
       if (!theirs.length) return [];
       const pick = theirs[Math.min(place, theirs.length - 1)];
-      return [{ tool, model: pick.id, effort: effortFor(pick.id, effort) }];
+      return [{ tool, model: pick.id, effort: effortFor(pick.id, effort, defaults) }];
     });
 }
