@@ -1182,6 +1182,10 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	switch {
 	case codexSetup:
 		r.setupSharedLaunch(out, env, agent, s.Folder, "codex", config)
+	case trust && r.cfg.AccountsHome != r.cfg.Home:
+		if err := r.setupBorrowedClaude(out, env, dir, s.Folder); err != nil {
+			return nil, err
+		}
 	case trust:
 		r.setupSharedLaunch(out, env, agent, s.Folder, team.DefaultVendor, "")
 	}

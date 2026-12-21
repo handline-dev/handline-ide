@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -691,25 +692,69 @@ func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
 	if at == "" {
 		t.Fatalf("the master has no alpha on the runner: %v", master.nodes.Accounts(node))
 	}
+	shared := filepath.Join("shared", ".claude")
+	for _, fixture := range []struct{ home, file, text string }{
+		{logins, "settings.json", `{"cleanupPeriodDays":365,"model":"borrowed"}`},
+		{logins, "CLAUDE.md", "borrowed instructions"},
+		{logins, "skills/borrowed/SKILL.md", "borrowed skill"},
+		{master.cfg.Home, "settings.json", `{"cleanupPeriodDays":3,"model":"from-master"}`},
+		{master.cfg.Home, "CLAUDE.md", "synced instructions"},
+		{master.cfg.Home, "skills/synced/SKILL.md", "synced skill"},
+	} {
+		path := filepath.Join(fixture.home, shared, fixture.file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(fixture.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, item := range []string{"settings.json", "CLAUDE.md", "skills"} {
+		if err := os.Symlink(filepath.Join(logins, shared, item), filepath.Join(dir, item)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	borrowedBefore := borrowedClaudeFiles(t, logins, dir)
+	stub, captured := filepath.Join(rhome, "claude-stub"), filepath.Join(rhome, "launch-captured")
+	script := fmt.Sprintf("#!/bin/sh\nprintf '%%s\\n' \"$CLAUDE_CONFIG_DIR\" \"$CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD\" \"$@\" > %q\nexec sleep 60\n", captured)
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	master.nodes.Launch = func(n, agent string, params map[string]any) (*nodes.Launched, error) {
-		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", "echo cfg=$CLAUDE_CONFIG_DIR; sleep 60"}, Env: []string{"CLAUDE_CONFIG_DIR=" + at},
+		return &nodes.Launched{Argv: []string{stub, "--settings", `{"env":{"LAUNCH":"yes"}}`}, Env: []string{"CLAUDE_CONFIG_DIR=" + at},
 			Trust: true}, nil
 	}
 	rn, _ := master.nodes.Runner(node)
-	handle, err := rn.Open("bob", rhome, hl+" launch bob")
+	_, err = rn.Open("bob", rhome, hl+" launch bob")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var screen string
+	var launch []string
 	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
-		const plain = false
-		rows, _ := rn.Screen(handle, 40, plain)
-		if screen = strings.Join(rows, "\n"); strings.Contains(screen, "cfg=/") {
+		if data, err := os.ReadFile(captured); err == nil {
+			launch = strings.Split(strings.TrimSpace(string(data)), "\n")
 			break
 		}
 	}
-	if !strings.Contains(screen, "cfg="+dir) {
-		t.Fatalf("the session was not given the account's folder %s: %q", dir, screen)
+	if len(launch) != 8 || !slices.Equal(launch[:7], []string{dir, "1", "--setting-sources", "project,local", "--add-dir", filepath.Join(rhome, "shared"), "--settings"}) {
+		t.Fatalf("the session's config directory and launch flags: %q", launch)
+	}
+	settings, err := os.ReadFile(launch[7])
+	var merged struct {
+		CleanupPeriodDays int               `json:"cleanupPeriodDays"`
+		Model             string            `json:"model"`
+		Env               map[string]string `json:"env"`
+	}
+	if err != nil || json.Unmarshal(settings, &merged) != nil || merged.CleanupPeriodDays != 365 || merged.Model != "from-master" || merged.Env["LAUNCH"] != "yes" {
+		t.Fatalf("the engine's merged settings were not used: %v", err)
+	}
+	for file, want := range map[string]string{"CLAUDE.md": "synced instructions", "skills/synced/SKILL.md": "synced skill"} {
+		if text, err := os.ReadFile(filepath.Join(rhome, shared, file)); err != nil || string(text) != want {
+			t.Fatalf("the engine's %s was not synced: %v", file, err)
+		}
+	}
+	if !maps.Equal(borrowedBefore, borrowedClaudeFiles(t, logins, dir)) {
+		t.Fatal("launch changed files in the borrowed account or shared folder")
 	}
 	var cfg struct {
 		Projects map[string]struct {
@@ -718,9 +763,33 @@ func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
 		Onboarded bool `json:"hasCompletedOnboarding"`
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, ".claude.json"))
-	if json.Unmarshal(b, &cfg) != nil || !cfg.Projects[rhome].Trusted || !cfg.Onboarded {
-		t.Fatalf("the runner's account config does not trust the session's folder %s: %s", rhome, b)
+	if json.Unmarshal(b, &cfg) != nil || !cfg.Projects[rhome].Trusted || !cfg.Projects[filepath.Join(rhome, "shared")].Trusted || !cfg.Onboarded {
+		t.Fatal("the borrowed account must trust the session and engine shared folders")
 	}
+}
+
+func borrowedClaudeFiles(t *testing.T, home, config string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, root := range []string{filepath.Join(home, "shared"), paths.AccountsDir(home)} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || path == filepath.Join(config, ".claude.json") {
+				return err
+			}
+			if entry.Type()&os.ModeSymlink != 0 {
+				target, err := os.Readlink(path)
+				files[path] = "link:" + target
+				return err
+			}
+			data, err := os.ReadFile(path)
+			files[path] = string(data)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return files
 }
 
 // A session launched on a runner is kept from that machine's key folders: the master names them in its own store, which another home
