@@ -87,6 +87,63 @@ func TestAHangWithNoRoomForItsStandIsRefusedAndChangesNothing(t *testing.T) {
 	refusedWith(t, l, Who{Key: "a3", Now: 1}, "role", "hang things", link(nil))
 }
 
+func TestHangKeepsTheScreenAndPictureVisibleNearTheDoor(t *testing.T) {
+	for _, name := range []string{"roomy4", "roomy6flip"} {
+		l := office(t, name)
+		start := len(l.Pieces)
+		mustApply(t, l, founder, link(nil))
+		screen, _ := l.Shown(start)
+		behind := [2]int{screen[0], screen[1] - 1}
+		mustApply(t, l, founder, hangUp("picture", "0123456789abcdef", &behind))
+		picture, _ := l.Shown(start + 1)
+		a, b := l.Pieces[start].boundsNow(), l.Pieces[start+1].boundsNow()
+		if a.X0 < b.X1 && b.X0 < a.X1 && math.Abs(a.Z1-b.Z1) < 2*Square {
+			t.Errorf("%s: screen at %v and picture at %v overlap from the front", name, screen, picture)
+		}
+	}
+}
+
+func TestHangUsesACoveredPlaceWhenOnlyCoveredPlacesFit(t *testing.T) {
+	l := room()
+	l.Floor = Rect{0, 4 * Square, 2 * Square, 6 * Square}
+	front := [2]int{0, 5}
+	behind := [2]int{0, 4}
+	mustApply(t, l, founder, link(&front))
+	mustApply(t, l, founder, hangUp("picture", "0123456789abcdef", &behind))
+	if at, _ := l.Shown(1); at != behind {
+		t.Fatalf("easel at %v, want the nearest covered square %v", at, behind)
+	}
+}
+
+func TestHangSkipsFurnitureInFrontAndProtectsABoardBehind(t *testing.T) {
+	for _, example := range []struct {
+		kind string
+		row  int
+	}{
+		{kind: "fridge", row: 4},
+		{kind: "board", row: 2},
+	} {
+		t.Run(example.kind, func(t *testing.T) {
+			l := room()
+			mustApply(t, l, founder, place(example.kind, 1, example.row))
+			near := [2]int{1, 3}
+			picture := hangUp("picture", "0123456789abcdef", &near)
+			allowed := *l
+			picture.hangPlace = &HangPlace{Stand: "easel", At: &near}
+			mustApply(t, &allowed, founder, picture)
+			if at, _ := allowed.Shown(1); at != near {
+				t.Fatalf("the allowed square was %v, got %v", near, at)
+			}
+
+			picture.hangPlace = nil
+			mustApply(t, l, founder, picture)
+			if at, _ := l.Shown(1); at == near {
+				t.Fatalf("new easel at %v overlaps the %s from the front", at, example.kind)
+			}
+		})
+	}
+}
+
 func TestTakingTheLastThingOffAStandTakesItAwayUnlessAHandPlacedOrLockedIt(t *testing.T) {
 	me := Who{Key: "a2", Hang: true, Now: 1}
 	file := func() Op { return hangUp("file", "0123456789abcdef", nil) }

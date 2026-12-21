@@ -66,30 +66,39 @@ func (l *Layout) door() [2]int {
 	return [2]int{int(math.Floor(x / Square)), int(math.Floor(l.Entry[1] / Square))}
 }
 
-// standAt is the first candidate square where a stand of kind k may go: on open floor clear of the door, where one stops in front of it, and
-// passing the checks of any piece placed.
+// standAt prefers the first free square with clear faces. If none has clear faces, it uses the first free square.
 func (c *change) standAt(k Kind, candidates [][2]int) ([2]int, bool) {
 	l := c.l
 	f := l.floorOf()
 	reached := f.reached(l.Entry[0], l.Entry[1])
 	things := l.boundsOfThings()
 	sat := l.satAt()
+	sight := l.standSight()
+	var fallback [2]int
+	haveFallback := false
 	for _, at := range candidates {
 		if at[0] < 0 || at[0] >= l.Cols() || at[1] < 0 || at[1] >= l.Rows() {
 			continue
 		}
-		p := Piece{Solid: k.Solid, Bounds: k.Bounds, Shift: l.shiftTo(k.Bounds, at[0], at[1])}
+		p := Piece{Kind: k.Piece, Solid: k.Solid, Bounds: k.Bounds, Shift: l.shiftTo(k.Bounds, at[0], at[1])}
 		if l.blocked(p, -1) != "" || !l.opensOn(p.boundsNow(), f, reached) ||
 			slices.ContainsFunc(things, p.boundsNow().overlaps) {
 			continue
 		}
 		try := *l
 		try.Pieces = append(slices.Clip(l.Pieces), p)
-		if try.check(len(try.Pieces)-1, c.reach) == "" && !try.shutsDesk(sat) {
+		if try.check(len(try.Pieces)-1, c.reach) != "" || try.shutsDesk(sat) {
+			continue
+		}
+		// A confirmed hang has one candidate: the square the person allowed.
+		if len(candidates) == 1 || !sight.coversFace(p) {
 			return at, true
 		}
+		if !haveFallback {
+			fallback, haveFallback = at, true
+		}
 	}
-	return [2]int{}, false
+	return fallback, haveFallback
 }
 
 // boundsOfThings is the whole footprint of each thing standing in the office. The legs of an easel or a board alone are too thin for
