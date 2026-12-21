@@ -19,7 +19,7 @@ import { MarkedChip, useBakeMarked } from '#src/chat/marked.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { FolderChip, UploadChip, type Attachments } from '#src/chat/attachments.tsx';
 import { readDropped } from '#src/ui/fileDrop.tsx';
-import { takeFocus } from '#src/chat/focusAsked.ts';
+import { takesFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useHoldToTalk } from '#src/chat/voice/HoldToTalk.tsx';
 import { useNameOf, useTagOf } from '@handline/app-data';
@@ -96,9 +96,7 @@ export function Composer({
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [focusOn]);
-  useEffect(() => {
-    if (takeFocus(agent)) box.current?.focus();
-  }, [agent]);
+  useEffect(() => (box.current ? takesFocus(agent, box.current) : undefined), [agent]);
   const talk = useHoldToTalk({ box, draft, setDraft });
   const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, people: mentionPeople, home: agent });
   const tag = useTagOf()(agent);
@@ -166,6 +164,7 @@ export function Composer({
     for (const m of fresh) attach.remove(shown[m.index - marked.length].key);
     attach.marked.remark(changes);
     if (fresh.length) attach.marked.add(fresh);
+    box.current?.focus();
   };
   const submitDraft = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -174,7 +173,7 @@ export function Composer({
   const pasteFiles = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!e.clipboardData.files.length) return;
     e.preventDefault();
-    void readDropped(e.clipboardData).then(attach.add);
+    void readDropped(e.clipboardData).then((dropped) => attach.add(dropped, box.current));
   };
   const writeDraft = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const v = e.target.value;
@@ -266,7 +265,7 @@ export function Composer({
         <KeyCap id="task.reply" className="mt-1.5 text-muted" />
       </div>
       <div className="-ml-2 flex items-center gap-1">
-        {!talk.holding && <AttachButton onPick={attach.add} />}
+        {!talk.holding && <AttachButton onPick={(dropped) => attach.add(dropped, box.current)} />}
         {!talk.holding && leading}
         <span className="flex-1 truncate px-1 text-xs text-muted">{bash && 'Esc for a message'}</span>
         {!talk.holding && trailing}

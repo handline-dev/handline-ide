@@ -143,7 +143,8 @@ export function ImageViewer({
     addEventListener('keydown', key);
     return () => {
       removeEventListener('keydown', key);
-      before?.focus?.();
+      // The message box a marked picture went to may have taken the cursor by now.
+      if (document.activeElement === document.body) before?.focus?.();
     };
   }, []);
 

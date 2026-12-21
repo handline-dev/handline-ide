@@ -4,6 +4,7 @@
 import { keptMarks, markStarts, markedText, type Mark } from '@handline/app-core/shared';
 import { keptState, useUploadImage } from '@handline/app-data';
 import { Code, X } from 'lucide-react';
+import { askFocus } from '#src/chat/focusAsked.ts';
 import type { MarkedPicture } from '#src/viewer/ImageViewer.tsx';
 import { bake } from '#src/viewer/bake.ts';
 
@@ -36,6 +37,7 @@ export function useMarked(box: string) {
           })),
         ],
       }));
+      askFocus(box);
     },
     remark: (changes: Map<number, Mark[]>) => {
       held.set((s) => ({ list: s.list.map((d) => (changes.has(d.key) ? { ...d, marks: changes.get(d.key)! } : d)) }));

@@ -35,10 +35,14 @@ export function readDropped(data: DataTransfer): Promise<Dropped[]> {
   );
 }
 
-/** An area that takes files dropped on it; `over` is true while files are held over it. A drag that is not
+/** An area that takes files dropped on it, `take` told the area too; `over` is true while files are held over it. A drag that is not
  * files (a tab, a row) passes through untouched. */
-export function useFileDrop(take: (dropped: Dropped[]) => void) {
-  return useDropTarget({ accepts: carriesFiles, dropEffect: 'copy', onDrop: (e) => void readDropped(e.dataTransfer).then(take) });
+export function useFileDrop(take: (dropped: Dropped[], area: Element) => void) {
+  const onDrop = (e: DragEvent) => {
+    const area = e.currentTarget;
+    void readDropped(e.dataTransfer).then((dropped) => take(dropped, area));
+  };
+  return useDropTarget({ accepts: carriesFiles, dropEffect: 'copy', onDrop });
 }
 
 /** True while files are held over the enclosing FileDropArea: its message box lights up and says so. */
@@ -72,7 +76,7 @@ export function FileDropArea({
   className,
   children,
 }: {
-  take: (dropped: Dropped[]) => void;
+  take: (dropped: Dropped[], area: Element) => void;
   className: string;
   children: ReactNode;
 }) {

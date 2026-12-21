@@ -17,6 +17,7 @@ import {
 import { FileKindIcon, formatSize } from '#src/chat/MessageImages.tsx';
 import { Folder, RotateCw, X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
+import { askFocus } from '#src/chat/focusAsked.ts';
 import { useMarked } from '#src/chat/marked.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
@@ -70,7 +71,7 @@ export function useAttachments(agent: string) {
     if (id) dropKept(agent, id);
     kept.delete(chip);
   };
-  const add = (dropped: Dropped[]) => {
+  const take = (dropped: Dropped[]) => {
     const singles = dropped.filter((d) => d.kind === 'file');
     const files = singles.flatMap((d) => d.files.map((f) => f.file));
     const keys = uploads.add(
@@ -97,8 +98,8 @@ export function useAttachments(agent: string) {
   useEffect(() => {
     if (restored.has(agent)) return;
     restored.add(agent);
-    void takeKept(agent).then((back) => back.length && add(back));
-    // add reads this render's hooks; it runs once per agent
+    void takeKept(agent).then((back) => back.length && take(back));
+    // take reads this render's hooks; it runs once per agent
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent]);
   return {
@@ -106,7 +107,11 @@ export function useAttachments(agent: string) {
     folders,
     /** Pictures marked up, kept as their marks until the message goes (marked.tsx). */
     marked,
-    add,
+    /** Adds what a person attached; the message box, the one in `near` when a chat is open twice, takes the cursor, so Enter sends. */
+    add: (dropped: Dropped[], near?: Element | null) => {
+      take(dropped);
+      askFocus(agent, near);
+    },
     remove: (key: number) => {
       forget(`u${key}`);
       uploads.remove(key);
