@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
@@ -100,7 +101,7 @@ const decisionsNS = "proposal-decisions"
 
 // recordDecision keeps the founder's answer where no agent can write it; `call` is "approved" or "rejected" and subject what it was decided
 // on. worktrees is their answer, save or force, for each retire step's agent whose worktree holds work (answered reads it).
-func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]string) error {
+func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]string, hangPlace map[string]any) error {
 	m := map[string]any{"task": 0, "call": call, "subject": subject, "at": time.Now().Unix()}
 	if len(worktrees) > 0 {
 		said := map[string]any{}
@@ -108,6 +109,9 @@ func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]str
 			said[agent] = answer
 		}
 		m["worktrees"] = said
+	}
+	if hangPlace != nil {
+		m["hang_place"] = hangPlace
 	}
 	const sortKeys, ascii = true, true
 	return protected.New(e.Home).Put(decisionsNS, pid, jsontext.Spaced(m, sortKeys, ascii))
@@ -346,7 +350,7 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 // approve is applied now and the proposer told the outcome; a reject is recorded and told. The decision is recorded in the protected store,
 // where no agent can write it, and apply acts on that record alone. An approve needs the card's digest the founder read, so an edit made
 // after it was shown is never approved unseen.
-func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, worktrees map[string]string, tell bool) (bool, string, error) {
+func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, worktrees map[string]string, hangPlace map[string]any, tell bool) (bool, string, error) {
 	if call != "approved" && call != "rejected" {
 		return false, "decide `approved` or `rejected`", nil
 	}
@@ -397,7 +401,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		}
 		return false, fmt.Sprintf("the command of proposal %s was started already: it runs once; propose it again to run it again", pid), nil
 	}
-	if err := e.recordDecision(pid, call, prop.subject(), worktrees); err != nil {
+	if err := e.recordDecision(pid, call, prop.subject(), worktrees, hangPlace); err != nil {
 		finish("ROLLBACK")
 		return false, err.Error(), nil
 	}
@@ -433,6 +437,10 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		}
 		return true, fmt.Sprintf("proposal %s rejected", pid), nil
 	}
+	return e.applyDecision(pid, prop, who, note, tell)
+}
+
+func (e *Env) applyDecision(pid string, prop *Prop, who rpc.Caller, note string, tell bool) (bool, string, error) {
 	turn := e.runTurnOn(prop)
 	ok, said, err := e.apply(pid, who, tell && !turn) // with its turn on, the task's return carries the answer
 	switch {
@@ -441,7 +449,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		if tell {
 			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the owner again: %s", pid, said))
 		}
-	case !e.endRunTurn(prop, who.Actor(), db.TurnPass, "", runAnswered(prop, runTask(prop), who.Actor(), call, note, said)) && tell:
+	case !e.endRunTurn(prop, who.Actor(), db.TurnPass, "", runAnswered(prop, runTask(prop), who.Actor(), "approved", note, said)) && tell:
 		e.tell(prop, fmt.Sprintf("proposal %s applied: %s", pid, said))
 	}
 	return ok, said, err
@@ -526,7 +534,7 @@ func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string,
 	prop.pop("apply_now_esc")
 	if !ok {
 		// The approval goes with the refusal: only the founder's next Allow applies it.
-		if err := e.recordDecision(pid, "refused", prop.subject(), nil); err != nil {
+		if err := e.recordDecision(pid, "refused", prop.subject(), nil, nil); err != nil {
 			return false, "", err
 		}
 		prop.set("state", "proposed")
@@ -635,6 +643,10 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if decision == "approve" && subject != prop.subject() {
 		return nil, e.refusal("proposal_changed", fmt.Sprintf("proposal %s changed after you read it: read it again before approving", prop.id()), prop)
 	}
+	hangPlace, err := checkedHangPlace(params["hang_place"], decision, prop.kind())
+	if err != nil {
+		return nil, err
+	}
 	call := "rejected"
 	if decision == "approve" {
 		call = "approved"
@@ -645,11 +657,14 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	got, stop := e.await(prop.id())
 	defer stop()
 	const tellProposer = true
-	done, said, err := e.decide(prop.id(), call, c.Caller, note, subject, worktrees, tellProposer)
+	done, said, err := e.decide(prop.id(), call, c.Caller, note, subject, worktrees, hangPlace, tellProposer)
 	if err != nil {
 		return nil, err
 	}
 	if !done {
+		if said == office.HangPlaceChanged {
+			return nil, e.refusal("proposal_changed", said, prop)
+		}
 		return nil, rpc.Refused(strings.TrimSpace(said), "", "")
 	}
 	// Held until a turn ends: the answer is how it was applied. The tick may have applied it already, so an outcome that has arrived

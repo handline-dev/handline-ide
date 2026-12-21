@@ -2,27 +2,37 @@
 // the undo of the last, a reset that sets the arrangement aside and the restore that brings it back. An agent who joins an arranged office
 // gets a desk there. Each change tells the office topic.
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/contract';
-import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, OfficeRect, Proposal } from '@handline/contract';
+import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, OfficeRect, HangPlace, Proposal } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import { identOf, OWNER } from '#src/names.ts';
 import { desksOf, freeSeat, reseated, sharedSeat, squares, tooFew, without } from '#src/officedesks.ts';
-import { askToHang, mayAsk, nearestFirst, STANDS } from '#src/officehang.ts';
+import { askToHang, HANG_PLACE_CHANGED, mayAsk, nearestFirst, previewOfHang, STANDS } from '#src/officehang.ts';
 import type { AskHost } from '#src/officehang.ts';
 import type { Session } from '#src/session.ts';
 
 interface Kept {
   version: number;
+  generation: number;
   offered: OfficeLayout | null;
   arranged: OfficeLayout | null;
   /** A desk put in for who joined was taken back: no other is put in until someone else joins. */
   declined: boolean;
   /** The arrangement the last reset set aside, with its `declined`. */
-  aside: { arranged: OfficeLayout; declined: boolean } | null;
+  aside: { arranged: OfficeLayout; declined: boolean; generation: number } | null;
   changes: OfficeChange[];
   /** Each change's office before and after it, for its undo; `joined`: a desk put in for who joined. */
   made: Map<number, { before: OfficeLayout; after: OfficeLayout; joined: boolean }>;
 }
-const unkept = (): Kept => ({ version: 0, offered: null, arranged: null, declined: false, aside: null, changes: [], made: new Map() });
+const unkept = (): Kept => ({
+  version: 0,
+  generation: 0,
+  offered: null,
+  arranged: null,
+  declined: false,
+  aside: null,
+  changes: [],
+  made: new Map(),
+});
 interface Host extends AskHost {
   iso(): string;
   sessions: Map<string, Pick<Session, 'fx' | 'renamed'>>;
@@ -59,18 +69,20 @@ export class FakeOffices {
         if (k.arranged) return ok('The office is arranged; it stays as it is.');
         if (JSON.stringify(k.offered) === JSON.stringify(p.layout)) return ok('The office is kept as drawn.');
         k.offered = p.layout as OfficeLayout;
+        k.generation = k.version + 1;
         return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is kept as drawn.'));
       case 'office.reset':
         if (!owner) throw refused({ gate: 'role', reason: 'only the founder resets an office' });
-        if (k.arranged) k.aside = { arranged: k.arranged, declined: k.declined };
+        if (k.arranged) k.aside = { arranged: k.arranged, declined: k.declined, generation: k.generation };
         k.arranged = null;
+        k.generation = k.version + 1;
         k.declined = false;
         return this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, ok('The office is drawn as generated again.'));
       case 'office.restore':
         if (!owner) throw refused({ gate: 'role', reason: 'only the founder brings an arrangement back' });
         if (!k.aside) throw refused({ gate: 'state', reason: 'no arrangement of this office is set aside' });
         if (k.arranged) throw refused({ gate: 'state', reason: 'the office is arranged now: it was arranged again since the reset' });
-        ({ arranged: k.arranged, declined: k.declined } = k.aside);
+        ({ arranged: k.arranged, declined: k.declined, generation: k.generation } = k.aside);
         k.aside = null;
         this.moved({ ws, k, what: { change: null, by: actor.name, said: '' } }, null);
         this.fillDesks(ws, k);
@@ -86,6 +98,7 @@ export class FakeOffices {
   arrange(ws: string, layout: OfficeLayout): void {
     const k = this.kept.get(ws) ?? unkept();
     k.arranged = layout;
+    k.generation = k.version + 1;
     k.version++;
     this.kept.set(ws, k);
     this.host.emit('office', 'office.changed', {
@@ -159,10 +172,13 @@ export class FakeOffices {
   }
 
   /** What `ops` by `by` make of the office as it is, refused when they break a rule. */
-  private tried({ ws, k, ops, by }: { ws: string; k: Kept; ops: OfficeOp[]; by: string }): { from: OfficeLayout; after: Working } {
+  private tried({ ws, k, ops, by, exactAt }: { ws: string; k: Kept; ops: OfficeOp[]; by: string; exactAt?: number[] }): {
+    from: OfficeLayout;
+    after: Working;
+  } {
     const from = k.arranged ?? k.offered;
     if (!from) throw refused({ gate: 'state', reason: 'nothing was offered to start from' });
-    const after = changed({ from, ops, by: { key: by, at: this.host.iso() } });
+    const after = changed({ from, ops, by: { key: by, at: this.host.iso(), exactAt } });
     const few = tooFew(from, after, this.team(ws).length);
     if (few) throw refused({ gate: 'state', reason: few });
     for (const id of after.moved) {
@@ -172,21 +188,42 @@ export class FakeOffices {
     return { from, after };
   }
 
-  /** Makes hang proposal `p`, which the owner allowed, on the office as it is now, by the agent that asked: why it cannot be, or null. */
-  hangAllowed(p: Proposal): string | null {
-    if (!p.hang) return 'the proposal names nothing to hang';
-    const { workspace: ws, piece, at, kind, ref, title } = p.hang;
-    const k = this.kept.get(ws);
-    if (!k) return 'nothing was offered to start from';
-    const ops: OfficeOp[] = [{ op: 'hang', ...(piece && { piece }), ...(at && { at }), pin: { kind, ref, ...(title && { title }) } }];
+  /** What the same hang would do on the office's current layout. */
+  hangPreview(p: Proposal): Proposal {
+    return previewOfHang(
+      p,
+      () => {
+        const { k, from, after } = this.tryHang(p);
+        return { from, at: after.standAt, generation: String(k.generation) };
+      },
+      (p) => standing(p, p.bounds),
+    );
+  }
+
+  /** Makes a hang at the place the owner saw, or at the current free place without an answer. */
+  hangAllowed(p: Proposal, place?: HangPlace): string | null {
     try {
-      const { from, after } = this.tried({ ws, k, ops, by: p.agent });
+      const { ws, k, from, after, ops } = this.tryHang(p, place);
       this.keep({ ws, k, from, next: kept(after), row: { by: p.agent, ops, said: p.reason ?? '' } });
       return null;
     } catch (e) {
-      if (e instanceof Failure) return e.message;
+      if (e instanceof Failure) return place ? HANG_PLACE_CHANGED : e.message;
       throw e;
     }
+  }
+
+  private tryHang(p: Proposal, place?: HangPlace) {
+    if (!p.hang) throw refused({ gate: 'state', reason: 'the proposal names nothing to hang' });
+    const { workspace: ws, piece, at, kind, ref, title } = p.hang;
+    const k = this.kept.get(ws) ?? unkept();
+    const matches = piece
+      ? place?.piece === piece && place.generation === String(k.generation)
+      : !place?.piece && place?.stand === STANDS[kind].kind && place.at?.length === 2 && place.at.every(Number.isInteger);
+    if (place && !matches) {
+      throw refused({ gate: 'proposal_changed', reason: HANG_PLACE_CHANGED });
+    }
+    const ops: OfficeOp[] = [{ op: 'hang', ...(piece && { piece }), ...(at && { at }), pin: { kind, ref, ...(title && { title }) } }];
+    return { ws, k, ops, ...this.tried({ ws, k, ops, by: p.agent, exactAt: place?.at }) };
   }
 
   /** Keeps `next` as the arranged office, a change of `from`. */
@@ -242,12 +279,12 @@ export class FakeOffices {
   }
 }
 
-type Working = OfficeLayout & { placed: string[]; moved: string[] };
-type By = { key: string; at: string };
+type Working = OfficeLayout & { placed: string[]; moved: string[]; standAt?: number[] };
+type By = { key: string; at: string; exactAt?: number[] };
 
 const changed = ({ from, ops, by }: { from: OfficeLayout; ops: OfficeOp[]; by: By }): Working =>
   ops.reduce((l, op) => applied(l, op, by), { ...from, placed: [] as string[], moved: [] as string[] });
-const kept = ({ placed: _p, moved: _m, ...l }: Working): OfficeLayout => l;
+const kept = ({ placed: _p, moved: _m, standAt: _at, ...l }: Working): OfficeLayout => l;
 
 /** `from` with a desk on the first free place, and the op that put it there; null when there is none. The live one picks a nicer place. */
 function oneMoreDesk(from: OfficeLayout, by: By): { op: OfficeOp; next: OfficeLayout } | null {
@@ -357,12 +394,12 @@ function applied(l: Working, op: OfficeOp, by: By): Working {
 function hungOnStand(l: Working, op: OfficeOp, by: By): Working {
   const stand = op.pin && STANDS[op.pin.kind];
   if (!stand) throw refused({ gate: 'state', reason: 'hang needs a pin {kind, ref}' });
-  for (const at of nearestFirst(l, op.at)) {
+  for (const at of by.exactAt ? [by.exactAt] : nearestFirst(l, op.at)) {
     const put = applied(l, { op: 'place', kind: stand.kind, at }, by);
     const id = put.placed.at(-1)!;
     if (misplaced(put, id) || crowded(put, id)) continue;
     const held = { ...put, pieces: put.pieces.map((p) => (p.id === id ? { ...p, stand: true } : p)) };
-    return { ...held, ...pinned(held, { ...op, piece: id }, by) };
+    return { ...held, ...pinned(held, { ...op, piece: id }, by), standAt: at };
   }
   throw refused({ gate: 'state', reason: `there is no free place for ${stand.named}: move or take something away first` });
 }

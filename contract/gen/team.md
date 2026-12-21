@@ -30,7 +30,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.rule.set` | owner | yes | `workspace?`, `key`, `value`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: set workspace rule |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
-| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `subject?`, `worktrees?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, proposal_settled | decided: decide |
+| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `subject?`, `worktrees?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, proposal_settled | decided: decide |
 | `proposal.apply_now` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | proposal_settled | decided: apply now |
 | `proposal.stop` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: stop |
 | `teams.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said, team}` | `bad_request`, `not_found`, `refused` |  | authored: change the teams |

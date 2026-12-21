@@ -1,5 +1,5 @@
 // proposals and the team: proposal.list, proposal.decide, proposal.apply_now, proposal.withdraw, team.get. Tests put proposals in with `script.proposals.raise`.
-import type { Actor, Proposal } from '@handline/contract';
+import type { Actor, HangPlace, Proposal } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import { Later } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
@@ -7,6 +7,7 @@ import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER, PEOPLE } from '#src/names.ts';
 import { refuseApprove, SECRET_ASK_HANDLERS, withKept } from '#src/secret-asks.ts';
+import { HANG_PLACE_CHANGED } from '#src/officehang.ts';
 import { closeWindow, proposalRun } from '#src/runwindows.ts';
 
 const WAITING = new Set(['open']);
@@ -48,7 +49,7 @@ export class FakeProposals {
     };
     full.subject ||= digest(full);
     this.proposals.push(full);
-    this.host.emit('proposals', 'proposal.raised', { agent: full.agent, title: full.title, data: { proposal: full } });
+    this.host.emit('proposals', 'proposal.raised', { agent: full.agent, title: full.title, data: { proposal: this.view(full) } });
     this.host.emit('for_you', 'for_you.opened', { title: full.title, data: { kind: 'proposal', id: String(full.id) } });
     return full;
   }
@@ -66,14 +67,17 @@ export class FakeProposals {
     if (p.kind === 'run' && p.task) this.host.tasks.endRunTurn(p.task, p.id);
   }
   /** Makes what approving `p` changes, as far as the fake does: why it cannot be made, or null. */
-  apply(p: Proposal): string | null {
-    return this.failApply.get(p.id) ?? (p.kind === 'hang' ? this.host.hang(p) : null);
+  apply(p: Proposal, place?: HangPlace): string | null {
+    return this.failApply.get(p.id) ?? (p.kind === 'hang' ? this.host.hang(p, place) : null);
+  }
+  view(p: Proposal): Proposal {
+    return p.kind === 'hang' ? this.host.previewHang(p) : p;
   }
   /** An approve whose apply failed: open again with the sentence, nothing settled. */
   notApplied(p: Proposal, why: string) {
     p.error = why;
     p.settled = null;
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
+    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: this.view(p) } });
   }
   /** The start an approved proposal's agent was waiting for went through: its follow_up goes. False when none waited on `agent`. */
   started(agent: string): boolean {
@@ -180,7 +184,7 @@ function checkWorktrees(w: unknown, prop: Proposal) {
 
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
   'proposal.list': ({ script: { proposals, sessions } }) => ({
-    proposals: proposals.proposals.map((p) => withKept(sessions, p)),
+    proposals: proposals.proposals.map((p) => withKept(sessions, proposals.view(p))),
   }),
   'proposal.decide': (h) => {
     const { p, script } = h;
@@ -202,10 +206,11 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
       book.settle({ p: prop, state: 'rejected', error: null, note });
       book.endRunTurn(prop);
     } else {
-      const why = book.apply(prop);
+      const why = book.apply(prop, p.hang_place as HangPlace | undefined);
       if (why !== null) {
         // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
         book.notApplied(prop, why);
+        if (why === HANG_PLACE_CHANGED) throw gate('proposal_changed', why, book.view(prop));
         throw new Failure('refused', why, { reason: why });
       }
       book.settle({ p: prop, state: 'approved', error: null, note });

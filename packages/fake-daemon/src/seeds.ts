@@ -15,7 +15,7 @@ import { SCHEDULE_SEEDS } from '#src/seeds-schedules.ts';
 import { STORY_SEEDS } from '#src/seeds-story.ts';
 import { LINE_SEEDS } from '#src/seeds-lines.ts';
 import { TURN_SEEDS } from '#src/seeds-turns.ts';
-import { TOWN_SEEDS } from '#src/seeds-town.ts';
+import { TOWN_BY_NAME, TOWN_SEEDS } from '#src/seeds-town.ts';
 import { PULL_SEEDS } from '#src/seeds-pulls.ts';
 import { SWITCH_SEEDS } from '#src/seeds-switch.ts';
 
@@ -445,7 +445,7 @@ export const BY_NAME = [
   'screen-view-sim',
   'demo',
   ...SEAT_BY_NAME,
-];
+].concat(TOWN_BY_NAME);
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));
 
 /** Switches the named seeds on: a comma-separated list, where `all` stands for ALL. An unknown name is an error, not a silent no-op. */

@@ -312,7 +312,11 @@ describe('accounts, status, operations, devices, prompts', () => {
     expect(stale(['d', D, 'devices'])).toBe(true);
     expect(stale(['d', D, 'nodes'])).toBe(true);
   });
-  it("an office change reads that office and its changes again, and no other workspace's", () => {
+  it("an office change reads that office, its changes and proposal previews again, and no other workspace's office", () => {
+    const proposals = qk.resource(D, 'proposal.list');
+    const requests = qk.resource(D, 'requests.view');
+    qc.setQueryData(proposals, { proposals: [] });
+    qc.setQueryData(requests, {});
     for (const w of ['a', 'b']) {
       qc.setQueryData(['d', D, 'office', w], { version: 1 });
       qc.setQueryData(['d', D, 'office-changes', w], { changes: [] });
@@ -321,6 +325,8 @@ describe('accounts, status, operations, devices, prompts', () => {
     expect(stale(['d', D, 'office', 'a'])).toBe(true);
     expect(stale(['d', D, 'office-changes', 'a'])).toBe(true);
     expect(stale(['d', D, 'office', 'b'])).toBe(false);
+    expect(stale(proposals)).toBe(true);
+    expect(stale(requests)).toBe(true);
   });
 });
 

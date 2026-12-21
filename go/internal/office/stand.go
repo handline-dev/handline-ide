@@ -35,7 +35,13 @@ func (c *change) hangOnStand(op Op) *Refusal {
 	if op.At != nil {
 		near = *op.At
 	}
-	at, ok := c.standAt(Kinds[kind], near)
+	var candidates [][2]int
+	if op.hangPlace != nil {
+		candidates = [][2]int{*op.hangPlace.At}
+	} else {
+		candidates = c.l.squaresFrom(near)
+	}
+	at, ok := c.standAt(Kinds[kind], candidates)
 	if !ok {
 		return refused("state", "there is no free place for %s: move or take something away first", kindNamed[kind])
 	}
@@ -43,6 +49,7 @@ func (c *change) hangOnStand(op Op) *Refusal {
 		return r
 	}
 	p := &c.l.Pieces[len(c.l.Pieces)-1]
+	c.standSquare = at
 	p.Stand = true
 	return c.hang(p, op.Pin)
 }
@@ -59,15 +66,18 @@ func (l *Layout) door() [2]int {
 	return [2]int{int(math.Floor(x / Square)), int(math.Floor(l.Entry[1] / Square))}
 }
 
-// standAt is the square nearest near where a stand of kind k may go: on open floor clear of the door, where one stops in front of it, and
+// standAt is the first candidate square where a stand of kind k may go: on open floor clear of the door, where one stops in front of it, and
 // passing the checks of any piece placed.
-func (c *change) standAt(k Kind, near [2]int) ([2]int, bool) {
+func (c *change) standAt(k Kind, candidates [][2]int) ([2]int, bool) {
 	l := c.l
 	f := l.floorOf()
 	reached := f.reached(l.Entry[0], l.Entry[1])
 	things := l.boundsOfThings()
 	sat := l.satAt()
-	for _, at := range l.squaresFrom(near) {
+	for _, at := range candidates {
+		if at[0] < 0 || at[0] >= l.Cols() || at[1] < 0 || at[1] >= l.Rows() {
+			continue
+		}
 		p := Piece{Solid: k.Solid, Bounds: k.Bounds, Shift: l.shiftTo(k.Bounds, at[0], at[1])}
 		if l.blocked(p, -1) != "" || !l.opensOn(p.boundsNow(), f, reached) ||
 			slices.ContainsFunc(things, p.boundsNow().overlaps) {

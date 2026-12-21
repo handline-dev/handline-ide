@@ -3,6 +3,7 @@
 // with its tool, as the daemon's does, so the people move by it: reading, writing or running something.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
+import { HANG_SEEDS } from '#src/seeds-hang.ts';
 import { TEAM_SEEDS } from '#src/seeds-teams.ts';
 import { newSession } from '#src/session.ts';
 import { FOUNDER } from '#src/founder.ts';
@@ -150,8 +151,11 @@ const ASKS: [number, string, string][] = [
   [9832, 'Newsletter: which three products lead', 'OK to lead with the new bags?'],
 ];
 
+export const TOWN_BY_NAME = ['hang-preview-full', 'hang-preview-race'];
+
 export const TOWN_SEEDS: Record<string, Seed> = {
   ...TEAM_SEEDS,
+  ...HANG_SEEDS,
   town: (d) => {
     const base = AGENTS.find((a) => a.name === 'handline.auditor')!;
     const at = new Date().toISOString();

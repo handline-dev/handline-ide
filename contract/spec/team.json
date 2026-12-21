@@ -383,6 +383,18 @@
        "file": {
         "$ref": "#/components/schemas/Attachment",
         "description": "A file's or picture's attachment (attachment.get serves it); absent once it is no longer kept."
+       },
+       "place": {
+        "$ref": "#/components/schemas/HangPlace",
+        "description": "The destination available on the current office layout for an open proposal. Read the proposal again on office.changed for its workspace."
+       },
+       "where": {
+        "type": "string",
+        "description": "The name of the available place, ready to show in Where."
+       },
+       "place_error": {
+        "type": "string",
+        "description": "Why the open proposal has no available place."
        }
       },
       "required": [
@@ -686,12 +698,16 @@
       "properties": {
        "on_you": {
         "type": "array",
-        "items": { "type": "integer" },
+        "items": {
+         "type": "integer"
+        },
         "description": "IDs of the tasks this person asked for (opened, or answers to them) that wait on the reader."
        },
        "on_them": {
         "type": "array",
-        "items": { "type": "integer" },
+        "items": {
+         "type": "integer"
+        },
         "description": "IDs of the tasks the reader asked for that wait on this person."
        }
       },
@@ -1038,6 +1054,35 @@
      "undoes",
      "undone_by"
     ]
+   },
+   "HangPlace": {
+    "type": "object",
+    "description": "The destination shown before allowing a hang. A named piece uses piece and generation. A new stand uses stand and at.",
+    "properties": {
+     "piece": {
+      "type": "string"
+     },
+     "generation": {
+      "type": "string",
+      "description": "An opaque identity for the office drawing that assigned the named piece its ID."
+     },
+     "stand": {
+      "type": "string",
+      "enum": [
+       "screen",
+       "easel",
+       "board"
+      ]
+     },
+     "at": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     }
+    }
    }
   }
  },
@@ -2757,6 +2802,14 @@
       }
      },
      "description": "The founder's answer for a retire step whose worktree holds work (its change's `worktree`), keyed by the change's `agent`: save or force. A step not named goes as save. Naming no retire step of the proposal is bad_request. Kept with the decision, where no agent can write it; a value in the proposal file is not read."
+    },
+    {
+     "name": "hang_place",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/HangPlace"
+     },
+     "description": "For a hang approval, the place shown on the card. If it is no longer available, the call is refused with proposal_changed and the current proposal. Omit to hang at the place available at approval time."
     },
     {
      "name": "request_id",

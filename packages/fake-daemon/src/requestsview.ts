@@ -63,7 +63,8 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
     throw invalidParams('decided_limit is a number from 1 to 200', 'decided_limit');
   const tasks = d.tasks.list({ all: true, limit: 500 }).items;
   const open = openOf(tasks);
-  const proposals = d.script.proposals.proposals;
+  const book = d.script.proposals;
+  const proposals = book.proposals.map((p) => book.view(p));
   const ready = new Set(d.tasks.all().flatMap((t) => (t.review?.ready ? [t.id] : [])));
   const row = (r: Pending, back?: Later) => {
     const t = r.task === null ? undefined : tasks.find((x) => x.id === r.task);

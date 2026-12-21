@@ -60,7 +60,7 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 			prop.set("worktree", choice)
 		}
 		if err == nil {
-			err = e.recordDecision(prop.id(), "approved", prop.subject(), answerAll([]string{agent}, choice))
+			err = e.recordDecision(prop.id(), "approved", prop.subject(), answerAll([]string{agent}, choice), nil)
 		}
 		if err != nil {
 			return nil, err

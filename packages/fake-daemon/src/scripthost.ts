@@ -11,7 +11,7 @@ interface Hub {
   readonly conns: Set<Conn>;
   readonly chat: FakeChat;
   readonly tasks: Host['tasks'];
-  readonly offices: { hangAllowed: Host['hang'] };
+  readonly offices: { hangAllowed: Host['hang']; hangPreview: Host['previewHang'] };
   iso(): Timestamp;
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; title?: string; data?: Record<string, unknown> }): void;
   notify(c: Conn, method: string, params: unknown): void;
@@ -20,7 +20,8 @@ interface Hub {
 export const scriptHost = (d: Hub): Host => ({
   iso: () => d.iso(),
   tasks: d.tasks,
-  hang: (p) => d.offices.hangAllowed(p),
+  hang: (p, place) => d.offices.hangAllowed(p, place),
+  previewHang: (p) => d.offices.hangPreview(p),
   emit: (topic, type, f) => d.emit(topic, type, f),
   sessions: () => d.sessions,
   moved: (s, from) => d.chat.stateMoved(s.fx.name, from, s.state),

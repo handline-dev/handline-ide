@@ -138,6 +138,12 @@ export type Proposal = {
     at?: number[];
     /** A file's or picture's attachment (attachment.get serves it); absent once it is no longer kept. */
     file?: Attachment;
+    /** The destination available on the current office layout for an open proposal. Read the proposal again on office.changed for its workspace. */
+    place?: HangPlace;
+    /** The name of the available place, ready to show in Where. */
+    where?: string;
+    /** Why the open proposal has no available place. */
+    place_error?: string;
   };
   /** Bundle only: what the lead saw of how the person works that led to the proposal, two or three lines in the order given (hl propose bundle --saw). Text from an agent: draw as plain text. Absent when none was given. */
   saw?: string[];
@@ -334,6 +340,15 @@ export type TeamChange = {
   said: string;
   undoes: unknown;
   undone_by: unknown;
+};
+
+/** The destination shown before allowing a hang. A named piece uses piece and generation. A new stand uses stand and at. */
+export type HangPlace = {
+  piece?: string;
+  /** An opaque identity for the office drawing that assigned the named piece its ID. */
+  generation?: string;
+  stand?: "screen" | "easel" | "board";
+  at?: number[];
 };
 
 export interface TeamMethods {
@@ -575,6 +590,7 @@ export interface TeamMethods {
   note?: string;
   subject?: string;
   worktrees?: { [key: string]: "save" | "force" };
+  hang_place?: HangPlace;
   request_id: RequestId;
 }; result: Accepted };
   "proposal.apply_now": { params: {

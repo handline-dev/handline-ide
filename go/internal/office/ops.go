@@ -22,6 +22,8 @@ type Op struct {
 	Pin   *PinIn  `json:"pin,omitempty"`
 	PinID string  `json:"pin_id,omitempty"`
 	On    *bool   `json:"on,omitempty"`
+
+	hangPlace *HangPlace // the place the owner approved
 }
 
 // PinIn is a thing to hang: what it is, its reference and its title.
@@ -80,15 +82,16 @@ func holdsOf(kind string) []string {
 // change is a change being made: the layout it works on, the floor one walked to from the door before it, and each piece it touched as it
 // was first, in the order it touched them.
 type change struct {
-	l        *Layout
-	reach    map[int]bool
-	who      Who
-	before   map[string]*Piece
-	index    map[string]int
-	order    []string
-	placed   []string
-	moved    map[string]bool
-	desksWas int
+	l           *Layout
+	reach       map[int]bool
+	who         Who
+	before      map[string]*Piece
+	index       map[string]int
+	order       []string
+	placed      []string
+	moved       map[string]bool
+	desksWas    int
+	standSquare [2]int
 }
 
 // Apply makes ops on l as who, all or nothing: the pieces placed and what each touched piece was and became, or why not.

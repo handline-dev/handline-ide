@@ -169,6 +169,8 @@ const rules: Record<string, Rule> = {
     const { workspace } = data<{ workspace: string }>(e);
     reread(qc, { queryKey: keyOf(d, 'office.get', { workspace }) });
     reread(qc, { queryKey: keyOf(d, 'office.changes', { workspace }) });
+    reread(qc, { queryKey: qk.hrs(d) });
+    reread(qc, { queryKey: qk.resource(d, 'requests.view') });
   },
   'prefs.changed': ({ qc, d }, e) => put<Prefs>({ qc, key: qk.prefs(d), value: data<Prefs>(e), cursor: e.cursor }),
   // The daemon's warnings come and go only here; any change to the Requests view is one of these, and the last of a change carries it.

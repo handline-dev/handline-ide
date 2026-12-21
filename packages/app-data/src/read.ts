@@ -198,7 +198,10 @@ export function useDesks(repo: string) {
     refetchInterval: 60_000,
   });
 }
-export const useProposals = (filter: CallParams<'proposal.list'> = {}) => useRead('proposal.list', filter);
+export function useProposals(filter: CallParams<'proposal.list'> = {}) {
+  useFeed('office');
+  return useRead('proposal.list', filter);
+}
 export const usePrefs = () => useRead('prefs.get', {});
 export const useRepos = () => useRead('repos.list', {});
 export const useWorktrees = (filter: CallParams<'worktrees.list'> = {}) => useRead('worktrees.list', filter);

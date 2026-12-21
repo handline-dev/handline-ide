@@ -1,6 +1,7 @@
 package proposalwrites
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -92,7 +93,15 @@ func (e *Env) doHang(p step) (bool, string, error) {
 		}
 	}
 	ask := office.Ask{Workspace: v["workspace"], Op: op, Said: p.str("why")}
-	refused, err := office.HangAllowed(p.tx, e.Home, ask, p.str("requested_by"), time.Now().Unix())
+	var place *office.HangPlace
+	var err error
+	if answer := e.decisionOf(p.id())["hang_place"]; answer != nil {
+		place, err = readHangPlace(answer)
+		if err != nil {
+			return false, "", err
+		}
+	}
+	refused, err := office.HangAllowed(p.tx, e.Home, ask, p.str("requested_by"), time.Now().Unix(), place)
 	if err != nil {
 		return false, "", err
 	}
@@ -100,4 +109,45 @@ func (e *Env) doHang(p step) (bool, string, error) {
 		return false, refused.Reason, nil
 	}
 	return true, "it hangs in " + addr.Ref(v["workspace"]), nil
+}
+
+// readHangPlace accepts only a named piece or the kind and square of a new stand.
+func readHangPlace(value any) (*office.HangPlace, error) {
+	var fields struct {
+		Piece      string `json:"piece"`
+		Stand      string `json:"stand"`
+		At         []*int `json:"at"`
+		Generation string `json:"generation"`
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	switch {
+	case fields.Piece != "" && fields.Generation != "" && fields.Stand == "" && len(fields.At) == 0:
+		return &office.HangPlace{Piece: fields.Piece, Generation: fields.Generation}, nil
+	case fields.Piece == "" && fields.Generation == "" && (fields.Stand == "screen" || fields.Stand == "easel" || fields.Stand == "board") &&
+		len(fields.At) == 2 && fields.At[0] != nil && fields.At[1] != nil:
+		return &office.HangPlace{Stand: fields.Stand, At: &[2]int{*fields.At[0], *fields.At[1]}}, nil
+	default:
+		return nil, fmt.Errorf("expected a piece or a stand and square")
+	}
+}
+
+func checkedHangPlace(value any, decision, kind string) (map[string]any, error) {
+	if value == nil {
+		return nil, nil
+	}
+	if given, ok := value.(map[string]any); ok && decision == "approve" && kind == "hang" {
+		if place, err := readHangPlace(given); err == nil {
+			if place.Piece != "" {
+				return map[string]any{"piece": place.Piece, "generation": place.Generation}, nil
+			}
+			return map[string]any{"stand": place.Stand, "at": []any{place.At[0], place.At[1]}}, nil
+		}
+	}
+	return nil, rpc.BadRequestError("hang_place is a piece or a stand and square shown for this hang approval", "hang_place", rpc.InvalidParams)
 }

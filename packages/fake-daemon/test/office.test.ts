@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Event, OfficeLayout, OfficeOp } from '@handline/client';
 import { second, setup, until } from '#src/helpers.ts';
 import { newSession } from '#src/session.ts';
+import { HANG_SEEDS } from '#src/seeds-hang.ts';
 
 const layout = (w: number): OfficeLayout => ({
   v: 1,
@@ -319,12 +320,57 @@ test("an agent's hang asks the owner with a card, and Allow hangs it by that age
   assert.deepEqual([asked.change, asked.placed, (await layoutNow()).pieces], [null, [], []]);
   await assert.rejects(ask([{ op: 'hang', pin: link }], 'k-3'), /already/);
   const card = (await client.call('proposal.list', {})).proposals.find((p) => p.id === asked.proposal)!;
-  assert.deepEqual([card.title, card.kind, card.diff, card.hang], ['Hang in desks', 'hang', `link: ${link.ref}`, { workspace, ...link }]);
-  await client.call('proposal.decide', { proposal: card.id, decision: 'approve', subject: card.subject, request_id: 'k-4' });
+  assert.deepEqual(
+    [card.title, card.kind, card.diff, card.hang?.workspace, card.hang?.ref],
+    ['Hang in desks', 'hang', `link: ${link.ref}`, workspace, link.ref],
+  );
+  assert.equal(card.hang?.where, 'New screen by the door');
+  const place = card.hang?.place;
+  assert.equal(place?.stand, 'screen');
+  assert.ok(place?.at);
+  await client.call('proposal.decide', {
+    proposal: card.id,
+    decision: 'approve',
+    subject: card.subject,
+    hang_place: place,
+    request_id: 'k-4',
+  });
   assert.deepEqual(
     (await layoutNow()).pieces.map((p) => [p.kind, p.pins?.[0].by]),
     [['screen', 'desks']],
   );
   agent.close();
   client.close();
+});
+
+test('the hang preview seeds show the destination, no room and a stale square with its replacement', async () => {
+  for (const [seed, expected] of [
+    ['hang-preview', ['easel', 'screen', 'p2']],
+    ['hang-preview-full', [undefined]],
+    ['hang-preview-race', ['screen', 'screen']],
+  ] as const) {
+    const { client, daemon } = setup();
+    HANG_SEEDS[seed](daemon);
+    await client.start();
+    try {
+      const cards = async () => (await client.call('proposal.list', {})).proposals.filter((p) => p.kind === 'hang');
+      const shown = await cards();
+      assert.deepEqual(
+        shown.map((p) => p.hang?.place?.stand ?? p.hang?.place?.piece),
+        [...expected],
+      );
+      if (seed === 'hang-preview-full') assert.match(shown[0].hang?.place_error ?? '', /no free place for a screen/);
+      if (seed !== 'hang-preview-race') continue;
+      const allow = (p: (typeof shown)[number], request_id: string) =>
+        client.call('proposal.decide', { proposal: p.id, decision: 'approve', subject: p.subject, hang_place: p.hang?.place, request_id });
+      assert.deepEqual(shown[0].hang?.place, shown[1].hang?.place);
+      await allow(shown[0], 'first');
+      await assert.rejects(allow(shown[1], 'stale'), /place to hang this changed/);
+      const now = (await cards()).find((p) => p.id === shown[1].id);
+      assert.equal(now?.state, 'open');
+      assert.notDeepEqual(now?.hang?.place?.at, shown[1].hang?.place?.at);
+    } finally {
+      client.close();
+    }
+  }
 });

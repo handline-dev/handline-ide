@@ -313,7 +313,7 @@ func tryChange(q db.Q, w site, me Who, files *attachments.Store, base int64, ops
 	l := r.layout
 	if l == nil {
 		if l = r.offered; l == nil {
-			return tried{}, rpc.Refused("nobody has drawn this office yet: the owner opens it in the town once", "state", "")
+			return tried{}, refusal(undrawnOffice())
 		}
 	}
 	placed, touched, refused := Apply(l, ops, me)

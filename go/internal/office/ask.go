@@ -91,7 +91,7 @@ func askToHang(c *rpc.Conn, p map[string]any, files *attachments.Store, ask Aske
 
 // HangAllowed makes a, a hang the owner allowed, on its workspace's office as it is now, as agent by, who asked for it: why it cannot be
 // made, or nil.
-func HangAllowed(q db.Q, home string, a Ask, by string, now int64) (*Refusal, error) {
+func HangAllowed(q db.Q, home string, a Ask, by string, now int64, place *HangPlace) (*Refusal, error) {
 	_, id, _ := actor.Parse(a.Workspace)
 	if mine, _, err := team.AgentWorkspace(q, by); err != nil {
 		return nil, err
@@ -106,6 +106,16 @@ func HangAllowed(q db.Q, home string, a Ask, by string, now int64) (*Refusal, er
 	if err != nil {
 		return nil, err
 	}
+	if place != nil {
+		matches := a.Op.Piece == place.Piece && place.Generation == r.hangGeneration()
+		if place.Piece == "" {
+			matches = a.Op.Piece == "" && a.Op.Pin != nil && standFor(a.Op.Pin.Kind) == place.Stand && place.At != nil
+		}
+		if !matches {
+			return refused("state", "%s", HangPlaceChanged), nil
+		}
+		a.Op.hangPlace = place
+	}
 	ops := []Op{a.Op}
 	var shown []string // the owner saw what hangs on the card
 	if a.Op.Pin != nil {
@@ -114,6 +124,9 @@ func HangAllowed(q db.Q, home string, a Ask, by string, now int64) (*Refusal, er
 	t, err := tryChange(q, w, Who{Key: by, Hang: true, Team: w.team, Now: now}, attachments.New(home), r.version, ops, shown, itsChange)
 	var no *rpc.Error
 	if errors.As(err, &no) {
+		if place != nil && no.RPCCode == rpc.RefusedCode {
+			return refused("state", "%s", HangPlaceChanged), nil
+		}
 		return refused("state", "%s", no.Message), nil
 	}
 	if err != nil {

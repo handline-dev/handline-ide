@@ -98,7 +98,7 @@ func TestARunProposalRunsInARealWindowAndItsAgentIsToldHowItEnded(t *testing.T) 
 	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, tellProposer); ok || !strings.Contains(said, "no approval from the owner") {
 		t.Fatalf("%v %s", ok, said)
 	}
-	if err := r.e.recordDecision(edited, "approved", p.subject(), nil); err != nil {
+	if err := r.e.recordDecision(edited, "approved", p.subject(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
