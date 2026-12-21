@@ -95,8 +95,8 @@ function PairForm({
         aria-label="Code"
         className="h-8 rounded-md border border-border bg-bg px-2 outline-none placeholder:text-muted focus:border-accent"
       />
-      <Button type="submit" variant="primary" icon={<Link />} disabled={busy || !text.trim()}>
-        {busy ? 'Connecting…' : 'Connect'}
+      <Button type="submit" variant="primary" icon={<Link />} disabled={!text.trim()} busy={busy}>
+        Connect
       </Button>
     </form>
   );

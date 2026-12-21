@@ -11,6 +11,10 @@ const variants = {
   ghost: 'text-muted hover:bg-hover hover:text-fg',
 };
 
+/** Disabled, a filled button loses its colour, which means it can be pressed; the others fade. */
+const GREY = 'disabled:bg-hover disabled:text-muted';
+const FADED = 'disabled:opacity-40';
+
 const sizes = {
   sm: 'h-6 gap-1.5 px-2 text-xs [&>svg]:size-3 [&>.contents>svg]:size-3',
   md: 'h-7 gap-2 px-3 text-sm [&>svg]:size-3.5 [&>.contents>svg]:size-3.5',
@@ -48,6 +52,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const keyed = useShortcutButton(shortcut, { disabled: disabled || spinning || progress !== undefined });
+  const off = variant === 'primary' || variant === 'danger' ? GREY : FADED;
   const filling = progress !== undefined;
   const busy = spinning || filling;
   const children = iconEnd ? (
@@ -70,7 +75,7 @@ export function Button({
       aria-busy={busy || undefined}
       data-progress={filling || undefined}
       style={filling ? ({ ...style, '--progress': `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` } as CSSProperties) : style}
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none ${busy ? '' : 'disabled:opacity-40'} ${sizes[size]} ${variants[variant]} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none ${busy ? '' : off} ${sizes[size]} ${variants[variant]} ${className}`}
     >
       {spinning && !filling ? (
         <>

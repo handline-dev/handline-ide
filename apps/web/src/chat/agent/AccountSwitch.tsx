@@ -136,7 +136,8 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
               variant="primary"
               size="sm"
               icon={<ChevronDown />}
-              className="rounded-l-none border-l border-accent-fg/30 px-1.5"
+              // One control with the busy button beside it, so it keeps its colour too.
+              className="rounded-l-none border-l border-accent-fg/30 px-1.5 disabled:bg-accent! disabled:text-accent-fg!"
               disabled={pending}
               aria-label="Other accounts"
             />

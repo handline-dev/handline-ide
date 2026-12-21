@@ -52,7 +52,7 @@ export function PermissionsTab() {
     }
   };
   const action = walk ? (
-    <Button variant="primary" icon={<Spinner />} disabled>
+    <Button variant="primary" icon={<Spinner />} progress={(walk.n - 1) / walk.of}>
       {walk.n} of {walk.of}
     </Button>
   ) : (
