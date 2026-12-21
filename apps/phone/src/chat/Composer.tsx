@@ -16,7 +16,7 @@ interface Props {
   /** Shows Stop in place of Send while nothing is written. */
   stop?: () => void;
   above?: ReactNode;
-  /** In place of the round Send: a button with its word. */
+  /** In place of the round Send: a button with its word, on a row under the words. */
   sendAs?: (send: { press: () => void; disabled: boolean }) => ReactNode;
   autoFocus?: boolean;
   /** False where an answer takes words alone. */
@@ -57,6 +57,19 @@ export function Composer(p: Props) {
     setText('');
     pictures.clear();
   };
+  const add = withPictures && <RoundButton label="Add a picture" icon={Plus} size={40} onPress={() => void pictures.pick()} />;
+  const field = (
+    <TextInput
+      accessibilityLabel={placeholder}
+      style={[s.box, sendAs ? s.wide : s.beside, { borderColor: theme.lineStrong, color: theme.ink }]}
+      value={text}
+      onChangeText={setText}
+      placeholder={placeholder}
+      placeholderTextColor={theme.hint}
+      multiline
+      autoFocus={autoFocus}
+    />
+  );
   return (
     <View style={[s.bar, { borderColor: theme.line, backgroundColor: theme.bg }, flush && s.flush]}>
       {above}
@@ -67,34 +80,33 @@ export function Composer(p: Props) {
           ))}
         </ScrollView>
       )}
-      <View style={s.line}>
-        {withPictures && <RoundButton label="Add a picture" icon={Plus} size={40} onPress={() => void pictures.pick()} />}
-        <TextInput
-          accessibilityLabel={placeholder}
-          style={[s.box, { borderColor: theme.lineStrong, color: theme.ink }]}
-          value={text}
-          onChangeText={setText}
-          placeholder={placeholder}
-          placeholderTextColor={theme.hint}
-          multiline
-          autoFocus={autoFocus}
-        />
-        {sendAs ? (
-          sendAs({ press, disabled })
-        ) : stop && empty ? (
-          <RoundButton label="Stop" icon={Square} solid size={40} ground={theme.ink} ink={theme.bg} onPress={stop} />
-        ) : (
-          <RoundButton
-            label="Send"
-            icon={ArrowUp}
-            size={40}
-            ground={theme.accent}
-            ink={theme.accentInk}
-            disabled={disabled}
-            onPress={press}
-          />
-        )}
-      </View>
+      {sendAs ? (
+        <>
+          {field}
+          <View style={s.line}>
+            {add}
+            <View style={s.answer}>{sendAs({ press, disabled })}</View>
+          </View>
+        </>
+      ) : (
+        <View style={s.line}>
+          {add}
+          {field}
+          {stop && empty ? (
+            <RoundButton label="Stop" icon={Square} solid size={40} ground={theme.ink} ink={theme.bg} onPress={stop} />
+          ) : (
+            <RoundButton
+              label="Send"
+              icon={ArrowUp}
+              size={40}
+              ground={theme.accent}
+              ink={theme.accentInk}
+              disabled={disabled}
+              onPress={press}
+            />
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -125,9 +137,11 @@ const s = StyleSheet.create({
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
   flush: { borderTopWidth: 0, paddingHorizontal: 0, paddingVertical: 0 },
   line: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  answer: { marginLeft: 'auto' },
+  beside: { flex: 1, minHeight: 40 },
+  /** Two lines before it grows. */
+  wide: { minHeight: 62 },
   box: {
-    flex: 1,
-    minHeight: 40,
     maxHeight: 140,
     borderWidth: 1,
     borderRadius: 20,
