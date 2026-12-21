@@ -10,7 +10,7 @@ import { useVerdict } from '#src/verdict.ts';
 const notes = new Map<string, string>();
 
 /** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `note` read as it goes), `approve`,
- * `approveWith` words. `keptNote` gives the words of such an answer that did not go (an Undo, a refusal). `pressed` runs at each press, `refused` takes the daemon's no. */
+ * `approveWith` words (`undone` when they did not go, `sent` when they did). `keptNote` gives the words of such an answer that did not go (an Undo, a refusal). `pressed` runs at each press, `refused` takes the daemon's no. */
 export function useVerdictPress(
   t: Pick<TaskDetail, 'id' | 'title' | 'review'>,
   { pressed, refused }: { pressed?: () => void; refused: (e: unknown) => void },
@@ -23,7 +23,7 @@ export function useVerdictPress(
     notes.delete(keyOf('back'));
     notes.delete(keyOf('approve'));
   };
-  const press = (p: { ok: boolean; said?: string; note?: () => string; then?: () => void }) => {
+  const press = (p: { ok: boolean; said?: string; note?: () => string; then?: () => void; undone?: () => void }) => {
     answer({
       ok: p.ok,
       ready: t.review?.comment ?? 0,
@@ -31,8 +31,11 @@ export function useVerdictPress(
       note: p.note,
       confirm: () => undoable(`${verdictWord(p.ok)} T${t.id} ${t.title}`),
     }).then(
-      (sent) => sent && p.then?.(),
-      (e) => isRefused(e) && refused(e),
+      (sent) => (sent ? p.then?.() : p.undone?.()),
+      (e) => {
+        p.undone?.();
+        if (isRefused(e)) refused(e);
+      },
     );
     pressed?.();
   };
@@ -48,10 +51,18 @@ export function useVerdictPress(
       },
     });
   };
-  const approve = (words = '') => press({ ok: true, said: words, then: forget });
-  const approveWith = (words: string) => {
+  const approve = () => press({ ok: true, then: forget });
+  const approveWith = (words: string, { undone, sent }: { undone?: () => void; sent?: () => void } = {}) => {
     notes.set(keyOf('approve'), words);
-    approve(words);
+    press({
+      ok: true,
+      said: words,
+      undone,
+      then: () => {
+        forget();
+        sent?.();
+      },
+    });
   };
-  return { keptNote: (answer: 'back' | 'approve') => notes.get(keyOf(answer)), sendBack, approve: () => approve(), approveWith };
+  return { keptNote: (answer: 'back' | 'approve') => notes.get(keyOf(answer)), sendBack, approve, approveWith };
 }

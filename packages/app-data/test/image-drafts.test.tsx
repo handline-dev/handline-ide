@@ -45,3 +45,25 @@ describe('attaching many at once', () => {
     expect(told).toEqual(['20 images at most']);
   });
 });
+
+describe('taking the files out for an answer that can be undone', () => {
+  it('empties the box, and puts them back uploaded and before those added since', async () => {
+    const s = setup();
+    const store = new Store(s.client);
+    await store.start();
+    const box = probe(() => useImageDrafts({ agent: 'c' }));
+    await mount(store, box.node);
+    const shot = (name: string) => ({ blob: new Blob([PNG]), name, mime: 'image/png', preview: '' });
+    await act(async () => void box.get().add([shot('one.png')]));
+    await until(() => !box.get().busy, 'the upload');
+    const [id] = box.get().ids;
+    let out!: ReturnType<ReturnType<typeof useImageDrafts>['takeOut']>;
+    await act(async () => void (out = box.get().takeOut()));
+    expect(box.get().drafts).toEqual([]);
+    await act(async () => void box.get().add([shot('two.png')]));
+    await act(async () => out.back());
+    await until(() => !box.get().busy, 'the second upload');
+    expect(box.get().drafts.map((d) => d.name)).toEqual(['one.png', 'two.png']);
+    expect(box.get().ids[0]).toBe(id);
+  });
+});

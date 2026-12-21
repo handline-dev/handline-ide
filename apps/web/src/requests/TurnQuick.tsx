@@ -60,27 +60,29 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
 
 /** A proposal's Deny and Allow; `runFirst` puts Allow before Deny, as under a command. `worktrees`: the founder's answer for each retire
  *  step whose worktree holds work. `refusalOnRow`: the steps are drawn beside the buttons, so a refused apply is said on its step row and
- *  not again in a toast. `place`: where the steps say a thing will hang. */
+ *  not again in a toast. `place`: where the steps say a thing will hang. `note`: the words written on the page, which either answer takes. */
 export function ProposalAnswers({
   id,
   runFirst,
   worktrees,
   refusalOnRow,
   place,
+  note,
 }: {
   id: number;
   runFirst?: boolean;
   worktrees?: Record<string, 'save' | 'force'>;
   refusalOnRow?: boolean;
   place?: HangPlace;
+  note?: { words: string; taken: () => void };
 }) {
   const { listed, asked, changed, noPlace, unread, answer: press } = useProposalAnswer(id);
   const off = useLost() || !!asked;
   const cannotAllow = changed || noPlace || unread;
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
-    const r = await press(decision, { worktrees, place });
-    if (r.end === 'taken') return;
+    const r = await press(decision, { worktrees, place, note: note?.words });
+    if (r.end === 'taken') return note?.taken();
     forgetAllowed(id);
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
     else if (r.end === 'refused' && r.said && !(refusalOnRow && r.onStep)) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
@@ -98,7 +100,7 @@ export function ProposalAnswers({
     );
   const deny = (
     <Button disabled={off} busy={asked === 'reject'} onClick={() => void answer('reject')}>
-      Deny
+      {note?.words ? 'Deny with note' : 'Deny'}
     </Button>
   );
   const run = (
@@ -109,7 +111,7 @@ export function ProposalAnswers({
       onClick={() => void answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}
     >
-      Allow
+      {note?.words ? 'Allow with note' : 'Allow'}
     </Button>
   );
   return runFirst ? (

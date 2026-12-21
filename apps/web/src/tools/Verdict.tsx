@@ -2,6 +2,7 @@
 import { isPerson } from '@handline/app-core/shared';
 import { SEND_BACK, lineCommentsText, redoLabel, verdictOf, verdictWord } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
+import type { BoxNote } from '#src/tools/boxNote.ts';
 import { useNameOf, usePendingVerdicts, useVerdictPress } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { Check, Undo2 } from 'lucide-react';
@@ -16,7 +17,8 @@ import { useShortcut } from '#src/ui/shortcut.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** The task's answers (app-data's useVerdictPress) on its page: a press takes the page to its end, a refusal is said in a toast. */
-export const useAnswer = (t: TaskDetail) => useVerdictPress(t, { pressed: () => toBottom(t.id), refused: sayRefusal });
+export const useAnswer = (t: Pick<TaskDetail, 'id' | 'title' | 'review'>) =>
+  useVerdictPress(t, { pressed: () => toBottom(t.id), refused: sayRefusal });
 
 /** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
  * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. `onSendBack`
@@ -27,6 +29,7 @@ export function Verdict({
   onSendBack,
   approveLook = 'primary',
   oneLine,
+  boxNote,
 }: {
   t: TaskDetail;
   /** No "Finish this task?": the card it ends asks it. */ bare?: boolean;
@@ -34,8 +37,11 @@ export function Verdict({
   /** 'secondary' where another Approve on the page is the blue one. */
   approveLook?: 'primary' | 'secondary';
   /** Beside a title: never wraps, the title does. */ oneLine?: boolean;
+  /** The comment box has something in it: Approve takes it along. */ boxNote?: BoxNote | null;
 }) {
-  const { keptNote, sendBack, approve } = useAnswer(t);
+  const { keptNote, sendBack, approve: approveAlone } = useAnswer(t);
+  const approve = boxNote?.approve ?? approveAlone;
+  const held = boxNote?.waits;
   const drafts = useLineDrafts(taskPlace(t.id));
   const pending = usePendingVerdicts().get(t.id);
   const n = drafts.list.length;
@@ -44,7 +50,13 @@ export function Verdict({
   const open = !!t.review?.ready && !answered && !pending;
   const main = approveLook === 'primary' && open && !lost;
   // Cmd+Enter is the blue Approve's, from the comment box too, which would send with it.
-  useShortcut('task.approveMain', approve, { on: main, capture: true, stop: true });
+  // Not while a syllable is being composed: the input method would write it into the emptied box.
+  useShortcut('task.approveMain', approve, {
+    on: main && !held && !boxNote?.busy,
+    capture: true,
+    stop: true,
+    when: (e) => !e.isComposing,
+  });
   if (pending) return <Given ok={pending.ok} at={pending.at} />;
   if (answered) return <Given {...answered} />;
   if (!t.review?.ready) return null;
@@ -95,8 +107,17 @@ export function Verdict({
       <Button size={size} icon={<Undo2 />} disabled={lost} onClick={onSendBack ?? sendBackWithNote} shortcut="task.sendBack">
         {SEND_BACK.label}
       </Button>
-      <Button size={size} variant={approveLook} icon={<Check />} disabled={lost} onClick={approve} shortcut="task.approve">
-        Approve
+      <Button
+        size={size}
+        variant={approveLook}
+        icon={<Check />}
+        disabled={lost || !!held}
+        busy={boxNote?.busy}
+        title={held}
+        onClick={approve}
+        shortcut="task.approve"
+      >
+        {boxNote ? 'Approve with note' : 'Approve'}
         {main && <KeyCap id="task.approveMain" />}
       </Button>
     </span>

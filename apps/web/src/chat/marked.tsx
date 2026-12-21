@@ -49,6 +49,12 @@ export function useMarked(box: string) {
         drop(s.list.filter((d) => d.key === key));
         return { ...s, list: s.list.filter((d) => d.key !== key) };
       }),
+    /** Empties the box with nothing dropped: `back` puts them in again before any added since, `gone` lets them go. */
+    takeOut: () => {
+      const { list: out } = held.get();
+      held.set({ list: [] });
+      return { back: () => held.set((s) => ({ list: [...out, ...s.list] })), gone: () => drop(out) };
+    },
     clear: () =>
       held.set((s) => {
         drop(s.list);

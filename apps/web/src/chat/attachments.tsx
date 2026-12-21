@@ -144,6 +144,28 @@ export function useAttachments(agent: string) {
       marked.clear();
       held.set({ folders: [] });
     },
+    /** Empties the box for an answer that can still be taken back: `back` puts everything in again, `gone` once it went. */
+    takeOut: () => {
+      const files = uploads.takeOut();
+      const pictures = marked.takeOut();
+      const { folders: out } = held.get();
+      kept.clear();
+      void dropAllKept(agent);
+      held.set({ folders: [] });
+      return {
+        back: () => {
+          files.back();
+          pictures.back();
+          held.set((s) => ({ folders: [...out, ...s.folders] }));
+          for (const { key, name, blob, mime } of files.sources) {
+            const file = blob instanceof File ? blob : new File([blob], name, { type: mime });
+            kept.set(`u${key}`, keepAdded(agent, { kind: 'file', name, files: [{ path: name, file }] }));
+          }
+          for (const d of out) kept.set(`f${d.key}`, keepAdded(agent, d));
+        },
+        gone: pictures.gone,
+      };
+    },
     /** Uploaded in full: the ids to name in the text. */
     ids: [...uploads.ids, ...folders.flatMap((f) => (f.id ? [f.id] : []))],
     /** More than one message carries: a restored draft or a marked picture can make it so. */

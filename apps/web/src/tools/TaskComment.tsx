@@ -5,7 +5,6 @@ import { SEND_BACK, foundersTurn, openAsks, othersTurn, turnReply, type TaskRepl
 import type { TaskDetail } from '@handline/client';
 import {
   closeSendBack,
-  knownAttachments,
   useAgents,
   useDirectory,
   useGiveBack,
@@ -17,8 +16,8 @@ import {
 } from '@handline/app-data';
 import { Check, CornerDownRight, Eye, Flag, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
+import { namedUploads, type Hand } from '#src/tools/boxNote.ts';
 import { useAnswer } from '#src/tools/Verdict.tsx';
-import { useState } from 'react';
 import type { Attachments } from '#src/chat/attachments.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
 import { WakeLine } from '#src/chat/agent/HoldBar.tsx';
@@ -79,6 +78,7 @@ export function CommentBox({
   attach,
   draft,
   setDraft,
+  hand: { to, setTo, busy },
   onSent,
 }: {
   t: TaskDetail;
@@ -91,6 +91,7 @@ export function CommentBox({
   attach: Attachments;
   draft: string;
   setDraft: (next: string | ((d: string) => string)) => void;
+  hand: Hand;
   onSent: () => void;
 }) {
   const me = useMe();
@@ -120,8 +121,6 @@ export function CommentBox({
   const box = `task:${t.id}`;
   const add = useWrite('task.comment.add', String(t.id));
   const edit = useWrite('task.edit');
-  // Someone to hand it to with this comment; none keeps the owner.
-  const [to, setTo] = useState<string | null>(null);
   const known = useAgents().data?.agents.map((a) => a.key) ?? [];
   const sent = toRefs(dir, draft);
   // Who it reaches, as the daemon will tell it (the assignee, each @name, and for the founder on a task no agent holds who it answers to); asked again
@@ -172,14 +171,9 @@ export function CommentBox({
       run: () => discard.mutate({ task: t.id }, { onError: sayRefusal }),
     },
   ];
-  /** Every upload is named in the text by its id: `files` takes only paths on the daemon's machine, which a browser upload has none of. */
-  const uploads = (ids: string[]) => {
-    const known = knownAttachments(ids);
-    return ids.map((id) => ({ id, name: known.find((a) => a.id === id)?.name ?? '' }));
-  };
   const send = (body: string, ids: string[] = []) => {
     if (backing) {
-      const note = withImages(toRefs(dir, body), uploads(ids));
+      const note = withImages(toRefs(dir, body), namedUploads(ids));
       verdict.sendBack(note);
       closeSendBack();
       return;
@@ -192,7 +186,7 @@ export function CommentBox({
     add
       .mutateAsync({
         task: t.id,
-        text: withImages(toRefs(dir, body), uploads(ids)),
+        text: withImages(toRefs(dir, body), namedUploads(ids)),
         ...(reply?.id != null ? { reply: reply.id } : {}),
         ...(to ? { owner: to } : {}),
       })
@@ -235,7 +229,7 @@ export function CommentBox({
             ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button), shortcut: 'task.giveBack' }
             : undefined
         }
-        locked={back.pending || (backing && lost)}
+        locked={busy || back.pending || (backing && lost)}
         focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
         above={
           backing ? (

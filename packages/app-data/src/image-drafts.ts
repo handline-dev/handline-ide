@@ -113,12 +113,27 @@ export function useImageDrafts({
     live.clear();
     held.set({ drafts: [] });
   };
+  /** Empties the box of its uploads, all of them up, with nothing dropped: `back` puts them in again before any added since. */
+  const takeOut = () => {
+    const { drafts: out } = held.get();
+    const was = [...live];
+    live.clear();
+    held.set({ drafts: [] });
+    return {
+      sources: was.map(([key, l]) => ({ key, ...l.src })),
+      back: () => {
+        was.forEach(([key, l]) => live.set(key, l));
+        held.set((s) => ({ drafts: [...out, ...s.drafts] }));
+      },
+    };
+  };
   return {
     drafts,
     add,
     retry,
     remove,
     clear,
+    takeOut,
     /** How many it holds at this moment, between renders too. */
     now: () => held.get().drafts.length,
     /** Uploaded in full: the ids to name in the text. */

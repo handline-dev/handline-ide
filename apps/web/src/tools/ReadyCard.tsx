@@ -4,11 +4,22 @@ import { useState } from 'react';
 import { PicturesViewer } from '#src/chat/MessageImages.tsx';
 import { PictureThumb } from '#src/tools/Review.tsx';
 import { ChangesButton } from '#src/tools/TaskCode.tsx';
+import type { BoxNote } from '#src/tools/boxNote.ts';
 import { Verdict } from '#src/tools/Verdict.tsx';
 import { openSendBack } from '@handline/app-data';
 
 /** `pictures` is false when the ask's row is the comment itself, which draws them. */
-export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonNullable<TaskDetail['review']>; pictures: boolean }) {
+export function ReadyCard({
+  t,
+  review,
+  pictures,
+  boxNote,
+}: {
+  t: TaskDetail;
+  review: NonNullable<TaskDetail['review']>;
+  pictures: boolean;
+  boxNote: BoxNote | null;
+}) {
   const [open, setOpen] = useState<string | null>(null);
   const files = pictures ? (t.comments.find((m) => m.id === review.comment)?.files ?? []) : [];
   const shown = files.filter((f) => f.kind === 'image');
@@ -29,7 +40,7 @@ export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonN
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ChangesButton task={t.id} />
-        <Verdict t={t} bare onSendBack={() => openSendBack(t.id)} approveLook="secondary" />
+        <Verdict t={t} bare onSendBack={() => openSendBack(t.id)} approveLook="secondary" boxNote={boxNote} />
       </div>
     </div>
   );

@@ -73,3 +73,24 @@ it('a Send back that went drops the words of an Approve taken back before it', a
   await act(async () => leave());
   await until(() => stub.count('task.redo') === 1 && v.get().keptNote('approve') === undefined, 'the send back');
 });
+
+it('an Approve with words says once whether they went: not after an Undo or a refusal', async () => {
+  let no = true;
+  const { v } = await screen((m) => {
+    if (m === 'task.ok' && no) throw refuse('a newer result came');
+    return {};
+  });
+  const undone = vi.fn();
+  const sent = vi.fn();
+  await act(async () => v.get().approveWith('good', { undone, sent }));
+  await act(async () => offers[0].undo());
+  expect(undone).toHaveBeenCalledOnce();
+  await act(async () => v.get().approveWith('good', { undone, sent }));
+  await act(async () => leave());
+  await until(() => undone.mock.calls.length === 2, 'the refusal');
+  no = false;
+  await act(async () => v.get().approveWith('good', { undone, sent }));
+  await act(async () => leave());
+  await until(() => sent.mock.calls.length, 'the approve');
+  expect(undone).toHaveBeenCalledTimes(2);
+});
