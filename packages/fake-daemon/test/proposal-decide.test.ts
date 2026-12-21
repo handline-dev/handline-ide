@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RpcError } from '@handline/client';
+import type { ForYouOpened, Notice } from '@handline/contract';
 import { applySeeds } from '#src/seeds.ts';
 import { setup } from '#src/helpers.ts';
 
@@ -9,7 +10,7 @@ test('proposal.decide refuses an approve without the subject proposal.list showe
   applySeeds(daemon, 'proposals');
   await client.start();
   const { proposals } = await client.call('proposal.list', {});
-  const [a, b] = proposals;
+  const [a, b] = proposals.filter((p) => p.kind !== 'run');
   await assert.rejects(
     client.call('proposal.decide', { proposal: a.id, decision: 'approve' }),
     (e: RpcError) => e.code === 'bad_request' && /names the subject/.test(e.message),
@@ -26,12 +27,41 @@ test('proposal.decide refuses an approve without the subject proposal.list showe
   client.close();
 });
 
+test('proposal notices identify the listed subject for a command and omit it when approval needs details', async (t) => {
+  const { client, daemon } = setup();
+  t.after(() => client.close());
+  applySeeds(daemon, 'proposal-context,proposal-secret-asks');
+  await client.start();
+  const { proposals } = await client.call('proposal.list', {});
+  const notices = new Map(
+    daemon.log
+      .after(0)!
+      .filter((event) => event.type === 'for_you.opened' && event.data.notice)
+      .map((event) => [String((event.data.notice as Notice).id), event.data as ForYouOpened] as const),
+  );
+  const command = proposals.find((p) => p.kind === 'run')!;
+  const opened = notices.get(`proposal:${command.id}`)!;
+  const notice = opened.notice!;
+  assert.equal(opened.item.id, String(command.id));
+  assert.equal(opened.count, 1);
+  assert.equal(notice.subject, command.subject);
+  const beforeApproval = daemon.log.head;
+  await client.call('proposal.decide', { proposal: command.id, decision: 'approve', subject: notice.subject });
+  assert.ok(daemon.log.after(beforeApproval)!.some((event) => event.type === 'for_you.closed' && event.data.withdraw === notice.id));
+  for (const kind of ['context', 'bundle', 'secret']) {
+    const proposal = proposals.find((p) => p.kind === kind)!;
+    const restricted = notices.get(`proposal:${proposal.id}`)!.notice!;
+    assert.equal(restricted.kind, 'allow');
+    assert.equal(Object.hasOwn(restricted, 'subject'), false, kind);
+  }
+});
+
 test('the proposal-context seed lists a context change with its file before and after, and a bundle with a change per step', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'proposal-context');
   await client.start();
   const { proposals } = await client.call('proposal.list', {});
-  const [ctx, bundle] = proposals;
+  const [ctx, bundle] = proposals.filter((p) => p.kind === 'context' || p.kind === 'bundle');
   const role = ctx.changes![0];
   assert.equal(role.file, 'role');
   assert.ok(role.before && role.after && role.before !== role.after);
@@ -47,7 +77,7 @@ test('decided context changes keep the text in force at the time', async () => {
   applySeeds(daemon, 'proposal-context');
   await client.start();
   const list = async () => (await client.call('proposal.list', {})).proposals;
-  const [first] = await list();
+  const first = (await list()).find((p) => p.kind === 'context')!;
   const role = first.changes![0];
   const rejected = daemon.script.proposals.raise({
     id: 920,
@@ -72,7 +102,7 @@ test('open and rejected rules proposals omit the previous text for an absent age
   applySeeds(daemon, 'proposal-context');
   await client.start();
   const list = async () => (await client.call('proposal.list', {})).proposals;
-  const [seed] = await list();
+  const seed = (await list()).find((p) => p.kind === 'context')!;
   const agent = seed.changes![0].agent;
   const raiseRules = (id: number, target: string, after: string) => {
     const diff = `replace rules of ${target}`;

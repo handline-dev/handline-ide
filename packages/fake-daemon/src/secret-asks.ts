@@ -37,7 +37,7 @@ export function refuseApprove(p: Proposal): void {
 }
 
 /** Whether an ask adds a secret, so only its values answer it; one that only moves and deletes kept ones is answered by an Allow. */
-const givesValue = (p: Proposal): boolean => !!p.secret?.names.some((n) => n.op === 'add');
+export const givesValue = (p: Proposal): boolean => !!p.secret?.names.some((n) => n.op === 'add');
 
 const gate = (g: string, msg: string, proposal: Proposal) => new Failure('refused', msg, { reason: msg, gate: g, proposal });
 

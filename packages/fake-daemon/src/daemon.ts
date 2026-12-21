@@ -155,7 +155,7 @@ export class FakeDaemon {
     for (const fx of AGENTS) this.sessions.set(fx.name, newSession(fx, this.iso()));
     this.structure('handline.auditor'); // one agent played as a structured session, for the views and tests of one
     seedChat(this.chat, this.iso());
-    seedNotices((topic, type, f) => this.emit(topic, type, f), this.iso());
+    seedNotices((topic, type, f) => this.emit(topic, type, f), this.iso(), this.script.proposals);
     this.seeded = true;
   }
 

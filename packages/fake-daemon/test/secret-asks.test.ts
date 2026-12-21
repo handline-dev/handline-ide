@@ -9,7 +9,7 @@ test('a secret ask is answered with its values: a missing one is refused, an app
   applySeeds(daemon, 'proposal-secret-asks');
   await client.start();
   const list = async () => (await client.call('proposal.list', {})).proposals;
-  const [ask, partly] = await list();
+  const [ask, partly] = (await list()).filter((p) => p.kind === 'secret');
   assert.deepEqual(
     partly.secret?.names.map((n) => [n.name, !!n.kept_at]),
     [

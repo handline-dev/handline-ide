@@ -67,12 +67,13 @@ test('inbox-terminal and proposals come through the ordinary methods', async () 
   const inbox = await client.call('inbox.list', {});
   assert.ok(inbox.items.some((i) => i.fix === 'open_terminal' && i.agent));
   const { proposals } = await client.call('proposal.list', {});
+  const raised = proposals.slice(1);
   assert.deepEqual(
-    proposals.map((p) => p.kind),
+    raised.map((p) => p.kind),
     ['add', 'settings', 'retire', 'run', 'run', 'run', 'run', 'run', 'run', 'sandbox', 'rules'],
   );
-  assert.equal(proposals[0].asked?.team, 'Builders');
-  assert.equal(proposals[1].asked?.sets?.model, 'opus');
+  assert.equal(raised[0].asked?.team, 'Builders');
+  assert.equal(raised[1].asked?.sets?.model, 'opus');
   client.close();
 });
 

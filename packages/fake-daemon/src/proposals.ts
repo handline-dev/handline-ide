@@ -6,6 +6,7 @@ import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER, PEOPLE } from '#src/names.ts';
+import { proposalNotice } from '#src/notices.ts';
 import { refuseApprove, SECRET_ASK_HANDLERS, withKept } from '#src/secret-asks.ts';
 import { HANG_PLACE_CHANGED } from '#src/officehang.ts';
 import { closeWindow, proposalRun, runEvidence } from '#src/runwindows.ts';
@@ -41,7 +42,7 @@ export class FakeProposals {
     this.shells = shells;
   }
   /** A proposal an agent raised: stored open and announced on the proposals topic. */
-  raise(p: Partial<Proposal> & { id: number; title: string; diff: string }): Proposal {
+  raise(p: Partial<Proposal> & { id: number; title: string; diff: string }, seedNoticeCount?: number): Proposal {
     if (this.proposals.some((x) => x.id === p.id)) throw new Error(`proposal ${p.id} is already raised`);
     const full: Proposal = {
       agent: 'handline.x',
@@ -54,10 +55,31 @@ export class FakeProposals {
     full.subject ||= digest(full);
     this.proposals.push(full);
     this.host.emit('proposals', 'proposal.raised', { agent: full.agent, title: full.title, data: { proposal: told(this.view(full)) } });
-    this.host.emit('for_you', 'for_you.opened', { title: full.title, data: { kind: 'proposal', id: String(full.id) } });
+    const id = String(full.id);
+    const item = {
+      kind: 'proposal',
+      id,
+      task: full.task ?? null,
+      agent: full.requested_by ?? full.agent,
+      need: 'proposal',
+      title: full.title,
+      since: full.created,
+    };
+    this.host.emit('for_you', 'for_you.opened', {
+      title: full.title,
+      data: {
+        kind: 'proposal',
+        id,
+        item,
+        ...(full.state === 'open' && { notice: proposalNotice(full) }),
+        // After startup, carryRequests fills in the count from Requests.
+        ...(seedNoticeCount !== undefined && { count: seedNoticeCount }),
+      },
+    });
     return full;
   }
   settle({ p, state, error = null, note }: { p: Proposal; state: string; error?: string | null; note?: string }) {
+    const wasOpen = WAITING.has(p.state);
     if (state === 'approved' || state === 'rejected') this.settleContext(p, state === 'approved');
     if (state === 'withdrawn') p.changes?.forEach((change) => delete change.before);
     p.state = state;
@@ -66,7 +88,11 @@ export class FakeProposals {
     p.settled = this.host.iso();
     this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(p) } });
     // Out of the founder's waiting rows, as the daemon's watcher tells it.
-    if (!WAITING.has(state)) this.host.emit('for_you', 'for_you.closed', { title: p.title, data: { kind: 'proposal', id: String(p.id) } });
+    if (!WAITING.has(state))
+      this.host.emit('for_you', 'for_you.closed', {
+        title: p.title,
+        data: { kind: 'proposal', id: String(p.id), ...(wasOpen && { withdraw: `proposal:${p.id}` }) },
+      });
   }
   /** Run proposal p was answered or withdrawn: the turn it put on its task comes off and the task goes back to its agent, as the daemon. */
   endRunTurn(p: Proposal, text = ''): boolean {
