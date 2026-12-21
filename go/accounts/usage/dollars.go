@@ -117,8 +117,9 @@ type DollarSample struct {
 
 // DollarPace is the pooled dollar samples, oldest first, across every account.
 type DollarPace struct {
-	At      int64          `json:"at"`
-	Samples []DollarSample `json:"samples"`
+	At               int64          `json:"at"`
+	Samples          []DollarSample `json:"samples"`
+	FreshStartTokens *int64         `json:"fresh_start_tokens,omitempty"`
 }
 
 // Rate is what one agent of model spends per minute of work: the median of the latest Keep samples of its model's family (an alias such
@@ -171,7 +172,7 @@ func pricedColsOf(t string) string {
 	return strings.Join(cols, ", ")
 }
 
-// RefreshDollarPace recomputes the dollar samples from the last PaceWindowS of calls and keeps them, at most every RefreshEveryS.
+// RefreshDollarPace keeps the dollar samples and fresh session median from the last PaceWindowS of calls, at most every RefreshEveryS.
 func (e *Env) RefreshDollarPace(q db.Q, now int64, force bool) error {
 	if !force {
 		if p, err := LoadDollarPace(q); err != nil || now-p.At < RefreshEveryS {
@@ -182,7 +183,11 @@ func (e *Env) RefreshDollarPace(q db.Q, now int64, force bool) error {
 	if err != nil {
 		return err
 	}
-	p := DollarPace{At: now, Samples: []DollarSample{}}
+	fresh, err := freshFirstCall(q, now-PaceWindowS)
+	if err != nil {
+		return err
+	}
+	p := DollarPace{At: now, Samples: []DollarSample{}, FreshStartTokens: &fresh}
 	for agent, calls := range by {
 		_, effort, _ := e.kindOf(agent)
 		for _, s := range Stretches(calls) {

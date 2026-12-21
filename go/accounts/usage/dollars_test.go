@@ -235,3 +235,44 @@ func TestTheDollarPaceIsReadFromTheChargedCallsAtMostEveryTenMinutes(t *testing.
 		t.Fatalf("not refreshed after ten minutes: %+v", p.Samples)
 	}
 }
+
+func TestFreshStartCostUsesTheMedianFromTheLastDollarPaceRefresh(t *testing.T) {
+	env, query, now := ownerEnv(t)
+	if err := db.SetMeta(query, dollarPaceMeta, `{"at":1,"samples":[]}`); err != nil {
+		t.Fatal(err)
+	}
+	checkStart := func(want int64) {
+		t.Helper()
+		costs, err := env.LoadCosts(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := costs.StartTokens("new-agent"); got != want {
+			t.Fatalf("start tokens = %d, want %d", got, want)
+		}
+	}
+	refresh := func(at int64) {
+		t.Helper()
+		const force = false
+		if err := env.RefreshDollarPace(query, at, force); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for index := int64(1); index <= MinSamples; index++ {
+		session := string(rune('a' + index))
+		call := Call{Session: session, Req: "first", TS: *now - 5, Model: "claude-haiku-5-5", Tokens: Tokens{Inp: index * 1000}}
+		if err := saveCalls(query, "gamma", "", []Call{call}, fixed(map[string]Charge{session: {Agent: "a"}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkStart(FreshStartTokens)
+	refresh(*now)
+	checkStart(3000)
+	if _, err := query.Exec("DELETE FROM token_calls"); err != nil {
+		t.Fatal(err)
+	}
+	refresh(*now + RefreshEveryS - 1)
+	checkStart(3000)
+	refresh(*now + RefreshEveryS)
+	checkStart(FreshStartTokens)
+}

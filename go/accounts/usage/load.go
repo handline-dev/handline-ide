@@ -124,9 +124,9 @@ func (e *Env) LoadCosts(q db.Q) (*Costs, error) {
 	if err != nil {
 		return nil, err
 	}
-	fresh, err := freshFirstCall(q, now-PaceWindowS)
-	if err != nil {
-		return nil, err
+	fresh := int64(FreshStartTokens)
+	if pace.FreshStartTokens != nil {
+		fresh = *pace.FreshStartTokens
 	}
 	return &Costs{pace: pace, factors: factors, kindOf: e.kindOf, now: now, prices: InputPrices, resume: resume, fresh: fresh}, nil
 }
