@@ -7,9 +7,9 @@ import (
 )
 
 // MoveModel is the model of tool to, and its effort, that a move from model of tool own starts on: the one at the place in to's tiers
-// that model has in own's (the last when to's are fewer, the first when model is not among own's), with effort kept when that model
-// takes it, else its default. A tool with no models gives none.
-func MoveModel(models map[string][]agent.Model, own, model, effort, to string) (agent.Model, string, bool) {
+// that model has in own's (the last when to's are fewer, the first when model is not among own's), with the effort the move writes
+// (EffortFor). A tool with no models gives none.
+func MoveModel(home string, models map[string][]agent.Model, own, model, effort, to string) (agent.Model, string, bool) {
 	theirs := tiers(to, models[to])
 	if len(theirs) == 0 {
 		return agent.Model{}, "", false
@@ -19,10 +19,7 @@ func MoveModel(models map[string][]agent.Model, own, model, effort, to string) (
 		place = max(0, slices.IndexFunc(tiers(own, models[own]), func(x agent.Model) bool { return x.Family == m.Family }))
 	}
 	pick := theirs[min(place, len(theirs)-1)]
-	if slices.Contains(pick.Efforts, effort) {
-		return pick, effort, true
-	}
-	return pick, pick.DefaultEffort, true
+	return pick, EffortFor(home, to, pick, effort), true
 }
 
 // tiers is a tool's short list (all its models when none is short), most capable first: Claude Code's by ClaudeFamilies, since its

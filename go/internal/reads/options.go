@@ -127,7 +127,7 @@ func (e *Env) moveModels(agent string, tools []any) []any {
 		if to == own {
 			continue
 		}
-		if m, eff, ok := team.MoveModel(models, own, model, effort, to); ok {
+		if m, eff, ok := team.MoveModel(e.Home, models, own, model, effort, to); ok {
 			out = append(out, map[string]any{"tool": to, "model": m.ID, "effort": eff})
 		}
 	}

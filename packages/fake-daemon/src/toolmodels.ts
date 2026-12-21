@@ -80,7 +80,7 @@ function tiers(tool: string): ToolModel[] {
 }
 
 /** AgentOptions.move_models, as the Go daemon's MoveModel: for each of tools but own, the model at the place in its tiers that model
- * has in own's (the last when it has fewer, the first when model is not among own's), with effort kept when that model takes it. */
+ * has in own's (the last when it has fewer, the first when model is not among own's), with the effort the move writes (effortFor). */
 export function moveModels(
   agent: { own: string; model: string; effort: string },
   tools: string[],
@@ -97,6 +97,6 @@ export function moveModels(
       const theirs = tiers(tool);
       if (!theirs.length) return [];
       const pick = theirs[Math.min(place, theirs.length - 1)];
-      return [{ tool, model: pick.id, effort: pick.efforts.includes(effort) ? effort : pick.default_effort }];
+      return [{ tool, model: pick.id, effort: effortFor(pick.id, effort) }];
     });
 }

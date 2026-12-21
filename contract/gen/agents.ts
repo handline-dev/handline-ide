@@ -245,7 +245,7 @@ export type AgentOptions = {
   tool_models: ToolModel[];
   /** With `agent` only: the tools (vendors) it may move to, its own first; empty when it has no account it may run on. */
   tools?: string[];
-  /** With `agent` only: for each tool in `tools` but its own, the model and effort a move there starts on, for a screen to choose first. The model is the one of the same tier: the agent's model's place among its own tool's short-listed families, most capable first (Claude Code's by family, another tool's in its own list order), taken in that tool's (the last when it has fewer). The effort is the agent's when the model takes it, else the model's default. */
+  /** With `agent` only: for each tool in `tools` but its own, the model and effort a move there starts on, for a screen to choose first. The model is the one of the same tier: the agent's model's place among its own tool's short-listed families, most capable first (Claude Code's by family, another tool's in its own list order), taken in that tool's (the last when it has fewer). The effort is the one the move writes: the agent's when the model takes it or lists none, else the tool's default for a new agent (default_effort_claude, default_effort_codex) when the model takes that, else the model's default. */
   move_models?: {
     /** The tool (vendor). */
     tool: string;
