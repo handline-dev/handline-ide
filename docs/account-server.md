@@ -6,7 +6,7 @@ for its phone. It runs as a Cloudflare Worker with D1 from the private
 server repository; the daemon, the app and the relay are built against this page.
 
 - Production: `https://api.handline.dev`. Staging is a separate worker with its own database; its address is kept in the server repository.
-- Requests and answers are JSON. An error is a 4xx with `{"error": "<code>"}`.
+- API requests and answers are JSON unless a call specifies a browser form or redirect. An API error is a 4xx with `{"error": "<code>"}`.
 - A device call carries `Authorization: Bearer <device key>`; a missing or removed key gets `401 unauthorized`.
 - Times are unix seconds.
 
@@ -23,11 +23,13 @@ login on the account server.
 - Devices: id, cluster, kind (`desktop` or `phone`), whether it is an owner machine, created, last seen, a SHA-256
   of its device key, its public encryption key (X25519, 32 bytes, base64url), and the invited person it is bound to
   (empty for the owner's devices).
+- Account keys: a SHA-256 hash and the account it signs in, until the key is revoked or the account is deleted.
 - Memberships: a person of a cluster other than its owner, by the cluster's own key for that person (the daemon's
   person id, at most 64 of `A-Z a-z 0-9 _ -`) and the account that signed in with their invite. An account may own
   one cluster and be a member of others; a cluster has each person and each account once.
 - Join tickets: a hash, the cluster, 15 minutes.
 - Person invites: a hash, the cluster, the person key, and an expiry (the server's `INVITE_SECONDS`, 7 days).
+  An accepted invite also keeps the account that accepted it until the invite ends. The daily cron deletes expired invites.
 - Plans: state, renewal date and the Stripe subscription behind it. Nothing else of a payment.
 - Relayed bytes per account per day.
 - Device days (`device_days`): account, cluster, device, device kind, day, connects, seconds connected, relayed payload
@@ -36,7 +38,7 @@ login on the account server.
 - IPs seen (`ip_seen`): account, device or the sign-in, IP (`CF-Connecting-IP`), kind (`relay` or `signin`), day. One row
   per device, IP and day. Kept `IP_KEEP_DAYS` days (30), a var of the account Worker.
 - An account's `suspended_at`, set and cleared by the owner of the server by hand.
-- Sign-ins in flight: a browser's session (15 minutes, with no IP or browser string; the sign-in's IP goes to `ip_seen`), a hashed one-time code
+- Sign-ins in flight: a browser's session (60 minutes, with no IP or browser string; the sign-in's IP goes to `ip_seen`), a hashed one-time code
   (3 minutes), a device code (15 minutes).
 
 A daily cron run of the account Worker deletes device days and IPs past their periods; both go with the account
@@ -46,15 +48,61 @@ phone's push address, nor what was sent or when.
 ## Sign-in
 
 Google or GitHub only; no passwords. Sign-in runs on better-auth; the providers call back to
-`https://<host>/auth/callback/{google|github}`. An account needs a verified email. A desktop that signs in becomes an owner machine of its account's
-cluster (the cluster is made at the account's first sign-in); a phone that signs in joins it as a device.
+`https://<host>/auth/callback/{google|github}`. An account needs a verified email. A token call without
+`app` or `invite` signs the main computer in as an owner machine or adds a phone as a device. This call creates
+the account's own cluster if it does not yet exist.
 
-A sign-in that carries a person invite (`"invite"` in the token call below) joins the invited cluster instead: the
-device, desktop or phone, is that person's and not an owner machine, the account becomes the person's membership,
-and no cluster of the account's own is made. The invite and the sign-in code are spent by the call whatever it answers: `400
-invalid_invite` when it is used, expired or unknown, `409 already_member` when the account owns the cluster or is
-in it as another person, or the person is in it as another account. The same account and person coming back with a
-new invite adds a device.
+### Accept a person invite in the browser
+
+The invite page at `https://handline.dev/join/<ticket>` accepts the invite before any app opens.
+The inviter's and cluster's names ride in the original link's fragment. The page keeps them in session storage
+across the provider redirect.
+
+- `GET /v1/browser` with browser credentials answers `{"email","provider"}` for a live browser session, or
+  `204` without one. Only the Handline site's origin may read it with credentials. An existing session can join
+  directly. Otherwise the page offers Google and GitHub.
+- `POST /v1/join` is a form with `ticket` and optional `provider` (`google` or `github`). The server checks
+  the Handline site's `Origin` before acting. With the provider omitted it uses the browser session. For provider
+  sign-in, a short-lived HttpOnly cookie carries the ticket to the callback.
+- One atomic write creates the membership and marks the invite used by the account, without creating a device.
+  A refusal leaves the invite unchanged. While the invite is live, the same account can accept it again
+  successfully. An account that owns the cluster or is in it as another person cannot accept it.
+- The browser returns to `https://handline.dev/join/<ticket>#joined=<cluster id>&email=<email>&provider=<provider>`
+  or `https://handline.dev/join/<ticket>#failed=<code>`. Fragment values are URL-encoded. The failure codes are
+  `invite_used`, `invite_ended`, `already_member`, `cancelled`, `signin_failed`, and `suspended`.
+- The page opens the Mac app with `handline://team/<cluster id>#name=<team name>`. The app uses its Handline
+  account and the cluster id from the link. On a phone, the invite can still go to the phone app for redemption.
+
+### Sign in to the Mac app
+
+1. The app opens `GET /v1/signin?redirect_uri=<loopback>&state=<state>&code_challenge=<challenge>&code_challenge_method=S256&device=<display name>`
+   with the same loopback and PKCE validation described below. The browser offers both providers, or Continue to
+   the app when there is a live browser session. Confirming takes the browser back to the listener with the
+   one-time code and the original state.
+2. `POST /v1/signin/token` with `{"code","code_verifier","app":true}` answers
+   `{"account":{"id","email","provider"},"account_key":"hla_…","clusters":[{"id","owner","person"}]}`.
+   `person` is null for the account's own cluster. The app keeps the account key in its protected store. This
+   sign-in does not make any devices or clusters. An unusable code or verifier answers `400 invalid_grant`.
+3. With `Authorization: Bearer <account key>`, `GET /v1/account` answers the account and clusters.
+   `DELETE /v1/account/key` revokes that key and answers `204`. A missing or revoked key answers
+   `401 unauthorized`. Memberships are listed newest first. App sign-in and account-key calls for a suspended
+   account answer `403 suspended`.
+4. The app opens the cluster named by the link. Without a link, it uses the newest membership, then its own
+   cluster if there are no memberships. If the account has no matching cluster, the app shows “No team on this account.” `POST /v1/clusters/<id>/devices` with the account key and `{"kind","enc_pub"}`
+   returns the device grant below. The account must belong to the cluster. A member's grant binds the device
+   to their person key. An owner signing in this way receives `owner:false, person:null` and an existing owner
+   machine approves the new device separately. A person's first device can continue at once. A later device waits
+   for approval by one of that person's existing devices. An inaccessible cluster answers `404 not_found` and an
+   invalid body answers `400 invalid_request`. Repeating the same registration with the same account key, cluster,
+   and `enc_pub` recovers the same device id and key while that device exists. The app keeps `enc_pub` across retries.
+
+### Sign in with an invite on a phone or an older app
+
+A sign-in that carries `"invite"` in the token call joins the invited cluster: the account becomes the person's
+membership, its device is bound to that person, and no cluster of the account's own is made. The same atomic
+write creates the device and records the successful use. The sign-in code is still spent if the call fails.
+An unknown, expired or used invite answers `400 invalid_invite`. The phone's QR pairing flow uses its existing tickets. An account that owns the cluster
+or is in it as another person, or a person already bound to another account, gets `409 already_member`.
 
 ### A desktop with a browser (loopback, RFC 8252)
 
@@ -86,12 +134,13 @@ new invite adds a device.
 
 ```json
 {
-  "account": { "id": "…", "email": "…" },
+  "account": { "id": "…", "email": "…", "provider": "google" },
   "cluster": "…",
   "device": { "id": "…", "key": "hld_…", "owner": true, "person": null }
 }
 ```
 
+When the provider is known, `account.provider` is `google` or `github`.
 `person` is the person key of an invited sign-in's device, else `null`.
 
 The device key is shown once and kept in the protected store. A used, expired or unknown code is
@@ -108,9 +157,12 @@ The device key is shown once and kept in the protected store. A used, expired or
 | `POST /v1/tickets` | owner | | `201 {"ticket", "expires_at"}`, 15 minutes |
 | `POST /v1/tickets/redeem` | anyone with the ticket | `{"ticket"}` | `{"cluster", "token", "expires_at"}`; once, else `400 invalid_ticket` |
 | `POST /v1/invites` | owner | `{"person"}` | `201 {"ticket", "expires_at"}` |
-| `GET /v1/members` | owner | | `{"members": [{"person", "created_at"}], "seats"}` |
+| `GET /v1/members` | owner | | `{"members": [{"person", "created_at", "email", "provider"}], "seats"}` |
 | `DELETE /v1/members/{person}` | owner | | `204`, and the person's devices and open invites in the cluster end; `404 not_found` when it has none |
 | `DELETE /v1/membership` | a member's device | | `204`: the person leaves, and their devices, this one too, and open invites in the cluster end; `403 forbidden` from an owner machine |
+
+A member's `provider` is `google` or `github` when recorded by the accepting sign-in. For older memberships
+where the accepting provider could not be recovered, it is null.
 
 A call an owner machine alone may make gets `403 forbidden` from another device.
 
