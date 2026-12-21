@@ -11,9 +11,6 @@ import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
 
-/** How many agents a missing login holds: "3 agents wait". */
-export const agentsWait = (n: number) => `${n} ${n === 1 ? 'agent waits' : 'agents wait'}`;
-
 export function AccountWord({ account: a, dim }: { account: Pick<Account, 'vendor' | 'label'>; dim?: boolean }) {
   return (
     <span className={`flex min-w-0 items-center gap-2 text-sm text-fg ${dim ? 'opacity-50' : ''}`}>

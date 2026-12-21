@@ -2,6 +2,7 @@
 // wait for there.
 import type { Account } from '@handline/client';
 import {
+  agentsWait,
   loggedInOn,
   loggingInOn,
   useAccounts,
@@ -22,7 +23,7 @@ import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { agentsWait, CancelLogin, LoginActions } from '#src/usage/LoginNeed.tsx';
+import { CancelLogin, LoginActions } from '#src/usage/LoginNeed.tsx';
 import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
 
 /** This device's rows of Requests: a login its waiting agents need. */

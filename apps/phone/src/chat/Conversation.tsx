@@ -5,6 +5,7 @@ import { ActivityIndicator, Keyboard, StyleSheet, View, type NativeScrollEvent, 
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
 import {
   useAgentDetail,
+  useAgents,
   useChat,
   useChatActions,
   useChatReadMarks,
@@ -19,6 +20,7 @@ import { Composer } from '#src/chat/Composer.tsx';
 import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Row, rowKey } from '#src/chat/Row.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
+import { LoginCard } from '#src/login/LoginCard.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
 import { FilesOf } from '#src/ui/Markdown.tsx';
@@ -41,8 +43,9 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   const prompt = useAgentDetail(agent).data?.prompt;
   const a = usePromptAnswer(agent, prompt ?? NONE);
   const tag = useTagOf()(agent);
+  const need = useAgents().data?.agents.find((x) => x.key === agent)?.needs_login;
   // One chat whether a prompt stands or not, so its list keeps its place and its box the keyboard.
-  if (!prompt) return <Talk agent={agent} />;
+  if (!prompt) return <Talk agent={agent} answer={need ? <LoginCard need={need} /> : undefined} />;
   const ask = (
     <View style={s.row}>
       <PromptAsk p={prompt} a={a} />
@@ -59,7 +62,7 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   );
 }
 
-/** `answer` stands above the box; `placeholder` names the box while it answers a question. */
+/** `answer`, the prompt's buttons or the login the agent waits for, stands above the box; `placeholder` names the box while it answers a question. */
 function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: ReactNode; answer?: ReactNode; placeholder?: string }) {
   const chat = useChat(agent);
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);

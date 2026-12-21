@@ -27,6 +27,11 @@ export function show(t: Toast): () => void {
   };
 }
 
+/** Takes a notice away, for what is told in another place; an offer to undo stays. */
+export function hush(): void {
+  if (!shown?.undo) set(null);
+}
+
 const NOTICE_MS = 5000;
 export function notice(label: string): void {
   if (!label) return;

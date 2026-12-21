@@ -8,6 +8,7 @@ import { First } from '#src/join/First.tsx';
 import { Invite } from '#src/join/Invite.tsx';
 import { Paste } from '#src/join/Paste.tsx';
 import { Scan } from '#src/join/Scan.tsx';
+import { Login } from '#src/login/Login.tsx';
 import { Item } from '#src/requests/Item.tsx';
 import { Settings } from '#src/settings/Settings.tsx';
 import { FileScreen } from '#src/task/FileScreen.tsx';
@@ -16,6 +17,15 @@ import { useTheme } from '#src/ui/theme.ts';
 import { Viewer } from '#src/ui/Viewer.tsx';
 
 const Stack = createNativeStackNavigator<Screens>();
+
+/** A sheet as high as what it holds. */
+const SHEET = {
+  headerShown: false,
+  presentation: 'formSheet',
+  sheetAllowedDetents: 'fitToContents',
+  sheetGrabberVisible: true,
+  sheetCornerRadius: 28,
+} as const;
 
 /** `joined`: a cluster is shown; without one there are only the ways to join. `ready` runs once a screen can be opened. */
 export function Navigator({ joined, ready }: { joined: boolean; ready: () => void }) {
@@ -52,6 +62,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
               component={Viewer}
               options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }}
             />
+            <Stack.Screen name="Login" component={Login} options={SHEET} />
             <Stack.Screen name="Settings" component={Settings} options={{ headerShown: false, presentation: 'modal' }} />
           </>
         ) : (
@@ -63,29 +74,8 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
           // The scanner must be presented above the Settings modal when the phone is already joined.
           options={{ headerShown: false, presentation: joined ? 'fullScreenModal' : 'card', statusBarStyle: 'light' }}
         />
-        <Stack.Screen
-          name="Paste"
-          component={Paste}
-          options={{
-            headerShown: false,
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.28],
-            sheetGrabberVisible: true,
-            sheetCornerRadius: 28,
-          }}
-        />
-        <Stack.Screen
-          name="Invite"
-          getId={({ params }) => params.link}
-          component={Invite}
-          options={{
-            headerShown: false,
-            presentation: 'formSheet',
-            sheetAllowedDetents: 'fitToContents',
-            sheetGrabberVisible: true,
-            sheetCornerRadius: 28,
-          }}
-        />
+        <Stack.Screen name="Paste" component={Paste} options={{ ...SHEET, sheetAllowedDetents: [0.28] }} />
+        <Stack.Screen name="Invite" getId={({ params }) => params.link} component={Invite} options={SHEET} />
       </Stack.Navigator>
     </NavigationContainer>
   );

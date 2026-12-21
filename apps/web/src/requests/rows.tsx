@@ -1,5 +1,5 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
-import { useLoginNeed, useNameOf, useProposalWords, useRead, useWrite, type LoginNeed } from '@handline/app-data';
+import { agentsWait, useLoginNeed, useNameOf, useProposalWords, useRead, useWrite, type LoginNeed } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { askerName, pickGroup, turnRow, type Picked } from '@handline/app-core/requests';
 import type { HardDrive } from 'lucide-react';
@@ -36,7 +36,7 @@ import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
 import { OpenPage } from '#src/tools/OpenPage.tsx';
-import { agentsWait, LoginActions } from '#src/usage/LoginNeed.tsx';
+import { LoginActions } from '#src/usage/LoginNeed.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { AskLine, RunLine } from '#src/requests/RunLine.tsx';
 

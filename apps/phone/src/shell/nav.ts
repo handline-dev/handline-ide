@@ -1,6 +1,7 @@
 // The screens of the app and what each takes, with the links that open one from outside.
 import { createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native';
 import { Linking } from 'react-native';
+import type { LoginNeed } from '@handline/app-data';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 
 // A type, as React Navigation asks: an interface is not a param list to it.
@@ -21,6 +22,8 @@ export type Screens = {
   Paste: { link?: string } | undefined;
   /** A person invite link, as `inviteLinkOf` gives it. */
   Invite: { link: string };
+  /** The login a device misses. */
+  Login: { need: LoginNeed };
 };
 
 declare global {

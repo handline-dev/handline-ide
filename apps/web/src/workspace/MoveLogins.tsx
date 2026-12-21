@@ -1,8 +1,8 @@
 // In the Move window, the logins the picked device misses: a row each, ticked at first, and their run one after another in the window.
-import { loggedInOn, toolName, useAccounts, useMoveLoginNeeds, useRead } from '@handline/app-data';
+import { agentsWait, loggedInOn, toolName, useAccounts, useMoveLoginNeeds, useRead } from '@handline/app-data';
 import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { AccountPick, AccountWord, agentsWait } from '#src/usage/LoginNeed.tsx';
+import { AccountPick, AccountWord } from '#src/usage/LoginNeed.tsx';
 import { useLoginSteps } from '#src/usage/LoginSteps.tsx';
 import { loggedIn, nextLogin, notLoggedIn, rowsOf, settled, type LoginRow } from '#src/workspace/moveLogins.ts';
 

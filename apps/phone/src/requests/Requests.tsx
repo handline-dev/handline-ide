@@ -1,12 +1,24 @@
 import { useNavigation } from '@react-navigation/native';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { KeyRound } from 'lucide-react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { askerName, turnKey, waitingMark } from '@handline/app-core/requests';
 import { agoOrDate, findImageRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
-import { showMoreDecided, useDirectory, useNameOf, useProposalWords, useRequests, useTask } from '@handline/app-data';
+import {
+  agentsWait,
+  showMoreDecided,
+  useDirectory,
+  useLoginNeed,
+  useNameOf,
+  useProposalWords,
+  useRequests,
+  useTask,
+  type LoginNeed,
+} from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { RequestsDecision, RequestsViewRow } from '@handline/client';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
 import { DecidedHeading, decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
+import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
@@ -37,7 +49,8 @@ export function Requests() {
       keyExtractor={keyOf}
       renderItem={({ item }) => {
         if (item === 'heading') return <DecidedHeading />;
-        return 'row' in item ? <Row p={item.row} /> : <DecidedRow d={item.decided} />;
+        if (!('row' in item)) return <DecidedRow d={item.decided} />;
+        return item.row.login_need ? <LoginRow p={item.row} need={item.row.login_need} /> : <Row p={item.row} />;
       }}
       ListHeaderComponent={r.loaded && !r.turn.length ? <AllAnswered /> : undefined}
       ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
@@ -115,6 +128,50 @@ function Row({ p }: { p: RequestsViewRow }) {
   );
 }
 
+/** A login agents wait for on a device. Its sheet opens from the row or its button: there is no page in between. */
+function LoginRow({ p, need }: { p: RequestsViewRow; need: LoginNeed }) {
+  const nav = useNavigation();
+  const theme = useTheme();
+  const { missing, accounts, running, failed, offline } = useLoginNeed(need);
+  const only = need.accounts.length === 1 ? accounts.at(0)?.label : undefined;
+  return (
+    <Pressable
+      accessible={false}
+      disabled={!!running || !!offline}
+      onPress={() => nav.navigate('Login', { need })}
+      style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
+    >
+      <View style={[s.key, { backgroundColor: theme.raised }]}>
+        <KeyRound size={18} color={theme.ink} />
+      </View>
+      <View style={s.words}>
+        <Txt kind="head">{missing}</Txt>
+        <Txt kind="sub" tone="muted">
+          {[only, agentsWait(p.agents?.length ?? 0)].filter(Boolean).join(' · ')}
+        </Txt>
+        {failed && (
+          <Txt kind="sub" tone="block">
+            {failed}
+          </Txt>
+        )}
+        <View style={s.act}>
+          {running ? (
+            <View style={s.running}>
+              <ActivityIndicator size="small" />
+              <Txt tone="muted" style={s.fill}>
+                Logging in
+              </Txt>
+              <CancelLogin account={running} />
+            </View>
+          ) : (
+            <LoginButton need={need} />
+          )}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 /** Up to three of the pictures it is asked with. A finished task's are its comment's, which only the task itself lists. */
 function RowPictures({ p }: { p: RequestsViewRow }) {
   if (p.need === 'approval' && p.task !== null) return <ReadyPictures task={p.task} />;
@@ -138,4 +195,8 @@ const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
   mark: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 },
   pictures: { paddingTop: 6 },
+  key: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  act: { paddingTop: 8, gap: 6 },
+  running: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 50 },
+  fill: { flex: 1 },
 });

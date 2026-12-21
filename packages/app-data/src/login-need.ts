@@ -8,6 +8,9 @@ import { useData } from '#src/provider.ts';
 import { useAccounts, useAgents, useRead } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
+/** How many agents a missing login holds: "3 agents wait". */
+export const agentsWait = (n: number): string => `${n} ${n === 1 ? 'agent waits' : 'agents wait'}`;
+
 export type LoginNeed = NonNullable<AgentView['needs_login']>;
 /** An account and where it is to be logged in, the daemon's own machine when `machine` is left out. `account` left out: a new one of that tool is added first. */
 export type LoginAim = { account?: string; vendor: string; machine?: string };
@@ -53,10 +56,14 @@ export function useLoginNeed(need: LoginNeed) {
   const running = there.find(loginRunning);
   const failed = there.find((a) => a.login?.state === 'failed')?.login;
   const what = `${toolName(need.vendor)} ${need.accounts.length ? 'login' : 'account'}`;
+  const missing = `${name} needs a ${what}`;
   return {
+    device: name,
     accounts,
     running,
-    title: running ? `Logging in to ${running.label} on ${name}` : `${name} needs a ${what}`,
+    title: running ? `Logging in to ${running.label} on ${name}` : missing,
+    /** The title where the running login is told in its own line. */
+    missing,
     /** The same where the device is already named. */
     needs: running ? `Logging in to ${running.label}` : `Needs a ${what}`,
     /** Why no login can start there now. */
@@ -65,14 +72,15 @@ export function useLoginNeed(need: LoginNeed) {
   };
 }
 
-/** Starts a login, adding the account first when none is named. Rejects when the daemon refuses, which the write has told by then. */
+/** Starts a login, adding the account first when none is named: `added` is told its name, for a retry when its login is then refused. Rejects when the daemon refuses, which the write has told by then. */
 export function useLoginStart() {
   const add = useWrite('account.add', 'new');
   const login = useWrite('account.login');
   return {
     busy: add.isPending || login.isPending,
-    start: async ({ account, vendor, machine }: LoginAim): Promise<LoginStarted> => {
+    start: async ({ account, vendor, machine }: LoginAim, added?: (name: string) => void): Promise<LoginStarted> => {
       const name = account ?? (await add.mutateAsync({ vendor })).account;
+      if (!account) added?.(name);
       return { account: name, started: await login.mutateAsync({ account: name, machine }) };
     },
   };
