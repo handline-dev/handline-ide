@@ -4,8 +4,29 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/access"
 )
+
+func TestCodexPermissionCardKeepsAllowAndDenyForRepeatCommands(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	teamtest.Set(t, e.Home, "backend", "vendor", "codex")
+	for _, choice := range []string{"deny", "allow"} {
+		call, block := ask(t, e, "npm test")
+		prompt := openPrompt(t, e, backendKey(e))
+		if block.Detail["vendor"] != "codex" || !slices.Equal(optionKeys(prompt), []string{"allow", "deny"}) {
+			t.Fatalf("Codex permission card: %v", prompt)
+		}
+		_ = refusal(t, mustErr(e.answer(asOwner(), map[string]any{"agent": backendKey(e), "prompt": block.Fingerprint, "choice": "always"})), "bad_request")
+		if _, err := answers(e, block.Fingerprint, choice); err != nil {
+			t.Fatal(err)
+		}
+		if result := reply(t, call); result["behavior"] != choice || result["rule"] != nil {
+			t.Fatalf("%v", result)
+		}
+	}
+}
 
 // askCmd calls permission.ask for a Bash command, and waits until it is the open prompt.
 func askCmd(t *testing.T, e *Env, command string) (<-chan asked, *Block) {

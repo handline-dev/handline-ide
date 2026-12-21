@@ -10,16 +10,23 @@ import (
 )
 
 // Wanted are the hook events Handline installs for codex: a session's start, a turn's edges (Interrupt is codex's Esc, which `hl hook`
-// takes as a Stop), and the tool guard. Approvals (PermissionRequest) stay for the person at the terminal.
-var Wanted = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "Interrupt"}
+// takes as a Stop), the tool guard, and the permission questions answered by the owner.
+var Wanted = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "Interrupt"}
 
-// The PreToolUse hook waits for a workspace's land_check (cmd/hl landCheckLimit, 25 minutes); every other one gets 10 seconds.
+// PermissionRequest waits up to an hour for the owner, and PreToolUse waits for a workspace's land_check.
 func hookTimeoutS(event string) int {
-	if event == "PreToolUse" {
+	switch event {
+	case "PermissionRequest":
+		return 3600 + 60
+	case "PreToolUse":
 		return 25*60 + 60
+	default:
+		return 10
 	}
-	return 10
 }
+
+// These approval inputs carry a command the owner can read on the card. MCP approvals use their native dialog.
+const permissionMatcher = "^(Bash|apply_patch)$"
 
 // Hooks is the hooks.json every codex account's CODEX_HOME links to (team.sharedItems), under the program's home. Handline owns the
 // whole file: a codex account's home is Handline's, never the person's ~/.codex.
@@ -41,7 +48,8 @@ type command struct {
 }
 
 type group struct {
-	Hooks []command `json:"hooks"`
+	Matcher string    `json:"matcher,omitempty"`
+	Hooks   []command `json:"hooks"`
 }
 
 type file struct {
@@ -63,6 +71,9 @@ func (h Hooks) Missing() bool {
 		if len(gs) != 1 || len(gs[0].Hooks) != 1 || !strings.HasSuffix(gs[0].Hooks[0].Command, " hook "+ev) || gs[0].Hooks[0].Timeout != hookTimeoutS(ev) {
 			return true
 		}
+		if ev == "PermissionRequest" && gs[0].Matcher != permissionMatcher {
+			return true
+		}
 	}
 	return false
 }
@@ -72,7 +83,11 @@ func (h Hooks) Missing() bool {
 func (h Hooks) Install(exe string) error {
 	f := file{Hooks: map[string][]group{}}
 	for _, ev := range Wanted {
-		f.Hooks[ev] = []group{{Hooks: []command{{Type: "command", Command: exe + " hook " + ev, Timeout: hookTimeoutS(ev)}}}}
+		entry := group{Hooks: []command{{Type: "command", Command: exe + " hook " + ev, Timeout: hookTimeoutS(ev)}}}
+		if ev == "PermissionRequest" {
+			entry.Matcher = permissionMatcher
+		}
+		f.Hooks[ev] = []group{entry}
 	}
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {

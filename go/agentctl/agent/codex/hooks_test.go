@@ -28,13 +28,18 @@ func TestInstallWritesEveryWantedHookAndMissingSeesItWhole(t *testing.T) {
 	if got := f.Hooks["PreToolUse"][0].Hooks[0]; got != (command{Type: "command", Command: "/bin/hl hook PreToolUse", Timeout: 25*60 + 60}) {
 		t.Fatalf("%+v", got)
 	}
+	if hooks := f.Hooks["PermissionRequest"]; len(hooks) != 1 || hooks[0].Matcher != "^(Bash|apply_patch)$" || len(hooks[0].Hooks) != 1 ||
+		hooks[0].Hooks[0] != (command{Type: "command", Command: "/bin/hl hook PermissionRequest", Timeout: 3660}) {
+		t.Fatalf("permission hook: %+v", hooks)
+	}
 	if got := f.Hooks["Stop"][0].Hooks[0]; got.Timeout != 10 || got.Command != "/bin/hl hook Stop" {
 		t.Fatalf("%+v", got)
 	}
 	// An entry with another timeout, or an event left out, is missing.
 	for _, edit := range []func(string) string{
 		func(s string) string { return strings.Replace(s, "1560", "600", 1) },
-		func(s string) string { return strings.Replace(s, `"Interrupt"`, `"Other"`, 1) },
+		func(s string) string { return strings.Replace(s, `"PermissionRequest"`, `"Other"`, 1) },
+		func(s string) string { return strings.Replace(s, permissionMatcher, "*", 1) },
 	} {
 		if err := os.WriteFile(h.Target(), []byte(edit(string(b))), 0o644); err != nil {
 			t.Fatal(err)

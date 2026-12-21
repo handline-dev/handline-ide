@@ -6,12 +6,14 @@ import (
 	"regexp"
 	"strings"
 
+	cli "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/dialogs"
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/promptrows"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/agentview"
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
@@ -66,6 +68,7 @@ func (p *Parts) switchOffer(agent string) *agentview.NeedsYou {
 // a prompt hooks.Notified reports unanswered counts too. Any of them said before the agent's card was last answered ends with it.
 func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 	home, q, notified := p.home, p.db, p.notified
+	agentVendor := vendors{home: home, roster: team.NewRosterOn(q, home)}.AgentVendor
 	return func(agent string) *agentview.NeedsYou {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil || row == nil {
@@ -75,7 +78,7 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 		// agent it could not heal. One card for the event, and it goes when the dialog closes or the trouble does. A closed agent has it
 		// too: its starts for waiting work are what failed.
 		if row.State == states.Stalled {
-			if n := stallNeed(q, row, p.accountLabel); n != nil {
+			if n := stallNeed(q, row, agentVendor(agent), p.accountLabel); n != nil {
 				return n
 			}
 		}
@@ -174,7 +177,7 @@ func answeredAt(q db.Q, agent string) int64 {
 
 // stallNeed is the card for a stall the daemon raised itself, one of six kinds: the title and the sentence under it are fixed here, from the
 // stalled row's detail, so the two paths that raise a dialog stall (the launch's and the sender's) say the same thing. nil for a stall it has no card for.
-func stallNeed(q db.Q, row *db.AgentState, label func(acct string) string) *agentview.NeedsYou {
+func stallNeed(q db.Q, row *db.AgentState, vendor string, label func(acct string) string) *agentview.NeedsYou {
 	need := func(kind, title, text string) *agentview.NeedsYou {
 		return &agentview.NeedsYou{Kind: kind, Source: "daemon", Since: row.Updated, Title: title, Text: text}
 	}
@@ -186,19 +189,24 @@ func stallNeed(q db.Q, row *db.AgentState, label func(acct string) string) *agen
 		return n
 	}
 	facts := row.StallFacts()
+	tool := "The agent tool"
+	account, _ := cli.Lookup(vendor)
+	if models, ok := account.(cli.ModelLister); ok {
+		tool = models.Title()
+	}
 	switch verdict.ParseStuckKind(row.StallKind.String) {
 	case verdict.StuckTrust:
 		folder := facts["folder"]
 		if folder == "" {
 			folder = "its folder"
 		}
-		return need("trust", "Waiting for folder trust", "Claude Code is asking whether to trust the files in "+folder+". Only you can answer it, in the terminal.")
+		return need("trust", "Waiting for folder trust", tool+" is asking whether to trust the files in "+folder+". Only you can answer it, in the terminal.")
 	case verdict.StuckDialog:
 		ask := facts["ask"]
 		if ask == "" {
 			ask = "a question"
 		}
-		return need("dialog", "Stuck at a start-up dialog", "Claude Code is asking "+ask+". Only you can answer it, in the terminal.")
+		return need("dialog", "Stuck at a start-up dialog", tool+" is asking "+ask+". Only you can answer it, in the terminal.")
 	case verdict.StuckStart:
 		return failed("start_failed", "Won't start")
 	case verdict.StuckWake:

@@ -335,6 +335,20 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if n := needs("worker"); n == nil || n.Text != "Claude Code is asking whether to trust the files in its folder. Only you can answer it, in the terminal." {
 		t.Fatalf("a trust stall without facts: %+v", n)
 	}
+	writeVendor(t, home, "coder", "codex")
+	coder := teamtest.Key(t, home, "coder")
+	if _, err := d.Exec("INSERT INTO agent_state(agent, state, stall_kind, detail, updated) VALUES(?, 'STALLED', 'trust', '', 1700)", coder); err != nil {
+		t.Fatal(err)
+	}
+	if n := needs(coder); n == nil || n.Text != "Codex is asking whether to trust the files in its folder. Only you can answer it, in the terminal." {
+		t.Fatalf("a Codex trust stall: %+v", n)
+	}
+	if _, err := d.Exec("UPDATE agent_state SET stall_kind = 'dialog' WHERE agent = ?", coder); err != nil {
+		t.Fatal(err)
+	}
+	if n := needs(coder); n == nil || n.Text != "Codex is asking a question. Only you can answer it, in the terminal." {
+		t.Fatalf("a Codex start-up dialog: %+v", n)
+	}
 	set("IDLE", "", "")
 	// The healer's ladder at its last rung, then the trouble ending.
 	for k, v := range map[string]int64{"heal:worker": 4, "heal_at:worker": 1800} {

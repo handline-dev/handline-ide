@@ -8,6 +8,7 @@ import (
 	"time"
 
 	agentpkg "github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/promptrows"
@@ -116,9 +117,14 @@ func (e *Env) permissionQuestion(agent, source, tool string, input map[string]an
 	if reason != "" {
 		panel = append(panel, reason)
 	}
-	detail := map[string]any{"agent": agent, "vendor": e.vendorOf(agent), "source": source, "tool": tool, "command": command,
+	vendor := e.vendorOf(agent)
+	detail := map[string]any{"agent": agent, "vendor": vendor, "source": source, "tool": tool, "command": command,
 		"reason": reason, "title": title, "lines": panel}
 	q = question{agent: agent, kind: term.PromptPermission, title: title, panel: panel, detail: detail}
+	// Codex rejects permission decisions carrying updatedPermissions.
+	if vendor == codex.Vendor {
+		return q, nil
+	}
 	if grant := e.ReadGrant(tool, input); grant != nil {
 		detail["grant"] = grant
 	} else if r, ok := e.exactRule(tool, input); ok {
