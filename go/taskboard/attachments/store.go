@@ -1,5 +1,4 @@
-// Package attachments is the one way an image or file enters the daemon (chat, task texts, comments, screenshots). All state is in files, so a
-// restart loses nothing and the database has no new table.
+// Package attachments is the one way an image or file enters the daemon (chat, task texts, comments, screenshots).
 package attachments
 
 import (
@@ -101,12 +100,14 @@ func (s *Store) sub(parts ...string) string {
 // stored is the sidecar of a finished image.
 type stored struct {
 	Info
+	ownedDraft
 	Created int64 `json:"created"`
 	Claimed int64 `json:"claimed,omitempty"` // when a message last named it
 }
 
 // upload is the sidecar of an unfinished one; what has arrived is the size of its part file.
 type upload struct {
+	ownedDraft
 	Name    string `json:"name"`
 	Mime    string `json:"mime"`
 	Bytes   int64  `json:"bytes"`
@@ -222,6 +223,7 @@ func limit(reason string) *rpc.Error { return rpc.Refused(reason, "limit", "") }
 
 // PutIn is attachment.put's parameters once their shapes are checked.
 type PutIn struct {
+	ownedDraft
 	Name, Mime string
 	Bytes      int64
 	Offset     int64
@@ -294,7 +296,7 @@ func (s *Store) putChunk(q db.Q, in PutIn) (*PutOut, error) {
 			}
 		}
 		var err error
-		if id, err = s.open(in); err != nil {
+		if id, err = s.open(q, in); err != nil {
 			return nil, err
 		}
 	} else if !ValidID(id) {
@@ -381,7 +383,10 @@ func readHead(path string, n int) ([]byte, error) {
 const unsentPrefix = "is "
 
 // open starts an upload, after the limits.
-func (s *Store) open(in PutIn) (string, error) {
+func (s *Store) open(q db.Q, in PutIn) (string, error) {
+	if err := s.allowDraft(q, in.ownedDraft); err != nil {
+		return "", err
+	}
 	if in.Bytes > MaxImage && in.Folder == "" { // a folder's file is held only to what waits unsent
 		return "", limit(fmt.Sprintf("an image is at most %d MiB", MaxImage>>20))
 	}
@@ -413,7 +418,7 @@ func (s *Store) open(in PutIn) (string, error) {
 	if err := os.WriteFile(s.sub("uploads", id+".part"), nil, 0o600); err != nil {
 		return "", err
 	}
-	up := upload{Name: FileName(in.Name), Mime: in.Mime, Bytes: in.Bytes, Created: s.now().Unix(), Folder: in.Folder, Rel: in.Rel}
+	up := upload{Name: FileName(in.Name), Mime: in.Mime, Bytes: in.Bytes, Created: s.now().Unix(), Folder: in.Folder, Rel: in.Rel, ownedDraft: in.ownedDraft}
 	if err := writeJSON(s.sub("uploads", id+".json"), up); err != nil {
 		os.Remove(s.sub("uploads", id+".part"))
 		return "", err
@@ -421,9 +426,11 @@ func (s *Store) open(in PutIn) (string, error) {
 	return id, nil
 }
 
-func (s *Store) drop(id string) {
-	os.Remove(s.sub("uploads", id+".json"))
-	os.Remove(s.sub("uploads", id+".part"))
+func (s *Store) drop(id string) error {
+	if err := removeFile(s.sub("uploads", id+".part")); err != nil {
+		return err
+	}
+	return removeFile(s.sub("uploads", id+".json"))
 }
 
 func (s *Store) finish(uploadID string, up upload) (*Info, error) {
@@ -431,7 +438,7 @@ func (s *Store) finish(uploadID string, up upload) (*Info, error) {
 		return s.finishInto(uploadID, up)
 	}
 	id := newID()
-	im := stored{Info: Info{ID: id, Name: up.Name, Mime: up.Mime, Bytes: up.Bytes}, Created: s.now().Unix()}
+	im := stored{Info: Info{ID: id, Name: up.Name, Mime: up.Mime, Bytes: up.Bytes}, Created: s.now().Unix(), ownedDraft: up.ownedDraft}
 	if ext(up.Mime) == "" {
 		head, err := readHead(s.sub("uploads", uploadID+".part"), 16)
 		if err != nil {
@@ -463,36 +470,40 @@ func (s *Store) Path(i Info) string {
 
 // Lookup is the Attachment of id; not_found when it was never put or has been removed.
 func (s *Store) Lookup(id string) (Info, error) {
+	im, err := s.lookupStored(id)
+	return im.Info, err
+}
+
+func (s *Store) lookupStored(id string) (stored, error) {
 	var im stored
 	if !ValidID(id) {
-		return im.Info, badParam("id is an attachment id", "id")
+		return stored{}, badParam("id is an attachment id", "id")
 	}
 	if err := readJSON(s.sub("meta", id+".json"), &im); err != nil {
-		return im.Info, unknownImage(id)
+		return stored{}, unknownImage(id)
 	}
 	if _, err := os.Stat(s.Path(im.Info)); err != nil {
-		return im.Info, unknownImage(id)
+		return stored{}, unknownImage(id)
 	}
-	return im.Info, nil
+	return im, nil
 }
 
 // Claim records that a message names the images, which keeps them KeepFor from now, and answers their Attachments in order.
 func (s *Store) Claim(ids []string) ([]Info, error) {
 	out := make([]Info, 0, len(ids))
+	metas := make([]stored, 0, len(ids))
 	for _, id := range ids {
-		info, err := s.Lookup(id)
+		im, err := s.lookupStored(id)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, info)
+		out = append(out, im.Info)
+		metas = append(metas, im)
 	}
-	for _, info := range out {
-		var im stored
-		if readJSON(s.sub("meta", info.ID+".json"), &im) == nil {
-			im.Claimed = s.now().Unix()
-			if err := writeJSON(s.sub("meta", info.ID+".json"), im); err != nil {
-				return nil, err
-			}
+	for _, im := range metas {
+		im.Claimed = s.now().Unix()
+		if err := writeJSON(s.sub("meta", im.ID+".json"), im); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
@@ -531,7 +542,7 @@ func (s *Store) Sweep(q db.Q) error {
 			os.Remove(p)
 		}
 	}
-	return nil
+	return db.ClearExpiredMeta(q, discardedDraftPrefix, now.Unix())
 }
 
 func (s *Store) glob(dir, pattern string) []string {
@@ -539,16 +550,30 @@ func (s *Store) glob(dir, pattern string) []string {
 	return m
 }
 
-func (s *Store) remove(i Info) {
+func (s *Store) remove(i Info) error {
 	if i.IsFolder() {
 		for _, p := range s.glob("uploads", "*.json") {
 			var u upload
 			if readJSON(p, &u) == nil && u.Folder == i.ID {
-				s.drop(strings.TrimSuffix(filepath.Base(p), ".json"))
+				if err := s.drop(strings.TrimSuffix(filepath.Base(p), ".json")); err != nil {
+					return err
+				}
 			}
 		}
 	}
-	os.RemoveAll(s.Path(i))
-	os.Remove(s.sub("thumbs", i.ID+".thumb"))
-	os.Remove(s.sub("meta", i.ID+".json"))
+	if err := os.RemoveAll(s.Path(i)); err != nil {
+		return err
+	}
+	if err := removeFile(s.sub("thumbs", i.ID+".thumb")); err != nil {
+		return err
+	}
+	return removeFile(s.sub("meta", i.ID+".json"))
+}
+
+func removeFile(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }

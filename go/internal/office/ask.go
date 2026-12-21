@@ -77,13 +77,15 @@ func askToHang(c *rpc.Conn, p map[string]any, files *attachments.Store, ask Aske
 		drop()
 		return nil, err
 	}
-	if op.Pin.Kind == "file" || op.Pin.Kind == "picture" {
-		if _, err := files.Claim([]string{op.Pin.Ref}); err != nil {
-			return nil, err
-		}
-	}
 	out := map[string]any{"version": t.version, "change": nil, "placed": []string{}, "proposal": number, "said": said}
-	if _, err := c.Effect(func(*sql.Tx) (map[string]any, error) { return out, nil }); err != nil {
+	if _, err := c.Effect(func(*sql.Tx) (map[string]any, error) {
+		if op.Pin.Kind == "file" || op.Pin.Kind == "picture" {
+			if _, err := files.Claim([]string{op.Pin.Ref}); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}); err != nil {
 		return nil, err
 	}
 	return out, c.RecordWrite("office.change", p["request_id"].(string))

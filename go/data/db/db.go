@@ -146,6 +146,12 @@ func MetaNames(q Q, prefix string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// ClearExpiredMeta removes rows under prefix whose values are Unix expiry times at or before now.
+func ClearExpiredMeta(q Q, prefix string, now int64) error {
+	_, err := q.Exec("DELETE FROM meta WHERE name >= ? AND name < ? AND CAST(value AS INTEGER) <= ?", prefix, prefix+"\U0010FFFF", now)
+	return err
+}
+
 // SetMetaAt is SetMeta stamped at.
 func SetMetaAt(q Q, name, value string, at int64) error {
 	_, err := q.Exec("INSERT INTO meta(name, value, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated=excluded.updated",

@@ -9,11 +9,11 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// Register adds attachment.put, attachment.folder, attachment.get, attachment.files and attachment.remove to the server's table. A dry run keeps no
-// reply, so attachment.remove keeps none and leaves its own write event.
+// Register adds the attachment methods. attachment.remove keeps no reply and leaves its own write event so a dry run leaves no record.
 func Register(srv *rpc.Server, s *Store, emit Emit) {
 	srv.Register("attachment.put", rpc.Method{Handler: s.put})
 	srv.Register("attachment.folder", rpc.Method{Handler: s.folder})
+	srv.Register("attachment.discard", rpc.Method{Handler: s.discard})
 	srv.Register("attachment.get", rpc.Method{Verbatim: true, Handler: s.get})
 	srv.Register("attachment.files", rpc.Method{Handler: s.files})
 	srv.Register("attachment.remove", rpc.Method{Unkept: true, OwnEvent: true, Handler: s.removeMethod(emit)})
@@ -52,6 +52,14 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 		}
 	}
+	draft, err := parseDraft(c, p)
+	if err != nil {
+		return nil, err
+	}
+	if draft.Draft != "" && (in.Offset != 0 || in.Upload != "" || in.Folder != "" || p["destination"] == "drop") {
+		return nil, badParam("draft goes on the first chunk of a standalone attachment", "draft")
+	}
+	in.ownedDraft = draft
 	switch {
 	case in.Upload != "" && in.Folder != "":
 		return nil, badParam("folder and rel_path go only on the chunk at offset 0", "folder")
@@ -64,7 +72,6 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 	if !ok {
 		return nil, badParam("data is the chunk, in base64", "data")
 	}
-	var err error
 	if in.Data, err = base64.StdEncoding.DecodeString(data); err != nil {
 		return nil, badParam("data is not base64", "data")
 	}
@@ -107,11 +114,15 @@ func (s *Store) dropped(c *rpc.Conn, p map[string]any, in PutIn) (any, error) {
 
 func (s *Store) folder(c *rpc.Conn, p map[string]any) (any, error) {
 	name, _ := p["name"].(string)
+	draft, err := parseDraft(c, p)
+	if err != nil {
+		return nil, err
+	}
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		if err := s.Sweep(tx); err != nil {
 			return nil, err
 		}
-		info, err := s.Folder(name)
+		info, err := s.createFolder(tx, name, draft)
 		if err != nil {
 			return nil, err
 		}

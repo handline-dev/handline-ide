@@ -2087,6 +2087,15 @@
      }
     },
     {
+     "name": "draft",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$",
+      "description": "A client-made draft key. Only on the first chunk (offset 0, without upload), never with folder or destination drop. An invalid key or placement is bad_request, field draft. A key discarded by this person within the last hour is refused, gate state."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -2169,6 +2178,15 @@
      }
     },
     {
+     "name": "draft",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$",
+      "description": "A client-made draft key for the folder and its files. An invalid key is bad_request, field draft. A key discarded by this person within the last hour is refused, gate state."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -2215,9 +2233,85 @@
    ],
    "x-gates": [
     "role",
-    "limit"
+    "limit",
+    "state"
    ],
    "description": "See x-attachments, folders. An empty name is bad_request, field name. An agent is refused, gate role, as for attachment.put; more than 60 unsent uploads and folders open at once is refused, gate limit."
+  },
+  {
+   "name": "attachment.discard",
+   "summary": "Give back unsent uploads by the draft keys the client made for them.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "drafts",
+     "required": true,
+     "schema": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{16,64}$"
+      }
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "discarded": {
+         "type": "integer",
+         "minimum": 0,
+         "description": "Unsent attachments and unfinished uploads deleted. A folder and its files count as one."
+        },
+        "kept": {
+         "type": "integer",
+         "minimum": 0,
+         "description": "Attachments kept because they were sent or referenced."
+        }
+       },
+       "required": [
+        "discarded",
+        "kept"
+       ]
+      }
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "discard unsent uploads"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "See x-attachments. Deletes the caller's unsent uploads with these keys, even partial uploads and folders, and frees their capacity before answering. A sent or referenced attachment is kept. A key with no matching upload, including another person's key, adds nothing to either count. Each key stays discarded for this person for 1 hour, so a first chunk or a folder arriving later with that key is refused, gate state. A discard leaves no deletion marker on the attachment and emits no attachment.removed event. An agent is refused, gate role."
   },
   {
    "name": "attachment.get",

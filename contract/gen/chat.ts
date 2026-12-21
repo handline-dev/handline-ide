@@ -472,6 +472,8 @@ export interface ChatMethods {
   destination?: "drop";
   /** With destination drop, on every chunk: the window's handle, as terminal.attach takes it. */
   terminal?: string;
+  /** A client-made draft key. Only on the first chunk (offset 0, without upload), never with folder or destination drop. An invalid key or placement is bad_request, field draft. A key discarded by this person within the last hour is refused, gate state. */
+  draft?: string;
   request_id: RequestId;
 }; result: Accepted & {
     upload: string;
@@ -485,10 +487,21 @@ export interface ChatMethods {
   "attachment.folder": { params: {
   /** The folder's name as dropped, shown to the person. */
   name: string;
+  /** A client-made draft key for the folder and its files. An invalid key is bad_request, field draft. A key discarded by this person within the last hour is refused, gate state. */
+  draft?: string;
   request_id: RequestId;
 }; result: Accepted & {
     /** mime inode/directory, bytes 0, files 0. */
     attachment: Attachment;
+  } };
+  "attachment.discard": { params: {
+  drafts: string[];
+  request_id: RequestId;
+}; result: Accepted & {
+    /** Unsent attachments and unfinished uploads deleted. A folder and its files count as one. */
+    discarded: number;
+    /** Attachments kept because they were sent or referenced. */
+    kept: number;
   } };
   "attachment.get": { params: {
   id: AttachmentId;
@@ -696,6 +709,7 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
   "chat.seen_all": { role: "member", callers: null, write: true, since: 1 },
   "attachment.put": { role: "member", callers: null, write: true, since: 1 },
   "attachment.folder": { role: "member", callers: null, write: true, since: 1 },
+  "attachment.discard": { role: "member", callers: null, write: true, since: 1 },
   "attachment.get": { role: "member", callers: null, write: false, since: 1 },
   "attachment.files": { role: "member", callers: null, write: false, since: 1 },
   "attachment.remove": { role: "owner", callers: null, write: true, since: 1 },
@@ -722,7 +736,7 @@ export const CHAT_APP_CACHE: { [K in "chat.transcript" | "chat.page" | "chat.loc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.cancel" | "chat.seen" | "chat.seen_all" | "attachment.put" | "attachment.folder" | "attachment.remove" | "request.withdraw" | "inbox.mark_read" | "answer.add"]: { kind: WriteKind; label: string } | false } = {
+export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.cancel" | "chat.seen" | "chat.seen_all" | "attachment.put" | "attachment.folder" | "attachment.discard" | "attachment.remove" | "request.withdraw" | "inbox.mark_read" | "answer.add"]: { kind: WriteKind; label: string } | false } = {
   "chat.send": {"kind": "authored", "label": "send"},
   "chat.send_now": {"kind": "decided", "label": "send now"},
   "chat.cancel": {"kind": "decided", "label": "withdraw"},
@@ -730,6 +744,7 @@ export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.canc
   "chat.seen_all": {"kind": "authored", "label": "mark all read"},
   "attachment.put": {"kind": "decided", "label": "attach image"},
   "attachment.folder": {"kind": "decided", "label": "attach folder"},
+  "attachment.discard": {"kind": "decided", "label": "discard unsent uploads"},
   "attachment.remove": {"kind": "decided", "label": "delete the photo"},
   "request.withdraw": false,
   "inbox.mark_read": {"kind": "authored", "label": "mark read"},

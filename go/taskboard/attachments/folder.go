@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -24,6 +25,10 @@ func (i Info) IsFolder() bool { return i.Mime == FolderMime }
 
 // Folder opens an empty folder named name.
 func (s *Store) Folder(name string) (*Info, error) {
+	return s.createFolder(nil, name, ownedDraft{})
+}
+
+func (s *Store) createFolder(q db.Q, name string, draft ownedDraft) (*Info, error) {
 	if err := s.ensure(); err != nil {
 		return nil, err
 	}
@@ -31,10 +36,13 @@ func (s *Store) Folder(name string) (*Info, error) {
 	if name == "" {
 		return nil, badParam("name is the folder's name", "name")
 	}
+	if err := s.allowDraft(q, draft); err != nil {
+		return nil, err
+	}
 	if open := s.openCount(); open >= MaxOpen {
 		return nil, limit(fmt.Sprintf("%d uploads are open already: send or wait for them", MaxOpen))
 	}
-	im := stored{Info: Info{ID: newID(), Name: name, Mime: FolderMime}, Created: s.now().Unix()}
+	im := stored{Info: Info{ID: newID(), Name: name, Mime: FolderMime}, Created: s.now().Unix(), ownedDraft: draft}
 	if err := os.Mkdir(s.Path(im.Info), 0o700); err != nil {
 		return nil, err
 	}

@@ -15,8 +15,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `chat.cancel` | member | yes | `request`, `confirm?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: withdraw |
 | `chat.seen` | member | yes | `agent`, `up_to`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: mark seen |
 | `chat.seen_all` | member | yes | `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: mark all read |
-| `attachment.put` | member | yes | `name`, `mime`, `bytes`, `offset?`, `upload?`, `data`, `folder?`, `rel_path?`, `destination?`, `terminal?`, `request_id` | `Accepted & {upload, received, attachment, path}` | `refused`, `not_found`, `bad_request` | role, limit, state, unsupported | decided: attach image |
-| `attachment.folder` | member | yes | `name`, `request_id` | `Accepted & {attachment}` | `refused`, `bad_request` | role, limit | decided: attach folder |
+| `attachment.put` | member | yes | `name`, `mime`, `bytes`, `offset?`, `upload?`, `data`, `folder?`, `rel_path?`, `destination?`, `terminal?`, `draft?`, `request_id` | `Accepted & {upload, received, attachment, path}` | `refused`, `not_found`, `bad_request` | role, limit, state, unsupported | decided: attach image |
+| `attachment.folder` | member | yes | `name`, `draft?`, `request_id` | `Accepted & {attachment}` | `refused`, `bad_request` | role, limit, state | decided: attach folder |
+| `attachment.discard` | member | yes | `drafts`, `request_id` | `Accepted & {discarded, kept}` | `refused`, `bad_request` | role | decided: discard unsent uploads |
 | `attachment.get` | member |  | `id`, `path?`, `thumb?`, `offset?` | `{mime, bytes, offset, data, done}` | `refused`, `not_found`, `bad_request` | role | not cached |
 | `attachment.files` | member |  | `id` | `{files}` | `refused`, `not_found`, `bad_request` | role | `attachment-files` by id, snapshot |
 | `attachment.remove` | owner | yes | `id`, `dry_run?`, `request_id` | `Accepted & {removed_from}` | `refused`, `not_found`, `bad_request` | role | decided: delete the photo |
@@ -74,6 +75,10 @@ Upload a file for a message, in chunks; the last chunk returns the Attachment to
 ### `attachment.folder`
 
 Open a folder attachment that attachment.put then fills file by file, for a dropped folder. See x-attachments, folders. An empty name is bad_request, field name. An agent is refused, gate role, as for attachment.put; more than 60 unsent uploads and folders open at once is refused, gate limit.
+
+### `attachment.discard`
+
+Give back unsent uploads by the draft keys the client made for them. See x-attachments. Deletes the caller's unsent uploads with these keys, even partial uploads and folders, and frees their capacity before answering. A sent or referenced attachment is kept. A key with no matching upload, including another person's key, adds nothing to either count. Each key stays discarded for this person for 1 hour, so a first chunk or a folder arriving later with that key is refused, gate state. A discard leaves no deletion marker on the attachment and emits no attachment.removed event. An agent is refused, gate role.
 
 ### `attachment.get`
 
