@@ -1,5 +1,5 @@
 // The fake daemon's own methods: the handshake, who is calling, the subscription, the status and the agents, pairing, pull requests.
-import { METHODS, PROTOCOL, ROLE_ORDER, type MethodName, type Role, type Timestamp, type Topic } from '@handline/contract';
+import { METHODS, PROTOCOL, ROLE_ORDER, type MethodName, type Person, type Role, type Timestamp, type Topic } from '@handline/contract';
 import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
@@ -22,7 +22,7 @@ import { detail, loadReply, newSession, promptsOf, statusReply, upOf, view, type
 /** What these methods need of the daemon that hosts them. */
 export interface CoreHost {
   readonly sessions: Map<string, Session>;
-  readonly tasks: TaskCounter & { waitsBetween(viewer: string, other: string): { on_you: number; on_them: number } };
+  readonly tasks: TaskCounter & { waitsBetween(viewer: string, other: string): NonNullable<Person['waits']> };
   readonly inbox: FakeInbox;
   readonly admin: FakeAdmin;
   readonly script: Script;

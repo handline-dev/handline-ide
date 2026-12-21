@@ -7,7 +7,7 @@ const AGENT = 'handline.architect'; // local-ref-ok: the fake's seeded agents
 
 type Said = { said: string };
 
-test("a person's @handle in the founder's comment keeps the founder's turn and puts the named person's on top, and people.list counts the wait", async () => {
+test("a person's @handle in the founder's comment puts that person's turn on top and people.list identifies the task", async () => {
   const s = setup({ client: 'boss' });
   const mia = s.daemon.people.add({ display_name: 'Mia', role: 'member' });
   const lee = s.daemon.people.add({ display_name: 'Lee', role: 'member' });
@@ -17,6 +17,9 @@ test("a person's @handle in the founder's comment keeps the founder's turn and p
   const task = (await s.client.call('task.new', { owner: AGENT, title: 'a task', body: 'build it', request_id: 'm1' })).task;
   await worker.call('task.comment.add', { task, text: 'A or B?', turn: 'human', request_id: 'm2' });
 
+  const told: string[] = [];
+  s.client.onEvent((event) => told.push(event.type));
+  await s.client.subscribe(['people']);
   const r = (await s.client.call('task.comment.add', { task, text: '@mia which do you like?', request_id: 'm3' })) as Said;
   assert.match(r.said, new RegExp(`it waits on <@${mia}>`));
   const t = await s.client.call('task.get', { task });
@@ -29,9 +32,10 @@ test("a person's @handle in the founder's comment keeps the founder's turn and p
   );
   assert.equal(t.acting, mia);
   const { people } = await s.client.call('people.list', {});
-  assert.deepEqual(people.find((p) => p.key === mia)?.waits, { on_you: 0, on_them: 1 });
+  assert.deepEqual(people.find((p) => p.key === mia)?.waits, { on_you: [], on_them: [task] });
   assert.equal(people.find((p) => p.key === 'human')?.waits, undefined); // the reader's own row
-  assert.deepEqual(people.find((p) => p.key === lee)?.waits, { on_you: 0, on_them: 0 });
+  assert.deepEqual(people.find((p) => p.key === lee)?.waits, { on_you: [], on_them: [] });
+  assert.deepEqual(told, ['people.changed']);
 
   // each person named gets a turn of their own; one already asked is not asked again
   const two = (await s.client.call('task.comment.add', { task, text: '@lee @mia and you?', request_id: 'm4' })) as Said;

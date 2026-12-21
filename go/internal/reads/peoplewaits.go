@@ -62,15 +62,19 @@ func WaitsOn(it map[string]any) (int64, bool) {
 	return task, task != 0 && it["later"] == nil && it["need"] != NeedRunning
 }
 
-// askedBy is how many of tasks person asked for: opened, or answers to them.
-func (e *Env) askedBy(tasks []int64, person string) (int64, error) {
+// askedBy returns the IDs of tasks person opened or that answer to them.
+func (e *Env) askedBy(tasks []int64, person string) ([]int64, error) {
+	ids := []int64{}
 	if len(tasks) == 0 {
-		return 0, nil
+		return ids, nil
 	}
-	r, err := queryOne(e.DB, "SELECT COUNT(*) AS n FROM tasks WHERE id IN ("+placeholders(len(tasks))+") AND (opened_by = ? OR "+askerSQL+" = ?)",
+	rows, err := query(e.DB, "SELECT id FROM tasks WHERE id IN ("+placeholders(len(tasks))+") AND (opened_by = ? OR "+askerSQL+" = ?) ORDER BY id",
 		append(db.Args(tasks), person, person)...)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return r.i("n"), nil
+	for _, task := range rows {
+		ids = append(ids, task.i("id"))
+	}
+	return ids, nil
 }

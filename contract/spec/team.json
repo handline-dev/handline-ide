@@ -685,19 +685,21 @@
       "additionalProperties": false,
       "properties": {
        "on_you": {
-        "type": "integer",
-        "description": "The tasks this person asked for (opened, or answers to them) that wait on the reader."
+        "type": "array",
+        "items": { "type": "integer" },
+        "description": "IDs of the tasks this person asked for (opened, or answers to them) that wait on the reader."
        },
        "on_them": {
-        "type": "integer",
-        "description": "The tasks the reader asked for that wait on this person."
+        "type": "array",
+        "items": { "type": "integer" },
+        "description": "IDs of the tasks the reader asked for that wait on this person."
        }
       },
       "required": [
        "on_you",
        "on_them"
       ],
-      "description": "The tasks that wait between this person and the person reading: a task waits on someone while it is an item of their For you that is not put off (for_you), the one verdict every read takes. The same numbers for a row and the person's card. Absent from the reader's own row and a removed person's. people.changed follows a task coming to wait on a person or ceasing to."
+      "description": "The tasks that wait between this person and the person reading: a task waits on someone while it is an item of their For you that is not put off (for_you), the one verdict every read takes. Absent from the reader's own row and a removed person's. people.changed follows a task coming to wait on a person or ceasing to."
      },
      "here": {
       "type": "boolean",

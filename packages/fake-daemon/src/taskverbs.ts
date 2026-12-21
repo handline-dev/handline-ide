@@ -1,4 +1,5 @@
 // The verbs of the daemon's task plan (D3).
+import type { Person } from '@handline/contract';
 import { TaskComments, type CommentCall } from '#src/taskcomments.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
@@ -148,14 +149,27 @@ export class TaskVerbs extends TaskComments {
   }
   /** people.list's waits between `viewer` and `other`: the open tasks one asked for whose top turn is the other's, not put off. A task
    *  is asked for by the person who opened it, else the founder, whom every agent's task answers to in the fake. */
-  waitsBetween(viewer: string, other: string): { on_you: number; on_them: number } {
+  waitsBetween(viewer: string, other: string): NonNullable<Person['waits']> {
     const later = this.host.putOffTasks();
     const askerOf = (t: Row) => (/^p\d+$/.test(t.from) ? t.from : FOUNDER);
-    const count = (asker: string, on: string) =>
-      this.all().filter(
-        (t) => askerOf(t) === asker && !['done', 'discarded'].includes(t.state) && t.turns?.at(-1)?.agent === on && !later.has(t.id),
-      ).length;
-    return { on_you: count(other, viewer), on_them: count(viewer, other) };
+    const ids = (asker: string, on: string) =>
+      this.all()
+        .filter((t) => askerOf(t) === asker && this.waitingTurn(t) === on && !later.has(t.id))
+        .map((t) => t.id);
+    return { on_you: ids(other, viewer), on_them: ids(viewer, other) };
+  }
+  protected override change(task: Row, patch: Partial<Row>): void {
+    const previousTurn = this.waitingTurn(task);
+    super.change(task, patch);
+    const currentTurn = this.waitingTurn(task);
+    if (
+      previousTurn !== currentTurn &&
+      this.host.people.list().people.some((person) => !person.removed && (person.key === previousTurn || person.key === currentTurn))
+    )
+      this.host.emit('people', 'people.changed', { data: {} });
+  }
+  private waitingTurn(task: Row): string | undefined {
+    return task.state === 'done' || task.state === 'discarded' ? undefined : task.turns?.at(-1)?.agent;
   }
   /** Whether a person's added comment answers the founder's turn on top, on a task not Ready. */
   private answersTurn({ p, op, agent = false }: CommentCall, top: { agent: string } | undefined): boolean {

@@ -41,7 +41,15 @@ test('the people seed has one here in an office with a task waiting each way, an
   const mina = of('Mina Lee');
   assert.equal(mina?.here, true);
   assert.equal(workspaces.find((w) => w.key === mina?.office)?.name, 'handline');
-  assert.deepEqual(mina?.waits, { on_you: 1, on_them: 1 });
+  assert.deepEqual(mina?.waits, { on_you: [9604], on_them: [9605] });
   assert.deepEqual([of('Sam Cho')?.here, of('Sam Cho')?.office], [true, 'phone']);
+
+  const told: string[] = [];
+  s.client.onEvent((event) => told.push(event.type));
+  await s.client.subscribe(['people']);
+  await s.client.call('task.comment.add', { task: 9604, text: 'Use the first title', request_id: 'answer-title' });
+  const updated = (await s.client.call('people.list', {})).people.find((person) => person.key === mina?.key);
+  assert.deepEqual(updated?.waits, { on_you: [], on_them: [9605] });
+  assert.deepEqual(told, ['people.changed']);
   s.client.close();
 });
