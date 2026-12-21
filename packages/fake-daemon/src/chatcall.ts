@@ -1,6 +1,6 @@
 // The fake daemon's chat methods: one call checked and answered by the FakeChat store.
 import { invalidParams, refused, storeFailure } from '#src/errors.ts';
-import type { Attachment, ImagePart, TextPart } from '@handline/contract';
+import type { Carried } from '#src/attachments.ts';
 import { ChatFailure, type TaskRows } from '#src/chatstore.ts';
 import type { FakeChat } from '#src/chat.ts';
 
@@ -15,7 +15,7 @@ export function chatCall<T>(fn: () => T): T {
 }
 
 /** What a message carries: FakeAttachments.message. */
-type Images = (body: string, ids: unknown, task: unknown) => { attachments: Attachment[]; parts?: (TextPart | ImagePart)[] };
+type Message = (body: string, p: Record<string, unknown>, owner: boolean) => Carried;
 
 /** One chat method. `checkAgent` throws for an agent that does not exist. */
 export function chatMethod({
@@ -23,6 +23,7 @@ export function chatMethod({
   method,
   p,
   person,
+  owner,
   checkAgent,
   ok,
   attachments = { message: () => ({ attachments: [] }) },
@@ -32,9 +33,10 @@ export function chatMethod({
   method: string;
   p: Record<string, unknown>;
   person: string;
+  owner: boolean;
   checkAgent: () => unknown;
   ok: (said: string, extra?: object) => object;
-  attachments?: { message: Images };
+  attachments?: { message: Message };
   tasks?: TaskRows;
 }): unknown {
   switch (method) {
@@ -49,7 +51,12 @@ export function chatMethod({
       return chat.page(p, person, tasks);
     case 'chat.send':
       checkAgent();
-      return chatCall(() => ok('Sent.', chat.send(p, person, attachments.message)));
+      return chatCall(() =>
+        ok(
+          'Sent.',
+          chat.send(p, person, (body) => attachments.message(body, p, owner)),
+        ),
+      );
     case 'chat.send_now':
       return chatCall(() => ok('Typed.', chat.sendNow(p)));
     case 'chat.cancel':

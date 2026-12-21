@@ -244,11 +244,12 @@ export class TaskComments extends TaskStore {
     const t = this.find(p.task);
     const comments = (t.comments ??= []);
     if (op === 'add') {
+      const { files, keep } = this.host.uploads.stageCommentFiles(p.files);
       this.images({ text: String(p.text), was: '', field: 'text', agent });
-      const files = Array.isArray(p.files) ? p.files.map((f) => this.host.uploads.commentFile(String(f))) : [];
       if (p.reply !== undefined && !comments.some((m) => m.id === p.reply))
         throw new TaskFailure('refused', `comment ${String(p.reply)} does not exist`);
       if (p.revises !== undefined) this.checkRevises(t, Number(p.revises), person);
+      keep();
       const comment = this.addComment(t, {
         author: person,
         text: String(p.text),

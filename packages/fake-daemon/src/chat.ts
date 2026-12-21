@@ -1,25 +1,23 @@
 // The fake daemon's chat: messages with landing state, the transcript and the working line, on the chat topic.
 // A sent message lands one tick at a time (typed, delivered, then the agent's turn and its reply) so a UI sees every state; `tick` is driven by the daemon's own.
 import { Failure, invalidParams, refused } from '#src/errors.ts';
-import type { Attachment, ImagePart, Prompt, TextPart, TranscriptItem } from '@handline/contract';
+import type { Prompt, TranscriptItem } from '@handline/contract';
+import type { Carried } from '#src/attachments.ts';
 import { deliveryOf, receiptPatch, uuidFor } from '#src/delivery.ts';
 import { ChatFailure, ChatStore, IDLE } from '#src/chatstore.ts';
 
 export { ChatFailure };
 
-/** What a message carries: FakeAttachments.message. */
-type Images = (body: string, ids: unknown, task: unknown) => { attachments: Attachment[]; parts?: (TextPart | ImagePart)[] };
-
 export class FakeChat extends ChatStore {
   /** A seed's own answer to the person's message to an agent, in place of the scripted turn and its "Got it" reply. */
   readonly answers = new Map<string, (body: string) => void>();
-  send(p: Record<string, unknown>, person: string, images: Images = () => ({ attachments: [] })) {
+  send(p: Record<string, unknown>, person: string, carried: (body: string) => Carried = () => ({ attachments: [] })) {
     const agent = String(p.agent),
       body = p.body;
     const parentItem = this.replyItem(p);
     if (typeof body !== 'string') throw new ChatFailure('bad_request', 'a message needs a body');
-    const { attachments, parts } = images(body, p.attachments, p.task);
-    if (!body.trim() && !attachments.length) throw new ChatFailure('bad_request', 'a message needs a body');
+    const { attachments, refs, parts } = carried(body);
+    if (!body.trim() && !attachments.length && !refs) throw new ChatFailure('bad_request', 'a message needs a body');
     const open = this.sessions.get(agent)?.state !== 'parked';
     const delivery = deliveryOf(p);
     const s = this.sessions.get(agent);
@@ -39,6 +37,7 @@ export class FakeChat extends ChatStore {
       parent: typeof p.parent === 'number' ? p.parent : null,
       ...(parentItem ? { parent_item: parentItem } : {}),
       ...(attachments.length ? { attachments } : {}),
+      ...(refs ? { refs } : {}),
       ...(parts ? { parts } : {}),
       landing: 'queued',
       delivered_at: null,
