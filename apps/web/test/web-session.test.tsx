@@ -23,7 +23,10 @@ const shell = vi.hoisted(() => {
       return a.act === 'open' ? { ok: true, id: ++id } : { ok: true };
     },
     onWebPaint: () => () => undefined,
-    webRoute: async (a: { node: string }) => ({ ok: true, partition: `persist:preview-own-${a.node}`, sameNetworkOnly: false }),
+    webRoute: async (a: { node: string }) =>
+      a.node === 'off'
+        ? { ok: false }
+        : { ok: true, partition: a.node === 'here' ? 'persist:preview' : `persist:preview-own-${a.node}`, sameNetworkOnly: false },
     webTabsReady: async () => ({ ok: true }),
     onWebTabNotice: (cb: typeof s.tell) => {
       s.tell = cb;
@@ -143,5 +146,40 @@ it("tells the shell each page's machine, waits for it before a localhost page, a
   await act(async () => shell.tell({ kind: 'webtab_go', open: 'o1', tab, url: 'https://example.com/', node: 'mini', stays: true }));
   expect(view()).toBe(moved);
   expect(shell.on).toEqual([{ cluster: '', node: 'mini' }]);
+  await act(async () => root.unmount());
+});
+
+it('loads each new address typed in the tab, also one it was on before a localhost whose machine is not reached', async () => {
+  const box = document.createElement('div');
+  document.body.append(box);
+  const root = createRoot(box);
+  const tab = 'typed';
+  const show = (url: string, node = 'off') =>
+    act(async () =>
+      root.render(
+        <>
+          <WebPages />
+          <WebSlot tab={tab} url={url} on={{ cluster: '', node }} />
+        </>,
+      ),
+    );
+  shell.loads.length = 0;
+  await show('https://one.example/');
+  const page = shell.open.get(tab);
+  expect(page?.url).toBe('https://one.example/');
+  await show('https://two.example/');
+  await show('https://three.example/');
+  expect(shell.loads).toEqual(['https://two.example/', 'https://three.example/']);
+  expect(shell.open.get(tab)).toBe(page);
+
+  await show('http://localhost:8731/');
+  expect(shell.loads).toHaveLength(2);
+  await show('https://three.example/');
+  expect(shell.loads.slice(2)).toEqual(['https://three.example/']);
+
+  // A localhost of this Mac's own loads in the page it has, whose agent keeps it.
+  await show('http://localhost:8731/', 'here');
+  expect(shell.loads.slice(3)).toEqual(['http://localhost:8731/']);
+  expect(shell.open.get(tab)).toBe(page);
   await act(async () => root.unmount());
 });

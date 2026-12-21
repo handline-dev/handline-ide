@@ -89,9 +89,8 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
   const { shot, picking, capture, pick, close: closeShot } = usePageShot(page);
   // The page may have moved on from `url` (a click in it): the same address typed again loads it, not the page it moved to.
   const open = (a: string) => {
-    if (a === page.at()) page.reload();
-    else if (a === url && !page.load(a)) page.reload();
-    setUrl(a);
+    if (a !== url) setUrl(a);
+    else if (a === page.at() || !page.load(a)) page.reload();
   };
   const pickServer = (u: string) => {
     setFrom(agent);

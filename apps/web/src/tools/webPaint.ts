@@ -29,10 +29,15 @@ const act = (a: PaintAct) =>
     ?.webPaint?.(a)
     .catch(() => null) ?? Promise.resolve(null);
 
-/** Opens the tab's page in `partition` at `size`, or shows it where it is open already; a page open in another partition is made anew. */
+/** Opens the tab's page in `partition` at `size`; one open there already goes to `url` when that is a new one, and one open in another
+ * partition is made anew. */
 export function openPaint(tab: string, o: { url: string; partition: string; width: number; height: number }): void {
   const had = pages.get(tab);
-  if (had?.partition === o.partition) return;
+  if (had?.partition === o.partition) {
+    if (had.url !== o.url) void act({ act: 'load', tab, url: o.url });
+    had.url = o.url;
+    return;
+  }
   if (had) closePaint(tab);
   const p: Page = { url: o.url, partition: o.partition, id: null, cursor: '', select: null, found: new Set() };
   pages.set(tab, p);
@@ -42,6 +47,12 @@ export function openPaint(tab: string, o: { url: string; partition: string; widt
     p.id = r.id;
     emit();
   });
+}
+
+/** The tab is asked for `url`, whose session is not known yet: the next address the open page is given loads, also the one it was on. */
+export function leavePaint(tab: string, url: string): void {
+  const had = pages.get(tab);
+  if (had && had.url !== url) had.url = '';
 }
 
 export function closePaint(tab: string): void {

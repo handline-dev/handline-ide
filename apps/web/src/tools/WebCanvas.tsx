@@ -23,8 +23,10 @@ import { placeCanvas, seenCanvas } from '#src/tools/webPlace.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { WebSelect } from '#src/tools/WebSelect.tsx';
 
-/** The shell's cursor names that CSS spells otherwise, or has none for. */
+/** The shell's cursor names that CSS spells otherwise, or has none for: its `pointer` is the arrow. */
 const CURSORS: Record<string, string> = {
+  pointer: 'default',
+  hand: 'pointer',
   nodrop: 'no-drop',
   'drag-drop-none': 'no-drop',
   'drag-drop-copy': 'copy',

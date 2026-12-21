@@ -22,6 +22,7 @@ import {
   closePaint,
   hasPaint,
   hearPaint,
+  leavePaint,
   onPaintFound,
   openPaint,
   paintAct,
@@ -282,7 +283,8 @@ function Laid({ page }: { page: Page }) {
   });
   useEffect(() => {
     if (partition) opening(partition);
-  }, [tab, partition, open]);
+    else leavePaint(tab, url);
+  }, [tab, partition, open, url]);
   const now = nowOn(page);
   const machine = now && `${now.cluster}/${now.node}`;
   useEffect(() => {
