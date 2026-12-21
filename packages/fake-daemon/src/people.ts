@@ -21,29 +21,34 @@ function handleOf(name: string, taken: Set<string>): string {
 export class FakePeople {
   private people: Person[] = PEOPLE.map((p) => ({ ...p }));
   private next = 2;
-  private accounts = new Map<string, NonNullable<Person['account']>>(); // a joined person's own sign-in; the owner's is the main's
+  private accounts = new Map<string, NonNullable<Person['account']>>(); // the owner's sign-in is the main's
 
   /** The office each connection of the owner's told last (presence.office), newest last; null for none. */
   private offices = new Map<Conn, string | null>();
 
   private readonly signedIn: () => boolean;
   private readonly now: () => Date;
+  private readonly changed: () => void;
 
-  constructor(signedIn: () => boolean, now: () => Date) {
+  constructor(signedIn: () => boolean, now: () => Date, changed = () => {}) {
     this.signedIn = signedIn;
     this.now = now;
+    this.changed = changed;
   }
 
-  list = (): { people: Person[] } => ({ people: this.people.filter((p) => !p.removed || p.display_name !== '') });
+  list = (): { people: Person[] } => ({ people: [...this.people] });
 
   /** people.list as caller reads it: a person's own account on their own row, every one to an owner. A restricted device using the
    * owner's key sees no accounts. Every other present person's row carries the tasks that wait between them and the caller. */
   listFor(caller: string, role: string, waits?: (other: string) => NonNullable<Person['waits']>): { people: Person[] } {
     return {
-      people: this.list().people.map((p) => {
+      people: this.people.map(({ invite_link, ...p }) => {
         const account = this.accountOf(p.key);
-        const row = account && (role === 'owner' || (p.key === caller && caller !== OWNER)) ? { ...p, account } : p;
-        return waits && p.key !== caller && !p.removed ? { ...row, waits: waits(p.key) } : row;
+        if (p.removed) return p;
+        p.join_state = p.invited_until === null ? 'joined' : account ? 'accepted' : 'invited';
+        if (account && (role === 'owner' || (p.key === caller && caller !== OWNER))) p.account = account;
+        if (waits && p.key !== caller) p.waits = waits(p.key);
+        return p.join_state === 'invited' && role === 'owner' && invite_link ? { ...p, invite_link } : p;
       }),
     };
   }
@@ -56,6 +61,42 @@ export class FakePeople {
   loginOwnerOf(key: string): string {
     const email = this.accountOf(key)?.email.trim().toLowerCase();
     return email ? createHash('sha256').update(email).digest('hex') : '';
+  }
+
+  /** Record browser acceptance while leaving the person's first device to join. */
+  acceptInvite(key: string, account: NonNullable<Person['account']>): void {
+    const person = this.openInvite(key);
+    this.accounts.set(key, account);
+    delete person.invite_link;
+    this.changed();
+  }
+
+  private openInvite(key: string): Person {
+    const person = this.find(key);
+    if (!person?.invited_until || this.accounts.has(key))
+      throw refused({ gate: 'invite', reason: 'this invite has already been accepted or cancelled' });
+    return person;
+  }
+
+  private checkInviter(caller: string): void {
+    if (this.find(caller)?.handle == null) throw refused({ gate: 'own_name', reason: 'name yourself first (person.rename)' });
+    if (!this.signedIn()) throw refused({ gate: 'signin', reason: 'this main computer is not signed in at the account server' });
+  }
+
+  refreshInvite(key: string, caller: string) {
+    this.checkInviter(caller);
+    const invite = this.issueInvite(this.openInvite(key));
+    this.changed();
+    return invite;
+  }
+
+  private issueInvite(person: Person) {
+    const expires_at = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
+    const ticket = person.key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
+    const link = `https://handline.dev/join/${ticket}`;
+    person.invited_until = expires_at;
+    person.invite_link = link;
+    return { accepted: true, person: person.key, link, expires_at };
   }
 
   /** `c` shows `office`, or none; whether the owner's office moved. The fake tracks only the owner's office. */
@@ -95,27 +136,20 @@ export class FakePeople {
   call(method: string, p: Record<string, unknown>, caller: string): unknown {
     switch (method) {
       case 'person.invite': {
-        if (this.find(caller)?.handle == null) throw refused({ gate: 'own_name', reason: 'name yourself first (person.rename)' });
-        if (!this.signedIn()) throw refused({ gate: 'signin', reason: 'this main computer is not signed in at the account server' });
-        const key = `p${this.next++}`;
-        const made = this.now();
-        const until = new Date(made.getTime() + INVITE_DAYS * 86_400_000).toISOString();
-        const role = p.role === 'owner' ? 'owner' : 'member';
-        const ticket = key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
-        const link = `https://handline.dev/join/${ticket}`;
-        this.people.push({
-          key,
+        this.checkInviter(caller);
+        const person: Person = {
+          key: `p${this.next++}`,
           display_name: '',
           handle: null,
-          role,
+          role: p.role === 'owner' ? 'owner' : 'member',
           removed: false,
-          invited_until: until,
-          invited_at: made.toISOString(),
-          invite_link: link,
+          invited_until: null,
+          invited_at: this.now().toISOString(),
           here: false,
           office: null,
-        });
-        return { accepted: true, person: key, link, expires_at: until };
+        };
+        this.people.push(person);
+        return this.issueInvite(person);
       }
       case 'person.rename': {
         const name = String(p.name ?? '').trim();
@@ -126,6 +160,9 @@ export class FakePeople {
         handles.delete(me.handle ?? '');
         me.display_name = name;
         me.handle = handleOf(name, handles);
+        me.invited_until = null;
+        me.invited_at = null;
+        delete me.invite_link;
         return { accepted: true, handle: me.handle };
       }
       case 'person.set_look': {

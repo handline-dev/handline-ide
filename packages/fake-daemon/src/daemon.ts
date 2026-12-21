@@ -124,6 +124,7 @@ export class FakeDaemon {
   readonly people = new FakePeople(
     () => this.pairing.signin.signedIn,
     () => this.now(),
+    () => this.emit('people', 'people.changed', {}),
   );
   readonly script: Script = new Script(scriptHost(this));
 
@@ -351,8 +352,10 @@ export class FakeDaemon {
     const spec = METHODS[method as MethodName];
     if (!spec?.write || typeof p.request_id !== 'string' || UNKEPT.has(method)) return this.dispatch(c, method, p);
     const apply = () => this.dispatch(c, method, p) as Record<string, unknown>;
-    const fresh = (reply: Record<string, unknown>) => this.chat.refreshed(reply);
-    if (!method.startsWith('attachment.')) return this.replies.once(p, apply, { fresh });
+    const inviting = method === 'person.invite';
+    const fresh = (reply: Record<string, unknown>) =>
+      inviting ? this.people.refreshInvite(String(reply.person), c.caller.key) : this.chat.refreshed(reply);
+    if (!inviting && !method.startsWith('attachment.')) return this.replies.once(p, apply, { fresh });
     if (!c.helloed || !mayCall(c.role, spec.role)) return apply();
     const writer = JSON.stringify([c.caller.key, c.caller.kind === 'device' ? c.caller.device : null]);
     return this.replies.once(p, apply, { fresh, writer, method });
