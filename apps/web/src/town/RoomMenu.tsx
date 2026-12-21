@@ -1,7 +1,7 @@
 // An office's menu, from its name in the town's bar: the offices, each with its agents, the one shown checked and another gone to when
 // picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx), its name and its Settings, in a town window, and
 // arranging the city. The same actions open on a right-click of its building or its floor (OfficeItems).
-import { Building2, ChevronDown, DoorOpen, History, Move, Pencil, Settings, Sofa } from 'lucide-react';
+import { Building2, ChevronDown, DoorOpen, History, Move, Pencil, Pin, Settings, Sofa } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { aimSettingsWindow } from '#src/settings/open.ts';
@@ -27,6 +27,8 @@ export type Offices = {
 export type OfficeActions = {
   /** Goes into it, from the city. */
   onOpen?: () => void;
+  /** Hangs a site, a picture or a file in it, for one the office's rules let hang. */
+  onHang?: () => void;
   /** Arranges it, for one the office's rules let arrange it. */
   onArrange?: () => void;
   /** Opens its history. */
@@ -36,7 +38,7 @@ export type OfficeActions = {
 };
 
 /** An office's actions, as items of a menu: its name menu's, and its building's and floor's right-click. */
-export function OfficeItems({ team, onOpen, onArrange, onHistory, onArrangeCity }: { team: string } & OfficeActions) {
+export function OfficeItems({ team, onOpen, onHang, onArrange, onHistory, onArrangeCity }: { team: string } & OfficeActions) {
   const narrow = useNarrow();
   const { rename } = useWorkspaceActions(team);
   const { show } = useTownShown();
@@ -45,6 +47,7 @@ export function OfficeItems({ team, onOpen, onArrange, onHistory, onArrangeCity 
     aimSettingsWindow(cluster, { section: 'workspace', workspace: team });
     show('preferences', 'Settings');
   };
+  const hang = narrow ? undefined : onHang;
   const arrange = narrow ? undefined : onArrange;
   const city = narrow ? undefined : onArrangeCity;
   return (
@@ -52,6 +55,11 @@ export function OfficeItems({ team, onOpen, onArrange, onHistory, onArrangeCity 
       {onOpen && (
         <MenuItem icon={<DoorOpen size={14} />} onClick={onOpen}>
           Open
+        </MenuItem>
+      )}
+      {hang && (
+        <MenuItem icon={<Pin size={14} />} onClick={hang}>
+          Hang here…
         </MenuItem>
       )}
       {arrange && (

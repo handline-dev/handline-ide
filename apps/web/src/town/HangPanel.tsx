@@ -1,5 +1,5 @@
 // A board, an easel or a screen clicked in an office: what hangs on it, who hung it and when, each opened the app's way; Add hangs a
-// link, a page of the app, a file or a picture; its hanger or the founder takes one down; the founder's Lock and "Shared with the team".
+// link, a page of the app, a file or a picture, a screen's or an easel's one thing by one field (HangField.tsx); its hanger or the founder takes one down; the founder's Lock and "Shared with the team".
 // On a phone it only shows and opens.
 import { useKept } from '@handline/app-react';
 import { useReadAttachment } from '@handline/app-data';
@@ -9,8 +9,9 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { PicturesViewer, saveAttachment } from '#src/chat/MessageImages.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
 import { labelOf } from '#src/town/arrange.ts';
+import { HangField } from '#src/town/HangField.tsx';
 import type { OfficeLayout } from '#src/town/offer.ts';
-import { holdsOf, mostOf, pageTabOf, titleOf, whyNotRef, type Pin, type PinKind } from '#src/town/pins.ts';
+import { holdsOf, mostOf, pageTabOf, PICTURES, titleOf, whyNotRef, type Pin, type PinKind } from '#src/town/pins.ts';
 import type { Hanging } from '#src/town/useHang.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -29,8 +30,6 @@ export const KIND: Record<PinKind, { label: string; icon: LucideIcon }> = {
   picture: { label: 'Picture', icon: Image },
 };
 
-const PICTURES = 'image/png,image/jpeg,image/gif,image/webp';
-
 export type Viewer = {
   /** Who is looking: the key the daemon records their pins under. */
   me: string;
@@ -43,7 +42,7 @@ export type Viewer = {
 
 /** The pins of `piece` and what may be done with them. */
 export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer: Viewer; h: Hanging; onClose: () => void }) {
-  const [adding, setAdding] = useKept<'link' | 'page' | null>('hang:adding', null);
+  const [adding, setAdding] = useKept<'link' | 'page' | 'one' | null>(`hang:adding:${piece.kind}`, null);
   const files = useRef<HTMLInputElement>(null);
   const [fileKind, setFileKind] = useState<'file' | 'picture'>('file');
   const pins = piece.pins ?? [];
@@ -62,7 +61,7 @@ export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer:
     const input = files.current;
     if (!input) return;
     // Set here, not in render: the chooser opens before React draws the new kind.
-    input.accept = kind === 'picture' ? PICTURES : '';
+    input.accept = kind === 'picture' ? PICTURES.join() : '';
     input.click();
   };
   return (
@@ -71,7 +70,12 @@ export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer:
         <span className="font-medium">{labelOf(piece.kind)}</span>
         <span className="text-muted">{`${pins.length} of ${most}`}</span>
         <span className="flex-1" />
-        {canAdd && (
+        {canAdd && most === 1 && !adding && (
+          <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setAdding('one')}>
+            Add
+          </Button>
+        )}
+        {canAdd && most > 1 && (
           <Menu
             align="end"
             trigger={
@@ -95,7 +99,17 @@ export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer:
         </IconButton>
       </div>
       <input ref={files} type="file" hidden onChange={picked} />
-      {adding && (
+      {adding === 'one' && canAdd && (
+        <div className="border-t border-border p-3">
+          <HangField
+            takes={holds}
+            keep={`hang:${piece.kind}`}
+            onHang={([thing]) => h.hangOn(piece.id, thing)}
+            onDone={() => setAdding(null)}
+          />
+        </div>
+      )}
+      {adding && adding !== 'one' && (
         <AddRef
           key={adding}
           kind={adding}

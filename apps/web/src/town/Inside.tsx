@@ -11,9 +11,8 @@ import { DESK, Targets, teamOf } from '#src/town/Targets.tsx';
 import { SLAB, SQUARE } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
 import { EVENING_YARD } from '#src/town/palette.ts';
-import type { Way } from '#src/town/door.tsx';
 import { useFounder, useWalker } from '#src/town/founder.tsx';
-import type { Spot as FloorSpot } from '#src/town/walk.ts';
+import { useOfficeDoor, type Swing } from '#src/town/officeDoor.ts';
 import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { KindsOf, screenKind } from '#src/town/monitors.tsx';
@@ -31,7 +30,7 @@ import { OfficeItems, RoomMenu, useDensity, type OfficeActions, type Offices } f
 import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
-import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
+import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough } from '#src/town/Cast.tsx';
 import { NearWindow } from '#src/town/NearWindow.tsx';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { useLayout } from '#src/town/layout.ts';
@@ -43,8 +42,10 @@ import { SPOT_PAD, type SpotKeys } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { holdsDrawn, useArrangeAsked, useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
+import { sameLayout } from '#src/town/offer.ts';
 import { ArrangeLayers } from '#src/town/Arrange.tsx';
 import { ArrangePanel, type OfficeShape } from '#src/town/ArrangePanel.tsx';
+import { HangArea, HangHere, HangOutlines, useHangHere, type HangingHere } from '#src/town/HangHere.tsx';
 import { useHungArt } from '#src/town/hungArt.tsx';
 import { HungThings, HungTitles, useHung } from '#src/town/HungThings.tsx';
 import { OfficeHistory } from '#src/town/OfficeHistory.tsx';
@@ -97,6 +98,7 @@ export function Inside(props: Props) {
   const density = demo ? (shown ?? 'wide') : chosen;
   const [layout, reroll] = useLayout(room, density === 'roomy' && hasMeeting(house));
   const [history, setHistory] = useState(false);
+  const narrow = useNarrow();
   // The HQ and an example office are drawn as the town fits them; a team's office as the daemon keeps it, with the people who have it open.
   const kept = !demo && !house.hq;
   const peopled = useWithOthers(house, kept);
@@ -116,7 +118,14 @@ export function Inside(props: Props) {
   const sent = useOfferOffice({ workspace: house.key, held, drawn: offer });
   const owner = useHello()?.role === 'owner';
   if (picked && (!arranging || holdsDrawn({ held, offer, sent, owner }))) setPicked(false);
+  const here = useHangHere({
+    workspace: house.key,
+    layout: held?.may.hang && !arranging && !narrow ? held.layout : null,
+    // Not arranged yet, what is drawn may not be what the daemon keeps.
+    ground: () => (offer && !sameLayout(offer, held?.layout ?? null) ? undefined : (office.shown() ?? drawn)?.ground),
+  });
   const actions: OfficeActions = {
+    onHang: here.open,
     onArrange: held?.may.arrange && held.layout ? () => setArranging(true) : undefined,
     onHistory: held ? () => setHistory(true) : undefined,
     onArrangeCity: props.onArrangeCity,
@@ -167,7 +176,8 @@ export function Inside(props: Props) {
           onHistory={setHistory}
           onDone={() => setArranging(false)}
           onArrange={actions.onArrange}
-          menu={!demo && !house.hq && <OfficeItems team={house.key} {...actions} />}
+          here={here}
+          menu={!demo && !house.hq && <OfficeItems team={house.key} {...actions} onHang={here.openThere} />}
         />
       ) : (
         <div className="relative flex min-h-0 flex-1" />
@@ -196,6 +206,7 @@ function InRoom({
   onDone,
   onArrange,
   onShown,
+  here,
   menu,
 }: Props & {
   crowd: Crowd;
@@ -211,6 +222,7 @@ function InRoom({
   onDone: () => void;
   /** Opens arranging; none for one who may not. */
   onArrange?: () => void;
+  here: HangingHere;
   /** What a right-click on its floor opens. */
   menu: ReactNode;
 }) {
@@ -243,9 +255,7 @@ function InRoom({
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, open into the room as the founder comes in, shuts once it is through; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
-  const [swing, setSwing] = useState<{ way: Way; from?: FloorSpot; out?: boolean; crowd?: boolean } | null>(
-    cameIn ? { way: 'held' } : null,
-  );
+  const [swing, setSwing] = useState<Swing | null>(cameIn ? { way: 'held' } : null);
   const cluster = useCluster();
   const kept = spaceOf(cluster, house.key);
   const door = drawn.stage.door;
@@ -316,15 +326,7 @@ function InRoom({
   const cheers = useCheers();
   // The front wall goes see-through while a person reaches into it.
   const seeThrough = useSeeThrough(office, founder, crowd);
-  // The door opens for whoever comes near it once it is free, and shuts when nobody is near.
-  const through = useThroughDoor(crowd, drawn.stage.door);
-  // Where the founder stands to go out once the door is free, after a click on it.
-  const [leaving, setLeaving] = useState<FloorSpot | null>(null);
-  if (leaving && (!swing || (swing.crowd && swing.way === 'shut'))) {
-    setLeaving(null);
-    setSwing({ way: 'open', from: leaving, out: true });
-  } else if (through && (!swing || (swing.crowd && swing.way === 'shut'))) setSwing({ way: 'open', out: through === 'out', crowd: true });
-  else if (!through && swing?.crowd && swing.way === 'open') setSwing({ way: 'shut', out: swing.out, crowd: true });
+  const { goOut, shutDoor } = useOfficeDoor({ swing, setSwing, founder, crowd, drawn, onBack });
   // How each moves and what its screen shows, from the newest people: the drawing is not made again for it.
   // Those standing in line by the door carry a mark too.
   const marked = [...house.people, ...(house.visitors ?? [])];
@@ -344,18 +346,10 @@ function InRoom({
     thingsNow.current = things;
   });
 
-  /** Walks out of the door: up to it, facing it, then, once nobody else swings it, it opens and the founder goes back to the city. */
-  const goOut = () => {
-    const entry = drawn.ground.entry;
-    founder.go(entry, () => {
-      founder.turn('down');
-      setLeaving(founder.get()?.at ?? entry);
-    });
-  };
-
   const pointAtRoom = (what: 'move' | 'leave' | 'click', at?: [number, number], piece?: string | null) => {
     if (what === 'leave' || !at) return cursor.out();
     if (what === 'move') return cursor.over(...at);
+    here.close();
     if (hanging.press(piece ?? null)) return;
     // Stopped beside someone, the founder turns to them.
     founder.go((office.shown() ?? drawn).ground.toFloor(...at), () => {
@@ -363,14 +357,6 @@ function InRoom({
       const to = me && nearOf({ me: { at: me.at, moving: false }, things: thingsNow.current, was: null })?.where;
       if (me && to) founder.turn(facingTo(me.at, to));
     });
-  };
-  const shutDoor = () => {
-    if (!swing || swing.way === 'held' || (swing.crowd && swing.way === 'open')) return; // held open till they are through
-    if (swing.way !== 'open') return setSwing(null);
-    // Sent somewhere else while it opened: it shuts again.
-    const [me, from] = [founder.get()?.at, swing.from];
-    if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) founder.through(wayOut(drawn.stage.door), onBack);
-    else setSwing({ way: 'shut', out: true });
   };
   return (
     <OfficeNow value={office}>
@@ -390,60 +376,71 @@ function InRoom({
         >
           {pw > 0 && (
             <ContextMenu items={menu} disabled={!menu || open || narrow}>
-              <KindsOf value={kinds}>
-                <div
-                  className="relative"
-                  style={{ width: drawn.w * scale, height: drawn.h * scale }}
-                  role="img"
-                  aria-label={`${house.name}'s office`}
-                >
-                  <Layer drawn={drawn} scale={scale}>
-                    <Lawn
-                      w={drawn.stage.floor.cols * drawn.stage.floor.cell}
-                      d={drawn.stage.floor.rows * drawn.stage.floor.cell}
-                      y={-SLAB}
-                      dusk={EVENING_YARD}
-                    />
-                  </Layer>
-                  <OfficePicture
-                    drawn={drawn}
-                    scale={scale}
-                    seeThrough={seeThrough}
-                    off={off}
-                    onPoint={open ? undefined : pointAtRoom}
-                    onPress={a ? press(pressOf(a, drawn.ground.toFloor)) : undefined}
-                    onShown={shownFirst}
+              <HangArea here={here} pane={pane} scale={scale}>
+                <KindsOf value={kinds}>
+                  <div
+                    className="relative"
+                    style={{ width: drawn.w * scale, height: drawn.h * scale }}
+                    role="img"
+                    aria-label={`${house.name}'s office`}
                   >
                     <Layer drawn={drawn} scale={scale}>
-                      <FloorCursor at={cursor.at} />
-                      {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
+                      <Lawn
+                        w={drawn.stage.floor.cols * drawn.stage.floor.cell}
+                        d={drawn.stage.floor.rows * drawn.stage.floor.cell}
+                        y={-SLAB}
+                        dusk={EVENING_YARD}
+                      />
                     </Layer>
-                    <People founder={founder} crowd={crowd} cheers={cheers} />
+                    <OfficePicture
+                      drawn={drawn}
+                      scale={scale}
+                      seeThrough={seeThrough}
+                      off={off}
+                      onPoint={open ? undefined : pointAtRoom}
+                      onPress={a ? press(pressOf(a, drawn.ground.toFloor)) : undefined}
+                      onShown={shownFirst}
+                    >
+                      <Layer drawn={drawn} scale={scale}>
+                        <FloorCursor at={cursor.at} />
+                        <HangOutlines on={here.outlined} toPixel={drawn.ground.toPixel} />
+                        {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
+                      </Layer>
+                      <People founder={founder} crowd={crowd} cheers={cheers} />
+                      <Layer drawn={drawn} scale={scale}>
+                        {!previewed && <Names drawn={drawn} crowd={crowd} scale={scale} />}
+                        {!open && <HungTitles hung={hanging.hung} tall={drawn.plan.tall} scale={scale} />}
+                      </Layer>
+                      {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
+                    </OfficePicture>
                     <Layer drawn={drawn} scale={scale}>
-                      {!previewed && <Names drawn={drawn} crowd={crowd} scale={scale} />}
-                      {!open && <HungTitles hung={hanging.hung} tall={drawn.plan.tall} scale={scale} />}
+                      <Bubbles drawn={drawn} crowd={crowd} />
+                      <Marks drawn={drawn} crowd={crowd} people={marked} scale={scale} cheers={cheers} />
+                      {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
                     </Layer>
-                    {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
-                  </OfficePicture>
-                  <Layer drawn={drawn} scale={scale}>
-                    <Bubbles drawn={drawn} crowd={crowd} />
-                    <Marks drawn={drawn} crowd={crowd} people={marked} scale={scale} cheers={cheers} />
-                    {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
-                  </Layer>
-                  {a && editing && <ArrangeLayers a={a} layout={editing.layout} drawn={drawn} scale={scale} />}
-                </div>
-              </KindsOf>
-              {!demo && !open && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
-              {held && !open && (
-                <HungThings held={held} hanging={hanging} people={house.people} scale={scale} onArrange={onArrange} pick={arranging.pick} />
-              )}
-              {!demo && !open && !previewed && <Globes house={house} crowd={crowd} scale={scale} />}
-              {held?.arranged && !open && <Told held={held} scale={scale} undoes={undoes} />}
+                    {a && editing && <ArrangeLayers a={a} layout={editing.layout} drawn={drawn} scale={scale} />}
+                  </div>
+                </KindsOf>
+                {!demo && !open && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
+                {held && !open && (
+                  <HungThings
+                    held={held}
+                    hanging={hanging}
+                    people={house.people}
+                    scale={scale}
+                    onArrange={onArrange}
+                    pick={arranging.pick}
+                  />
+                )}
+                {!demo && !open && !previewed && <Globes house={house} crowd={crowd} scale={scale} />}
+                {held?.arranged && !open && <Told held={held} scale={scale} undoes={undoes} />}
+              </HangArea>
             </ContextMenu>
           )}
         </Followed>
         {!near && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
         {!demo && !open && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} again={hanging.again} />}
+        {here.asked && <HangHere key={here.asked.id} here={here} asked={here.asked} pane={[pw, ph]} />}
         {held && history && (
           <OfficeHistory workspace={house.key} undoes={undoes} onUndone={arranging.undone} onClose={() => onHistory(false)} />
         )}

@@ -34,6 +34,8 @@ test('a change is said by its first op and its piece, a removed one by the kind 
       { op: 'place', kind: 'plant', at: [3, 1] },
     ]),
   ).toBe('placed Plant and 1 more');
+  const link = (ref: string) => ({ op: 'hang' as const, pin: { kind: 'link' as const, ref } });
+  expect(said([link('https://a.example'), link('https://b.example')])).toBe('hung “a.example” and 1 more');
 });
 
 test('an undo marks the change it took back, and its own undo makes that one stand again', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { holdsOf, mostOf, pageOf, titleOf, whyNotRef } from '#src/town/pins.ts';
+import { holdsOf, mostOf, pageOf, refOf, titleOf, whyNotRef } from '#src/town/pins.ts';
 
 describe('what hangs in an office', () => {
   it('lets a board hold every kind, twelve of them, an easel a picture and a screen a page or a link, one each', () => {
@@ -19,6 +19,15 @@ describe('what hangs in an office', () => {
     expect(titleOf({ kind: 'link', ref: 'https://www.example.com/a/b' })).toBe('example.com');
     expect(titleOf({ kind: 'link', ref: 'https://x.io', title: ' Plan ' })).toBe('Plan');
     expect(titleOf({ kind: 'file', ref: 'abc' })).toBe('File');
+  });
+
+  it('reads what is typed as a page of the app or a link, a site alone with its https://', () => {
+    expect(refOf(' example.com ')).toEqual({ kind: 'link', ref: 'https://example.com' });
+    expect(refOf('docs.example.com:8080/a?b=1')).toEqual({ kind: 'link', ref: 'https://docs.example.com:8080/a?b=1' });
+    expect(refOf('HTTP://localhost:3000/a')).toEqual({ kind: 'link', ref: 'http://localhost:3000/a' });
+    expect(refOf('/tasks/12')).toEqual({ kind: 'page', ref: '/tasks/12' });
+    for (const no of ['', '/zzz', 'example', 'two words.com', 'file:///a.txt', 'javascript:alert(1)', 'https://', '# example.com'])
+      expect(refOf(no), no).toBeNull();
   });
 
   it('says why an address cannot hang', () => {

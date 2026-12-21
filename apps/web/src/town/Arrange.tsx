@@ -12,7 +12,7 @@ import { Layer } from '#src/town/Layer.tsx';
 import type { Drawn } from '#src/town/office.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
-type ToPixel = (x: number, y: number, z: number) => [number, number];
+export type ToPixel = (x: number, y: number, z: number) => [number, number];
 
 /** How big a corner of the picked piece's outline is, in screen pixels. */
 const HANDLE = 7;
@@ -27,7 +27,8 @@ function pickedBox({ a, layout, tall, toPixel }: Over): Box | null {
   return boxAround([{ from: [r.x0, 0, r.z0], to: [r.x1, tall.get(picked.id) ?? 0, r.z1] }], toPixel);
 }
 
-const cornersOf = (r: Rect, toPixel: ToPixel) =>
+/** The corners on the floor of `r`, as a polygon's points. */
+export const cornersOf = (r: Rect, toPixel: ToPixel) =>
   [
     [r.x0, r.z0],
     [r.x1, r.z0],

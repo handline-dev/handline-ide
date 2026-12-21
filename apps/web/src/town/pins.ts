@@ -58,6 +58,22 @@ export function pageTabOf(pin: Pick<Pin, 'kind' | 'ref' | 'title'>): string | nu
 export const opensOf = (pin: Pick<Pin, 'kind' | 'ref' | 'title'>): string | null =>
   pageTabOf(pin) ?? (pin.kind === 'page' ? null : attachedOf(pin.ref, titleOf(pin)));
 
+/** A site as one types it without its scheme: example.com, docs.example.com/a?b. */
+const SITE = /^([\p{L}\d-]+\.)+\p{L}[\p{L}\d-]+(:\d+)?([/?#]\S*)?$/u;
+
+/** What an address typed to hang is: a page of the app by its path, else a link, a site alone getting its https://; null for neither. */
+export function refOf(typed: string): { kind: 'link' | 'page'; ref: string } | null {
+  const r = typed.trim();
+  if (r.startsWith('/')) return pageOf(r) ? { kind: 'page', ref: r } : null;
+  const ref = SITE.test(r) ? `https://${r}` : r.replace(/^https?:/i, (scheme) => scheme.toLowerCase());
+  return /^https?:\/\/\S+$/.test(ref) && URL.canParse(ref) ? { kind: 'link', ref } : null;
+}
+
+/** The files that hang as pictures. */
+export const PICTURES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+/** What a file of type `mime` hangs as. */
+export const kindOfFile = (mime: string): 'picture' | 'file' => (PICTURES.includes(mime) ? 'picture' : 'file');
+
 /** Why `ref` cannot hang as `kind`, said for the screen; null when it can. */
 export function whyNotRef(kind: 'link' | 'page', ref: string): string | null {
   const r = ref.trim();

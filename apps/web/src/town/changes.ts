@@ -9,6 +9,8 @@ type Op = OfficeChange['ops'][number];
 /** What one op did, as it follows its maker's name. */
 function opSaid(op: Op, kindOf: (piece: string | undefined) => string | undefined): string {
   if (op.op === 'place') return `placed ${OFFICE_CATALOG.find((c) => c.id === op.kind)?.label ?? 'a piece'}`;
+  // On a stand of its own, placed with it.
+  if (op.op === 'hang' && !op.piece) return op.pin ? `hung “${titleOf(op.pin)}”` : 'hung something';
   const kind = kindOf(op.piece);
   const name = kind ? labelOf(kind) : 'a piece';
   switch (op.op) {
@@ -41,7 +43,7 @@ export function whatOf(change: OfficeChange, all: readonly OfficeChange[]): stri
   }
   const kinds = new Map(change.pieces?.map((p) => [p.id, p.kind]));
   // One piece moved twice is told once; two plants moved are two.
-  const each = [...new Map(change.ops.map((op, i) => [op.op === 'place' ? i : `${op.op} ${op.piece}`, op])).values()];
+  const each = [...new Map(change.ops.map((op, i) => [op.piece ? `${op.op} ${op.piece}` : i, op])).values()];
   const said = each.map((op) => opSaid(op, (id) => (id ? kinds.get(id) : undefined)));
   const [first = 'changed the office'] = said;
   return said.length > 1 ? `${first} and ${said.length - 1} more` : first;

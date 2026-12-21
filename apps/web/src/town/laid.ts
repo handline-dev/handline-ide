@@ -22,11 +22,15 @@ export const nextPiece = (layout: Pick<OfficeLayout, 'next'>) => `p${layout.next
 /** `layout` with `op` done; as it was where the op names what is not there. */
 export function withOp(layout: OfficeLayout, op: Op, by: By): OfficeLayout {
   if (op.op === 'place') return placed(layout, op);
+  // Where its stand goes is the daemon's to say, so it shows once read; what is placed or hung after it is numbered after it.
+  if (op.op === 'hang' && !op.piece) return { ...layout, next: layout.next + 1, next_pin: (layout.next_pin ?? 0) + 1 };
   const piece = layout.pieces.find((p) => p.id === op.piece);
   if (!piece) return layout;
   if (op.op === 'remove') return removed(layout, piece);
   const next = layout.next_pin ?? 0;
   const changed = { ...piece, ...changeOf(piece, op, { ...by, flip: layout.flip, pin: `h${next + 1}` }) };
+  // The last thing off a stand placed for it takes the stand away too.
+  if (op.op === 'unhang' && piece.stand && !piece.lock && !changed.pins?.length) return removed(layout, piece);
   const pieces = layout.pieces.map((p) => (p === piece ? changed : p));
   return op.op === 'hang' ? { ...layout, pieces, next_pin: next + 1 } : { ...layout, pieces };
 }

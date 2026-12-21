@@ -77,9 +77,16 @@ describe('an office with the changes made here laid over it', () => {
       { id: 'h1', kind: 'link', ref: 'https://a.example', by: 'human', at: '1970-01-01T00:00:00.000Z' },
     ]);
     expect(withOp(hung, { op: 'unhang', piece: 'p1', pin_id: 'h1' }, by).pieces[0].pins).toEqual([]);
+    const stand = layoutOf([{ ...hung.pieces[0], stand: true }]);
+    expect(withOp(stand, { op: 'unhang', piece: 'p1', pin_id: 'h1' }, by).pieces).toEqual([]);
     expect(withOp(board, { op: 'lock', piece: 'p1' }, by).pieces[0].lock).toBe(true);
     expect(withOp(board, { op: 'unlock', piece: 'p1' }, by).pieces[0].lock).toBe(false);
     expect(withOp(board, { op: 'share', piece: 'p1', on: true }, by).pieces[0].shared).toBe(true);
+  });
+
+  it('numbers what comes after a hang on the floor after its stand and pin', () => {
+    const after = withOp(layoutOf([piece('p1', 'sofa')]), { op: 'hang', pin: { kind: 'link', ref: 'https://a.example' } }, by);
+    expect([after.pieces.length, after.next, after.next_pin]).toEqual([1, 2, 1]);
   });
 
   it('is at the version the last of them makes, and the office as read without any', () => {

@@ -20,7 +20,7 @@ export function useDropOn(open: () => void, take: (dropped: Dropped[]) => void) 
     void readDropped(e.dataTransfer).then(take);
     open();
   };
-  return { ...spring.props, onDrop };
+  return { ...spring.props, onDrop, 'data-takes-files': '' };
 }
 
 /** The drops on an office's people, kept by the office rather than the person, whose target can go while a folder is still read (it
