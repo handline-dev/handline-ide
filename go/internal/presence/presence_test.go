@@ -150,7 +150,15 @@ func TestAPersonIsHereWhileAConnectionIsOpenAndTheirOfficeIsTheNewestReport(t *t
 	if got := r.tr.Of(r.member); got != (State{Here: true, Office: "w6"}) {
 		t.Fatalf("its report went with its connection: %+v", got)
 	}
-	report(two, "null")
+	if m := two("presence.office", `"request_id":"none"`); m["error"] == nil {
+		t.Errorf("a report that names no workspace, not even null, is refused: %v", m)
+	}
+	if got := r.tr.Of(r.member); got.Office != "w6" {
+		t.Fatalf("a refused report leaves the office: %+v", got)
+	}
+	if m := report(two, "null"); m["error"] != nil {
+		t.Fatal(m)
+	}
 	if got := r.tr.Of(r.member); got != (State{Here: true}) {
 		t.Fatalf("an app in no office: %+v", got)
 	}
@@ -242,5 +250,32 @@ func TestTheOwnersLocalAppCounts(t *testing.T) {
 	hangApp()
 	if got := r.tr.Of("p1"); got.Here {
 		t.Fatalf("the app closed: %+v", got)
+	}
+}
+
+// A connection leaves nothing behind when it closes: one that proved a person only at a later hello, and one that never did.
+func TestAClosedConnectionLeavesNothingWhicheverHelloProvedAPerson(t *testing.T) {
+	r := newRig(t)
+	s := r.server("local", auth{})
+	left := func() int {
+		r.tr.mu.Lock()
+		defer r.tr.mu.Unlock()
+		return len(r.tr.conns) + len(r.tr.hooked)
+	}
+	_, hangStranger := r.open(s, `"client":"electron"`)
+	hangStranger()
+	if n := left(); n != 0 {
+		t.Errorf("a connection that proved no one leaves %d entries", n)
+	}
+	app, hangApp := r.open(s, `"client":"electron"`)
+	if m := app("hello", `"protocol":1,"client":"electron","key":"founder"`); m["error"] != nil {
+		t.Fatal(m)
+	}
+	if got := r.tr.Of("p1"); got != (State{Here: true}) {
+		t.Fatalf("the second hello proves the owner: %+v", got)
+	}
+	hangApp()
+	if got := r.tr.Of("p1"); got.Here || left() != 0 {
+		t.Fatalf("the app closed: %+v, %d entries left", got, left())
 	}
 }

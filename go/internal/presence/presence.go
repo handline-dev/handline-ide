@@ -101,8 +101,6 @@ func (t *Tracker) Hello(next func(*rpc.Conn, map[string]any) (any, error)) func(
 		person, device := personOf(root) // as the caller is now: a refused hello leaves it as it was, or no one on the network
 		t.mu.Lock()
 		old, seen := t.conns[root]
-		hooked := t.hooked[root]
-		t.hooked[root] = true
 		t.mu.Unlock()
 		if seen && old.person != person {
 			t.change(old.person, func() { delete(t.conns, root) })
@@ -118,6 +116,10 @@ func (t *Tracker) Hello(next func(*rpc.Conn, map[string]any) (any, error)) func(
 			}
 			t.conns[root] = &conn{person: person, phone: phone}
 		})
+		t.mu.Lock()
+		hooked := t.hooked[root]
+		t.hooked[root] = true
+		t.mu.Unlock()
 		if !hooked {
 			root.OnClose(func() { t.drop(root) })
 		}
@@ -162,7 +164,11 @@ func (t *Tracker) Register(s *rpc.Server) {
 
 func (t *Tracker) office(c *rpc.Conn, p map[string]any) (any, error) {
 	office := ""
-	if v, ok := p["workspace"]; ok && v != nil {
+	v, given := p["workspace"]
+	if !given {
+		return nil, rpc.BadRequestError("workspace is needed: a workspace key, such as w1, or null for none", "workspace", rpc.InvalidParams)
+	}
+	if v != nil {
 		key, _ := v.(string)
 		k, id, ok := actor.Parse(key)
 		if !ok || k != actor.Workspace {
