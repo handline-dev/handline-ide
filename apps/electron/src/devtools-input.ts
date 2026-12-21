@@ -75,10 +75,26 @@ const KEYS: Record<string, [key: string, code: number]> = {
   Up: ['ArrowUp', 38],
   Right: ['ArrowRight', 39],
   Down: ['ArrowDown', 40],
+  Insert: ['Insert', 45],
   Delete: ['Delete', 46],
   Meta: ['Meta', 91],
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, [`F${i + 1}`, 112 + i]])),
 };
+/** The keys of a US keyboard that type a sign: its two signs, its place and its key code. */
+const SIGNS: [signs: string, code: string, keyCode: number][] = [
+  ['`~', 'Backquote', 192],
+  ['-_', 'Minus', 189],
+  ['=+', 'Equal', 187],
+  ['[{', 'BracketLeft', 219],
+  [']}', 'BracketRight', 221],
+  ['\\|', 'Backslash', 220],
+  [';:', 'Semicolon', 186],
+  ['\'"', 'Quote', 222],
+  [',<', 'Comma', 188],
+  ['.>', 'Period', 190],
+  ['/?', 'Slash', 191],
+  ...[...')!@#$%^&*('].map((sign, n): [string, string, number] => [sign, `Digit${n}`, 48 + n]),
+];
 const BITS: Record<string, number> = { alt: 1, control: 2, meta: 4, shift: 8 };
 const BUTTON_BITS: Record<string, number> = { leftbuttondown: 1, rightbuttondown: 2, middlebuttondown: 4 };
 const HELD: Record<number, string> = { 1: 'left', 2: 'right', 4: 'middle' };
@@ -98,7 +114,8 @@ function keyParams(keyCode: string): Record<string, unknown> {
   if (/^[a-z]$/i.test(keyCode))
     return { key: keyCode, code: `Key${keyCode.toUpperCase()}`, windowsVirtualKeyCode: keyCode.toUpperCase().charCodeAt(0) };
   if (/^[0-9]$/.test(keyCode)) return { key: keyCode, code: `Digit${keyCode}`, windowsVirtualKeyCode: keyCode.charCodeAt(0) };
-  return { key: keyCode };
+  const sign = SIGNS.find(([signs]) => keyCode.length === 1 && signs.includes(keyCode));
+  return sign ? { key: keyCode, code: sign[1], windowsVirtualKeyCode: sign[2] } : { key: keyCode };
 }
 
 /** One input event of Electron's shape as its DevTools command, with the input event the page fires for it. */

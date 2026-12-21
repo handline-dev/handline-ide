@@ -20,6 +20,7 @@ import { toPage } from '#src/page-port/main.ts';
 import { zoomed } from '#src/web-chrome.ts';
 import { PaintCalls, type TabCtl } from '#src/web-paint/calls.ts';
 import { followPage } from '#src/web-paint/follow.ts';
+import { apart, PageFrames } from '#src/web-paint/frames.ts';
 import { PageInput } from '#src/web-paint/input.ts';
 import { pageTakes } from '#src/web-paint/page-key.ts';
 import { followSelects, SELECT_CHOSEN } from '#src/web-paint/select.ts';
@@ -106,16 +107,15 @@ function makePage(
   pages.set(id, { page, home });
   page.setFrameRate(FRAME_RATE);
   rules.guard(page);
+  const frames = new PageFrames((method, params, session) => page.debugger.sendCommand(method, params, session));
   const input = new PageInput({
     sendInputEvent: (e) => page.sendInputEvent(e as unknown as Electron.MouseInputEvent),
     focus: () => page.focus(),
-    command: (method, params) => page.debugger.sendCommand(method, params),
-    takes: async (send) => {
-      const frame = page.focusedFrame ?? page.mainFrame;
-      if (frame.processId === page.mainFrame.processId) return pageTakes(frame, send);
-      send(); // sendInputEvent reaches only the main frame's process: a frame from another site never gets the key
-      return false;
-    },
+    command: (method, params, session) => frames.ask(method, params, session),
+    frameAt: async (at) => (page.mainFrame.framesInSubtree.some(apart) ? frames.under(at, page.getZoomFactor()) : null),
+    typesApart: () => apart(page.focusedFrame),
+    typedApart: () => page.emit('before-input-event', { preventDefault: () => undefined }, { type: 'keyDown' }),
+    takes: (send) => pageTakes(page.focusedFrame ?? page.mainFrame, send),
     leftAlone: (act) => rules.leftAlone(tab, act),
   });
   const state = (): Extract<WebPaintNotice, { kind: 'state' }> => ({
@@ -133,6 +133,7 @@ function makePage(
   page.on('paint', (e) => {
     if (e.texture) tabs.paint(tab, e.texture);
   });
+  page.on('context-menu', () => input.released());
   followPage(tab, page, said);
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading'] as const)
     page.on(ev as 'did-start-loading', tell);
