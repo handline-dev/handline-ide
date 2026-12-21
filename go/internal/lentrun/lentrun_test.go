@@ -221,8 +221,7 @@ func TestEveryWorktreeOfARepoIsOneProject(t *testing.T) {
 	}
 }
 
-// The upkeep git starts after a fetch into the clone runs inside the fetch: a detached one could still write in the clone once Fetch is back.
-func TestTheUpkeepAfterAFetchIsNotDetached(t *testing.T) {
+func TestLentFetchStartsNoGitMaintenance(t *testing.T) {
 	top := repo(t)
 	clone := filepath.Join(t.TempDir(), "clone")
 	if err := Clone(clone); err != nil {
@@ -238,8 +237,8 @@ func TestTheUpkeepAfterAFetchIsNotDetached(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, line := range strings.Split(read(trace), "\n") {
-		if strings.Contains(line, "run_command:") && strings.Contains(line, " --detach") {
-			t.Fatalf("the fetch detached its upkeep: %s", line)
+		if strings.Contains(line, "run_command:") && (strings.Contains(line, "maintenance run --auto") || strings.Contains(line, "gc --auto")) {
+			t.Fatalf("the fetch started upkeep: %s", line)
 		}
 	}
 }

@@ -194,7 +194,8 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			JobOf:   func(pid int) (string, error) { return jobs.AgentOf(pid), jobs.SessionsReadable() }}
 		loop.Housekeeping = append(loop.Housekeeping, tick.NamedSweep{Name: "orphans", Run: orphans.Check},
 			tick.NamedSweep{Name: "worktree clean", Run: (&housekeeping.WorktreeClean{Log: logLine}).Check},
-			tick.NamedSweep{Name: "task branches", Run: (&housekeeping.TaskBranches{Home: home, Log: logLine}).Check})
+			tick.NamedSweep{Name: "task branches", Run: (&housekeeping.TaskBranches{Home: home, Log: logLine}).Check},
+			tick.NamedSweep{Name: "git maintenance", Run: (&housekeeping.GitMaintenance{Log: logLine, Stop: tc.Stop}).Check})
 	}
 	startup := func() {
 		runStartup(logLine, startPorts{Reconcile: reconciler.Reconcile, StartWaiting: t.StartWaiting,

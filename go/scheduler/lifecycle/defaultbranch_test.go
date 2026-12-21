@@ -62,11 +62,14 @@ func TestALaunchReadsTheRepositorysDefaultBranchAndDoesNotRenameIt(t *testing.T)
 		r.l.Ports.Accounts = inheritingAccounts{fakeAccounts{true}}
 		clone := cloneOf(t, c.named, c.def, c.beside...)
 		site := &Site{Cwd: clone, Env: map[string]string{}, Handle: "term_1", WorktreeID: "wt_1", PID: os.Getpid(), HlExe: "hl"}
-		wantGit := []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=remote.origin.followRemoteHEAD", "GIT_CONFIG_VALUE_0=never"}
+		wantGit := []string{"GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=remote.origin.followRemoteHEAD",
+			"GIT_CONFIG_KEY_1=maintenance.auto", "GIT_CONFIG_KEY_2=gc.auto",
+			"GIT_CONFIG_VALUE_0=never", "GIT_CONFIG_VALUE_1=false", "GIT_CONFIG_VALUE_2=0"}
 		if c.named { // the caller's environment already hands git a setting: the session's is added after it
 			site.Env = map[string]string{"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "advice.detachedHead", "GIT_CONFIG_VALUE_0": "false"}
-			wantGit = []string{"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=advice.detachedHead", "GIT_CONFIG_KEY_1=remote.origin.followRemoteHEAD",
-				"GIT_CONFIG_VALUE_0=false", "GIT_CONFIG_VALUE_1=never"}
+			wantGit = []string{"GIT_CONFIG_COUNT=4", "GIT_CONFIG_KEY_0=advice.detachedHead", "GIT_CONFIG_KEY_1=remote.origin.followRemoteHEAD",
+				"GIT_CONFIG_KEY_2=maintenance.auto", "GIT_CONFIG_KEY_3=gc.auto",
+				"GIT_CONFIG_VALUE_0=false", "GIT_CONFIG_VALUE_1=never", "GIT_CONFIG_VALUE_2=false", "GIT_CONFIG_VALUE_3=0"}
 		}
 		started, err := r.l.Prepare(site, "ann", nil, false, "", "main", "", "")
 		if err != nil {
@@ -120,9 +123,65 @@ func TestALaunchReadsTheRepositorysDefaultBranchAndDoesNotRenameIt(t *testing.T)
 	if err != nil || got.LandPush != "develop" {
 		t.Fatalf("the lander on a runner: %q %v", got.LandPush, err)
 	}
-	// nor is its git told anything about origin/HEAD: what a session there may not write is the runner's to say
-	if _, set := farEnv["GIT_CONFIG_COUNT"]; set {
-		t.Fatalf("a session on a runner is handed git settings: %v", farEnv)
+	// What a session there may write is the runner's to say. Automatic maintenance is off on both machines.
+	if got := gitConfigOf(farEnv); farEnv["GIT_CONFIG_COUNT"] != "2" ||
+		len(got) != 2 || got[0].Key != "maintenance.auto" || got[0].Value != "false" || got[1].Key != "gc.auto" || got[1].Value != "0" {
+		t.Fatal("the runner should receive only the two maintenance settings")
+	}
+}
+
+func TestACommitInALocalOrRunnerSessionStartsNoGitMaintenance(t *testing.T) {
+	const namedOriginHead = true
+	const force = false
+	for _, setup := range []struct{ name, node string }{{"local", ""}, {"runner", "box"}} {
+		t.Run(setup.name, func(t *testing.T) {
+			r := newLaunchRig(t)
+			r.l.Ports.Accounts = inheritingAccounts{fakeAccounts{loggedIn: true}}
+			r.l.Ports.Devices = fakeDevices{"box": {"main": "/runner/accounts/k1/.claude"}}
+			site := r.site()
+			site.Cwd = cloneOf(t, namedOriginHead, "main")
+			site.Node = setup.node
+			site.Env = map[string]string{"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "Maintenance.Auto", "GIT_CONFIG_VALUE_0": "true"}
+			for _, setting := range [][2]string{{"user.name", "Test User"}, {"user.email", "test@example.com"}, {"commit.gpgSign", "false"},
+				{"core.hooksPath", t.TempDir()}, {"maintenance.auto", "true"}} {
+				if result := gitrun.Run(site.Cwd, "config", "--local", setting[0], setting[1]); result.RC != 0 {
+					t.Fatalf("git config %s: %s", setting[0], result.Stderr)
+				}
+			}
+			_, launched, err := r.l.Build(site, "ann", nil, force, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var gitEnv []string
+			maintenanceSettings := 0
+			for key, value := range launched {
+				if strings.HasPrefix(key, "GIT_CONFIG_") {
+					gitEnv = append(gitEnv, key+"="+value)
+					if strings.HasPrefix(key, "GIT_CONFIG_KEY_") && strings.EqualFold(value, "maintenance.auto") {
+						maintenanceSettings++
+					}
+				}
+			}
+			if maintenanceSettings != 1 {
+				t.Fatalf("maintenance.auto occurs %d times", maintenanceSettings)
+			}
+			commit := func(env []string) []byte {
+				t.Helper()
+				cmd := exec.Command("git", "-C", site.Cwd, "commit", "--quiet", "--allow-empty", "-m", "check")
+				cmd.Env = append(append(os.Environ(), "GIT_CONFIG_COUNT=0", "GIT_TRACE=1"), env...)
+				trace, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("git commit: %v\n%s", err, trace)
+				}
+				return trace
+			}
+			if trace := commit(nil); !strings.Contains(string(trace), "maintenance run --auto") {
+				t.Fatalf("fixture's commit did not start maintenance:\n%s", trace)
+			}
+			if trace := commit(gitEnv); strings.Contains(string(trace), "maintenance run --auto") {
+				t.Fatalf("session's commit started maintenance:\n%s", trace)
+			}
+		})
 	}
 }
 

@@ -148,7 +148,7 @@ func firstCommit(ctx context.Context, path string) (branch, why string) {
 		return "", "git add failed: " + err.Error()
 	}
 	commit := append(identity(path), "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "--allow-empty", "-m", "First commit")
-	if err := RunGit(ctx, path, nil, commit...); err != nil {
+	if err := RunGit(ctx, path, nil, gitrun.WithoutAutoMaintenance(commit...)...); err != nil {
 		return "", "git commit failed: " + err.Error()
 	}
 	return strings.TrimSpace(gitrun.Run(path, "branch", "--show-current").Stdout), ""

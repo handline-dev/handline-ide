@@ -137,7 +137,7 @@ func hasCommit(g gitrun.Git, repo, ref string) (bool, error) {
 // PickBase is the ref to branch from and why: origin/<base> once fetched, local <base> only when there is no origin/<base>. An empty ref
 // means there is nothing to branch from: a human has to act. git runs on g's machine, the project's.
 func PickBase(g gitrun.Git, repo, base string) (ref, why string, err error) {
-	if _, _, err := git(g, repo, "fetch", "-q", "origin"); err != nil {
+	if _, _, err := git(g, repo, gitrun.WithoutAutoMaintenance("fetch", "-q", "origin")...); err != nil {
 		return "", "", err
 	}
 	have, err := hasCommit(g, repo, base)

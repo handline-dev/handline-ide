@@ -66,7 +66,7 @@ func FetchBase(repo string, also ...string) error { return fetchBase(repo, Fetch
 // for them. A helper that left the group is waited for one second more, then left behind.
 func fetchBase(repo string, limit time.Duration, also ...string) error {
 	if gitrun.Elsewhere(repo) { // fetched there, as that machine runs git: with no one at it
-		r := gitrun.RunTimeout(repo, limit, "fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))
+		r := gitrun.RunTimeout(repo, limit, gitrun.WithoutAutoMaintenance("fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))...)
 		var err error
 		if r.RC != 0 {
 			err = fmt.Errorf("exit status %d", r.RC)
@@ -75,7 +75,7 @@ func fetchBase(repo string, limit time.Duration, also ...string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := gitrun.Command(ctx, "fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))
+	cmd := gitrun.Command(ctx, gitrun.WithoutAutoMaintenance("fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))...)
 	cmd.Dir = repo
 	cmd.Env = append(os.Environ(), append(gitrun.NoPrompts(append(append([]string{}, fetchProtocols...), also...)), "LC_ALL=C")...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

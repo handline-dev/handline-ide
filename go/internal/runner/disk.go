@@ -79,7 +79,7 @@ func (r *Runner) diskGit(p map[string]any) (any, error) {
 	cmd.Env = append(os.Environ(), append(gitrun.NoPrompts(protocols), "LC_ALL=C")...)
 	// the whole group goes at the limit: a helper git starts (ssh) would hold its output open past a kill of git alone
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, diskGitCancelSignal(args)) }
 	cmd.WaitDelay = time.Second
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -99,6 +99,16 @@ func (r *Runner) diskGit(p map[string]any) (any, error) {
 		return map[string]any{"rc": -1, "stdout": "", "stderr": fmt.Sprintf("git's output is too large to send (%d bytes)", out.Len())}, nil
 	}
 	return res, nil
+}
+
+func diskGitCancelSignal(args []string) syscall.Signal {
+	for len(args) >= 2 && args[0] == "-c" {
+		args = args[2:]
+	}
+	if len(args) >= 2 && args[0] == "maintenance" && args[1] == "run" {
+		return syscall.SIGTERM // Git removes its maintenance lock when it handles SIGTERM.
+	}
+	return syscall.SIGKILL
 }
 
 // gitReplyMax is the largest runner.git answer: past the link's message limit the link itself would close.

@@ -175,7 +175,7 @@ func (p *pass) origin(idx []int) {
 			continue
 		}
 		if x.originTip != x.local && !hasCommit(p.repo, x.originTip) {
-			if _, err := gitEnv(p.repo, as.env, "fetch", "-q", "--no-tags", "origin", "refs/heads/"+x.c.b.Branch); err != nil {
+			if _, err := gitEnv(p.repo, as.env, gitrun.WithoutAutoMaintenance("fetch", "-q", "--no-tags", "origin", "refs/heads/"+x.c.b.Branch)...); err != nil {
 				p.s.Log(fmt.Sprintf("task branches: %s of %s not fetched: %v", x.c.b.Branch, p.repo, err))
 				continue
 			}

@@ -211,7 +211,8 @@ func Rescue(path, member string, now time.Time) (branch string, err error) {
 	steps := [][]string{
 		{"checkout", "-q", "-b", branch},
 		{"add", "-A"},
-		{"-c", "user.name=handline", "-c", "user.email=handline@localhost", "commit", "-q", "--no-verify", "--allow-empty", "-m", "rescue: what " + member + "'s worktree held when it was removed"},
+		gitrun.WithoutAutoMaintenance("-c", "user.name=handline", "-c", "user.email=handline@localhost",
+			"commit", "-q", "--no-verify", "--allow-empty", "-m", "rescue: what "+member+"'s worktree held when it was removed"),
 	}
 	for _, args := range steps {
 		if r := gitrun.Run(path, args...); r.RC != 0 {

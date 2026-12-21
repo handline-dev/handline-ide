@@ -5,8 +5,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
+
+func TestCancellingGitMaintenanceLetsGitCleanItsLock(t *testing.T) {
+	if got := diskGitCancelSignal([]string{"-c", "gc.auto=6700", "-c", "maintenance.auto=true", "maintenance", "run", "--auto", "--no-detach"}); got != syscall.SIGTERM {
+		t.Fatalf("maintenance cancellation sends %s", got)
+	}
+	if got := diskGitCancelSignal([]string{"fetch", "maintenance", "run"}); got != syscall.SIGKILL {
+		t.Fatalf("fetch cancellation sends %s", got)
+	}
+}
 
 // git's answer past the link's message limit is refused on the runner, where it would otherwise close the link.
 func TestAGitAnswerTooLargeForTheLinkIsRefused(t *testing.T) {

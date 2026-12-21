@@ -32,6 +32,11 @@ const runLimit = 15 * time.Second
 // Run runs git in cwd with a 15 second limit, on the machine cwd is on (Place).
 func Run(cwd string, args ...string) Result { return RunTimeout(cwd, runLimit, args...) }
 
+// WithoutAutoMaintenance keeps Git and its child Git commands from starting upkeep.
+func WithoutAutoMaintenance(args ...string) []string {
+	return append([]string{"-c", "maintenance.auto=false", "-c", "gc.auto=0"}, args...)
+}
+
 // Git runs git in a folder of one machine: Local is this one's, a runner's goes over its link.
 type Git interface {
 	Git(dir string, limit time.Duration, args ...string) Result

@@ -416,6 +416,8 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 		return nil, err
 	}
 	withGitHubSeat(l.Home, env, seat)
+	setGitMaintenanceConfig(env, "maintenance.auto", "false")
+	setGitMaintenanceConfig(env, "gc.auto", "0")
 	return env, nil
 }
 
@@ -432,6 +434,22 @@ func leaveOriginHead(env map[string]string) {
 	for i := range n {
 		if env[fmt.Sprintf("GIT_CONFIG_KEY_%d", i)] == key && env[fmt.Sprintf("GIT_CONFIG_VALUE_%d", i)] == value {
 			return // inherited from a session launched the same way
+		}
+	}
+	appendGitConfig(env, key, value)
+}
+
+// setGitMaintenanceConfig reuses the last matching option in the inherited
+// environment. Git treats these option names as case-insensitive.
+func setGitMaintenanceConfig(env map[string]string, key, value string) {
+	count, ok := gitConfigs(env)
+	if !ok {
+		return
+	}
+	for index := count - 1; index >= 0; index-- {
+		if strings.EqualFold(env[fmt.Sprintf("GIT_CONFIG_KEY_%d", index)], key) {
+			env[fmt.Sprintf("GIT_CONFIG_VALUE_%d", index)] = value
+			return
 		}
 	}
 	appendGitConfig(env, key, value)

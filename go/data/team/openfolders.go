@@ -1,6 +1,10 @@
 package team
 
-import "github.com/handline/handline/go/data/db"
+import (
+	"database/sql"
+
+	"github.com/handline/handline/go/data/db"
+)
 
 // WorkspaceFolders are every workspace's folders, ~ expanded: each one's default first, then the ones added.
 func WorkspaceFolders(q db.Q) ([]string, error) {
@@ -45,4 +49,13 @@ func OpenFolders(q db.Q) ([]string, error) {
 		out = append(out, p)
 	}
 	return out, wts.Err()
+}
+
+// DeskRepositories returns the distinct repositories with desks in the worktree pool.
+func DeskRepositories(q db.Q) ([]string, error) {
+	return db.Collect[string](q.Query("SELECT DISTINCT repo FROM worktree_folders ORDER BY repo"))(func(rows *sql.Rows) (string, error) {
+		var repo string
+		err := rows.Scan(&repo)
+		return repo, err
+	})
 }
