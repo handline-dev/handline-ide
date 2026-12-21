@@ -143,13 +143,15 @@ function RunForm({
 }) {
   const saving = useAction();
   const nameOf = useNameOf();
-  const [d, setD] = useState<Draft>({
+  const [was] = useState<Draft>({
     name: run?.name ?? '',
     scope: run?.scope ?? MAC,
     cmds: run?.cmds.join(', ') ?? '',
     at_once: run?.at_once ?? 1,
     why: run?.why ?? '',
   });
+  const [d, setD] = useState(was);
+  const same = d.cmds === was.cmds && d.at_once === was.at_once && d.why === was.why;
   const ok = /^[a-z0-9][a-z0-9-]*$/.test(d.name) && d.cmds.trim() !== '' && Number.isInteger(d.at_once) && d.at_once >= 1;
   return (
     <ModalFrame
@@ -160,7 +162,7 @@ function RunForm({
           <Button
             variant="primary"
             icon={<Check />}
-            disabled={!ok}
+            disabled={!ok || (!!run && same)}
             busy={saving.busy}
             onClick={() => void saving.go(() => save(d)).then((done) => done && close(d))}
           >

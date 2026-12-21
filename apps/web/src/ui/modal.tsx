@@ -354,11 +354,10 @@ function PromptBody({
   const [value, setValue] = useKept('prompt', initial);
   const call = useAction();
   const line = useSelectWhen<HTMLInputElement>(!long);
-  // A second Enter while the call runs sends nothing more.
+  const nothing = !value.trim() || value.trim() === initial.trim();
   const submit = () => {
-    if (call.busy) return;
-    if (!run) return close(value);
-    void call.go(() => run(value)).then((ok) => ok && close(value));
+    if (nothing) return;
+    return run ? void call.go(() => run(value)).then((ok) => ok && close(value)) : close(value);
   };
   const box = 'rounded-md border border-border bg-bg px-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent';
   const submitNote = (ev: SubmitEvent<HTMLFormElement>) => {
@@ -366,7 +365,7 @@ function PromptBody({
     submit();
   };
   const submitOnCmdEnter = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey)) return;
+    if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey) || ev.nativeEvent.isComposing) return;
     ev.preventDefault();
     submit();
   };
@@ -395,7 +394,7 @@ function PromptBody({
         <Button disabled={call.busy} onClick={() => close()}>
           {modalText.cancel}
         </Button>
-        <Button type="submit" variant="primary" icon={icon ?? <Check />} busy={call.busy}>
+        <Button type="submit" variant="primary" icon={icon ?? <Check />} disabled={nothing} busy={call.busy}>
           {submitText}
         </Button>
       </div>

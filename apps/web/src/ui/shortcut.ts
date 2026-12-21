@@ -8,6 +8,9 @@ import { covered } from '#src/ui/layers.tsx';
 
 export type { ShortcutId };
 
+/** On a box whose Cmd+Enter is its own (a comment being edited): the page's Approve leaves the key to it. */
+export const OWN_SEND = 'data-own-send';
+
 type Options = {
   /** Off while false. */
   on?: boolean;
@@ -74,7 +77,8 @@ export function useShortcutButton(id: ShortcutId | undefined, { disabled, label 
     if (plain(id!) && !home.contains(document.activeElement)) return false;
     return home.querySelector(`[data-shortcut="${CSS.escape(id!)}"]:not(:disabled)`) === button;
   };
-  useShortcut(id, () => find()?.click(), { on: !disabled, when: first });
+  // A held key presses once.
+  useShortcut(id, (e) => !e.repeat && find()?.click(), { on: !disabled, when: first });
   if (!id) return {};
   const [key] = keysOf(id);
   const word = label ?? SHORTCUTS[id].label;

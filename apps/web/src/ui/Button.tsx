@@ -1,7 +1,7 @@
 import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 const variants = {
   primary: 'bg-accent text-accent-fg hover:opacity-90',
@@ -86,10 +86,14 @@ export function Button({
   );
 }
 
-/** A call a button makes: `busy` while it runs, the refusal in words if it failed; `go` resolves true on success. */
+/** A call a button makes: `busy` while it runs, the refusal in words if it failed; `go` resolves true on success. A second `go` while
+ *  one runs (Enter pressed twice) calls nothing and resolves false. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const go = async (call: () => Promise<unknown>): Promise<boolean> => {
+    if (running.current) return false;
+    running.current = true;
     setBusy(true);
     try {
       await call();
@@ -98,6 +102,7 @@ export function useAction() {
       toastFailed('Not done', e);
       return false;
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };

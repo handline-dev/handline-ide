@@ -74,11 +74,12 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     setName(nameFromEmail(email));
     setStep(2);
   });
+  const typed = name.trim();
   const join = () => {
-    if (!link.trim()) return;
+    if (!link.trim() || (step === 2 && !typed)) return;
     if (step === 0 && isInvite(link)) return setStep(1);
     void call.go(async () => {
-      const r = await shell()?.joinCluster?.({ link: link.trim(), ...(step === 2 ? { name: name.trim() } : {}) });
+      const r = await shell()?.joinCluster?.({ link: link.trim(), ...(step === 2 ? { name: typed } : {}) });
       if (!r) throw new Error('only the desktop app joins with a link');
       if (!r.ok) throw new Refused(r.message);
       landOn(r);
@@ -88,7 +89,6 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     e.preventDefault();
     join();
   };
-  const typed = name.trim();
   const facts = inviteFacts(link);
   // A pasted invite turns into the invite itself at once.
   const paste = (v: string) => {

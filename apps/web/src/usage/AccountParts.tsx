@@ -122,9 +122,9 @@ export function renameAccount(a: Account) {
 function RenameModal({ account: a, close }: { account: Account; close: Close<void> }) {
   const save = useSetOne(a.name);
   const [label, setLabel] = useKept('account:label', a.label);
+  const same = label.trim() === a.label;
   const submit = () => {
-    if (save.isPending) return;
-    if (label.trim() === a.label) return close();
+    if (same || save.isPending) return;
     save.setAsync('label', label.trim(), { account: a.name }).then(
       () => close(),
       () => {},
@@ -137,7 +137,7 @@ function RenameModal({ account: a, close }: { account: Account; close: Close<voi
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" icon={<Check />} busy={save.isPending} onClick={submit}>
+          <Button variant="primary" icon={<Check />} disabled={same} busy={save.isPending} onClick={submit}>
             Save
           </Button>
         </>

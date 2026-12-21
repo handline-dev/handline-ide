@@ -13,7 +13,7 @@ import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Ended } from '#src/ui/Ended.tsx';
 import { KeyCap } from '#src/ui/KeyCap.tsx';
-import { typing, useShortcut } from '#src/ui/shortcut.ts';
+import { OWN_SEND, typing, useShortcut } from '#src/ui/shortcut.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** The task's answers (app-data's useVerdictPress) on its page: a press takes the page to its end, a refusal is said in a toast. */
@@ -61,7 +61,7 @@ export function Verdict({
     on: main && !held && !boxNote?.busy,
     capture: true,
     stop: true,
-    when: (e) => !e.isComposing && !(boxTaken && typing(e.target)),
+    when: (e) => !e.isComposing && !(boxTaken && typing(e.target)) && !(e.target instanceof Element && e.target.closest(`[${OWN_SEND}]`)),
   });
   if (pending) return <Given ok={pending.ok} at={pending.at} />;
   if (answered) return <Given {...answered} />;

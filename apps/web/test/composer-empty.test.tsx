@@ -75,6 +75,19 @@ it('empty, the send button is the empty action and runs it; written, it is the l
   expect(written.on.empty).not.toHaveBeenCalled();
 });
 
+it('Enter and Cmd+Enter in an empty box do nothing: the empty action is its button alone', () => {
+  const { on } = box('');
+  for (const metaKey of [false, true])
+    act(
+      () =>
+        void el
+          .querySelector('textarea')!
+          .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey, bubbles: true, cancelable: true })),
+    );
+  expect(on.empty).not.toHaveBeenCalled();
+  expect(on.send).not.toHaveBeenCalled();
+});
+
 it('a picture still going up, or a locked box, is not empty: nothing is given back', () => {
   const going = box('', { attach: attach({ sendable: false }) });
   expect(going.send.textContent).toBe('Answer');

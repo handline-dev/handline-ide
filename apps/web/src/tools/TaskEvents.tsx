@@ -22,6 +22,7 @@ import { showComment } from '#src/tools/TaskTurn.ts';
 import { OpenPage } from '#src/tools/OpenPage.tsx';
 import { showHistory } from '#src/tools/TaskDiff.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { OWN_SEND } from '#src/ui/shortcut.ts';
 import { TaskQuotable } from '#src/tools/taskQuote.tsx';
 
 export type Turn = NonNullable<TaskDetail['turns']>[number];
@@ -338,19 +339,21 @@ export function CommentRow({
 /** A comment's text, edited in place: Enter saves, Shift+Enter breaks the line, Esc cancels. */
 function EditBox({ text, onSave, onCancel }: { text: string; onSave: (text: string) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState(text);
-  // The buttons keep the textarea's focus on press, so its blur does not cancel first.
+  const nothing = !draft.trim() || draft === text;
+  // The buttons, a disabled one too, keep the textarea's focus on press, so its blur does not cancel first.
   const keep = (e: React.MouseEvent) => e.preventDefault();
   const saveOrCancelOnKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Escape') onCancel();
     else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      onSave(draft);
+      if (!nothing) onSave(draft);
     }
   };
   return (
     <div className="relative mt-1">
       <textarea
         autoFocus
+        {...{ [OWN_SEND]: '' }}
         aria-label="Edit comment"
         // eslint-disable-next-line kept/use-kept -- saved or dropped on blur, so leaving the tab leaves nothing unsaved
         value={draft}
@@ -360,11 +363,11 @@ function EditBox({ text, onSave, onCancel }: { text: string; onSave: (text: stri
         onKeyDown={saveOrCancelOnKey}
         className="w-full resize-none rounded-md border border-border bg-bg px-2 pt-1 pb-10 text-sm outline-none focus:border-accent"
       />
-      <div className="absolute right-2 bottom-2.5 flex gap-2">
-        <Button size="sm" onMouseDown={keep} onClick={onCancel}>
+      <div className="absolute right-2 bottom-2.5 flex gap-2" onMouseDown={keep}>
+        <Button size="sm" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" variant="primary" icon={<Check />} onMouseDown={keep} onClick={() => onSave(draft)}>
+        <Button size="sm" variant="primary" icon={<Check />} disabled={nothing} onClick={() => onSave(draft)}>
           Save
         </Button>
       </div>

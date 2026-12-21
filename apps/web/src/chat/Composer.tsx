@@ -199,7 +199,8 @@ export function Composer({
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      if (!e.repeat) submit();
+      // An empty box has nothing to send: its button's own action is a press or its letter.
+      if (!e.repeat && !empty) submit();
     }
   };
   return (

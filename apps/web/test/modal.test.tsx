@@ -87,8 +87,23 @@ describe('modal', () => {
         })),
     );
     await flush();
+    const input = document.querySelector('input')!;
+    const type = (text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const enter = () => act(async () => void input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    // The name it has, or none, is nothing to send, by the button or by Enter.
+    for (const same of ['lead', ' ']) {
+      await type(same);
+      expect(button('Rename').disabled).toBe(true);
+      await enter();
+    }
+    expect(sent).toEqual([]);
+    await type('captain');
     await act(async () => button('Rename').click());
-    expect(sent).toEqual(['lead']);
+    expect(sent).toEqual(['captain']);
     expect(button('Rename').getAttribute('aria-busy')).toBe('true');
     await act(async () => fail(new Error('taken')));
     await flush();

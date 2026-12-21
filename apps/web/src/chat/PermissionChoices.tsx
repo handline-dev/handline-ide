@@ -4,6 +4,7 @@ import { chorded } from '@handline/app-core/shared';
 import { Loader2 } from 'lucide-react';
 import { useContext, useEffect } from 'react';
 import { PaneFocused } from '#src/layout/openTab.tsx';
+import { covered } from '#src/ui/layers.tsx';
 
 export type Choice = { key: string; label: string };
 
@@ -24,7 +25,9 @@ export function PermissionChoices({
     if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (locked || chorded(e) || t?.closest('input,textarea,[contenteditable="true"]')) return;
+      // A dialog or a picture over the ask has the keys, and a held key answers nothing.
+      const elsewhere = covered() || e.repeat || chorded(e);
+      if (locked || elsewhere || t?.closest('input,textarea,[contenteditable="true"]')) return;
       const c = choices[Number(e.key) - 1];
       if (c) {
         e.preventDefault();

@@ -86,12 +86,21 @@ export function ImageViewer({
   // Numbers run on across the pictures: this one's start after the kept marks of those before it.
   const fromOf = (i: number) => from + pictures.slice(0, i).reduce((n, _, j) => n + keptAt(j), 0);
   const kept = pictures.reduce((n, _, i) => n + keptAt(i), 0);
+  // Each picture's marks with words against those it came with: a note opened and left empty changes nothing.
+  const changed = pictures.some((_, i) => {
+    const now = keptMarks(stateOf(states, i).marks);
+    return JSON.stringify(now) !== JSON.stringify(keptMarks(seed?.[i] ?? []));
+  });
+  const [ready, setReady] = useState<Record<number, boolean>>({});
+  // A picture goes as it is once it is here, and not over a mark still waiting for its words.
+  const canFinish = changed || (sendBare && !!ready[at] && marks.marks.every((m) => m.text.trim()));
+  const finishing = useRef(false);
 
   useEffect(() => {
     if (image.current) images.current[at] = image.current;
   });
 
-  const done = async () => {
+  const handOver = async () => {
     const out: MarkedPicture[] = [];
     for (const [i, p] of pictures.entries()) {
       const m = keptMarks(stateOf(states, i).marks);
@@ -111,6 +120,11 @@ export function ImageViewer({
     onMarked?.(out);
     onClose();
   };
+  const done = async () => {
+    if (!canFinish || finishing.current) return;
+    finishing.current = true;
+    await handOver().finally(() => (finishing.current = false));
+  };
 
   const step = (by: number) => setAt((a) => Math.min(pictures.length - 1, Math.max(0, a + by)));
   const live = useRef({ step, dispatch, canMark, url, done });
@@ -124,7 +138,8 @@ export function ImageViewer({
       const finish = (e.metaKey || e.ctrlKey) && e.key === 'Enter';
       if (finish && canMark && !e.isComposing) {
         e.preventDefault();
-        return void done();
+        if (!e.repeat) void done();
+        return;
       }
       if (e.target instanceof Element && e.target.closest('input, textarea')) return;
       // Letters by the key pressed (letterOf): with a Korean input on, M types another letter.
@@ -222,6 +237,7 @@ export function ImageViewer({
             dispatch={dispatch}
             image={image}
             onZoom={setZoom}
+            onReady={() => setReady((all) => ({ ...all, [at]: true }))}
             controls={controls}
             onScrim={onClose}
           />
@@ -234,10 +250,17 @@ export function ImageViewer({
         {at < pictures.length - 1 && <Side side="right" onClick={() => step(1)} />}
       </div>
       <div className="flex h-14 flex-none items-center justify-center gap-3 px-4 text-sm text-muted">
-        {canMark && (kept > 0 || sendBare || (seed && Object.keys(states).length > 0)) && (
+        {canMark && (marks.marks.length > 0 || kept > 0 || sendBare || changed) && (
           <>
             {kept > 0 && <span className="tabular-nums">{count(kept, 'comment')}</span>}
-            <Button variant="primary" icon={<SendHorizontal />} title={`${doneLabel} (⌘Enter)`} onClick={() => void done()} className="h-8">
+            <Button
+              variant="primary"
+              icon={<SendHorizontal />}
+              title={`${doneLabel} (⌘Enter)`}
+              disabled={!canFinish}
+              onClick={() => void done()}
+              className="h-8"
+            >
               {doneLabel}
             </Button>
           </>

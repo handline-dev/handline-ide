@@ -29,16 +29,20 @@ export function RoleEditor({
     drop();
     close();
   };
+  const same = value === initial;
+  const saveChanged = () => {
+    if (!busy && !same) save(value, drop);
+  };
   const saveRole = (ev: SubmitEvent<HTMLFormElement>) => {
     ev.preventDefault();
-    if (!busy) save(value, drop);
+    saveChanged();
   };
   const saveOrCloseOnKey = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
     const send = ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey);
     if (ev.key !== 'Escape' && !send) return;
     ev.preventDefault();
     if (ev.key === 'Escape') cancel();
-    else if (!busy) save(value, drop);
+    else saveChanged();
   };
   return (
     <motion.div
@@ -52,7 +56,7 @@ export function RoleEditor({
         <textarea autoFocus value={value} onChange={(ev) => setValue(ev.target.value)} onKeyDown={saveOrCloseOnKey} className={BOX} />
         <div className="flex justify-end gap-2">
           <Button onClick={cancel}>Cancel</Button>
-          <Button type="submit" variant="primary" icon={<Check />} busy={busy}>
+          <Button type="submit" variant="primary" icon={<Check />} disabled={same} busy={busy}>
             Save
           </Button>
         </div>

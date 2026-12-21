@@ -17,6 +17,7 @@ import {
   type RefObject,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
+  type SyntheticEvent,
 } from 'react';
 
 type View = { s: number; x: number; y: number };
@@ -43,6 +44,8 @@ export interface StageProps {
   image: RefObject<HTMLImageElement | null>;
   /** The zoom against fit (1 is fit), as it changes. */
   onZoom: (k: number) => void;
+  /** The picture is here: it can be drawn into a file. */
+  onReady?: () => void;
   controls: RefObject<StageControls | null>;
   /** A tap on the scrim beside the picture. */
   onScrim: () => void;
@@ -119,7 +122,7 @@ function NoteBox({ n, mark, dispatch, style }: { n: number; mark: Mark; dispatch
   );
 }
 
-export function Stage({ url, name, marking, marks, from = 0, dispatch, image, onZoom, controls, onScrim }: StageProps): ReactNode {
+export function Stage({ url, name, marking, marks, from = 0, dispatch, image, onZoom, onReady, controls, onScrim }: StageProps): ReactNode {
   const stage = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ w: 1, h: 1 });
   const [nat, setNat] = useState({ w: 0, h: 0 });
@@ -268,6 +271,10 @@ export function Stage({ url, name, marking, marks, from = 0, dispatch, image, on
   const grabbing = space || !marking;
   const cursor = !grabbing ? 'cursor-crosshair' : zoomed ? 'cursor-grab active:cursor-grabbing' : '';
 
+  const loaded = ({ currentTarget: img }: SyntheticEvent<HTMLImageElement>) => {
+    setNat({ w: img.naturalWidth, h: img.naturalHeight });
+    onReady?.();
+  };
   const toggleZoom = (e: MouseEvent<HTMLDivElement>) => {
     if (marking || !onPhoto(e.target)) return;
     const p = local(e.clientX, e.clientY);
@@ -290,14 +297,7 @@ export function Stage({ url, name, marking, marks, from = 0, dispatch, image, on
         className={`absolute top-0 left-0 origin-top-left ${nat.w ? '' : 'invisible'} ${view && !marks.draft ? 'transition-transform duration-75 ease-out' : ''}`}
         style={{ width: nat.w || undefined, height: nat.h || undefined, transform: `translate(${at.x}px, ${at.y}px) scale(${at.s})` }}
       >
-        <img
-          ref={image}
-          src={url}
-          alt={name}
-          draggable={false}
-          className="block h-full w-full max-w-none"
-          onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-        />
+        <img ref={image} src={url} alt={name} draggable={false} className="block h-full w-full max-w-none" onLoad={loaded} />
         {(marking || marks.marks.length > 0) && (
           <svg className="absolute inset-0 h-full w-full" viewBox={draw.viewBox} aria-hidden>
             {draw.elements.map((el, i) =>

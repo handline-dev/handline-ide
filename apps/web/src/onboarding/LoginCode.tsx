@@ -14,7 +14,7 @@ export function LoginCode({ account, loginId }: { account: string; loginId: stri
   if (!a || a.login?.login_id !== loginId || !loginRunning(a)) return null;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) return;
+    if (!code.trim() || send.isPending) return;
     send.mutate({ login_id: loginId, code: code.trim() });
   };
   return (
