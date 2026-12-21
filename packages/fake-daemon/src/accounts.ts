@@ -2,6 +2,7 @@
 import type { Account, Methods, Person, Timestamp } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
+import { loginPage } from '#src/login-page.ts';
 import { FakePlacement } from '#src/placement.ts';
 import { FIVE_S, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
@@ -9,8 +10,6 @@ import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
 /** The code a test daemon's login takes as right; any other ends the login failed. */
 export const GOOD_LOGIN_CODE = 'good-code';
 const VENDORS = ['claude', 'opencode', 'codex'];
-/** The one-time code a fake codex login shows. */
-export const DEVICE_CODE = 'FAKE-1234';
 
 /** A name account.add and account.adopt take: absent, or one plain line with no slash, not starting with a dot. */
 function checkName(name: unknown): void {
@@ -330,9 +329,9 @@ export class FakeAccounts {
         r.login.state === 'waiting' &&
         this.setLogin({ r, login_id, state: 'done' });
       setTimeout(end, this.deviceLoginMs).unref();
-      return accepted('Login started.', { login_id, state: 'waiting', url: 'https://auth.example/codex/device', device_code: DEVICE_CODE });
     }
-    return accepted('Login started.', { login_id, state: 'waiting', url: `https://login.example/authorize?login=${login_id}` });
+    const page = loginPage({ vendor: r.vendor, login_id, remote: machine !== undefined });
+    return accepted('Login started.', { login_id, state: 'waiting', ...page });
   }
 
   private setLogin({

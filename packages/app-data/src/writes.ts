@@ -352,8 +352,6 @@ export const patches: Record<string, Patch> = {
   },
   // No event says an install started.
   'tools.install': { confirm: (d) => [qk.status(d)] },
-  // The page to open and its code show again where the login is watched, until it ends.
-  'account.login': { kept: true },
   // An office change that fails is said where it is arranged: red where it is carried, or in a toast. Its dry runs, one a square while a
   // piece is carried, leave the error line alone.
   // Sent on the office's newest version, which the change before it may just have made.

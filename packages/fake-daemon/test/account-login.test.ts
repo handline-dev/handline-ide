@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Event, type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
-import { DEVICE_CODE, GOOD_LOGIN_CODE } from '#src/accounts.ts';
+import { GOOD_LOGIN_CODE } from '#src/accounts.ts';
+import { DEVICE_CODE } from '#src/login-page.ts';
 import { RUNNER_NODE } from '#src/usage.ts';
 
 type Login = { login_id: string; state: string; url: string };

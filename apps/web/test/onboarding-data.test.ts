@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VendorStatus } from '@handline/client';
-import { aiRows, resumeAt, stepsDone, type Facts } from '#src/onboarding/data/steps.ts';
+import { aiRows, leadingVendor, resumeAt, stepsDone, type AiRow, type Facts } from '#src/onboarding/data/steps.ts';
 
-// Codex is hidden from the screens but its rows still work when it is shown.
 const BOTH = ['claude', 'codex'];
 
 const none: Facts = { accounts: [], repos: 0, agents: 0, brought: false };
@@ -93,5 +92,30 @@ describe('aiRows', () => {
   });
   it('leaves out a vendor the daemon cannot run', () => {
     expect(aiRows({ vendors: vendors.slice(0, 1), found: [], accounts: [] }).map((r) => r.vendor)).toEqual(['claude']);
+  });
+});
+
+describe('leadingVendor', () => {
+  const row = (vendor: string, over: Partial<AiRow> = {}): AiRow => ({
+    vendor,
+    state: 'none',
+    account: null,
+    email: null,
+    source: null,
+    adoptable: false,
+    installed: true,
+    fix: '',
+    ...over,
+  });
+
+  it('takes either while they are level, and none once one is connected', () => {
+    expect(leadingVendor([row('claude'), row('codex')], {})).toBe('any');
+    expect(leadingVendor([row('claude'), row('codex', { state: 'ready' })], {})).toBeNull();
+  });
+  it('takes the one furthest on: installing, installed, then logging in', () => {
+    const missing = { installed: false };
+    expect(leadingVendor([row('claude', missing), row('codex', missing)], { codex: true })).toBe('codex');
+    expect(leadingVendor([row('claude', missing), row('codex')], { claude: true })).toBe('codex');
+    expect(leadingVendor([row('claude', { state: 'logging_in' }), row('codex')], {})).toBe('claude');
   });
 });

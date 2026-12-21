@@ -93,3 +93,15 @@ export function aiRows({
     ];
   });
 }
+
+/** The tool whose button is the blue one: none once one is connected, else the one furthest on, and any while they are level. */
+export function leadingVendor(rows: AiRow[], installing: Record<string, boolean>): string | null {
+  if (rows.some((r) => r.state === 'ready')) return null;
+  const far = (r: AiRow) => {
+    if (r.installed) return r.state === 'logging_in' ? 3 : 2;
+    return installing[r.vendor] ? 1 : 0;
+  };
+  const top = Math.max(...rows.map(far));
+  const first = rows.filter((r) => far(r) === top);
+  return first.length === 1 ? first[0].vendor : 'any';
+}

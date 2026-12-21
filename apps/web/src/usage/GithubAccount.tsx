@@ -6,18 +6,19 @@ import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
-import { openGithubSteps } from '#src/usage/LoginSteps.tsx';
+import { useGithubSteps } from '#src/usage/LoginSteps.tsx';
 
-/** Starts the person's GitHub login and opens its page and code in the steps dialog. One left waiting (its dialog went with a closed
+/** Starts the person's GitHub login and opens its page and code in the login window. One left waiting (its dialog went with a closed
  * window) is ended first, as the daemon takes one at a time. `machine` is the node to connect on, the master when left out. */
 export function useConnectGithub({ machine }: { machine?: string } = {}) {
   const waiting = useGithub().data?.login;
   const connect = useWrite('github.connect');
   const cancel = useWrite('github.connect_cancel');
+  const openSteps = useGithubSteps();
   const start = async () => {
     try {
       if (waiting?.state === 'waiting') await cancel.mutateAsync({ login_id: waiting.login_id });
-      openGithubSteps({ started: await connect.mutateAsync(machine ? { machine } : {}), machine });
+      openSteps({ started: await connect.mutateAsync(machine ? { machine } : {}), machine });
     } catch {
       // The write has told the refusal.
     }

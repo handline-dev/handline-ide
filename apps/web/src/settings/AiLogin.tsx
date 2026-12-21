@@ -1,43 +1,26 @@
 // A vendor's own login on this Mac, where it is used: Claude's in one line over the Accounts list, only when something needs doing;
 // Codex's on its row in Tools. A found login is used as it is; a missing one is logged in once in the browser.
+import { useAccounts } from '@handline/app-data';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useAiTools } from '#src/onboarding/data/progress.ts';
 import type { AiRow } from '#src/onboarding/data/steps.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { InstallButton, Installing } from '#src/install/install.tsx';
+import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
+import { CancelLogin } from '#src/usage/LoginNeed.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
 function useVendor(vendor: string) {
   const ai = useAiTools();
-  const run = (go: () => Promise<unknown>) => void go().catch((e: unknown) => toastFailed('Not logged in', e));
-  const logIn = () =>
-    run(async () => {
-      const r = await ai.logIn(vendor);
-      if (r) window.open(r.url, '_blank', 'noopener,noreferrer');
-    });
+  const login = useLoginWindow();
   const row: AiRow | undefined = ai.rows.find((r) => r.vendor === vendor);
-  const act = () => (row?.state === 'found' && row.source && row.adoptable ? run(() => ai.adopt(vendor, row.source!)) : logIn());
-  return { row, busy: ai.busy, login: ai.loginOf(vendor), act, logIn };
-}
-
-function Pending({ login }: { login: { url: string; deviceCode: string | null } | null }) {
-  return (
-    <>
-      {login && (
-        <span className="text-xs text-muted">
-          {login.deviceCode && (
-            <>
-              Code <code className="text-fg">{login.deviceCode}</code>{' '}
-            </>
-          )}
-          <a className="text-accent" href={login.url} target="_blank" rel="noreferrer">
-            Open the login page
-          </a>
-        </span>
-      )}
-    </>
-  );
+  const logIn = () => void login.open({ vendor, account: row?.account ?? undefined });
+  const act = () =>
+    row?.state === 'found' && row.source && row.adoptable
+      ? void ai.adopt(vendor, row.source).catch((e: unknown) => toastFailed('Not logged in', e))
+      : logIn();
+  return { row, busy: ai.busy || login.busy, act, logIn };
 }
 
 /** Over the Accounts list: one line when Claude Code is missing or a login of it found here is not used yet; else nothing. */
@@ -48,14 +31,10 @@ export function ClaudeNotice() {
   if (!r) return null;
   const missing = !r.installed;
   const found = r.state === 'found' && r.adoptable;
-  if (!missing && !found && r.state !== 'logging_in') return null;
+  if (!missing && !found) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm text-fg">
-      {missing
-        ? 'Claude Code is not installed'
-        : r.state === 'logging_in'
-          ? 'Log in in your browser…'
-          : `Claude login found on ${mac.inline}`}
+      {missing ? 'Claude Code is not installed' : `Claude login found on ${mac.inline}`}
       {missing && <InstallButton tool="claude">Install</InstallButton>}
       {missing && <Installing tool="claude" />}
       {found && (
@@ -63,8 +42,6 @@ export function ClaudeNotice() {
           Use
         </Button>
       )}
-      {r.state === 'logging_in' && <Spinner className="text-muted" />}
-      <Pending login={v.login} />
     </div>
   );
 }
@@ -73,7 +50,9 @@ export function ClaudeNotice() {
 export function CodexLogin() {
   const v = useVendor('codex');
   const mac = useMasterWord();
+  const accounts = useAccounts().data?.accounts;
   const r = v.row;
+  const running = r?.state === 'logging_in' && accounts?.find((a) => a.name === r.account);
   if (!r?.installed) return null;
   return (
     <>
@@ -81,8 +60,10 @@ export function CodexLogin() {
         {r.state === 'ready' && (r.email ? `Logged in as ${r.email}` : 'Logged in')}
         {r.state === 'found' && `Login found on ${mac.inline}`}
         {r.state === 'none' && 'Not logged in'}
+        {r.state === 'logging_in' && 'Logging in'}
       </span>
       {r.state === 'logging_in' && <Spinner className="text-muted" />}
+      {running && <CancelLogin account={running} />}
       {(r.state === 'found' || r.state === 'none') && (
         <Button size="sm" disabled={v.busy} onClick={v.act}>
           {r.state === 'found' && r.adoptable ? 'Use' : 'Log in'}
@@ -93,7 +74,6 @@ export function CodexLogin() {
           Log in again
         </Button>
       )}
-      <Pending login={v.login} />
     </>
   );
 }

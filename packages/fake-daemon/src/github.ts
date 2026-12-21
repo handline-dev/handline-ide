@@ -1,6 +1,6 @@
 // A person's own GitHub (github.list, github.connect, github.connect_cancel, github.disconnect): the device login ends by itself, connected as the caller.
 import type { Topic } from '@handline/contract';
-import { DEVICE_CODE } from '#src/accounts.ts';
+import { DEVICE_CODE } from '#src/login-page.ts';
 import { Failure, refused } from '#src/errors.ts';
 import { SELF_NODE } from '#src/usage.ts';
 

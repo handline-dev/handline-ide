@@ -12,7 +12,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
 const TITLE: Record<StepId, string> = {
-  ai: 'Sign in',
+  ai: 'AI tool',
   bring: 'Your setup',
   project: 'Workspace',
   agent: 'First agent',
@@ -33,7 +33,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
   const detail: Record<StepId, string> = {
     ai: ready.length
       ? ready.map((r) => `${r.vendor === 'codex' ? 'Codex' : 'Claude Code'}${r.email ? ` · ${r.email}` : ''}`).join(', ')
-      : 'No AI tool logged in',
+      : 'None connected',
     bring: o.done.bring ? 'Nothing left to bring' : 'From ~/.claude and ~/.codex',
     project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on ${mac.inline}` : ''}`,
     agent: agents ? `${count(agents, 'agent')}` : 'Not started',

@@ -1,155 +1,112 @@
-// The Sign in step: one row per AI tool on this Mac, the signed-in ones first and ticked; the button signs in or uses what is ticked.
-import { Download, ExternalLink } from 'lucide-react';
-import { useKept } from '@handline/app-react';
-import { InstallButton, Installing } from '#src/install/install.tsx';
+// The Connect an AI tool step: a row per tool, with the one thing to do next on it; one connected is enough to go on.
+import { Check, Download, ExternalLink, RotateCw } from 'lucide-react';
+import { useAccounts } from '@handline/app-data';
+import { InstallButton, Installing, useInstall } from '#src/install/install.tsx';
 import { useAiTools } from '#src/onboarding/data/progress.ts';
-import type { AiRow } from '#src/onboarding/data/steps.ts';
-import { StepView, useStepNav, type Primary } from '#src/onboarding/StepView.tsx';
+import { leadingVendor, type AiRow } from '#src/onboarding/data/steps.ts';
+import { StepView, useStepNav } from '#src/onboarding/StepView.tsx';
+import { Mark, vendorOf } from '#src/onboarding/vendors.tsx';
+import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { LoginCode } from '#src/onboarding/LoginCode.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
+import { CancelLogin } from '#src/usage/LoginNeed.tsx';
+import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
 
-const VENDOR: Record<string, { name: string; mark: string; tone: string }> = {
-  claude: { name: 'Claude Code', mark: 'CC', tone: 'bg-warning text-bg' },
-  codex: { name: 'Codex', mark: 'CX', tone: 'bg-fg text-bg' },
-};
-export const vendorOf = (v: string) => VENDOR[v] ?? { name: v, mark: v.slice(0, 2).toUpperCase(), tone: 'bg-fg text-bg' };
-
-export function Mark({ vendor, small }: { vendor: string; small?: boolean }) {
-  const v = vendorOf(vendor);
-  return (
-    <span
-      className={`flex shrink-0 items-center justify-center rounded-sm font-semibold ${v.tone} ${small ? 'size-4 text-xs' : 'size-7 text-xs'}`}
-    >
-      {v.mark}
-    </span>
-  );
-}
-
-const signedIn = (r: AiRow) => r.state === 'ready' || r.state === 'found';
-
-/** The rows shown: every tool installed or signed in, and Claude Code always, with Install when it is missing; signed-in ones first. */
-export function signInRows(rows: AiRow[]): AiRow[] {
-  const shown = rows.filter((r) => r.installed || r.state !== 'none' || r.vendor === 'claude');
-  return [...shown.filter(signedIn), ...shown.filter((r) => !signedIn(r))];
-}
+// eslint-disable-next-line handline/copy -- the owner-approved words
+const OWN_PLAN = 'Your agents run on your own plan';
+const PLANS = [
+  { name: 'Claude plans', url: 'https://claude.com/pricing' },
+  { name: 'ChatGPT plans', url: 'https://chatgpt.com/pricing' },
+];
 
 export function AiStep() {
   const nav = useStepNav();
   const ai = useAiTools();
-  const rows = signInRows(ai.rows);
-  // The rows the person flipped: one signed in (or signing in) starts ticked, the rest unticked.
-  const [flipped, setFlipped] = useKept<string[]>('onboarding:signin', []);
-  const ticked = (r: AiRow) => r.state === 'ready' || (r.installed && (r.state !== 'none') !== flipped.includes(r.vendor));
-  const toggle = (v: string) => setFlipped(flipped.includes(v) ? flipped.filter((x) => x !== v) : [...flipped, v]);
-  const run = (p: Promise<unknown>) => p.catch((e: unknown) => toastFailed('Not signed in', e));
-  const logIn = (vendor: string) =>
-    run(
-      ai.logIn(vendor).then((s) => {
-        if (s && !s.browserOpened) window.open(s.url, '_blank', 'noopener,noreferrer');
-      }),
-    );
-  const picked = rows.filter(ticked);
-  const waiting = picked.find((r) => r.state !== 'ready');
-  const lastWaiting = picked.filter((r) => r.state !== 'ready').length === 1;
-  const primary: Primary = !waiting
-    ? { label: 'Next', disabled: picked.length === 0, onClick: nav.next }
-    : waiting.state === 'found' && waiting.adoptable && waiting.source
-      ? {
-          label: 'Next',
-          busy: ai.busy,
-          // Used as it is; the step moves on when nothing else ticked waits.
-          onClick: () => void run(ai.adopt(waiting.vendor, waiting.source!).then(() => lastWaiting && nav.next())),
-        }
-      : waiting.vendor === 'claude'
-        ? {
-            label: 'Authorize Claude in browser',
-            icon: <ExternalLink />,
-            busy: ai.busy || waiting.state === 'logging_in',
-            onClick: () => void logIn('claude'),
-          }
-        : {
-            label: `Sign in to ${vendorOf(waiting.vendor).name}`,
-            busy: ai.busy || waiting.state === 'logging_in',
-            onClick: () => void logIn(waiting.vendor),
-          };
-  const login = waiting && ai.loginOf(waiting.vendor);
+  const installing = { claude: useInstall('claude').running, codex: useInstall('codex').running };
+  const connected = ai.rows.some((r) => r.state === 'ready');
+  const leads = leadingVendor(ai.rows, installing);
   return (
-    <StepView title="Sign in" primary={primary}>
+    <StepView
+      title="Connect an AI tool"
+      note={OWN_PLAN}
+      primary={{ label: 'Continue', disabled: !connected, next: connected, onClick: nav.next }}
+    >
       {ai.loading && <Spinner size={16} className="text-muted" />}
-      {rows.map((r) => (
-        <ToolRow
-          key={r.vendor}
-          row={r}
-          ticked={ticked(r)}
-          onToggle={r.state === 'ready' || !r.installed ? undefined : () => toggle(r.vendor)}
-        />
+      {ai.rows.map((r) => (
+        <ToolRow key={r.vendor} row={r} leads={leads === 'any' || leads === r.vendor} />
       ))}
-      {login?.deviceCode && (
-        <p className="text-xs text-muted">
-          Code: <code className="font-mono text-fg">{login.deviceCode}</code>
-        </p>
-      )}
-      {login && !login.deviceCode && (
-        <>
-          {login.browserOpened && (
-            <a
-              href={login.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 self-start text-xs text-muted hover:text-fg hover:underline"
-            >
-              <ExternalLink size={12} />
-              Sign-in page
-            </a>
-          )}
-          <LoginCode account={login.account} loginId={login.loginId} />
-        </>
+      {!connected && !ai.loading && (
+        <div className="flex flex-col items-center gap-2 pt-2">
+          <p className="flex flex-wrap items-center justify-center gap-x-3 text-muted">
+            No plan yet?
+            {PLANS.map((p) => (
+              <a key={p.url} className="inline-flex items-center gap-1 text-accent" href={p.url} target="_blank" rel="noreferrer">
+                {p.name}
+                <ExternalLink size={12} aria-hidden />
+              </a>
+            ))}
+          </p>
+          <Button variant="ghost" onClick={nav.next}>
+            Set up later
+          </Button>
+        </div>
       )}
     </StepView>
   );
 }
 
-const NOTE: Record<AiRow['state'], string> = {
-  ready: '',
-  found: 'Signed in on this Mac',
-  logging_in: 'Finish in your browser',
-  none: 'Not signed in',
-};
+/** What a row's second line says of its tool. */
+function noteOf(r: AiRow): string {
+  if (r.state === 'ready') return r.email ?? 'Connected';
+  if (r.state === 'logging_in') return 'Finish in your browser';
+  return r.state === 'found' && r.adoptable ? 'Signed in on this Mac' : vendorOf(r.vendor).plan;
+}
 
-function ToolRow({ row, ticked, onToggle }: { row: AiRow; ticked: boolean; onToggle?: () => void }) {
-  const name = vendorOf(row.vendor).name;
-  const ready = row.state === 'ready';
+function ToolRow({ row, leads }: { row: AiRow; leads: boolean }) {
+  const install = useInstall(row.vendor);
   return (
-    <div className={`flex flex-col rounded-md border ${ticked ? 'border-accent bg-selected' : 'border-border'}`}>
-      <label className={`flex items-center gap-3 px-3 py-2.5 ${onToggle ? 'cursor-pointer' : ''}`}>
-        <input
-          type="checkbox"
-          aria-label={name}
-          checked={ticked}
-          disabled={!onToggle}
-          onChange={() => onToggle?.()}
-          className="size-4 shrink-0 accent-accent"
-        />
-        <Mark vendor={row.vendor} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-fg">{name}</span>
-          <span className="truncate text-xs text-muted">
-            {!row.installed ? 'Not installed' : ready ? (row.email ?? 'Signed in') : NOTE[row.state]}
-          </span>
-        </span>
-        {ready && <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />}
-        {!row.installed && (
-          <InstallButton tool={row.vendor} icon={<Download />}>
-            Install
-          </InstallButton>
-        )}
-      </label>
-      {!row.installed && (
-        <div className="px-3 empty:hidden">
+    <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+      <Mark vendor={row.vendor} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-fg">{vendorOf(row.vendor).name}</span>
+        {!row.installed && (install.running || install.failed) ? (
           <Installing tool={row.vendor} />
-        </div>
-      )}
+        ) : (
+          <span className="truncate text-xs text-muted">{noteOf(row)}</span>
+        )}
+      </div>
+      <RowAction row={row} variant={leads ? 'primary' : 'secondary'} failed={install.failed} />
     </div>
+  );
+}
+
+function RowAction({ row, variant, failed }: { row: AiRow; variant: 'primary' | 'secondary'; failed: boolean }) {
+  const ai = useAiTools();
+  const login = useLoginWindow();
+  const account = useAccounts().data?.accounts.find((a) => a.name === row.account);
+  const { vendor, state, source } = row;
+  if (state === 'ready') return <Check size={16} role="img" aria-label="Connected" className="shrink-0 text-success" />;
+  if (!row.installed)
+    return (
+      <InstallButton tool={vendor} variant={variant} icon={failed ? <RotateCw /> : <Download />}>
+        {failed ? 'Try again' : 'Install'}
+      </InstallButton>
+    );
+  if (state === 'logging_in') return account ? <CancelLogin account={account} /> : null;
+  if (state === 'found' && row.adoptable && source)
+    return (
+      <Button
+        variant={variant}
+        icon={null}
+        busy={ai.busy}
+        onClick={() => void ai.adopt(vendor, source).catch((e: unknown) => toastFailed('Not connected', e))}
+      >
+        Use this
+      </Button>
+    );
+  return (
+    <Button variant={variant} icon={null} busy={login.busy} onClick={() => void login.open({ vendor, account: row.account ?? undefined })}>
+      Connect
+    </Button>
   );
 }

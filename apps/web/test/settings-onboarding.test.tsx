@@ -14,7 +14,6 @@ vi.mock('@handline/app-data', () => ({
   useFoundLogins: () => ({ isLoading: false, data: [] }),
   useSetupScan: () => ({ isLoading: false, data: undefined }),
   useSettings: () => ok({ values: machine.push }),
-  useAnswered: () => [],
   usePending: () => [],
   useWrite: () => ({ mutateAsync: vi.fn(), mutate: set, isPending: false }),
   useRead: (method: string) =>

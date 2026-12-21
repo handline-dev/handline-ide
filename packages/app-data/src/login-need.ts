@@ -9,9 +9,9 @@ import { useAccounts, useAgents, useRead } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
 export type LoginNeed = NonNullable<AgentView['needs_login']>;
-/** An account and where it is to be logged in. `account` left out: a new one of that tool is added first. */
-export type LoginAim = { account?: string; vendor: string; machine: string };
-export type LoginStarted = { account: string; started: Methods['account.login']['result']; added: boolean };
+/** An account and where it is to be logged in, the daemon's own machine when `machine` is left out. `account` left out: a new one of that tool is added first. */
+export type LoginAim = { account?: string; vendor: string; machine?: string };
+export type LoginStarted = { account: string; started: Methods['account.login']['result'] };
 
 const TOOL: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 export const toolName = (vendor: string): string => TOOL[vendor] ?? vendor;
@@ -73,7 +73,7 @@ export function useLoginStart() {
     busy: add.isPending || login.isPending,
     start: async ({ account, vendor, machine }: LoginAim): Promise<LoginStarted> => {
       const name = account ?? (await add.mutateAsync({ vendor })).account;
-      return { account: name, started: await login.mutateAsync({ account: name, machine }), added: !account };
+      return { account: name, started: await login.mutateAsync({ account: name, machine }) };
     },
   };
 }
