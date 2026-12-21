@@ -24,7 +24,7 @@ the messages.
 
 ## Build it
 
-By hand, on a Mac with Xcode and CocoaPods; no CI job builds it.
+For local builds, use a Mac with Xcode and CocoaPods.
 
     pnpm install
     pnpm --dir apps/phone run go         # the Go framework; again after a change under go/
@@ -34,7 +34,11 @@ By hand, on a Mac with Xcode and CocoaPods; no CI job builds it.
 `pnpm --dir apps/phone run ios --device` builds for a phone, which needs a signing team chosen in Xcode. An app that runs
 without Metro is the Release configuration: `pnpm --dir apps/phone run ios --configuration Release`.
 
-`tools/testflight.sh <team id>` builds, signs and uploads it to TestFlight, with an Admin App Store Connect API key in
+`phone-testflight.yml` uploads from main when phone build inputs change. It waits at least an hour between uploads
+and uses `tools/testflight.sh --manual` with distribution signing profiles and a Developer API key in the main-only
+`phone-testflight` environment.
+
+`tools/testflight.sh <team id>` builds, signs and uploads it to TestFlight by hand, with an Admin App Store Connect API key in
 `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`: the owner runs it as an `hl propose run` with those three as run-only secrets. The team needs one iPhone registered
 (Certificates, Identifiers & Profiles > Devices): automatic signing makes a development profile on the way to the upload.
 

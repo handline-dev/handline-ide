@@ -47,7 +47,7 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
 - `handline-dev/handline-legacy` and `handline-dev/handline-old3`: archives. Read only; do not push there.
 - `handline-dev/handline-old`: private archive of the old history and PRs. Read only.
 - `handline-dev/handline`: the tidy public repo, opened by the founder after the improvements. Nothing is made public before then.
-- The phone app is `apps/phone`, for the iPhone only: there is no Android project. No CI job builds it; its README says how to by hand.
+- The iPhone app lives in `apps/phone`. Its README covers the TestFlight workflow and local builds.
 
 ## Hard rules
 
