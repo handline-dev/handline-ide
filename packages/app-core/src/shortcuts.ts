@@ -69,6 +69,7 @@ export const SHORTCUTS = {
   'web.zoomReset': { ...both(['Meta+0']), scope: 'window', window: 'web', label: 'Actual size' },
   'web.zoomIn': { ...both(['Meta+=']), scope: 'window', window: 'web', label: 'Zoom in' },
   'web.zoomOut': { ...both(['Meta+-']), scope: 'window', window: 'web', label: 'Zoom out' },
+  'file.find': { ...both(['Meta+F']), scope: 'window', window: 'file', label: 'Find' },
   ...windows,
   'window.left': toward('ArrowLeft', 'Window on the left'),
   'window.right': toward('ArrowRight', 'Window on the right'),

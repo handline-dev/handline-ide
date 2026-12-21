@@ -58,6 +58,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     zoom,
     minSize: (s) => call(CHANNELS.minSize, s),
     appMode: (m) => call(CHANNELS.appMode, m),
+    webTabFocus: (t) => call(CHANNELS.webTabFocus, t),
     openPath: (a) => call(CHANNELS.openPath, a),
     openIn: (a) => call(CHANNELS.openIn, a),
     openInApps: () => call(CHANNELS.openInApps),

@@ -1,7 +1,7 @@
 // The one place the app listens for keys by the shortcut table (app-core shortcuts.ts): a key acts only through an id of it, so a key
 // cannot exist without its entry, and Help and the hints read the same entry. Text-input owners (composer, editors, terminal, viewer,
 // small fields) keep their own Enter and Esc; the lint rule's allowlist names them.
-import { isShortcut, SHORTCUTS, type ShortcutId } from '@handline/app-core/shared';
+import { isShortcut, keyLabel, keysOf, SHORTCUTS, type ShortcutId } from '@handline/app-core/shared';
 import { useContext, useEffect, useEffectEvent, useId } from 'react';
 import { PaneFocused } from '#src/layout/openTab.tsx';
 import { covered } from '#src/ui/layers.tsx';
@@ -61,9 +61,9 @@ export function useShortcut(
 }
 
 /** A button's `shortcut` prop: its key presses it while it is mounted and enabled, and only the first such button of its window. A plain
- *  letter acts only while that window holds the focus, so a key walking the town never presses a button in a window beside it. Returns
- *  the attributes to spread on the button, which find it again on the press. */
-export function useShortcutButton(id: ShortcutId | undefined, { disabled }: { disabled?: boolean }) {
+ *  letter acts only while that window holds the focus, so a key walking the town never presses a button in a window beside it.
+ *  Returns the button's attributes, its tooltip among them: "Approve (A)", by `label` or the table's. */
+export function useShortcutButton(id: ShortcutId | undefined, { disabled, label }: { disabled?: boolean; label?: string }) {
   const mark = useId();
   const find = () => document.querySelector<HTMLButtonElement>(`[data-shortcut-id="${CSS.escape(mark)}"]`);
   const first = () => {
@@ -75,5 +75,8 @@ export function useShortcutButton(id: ShortcutId | undefined, { disabled }: { di
     return home.querySelector(`[data-shortcut="${CSS.escape(id!)}"]:not(:disabled)`) === button;
   };
   useShortcut(id, () => find()?.click(), { on: !disabled, when: first });
-  return id ? { 'data-shortcut-id': mark, 'data-shortcut': id } : {};
+  if (!id) return {};
+  const [key] = keysOf(id);
+  const word = label ?? SHORTCUTS[id].label;
+  return { 'data-shortcut-id': mark, 'data-shortcut': id, title: key ? `${word} (${keyLabel(key)})` : word };
 }

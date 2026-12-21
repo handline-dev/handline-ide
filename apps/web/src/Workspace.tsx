@@ -27,7 +27,7 @@ import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import { askedOf, isTab } from '#src/layout/webFrom.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { KeyFoot, WindowNumber } from '#src/ui/KeyCap.tsx';
+import { WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 
 export type Dispatch = (a: Action) => void;
@@ -230,9 +230,9 @@ function PaneView({
             onAdd={addTab}
             onTabDragStart={(tab, tabs, e) => startTabDrag(e, { move: { pane: pane.id, tab, tabs } })}
           />
-          <PaneFocused.Provider value={keyed} children={<KeyFoot className="absolute inset-y-0 right-0 bg-surface" />} />
+          {/* Over the bar's end, so no tab moves. */}
+          <WindowNumber className="absolute inset-y-0 right-0 bg-surface px-2" />
         </div>
-        <WindowNumber />
         {grip(pane).extra}
         {grip(pane).splits !== false && (
           <SplitButton

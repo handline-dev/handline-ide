@@ -251,6 +251,21 @@ test("a menu item clicked acts where the person last pressed, never on a page an
   assert.deepEqual(t.did, ['back'], 'the tab an agent drives is not changed by the menu');
 });
 
+test('find, the address bar and reload go to the web tab with the keys when pressed on its bar in the window; Back does not', () => {
+  const t = setup();
+  const f = new ChromeFollower(dOf(t));
+  f.shown('tab1', t.page);
+  for (const k of ['f', 'l', 'r', '[']) f.press(WINDOW, keyDown(k), { agent: false });
+  for (const act of ['find', 'address', 'reload'] as const) {
+    assert.equal(f.act(act, KEY), false, 'no web tab has the keys');
+    assert.equal(f.act(act, { ...KEY, focused: 'tab1' }), true);
+    assert.equal(f.act(act, { ...CLICK, focused: 'tab1' }), true);
+  }
+  assert.equal(f.act('back', { ...KEY, focused: 'tab1' }), false);
+  assert.equal(f.act('reload', { ...KEY, focused: 'gone' }), false);
+  assert.deepEqual(t.did, ['bar tab1 find', 'bar tab1 find', 'bar tab1 address', 'bar tab1 address', 'reload', 'reload']);
+});
+
 test('zoom steps as the menu roles did, and Actual Size goes back to none', () => {
   assert.equal(zoomed(0, 'zoom-in'), 0.5);
   assert.equal(zoomed(-1, 'zoom-out'), -1.5);

@@ -6,7 +6,7 @@ import { useRef, useSyncExternalStore, type ReactNode, type SubmitEvent, type Ke
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { Scrim } from '#src/ui/Scrim.tsx';
+import { DialogPopup, Scrim } from '#src/ui/Scrim.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { guarded, useSelectWhen } from '#src/ui/guard.ts';
@@ -184,7 +184,7 @@ export function ModalFrame({
   // On a phone-sized window every modal fills it.
   if (useNarrow())
     return (
-      <Dialog.Popup className="flex size-full flex-col bg-bg text-fg outline-none transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0">
+      <DialogPopup className="flex size-full flex-col bg-bg text-fg outline-none transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0">
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           {onClose ? (
             <IconButton label={modalText.close} onClick={onClose}>
@@ -201,10 +201,10 @@ export function ModalFrame({
           {children}
         </ScrollFade>
         {footer && <div className="flex gap-2 border-t border-border p-4 [&>*]:flex-1 [&>*]:justify-center">{footer}</div>}
-      </Dialog.Popup>
+      </DialogPopup>
     );
   return (
-    <Dialog.Popup
+    <DialogPopup
       className={`flex max-h-full w-full flex-col rounded-md border border-border bg-bg text-fg shadow-popover outline-none transition duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 ${widths[size]}`}
     >
       <div className="flex items-start gap-2 px-4 pt-4">
@@ -222,7 +222,7 @@ export function ModalFrame({
       {children && <ScrollFade className={`scrollbar-auto min-h-0 px-4 pt-3 text-sm ${footer ? '' : 'pb-4'}`}>{children}</ScrollFade>}
       {footer && <div className="flex flex-wrap justify-end gap-2 p-4">{footer}</div>}
       {!footer && !children && <div className="h-4" />}
-    </Dialog.Popup>
+    </DialogPopup>
   );
 }
 

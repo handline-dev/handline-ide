@@ -26,7 +26,7 @@ import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followFocus, followHost, type Outside } from '#src/web-hold.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, openDownloads, saveInto, showDownload } from '#src/web-download.ts';
-import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
+import { ChromeFollower, windowAct, type Item, type WebAct, type WebHow } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 import { listenSocks } from '#src/port-socks.ts';
 import { OWN, PARTITION, WebMachines } from '#src/web-machines.ts';
@@ -236,7 +236,7 @@ function handlePageTools(origin: string): void {
 
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
  * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
-export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
+export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: WebHow) => void {
   const pageOf = handleWebPaint(origin, {
     partition: attachIn,
     lockDown,

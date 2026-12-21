@@ -1,11 +1,12 @@
 import { Popover as P } from '@base-ui/react/popover';
 import { Check } from 'lucide-react';
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { listeners } from '#src/persist/store.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { floatingSurface, PopoverArrow } from '#src/ui/Popover.tsx';
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { modalText } from '#src/ui/modal.tsx';
+import { focusBack } from '#src/ui/windows.ts';
 
 type Options = {
   title: ReactNode;
@@ -58,6 +59,7 @@ function ConfirmAt({ entry: e }: { entry: Entry }) {
   const yes = () => (e.run ? void call.go(e.run).then((ok) => ok && close(e.id, 'yes')) : close(e.id, 'yes'));
   const dismiss = () => !call.busy && cancel();
   const root = useRef<HTMLDivElement>(null);
+  const [back] = useState(focusBack);
   useLayer({ on: e.open, close: dismiss, root });
   useEffect(() => {
     if (!e.open || e.anchor.classList.contains('bg-selected')) return;
@@ -73,11 +75,7 @@ function ConfirmAt({ entry: e }: { entry: Entry }) {
     >
       <P.Portal>
         <P.Positioner anchor={e.anchor} side="top" align="end" sideOffset={10} collisionPadding={8} className="z-50">
-          <P.Popup
-            ref={root}
-            finalFocus={() => e.anchor}
-            className={`${floatingSurface} flex w-max max-w-80 min-w-60 flex-col gap-1 p-3 text-sm`}
-          >
+          <P.Popup ref={root} finalFocus={back} className={`${floatingSurface} flex w-max max-w-80 min-w-60 flex-col gap-1 p-3 text-sm`}>
             <P.Title className="font-semibold">{e.title}</P.Title>
             {e.message && <P.Description className="text-muted">{e.message}</P.Description>}
             <div className="flex justify-end gap-2 pt-2">

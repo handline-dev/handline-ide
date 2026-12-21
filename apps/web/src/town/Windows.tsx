@@ -406,7 +406,7 @@ function Picture({
       {...handlers}
     >
       <span className="absolute top-2 left-2 z-30">
-        <WindowNumber />
+        <WindowNumber className="rounded-md border border-border bg-bg py-1 pr-1 pl-2" />
       </span>
       {children}
     </div>

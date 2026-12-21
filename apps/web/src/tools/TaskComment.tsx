@@ -1,5 +1,4 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
-import { KeyCap } from '#src/ui/KeyCap.tsx';
 import { useShortcutButton } from '#src/ui/shortcut.ts';
 import { ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core/shared';
 import { SEND_BACK, foundersTurn, openAsks, othersTurn, turnReply, type TaskReply } from '@handline/app-core/tasks';
@@ -281,7 +280,6 @@ export function CommentBox({
               >
                 <UserRound size={14} />
                 {to ? `Assign to ${nameOf(to)}` : 'Assign'}
-                <KeyCap id="task.assign" />
               </button>
             }
           />

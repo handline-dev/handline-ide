@@ -1,6 +1,5 @@
 import type { ComponentProps } from 'react';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { KeyCap } from '#src/ui/KeyCap.tsx';
 import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 
 /** Square icon-only button, 28px; `size="sm"` is 16px for inline use (a tab's close). Passes other button
@@ -16,7 +15,7 @@ export function IconButton({
   shortcut,
   ...props
 }: ComponentProps<'button'> & { label: string; size?: 'sm' | 'md'; busy?: boolean; shortcut?: ShortcutId }) {
-  const keyed = useShortcutButton(shortcut, { disabled: disabled || busy });
+  const keyed = useShortcutButton(shortcut, { disabled: disabled || busy, label });
   return (
     <button
       type="button"
@@ -31,7 +30,6 @@ export function IconButton({
       } ${className}`}
     >
       {busy ? <Spinner size={size === 'sm' ? 12 : 14} /> : children}
-      {shortcut && <KeyCap id={shortcut} className="absolute -right-1 -bottom-1 bg-bg" />}
     </button>
   );
 }

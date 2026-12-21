@@ -42,12 +42,15 @@ export interface ChromePage {
 
 export type Item = { label: string; enabled?: boolean; run: () => void } | 'separator';
 
-/** A browser key's action (app-menu.ts): find in the page, the address bar, back and forward, zoom. */
-export type WebAct = 'find' | 'address' | 'back' | 'forward' | 'zoom-in' | 'zoom-out' | 'zoom-reset';
+/** A browser key's action (app-menu.ts): find in the page, the address bar, reload, back and forward, zoom. */
+export type WebAct = 'find' | 'address' | 'reload' | 'back' | 'forward' | 'zoom-in' | 'zoom-out' | 'zoom-reset';
+/** How an act was asked: by its key, or by a click on its menu item; and the web tab with the keys then, if any. */
+export type WebHow = { byKey: boolean; focused?: string | null };
 /** The keys of each act's menu item, as keyOf names them. */
 const ACT_KEYS: Record<WebAct, string[]> = {
   find: ['f'],
   address: ['l'],
+  reload: ['r'],
   back: ['[', 'arrowleft'],
   forward: [']', 'arrowright'],
   'zoom-in': ['=', '+'],
@@ -60,6 +63,8 @@ const keyOf = (p: Press) => {
   const place = /^Key[A-Z]$/.test(p.code ?? '') && !/^[a-z]$/.test(k) ? p.code!.slice(3).toLowerCase() : '';
   return place || k;
 };
+/** The acts only a web tab has: with the keys on its bar in the window, they go to the tab too. */
+const TAB_ONLY: readonly WebAct[] = ['find', 'address', 'reload'];
 /** The acts the tab's bar carries out, in the window. */
 export type BarAct = Extract<WebAct, 'find' | 'address'>;
 
@@ -197,14 +202,17 @@ export class ChromeFollower {
   }
 
   /** The app menu's browser item, by its key (one pressed in a page comes here only while an input method has it; tabAct does the rest) or
-   * clicked, on the tab of the page the person is in. False when that is not a tab's page. */
-  act(act: WebAct, { byKey }: { byKey: boolean }): boolean {
+   * clicked, on the tab of the page the person is in; find, the address bar and reload else on `focused`, the web tab with the keys. False
+   * when there is no such tab. */
+  act(act: WebAct, { byKey, focused = null }: WebHow): boolean {
     const to = byKey
       ? ACT_KEYS[act].map((k) => this.keys.get(k)).reduce((a, b) => ((b?.n ?? 0) > (a?.n ?? 0) ? b : a))
       : this.pressed && { ...this.pressed, agent: false };
-    const tab = to ? [...this.followed].find(([, f]) => f.page.id === to.id)?.[0] : undefined;
-    if (!to || tab === undefined) return false;
-    if (!to.agent) this.tabAct(tab, act);
+    const pressed = to ? [...this.followed].find(([, f]) => f.page.id === to.id)?.[0] : undefined;
+    const own = focused !== null && TAB_ONLY.includes(act) && this.followed.has(focused) ? focused : undefined;
+    const tab = byKey ? (pressed ?? own) : (own ?? pressed);
+    if (tab === undefined) return false;
+    if (!(tab === pressed && to?.agent)) this.tabAct(tab, act);
     return true;
   }
 
@@ -214,6 +222,7 @@ export class ChromeFollower {
     if (!page || this.d.elsewhere(tab)) return;
     const h = page.navigationHistory;
     if (act === 'find' || act === 'address') this.d.bar(tab, act);
+    else if (act === 'reload') page.reload();
     else if (act === 'back') void (h.canGoBack() && h.goBack());
     else if (act === 'forward') void (h.canGoForward() && h.goForward());
     else page.setZoomLevel(zoomed(page.getZoomLevel(), act));

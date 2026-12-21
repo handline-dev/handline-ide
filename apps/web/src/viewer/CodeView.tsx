@@ -47,7 +47,7 @@ export function CodeView({
           </span>
         )}
         {read.kind === 'shown' && (
-          <IconButton label="Find (⌘F)" onClick={find}>
+          <IconButton label="Find" shortcut="file.find" onClick={find}>
             <Search size={14} />
           </IconButton>
         )}

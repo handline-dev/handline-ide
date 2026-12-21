@@ -146,6 +146,8 @@ export interface ShellApi {
   minSize?(s: { width: number; height: number }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The mode the app is in, for the View menu to check; null before the first screen's pick. Absent from a shell without a menu. */
   appMode?(mode: 'ide' | 'town' | null): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** The web tab with the keys, null for none, for the menu's Find, Open Location and Reload. Absent from a shell without a menu. */
+  webTabFocus?(tab: string | null): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Open a path a message holds in the default app, or reveal it when it is something that runs. Absent in a shell that lacks it. */
   openPath?(a: {
     path: string;

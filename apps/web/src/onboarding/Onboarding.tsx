@@ -1,6 +1,6 @@
 // The setup: the first screen picks the mode (ModePick.tsx), then the steps in a modal over it, each with Later; Continue on the setup
 // card and in Settings reopens it where it stopped.
-import { Scrim } from '#src/ui/Scrim.tsx';
+import { DialogPopup, Scrim } from '#src/ui/Scrim.tsx';
 import { Dialog } from '@base-ui/react/dialog';
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { closeOnboarding, useOnboarding, useOnboardingOpen } from '#src/onboarding/data/progress.ts';
@@ -73,7 +73,7 @@ function Body({ ob }: { ob: ReturnType<typeof useOnboarding> }) {
     next: () => (at === shown.length - 1 ? closeOnboarding() : go(at + 1)),
   };
   return (
-    <Dialog.Popup
+    <DialogPopup
       style={narrow ? undefined : { width: 560, maxHeight: 640 }}
       className={`flex bg-bg text-fg outline-none transition duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 ${
         narrow ? 'size-full flex-col' : 'max-h-full max-w-full overflow-hidden rounded-lg border border-border shadow-popover'
@@ -85,6 +85,6 @@ function Body({ ob }: { ob: ReturnType<typeof useOnboarding> }) {
         {id === 'project' && <ProjectStep />}
         {id === 'agent' && <AgentStep />}
       </NavContext.Provider>
-    </Dialog.Popup>
+    </DialogPopup>
   );
 }

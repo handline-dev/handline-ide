@@ -39,6 +39,8 @@ const WALK = ['town.left', 'town.up', 'town.right', 'town.down'] as const;
 /** The walk keys, one row per set (the arrows, then WASD). */
 const walkRows = (): [ReactNode, string][] => [0, 1].map((n) => [keys(...WALK.map((id) => keyLabel(keysOf(id)[n] ?? ''))), 'Walk']);
 const TOWN: [ReactNode, string][] = [...walkRows(), ...row('town.overview'), ...row('town.find')];
+const TASK = (['task.approve', 'task.approveMain', 'task.sendBack', 'task.reply', 'task.assign', 'task.giveBack'] as const).flatMap(row);
+const REQUESTS = (['requests.next', 'requests.prev'] as const).flatMap(row);
 /** A state's IDE mark, then the town's sign of it where the town has one: the two share the state's colour. */
 const both = (ide: ReactNode, town?: ReactNode) => (
   <span className="flex items-center gap-2">
@@ -130,6 +132,8 @@ export function Help() {
         <Words title="Words · from GitHub" rows={FROM_GITHUB} />
         <Section title="Marks" rows={MARKS} />
         <Section title="In the IDE" rows={APP} />
+        <Section title="In a task" rows={TASK} />
+        <Section title="In Requests" rows={REQUESTS} />
         <Section title="In the town" rows={TOWN} />
         <Section title="Places" rows={PLACES.map(([place, word]) => [<span className="font-medium">{place}</span>, word])} />
       </Page>

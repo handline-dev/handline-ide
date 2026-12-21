@@ -2,7 +2,7 @@
 // town's picture). Each marks its element with WINDOW; the one with the keys is the one holding the focus, else the one marked focused.
 import { isShortcut } from '@handline/app-core/shared';
 import { covered } from '#src/ui/layers.tsx';
-import { useKeydown } from '#src/ui/shortcut.ts';
+import { typing, useKeydown } from '#src/ui/shortcut.ts';
 
 export const WINDOW = 'data-window';
 /** The value of WINDOW on the sidebar and the town's picture. */
@@ -37,6 +37,29 @@ export function keyWindow(): HTMLElement | null {
   const active = document.activeElement;
   const holding = active instanceof HTMLElement ? active.closest<HTMLElement>(`[${WINDOW}]`) : null;
   return holding ?? document.querySelector<HTMLElement>(`[${FOCUSED}]`);
+}
+
+/** Call it as something opens; what it answers gives the focus back as that closes (a Base UI popup's finalFocus): over Settings or a
+ *  dialog, to what had it there; else to the text field that had it, or the window it opened from, whose letter keys then act; from the
+ *  sidebar, to the focused pane. The library's own return misses where a field of the popup takes the focus as it mounts. */
+export function focusBack(): () => false {
+  const held = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const over = covered();
+  // From no window and no menu of one, the town's picture has the keys (its walk), not the window beside it.
+  const loose = !held?.closest(`[${WINDOW}], [role="menu"], [role="listbox"], [role="dialog"]`);
+  const picture = document.querySelector<HTMLElement>(`[${WINDOW}="${HOME}"][tabindex]`);
+  const home = loose && picture ? picture : held?.closest<HTMLElement>(`[${WINDOW}][tabindex]`);
+  return () => {
+    // Focused here, not by the library, which would take the window's first button in its place.
+    queueMicrotask(() => {
+      // Gone with what closed, the focus is on the page's body; anywhere else, something took it meanwhile (a chat opened, a dialog).
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const from = [over || typing(held) ? held : null, over ? null : home].find((el) => el?.isConnected);
+      const to = from ?? (covered() ? null : document.querySelector<HTMLElement>(`[${FOCUSED}]`));
+      to?.focus({ preventScroll: true });
+    });
+    return false;
+  };
 }
 
 /** Gives the keys to a window: to itself when it can hold the focus (a pane, the town's picture), else to its first control (the

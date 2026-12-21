@@ -1,7 +1,7 @@
 // The nearby window: what the founder stopped beside (near.ts), a panel with no tab bar in the free place (a sheet on a phone), closed as
 // it walks off; its pin makes it a tab in a window that stays. What opens in it takes its place, a board's pick (HungTab.tsx) with Back.
 // Enter while walking goes into its box, Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
-import { KeyFoot, WindowNumber } from '#src/ui/KeyCap.tsx';
+import { WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 import { chorded } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
@@ -180,7 +180,6 @@ export function NearWindow({
           Nearby
         </span>
         <span className="flex-1" />
-        <PaneFocused.Provider value={nearKeys} children={<KeyFoot />} />
         <WindowNumber />
         <IconButton label="Pin" onClick={pinShown}>
           <Pin size={14} />

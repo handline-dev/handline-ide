@@ -1,6 +1,7 @@
 import { classify, sentence, useDocCalls, useRead, useServes } from '@handline/app-data';
 import { useKept } from '@handline/app-react';
 import { redo, undo } from '@codemirror/commands';
+import { openSearchPanel } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
 import {
   Bold,
@@ -32,6 +33,7 @@ import {
 import { usePersisted } from '#src/persist/kv.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
+import { useShortcut } from '#src/ui/shortcut.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { FileNotice } from '#src/viewer/CodeView.tsx';
@@ -138,6 +140,7 @@ export function MarkdownTab({
     const v = editor.current?.view;
     if (v) f(v);
   };
+  useShortcut('file.find', () => act(openSearchPanel));
   const isNew = !opened && !named;
 
   const openTyped = (e: SubmitEvent<HTMLFormElement>) => {

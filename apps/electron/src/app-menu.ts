@@ -6,6 +6,24 @@ import type { MenuItemConstructorOptions } from 'electron';
 import { bad, fromWindow, type Sender } from '#src/bridge.ts';
 import type { WebAct } from '#src/web-chrome.ts';
 
+/** Gives `apply` the web tab the page said has the keys (null for none), when it came from the app window. */
+export function webTabSaid({
+  e,
+  origin,
+  arg,
+  apply,
+}: {
+  e: Sender;
+  origin: string;
+  arg: unknown;
+  apply: (tab: string | null) => void;
+}): { ok: true } | Fail<'bad_request'> {
+  if (!fromWindow(e, origin)) return bad('not from the app window');
+  if (typeof arg !== 'string' && arg !== null) return bad('webTabFocus takes a tab or null');
+  apply(arg);
+  return { ok: true };
+}
+
 /** The app's two modes, as View lists them: the IDE and the town over the whole window. */
 export type AppMode = 'ide' | 'town';
 const MODES = { 'mode.ide': 'ide', 'mode.town': 'town' } as const;
@@ -64,6 +82,10 @@ export interface MenuActions {
   reopenTab(): void;
   /** A browser key on the web tab's page that has the focus; byKey: pressed, not clicked. */
   web(act: WebAct, how: { byKey: boolean }): void;
+  /** Loads the whole app window again. */
+  reloadWindow(): void;
+  /** A web tab has the keys: Find, Open Location and Reload act on it, and are greyed out without one. */
+  webTab?: boolean;
   /** Opens the window if it is closed, then switches the page to this mode. */
   switchMode(mode: AppMode): void;
   /** The mode the page said it is in, checked in View; null before the first screen's pick. */
@@ -81,6 +103,7 @@ export function appMenu(a: MenuActions): MenuItemConstructorOptions[] {
     accelerator: key(id),
     click: (_item, _window, e) => a.web(act, { byKey: !!e.triggeredByAccelerator }),
   });
+  const tabOnly = (label: string, id: ShortcutId, act: WebAct) => ({ ...web(label, id, act), enabled: !!a.webTab });
   const settings: MenuItemConstructorOptions = { label: 'Settings…', accelerator: key('app.settings'), click: () => a.go('settings') };
   const go: MenuItemConstructorOptions = {
     label: 'Go',
@@ -93,7 +116,7 @@ export function appMenu(a: MenuActions): MenuItemConstructorOptions[] {
       { type: 'separator' },
       web('Back', 'web.back', 'back'),
       web('Forward', 'web.forward', 'forward'),
-      web('Open Location…', 'web.address', 'address'),
+      tabOnly('Open Location…', 'web.address', 'address'),
     ],
   };
   return [
@@ -128,7 +151,7 @@ export function appMenu(a: MenuActions): MenuItemConstructorOptions[] {
         { role: 'paste' },
         { role: 'selectAll' },
         { type: 'separator' },
-        web('Find…', 'web.find', 'find'),
+        tabOnly('Find…', 'web.find', 'find'),
       ],
     },
     {
@@ -144,7 +167,9 @@ export function appMenu(a: MenuActions): MenuItemConstructorOptions[] {
           click: () => a.switchMode(mode),
         })),
         { type: 'separator' },
-        { role: 'reload' },
+        tabOnly('Reload', 'web.reload', 'reload'),
+        // No key, and not the role, which brings Cmd+R: that key never loads the app again.
+        { label: 'Reload Window', click: () => a.reloadWindow() },
         { type: 'separator' },
         // The roles' keys and steps, on the web tab's page where it has the focus.
         web('Actual Size', 'web.zoomReset', 'zoom-reset'),

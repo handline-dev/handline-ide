@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { MenuItemConstructorOptions } from 'electron';
-import { accelerator, appMenu, GO_ROUTES, modeSaid, type AppMode, type MenuActions } from '#src/app-menu.ts';
+import { accelerator, appMenu, GO_ROUTES, modeSaid, webTabSaid, type AppMode, type MenuActions } from '#src/app-menu.ts';
 
 const NONE: Omit<MenuActions, 'mac'> = {
   go: () => undefined,
@@ -9,6 +9,7 @@ const NONE: Omit<MenuActions, 'mac'> = {
   closeTab: () => undefined,
   reopenTab: () => undefined,
   web: () => undefined,
+  reloadWindow: () => undefined,
 };
 
 const labels = (m: MenuItemConstructorOptions[]) => m.map((i) => i.label);
@@ -112,6 +113,34 @@ test("the browser keys are menu items, which a web tab's page reaches only with 
   assert.equal(did.pop(), 'back click');
   const view = sub(m, 'View').map((i) => i.role);
   for (const r of ['resetZoom', 'zoomIn', 'zoomOut']) assert.ok(!view.includes(r as never), `${r} would zoom an agent's page too`);
+});
+
+test("Cmd+R is the web tab's Reload, never the window's; Find, Open Location and Reload are greyed out with no web tab", () => {
+  const did: string[] = [];
+  const items = (webTab: boolean) => {
+    const m = appMenu({ ...NONE, mac: true, webTab, web: (act) => void did.push(act), reloadWindow: () => void did.push('window') });
+    return ['Edit', 'View', 'Go'].flatMap((l) => sub(m, l));
+  };
+  for (const on of [true, false])
+    assert.deepEqual(
+      ['Find…', 'Open Location…', 'Reload'].map((l) => items(on).find((i) => i.label === l)?.enabled),
+      [on, on, on],
+    );
+  const reload = items(true).find((i) => i.label === 'Reload')!;
+  const whole = items(true).find((i) => i.label === 'Reload Window')!;
+  assert.deepEqual([reload.accelerator, reload.role, whole.accelerator, whole.role], ['Cmd+R', undefined, undefined, undefined]);
+  for (const i of [reload, whole]) (i.click as (i: unknown, w: unknown, e: object) => void)(null, null, {});
+  assert.deepEqual(did, ['reload', 'window']);
+});
+
+test('the web tab with the keys reaches the menu only from the app window, as a tab or null', () => {
+  const origin = 'http://127.0.0.1:1';
+  const window = { senderFrame: { url: `${origin}/`, parent: null } };
+  const got: (string | null)[] = [];
+  const say = (e: typeof window, arg: unknown) => webTabSaid({ e, origin, arg, apply: (t) => got.push(t) }).ok;
+  assert.deepEqual([say(window, 'tab1'), say(window, null), say(window, 1)], [true, true, false]);
+  assert.equal(say({ senderFrame: { url: 'https://example.com/', parent: null } }, 'tab1'), false);
+  assert.deepEqual(got, ['tab1', null]);
 });
 
 test('off a Mac Back and Forward are Alt-Left and Alt-Right', () => {

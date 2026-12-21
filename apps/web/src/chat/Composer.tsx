@@ -23,7 +23,6 @@ import { takesFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useHoldToTalk } from '#src/chat/voice/HoldToTalk.tsx';
 import { useNameOf, useTagOf } from '@handline/app-data';
-import { KeyCap } from '#src/ui/KeyCap.tsx';
 import { useShortcut, useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { WINDOW } from '#src/ui/windows.ts';
 
@@ -262,7 +261,6 @@ export function Composer({
           placeholder={bash ? `A command for ${word}'s terminal` : (placeholder ?? `Message ${word}`)}
           className={`scrollbar-auto max-h-60 min-h-7 flex-1 resize-none bg-transparent py-0.5 pr-2 text-fg outline-none placeholder:text-muted ${bash ? 'font-mono text-sm' : 'text-base'}`}
         />
-        <KeyCap id="task.reply" className="mt-1.5 text-muted" />
       </div>
       <div className="-ml-2 flex items-center gap-1">
         {!talk.holding && <AttachButton onPick={(dropped) => attach.add(dropped, box.current)} />}
@@ -286,13 +284,12 @@ export function Composer({
             {...emptyKey}
             type="submit"
             aria-label={bash ? 'Run' : (label ?? 'Send')}
-            title={bash ? 'Run (Enter)' : (label ?? 'Send')}
+            title={bash ? 'Run (Enter)' : (emptyKey.title ?? label ?? 'Send')}
             disabled={!ready && !empty}
             className={`flex h-7 shrink-0 items-center justify-center gap-1 rounded-md transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 ${label ? 'px-2.5 text-sm font-medium' : 'w-7'} ${bash ? 'bg-warning text-bg' : empty ? 'border border-border text-fg hover:bg-hover/30' : 'bg-accent text-accent-fg'}`}
           >
             {bash ? <CornerDownLeft size={15} /> : empty ? <empty.icon size={14} /> : <ArrowUp size={16} />}
             {label}
-            {empty?.shortcut && <KeyCap id={empty.shortcut} />}
           </button>
         )}
       </div>

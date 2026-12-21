@@ -11,7 +11,7 @@ import { note } from '#src/tools/Review.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Ended } from '#src/ui/Ended.tsx';
-import { FootKey } from '#src/ui/KeyCap.tsx';
+import { KeyCap } from '#src/ui/KeyCap.tsx';
 import { useShortcut } from '#src/ui/shortcut.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
@@ -97,8 +97,8 @@ export function Verdict({
       </Button>
       <Button size={size} variant={approveLook} icon={<Check />} disabled={lost} onClick={approve} shortcut="task.approve">
         Approve
+        {main && <KeyCap id="task.approveMain" />}
       </Button>
-      {main && <FootKey id="task.approveMain" />}
     </span>
   );
 }

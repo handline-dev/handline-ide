@@ -29,6 +29,7 @@ import {
   painted,
   subscribePaint,
 } from '#src/tools/webPaint.ts';
+import { tellFocused } from '#src/tools/webFocus.ts';
 import { placeAll, unplace } from '#src/tools/webPlace.ts';
 
 /** What draws. */
@@ -193,13 +194,16 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
 export function WebPages() {
   const all = useSyncExternalStore(subscribe, snapshot);
   useEffect(() => {
+    const place = () => {
+      placeAll(pages.keys());
+      if (painted()) tellFocused();
+    };
     let frame = 0;
     const loop = () => {
-      placeAll(pages.keys());
+      place();
       frame = requestAnimationFrame(loop);
     };
     loop();
-    const place = () => placeAll(pages.keys());
     // rAF stops while the window is not drawn: a tab an agent just took must paint now, or its shot and input hang. A key goes to the
     // page the focus is in from the moment it moves.
     addEventListener('focusin', place);

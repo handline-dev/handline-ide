@@ -1,7 +1,6 @@
 import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { KeyCap } from '#src/ui/KeyCap.tsx';
 import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 const variants = {
@@ -28,7 +27,7 @@ export type ButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
   progress?: number;
   /** The icon after the words, as a Continue's arrow. */
   iconEnd?: boolean;
-  /** Its key in the shortcut table: pressing it presses the button. */
+  /** Its key in the shortcut table: pressing it presses the button, and its tooltip says it. */
   shortcut?: ShortcutId;
   children?: ReactNode;
 } & Look;
@@ -83,7 +82,6 @@ export function Button({
       ) : (
         children
       )}
-      {shortcut && <KeyCap id={shortcut} />}
     </button>
   );
 }
