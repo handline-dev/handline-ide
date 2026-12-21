@@ -14,6 +14,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/owners"
@@ -583,6 +584,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	meter := r.meterFolders(node, b, accounts)
 	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire}
+	if key, known := r.LoginOwnerOf(node); known {
+		reply["login_owner"] = key
+	}
 	if asks := r.readAsks(meter, accounts); len(asks) > 0 {
 		reply["read"] = asks
 	}
@@ -618,6 +622,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if owner, err := r.ownerNode(node); err != nil {
 		return nil, err
 	} else if owner { // only the owner's machines can be made the master, so only they look for one
+		reply["promotion_logins"] = r.promotionLogins(node)
 		if reply["doors"], err = Doors(r.DB, r.Home); err != nil {
 			return nil, err
 		}
@@ -715,6 +720,40 @@ func (r *Registry) readAsks(meter []string, accounts map[string]string) map[stri
 	return out
 }
 
+// promotionLogins names the physical runner config directory for each of the
+// board's account folders. The runner already knows the home paths.
+func (r *Registry) promotionLogins(node string) map[string]string {
+	dirs := make(map[string]string)
+	for name, config := range r.Accounts(node) {
+		folder, folderErr := paths.AccountFolderIn(r.DB, name)
+		rel, pathErr := filepath.Rel(r.Home, config)
+		if folderErr == nil && pathErr == nil && folder != "" {
+			dirs[folder] = rel
+		}
+	}
+	return dirs
+}
+
+// LoginOwnerOf tells a runner about its own person's sign-in.
+func (r *Registry) LoginOwnerOf(node string) (string, bool) {
+	_, person, err := db.NodeLend(r.DB, node)
+	if err != nil || !person.Valid {
+		return "", false
+	}
+	key := actor.Key(actor.Person, person.Int64)
+	if account, ok := accountsrv.PersonAccount(r.Home, key); ok {
+		return accountsrv.LoginOwnerKey(account.Email), true
+	}
+	same, err := db.SameNodePerson(r.DB, node, r.Self)
+	if err != nil {
+		return "", false
+	}
+	if same {
+		return accountsrv.LoginOwnerOf(r.Home), true
+	}
+	return "", true
+}
+
 // ownerNode is whether node is a machine of an owner.
 func (r *Registry) ownerNode(node string) (bool, error) {
 	var person int64
@@ -761,7 +800,9 @@ type Reclaimed struct {
 // Reclaim takes back node's sessions, why it was (a device revoked): each leaves node_sessions, so its terminal reads gone and the
 // lifecycle starts its agent again by the usual placement; it is not resumed (its conversation is on that machine), and the task it was
 // on is given a comment saying so.
-func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) { return r.reclaim(node, why, nil, nil) }
+func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) {
+	return r.reclaim(node, why, nil, nil)
+}
 
 // ReclaimOf takes back node's sessions of agents (their keys) as Reclaim does, why it was: a workspace moved off node while it was
 // offline. pushed, when set, is what the remote holds of a task's work now, a sentence added to its comment ("" for none).

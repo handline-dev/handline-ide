@@ -15,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/protected"
 )
@@ -66,10 +67,11 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 	ws.SetReadDeadline(time.Now().Add(Quick))
 	var reply struct {
 		Result struct {
-			Token  string         `json:"token"`
-			Device string         `json:"device"`
-			Node   string         `json:"node"`
-			Relay  map[string]any `json:"relay"`
+			Token      string         `json:"token"`
+			Device     string         `json:"device"`
+			Node       string         `json:"node"`
+			Relay      map[string]any `json:"relay"`
+			LoginOwner string         `json:"login_owner"`
 		} `json:"result"`
 		Error *struct {
 			Message string         `json:"message"`
@@ -111,6 +113,9 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 		return lost(err)
 	}
 	if err := KeepRelay(home, reply.Result.Relay); err != nil {
+		return lost(err)
+	}
+	if err := accountsrv.KeepLoginOwner(home, reply.Result.LoginOwner); err != nil {
 		return lost(err)
 	}
 	// A machine that reached its master over the relay has no other way back to it: without its own place there it is not joined. A key

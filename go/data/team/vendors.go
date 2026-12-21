@@ -137,7 +137,11 @@ func OneAccountPerSeat(vendor string) bool {
 // AccountVendor is the vendor an account is an account of. An account that records none predates vendors and is the default's;
 // a file that is there but empty is not a vendor, so it names none and every driver lookup refuses it.
 func AccountVendor(home, acct string) string {
-	b, err := os.ReadFile(filepath.Join(paths.AccountDir(home, acct), "vendor"))
+	return vendorOfFolder(paths.AccountDir(home, acct))
+}
+
+func vendorOfFolder(folder string) string {
+	b, err := os.ReadFile(filepath.Join(folder, "vendor"))
 	if err != nil {
 		return DefaultVendor
 	}
@@ -180,7 +184,11 @@ func AccountConfigDir(home, acct string) (string, error) {
 		}
 		// a login kept in one file (codex's auth.json) is not keyed by its folder's path: the run links it into the scratch home's own
 	}
-	return filepath.Join(paths.AccountDir(home, acct), ConfigDirName(v)), nil
+	accountDir := paths.AccountDir(home, acct)
+	if config := promotedLogin(home, accountDir); config != "" {
+		return config, nil
+	}
+	return filepath.Join(accountDir, ConfigDirName(v)), nil
 }
 
 // LiveAccounts (HANDLINE_LIVE_ACCOUNTS) is the real home a live run takes its accounts' config dirs from: the keychain keeps a login

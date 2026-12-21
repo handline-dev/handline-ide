@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/joined"
@@ -50,6 +51,13 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if len(args) == 1 && args[0] == "leave" {
 		return leaveMembership(c.Home), true
+	}
+	if len(args) == 1 && args[0] == "logout-local-accounts" {
+		if err := team.LogOutLocalAccounts(c.Home, team.RunLogout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1, true
+		}
+		return 0, true
 	}
 	if len(args) == 0 || args[0] != "pair" {
 		return 0, false

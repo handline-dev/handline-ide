@@ -122,6 +122,11 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		row["pairing"] = pairing
 		emit("device.paired", row, nil, d.Name+" paired")
 		res := map[string]any{"accepted": true, "token": token, "device": d.ID, "node": orNil(d.Node)}
+		if d.Node != "" && m.LoginOwnerOf != nil {
+			if key, known := m.LoginOwnerOf(d.Node); known {
+				res["login_owner"] = key
+			}
+		}
 		if d.Node != "" && c.Door != rpc.RelayDoor {
 			return res, nil // its runner asks for its place on the relay on each link (device.relay), so its token waits on no account server
 		}

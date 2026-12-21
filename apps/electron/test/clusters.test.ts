@@ -52,6 +52,10 @@ function world() {
       finish: (ok) => void finished.push(ok),
     }),
     leaveMembership: async (home) => void membershipsLeft.push(home),
+    logoutLocalAccounts: async (home) => {
+      assert.ok(fs.existsSync(home), 'logout runs while the engine home still exists');
+      assert.equal(engines.find((engine) => engine.home === home)?.state ?? 'stopped', 'stopped');
+    },
     join: async (link, home, name) => {
       if (refuse) throw new Error(refuse);
       assert.equal(link, name === undefined ? LINK : INVITE);
@@ -288,6 +292,25 @@ test('leave sets this Mac Off there, revokes its device, stops the engine and re
   assert.deepEqual(w.kept().clusters, []);
   assert.deepEqual(c.list(), []);
   await assert.rejects(c.leave(id), /not joined/);
+});
+
+test('leave keeps the engine home when a vendor logout fails and can retry', async () => {
+  const w = world();
+  const logout = w.d.logoutLocalAccounts;
+  w.d.logoutLocalAccounts = async () => {
+    throw new Error('logout failed');
+  };
+  const c = new Clusters(w.d);
+  const { id } = await c.join({ link: LINK });
+  const home = engineHome(w.d.home, id);
+  await assert.rejects(c.leave(id), /logout failed/);
+  assert.equal(fs.existsSync(home), true);
+  assert.equal(fs.existsSync(w.d.store(home)), true);
+  assert.equal(w.kept().clusters?.length, 1);
+  w.d.logoutLocalAccounts = logout;
+  await c.leave(id);
+  assert.equal(fs.existsSync(home), false);
+  assert.deepEqual(w.kept().clusters, []);
 });
 
 test('a Leave while the engine still starts waits for it, then stops it; a master that refuses does not keep this Mac', async () => {

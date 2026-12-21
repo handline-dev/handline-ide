@@ -10,6 +10,11 @@ server repository; the daemon, the app and the relay are built against this page
 - A device call carries `Authorization: Bearer <device key>`; a missing or removed key gets `401 unauthorized`.
 - Times are unix seconds.
 
+For AI logins on a Mac with several cluster engines, the main computer tells each runner the ownership key of its own
+Handline account. The key is a SHA-256 digest of the lower-cased sign-in email. The runner keeps the key locally for its
+next start, when it compares it with the Mac's own account key. This comparison uses the digest alone and stores no AI
+login on the account server.
+
 ## What it stores
 
 - Accounts: the email, and for each provider (`google` or `github`) its id for the person. The name is kept empty

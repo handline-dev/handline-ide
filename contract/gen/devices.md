@@ -7,7 +7,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `devices.list` | member |  | none | `{devices, push_platforms}` |  |  | `devices`, fed by devices |
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay}` | `refused` | network | decided: pair |
-| `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
+| `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, login_owner, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `signin.status` | owner |  | `wait_s?` | `{signed_in, email, owner, pending, error}` |  |  | `signin`, snapshot |
 | `signin.start` | owner | yes | `code?`, `code_verifier?`, `request_id` | `{signed_in, email, owner, pending, error}` | `refused` | signin | decided: sign in |
 | `signin.out` | owner | yes | `request_id` | `Accepted` |  |  | decided: sign out |
@@ -24,7 +24,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
-| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
+| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, login_owner, promotion_logins, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.pull` | member |  | `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |

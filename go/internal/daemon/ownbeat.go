@@ -83,7 +83,7 @@ func (d *Daemon) look() ownLook {
 	for _, a := range paths.ListAccounts(d.cfg.Home) {
 		now.logins[a] = accts.MayStart(a)
 	}
-	for _, a := range runner.LoggedInAccounts(d.cfg.Home) {
+	for _, a := range runner.OwnLoggedInAccounts(d.cfg.Home) {
 		stall := accts.Stalled(a.Name)
 		in, asked := now.logins[a.Name]
 		if !asked { // a folder the board has no account for

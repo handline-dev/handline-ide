@@ -15,8 +15,7 @@ export interface EngineOpts {
   root: string;
   home: string;
   listen: string | undefined;
-  /** This Mac's own home: the engine serves the network_addresses chosen there, read live, never copied into its own, and its sessions
-   * log in with the account folders there, by path (a login is keyed by its folder's path). */
+  /** This Mac's own home supplies the network addresses and offers its account folders to engines for the same Handline account. */
   ownHome: string;
 }
 

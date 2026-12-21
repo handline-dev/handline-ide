@@ -9,6 +9,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
@@ -183,6 +184,34 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	}
 	if v, _ := joined.BoardOf(again); v != "db.set-aside-100.sqlite" {
 		t.Fatalf("a join again recorded the board as %q", v)
+	}
+}
+
+func TestDirectJoinKeepsItsPersonsLoginOwnerBeforeTheRunnerStarts(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
+	master := startNet(t)
+	primary := "primary@example.com"
+	other := "other@example.com"
+	if err := accountsrv.Save(master.cfg.Home, accountsrv.Kept{Server: "https://accounts.example.test", Key: "test", Email: primary, Own: true}); err != nil {
+		t.Fatal(err)
+	}
+	person, _ := member(t, master, "Member")
+	if err := accountsrv.KeepPersonAccount(master.cfg.Home, person, accountsrv.Account{Email: other}); err != nil {
+		t.Fatal(err)
+	}
+	code, _, door, _, ok := master.dev.PairOn(time.Minute, "", person)
+	if !ok {
+		t.Fatal("no direct pairing door")
+	}
+	engine := t.TempDir()
+	if _, err := hlclient.Join(engine, devices.WebLink(door, code), "engine", "mac", "n-engine", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := accountsrv.LoginOwnerOf(engine), accountsrv.LoginOwnerKey(other); got != want {
+		t.Fatal("the direct join did not keep the paired person's key")
+	}
+	if got := runner.LoginHome(engine, master.cfg.Home); got != engine {
+		t.Fatal("the new runner would borrow accounts from a different Handline account")
 	}
 }
 

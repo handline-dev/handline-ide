@@ -3,9 +3,22 @@ package runner
 import (
 	"database/sql"
 
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 )
+
+// LoginHome is chosen once per runner start. An unknown identity retains sharing with older main computers.
+func LoginHome(home, macHome string) string {
+	if macHome == "" || macHome == home {
+		return home
+	}
+	engineOwner, macOwner := accountsrv.LoginOwnerOf(home), accountsrv.LoginOwnerOf(macHome)
+	if engineOwner != "" && macOwner != "" && engineOwner != macOwner {
+		return home
+	}
+	return macHome
+}
 
 // lendLogins makes this process read home's board (which account folder is whose) through a read-only handle, kept for the life of
 // the process: a runner using its Mac's own logins reads a board the Mac's daemon serves, which a plain open would migrate when this

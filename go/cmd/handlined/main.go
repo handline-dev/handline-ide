@@ -150,10 +150,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("handlined: %v", err)
 	}
+	_ = os.Unsetenv("HANDLINE_PROMOTED_ACCOUNTS_HOME")
 	if m, ok := joined.Of(homeDir); ok && m.Version != version.Sha {
 		if kept := runner.KeptBuild(homeDir, m.Version); kept != "" && !sameFile(kept) { // the master's build it took
 			log.Printf("handlined: the main computer runs Handline %s, which this home keeps: starting on it", m.Version)
-			startAgain(kept)
+			startAgain(homeDir, kept)
 		}
 	}
 	if err := homeinit.Setup(homeDir, paths.HlExe(), func(f string, a ...any) { log.Printf("handlined: "+f, a...) }); err != nil {
@@ -170,9 +171,14 @@ func main() {
 			return d
 		}
 		if exe, again := runRunner(homeDir, accountsHome(), *db, *sock, *claude, *listen, m, door, *exitWithStdin); again {
-			startAgain(exe)
+			startAgain(homeDir, exe)
 		}
 		return
+	}
+	if offered := accountsHome(); offered != "" {
+		if err := os.Setenv("HANDLINE_PROMOTED_ACCOUNTS_HOME", runner.LoginHome(homeDir, offered)); err != nil {
+			log.Fatalf("handlined: selecting the Mac's account home: %v", err)
+		}
 	}
 	cfg := daemon.Config{Home: homeDir, DBFile: *db, SocketFile: *sock, Listen: *listen, CertFile: *cert, KeyFile: *key, Log: log.Printf,
 		WebDir: *web, Advertise: *advertise, AddressesHome: *addressesHome, EnsureFounderKey: sessiontoken.New(homeDir).EnsureFounderKey, BoardCopy: true,
@@ -304,7 +310,7 @@ func main() {
 		}
 	}
 	if closed(d.StartAgain()) {
-		startAgain("")
+		startAgain(homeDir, "")
 	}
 }
 

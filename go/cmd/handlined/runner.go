@@ -2,7 +2,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"log"
 	"os"
@@ -30,7 +29,7 @@ const installedExe = "INSTALLED_EXE"
 
 // startAgain runs exe ("" for this executable) with the same arguments, in this process; another exe is a build its hl beside it
 // serves (HANDLINE_BIN). It returns only when that fails.
-func startAgain(exe string) {
+func startAgain(home, exe string) {
 	var err error
 	env := os.Environ()
 	if exe == "" {
@@ -45,6 +44,14 @@ func startAgain(exe string) {
 		}
 	}
 	if err == nil {
+		if lender := accountsHome(); lender != "" {
+			// An older binary reads ACCOUNTS_HOME directly. Preserve the choice
+			// for it and carry the offered home for a newer binary to recheck.
+			env = slices.DeleteFunc(env, func(entry string) bool {
+				return strings.HasPrefix(entry, "HANDLINE_ACCOUNTS_HOME=") || strings.HasPrefix(entry, "HANDLINE_ACCOUNTS_LENDER=")
+			})
+			env = append(env, "HANDLINE_ACCOUNTS_HOME="+runner.LoginHome(home, lender), "HANDLINE_ACCOUNTS_LENDER="+lender)
+		}
 		log.Printf("handlined: starting again as what this machine is now")
 		err = syscall.Exec(exe, append([]string{exe}, os.Args[1:]...), env)
 	}
@@ -62,10 +69,13 @@ func sameFile(path string) bool {
 	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
-// accountsHome is HANDLINE_ACCOUNTS_HOME, the home whose account folders a runner's sessions log in with when not its own: a cluster
-// engine uses its Mac's own logins. A variable, not a flag: a runner starting again on an older master build keeps its arguments.
+// accountsHome is HANDLINE_ACCOUNTS_HOME, the Mac's own home offered to a cluster engine.
+// A variable keeps the arguments compatible when a runner starts again on an older build.
 func accountsHome() string {
-	h, _ := paths.Getenv("ACCOUNTS_HOME")
+	h, _ := paths.Getenv("ACCOUNTS_LENDER")
+	if h == "" {
+		h, _ = paths.Getenv("ACCOUNTS_HOME")
+	}
 	if h == "" {
 		return ""
 	}
@@ -106,7 +116,8 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 	if !ok {
 		log.Fatalf("handlined: the terminal host %s cannot run a runner's sessions", agenthost.TerminalName(home))
 	}
-	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: runnerMeter(cmp.Or(accounts, home), claude),
+	accounts = runner.LoginHome(home, accounts)
+	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: runnerMeter(accounts, claude),
 		DBFile: dbFile, Door: door, Listen: listen, MacAsks: true})
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)

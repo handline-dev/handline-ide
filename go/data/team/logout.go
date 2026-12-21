@@ -8,10 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 )
 
 // RunLogout runs the vendor's logout command argv with the account's environment and answers its exit code, -1 when it could not run.
@@ -62,6 +64,66 @@ func (a Accounts) LogOutFolder(name string, run func(argv []string, env map[stri
 		}
 	}
 	return os.RemoveAll(paths.AccountDir(a.Home, name))
+}
+
+// LogOutLocalAccounts ends logins before a stopped cluster engine's home is deleted.
+// Only physical account folders in that home belong to the engine.
+func LogOutLocalAccounts(home string, run func(argv []string, env map[string]string) int) error {
+	if protected.InAgentSession() {
+		return protected.ErrNotTheFounder
+	}
+	root := paths.AccountsDir(home)
+	var errs []error
+	for _, dir := range []string{root, filepath.Join(root, paths.Unregistered)} {
+		info, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) || err == nil && !info.IsDir() {
+			if dir == root {
+				return nil
+			}
+			continue
+		}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		folders, err := os.ReadDir(dir)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, folder := range folders {
+			if folder.IsDir() && !strings.HasPrefix(folder.Name(), ".") {
+				errs = append(errs, logOutLocalAccount(filepath.Join(dir, folder.Name()), run))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func logOutLocalAccount(folder string, run func(argv []string, env map[string]string) int) error {
+	vendor := vendorOfFolder(folder)
+	if err := CheckVendor(vendor); err != nil {
+		return err
+	}
+	config := filepath.Join(folder, ConfigDirName(vendor))
+	info, err := os.Lstat(config)
+	if err == nil && !info.IsDir() {
+		return nil
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if in, known := CredentialPresent(vendor, config); known && !in {
+		return nil
+	}
+	argv := facts(vendor).LogoutArgv()
+	if len(argv) > 0 {
+		run(argv, map[string]string{ConfigDirEnv(vendor): config})
+	}
+	if in, known := CredentialPresent(vendor, config); !known || in {
+		return fmt.Errorf("the logout of %s failed, so its folder was kept", filepath.Base(folder))
+	}
+	return nil
 }
 
 // MachinesInCluster is every machine (node id) of the cluster but self, leaving out those of removed people, who left with them: where

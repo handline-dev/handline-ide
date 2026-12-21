@@ -252,6 +252,9 @@ func (r *Runner) lead(dir string, m joined.Master, p joined.Promotion) error {
 	if err := restore(dir, r.cfg.DBFile, time.Now()); err != nil {
 		return fmt.Errorf("the copy did not restore: %w", err)
 	}
+	if err := r.bindPromotionLogins(); err != nil {
+		r.cfg.Log("runner: could not preserve all AI login paths on promotion: %v", err)
+	}
 	// The first start as master proves the devices and owners of the board taken over (fillProved): only a takeover drops the marker.
 	if err := protected.New(r.cfg.Home).Delete(devices.GenerationNS, devices.GenerationName); err != nil {
 		return err

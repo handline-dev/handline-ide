@@ -56,7 +56,9 @@ func Save(home string, k Kept) error {
 }
 
 // Forget drops home's grant; its static key stays, so the devices that know it still reach this machine.
-func Forget(home string) error { return protected.New(home).Delete(NS, grantName) }
+func Forget(home string) error {
+	return errors.Join(protected.New(home).Delete(NS, grantName), KeepLoginOwner(home, ""))
+}
 
 // ForgetKey drops home's static key, for a home that is not used again.
 func ForgetKey(home string) error { return protected.New(home).Delete(NS, staticName) }

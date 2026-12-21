@@ -31,20 +31,24 @@ import { ownServer, signedInAs } from '#src/invite.ts';
 
 /** `hl device <args>` on an engine's home (join, the one way a machine joins a master, or leave): what it printed; rejects with what hl
  * said. */
-const hlDevice = (hl: string, at: { home: string; timeout?: number }, args: string[]): Promise<string> =>
+const hlDevice = (hl: string, at: { home: string; timeout?: number; path?: string }, args: string[]): Promise<string> =>
   new Promise((resolve, reject) =>
-    execFile(hl, ['device', ...args], { env: engineEnv(at.home), timeout: at.timeout ?? 30_000, encoding: 'utf8' }, (err, out, errOut) =>
-      err
-        ? reject(
-            new Error(
-              (errOut || err.message)
-                .trim()
-                .split('\n')
-                .pop()!
-                .replace(/^(?:join|sign-in|leave) refused: /, ''),
-            ),
-          )
-        : resolve(out),
+    execFile(
+      hl,
+      ['device', ...args],
+      { env: engineEnv(at.home, at.path), timeout: at.timeout ?? 30_000, encoding: 'utf8' },
+      (err, out, errOut) =>
+        err
+          ? reject(
+              new Error(
+                (errOut || err.message)
+                  .trim()
+                  .split('\n')
+                  .pop()!
+                  .replace(/^(?:join|sign-in|leave) refused: /, ''),
+              ),
+            )
+          : resolve(out),
     ),
   );
 
@@ -120,6 +124,10 @@ export function serveClusters(o: {
     join: hl.join,
     signIn: hl.signIn,
     leaveMembership: hl.leave,
+    logoutLocalAccounts: async (home) => {
+      const login = await o.loginPath();
+      await hlDevice(o.hl, { home, timeout: 300_000, path: login.path }, ['logout-local-accounts']);
+    },
     browserCode: (server, provider) => browserSignIn({ server, provider, open: (url) => shell.openExternal(url) }),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),

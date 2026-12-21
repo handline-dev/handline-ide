@@ -183,6 +183,8 @@ export interface DevicesMethods {
     device: string;
     /** The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine. */
     node?: unknown;
+    /** For a machine, the ownership key of its person's Handline sign-in, or an empty string when unknown. The runner compares it with the Mac's own key to choose which local AI login folders to use. */
+    login_owner?: string;
     /** The device's place on the relay, when the master is signed in at the account server; a machine (node) is answered one only when it joins over the relay: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
     relay?: unknown;
   } };
@@ -349,6 +351,10 @@ export interface DevicesMethods {
     stop: string[];
     /** To one of the owner's machines only: each of the owner's machines with a door, in the order they joined: {node, addr, fp}. A runner keeps it and, once its master is gone, asks each of them who is master now. */
     doors?: { [key: string]: unknown }[];
+    /** The ownership key of the runner's person's Handline sign-in, or an empty string when unknown. The runner keeps a known key for its next start. */
+    login_owner?: string;
+    /** To an owner's machine, each board account folder and the matching config path relative to the runner's AI login home. Used to preserve those paths if the runner becomes the main computer. */
+    promotion_logins?: { [key: string]: string };
     /** When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's, or its row's Update was asked (device.update). version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart. */
     build?: { [key: string]: unknown };
     /** The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins). */

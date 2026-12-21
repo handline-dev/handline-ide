@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
@@ -69,6 +70,12 @@ func (r *Runner) SendBeat() error {
 	}
 	r.keepAppUpdate(got["app_update"])
 	r.keepCluster(got["cluster"])
+	if key, _ := got["login_owner"].(string); key != "" {
+		if err := accountsrv.KeepLoginOwner(r.cfg.Home, key); err != nil {
+			r.cfg.Log("runner: account ownership could not be kept: %v", err)
+		}
+	}
+	r.keepPromotionLogins(got["promotion_logins"])
 	if raw, ok := got["build"]; ok {
 		var o BuildOffer
 		if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &o) == nil {
@@ -433,9 +440,21 @@ func (r *Runner) accounts() []BeatAccount {
 
 // LoggedInAccounts is each account folder of home that holds a login.
 func LoggedInAccounts(home string) []BeatAccount {
+	return loggedInAccounts(home, localConfigOnly)
+}
+
+const localConfigOnly, includeExternalConfig = false, true
+
+// OwnLoggedInAccounts is the main computer's inventory, including the
+// physical logins it took over from the Mac's own account home.
+func OwnLoggedInAccounts(home string) []BeatAccount {
+	return loggedInAccounts(home, includeExternalConfig)
+}
+
+func loggedInAccounts(home string, own bool) []BeatAccount {
 	out := []BeatAccount{}
 	for _, name := range AccountFolders(home) {
-		if a, ok := loggedInAccount(home, name); ok {
+		if a, ok := accountLogin(home, name, own); ok {
 			out = append(out, a)
 		}
 	}
@@ -444,6 +463,10 @@ func LoggedInAccounts(home string) []BeatAccount {
 
 // loggedInAccount is account folder name of home, ok false when it holds no login.
 func loggedInAccount(home, name string) (a BeatAccount, ok bool) {
+	return accountLogin(home, name, localConfigOnly)
+}
+
+func accountLogin(home, name string, own bool) (a BeatAccount, ok bool) {
 	accts := team.Accounts{Home: home}
 	dir, err := team.AccountConfigDir(home, name)
 	if err != nil {
@@ -457,22 +480,33 @@ func loggedInAccount(home, name string) (a BeatAccount, ok bool) {
 		ok = a.Email != ""
 	}
 	a.Dir, err = filepath.Rel(home, dir)
-	return a, ok && err == nil && filepath.IsLocal(a.Dir)
+	if err != nil || !filepath.IsLocal(a.Dir) {
+		a.Dir = ""
+		return a, own && ok
+	}
+	return a, ok
 }
 
 // AccountFolders is the names of the account folders in home: each under accounts/ and accounts/.unregistered/.
 func AccountFolders(home string) []string {
 	var out []string
-	add := func(dir string) {
+	const registeredFolders, unregisteredFolders = true, false
+	add := func(dir string, registered bool) {
 		es, _ := os.ReadDir(dir)
 		for _, e := range es {
 			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-				out = append(out, e.Name())
+				name := e.Name()
+				if registered {
+					if acct := paths.AccountOfFolder(home, name); acct != "" {
+						name = acct
+					}
+				}
+				out = append(out, name)
 			}
 		}
 	}
-	add(paths.AccountsDir(home))
-	add(filepath.Join(paths.AccountsDir(home), paths.Unregistered))
+	add(paths.AccountsDir(home), registeredFolders)
+	add(filepath.Join(paths.AccountsDir(home), paths.Unregistered), unregisteredFolders)
 	return out
 }
 

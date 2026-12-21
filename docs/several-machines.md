@@ -65,6 +65,11 @@ main computer.
    login's is not read, so the app logs each account in to a folder of its own there, and one made on the machine by hand
    is no account. An account removed is logged out of every machine the app logged it in on, one that is offline once it is
    back, and an account added later under its name never has the login it left.
+   On a Mac joined to several clusters, engines for different Handline accounts keep their AI logins in their own homes.
+   Engines for the same Handline account use the Mac's account folders. If either account is unknown, they still use those folders.
+   A new ownership key takes effect when the runner starts again. A session already open keeps its login path.
+   An engine made the main computer keeps the paths it used for its existing logins. Leaving a cluster logs out the engine's
+   own AI accounts before deleting its home.
    One machine asks a Claude account's usage; a Codex account's is read on every machine it is logged in
    on, whose files hold only the turns taken there, and the figures the vendor gave last stand.
 6. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:

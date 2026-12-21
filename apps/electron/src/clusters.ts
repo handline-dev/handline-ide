@@ -41,6 +41,8 @@ export interface ClusterDeps {
   signIn(link: string, home: string, got?: BrowserCode): Promise<string>;
   /** `hl device leave` on an engine's home: the person's membership at the account server ends from this Mac. */
   leaveMembership(home: string): Promise<void>;
+  /** Ends this engine's own AI logins before deleting its home. */
+  logoutLocalAccounts(home: string): Promise<void>;
   /** The one-time code and its verifier a browser sign-in at `server` with `provider` gives (browser-signin.ts). */
   browserCode(server: string, provider: Provider): Promise<BrowserSignIn>;
   /** What the engine's home joined (joined.ts joinedOf), or, made that cluster's master, itself at its port; null for neither. */
@@ -115,7 +117,9 @@ export class Clusters {
       const removed = j?.led ? null : this.d.removed(home);
       if (removed) {
         this.d.note(removedNote(removed, c.name || 'a cluster'));
-        this.forget(c.id, home, removed.kept);
+        await this.forget(c.id, home, removed.kept).catch((e: unknown) =>
+          console.error(`clusters: ${c.id} was removed and is not dropped:`, e),
+        );
         continue;
       }
       if (!j) {
@@ -317,9 +321,11 @@ export class Clusters {
       if (!removed || this.live.get(l.id) !== l) continue;
       const name = this.list().find((c) => c.id === l.id)?.name || l.joined.master.host;
       this.live.delete(l.id);
-      this.d.note(removedNote(removed, name));
       this.d.changed();
-      await this.end(l, removed.kept).catch((e: unknown) => console.error(`clusters: ${l.id} was removed and is not dropped:`, e));
+      await this.end(l, removed.kept).then(
+        () => this.d.note(removedNote(removed, name)),
+        (e: unknown) => console.error(`clusters: ${l.id} was removed and is not dropped:`, e),
+      );
     }
   }
 
@@ -333,15 +339,19 @@ export class Clusters {
       this.d.changed();
       throw new Error(`its engine did not stop: ${l.engine.reason}`);
     }
+    await this.forget(l.id, l.home, kept).catch((e: unknown) => {
+      this.live.set(l.id, l);
+      this.d.changed();
+      throw e;
+    });
     l.engine.close();
-    this.forget(l.id, l.home, kept);
   }
 
   /** Drops a cluster from the kept list and removes its engine's home, which stays on disk while it holds work not pushed. */
-  private forget(id: string, home: string, kept: string[]): void {
+  private async forget(id: string, home: string, kept: string[]): Promise<void> {
+    if (!kept.length) await this.d.logoutLocalAccounts(home).then(() => this.remove(home));
+    else console.error(`clusters: ${home} stays on disk: ${kept.join(', ')} hold work that was not pushed`);
     this.keep(this.kept().filter((k) => k.id !== id));
-    if (kept.length) console.error(`clusters: ${home} stays on disk: ${kept.join(', ')} hold work that was not pushed`);
-    else this.remove(home);
   }
 
   /** The shell's connection came up or changed: the own home's board and its workspaces still to add follow it. */

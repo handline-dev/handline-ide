@@ -108,12 +108,20 @@ func AccountOfFolder(home, folder string) string {
 	if folder == "" || d == nil || err != nil {
 		return ""
 	}
+	return AccountOfFolderIn(d, folder)
+}
+
+// AccountOfFolderIn is AccountOfFolder read through q.
+func AccountOfFolderIn(q rowQ, folder string) string {
+	if folder == "" {
+		return ""
+	}
 	var id int64
 	if k, kid, ok := actor.Parse(folder); ok && k == actor.Account {
 		id = kid
 	}
 	var name string
-	if d.QueryRow("SELECT name FROM accounts WHERE folder = ? OR (folder = '' AND id = ?)", folder, id).Scan(&name) != nil {
+	if q.QueryRow("SELECT name FROM accounts WHERE folder = ? OR (folder = '' AND id = ?)", folder, id).Scan(&name) != nil {
 		return ""
 	}
 	return name

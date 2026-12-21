@@ -164,6 +164,8 @@ type Manager struct {
 	WorksFor func(agent string) (person string, owner bool, err error)
 	// FirstOwner, when set, is the first owner's key ("" when it cannot be read), whose a device paired before people had keys is.
 	FirstOwner func() string
+	// LoginOwnerOf names the Handline account that owns a paired machine's AI logins.
+	LoginOwnerOf func(node string) (key string, known bool)
 }
 
 // MaxConnsPerDevice is how many connections one paired device may hold open at once. A client that leaks sockets fills the daemon's

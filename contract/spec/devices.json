@@ -821,6 +821,10 @@
          ],
          "description": "The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine."
         },
+        "login_owner": {
+         "type": "string",
+         "description": "For a machine, the ownership key of its person's Handline sign-in, or an empty string when unknown. The runner compares it with the Mac's own key to choose which local AI login folders to use."
+        },
         "relay": {
          "type": [
           "object",
@@ -2019,6 +2023,15 @@
         "type": "object"
        },
        "description": "To one of the owner's machines only: each of the owner's machines with a door, in the order they joined: {node, addr, fp}. A runner keeps it and, once its master is gone, asks each of them who is master now."
+      },
+      "login_owner": {
+       "type": "string",
+       "description": "The ownership key of the runner's person's Handline sign-in, or an empty string when unknown. The runner keeps a known key for its next start."
+      },
+      "promotion_logins": {
+       "type": "object",
+       "additionalProperties": {"type": "string"},
+       "description": "To an owner's machine, each board account folder and the matching config path relative to the runner's AI login home. Used to preserve those paths if the runner becomes the main computer."
       },
       "build": {
        "type": "object",
