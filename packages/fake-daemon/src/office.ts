@@ -190,7 +190,7 @@ export class FakeOffices {
     after: Working;
   } {
     const from = k.arranged ?? k.offered;
-    if (!from) throw refused({ gate: 'state', reason: 'nothing was offered to start from' });
+    if (!from) throw refused({ gate: 'state', reason: 'nobody has drawn this office yet: the owner opens it in the town once' });
     const after = changed({ from, ops, by: { key: by, at: this.host.iso(), exactAt } });
     const few = tooFew(from, after, this.team(ws).length);
     if (few) throw refused({ gate: 'state', reason: few });
