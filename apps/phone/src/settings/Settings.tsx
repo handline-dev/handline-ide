@@ -28,6 +28,11 @@ export function Settings() {
       .finally(() => setBusy(''));
   };
   const pick = (c: Cluster) => (c.picked ? nav.goBack() : run(c.id, () => clusters.pick(c.id)));
+  const join = () =>
+    void withCamera(
+      () => nav.navigate('Scan'),
+      () => nav.navigate('Paste'),
+    );
   const leave = (c: Cluster) =>
     Alert.alert(`Leave ${nameOf(c)}?`, LEAVING, [
       { text: 'Cancel', style: 'cancel' },
@@ -52,7 +57,7 @@ export function Settings() {
                 last={false}
               />
             ))}
-            <Line label="Join a cluster" tone="link" onPress={() => void withCamera(() => nav.navigate('Scan'))} last />
+            <Line label="Join a cluster" tone="link" onPress={join} last />
           </Group>
         </View>
         {picked && <Notices />}

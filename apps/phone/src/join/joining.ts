@@ -1,6 +1,6 @@
 // What a join that failed says, and the camera asked for before the scan opens.
 import { Camera } from 'expo-camera';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, type AlertButton } from 'react-native';
 import { saidBy } from '#src/clusters.ts';
 import { CAMERA_OFF, CODE_GONE } from '#src/join/words.ts';
 
@@ -15,13 +15,12 @@ export function sayFailed(e: unknown, again: { label: string; press: () => void 
   ]);
 }
 
-/** Runs `open` once the camera may be used; a phone that said no before is sent to its settings. */
-export async function withCamera(open: () => void): Promise<void> {
+/** Runs `open` when the camera is allowed and offers `paste` if the camera is off. */
+export async function withCamera(open: () => void, paste?: () => void): Promise<void> {
   const { granted, canAskAgain } = await Camera.requestCameraPermissionsAsync();
   if (granted) return open();
-  if (!canAskAgain)
-    Alert.alert('Camera access is off', CAMERA_OFF, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Open Settings', isPreferred: true, onPress: () => void Linking.openSettings() },
-    ]);
+  if (canAskAgain) return;
+  const cancel: AlertButton = { text: 'Cancel', style: 'cancel' };
+  const settings: AlertButton = { text: 'Open Settings', isPreferred: true, onPress: () => void Linking.openSettings() };
+  Alert.alert('Camera access is off', CAMERA_OFF, paste ? [settings, { text: 'Paste link', onPress: paste }, cancel] : [cancel, settings]);
 }
