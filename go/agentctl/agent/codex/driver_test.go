@@ -175,6 +175,49 @@ func TestResumeFileIsTheSessionsRollout(t *testing.T) {
 	}
 }
 
+func TestRolloutLookupPreservesOrderingAndFindsFilesAfterMovesAndMisses(t *testing.T) {
+	home := t.TempDir()
+	driver, account := Driver{}, Account{}
+	const session = "session"
+	write := func(day string) string {
+		t.Helper()
+		path := filepath.Join(home, "sessions", "2026", "12", day, "rollout-day-"+session+".jsonl")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if got := account.Transcript(home, session); got != "" {
+		t.Fatalf("before the file appears: %q", got)
+	}
+	first, last := write("01"), write("02")
+	if got := driver.ResumeFile(home, session); got != last {
+		t.Fatalf("resume: %q, want %q", got, last)
+	}
+	if got := account.Transcript(home, session); got != first {
+		t.Fatalf("limit check after the initial miss: %q, want %q", got, first)
+	}
+	if err := os.Remove(last); err != nil {
+		t.Fatal(err)
+	}
+	if got := driver.ResumeFile(home, session); got != first {
+		t.Fatalf("resume after deleting the last match: %q, want %q", got, first)
+	}
+	moved := filepath.Join(home, "sessions", "2027", "01", "01", filepath.Base(first))
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(first, moved); err != nil {
+		t.Fatal(err)
+	}
+	if got := account.Transcript(home, session); got != moved {
+		t.Fatalf("limit check after the move: %q, want %q", got, moved)
+	}
+}
+
 // The agent's memory reaches codex as Claude Code's own does: its folder writable in the sandbox, and the folder and its index in the
 // instructions after the rules. The index is read at the launch and bounded; none yet is said to be empty.
 func TestLaunchArgvCarriesTheMemory(t *testing.T) {

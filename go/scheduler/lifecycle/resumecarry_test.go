@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/testfiles"
@@ -76,26 +77,30 @@ func TestACodexResumeOnAnotherAccountCarriesTheRollout(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HANDLINE_TEST_ROOT", "")
 	for _, a := range []string{"gamma", "beta"} {
-		if err := os.MkdirAll(teamtest.AccountDir(t, home, a), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testfiles.Write(t, teamtest.AccountDir(t, home, a), map[string]string{"vendor": "codex"})
 	}
 	gamma, _ := team.AccountConfigDir(home, teamtest.Account(t, home, "gamma"))
 	beta, _ := team.AccountConfigDir(home, teamtest.Account(t, home, "beta"))
 	rollout := filepath.Join("sessions", "2026", "12", "14", "rollout-2026-12-14T09-43-32-0a-1b.jsonl")
 	testfiles.Write(t, gamma, map[string]string{rollout: "{\"type\":\"session_meta\"}\n"})
-	codexFile := func(config, sid string) string {
-		m, _ := filepath.Glob(filepath.Join(config, "sessions", "*", "*", "*", "rollout-*-"+sid+".jsonl"))
-		if len(m) == 0 {
-			return ""
-		}
-		return m[0]
+	previous := filepath.Join("sessions", "2026", "12", "13", "rollout-2026-12-13T09-43-32-0a-1b.jsonl")
+	testfiles.Write(t, beta, map[string]string{previous: "{}\n"})
+	earlier := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(beta, previous), earlier, earlier); err != nil {
+		t.Fatal(err)
+	}
+	codexFile := (codex.Driver{}).ResumeFile
+	if got := codexFile(beta, "0a-1b"); got != filepath.Join(beta, previous) {
+		t.Fatalf("resume before the carry: %q", got)
 	}
 	if err := carrySession(home, "beta", "0a-1b", codexFile); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(beta, rollout)); string(b) != "{\"type\":\"session_meta\"}\n" {
 		t.Fatalf("the rollout is not carried: %q", b)
+	}
+	if got := codexFile(beta, "0a-1b"); got != filepath.Join(beta, rollout) {
+		t.Fatalf("resume after the carry: %q", got)
 	}
 }
 

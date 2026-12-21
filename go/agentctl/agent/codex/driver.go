@@ -38,11 +38,7 @@ func (Driver) ResumeArgv(session string) []string { return []string{"resume", se
 // ResumeFile is the session's rollout, sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl; codex finds one copied in from another
 // CODEX_HOME, with none of that home's state databases.
 func (Driver) ResumeFile(configDir, session string) string {
-	m, _ := filepath.Glob(filepath.Join(configDir, "sessions", "*", "*", "*", "rollout-*-"+session+".jsonl"))
-	if len(m) == 0 {
-		return ""
-	}
-	return m[len(m)-1]
+	return agent.FindTranscriptPath(configDir, session, sessionRolloutPattern(session), agent.LastTranscript)
 }
 
 // Binary is the codex on PATH, "" when there is none.

@@ -33,20 +33,26 @@ func FreshOwed(q db.Q, agent string, cacheGone bool) (owed bool, err error) {
 }
 
 func freshOwed(q db.Q, agent string, cacheGone bool) bool {
+	began := sessionBegan(q, agent)
+	doneBound, handoffBound := "", ""
+	args := []any{agent}
+	if began.Valid {
+		doneBound = " AND done_at > ?2"
+		handoffBound = " AND ts > ?2"
+		args = append(args, began.Int64)
+	}
 	var last sql.NullInt64 // the task it closed last
 	var closed int64       // and when
-	err := q.QueryRow("SELECT id, at FROM (SELECT id, done_at AS at FROM tasks WHERE owner = ? AND done_evidence IS NOT NULL AND done_at IS NOT NULL "+
-		"UNION ALL SELECT json_extract(payload, '$.task_id'), ts FROM events "+
-		"WHERE kind = 'task_handoff' AND json_valid(payload) AND json_extract(payload, '$.from') = ?) "+
-		"ORDER BY at DESC LIMIT 1", agent, agent).Scan(&last, &closed)
+	// Keep the old scan order for closes in the same second: done tasks before handoffs, then the order of each original index.
+	err := q.QueryRow("SELECT task_id, at FROM (SELECT id AS task_id, done_at AS at, 0 AS source_order, NULL AS request_id, id AS row_id "+
+		"FROM tasks WHERE owner = ?1 AND done_evidence IS NOT NULL AND done_at IS NOT NULL"+doneBound+" "+
+		"UNION ALL SELECT json_extract(payload, '$.task_id'), ts, 1, json_extract(payload, '$.request_id'), id FROM events "+
+		"WHERE kind = 'task_handoff' AND json_valid(payload) AND json_extract(payload, '$.from') = ?1"+handoffBound+") "+
+		"ORDER BY at DESC, source_order, request_id, row_id LIMIT 1", args...).Scan(&last, &closed)
 	if err == sql.ErrNoRows {
 		return false
 	}
 	check(err)
-	began := sessionBegan(q, agent)
-	if began.Valid && closed <= began.Int64 {
-		return false
-	}
 	if inProgress(q, agent) {
 		return false
 	}

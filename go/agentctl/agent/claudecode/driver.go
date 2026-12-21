@@ -34,11 +34,7 @@ func (Driver) ResumeArgv(session string) []string { return []string{"--resume", 
 
 // ResumeFile is <configDir>/projects/<project>/<session>.jsonl.
 func (Driver) ResumeFile(configDir, session string) string {
-	m, _ := filepath.Glob(filepath.Join(configDir, "projects", "*", session+".jsonl"))
-	if len(m) == 0 {
-		return ""
-	}
-	return m[0]
+	return agent.FindTranscriptPath(configDir, session, filepath.Join("projects", "*", session+".jsonl"), agent.FirstTranscript)
 }
 
 // Binary is the claude on PATH, "" when there is none.

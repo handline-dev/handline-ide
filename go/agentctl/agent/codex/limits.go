@@ -116,11 +116,11 @@ func (Account) Transcript(configDir, sessionID string) string {
 	if sessionID == "" || strings.ContainsAny(sessionID, "/*?[\\") {
 		return ""
 	}
-	m, _ := filepath.Glob(filepath.Join(configDir, "sessions", "*", "*", "*", "rollout-*-"+sessionID+".jsonl"))
-	if len(m) == 0 {
-		return ""
-	}
-	return m[0]
+	return agent.FindTranscriptPath(configDir, sessionID, sessionRolloutPattern(sessionID), agent.FirstTranscript)
+}
+
+func sessionRolloutPattern(sessionID string) string {
+	return filepath.Join("sessions", "*", "*", "*", "rollout-*-"+sessionID+".jsonl")
 }
 
 // newestRollout is the rollout under configDir written last, "" when there is none.

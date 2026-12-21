@@ -80,6 +80,7 @@ func carrySession(home, acct, sid string, file func(config, sid string) string) 
 	if err := copyFile(newest, dest); err != nil {
 		return err
 	}
+	cli.ForgetTranscriptPath(to, sid)
 	// its subagents' transcripts and tool results, when it has any
 	if dir := strings.TrimSuffix(newest, ".jsonl"); isDir(dir) {
 		return copyTree(dir, strings.TrimSuffix(dest, ".jsonl"))

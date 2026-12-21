@@ -418,6 +418,37 @@ func TestAClosedAgentIsOwedAFreshStartUntilASessionBegins(t *testing.T) {
 	}
 }
 
+func TestOnlyTaskClosesAfterTheSessionBeganOweAFreshStart(t *testing.T) {
+	tk, _ := freshWorld(t)
+	sessionStart(t, tk, 9_000, freshStart)
+	queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+	taskOf(t, tk, "a", 8_000, 0)
+	handedOn(t, tk, "a", taskOf(t, tk, "lead", 0, 0), 9_000)
+	if owed, err := FreshOwed(tk.Q, "a", cacheLive); err != nil || owed {
+		t.Fatalf("owed with closes at or before the session start: %v %v", owed, err)
+	}
+	handedOn(t, tk, "a", taskOf(t, tk, "lead", 0, 0), 9_001)
+	if owed, err := FreshOwed(tk.Q, "a", cacheLive); err != nil || !owed {
+		t.Fatalf("owed after a new handoff: %v %v", owed, err)
+	}
+}
+
+func TestSameSecondHandoffsKeepTheirExistingOrder(t *testing.T) {
+	tk, _ := freshWorld(t)
+	sessionStart(t, tk, 8_000, freshStart)
+	unrelated := taskOf(t, tk, "lead", 0, 0)
+	related := taskOf(t, tk, "lead", 0, 0)
+	queued(t, tk, "a", taskOf(t, tk, "a", 0, related))
+	if _, err := tk.Q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(9000, 'a', 'task_handoff', "+
+		"json_object('from', 'a', 'task_id', ?, 'request_id', 1))", unrelated); err != nil {
+		t.Fatal(err)
+	}
+	handedOn(t, tk, "a", related, 9_000)
+	if owed, err := FreshOwed(tk.Q, "a", cacheLive); err != nil || owed {
+		t.Fatalf("owed when the handoff without a request took precedence: %v %v", owed, err)
+	}
+}
+
 const (
 	freshStart   = false
 	resumedStart = true
