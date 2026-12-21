@@ -81,8 +81,15 @@ func TestAPulledSnapshotIsTheLastRealTurnOfTheSessionsOwnTranscript(t *testing.T
 	if CollectSnapshot(home, "a1", "/w/a", "s1-gone", time.Now().Unix()) || CollectSnapshot(home, "a1", "/w/b", "", time.Now().Unix()) {
 		t.Fatal("the same session, or none named, writes nothing")
 	}
-	if ContextWindow("claude-haiku-4-5-20251001") != 200_000 || ContextWindow("gpt-5") != 0 {
-		t.Fatal("window by prefix, none for an unknown model")
+	for model, want := range map[string]int64{
+		"claude-haiku-4-5-20251001": 200_000,
+		"claude-fable-5-2":          1_000_000,
+		"claude-mythos-5-2":         1_000_000,
+		"gpt-5":                     0,
+	} {
+		if got := ContextWindow(model); got != want {
+			t.Errorf("ContextWindow(%q) = %d, want %d", model, got, want)
+		}
 	}
 }
 

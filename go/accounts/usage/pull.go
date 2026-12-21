@@ -24,7 +24,14 @@ import (
 var ctxSizes = []struct {
 	prefix string
 	size   int64
-}{{"claude-opus-5", 1_000_000}, {"claude-sonnet-5", 1_000_000}, {"claude-haiku-5-5", 1_000_000}, {"claude-haiku-4-5", 200_000}}
+}{
+	{"claude-opus-5", 1_000_000},
+	{"claude-sonnet-5", 1_000_000},
+	{"claude-haiku-5-5", 1_000_000},
+	{"claude-haiku-4-5", 200_000},
+	{"claude-fable-5", 1_000_000},
+	{"claude-mythos-5", 1_000_000},
+}
 
 // ContextWindow is the model's context window, 0 when unknown.
 func ContextWindow(model string) int64 {
