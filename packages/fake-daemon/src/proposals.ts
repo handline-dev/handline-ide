@@ -85,15 +85,15 @@ export class FakeProposals {
 
   private contextChange(change: NonNullable<Proposal['changes']>[number], applyBy?: string) {
     const { kind, agent, file, after } = change;
-    if (kind !== 'context') return change;
-    const baseline = change.before ?? (this.host.sessions().has(agent) ? '' : undefined);
+    if (kind !== 'context' || (file !== 'rules' && file !== 'role' && file !== 'base')) return change;
+    if (!this.host.sessions().has(agent)) return { ...change, before: undefined };
+    const baseline = change.before ?? '';
     if (file === 'rules') {
       const workspace = identOf(agent).workspace;
       const before = this.rulesText.get(workspace) ?? baseline;
       if (applyBy !== undefined && after !== undefined) this.rulesText.set(workspace, after);
       return { ...change, before };
     }
-    if (file !== 'role' && file !== 'base') return change;
     const before = this.host.context.texts.get(agent)?.[file]?.text ?? baseline;
     if (applyBy !== undefined && after !== undefined) this.host.context.keep(agent, { [file]: after }, applyBy);
     return { ...change, before };

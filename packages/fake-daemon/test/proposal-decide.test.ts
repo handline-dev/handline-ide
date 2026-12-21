@@ -66,6 +66,45 @@ test('decided context changes keep the text in force at the time', async () => {
   client.close();
 });
 
+test('open and rejected rules proposals omit the previous text for an absent agent in a workspace with rules', async (t) => {
+  const { client, daemon } = setup();
+  t.after(() => client.close());
+  applySeeds(daemon, 'proposal-context');
+  await client.start();
+  const list = async () => (await client.call('proposal.list', {})).proposals;
+  const [seed] = await list();
+  const agent = seed.changes![0].agent;
+  const raiseRules = (id: number, target: string, after: string) => {
+    const diff = `replace rules of ${target}`;
+    return daemon.script.proposals.raise({
+      id,
+      kind: 'context',
+      agent: target,
+      title: diff,
+      diff,
+      changes: [{ kind: 'context', agent: target, file: 'rules', diff, after }],
+    });
+  };
+  const applied = raiseRules(921, agent, 'Current workspace rules');
+  await client.call('proposal.decide', { proposal: applied.id, decision: 'approve', subject: applied.subject });
+
+  const existing = raiseRules(922, agent, 'Proposed rules for the existing agent');
+  const absent = raiseRules(923, `${agent.split('.')[0]}.absent`, 'Proposed rules for the absent agent');
+  const check = async (state: string) => {
+    const proposals = await list();
+    const absentCard = proposals.find((p) => p.id === absent.id)!;
+    const existingCard = proposals.find((p) => p.id === existing.id)!;
+    assert.equal(existingCard.changes![0].before, 'Current workspace rules');
+    assert.equal(absentCard.state, state);
+    assert.equal(absentCard.changes![0].before, undefined);
+    assert.equal(absentCard.changes![0].after, 'Proposed rules for the absent agent');
+  };
+  await check('open');
+  await client.call('proposal.decide', { proposal: existing.id, decision: 'reject' });
+  await client.call('proposal.decide', { proposal: absent.id, decision: 'reject' });
+  await check('rejected');
+});
+
 test('an approve whose apply fails is refused with its sentence and leaves the proposal open with it; worktrees answers only retired agents', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'proposal-bundles');
