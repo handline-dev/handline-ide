@@ -29,6 +29,9 @@ export type HearingEngine = 'apple' | 'fast' | 'best';
  *  first hold with best picked, unless the person stopped one (`stopped`), which only their own download undoes. */
 export interface HearingState {
   engine: HearingEngine;
+  /** Apple's language, or null to use the page's language. */
+  language: string | null;
+  languages: string[];
   available: boolean;
   stopped: boolean;
   model: NaturalModel;
@@ -62,6 +65,7 @@ export interface ShellVoice {
   hearing(): Promise<{ ok: true; hearing: HearingState } | Fail<'bad_request' | 'unavailable'>>;
   /** Picks the engine; fast answers unavailable until it is built. */
   setHearing(engine: HearingEngine): Done;
+  setHearingLanguage(language: string | null): Done;
   /** Downloads the best model, stops its download (no download starts by itself after that), or deletes it; its state comes as hearing
    *  events. */
   hearingModel(what: 'download' | 'cancel' | 'remove'): Done;

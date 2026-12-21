@@ -18,7 +18,7 @@ function worker(script: string, addon: string, modelDir: string): HearWorker {
   };
 }
 
-export function hearing(changed: (s: HearingState) => void): Hearing {
+export function hearing(languages: () => string[], changed: (s: HearingState) => void): Hearing {
   const data = path.join(app.getPath('userData'), 'voice');
   const addon = addonDir();
   const script = path.join(import.meta.dirname, 'hearing-worker.cjs');
@@ -26,6 +26,7 @@ export function hearing(changed: (s: HearingState) => void): Hearing {
     model: new VoiceModel({ dir: path.join(data, 'hearing-model'), get, extract, model: HEARING_MODEL }),
     available: !!addon && fs.existsSync(script),
     prefsFile: path.join(data, 'hearing.json'),
+    languages,
     startWorker: (dir) => worker(script, addon!, dir),
     changed: throttled(changed),
   });

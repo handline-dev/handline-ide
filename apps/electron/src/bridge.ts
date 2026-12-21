@@ -84,6 +84,7 @@ export const CHANNELS = {
   voiceNaturalModel: 'handline:voiceNaturalModel',
   voiceHearing: 'handline:voiceHearing',
   voiceSetHearing: 'handline:voiceSetHearing',
+  voiceSetHearingLanguage: 'handline:voiceSetHearingLanguage',
   voiceHearingModel: 'handline:voiceHearingModel',
   port: 'handline:port',
   webPaint: 'handline:webPaint',

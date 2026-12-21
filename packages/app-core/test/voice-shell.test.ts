@@ -24,6 +24,7 @@ function fakeShell(refuse = new Set<string>()) {
     naturalModel: (what) => answer('naturalModel', what),
     hearing: async () => ({ ok: false, code: 'unavailable', message: 'none' }),
     setHearing: (engine) => answer('setHearing', engine),
+    setHearingLanguage: (language) => answer('setHearingLanguage', language),
     hearingModel: (what) => answer('hearingModel', what),
     onEvent: (f) => {
       push = f;

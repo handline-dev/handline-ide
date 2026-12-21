@@ -13,7 +13,8 @@ import { naturalVoice } from '#src/voice/natural-app.ts';
  * unavailable. */
 export function handleVoice(origin: string, helper: string, window: () => WebContents | null): void {
   const natural = naturalVoice((s) => toPage(window(), CHANNELS.voiceEvent, { ev: 'natural', natural: s }));
-  const hearing = modelHearing((s) => toPage(window(), CHANNELS.voiceEvent, { ev: 'hearing', hearing: s }));
+  const languages = () => app.getPreferredSystemLanguages();
+  const hearing = modelHearing(languages, (s) => toPage(window(), CHANNELS.voiceEvent, { ev: 'hearing', hearing: s }));
   app.on('will-quit', () => {
     natural.hush();
     natural.stopWorker();
@@ -45,7 +46,7 @@ export function handleVoice(origin: string, helper: string, window: () => WebCon
         },
       };
     },
-    languages: () => app.getPreferredSystemLanguages(),
+    languages,
     send: (e) => toPage(window(), CHANNELS.voiceEvent, e),
     openExternal: (url) => shell.openExternal(url),
   });
@@ -75,5 +76,6 @@ export function handleVoice(origin: string, helper: string, window: () => WebCon
   ipcMain.handle(CHANNELS.voiceNaturalModel, (e, what) => calls.naturalModel(e, what));
   ipcMain.handle(CHANNELS.voiceHearing, (e) => calls.hearing(e));
   ipcMain.handle(CHANNELS.voiceSetHearing, (e, engine) => calls.setHearing(e, engine));
+  ipcMain.handle(CHANNELS.voiceSetHearingLanguage, (e, language) => calls.setHearingLanguage(e, language));
   ipcMain.handle(CHANNELS.voiceHearingModel, (e, what) => calls.hearingModel(e, what));
 }

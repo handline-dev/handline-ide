@@ -13,8 +13,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-vh-'));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 let n = 0;
-function make({ ready = true, available = true } = {}) {
-  const dir = path.join(root, `d${++n}`);
+function make({ ready = true, available = true, dir = path.join(root, `d${++n}`), languages = () => ['en-KR', 'ko-KR'] } = {}) {
   let state: ModelState = ready ? { state: 'ready' } : { state: 'none' };
   let modelChanged: (s: ModelState) => void = () => {};
   let downloads = 0;
@@ -36,6 +35,7 @@ function make({ ready = true, available = true } = {}) {
     model,
     available,
     prefsFile: path.join(dir, 'hearing.json'),
+    languages,
     startWorker: () => {
       workers++;
       return {
@@ -84,13 +84,40 @@ test('a short hold is one piece; a long one is cut at its quietest tenth of a se
 
 test('Best is the default; the engine and a stopped download are kept per Mac; a bad file reads as the defaults', () => {
   const h = make();
-  assert.deepEqual(readHearing(path.join(h.dir, 'hearing.json')), { engine: 'best', stopped: false });
+  assert.deepEqual(readHearing(path.join(h.dir, 'hearing.json')), { engine: 'best', stopped: false, language: null });
   h.hearing.set('apple');
   h.hearing.cancel();
-  assert.deepEqual(readHearing(path.join(h.dir, 'hearing.json')), { engine: 'apple', stopped: true });
-  assert.deepEqual(h.told.at(-1), { engine: 'apple', stopped: true, available: true, model: { state: 'ready' } });
+  assert.deepEqual(readHearing(path.join(h.dir, 'hearing.json')), { engine: 'apple', stopped: true, language: null });
+  assert.deepEqual(h.told.at(-1), {
+    engine: 'apple',
+    stopped: true,
+    language: null,
+    languages: ['en-KR', 'ko-KR'],
+    available: true,
+    model: { state: 'ready' },
+  });
   fs.writeFileSync(path.join(h.dir, 'hearing.json'), '{"engine":"loud","stopped":"yes"}');
-  assert.deepEqual(readHearing(path.join(h.dir, 'hearing.json')), { engine: 'best', stopped: false });
+  assert.deepEqual(readHearing(path.join(h.dir, 'hearing.json')), { engine: 'best', stopped: false, language: null });
+});
+
+test('Apple language is kept per Mac and reads as Auto when it is no longer preferred', () => {
+  let preferred = ['invalid-tag', 'ko-KR', 'KO-US', 'en_US', 'en-KR', 'zh-Hant-HK'];
+  const languages = () => preferred;
+  const { dir } = make({ languages });
+  const file = path.join(dir, 'hearing.json');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(file, '{"engine":"apple","stopped":true}');
+  const { hearing, told } = make({ dir, languages });
+  assert.deepEqual(hearing.state().languages, ['ko-KR', 'en_US', 'zh-Hant-HK']);
+  assert.equal(hearing.state().language, null);
+  assert.equal(hearing.setLanguage('ko-KR'), true);
+  assert.equal(told.at(-1)?.language, 'ko-KR');
+  const saved = make({ dir, languages }).hearing;
+  assert.equal(saved.state().language, 'ko-KR');
+  preferred = ['en_US'];
+  assert.equal(saved.state().language, null);
+  assert.equal(saved.setLanguage(null), true);
+  assert.equal(readHearing(file).language, null);
 });
 
 test('with no model a hold goes to Apple and the download starts by itself, unless the person stopped it', () => {
@@ -158,7 +185,7 @@ test('the model removed ends the worker', () => {
 const ORIGIN = 'http://127.0.0.1:5000';
 const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
 
-function shell(takes: boolean) {
+function shell({ takes = true, hearing }: { takes?: boolean; hearing?: Hearing } = {}) {
   const written: unknown[] = [];
   const sent: ShellVoiceEvent[] = [];
   let line: (l: string) => void = () => undefined;
@@ -172,9 +199,10 @@ function shell(takes: boolean) {
     languages: () => ['en-KR'],
     send: (e) => void sent.push(e),
     openExternal: async () => {},
-    hearing: {
-      state: () => ({ engine: 'best', stopped: false, available: true, model: { state: 'ready' } }),
+    hearing: hearing ?? {
+      state: () => ({ engine: 'best', stopped: false, language: null, languages: [], available: true, model: { state: 'ready' } }),
       set: (e) => void picked.push(e),
+      setLanguage: () => false,
       download: async () => {},
       cancel: () => {},
       remove: () => {},
@@ -191,7 +219,7 @@ function shell(takes: boolean) {
 const pcm = (...v: number[]) => Buffer.from(Int16Array.from(v).buffer).toString('base64');
 
 test('a hold the model takes is recorded, its audio kept from the page, and its words told after release', async () => {
-  const v = shell(true);
+  const v = shell();
   v.calls.listen(top, 'en-KR');
   v.line({ ev: 'started' });
   v.line({ ev: 'audio', pcm: pcm(1, 2) });
@@ -213,7 +241,7 @@ test('a hold the model takes is recorded, its audio kept from the page, and its 
 });
 
 test('a cancel while the words are made drops them; a hold the model does not take listens as before', async () => {
-  const v = shell(true);
+  const v = shell();
   v.calls.listen(top, 'en-KR');
   v.line({ ev: 'started' });
   v.calls.end(top, 'stop');
@@ -224,7 +252,7 @@ test('a cancel while the words are made drops them; a hold the model does not ta
   await tick();
   assert.deepEqual(v.sent.at(-1), { ev: 'ended', reason: 'cancelled' });
   assert.ok(!v.sent.some((e) => e.ev === 'final'));
-  const apple = shell(false);
+  const apple = shell({ takes: false });
   apple.calls.listen(top, 'ko-KR');
   apple.line({ ev: 'audio', pcm: pcm(1) });
   assert.deepEqual(apple.written, [{ op: 'listen', lang: 'ko-KR' }]);
@@ -232,7 +260,7 @@ test('a cancel while the words are made drops them; a hold the model does not ta
 });
 
 test('the late end of the hold before, cancelled as a new one began, leaves the new hold its audio', async () => {
-  const v = shell(true);
+  const v = shell();
   v.calls.listen(top, 'en-KR');
   v.line({ ev: 'started' });
   v.calls.end(top, 'cancel');
@@ -245,11 +273,37 @@ test('the late end of the hold before, cancelled as a new one began, leaves the 
 });
 
 test('the engine calls are checked: fast is not built yet', () => {
-  const v = shell(true);
+  const v = shell();
   assert.deepEqual(v.calls.setHearing(top, 'apple'), { ok: true });
   assert.equal(v.calls.setHearing(top, 'fast').ok, false);
   assert.equal(v.calls.setHearing(top, 'loud').ok, false);
   assert.equal(v.calls.hearingModel(top, 'later').ok, false);
   assert.deepEqual(v.picked, ['apple']);
   assert.equal(v.calls.hearing(top).ok, true);
+});
+
+test('Apple uses the saved language or Auto, and the Best model records without a language', () => {
+  const { hearing, told, setModel } = make({ ready: false });
+  const { calls, written } = shell({ hearing });
+  calls.setHearing(top, 'apple');
+  assert.deepEqual(calls.setHearingLanguage(top, 'ko-KR'), { ok: true });
+  for (const language of ['ko-US', 'invalid tag', undefined, 3]) {
+    const refused = calls.setHearingLanguage(top, language);
+    assert.equal(!refused.ok && refused.code, 'bad_request');
+  }
+  assert.equal(told.length, 2, 'refusals do not change preferences or emit events');
+  calls.listen(top, 'en-KR');
+  calls.setHearing(top, 'best');
+  calls.listen(top, 'en-KR');
+  setModel({ state: 'ready' });
+  calls.listen(top, 'en-KR');
+  calls.setHearing(top, 'apple');
+  assert.deepEqual(calls.setHearingLanguage(top, null), { ok: true });
+  calls.listen(top, 'en-KR');
+  assert.deepEqual(written, [
+    { op: 'listen', lang: 'ko-KR' },
+    { op: 'listen', lang: 'ko-KR' },
+    { op: 'record' },
+    { op: 'listen', lang: 'en-KR' },
+  ]);
 });

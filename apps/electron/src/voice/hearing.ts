@@ -29,6 +29,22 @@ export const RATE = 16_000;
 /** The model takes about 15 s at once (its 512-token window holds the audio and the words); a longer hold is cut into pieces. */
 const PIECE = { min: 5 * RATE, max: 15 * RATE, frame: RATE / 10 };
 const ENGINES: readonly HearingEngine[] = ['apple', 'fast', 'best'];
+const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8}){0,3}$/;
+
+export function isLanguageTag(value: unknown): value is string {
+  return typeof value === 'string' && LANGUAGE_TAG.test(value);
+}
+
+function preferredLanguages(tags: string[]): string[] {
+  const seen = new Set<string>();
+  return tags.filter((tag) => {
+    if (!isLanguageTag(tag)) return false;
+    const language = tag.split(/[-_]/, 1)[0].toLowerCase();
+    if (seen.has(language)) return false;
+    seen.add(language);
+    return true;
+  });
+}
 
 /** A hold's audio in pieces the model takes whole, each cut at the quietest tenth of a second between 5 and 15 s into it. */
 export function pieces(samples: Int16Array): Float32Array[] {
@@ -72,20 +88,25 @@ export interface HearingDeps {
   /** The worker and its addon are in this build, for this Mac's architecture. */
   available: boolean;
   prefsFile: string;
+  languages(): string[];
   startWorker(modelDir: string): HearWorker;
   changed(s: HearingState): void;
   /** The worker, a gigabyte in memory, ends after this long unused. */
   idleMs?: number;
 }
 
-type Kept = Pick<HearingState, 'engine' | 'stopped'>;
-const DEFAULTS: Kept = { engine: 'best', stopped: false };
+type Kept = Pick<HearingState, 'engine' | 'stopped' | 'language'>;
+const DEFAULTS: Kept = { engine: 'best', stopped: false, language: null };
 const IDLE_MS = 10 * 60_000;
 
 export function readHearing(file: string): Kept {
   try {
     const p = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Kept>;
-    return { engine: ENGINES.includes(p.engine as HearingEngine) ? p.engine! : DEFAULTS.engine, stopped: p.stopped === true };
+    return {
+      engine: isEngine(p.engine) ? p.engine : DEFAULTS.engine,
+      stopped: p.stopped === true,
+      language: isLanguageTag(p.language) ? p.language : null,
+    };
   } catch {
     return DEFAULTS;
   }
@@ -113,12 +134,26 @@ export class Hearing {
   }
 
   state(): HearingState {
-    return { ...this.kept, available: this.d.available, model: this.d.model.state() };
+    const languages = preferredLanguages(this.d.languages());
+    const language = this.kept.language;
+    return {
+      ...this.kept,
+      language: language !== null && languages.includes(language) ? language : null,
+      languages,
+      available: this.d.available,
+      model: this.d.model.state(),
+    };
   }
 
   set(engine: HearingEngine): void {
     this.keep({ engine });
     if (engine !== 'best') this.stopWorker();
+  }
+
+  setLanguage(language: unknown): boolean {
+    if (language !== null && (typeof language !== 'string' || !preferredLanguages(this.d.languages()).includes(language))) return false;
+    this.keep({ language });
+    return true;
   }
 
   /** The person asked for the model: a download they stopped before starts by itself again after this. */

@@ -159,6 +159,7 @@ function voiceApi(ipc: Ipc, call: ReturnType<typeof invoker>): ShellVoice {
     naturalModel: (what) => call(CHANNELS.voiceNaturalModel, what),
     hearing: () => call(CHANNELS.voiceHearing),
     setHearing: (engine) => call(CHANNELS.voiceSetHearing, engine),
+    setHearingLanguage: (language) => call(CHANNELS.voiceSetHearingLanguage, language),
     hearingModel: (what) => call(CHANNELS.voiceHearingModel, what),
     onEvent(f) {
       listeners.add(f);

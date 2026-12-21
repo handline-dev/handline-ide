@@ -4,7 +4,7 @@
 import type { Fail } from '@handline/app-core/shared';
 import type { ShellVoiceEvent } from '@handline/app-core/voice';
 import { bad, fromWindow, type Sender } from '#src/bridge.ts';
-import { isEngine, type Hearing, type HearingState } from '#src/voice/hearing.ts';
+import { isEngine, isLanguageTag, type Hearing, type HearingState } from '#src/voice/hearing.ts';
 import { ModelHold } from '#src/voice/hearing-hold.ts';
 import { isSpeed, PRESETS, type NaturalState, type NaturalVoice, type Prefs } from '#src/voice/natural.ts';
 
@@ -28,12 +28,11 @@ export interface VoiceDeps {
   /** The natural voice (natural.ts): it reads what it handles, the helper the rest. */
   natural?: Pick<NaturalVoice, 'state' | 'set' | 'handles' | 'say' | 'pause' | 'resume' | 'hush' | 'download' | 'cancel' | 'remove'>;
   /** Voice input's engine (hearing.ts): a hold it takes is recorded by the helper and heard by its model. */
-  hearing?: Pick<Hearing, 'state' | 'set' | 'download' | 'cancel' | 'remove' | 'takesHold' | 'recognise'>;
+  hearing?: Pick<Hearing, 'state' | 'set' | 'setLanguage' | 'download' | 'cancel' | 'remove' | 'takesHold' | 'recognise'>;
 }
 
 type Done = { ok: true } | Fail<'bad_request' | 'unavailable'>;
 
-const LANG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8}){0,3}$/;
 const MAX_TEXT = 4000;
 const MAX_VOICE = 200;
 const PANE = {
@@ -54,7 +53,7 @@ function isSay(arg: unknown): arg is Say {
   const exact = Object.keys(a).sort().join(',') === 'lang,n,text,voice' && Number.isSafeInteger(a.n);
   const text = typeof a.text === 'string' && a.text.length <= MAX_TEXT;
   const voice = a.voice === null || (typeof a.voice === 'string' && a.voice.length <= MAX_VOICE);
-  const lang = typeof a.lang === 'string' && LANG.test(a.lang);
+  const lang = isLanguageTag(a.lang);
   return exact && text && voice && lang;
 }
 
@@ -86,16 +85,18 @@ export class ShellVoiceCalls {
   language(e: Sender): { ok: true; language: string } | Fail<'bad_request' | 'unavailable'> {
     const no = this.refuse(e);
     if (no) return no;
-    return { ok: true, language: this.d.languages().find((l) => LANG.test(l)) ?? 'en-US' };
+    return { ok: true, language: this.d.languages().find(isLanguageTag) ?? 'en-US' };
   }
 
   listen(e: Sender, lang: unknown): Done {
     const no = this.refuse(e);
     if (no) return no;
-    if (typeof lang !== 'string' || !LANG.test(lang)) return bad('listen takes a language tag such as ko-KR');
+    if (!isLanguageTag(lang)) return bad('listen takes a language tag such as ko-KR');
     this.listening = true;
     this.held?.drop();
-    if (!this.d.hearing?.takesHold()) return this.op({ op: 'listen', lang });
+    if (!this.d.hearing?.takesHold()) {
+      return this.op({ op: 'listen', lang: this.d.hearing?.state().language ?? lang });
+    }
     this.held!.begin();
     return this.op({ op: 'record' });
   }
@@ -185,6 +186,13 @@ export class ShellVoiceCalls {
     if (!isEngine(engine)) return bad('setHearing takes apple, fast or best');
     if (engine === 'fast') return { ok: false, code: 'unavailable', message: 'fast engine not built' };
     this.d.hearing!.set(engine);
+    return { ok: true };
+  }
+
+  setHearingLanguage(e: Sender, language: unknown): Done {
+    const no = this.refuse(e) ?? this.noHearing();
+    if (no) return no;
+    if (!this.d.hearing!.setLanguage(language)) return bad('setHearingLanguage takes a preferred language or null');
     return { ok: true };
   }
 
