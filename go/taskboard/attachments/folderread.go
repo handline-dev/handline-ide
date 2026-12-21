@@ -34,19 +34,28 @@ func (s *Store) openFolder(id, field string) (*os.Root, error) {
 	if !info.IsFolder() {
 		return nil, badParam(field+" is only for a folder: a file is read with attachment.get alone", field)
 	}
-	st, err := os.Lstat(s.Path(info))
-	if err != nil || !st.IsDir() {
-		return nil, unknownImage(id)
-	}
-	r, err := os.OpenRoot(s.Path(info))
-	if err != nil {
-		return nil, unknownImage(id)
-	}
-	if opened, err := r.Stat("."); err != nil || !os.SameFile(st, opened) { // swapped for a link after the Lstat
-		r.Close()
+	r := openDirectory(s.Path(info))
+	if r == nil {
 		return nil, unknownImage(id)
 	}
 	return r, nil
+}
+
+// openDirectory pins the directory at path after verifying that its final component is a directory entry.
+func openDirectory(path string) *os.Root {
+	st, err := os.Lstat(path)
+	if err != nil || !st.IsDir() {
+		return nil
+	}
+	r, err := os.OpenRoot(path)
+	if err != nil {
+		return nil
+	}
+	if opened, err := r.Stat("."); err != nil || !os.SameFile(st, opened) { // swapped for a link after the Lstat
+		r.Close()
+		return nil
+	}
+	return r
 }
 
 // openRegular opens p in r without blocking on a FIFO, and only when the opened file is a regular one.

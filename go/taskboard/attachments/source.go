@@ -32,25 +32,27 @@ func Roots(q db.Q, home, agent string, founder bool) ([]string, error) {
 	return roots, nil
 }
 
-// openUnder opens the regular file at path inside one of roots, false when it is in none. Links are resolved on both sides and the file is
-// opened through its root, so neither a link nor one swapped in meanwhile leads outside. A nil file: in a root, but no file to read.
+// openUnder opens a regular file through a pinned attachment root. A root's parent may resolve through links, but the root itself
+// must be a directory. A nil file with true means the path is inside a root but there is no file to read.
 func openUnder(path string, roots []string) (*os.File, bool) {
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, false
 	}
-	for _, r := range roots {
-		root, err := filepath.EvalSymlinks(r)
+	for _, configured := range roots {
+		configured = filepath.Clean(configured)
+		parent, err := filepath.EvalSymlinks(filepath.Dir(configured))
 		if err != nil {
 			continue
 		}
+		root := filepath.Join(parent, filepath.Base(configured))
 		rel, ok := strings.CutPrefix(real, root+string(filepath.Separator))
 		if !ok {
 			continue
 		}
-		dir, err := os.OpenRoot(root)
-		if err != nil {
-			return nil, true
+		dir := openDirectory(root)
+		if dir == nil {
+			continue
 		}
 		defer dir.Close()
 		f, _ := openRegular(dir, rel)
