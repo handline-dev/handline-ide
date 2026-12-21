@@ -36,7 +36,7 @@ var needVerb = map[string]string{NeedApproval: "Approve", NeedDecision: "Decide"
 	NeedProposal: "Allow", NeedAlert: "Do by hand", NeedNote: "Do by hand"}
 
 // What a proposal of each kind asks to allow; a kind not here is "a change".
-var allowWhat = map[string]string{"run": "a command", "rules": "a rules change", "context": "a context change", "team": "a new workspace",
+var allowWhat = map[string]string{"run": "a command", "rules": "a rules change", "context": "a prompt change", "team": "a new workspace",
 	"add": "a team change", "retire": "a team change", "rename": "a team change", "settings": "a settings change",
 	"schedule": "a schedule", "sandbox": "a sandbox change", "secret": "secrets", "hang": "a thing to hang"}
 
@@ -104,7 +104,7 @@ func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 			body = e.said(agent, body)
 		}
 	case "proposal":
-		verb, where, body, err = e.proposalNotice(fmt.Sprint(it["id"]))
+		return e.proposalNotice(id, kind, fmt.Sprint(it["id"]))
 	case "machine":
 		where, body = sysres.MachineName(), addr.RenderFor(e.DB, e.person(), fmt.Sprint(it["title"]))
 	case KindMacAsk:
@@ -207,35 +207,64 @@ func (e *Env) taskTitle(tid int64) (string, error) {
 	return t.str("title"), err
 }
 
-// proposalNotice is a proposal's title verb, where, and body: its asker and its task's title, else the first line of why it asks.
-func (e *Env) proposalNotice(wire string) (string, string, string, error) {
-	for _, p := range e.proposals() {
-		if fmt.Sprint(p.wireID) != wire {
+// proposalNotice words the notice and adds the subject when the proposal can be allowed from the notice.
+func (e *Env) proposalNotice(id, kind, wire string) (map[string]any, error) {
+	var found *proposal
+	for _, candidate := range e.proposals() {
+		if fmt.Sprint(candidate.wireID) != wire {
 			continue
 		}
-		verb := "Allow " + allowWhat[p.text("kind")]
-		if p.text("kind") == "bundle" {
-			verb = fmt.Sprintf("Allow %d changes", len(p.items()))
-		} else if allowWhat[p.text("kind")] == "" {
-			verb = "Allow a change"
+		if found != nil {
+			// The wire id is ambiguous, so the notice cannot identify a version to allow.
+			return e.notice(id, kind, "Allow a change", "", ""), nil
 		}
-		agent := p.text("requested_by")
-		if !p.truthy("requested_by") {
-			agent = p.text("agent")
-		}
-		text := firstLine(p.text("why"))
-		if t, _ := p.get("task").(int64); t > 0 {
-			title, err := e.taskTitle(t)
-			if err != nil {
-				return "", "", "", err
-			}
-			if title != "" {
-				text = title
-			}
-		}
-		return verb, e.agentWorkspace(agent), e.said(agent, text), nil
+		found = &candidate
 	}
-	return "Allow a change", "", "", nil
+	if found == nil {
+		return e.notice(id, kind, "Allow a change", "", ""), nil
+	}
+	p := *found
+	proposalKind := p.text("kind")
+	verb := "Allow " + allowWhat[proposalKind]
+	switch {
+	case proposalKind == "bundle":
+		verb = fmt.Sprintf("Allow %d changes", len(p.items()))
+	case proposalKind == "context":
+		if keys, _ := p.sets(); len(keys) == 1 && keys[0] == db.PartRules {
+			verb = "Allow a rules change"
+		}
+	case allowWhat[proposalKind] == "":
+		verb = "Allow a change"
+	}
+	agent := p.text("requested_by")
+	if !p.truthy("requested_by") {
+		agent = p.text("agent")
+	}
+	text := firstLine(p.text("why"))
+	if t, _ := p.get("task").(int64); t > 0 {
+		title, err := e.taskTitle(t)
+		if err != nil {
+			return nil, err
+		}
+		if title != "" {
+			text = title
+		}
+	}
+	notice := e.notice(id, kind, verb, e.agentWorkspace(agent), e.said(agent, text))
+	if p.state == "open" && allowsFromNotice(p) {
+		notice["subject"] = p.subject()
+	}
+	return notice, nil
+}
+
+func allowsFromNotice(p proposal) bool {
+	for _, step := range p.steps() {
+		kind := step.text("kind")
+		if kind == "context" || (kind == "secret" && len(step.secretAsk().adds) > 0) {
+			return false
+		}
+	}
+	return true
 }
 
 // said is "<agent>: <text>" with the agent by the name the person uses and each ref in text written out; text alone with no agent.

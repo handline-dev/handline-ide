@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -34,6 +35,62 @@ func seedNotices(t *testing.T, e *Env) {
 	putProposal(t, e, "0000000c", "id: \"0000000c\"\nkind: rules\nagent: a8\nrequested_by: a8\nwhy: \"Keep messages short\"\ncreated: 5\nstate: proposed\n")
 	putProposal(t, e, "0000000d", "id: \"0000000d\"\nkind: bundle\nagent: a8\nrequested_by: a8\nwhy: \"two\"\ncreated: 5\nstate: proposed\n"+
 		"i0.kind: rules\ni0.agent: a8\ni1.kind: rules\ni1.agent: a67\n")
+}
+
+func TestProposalNoticeCarriesTheSubjectOnlyWhenPlainAllowCanAnswer(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	seedNotices(t, e)
+	cases := []struct {
+		kind, fields, title string
+		allows              bool
+	}{
+		{"run", "set.command: echo ready\n", "Allow a command", true},
+		{"settings", "set.model: example\n", "Allow a settings change", true},
+		{"context", "set.role: new\n", "Allow a prompt change", false},
+		{"context", "set.rules: new\n", "Allow a rules change", false},
+		{"context", "set.rules: new\nset.base: new\n", "Allow a prompt change", false},
+		{"bundle", "i0.kind: rules\ni1.kind: context\ni1.set.rules: new\n", "Allow 2 changes", false},
+		{"secret", "set.names: EXAMPLE\n", "Allow secrets", false},
+		{"secret", "set.remove: EXAMPLE\n", "Allow secrets", true},
+	}
+	for index, c := range cases {
+		id := 20 + index
+		file := fmt.Sprintf("%08x", id)
+		putProposal(t, e, file, fmt.Sprintf("id: %q\nkind: %s\nagent: a8\nstate: proposed\n", file, c.kind)+c.fields)
+	}
+	for index, c := range cases {
+		id := 20 + index
+		n := notice(t, e, forYouItem("proposal", fmt.Sprint(id), 0, "a8", c.kind, NeedProposal, nil))
+		if n["kind"] != "allow" || n["title"] != c.title+" · handline" {
+			t.Errorf("%s %d: notice kind or title %v", c.kind, id, n)
+		}
+		subject, hasSubject := n["subject"]
+		if !c.allows {
+			if hasSubject {
+				t.Errorf("%s %d carries a subject", c.kind, id)
+			}
+			continue
+		}
+		listed := e.ProposalView(fmt.Sprintf("%08x", id))["subject"]
+		if !hasSubject || listed == "" || subject != listed {
+			t.Errorf("%s %d: notice subject %v, listed subject %v", c.kind, id, subject, listed)
+		}
+	}
+	if n := notice(t, e, forYouItem("prompt", "fp1", 0, "a8", "command", NeedPermission, nil)); n["kind"] != "allow" || n["subject"] != nil {
+		t.Fatalf("permission prompt: %v", n)
+	}
+}
+
+func TestProposalNoticeLeavesOutTheSubjectWhenItsIDIsAmbiguous(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	putProposal(t, e, "0000000b", "id: \"0000000b\"\nkind: run\nagent: a8\nstate: proposed\n")
+	putProposal(t, e, "0000000c", "id: \"0000000b\"\nkind: context\nagent: a8\nstate: proposed\n")
+	n := notice(t, e, forYouItem("proposal", "11", 0, "a8", "run", NeedProposal, nil))
+	if _, exists := n["subject"]; exists {
+		t.Fatalf("ambiguous proposal can be allowed from its notice: %v", n)
+	}
 }
 
 func notice(t *testing.T, e *Env, it map[string]any) map[string]any {

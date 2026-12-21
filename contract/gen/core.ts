@@ -706,6 +706,8 @@ export type Notice = {
   body: string;
   /** Shown with no sound: every done notice, and every notice while push_sound is off. */
   silent: boolean;
+  /** For a proposal that can be allowed from its notice, the proposal.list digest at the time of the notice. Absent for prompt text changes and proposals that require secret values. */
+  subject?: string;
 };
 
 /** A machine a daemon runs on. The pause is a machine's state: with several machines each has its own. */

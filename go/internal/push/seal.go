@@ -23,6 +23,7 @@ type content struct {
 	Kind     string `json:"kind,omitempty"`
 	ID       string `json:"id,omitempty"`
 	Ask      string `json:"ask,omitempty"`
+	Subject  string `json:"subject,omitempty"`
 	Quiet    bool   `json:"quiet,omitempty"`
 	Withdraw string `json:"withdraw,omitempty"`
 }
@@ -33,7 +34,8 @@ func (n Note) sealedFor(d devices.Device) (accountsrv.Push, error) {
 	if !n.Reply {
 		p.Badge = &n.Badge
 	}
-	c := content{Title: n.Title, Body: n.Body, Kind: n.Data["kind"], ID: n.Data["id"], Ask: n.Data["ask"], Quiet: n.Quiet}
+	c := content{Title: n.Title, Body: n.Body, Kind: n.Data["kind"], ID: n.Data["id"], Ask: n.Data["ask"],
+		Subject: n.Data["subject"], Quiet: n.Quiet}
 	if n.Silent {
 		if n.Withdraw == "" {
 			return p, nil

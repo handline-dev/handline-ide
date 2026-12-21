@@ -211,10 +211,13 @@ token, so it cannot make up a notice that opens. The main computer seals only fo
 
 Inside is JSON, one of two shapes:
 
-- A notice: `{"title", "body", "kind", "id", "ask"?, "quiet"?}`. `ask` is what the person is asked, the Notice kind (`allow` takes
-  Allow and Deny on the notice). `kind` and `id` are what a tap opens: `task`, `comment`,
-  `prompt`, `proposal`, `machine`, or `chat` with the agent's key. `quiet` is `true` for one that makes no sound, which the
-  extension takes off.
+- A notice has `{"title", "body", "kind", "id", "ask"?, "subject"?, "quiet"?}`. The `ask` field gives the Notice kind. For a
+  permission prompt, `ask: "allow"` offers Allow and Deny. For a proposal, Deny is available and Allow also requires `subject`.
+  The subject is the digest from `proposal.list` when the main computer makes the notice. To allow that proposal from the notice,
+  the phone sends the same digest with the decision. Prompt text changes and proposals that ask for secret values omit it.
+  A tap opens the item named by `kind` and `id`. The kinds are `task`, `comment`, `prompt`, `proposal`, `machine`, and `chat`
+  with the agent's key. A notice with
+  `quiet: true` has its sound removed by the extension.
 - One to take down: `{"withdraw": "<collapse>"}`, the `collapse` the notice was sent with, which iOS keeps as the
   delivered notice's identifier.
 

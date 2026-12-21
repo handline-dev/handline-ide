@@ -3711,6 +3711,10 @@
      "silent": {
       "type": "boolean",
       "description": "Shown with no sound: every done notice, and every notice while push_sound is off."
+     },
+     "subject": {
+      "type": "string",
+      "description": "For a proposal that can be allowed from its notice, the proposal.list digest at the time of the notice. Absent for prompt text changes and proposals that require secret values."
      }
     },
     "required": [

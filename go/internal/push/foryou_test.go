@@ -16,6 +16,38 @@ func opened(kind, id, asks string, agent any, title string, count int) stream.En
 		Data: map[string]any{"item": map[string]any{"kind": kind, "id": id, "agent": agent, "title": title, "asks": asks}, "count": count, "notice": notice}}
 }
 
+func TestProposalSubjectIsCarriedInsideTheSealedNotice(t *testing.T) {
+	r := newRig(t)
+	r.phone(t, "a", "")
+	for _, kind := range []string{"proposal", "prompt"} {
+		for _, subject := range []string{"notice-digest", ""} {
+			entry := opened(kind, "7", "allow", "bob", "A change", 1)
+			if subject != "" {
+				entry.Data.(map[string]any)["notice"].(map[string]any)["subject"] = subject
+			}
+			note, ok := ForYouNote(entry)
+			if !ok {
+				t.Fatalf("%s has no note", kind)
+			}
+			push := r.notify(t, note)[0]
+			opened, err := r.open(t, "handline notice v1 hash-a", push)
+			if err != nil || opened["ask"] != "allow" {
+				t.Fatalf("%s: opened %v (%v)", kind, opened, err)
+			}
+			var want any
+			if kind == "proposal" && subject != "" {
+				want = subject
+			}
+			if got, present := opened["subject"]; got != want || present != (want != nil) {
+				t.Errorf("%s with %q: sealed subject %v, want %v", kind, subject, got, want)
+			}
+			if _, exposed := push["subject"]; exposed {
+				t.Errorf("%s: subject was visible outside the sealed payload", kind)
+			}
+		}
+	}
+}
+
 func closed(kind, id string, count int) stream.Entry {
 	return stream.Entry{Topic: "for_you", Type: "for_you.closed", Data: map[string]any{"kind": kind, "id": id, "count": count}}
 }
