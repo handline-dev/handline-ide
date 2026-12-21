@@ -149,14 +149,22 @@ export class TaskVerbs extends TaskComments {
   }
   /** people.list's waits between `viewer` and `other`: the open tasks one asked for whose top turn is the other's, not put off. A task
    *  is asked for by the person who opened it, else the founder, whom every agent's task answers to in the fake. */
-  waitsBetween(viewer: string, other: string): NonNullable<Person['waits']> {
-    const later = this.host.putOffTasks();
+  waitsBetween(viewer: string, other: string, later = this.host.putOffTasks()): NonNullable<Person['waits']> {
     const askerOf = (t: Row) => (/^p\d+$/.test(t.from) ? t.from : FOUNDER);
     const ids = (asker: string, on: string) =>
       this.all()
         .filter((t) => askerOf(t) === asker && this.waitingTurn(t) === on && !later.has(t.id))
         .map((t) => t.id);
     return { on_you: ids(other, viewer), on_them: ids(viewer, other) };
+  }
+  /** The task waits visible to the founder on People. */
+  peopleWaitIds(): number[] {
+    const later = this.host.putOffTasks();
+    return this.host.people.list().people.flatMap((person) => {
+      if (person.removed || person.key === FOUNDER) return [];
+      const waits = this.waitsBetween(FOUNDER, person.key, later);
+      return [...waits.on_you, ...waits.on_them];
+    });
   }
   protected override change(task: Row, patch: Partial<Row>): void {
     const previousTurn = this.waitingTurn(task);

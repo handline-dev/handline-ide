@@ -13,8 +13,8 @@ export type PutOff = { until?: string; after_task?: number; at: Timestamp };
 export interface PrefsHost {
   sessions: ReadonlyMap<string, unknown>;
   emit(topic: Topic, type: string, f: { data: Record<string, unknown> }): void;
-  /** A put-off changed: each agent's waits_on may say it. */
-  laterChanged(): void;
+  /** Apply a Later update and tell subscribers whose waits may have changed. */
+  changeLater(update: () => void): void;
 }
 
 export class FakePrefs {
@@ -102,6 +102,11 @@ export class FakePrefs {
 
   /** The change goes to every device on the prefs topic. A put-off's time is kept in UTC, one that has passed as now: the item is back. */
   private store(nav: NavPrefsChanges): void {
+    if (nav.later) this.host.changeLater(() => this.save(nav));
+    else this.save(nav);
+  }
+
+  private save(nav: NavPrefsChanges): void {
     const { later, ...rest } = nav;
     const merged = { ...this.nav.later };
     const now = this.now();
@@ -117,9 +122,6 @@ export class FakePrefs {
     }
     this.nav = { ...this.nav, ...rest, ...(later && { later: merged }) };
     this.host.emit('prefs', 'prefs.changed', { data: this.get() });
-    if (later) {
-      this.host.emit('for_you', 'for_you.changed', { data: {} });
-      this.host.laterChanged();
-    }
+    if (later) this.host.emit('for_you', 'for_you.changed', { data: {} });
   }
 }

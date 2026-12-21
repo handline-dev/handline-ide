@@ -31,6 +31,32 @@ test("presence.office moves the owner's office to the newest report, tells peopl
   s.client.close();
 });
 
+test('People subscribers hear when a task wait is put off or brought back', async () => {
+  const s = setup({ client: 'boss' });
+  applySeeds(s.daemon, 'people');
+  await s.client.start();
+  const told: string[] = [];
+  s.client.onEvent((event) => told.push(event.type));
+  await s.client.subscribe(['people']);
+
+  const waits = async () => (await s.client.call('people.list', {})).people.find((person) => person.display_name === 'Mina Lee')?.waits;
+  const later = (request_id: string, entry: { until: string } | null) =>
+    s.client.call('prefs.set', { request_id, changes: { nav: { later: { 'task:9604': entry } } } });
+  assert.deepEqual(await waits(), { on_you: [9604], on_them: [9605] });
+
+  await later('put-off', { until: '2099-01-01T00:00:00Z' });
+  assert.deepEqual(await waits(), { on_you: [], on_them: [9605] });
+  assert.deepEqual(told, ['people.changed']);
+
+  await later('keep-put-off', { until: '2099-01-02T00:00:00Z' });
+  assert.deepEqual(told, ['people.changed']);
+
+  await later('bring-back', null);
+  assert.deepEqual(await waits(), { on_you: [9604], on_them: [9605] });
+  assert.deepEqual(told, ['people.changed', 'people.changed']);
+  s.client.close();
+});
+
 test('the people seed has one here in an office with a task waiting each way, and one here on a phone', async () => {
   const s = setup({ client: 'boss' });
   applySeeds(s.daemon, 'people');
