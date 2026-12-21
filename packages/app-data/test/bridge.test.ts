@@ -438,6 +438,27 @@ describe('a proposal, whose event leaves its changes out', () => {
     expect(queryFn).not.toHaveBeenCalled();
     expect(qc.getQueryData(qk.hrs(D))).toMatchObject({ proposals: [{ id: 3, changes }] });
   });
+  it.each([
+    { kind: 'context', from: 'open', to: 'rejected', otherSteps: [] },
+    { kind: 'bundle', from: 'applying', to: 'approved', otherSteps: [{ kind: 'rename', agent: 'a', diff: 'Rename' }] },
+  ])('reads the settled comparison for a cached $kind proposal', async ({ kind, from, to, otherSteps }) => {
+    const proposal = { id: 3, kind, subject: 's' };
+    const settled = { ...proposal, state: to };
+    const settledChanges = [...otherSteps, { ...changes[0], before: 'edited while pending' }];
+    const queryFn = vi.fn(async () => ({ proposals: [{ ...settled, changes: settledChanges }], cursor: 9 }));
+    const key = qk.hrs(D);
+    qc.setQueryData(key, { proposals: [{ ...proposal, state: from, changes: [...otherSteps, ...changes] }], cursor: 1 });
+    const off = new QueryObserver(qc, { queryKey: key, queryFn, staleTime: Infinity }).subscribe(() => {});
+    try {
+      apply('proposal.settled', { proposal: settled }, { topic: 'proposals', cursor: 5 });
+      expect(qc.getQueryData(key)).toMatchObject({ proposals: [settled] });
+      expect(qc.getQueryData<{ proposals: object[] }>(key)?.proposals[0]).not.toHaveProperty('changes');
+      await vi.waitFor(() => expect(qc.getQueryData(key)).toMatchObject({ proposals: [{ ...settled, changes: settledChanges }] }));
+      expect(queryFn).toHaveBeenCalledTimes(1);
+    } finally {
+      off();
+    }
+  });
 });
 
 describe('an event while an entry it may concern is first read', () => {

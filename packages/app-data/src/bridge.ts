@@ -225,10 +225,11 @@ function taskInChat(chat: ChatPages, t: Task): ChatPages {
 const taskInWindow = (w: Methods['chat.locate']['result'], t: Task) =>
   w.tasks.some((x) => x.id === t.id) ? { ...w, tasks: withTasks(w.tasks, [t]) } : w;
 
-/** A proposal takes its place in the unfiltered list at once (the dot's count follows), which is read again for the changes of one it did
- *  not hold: the event leaves them out. A filtered list is read again. */
+/** A proposal takes its place in the unfiltered list at once (the dot's count follows). The list is read again for missing changes,
+ *  including a prompt comparison that needs its settlement-time text. A filtered list is read again. */
 function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
   const p = data<{ proposal: Proposal }>(e).proposal;
+  const settled = e.type === 'proposal.settled' && (p.state === 'approved' || p.state === 'rejected' || p.state === 'withdrawn');
   // A run asked on a task is a row of that task's timeline.
   if (p.task) reread(qc, { queryKey: qk.task(d, p.task) });
   for (const q of qc.getQueryCache().findAll({ queryKey: qk.hrs(d) })) {
@@ -236,9 +237,11 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
       editEntry<{ proposals: Proposal[] }>({
         qc,
         q,
-        // The event leaves out changes (whole file texts): a cached row keeps the ones proposal.list gave it.
+        // The event omits full text. A comparison from an earlier state may have a different baseline.
         fn: (l) => {
-          const changes = p.changes ?? l.proposals.find((x) => x.id === p.id)?.changes;
+          const previous = l.proposals.find((x) => x.id === p.id);
+          const refresh = settled && previous?.state !== p.state && previous?.changes?.some((change) => change.kind === 'context');
+          const changes = p.changes ?? (refresh ? undefined : previous?.changes);
           const row = changes ? { ...p, changes } : p;
           return { ...l, proposals: upsert({ list: l.proposals, item: row, same: (x) => x.id === p.id, at: 'start' }) };
         },
