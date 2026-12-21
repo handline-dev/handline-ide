@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { type Event, type Node, type RpcError } from '@handline/client';
 import { applySeeds } from '#src/seeds.ts';
 import { githubOf } from '#src/modules.ts';
-import { setup, until } from '#src/helpers.ts';
+import { second, setup, until } from '#src/helpers.ts';
 
 const AUD = 'handline.auditor';
 
@@ -160,4 +160,56 @@ test("the main computer's update goes in steps, then the owner's Macs with no ag
   assert.equal((await at('d-air')).update_to, '0.44.0');
   await assert.rejects(client.call('device.update', { device: 'd-master', request_id: 'ou-2' }), (e: RpcError) => e.data?.gate === 'build');
   client.close();
+});
+
+test('the master keeps its update held when the app disconnects and clears it when the app reports it stopped', async (t) => {
+  const { daemon, client, net } = setup();
+  const app = second(daemon, net, { client: 'electron' });
+  t.after(() => {
+    app.close();
+    client.close();
+  });
+  applySeeds(daemon, 'owner-update');
+  await Promise.all([client.start(), app.start()]);
+  let changes = 0;
+  client.onEvent((event) => {
+    if (event.type === 'nodes.changed') changes++;
+  });
+  await client.subscribe(['nodes']);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const master = async () => (await client.call('node.status', {})).nodes.find((node) => node.master)!;
+  const { version } = await master();
+  assert.ok(version);
+  await app.call('app.state', { version });
+  await client.call('device.update', { device: 'd-master', request_id: 'app-update' });
+  await app.call('app.state', { version });
+  assert.ok((await master()).updating);
+  assert.equal(changes, 1);
+  const update = { phase: 'downloading', fraction: 0.25 } as const;
+  await app.call('app.state', { version, update });
+  assert.deepEqual((await master()).updating, update);
+  assert.equal(changes, 2);
+  await app.call('app.state', { version });
+  const stopped = await master();
+  assert.equal(stopped.updating, null);
+  assert.equal(stopped.version, version);
+  assert.equal(stopped.update_to, '0.44.0');
+  assert.equal(changes, 3);
+
+  await client.call('device.update', { device: 'd-master', request_id: 'app-update-retry' });
+  await app.call('app.state', { version, update });
+  app.close();
+  assert.deepEqual((await master()).updating, { phase: 'preparing' });
+  assert.equal(changes, 6);
+  for (let elapsed = 0; elapsed < daemon.admin.nodeUpdate.restartMs; elapsed += 100) t.mock.timers.tick(100);
+  const quiet = await master();
+  assert.deepEqual(quiet.updating, { phase: 'preparing' });
+  assert.equal(quiet.version, version);
+
+  const reopened = second(daemon, net, { client: 'electron' });
+  t.after(() => reopened.close());
+  await reopened.start();
+  await reopened.call('app.state', { version });
+  assert.equal((await master()).updating, null);
+  assert.equal(changes, 7);
 });

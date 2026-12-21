@@ -188,6 +188,7 @@ export class FakeDaemon {
     transport.onmessage = (m) => this.onMessage(conn, m);
     transport.onclose = () => {
       this.conns.delete(conn);
+      this.admin.nodeUpdate.appClosed(conn);
       if (this.people.closed(conn)) this.emit('people', 'people.changed', {});
       this.script.gone(conn.attached);
     };

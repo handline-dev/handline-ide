@@ -235,15 +235,20 @@ export function coreCall({
     case 'device.redeem':
       return ok('Paired.', redeemDevice(d, p, c.door));
     case 'app.state':
-      if (c.network || c.caller.kind !== 'person' || c.client !== 'electron')
-        throw refused({ gate: 'app', reason: "app.state is the Mac app's own call, on this machine's socket" });
-      if (typeof p.version !== 'string' || !p.version) throw invalidParams("version is the app's version", 'version');
-      return {};
+      return appState(d, c, p);
     case 'node.promote': // a runner's own method: a master has none
       throw Object.assign(badRequest('no such method: node.promote', 'method'), { rpc: -32601 });
     default:
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
   }
+}
+
+function appState(d: CoreHost, c: Conn, p: Record<string, unknown>) {
+  if (c.network || c.caller.kind !== 'person' || c.client !== 'electron')
+    throw refused({ gate: 'app', reason: "app.state is the Mac app's own call, on this machine's socket" });
+  if (typeof p.version !== 'string' || !p.version) throw invalidParams("version is the app's version", 'version');
+  d.admin.nodeUpdate.appReported(c, p.version, p.update);
+  return {};
 }
 
 /** The install window's session: no agent's, as a shell is the person's. */

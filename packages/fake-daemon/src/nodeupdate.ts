@@ -1,12 +1,29 @@
 // The fake daemon's Updates (device.update): a lent machine starts again on the master's build a while later; the master goes to its newest
 // release in steps, and then its owner's Macs with no agent at work follow by themselves.
-import type { Node } from '@handline/contract';
+import type { AppUpdating, Node } from '@handline/contract';
+import type { Conn } from '#src/conn.ts';
 import { newestOf } from '#src/deviceload.ts';
-import { refused } from '#src/errors.ts';
+import { invalidParams, refused } from '#src/errors.ts';
 import { MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
 
 const STEPS = 5;
+const HOLD_MS = 20 * 60_000;
+
+function updateOf(value: unknown): AppUpdating | null {
+  if (value == null) return null;
+  if (typeof value === 'object' && 'phase' in value && Object.keys(value).every((key) => key === 'phase' || key === 'fraction')) {
+    const { phase } = value;
+    const fraction = 'fraction' in value ? value.fraction : undefined;
+    if (phase === 'preparing' || phase === 'downloading' || phase === 'installing') {
+      if (fraction == null) return { phase };
+      if (typeof fraction === 'number' && fraction >= 0 && fraction <= 1) return { phase, fraction };
+    }
+  }
+  throw invalidParams('update is {phase: preparing, downloading or installing, fraction: 0 to 1}', 'update');
+}
+
+type MasterHold = { appVersion?: string; reportedBy?: string; fraction: number; expires: ReturnType<typeof setTimeout> };
 
 export class FakeNodeUpdate {
   /** How long a machine takes to start again on the master's build. */
@@ -14,7 +31,8 @@ export class FakeNodeUpdate {
   /** The version the master runs. */
   master = MASTER_VERSION;
   private waits = new Map<string, () => void>();
-  private fraction: number | null = null;
+  private hold: MasterHold | null = null;
+  private app: { conn: Conn; version: string; update: AppUpdating | null } | null = null;
   private changed: () => void;
 
   constructor(changed: () => void) {
@@ -36,10 +54,19 @@ export class FakeNodeUpdate {
   startMaster(rows: () => Node[], lent: Map<string, { node: string; row: Lent }>): void {
     const to = newestOf(rows(), this.master);
     if (!to) throw refused({ gate: 'build', reason: 'it runs the newest version' });
-    if (this.fraction !== null) return;
+    if (this.hold) return;
+    const expires = setTimeout(() => {
+      this.hold = null;
+      if (!this.app?.update) this.changed();
+    }, HOLD_MS).unref();
+    const hold: MasterHold = { appVersion: this.app?.version, fraction: 0, expires };
+    this.hold = hold;
     const step = (n: number) => {
-      this.fraction = n < STEPS ? n / STEPS : null;
+      if (this.hold !== hold || hold.reportedBy) return;
+      hold.fraction = n / STEPS;
       if (n === STEPS) {
+        clearTimeout(hold.expires);
+        this.hold = null;
         this.master = to;
         this.follow(rows(), lent);
       } else setTimeout(() => step(n + 1), this.restartMs / STEPS).unref();
@@ -58,9 +85,35 @@ export class FakeNodeUpdate {
     }
   }
 
+  /** The app's report takes over from the simulation. Only a later report can say the app stopped. */
+  appReported(conn: Conn, version: string, value: unknown): void {
+    const before = this.masterUpdating();
+    const update = updateOf(value);
+    this.app = { conn, version, update };
+    const hold = this.hold;
+    if (hold) {
+      if ((hold.appVersion && hold.appVersion !== version) || (!update && hold.reportedBy === version)) {
+        clearTimeout(hold.expires);
+        this.hold = null;
+      } else if (update) hold.reportedBy = version;
+    }
+    const after = this.masterUpdating();
+    if (before?.phase !== after?.phase || before?.fraction !== after?.fraction) this.changed();
+  }
+
+  appClosed(conn: Conn): void {
+    if (this.app?.conn !== conn) return;
+    const { update } = this.app;
+    this.app = null;
+    if (update) this.changed();
+  }
+
   /** The master's own node.status updating. */
-  masterUpdating(): { phase: 'downloading'; fraction: number } | null {
-    return this.fraction === null ? null : { phase: 'downloading', fraction: this.fraction };
+  masterUpdating(): AppUpdating | null {
+    if (this.app?.update) return this.app.update;
+    if (!this.hold) return null;
+    if (this.hold.reportedBy) return { phase: 'preparing' };
+    return { phase: 'downloading', fraction: this.hold.fraction };
   }
 
   /** node.status's updating of `node`: preparing while it starts again on the master's build, else null. */
