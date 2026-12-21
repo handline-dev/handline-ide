@@ -7,6 +7,7 @@ import { pct } from '#src/format/count.ts';
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
 import { nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
 import { effortWord, listedModel, modelWord } from '@handline/app-core/shared';
+import { meteredAccounts } from '#src/usage/toolOutlook.ts';
 import { costByAgent, planUsd, spentText, weekBudgets } from '@handline/app-core/usage';
 import type { Stats } from '@handline/client';
 import { useAgentOptions, useDirectory, useOutlook, useRead, useStats } from '@handline/app-data';
@@ -118,7 +119,7 @@ const holderOf = (dir: Directory, agent: string) =>
 /** The window's use rows, each priced in plan money: its week share of its account's weekly budget, not the calls' list price. */
 function usePlanned(win: Win) {
   const s = useStats(win).data;
-  const budgets = weekBudgets(useOutlook('7d').data?.budget);
+  const budgets = weekBudgets({ accounts: meteredAccounts(useOutlook('7d').data) });
   return { loaded: !!s, use: (s?.use ?? []).map((line) => ({ ...line, cost: planUsd(line.week_pct, budgets.get(line.account)) })) };
 }
 const dollars = (n: number) => `$${n.toFixed(2)}`;

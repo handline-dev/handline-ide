@@ -2,6 +2,7 @@
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { shownLeft } from '@handline/app-core/usage';
 import { usePace } from '#src/usage/usePace.ts';
+import { lookOf } from '#src/usage/tools.ts';
 import { Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
@@ -49,7 +50,7 @@ export function StatusRow() {
   const gone = useMasterGone();
   const wait = s.accountWait;
   const pace = usePace();
-  const warn = wait !== null || s.weekShort || pace?.ahead === true;
+  const warn = wait !== null || pace?.ahead === true;
   if (gone)
     return (
       <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 bg-warning px-3 text-xs text-warning-fg">
@@ -76,22 +77,14 @@ export function StatusRow() {
         <button
           type="button"
           {...usage}
-          title={
-            wait
-              ? wait.text
-              : s.weekShort
-                ? 'At this rate the week runs out before it resets' // copy-ok: the hover says what "Runs short" means
-                : s.weekLeft === null
-                  ? undefined
-                  : `All accounts · Week ${shownLeft(s.weekLeft)}% left`
-          }
+          title={wait ? wait.text : weekTitle(s.weeks)}
           className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning' : ''}`}
         >
           <Gauge size={14} className="shrink-0" />
           <span className="truncate">
             {wait
               ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
-              : (s.weekLeft === null && !s.weekShort) || pace === null
+              : pace === null
                 ? 'Usage'
                 : `Usage · ${pace.text}`}
           </span>
@@ -104,6 +97,17 @@ export function StatusRow() {
       <AlertsButton bar={bar} />
     </div>
   );
+}
+
+/** The hover: a tool that runs short, else how much of its week each has left. */
+function weekTitle(weeks: ReturnType<typeof useStatusRow>['weeks']): string | undefined {
+  const several = weeks.length > 1;
+  const short = weeks.filter((w) => w.short).map((w) => lookOf(w.vendor).name);
+  if (short.length) return `At this rate the ${several ? `${short.join(' and ')} ` : ''}week runs out before it resets`; // copy-ok: the hover says what "Runs short" means
+  const left = weeks.flatMap((w) =>
+    w.left_pct === null ? [] : [`${several ? `${lookOf(w.vendor).name} · ` : ''}Week ${shownLeft(w.left_pct)}% left`],
+  );
+  return left.join('\n') || undefined;
 }
 
 type Hold = ReturnType<typeof useStatusRow>['kind'];

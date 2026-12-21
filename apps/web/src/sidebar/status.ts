@@ -1,4 +1,4 @@
-// The sidebar's status row: the machine's level and line, keep-awake, the inbox count and the week's Usage %.
+// The sidebar's status row: the machine's level and line, keep-awake, the inbox count and each tool's week.
 import { useRead } from '@handline/app-data';
 import { useMachine } from '#src/settings/data/machine.ts';
 
@@ -24,10 +24,8 @@ export function useStatusRow() {
     kind: status.isError ? undefined : s?.health?.kind,
     machine: s?.health?.machine,
     host: mdns?.replace(/\.local$/, '') ?? '',
-    /** The accounts' week left as the Usage page's header reads it (DaemonStatus.week_left_pct). */
-    weekLeft: s?.week_left_pct ?? null,
-    /** The accounts together run out within the week ahead (DaemonStatus.week_short). */
-    weekShort: s?.week_short ?? false,
+    /** Each tool's week over its own accounts, as the Usage page's head reads it. */
+    weeks: s?.weeks ?? [],
     awake: machine.awake,
     awakeChoices: machine.awakeChoices,
     /** Whether the daemon holds the machine awake now (DaemonStatus.keep_awake.held); null from a daemon that does not say. */

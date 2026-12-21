@@ -1,9 +1,10 @@
-// What is left over time, as Usage's charts draw it: the recorded line to now, the guess after it (dashed), each reset dotted, the
-// time under it and, under the pointer, the point read.
-import { dateTime } from '@handline/app-core/shared';
-import { axisTicks, leftPath, shownLeft, topLabels } from '@handline/app-core/usage';
-import { RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+// What is left over time, as Usage's charts draw it: each recorded line to now, the guess after it (dashed), each reset dotted, the
+// time under it and, under the pointer, what every line reads there.
+import { axisTicks, leftPath, topLabels } from '@handline/app-core/usage';
+import { useState, type PointerEvent, type ReactNode } from 'react';
+import { levelAt } from '#src/usage/levelAt.ts';
+import { PlotReading } from '#src/usage/PlotReading.tsx';
+import { useWidth } from '#src/usage/useWidth.ts';
 
 const W = 560;
 const H = 160;
@@ -16,20 +17,19 @@ type Known = { at: string; left: number };
 /** A reset: `read` is said with the point under the pointer, `top` over the chart. */
 export type PlotReset = { at: string; read?: string; top?: string };
 
-const known = (p: Level): p is Known => p.left !== null;
-
-/** An element's width in pixels, 0 until it is measured. */
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    if (!ref.current) return;
-    const seen = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
-    seen.observe(ref.current);
-    return () => seen.disconnect();
-  }, []);
-  return [ref, width] as const;
+/** One tool's line. `since` is what is only carried on after its last reading (dotted), `dots` its readings one by one, and `read` the
+ *  points the pointer reads. */
+export interface PlotLine {
+  vendor: string;
+  color: string;
+  line: Level[];
+  since?: Level[];
+  dots?: Known[];
+  guess: Level[];
+  read: Level[];
 }
+
+const known = (p: Level): p is Known => p.left !== null;
 
 interface LeftPlotProps {
   label: string;
@@ -39,32 +39,35 @@ interface LeftPlotProps {
   from: number;
   to: number;
   now: string;
-  line: Level[];
-  guess: Level[];
-  /** The recorded points the pointer reads, when not the line's own. */
-  read?: Level[];
+  lines: PlotLine[];
   resets: PlotReset[];
   /** Drawn over the chart, in its box. */
   children?: ReactNode;
 }
 
-export function LeftPlot({ label, height, frame, from, to, now, line, guess, read = line, resets, children }: LeftPlotProps) {
+export function LeftPlot({ label, height, frame, from, to, now, lines, resets, children }: LeftPlotProps) {
   const [box, width] = useWidth();
   const [cursor, setCursor] = useState<number | null>(null);
   const part = (at: string) => (to === from ? 0 : (Date.parse(at) - from) / (to - from));
   const x = (at: string) => part(at) * W;
   const y = (p: number) => H - (p / 100) * H;
   const inSpan = resets.filter((r) => Date.parse(r.at) >= from && Date.parse(r.at) <= to);
-  const points = [
-    ...read.filter(known).map((p) => ({ ...p, guess: false })),
-    ...guess.filter(known).flatMap((p) => (Date.parse(p.at) > Date.parse(now) ? [{ ...p, guess: true }] : [])),
-  ];
+  const isGuess = (at: string) => Date.parse(at) > Date.parse(now);
+  const read = lines.map((l) => ({ vendor: l.vendor, points: [...l.read, ...l.guess.filter((p) => isGuess(p.at))] }));
+  const points = read.flatMap((l) => l.points.filter(known));
   const near =
     cursor === null || !points.length ? null : points.reduce((b, p) => (Math.abs(x(p.at) - cursor) < Math.abs(x(b.at) - cursor) ? p : b));
+  const readings = near
+    ? read.flatMap((l) => {
+        const left = levelAt(l.points, near.at);
+        return left === null ? [] : [{ vendor: l.vendor, left }];
+      })
+    : [];
   // Resets near the pointer (within 2% of the span) are read with the point.
-  const nearResets =
-    cursor === null ? [] : inSpan.filter((r) => r.read && Math.abs(x(r.at) - cursor) <= W * 0.02).sort((a, b) => a.at.localeCompare(b.at));
-  const path = (pts: Level[]) => leftPath({ points: pts.filter(known), from, to, w: W, h: H });
+  const nearResets = inSpan
+    .filter((r) => cursor !== null && Math.abs(x(r.at) - cursor) <= W * 0.02)
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .flatMap((r) => r.read ?? []);
   const scrub = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const at = ((e.clientX - r.left) / (r.width || 1)) * W;
@@ -98,8 +101,9 @@ export function LeftPlot({ label, height, frame, from, to, now, line, guess, rea
               style={THIN}
             />
           ))}
-          <path d={leftPath({ points: line, from, to, w: W, h: H })} fill="none" stroke="var(--accent)" strokeWidth={2} style={THIN} />
-          <path d={path(guess)} fill="none" stroke="var(--accent)" strokeWidth={2} strokeDasharray="5 4" style={THIN} />
+          {lines.map((l) => (
+            <Line key={l.vendor} l={l} from={from} to={to} />
+          ))}
           {!frame && <line x1={x(now)} x2={x(now)} y1={0} y2={H} stroke="var(--fg)" strokeWidth={2} style={THIN} />}
           {near && <line x1={x(near.at)} x2={x(near.at)} y1={0} y2={H} stroke="var(--muted)" style={THIN} />}
         </svg>
@@ -112,28 +116,17 @@ export function LeftPlot({ label, height, frame, from, to, now, line, guess, rea
             {l.text}
           </span>
         ))}
+        {children}
         {/* The point under the pointer, read beside it at its height: no room is kept for it under the plot. */}
         {near && (
-          <span
-            aria-live="polite"
-            className="pointer-events-none absolute z-10 rounded-md border border-border bg-bg px-2 py-1 text-xs whitespace-nowrap text-fg shadow-popover"
-            style={{
-              left: `${part(near.at) * 100}%`,
-              top: `${100 - near.left}%`,
-              transform: `translate(${part(near.at) > 0.7 ? 'calc(-100% - 8px)' : '8px'}, -50%)`,
-            }}
-          >
-            <span className="block">
-              {dateTime(near.at)} · {shownLeft(near.left)}% left
-              {near.guess && <span className="text-muted"> (guess)</span>}
-            </span>
-            {nearResets.map((r) => (
-              <span key={`${r.read}${r.at}`} className="flex items-center gap-1 text-muted">
-                <RotateCcw size={11} className="shrink-0" />
-                {r.read}
-              </span>
-            ))}
-          </span>
+          <PlotReading
+            at={near.at}
+            guess={isGuess(near.at)}
+            part={part(near.at)}
+            readings={readings}
+            several={lines.length > 1}
+            resets={nearResets}
+          />
         )}
         {[0, 50, 100].map((g) => (
           <span
@@ -144,7 +137,6 @@ export function LeftPlot({ label, height, frame, from, to, now, line, guess, rea
             {g}%
           </span>
         ))}
-        {children}
       </div>
       <div className="relative mt-2 h-5 text-xs text-muted">
         {ticks.map((t) => (
@@ -154,5 +146,20 @@ export function LeftPlot({ label, height, frame, from, to, now, line, guess, rea
         ))}
       </div>
     </div>
+  );
+}
+
+function Line({ l, from, to }: { l: PlotLine; from: number; to: number }) {
+  const path = (points: Level[]) => leftPath({ points, from, to, w: W, h: H });
+  const stroke = { fill: 'none', stroke: l.color, strokeWidth: 2, style: THIN };
+  // A dot is a line of no length with round ends: a circle would be stretched with the chart.
+  const dots = (l.dots ?? []).map((p) => `${path([p])}h0.01`).join('');
+  return (
+    <>
+      <path d={path(l.line)} {...stroke} />
+      <path d={path(l.since ?? [])} {...stroke} strokeDasharray="2 4" />
+      <path d={path(l.guess.filter(known))} {...stroke} strokeDasharray="5 4" />
+      <path d={dots} {...stroke} strokeWidth={7} strokeLinecap="round" />
+    </>
   );
 }

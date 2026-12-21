@@ -1,23 +1,29 @@
 // Under the week graph: what each mark on it is, in words, so nothing needs a hover.
+import { ToolMark } from '#src/usage/ToolMark.tsx';
+import { lookOf } from '#src/usage/tools.ts';
+
 const SWATCH = 'h-2 w-5 shrink-0 overflow-visible';
 
-export function PlotLegend() {
+export function PlotLegend({ tools }: { tools: string[] }) {
+  // What both tools' lines share is drawn in neither's colour.
+  const shared = tools.length === 1 ? lookOf(tools[0]).color : 'var(--muted)';
   return (
     <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 pl-10 text-xs text-muted">
+      {tools.map((vendor) => (
+        <span key={vendor} className="flex items-center gap-1.5">
+          <ToolSwatch vendor={vendor} />
+          <ToolMark vendor={vendor} size={11} />
+          {lookOf(vendor).name}
+        </span>
+      ))}
       <span className="flex items-center gap-1.5">
         <svg className={SWATCH} viewBox="0 0 20 8" aria-hidden>
-          <line x1={0} x2={20} y1={4} y2={4} stroke="var(--accent)" strokeWidth={2} />
-        </svg>
-        Week left
-      </span>
-      <span className="flex items-center gap-1.5">
-        <svg className={SWATCH} viewBox="0 0 20 8" aria-hidden>
-          <line x1={0} x2={20} y1={4} y2={4} stroke="var(--accent)" strokeWidth={2} strokeDasharray="5 4" />
+          <line x1={0} x2={20} y1={4} y2={4} stroke={shared} strokeWidth={2} strokeDasharray="5 4" />
         </svg>
         At this rate
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="h-2.5 w-1.5 border border-accent" aria-hidden />
+        <span className="h-2.5 w-1.5 border" style={{ borderColor: shared }} aria-hidden />
         Unused at a reset
       </span>
       <span className="flex items-center gap-1.5">
@@ -27,5 +33,16 @@ export function PlotLegend() {
         Reset
       </span>
     </div>
+  );
+}
+
+/** The tool's line as the graph draws it: smooth, or a step with a dot at its reading. */
+function ToolSwatch({ vendor }: { vendor: string }) {
+  const { color, atTurns } = lookOf(vendor);
+  return (
+    <svg className={SWATCH} viewBox="0 0 20 8" fill="none" stroke={color} strokeWidth={2} aria-hidden>
+      <path d={atTurns ? 'M0,1H10V7H20' : 'M0,4H20'} />
+      {atTurns && <circle cx={10} cy={7} r={2.5} fill={color} stroke="none" />}
+    </svg>
   );
 }

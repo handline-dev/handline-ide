@@ -10,17 +10,19 @@ import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { removeAccount, renameAccount } from '#src/usage/AccountParts.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import type { Account } from '@handline/client';
+import { byTool } from '#src/usage/toolOutlook.ts';
 import { loginRunning } from '@handline/app-core/usage';
 import { olderCall, useAccounts, useAccountUsage, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ChevronDown, ChevronRight, Pause, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { addTitle, openAccountSteps } from '#src/usage/LoginSteps.tsx';
 import { useInstall, useMissing } from '#src/install/install.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
+import { ToolHeading } from '#src/usage/ToolMark.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -33,6 +35,7 @@ import { UsePolicy } from '#src/usage/UsePolicy.tsx';
 export function AccountsTab({ focus }: { focus?: string }) {
   const q = useAccounts();
   const accounts = q.data?.accounts ?? [];
+  const tools = byTool(accounts);
   const plans = new Map((useAccountUsage().data?.accounts ?? []).map((u) => [u.name, u.plan]));
   const [open, setOpen] = usePersisted<string[]>('settings:accounts:open', []);
   // An account just added: its login starts on its own.
@@ -62,16 +65,22 @@ export function AccountsTab({ focus }: { focus?: string }) {
           <div className="flex flex-col border-t border-border">
             {q.isPending && <RowsLoading rows={6} />}
             {q.isError && <LoadFailed what="Accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
-            {accounts.map((a) => (
-              <Card
-                key={a.name}
-                account={a}
-                plan={plans.get(a.name)}
-                open={open.includes(a.name)}
-                toggle={() => toggle(a.name)}
-                autoLogin={fresh === a.name}
-                onStarted={() => setFresh(null)}
-              />
+            {tools.map((t) => (
+              <Fragment key={t.vendor}>
+                {tools.length > 1 && <ToolHeading vendor={t.vendor} />}
+                {t.accounts.map((a) => (
+                  <Card
+                    key={a.name}
+                    account={a}
+                    grouped={tools.length > 1}
+                    plan={plans.get(a.name)}
+                    open={open.includes(a.name)}
+                    toggle={() => toggle(a.name)}
+                    autoLogin={fresh === a.name}
+                    onStarted={() => setFresh(null)}
+                  />
+                ))}
+              </Fragment>
             ))}
           </div>
           <h2 className="pt-6 text-base font-semibold text-fg">Settings</h2>
@@ -121,6 +130,7 @@ function AddAccount({ onAdded }: { onAdded: (name: string) => void }) {
 /** One account: the row (a button that opens it, or Log in when it is logged out), and opened, its Login row and the bottom row. */
 function Card({
   account: a,
+  grouped,
   plan,
   open,
   toggle,
@@ -128,6 +138,7 @@ function Card({
   onStarted,
 }: {
   account: Account;
+  grouped: boolean;
   plan?: string | null;
   open: boolean;
   toggle: () => void;
@@ -158,7 +169,7 @@ function Card({
           >
             <ChevronRight size={16} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
-          <AccountFacts account={a} plan={plan} bars={!out} onRename={() => void renameAccount(a)} />
+          <AccountFacts account={a} grouped={grouped} plan={plan} bars={!out} onRename={() => void renameAccount(a)} />
         </div>
         {out && (
           <NeedsTool tool={a.vendor}>
@@ -211,7 +222,7 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
     });
   return (
     <div className="flex flex-col gap-2">
-      {!out && <AccountHistory account={a.name} />}
+      {!out && <AccountHistory account={a.name} vendor={a.vendor} />}
       <div className="flex flex-wrap items-center gap-3">
         {/* The same buttons side by side; Remove alone at the right. Rename is the pencil by the name. */}
         {!out && <Login account={a} bare />}

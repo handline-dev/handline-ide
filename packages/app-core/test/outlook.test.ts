@@ -91,13 +91,14 @@ describe('unusedAtResets', () => {
     ]);
     assert.deepEqual(r.sum, { usd: 9, at: '2026-10-26T18:00:00Z', several: true });
   });
-  it('marks nothing under 10%, with no dollars, at a passed reset, or with no budget', () => {
+  it('marks nothing under 10%, with no dollars, at a passed reset, with no budget, or once the week ran out before it', () => {
     const quiet = of(f('2026-10-26T18:00:00Z', 9.9, 6), f('2026-10-26T18:00:00Z', 20, null), null);
     assert.deepEqual(unusedAtResets(quiet), { marks: [], sum: null });
     const passed = of(f('2026-10-26T10:00:00Z', 20, 6));
     assert.deepEqual(unusedAtResets(passed).marks, []);
     const loss = of(f('2026-10-26T18:00:00Z', 20, 6));
     assert.deepEqual(unusedAtResets({ ...loss, budget: undefined }).marks, []);
+    assert.deepEqual(unusedAtResets({ ...loss, future: [p('2026-10-26T17:00:00Z', 0)] }).marks, []);
   });
 });
 describe('stopTime', () => {

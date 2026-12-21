@@ -1,6 +1,8 @@
-import { APP_LOCALE } from '@handline/app-core/shared';
+import { ago, APP_LOCALE } from '@handline/app-core/shared';
+import { meteredAccounts } from '#src/usage/toolOutlook.ts';
 import { creditsLine, unusedLine } from '@handline/app-core/usage';
-import { useAccountUsage, useOutlook, useRead } from '@handline/app-data';
+import { useAccountUsage, useOutlook } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import { useSettingItem } from '#src/settings/data/settingItem.ts';
 import type { Account } from '@handline/client';
 import type { ReactNode, MouseEvent } from 'react';
@@ -11,7 +13,9 @@ import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import { MachineChips } from '#src/usage/MachineChips.tsx';
 import { StopFoot } from '#src/usage/StopTime.tsx';
 import { accountAhead } from '#src/usage/pace.ts';
-import { ToolLogo } from '#src/ui/ToolLogo.tsx';
+import { ToolMark } from '#src/usage/ToolMark.tsx';
+import { lookOf } from '#src/usage/tools.ts';
+import { useRunsShort } from '#src/usage/usePace.ts';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
 import { UsageBar, until, weekTone } from '#src/usage/UsageBar.tsx';
 
@@ -31,12 +35,15 @@ export function AccountFacts({
   plan,
   bars = true,
   note,
+  grouped,
   onRename,
 }: {
   account: Account;
   plan?: string | null;
   bars?: boolean;
   note?: ReactNode;
+  /** Under its tool's heading, which has the mark. */
+  grouped?: boolean;
   /** A pencil right after the name, shown on hover in a slot kept for it. */
   onRename?: () => void;
 }) {
@@ -44,12 +51,16 @@ export function AccountFacts({
   const ends = endsOn(a);
   const outlook = useOutlook('24h').data;
   const mine = outlook?.by_account?.find((b) => b.account === a.name);
-  const credits = creditsLine(outlook?.budget?.accounts.find((b) => b.account === a.name)?.extra);
+  const budget = meteredAccounts(outlook).find((b) => b.account === a.name);
+  const credits = creditsLine(budget?.extra);
   const [short, long] = useAccountWindows(a);
   const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
   const unused = unusedLine(mine?.forecast, until(mine?.forecast?.at ?? null));
-  const weekShort = useRead('daemon.status', {}).data?.week_short ?? false;
+  const weekShort = useRunsShort(a.vendor);
   const pace = useAccountUsage().data?.accounts.find((u) => u.name === a.name)?.pace;
+  const look = lookOf(a.vendor);
+  const unread = (a.age_s ?? null) === null && !a.five_hour && !a.weekly;
+  const readFoot = useReadFoot({ readAt: budget?.read_at, resetsAt: long.w?.resets_at });
   const held = useHeld(a.name);
   const rename = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -61,9 +72,11 @@ export function AccountFacts({
     >
       <div className="flex min-w-0 flex-col @md:w-40 @md:shrink-0 @4xl:w-48">
         <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
-          <span title={a.vendor === 'codex' ? 'Codex' : 'Claude'}>
-            <ToolLogo tool={a.vendor} size={14} brand />
-          </span>
+          {!grouped && (
+            <span title={look.name}>
+              <ToolMark vendor={a.vendor} />
+            </span>
+          )}
           <span className="truncate">{a.label}</span>
           {onRename && (
             <IconButton
@@ -103,7 +116,8 @@ export function AccountFacts({
               span={short.spanMs}
               w={short.w}
               age={a.age_s}
-              none={noShort}
+              none={noShort || (unread && '–')}
+              fill={look.fill}
               foot={<StopFoot account={a} />}
             />
           </div>
@@ -113,9 +127,11 @@ export function AccountFacts({
               name={long.name}
               span={long.spanMs}
               w={long.w}
-              age={a.age_s}
+              // Its foot says how old the reading is, so it is not marked as an old one.
+              age={look.atTurns && !unread ? 0 : a.age_s}
               none={long.none}
-              foot={unused}
+              fill={look.fill}
+              foot={look.atTurns ? readFoot : unused}
               lead={accountAhead(pace)}
               tone={weekTone(long.w, weekShort)}
             />
@@ -127,6 +143,14 @@ export function AccountFacts({
       )}
     </div>
   );
+}
+
+/** The week's foot of a tool read only at its own turns: "read 2h ago · resets in 5d". */
+function useReadFoot({ readAt, resetsAt }: { readAt: string | null | undefined; resetsAt: string | null | undefined }): string {
+  const now = useNow();
+  const reset = resetsAt ? Date.parse(resetsAt) : 0;
+  const parts = [readAt && `read ${ago(readAt, now)} ago`, reset > now && `resets in ${ago(new Date(now).toISOString(), reset)}`];
+  return parts.filter(Boolean).join(' · ');
 }
 
 /** Whether the pace policy keeps extra agents off this account: it is over its weekly pace line. */

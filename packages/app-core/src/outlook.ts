@@ -49,8 +49,9 @@ function unusedMarks(o: Pick<Outlook, 'now' | 'future' | 'by_account' | 'budget'
       if (!f || f.unused_usd === null || f.unused_pct < UNUSED_SHOWN_PCT || Date.parse(f.at) <= Date.parse(o.now)) return [];
       // The point at the reset has refilled: the line just before it is what is lost from.
       const before = o.future.filter((p) => p.left_pct !== null && Date.parse(p.at) < Date.parse(f.at)).at(-1);
-      if (!before) return [];
-      const top = before.left_pct!;
+      const top = before?.left_pct ?? 0;
+      // With nothing left of the tool's week by then there is no loss to draw on its line.
+      if (!(top > 0)) return [];
       return [{ account: a.account, at: f.at, usd: f.unused_usd, top, height: Math.min(top, (f.unused_usd / all) * 100) }];
     })
     .sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
@@ -133,7 +134,7 @@ export function axisTicks(t0: number, t1: number, most = 8): { at: number; label
   return ticks.filter((_, i) => i % every === 0);
 }
 
-/** When the accounts' week together runs out at this rate: the first guessed point at or under 0% left; null when it lasts. */
+/** When a tool's accounts together run out of their week at this rate: the first guessed point at or under 0% left; null when it lasts. */
 export const poolRunsOut = (o: Pick<Outlook, 'now' | 'future'>): string | null =>
   o.future.find((p) => p.left_pct !== null && p.left_pct <= 0 && Date.parse(p.at) > Date.parse(o.now))?.at ?? null;
 

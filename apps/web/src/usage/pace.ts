@@ -27,14 +27,36 @@ function pacePoints(
   return Math.round(sum / (total > 0 ? total : rows.length));
 }
 
-export type Pace = { text: string; ahead: boolean };
+/** `worse` orders two of them: the higher one is the one to show where there is room for one. */
+export type Pace = { text: string; ahead: boolean; worse: number };
 
 /** The accounts' pace in words: "12% ahead" or "8% behind pace" past ON_PACE_POINTS either way, else "On pace"; null with no reading. */
 export function paceWords(...args: Parameters<typeof pacePoints>): Pace | null {
   const points = pacePoints(...args);
   if (points === null) return null;
-  if (points > ON_PACE_POINTS) return { text: aheadWords(points), ahead: true };
-  return { text: points < -ON_PACE_POINTS ? `${-points}% behind pace` : 'On pace', ahead: false };
+  if (points > ON_PACE_POINTS) return { text: aheadWords(points), ahead: true, worse: 100 + points };
+  return points < -ON_PACE_POINTS ? { text: `${-points}% behind pace`, ahead: false, worse: -points } : ON_PACE;
+}
+
+const ON_PACE: Pace = { text: 'On pace', ahead: false, worse: 0 };
+const RUNS_SHORT = 1000;
+export const RUNS_SHORT_TEXT = 'Runs short';
+
+/** One tool's word, after its guess: how far ahead past the on-pace band; else Runs short when its week runs out before it resets; behind
+ *  pace only beside a loss the graph marks; else On pace. */
+export function toolPace({ words, short, loses }: { words: Pace | null; short: boolean; loses: boolean }): Pace | null {
+  if (words?.ahead) return short ? { ...words, worse: RUNS_SHORT } : words;
+  if (short) return { text: RUNS_SHORT_TEXT, ahead: true, worse: RUNS_SHORT };
+  return words && !loses ? ON_PACE : words;
+}
+
+/** The word of the tool in the worse state, its name in front when there are several and they are not all on pace; null with none read. */
+export function worstPace(tools: readonly { name: string; pace: Pace | null }[]): Pace | null {
+  const read = tools.flatMap((t) => (t.pace ? [{ name: t.name, pace: t.pace }] : []));
+  if (!read.length) return null;
+  const worst = read.reduce((a, b) => (b.pace.worse > a.pace.worse ? b : a));
+  const same = read.length === tools.length && read.every((t) => t.pace.worse === 0);
+  return tools.length > 1 && !same ? { ...worst.pace, text: `${worst.name} · ${worst.pace.text}` } : worst.pace;
 }
 
 const aheadWords = (points: number) => `${points}% ahead`;
