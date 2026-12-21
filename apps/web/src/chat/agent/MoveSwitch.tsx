@@ -28,12 +28,12 @@ function Row({ name, tool, children, end }: { name: string; tool?: string; child
 
 /** What the daemon suggests for the move: its model of the same tier as `like`, the one that runs now, and the effort it runs at. */
 type Suggested = { model: string; effort: string; like: string };
-type Choice = { picked?: string; effort: string; closest?: Suggested; disabled: boolean; onPick: (id: string) => void };
+type Choice = { picked?: string; closest?: Suggested; disabled: boolean; onPick: (id: string) => void };
 
-function ModelRow({ m, picked, effort, closest, disabled, onPick }: { m: ToolModel } & Choice) {
+function ModelRow({ m, picked, closest, disabled, onPick }: { m: ToolModel } & Choice) {
   const on = m.id === picked;
-  // Only an effort that is sure: the agent's when the model takes it, else what the daemon says for its suggestion.
-  const runsAt = m.efforts.includes(effort) ? effort : closest?.model === m.id && m.efforts.length ? closest.effort : '';
+  // Only the daemon knows the effort a move writes, and it says it for its suggestion alone: the agent's effort read here is the one its model now takes, not the one it is set to.
+  const runsAt = closest?.model === m.id && m.efforts.length ? closest.effort : '';
   return (
     <label
       className={`relative flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 has-focus-visible:ring-2 has-focus-visible:ring-accent has-focus-visible:ring-inset ${on ? 'bg-selected' : 'hover:bg-hover/30'}`}
@@ -158,7 +158,6 @@ function MoveSwitch({
           short={group.short}
           more={group.more}
           picked={picked}
-          effort={effort}
           closest={suggested && runs ? { ...suggested, like: runs } : undefined}
           disabled={call.busy}
           onPick={setChosen}
