@@ -6,7 +6,6 @@ import type { Ground } from '#src/town/founder.tsx';
 import { whereabouts } from '#src/town/whereabouts.ts';
 import { groundOf, PACE } from '#src/town/ground.ts';
 import type { House } from '#src/town/model.ts';
-import { loadOf } from '#src/town/marks.ts';
 import type { Box, Cast } from '#src/town/people.ts';
 import { SQUARE } from '#src/town/room.ts';
 import { lookKey, lookOf } from '@handline/app-core/look';
@@ -46,7 +45,7 @@ export type Drawn = {
 /** The place the camera stands at for the founder at `x` across the room. */
 export const stopOf = (drawn: Pick<Drawn, 'stops'>, x: number) => Math.max(0, Math.min(drawn.stops.last, Math.round(x / STOP)));
 
-/** What a drawing shows: its decisions, each person's name, look, state, bag and whether it has mail for the founder, and whose screen stays
+/** What a drawing shows: its decisions, each person's name, look, state and whether it has mail for the founder, and whose screen stays
  *  dark, so a poll that changes nothing draws nothing. */
 const sigOf = ({ house, dark, density, layout, arranged }: Input) =>
   [
@@ -58,7 +57,7 @@ const sigOf = ({ house, dark, density, layout, arranged }: Input) =>
     (house.teams ?? []).map((t) => `${t.id}:${t.name}`).join(','),
     ...house.people.map(
       (p) =>
-        `${p.key}:${p.tag ?? p.name}:${p.teamId ?? ''}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${!!p.pages?.length}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
+        `${p.key}:${p.tag ?? p.name}:${p.teamId ?? ''}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${!!p.pages?.length}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
     ),
     ...(house.visitors ?? []).map((v) => `visit:${v.key}:${v.name}:${lookKey(lookOf(v))}:${v.visit?.tag}:${v.visit?.more}`),
     ...(house.others ?? []).map((o) => `other:${o.key}:${o.name}:${lookKey(lookOf(o))}`),

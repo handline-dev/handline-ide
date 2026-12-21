@@ -65,8 +65,8 @@ export const teamBoard = piece('teamBoard', function teamBoard({ put, door, floo
 export type Deco = 'plant' | 'mug' | 'none';
 
 /** The desk of seat `seat`, its left front corner at (x, z): whoever has that seat sits at it, its screen lit while it works, its queue
- *  in papers and its bag by it; the first seat nobody has is the desk the founder hires at, any after it a spare. `down`: across the desk,
- *  facing the camera. */
+ *  in papers; the first seat nobody has is the desk the founder hires at, any after it a spare. `down`: across the desk, facing the
+ *  camera. */
 export const workDesk = piece(
   'desk',
   function workDesk({
@@ -105,7 +105,6 @@ export const workDesk = piece(
       if (sits) F.deskLamp({ put, x: x + 0.03, z: far + 0.03, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
       F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true, pulled });
-      G.packed({ put, p, x, z, across: true });
       if (sits)
         ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - ACROSS_SEAT, how: 'desk', chair, turned: true, down: true, pulled });
       return;
@@ -125,7 +124,6 @@ export const workDesk = piece(
     if (deco === 'plant') F.plant({ put, x: x + 0.07, z: z - 0.3, y: F.DESK_TOP, size: 0.24 });
     if (deco === 'mug') G.mug({ put, x: x + 0.06 + (seat % 2) * 0.03, z: z - 0.14, y: F.DESK_TOP, n: seat });
     F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned, out: turned });
-    G.packed({ put, p, x, z, across: false });
     if (sits) ctx.places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned });
   },
 );

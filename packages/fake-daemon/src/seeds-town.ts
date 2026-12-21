@@ -75,7 +75,7 @@ function crowd(): typeof PEOPLE {
   );
 }
 
-/** Context use in percent, given in turn: a fresh session and each size of bag. */
+/** Context use in percent, given in turn: from a fresh session to one nearly full. */
 const CTX = [52, 18, 84, 4, 33, 67, 91, 24, 45, 7, 76, 60];
 
 /** The workspace whose office shows everything an office can; an agent's name there is this, a dot and its own word. */
@@ -180,7 +180,7 @@ export const TOWN_SEEDS: Record<string, Seed> = {
         since: at,
         tasks: [],
       };
-      // How full each context is, spread so every size of bag shows; none for one asleep.
+      // How full each context is, spread from fresh to nearly full; none for one asleep.
       const ctx_pct = state === 'closed' ? null : CTX[i % CTX.length];
       const view = { status, ctx_pct, ...(doing ? { doing: { text: doing, at } } : {}) };
       const task = name === OFFICE ? LEAD_TASK : null;

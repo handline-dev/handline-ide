@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@handline/app-core/shared';
-import { asksOf, cutTo, kindOf, loadOf, markOf, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
+import { asksOf, cutTo, kindOf, markOf, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
 import { POP_LETTERS, POP_MS, popsOf, saidOf, spoken, worded } from '#src/town/pops.ts';
 
@@ -102,11 +102,6 @@ describe("a person's card", () => {
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: 48 }, 120_400)).toBe('Context 120k (48%)');
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: 96 }, 1_240_000)).toBe('Context 1.2M (96%)');
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: null }, 500)).toBeNull();
-  });
-
-  it('packs no bag for a fresh session or no reading, and a heavier one as the context fills', () => {
-    expect([null, undefined, 0, 9.9].map(loadOf)).toEqual([0, 0, 0, 0]);
-    expect([10, 39, 40, 69, 70, 100, 140].map(loadOf)).toEqual([1, 1, 2, 2, 3, 3, 3]);
   });
 });
 

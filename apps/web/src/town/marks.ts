@@ -54,10 +54,6 @@ export function kindOf(p: Person, used?: number | null): string | null {
   return parts.length ? parts.join(' · ') : null;
 }
 
-/** How heavy the bag by a person's desk is, from how full its context is toward the point it starts a fresh session: none under
- *  10% (a fresh session, or no reading), then 1 to 3. */
-export const loadOf = (ctx: number | null | undefined): number => (ctx == null || ctx < 10 ? 0 : ctx < 40 ? 1 : ctx < 70 ? 2 : 3);
-
 export type At = { x: number; y: number };
 
 /** `text` in at most `most` letters, the last an ellipsis when it was longer. */
