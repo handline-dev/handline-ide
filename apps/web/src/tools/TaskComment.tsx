@@ -229,6 +229,7 @@ export function CommentBox({
         agent={box}
         commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
+        mentionPeople
         sendLabel={backing ? SEND_BACK.label : answering ? 'Answer' : undefined}
         onEmpty={
           passable && !backing && !lost

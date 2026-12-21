@@ -4,6 +4,7 @@ import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { askerName, pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core/requests';
 import type { HardDrive } from 'lucide-react';
 import {
+  AtSign,
   ListChecks,
   Lightbulb,
   MailWarning,
@@ -19,7 +20,7 @@ import { RowMenu, usePick, useRowBusy } from '#src/requests/RowMenu.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { agoOrDate, promptHead, runOutcome } from '@handline/app-core/shared';
+import { agoOrDate, isPersonKey, promptHead, runOutcome } from '@handline/app-core/shared';
 import { focusIn } from '#src/layout/focus.ts';
 import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
@@ -56,6 +57,8 @@ function turnIcon(p: PendingRequest): ReactNode {
 
 /** In Requests, what a row is about: a task, an account, or the warning's own thing. */
 function subjectIcon(p: PendingRequest): ReactNode {
+  // Asked by another person, by naming you.
+  if (p.task !== null && p.kind !== 'warning' && isPersonKey(p.agent)) return <AtSign size={16} className="text-muted" />;
   if (p.task !== null) return <ListChecks size={16} className="text-muted" />;
   if (p.source === 'proposal') return <Lightbulb size={16} className="text-muted" />;
   if (p.warning?.kind === 'login') return <UserRound size={16} className="text-warning" />;

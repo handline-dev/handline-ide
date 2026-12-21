@@ -1,4 +1,4 @@
-// Settings > People: each person with their @handle, role and devices, the invite links still open, and Add person.
+// Settings > People: each person with their @handle, where they are now, role, devices and what waits between you, the invite links still open, and Add person.
 import { Check, Copy, Ellipsis, Link2, Trash2, UserPlus, X } from 'lucide-react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -10,6 +10,7 @@ import { useCopy } from '#src/ui/copy.ts';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openAddPerson } from '#src/settings/AddPerson.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
+import { PersonPlace, RowWaits } from '#src/settings/PersonWaits.tsx';
 import { OwnPersonLine } from '#src/settings/OwnPersonLine.tsx';
 import { useNow } from '@handline/app-react';
 import { clockTime, day } from '@handline/app-core/shared';
@@ -20,9 +21,11 @@ import { YourGithub } from '#src/usage/GithubAccount.tsx';
 
 const ROW = 'flex items-center gap-3 border-b border-border py-2.5 text-sm';
 const NAME = 'flex min-w-0 flex-1 items-center gap-2';
-const ROLE_COL = 'w-24 shrink-0';
-const INFO_COL = 'w-36 shrink-0 text-muted';
-const ACTIONS = 'flex w-36 shrink-0 items-center justify-end gap-1';
+// A narrow window keeps the names: the devices and the handles go, then the role.
+const ROLE_COL = 'hidden w-24 shrink-0 @lg:block';
+const INFO_COL = 'hidden w-28 shrink-0 text-muted @2xl:block';
+const HANDLE = 'hidden truncate text-muted @2xl:inline';
+const ACTIONS = 'flex w-56 shrink-0 items-center justify-end gap-1';
 const ROLE = { owner: 'Owner', member: 'Member' } as const;
 
 const made = (iso: string, now: number) =>
@@ -55,7 +58,7 @@ function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnTy
       <OwnPersonLine
         p={p}
         row={ROW}
-        cols={{ role: ROLE_COL, info: INFO_COL, actions: ACTIONS }}
+        cols={{ role: ROLE_COL, info: INFO_COL, actions: ACTIONS, handle: HANDLE }}
         role={ROLE[p.role]}
         info={devicesWord(p.devices)}
         w={w}
@@ -64,13 +67,15 @@ function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnTy
   return (
     <li className={ROW}>
       <span className={NAME}>
-        <PersonFace name={p.display_name} />
+        <PersonFace name={p.display_name} here={p.here} />
         <span className="truncate font-medium">{p.display_name}</span>
-        {p.handle && <span className="truncate text-muted">@{p.handle}</span>}
+        {p.handle && <span className={HANDLE}>@{p.handle}</span>}
+        <PersonPlace p={p} />
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
       <span className={INFO_COL}>{devicesWord(p.devices)}</span>
       <span className={ACTIONS}>
+        <RowWaits p={p} />
         {owner ? (
           <Menu
             align="end"
@@ -103,8 +108,9 @@ function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<
         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-border text-muted">
           <Link2 size={14} />
         </span>
-        <span className="truncate">Invite link</span>
-        {p.invited_at && <span className="truncate text-muted">{made(p.invited_at, now)}</span>}
+        <span className="shrink-0">Invite link</span>
+        {p.invited_at && <span className={HANDLE}>{made(p.invited_at, now)}</span>}
+        <span className="truncate text-muted @2xl:hidden">{left}</span>
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
       <span className={INFO_COL}>{left}</span>
@@ -144,7 +150,7 @@ export function PeopleTab() {
       ) : q.isError ? (
         <LoadFailed what="people" error={q.error} retry={() => void q.refetch()} busy={q.isFetching} />
       ) : (
-        <ul className="border-t border-border">
+        <ul className="@container border-t border-border">
           {rows.map((p) => (
             <PersonLine key={p.key} p={p} owner={owner} w={w} />
           ))}

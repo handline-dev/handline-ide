@@ -45,6 +45,7 @@ export function Composer({
   placeholder,
   commands = [],
   mentionFirst,
+  mentionPeople,
   sendLabel,
   onEmpty,
   focusOn,
@@ -69,6 +70,8 @@ export function Composer({
   commands?: Command[];
   /** Agents the @ list offers first, in this order. */
   mentionFirst?: string[];
+  /** The @ list offers the other people too. */
+  mentionPeople?: boolean;
   /** A word on the send button beside its arrow (Answer while the box answers the founder's turn). */
   sendLabel?: string;
   /** Send with nothing written or going up runs this, with its label on the button, instead of staying disabled. */
@@ -97,7 +100,7 @@ export function Composer({
     if (takeFocus(agent)) box.current?.focus();
   }, [agent]);
   const talk = useHoldToTalk({ box, draft, setDraft });
-  const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, home: agent });
+  const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, people: mentionPeople, home: agent });
   const tag = useTagOf()(agent);
   const name = useNameOf()(agent);
   const word = tag === name ? tag : `helper ${tag}`;

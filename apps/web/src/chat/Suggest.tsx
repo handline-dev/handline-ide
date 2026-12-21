@@ -1,7 +1,8 @@
-// The message box's two lists: `@` at the end of the text offers agents to name, `/` at the start of the line offers the box's commands.
+// The message box's two lists: `@` at the end of the text offers agents (and, in a task's comment box, people) to name, `/` at the start of the line offers the box's commands.
 // Arrows move, Enter or Tab picks, Escape closes. A `/` line is never sent as words: it runs its command, or says there is none.
 import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
-import { AtSign, ChevronRight } from 'lucide-react';
+import { AtSign, ChevronRight, UserRound } from 'lucide-react';
+import { toRefs } from '@handline/app-core/shared';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 
 /** A `/` command: `takes` names its argument (`/assign <name>`); run gets what follows the name. */
@@ -20,18 +21,21 @@ const SLASH = /^\/(?<q>\w*)$/;
 const LINE = /^\/(?<name>\w+)(?:\s+(?<arg>.*))?$/;
 
 /** `first`: agents offered before the rest, in this order (a task's parties in its comment box). */
+/** `people`: the other people are offered too, by @handle, after `first`. */
 /** `home`: the agent whose box this is; an agent of another workspace is offered with that workspace's name. */
 export function useSuggest({
   draft,
   setDraft,
   commands,
   first = [],
+  people = false,
   home,
 }: {
   draft: string;
   setDraft: (v: string) => void;
   commands: Command[];
   first?: string[];
+  people?: boolean;
   home?: string;
 }) {
   const [shut, setShut] = useState<string | null>(null); // not kept: the text Escape closed it on, closed until the text changes
@@ -50,23 +54,35 @@ export function useSuggest({
     const i = first.indexOf(key);
     return i < 0 ? first.length : i;
   };
+  // A person is offered while their handle reads as them: an agent of the same name takes the word (app-core toRefs).
+  const others =
+    people && mention !== undefined
+      ? dir.people.filter((p) => p.handle && !p.removed && p.key !== dir.me && toRefs(dir, `@${p.handle}`) === `<@${p.key}>`)
+      : [];
+  const named = [
+    ...others.map((p) => ({ key: p.key, word: p.handle!, also: p.display_name, hint: p.display_name, person: true })),
+    ...agents.map((a) => ({
+      key: a.key,
+      word: nameOf(a.key),
+      also: '',
+      hint: homeSpace && a.workspace !== homeSpace ? (dir.workspaces.find((w) => w.key === a.workspace)?.name ?? a.workspace) : '',
+      person: false,
+    })),
+  ];
+  const begins = (n: { word: string; also: string }) => [n.word, n.also].some((w) => w.toLowerCase().startsWith(q));
   const all: Entry[] =
     mention !== undefined
-      ? agents
-          .map((a) => ({ a, word: nameOf(a.key) }))
-          // The parties first, then every other agent; a letter narrows both.
-          .filter(({ word }) => !q || starts(word, q))
-          .sort(
-            (x, y) =>
-              rank(x.a.key) - rank(y.a.key) || Number(!x.word.toLowerCase().startsWith(q)) - Number(!y.word.toLowerCase().startsWith(q)),
-          )
+      ? named
+          // The parties first, then the people, then every other agent; a letter narrows them all.
+          .filter((n) => !q || starts(n.word, q) || n.also.split(/\s+/).some((w) => starts(w, q)))
+          .sort((x, y) => rank(x.key) - rank(y.key) || Number(!begins(x)) - Number(!begins(y)))
           .slice(0, 8)
-          .map(({ a, word }) => ({
-            key: a.key,
+          .map(({ key, word, hint, person }) => ({
+            key,
             label: word,
-            hint: homeSpace && a.workspace !== homeSpace ? (dir.workspaces.find((w) => w.key === a.workspace)?.name ?? a.workspace) : '',
-            icon: <AtSign size={14} />,
-            // The word is what the composer shows; the send writes it as the agent's key (app-core toRefs).
+            hint,
+            icon: person ? <UserRound size={14} /> : <AtSign size={14} />,
+            // The word is what the composer shows; the send writes it as the key it names (app-core toRefs).
             pick: () => setDraft(draft.replace(/@[\w.-]*$/, `@${word} `)),
           }))
       : slash !== undefined
@@ -122,10 +138,12 @@ export function useSuggest({
     return true;
   };
 
+  const names = people ? 'People and agents' : 'Agents';
+  const listed = mention !== undefined ? names : 'Commands';
   const menu = entries.length > 0 && (
     <ul
       role="listbox"
-      aria-label={mention !== undefined ? 'Agents' : 'Commands'}
+      aria-label={listed}
       className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-60 overflow-auto rounded-lg border border-border bg-bg py-1 shadow-popover"
     >
       {entries.map((e, i) => (

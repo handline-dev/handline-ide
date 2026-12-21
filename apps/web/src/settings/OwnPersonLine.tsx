@@ -13,8 +13,8 @@ import type { PersonRow, usePeopleWrites } from '#src/settings/data/people.ts';
 import { uuid } from '#src/ui/uuid.ts';
 
 const MARK = 'inline-flex size-3.5 shrink-0';
-// The devices and actions columns with the gap between them (w-36 + gap-3 + w-36), so Owner stays where it is on the other rows.
-const WIDE = 'flex w-75 shrink-0 items-center justify-end gap-1';
+// The devices and actions columns with the gap between them (w-28 + gap-3 + w-56), so Owner stays where it is on the other rows.
+const WIDE = 'flex w-56 @2xl:w-87 shrink-0 items-center justify-end gap-1';
 
 /** Under your name: the provider's mark and the email, or that you are not signed in. */
 function AccountLine({ p }: { p: PersonRow }) {
@@ -108,7 +108,7 @@ export function OwnPersonLine({
   p: PersonRow;
   row: string;
   /** The list's column classes, so your row lines up with the others. */
-  cols: { role: string; info: string; actions: string };
+  cols: { role: string; info: string; actions: string; handle: string };
   role: string;
   info: string;
   w: ReturnType<typeof usePeopleWrites>;
@@ -118,11 +118,11 @@ export function OwnPersonLine({
   return (
     <li className={row}>
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <PersonFace name={p.display_name} you />
+        <PersonFace name={p.display_name} you here={p.here} />
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate font-medium">{p.display_name}</span>
-            {p.handle && <span className="truncate text-muted">@{p.handle}</span>}
+            {p.handle && <span className={cols.handle}>@{p.handle}</span>}
             <YouBadge />
           </span>
           <AccountLine p={p} />
