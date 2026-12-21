@@ -51,5 +51,5 @@ export * from '#src/proposal-answer.ts';
 export * from '#src/proposal-words.ts';
 export { secretOpen, secretValuesToSave } from '#src/secret-ask.ts';
 export * from '#src/chat-rows.ts';
-export * from '#src/drafts.ts';
+export { useDraft } from '#src/drafts.ts';
 export * from '#src/kept-files.ts';

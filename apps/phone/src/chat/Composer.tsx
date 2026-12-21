@@ -2,7 +2,7 @@ import { ArrowUp, Plus, RotateCw, Square, X } from 'lucide-react-native';
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useDraft } from '@handline/app-data';
-import { tellTooMany, useBox, usePictures } from '#src/chat/pictures.ts';
+import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 
@@ -30,7 +30,7 @@ interface Props {
 /** The box a person writes in: + for pictures, the words, and one round button. */
 export function Composer(p: Props) {
   const {
-    box: name,
+    box,
     placeholder,
     initial,
     onSend,
@@ -43,7 +43,6 @@ export function Composer(p: Props) {
     flush = false,
   } = p;
   const theme = useTheme();
-  const box = useBox(name);
   const [text, setText] = useDraft(box);
   const pictures = usePictures(box);
   useEffect(() => {

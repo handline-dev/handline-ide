@@ -55,14 +55,12 @@ const added = async (a: ImagePicker.ImagePickerAsset): Promise<Added> => {
   return { blob: new File([await blobAt(a.uri)], name, { type: mime }), name, mime, preview: a.uri };
 };
 
-/** The name a box's unsent words and pictures are kept under: agents and tasks are numbered alike in every cluster. */
-export const useBox = (box: string) => `${useData().daemon}/${box}`;
-
 /** Says that a message carries too many pictures. */
 export const tellTooMany = () => notice(atMost('images'));
 
-/** The pictures of the box `box` (useBox). */
-export function usePictures(box: string) {
+/** The pictures persisted for this composer and cluster. */
+export function usePictures(name: string) {
+  const box = `${useData().daemon}/${name}`;
   const up = useImageDrafts({ agent: box, onRefused: notice });
   const kept = entries.get(box) ?? new Map<number, string>();
   entries.set(box, kept);

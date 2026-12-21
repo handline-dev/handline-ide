@@ -5,7 +5,6 @@ import { foundersTurn, openAsks, SEND_BACK, turnReply } from '@handline/app-core
 import { useDraft, useNameOf, usePendingVerdicts, useVerdictPress, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
-import { useBox } from '#src/chat/pictures.ts';
 import { Composer } from '#src/chat/Composer.tsx';
 import { unanswered } from '#src/keptAnswers.ts';
 import { Button, RoundButton } from '#src/ui/Button.tsx';
@@ -106,8 +105,7 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
   const me = useMe();
   const wordsOf = useWords();
   const box = `task:${t.id}`;
-  const keptIn = useBox(box);
-  const [, setDraft] = useDraft(keptIn);
+  const [, setDraft] = useDraft(box);
   const add = useWrite('task.comment.add', String(t.id));
   const read = useWrite('inbox.mark_read', String(t.id)); // goes after the comment
   const send = (text: string, ids: string[]) => {

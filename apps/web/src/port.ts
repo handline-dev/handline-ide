@@ -15,6 +15,7 @@ const listen = (on: [string, () => void][]) => {
 };
 
 export const webPort: Port = {
+  legacyDraftKey: /^(.+):(proposal:\d+)$/,
   kept: { read, write },
   files: { put: putFile, get: getFile, drop: dropFile, keys: fileKeys },
   picture: (file: FileData) => {

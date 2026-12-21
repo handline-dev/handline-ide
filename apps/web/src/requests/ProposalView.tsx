@@ -1,6 +1,6 @@
 // An HR proposal read whole: what it does, who asked and why, each change, and Allow or Deny while it waits on the founder.
 import { Refs } from '#src/ui/refs.tsx';
-import { useData, useDraft, usePending, useProposals, useProposalWords, useRequests } from '@handline/app-data';
+import { useDraft, usePending, useProposals, useProposalWords, useRequests } from '@handline/app-data';
 import { NoteBox } from '#src/requests/NoteBox.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
@@ -16,14 +16,13 @@ import { ByComment, byComment } from '#src/requests/ByComment.tsx';
 const END_ICON: Partial<Record<RunOutcome['mark'], LucideIcon>> = { ok: Check, running: Check, denied: X };
 
 export function ProposalView({ id }: { id: number }) {
-  const { daemon } = useData();
   const words = useProposalWords();
   const list = useProposals();
   const answers = useWorktreeAnswers();
   const p = list.data?.proposals.find((x) => x.id === id);
   // The answer buttons are the row's own, from the founder's turn for this proposal; once answered, a run says how it stands in its card instead.
   const turn = useRequests().turn.find((x) => x.source === 'proposal' && x.id === String(id));
-  const [draft, setDraft] = useDraft(`${daemon}:proposal:${id}`);
+  const [draft, setDraft] = useDraft(`proposal:${id}`);
   const answering = usePending('proposal.decide').some((w) => w.proposal === id);
   const end = p && p.kind !== 'run' ? runOutcome(p) : null;
   if (!list.data)

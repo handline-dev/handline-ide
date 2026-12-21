@@ -69,6 +69,7 @@ export const leaveNow = () => leaving.forEach((run) => run());
 const EXTENSIONS: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a' };
 
 export const phonePort: Port = {
+  legacyDraftKey: /^([a-f0-9]{16})\/(.+)$/,
   kept: { read, write },
   files: {
     put: async (key, blob) => {
