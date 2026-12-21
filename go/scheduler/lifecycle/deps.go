@@ -234,7 +234,7 @@ type Manager struct {
 	UnpassLoad func(agent string)
 	// FreshOwed is whether agent's wake starts a new session rather than resume the one that closed its last task (tick.FreshOwed);
 	// cacheGone is whether that session's prompt cache has run out. Nil is never.
-	FreshOwed func(q db.Q, agent string, cacheGone bool) (bool, error)
+	FreshOwed func(q db.Q, agent string, cacheGone bool, largeContext func() bool) (bool, error)
 
 	Locks *AgentLocks // shared with Spawns, so a spawn and a wake take the same lock; made on first use when nil
 	once  sync.Once

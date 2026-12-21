@@ -205,7 +205,12 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	lc.Env.LoadHeld = gate.Held
 	lc.Env.Paused = startsHeld
 	lc.Env.FreshHeld = func(q db.Q, agent string, rid int64) (bool, error) {
-		return tick.FreshHeld(q, agent, rid, lifecycle.TriggersApply)
+		return tick.FreshHeld(q, agent, rid, lifecycle.TriggersApply, func() bool {
+			tu := tickUsage{p: p, u: uenv, roster: roster}
+			reading, _ := tu.AccountReading(q, agent)
+			st := tu.ReadForAgent(agent, reading.Account)
+			return st.TrustedCtxUsed != nil && *st.TrustedCtxUsed >= lifecycle.ResumeMaxContext
+		})
 	}
 	lc.Env.ActNow = p.ActNow
 	lc.Env.Subagents = func(agent string) (int, int64) {

@@ -48,26 +48,6 @@ func InHand(q Q, agent string, tid int64) (bool, error) {
 	return n > 0, err
 }
 
-// sessionTaskKinds are the events an agent writes under its own key that name a task it worked: filed, started, commented, turned, readied,
-// blocked, edited, handed a seat or marked done. The ones the daemon writes under the owner's key (task_unblocked, released_at_done,
-// task_end_told) are not among them.
-const sessionTaskKinds = "'task_new', 'task_request', 'task_start', 'task_begin', 'comment_add', 'task_turn_push', 'task_turn_ask', 'task_ready', " +
-	"'block_task', 'edit_task', 'agent.hired', 'mark_task_done'"
-
-// SessionTies is what ties task tid to agent's session, which began at since and closed task prev last (0: none). ours: agent worked
-// tid at since or later (an event of sessionTaskKinds naming it under agent's key, or a handoff of it with agent as the sender), or tid
-// had prev as a blocker. talked: a person talked with agent's session, by a chat message of theirs or a comment of theirs told to it,
-// delivered to it at since or later (a command run beside it is never delivered to it).
-func SessionTies(q Q, agent string, tid, prev, since int64) (ours, talked bool, err error) {
-	err = q.QueryRow("SELECT EXISTS(SELECT 1 FROM events WHERE ts >= ?3 AND "+eventTask+" = ?2 AND (agent = ?1 AND kind IN ("+sessionTaskKinds+") "+
-		"OR kind = 'task_handoff' AND json_extract(payload, '$.from') = ?1)) "+
-		"OR EXISTS(SELECT 1 FROM task_blocks WHERE task_id = ?2 AND blocks_on = ?4), "+
-		"EXISTS(SELECT 1 FROM requests WHERE target = ?1 AND kind = 'say' AND delivered_at >= ?3 AND "+actor.PersonSQL("requester")+") "+
-		"OR EXISTS(SELECT 1 FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id JOIN requests r ON r.id = t.request_id "+
-		"WHERE t.reader = ?1 AND r.delivered_at >= ?3 AND "+actor.PersonSQL("m.author")+")", agent, tid, since, prev).Scan(&ours, &talked)
-	return ours, talked, err
-}
-
 // ReadsDoing is whether the task has been sent to its owner, or it was begun on a founder message (TaskFacts.Asked).
 func ReadsDoing(q Q, tid int64) (bool, error) {
 	t, err := GetTask(q, tid)

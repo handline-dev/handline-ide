@@ -11,7 +11,7 @@ import (
 
 // FreshKind is the kind a handoff before an unrelated next task carries (FreshDue): not a wall and not a full context, so it parks for
 // no time and wakes at once.
-const FreshKind = "task_done"
+const FreshKind = states.FreshTaskKind
 
 // cacheLive is the prompt cache of an open session: in use, so never run out.
 const cacheLive = false
@@ -21,18 +21,18 @@ const cacheLive = false
 // its queue (restarts). A task that only waits (blocked, or on another's turn) is not in progress. A level read from the record, never
 // an edge: due on every tick until a handoff or a new session comes after the close; the delivery holds the head while it is due
 // (FreshHeld), so the task goes to the new session.
-func FreshDue(q db.Q, agent string, row *db.AgentState) bool {
-	return row != nil && !closedAt(row) && freshOwed(q, agent, cacheLive)
+func FreshDue(q db.Q, agent string, row *db.AgentState, largeContext func() bool) bool {
+	return row != nil && !closedAt(row) && freshOwed(q, agent, cacheLive, largeContext)
 }
 
 // FreshOwed is FreshDue for a closed agent's wake: the wake starts the new session rather than resume the one that closed the task.
 // cacheGone is whether the closed session's prompt cache has run out (the wake's own reading).
-func FreshOwed(q db.Q, agent string, cacheGone bool) (owed bool, err error) {
-	err = guard(func() { owed = freshOwed(q, agent, cacheGone) })
+func FreshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) (owed bool, err error) {
+	err = guard(func() { owed = freshOwed(q, agent, cacheGone, largeContext) })
 	return owed, err
 }
 
-func freshOwed(q db.Q, agent string, cacheGone bool) bool {
+func freshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) bool {
 	began := sessionBegan(q, agent)
 	doneBound, handoffBound := "", ""
 	args := []any{agent}
@@ -65,14 +65,14 @@ func freshOwed(q db.Q, agent string, cacheGone bool) bool {
 		prev = must(db.GetTask(q, last.Int64))
 	}
 	from := sessionFrom(q, agent, cmp.Or(began.Int64, closed))
-	return restartsFor(q, agent, prev, head.ID, from, cacheGone)
+	return restartsFor(q, agent, prev, head.ID, from, cacheGone, largeContext)
 }
 
 // restartsFor is whether agent's session, which began at from and worked task prev last, ends before request rid: rid carries a task
 // of agent's that restarts says the session does not go on into.
-func restartsFor(q db.Q, agent string, prev *db.Task, rid, from int64, cacheGone bool) bool {
+func restartsFor(q db.Q, agent string, prev *db.Task, rid, from int64, cacheGone bool, largeContext func() bool) bool {
 	for _, next := range must(db.TasksForRequest(q, rid)) {
-		if next.Acting == agent && restarts(q, agent, prev, next, from, cacheGone) {
+		if next.Acting == agent && restarts(q, agent, prev, next, from, cacheGone, largeContext) {
 			return true
 		}
 	}
@@ -81,10 +81,8 @@ func restartsFor(q db.Q, agent string, prev *db.Task, rid, from int64, cacheGone
 
 // restarts is the one answer to whether agent's session, which began at from, ends at the close of task prev before task next rather
 // than carry on to its context limit: next is not the session's (related to prev, waiting on prev, or worked by agent since from), and
-// no person talked with the session, so only agents
-// gave it its work. A session a person talked with ends only at its context limit, whatever comes next, unless it is closed and its
-// prompt cache has run out (cacheGone): then its resume would read it all again, and a fresh start is the cheaper one.
-func restarts(q db.Q, agent string, prev, next *db.Task, from int64, cacheGone bool) bool {
+// either no person talked with the session, its cache ran out, or its context is large and nobody spoke since it took prev.
+func restarts(q db.Q, agent string, prev, next *db.Task, from int64, cacheGone bool, largeContext func() bool) bool {
 	if related(prev, next) {
 		return false
 	}
@@ -92,8 +90,14 @@ func restarts(q db.Q, agent string, prev, next *db.Task, from int64, cacheGone b
 	if prev != nil {
 		prevID = prev.ID
 	}
-	ours, talked := must2(db.SessionTies(q, agent, next.ID, prevID, from))
-	return !ours && (cacheGone || !talked)
+	ours, spokenAt, takenAt := must3(db.SessionTies(q, agent, next.ID, prevID, from))
+	if ours {
+		return false
+	}
+	if cacheGone || !spokenAt.Valid {
+		return true
+	}
+	return takenAt.Valid && spokenAt.Int64 < takenAt.Int64 && largeContext != nil && largeContext()
 }
 
 // sessionBegan is the later of agent's last handoff and its last session start, a resume included. A compaction's SessionStart is not
@@ -119,13 +123,13 @@ func sessionFrom(q db.Q, agent string, fallback int64) int64 {
 // and its session ends before rid's task (restarts), so it waits for the fresh session that follows that task's end. Only while the tick can hand the
 // agent off (applies is the tick's TriggersApply, and the agent is not stalled) and no context compact is due, which goes first. A failure
 // is the error.
-func FreshHeld(q db.Q, agent string, rid int64, applies func(*db.AgentState) bool) (held bool, err error) {
+func FreshHeld(q db.Q, agent string, rid int64, applies func(*db.AgentState) bool, largeContext func() bool) (held bool, err error) {
 	err = guard(func() {
 		row := must(db.GetAgentState(q, agent))
 		if row == nil || !applies(row) || row.State == states.Stalled || must(db.CompactDueSince(q, agent)) != 0 {
 			return
 		}
-		held = FreshDue(q, agent, row) || behindUnrelatedWork(q, agent, rid)
+		held = FreshDue(q, agent, row, largeContext) || behindUnrelatedWork(q, agent, rid, largeContext)
 	})
 	return held, err
 }
@@ -133,7 +137,7 @@ func FreshHeld(q db.Q, agent string, rid int64, applies func(*db.AgentState) boo
 // behindUnrelatedWork: agent's current task is in progress and rid carries a task of agent's that the session ends before (restarts). A person's request (the
 // founder's answer on a task) is never held behind it. It lasts while the session is open: a closed agent holding its task resumes and is
 // told.
-func behindUnrelatedWork(q db.Q, agent string, rid int64) bool {
+func behindUnrelatedWork(q db.Q, agent string, rid int64, largeContext func() bool) bool {
 	if !inProgress(q, agent) {
 		return false
 	}
@@ -142,7 +146,7 @@ func behindUnrelatedWork(q db.Q, agent string, rid int64) bool {
 	}
 	tid, _ := must2(db.CurrentTask(q, agent))
 	cur := must(db.GetTask(q, tid))
-	return restartsFor(q, agent, cur, rid, sessionFrom(q, agent, sessionBegan(q, agent).Int64), cacheLive)
+	return restartsFor(q, agent, cur, rid, sessionFrom(q, agent, sessionBegan(q, agent).Int64), cacheLive, largeContext)
 }
 
 // inProgress: the agent's current task is open, its own to act on, waits on nothing, and in its hand (db.InHand). A done or a new task

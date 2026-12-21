@@ -51,6 +51,10 @@ const (
 	// CompactAskedKind is the event session.compact writes: the tick hands the agent off as for a full context until a handoff or a new
 	// session comes after it.
 	CompactAskedKind = "compact_asked"
+	// FreshTaskKind marks a fresh session after a finished task.
+	FreshTaskKind = "task_done"
+	// ResumeMaxContext is the context size at which a cold resume costs more than a fresh start.
+	ResumeMaxContext = 120_000
 )
 
 // WeekLine is line, the percent of its week at which an account is left for another, or MoveBeforeWeekPct when none was given.

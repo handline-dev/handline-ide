@@ -604,7 +604,7 @@ func (m *Manager) moveFailed(agent, to, why string) {
 
 // ResumeMaxContext is the most context a resume the prompt cache cannot serve is worth: its first turn reads it all again once, still
 // quicker back to work than a fresh start finding its way from the handoff. Past it, a fresh start with the handoff.
-const ResumeMaxContext = 120_000
+const ResumeMaxContext = states.ResumeMaxContext
 
 // carried is the session a wake past the cache, or a move, resumes: "" when its context is past ResumeMaxContext. An unread size is not
 // too big: a resume of a transcript that is not there fails, and the fresh start after it has the handoff.
@@ -653,15 +653,18 @@ func (m *Manager) wakeCause(agent string, row *db.AgentState, movedTo string) st
 		}
 		return at
 	}
-	parkedFor := func() any {
+	var parkedFor any
+	if at("park") >= 0 {
 		_, p, _ := must3(db.LastEvent(m.Q, agent, "park"))
-		return p["kind"]
+		parkedFor = p["kind"]
 	}
 	switch fresh := at("fresh_close"); {
 	case fresh >= 0:
 		return "fresh close"
-	case at("park") >= 0 && parkedFor() == "context":
+	case parkedFor == "context":
 		return "context_full"
+	case parkedFor == states.FreshTaskKind:
+		return states.FreshTaskKind
 	case at(IdleCloseKind) >= 0:
 		return "idle_close"
 	}

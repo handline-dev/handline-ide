@@ -27,7 +27,7 @@ func TestTheDeliveryAndTheWakeAskWhetherANextTaskWaitsForAFreshSession(t *testin
 	if _, err := p.db.Exec("UPDATE agent_state SET closed_at = 200 WHERE agent = 'bob'"); err != nil {
 		t.Fatal(err)
 	}
-	if owed, err := p.LC.Manager.FreshOwed(p.db, "bob", cacheServes); !owed || err != nil {
+	if owed, err := p.LC.Manager.FreshOwed(p.db, "bob", cacheServes, nil); !owed || err != nil {
 		t.Fatalf("owed %v, %v", owed, err)
 	}
 }

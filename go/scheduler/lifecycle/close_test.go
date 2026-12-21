@@ -320,7 +320,7 @@ func TestAColdSessionIsClosedBeforeWorkOnlyWhenItsWakeWouldStartFresh(t *testing
 		sessionUp(m, tm)
 		d.head = &db.Request{ID: 7, Requester: "human"}
 		m.Handoff = fakeHandoff{ctx: c.ctx, full: c.full}
-		m.FreshOwed = func(db.Q, string, bool) (bool, error) { return c.nextTask, nil }
+		m.FreshOwed = func(db.Q, string, bool, func() bool) (bool, error) { return c.nextTask, nil }
 		if c.toolMoved {
 			m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
 		}
@@ -497,6 +497,7 @@ func TestAWakeNobodyGaveACauseSaysWhatEndedTheLastSession(t *testing.T) {
 		{"plain", "wake", nil},
 		{"fresh", "fresh close", []db.KV{{K: "fresh_close"}}},
 		{"full", "context_full", []db.KV{{K: "park", V: "context"}}},
+		{"task", "task_done", []db.KV{{K: "park", V: states.FreshTaskKind}}},
 		{"walled", "wake", []db.KV{{K: "park", V: "usage"}}},
 		{"idle", "idle_close", []db.KV{{K: IdleCloseKind}}},
 	} {

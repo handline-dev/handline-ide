@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 )
 
 // Why a closed agent's wake starts a new session though one was recorded.
@@ -54,6 +55,7 @@ func (m *Manager) takeHandoffOwed(agent string, row *db.AgentState) *db.AgentSta
 // mover decided, and on its new account its cache serves nothing, so nothing else is asked.
 func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, restartFresh, warm bool, note noteOwed) start {
 	s := start{Session: row.ResumeSession.String, Warm: warm}
+	largeContext := func() bool { return m.carried(agent, s.Session) == "" }
 	if note.owes && note.kind == "context" {
 		s.Cause = "context_full"
 	}
@@ -68,9 +70,9 @@ func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, re
 	case s.Session == "":
 	case m.Handoff.ContextFull(m.Q, agent, s.Session):
 		s.Why, s.Cause = freshContext, "context_full"
-	case !warm && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent, m.cacheExpiredAt(agent, s.Session, m.now()))):
-		s.Why = freshNextTask
-	case !warm && m.cacheExpiredAt(agent, s.Session, m.now()) && m.carried(agent, s.Session) == "":
+	case !warm && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent, m.cacheExpiredAt(agent, s.Session, m.now()), largeContext)):
+		s.Why, s.Cause = freshNextTask, states.FreshTaskKind
+	case !warm && m.cacheExpiredAt(agent, s.Session, m.now()) && largeContext():
 		s.Why = freshTooBig
 	}
 	if s.Why != "" {

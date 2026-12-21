@@ -29,7 +29,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		{name: "restart fresh", session: "s", restartFresh: true, full: true, why: freshRestart},
 		{name: "handoff owed", session: "s", noteWait: true, full: true, why: freshHandoff, cause: "context_full"},
 		{name: "context full", session: "s", full: true, owed: true, why: freshContext, cause: "context_full"},
-		{name: "next task", session: "s", owed: true, ctx: big, why: freshNextTask},
+		{name: "next task", session: "s", owed: true, ctx: big, why: freshNextTask, cause: states.FreshTaskKind},
 		{name: "too big to read", session: "s", ctx: big, why: freshTooBig},
 		{name: "warm keeps a big one", session: "s", warm: true, owed: true, ctx: big},
 		{name: "a move carries it", session: "s", full: true, owed: true, ctx: big, movedTo: "b"},
@@ -39,7 +39,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 	} {
 		m, _, _ := newManager(t)
 		m.Handoff = fakeHandoff{full: c.full, ctx: c.ctx}
-		m.FreshOwed = func(db.Q, string, bool) (bool, error) { return c.owed, nil }
+		m.FreshOwed = func(db.Q, string, bool, func() bool) (bool, error) { return c.owed, nil }
 		if c.tool {
 			m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
 		}

@@ -1361,7 +1361,7 @@ func TestAWakeOwedAFreshSessionDoesNotResume(t *testing.T) {
 	}{{false, false, true}, {true, false, false}, {true, true, true}} {
 		m, d, tm := newManager(t)
 		d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
-		m.FreshOwed = func(db.Q, string, bool) (bool, error) { return c.owed, nil }
+		m.FreshOwed = func(db.Q, string, bool, func() bool) (bool, error) { return c.owed, nil }
 		db.SetTerminal(m.Q, "a", "t1", "/wt")
 		db.SetClosed(m.Q, "a", "sess-1")
 		db.AddEvent(m.Q, "a", "Stop")
