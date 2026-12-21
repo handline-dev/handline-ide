@@ -18,7 +18,7 @@ const VENDOR_NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex' }
 export const addTitle = (vendor: string) => `Add your ${VENDOR_NAME[vendor] ?? vendor} account`;
 
 /** `adding`: the title when the account is new; one that exists is named in it. `machine`: the node the login runs on, the daemon's own
- *  when left out. */
+ *  when left out; the title names it when it is another device. */
 type AccountLogin = { account: string; started: Started; adding?: string; machine?: string };
 
 /** An AI account's login, started with account.login: the dialog closes once the login ends. */
@@ -28,9 +28,9 @@ export function openAccountSteps(login: AccountLogin) {
 }
 
 /** A GitHub connection, started with github.connect: the dialog closes once github.list says the login ended. */
-export function openGithubSteps(title: string, started: Started) {
+export function openGithubSteps({ started, machine }: { started: Started; machine?: string }) {
   window.open(started.url, '_blank', 'noopener,noreferrer');
-  void openModal<true>((close) => <GithubSteps title={title} started={started} close={close} />);
+  void openModal<true>((close) => <GithubSteps started={started} machine={machine} close={close} />);
 }
 
 type EndState = 'waiting' | 'code_sent' | 'done' | 'failed' | 'cancelled' | undefined;
@@ -54,20 +54,19 @@ function useLoginEnd(state: EndState, close: Close<true>, { cancel, stay = false
   }, [state, close, stay]);
 }
 
-/** The name of the device a login runs on; none on the one the app runs on. */
-function useOtherDevice(machine?: string): string | undefined {
+/** ` on <device>` for a login that runs on another device than the app; nothing on the app's own. */
+function useOnDevice(machine?: string): string {
   const machines = useMachines();
   const nodes = useRead('node.status', {}).data?.nodes;
   const at = nodes?.find((n) => (machine ? n.id === machine : n.self));
-  return at && !machines.self(at.id) ? at.name : undefined;
+  return at && !machines.self(at.id) ? ` on ${at.name}` : '';
 }
 
 function AccountSteps({ account, started, adding, machine, close }: AccountLogin & { close: Close<true> }) {
   const sendCode = useWrite('account.login_code', account);
   const cancel = useWrite('account.login_cancel', account);
   const added = useAccounts().data?.accounts.find((x) => x.name === account);
-  const device = useOtherDevice(machine);
-  const title = adding ?? `Log in to ${added?.label ?? account}${device ? ` on ${device}` : ''}`;
+  const title = (adding ?? `Log in to ${added?.label ?? account}`) + useOnDevice(machine);
   const row = added?.login;
   const login = row?.login_id === started.login_id ? row : undefined;
   // Asked once the login ends, while the account's person has no placement of their own; kept up until they answer.
@@ -105,7 +104,8 @@ function AccountSteps({ account, started, adding, machine, close }: AccountLogin
   );
 }
 
-function GithubSteps({ title, started, close }: { title: string; started: Started; close: Close<true> }) {
+function GithubSteps({ started, machine, close }: { started: Started; machine?: string; close: Close<true> }) {
+  const title = `Add your GitHub account${useOnDevice(machine)}`;
   const cancel = useWrite('github.connect_cancel');
   const row = useGithub().data?.login;
   const login = row?.login_id === started.login_id ? row : undefined;

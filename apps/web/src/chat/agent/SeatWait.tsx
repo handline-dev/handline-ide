@@ -41,7 +41,7 @@ function AddSeatAccount({ agent }: { agent: AgentView }) {
       // One added before, its login cancelled or failed, is logged in rather than another added.
       const account = seat?.account ?? (await add.mutateAsync({ vendor })).account;
       const started = await login.mutateAsync({ account, ...(machine ? { machine } : {}) });
-      openAccountSteps({ account, started, adding: title });
+      openAccountSteps({ account, started, adding: title, machine });
     } catch {
       // The write has told the refusal.
     }

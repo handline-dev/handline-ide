@@ -17,7 +17,7 @@ export function useConnectGithub({ machine }: { machine?: string } = {}) {
   const start = async () => {
     try {
       if (waiting?.state === 'waiting') await cancel.mutateAsync({ login_id: waiting.login_id });
-      openGithubSteps('Add your GitHub account', await connect.mutateAsync(machine ? { machine } : {}));
+      openGithubSteps({ started: await connect.mutateAsync(machine ? { machine } : {}), machine });
     } catch {
       // The write has told the refusal.
     }
