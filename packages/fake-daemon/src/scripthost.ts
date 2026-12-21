@@ -19,6 +19,7 @@ interface Hub {
 }
 
 export const scriptHost = (d: Hub): Host => ({
+  boardSay: (agent, body) => d.chat.seed(agent, { from: 'sys', to: agent, body }),
   iso: () => d.iso(),
   tasks: d.tasks,
   context: d.context,

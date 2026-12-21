@@ -205,13 +205,16 @@ export class TaskVerbs extends TaskComments {
   }
   /** As the daemon: run proposal `pid`'s turn on `task` comes off with its answer (Allow, Deny or a withdraw) and the task goes back to
    * its agent; under another turn it just goes. */
-  endRunTurn(task: number, pid: number): void {
+  endRunTurn(task: number, pid: number): string | undefined {
     const t = this.rows.find((r) => r.id === task);
     const turns = t?.turns ?? [];
     const at = turns.map((u) => u.on_pass === 'run' && u.evidence === runEvidence(pid)).lastIndexOf(true);
     if (!t || at < 0) return;
-    if (at === turns.length - 1) this.give(t);
-    else this.change(t, { turns: turns.filter((_, i) => i !== at) });
+    if (at === turns.length - 1) {
+      this.give(t);
+      return turns[at].by;
+    }
+    this.change(t, { turns: turns.filter((_, i) => i !== at) });
   }
   /** The founder's turn on top goes back to whoever pushed it. */
   private give(t: Row): void {

@@ -3,6 +3,7 @@
 import { Failure, invalidParams } from '#src/errors.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskVerbs } from '#src/taskverbs.ts';
+import { agentOf } from '#src/tempview.ts';
 
 export class TaskReviews extends TaskVerbs {
   private readyTask(p: Record<string, unknown>): Row & { review: NonNullable<Row['review']> } {
@@ -19,9 +20,19 @@ export class TaskReviews extends TaskVerbs {
     return t as Row & { review: NonNullable<Row['review']> };
   }
 
-  ok(p: Record<string, unknown>): string {
+  ok(p: Record<string, unknown>, person: string): string {
+    if (p.note != null && typeof p.note !== 'string') throw invalidParams('note is text', 'note');
     const t = this.readyTask(p);
     const to = t.review.land_by;
+    const note = p.note?.trim();
+    if (note) {
+      this.images({ text: note, was: '', field: 'note', agent: false });
+      const finisher = agentOf(this.host.sessions, t.turns?.at(-1)?.by ?? t.to);
+      const comment = this.addComment(t, { author: person, text: note });
+      const body = `T${t.id} approved by <@${person}> (comment ${comment.id}): ${note}`;
+      const request = this.host.script.boardSay(finisher, body);
+      comment.readers = [{ agent: finisher, request, state: 'read', at: comment.at }];
+    }
     const handoffLog = [...(t.handoffLog ?? []), { at: this.now(), who: `human → ${to}`, text: 'Approved (the founder).' }];
     const turnLog = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${t.to}`, text: '', turn: 'pop' as const }];
     this.change(t, { turns: t.turns?.slice(0, -1), acting: to, to, handoffLog, turnLog, review: { ...t.review, ready: false, ok: true } });

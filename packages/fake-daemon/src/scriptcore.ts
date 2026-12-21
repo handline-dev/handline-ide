@@ -3,6 +3,7 @@
 import type { Actor, Caller, HangPlace, Notifications, Prompt, Proposal, TerminalRun, Timestamp, Topic } from '@handline/contract';
 import { FakeProposals } from '#src/proposals.ts';
 import type { FakeAgentContext } from '#src/agentcontext.ts';
+import type { FakeTasks } from '#src/tasks.ts';
 import { BANNER, PROMPT_LINES } from '#src/fixtures.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { outputFor, snapshotOf } from '#src/bytes.ts';
@@ -11,13 +12,14 @@ import { promptTitle } from '#src/promptrows.ts';
 import { row, tid, view, visible, type Session, type TaskCounter } from '#src/session.ts';
 
 export interface Host {
+  boardSay(agent: string, body: string): number;
   context: FakeAgentContext;
   iso(): Timestamp;
   /** Hangs what an allowed hang proposal asked for in its office: why it cannot, or null. */
   hang(p: Proposal, place?: HangPlace): string | null;
   previewHang(p: Proposal): Proposal;
   /** The tasks, and the turn a run proposal on one is, which its answer takes off. */
-  tasks: TaskCounter & { endRunTurn(task: number, pid: number): void };
+  tasks: TaskCounter & Pick<FakeTasks, 'endRunTurn'>;
   sessions(): Map<string, Session>;
   /** A session's state changed from `from` (it is `s.state` now). */
   moved(s: Session, from: string): void;
@@ -52,6 +54,10 @@ export class ScriptCore {
   constructor(host: Host) {
     this.host = host;
     this.proposals = new FakeProposals(host, this.shells);
+  }
+
+  boardSay(agent: string, body: string): number {
+    return this.host.boardSay(agent, body);
   }
 
   record({ s, kind, value, actor }: { s: Session; kind: 'text' | 'key'; value: string; actor: string }) {

@@ -8,7 +8,7 @@ import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER, PEOPLE } from '#src/names.ts';
 import { refuseApprove, SECRET_ASK_HANDLERS, withKept } from '#src/secret-asks.ts';
 import { HANG_PLACE_CHANGED } from '#src/officehang.ts';
-import { closeWindow, proposalRun } from '#src/runwindows.ts';
+import { closeWindow, proposalRun, runEvidence } from '#src/runwindows.ts';
 
 const WAITING = new Set(['open']);
 /** A run window's session: no agent's, as the window is the person's. */
@@ -27,6 +27,7 @@ const RUN_FX = {
 /** A proposal as its events carry it: without its changes, whole file texts, which are proposal.list's alone. */
 const told = ({ changes: _, ...p }: Proposal): Proposal => p;
 const digest = (p: Proposal) => `d:${p.id}:${p.diff.length}:${p.reason ?? ''}`;
+const withApprovalNote = (text: string, note?: string) => (note ? `${text}\n\nOwner's note: ${note}` : text);
 
 export class FakeProposals {
   readonly proposals: Proposal[] = [];
@@ -68,8 +69,21 @@ export class FakeProposals {
     if (!WAITING.has(state)) this.host.emit('for_you', 'for_you.closed', { title: p.title, data: { kind: 'proposal', id: String(p.id) } });
   }
   /** Run proposal p was answered or withdrawn: the turn it put on its task comes off and the task goes back to its agent, as the daemon. */
-  endRunTurn(p: Proposal) {
-    if (p.kind === 'run' && p.task) this.host.tasks.endRunTurn(p.task, p.id);
+  endRunTurn(p: Proposal, text = ''): boolean {
+    if (p.kind !== 'run' || !p.task) return false;
+    const agent = this.host.tasks.endRunTurn(p.task, p.id);
+    if (agent && text) this.host.boardSay(agent, text);
+    return agent !== undefined;
+  }
+  tellProposer(p: Proposal, text: string, note?: string): void {
+    if (note && p.requested_by && this.host.sessions().has(p.requested_by))
+      this.host.boardSay(p.requested_by, withApprovalNote(`proposal ${runEvidence(p.id)} ${text}`, note));
+  }
+  approved(p: Proposal, note?: string): void {
+    this.settle({ p, state: 'approved', note });
+    const said = p.kind === 'run' && p.run ? this.startRun(p, p.run) : 'Decided.';
+    const text = `T${p.task} is your turn again: <@${OWNER}> allowed your run proposal ${runEvidence(p.id)} (${said}); its end comes to you`;
+    if (!this.endRunTurn(p, withApprovalNote(text, note))) this.tellProposer(p, `applied: ${said}`, note);
   }
   /** Makes what approving `p` changes, as far as the fake does: why it cannot be made, or null. */
   apply(p: Proposal, place?: HangPlace): string | null {
@@ -163,7 +177,7 @@ export class FakeProposals {
     });
   }
   /** An allowed command runs in its own window, which shows the command and waits at a prompt, as one that asks for a password. */
-  startRun(p: Proposal, run: NonNullable<Proposal['run']>): void {
+  startRun(p: Proposal, run: NonNullable<Proposal['run']>): string {
     const terminal = `%prun${p.id}`;
     this.shells.set(terminal, {
       ...newSession(RUN_FX, this.host.iso()),
@@ -171,6 +185,7 @@ export class FakeProposals {
     });
     p.run = { ...run, state: 'running', terminal, started: this.host.iso() };
     this.shells.get(terminal)!.run = proposalRun(p, this.host.iso()) ?? undefined;
+    return `its command runs in window ${terminal}; you are told how it ends`;
   }
   /** proposal.stop: the run's window is closed and the run ends stopped. */
   stop(p: Proposal, run: NonNullable<Proposal['run']>): void {
@@ -244,6 +259,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     const book = script.proposals;
     const prop = book.find(p.proposal);
     if (p.decision !== 'approve' && p.decision !== 'reject') throw badRequest('decision is approve or reject', 'decision');
+    if (p.note != null && typeof p.note !== 'string') throw badRequest('note is text', 'note');
     // As the daemon: an approve names the subject the list showed (checked before the state), a reject needs nothing more.
     if (p.subject != null && typeof p.subject !== 'string') throw badRequest('subject is the digest proposal.list showed', 'subject');
     if (p.decision === 'approve' && !p.subject) throw badRequest('an approve names the subject proposal.list showed', 'subject');
@@ -255,7 +271,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', `proposal ${prop.id} changed after you read it: read it again before approving`, book.view(prop));
     const hangPlace = checkedHangPlace(p.hang_place, p.decision, prop.kind);
-    const note = typeof p.note === 'string' && p.note.trim() ? p.note : undefined;
+    const note = p.note?.trim().replace(/\n/g, ' ');
     if (p.decision === 'reject') {
       book.settle({ p: prop, state: 'rejected', error: null, note });
       book.endRunTurn(prop);
@@ -264,12 +280,11 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
       if (why !== null) {
         // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
         book.notApplied(prop, why);
+        book.tellProposer(prop, `was allowed but not applied, so it waits for the owner again: ${why}`, note);
         if (why === HANG_PLACE_CHANGED) throw gate('proposal_changed', why, book.view(prop));
         throw new Failure('refused', why, { reason: why });
       }
-      book.settle({ p: prop, state: 'approved', error: null, note });
-      if (prop.kind === 'run' && prop.run) book.startRun(prop, prop.run);
-      book.endRunTurn(prop);
+      book.approved(prop, note);
     }
     return script.accepted('Decided.');
   },

@@ -245,24 +245,19 @@ export class TaskComments extends TaskStore {
     const comments = (t.comments ??= []);
     if (op === 'add') {
       this.images({ text: String(p.text), was: '', field: 'text', agent });
-      const id = comments.reduce((n, m) => Math.max(n, m.id), 0) + 1;
       const files = Array.isArray(p.files) ? p.files.map((f) => this.host.uploads.commentFile(String(f))) : [];
       if (p.reply !== undefined && !comments.some((m) => m.id === p.reply))
         throw new TaskFailure('refused', `comment ${String(p.reply)} does not exist`);
       if (p.revises !== undefined) this.checkRevises(t, Number(p.revises), person);
-      comments.push({
-        id,
-        task: t.id,
+      const comment = this.addComment(t, {
         author: person,
-        at: this.now(),
         text: String(p.text),
         ...(p.reply === undefined ? {} : { reply_to: Number(p.reply) }),
         ...(p.revises === undefined ? {} : { revises: Number(p.revises) }),
         ...(files.length ? { files } : {}),
       });
-      (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: '', now: String(p.text), comment: id });
-      this.askFor(t, comments[comments.length - 1], { adding: true });
-      return id;
+      this.askFor(t, comment, { adding: true });
+      return comment.id;
     }
     const i = comments.findIndex((m) => m.id === p.comment);
     if (i < 0) throw new TaskFailure('refused', `comment ${String(p.comment)} does not exist`);
@@ -287,6 +282,16 @@ export class TaskComments extends TaskStore {
       comments.splice(i, 1);
     }
     return comments[i]?.id ?? 0;
+  }
+
+  protected addComment(t: Row, fields: Omit<Comment, 'id' | 'task' | 'at'>): Comment {
+    const comments = (t.comments ??= []);
+    const id = comments.reduce((last, comment) => Math.max(last, comment.id), 0) + 1;
+    const at = this.now();
+    const comment = { ...fields, id, task: t.id, at };
+    comments.push(comment);
+    (t.history ??= []).push({ at, by: fields.author, field: 'comment', was: '', now: fields.text, comment: id });
+    return comment;
   }
 
   /** As the daemon: a comment revises only the caller's own comment on the task, and only its newest version. */

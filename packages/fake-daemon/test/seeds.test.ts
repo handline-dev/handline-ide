@@ -4,6 +4,50 @@ import { FakeDaemon } from '#src/daemon.ts';
 import { ALL, applySeeds, BY_NAME, SEEDS } from '#src/seeds.ts';
 import { setup } from '#src/helpers.ts';
 
+test('Approve saves its note with images and sends it to the finisher only once', async (context) => {
+  const { client, daemon } = setup();
+  context.after(() => client.close());
+  applySeeds(daemon, 'story-review');
+  await client.start();
+  const task = 9411;
+  const before = await client.call('task.get', { task });
+  const ready = before.review!;
+  const finisher = before.turns!.at(-1)!.by;
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+  const upload = await client.call('attachment.put', {
+    name: 'badge.png',
+    mime: 'image/png',
+    bytes: image.length,
+    data: image.toString('base64'),
+  });
+  const attachment = upload.attachment!;
+  const note = `Keep the badge round.\n![Badge](attachment:${attachment.id})`;
+  const sent = context.mock.method(daemon.chat, 'seed');
+  await assert.rejects(client.call('task.ok', { task, ready: ready.comment + 1, note }), /a newer result came: look again/);
+  assert.deepEqual(await client.call('task.get', { task }), before);
+  assert.equal(sent.mock.callCount(), 0);
+
+  await client.call('task.ok', { task, ready: ready.comment, note: ` ${note} ` });
+  const approved = await client.call('task.get', { task });
+  assert.equal(approved.review?.ok, true);
+  assert.equal(approved.to, ready.land_by);
+  assert.equal(approved.comments.length, before.comments.length + 1);
+  const comment = approved.comments.at(-1)!;
+  assert.equal(comment.author, 'human');
+  assert.equal(comment.text, note);
+  assert.deepEqual(comment.parts?.at(-1), { image: attachment, caption: 'Badge' });
+  assert.equal(comment.readers?.length, 1);
+  const reader = comment.readers[0];
+  assert.equal(reader.agent, finisher);
+  assert.deepEqual(sent.mock.calls[0].arguments, [
+    finisher,
+    { from: 'sys', to: finisher, body: `T${task} approved by <@human> (comment ${comment.id}): ${note}` },
+  ]);
+  assert.equal(reader.request, sent.mock.calls[0].result);
+  await assert.rejects(client.call('task.ok', { task, ready: ready.comment, note }), /not Ready/);
+  assert.equal(sent.mock.callCount(), 1);
+});
+
 test('an unknown seed is refused with the known names', () => {
   assert.throws(() => applySeeds(new FakeDaemon(), 'nope'), /known: inbox-terminal/);
 });

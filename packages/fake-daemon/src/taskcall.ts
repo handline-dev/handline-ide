@@ -95,7 +95,7 @@ export function taskCall({
         // An agent records the founder's OK only from their comment, which the fake does not serve.
         if (agent)
           throw new TaskFailure('refused', "Approve is the founder's: an agent records it only from their comment (--comment <id>)");
-        return ok(tasks.ok(p));
+        return ok(tasks.ok(p, FOUNDER));
       case 'task.redo': {
         const { said, comment } = tasks.redo(p, person);
         return ok(said, { comment });
