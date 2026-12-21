@@ -648,6 +648,18 @@ func (m remote) Terminals(node string) ([]string, error) {
 	return m.r.terminals(node, run.Terminals)
 }
 
+// RunnerTerminals asks only the runner. A held session is no evidence of what windows its host has.
+func (r *Registry) RunnerTerminals(node string) ([]string, error) {
+	if !r.State(node).Up {
+		return nil, errors.New("the terminal runner is offline")
+	}
+	run, err := r.Runner(node)
+	if err != nil {
+		return nil, err
+	}
+	return run.Terminals()
+}
+
 // terminals is what ask says of node's terminals. Once it goes unanswered (a lid just closed, a stuck handler) they are the sessions the
 // board holds until node's next heartbeat, so the callers in between do not each wait out ReadWait again.
 func (r *Registry) terminals(node string, ask func() ([]string, error)) ([]string, error) {

@@ -42,6 +42,8 @@ type Env struct {
 	Holds *inputhold.Store
 	// Relay reaches a runner's terminal (a <node>:<handle> handle) in the bytes format; nil: there are no runners.
 	Relay Relay
+	// RunnerTerminals lists the handles the runner's host confirmed over its link.
+	RunnerTerminals func(node string) ([]string, error)
 	// Missing is what tools.install may run, read at the call: each fix by its tool (reads.Env.Installable); nil serves no tools.install.
 	Missing func() map[string]string
 	// Drops is this machine's drops folder; nil takes no dropped file.
@@ -162,9 +164,17 @@ func (e *Env) terminalOf(agent string) (string, error) {
 	return t.String, nil
 }
 
-// handleOf is (terminal handle, the agent that has it, "" for a login terminal) for agent or terminal, never both; not_found for one
-// nobody has.
 func (e *Env) handleOf(params map[string]any) (handle, agent string, err error) {
+	return e.resolveHandle(params, func(handle string) error {
+		if e.Backend().ListTerminals()[handle] {
+			return nil
+		}
+		return notFound("no terminal "+handle, "terminal", handle)
+	})
+}
+
+// resolveHandle resolves an agent or terminal, checking the host for a handle no agent has.
+func (e *Env) resolveHandle(params map[string]any, check func(string) error) (handle, agent string, err error) {
 	a, hasAgent := params["agent"]
 	t, hasTerminal := params["terminal"]
 	if a == nil {
@@ -209,10 +219,41 @@ func (e *Env) handleOf(params map[string]any) (handle, agent string, err error) 
 	e.mu.Unlock()
 	// A pane no agent has (a login terminal, or one left behind after its agent moved on) can be watched while the host lists it;
 	// with no agent there is no input holder, so nothing can be typed into it.
-	if login || e.Backend().ListTerminals()[handle] {
-		return handle, "", nil
+	if !login {
+		if err := check(handle); err != nil {
+			return "", "", err
+		}
 	}
-	return "", "", notFound("no terminal "+handle, "terminal", handle)
+	return handle, "", nil
+}
+
+func (e *Env) checkAttachHandle(handle string) error {
+	node, pane, remote := term.OnRunner(handle)
+	if !remote {
+		return e.checkLocalAttachHandle(handle)
+	}
+	if e.RunnerTerminals == nil {
+		return rpc.Refused("the terminal host could not be reached", "state", "")
+	}
+	handles, err := e.RunnerTerminals(node)
+	if err != nil {
+		return rpc.Refused("the terminal host could not be reached", "state", "")
+	}
+	if has(handles, pane) {
+		return nil
+	}
+	return notFound("no terminal "+handle, "terminal", handle)
+}
+
+func (e *Env) checkLocalAttachHandle(handle string) error {
+	local := (&term.Term{Backend: e.Backend()}).LocalTerminals()
+	if local == nil {
+		return rpc.Refused("the terminal host could not be reached", "state", "")
+	}
+	if local[handle] {
+		return nil
+	}
+	return notFound("no terminal "+handle, "terminal", handle)
 }
 
 // watchRefusal is why the caller of c may not watch agent's terminal, nil when it may (requestref.SessionRefusal); a terminal no agent
@@ -347,7 +388,7 @@ func (e *Env) attach(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	handle, agent, err := e.handleOf(params)
+	handle, agent, err := e.resolveHandle(params, e.checkAttachHandle)
 	if err != nil {
 		return nil, err
 	}

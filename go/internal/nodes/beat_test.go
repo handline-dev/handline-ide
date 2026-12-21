@@ -331,6 +331,9 @@ func TestTerminalsAskRunnersHoldingSessionsOrLinkedAndNeverAnOfflineOne(t *testi
 	r.mu.Unlock()
 	r.Hear("n1", runner.Beat{Version: "v1"}, now.Add(-OfflineAfter-time.Second))
 	r.Hear("n2", runner.Beat{Version: "v1"}, now)
+	if _, err := r.RunnerTerminals("n1"); err == nil || err.Error() != "the terminal runner is offline" {
+		t.Fatalf("an offline runner must not be asked even when its link is present: %v", err)
+	}
 	rem := r.Terminals()
 	r.mu.Lock()
 	delete(r.links, "n1")
@@ -340,6 +343,9 @@ func TestTerminalsAskRunnersHoldingSessionsOrLinkedAndNeverAnOfflineOne(t *testi
 	}
 	if hs, err := rem.Terminals("n1"); err != nil || !slices.Equal(hs, []string{"%1"}) {
 		t.Fatalf("an offline runner's terminals %v %v: its held session, unasked", hs, err)
+	}
+	if hs, err := r.RunnerTerminals("n1"); err == nil {
+		t.Fatalf("an offline runner cannot confirm its windows, got %v", hs)
 	}
 }
 

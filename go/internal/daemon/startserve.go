@@ -95,6 +95,7 @@ func (d *Daemon) wireTerminals() {
 		return &term.Machines{Local: local, Remote: runners, Machine: d.nodes.MachineOf}
 	})
 	d.tchan.Relay = d.nodes
+	d.tchan.RunnerTerminals = d.nodes.RunnerTerminals
 	d.logins.Self, d.logins.Remote = d.nodes.Self, nodes.Logins{R: d.nodes}
 	d.ghLogins.Self, d.ghLogins.Remote = d.nodes.Self, nodes.GitHubLogins{R: d.nodes}
 	d.nodes.GitHubChanged = d.githubChanged
