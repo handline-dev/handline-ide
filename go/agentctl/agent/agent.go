@@ -35,6 +35,7 @@ type LaunchEnvArgs struct {
 	// NoSilenceReminder: the CLI does not remind the model, after turns with no text, to tell the person what it is doing; nobody reads
 	// the terminal.
 	NoSilenceReminder bool
+	Disallowed        []string
 }
 
 // LaunchArgs are what a vendor's launch line is built from.

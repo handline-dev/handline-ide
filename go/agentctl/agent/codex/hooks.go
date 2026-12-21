@@ -4,10 +4,26 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/handline/handline/go/agentctl/agent"
 )
+
+// DeniedToolsEnv carries the launch's tool rules to the shared PreToolUse hook.
+const DeniedToolsEnv = "HANDLINE_CODEX_DENIED_TOOLS"
+
+// DeniedTool checks whole-tool names. Codex exposes both edits and writes through apply_patch.
+func DeniedTool(tool, rules string) bool {
+	var names []string
+	if json.Unmarshal([]byte(rules), &names) != nil {
+		return false
+	}
+	for index := range names {
+		names[index] = strings.TrimSpace(names[index])
+	}
+	return slices.Contains(names, tool) || tool == "apply_patch" && (slices.Contains(names, "Edit") || slices.Contains(names, "Write"))
+}
 
 // Wanted are the hook events Handline installs for codex: a session's start, a turn's edges (Interrupt is codex's Esc, which `hl hook`
 // takes as a Stop), the tool guard, and the permission questions answered by the owner.

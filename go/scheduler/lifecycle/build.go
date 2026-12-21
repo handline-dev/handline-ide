@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,7 +79,7 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	if err := l.mayRun(site, m, agent, acct, force); err != nil {
 		return nil, nil, err
 	}
-	argv, confined, err := l.launchArgs(site, drv, agent, extra, resuming)
+	argv, confined, err := l.launchArgs(site, m, drv, agent, extra, resuming)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -268,7 +269,7 @@ func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase
 
 // launchArgs is the session's argv: the vendor's launch line for the agent's settings and access, then its mode and the caller's own
 // arguments; confined is what the session is kept from.
-func (l *Launcher) launchArgs(site *Site, drv cli.Agent, agent string, extra []string, resuming bool) (argv []string, confined Confined, err error) {
+func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string, extra []string, resuming bool) (argv []string, confined Confined, err error) {
 	b, err := l.readBase(site, drv, agent)
 	if err != nil {
 		return nil, confined, err
@@ -294,6 +295,9 @@ func (l *Launcher) launchArgs(site *Site, drv cli.Agent, agent string, extra []s
 		allowed = team.SandboxAllowancesOf(b.cfg)
 		allowWrite = append(l.SandboxAllowWrite(agent), allowed.Writes...)
 		allowDomains, cacheDir = team.SandboxDomains(b.cfg), l.SandboxCacheDir(agent)
+		if drv.Name() == codex.Vendor {
+			confined.Hide = append(confined.Hide, l.codexRolloutDirs(m)...)
+		}
 	}
 	var trusted []string
 	if len(b.mode) > 0 && b.chosen == team.DefaultMode {
@@ -337,6 +341,29 @@ func (l *Launcher) launchArgs(site *Site, drv cli.Agent, agent string, extra []s
 	return withMode(argv, b.mode, extra), confined, nil
 }
 
+// Codex groups rollouts by date in a shared account. Keep the pool outside tool calls; Codex itself
+// still reads and writes rollouts to resume and record sessions.
+func (l *Launcher) codexRolloutDirs(m machine) []string {
+	accounts := paths.ListAccounts(l.Home)
+	if m.node != "" {
+		accounts = slices.Sorted(maps.Keys(m.dirs))
+	}
+	var dirs []string
+	for _, account := range accounts {
+		if l.Ports.Vendors.AccountVendor(account) != codex.Vendor {
+			continue
+		}
+		configDir := m.dirs[account]
+		if m.node == "" {
+			configDir = l.Ports.Vendors.ConfigDir(account)
+		}
+		if configDir != "" {
+			dirs = append(dirs, filepath.Join(configDir, "sessions"), filepath.Join(configDir, "archived_sessions"))
+		}
+	}
+	return dirs
+}
+
 // leanPrompt leaves the tools and skills no agent uses out of every session's fixed prompt, which each request pays for.
 const leanPrompt = true
 
@@ -373,7 +400,9 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 	if site.Node != "" {
 		env[team.ConfigDirEnv(drv.Name())] = m.dirs[acct] // the runner's own folder for the account (checked above)
 	}
-	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: noSilenceReminder}) {
+	delete(env, codex.DeniedToolsEnv)
+	disallowed := append(strings.Split(DisallowedTools, ","), l.held(agent).Deny...)
+	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: noSilenceReminder, Disallowed: disallowed}) {
 		env[k] = v
 	}
 	if site.Node == "" {

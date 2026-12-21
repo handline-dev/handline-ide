@@ -16,6 +16,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	cli "github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
@@ -551,6 +552,50 @@ func TestTheFounderKeyFolderIsHiddenFromTheSession(t *testing.T) {
 		t.Fatalf("hidden %q", hide)
 	}
 }
+
+func TestCodexRolloutPoolsAreOnTheMachineWhereTheSessionRuns(t *testing.T) {
+	const sandboxEnabled = true
+	const force = false
+	const resuming = false
+	rig := newLaunchRig(t)
+	local := filepath.Join(rig.l.Home, "codex-local")
+	runner := filepath.Join(rig.l.Home, "codex-runner")
+	if err := os.MkdirAll(teamtest.AccountDir(t, rig.l.Home, "main"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	teamtest.Set(t, rig.l.Home, "ann", "vendor", codex.Vendor, "sandbox", sandboxEnabled)
+	rig.l.Ports.Vendors = rolloutVendors{fakeVendors{account: "codex"}, local}
+	rig.l.Ports.Held = func(string) team.Held { return team.Held{Deny: []string{"Bash"}} }
+	_, env, err := rig.build("ann", nil, force, "main")
+	if err != nil || !codex.DeniedTool("Bash", env[codex.DeniedToolsEnv]) {
+		t.Fatalf("launch denied tools: %q, %v", env[codex.DeniedToolsEnv], err)
+	}
+	for _, launch := range []struct {
+		machine machine
+		dir     string
+	}{{machine{}, local}, {machine{node: "runner", dirs: map[string]string{"runner-only": runner}}, runner}} {
+		_, confined, err := rig.l.launchArgs(rig.site(), launch.machine, rolloutDriver{}, "ann", nil, resuming)
+		if err != nil || !slices.Contains(confined.Hide, filepath.Join(launch.dir, "sessions")) ||
+			!slices.Contains(confined.Hide, filepath.Join(launch.dir, "archived_sessions")) {
+			t.Fatalf("rollout folders for %s: %q, %v", launch.dir, confined.Hide, err)
+		}
+	}
+}
+
+type rolloutVendors struct {
+	fakeVendors
+	configDir string
+}
+
+func (v rolloutVendors) ConfigDir(string) string            { return v.configDir }
+func (v rolloutVendors) ForAgent(string) (cli.Agent, error) { return rolloutDriver{}, nil }
+
+func (rolloutVendors) AgentVendor(string) string { return codex.Vendor }
+
+type rolloutDriver struct{ codex.Driver }
+
+func (rolloutDriver) Binary() string   { return "/bin/vendor" }
+func (rolloutDriver) Hooks() cli.Hooks { return nil }
 
 type hidingVendors struct{ hide *string }
 

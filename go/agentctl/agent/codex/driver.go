@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -61,7 +62,10 @@ func (d Driver) Hooks() agent.Hooks { return Hooks{d.Host} }
 func (Driver) AutoModeArgv() []string             { return nil }
 func (Driver) PermissionModeArgv(string) []string { return nil }
 
-func (Driver) LaunchEnv(agent.LaunchEnvArgs) map[string]string { return map[string]string{} }
+func (Driver) LaunchEnv(o agent.LaunchEnvArgs) map[string]string {
+	rules, _ := json.Marshal(o.Disallowed)
+	return map[string]string{DeniedToolsEnv: string(rules)}
+}
 
 // PromptArgv ends the options first, so a prompt that starts with a dash is the prompt.
 func (Driver) PromptArgv(prompt string) []string { return []string{"--", prompt} }
@@ -77,8 +81,8 @@ var efforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh"
 // LaunchArgv is the launch line. --no-daemon keeps each agent off codex's shared app-server; the inline projects table trusts the
 // worktree without saving it; the rules and the agent's memory go in as developer_instructions, so nothing is written into the repo, and a
 // sandboxed session may write its memory folder; the hooks are Handline's
-// own file, so their review is bypassed. On a codex with permission profiles the sandbox reaches the daemon's socket and AllowDomains
-// only; on an older one, or with WeakerNetwork, the whole network. Disallowed, Hide, NoWrite, ReadAllow, MCPArgs and LeanPrompt have no codex flag.
+// own file, so their review is bypassed. Permission profiles carry the filesystem rules and can limit the network to the daemon
+// socket and AllowDomains. Older versions use workspace-write; WeakerNetwork keeps direct network access.
 func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	argv := []string{exe, "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`}
 	if o.Cwd != "" {
@@ -90,7 +94,7 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if efforts[o.Effort] {
 		argv = append(argv, "-c", "model_reasoning_effort="+tomlString(o.Effort))
 	}
-	profile := !o.SandboxOff && !o.WeakerNetwork && d.Socket != "" && hasProfiles(exe)
+	profile := !o.SandboxOff && hasProfiles(exe)
 	switch {
 	case o.SandboxOff:
 		argv = append(argv, "-s", "danger-full-access")
@@ -100,7 +104,7 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	argv = append(argv, "-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust")
 	switch {
 	case profile:
-		argv = append(argv, d.profileArgv(o.AllowDomains)...)
+		argv = append(argv, d.profileArgv(o)...)
 	case !o.SandboxOff:
 		// Without network this sandbox cannot connect to the daemon's socket either, and every hl in the session fails.
 		argv = append(argv, "-c", "sandbox_workspace_write.network_access=true")
@@ -117,8 +121,10 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if g := gitDir(o.Cwd); g != "" && !o.SandboxOff {
 		dirs = append(dirs, g)
 	}
-	for _, d := range dirs {
-		argv = append(argv, "--add-dir", d)
+	for _, dir := range dirs {
+		if !profile || !readOnlyRoot(dir, o) {
+			argv = append(argv, "--add-dir", dir)
+		}
 	}
 	if o.Cwd != "" {
 		argv = append(argv, "-c", fmt.Sprintf("projects={%s={trust_level=\"trusted\"}}", tomlString(o.Cwd)))
@@ -135,9 +141,23 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	return argv
 }
 
+// An added workspace root grants a write at that path, which would win over a read rule
+// for the same path or an ancestor.
+func readOnlyRoot(dir string, o agent.LaunchArgs) bool {
+	for _, paths := range [][]string{o.NoWrite, o.DenyWrite} {
+		for _, path := range paths {
+			relative, err := filepath.Rel(path, dir)
+			if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // profileArgv is the sandbox as a permission profile: workspace-write's files, the daemon's socket, and the network only through codex's
 // proxy to the allowed domains. -s must stay off the line, or codex takes it over the profile.
-func (d Driver) profileArgv(domains []string) []string {
+func (d Driver) profileArgv(o agent.LaunchArgs) []string {
 	allow := func(keys []string) string {
 		var kv []string
 		for _, k := range keys {
@@ -145,9 +165,32 @@ func (d Driver) profileArgv(domains []string) []string {
 		}
 		return "{" + strings.Join(kv, ",") + "}"
 	}
-	return []string{"-c", `default_permissions="handline"`, "-c", "features.network_proxy=true", "-c", `permissions.handline.extends=":workspace"`,
-		"-c", "permissions.handline.network.enabled=true", "-c", "permissions.handline.network.domains=" + allow(domains),
-		"-c", "permissions.handline.network.unix_sockets=" + allow([]string{d.Socket})}
+	argv := []string{"-c", `default_permissions="handline"`, "-c", `permissions.handline.extends=":workspace"`,
+		"-c", "permissions.handline.network.enabled=true"}
+	if !o.WeakerNetwork && d.Socket != "" {
+		argv = append(argv, "-c", "features.network_proxy=true", "-c", "permissions.handline.network.domains="+allow(o.AllowDomains),
+			"-c", "permissions.handline.network.unix_sockets="+allow([]string{d.Socket}))
+	}
+	files := make(map[string]string)
+	for _, path := range append(slices.Clone(o.NoWrite), o.DenyWrite...) {
+		files[path] = "read"
+	}
+	for _, path := range o.Hide {
+		files[path] = "deny"
+	}
+	if len(files) != 0 {
+		keys := make([]string, 0, len(files))
+		for path := range files {
+			keys = append(keys, path)
+		}
+		slices.Sort(keys)
+		var rules []string
+		for _, path := range keys {
+			rules = append(rules, tomlString(path)+"="+tomlString(files[path]))
+		}
+		argv = append(argv, "-c", "permissions.handline.filesystem={"+strings.Join(rules, ",")+"}")
+	}
+	return argv
 }
 
 // gitDir is the git dir of the worktree cwd: its .git folder, or the folder a linked worktree's .git file names; "" when there is none.

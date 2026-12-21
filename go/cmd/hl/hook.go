@@ -103,28 +103,7 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Println("{}")
 		return 0, true
 	}
-	why := session.Guard(tool, input)
-	if why == "" {
-		why = session.PermissionGuard(tool, input)
-	}
-	if why == "" {
-		why = session.RunGuard(tool, input, sharedRuns(c, agent, tool), func(kind string) bool { return holds(c, agent, kind) })
-	}
-	if why == "" && session.PushesToGit(tool, input) {
-		cwd, _ := raw["cwd"].(string)
-		why = landGuard(c, agent, tool, input, cwd)
-	}
-	if why == "" && tool == "Agent" {
-		why = subagentStart(c, agent, raw)
-	}
-	if why == "" {
-		tellUseCall(c, agent, tool, input, raw, !callEnded)
-		fmt.Println("{}")
-		return 0, true
-	}
-	fmt.Println(jsontext.Spaced(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}, true, true))
-	return 0, true
+	return preToolHook(c, agent, tool, input, raw, callEnded)
 }
 
 // gitCommit is the post-commit hook of an agent's worktree on a runner (runner.HooksDir): the runner pushes the branch. Git runs the hook at the

@@ -50,7 +50,7 @@ func TestLaunchProfilesLeaveAnExplicitProfileAlone(t *testing.T) {
 }
 
 // A codex with permission profiles gets one in place of -s: the daemon's socket and the allowed domains, nothing else of the network.
-// WeakerNetwork keeps the old line, and an older codex too.
+// WeakerNetwork keeps direct network access while applying the filesystem rules.
 func TestLaunchArgvHoldsTheNetworkToTheSocketAndDomains(t *testing.T) {
 	dir := t.TempDir()
 	newExe, oldExe := filepath.Join(dir, "new"), filepath.Join(dir, "old")
@@ -63,21 +63,35 @@ func TestLaunchArgvHoldsTheNetworkToTheSocketAndDomains(t *testing.T) {
 	d := Driver{Host: agent.Host{Socket: "/h/daemon.sock"}}
 	got := d.LaunchArgv(newExe, agent.LaunchArgs{AllowDomains: []string{"github.com", "*.npmjs.org"}})
 	want := []string{newExe, "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`, "-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust",
-		"-c", `default_permissions="handline"`, "-c", "features.network_proxy=true", "-c", `permissions.handline.extends=":workspace"`,
-		"-c", "permissions.handline.network.enabled=true", "-c", `permissions.handline.network.domains={"github.com"="allow","*.npmjs.org"="allow"}`,
+		"-c", `default_permissions="handline"`, "-c", `permissions.handline.extends=":workspace"`,
+		"-c", "permissions.handline.network.enabled=true", "-c", "features.network_proxy=true", "-c", `permissions.handline.network.domains={"github.com"="allow","*.npmjs.org"="allow"}`,
 		"-c", `permissions.handline.network.unix_sockets={"/h/daemon.sock"="allow"}`}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
 	}
-	for _, c := range []struct {
-		exe string
-		o   agent.LaunchArgs
-		d   Driver
-	}{{newExe, agent.LaunchArgs{WeakerNetwork: true}, d}, {oldExe, agent.LaunchArgs{}, d}, {newExe, agent.LaunchArgs{}, Driver{}}} {
-		got := c.d.LaunchArgv(c.exe, c.o)
-		if !slices.Contains(got, "workspace-write") || !slices.Contains(got, "sandbox_workspace_write.network_access=true") || slices.Contains(got, "features.network_proxy=true") {
-			t.Errorf("%s %+v: %q", c.exe, c.o, got)
-		}
+	options := agent.LaunchArgs{
+		WeakerNetwork: true, Hide: []string{"/state/hidden", "/state/both"},
+		DenyWrite: []string{"/state/both", "/state/read only"}, NoWrite: []string{"/repo/.git/refs/heads/main"},
+		AllowWrite: []string{"/state", "/state/read only", "/state/read only/child"},
+	}
+	got = d.LaunchArgv(newExe, options)
+	files := `permissions.handline.filesystem={"/repo/.git/refs/heads/main"="read","/state/both"="deny","/state/hidden"="deny","/state/read only"="read"}`
+	if !slices.Contains(got, files) || !slices.Contains(got, "permissions.handline.network.enabled=true") || slices.Contains(got, "features.network_proxy=true") ||
+		!slices.Contains(got, "/state") || slices.Contains(got, "/state/read only") || slices.Contains(got, "/state/read only/child") {
+		t.Fatalf("direct network: %q", got)
+	}
+	got = (Driver{}).LaunchArgv(newExe, options)
+	if !slices.Contains(got, files) || slices.Contains(got, "features.network_proxy=true") {
+		t.Fatalf("no daemon socket: %q", got)
+	}
+	got = d.LaunchArgv(oldExe, options)
+	if !slices.Contains(got, "workspace-write") || !slices.Contains(got, "sandbox_workspace_write.network_access=true") || slices.Contains(got, files) {
+		t.Fatalf("older Codex: %q", got)
+	}
+	options.SandboxOff = true
+	got = d.LaunchArgv(newExe, options)
+	if !slices.Contains(got, "danger-full-access") || slices.Contains(got, files) {
+		t.Fatalf("sandbox off: %q", got)
 	}
 }
 

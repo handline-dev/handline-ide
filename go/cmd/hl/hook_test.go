@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
@@ -50,6 +52,19 @@ func TestHookDeniesInTheHookFormat(t *testing.T) {
 		`"Refused: nothing in this command ran, including any heredoc or file write in it.`
 	if code != 0 || errs != "" || !strings.HasPrefix(out, want) || !strings.HasSuffix(out, "\"}}\n") {
 		t.Fatalf("exit %d, err %q\n got  %s\n want %s...", code, errs, out, want)
+	}
+}
+
+func TestCodexHookRefusesDeniedTools(t *testing.T) {
+	const hooksEnabled = true
+	r := hookRig(t, hooksEnabled)
+	env := (codex.Driver{}).LaunchEnv(agent.LaunchEnvArgs{Disallowed: []string{"Bash", "Write", "mcp__example__write", "Bash(foo,mcp__example__read,bar)"}})
+	sessionEnv := append(slices.Clone(asAgent), codex.DeniedToolsEnv+"="+env[codex.DeniedToolsEnv])
+	for tool, denied := range map[string]bool{"Bash": true, "apply_patch": true, "mcp__example__write": true, "mcp__example__read": false} {
+		out, errs, code := r.runIn(preToolUse(tool, map[string]any{"command": "ls"}), sessionEnv, "hook", "PreToolUse")
+		if code != 0 || errs != "" || strings.Contains(out, `"permissionDecision": "deny"`) != denied {
+			t.Errorf("%s: exit %d, stderr %q, stdout %q", tool, code, errs, out)
+		}
 	}
 }
 
