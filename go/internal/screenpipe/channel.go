@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,11 +37,12 @@ type channel struct {
 }
 
 type watcher struct {
-	name string // the caller's name, for the hold that ends when its holder no longer watches
-	as   string // the agent the caller named, which its notices call the agent: another person's agent for a watch of a seat of it
-	live bool   // the attach's reply was sent
-	busy bool   // a frame is being written to it
-	sent int64  // the newest frame it was given
+	name    string // the caller's name, for the hold that ends when its holder no longer watches
+	as      string // the agent the caller named, which its notices call the agent: another person's agent for a watch of a seat of it
+	live    bool   // the attach's reply and queued notices were sent
+	busy    bool   // a frame is being written to it
+	sent    int64  // the newest frame it was given
+	pending []watchNotice
 }
 
 // join adds c to k's watchers, told of it as agent as, making the channel and starting its source when there is none; it answers once
@@ -213,15 +215,59 @@ type teller struct {
 	w *watcher
 }
 
-// live is the watchers whose attach was answered; under ch.mu.
-func (ch *channel) live() []teller {
+type watchNotice struct {
+	method string
+	params map[string]any
+}
+
+// stage queues the notice for watchers still attaching and returns those ready to receive it.
+func (ch *channel) stage(notice watchNotice) []teller {
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
 	var to []teller
 	for c, w := range ch.watchers {
 		if w.live {
 			to = append(to, teller{c, w})
+		} else {
+			w.queue(notice)
 		}
 	}
 	return to
+}
+
+func (w *watcher) queue(notice watchNotice) {
+	if len(w.pending) == maxWaiting {
+		// An action burst must not leave the holder from the reply stuck on screen.
+		drop := slices.IndexFunc(w.pending, func(n watchNotice) bool { return n.method == "screen_action" })
+		drop = max(0, drop)
+		w.pending = slices.Delete(w.pending, drop, drop+1)
+	}
+	w.pending = append(w.pending, notice)
+}
+
+// activate drains the notices behind the reply before letting new notices and frames go directly to this watcher.
+func (ch *channel) activate(c *rpc.Conn, seq int64) {
+	ch.mu.Lock()
+	w := ch.watchers[c]
+	if w == nil {
+		ch.mu.Unlock()
+		return
+	}
+	for len(w.pending) > 0 {
+		pending := w.pending
+		w.pending = nil
+		ch.mu.Unlock()
+		for _, notice := range pending {
+			if line := notice.line(w.as); line != nil && !c.SendRaw(line) {
+				c.HangUp()
+				return
+			}
+		}
+		ch.mu.Lock()
+	}
+	w.live, w.sent = true, seq // its reply carried frame seq: any newer one follows
+	ch.mu.Unlock()
+	ch.wake()
 }
 
 func frameParams(k key, as string, seq int64, f Frame) map[string]any {
@@ -230,15 +276,20 @@ func frameParams(k key, as string, seq int64, f Frame) map[string]any {
 	return p
 }
 
-// notify sends method to each of to, its params' agent the one that watcher named.
-func notify(to []teller, method string, params map[string]any) {
+func (notice watchNotice) line(as string) []byte {
+	params := maps.Clone(notice.params)
+	params["agent"] = as
+	line, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": notice.method, "params": params})
+	return line
+}
+
+// notify sends the notice to each watcher, with the agent name that watcher used.
+func notify(to []teller, notice watchNotice) {
 	lines := map[string][]byte{}
 	for _, o := range to {
 		b, ok := lines[o.w.as]
 		if !ok {
-			p := maps.Clone(params)
-			p["agent"] = o.w.as
-			b, _ = json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": p})
+			b = notice.line(o.w.as)
 			lines[o.w.as] = b
 		}
 		if b != nil {
@@ -267,33 +318,31 @@ func (ch *channel) stop() {
 	}
 }
 
-// drop takes ch out of the hub with all its watchers, and says who they were; nil when ch was no longer k's.
-func (h *Hub) drop(k key, ch *channel) []teller {
+// drop takes ch out of the hub with all its watchers, leaving them on ch so an attach reply can still reach them.
+func (h *Hub) drop(k key, ch *channel) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.chans[k] != ch {
-		return nil
+		return false
 	}
 	delete(h.chans, k)
 	ch.mu.Lock()
-	to := make([]teller, 0, len(ch.watchers))
-	for c, w := range ch.watchers {
-		to = append(to, teller{c, w})
+	for c := range ch.watchers {
 		delete(h.conns[c], k)
 	}
 	ch.mu.Unlock()
-	return to
+	return true
 }
 
 // ended is a watch that ended, gone when its source went away: its watchers are told, and a gone own source is no longer open. A
 // relayed one can say so twice.
 func (h *Hub) ended(k key, ch *channel, gone bool) {
-	to := h.drop(k, ch)
+	dropped := h.drop(k, ch)
 	ch.stop()
 	ch.mu.Lock()
 	own := gone && !ch.tab // a web tab's end leaves the agent's own browser as it was
 	ch.mu.Unlock()
-	if to == nil {
+	if !dropped {
 		h.mu.Lock()
 		none := h.chans[k] == nil
 		h.mu.Unlock()
@@ -302,7 +351,8 @@ func (h *Hub) ended(k key, ch *channel, gone bool) {
 		}
 		return
 	}
-	notify(to, "screen_ended", map[string]any{"agent": k.agent, "source": k.source})
+	notice := watchNotice{"screen_ended", map[string]any{"source": k.source}}
+	notify(ch.stage(notice), notice)
 	if own {
 		h.closed(k)
 	}
@@ -321,17 +371,15 @@ func (h *Hub) ended(k key, ch *channel, gone bool) {
 	}
 }
 
-// watchers is who watches k now.
-func (h *Hub) watchers(k key) []teller {
+// stage stages a notice for the current channel before it can be dropped.
+func (h *Hub) stage(k key, notice watchNotice) []teller {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	ch := h.chans[k]
-	h.mu.Unlock()
 	if ch == nil {
 		return nil
 	}
-	ch.mu.Lock()
-	defer ch.mu.Unlock()
-	return ch.live()
+	return ch.stage(notice)
 }
 
 // leave takes c off k's watchers; the last one stops the source, and a holder who no longer watches gives it back.
@@ -472,7 +520,8 @@ func (h *Hub) holderChanged(k key) {
 		}
 		k.source = "browser"
 	}
-	notify(h.watchers(k), "screen_holder", map[string]any{"agent": k.agent, "source": k.source, "holder": h.holder(k)})
+	notice := watchNotice{"screen_holder", map[string]any{"source": k.source, "holder": h.holder(k)}}
+	notify(h.stage(k, notice), notice)
 	h.changed(k.agent) // AgentView.screens carries the holder
 }
 

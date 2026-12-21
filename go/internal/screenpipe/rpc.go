@@ -92,14 +92,7 @@ func (h *Hub) attach(c *rpc.Conn, params map[string]any) (any, error) {
 	if stopped { // it ended while the first frame was awaited
 		return nil, noSource(k)
 	}
-	c.AfterReply(func() {
-		ch.mu.Lock()
-		if w := ch.watchers[c]; w != nil {
-			w.live, w.sent = true, seq // its answer carried frame seq: any newer one follows
-		}
-		ch.mu.Unlock()
-		ch.wake()
-	})
+	c.AfterReply(func() { ch.activate(c, seq) })
 	h.mu.Lock()
 	inUse := h.inUseLocked(k)
 	h.mu.Unlock()
@@ -318,9 +311,11 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 		h.Look(k.agent, kind, box)
 	}
 	if slices.Contains(acting, kind) && (box != nil || !slices.Contains(boxed[k.source], kind)) {
-		to, params := h.watchers(k), map[string]any{"agent": k.agent, "source": k.source, "act": kind, "box": box,
-			"at": h.now().UTC().Format("2006-01-02T15:04:05Z")}
-		h.inOrder(k, func() { notify(to, "screen_action", params) })
+		notice := watchNotice{"screen_action", map[string]any{"source": k.source, "act": kind, "box": box,
+			"at": h.now().UTC().Format("2006-01-02T15:04:05Z")}}
+		if to := h.stage(k, notice); len(to) > 0 {
+			h.inOrder(k, func() { notify(to, notice) })
+		}
 	}
 	return map[string]any{"accepted": true, "said": "go on"}, nil
 }
