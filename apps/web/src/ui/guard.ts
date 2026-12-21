@@ -18,6 +18,13 @@ export function guarded<A extends unknown[]>(run?: (...a: A) => Promise<unknown>
   return { run: call, options };
 }
 
+/** A modal that says itself what a dismissal (Esc, the backdrop, Back) does: `hold` gives it the answer, false to stay open. */
+export function answered() {
+  let answer = () => true;
+  const options: ModalOptions = { canClose: () => answer() };
+  return { hold: (f: () => boolean) => void (answer = f), options };
+}
+
 /** A text box whose whole text is selected each time it is shown, so typing replaces it; a later focus keeps what was typed. */
 export function useSelectWhen<T extends HTMLInputElement | HTMLTextAreaElement>(shown: boolean) {
   const box = useRef<T>(null);

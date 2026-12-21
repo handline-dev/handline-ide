@@ -1,10 +1,11 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
-import { useNameOf, useRead, useWrite } from '@handline/app-data';
+import { useLoginNeed, useNameOf, useRead, useWrite, type LoginNeed } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { askerName, pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core/requests';
 import type { HardDrive } from 'lucide-react';
 import {
   AtSign,
+  KeyRound,
   ListChecks,
   Lightbulb,
   MailWarning,
@@ -35,6 +36,8 @@ import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
 import { OpenPage } from '#src/tools/OpenPage.tsx';
+import { agentsWait, LoginActions } from '#src/usage/LoginNeed.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { AskLine, RunLine } from '#src/requests/RunLine.tsx';
 
 // @sort-keys
@@ -286,17 +289,7 @@ export function turnOpens(p: PendingRequest, asker?: string | null): string | nu
 /** In Requests' own list, a proposal's answers always show; the others' on hover. A turn's Open page shows in their place. */
 const answersShown = (p: PendingRequest) => p.source === 'proposal';
 
-/** Something waiting on the founder: what is asked, who asks (an agent, or the daemon itself), how long ago. */
-export function TurnLine({
-  p,
-  onOpened,
-  until,
-  full,
-  onPick,
-  chosen,
-  word,
-  peek,
-}: {
+type TurnLineProps = {
   /** The bar's Your turn popover: it notices, so no new-tab button. */
   peek?: boolean;
   word?: ReactNode;
@@ -306,7 +299,46 @@ export function TurnLine({
   full?: boolean;
   onPick?: () => void;
   chosen?: boolean;
-}) {
+};
+
+/** Something waiting on the founder: what is asked, who asks (an agent, or the daemon itself), how long ago. */
+export function TurnLine(props: TurnLineProps) {
+  const need = 'login_need' in props.p ? (props.p as RequestsViewRow).login_need : undefined;
+  return need ? <LoginLine {...props} need={need} /> : <AskedLine {...props} />;
+}
+
+/** A login agents wait for on a device: how many wait, and the account and Log in under it. It opens the device's page. */
+function LoginLine({ p, need, full, peek, word, onOpened }: TurnLineProps & { need: LoginNeed }) {
+  const { title, running, failed } = useLoginNeed(need);
+  const cluster = useCluster();
+  const agents = (p as RequestsViewRow).agents?.length ?? 0;
+  return (
+    <Line
+      mark={!full || (p as RequestsViewRow).new === true}
+      peek={peek}
+      row={turnRow(p)}
+      word={word}
+      title={title}
+      icon={running ? <Spinner /> : <KeyRound size={16} className="text-muted" />}
+      meta={agentsWait(agents)}
+      {...(full && {
+        lead: '',
+        wait: agoOrDate(p.last_at),
+        below: (
+          <span className="flex flex-col items-start gap-2 px-2 pb-3">
+            {failed && <span className="break-words text-danger">{failed}</span>}
+            <LoginActions need={need} />
+          </span>
+        ),
+      })}
+      opens={null}
+      here={() => openSettings({ section: 'devices', device: need.machine, cluster })}
+      onOpen={onOpened}
+    />
+  );
+}
+
+function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: TurnLineProps) {
   const nameOf = useNameOf();
   const accountLabel = useAccountLabel();
   const refs = useRefs();

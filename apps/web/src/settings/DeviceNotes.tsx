@@ -11,7 +11,6 @@ import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { ConnectGithubButton } from '#src/usage/GithubAccount.tsx';
-import { MachineLogin } from '#src/usage/MachineLogin.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 
 type Devices = ReturnType<typeof useDevices>;
@@ -21,10 +20,12 @@ type Blocker = DeviceRow['blockers'][number];
 const NAMED = 3;
 
 export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
-  if (row.blockers.length === 0) return null;
+  // A missing login is asked for once an agent waits for it (LoginNeeds); here only while it is why the device cannot be turned on.
+  const blockers = row.blockers.filter((b) => b.kind !== 'login' || (b.all && !row.on));
+  if (blockers.length === 0) return null;
   return (
     <div className="@container flex flex-col border-t border-border">
-      {row.blockers.map((b) => {
+      {blockers.map((b) => {
         const Icon = passesByItself(b) ? Clock : TriangleAlert;
         const tool = toolToInstall(b, row);
         return (
@@ -72,8 +73,6 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
   const tool = toolToInstall(b, row);
   const cluster = useCluster();
   switch (b.kind) {
-    case 'login':
-      return row.mine && <MachineLogin node={row.node?.id} here={row.master} vendor={b.vendor} />;
     case 'account':
       return <AccountLink b={b} cluster={cluster} />;
     case 'version':

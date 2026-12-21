@@ -1,8 +1,8 @@
 // Every login in one dialog of two numbered steps: open the login page, then paste its code (Claude) or type the shown code there (Codex,
 // GitHub).
 import { useKept } from '@handline/app-react';
-import { useAccounts, useGithub, useRead, useWrite, why } from '@handline/app-data';
-import { Check, ExternalLink } from 'lucide-react';
+import { toolName, useAccounts, useGithub, useLoginStart, useRead, useWrite, why, type LoginAim } from '@handline/app-data';
+import { Check, ExternalLink, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
@@ -12,30 +12,113 @@ import { Spinner } from '#src/ui/Loading.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { PlacementAsk } from '#src/usage/Placement.tsx';
 
+type ModalSize = Parameters<typeof ModalFrame>[0]['size'];
 type Started = { url: string; login_id: string; device_code?: string };
 
-const VENDOR_NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
-export const addTitle = (vendor: string) => `Add your ${VENDOR_NAME[vendor] ?? vendor} account`;
+export const addTitle = (vendor: string) => `Add your ${toolName(vendor)} account`;
 
 /** `adding`: the title when the account is new; one that exists is named in it. `machine`: the node the login runs on, the daemon's own
- *  when left out; the title names it when it is another device. */
-type AccountLogin = { account: string; started: Started; adding?: string; machine?: string };
+ *  when left out; the title names it when it is another device. `go`: the blue button's words when more follows the login. `count`: which
+ *  of several logins it is, "1 of 2". */
+type AccountLogin = {
+  account: string;
+  started: Started;
+  adding?: string;
+  machine?: string;
+  go?: { label: string; icon: ReactNode };
+  count?: string;
+  size?: ModalSize;
+};
 
-/** An AI account's login, started with account.login: the dialog closes once the login ends. */
-export function openAccountSteps(login: AccountLogin) {
-  window.open(login.started.url, '_blank', 'noopener,noreferrer');
-  void openModal<true>((close) => <AccountSteps {...login} close={close} />);
+/** How a login's steps ended; `failed` is the daemon's reason. */
+export type LoginEnd = 'done' | 'cancelled' | { failed: string };
+
+const openPage = (url: string) => void window.open(url, '_blank', 'noopener,noreferrer');
+
+/** An AI account's login, started with account.login: the dialog closes once the login ends. Resolves whether it was logged in. */
+export async function openAccountSteps(login: AccountLogin): Promise<boolean> {
+  openPage(login.started.url);
+  let done = false;
+  await openModal<true>((close) => <AccountSteps {...login} close={close} onDone={() => (done = true)} />);
+  return done;
+}
+
+/** A login in a window of its own, from its start; `go` as AccountLogin's, `opened` called as the window opens. Resolves whether it was logged in; a refused start is told by
+ * its write. */
+export function useLoginWindow() {
+  const { start, busy } = useLoginStart();
+  const open = async (aim: LoginAim, { go, opened }: { go?: AccountLogin['go']; opened?: () => void } = {}): Promise<boolean> => {
+    try {
+      const { account, started, added } = await start(aim);
+      opened?.();
+      return await openAccountSteps({ account, started, adding: added ? addTitle(aim.vendor) : undefined, machine: aim.machine, go });
+    } catch {
+      return false;
+    }
+  };
+  return { open, busy };
+}
+
+type InPlace = Pick<AccountLogin, 'go' | 'count' | 'size'>;
+
+/** Logins inside a window that is already open, one after another: `steps` is drawn in place of the window's own frame while there is
+ * one. It stays, turning, once its login is done, until the next run or `hide`. `begin` starts a series; a dismissal ends it, also between
+ * two logins: `stopped` says so, and a later run of it ends at once. */
+export function useLoginSteps() {
+  const { start } = useLoginStart();
+  const [shown, setShown] = useState<{ login: AccountLogin; onDone: () => void; end: (e: LoginEnd) => void } | null>(null);
+  const cancelStarted = useWrite('account.login_cancel');
+  const stop = useRef(false);
+  const stopped = () => stop.current;
+  const run = async (aim: LoginAim, look: InPlace): Promise<{ account: string; end: LoginEnd }> => {
+    const { account, started, added } = await start(aim);
+    if (stopped()) {
+      cancelStarted.mutate({ login_id: started.login_id });
+      return { account, end: 'cancelled' };
+    }
+    openPage(started.url);
+    const end = await new Promise<LoginEnd>((resolve) => {
+      let done = false;
+      let ended = false;
+      setShown({
+        login: { account, started, machine: aim.machine, adding: added ? addTitle(aim.vendor) : undefined, ...look },
+        onDone: () => (done = true),
+        end: (e) => {
+          // Dismissed over the question a done login asks: the login stays done. Once more, it ends the series.
+          const asked = done && !ended;
+          if (e === 'cancelled' && !asked) {
+            stop.current = true;
+            setShown(null);
+          }
+          ended = true;
+          resolve(e === 'cancelled' && asked ? 'done' : e);
+        },
+      });
+    });
+    return { account, end };
+  };
+  const steps = shown && (
+    <AccountSteps
+      key={shown.login.started.login_id}
+      {...shown.login}
+      close={(done) => shown.end(done ? 'done' : 'cancelled')}
+      onDone={shown.onDone}
+      onFailed={(failed) => shown.end({ failed })}
+    />
+  );
+  const begin = () => void (stop.current = false);
+  return { steps, run, begin, stopped, hide: () => setShown(null), cancel: shown && (() => shown.end('cancelled')) };
 }
 
 /** A GitHub connection, started with github.connect: the dialog closes once github.list says the login ended. */
 export function openGithubSteps({ started, machine }: { started: Started; machine?: string }) {
-  window.open(started.url, '_blank', 'noopener,noreferrer');
+  openPage(started.url);
   void openModal<true>((close) => <GithubSteps started={started} machine={machine} close={close} />);
 }
 
 type EndState = 'waiting' | 'code_sent' | 'done' | 'failed' | 'cancelled' | undefined;
 
-/** Closes the dialog once the login is done or cancelled; a failed one stays, to say why. Closed while the login runs, it ends the login.
+/** Closes the dialog once the login is done or cancelled (then with no value); a failed one stays, to say why. Closed while the login runs, it ends the login.
  * `stay`: a done login that leaves the dialog open, for the placement ask. */
 function useLoginEnd(state: EndState, close: Close<true>, { cancel, stay = false }: { cancel: () => void; stay?: boolean }) {
   const now = useRef({ state, cancel });
@@ -50,7 +133,8 @@ function useLoginEnd(state: EndState, close: Close<true>, { cancel, stay = false
     [],
   );
   useEffect(() => {
-    if ((state === 'done' && !stay) || state === 'cancelled') close(true);
+    if (state === 'done' && !stay) close(true);
+    if (state === 'cancelled') close();
   }, [state, close, stay]);
 }
 
@@ -62,7 +146,19 @@ function useOnDevice(machine?: string): string {
   return at && !machines.self(at.id) ? ` on ${at.name}` : '';
 }
 
-function AccountSteps({ account, started, adding, machine, close }: AccountLogin & { close: Close<true> }) {
+/** `onDone` hears of the login before the dialog closes, the placement ask included. `onFailed`: takes a failure, which else stays shown. */
+function AccountSteps({
+  account,
+  started,
+  adding,
+  machine,
+  go,
+  count,
+  size,
+  close,
+  onDone,
+  onFailed,
+}: AccountLogin & { close: Close<true>; onDone?: () => void; onFailed?: (reason: string) => void }) {
   const sendCode = useWrite('account.login_code', account);
   const cancel = useWrite('account.login_cancel', account);
   const added = useAccounts().data?.accounts.find((x) => x.name === account);
@@ -74,29 +170,44 @@ function AccountSteps({ account, started, adding, machine, close }: AccountLogin
   const ask = asking || (login?.state === 'done' && !!added?.placement_ask);
   if (ask && !asking) setAsking(true);
   useLoginEnd(login?.state, close, { cancel: () => cancel.mutate({ login_id: started.login_id }), stay: ask });
-  const [code, setCode] = useKept('login:code', '');
+  const end = useRef({ onDone, onFailed });
+  useEffect(() => {
+    end.current = { onDone, onFailed };
+  });
+  useEffect(() => {
+    if (login?.state === 'done') end.current.onDone?.();
+    if (login?.state === 'failed') end.current.onFailed?.(login.reason ?? '');
+  }, [login?.state, login?.reason]);
+  const device = useRead('node.status', {}).data?.nodes.find((n) => n.id === machine);
+  const [code, setCode] = useKept(`login:code:${started.login_id}`, '');
   if (ask) return <PlacementAsk title={title} account={account} close={() => close(true)} />;
   const failed = login?.state === 'failed';
   const error = failed ? `Login failed: ${login.reason ?? ''}` : why(sendCode.error);
-  const steps = { title, url: started.url, email: added?.email, close, error, failed };
+  const offline = device && !device.online ? device.name : undefined;
+  const steps = { title, count, size, url: started.url, email: added?.email, close, error, failed, offline };
   if (started.device_code)
     return (
       <Steps {...steps}>
         <Shown code={started.device_code} />
       </Steps>
     );
-  const busy = sendCode.isPending || login?.state === 'code_sent';
+  // Done, it stays busy until what follows takes its place.
+  const busy = sendCode.isPending || login?.state === 'code_sent' || login?.state === 'done';
   const submit = () => {
-    if (code.trim() && !busy && !failed) sendCode.mutate({ login_id: started.login_id, code: code.trim() });
+    // Never while the device is offline: the daemon ends a login whose code it cannot hand over.
+    if (code.trim() && !busy && !failed && !offline) sendCode.mutate({ login_id: started.login_id, code: code.trim() });
   };
   return (
-    <Steps {...steps} send={{ label: adding ? 'Add account' : 'Log in', busy, disabled: !code.trim(), onClick: submit }}>
+    <Steps
+      {...steps}
+      send={{ label: adding ? 'Add account' : 'Log in', ...go, busy, disabled: !code.trim() || !!offline, onClick: submit }}
+    >
       <Input
         autoFocus
         aria-label="Code"
         autoComplete="off"
         value={code}
-        disabled={busy || failed}
+        disabled={busy || failed || !!offline}
         onChange={(e) => setCode(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
       />
@@ -131,6 +242,9 @@ function Shown({ code }: { code: string }) {
  *  login leaves nothing to do but close. */
 function Steps({
   title,
+  count,
+  size = 'sm',
+  offline,
   url,
   email,
   close,
@@ -140,18 +254,31 @@ function Steps({
   children,
 }: {
   title: string;
+  count?: string;
+  size?: ModalSize;
+  /** The device's name while it is offline: the login waits for it. */
+  offline?: string;
   url: string;
   email?: string | null;
   close: Close<true>;
   error?: string;
   failed: boolean;
-  send?: { label: string; disabled: boolean; busy: boolean; onClick: () => void };
+  send?: { label: string; icon?: ReactNode; disabled: boolean; busy: boolean; onClick: () => void };
   children: ReactNode;
 }) {
   return (
     <ModalFrame
-      title={title}
-      size="sm"
+      title={
+        count ? (
+          <span className="flex items-baseline gap-3">
+            <span className="min-w-0 flex-1">{title}</span>
+            <span className="shrink-0 text-sm font-normal text-muted tabular-nums">{count}</span>
+          </span>
+        ) : (
+          title
+        )
+      }
+      size={size}
       footer={
         failed ? (
           <Button onClick={() => close()}>Close</Button>
@@ -165,7 +292,7 @@ function Steps({
             )}
             <Button onClick={() => close()}>Cancel</Button>
             {send && (
-              <Button variant="primary" icon={<Check />} disabled={send.disabled} busy={send.busy} onClick={send.onClick}>
+              <Button variant="primary" icon={send.icon ?? <Check />} disabled={send.disabled} busy={send.busy} onClick={send.onClick}>
                 {send.label}
               </Button>
             )}
@@ -185,6 +312,12 @@ function Steps({
         </Step>
         <Step n={2} label={send ? 'Paste the code from the page' : 'Enter this code on the page'}>
           {children}
+          {offline && !failed && (
+            <p role="status" className="flex items-center gap-1.5 text-sm text-warning">
+              <TriangleAlert size={14} className="shrink-0" aria-hidden />
+              {offline} is offline
+            </p>
+          )}
           {error && <p className="text-sm text-danger">{error}</p>}
         </Step>
       </ol>

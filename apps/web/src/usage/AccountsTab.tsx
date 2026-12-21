@@ -287,7 +287,7 @@ export function Login({
   // Each login this window starts: its page in the browser, the code in a modal.
   const started = login.data;
   useEffect(() => {
-    if (started?.url) openAccountSteps({ account: a.name, started, adding: addingRef.current ? addTitle(a.vendor) : undefined });
+    if (started?.url) void openAccountSteps({ account: a.name, started, adding: addingRef.current ? addTitle(a.vendor) : undefined });
   }, [started, a.name, a.vendor]);
   const run = loginRunning(a);
   const id = started?.login_id ?? a.login?.login_id ?? '';

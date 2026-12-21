@@ -1,19 +1,20 @@
 // The Switch modal of a move to another tool's account: where the agent runs now, the account it moves to, and the model it runs there.
 import { effortLabel, listedModel, modelGroups, modelWord, type ToolModel } from '@handline/app-core/shared';
-import { useAccounts, useAgentDetail, useAgentOptions, useNameOf, useWrite } from '@handline/app-data';
+import { loggedInOn, useAccounts, useAgentDetail, useAgentDevice, useAgentOptions, useNameOf, useWrite } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { ArrowLeftRight, Check } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { FoldChevron } from '#src/ui/FoldChevron.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
-import { guarded } from '#src/ui/guard.ts';
+import { answered } from '#src/ui/guard.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
+import { useLoginSteps } from '#src/usage/LoginSteps.tsx';
 
 function Row({ name, tool, children, end }: { name: string; tool?: string; children: ReactNode; end?: ReactNode }) {
   return (
@@ -90,20 +91,22 @@ function ModelList({ short, more, ...choice }: { short: ToolModel[]; more: ToolM
   );
 }
 
-type Move = (p: { agent: string; account: string; model: string }) => Promise<unknown>;
+const SWITCH_GO = { label: 'Log in and switch', icon: <ArrowLeftRight /> };
 
 function MoveSwitch({
   agent,
   to,
   weekLeft,
-  move,
+  hold,
   close,
 }: {
   agent: string;
   to: Account;
   weekLeft?: number;
-  move: (send: Move, model: string) => Promise<unknown>;
-  close: () => void;
+  /** Takes what a dismissal does here: false stays open. */
+  hold: (answer: () => boolean) => void;
+  /** With `true` once the agent moved; with nothing it is a dismissal, which `hold` answers. */
+  close: (moved?: true) => void;
 }) {
   const nameOf = useNameOf();
   const label = useAccountLabel();
@@ -111,7 +114,8 @@ function MoveSwitch({
   const detail = useAgentDetail(agent).data;
   const read = useAgentOptions(agent);
   const options = read.data;
-  const now = useAccounts().data?.accounts.find((a) => a.name === detail?.account);
+  const accounts = useAccounts().data?.accounts;
+  const now = accounts?.find((a) => a.name === detail?.account);
   const send = useWrite('agent.move', agent);
   const call = useAction();
   const [chosen, setChosen] = useState<string>();
@@ -124,21 +128,62 @@ function MoveSwitch({
   const model = detail?.settings?.model ?? detail?.model;
   const effort = detail?.settings?.effort ?? detail?.effort ?? '';
   const runs = model ? modelWord(model, listedModel(models, model)) : '';
-  const go = (id: string) => void call.go(() => move(send.mutateAsync, id)).then((ok) => ok && close());
+  const device = useAgentDevice(agent);
+  const login = useLoginSteps();
+  const [failed, setFailed] = useState<string>();
+  // The daemon's word as it is now: after a login whose move was refused, the next press only moves.
+  const missing = !!device && !loggedInOn(accounts?.find((a) => a.name === to.name) ?? to, device);
+  const offline = missing && !device.online; // its row says so
+  const notThere = offline ? `${device.name} is offline` : `Not logged in on ${device?.name}`;
+  const { cancel } = login;
+  useEffect(() =>
+    hold(() => {
+      cancel?.();
+      return !cancel && !call.busy;
+    }),
+  );
+  const logIn = async (): Promise<boolean> => {
+    setFailed(undefined);
+    if (!missing) return true;
+    login.begin();
+    try {
+      const { end } = await login.run({ account: to.name, vendor: to.vendor, machine: device.id }, { size: 'lg', go: SWITCH_GO });
+      if (end !== 'done' && end !== 'cancelled') setFailed(end.failed);
+      return end === 'done';
+    } finally {
+      login.hide();
+    }
+  };
+  const go = async (model: string) => {
+    let moved = false;
+    await call.go(async () => {
+      if (!(await logIn())) return;
+      await send.mutateAsync({ agent, account: to.name, model });
+      moved = true;
+    });
+    if (moved) close(true);
+  };
   const note = <span className={`text-sm text-muted ${narrow ? 'block pt-3' : 'mr-auto self-center'}`}>New conversation when idle</span>;
+  if (login.steps) return login.steps;
   return (
     <ModalFrame
       title={`Switch ${nameOf(agent)} to ${group?.title ?? to.vendor}?`}
       size="lg"
-      onClose={close}
+      onClose={() => close()}
       footer={
         <>
           {!narrow && note}
-          <Button disabled={call.busy} onClick={close}>
+          <Button disabled={call.busy} onClick={() => close()}>
             Cancel
           </Button>
-          <Button variant="primary" icon={<ArrowLeftRight />} disabled={!picked} busy={call.busy} onClick={() => picked && go(picked)}>
-            Switch
+          <Button
+            variant="primary"
+            icon={<ArrowLeftRight />}
+            disabled={!picked || offline}
+            busy={call.busy}
+            onClick={() => picked && void go(picked)}
+          >
+            {missing ? SWITCH_GO.label : 'Switch'}
           </Button>
         </>
       }
@@ -147,9 +192,10 @@ function MoveSwitch({
         {detail?.account && label(detail.account)}
         <span className="text-muted">{[runs, effort && effortLabel(effort)].filter(Boolean).map((w) => ` · ${w}`)}</span>
       </Row>
-      <Row name="Move to" tool={to.vendor} end={weekLeft !== undefined && `Week ${weekLeft}% left`}>
+      <Row name="Move to" tool={to.vendor} end={missing ? notThere : weekLeft !== undefined && `Week ${weekLeft}% left`}>
         {to.label}
       </Row>
+      {failed !== undefined && <p className="pt-2 break-words text-danger">Login failed: {failed}</p>}
       {!group && (
         <div className="flex h-9 items-center text-muted">{read.isFetching ? <Spinner label="Loading models" /> : 'No models listed'}</div>
       )}
@@ -170,6 +216,6 @@ function MoveSwitch({
 
 /** Opens the Switch modal for moving `agent` to `to`, another tool's account with `weekLeft` percent of its week left, when read. It stays open while the move is sent, and when it is refused. */
 export function openMoveSwitch(agent: string, to: Account, weekLeft?: number) {
-  const g = guarded((send: Move, model: string) => send({ agent, account: to.name, model }));
-  void openModal<void>((close) => <MoveSwitch agent={agent} to={to} weekLeft={weekLeft} move={g.run!} close={() => close()} />, g.options);
+  const g = answered();
+  void openModal<true>((close) => <MoveSwitch agent={agent} to={to} weekLeft={weekLeft} hold={g.hold} close={close} />, g.options);
 }

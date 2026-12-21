@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Hourglass, Pause } from 'lucide-react';
 import { useAccounts, useAgentDetail, useAgents, useNameOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
+import type { AgentView } from '@handline/client';
 import { type Activity, activityOf } from '@handline/app-core/shared';
 import { holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsFoot } from '#src/chat/agent/WaitsList.tsx';
@@ -12,10 +13,10 @@ import { Dots } from '#src/chat/Dots.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
 
-/** Whether the agent's account needs a login: the card's Log in. */
-function useNeedsLogin(a: { account: string | null } | undefined, act: string | null) {
+/** Whether the agent's account needs a login: the card's Log in. One the daemon names (`needs_login`) has its own card over the message box. */
+function useNeedsLogin(a: Pick<AgentView, 'account' | 'needs_login'> | undefined, act: string | null) {
   const accounts = useAccounts().data?.accounts;
-  return act === 'error' && accounts?.find((x) => x.name === a?.account)?.login_state === 'needs_login';
+  return act === 'error' && !a?.needs_login && accounts?.find((x) => x.name === a?.account)?.login_state === 'needs_login';
 }
 
 /** While working with background jobs and no other hold line: how many. */
@@ -35,7 +36,8 @@ export function useHoldLine(agent: string) {
   const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a, nameOf(agent)) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   const pinned = useAskPins(agent).length > 0;
-  const shownElsewhere = asked || login || pinned || a?.needs_you?.source === 'daemon';
+  const asksLogin = login || !!a?.needs_login; // a card of its own
+  const shownElsewhere = asked || asksLogin || pinned || a?.needs_you?.source === 'daemon';
   if (a && waits && !shownElsewhere) return { act: markActOf(a, me), line: (<WaitsFoot agent={agent} tasks={waits} />) as ReactNode };
   if (!a || !act || !line || shownElsewhere) return null;
   return { act, line: (<Linked text={line} />) as ReactNode };

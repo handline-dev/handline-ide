@@ -12,7 +12,7 @@ import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, re
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
-import { DeviceAccounts } from '#src/settings/DeviceAccounts.tsx';
+import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
 import { canUpdate, isSpare, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -160,6 +160,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             </span>
           </div>
           <Blockers row={row} q={q} />
+          <LoginNeeds row={row} />
           <DeviceAccounts row={row} />
           {row.master && <MachineSections row={row} />}
           {!row.master && row.runner && <LentSections row={row} />}

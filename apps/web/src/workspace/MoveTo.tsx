@@ -2,7 +2,7 @@
 // with a way to its settings; the only one that can take it is picked, and Move turns until the workspace has moved or the daemon says why not.
 import { classify, sentence, useRead, useWrite } from '@handline/app-data';
 import { ArrowRight, Check, Laptop, Settings, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Bar } from '#src/settings/ClusterList.tsx';
 import { KIND_ICON, KIND_WORD, StateWord } from '#src/settings/DeviceControls.tsx';
@@ -10,10 +10,11 @@ import { MachineMarks, pickable } from '#src/settings/MachineItem.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { MenuItem } from '#src/ui/Menu.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
-import { guarded } from '#src/ui/guard.ts';
+import { answered } from '#src/ui/guard.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { toast } from '#src/ui/toast.tsx';
+import { LoginRows, useMoveLogins } from '#src/workspace/MoveLogins.tsx';
 
 const COLS = 'flex items-center gap-3';
 
@@ -23,9 +24,9 @@ function useOpenMove(ws: string): (() => void) | null {
   const others = useDevices().rows.filter((r) => r.runner && r.node && r.on && r.node.id !== w?.machine);
   if (!w || !others.length) return null;
   return () => {
-    const g = guarded((run: () => Promise<unknown>) => run());
+    const g = answered();
     void openModal<string>(
-      (close) => <MoveWindow ws={ws} name={w.name} from={w.machine ?? null} run={g.run!} close={close} />,
+      (close) => <MoveWindow ws={ws} name={w.name} from={w.machine ?? null} hold={g.hold} close={close} />,
       g.options,
     ).then((to) => to && toast(`${w.name} moved to ${to}`));
   };
@@ -46,14 +47,15 @@ function MoveWindow({
   ws,
   name,
   from,
-  run,
+  hold,
   close,
 }: {
   ws: string;
   name: string;
   /** The machine the project is on now. */
   from: string | null;
-  run: (call: () => Promise<unknown>) => Promise<unknown>;
+  /** Takes what a dismissal does here: false stays open. */
+  hold: (answer: () => boolean) => void;
   close: Close<string>;
 }) {
   const all = useDevices().rows.filter((r) => r.runner && r.node && (r.on || r.node.id === from));
@@ -64,17 +66,28 @@ function MoveWindow({
   const gone = all.find((r) => r.node?.id === from && r.state === 'offline');
   const move = useWrite('workspace.move');
   const call = useAction();
-  const go = () =>
-    to &&
-    void call
-      .go(() =>
-        run(() =>
-          move.mutateAsync({ workspace: ws, machine: to.node?.id ?? to.id }).catch((e: unknown) => {
-            throw new Error(sentence(classify(e)));
-          }),
-        ),
-      )
-      .then((ok) => ok && close(to.name));
+  const logins = useMoveLogins(ws, to?.node?.id);
+  const { cancel } = logins;
+  // While it logs in, a dismissal goes back to the list; while it moves, it does nothing.
+  useEffect(() =>
+    hold(() => {
+      cancel?.();
+      return !cancel && !call.busy;
+    }),
+  );
+  const go = async () => {
+    if (!to) return;
+    let moved = false;
+    await call.go(async () => {
+      if (!(await logins.run())) return;
+      await move.mutateAsync({ workspace: ws, machine: to.node?.id ?? to.id }).catch((e: unknown) => {
+        throw new Error(sentence(classify(e)));
+      });
+      moved = true;
+    });
+    if (moved) close(to.name);
+  };
+  if (logins.steps) return logins.steps;
   return (
     <ModalFrame
       title={`Move the ${name} workspace`}
@@ -85,8 +98,8 @@ function MoveWindow({
           <Button disabled={call.busy} onClick={() => close()}>
             Cancel
           </Button>
-          <Button variant="primary" icon={<ArrowRight />} disabled={!to} busy={call.busy} onClick={go}>
-            {to ? `Move to ${to.name}` : 'Move'}
+          <Button variant="primary" icon={<ArrowRight />} disabled={!to} busy={call.busy || logins.reading} onClick={() => void go()}>
+            {logins.asks ? 'Log in and move' : to ? `Move to ${to.name}` : 'Move'}
           </Button>
         </>
       }
@@ -118,6 +131,7 @@ function MoveWindow({
           />
         ))}
       </div>
+      {to && <LoginRows rows={logins.rows} device={to.name} disabled={call.busy} change={logins.change} />}
       {gone && to && (
         <p className="flex items-center gap-2 pt-3 text-sm text-warning">
           <TriangleAlert size={14} className="shrink-0" aria-hidden />

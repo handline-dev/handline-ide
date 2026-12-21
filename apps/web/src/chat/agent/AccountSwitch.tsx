@@ -4,7 +4,7 @@ import { Refs } from '#src/ui/refs.tsx';
 import { VERBS } from '@handline/app-core/chat';
 import { clockTime, clockOrDay } from '@handline/app-core/shared';
 import { labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, type RoomRow } from '@handline/app-core/usage';
-import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
+import { useAccounts, useAccountsThere, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Clock, TriangleAlert } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -67,7 +67,7 @@ export function MoveSteps({ agent }: { agent: string }) {
 export function SwitchWait({ agent }: { agent: string }) {
   const label = useAccountLabel();
   const a = useSwitch(agent);
-  const accounts = useAccounts().data?.accounts ?? [];
+  const accounts = useAccountsThere(agent, a?.account_switch?.from);
   const switchNow = useWrite('agent.switch_now', agent);
   const now = useNow();
   const s = a?.account_switch;
@@ -280,7 +280,8 @@ function MoveFailed({ agent, at, failed }: { agent: string; at: string; failed?:
   const run = useVerbRun(agent);
   // At rest the agent has no account to tell its tool by; the one it did not move to has the same.
   const tool = accounts.find((x) => x.name === failed?.to)?.vendor;
-  const rows = roomRows(tool ? accounts.filter((x) => x.vendor === tool) : accounts, a?.account ?? '');
+  const there = useAccountsThere(agent, a?.account);
+  const rows = roomRows(tool ? there.filter((x) => x.vendor === tool) : there, a?.account ?? '');
   const go = (account: string) => run(VERBS.move, account);
   return (
     <div role="status" title={clockTime(at)} className="my-3 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">

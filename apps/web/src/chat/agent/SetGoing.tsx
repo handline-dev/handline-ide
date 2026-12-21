@@ -1,7 +1,7 @@
 // The one button that gets a stopped, held or sleeping agent going: the chat's hold card and a person's card in the town show the same.
 import { setGoingOf, type SetGoing } from '@handline/app-core/agents';
 import { roomRows } from '@handline/app-core/usage';
-import { useAccounts, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
+import { useAccounts, useAccountsThere, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
 import { AlarmClock, ArrowRightLeft, RotateCw } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { activityOf } from '@handline/app-core/shared';
@@ -19,12 +19,13 @@ export type Going = { go: SetGoing; account: string | null; room: number | null 
 export function useSetGoing(agent: string): Going | null {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const accounts = useAccounts().data?.accounts ?? [];
+  const there = useAccountsThere(agent, a?.account_switch?.from);
   if (!a) return null;
   const act = activityOf(a);
   const login = act === 'error' && accounts.find((x) => x.name === a.account)?.login_state === 'needs_login';
   const s = a.account_switch;
   const offer = a.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
-  const spare = s ? roomRows(accounts, s.from, offer?.account).find((r) => !r.current) : undefined;
+  const spare = s ? roomRows(there, s.from, offer?.account).find((r) => !r.current) : undefined;
   const go = setGoingOf(a, act, { login, spare: !!spare });
   return go ? { go, account: spare?.name ?? null, room: spare?.room ?? null } : null;
 }

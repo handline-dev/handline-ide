@@ -46,6 +46,7 @@ export * from '#src/undo.ts';
 export * from '#src/send-back.ts';
 export * from '#src/verdict-press.ts';
 export * from '#src/requests.ts';
+export * from '#src/login-need.ts';
 export * from '#src/proposal-answer.ts';
 export { secretOpen, secretValuesToSave } from '#src/secret-ask.ts';
 export * from '#src/chat-rows.ts';

@@ -51,6 +51,7 @@ import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
 import { Opening } from '#src/chat/Opening.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
 import { SeatWait } from '#src/chat/agent/SeatWait.tsx';
+import { LoginCard } from '#src/usage/LoginNeed.tsx';
 import { AlongsideStrip, useAlongside } from '#src/chat/agent/AlongsideStrip.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { useChatScroll } from '#src/chat/useChatScroll.ts';
@@ -167,11 +168,12 @@ export function Chat({ agent }: { agent: string }) {
         {/* Outside the stream's loading and failure, so its button is there whatever the chat shows. */}
         <HoldCard agent={agent} />
         <SwitchWait agent={agent} />
-        {row?.seat_wait ? (
+        {row?.seat_wait && row.seat_wait !== 'no_account' ? (
           <SeatWait agent={row} wait={row.seat_wait} />
         ) : (
           <>
             <AskPins agent={agent} />
+            {row?.needs_login && <LoginCard need={row.needs_login} />}
             <Composer
               agent={agent}
               draft={draft}

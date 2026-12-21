@@ -298,5 +298,10 @@ export function RowMenu({
       {later && <LaterMenu isOff={!!viewRow(p)?.later} onPick={(until) => void act.later([{ keys: [key], later }], until)} />}
     </>
   );
-  return <ContextMenu items={items}>{children}</ContextMenu>;
+  const none = !many && !open.opens && !who && !acts;
+  return (
+    <ContextMenu items={items} disabled={none}>
+      {children}
+    </ContextMenu>
+  );
 }
