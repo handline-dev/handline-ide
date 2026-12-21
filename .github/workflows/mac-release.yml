@@ -21,7 +21,7 @@ on:
         options: [canary, nightly, stable]
         default: nightly
       ref:
-        description: Commit, branch or tag to build for canary or nightly (default main)
+        description: Commit on main to build for canary or nightly (default main)
         default: main
       highlights:
         description: What a Stable is about, one highlight per line (required for stable)
@@ -40,6 +40,7 @@ permissions:
 
 jobs:
   plan:
+    if: github.repository != 'handline-dev/handline-ide' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write # the version's tag is made here, so two channels building at once never take the same number
@@ -55,6 +56,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HIGHLIGHTS: ${{ inputs.highlights }}
+          BUILD_CHANNEL: ${{ inputs.channel }}
+          BUILD_REF: ${{ inputs.ref }}
+          REQUIRE_SIGNING: ${{ github.repository == 'handline-dev/handline-ide' }}
         run: |
           R="$GITHUB_REPOSITORY"
           # The newest published release of a channel, by its title: "Handline 0.1.N (Canary)", "(Nightly)", or "Handline 0.1.N" for Stable.
@@ -82,8 +86,8 @@ jobs:
               fi
             fi
           else
-            channel="${{ inputs.channel }}"
-            ref="${{ inputs.ref }}"
+            channel="$BUILD_CHANNEL"
+            ref="$BUILD_REF"
           fi
           build=true
           # The next version: one above the highest v0.1.* tag, 0.1.1 when there is none.
@@ -100,7 +104,15 @@ jobs:
           prev="$(newest "$channel" | cut -d' ' -f1)"
           # Take the version by making its tag at the commit: a tag that exists already (another channel's build took it) moves on to the next.
           if [ "$build" = true ]; then
-            ref="$(gh api "repos/$R/commits/$ref" -q .sha)"
+            ref="$(gh api "repos/$R/commits/$(jq -nr --arg ref "$ref" '$ref | @uri')" -q .sha)"
+            # The environment checks the workflow ref. Also check the commit the job will execute.
+            if [ "$REQUIRE_SIGNING" = true ]; then
+              status="$(gh api "repos/$R/compare/$ref...main" -q .status)"
+              case "$status" in
+                ahead|identical) ;;
+                *) echo "Mac releases must build a commit on main"; exit 1 ;;
+              esac
+            fi
             until gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$ref" >/dev/null 2>&1; do
               gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || { echo "could not make the tag v$version"; exit 1; }
               version="0.1.$(( ${version##*.} + 1 ))"
@@ -110,6 +122,7 @@ jobs:
   app:
     needs: plan
     if: needs.plan.outputs.build == 'true'
+    environment: mac-signing
     runs-on: macos-15
     timeout-minutes: 60
     permissions:
@@ -165,16 +178,22 @@ jobs:
           [ -n "$xcode" ] || { echo "no Xcode 26 on this runner image"; ls -d /Applications/Xcode*.app; exit 1; }
           sudo xcode-select -s "$xcode"
           xcodebuild -version
-      # With the Developer ID secrets the app is signed and notarized (electron-builder.config.mjs); without them (a fork) it is signed ad hoc.
+      # The release repository requires Developer ID signing and notarization. A fork can build ad hoc.
       - name: Build the app
         env:
-          CSC_LINK: ${{ secrets.MAC_CERT_P12 }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          REQUIRE_SIGNING: ${{ github.repository == 'handline-dev/handline-ide' }}
+          CSC_LINK: ${{ secrets.MAC_SIGNING_CERT_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_SIGNING_CERT_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.MAC_SIGNING_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.MAC_SIGNING_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.MAC_SIGNING_API_ISSUER }}
         run: |
-          if [ -n "$CSC_LINK" ] && [ -z "$APPLE_API_KEY_P8" ]; then echo "a Developer ID with no notarization key: set APPLE_API_KEY_P8"; exit 1; fi
+          if [ "$REQUIRE_SIGNING" = true ]; then
+            : "${CSC_LINK:?missing signing certificate}" "${CSC_KEY_PASSWORD:?missing signing certificate password}"
+          fi
+          if [ -n "$CSC_LINK" ]; then
+            : "${APPLE_API_KEY_P8:?missing notarization key}" "${APPLE_API_KEY_ID:?missing notarization key ID}" "${APPLE_API_ISSUER:?missing notarization issuer}"
+          fi
           trap 'rm -f "$RUNNER_TEMP/notary.p8"' EXIT
           if [ -n "$APPLE_API_KEY_P8" ]; then
             export APPLE_API_KEY="$RUNNER_TEMP/notary.p8"
@@ -184,7 +203,7 @@ jobs:
           pnpm --filter @handline/electron package "$VERSION"
       - name: Check the signature, Gatekeeper and the notarization ticket
         env:
-          SIGNED: ${{ secrets.MAC_CERT_P12 != '' }}
+          SIGNED: ${{ secrets.MAC_SIGNING_CERT_P12 != '' }}
         run: |
           [ "$SIGNED" = true ] || { echo "no Developer ID: the app is signed ad hoc"; exit 0; }
           cd apps/electron/release
