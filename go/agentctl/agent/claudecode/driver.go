@@ -226,8 +226,10 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 		settings.Set("autoMode", auto)
 	}
 	if o.LeanPrompt {
+		const disableAccountConnectors = true
 		settings.Set("disableBundledSkills", true) // the skills that ship with Claude Code; the account's and the workspace's stay
 		settings.Set("syncClaudeAiSkills", false)  // the claude.ai skills synced to the account (anthropic-skills:*)
+		settings.Set("disableClaudeAiConnectors", disableAccountConnectors)
 	}
 	if models := modelsUpTo(o.Model); len(models) > 0 {
 		// A subagent may run on the agent's own model or a lower one; Claude Code runs a pick above it on the agent's own.

@@ -251,10 +251,8 @@ func TestAlwaysAllowedRulesAreInTheAllowList(t *testing.T) {
 	}
 }
 
-// A lean prompt denies the tools no agent uses beside the denied ones and turns off the bundled and claude.ai skills; off, the
-// launch line is as it was.
-func TestALeanPromptDropsTheUnusedToolsAndSkillsOnlyWhenAsked(t *testing.T) {
-	o := agent.LaunchArgs{Effort: "high", Disallowed: "SendMessage,CronCreate"}
+func TestALeanPromptDropsUnusedToolsSkillsAndAccountConnectors(t *testing.T) {
+	o := agent.LaunchArgs{Effort: "high", Disallowed: "SendMessage,CronCreate", MCPArgs: []string{"--mcp-config", "workspace-mcp.json"}}
 	off := (Driver{}).LaunchArgv("/bin/claude", o)
 	o.LeanPrompt = true
 	on := (Driver{}).LaunchArgv("/bin/claude", o)
@@ -262,13 +260,18 @@ func TestALeanPromptDropsTheUnusedToolsAndSkillsOnlyWhenAsked(t *testing.T) {
 		t.Fatal(on[i+1])
 	}
 	s := strings.ReplaceAll(on[len(on)-1], " ", "")
-	if !strings.Contains(s, `"disableBundledSkills":true`) || !strings.Contains(s, `"syncClaudeAiSkills":false`) {
+	if !strings.Contains(s, `"disableBundledSkills":true`) || !strings.Contains(s, `"syncClaudeAiSkills":false`) ||
+		!strings.Contains(s, `"disableClaudeAiConnectors":true`) {
 		t.Fatal(s)
+	}
+	if i := slices.Index(on, "--mcp-config"); i < 0 || on[i+1] != "workspace-mcp.json" {
+		t.Fatalf("missing workspace MCP config: %v", on)
 	}
 	if i := slices.Index(off, "--disallowedTools"); off[i+1] != "SendMessage,CronCreate" {
 		t.Fatal(off[i+1])
 	}
-	if s := off[len(off)-1]; strings.Contains(s, "disableBundledSkills") || strings.Contains(s, "syncClaudeAiSkills") {
+	if s := off[len(off)-1]; strings.Contains(s, "disableBundledSkills") || strings.Contains(s, "syncClaudeAiSkills") ||
+		strings.Contains(s, "disableClaudeAiConnectors") {
 		t.Fatal(s)
 	}
 }
