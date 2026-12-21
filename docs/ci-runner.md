@@ -23,5 +23,5 @@ behind.
 `pr-rules.yml` checks a pull request's text and base (`tools/pr_checks.py body`) and runs `tools/localrefs.py` on its commit
 messages and added lines.
 
-Other workflows: `nightly.yml` runs the whole Go suite with `-race` on main's head once a day; `perf.yml` measures how much the
-web app draws; `mac-release.yml` builds the Mac app's releases.
+Other workflows: `nightly.yml` runs the whole Go suite with `-race` on main's head once a day; `mac-release.yml` builds the
+Mac app's releases.

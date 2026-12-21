@@ -13,7 +13,6 @@
     "test": "vitest run",
     "typecheck": "tsc -p .",
     "lint": "eslint .",
-    "perf": "node scripts/perf/run.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },
