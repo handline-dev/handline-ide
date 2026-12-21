@@ -5,11 +5,11 @@ import { crowdOf, SPEED, stepped, toDesks, type Mover, type Stage } from '#src/t
 import type { House, Person } from '#src/town/model.ts';
 import { changesOf, desksOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
 import { planOf } from '#src/town/plan.ts';
-import { freeAt, squaresOf, type Spot } from '#src/town/walk.ts';
+import { freeAt, squaresOf, through, type Floor, type Spot } from '#src/town/walk.ts';
 import { onSquare, SQUARE } from '#src/town/room.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import { withHelpers } from '#src/town/helpers.ts';
-import { footprints } from '#src/town/scene3d.ts';
+import { footprints, wallsIn } from '#src/town/scene3d.ts';
 
 const person = (key: string, activity: Activity, { cached = false } = {}): Person => ({
   key,
@@ -274,5 +274,102 @@ describe('where one resting sits', () => {
     const c = both.room.places.find((p) => p.person.key === 'c');
     expect(c && { how: c.how, turned: c.turned }).toEqual({ how: 'desk', turned: true });
     expect(one.room.places.find((p) => p.person.key === 'a')?.turned).toBe(false);
+  });
+});
+
+describe('in an office of teams in rooms, laid out wide', () => {
+  // Three teams, and five in none: the lead beside the founder, the rest in a room beside the hall.
+  const TEAM_OF = [0, 0, 1, 2, 3, 1, 1, 2, 0, 3, 2, 0, 0, 2, 2];
+  const keys = TEAM_OF.map((_, i) => `p${i}`);
+  const office = (at: (key: string) => Activity, gone: string[] = []): Stage & { floor: Floor } => {
+    const people = keys
+      .filter((k) => !gone.includes(k))
+      .map((k) => ({ ...person(k, at(k)), ...(TEAM_OF[keys.indexOf(k)] ? { teamId: TEAM_OF[keys.indexOf(k)] } : {}) }));
+    people[2].helpers = ['t1', 't2'].map((k) => person(k, 'working'));
+    const teams = [1, 2, 3].map((id) => ({ id, name: `Team ${id}` }));
+    const room = withHelpers(fittedRoom({ house: { ...house(people), teams }, density: 'wide' }));
+    const floor = { ...squaresOf({ w: room.w, d: room.d, solid: footprints(room.blocks), tile: SQUARE }), walls: wallsIn(room.blocks) };
+    return { seats: seatsOf(room, floor), desks: desksOf(room, floor), door: doorOf(room), floor, people: room.people, layout: 'teams' };
+  };
+  const resting = office(() => 'resting');
+  /** Walks `turns` through no wall, and never further than a chair or a square corner to corner at once. */
+  const walked = ({ walls }: Floor, turns: Spot[]) =>
+    turns.slice(1).every((to, i) => {
+      const from = turns[i];
+      // One the new rooms' wall came to stand on steps out of it.
+      const hit = walls!.some((w) => through(w, from, to) && !(i === 0 && through(w, from, from)));
+      return Math.hypot(to[0] - from[0], to[1] - from[1]) < 2 * SQUARE && !hit;
+    });
+
+  it('walks between any two places through no wall', () => {
+    const { floor, door, seats, desks } = resting;
+    expect(floor.walls!.length).toBeGreaterThan(10);
+    const kinds = [...seats, ...desks].map(([, seat]) => seat.id.split(':')[0]);
+    expect(new Set(kinds)).toEqual(new Set(['sofa', 'desk', 'table']));
+    const places = [...[...seats.values()].filter((_, i) => i % 4 === 0 || i >= keys.length), ...[...desks.values()].slice(0, 6), null];
+    for (const key of keys) {
+      const [from, to] = [seats.get(key)!, desks.get(key)!];
+      for (const pair of [
+        { from, to },
+        { from: to, to: from },
+      ]) {
+        const route = routeOf({ floor, door, ...pair });
+        expect(route.length > 1 && walked(floor, route), key).toBe(true);
+      }
+    }
+    for (const from of places)
+      for (const to of places) {
+        if (from === to) continue;
+        const route = routeOf({ floor, door, from, to });
+        expect(route.length > 1 && walked(floor, route), `${from?.id} to ${to?.id}`).toBe(true);
+      }
+  });
+
+  it('walks round the walls when it is sent on again while still getting up from its sofa', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    for (const key of keys) {
+      const crowd = crowdOf();
+      crowd.place(resting);
+      const other = keys[(keys.indexOf(key) + 1) % keys.length];
+      const up = office((k) => (k === key ? 'working' : 'resting'));
+      crowd.place(up);
+      // Someone else gets up the same moment; then it takes a teammate a paper, both before it is off the sofa.
+      const both = office((k) => (k === key || k === other ? 'working' : 'resting'));
+      crowd.place(both);
+      const on = () => crowd.get().get(key)!;
+      expect(walked(both.floor, [on().at, ...on().path]) && on().path.length > 2, key).toBe(true);
+      expect(on().path.at(-1)).toEqual(both.seats.get(key)!.at);
+      expect(crowd.errand(key, other)).toBe(true);
+      expect(walked(both.floor, [on().at, ...on().path]), key).toBe(true);
+      crowd.place(null);
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it('walks through no wall when the rooms are laid out anew as teammates leave, and is there at once with no way', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    for (const gone of keys.slice(1)) {
+      const crowd = crowdOf();
+      crowd.place(resting);
+      const now = office(() => 'working', [gone]);
+      crowd.place(now);
+      for (const [key, m] of crowd.get())
+        expect(m.path.length > 0 && walked(now.floor, [m.at, ...m.path]), `${key} without ${gone}`).toBe(true);
+      crowd.place(null);
+    }
+    // One asleep has a desk and no seat: as it goes nobody's seat changes but the rooms may, and one on its way walks on by the new ones.
+    for (const gone of keys.slice(1)) {
+      const crowd = crowdOf();
+      const as = (k: string): Activity => (k === gone ? 'asleep' : k === 'p0' ? 'working' : 'resting');
+      crowd.place(office((k) => (k === gone ? 'asleep' : 'resting')));
+      crowd.place(office(as));
+      const now = office(as, [gone]);
+      crowd.place(now);
+      for (const [key, m] of crowd.get()) expect(walked(now.floor, [m.at, ...m.path]), `${key} without ${gone} asleep`).toBe(true);
+      crowd.place(null);
+    }
+    const [floor, sofa] = [{ ...resting.floor, free: new Uint8Array(resting.floor.free.length) }, resting.seats.get('p4')!];
+    expect(routeOf({ floor, door: resting.door, from: sofa, to: resting.desks.get('p4')! })).toEqual([resting.desks.get('p4')!.at]);
+    vi.unstubAllGlobals();
   });
 });

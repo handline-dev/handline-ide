@@ -1,11 +1,11 @@
 // How the people of an office get from one place to another: each has a seat (where it is drawn: a desk chair, a sofa, by the door) and the
 // free squares beside it it gets up to; when its seat changes it walks up from the old one, along the floor and down into the new one.
-// One coming in or going away walks through the door. Nobody ever gets from one place to another by a jump.
+// One coming in or going away walks through the door. Nobody walks through a wall: with no way to its place, one is there at once.
 import { deskIn } from '#src/town/people.ts';
 import { AHEAD } from '#src/town/poses.ts';
 import { MY_DESK, onSquare, seatName, SQUARE, type Place, type Room } from '#src/town/room.ts';
 import { middleOf, squareAt, standOf, stepsOff } from '#src/town/squares.ts';
-import { tilePath, type Floor, type Spot } from '#src/town/walk.ts';
+import { freeAt, through, tilePath, type Floor, type Spot } from '#src/town/walk.ts';
 
 /** Where a person is: `id` names the place (room.ts seatName); `at` is where its figure is on the floor, `sides` the free floor it gets
  *  up to and sits down from, any one of them; `beside`, the squares either side of a table chair, which a walk to it or from it keeps
@@ -95,33 +95,53 @@ export function changesOf(was: ReadonlyMap<string, Seat>, now: ReadonlyMap<strin
 
 const gap = (p: Spot, q: Spot) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 
-/** The turns of the walk from seat `from` to seat `to` (null: the door), starting where `from` is: up to standing, the floor's shortest
- *  way, down into the seat. Of the sides it may get up to and sit down from, the pair with the shortest walk, so it never walks past
- *  a seat to come back to it. With no way on the floor, the nearest pair is walked straight. */
-export function routeOf({ floor, door, from, to }: { floor: Floor; door: Door; from: Seat | null; to: Seat | null }): Spot[] {
-  const [a, b] = [from ?? { at: door.out, sides: [door.inside] }, to ?? { at: door.out, sides: [door.inside] }];
+/** The turns of the shortest walk from `a` to `b` by a side of each; null with no way. Never up or down across a wall, but for one the
+ *  rooms, laid out anew, put right where `a` is. */
+function shortest({ floor, a, b }: { floor: Floor; a: Seat; b: Seat }): Spot[] | null {
+  const walls = (floor.walls ?? []).filter((w) => !through(w, a.at, a.at));
+  const open = (p: Spot, q: Spot) => p[0] >= 0 && p[0] < floor.cols * floor.cell && !walls.some((w) => through(w, p, q));
+  const [ups, downs] = [a.sides.filter((up) => open(up, a.at)), b.sides.filter((down) => open(down, b.at))];
   // By how far each pair is as the crow flies, which no walk beats: once that is no shorter than the best walk found, nothing after is.
-  const pairs = a.sides.flatMap((up) => b.sides.map((down) => ({ up, down, least: gap(a.at, up) + gap(up, down) + gap(down, b.at) })));
+  const pairs = ups.flatMap((up) => downs.map((down) => ({ up, down, least: gap(a.at, up) + gap(up, down) + gap(down, b.at) })));
   pairs.sort((p, q) => p.least - q.least);
   // Kept off the squares beside a table chair where any pair can be; on the whole floor only when none can.
-  const shut = [...(from?.beside ?? []), ...(to?.beside ?? [])];
+  const shut = [...(a.beside ?? []), ...(b.beside ?? [])];
   const floors = shut.length ? [without(floor, shut), floor] : [floor];
-  let best = { far: Infinity, turns: [a.at, pairs[0].up, pairs[0].down, b.at] };
   for (const on of floors) {
+    let best: { far: number; turns: Spot[] } | null = null;
     for (const { up, down, least } of pairs) {
-      if (least >= best.far) break;
+      if (best && least >= best.far) break;
       // Square by square, as the founder walks, between the squares' middles it gets up to and down from.
       const path = tilePath({ floor: on, tile: floor.cell, from: up, to: down });
       if (!path) continue;
       const turns = [a.at, up, ...path.slice(1, -1), down, b.at];
       const far = turns.slice(1).reduce((n, p, i) => n + gap(turns[i], p), 0);
-      if (far < best.far) best = { far, turns };
+      if (!best || far < best.far) best = { far, turns };
     }
-    if (best.far < Infinity) break;
+    if (best) return best.turns;
   }
-  const turns = best.turns;
+  return null;
+}
+
+/** The turns of the walk from seat `from` to seat `to` (null: the door), starting where `from` is: up to standing, the floor's shortest
+ *  way, down into the seat, by the sides that make the walk shortest, so it never walks past a seat to come back to it. With no way
+ *  there (the rooms were laid out anew round where it was), it is there at once: the only turn is where `to` is. */
+export function routeOf({ floor, door, from, to }: { floor: Floor; door: Door; from: Seat | null; to: Seat | null }): Spot[] {
+  const out: Seat = { id: '', at: door.out, sides: [door.inside] };
+  const [a, b] = [from ?? out, to ?? out];
+  // With the sides it had gone, off the square it is on.
+  const off = () => {
+    const stand = standOf(floor, a.at);
+    return stand && shortest({ floor, a: { ...a, sides: [stand] }, b });
+  };
+  const turns = shortest({ floor, a, b }) ?? off() ?? [b.at];
   return turns.filter((p, i) => i === 0 || p[0] !== turns[i - 1][0] || p[1] !== turns[i - 1][1]);
 }
 
-/** A seat to walk on from for one stopped mid-walk at `at`: where it is, and the free square nearest it. */
-export const standingAt = (floor: Floor, at: Spot): Seat => ({ id: '', at, sides: [standOf(floor, at) ?? at] });
+/** A seat to walk on from for one stopped mid-walk at `at`: where it is, and the free squares it is between, the one it came from
+ *  (`last`) and the next on its `path`: one still getting up from a sofa has no other way off it. */
+export const standingAt = (floor: Floor, { at, last, path }: { at: Spot; last?: Spot; path: Spot[] }): Seat => ({
+  id: '',
+  at,
+  sides: [last, path[0]].filter((p): p is Spot => !!p && freeAt(floor, p)),
+});

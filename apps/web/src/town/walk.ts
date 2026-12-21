@@ -3,10 +3,25 @@
 
 /** A footprint on the ground. */
 export type Rect = { x0: number; z0: number; x1: number; z1: number };
-/** `shut`, on a floor of squares: for each square, whether a wall runs along its right edge and along its bottom edge (two flags a
- *  square), which nobody walks across: shut all along (WALL), or by a wall that ends on it, open past its end toward the square before
- *  (BEFORE) or after (AFTER) along the wall, as beside a doorway centred on a square. */
-export type Floor = { cols: number; rows: number; cell: number; free: Uint8Array; shut?: Uint8Array };
+/** Whether the straight way from `a` to `b` goes through `r`. */
+export function through(r: Rect, a: Spot, b: Spot): boolean {
+  let [enter, leave] = [0, 1];
+  for (const [at, by, low, high] of [
+    [a[0], b[0] - a[0], r.x0, r.x1],
+    [a[1], b[1] - a[1], r.z0, r.z1],
+  ]) {
+    if (!by && (at <= low || at >= high)) return false;
+    if (!by) continue;
+    const ends = [(low - at) / by, (high - at) / by];
+    enter = Math.max(enter, Math.min(...ends));
+    leave = Math.min(leave, Math.max(...ends));
+  }
+  return enter < leave;
+}
+/** `shut`: for each square, whether a wall runs along its right and its bottom edge (two flags), which nobody walks across: all along
+ *  (WALL), or by a wall ending on it, open past its end toward the square before (BEFORE) or after (AFTER), as beside a doorway centred on
+ *  a square. `walls`: an office's walls themselves, for a step off the squares, up from a seat or down into one. */
+export type Floor = { cols: number; rows: number; cell: number; free: Uint8Array; shut?: Uint8Array; walls?: Rect[] };
 /** Whether a square is on the floor's grid. */
 export const onFloor = (f: Floor, c: number, r: number) => c >= 0 && r >= 0 && c < f.cols && r < f.rows;
 export type Spot = [number, number];
@@ -85,6 +100,11 @@ export function squaresOf({ w, d, solid, tile }: { w: number; d: number; solid: 
   }
   return { cols, rows, cell: tile, free, shut };
 }
+
+/** Whether one walks the same on both floors. */
+export const sameFloor = (a: Floor, b: Floor) =>
+  a === b ||
+  (a.cols === b.cols && a.rows === b.rows && a.free.every((v, i) => v === b.free[i]) && (a.shut ?? []).every((v, i) => v === b.shut?.[i]));
 
 const cellOf = (f: Floor, [x, z]: Spot): [number, number] => [
   Math.min(f.cols - 1, Math.max(0, Math.floor(x / f.cell))),

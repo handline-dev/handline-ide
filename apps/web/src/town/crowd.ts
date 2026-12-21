@@ -9,7 +9,7 @@ import { facingAlong, type Facing } from '#src/town/poses.ts';
 import { lookOf, looksOf } from '@handline/app-core/look';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { crew, LIT } from '#src/town/room.ts';
-import type { Floor, Spot } from '#src/town/walk.ts';
+import { sameFloor, type Floor, type Spot } from '#src/town/walk.ts';
 import { facingTo } from '#src/town/near.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
@@ -21,6 +21,8 @@ export type Errand = { papers: Paper[]; wait: number };
 export type Mover = {
   at: Spot;
   path: Spot[];
+  /** The turn it passed last; none yet on a walk just begun. */
+  last?: Spot;
   facing: Facing;
   walked: number;
   /** What it is drawn as (dress.ts). */
@@ -84,20 +86,20 @@ const STILL = { at: [0, 0] as Spot, path: [], facing: 'down' as const, walked: 0
 
 /** A mover `dt` seconds on: along its turns, dropping each it reaches. */
 export function stepped(m: Mover, dt: number): Mover {
-  let [at, path, facing, left] = [m.at, m.path, m.facing, SPEED * dt];
+  let [at, path, last, facing, left] = [m.at, m.path, m.last, m.facing, SPEED * dt];
   while (left > 0 && path.length) {
     const [tx, tz] = path[0];
     const [dx, dz] = [tx - at[0], tz - at[1]];
     const far = Math.hypot(dx, dz);
     if (far > 0) facing = facingAlong([dx, dz], facing);
     if (far <= left) {
-      [at, path, left] = [path[0], path.slice(1), left - far];
+      [at, last, path, left] = [path[0], path[0], path.slice(1), left - far];
       continue;
     }
     at = [at[0] + (dx / far) * left, at[1] + (dz / far) * left];
     left = 0;
   }
-  return { ...m, at, path, facing, walked: m.walked + SPEED * dt - left };
+  return { ...m, at, path, last, facing, walked: m.walked + SPEED * dt - left };
 }
 
 /** Where one taking a paper to `to` stops: at its desk, or at the table a temp sits at. Nowhere for one come from another office, or in
@@ -105,17 +107,22 @@ export function stepped(m: Mover, dt: number): Mover {
 const stopFor = (s: Stage, to: string) => s.desks.get(to) ?? (s.looks?.has(to) ? s.seats.get(to) : undefined);
 
 /** Mover `m` of `key` set on its way over stage `s` from seat `from`: to the desk its next paper is for, else to its own seat (out of
- *  the door without one). Papers for a desk no longer there are dropped. */
+ *  the door without one). Papers for a desk no longer there, or with no way to it, are dropped; with no way to its seat its path is
+ *  empty. */
 function headed({ s, key, m, from }: { s: Stage; key: string; m: Mover; from: Seat | null }): Mover {
-  const papers = m.errand ? toGo(m.errand).filter((p) => stopFor(s, p.to)) : [];
+  let papers = m.errand ? toGo(m.errand).filter((p) => stopFor(s, p.to)) : [];
   const [way, own] = [{ floor: s.floor, door: s.door, from }, s.seats.get(key) ?? null];
-  if (own && papers.length) {
+  while (own && papers.length) {
+    const { to } = papers[0];
     // Beside the chair, never into it.
-    const route = routeOf({ ...way, to: stopFor(s, papers[0].to)! }).slice(0, -1);
-    return { ...m, at: route[0], path: route.slice(1), leaving: false, errand: { papers, wait: HAND_OVER + LAID } };
+    const route = routeOf({ ...way, to: stopFor(s, to)! }).slice(0, -1);
+    if (route.length) {
+      return { ...m, at: route[0], path: route.slice(1), last: undefined, leaving: false, errand: { papers, wait: HAND_OVER + LAID } };
+    }
+    papers = papers.filter((p) => p.to !== to);
   }
   const route = routeOf({ ...way, to: own });
-  return { ...m, at: route[0], path: route.slice(1), leaving: !own, errand: undefined };
+  return { ...m, at: route[0], path: route.slice(1), last: undefined, leaving: !own, errand: undefined };
 }
 
 /** Mover `m` of `key` on `errand`, standing at the desk its paper is for: turned to it while it waits, then on its way again. */
@@ -124,7 +131,7 @@ function handing({ s, key, m, errand }: { s: Stage; key: string; m: Mover; erran
   const desk = stopFor(s, to);
   const facing = desk ? facingTo(m.at, desk.at) : m.facing;
   if (wait > 0) return { ...m, facing, walked: 0, errand };
-  return headed({ s, key, m: { ...m, facing, errand }, from: standingAt(s.floor, m.at) });
+  return headed({ s, key, m: { ...m, facing, errand }, from: standingAt(s.floor, m) });
 }
 
 export function crowdOf(): Crowd {
@@ -165,8 +172,9 @@ export function crowdOf(): Crowd {
     // Whoever's seat changed walks there; whoever was walking walks on over the new floor, to where its seat is now, by the desks it still
     // has papers for.
     const changed = new Set(changesOf(was.seats, s.seats).map((c) => c.key));
-    // With every seat where it was the floor is too (a screen lit or dark, a paper more): everyone walks on as they were.
-    if (!changed.size) return;
+    // Every seat and the floor as they were (a screen lit or dark, a paper more): everyone walks on as they were. One with no seat but a
+    // desk coming or going lays the rooms out anew too.
+    if (!changed.size && sameFloor(was.floor, s.floor)) return;
     const moving = new Set([...changed, ...movers.keys()]);
     const next = new Map<string, Mover>();
     // One gone from the team walks out as it looked.
@@ -174,13 +182,14 @@ export function crowdOf(): Crowd {
     const [looks, looksWere] = [stageLooks(s), stageLooks(was)];
     for (const key of moving) {
       const now = movers.get(key);
-      const from = now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null);
+      const from = now ? standingAt(s.floor, now) : (was.seats.get(key) ?? null);
       const as = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
       const look = looks.get(as) ?? looksWere.get(as) ?? now?.look ?? lookOf({ key });
       const who = people.get(key);
       const coming = now ? now.coming : !was.seats.has(key);
       const m = { ...(now ?? STILL), look, name: nameOf(who) ?? now?.name ?? key, helper: who?.helper ?? now?.helper, coming };
-      next.set(key, headed({ s, key, m, from }));
+      const on = headed({ s, key, m, from });
+      if (on.path.length || on.errand) next.set(key, on);
     }
     movers = next;
     emit();
@@ -203,7 +212,9 @@ export function crowdOf(): Crowd {
         helper: who?.helper,
         errand: { papers: [paper], wait: HAND_OVER + LAID },
       };
-      movers = new Map(movers).set(from, headed({ s, key: from, m, from: now ? standingAt(s.floor, now.at) : seat }));
+      const on = headed({ s, key: from, m, from: now ? standingAt(s.floor, now) : seat });
+      if (!on.errand) return false;
+      movers = new Map(movers).set(from, on);
     }
     emit();
     go();

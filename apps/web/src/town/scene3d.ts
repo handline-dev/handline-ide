@@ -3,7 +3,7 @@
 // window and the lines on a lit screen are drawn from world positions, so they line up whatever the room's size.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { standsOn, type Kind, type Room } from '#src/town/room.ts';
+import { standsOn, WALLS, type Kind, type Room } from '#src/town/room.ts';
 import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Off } from '#src/town/laid.ts';
 import type { Rect } from '#src/town/walk.ts';
@@ -163,6 +163,8 @@ export function metaOf(blocks: Room['blocks']): { meta: Meta[]; ids: number[] } 
 
 /** What stands on the floor, as footprints. */
 export const footprints = (blocks: Room['blocks']): Rect[] => blocks.filter((b) => b.solid).map(standsOn);
+/** An office's walls round it and between its rooms, as footprints; not the front one, which has the door. */
+export const wallsIn = (blocks: Room['blocks']): Rect[] => blocks.filter((b) => b.part === WALLS).map(standsOn);
 
 /** A room's box on the floor, its walls included: x0, z0, x1, z1 metres. */
 export type Indoor = [number, number, number, number];
