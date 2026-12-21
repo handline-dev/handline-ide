@@ -23,7 +23,7 @@ import { followPage } from '#src/web-paint/follow.ts';
 import { apart, frameAt, framesOf } from '#src/web-paint/frames.ts';
 import { PageInput } from '#src/web-paint/input.ts';
 import { pageTakes } from '#src/web-paint/page-key.ts';
-import { followSelects, SELECT_CHOSEN } from '#src/web-paint/select.ts';
+import { followSelects } from '#src/web-paint/select.ts';
 import { PaintTabs } from '#src/web-paint/tabs.ts';
 
 export const FRAME_RATE = 60;
@@ -101,6 +101,7 @@ function makePage(
   const webPreferences: WebPreferences = { offscreen: { useSharedTexture: true, deviceScaleFactor: scale }, backgroundThrottling: false };
   rules.lockDown(webPreferences, o.partition);
   webPreferences.preload = path.join(import.meta.dirname, 'select-preload.cjs'); // the page's dropdowns, and nothing else
+  webPreferences.nodeIntegrationInSubFrames = true; // that script in its frames too: it gives them no Node, which is off
   const w = new BrowserWindow({ show: false, width: o.width, height: o.height, useContentSize: true, webPreferences });
   const page = w.webContents;
   const { id } = page;
@@ -146,7 +147,7 @@ function makePage(
     pages.delete(id);
     ended('closed');
   });
-  followSelects(tab, page, said);
+  const choose = followSelects(tab, page, said);
   followDevTools(page, input, home);
   void page.loadURL(o.url).catch(() => undefined); // a page that fails to load says so (followPage)
   return {
@@ -156,7 +157,7 @@ function makePage(
       else if (a.act === 'stopFind') page.stopFindInPage('clearSelection');
       else if (a.act === 'edit') page[a.edit]();
       else if (a.act === 'zoom') page.setZoomLevel(zoomed(page.getZoomLevel(), `zoom-${a.to}`));
-      else page.send(SELECT_CHOSEN, a.index);
+      else choose(a.index);
     },
     page: {
       isDestroyed: () => w.isDestroyed(),
