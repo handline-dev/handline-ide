@@ -57,7 +57,12 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
         ) : (
           <Stack.Screen name="First" component={First} options={{ headerShown: false, statusBarStyle: 'dark' }} />
         )}
-        <Stack.Screen name="Scan" component={Scan} options={{ headerShown: false, presentation: 'card', statusBarStyle: 'light' }} />
+        <Stack.Screen
+          name="Scan"
+          component={Scan}
+          // The scanner must be presented above the Settings modal when the phone is already joined.
+          options={{ headerShown: false, presentation: joined ? 'fullScreenModal' : 'card', statusBarStyle: 'light' }}
+        />
         <Stack.Screen
           name="Paste"
           component={Paste}
