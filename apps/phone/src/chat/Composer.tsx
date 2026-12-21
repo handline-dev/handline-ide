@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput,
 import { useDraft } from '@handline/app-data';
 import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
-import { useTheme } from '#src/ui/theme.ts';
+import { typedInk, useTheme } from '#src/ui/theme.ts';
 
 interface Props {
   /** Whose unsent words and pictures it holds: an agent's key, or `task:<id>`. */
@@ -61,7 +61,7 @@ export function Composer(p: Props) {
   const field = (
     <TextInput
       accessibilityLabel={placeholder}
-      style={[s.box, sendAs ? s.wide : s.beside, { borderColor: theme.lineStrong, color: theme.ink }]}
+      style={[s.box, sendAs ? s.wide : s.beside, { borderColor: theme.lineStrong, color: typedInk }]}
       value={text}
       onChangeText={setText}
       placeholder={placeholder}
