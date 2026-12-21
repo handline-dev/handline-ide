@@ -17,19 +17,28 @@ type dialogSeen struct {
 }
 
 // dialogScript gives the page alert, confirm and prompt that answer as accept and reply say, and takes out what they were asked since the
-// last command.
+// last command. off gives the page its own back: the app calls it as the agent lets a web tab go (OWN_DIALOGS in its web-endpoint.ts).
 func dialogScript(accept bool, reply string) string {
 	r, _ := json.Marshal(reply)
 	return fmt.Sprintf(`(() => {
 	const s = window[Symbol.for("hlDialogs")] ||= {asked: []};
 	s.accept = %t; s.reply = %s;
-	if (!s.on) {
-		s.on = true;
+	if (!s.turn) {
 		const ask = (type, message) => { s.asked.push({Type: type, Message: String(message ?? ""), Accept: s.accept}); return s.accept; };
-		window.alert = m => { ask("alert", m); };
-		window.confirm = m => ask("confirm", m);
-		window.prompt = (m, d) => ask("prompt", m) ? s.reply || (d ?? "") : null;
+		const {alert, confirm, prompt} = window, own = {alert, confirm, prompt};
+		const ours = {
+			alert: (...a) => { s.on ? ask("alert", a[0]) : alert(...a); },
+			confirm: (...a) => s.on ? ask("confirm", a[0]) : confirm(...a),
+			prompt: (...a) => !s.on ? prompt(...a) : ask("prompt", a[0]) ? s.reply || (a[1] ?? "") : null,
+		};
+		s.turn = on => { // one the page put in its place stays the page's
+			const [from, to] = on ? [own, ours] : [ours, own];
+			for (const k in to) if (window[k] === from[k]) window[k] = to[k];
+			s.on = on;
+		};
+		s.off = () => s.turn(false);
 	}
+	if (!s.on) s.turn(true);
 	return s.asked.splice(0);
 })()`, accept, r)
 }

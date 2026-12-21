@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import { WebSocket } from 'ws';
 import { DebugLeases } from '#src/debug-lease.ts';
-import { PageEndpoints, type EndpointPage } from '#src/web-endpoint.ts';
+import { OWN_DIALOGS, PageEndpoints, type EndpointPage } from '#src/web-endpoint.ts';
 import { fakeFrames } from '#test/fake-frames.ts';
 
 /** A web tab's page: its debugger answers every command with its name, and keeps what was asked of it. `asFocused`: each word that it acts as if it had the focus. */
@@ -13,6 +13,10 @@ function fakePage(id = 7) {
   const sent: string[] = [];
   const input: unknown[] = [];
   const asFocused: boolean[] = [];
+  const ran: string[] = [];
+  const scripts = new Map<string, unknown>(); // what a new document gets
+  let added = 0;
+  const frame = { executeJavaScript: async (code: string) => void ran.push(code) };
   const on = new Map<string, Set<(...a: never[]) => void>>();
   const listen = (ev: string, f: (...a: never[]) => void) => void (on.get(ev) ?? on.set(ev, new Set()).get(ev)!).add(f);
   const emit = (ev: string, ...a: unknown[]) => [...(on.get(ev) ?? [])].forEach((f) => (f as (...x: unknown[]) => void)(...a));
@@ -20,6 +24,7 @@ function fakePage(id = 7) {
   const page = {
     id,
     isDestroyed: () => s.destroyed,
+    mainFrame: { framesInSubtree: [frame, frame] },
     sendInputEvent: (e: unknown) => void input.push(e),
     insertText: async (text: string) => void input.push({ text }),
     getURL: () => 'https://example.com/',
@@ -45,6 +50,12 @@ function fakePage(id = 7) {
         if (method === 'Runtime.evaluate' ? 'contextId' in (params ?? {}) : /^Page\.(getFrameTree|createIso)/.test(method))
           return frames.send(method, params);
         sent.push(method);
+        const { source, identifier } = (params ?? {}) as { source?: unknown; identifier?: string };
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') {
+          scripts.set(String(++added), source);
+          return { identifier: String(added) };
+        }
+        if (method === 'Page.removeScriptToEvaluateOnNewDocument') scripts.delete(identifier ?? '');
         if (method.startsWith('Input.')) input.push(params);
         return { did: method };
       },
@@ -53,7 +64,7 @@ function fakePage(id = 7) {
     },
   } as unknown as EndpointPage;
   const listeners = (ev: string) => on.get(ev)?.size ?? 0;
-  return { page, s, sent, input, asFocused, emit, listeners };
+  return { page, s, sent, input, asFocused, ran, scripts, emit, listeners };
 }
 
 function get(url: string, headers: Record<string, string> = {}): Promise<{ status: number; body: unknown }> {
@@ -277,6 +288,54 @@ test('Runtime stays on for an agent connected since, and goes off with its conne
   assert.deepEqual(f.sent, ['Runtime.enable', 'Runtime.enable'], 'the second is not cut off');
   second.emit('close');
   assert.deepEqual(f.sent.slice(2), ['Runtime.disable']);
+});
+
+test('the scripts an agent gives new documents stay between its commands, one of each, until the page is no longer its', async (t) => {
+  const { endpoints, leases, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  leases.take(f.page);
+  for (const source of ['dialogs', 'dialogs', 'other']) {
+    const c = await connect(ws);
+    await c.call('Page.addScriptToEvaluateOnNewDocument', { source });
+    c.ws.close();
+    await c.closed;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.deepEqual([...f.scripts.values()], ['dialogs', 'other']);
+  assert.deepEqual(f.ran, [], 'the page answers its dialogs between commands');
+  endpoints.drop(f.page);
+  assert.deepEqual([[...f.scripts.values()], f.ran], [[], []], 'its own dialogs only once no document can get the scripts');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(f.ran, [OWN_DIALOGS, OWN_DIALOGS], 'each frame of the page as it is has its own dialogs again');
+  await endpoints.serve(f.page);
+  endpoints.drop(f.page);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(f.ran.length, 2, 'a page no agent gave a script is left alone');
+});
+
+test('a script given as the page is taken away does not stay', async (t) => {
+  const { endpoints, leases, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  leases.take(f.page);
+  const send = f.page.debugger.sendCommand;
+  let go = () => {};
+  const held = new Promise<void>((r) => (go = r));
+  const asked = new Promise<void>((r) => {
+    f.page.debugger.sendCommand = async (m, p) => {
+      const did = await send(m, p);
+      if (!m.startsWith('Page.add')) return did;
+      r();
+      await held;
+      return did;
+    };
+  });
+  const c = await connect(ws);
+  void c.call('Page.addScriptToEvaluateOnNewDocument', { source: 'dialogs' });
+  await asked;
+  endpoints.drop(f.page);
+  go();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual([[...f.scripts.values()], f.ran.length], [[], 2]);
 });
 
 test('a lease from before the developer tools took the page gives back nothing of a later attach', () => {

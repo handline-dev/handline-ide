@@ -21,6 +21,7 @@ export interface EndpointPage extends InputPage {
   getTitle(): string;
   reload(): void;
   reloadIgnoringCache(): void;
+  readonly mainFrame: { readonly framesInSubtree: readonly { executeJavaScript(code: string): Promise<unknown> }[] };
   debugger: Leased['debugger'] & {
     sendCommand(method: string, params?: object, sessionId?: string): Promise<unknown>;
     on(event: 'message', listener: OnMessage): unknown;
@@ -92,6 +93,10 @@ async function goesTo(page: EndpointPage, method: string, params: Record<string,
  * the next read what it kept: each does so only as it is turned on. */
 const CONSOLE_ON = new Set(['Runtime.enable', 'Log.enable']);
 
+const ADD_SCRIPT = 'Page.addScriptToEvaluateOnNewDocument';
+/** Gives a page back its own alert, confirm and prompt (dialogScript in go/internal/browser/dialog.go). */
+export const OWN_DIALOGS = 'window[Symbol.for("hlDialogs")]?.off?.()';
+
 const SIZE_METHODS = new Set(['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride']);
 
 /** The tab size an agent's command asks for: a width and height of 0 clears it, as DevTools has it. */
@@ -111,6 +116,8 @@ type Served = {
   page: EndpointPage;
   socket: WebSocket | null;
   onDetach: () => void;
+  /** The scripts its agent's commands gave every new document of the page, by what they were given as: each one's identifier. */
+  scripts: Map<string, string>;
   quieting?: boolean;
 };
 
@@ -191,7 +198,7 @@ export class PageEndpoints {
     let s = this.served.get(page);
     if (!s) {
       const onDetach = () => this.closeSockets(page);
-      s = { token: randomBytes(32), target: `page-${page.id}`, page, socket: null, onDetach };
+      s = { token: randomBytes(32), target: `page-${page.id}`, page, socket: null, onDetach, scripts: new Map() };
       page.debugger.on('detach', onDetach);
       this.served.set(page, s);
     }
@@ -211,7 +218,9 @@ export class PageEndpoints {
     this.person.delete(page.id);
     s.socket?.terminate(); // a close would wait on the agent's end; its queued commands end with command's own check
     s.socket = null;
-    if (!page.isDestroyed()) page.debugger.removeListener('detach', s.onDetach);
+    if (page.isDestroyed()) return;
+    page.debugger.removeListener('detach', s.onDetach);
+    void this.takeScripts(s);
   }
 
   stop(): void {
@@ -359,7 +368,7 @@ export class PageEndpoints {
       await this.keepOn(s.page, m.method, params);
       check(); // a person may have taken the page in either wait
       const method = m.method;
-      const did = await acts.run(method.startsWith('Input.') ? 'input' : 'other', () => this.run(s.page, method, params));
+      const did = await acts.run(method.startsWith('Input.') ? 'input' : 'other', () => this.run(s, method, params));
       reply = { id: m.id, result: did ?? {} };
       if (m.method === 'Log.enable') this.logRefused(s.page, ws); // before the reply, as the page's own kept entries come
     } catch (e) {
@@ -386,12 +395,14 @@ export class PageEndpoints {
     if (stray) throw new Error(stray);
   }
 
-  private async run(page: EndpointPage, method: string, params: Record<string, unknown>): Promise<unknown> {
+  private async run(s: Served, method: string, params: Record<string, unknown>): Promise<unknown> {
+    const { page } = s;
     const why = refusal(method, params);
     if (why) throw new Error(why);
     if (page.isDestroyed()) throw new Error('the page is gone');
     if (this.sized && SIZE_METHODS.has(method)) return this.sized(page, agentSize(method, params));
     if (CONSOLE_ON.has(method)) this.turnedOn.set(page, (this.turnedOn.get(page) ?? new Set()).add(method.split('.')[0]));
+    if (method === ADD_SCRIPT) return this.addScript(s, params);
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
     const send = (m: string, p: Record<string, unknown>, session?: string) => page.debugger.sendCommand(m, p, session);
     const own = devtoolsInput(page, { send, marks: this.marks, clip: this.clip });
@@ -402,6 +413,32 @@ export class PageEndpoints {
     }
     if (method === 'Input.dispatchMouseEvent' && (await sendPress(own, params))) return;
     return send(method, params);
+  }
+
+  /** Gives every new document of the page a script, in place of the same one a command before gave: the app keeps the debugger, which
+   * would keep them all. It stays between commands, as the agent's page answers its dialogs then too. */
+  private async addScript(s: Served, params: Record<string, unknown>): Promise<unknown> {
+    const did = (await s.page.debugger.sendCommand(ADD_SCRIPT, params)) as { identifier: string };
+    const given = JSON.stringify(params);
+    const before = s.scripts.get(given);
+    s.scripts.set(given, did.identifier);
+    if (before !== undefined && before !== did.identifier) void this.removeScript(s.page, before);
+    if (this.served.get(s.page) !== s && !s.page.isDestroyed()) void this.takeScripts(s); // taken away meanwhile
+    return did;
+  }
+
+  private removeScript(page: EndpointPage, identifier: string): Promise<unknown> {
+    return page.debugger.sendCommand('Page.removeScriptToEvaluateOnNewDocument', { identifier }).catch(() => undefined);
+  }
+
+  /** The agent let the page go, or the person took it: its next documents get none of the agent's scripts, and this one its own dialogs. */
+  private async takeScripts({ page, scripts }: Served): Promise<void> {
+    if (!scripts.size) return;
+    const gone = [...scripts.values()].map((identifier) => this.removeScript(page, identifier));
+    scripts.clear();
+    await Promise.all(gone); // a document loading now may still have got them
+    if (page.isDestroyed() || this.served.get(page)?.scripts.size) return; // or its next agent has given its own
+    for (const frame of page.mainFrame.framesInSubtree) void frame.executeJavaScript(OWN_DIALOGS).catch(() => undefined);
   }
 
   private closeSockets(page: EndpointPage): void {

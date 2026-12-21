@@ -267,6 +267,12 @@ func TestEachActionOnALocalPage(t *testing.T) {
 			t.Errorf("asked = %q, want %q", again.Asked, want)
 		}
 		evalIs(t, again, "String(r)", "true")
+		own := `String([alert, confirm, prompt].every(f => String(f).includes("[native code]")))`
+		evalIs(t, again, own, "false")
+		off := `window[Symbol.for("hlDialogs")].off(); `
+		evalIs(t, again, off+own, "true") // as the app does when the agent lets a web tab go
+		evalIs(t, page(t, b), own, "false")
+		evalIs(t, again, `window.confirm = () => "the page's"; `+off+`confirm()`, "the page's")
 	})
 
 	t.Run("history", func(t *testing.T) {
