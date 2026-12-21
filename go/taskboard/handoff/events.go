@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 )
 
 // AtLimit is the limit this agent's last turn ended on, if nothing has run since, nil otherwise. It is the latest of StopFailure
@@ -58,6 +59,13 @@ func CreditsRefused(q db.Q, agent string) (acct string, at int64, ok bool, err e
 type Failure struct {
 	ID, TS         int64
 	Error, Details string
+	LoginFolder    string
+	LoginNode      string
+}
+
+// RunnerLogin is a login refusal witnessed on a runner.
+func (f Failure) RunnerLogin() bool {
+	return f.LoginNode != "" && (&team.Stall{Error: f.Error}).LoginExpired()
 }
 
 // sinceWorked is the newest event id on acct that says the account works: a Stop on it.
@@ -68,9 +76,8 @@ func sinceWorked(q db.Q, acct string) (int64, error) {
 	return id, err
 }
 
-// LastFailure is the StopFailure this agent's last turn ended on, if nothing has run since, it happened on acct and the account has not
-// worked since: the CLI's own error field, never text. A failure on another account is not this one's (a move off it
-// leaves that failure as the last event until the new session is prompted). ok is false otherwise.
+// LastFailure is the StopFailure this agent's last turn ended on, if nothing has run since and it happened on acct. A later Stop on
+// the account supersedes account-wide failures. For a runner login refusal only that runner can establish recovery.
 func LastFailure(q db.Q, agent, acct string) (f Failure, ok bool, err error) {
 	var kind string
 	var payload, account sql.NullString
@@ -90,8 +97,12 @@ func LastFailure(q db.Q, agent, acct string) (f Failure, ok bool, err error) {
 		return Failure{}, false, nil
 	}
 	f.Details, _ = data["error_details"].(string)
-	if worked, err := sinceWorked(q, acct); err != nil || f.ID <= worked {
-		return Failure{}, false, err
+	f.LoginFolder, _ = data["runner_login_folder"].(string)
+	f.LoginNode, _ = data["runner_login_node"].(string)
+	if !f.RunnerLogin() {
+		if worked, err := sinceWorked(q, acct); err != nil || f.ID <= worked {
+			return Failure{}, false, err
+		}
 	}
 	return f, true, nil
 }

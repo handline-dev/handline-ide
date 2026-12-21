@@ -26,8 +26,8 @@ func failureWorld(t *testing.T, stalled bool, failure string, repeats int) (*Tic
 	var stalls []string
 	tk.Login = Login{
 		Stalled: func(db.Q, string) (string, string, bool) { return "was stalled", "", stalled },
-		Failed: func(db.Q, string, string) (string, string, int64, bool) {
-			return failure, "401", 1000, failure != ""
+		Failed: func(db.Q, string, string) (string, string, int64, map[string]string, bool) {
+			return failure, "401", 1000, nil, failure != ""
 		},
 		Repeats: func(_ db.Q, _, errType string) int {
 			if errType != failure {

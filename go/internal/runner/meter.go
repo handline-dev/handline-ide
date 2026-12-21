@@ -31,6 +31,7 @@ const (
 type metered struct {
 	email       string
 	reading     *usage.Reading
+	loginAt     time.Time
 	loginFailed bool
 	next, fails int64
 	pinged      map[string]int64
@@ -53,6 +54,11 @@ type meters struct {
 }
 
 var _ usagepoll.State = (*meters)(nil)
+
+const (
+	loginRefused = true
+	loginGood    = false
+)
 
 // meter reads one due account every BeatEvery: the heartbeat after it carries the reading.
 func (r *Runner) meter() {
@@ -145,7 +151,7 @@ func (m *meters) Accounts() []string {
 		}
 		m.Lock()
 		if e := m.held(a.Name); e.email != a.Email {
-			m.by[a.Name] = &metered{email: a.Email}
+			m.by[a.Name] = &metered{email: a.Email, loginAt: e.loginAt, loginFailed: e.loginFailed}
 		}
 		m.Unlock()
 		out = append(out, a.Name)
@@ -254,9 +260,7 @@ func (m *meters) Recover(ctx context.Context, acct string, why usagepoll.Lost) (
 	}
 	mark := func() {
 		if why == usagepoll.Refused {
-			m.Lock()
-			m.held(acct).loginFailed = true
-			m.Unlock()
+			m.noteLogin(acct, loginRefused, time.Now())
 		}
 	}
 	if ok, out, _ := m.meter.RunModel(ctx, acct, recoverPrompt, recoverModel); !ok {
@@ -279,31 +283,59 @@ func (m *meters) Record(rd *usage.Reading) {
 	m.Lock()
 	defer m.Unlock()
 	e := m.held(rd.Account)
-	e.reading, e.loginFailed = rd, false
+	e.reading, e.loginAt, e.loginFailed = rd, time.Now(), false
+}
+
+// noteLogin keeps the newest evidence on the runner's clock, even when a hook is replayed from disk.
+func (m *meters) noteLogin(acct string, failed bool, at time.Time) (recovered bool) {
+	m.Lock()
+	defer m.Unlock()
+	entry := m.held(acct)
+	if !at.Before(entry.loginAt) {
+		recovered = entry.loginFailed && !failed
+		entry.loginAt, entry.loginFailed = at, failed
+	}
+	return recovered
 }
 
 // reading is the account folder's newest reading while logged in as email, on the wire, and whether its login was refused.
 func (r *Runner) reading(name, email string) (*BeatReading, bool) {
-	r.meters.Lock()
-	defer r.meters.Unlock()
-	m := r.meters.by[name]
-	if m == nil || m.email != email {
+	meters := &r.meters
+	meters.Lock()
+	entry := meters.by[name]
+	if entry == nil {
+		meters.Unlock()
 		return nil, false
 	}
-	if m.reading == nil {
-		return nil, m.loginFailed
+	failed, observed := entry.loginFailed, entry.loginAt
+	var reading *usage.Reading
+	if entry.email == email {
+		reading = entry.reading
+	}
+	meters.Unlock()
+	if failed && (team.Accounts{Home: meters.home}).CredentialWrittenAfter(name, observed) {
+		meters.Lock()
+		entry = meters.held(name)
+		if entry.loginAt.Equal(observed) {
+			entry.loginAt, entry.loginFailed = time.Now(), false
+		}
+		failed = entry.loginFailed
+		meters.Unlock()
+	}
+	if reading == nil {
+		return nil, failed
 	}
 	now := time.Now().Unix()
-	out := &BeatReading{AgeS: max(0, now-m.reading.At), Plan: m.reading.Plan}
-	if m.reading.Said != 0 {
-		said := max(0, now-m.reading.Said)
+	out := &BeatReading{AgeS: max(0, now-reading.At), Plan: reading.Plan}
+	if reading.Said != 0 {
+		said := max(0, now-reading.Said)
 		out.SaidAgeS = &said
 	}
-	for _, w := range m.reading.Windows {
+	for _, w := range reading.Windows {
 		out.Windows = append(out.Windows, BeatWindow{Minutes: w.Minutes, Pct: w.Pct, Reset: w.Reset})
 	}
-	if x := m.reading.Extra; x != nil {
+	if x := reading.Extra; x != nil {
 		out.Extra = &BeatExtra{On: x.On, Cap: x.Cap, Spent: x.Spent, Currency: x.Currency}
 	}
-	return out, m.loginFailed
+	return out, failed
 }

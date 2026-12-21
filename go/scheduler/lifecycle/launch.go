@@ -115,6 +115,8 @@ type LaunchPorts struct {
 	Usage    UsagePort
 	Accounts AccountsPort
 	Vendors  VendorsPort
+	// AccountStalled is whether the board has an account-wide stall, also enforced for runner starts.
+	AccountStalled func(acct string) bool
 	// AccountReading is which account an agent's usage is landing on, and whether that is recorded, reported or assumed.
 	AccountReading func(q db.Q, agent string) (account, source string, ok bool)
 	// CurrentAccount is the account recorded for the agent.
@@ -297,7 +299,7 @@ func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff
 func (l *Launcher) loggedInOn(m machine, acct string) bool {
 	switch {
 	case m.node != "":
-		return m.dirs[acct] != ""
+		return m.dirs[acct] != "" && (l.Ports.AccountStalled == nil || !l.Ports.AccountStalled(acct))
 	case m.logins != nil:
 		return m.logins[acct]
 	}

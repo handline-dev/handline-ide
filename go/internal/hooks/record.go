@@ -32,6 +32,8 @@ type Recorder struct {
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):
 	// Turns is not told its hooks. nil is none.
 	Elsewhere func(agent string) bool
+	// BeforeForward observes a new hook before it is forwarded or spooled on a runner.
+	BeforeForward func(kind string, data map[string]any)
 	// Forward, on a runner, takes each event in place of the board (DB): it sends it to the master and answers the master's nudge.
 	// ErrUnreached is a master that cannot be reached now: the event goes to the spool and is sent again when it can be.
 	Forward func(agent, kind string, data map[string]any, requestID string, at int64) (nudge string, err error)
@@ -124,6 +126,9 @@ func (h *Recorder) record(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.BadRequestError("request_id is a string", "request_id", rpc.InvalidParams)
 	}
 	if h.Forward != nil {
+		if h.BeforeForward != nil {
+			h.BeforeForward(kind, data)
+		}
 		if h.Turns != nil {
 			h.Turns.Hook(agent, kind, data, at)
 		}

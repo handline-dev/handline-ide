@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team"
@@ -152,9 +153,12 @@ func (r *Runner) logins() *weblogin.Manager {
 		return nil
 	}
 	if r.loginMgr == nil {
-		r.loginMgr = &weblogin.Manager{Home: r.cfg.AccountsHome, Log: r.cfg.Log, Changed: func(_ string, l weblogin.Login) {
+		r.loginMgr = &weblogin.Manager{Home: r.cfg.AccountsHome, Log: r.cfg.Log, Changed: func(account string, l weblogin.Login) {
+			if l.State == weblogin.Done {
+				r.meters.noteLogin(account, loginGood, time.Now())
+			}
 			if l.State != weblogin.Waiting && l.State != weblogin.CodeSent {
-				go func() { _ = r.SendBeat() }()
+				r.beatSoon()
 			}
 		}}
 	}

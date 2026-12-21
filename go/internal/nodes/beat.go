@@ -35,6 +35,7 @@ const OfflineAfter = 60 * time.Second
 type heard struct {
 	beat     runner.Beat
 	at       time.Time
+	eventID  int64 // newest board event committed before this heartbeat was handled
 	accounts map[string]string
 	keys     map[string]string
 }
@@ -91,14 +92,41 @@ func (r *Registry) LoadOn(node string) runner.Beat {
 // Hear keeps b as node's newest heartbeat, heard at at over a link: a test's runner, which has none of its own, reads linked (with no
 // link to call it over).
 func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
+	eventID := r.beatEventID()
 	h := r.boardAccounts(node, b)
 	h.at = at
+	h.eventID = eventID
 	r.mu.Lock()
 	if _, ok := r.links[node]; !ok {
 		r.links[node] = nil
 	}
 	r.keep(node, h)
 	r.mu.Unlock()
+}
+
+func (r *Registry) beatEventID() int64 {
+	id, err := db.NewestEventID(r.DB)
+	if err != nil {
+		r.log("nodes: cannot order heartbeat after board events: %v", err)
+	}
+	return id
+}
+
+// LoginRecovered reports whether a heartbeat handled after the failed turn confirms its folder's login.
+func (r *Registry) LoginRecovered(node, acct, folder string, failureID int64) bool {
+	r.mu.Lock()
+	h := r.beats[node]
+	r.mu.Unlock()
+	if h.eventID < failureID {
+		return false
+	}
+	accounts := h.live(r.accountKeys())
+	for _, login := range h.beat.Accounts {
+		if (folder == "" || login.Name == folder) && accounts[login.Name] == acct && !login.LoginFailed {
+			return true
+		}
+	}
+	return false
 }
 
 // keep makes now node's newest heartbeat, and adds its CPU to node's hour and its minute (Devices) when it carries a reading; r.mu is held.
@@ -349,7 +377,7 @@ func (r *Registry) LoggedIn() map[string][]string {
 // DeviceOf is the runner agent's session runs on, else the one it would open on now (Placer.Next); "" for the master
 // (lifecycle.DevicesPort).
 func (r *Registry) DeviceOf(agent string) string {
-	node, err := r.sessionNode(agent)
+	node, err := r.SessionNode(agent)
 	if err != nil {
 		r.log("nodes: %s: its session's machine cannot be read, so its account is chosen as this machine's: %v", agent, err)
 		return ""
@@ -529,8 +557,10 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.BadRequestError("the heartbeat is a runner's beat", "beat", rpc.InvalidParams)
 	}
 	now := r.Now()
+	eventID := r.beatEventID()
 	newest := r.boardAccounts(node, b)
 	newest.at = now
+	newest.eventID = eventID
 	accounts := newest.live(r.accountKeys())
 	loggedIn := r.Accounts(node)
 	r.mu.Lock()
@@ -940,7 +970,7 @@ func (r *Registry) WaitFor(agent, node string) string {
 // Away is the machine agent's session is on while that machine is away (State.Away), and since when it was last heard; "" while the
 // session is on this machine, on one up or not yet heard by a master that just started, or nowhere.
 func (r *Registry) Away(agent string) (machine string, since time.Time) {
-	node, err := r.sessionNode(agent)
+	node, err := r.SessionNode(agent)
 	if err != nil || node == "" || node == r.Self {
 		return "", time.Time{}
 	}

@@ -139,8 +139,13 @@ func (a Accounts) Stalled(acct string) *Stall {
 // LoggedInSince is whether the account's credential changed after the refusal that happened in epoch second at: a login made since
 // answers it. The refusal is known to the second, so a change within that second is not told from before it.
 func (a Accounts) LoggedInSince(acct string, at int64) bool {
+	return a.CredentialWrittenAfter(acct, time.Unix(at+1, 0))
+}
+
+// CredentialWrittenAfter compares only the credential's modification time with a time on this machine.
+func (a Accounts) CredentialWrittenAfter(acct string, at time.Time) bool {
 	changed := a.credentialModified(acct)
-	return changed != nil && *changed > float64(at+1)
+	return changed != nil && *changed > float64(at.Unix())+float64(at.Nanosecond())/1e9
 }
 
 // StallAccount records that an account was found unusable, on errType, at the given time (the refusal's, not the sighting's, so a

@@ -747,6 +747,11 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 			return nil, err
 		}
 		params, _ := p["params"].(map[string]any)
+		if method == "hook.record" && params["kind"] == "StopFailure" {
+			if data, ok := params["data"].(map[string]any); ok {
+				data["runner_login_node"] = node
+			}
+		}
 		client, _ := p["client"].(string)
 		cwd, _ := p["cwd"].(string)
 		home, err := r.runnerHome(node) // before the call has any effect

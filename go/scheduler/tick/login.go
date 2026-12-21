@@ -30,8 +30,8 @@ var passing = map[string]bool{"rate_limit": true, "server_error": true, "overloa
 type Login struct {
 	// Stalled is the account's stall: why, the error that stalled it, and whether it is there.
 	Stalled func(q db.Q, acct string) (why, errType string, ok bool)
-	// Failed is the StopFailure the agent's last turn ended on at acct that no lift has passed: its error, its details, and its time.
-	Failed func(q db.Q, agent, acct string) (errType, details string, at int64, ok bool)
+	// Failed is the StopFailure the agent's last turn ended on at acct that no lift has passed. Facts identify a device-local hold.
+	Failed func(q db.Q, agent, acct string) (errType, details string, at int64, facts map[string]string, ok bool)
 	// Repeats is how many StopFailures on errType acct has had that no lift has passed.
 	Repeats func(q db.Q, acct, errType string) int
 	// Stall stalls the account and records the event for it, stamped at (the second of the failure, so a login made since ends it);
@@ -63,6 +63,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		paused = l.Paused(acct)
 	}
 	refused := ""
+	var facts map[string]string
 	if !stalled && ended == "" && paused == "" && l.Refused != nil && !t.Host.MidTurn(agent) { // a running turn says it can
 		refused = l.Refused(t.Q, agent, acct)
 	}
@@ -70,7 +71,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		var details string
 		var at int64
 		var failed bool
-		if errType, details, at, failed = l.Failed(t.Q, agent, acct); !failed || passing[errType] {
+		if errType, details, at, facts, failed = l.Failed(t.Q, agent, acct); !failed || passing[errType] {
 			return false
 		}
 		if details != "" {
@@ -84,7 +85,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 			}
 			why += fmt.Sprintf(" (%d times on %s with no Stop between)", n, t.Usage.Label(acct))
 		}
-		if l.Stall(t.Q, agent, acct, errType, why, at) {
+		if facts == nil && l.Stall(t.Q, agent, acct, errType, why, at) {
 			t.logf("  %s: STALLED (%s), no launch lands on it", acct, why)
 		}
 	}
@@ -114,7 +115,6 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		// reconciler's lift releases it once the account's stall ends.
 		name := t.Usage.Label(acct)
 		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's Accounts page", word, name, loginStallWords, noMove, name)
-		var facts map[string]string
 		if refused != "" {
 			detail = fmt.Sprintf("%s on %s and %s (%s)", word, name, loginStallWords, noMove)
 			facts = map[string]string{"cause": CreditsStall, "model": refused, "account": acct, "why": noMove}

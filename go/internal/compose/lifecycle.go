@@ -102,6 +102,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	launcher := &lifecycle.Launcher{Q: q, Home: home, Roster: roster, Tokens: sessiontoken.New(home), Now: cfg.Now, FounderTyped: founderTyped, Ports: lifecycle.LaunchPorts{
 		Usage:          &lifecycle.UsageAdapter{Env: uenv, Q: q},
 		Accounts:       accounts,
+		AccountStalled: func(acct string) bool { return accounts.Stalled(acct) != nil },
 		Vendors:        launchVendors{vendors{home: home, roster: roster}},
 		CurrentAccount: func(q db.Q, agent string) string { a, _ := team.CurrentAccount(q, agent); return a },
 		// The reading is made on the database, not inside a call's transaction: the lifecycle is never called inside one.

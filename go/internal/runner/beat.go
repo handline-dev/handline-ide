@@ -58,7 +58,9 @@ func (r *Runner) SendBeat() error {
 	}
 	r.endGone()
 	r.pushConnected()
+	r.beatMu.Lock()
 	got, err := l.Call("node.heartbeat", r.Beat(), r.cfg.Waits.Beat)
+	r.beatMu.Unlock()
 	if err != nil {
 		if e := (*rpc.Error)(nil); !errors.As(err, &e) { // no answer: the network is gone with no word, or the master hangs
 			r.endLink(l)

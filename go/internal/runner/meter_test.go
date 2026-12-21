@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/usagepoll"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -135,6 +136,40 @@ func TestARunnersRefusedLoginGetsOneTurnThenIsMarked(t *testing.T) {
 	r.MeterOne(t.Context())
 	if got, failed := r.reading("a", "a@example.com"); got == nil || failed {
 		t.Fatalf("a turn that earned a reading leaves %+v, refused %v", got, failed)
+	}
+}
+
+func TestRunnerCredentialRewriteClearsTheSameFoldersLoginFailure(t *testing.T) {
+	const account, email = "named", "test@example.com"
+	runner, _, home := meteredRunner(t, map[string]string{account: email})
+	config, err := team.AccountConfigDir(home, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(config, ".credentials.json")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	failed := time.Now().Add(-time.Minute)
+	rewrite := func(at time.Time) {
+		t.Helper()
+		if err := os.Chtimes(marker, at, at); err != nil {
+			t.Fatal(err)
+		}
+		(team.Accounts{Home: home}).CredentialChanged(account)
+	}
+	rewrite(failed.Add(-time.Second))
+	runner.meters.noteLogin(account, loginRefused, failed)
+	if _, refused := runner.reading(account, email); !refused {
+		t.Fatal("the credential from before the failure hid the refusal")
+	}
+	rewrite(failed.Add(time.Second))
+	if _, refused := runner.reading(account, email); refused {
+		t.Fatal("rewriting the credential did not clear the refusal")
+	}
+	runner.meters.noteLogin(account, loginRefused, failed)
+	if _, refused := runner.reading(account, email); refused {
+		t.Fatal("replaying the same failure restored the refusal")
 	}
 }
 

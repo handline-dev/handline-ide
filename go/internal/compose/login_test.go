@@ -12,6 +12,8 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -44,7 +46,7 @@ func addEvent(t *testing.T, d *sql.DB, ts int64, agent, kind, payload string) {
 
 func TestAStopOnAStalledAccountLiftsTheStall(t *testing.T) {
 	d, accounts, _ := stallWorld(t)
-	p := loginPorts(accounts, nil, nil)
+	p := (loginRecovery{accounts: accounts}).ports(nil, nil)
 	now := time.Now().Unix()
 	if !p.Stall(d, "a", "acct", "oauth_org_not_allowed", "refused", now-10) {
 		t.Fatal("not stalled")
@@ -60,7 +62,7 @@ func TestAStopOnAStalledAccountLiftsTheStall(t *testing.T) {
 
 func TestOneCardPerAccountNotPerAgent(t *testing.T) {
 	d, accounts, _ := stallWorld(t)
-	p := loginPorts(accounts, nil, nil)
+	p := (loginRecovery{accounts: accounts}).ports(nil, nil)
 	now := time.Now().Unix()
 	if !p.Stall(d, "a", "acct", "oauth_org_not_allowed", "refused", now) || p.Stall(d, "b", "acct", "oauth_org_not_allowed", "refused", now) {
 		t.Fatal("the first sighting stands")
@@ -74,33 +76,94 @@ func TestOneCardPerAccountNotPerAgent(t *testing.T) {
 
 func TestUnliftedFailuresOfOneErrorAreCountedOnTheAccount(t *testing.T) {
 	d, accounts, _ := stallWorld(t)
-	p := loginPorts(accounts, nil, nil)
+	p := (loginRecovery{accounts: accounts}).ports(nil, nil)
 	then := time.Now().Add(-10 * time.Minute).Unix()
 	for i, agent := range []string{"a", "b", "a", "b"} {
 		addEvent(t, d, then+int64(i), agent, "StopFailure", `{"error": "brand_new_error"}`)
 	}
 	addEvent(t, d, then+5, "c", "StopFailure", `{"error": "server_error"}`)
-	if errType, _, _, ok := p.Failed(d, "b", "acct"); !ok || errType != "brand_new_error" || p.Repeats(d, "acct", "brand_new_error") != 4 {
+	if errType, _, _, _, ok := p.Failed(d, "b", "acct"); !ok || errType != "brand_new_error" || p.Repeats(d, "acct", "brand_new_error") != 4 {
 		t.Fatalf("%v %v %d", errType, ok, p.Repeats(d, "acct", "brand_new_error"))
 	}
 }
 
 func TestALoginSinceTheFailuresLiftsThemAndStopsTheirCount(t *testing.T) {
 	d, accounts, cred := stallWorld(t)
-	p := loginPorts(accounts, nil, nil)
+	p := (loginRecovery{accounts: accounts}).ports(nil, nil)
 	then := time.Now().Add(-10 * time.Minute).Unix()
 	for i := int64(0); i < 4; i++ {
 		addEvent(t, d, then+i, "a", "StopFailure", `{"error": "brand_new_error"}`)
 	}
 	os.Chtimes(cred, time.Now(), time.Now()) // a login writes it anew
-	if _, _, _, ok := p.Failed(d, "a", "acct"); ok || p.Repeats(d, "acct", "brand_new_error") != 0 {
+	if _, _, _, _, ok := p.Failed(d, "a", "acct"); ok || p.Repeats(d, "acct", "brand_new_error") != 0 {
 		t.Fatal("a failure before a login says nothing of the account now")
+	}
+}
+
+func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) {
+	board, accounts, _ := stallWorld(t)
+	registry := nodes.New(board, accounts.Home)
+	registry.AccountFor = func(team.MachineFolder) (string, error) { return "acct", nil }
+	for _, stmt := range []string{
+		"INSERT INTO nodes(id, joined_at, working) VALUES('runner', 1, 1)",
+		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('a', 'runner', '%1', 1)",
+		"INSERT INTO agent_state(agent, account, state, updated) VALUES('a', 'acct', 'IDLE', 1)",
+	} {
+		if _, err := board.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logins := loginRecovery{accounts: accounts, nodes: registry}
+	ports := logins.ports(nil, nil)
+	lift := logins.lift(func(db.Q, string, string) bool { return false })
+	now := time.Now()
+	beat := func(failed bool) {
+		registry.Hear("runner", runner.Beat{Accounts: []runner.BeatAccount{
+			{Name: "session-folder", LoginFailed: failed},
+			{Name: "other-folder"},
+		}}, now)
+	}
+
+	beat(false)
+	addEvent(t, board, now.Add(-time.Minute).Unix(), "a", "StopFailure", `{"error":"authentication_failed","runner_login_folder":"session-folder","runner_login_node":"runner"}`)
+	addEvent(t, board, now.Unix(), "local", "Stop", `{}`)
+	kind, _, _, facts, ok := ports.Failed(board, "a", "acct")
+	if !ok || kind != "authentication_failed" || facts["login_node"] != "runner" || !accounts.MayStart("acct") {
+		t.Fatal("runner login failure should still be pending and leave the local account usable")
+	}
+	if err := db.SetStalled(board, "a", string(verdict.StuckLogin), "login expired on runner", facts); err != nil {
+		t.Fatal(err)
+	}
+	row, err := db.GetAgentState(board, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actions []string
+	lift(board, "a", row, &actions)
+	if len(actions) != 0 {
+		t.Fatal("good heartbeat from before the failure lifted the stall")
+	}
+	addEvent(t, board, now.Unix(), "a", "UserPromptSubmit", `{}`)
+	beat(true)
+	lift(board, "a", row, &actions)
+	if len(actions) != 0 {
+		t.Fatal("another folder's good login lifted the stall")
+	}
+	beat(false)
+	lift(board, "a", row, &actions)
+	if len(actions) != 1 {
+		t.Fatal("fresh good heartbeat for the failed folder did not lift the stall")
+	}
+	addEvent(t, board, now.Unix(), "a", "StopFailure", `{"error":"billing_error"}`)
+	if kind, _, at, facts, ok := ports.Failed(board, "a", "acct"); !ok || kind != "billing_error" || facts != nil ||
+		!ports.Stall(board, "a", "acct", kind, "billing", at) || accounts.MayStart("acct") {
+		t.Fatal("a runner billing failure should stall the board account")
 	}
 }
 
 func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) {
 	d, accounts, _ := stallWorld(t)
-	p := loginPorts(accounts, nil, nil)
+	p := (loginRecovery{accounts: accounts}).ports(nil, nil)
 	now := time.Now().Unix()
 	addEvent(t, d, now-10, "a", "StopFailure", `{"error": "account_on_hold"}`)
 	p.Stall(d, "a", "acct", "account_on_hold", "held", now-10)
@@ -110,7 +173,7 @@ func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) 
 	if _, err := d.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = 'a'"); err != nil {
 		t.Fatal(err)
 	}
-	lift := liftLogin(accounts, func(db.Q, string, string) bool { return false })
+	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return false })
 	var actions []string
 	row, _ := db.GetAgentState(d, "a")
 	if lift(d, "a", row, &actions); len(actions) != 0 {
@@ -148,11 +211,11 @@ func TestAnAgentHeldOnAModelItsAccountRefusesIsLiftedOnlyWhenItCanGoOn(t *testin
 	if err := team.RefuseModelOf(d, accounts.Home, "a", "acct", 100); err != nil {
 		t.Fatal(err)
 	}
-	if got := loginPorts(accounts, nil, nil).Refused(d, "a", "acct"); got != "m1" {
+	if got := (loginRecovery{accounts: accounts}).ports(nil, nil).Refused(d, "a", "acct"); got != "m1" {
 		t.Fatalf("%q", got)
 	}
 	room := false
-	lift := liftLogin(accounts, func(db.Q, string, string) bool { return room })
+	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return room })
 	var actions []string
 	if lift(d, "a", row, &actions); len(actions) != 0 {
 		t.Fatalf("lifted while refused with nowhere to go: %v", actions)

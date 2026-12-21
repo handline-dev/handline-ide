@@ -88,6 +88,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		})
 	}
 	agents := func() []string { return p.tickAgents(tc.Terminals) }
+	logins := loginRecovery{accounts: team.Accounts{Home: home}, nodes: cfg.Nodes}
 	reconciler := &lifecycle.Reconciler{Q: q, Log: logLine, Ports: lifecycle.ReconcilerPorts{
 		Agents:     agents,
 		Registered: func() ([]string, error) { return paths.ReadAgents(home) },
@@ -104,7 +105,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		},
 		QueuedOrIdle: func(q db.Q, agent, why string) (string, error) { return tick.QueuedOrIdle(q, agent, why) },
 		RefreshView:  func(_ db.Q, agent string) { view.RefreshOne(agent) },
-		LiftLogin: liftLogin(team.Accounts{Home: home}, func(q db.Q, agent, acct string) bool {
+		LiftLogin: logins.lift(func(q db.Q, agent, acct string) bool {
 			to, _ := lc.Launch.Place(agent, map[string]string{acct: "is logged out"}, lifecycle.ForTheDaemon)
 			return to != ""
 		}),
@@ -132,7 +133,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		Messaging: tickMessaging{env: env},
 		Lifecycle: tickLifecycle{m: lc.Manager},
 		Handoff:   tickHandoff{ho: lc.Handoff, mv: lc.Mover},
-		Login:     loginPorts(team.Accounts{Home: home}, uenv.EndedWhy, uenv.PausedWhy),
+		Login:     logins.ports(uenv.EndedWhy, uenv.PausedWhy),
 		Reconcile: tickReconciler{r: reconciler},
 		Sweeps: tick.Sweeps{
 			BlockedSweep:    func(db.Q, int64) {},            // dialogs on a screen: this tick reads none

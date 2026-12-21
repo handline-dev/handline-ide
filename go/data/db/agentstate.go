@@ -475,6 +475,12 @@ func LastEventID(q Q, agent, kind string) (int64, bool, error) {
 	return maxInt(q, "SELECT MAX(id) FROM events WHERE agent = ? AND kind = ?", agent, kind)
 }
 
+// NewestEventID is the board's latest committed event, or zero on an empty board.
+func NewestEventID(q Q) (int64, error) {
+	id, _, err := maxInt(q, "SELECT MAX(id) FROM events")
+	return id, err
+}
+
 // LastEvent is the id and payload of the agent's latest event of kind; ok is false when there is none. A payload that is
 // not a JSON object reads as empty.
 func LastEvent(q Q, agent, kind string) (id int64, payload map[string]any, ok bool, err error) {

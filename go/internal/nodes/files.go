@@ -197,8 +197,8 @@ func (r *Registry) log(format string, a ...any) {
 	}
 }
 
-// sessionNode is the node agent's session is on; "" for none.
-func (r *Registry) sessionNode(agent string) (string, error) {
+// SessionNode is the node agent's session is on; "" for none.
+func (r *Registry) SessionNode(agent string) (string, error) {
 	var node string
 	err := r.DB.QueryRow("SELECT node FROM node_sessions WHERE agent = ?", agent).Scan(&node)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -210,7 +210,7 @@ func (r *Registry) sessionNode(agent string) (string, error) {
 // Flush brings the agent's files up from the runner its session is on, before the master reads them (its handoff note at a close).
 // An agent with no session on a runner has nothing to bring.
 func (r *Registry) Flush(agent string) error {
-	node, err := r.sessionNode(agent)
+	node, err := r.SessionNode(agent)
 	if err != nil || node == "" {
 		return err
 	}

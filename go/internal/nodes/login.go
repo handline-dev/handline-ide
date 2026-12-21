@@ -34,7 +34,12 @@ func (l Logins) Start(node, account, vendor string) (weblogin.Login, error) {
 		return weblogin.Login{}, &weblogin.Refusal{Reason: why}
 	}
 	folder := account
-	if vendor != team.DefaultVendor {
+	if vendor == team.DefaultVendor && kept {
+		// A runner may know this email under a different folder name. Renew the folder its open session actually uses.
+		if failed := l.R.failedLoginFolder(node, account); failed != "" {
+			folder = failed
+		}
+	} else if vendor != team.DefaultVendor {
 		if folder, err = team.NewLoginFolder(l.R.DB, node, account); err != nil {
 			return weblogin.Login{}, err
 		}
@@ -64,6 +69,19 @@ func (l Logins) Start(node, account, vendor string) (weblogin.Login, error) {
 	code, _ := got["device_code"].(string)
 	state, _ := got["state"].(string)
 	return weblogin.Login{ID: id, State: state, URL: url, DeviceCode: code}, nil
+}
+
+func (r *Registry) failedLoginFolder(node, account string) string {
+	r.mu.Lock()
+	beat := r.beats[node]
+	r.mu.Unlock()
+	folders := beat.live(r.accountKeys())
+	for _, login := range beat.beat.Accounts {
+		if login.LoginFailed && folders[login.Name] == account {
+			return login.Name
+		}
+	}
+	return ""
 }
 
 func (l Logins) Code(node, id, code string) error {

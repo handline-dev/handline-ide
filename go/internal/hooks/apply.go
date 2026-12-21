@@ -222,6 +222,12 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 	}
 	payload := slim(raw)
 	if event == "StopFailure" {
+		if node, _ := raw["runner_login_node"].(string); node != "" {
+			payload["runner_login_node"] = cut(node, 400)
+		}
+		if folder, _ := raw["runner_login_folder"].(string); folder != "" {
+			payload["runner_login_folder"] = cut(folder, 400)
+		}
 		if text, ok := limitReason(raw); ok {
 			payload["limit"], payload["limit_source"] = text, "payload.error"
 		}

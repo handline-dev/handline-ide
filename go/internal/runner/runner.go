@@ -142,6 +142,7 @@ type Runner struct {
 	changed  map[string]bool
 	turnSent chan struct{}
 	beatNow  chan struct{} // the link came up: a heartbeat goes at once
+	beatMu   sync.Mutex    // order login hooks and heartbeats on the wire
 	hasKept  hasKept
 	procs    *procload.Tracker // every process here and whose it is, and its agents' servers: sampled every procload.Every
 
@@ -303,7 +304,7 @@ func Start(cfg Config) (*Runner, error) {
 	r.turns = &turns.Tracker{Log: cfg.Log, Lines: r.transcriptLines, SubLines: r.subagentTranscriptLines}
 	r.turns.OnEnd(r.sessionPid, nil)
 	r.turns.OnChange(r.tellTurn)
-	r.hooks = &hooks.Recorder{Home: cfg.Home, Log: cfg.Log, Turns: r.turns, Forward: r.sendHook}
+	r.hooks = &hooks.Recorder{Home: cfg.Home, Log: cfg.Log, Turns: r.turns, BeforeForward: r.observeLoginHook, Forward: r.sendHook}
 	r.hooks.Limits = runnerLimits{team.HooklessLimits{Home: cfg.AccountsHome}}
 	if cfg.AccountsHome != cfg.Home {
 		lendLogins(cfg.AccountsHome)
@@ -1417,8 +1418,50 @@ func (r *Runner) sendTurns() {
 	}
 }
 
+const loginHookObserved = "runner_login_observed"
+
+func (r *Runner) loginFolder(kind string, data map[string]any) string {
+	errType, _ := data["error"].(string)
+	if kind == "Stop" || kind == "StopFailure" && (&team.Stall{Error: errType}).LoginExpired() {
+		path, _ := data["transcript_path"].(string)
+		return transcriptFolder(r.cfg.AccountsHome, path)
+	}
+	return ""
+}
+
+func (r *Runner) observeLoginHook(kind string, data map[string]any) {
+	if folder := r.loginFolder(kind, data); folder != "" {
+		now := time.Now()
+		data[loginHookObserved] = now.Format(time.RFC3339Nano)
+		if r.meters.noteLogin(folder, kind == "StopFailure", now) {
+			r.beatSoon()
+		}
+	}
+}
+
 // sendHook is hooks.Recorder's Forward: the event to the master as the agent's own hook.record, its nudge back.
 func (r *Runner) sendHook(agent, kind string, data map[string]any, requestID string, at int64) (string, error) {
+	if folder := r.loginFolder(kind, data); folder != "" {
+		failed := kind == "StopFailure"
+		if failed {
+			defer r.beatSoon()
+			r.beatMu.Lock()
+			defer r.beatMu.Unlock()
+		}
+		stamp, _ := data[loginHookObserved].(string)
+		observed, err := time.Parse(time.RFC3339Nano, stamp)
+		if err != nil { // hl can spool a hook while this runner is stopped
+			observed = time.Unix(at, 0)
+		}
+		if r.meters.noteLogin(folder, failed, observed) {
+			r.beatSoon()
+		}
+		data = maps.Clone(data)
+		delete(data, loginHookObserved)
+		if failed {
+			data["runner_login_folder"] = folder
+		}
+	}
 	l := r.linked()
 	if l == nil {
 		return "", hooks.ErrUnreached
@@ -1468,6 +1511,12 @@ func (l runnerLimits) LimitStop(_, transcript string) (agent.LimitStop, bool) {
 // accountOf is the account whose folder under home holds path, "" when none does. A home with no accounts table (a lent machine)
 // names an account by its folder.
 func accountOf(home, path string) string {
+	folder := transcriptFolder(home, path)
+	return cmp.Or(paths.AccountOfFolder(home, folder), folder)
+}
+
+// transcriptFolder is the raw name the runner reports in its heartbeat.
+func transcriptFolder(home, path string) string {
 	rel, err := filepath.Rel(paths.AccountsDir(home), path)
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return ""
@@ -1477,7 +1526,7 @@ func accountOf(home, path string) string {
 	if folder == paths.Unregistered && len(parts) > 1 { // a folder a login its master started made
 		folder = parts[1]
 	}
-	return cmp.Or(paths.AccountOfFolder(home, folder), folder)
+	return folder
 }
 
 // transcriptWait bounds a transcript line's send: the tracker's watcher waits on it, and its Esc and doing reads with it.

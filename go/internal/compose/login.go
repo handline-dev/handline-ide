@@ -2,6 +2,7 @@ package compose
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/verdict"
@@ -9,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/housekeeping"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
@@ -17,10 +19,36 @@ import (
 // until it is prompted again, and without this it would stall the account a second time.
 func loginLifted(agent string) string { return "login_lifted_event:" + agent }
 
-// lifted is whether a lift has passed a failure on acct: the agent's lift cursor or a login since.
-func lifted(q db.Q, accounts team.Accounts, agent, acct string, f handoff.Failure) bool {
+type loginRecovery struct {
+	accounts team.Accounts
+	nodes    *nodes.Registry
+}
+
+func (l loginRecovery) failure(q db.Q, agent, acct string) (handoff.Failure, bool) {
+	failure, ok, err := handoff.LastFailure(q, agent, acct)
+	if err != nil || !ok {
+		return failure, false
+	}
+	if failure.RunnerLogin() {
+		if l.nodes == nil {
+			return failure, false
+		}
+		node, err := l.nodes.SessionNode(agent)
+		return failure, err == nil && node == failure.LoginNode
+	}
+	return failure, true
+}
+
+// lifted is whether a lift has passed a failure on acct: the agent's lift cursor or a login since on its device.
+func (l loginRecovery) lifted(q db.Q, agent, acct string, f handoff.Failure) bool {
 	cursor, _ := db.Cursor(q, loginLifted(agent))
-	return f.ID <= cursor || accounts.LoggedInSince(acct, f.TS)
+	if f.ID <= cursor {
+		return true
+	}
+	if f.RunnerLogin() {
+		return l.nodes != nil && l.nodes.LoginRecovered(f.LoginNode, acct, f.LoginFolder, f.ID)
+	}
+	return l.accounts.LoggedInSince(acct, f.TS)
 }
 
 // stalled is the account's stall, unless a Stop on the account since it was set says the account works again: that ends it.
@@ -38,7 +66,8 @@ func stalled(q db.Q, accounts team.Accounts, acct string) *team.Stall {
 }
 
 // loginPorts is tick.Login over the account stalls, the month cycle's end and the events table.
-func loginPorts(accounts team.Accounts, ended, paused func(acct string) string) tick.Login {
+func (l loginRecovery) ports(ended, paused func(acct string) string) tick.Login {
+	accounts := l.accounts
 	return tick.Login{
 		Ended:   ended,
 		Paused:  paused,
@@ -50,12 +79,16 @@ func loginPorts(accounts team.Accounts, ended, paused func(acct string) string) 
 			}
 			return e.Why, e.Error, true
 		},
-		Failed: func(q db.Q, agent, acct string) (string, string, int64, bool) {
-			f, ok, err := handoff.LastFailure(q, agent, acct)
-			if err != nil || !ok || lifted(q, accounts, agent, acct, f) {
-				return "", "", 0, false
+		Failed: func(q db.Q, agent, acct string) (string, string, int64, map[string]string, bool) {
+			f, ok := l.failure(q, agent, acct)
+			if !ok || l.lifted(q, agent, acct, f) {
+				return "", "", 0, nil, false
 			}
-			return f.Error, f.Details, f.TS, true
+			var facts map[string]string
+			if f.RunnerLogin() {
+				facts = map[string]string{"login_node": f.LoginNode, "login_folder": f.LoginFolder, "failure_event": strconv.FormatInt(f.ID, 10)}
+			}
+			return f.Error, f.Details, f.TS, facts, true
 		},
 		Repeats: func(q db.Q, acct, errType string) int {
 			times, _ := handoff.Failures(q, acct, errType)
@@ -95,7 +128,8 @@ func refusedOn(q db.Q, home, agent, acct string) string {
 
 // liftLogin releases an agent stalled with its account once the account's stall ends. One held because its account cannot run its
 // model is released once that ends or another account has room for it (roomFor), and the tick moves it there.
-func liftLogin(accounts team.Accounts, roomFor func(q db.Q, agent, acct string) bool) func(db.Q, string, *db.AgentState, *[]string) {
+func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool) func(db.Q, string, *db.AgentState, *[]string) {
+	accounts := l.accounts
 	return func(q db.Q, agent string, row *db.AgentState, actions *[]string) {
 		if row.State != states.Stalled || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin {
 			return
@@ -104,7 +138,14 @@ func liftLogin(accounts team.Accounts, roomFor func(q db.Q, agent, acct string) 
 		if acct != "" && (stalled(q, accounts, acct) != nil || refusedOn(q, accounts.Home, agent, acct) != "" && !roomFor(q, agent, acct)) {
 			return
 		}
-		if f, ok, _ := handoff.LastFailure(q, agent, acct); ok {
+		facts := row.StallFacts()
+		if node := facts["login_node"]; node != "" {
+			failureID, err := strconv.ParseInt(facts["failure_event"], 10, 64)
+			if err != nil || failureID <= 0 || l.nodes == nil || !l.nodes.LoginRecovered(node, acct, facts["login_folder"], failureID) {
+				return
+			}
+			_ = db.SetCursor(q, loginLifted(agent), failureID)
+		} else if f, ok, _ := handoff.LastFailure(q, agent, acct); ok {
 			_ = db.SetCursor(q, loginLifted(agent), f.ID)
 		}
 		if acct == "" {

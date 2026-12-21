@@ -361,6 +361,11 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 
 		// Whether a session is running is only answerable about an agent whose terminal was just confirmed; without that, "no process"
 		// is as likely to mean "we could not look".
+		if _, _, remote := term.OnRunner(handle); remote && !closed && o.TerminalAlive != nil && *o.TerminalAlive &&
+			!o.SessionSeen && stalledAs(row, verdict.StuckLogin) {
+			// The runner's heartbeat can confirm login recovery without exposing its session PID.
+			r.Ports.LiftLogin(r.Q, agent, row, actions)
+		}
 		if o.TerminalAlive == nil || !*o.TerminalAlive || !o.SessionSeen {
 			continue
 		}
