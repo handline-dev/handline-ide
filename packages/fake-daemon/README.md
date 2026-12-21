@@ -6,8 +6,11 @@ A daemon that speaks the contract with scripted agents, for UI work and tests wi
 ## Pairing a phone dev build
 
 `node src/serve.ts --phone --ws 7791 --socket /tmp/x.sock` serves the WebSocket as the paired-device listener and prints a one-time `handline://pair?...&plain=1` link.
-A dev build of the phone app takes it, and a release build ignores it. iOS simulator: `xcrun simctl launch <udid> dev.handline.mobile -handlineDevPair '<link>'`
-(`simctl openurl` makes iOS ask "Open in Handline?", which needs a tap). Android emulator: `adb reverse tcp:7791 tcp:7791`, then `adb shell am start -a android.intent.action.VIEW -d '<link>'`.
+A dev build of the phone app takes it, and a release build ignores it.
+
+- **iOS simulator:** With the dev build installed and the simulator booted, run `xcrun simctl openurl <udid> '<link>'` using the printed link. Tap **Open** in the iOS dialog, then **Join** in Handline.
+- **Android emulator:** `adb reverse tcp:7791 tcp:7791`, then `adb shell am start -a android.intent.action.VIEW -d '<link>'`.
+
 The pairing is kept, so later launches need no link. Run Metro without `CI=1`, or it never rebuilds the bundle. Keep the socket path short (a Unix socket path over about 100 characters fails).
 
 ## Seeds
