@@ -42,6 +42,8 @@ export function withOpenTurn(
     kind: 'event',
     at: turn.since,
     who: turn.by,
+    icon: 'Hand',
+    names: [nameOf(turn.by)],
     line: `${nameOf(turn.by)} asked you`,
     note: turn.ask ?? '',
     comment: null,

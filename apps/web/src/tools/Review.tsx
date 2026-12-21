@@ -49,7 +49,7 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
       </details>
       {comment &&
         (review.summary ? (
-          <AgentNotes>
+          <AgentNotes who={comment.author}>
             <Markdown text={comment.text} />
           </AgentNotes>
         ) : (

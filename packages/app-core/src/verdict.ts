@@ -20,7 +20,7 @@ export function pendingVerdictRow(
   if (!given || !t.review || verdictOf(t)) return null;
   const row = { at: given.at, who: me, comment: null, edited: false };
   return given.ok
-    ? { ...row, kind: 'event', line: `You handed it to ${nameOf(t.review.land_by)}`, note: 'Approved' }
+    ? { ...row, kind: 'event', icon: 'UserRound', line: `You handed it to ${nameOf(t.review.land_by)}`, note: 'Approved' }
     : { ...row, kind: 'comment', line: '', note: given.said };
 }
 

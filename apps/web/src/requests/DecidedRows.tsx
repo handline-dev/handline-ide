@@ -1,11 +1,11 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
 // Requests' Decided rows: a task the founder answered, a proposal they settled, and a warning they dismissed.
 import type { MouseEvent } from 'react';
-import { Bell, Lightbulb, ListChecks } from 'lucide-react';
+import { Bell, Check, Lightbulb, ListChecks, Undo2 } from 'lucide-react';
 import type { Proposal, RequestsDecision } from '@handline/client';
 import { previewText, runOutcome } from '@handline/app-core/shared';
 import { RunMark } from '#src/chat/RunMark.tsx';
-import { useDirectory, useNameOf, useProposalWords } from '@handline/app-data';
+import { decidedSaid, useDirectory, useNameOf, useProposalWords } from '@handline/app-data';
 import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { WARN } from '#src/requests/warnings.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -83,7 +83,7 @@ export function DecidedLine({
 }) {
   const open = useOpenable(taskOf(t.id));
   const preview = usePreview();
-  const after = t.state === 'done' ? 'done' : t.state === 'discarded' ? 'discarded' : 'on it';
+  const said = decidedSaid(t, preview);
   return (
     <button
       type="button"
@@ -103,8 +103,10 @@ export function DecidedLine({
             <Ago at={t.decided.at} />
           </span>
         </span>
-        <span className="truncate text-muted">
-          You “{preview(t.decided.answer)}” → {after}
+        <span className="flex min-w-0 items-center gap-1.5 text-muted">
+          {said.ok !== undefined &&
+            (said.ok ? <Check size={14} className="shrink-0 text-success" /> : <Undo2 size={14} className="shrink-0" />)}
+          <span className="truncate">{said.line}</span>
         </span>
       </span>
     </button>

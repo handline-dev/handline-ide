@@ -11,7 +11,7 @@ import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
-import { Check, CircleDot, Clock, Hand, Pencil, Send, Trash2, Undo2, UserRound } from 'lucide-react';
+import { Check, CircleDot, Clock, Hand, Pencil, Play, Send, Trash2, Undo2, UserRound } from 'lucide-react';
 import { createContext, useContext, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from 'react';
 import { Reference } from '#src/chat/ChatLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
@@ -26,17 +26,7 @@ import { TaskQuotable } from '#src/tools/taskQuote.tsx';
 
 export type Turn = NonNullable<TaskDetail['turns']>[number];
 
-/** What a change was: a turn passed, or from its sentence assigned or handed, done, discarded, edited, sent back, a request, or another state. */
-function eventIcon({ line, turn }: ActivityItem): typeof Check {
-  if (turn) return Hand;
-  if (/handed it|assigned/.test(line)) return UserRound;
-  if (/marked it done/.test(line)) return Check;
-  if (/discarded/.test(line)) return Trash2;
-  if (/changed the brief/.test(line)) return Pencil;
-  if (/sent it back/.test(line)) return Undo2;
-  if (/sent a request|from the queue|went again/.test(line)) return Send;
-  return CircleDot;
-}
+const EVENT_ICON = { Hand, UserRound, Check, Trash2, Pencil, Undo2, Send, Play, CircleDot };
 
 /** Under a line, as under a chat message: its buttons and time on hover; the row keeps its height hidden, as the space between lines. */
 export function HoverRow({
@@ -119,7 +109,7 @@ export function EventRow({
       data-turn-open={turn ? '' : undefined}
       className={`group flex gap-2.5 text-xs text-muted ${turn && !later ? '-mx-3 mb-3 rounded-lg bg-warning/10 px-3 pt-2' : ''}`}
     >
-      <Mark icon={eventIcon(i)} />
+      <Mark icon={EVENT_ICON[i.icon ?? 'CircleDot']} />
       <div className="flex min-w-0 flex-1 flex-col pt-0.5">
         <div className={`flex flex-col rounded-md ${fresh}`}>
           {turn ? (
@@ -133,7 +123,7 @@ export function EventRow({
             <div className="mt-1 flex flex-col gap-1 text-fg">
               <SummaryLines summary={summary} />
               {note && (
-                <AgentNotes>
+                <AgentNotes who={i.who.split('→')[0].trim()}>
                   <TaskQuotable on={!isPerson(i.who, me)}>
                     <Markdown text={note} />
                   </TaskQuotable>
@@ -188,7 +178,7 @@ export function CommentRow({
   verdict,
   summary,
 }: {
-  /** On the comment that asks to finish the task: what changes for the founder, leading; the note goes under Agent notes. */
+  /** On the comment that asks to finish the task: what changes for the founder, leading; the note goes under Report from its agent. */
   summary?: Summary;
   /** The founder's comment its agent took as their OK, merge. */
   okTaken?: boolean;
@@ -299,7 +289,7 @@ export function CommentRow({
               {summary && <SummaryLines summary={summary} lead={lead} />}
               <TaskQuotable on={!mine}>
                 {summary ? (
-                  <AgentNotes>
+                  <AgentNotes who={i.who}>
                     <Markdown text={text} />
                   </AgentNotes>
                 ) : (

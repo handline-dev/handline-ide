@@ -30,6 +30,19 @@ test('entries become comments and events in words, a handoff one line with its n
   assert.equal(a[2].comment, 7);
 });
 
+test('a request reads as who gave it to whom, with its mark and names', () => {
+  const [sent, done] = activityOf({
+    comments: [],
+    timeline: [
+      e({ kind: 'request', who: 'human → worker2', text: 'landed  Build it', at: '2026-01-01T00:00:01Z' }),
+      e({ kind: 'state', who: 'worker2', text: 'doing -> done', at: '2026-01-01T00:00:02Z' }),
+    ],
+    me: 'human',
+  });
+  assert.deepEqual([sent.line, sent.icon, sent.names], ['You gave it to worker2', 'Send', ['human', 'worker2']]);
+  assert.deepEqual([done.line, done.icon], ['worker2 marked it done', 'Check']);
+});
+
 test('a comment lists the files its text does not name, a text file too; one it names is drawn in place, not again', () => {
   const comment = {
     id: 1,

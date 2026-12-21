@@ -1,7 +1,8 @@
 // What a finished task changes for the founder (one line, Before, Now), and the agent's own note folded under it: one part for every
 // place a Ready is read.
 import type { TaskDetail } from '@handline/client';
-import { ChevronRight } from 'lucide-react';
+import { useNameOf } from '@handline/app-data';
+import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 
@@ -31,14 +32,16 @@ export function SummaryLines({ summary, lead }: { summary: Summary; lead?: React
 }
 
 /** The agent's note, closed under a muted line. */
-export function AgentNotes({ children }: { children: ReactNode }) {
+export function AgentNotes({ who, children }: { who: string; children: ReactNode }) {
+  const nameOf = useNameOf();
   return (
     <Disclosure
       className="flex items-center gap-1 self-start py-1 text-sm text-muted hover:text-fg"
       summary={(open) => (
         <>
           <ChevronRight size={14} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
-          Agent notes
+          <ClipboardCheck size={14} />
+          Report from {nameOf(who)}
         </>
       )}
     >

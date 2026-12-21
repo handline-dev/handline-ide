@@ -54,7 +54,7 @@ export function Decided({
               <DecidedLine
                 key={`task:${d.task.id}`}
                 t={d.task}
-                who={nameOf(d.task.to)}
+                who={nameOf(d.task.decided.asked_by ?? d.task.to)}
                 chosen={painted(d.task.id)}
                 fresh={d.new}
                 onPick={onPick && (() => onPick(d.task!.id))}

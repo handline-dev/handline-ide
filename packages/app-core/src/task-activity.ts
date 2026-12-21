@@ -12,6 +12,10 @@ export interface ActivityItem {
   who: string;
   /** What happened, as a sentence; empty for a comment. */
   line: string;
+  /** An event's round mark, by its lucide name. */
+  icon?: 'Hand' | 'UserRound' | 'Check' | 'Trash2' | 'Pencil' | 'Undo2' | 'Send' | 'Play' | 'CircleDot';
+  /** The names written in an event's line. */
+  names?: string[];
   /** The text behind an event (a handoff's note), shown on request. */
   note: string;
   comment: number | null;
@@ -49,10 +53,13 @@ const STATE_WORD: Record<string, string> = {
   review: 'reported it',
 };
 
+// @sort-keys
+const STATE_ICON: Record<string, ActivityItem['icon']> = { discarded: 'Trash2', doing: 'Play', done: 'Check' };
+
 /** "handline.pc marked it done" from a state entry whose text is `from -> to`. */
-const stateLine = (who: string, text: string): string => {
+const stateLine = (who: string, text: string): Pick<ActivityItem, 'line' | 'icon'> => {
   const to = text.split('->').pop()?.trim() ?? '';
-  return `${who} ${STATE_WORD[to] ?? `moved it to ${to || 'another state'}`}`;
+  return { line: `${who} ${STATE_WORD[to] ?? `moved it to ${to || 'another state'}`}`, icon: STATE_ICON[to] ?? 'CircleDot' };
 };
 
 /** Writes a key out (useNameOf); the identity when none is given. */
@@ -75,14 +82,11 @@ function turnLine(e: Entry, me: string, nameOf: NameOf): { line: string; to: str
 }
 
 /** A request in words: one the daemon delivered on someone's behalf says why (the queue reached it, or a new holder). */
-function requestLine(e: Entry, nameOf: NameOf): string {
-  const to = nameOf(e.who.split('→').pop()?.trim() ?? '');
+function requestLine(e: Entry, me: string, nameOf: NameOf): string {
+  const [from = '', to = ''] = e.who.split('→').map((x, at) => named({ who: x.trim(), me, nameOf, you: at ? 'you' : 'You' }));
   if (e.forwards === 'queue') return `It reached ${to} from the queue`;
   if (e.forwards === 'resend') return `Sent again to ${to}, new holder`;
-  return `${e.who
-    .split('→')
-    .map((x) => nameOf(x.trim()))
-    .join(' → ')} sent a request`;
+  return `${from} gave it to ${to}`;
 }
 
 /** A comment's words without a leading @mention of any of `to` (id or name), which the app draws as a chip. */
@@ -147,7 +151,8 @@ export function activityOf({
   });
   const shown = new Set(comments.map((m) => m.id));
   const events = timeline.flatMap((e): ActivityItem[] => {
-    const base = { kind: 'event' as const, at: e.at, who: e.who, comment: e.comment, edited: false };
+    const names = e.who.split('→').map((x) => nameOf(x.trim()));
+    const base = { kind: 'event' as const, at: e.at, who: e.who, names, comment: e.comment, edited: false };
     switch (e.kind) {
       case 'comment':
         return [];
@@ -158,22 +163,22 @@ export function activityOf({
         // The person giving the turn back says nothing new: their comment is the answer.
         if (e.turn === 'pop' && isPerson(e.who.split('→')[0]?.trim() ?? '', me)) return [];
         const { line, to } = turnLine(e, me, nameOf);
-        return [{ ...base, line, note: e.text, turn: e.turn === 'pop' ? 'pop' : 'push', turnTo: to }];
+        return [{ ...base, icon: 'Hand', line, note: e.text, turn: e.turn === 'pop' ? 'pop' : 'push', turnTo: to }];
       }
       case 'handoff': {
         const [from = e.who, to = ''] = e.who.split('→').map((x) => x.trim());
         const by = named({ who: from, me, nameOf, you: 'You' });
         const line = !to ? `${by} handed it over` : isPerson(to, me) ? `${by} assigned you` : `${by} handed it to ${nameOf(to)}`;
-        return [{ ...base, who: from, line, note: e.text }];
+        return [{ ...base, icon: 'UserRound', who: from, line, note: e.text }];
       }
       case 'state':
-        return [{ ...base, line: stateLine(nameOf(e.who), e.text), note: '' }];
+        return [{ ...base, ...stateLine(nameOf(e.who), e.text), note: '' }];
       case 'edit':
-        return [{ ...base, line: `${nameOf(e.who)} changed the brief`, note: e.text }];
+        return [{ ...base, icon: 'Pencil', line: `${nameOf(e.who)} changed the brief`, note: e.text }];
       case 'reject':
-        return [{ ...base, line: `${nameOf(e.who)} sent it back`, note: e.text }];
+        return [{ ...base, icon: 'Undo2', line: `${nameOf(e.who)} sent it back`, note: e.text }];
       case 'request':
-        return [{ ...base, line: requestLine(e, nameOf), note: e.text }];
+        return [{ ...base, icon: 'Send', line: requestLine(e, me, nameOf), note: e.text }];
       case 'lesson':
         return []; // drawn by T9200
     }

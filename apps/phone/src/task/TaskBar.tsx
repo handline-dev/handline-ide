@@ -20,9 +20,11 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   const nameOf = useNameOf();
   const theme = useTheme();
   const [writing, setWriting] = useState<'comment' | 'back' | 'approve' | null>(null);
-  const isReady = !!t.review?.ready;
+  // Answered, the box takes the place of the buttons at once; an Undo brings them back.
+  const answered = usePendingVerdicts().has(t.id);
+  const isReady = !!t.review?.ready && !answered;
   const draft = t.state === 'draft';
-  const turn = foundersTurn(t, me) ? t.turns?.at(-1) : undefined;
+  const turn = !answered && foundersTurn(t, me) ? t.turns?.at(-1) : undefined;
   const close = () => setWriting(null);
   if (writing === 'back' && isReady) return <SendBackBox t={t} close={close} />;
   if (writing === 'approve' && isReady) return <ApproveBox t={t} close={close} />;
@@ -50,18 +52,10 @@ const refusedPress = (e: unknown) => notice(why(e));
 
 function Verdict({ t, write }: { t: TaskDetail; write: (answer: 'back' | 'approve') => void }) {
   const { approve } = useVerdictPress(t, { refused: refusedPress });
-  const given = usePendingVerdicts().has(t.id); // a second answer meanwhile is none, and its words would be lost
   return (
     <>
       <Button label={SEND_BACK.label} icon={Undo2} onPress={() => write('back')} style={s.fill} />
-      <Button
-        label="Approve"
-        icon={Check}
-        tone="primary"
-        onPress={approve}
-        onHold={given ? undefined : () => write('approve')}
-        style={s.fill}
-      />
+      <Button label="Approve" icon={Check} tone="primary" onPress={approve} onHold={() => write('approve')} style={s.fill} />
     </>
   );
 }

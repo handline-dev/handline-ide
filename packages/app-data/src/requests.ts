@@ -43,7 +43,8 @@ export function useRequests() {
     running: v?.running ?? [],
     /** Rows put off for later, each with when it comes back. */
     later: (v?.later ?? []).map((p) => ({ p, at: p.later as LaterAt })),
-    decided: [...given, ...(v?.decided ?? [])],
+    // An older answer to the same task gives way to the one on its way.
+    decided: [...given, ...(v?.decided ?? []).filter((d) => !given.some((g) => g.task?.id === d.task?.id))],
     decidedMore: v?.decided_more ?? false,
     count: (v?.counts.turn ?? 0) - given.length,
     by,
@@ -62,9 +63,23 @@ const decision = (p: RequestsViewRow, h: PendingVerdict): RequestsDecision => ({
     title: p.title,
     to: p.agent ?? '',
     state: p.state ?? 'doing',
-    decided: { at: h.at, ask: p.ask ?? '', answer: verdictWord(h.ok) },
+    decided: { at: h.at, ask: p.ask ?? '', answer: h.said, verdict: h.ok ? 'approved' : 'sent_back' },
   },
   proposal: null,
   warning: null,
   new: false,
 });
+
+type DecidedTask = NonNullable<RequestsDecision['task']>;
+
+/** What the person decided on a task, in a line: their verdict on a result with their words, else their answer and what came of it.
+ * `write` draws the words as one line. */
+export function decidedSaid({ decided, state }: DecidedTask, write: (text: string) => string): { ok?: boolean; line: string } {
+  const words = write(decided.answer);
+  if (decided.verdict) {
+    const ok = decided.verdict === 'approved';
+    return { ok, line: [verdictWord(ok), words].filter(Boolean).join(' · ') };
+  }
+  const after = state === 'done' || state === 'discarded' ? state : 'on it';
+  return { line: `You “${words}” → ${after}` };
+}

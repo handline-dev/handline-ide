@@ -2,10 +2,11 @@ import { useNavigation } from '@react-navigation/native';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { askerName, turnKey, waitingMark } from '@handline/app-core/requests';
 import { agoOrDate, findImageRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
-import { useDirectory, useNameOf, useProposalWords, useRequests, useTask } from '@handline/app-data';
+import { showMoreDecided, useDirectory, useNameOf, useProposalWords, useRequests, useTask } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import type { RequestsViewRow } from '@handline/client';
+import type { RequestsDecision, RequestsViewRow } from '@handline/client';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
+import { DecidedHeading, decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
@@ -13,18 +14,34 @@ import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme, wash, type Theme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-/** What waits on the person, newest first. */
+type Listed = { row: RequestsViewRow } | { decided: RequestsDecision } | 'heading';
+const keyOf = (x: Listed) => {
+  if (x === 'heading') return x;
+  return 'row' in x ? turnKey(x.row) : decidedKey(x.decided);
+};
+
+/** What waits on the person, then what they decided, both newest first. */
 export function Requests() {
   const r = useRequests();
   const theme = useTheme();
+  const listed: Listed[] = [
+    ...r.turn.map((row) => ({ row })),
+    ...(r.decided.length ? (['heading'] as const) : []),
+    ...r.decided.map((decided) => ({ decided })),
+  ];
   return (
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: theme.bg }}
-      data={r.turn}
-      keyExtractor={turnKey}
-      renderItem={({ item }) => <Row p={item} />}
-      ListEmptyComponent={r.loaded ? <AllAnswered /> : <Waiting failed={r.failed} retry={() => void r.retry()} />}
+      data={listed}
+      keyExtractor={keyOf}
+      renderItem={({ item }) => {
+        if (item === 'heading') return <DecidedHeading />;
+        return 'row' in item ? <Row p={item.row} /> : <DecidedRow d={item.decided} />;
+      }}
+      ListHeaderComponent={r.loaded && !r.turn.length ? <AllAnswered /> : undefined}
+      ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
+      onEndReached={r.decidedMore ? showMoreDecided : undefined}
     />
   );
 }
@@ -61,11 +78,15 @@ function Row({ p }: { p: RequestsViewRow }) {
   const mark = waitingMark(p);
   const look = markLook(mark, theme);
   const asker = askerName(p, { proposal: p.proposal, nameOf });
+  const open = () => {
+    if (p.source === 'proposal' || p.source === 'prompt' || p.task === null) nav.navigate('Item', { row: turnKey(p) });
+    else nav.navigate('Task', { task: p.task });
+  };
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${mark === YOUR_TURN ? '' : `${mark}, `}${title}, ${asker}`}
-      onPress={() => nav.navigate('Item', { row: turnKey(p) })}
+      onPress={open}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
       <Face who={p.proposal?.requested_by ?? p.agent ?? ''} size={40} />

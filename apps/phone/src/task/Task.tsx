@@ -1,29 +1,26 @@
-// A task whole: who gave it to whom, its brief, and what was said and done on it, with its answers at the foot.
+// A task whole, the same from wherever it is opened: what it asks the person on top, then what was said since, with its answers at the foot.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
-import { CircleHelp } from 'lucide-react-native';
-import { useLayoutEffect, useMemo } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { activityOf, askRowOf, withOpenTurn, type ActivityItem } from '@handline/app-core/tasks';
-import { agoOrDate, runCommand, runOutcome } from '@handline/app-core/shared';
-import { useDirectory, useNameOf, useTask, useTaskSeen } from '@handline/app-data';
+import { ChevronDown, ChevronRight, ClipboardCheck, History, type LucideIcon } from 'lucide-react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { agoOrDate, isPerson } from '@handline/app-core/shared';
+import { useDirectory, useNameOf, usePendingVerdicts, useTask, useTaskSeen } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
-import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
+import { Activity } from '#src/task/Activity.tsx';
+import { Ask, TaskTitle } from '#src/task/Ask.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
-import { Face } from '#src/ui/Face.tsx';
-import { FileLinks } from '#src/ui/FileLinks.tsx';
+import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
+import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
 import { FilesOf, Markdown } from '#src/ui/Markdown.tsx';
-import { Thumbs } from '#src/ui/Pictures.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export function Task({ route }: StaticScreenProps<{ task: number }>) {
   const { task } = route.params;
-  const nav = useNavigation();
   const read = useTask(task);
   useTaskSeen(task);
-  useLayoutEffect(() => nav.setOptions({ title: `T${task}` }), [nav, task]); // the stack's options, not typed by the list of screens
   if (!read.data)
     return (
       <Screen>
@@ -36,20 +33,26 @@ export function Task({ route }: StaticScreenProps<{ task: number }>) {
 function Whole({ t }: { t: TaskDetail }) {
   const me = useMe();
   const nameOf = useNameOf();
+  const pending = usePendingVerdicts().get(t.id);
   const files = useMemo(() => ({ task: t.id, agent: t.to }), [t.id, t.to]);
-  const { items, open } = withOpenTurn(activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf }), t, { me, nameOf });
-  const asks = open ?? (t.turns?.length ? askRowOf(items, t.turns.at(-1)?.comment) : null);
+  const { asked, run, earlier, since } = threadOf(t, { me, nameOf, pending });
+  const [open, setOpen] = useState(false);
+  useHeader(t, asked);
+  const list = useOwnLineShown(since, me);
   const ended = t.state === 'done' || t.state === 'discarded';
   return (
     <Screen bar={!ended && <TaskBar t={t} />}>
       <FilesOf.Provider value={files}>
         <FlatList
-          data={items}
+          ref={list}
+          data={open ? [...earlier, ...since] : since}
           keyExtractor={(i, at) => `${i.kind}${i.comment ?? ''}${i.at}${at}`}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={<Head t={t} />}
-          renderItem={({ item }) => <Activity i={item} asks={item === asks && !t.review?.ready} />}
+          ListHeaderComponent={
+            asked ? <AskHead t={t} asked={asked} earlier={earlier.length > 0 && { open, toggle: () => setOpen(!open) }} /> : <Head t={t} />
+          }
+          renderItem={({ item }) => <Activity i={item} asks={item === run} brief={item === earlier[0]} />}
           contentContainerStyle={s.end}
         />
       </FilesOf.Provider>
@@ -57,92 +60,91 @@ function Whole({ t }: { t: TaskDetail }) {
   );
 }
 
-function Head({ t }: { t: TaskDetail }) {
-  const nameOf = useNameOf();
+/** What the person writes or decides here comes into view as it joins the thread. */
+function useOwnLineShown(since: ThreadItem[], me: string) {
+  const list = useRef<FlatList<ThreadItem>>(null);
+  const own = since.filter((i) => i.kind === 'comment' && isPerson(i.who, me)).length;
+  const was = useRef(own);
+  useEffect(() => {
+    if (own > was.current) requestAnimationFrame(() => list.current?.scrollToEnd());
+    was.current = own;
+  }, [own]);
+  return list;
+}
+
+/** The agent it is with, or the one who asks, with their team and when. */
+function useHeader(t: TaskDetail, asked: Asked | null) {
+  const nav = useNavigation();
+  const now = useNow();
   const dir = useDirectory();
-  const team = dir.workspaces.find((w) => w.key === dir.agents.find((a) => a.key === t.to)?.workspace)?.name;
+  const who = asked?.who ?? t.to;
+  const team = dir.workspaces.find((w) => w.key === dir.agents.find((a) => a.key === who)?.workspace)?.name;
+  const line = [team, agoOrDate(asked?.at ?? t.last_activity ?? t.created, now)].filter(Boolean).join(' · ');
+  useLayoutEffect(() => {
+    nav.setOptions({ headerTitle: () => <HeaderAgent who={who} line={line} /> }); // the stack's options, not typed by the list of screens
+  }, [nav, who, line]);
+}
+
+function Head({ t }: { t: TaskDetail }) {
+  const theme = useTheme();
   return (
-    <View style={s.head}>
-      <Txt kind="title">{t.title}</Txt>
-      <Txt kind="sub" tone="muted">
-        {[`${nameOf(t.from)} → ${nameOf(t.to)}`, team].filter(Boolean).join(' · ')}
-      </Txt>
-      {!!t.body.trim() && (
-        <View style={s.brief}>
-          <Markdown text={t.body} />
-        </View>
-      )}
+    <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
+      <TaskTitle t={t} />
+      {!!t.body.trim() && <Markdown text={t.body} />}
     </View>
   );
 }
 
-function Activity({ i, asks }: { i: ActivityItem; asks: boolean }) {
+type Fold = { open: boolean; toggle: () => void };
+
+function AskHead({ t, asked, earlier }: { t: TaskDetail; asked: Asked; earlier: Fold | false }) {
   const theme = useTheme();
   const nameOf = useNameOf();
-  const now = useNow();
-  const at = agoOrDate(i.at, now);
-  const ask = asks && (
-    <View style={s.asks}>
-      <CircleHelp size={16} color={theme.wait} />
-      <Txt kind="meta" tone="wait" bold>
-        Asks you
-      </Txt>
-    </View>
-  );
-  if (i.kind === 'event')
-    return (
-      <View style={[s.item, { borderColor: theme.line }]}>
-        <Txt kind="meta" tone="muted">{`${i.line} · ${at}`}</Txt>
-        {asks && ask}
-        {asks && !!i.note && <Markdown text={i.note} />}
-      </View>
-    );
+  const [open, setOpen] = useState(false);
+  const report = asked.review?.summary ? asked.words.trim() : '';
   return (
-    <View style={[s.item, s.comment, { borderColor: theme.line }]}>
-      <Face who={i.who} size={28} />
-      <View style={s.said}>
-        <View style={s.by}>
-          <Txt kind="head" numberOfLines={1} style={s.shrink}>
-            {nameOf(i.who)}
-          </Txt>
-          <Txt kind="meta" tone="muted">
-            {at}
-          </Txt>
-          {ask}
-        </View>
-        {i.proposal ? <Run p={i.proposal} /> : <Markdown text={i.note} />}
-        <Thumbs ids={(i.images ?? []).filter((x) => x.mime.startsWith('image/')).map((x) => x.id)} width={84} />
-        <FileLinks files={(i.images ?? []).map((x) => (x.video ? { ...x.video, mime: 'video/mp4' } : x))} />
+    <>
+      <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
+        <Ask t={t} asked={asked} />
       </View>
-    </View>
+      {!!report && (
+        <FoldRow icon={ClipboardCheck} label={`Report from ${nameOf(asked.who)}`} open={open} toggle={() => setOpen(!open)}>
+          <Markdown text={report} pictures={false} />
+        </FoldRow>
+      )}
+      {earlier && <FoldRow icon={History} label="Earlier" {...earlier} />}
+    </>
   );
 }
 
-function Run({ p }: { p: NonNullable<ActivityItem['proposal']> }) {
-  const end = runOutcome(p);
+/** A row that opens in place: what it holds under it, or the lines that follow it in the list. */
+function FoldRow(p: Fold & { icon: LucideIcon; label: string; children?: ReactNode }) {
+  const theme = useTheme();
+  const Mark = p.open ? ChevronDown : ChevronRight;
   return (
-    <View style={s.run}>
-      <Command text={runCommand(p)} secrets={p.run?.secrets} />
-      {end ? (
-        <Txt kind="sub" tone="muted">
-          {end.word}
+    <View style={[s.ruled, { borderColor: theme.line }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: p.open }}
+        onPress={p.toggle}
+        style={({ pressed }) => [s.fold, pressed && { backgroundColor: theme.press }]}
+      >
+        <p.icon size={20} color={theme.muted} />
+        <Txt bold={p.open} style={s.fill}>
+          {p.label}
         </Txt>
-      ) : (
-        <ProposalBar id={p.id} worktrees={{}} flush />
-      )}
+        <Mark size={20} color={theme.muted} />
+      </Pressable>
+      {p.open && p.children && <View style={s.held}>{p.children}</View>}
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  fill: { flex: 1 },
   end: { paddingBottom: 24 },
-  shrink: { flexShrink: 1 },
-  head: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 16, gap: 4 },
-  brief: { paddingTop: 12 },
-  item: { paddingHorizontal: SIDE, paddingVertical: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
-  comment: { flexDirection: 'row' },
-  said: { flex: 1, gap: 6 },
-  by: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  asks: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  run: { gap: 8 },
+  head: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 16, gap: 12 },
+  ruled: { borderBottomWidth: StyleSheet.hairlineWidth },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: SIDE },
+  held: { paddingLeft: SIDE + 32, paddingRight: SIDE, paddingBottom: 14 },
 });

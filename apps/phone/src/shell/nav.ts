@@ -8,7 +8,7 @@ export type Screens = {
   /** No cluster joined yet. */
   First: undefined;
   Tabs: undefined;
-  /** One thing that waits on the person, by its row's key (app-core's turnKey). */
+  /** One thing that waits on the person and is no task, or a proposal they answered, by its row's key (app-core's turnKey). */
   Item: { row: string };
   /** A chat, by its agent's key. */
   Chat: { agent: string };
