@@ -1,22 +1,67 @@
-// Each machine of the cluster's update in the status bar's update popover: done with a check, or updating with its percent.
-import { Check, LoaderCircle } from 'lucide-react';
-import type { ClusterUpdateStep } from '#src/settings/data/clusterUpdate.ts';
+// Each machine of the cluster's update in the status bar's update popover: done with a check, updating with its percent, or what it waits for.
+import { Check, Crown, LoaderCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { KIND_ICON } from '#src/settings/DeviceControls.tsx';
+import type { ClusterUpdateStep, UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
+
+const WAIT = { main: 'After main', idle: 'When idle', offline: 'Offline' } as const;
 
 export function UpdateSteps({ step }: { step: ClusterUpdateStep }) {
   return (
-    <ol className="flex flex-col gap-1 text-sm">
+    <ol className="flex flex-col gap-1.5 text-sm">
       {step.machines.map((m) => (
-        <li key={m.id} className={`flex items-center gap-1.5 ${m.done ? 'text-muted' : 'text-fg'}`}>
-          {m.done ? (
-            <Check size={14} className="shrink-0" aria-label="Done" />
-          ) : (
-            <LoaderCircle size={14} className="shrink-0 animate-spin motion-reduce:animate-none" aria-label="Updating" />
-          )}
-          <span className="min-w-0 flex-1 truncate">{m.here ? 'This Mac' : m.name}</span>
-          {!m.done && m.share !== undefined && <span className="shrink-0 tabular-nums">{Math.round(m.share * 100)}%</span>}
-        </li>
+        <MachineLine key={m.id} m={m} muted={m.done || !!m.wait} icon={<StepMark m={m} />}>
+          {!m.done && m.share !== undefined && `${Math.round(m.share * 100)}%`}
+        </MachineLine>
       ))}
     </ol>
+  );
+}
+
+function StepMark({ m }: { m: UpdateMachine }) {
+  if (m.done) return <Check size={14} className="shrink-0" aria-label="Done" />;
+  if (m.wait) return <KindMark kind={m.kind} />;
+  return <LoaderCircle size={14} className="shrink-0 animate-spin motion-reduce:animate-none" aria-label="Updating" />;
+}
+
+export function KindMark({ kind }: { kind: UpdateMachine['kind'] }) {
+  const Icon = KIND_ICON[kind ?? 'mac'];
+  return <Icon size={14} className="shrink-0" aria-hidden />;
+}
+
+const idleWhy = (name: string) => `Updates once no agent works on ${name}`; // copy-ok: the agreed design's hover, says what "When idle" waits for
+
+/** One machine: its mark, its name, Main on the main computer, and at the end `children` or what it waits for. */
+export function MachineLine({
+  m,
+  muted,
+  icon,
+  children,
+}: {
+  m: Pick<UpdateMachine, 'name' | 'here' | 'main' | 'wait'>;
+  muted: boolean;
+  icon: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <li className={`flex items-center gap-1.5 ${muted ? 'text-muted' : 'text-fg'}`}>
+      {icon}
+      <span className="min-w-0 truncate">{m.here ? 'This Mac' : m.name}</span>
+      {m.main && (
+        <span className="flex shrink-0 items-center gap-1 text-muted">
+          <Crown size={14} aria-hidden />
+          Main
+        </span>
+      )}
+      <span className="flex-1" />
+      {m.wait ? (
+        <span className="shrink-0 text-muted" title={m.wait === 'idle' ? idleWhy(m.here ? 'this Mac' : m.name) : undefined}>
+          {WAIT[m.wait]}
+        </span>
+      ) : (
+        <span className="shrink-0 tabular-nums">{children}</span>
+      )}
+    </li>
   );
 }
 

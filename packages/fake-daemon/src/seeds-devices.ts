@@ -7,6 +7,7 @@ import { holdPlaced } from '#src/heldon.ts';
 import { newSession } from '#src/session.ts';
 import { githubOf } from '#src/modules.ts';
 import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
+import type { Lent } from '#src/lentnode.ts';
 import { identOf, OWNER } from '#src/names.ts';
 
 type Seed = (d: FakeDaemon) => void;
@@ -30,6 +31,9 @@ const notInRule = () =>
     cause: 'rule',
     workspace: identOf('site').workspace,
   }) as const;
+
+/** The ones `all` leaves out: each is a board of its own. */
+export const DEVICE_BY_NAME = ['cluster3', 'owner-update'];
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
   /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
@@ -83,6 +87,16 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
     siteOn(d, RUNNER_NODE, ['site', 'site.docs']);
     holdPlaced(d);
+  },
+  /** The page is the owner's on a MacBook Pro away from the main computer, which has a release to take: an Air with an agent at work, a
+   *  Studio offline. */
+  'owner-update': (d) => {
+    const mac = (id: string, name: string, lent: Lent) => d.admin.lend({ id, name, kind: 'mac', on: true, lent });
+    const agents = (working: number) => ({ working, total: 1, keys: [] });
+    mac('d-pro', 'MacBook Pro', { agents: agents(0), app: { version: '0.43.0', ready: '0.44.0' } });
+    mac('d-air', 'MacBook Air', { agents: agents(1) });
+    mac('d-studio', 'Studio', { online: false, last_seen: ago(48) });
+    d.pairing.here = 'd-pro';
   },
   /** Three computers for the device list: this Mac On, an Air On where some agents cannot start, a Pro Off where none can
    *  (HANDLINE_FAKE_SEEDS=cluster3). */

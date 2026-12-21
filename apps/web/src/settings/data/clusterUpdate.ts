@@ -3,15 +3,21 @@
 import { usePending } from '@handline/app-data';
 import { useEffect, useSyncExternalStore } from 'react';
 import { hasUpdate, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
+import { ownerRunStep, useOwnerRun } from '#src/settings/data/ownerUpdate.ts';
 import { ownShare, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
-/** One machine of the update: done, or updating with its share (0-1) when known. */
+/** One machine of the update: done, waiting (`wait`), or updating with its share (0-1) when known. */
 export interface UpdateMachine {
   id: string;
   name: string;
   here: boolean;
   done: boolean;
   share: number | undefined;
+  /** The main computer. */
+  main?: boolean;
+  kind?: DeviceRow['kind'];
+  /** What it waits for: the main computer's update, its agents' turns, or being online again. */
+  wait?: 'main' | 'idle' | 'offline';
 }
 
 /** The machines done of all and the whole's fill (0-1), each machine's share added up. */
@@ -20,6 +26,9 @@ export interface ClusterUpdateStep {
   total: number;
   fraction: number;
   machines: UpdateMachine[];
+  /** Of an update pressed here (ownerUpdate.ts). `moved`: the main computer runs another version than at the press; `moving`: a machine
+   * updates now; `over`: every machine counted is there, or waits for its agents. */
+  run?: { moved: boolean; moving: boolean; over: boolean };
 }
 
 /** The machines seen updating since the update began, kept across the page and the status bar; emptied once none updates. */
@@ -56,7 +65,7 @@ export function clusterUpdateStep(
   return { done, total: machines.length, fraction, machines };
 }
 
-/** The cluster's update under way, undefined while no machine updates. A row updates while its Update is on its way, node.status says so,
+/** The cluster's update under way, undefined while no machine updates and none was pressed for here (ownerUpdate.ts). A row updates while its Update is on its way, node.status says so,
  * or it is this Mac and its own app is at its update. */
 export function useClusterUpdate(): ClusterUpdateStep | undefined {
   const { rows } = useDevices();
@@ -73,5 +82,6 @@ export function useClusterUpdate(): ClusterUpdateStep | undefined {
   const key = ids.join(' ');
   useEffect(() => remember(key ? key.split(' ') : []), [key]);
   const seenIds = useSyncExternalStore(subscribe, getSeen);
-  return clusterUpdateStep(rows, updating, seenIds);
+  const run = useOwnerRun(rows);
+  return run ? ownerRunStep(run, rows, updating) : clusterUpdateStep(rows, updating, seenIds);
 }

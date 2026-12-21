@@ -5,7 +5,7 @@ import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import { weeksOf } from '#src/usage.ts';
 import { seatsOf } from '#src/usage-vendors.ts';
-import { MASTER_NODE, MASTER_VERSION } from '#src/lentnode.ts';
+import { MASTER_NODE } from '#src/lentnode.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
@@ -59,7 +59,7 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
     c.role = d.deviceRole;
     c.paired = true;
     c.caller = { kind: 'device', key: OWNER, device: device.id, name: device.name };
-  }
+  } else if (d.pairing.here) c.caller = { ...c.caller, device: d.pairing.here };
   c.helloed = true;
   c.client = p.client;
   if (c.caller.name === 'unknown') c.caller = { ...c.caller, name: p.client };
@@ -102,12 +102,12 @@ function nodeStatus(d: CoreHost) {
     ...loadOf(0, { online: true }),
     agents: { working: up.filter(([, s]) => s.state === 'running').length, total: up.length, keys: up.map(([k]) => k) },
     battery: null,
-    version: MASTER_VERSION,
+    version: d.admin.nodeUpdate.master,
     lent_week: null,
   };
   const lent = d.admin.lentNodes(at);
-  const newest = newestOf(lent);
-  const nodes = [{ ...mine, update_to: newest || null, updating: null }, ...lent];
+  const newest = newestOf(lent, d.admin.nodeUpdate.master);
+  const nodes = [{ ...mine, update_to: newest || null, updating: d.admin.nodeUpdate.masterUpdating() }, ...lent];
   return {
     master: { id: own.id, number: 1 },
     nodes,

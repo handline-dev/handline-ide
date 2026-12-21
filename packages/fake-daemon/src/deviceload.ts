@@ -1,7 +1,6 @@
 // The load and agents of the fake daemon's node.status rows, its newest release, and the master's own device.
 import type { Device } from '@handline/contract';
 import { AGENTS } from '#src/fixtures.ts';
-import { MASTER_VERSION } from '#src/lentnode.ts';
 
 const GB = 2 ** 30;
 
@@ -13,12 +12,12 @@ const newer = (a: string, b: string) => {
 };
 
 /** node.status newest: the highest version a lent row's app runs or has ready when newer than the master's, '' otherwise. */
-export function newestOf(nodes: Record<string, unknown>[]): string {
+export function newestOf(nodes: object[], master: string): string {
   const known = nodes.flatMap((n) => {
-    const app = n.app as { version: string; ready: string } | null | undefined;
+    const { app } = n as { app?: { version: string; ready: string } | null };
     return app ? [app.version, app.ready].filter((v) => /^\d+(\.\d+)+$/.test(v)) : [];
   });
-  return known.reduce((top, v) => (newer(v, top || MASTER_VERSION) ? v : top), '');
+  return known.reduce((top, v) => (newer(v, top || master) ? v : top), '');
 }
 
 /** The i-th machine's agents: a few of the fixtures, each machine its own. */

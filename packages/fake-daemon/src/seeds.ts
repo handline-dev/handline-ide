@@ -4,7 +4,7 @@ import { task } from '#src/seedkit.ts';
 import { CHAT_SEEDS, SEAT_BY_NAME } from '#src/seeds-chat.ts';
 import { CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
 import { DEMO_SEEDS } from '#src/seeds-demo.ts';
-import { DEVICE_SEEDS } from '#src/seeds-devices.ts';
+import { DEVICE_BY_NAME, DEVICE_SEEDS } from '#src/seeds-devices.ts';
 import { GIT_SEEDS } from '#src/seeds-git.ts';
 import { LEARNING_SEEDS } from '#src/seeds-learning.ts';
 import { PROPOSAL_SEEDS } from '#src/seeds-proposals.ts';
@@ -435,7 +435,7 @@ export const BY_NAME = [
   'no-git',
   'installing-git',
   'git-install-failed',
-  'cluster3',
+  ...DEVICE_BY_NAME,
   'sharing',
   'placement',
   'machine-hold',

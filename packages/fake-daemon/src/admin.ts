@@ -13,6 +13,7 @@ import {
   type Settings,
   type SettingsChanges,
   type Timestamp,
+  type Node,
 } from '@handline/contract';
 import { Failure, badRequest } from '#src/errors.ts';
 import { moveSideIn, reachIn } from '#src/reach.ts';
@@ -186,7 +187,7 @@ export class FakeAdmin {
           blockers: this.workspacesOn(n.node) ? blockersOf(n.row, this.agentsOn(n.node)) : [],
           workspaces: this.workspacesOn(n.node),
           version,
-          update_to: version === MASTER_VERSION ? null : MASTER_VERSION,
+          update_to: version === this.nodeUpdate.master ? null : this.nodeUpdate.master,
           updating: this.nodeUpdate.updating(n.node),
         },
       ];
@@ -314,6 +315,7 @@ export class FakeAdmin {
         pairing: this.pairing,
         accepted,
         update: (n) => this.nodeUpdate.start(n),
+        updateMaster: () => this.nodeUpdate.startMaster(() => this.lentNodes(this.now()) as unknown as Node[], this.lent),
       },
       method,
       p,

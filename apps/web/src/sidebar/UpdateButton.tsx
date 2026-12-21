@@ -11,6 +11,8 @@ import { UpdateMark } from '#src/ui/UpdateMark.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useShellUpdateValue } from '#src/shell-values.ts';
 import { type ClusterUpdateStep, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
+import { useOwnerUpdate } from '#src/settings/data/ownerUpdate.ts';
+import { OwnerOfferPanel } from '#src/sidebar/OwnerOffer.tsx';
 import { UpdateSteps, wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
 
 /** The version a restart's toast was shown for, once per page. */
@@ -165,16 +167,19 @@ function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: Updat
 }
 
 /** Nothing while there is no update; else a mark in the status bar (accent once ready) that opens the update in a popover above it. While
- *  machines of the cluster update, this Mac or another, it says the whole update: the machines done of all and its percent. */
+ *  machines of the cluster update, this Mac or another, it says the whole update: the machines done of all and its percent. On an owner's
+ *  machine away from the main computer, the main computer's update stands in place of this Mac's own, except one that failed. */
 export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const u = useShellUpdate();
   const step = useClusterUpdate();
+  const owner = useOwnerUpdate(step);
   const [open, setOpen] = useState(false);
   const share = step && step.total > 1 ? step.fraction : (ownShare(u) ?? step?.fraction);
   useFailedToast(u);
-  if (!u && !step) return null;
-  const ready = updateReady(u);
   const busy = u?.phase === 'preparing' || !!step;
+  const offer = busy || u?.phase === 'failed' ? null : owner.offer;
+  if (!u && !step && !offer) return null;
+  const ready = updateReady(u) || !!offer;
   return (
     <Popover
       side="top"
@@ -188,13 +193,15 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
           {busy ? (
             <span className="tabular-nums">{wholeLabel(step, share)}</span>
           ) : (
-            (ready || !!u?.version) && <span>{ready && u?.downloaded ? 'Restart to update' : 'Update'}</span>
+            (ready || !!u?.version) && <span>{ready && !offer && u?.downloaded ? 'Restart to update' : 'Update'}</span>
           )}
         </button>
       }
     >
       {open &&
-        (u && (!step || u.phase === 'preparing') ? (
+        (offer ? (
+          <OwnerOfferPanel offer={offer} press={owner.press} />
+        ) : u && !step?.run && (!step || u.phase === 'preparing') ? (
           <UpdateRow u={u} share={share} step={step} />
         ) : (
           step && (

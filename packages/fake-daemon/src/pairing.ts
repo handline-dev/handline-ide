@@ -32,6 +32,8 @@ type Accepted = (said: string, extra: Record<string, unknown>) => unknown;
 type Code = { host: string; ip: string; expires: number; pairing: string };
 
 export class FakePairing {
+  /** The paired device a page on this machine is, for a page away from the master; '' for the master's own. */
+  here = '';
   private codes = new Map<string, Code>();
   private tokens = new Map<string, { id: string; name: string }>();
   /** The host each device was paired on, by device id. */

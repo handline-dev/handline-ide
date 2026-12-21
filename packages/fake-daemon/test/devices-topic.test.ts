@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type Event, type RpcError } from '@handline/client';
+import { type Event, type Node, type RpcError } from '@handline/client';
 import { applySeeds } from '#src/seeds.ts';
 import { githubOf } from '#src/modules.ts';
 import { setup, until } from '#src/helpers.ts';
@@ -140,5 +140,24 @@ test("devices.list says what the owner may do on each device, and device.rename 
     client.call('device.rename', { device: 'd-share-mina', name: 'Mine', request_id: 'dr-4' }),
     (e: RpcError) => e.data?.gate === 'person',
   );
+  client.close();
+});
+
+test("the main computer's update goes in steps, then the owner's Macs with no agent at work follow and the others wait", async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'owner-update');
+  daemon.admin.nodeUpdate.restartMs = 50;
+  await client.start();
+  const nodes = async () => ((await client.call('node.status', {})) as { nodes: Node[] }).nodes;
+  const at = async (device: string) => (await nodes()).find((n) => n.device === device)!;
+  assert.equal((await at('d-master')).update_to, '0.44.0');
+  await client.call('device.update', { device: 'd-master', request_id: 'ou-1' });
+  assert.equal((await at('d-master')).updating?.phase, 'downloading');
+  for (let i = 0; i < 100 && (await at('d-pro')).version !== '0.44.0'; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal((await at('d-master')).version, '0.44.0');
+  assert.equal((await at('d-pro')).version, '0.44.0');
+  assert.equal((await at('d-air')).updating, null);
+  assert.equal((await at('d-air')).update_to, '0.44.0');
+  await assert.rejects(client.call('device.update', { device: 'd-master', request_id: 'ou-2' }), (e: RpcError) => e.data?.gate === 'build');
   client.close();
 });

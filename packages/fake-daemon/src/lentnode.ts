@@ -24,6 +24,8 @@ export type Lent = Partial<{
   app: { version: string; ready: string } | null;
   /** The heavy runs of the main Mac's it took over the last week and their minutes, null for none. */
   lent_week: { runs: number; minutes: number } | null;
+  /** Its agents, some of the fixtures when left out. */
+  agents: Node['agents'];
 }>;
 
 const nums = (v: string) => (v.split('+')[0] ?? '').split('.').map(Number);

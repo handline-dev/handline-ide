@@ -16,6 +16,8 @@ export type DeviceHost = {
   accepted: Accepted;
   /** device.update of the lent machine. */
   update: (n: { node: string; row: Lent }) => void;
+  /** device.update of the master's own. */
+  updateMaster: () => void;
 };
 
 /** device.update, device.make_master, device.rename, device.notices (`device` is the caller's own) and device.revoke. */
@@ -23,6 +25,10 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
   const { accepted } = host;
   switch (method) {
     case 'device.update': {
+      if (p.device === 'd-master') {
+        host.updateMaster();
+        return accepted('Updating.');
+      }
       const n = host.lent.get(String(p.device));
       if (!n) throw badRequest('no such device', 'device');
       const dev = host.devices.find((d) => d.id === p.device);
