@@ -7,14 +7,19 @@ type WebPaintBox = { x: number; y: number; width: number; height: number };
 /** An edit the app menu or its key does in the page, as a browser's Edit menu does. */
 type WebPaintEdit = 'copy' | 'cut' | 'paste' | 'selectAll' | 'undo' | 'redo';
 
-/** Sizes are the page's own CSS pixels. `box` is where the window draws the page now (null: nowhere) and whether the person's keys go
- * to it: a press or a key there is the page's, not the window's own. `choose` answers the page's dropdown (null: closed unpicked). */
+/** What a browser does by a key the page left alone: find in the page, the address bar, back and forward, zoom. */
+type WebPaintBrowserAct = 'find' | 'address' | 'back' | 'forward' | 'zoom-in' | 'zoom-out' | 'zoom-reset';
+
+/** Sizes are the page's own CSS pixels. `box`: where the window draws the page now (null: nowhere) and whether the person's keys go to
+ * it, both the page's then, not the window's own. `covered`: the press just made in that box fell on something the app draws over the
+ * page, so it was the window's own. `choose` answers the page's dropdown (null: closed unpicked). */
 export type WebPaintAct =
   | { act: 'open'; tab: string; url: string; width: number; height: number; partition?: string }
   | { act: 'show'; tab: string }
   | { act: 'hide'; tab: string }
   | { act: 'size'; tab: string; width: number; height: number }
   | { act: 'box'; tab: string; box: WebPaintBox | null; focused: boolean }
+  | { act: 'covered'; tab: string }
   | { act: 'go'; tab: string; to: 'back' | 'forward' | 'reload' | 'stop' }
   | { act: 'load'; tab: string; url: string }
   | { act: 'find'; tab: string; text: string; forward: boolean; fresh: boolean }
@@ -30,8 +35,8 @@ export type WebPaintOpened = { ok: true; id: number };
 export type WebPaintModifier = 'shift' | 'control' | 'alt' | 'meta' | 'isAutoRepeat' | 'capsLock';
 
 /** One input event, at the page's own CSS pixels. `compose` is a step of an input method's composition (Korean), `commit` its end;
- * `files` is a drag of files from Finder, with the File objects of the drag's dataTransfer: the shell reads their paths itself, so only
- * files the person dragged reach the page. */
+ * a key's `act` is done on the tab unless the page prevents the key; `files` is a drag from Finder, with the File objects of its
+ * dataTransfer: the shell reads their paths itself, so only files the person dragged reach the page. */
 export type WebPaintInput =
   | {
       type: 'mouseDown' | 'mouseUp' | 'mouseMove' | 'mouseEnter' | 'mouseLeave';
@@ -42,7 +47,8 @@ export type WebPaintInput =
       modifiers?: WebPaintModifier[];
     }
   | { type: 'mouseWheel'; x: number; y: number; deltaX: number; deltaY: number; modifiers?: WebPaintModifier[] }
-  | { type: 'keyDown' | 'keyUp' | 'char'; keyCode: string; modifiers?: WebPaintModifier[] }
+  | { type: 'keyDown'; keyCode: string; modifiers?: WebPaintModifier[]; act?: WebPaintBrowserAct }
+  | { type: 'keyUp' | 'char'; keyCode: string; modifiers?: WebPaintModifier[] }
   | { type: 'compose'; text: string; start: number; end: number }
   | { type: 'commit'; text: string }
   | { type: 'files'; phase: 'enter' | 'over' | 'drop' | 'cancel'; x: number; y: number; files: readonly object[] };

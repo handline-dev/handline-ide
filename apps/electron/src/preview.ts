@@ -211,6 +211,12 @@ function followWindow(w: WebContents, { left, press, pageOf }: Window): void {
   w.ipc.on(COMPOSING, (_e, said) => hostComposes(w, { on: (said as { on?: unknown } | null)?.on === true }));
 }
 
+/** The person pressed something of the app over a web tab's page: the window's own press, taken for the page's until now. */
+function pressedOver(w: WebContents, { tabs, chrome }: { tabs: WebTabs; chrome: ChromeFollower }): void {
+  tabs.windowUsed('press');
+  chrome.press(w, { type: 'mouseDown' }, { agent: false });
+}
+
 /** Tells the app window itself of its focus, as followFocus does. */
 function followWindowFocus(w: WebContents): () => void {
   const win = BrowserWindow.fromWebContents(w);
@@ -235,7 +241,13 @@ function handlePageTools(origin: string): void {
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
  * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
 export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
-  const pageOf = handleWebPaint(origin, { partition: attachIn, lockDown, guard });
+  const pageOf = handleWebPaint(origin, {
+    partition: attachIn,
+    lockDown,
+    guard,
+    covered: (w) => w === window && pressedOver(w, { tabs, chrome }),
+    leftAlone: (tab, act) => chrome.tabAct(tab, act),
+  });
   handlePageTools(origin);
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
   let tellFocus = () => {}; // tells that window whether it has the system's focus now

@@ -215,6 +215,18 @@ test("a key acts where it went down, not where later keys went; an agent's or a 
   assert.deepEqual(t.did, ['back', 'bar tab1 find']);
 });
 
+test("a browser key the page left alone acts on its tab, unless the tab's input comes from elsewhere", () => {
+  const t = setup();
+  let elsewhere = false;
+  const f = new ChromeFollower({ ...dOf(t), elsewhere: () => elsewhere });
+  f.shown('tab1', t.page);
+  f.tabAct('tab1', 'back');
+  f.tabAct('gone', 'back');
+  elsewhere = true;
+  f.tabAct('tab1', 'back');
+  assert.deepEqual(t.did, ['back']);
+});
+
 test("a menu item clicked acts where the person last pressed, never on a page an agent's press reached or a tab an agent drives", () => {
   const t = setup();
   let agent = false;

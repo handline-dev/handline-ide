@@ -168,8 +168,7 @@ export class ChromeFollower {
   /** Where the person last pressed a key or the mouse, a tab's page or the window: where a menu item clicked goes. Electron's focused
    * page can be one the window has hidden since. */
   private pressed: { id: number } | null = null;
-  /** Where each key last went down with Cmd, Ctrl or Alt, which every menu key has, and whose it was: a key the page left alone reaches
-   * the menu after a trip to the page, in which other keys may go down elsewhere. */
+  /** Where each key last went down with Cmd, Ctrl or Alt, which every menu key has, and whose it was. */
   private keys = new Map<string, KeyDown>();
   private n = 0;
   private d: ChromeDeps;
@@ -200,21 +199,26 @@ export class ChromeFollower {
     if ((key || p.type === 'mouseDown') && !agent) this.pressed = { id: target.id };
   }
 
-  /** A browser key the page it went to left alone (the app menu gets it only then), or the menu item clicked (byKey false), on the tab
-   * of that page. False when that is not a tab's page. */
+  /** The app menu's browser item, by its key (one pressed in a page comes here only while an input method has it; tabAct does the rest) or
+   * clicked, on the tab of the page the person is in. False when that is not a tab's page. */
   act(act: WebAct, { byKey }: { byKey: boolean }): boolean {
     const to = byKey
       ? ACT_KEYS[act].map((k) => this.keys.get(k)).reduce((a, b) => ((b?.n ?? 0) > (a?.n ?? 0) ? b : a))
       : this.pressed && { ...this.pressed, agent: false };
     const tab = to ? [...this.followed].find(([, f]) => f.page.id === to.id)?.[0] : undefined;
     if (!to || tab === undefined) return false;
-    if (to.agent || this.d.elsewhere(tab)) return true;
-    const page = this.followed.get(tab)!.page;
+    if (!to.agent) this.tabAct(tab, act);
+    return true;
+  }
+
+  /** The person's browser act on the tab, by a key its page left alone too: nothing while its input comes from elsewhere. */
+  tabAct(tab: string, act: WebAct): void {
+    const page = this.followed.get(tab)?.page;
+    if (!page || this.d.elsewhere(tab)) return;
     const h = page.navigationHistory;
     if (act === 'find' || act === 'address') this.d.bar(tab, act);
     else if (act === 'back') void (h.canGoBack() && h.goBack());
     else if (act === 'forward') void (h.canGoForward() && h.goForward());
     else page.setZoomLevel(zoomed(page.getZoomLevel(), act));
-    return true;
   }
 }

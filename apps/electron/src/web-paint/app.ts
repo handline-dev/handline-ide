@@ -13,7 +13,7 @@ import {
   type WebPreferences,
 } from 'electron';
 import path from 'node:path';
-import type { WebPaintNotice } from '#src/web-paint/types.ts';
+import type { BrowserAct, WebPaintNotice } from '#src/web-paint/types.ts';
 import { CHANNELS } from '#src/bridge.ts';
 import { leases } from '#src/debug-lease.ts';
 import { toPage } from '#src/page-port/main.ts';
@@ -21,16 +21,22 @@ import { zoomed } from '#src/web-chrome.ts';
 import { PaintCalls, type TabCtl } from '#src/web-paint/calls.ts';
 import { followPage } from '#src/web-paint/follow.ts';
 import { PageInput } from '#src/web-paint/input.ts';
+import { pageTakes } from '#src/web-paint/page-key.ts';
 import { followSelects, SELECT_CHOSEN } from '#src/web-paint/select.ts';
 import { PaintTabs } from '#src/web-paint/tabs.ts';
 
 export const FRAME_RATE = 60;
 
-/** The web tab's rules (preview.ts): the partition a page may load in, the preferences it runs with, where it may go and open. */
+/** The web tab's rules (preview.ts): the partition a page may load in, the preferences it runs with, where it may go and open, and what
+ * a press over it or a key it left alone does. */
 export interface WebRules {
   partition(asked: string | undefined): string | null;
   lockDown(prefs: WebPreferences, partition: string): void;
   guard(page: WebContents): void;
+  /** A press in the window where it draws a page was its own: something of the app covers the page there. */
+  covered(from: WebContents): void;
+  /** The person's browser key, which the tab's page left alone. */
+  leftAlone(tab: string, act: BrowserAct): void;
 }
 
 /** Each tab's page by its id, with the window page that showed it last: the app window the page is part of, as a <webview>'s host was. */
@@ -54,6 +60,7 @@ export function handleWebPaint(origin: string, rules: WebRules): PageOf {
   });
   const calls: PaintCalls<WebContents> = new PaintCalls(origin, tabs, {
     partition: rules.partition,
+    covered: rules.covered,
     tell: (to, n) => toPage(to, CHANNELS.webPaintNotice, n),
     make: (tab, o) => {
       const ctl: TabCtl = makePage(tab, o, {
@@ -100,6 +107,13 @@ function makePage(
     sendInputEvent: (e) => page.sendInputEvent(e as unknown as Electron.MouseInputEvent),
     focus: () => page.focus(),
     command: (method, params) => page.debugger.sendCommand(method, params),
+    takes: async (send) => {
+      const frame = page.focusedFrame ?? page.mainFrame;
+      if (frame.processId === page.mainFrame.processId) return pageTakes(frame, send);
+      send(); // sendInputEvent reaches only the main frame's process: a frame from another site never gets the key
+      return false;
+    },
+    leftAlone: (act) => rules.leftAlone(tab, act),
   });
   const state = (): Extract<WebPaintNotice, { kind: 'state' }> => ({
     kind: 'state',

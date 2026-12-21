@@ -30,6 +30,8 @@ export interface PaintCallsDeps<S extends PaintWindow> {
   /** The partition a page asked for, when it may load in it. */
   partition(asked: string | undefined): string | null;
   tell(to: S, n: WebPaintNotice): void;
+  /** A press in `from` where it draws a page fell on something of the app over the page: it was the window's own. */
+  covered(from: S): void;
 }
 
 export const MAX_TAB = 128;
@@ -65,7 +67,7 @@ function pageAct(a: Record<string, unknown>): PageAct | string {
         return { act: 'choose', index: a.index as number | null };
       return 'index is a whole number or null'; // copy-ok: a refusal for the app's own code
     default:
-      return 'act is open, show, hide, size, box, go, load, find, stopFind, edit, zoom, choose or close'; // copy-ok: a refusal for the app's own code
+      return 'act is open, show, hide, size, box, covered, go, load, find, stopFind, edit, zoom, choose or close'; // copy-ok: a refusal for the app's own code
   }
 }
 
@@ -116,6 +118,9 @@ export class PaintCalls<S extends PaintWindow> {
         return { ok: true };
       case 'box':
         return this.box(e.sender, tab, a);
+      case 'covered':
+        this.d.covered(e.sender);
+        return { ok: true };
       case 'close':
         this.close(tab);
         return { ok: true };
@@ -128,8 +133,8 @@ export class PaintCalls<S extends PaintWindow> {
     }
   }
 
-  /** The id of the page an input event of the window `to` itself is for: a press inside where it draws the page, or a key while its
-   * keys go there; else null. */
+  /** The id of the page an input event of the window `to` itself is for: a press inside where it draws the page (the window says after
+   * when it fell on something over the page: covered), or a key while its keys go there; else null. */
   pageOf(to: S, input: { type: string; x?: number; y?: number }): number | null {
     const id = (tab: string | undefined) => (tab === undefined ? null : (this.ctls.get(tab)?.id ?? null));
     if (!input.type.startsWith('mouse')) return id(this.focused.get(to.id));

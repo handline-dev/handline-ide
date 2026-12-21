@@ -6,6 +6,7 @@ import { inputOf, PageInput } from '#src/web-paint/input.ts';
 function setup() {
   const log: unknown[] = [];
   let slow: (() => void) | null = null;
+  const page = { takes: false };
   const input = new PageInput({
     sendInputEvent: (e) => log.push(['event', e]),
     focus: () => log.push('focus'),
@@ -14,8 +15,13 @@ function setup() {
       if (method === 'Input.imeSetComposition') return new Promise<void>((r) => (slow = r));
       return Promise.resolve();
     },
+    takes: async (send) => {
+      send();
+      return page.takes;
+    },
+    leftAlone: (act) => log.push(['act', act]),
   });
-  return { input, log, release: () => slow?.() };
+  return { input, log, page, release: () => slow?.() };
 }
 
 test('inputOf takes each kind exactly and refuses the rest', () => {
@@ -23,6 +29,7 @@ test('inputOf takes each kind exactly and refuses the rest', () => {
     { type: 'mouseDown', x: 1, y: 2, button: 'left', clickCount: 1, modifiers: ['shift'] },
     { type: 'mouseWheel', x: 1, y: 2, deltaX: 0, deltaY: -3 },
     { type: 'keyDown', keyCode: 'Enter', modifiers: ['meta'] },
+    { type: 'keyDown', keyCode: '[', modifiers: ['meta'], act: 'back' },
     { type: 'compose', text: '하', start: 1, end: 1 },
     { type: 'commit', text: '한' },
     { type: 'files', phase: 'drop', x: 1, y: 2, files: ['/tmp/a.png'] },
@@ -36,6 +43,8 @@ test('inputOf takes each kind exactly and refuses the rest', () => {
     { type: 'mouseDown', x: 1, y: 2, clickCount: 9 },
     { type: 'keyDown', keyCode: '' },
     { type: 'keyDown', keyCode: 'a', modifiers: ['hyper'] },
+    { type: 'keyDown', keyCode: 'a', act: 'quit' },
+    { type: 'keyUp', keyCode: '[', act: 'back' },
     { type: 'compose', text: 'a', start: 0.5, end: 1 },
     { type: 'files', phase: 'drop', x: 1, y: 2, files: ['relative.png'] },
     { type: 'files', phase: 'leave', x: 1, y: 2, files: [] },
@@ -57,6 +66,28 @@ test('a press focuses the page first, and a move carries the buttons held', asyn
     ['event', { type: 'mouseUp', x: 3, y: 4, button: 'left', clickCount: 1, modifiers: [] }],
     ['event', { type: 'mouseMove', x: 5, y: 6, modifiers: [] }],
   ]);
+});
+
+test('a browser key goes to the page first, and its act is done only when the page left it alone', async () => {
+  const t = setup();
+  const key = { type: 'keyDown' as const, keyCode: '[', modifiers: ['meta' as const] };
+  await t.input.give({ ...key, act: 'back' });
+  assert.deepEqual(t.log, ['focus', ['event', key], ['act', 'back']]);
+  t.log.length = 0;
+  t.page.takes = true;
+  await t.input.give({ ...key, act: 'back' });
+  assert.deepEqual(t.log, ['focus', ['event', key]]);
+});
+
+test('a browser key held down repeats no faster than the page answers', async () => {
+  const t = setup();
+  const key = { type: 'keyDown' as const, keyCode: '-', modifiers: ['meta' as const], act: 'zoom-out' as const };
+  const repeat = { ...key, modifiers: ['meta' as const, 'isAutoRepeat' as const] };
+  const zooms = () => t.log.filter((l) => JSON.stringify(l) === '["act","zoom-out"]').length;
+  await Promise.all([t.input.give(key), t.input.give(repeat), t.input.give(repeat)]);
+  assert.equal(zooms(), 1);
+  await t.input.give(repeat);
+  assert.equal(zooms(), 2);
 });
 
 test('a composition goes by DevTools, and the key after it waits for it', async () => {
@@ -116,6 +147,8 @@ test('a press ends a drag whose release never came, and a refused drop still let
     focus: () => {},
     command: (method) =>
       method === 'Input.dispatchDragEvent' && t.log.push(method) > 0 ? Promise.reject(new Error('no')) : Promise.resolve(),
+    takes: async () => true,
+    leftAlone: () => {},
   });
   failing.dragged({});
   await failing.give({ type: 'mouseUp', x: 3, y: 3, button: 'left', clickCount: 1 });

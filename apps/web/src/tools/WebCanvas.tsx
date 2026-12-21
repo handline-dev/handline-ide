@@ -17,7 +17,7 @@ import {
 import { shell } from '#src/shell.ts';
 import { sized } from '#src/tools/webBox.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
-import { buttonOf, charOf, keyCodeOf, keyRoute, modifiersOf, type PaintInput, wheelOf } from '#src/tools/webInput.ts';
+import { browserKey, buttonOf, charOf, keyCodeOf, keyRoute, modifiersOf, type PaintInput, wheelOf } from '#src/tools/webInput.ts';
 import { paintAct, paintCursor, paintId, subscribePaint } from '#src/tools/webPaint.ts';
 import { placeCanvas, seenCanvas } from '#src/tools/webPlace.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
@@ -88,12 +88,14 @@ export function WebCanvas({ tab, size, hidden }: { tab: string; size: WebSize | 
       if (type === 'keyDown') paintAct(tab, route === 'reload' ? { act: 'go', to: 'reload' } : { act: 'edit', edit: route.edit });
       return;
     }
-    const keyCode = keyCodeOf(e.key);
+    const browser = browserKey(e);
+    const keyCode = keyCodeOf(browser?.key ?? e.key);
     if (!keyCode) return;
     const mods = modifiersOf({ ...e, capsLock: e.getModifierState('CapsLock') });
-    // Cmd and Ctrl keys go on to the app menu too, which acts on this tab (back, forward, zoom); every other key is the page's alone.
-    if (!e.metaKey && !e.ctrlKey) e.preventDefault();
-    give({ type, keyCode, modifiers: mods });
+    // The page has a browser key (back, forward, zoom) first, and the shell acts by it when the page leaves it alone. Any other Cmd or
+    // Ctrl key goes on to the app menu too (Quit, Minimize); every other key is the page's alone.
+    if (browser || (!e.metaKey && !e.ctrlKey)) e.preventDefault();
+    give(type === 'keyDown' && browser ? { type, keyCode, modifiers: mods, act: browser.act } : { type, keyCode, modifiers: mods });
     const text = type === 'keyDown' ? charOf(e) : null;
     if (text) give({ type: 'char', keyCode: text, modifiers: mods });
   };

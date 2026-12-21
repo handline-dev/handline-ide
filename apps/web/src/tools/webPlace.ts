@@ -3,7 +3,7 @@
 // painting for the agent). One loop for every page, writing only what changed.
 import { shell } from '#src/shell.ts';
 import { webAgents } from '#src/tools/webAgents.ts';
-import { paintAct, paintId } from '#src/tools/webPaint.ts';
+import { paintAct, paintId, paintSelect } from '#src/tools/webPaint.ts';
 
 /** Each tab's canvases (the newest last) and the field each takes keys in. */
 const canvases = new Map<string, HTMLCanvasElement[]>();
@@ -13,6 +13,7 @@ const shown = new Map<string, boolean>();
 
 /** A canvas of the tab and its field, until the answer is called. */
 export function placeCanvas(tab: string, canvas: HTMLCanvasElement, field: HTMLElement): () => void {
+  addEventListener('pointerdown', pressed, { capture: true });
   canvases.set(tab, [...(canvases.get(tab) ?? []), canvas]);
   fields.set(canvas, field);
   placeAll();
@@ -20,8 +21,23 @@ export function placeCanvas(tab: string, canvas: HTMLCanvasElement, field: HTMLE
     const left = (canvases.get(tab) ?? []).filter((c) => c !== canvas);
     if (left.length) canvases.set(tab, left);
     else canvases.delete(tab);
+    if (!canvases.size) removeEventListener('pointerdown', pressed, { capture: true });
     placeAll();
   };
+}
+
+/** Tells the shell, which sees only where a press was, of one on something the app draws over a page (a menu, a dialog): the window's
+ * own, unlike one on a page or on the menu of the page's own dropdown. */
+function pressed(e: PointerEvent): void {
+  if (e.target instanceof HTMLCanvasElement && e.target.dataset.webPaint !== undefined) return;
+  const over = [...canvases.keys()].find((tab) => {
+    const r = seenCanvas(tab)?.getBoundingClientRect();
+    if (!r) return false;
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    return Math.min(x, y) >= 0 && x < r.width && y < r.height;
+  });
+  if (over !== undefined && !paintSelect(over)) paintAct(over, { act: 'covered' });
 }
 
 /** The tab's canvas the person sees: the newest drawn, and not in a window put away (inert), which keeps its last frame. */

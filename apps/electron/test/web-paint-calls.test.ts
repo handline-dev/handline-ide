@@ -24,11 +24,13 @@ function setup() {
   const made: { tab: string; o: object }[] = [];
   const given: [string, WebPaintInput][] = [];
   const did: string[] = [];
+  const covered: number[] = [];
   const ctls: TabCtl[] = [];
   const tabs = new PaintTabs<PaintWindow>({ import: (t) => t, send: async () => undefined });
   const calls = new PaintCalls(ORIGIN, tabs, {
     partition: (p) => (p === undefined || p === 'persist:preview' ? 'persist:preview' : null),
     tell: (to, n) => told.push([to.id, n]),
+    covered: (w) => covered.push(w.id),
     make: (tab, o) => {
       made.push({ tab, o: { ...o, from: o.from.id } });
       const ctl: TabCtl = {
@@ -59,7 +61,7 @@ function setup() {
       return ctl;
     },
   });
-  return { tabs, calls, told, made, given, did, ctls };
+  return { tabs, calls, told, made, given, did, covered, ctls };
 }
 
 test('open makes the page once and shows it in the caller; an open of a tab that is there shows it, its page kept', () => {
@@ -161,6 +163,15 @@ test("a press inside where a window draws a page, or a key while its keys go the
   t.calls.act(from(a), { act: 'box', tab: 'w', box: { x: 10, y: 10, width: 100, height: 50 }, focused: true });
   t.calls.act(from(a), { act: 'close', tab: 'w' });
   assert.deepEqual([press(20, 20), key()], [null, null]);
+});
+
+test("a press on something over a page is said to be the window's own, by the app window alone", () => {
+  const t = setup();
+  const a = win(1);
+  t.calls.act(from(a), { act: 'open', tab: 'w', url: 'https://a.test/', width: 400, height: 300 });
+  assert.deepEqual(t.calls.act(from(a), { act: 'covered', tab: 'w' }), { ok: true });
+  assert.equal((t.calls.act(from(a, 'https://a.test/'), { act: 'covered', tab: 'w' }) as { ok: boolean }).ok, false);
+  assert.deepEqual(t.covered, [1]);
 });
 
 test('go, load, size and close reach the page; a closed tab is gone', () => {
