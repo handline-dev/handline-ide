@@ -217,7 +217,8 @@ func TestAnUpdateUpdatesOnlyTheMachineItIsPressedFor(t *testing.T) {
 }
 
 // The master's row shows its Update in progress from the moment it is asked: preparing while held, the app's own phase once it reports
-// one, and nothing once the app runs another version or the Update is refused; a lent machine's refused Update leaves it showing none.
+// one, and nothing once the app stops updating, runs another version, or refuses the Update. A refusal on a lent machine also leaves
+// it showing none.
 func TestAMachinesRowShowsItsUpdateInProgress(t *testing.T) {
 	d, own, box, app := clusterOf(t)
 	d.nodes.UpdateWait = 50 * time.Millisecond
@@ -254,8 +255,8 @@ func TestAMachinesRowShowsItsUpdateInProgress(t *testing.T) {
 		t.Fatalf("a fraction past 1: %v", r)
 	}
 	state(`{"version":"0.42.1","ready":"0.43.0","channel":"stable"}`)
-	if u := updating(own); u != "map[phase:preparing]" {
-		t.Fatalf("the report gone, the hold kept: %s", u)
+	if u := updating(own); u != "<nil>" {
+		t.Fatalf("the app stopped updating: %s", u)
 	}
 	state(`{"version":"0.43.0","ready":"0.44.0","channel":"stable"}`)
 	if u := updating(own); u != "<nil>" {
@@ -278,6 +279,7 @@ func TestAMachinesRowShowsItsUpdateInProgress(t *testing.T) {
 	ask = app.read(t)
 	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{}}`, ask["id"]))
 	<-got
+	state(`{"version":"0.43.0","channel":"stable","update":{"phase":"installing"}}`)
 	app.c.Close()
 	for end := time.Now().Add(hangWait); d.app.beat() != nil; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {

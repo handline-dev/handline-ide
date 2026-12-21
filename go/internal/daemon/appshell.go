@@ -30,10 +30,11 @@ type appShell struct {
 	ready        string
 	channel      string
 	own          string
-	updating     *runner.AppUpdating // its update in progress, nil when none runs
-	wait         time.Duration       // how long app.update may take to answer; 0 is appUpdateWait
-	machine      func() string       // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
-	readyChanged func()              // called when the version it has ready or its update in progress changes, as node.status reads them; nil for none
+	updating     *runner.AppUpdating               // its update in progress, nil when none runs
+	wait         time.Duration                     // how long app.update may take to answer; 0 is appUpdateWait
+	machine      func() string                     // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
+	readyChanged func()                            // called when the version it has ready or its update in progress changes, as node.status reads them; nil for none
+	appReported  func(string, *runner.AppUpdating) // called for each app.state with mu held
 }
 
 // where is the name of the app's machine: a refusal reaches the app on any machine of the cluster, so it names the one meant.
@@ -73,6 +74,9 @@ func (a *appShell) register(s *rpc.Server) {
 		a.mu.Lock()
 		first, moved, notify := a.conn != root, a.ready != ready || !reflect.DeepEqual(a.updating, update), a.readyChanged
 		a.conn, a.version, a.ready, a.channel, a.own, a.updating = root, version, ready, channel, own, update
+		if a.appReported != nil {
+			a.appReported(version, update)
+		}
 		a.mu.Unlock()
 		if moved && notify != nil {
 			notify()
@@ -224,7 +228,7 @@ func (d *Daemon) updateDevice(device string) error {
 		return err
 	}
 	daemon, app := d.versionsOn(node)
-	d.updates.begin(node, daemon, app, time.Now())
+	hold := d.updates.begin(node, daemon, app, time.Now())
 	d.nodesChanged()
 	if node == d.nodes.Self {
 		err = d.app.update(d.newestVersion())
@@ -235,7 +239,7 @@ func (d *Daemon) updateDevice(device string) error {
 	if err == nil {
 		answer = updateAccepted
 	}
-	d.updates.end(node, answer)
+	d.updates.end(node, hold, answer)
 	d.nodesChanged()
 	if err == nil { // a hold that runs out says so, as nothing else may tell the master's own row
 		time.AfterFunc(updateHoldFor, func() {

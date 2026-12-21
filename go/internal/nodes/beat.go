@@ -133,6 +133,10 @@ func (r *Registry) LoginRecovered(node, acct, folder string, failureID int64) bo
 func (r *Registry) keep(node string, now heard) {
 	r.beats[node] = now
 	b, at := now.beat, now.at
+	// A quitting app leaves its version in app.json but clears its channel.
+	if b.App != nil && b.App.Channel != "" && r.AppReported != nil {
+		r.AppReported(node, b.App.Version, b.App.Update)
+	}
 	if b.Load.CPU != nil {
 		r.measured(node, at.Unix(), *b.Load.CPU, b.Load.Cores)
 	}

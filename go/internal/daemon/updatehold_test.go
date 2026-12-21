@@ -24,11 +24,11 @@ func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) 
 	if got := phase("v1", "1.0", nil, at); got != "" {
 		t.Fatalf("no Update: %q", got)
 	}
-	h.begin("m", "v1", "1.0", at)
+	hold := h.begin("m", "v1", "1.0", at)
 	if got := phase("v1", "1.0", nil, at); got != "preparing" {
 		t.Fatalf("asked: %q", got)
 	}
-	h.end("m", updateAccepted)
+	h.end("m", hold, updateAccepted)
 	if got := phase("v1", "", nil, minute); got != "preparing" {
 		t.Fatalf("accepted, the app quit to install: %q", got)
 	}
@@ -45,41 +45,96 @@ func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) 
 	if got := phase("v1", "1.0", nil, minute); got != "" {
 		t.Fatalf("the hold came back: %q", got)
 	}
-	h.begin("m", "v1", "1.0", at)
-	h.end("m", updateAccepted)
+	hold = h.begin("m", "v1", "1.0", at)
+	h.end("m", hold, updateAccepted)
 	if got := phase("v2", "1.0", nil, minute); got != "" {
 		t.Fatalf("heard on a new daemon version: %q", got)
 	}
-	h.begin("m", "v1", "1.0", at)
-	h.end("m", updateAccepted)
+	hold = h.begin("m", "v1", "1.0", at)
+	h.end("m", hold, updateAccepted)
 	if got := phase("v1", "1.0", nil, at.Add(updateHoldFor-time.Second)); got != "preparing" {
 		t.Fatalf("just inside the bound: %q", got)
 	}
 	if got := phase("v1", "1.0", nil, at.Add(updateHoldFor)); got != "" {
 		t.Fatalf("the bound passed: %q", got)
 	}
-	h.begin("m", "v1", "1.0", at)
-	h.end("m", updateRefused)
+	hold = h.begin("m", "v1", "1.0", at)
+	h.end("m", hold, updateRefused)
 	if got := phase("v1", "1.0", nil, minute); got != "" {
 		t.Fatalf("refused: %q", got)
 	}
-	h.begin("m", "v1", "1.0", at)
-	h.end("m", updateAccepted)
-	h.begin("m", "v1", "1.0", minute)
-	h.end("m", updateRefused)
+	hold = h.begin("m", "v1", "1.0", at)
+	h.end("m", hold, updateAccepted)
+	hold = h.begin("m", "v1", "1.0", minute)
+	h.end("m", hold, updateRefused)
 	if got := phase("v1", "1.0", nil, minute); got != "preparing" {
 		t.Fatalf("a second Update refused after the first was accepted: %q", got)
 	}
 	h.updating("m", "v2", "1.0", nil, minute)
-	h.begin("m", "v1", "1.0", at)
-	h.begin("m", "v1", "1.0", at)
-	h.end("m", updateRefused)
+	first := h.begin("m", "v1", "1.0", at)
+	hold = h.begin("m", "v1", "1.0", at)
+	h.end("m", first, updateRefused)
 	if got := phase("v1", "1.0", nil, minute); got != "preparing" {
 		t.Fatalf("one of two Updates refused, the other still asked: %q", got)
 	}
-	h.end("m", updateRefused)
+	h.end("m", hold, updateRefused)
 	if got := phase("v1", "1.0", nil, minute); got != "" {
 		t.Fatalf("both refused: %q", got)
+	}
+}
+
+func TestAnUpdateHoldEndsWhenTheAppReportsItStopped(t *testing.T) {
+	var holds updateHolds
+	now := time.Unix(1000, 0)
+	hold := holds.begin("mac", "v1", "1.0", now)
+	holds.appReported("mac", "1.0", nil)
+	if got := holds.updating("mac", "v1", "1.0", nil, now); got == nil || got.Phase != "preparing" {
+		t.Fatalf("the app has yet to start: %v", got)
+	}
+	holds.appReported("mac", "1.0", &runner.AppUpdating{Phase: "downloading"})
+	holds.appReported("mac", "", nil)
+	if got := holds.updating("mac", "v1", "", nil, now); got == nil || got.Phase != "preparing" {
+		t.Fatalf("the app went quiet: %v", got)
+	}
+	holds.appReported("mac", "1.0", nil)
+	if got := holds.updating("mac", "v1", "1.0", nil, now); got != nil {
+		t.Fatalf("the app stopped updating on the same version: %v", got)
+	}
+
+	retry := holds.begin("mac", "v1", "1.0", now)
+	holds.end("mac", hold, updateAccepted)
+	holds.end("mac", retry, updateRefused)
+	if got := holds.updating("mac", "v1", "1.0", nil, now); got != nil {
+		t.Fatalf("the previous reply kept the refused retry held: %v", got)
+	}
+}
+
+func TestAppReportsClearUpdateHoldsWithoutAStatusRead(t *testing.T) {
+	daemon, _, _, app := clusterOf(t)
+	now := time.Now()
+	self := daemon.nodes.Self
+	own := daemon.updates.begin(self, daemon.nodes.Version, "1.0", now)
+	remote := daemon.updates.begin("n-box", "v1", "1.0", now)
+	daemon.updates.end(self, own, updateAccepted)
+	daemon.updates.end("n-box", remote, updateAccepted)
+	daemon.nodes.Hear("n-box", runner.Beat{Version: "v1", App: &runner.App{
+		Version: "1.0", Channel: "stable", Update: &runner.AppUpdating{Phase: "downloading"},
+	}}, now)
+	daemon.nodes.Hear("n-box", runner.Beat{Version: "v1", App: &runner.App{Version: "1.0"}}, now)
+	if got := daemon.nodeFacts("n-box").Updating; got == nil || got.Phase != "preparing" {
+		t.Fatalf("the runner's app quit: %v", got)
+	}
+	daemon.nodes.Hear("n-box", runner.Beat{Version: "v1", App: &runner.App{Version: "1.0", Channel: "stable"}}, now)
+	for _, params := range []string{`{"version":"1.0","update":{"phase":"downloading"}}`, `{"version":"1.0"}`} {
+		reply := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":`+params+`}`)
+		if reply["result"] == nil {
+			t.Fatalf("app.state: %v", reply)
+		}
+	}
+	for _, node := range []string{self, "n-box"} {
+		if facts := daemon.nodeFacts(node); !facts.Online || facts.App == nil || facts.Updating != nil {
+			t.Fatalf("%s after the app stopped updating: %+v", node, facts)
+		}
 	}
 }
 

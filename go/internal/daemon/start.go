@@ -208,6 +208,10 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.Gate = &d.master.writes
 	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
 	d.app.machine, d.app.readyChanged = d.ownName, d.nodesChanged
+	d.app.appReported = func(version string, update *runner.AppUpdating) {
+		d.updates.appReported(d.nodes.Self, version, update)
+	}
+	d.nodes.AppReported = d.updates.appReported
 	if err := d.readNumber(); err != nil {
 		return err
 	}

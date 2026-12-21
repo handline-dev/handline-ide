@@ -118,7 +118,7 @@ export type Node = {
   } | null;
   /** The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take. */
   update_to?: string | null;
-  /** Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another); else phase preparing with no fraction, from the moment device.update is asked until the machine is heard on another daemon or app version than it ran (an app not heard, as one quitting to install, is none). That hold ends too when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online. */
+  /** Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another); else phase preparing with no fraction, from the moment device.update is asked until the machine is heard on another daemon or app version than it ran (an app not heard, as one quitting to install, is none). That hold also ends when the app reports an update in progress and then reports none on the same version, when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online. */
   updating: AppUpdating | null;
   /** Its copy of the board: when it last held all of the master's; null for a machine that keeps none (another person's, or one that has not pulled). Not on the master's own row. */
   copy?: {

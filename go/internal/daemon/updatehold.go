@@ -12,7 +12,7 @@ import (
 const updateHoldFor = 20 * time.Minute
 
 // updateHolds is each machine an Update shows as updating, from the moment it is asked until the machine is heard on another version
-// than it ran then.
+// than it ran then or its app reports that the update stopped.
 type updateHolds struct {
 	mu   sync.Mutex
 	held map[string]*updateHold // by node id
@@ -25,11 +25,12 @@ type updateHold struct {
 	at          time.Time
 	asking      int
 	accepted    bool
+	reportedBy  string // app version that reported the update in progress
 }
 
 // begin holds node as updating while an Update of it is asked, it running daemon and app ("" for one not heard). An Update asked while
 // another holds it keeps that hold.
-func (h *updateHolds) begin(node, daemon, app string, now time.Time) {
+func (h *updateHolds) begin(node, daemon, app string, now time.Time) *updateHold {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.held == nil {
@@ -41,6 +42,7 @@ func (h *updateHolds) begin(node, daemon, app string, now time.Time) {
 		h.held[node] = hold
 	}
 	hold.asking++
+	return hold
 }
 
 // updateAnswer is how an Update was answered.
@@ -53,11 +55,10 @@ const (
 
 // end is an Update of node answered: accepted keeps the hold; a refusal ends it only when no Update of it was accepted and none is
 // still being asked.
-func (h *updateHolds) end(node string, answer updateAnswer) {
+func (h *updateHolds) end(node string, hold *updateHold, answer updateAnswer) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	hold := h.held[node]
-	if hold == nil {
+	if h.held[node] != hold {
 		return
 	}
 	hold.asking--
@@ -67,9 +68,27 @@ func (h *updateHolds) end(node string, answer updateAnswer) {
 	}
 }
 
+// appReported tracks reports on arrival, even when nobody asks for node.status during the update.
+// A missing app version means no app was heard, as when it quits to install.
+func (h *updateHolds) appReported(node, version string, report *runner.AppUpdating) {
+	if version == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	hold := h.held[node]
+	if hold == nil || (hold.app != "" && hold.app != version) {
+		return
+	}
+	if report != nil && report.Valid() {
+		hold.reportedBy = version
+	} else if report == nil && hold.reportedBy == version {
+		delete(h.held, node)
+	}
+}
+
 // updating is node's update in progress as node.status says it: its app's own report when it gives one, else preparing while node is
-// held and not heard on another version, nil otherwise. A hold ends once node is heard on another daemon or app version ("" is not
-// heard, as an app quitting to install is) or updateHoldFor passed.
+// held, nil otherwise. A hold also ends once node is heard on another daemon or app version or updateHoldFor passes.
 func (h *updateHolds) updating(node, daemon, app string, report *runner.AppUpdating, now time.Time) *runner.AppUpdating {
 	h.mu.Lock()
 	defer h.mu.Unlock()
