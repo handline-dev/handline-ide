@@ -1,7 +1,7 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
 import { usePending, useProposalAnswer, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import type { PendingRequest } from '@handline/client';
+import type { HangPlace, PendingRequest } from '@handline/client';
 import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
 import { Check, Clock, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
@@ -58,29 +58,31 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   );
 }
 
-/** A proposal's Deny and Allow (with a play mark for a command); `runFirst` puts Allow before Deny, as under a command.
- *  `worktrees`: the founder's answer for each retire step whose worktree holds work. `refusalOnRow`: the steps are drawn beside the
- *  buttons, so a refused apply is said on its step row (from the proposal's error) and not again in a toast. */
+/** A proposal's Deny and Allow; `runFirst` puts Allow before Deny, as under a command. `worktrees`: the founder's answer for each retire
+ *  step whose worktree holds work. `refusalOnRow`: the steps are drawn beside the buttons, so a refused apply is said on its step row and
+ *  not again in a toast. `place`: where the steps say a thing will hang. */
 export function ProposalAnswers({
   id,
   runFirst,
   worktrees,
   refusalOnRow,
+  place,
 }: {
   id: number;
   runFirst?: boolean;
   worktrees?: Record<string, 'save' | 'force'>;
   refusalOnRow?: boolean;
+  place?: HangPlace;
 }) {
-  const { listed, asked, changed, answer: press } = useProposalAnswer(id);
+  const { listed, asked, changed, noPlace, answer: press } = useProposalAnswer(id);
   const off = useLost() || !!asked;
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
-    const r = await press(decision, worktrees);
+    const r = await press(decision, { worktrees, place });
     if (r.end === 'taken') return;
     forgetAllowed(id);
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
-    else if (r.said && !(refusalOnRow && r.onStep)) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
+    else if (r.end === 'refused' && r.said && !(refusalOnRow && r.onStep)) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
   };
   // A secret ask is answered on its card, where its values are typed.
   if (listed?.kind === 'secret') return null;
@@ -100,9 +102,9 @@ export function ProposalAnswers({
   );
   const run = (
     <Button
-      disabled={off || !listed || changed}
+      disabled={off || !listed || changed || noPlace}
       busy={asked === 'approve'}
-      title={changed ? 'Changed · open it first' : listed ? undefined : 'Reading the proposal'}
+      title={changed ? 'Changed · open it first' : noPlace ? 'No place to hang it' : listed ? undefined : 'Reading the proposal'}
       onClick={() => void answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}
     >

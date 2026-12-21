@@ -43,7 +43,7 @@ const SHOWN = 5;
 export function ProposalSteps({ p, ended, answers }: { p: Proposal; ended?: 'done' | 'not_run'; answers?: Answers }) {
   // A secret ask's body has its own fields and its own Deny and Save.
   if (p.kind === 'secret' && p.secret) return <SecretAsk p={p} ask={p.secret} answerable={!ended} />;
-  if (p.hang) return <HangAsk hang={p.hang} error={p.state === 'open' ? p.error : null} />;
+  if (p.hang) return <HangAsk p={p} hang={p.hang} />;
   return <Steps p={p} ended={ended} answers={answers} />;
 }
 

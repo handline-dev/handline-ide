@@ -1,11 +1,11 @@
 // A change or a command an agent asks the person to allow, and its answers.
-import { Check, KeyRound, Pin, Play, X } from 'lucide-react-native';
+import { Check, KeyRound, Pin, Play, TriangleAlert, X } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { changeRows, decidedTitle, hangRow, refusedStep, stepRows, type StepIn } from '@handline/app-core/requests';
 import { commandSteps, plainRefs, textDiff } from '@handline/app-core/shared';
 import { useDirectory, useNameOf, useProposalAnswer } from '@handline/app-data';
-import type { Proposal } from '@handline/client';
+import type { HangPlace, Proposal } from '@handline/client';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Pager } from '#src/ui/Pictures.tsx';
@@ -39,7 +39,7 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
       {p.run ? (
         <Command text={p.run.command} folder={p.run.cwd} secrets={p.run.secrets} />
       ) : p.hang ? (
-        <Hang hang={p.hang} error={p.error} />
+        <Hang hang={p.hang} error={pick ? p.error : null} />
       ) : (
         stepRows(steps, nameOf).map((r, i) => (
           <View key={i} style={s.step}>
@@ -66,7 +66,7 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
 }
 
 function Hang({ hang, error }: { hang: NonNullable<Proposal['hang']>; error?: string | null }) {
-  const { what, to, title } = hangRow(hang);
+  const { what, to, title, noPlace, moved, refused } = hangRow(hang, error);
   const lost = (hang.kind === 'picture' || hang.kind === 'file') && !hang.file;
   return (
     <>
@@ -75,13 +75,40 @@ function Hang({ hang, error }: { hang: NonNullable<Proposal['hang']>; error?: st
         {lost && <Txt tone="muted"> · Not kept</Txt>}
       </Line>
       {title && <Line what="Title">{title}</Line>}
+      {hang.place && (
+        <Line what="Where">
+          {hang.where}
+          {moved && (
+            <>
+              <Txt tone="muted"> · </Txt>
+              <Warn>{'Place\u00a0changed'}</Warn>
+            </>
+          )}
+        </Line>
+      )}
+      {noPlace && (
+        <Line what="Where">
+          <Warn>{noPlace}</Warn>
+        </Line>
+      )}
       {hang.kind === 'picture' && hang.file && <Pager ids={[hang.file.id]} />}
-      {error && (
+      {refused && (
         <Txt kind="sub" tone="block">
-          {error}
+          {refused}
         </Txt>
       )}
     </>
+  );
+}
+
+function Warn({ children }: { children: string }) {
+  const theme = useTheme();
+  return (
+    <Txt tone="wait">
+      <TriangleAlert size={14} color={theme.wait} />
+      {'\u00a0'}
+      {children}
+    </Txt>
   );
 }
 
@@ -181,14 +208,16 @@ function Step(p: { step: StepIn; worktree?: 'save' | 'force'; pick?: (w: Worktre
   );
 }
 
-/** Deny, and Allow or Run; a refusal is said. `flush`: inside content that has its own margins. */
-export function ProposalBar({ id, worktrees, flush = false }: { id: number; worktrees: Worktrees; flush?: boolean }) {
-  const { listed, asked, changed, answer } = useProposalAnswer(id);
+/** Deny, and Allow or Run; a refusal is said. `flush`: inside content that has its own margins. `place`: where the screen says a
+ *  thing will hang. */
+export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boolean; place?: HangPlace }) {
+  const { id, worktrees, flush = false, place } = b;
+  const { listed, asked, changed, noPlace, answer } = useProposalAnswer(id);
   const [pressed, setPressed] = useState<'approve' | 'reject' | null>(null);
   const run = listed?.kind === 'run';
   const press = async (decision: 'approve' | 'reject') => {
     setPressed(decision);
-    const r = await answer(decision, worktrees);
+    const r = await answer(decision, { worktrees, place });
     setPressed(null);
     if (r.end === 'changed') notice('Proposal changed · open it first');
     else if (r.end === 'refused' && r.said) notice(r.said);
@@ -202,7 +231,7 @@ export function ProposalBar({ id, worktrees, flush = false }: { id: number; work
         icon={run ? Play : Check}
         tone="primary"
         busy={busy === 'approve'}
-        disabled={!!busy || !listed || changed}
+        disabled={!!busy || !listed || changed || noPlace}
         onPress={() => void press('approve')}
         style={s.fill}
       />

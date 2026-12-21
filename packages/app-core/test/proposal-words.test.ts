@@ -197,16 +197,37 @@ test("a change in its own agent's chat names no one", () => {
 });
 
 test('a hang is said by its whole address, or by the name of its file while that is kept', () => {
+  const said = (h: Parameters<typeof hangRow>[0]) => {
+    const { what, to, title } = hangRow(h);
+    return { what, to, title };
+  };
   const url = 'https://example.com/board?view=all#top';
-  assert.deepEqual(hangRow({ kind: 'link', ref: url, title: 'Board' }), { what: 'Link', to: url, title: 'Board' });
-  assert.deepEqual(hangRow({ kind: 'page', ref: '/usage', title: 'Usage' }), { what: 'Page', to: '/usage', title: 'Usage' });
-  assert.deepEqual(hangRow({ kind: 'picture', ref: 'a1', title: 'Use', file: { name: 'usage.png' } }), {
+  assert.deepEqual(said({ kind: 'link', ref: url, title: 'Board' }), { what: 'Link', to: url, title: 'Board' });
+  assert.deepEqual(said({ kind: 'page', ref: '/usage', title: 'Usage' }), { what: 'Page', to: '/usage', title: 'Usage' });
+  assert.deepEqual(said({ kind: 'picture', ref: 'a1', title: 'Use', file: { name: 'usage.png' } }), {
     what: 'Picture',
     to: 'usage.png',
     title: 'Use',
   });
-  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1', title: 'Notes' }), { what: 'File', to: 'Notes', title: null });
-  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1' }), { what: 'File', to: 'a1', title: null });
+  assert.deepEqual(said({ kind: 'file', ref: 'a1', title: 'Notes' }), { what: 'File', to: 'Notes', title: null });
+  assert.deepEqual(said({ kind: 'file', ref: 'a1' }), { what: 'File', to: 'a1', title: null });
+});
+
+test("a hang's taken place is told from any other refusal", () => {
+  const row = (error: string | null) => {
+    const { moved, refused } = hangRow({ kind: 'link', ref: 'x' }, error);
+    return { moved, refused };
+  };
+  assert.deepEqual(row(null), { moved: false, refused: null });
+  assert.deepEqual(row('The place to hang this changed. Review the new place before allowing it.'), { moved: true, refused: null });
+  assert.deepEqual(row('the file is gone'), { moved: false, refused: 'the file is gone' });
+});
+
+test('a hang with no place says a full office shortly and any other reason as the daemon does', () => {
+  const noPlace = (place_error?: string) => hangRow({ kind: 'link', ref: 'x', place_error }).noPlace;
+  assert.equal(noPlace(), null);
+  assert.equal(noPlace('there is no free place for a screen: move or take something away first'), 'No free place');
+  assert.equal(noPlace('nobody has drawn this office yet'), 'Nobody has drawn this office yet');
 });
 
 test("a hang's title is said only when it says more than its address or its file's name", () => {

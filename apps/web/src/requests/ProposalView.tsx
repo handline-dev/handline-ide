@@ -50,7 +50,7 @@ export function ProposalView({ id }: { id: number }) {
           )}
           {turn && p.state === 'open' && (
             <div className="flex shrink-0 gap-2">
-              <ProposalAnswers id={id} worktrees={worktreesOf(p, answers)} refusalOnRow />
+              <ProposalAnswers id={id} worktrees={worktreesOf(p, answers)} refusalOnRow place={p.hang?.place} />
             </div>
           )}
         </div>

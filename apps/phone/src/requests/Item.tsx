@@ -136,12 +136,14 @@ function ProposalItem({ p, gone }: { p: RequestsViewRow; gone: boolean }) {
   const listed = useProposals().data?.proposals.find((x) => x.id === p.proposal?.id);
   if (!p.proposal) return null;
   const end = listed && runOutcome(listed);
-  let bar: ReactNode = <ProposalBar id={p.proposal.id} worktrees={picked} />;
+  // While it waits it is as the daemon has it now; once answered it stays as it was asked.
+  const shown = listed?.state === 'open' ? listed : p.proposal;
+  let bar: ReactNode = <ProposalBar id={shown.id} worktrees={picked} place={shown.hang?.place} />;
   if (end) bar = <EndedBar icon={PROPOSAL_ICON[end.mark]} said={end.word} />;
   else if (gone && !listed) bar = <GoneBar />;
   return (
     <Whole bar={bar}>
-      <ProposalAsk p={p.proposal} worktrees={picked} pick={end ? undefined : setPicked} />
+      <ProposalAsk p={shown} worktrees={picked} pick={end ? undefined : setPicked} />
     </Whole>
   );
 }

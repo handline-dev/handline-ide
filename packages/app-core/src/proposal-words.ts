@@ -104,14 +104,24 @@ export function decidedTitle(p: P & { reason?: string | null }, nameOf: (key: st
 
 const HANG = { link: 'Link', page: 'Page', picture: 'Picture', file: 'File' } as const;
 
-type Hang = { kind: keyof typeof HANG; ref: string; title?: string; file?: { name: string } };
+type Hang = { kind: keyof typeof HANG; ref: string; title?: string; file?: { name: string }; place_error?: string };
+
+type HangRow = { what: string; to: string; title: string | null; noPlace: string | null; moved: boolean; refused: string | null };
 
 /** What a hang asks to put up: a link or a page by its whole address, a picture or a file by its name; and the agent's own title for it, null
- *  when it says no more than that. */
-export function hangRow(h: Hang): { what: string; to: string; title: string | null } {
+ *  when it says no more than that. `noPlace`: why there is no place for it. `error` is the waiting proposal's own: `moved` when its place was
+ *  taken before the last Allow, else said as `refused`. */
+export function hangRow(h: Hang, error?: string | null): HangRow {
   const address = h.kind === 'link' || h.kind === 'page';
   const to = address ? h.ref : (h.file?.name ?? h.title ?? h.ref);
-  return { what: HANG[h.kind], to, title: titleBeside(h, to) };
+  const noPlace = h.place_error ? noPlaceWords(h.place_error) : null;
+  const moved = !!error && /^the place to hang this changed/i.test(error);
+  return { what: HANG[h.kind], to, title: titleBeside(h, to), noPlace, moved, refused: moved ? null : (error ?? null) };
+}
+
+/** Why a thing has no place to hang, from the daemon's `place_error`: a full office in three words, anything else in the daemon's own. */
+function noPlaceWords(why: string): string {
+  return /no free place/i.test(why) ? 'No free place' : why.charAt(0).toUpperCase() + why.slice(1);
 }
 
 /** A title or an address with what says nothing more left out: case, the ends' spaces, http(s)://, www. and a last slash. */

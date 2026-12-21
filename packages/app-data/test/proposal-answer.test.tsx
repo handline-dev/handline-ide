@@ -1,3 +1,4 @@
+import { RpcError } from '@handline/client';
 import { act } from 'react';
 import { afterEach, expect, it } from 'vitest';
 import { useProposalAnswer } from '#src/index.ts';
@@ -18,8 +19,8 @@ async function screen(decide: () => unknown = () => ({})) {
 
 it('an Allow names the subject that was shown; a Deny names none', async () => {
   const { stub, v } = await screen();
-  expect(await act(() => v.get().answer('approve', { ui: 'save' }))).toEqual({ end: 'taken' });
-  await act(() => v.get().answer('reject', { ui: 'save' }));
+  expect(await act(() => v.get().answer('approve', { worktrees: { ui: 'save' } }))).toEqual({ end: 'taken' });
+  await act(() => v.get().answer('reject', { worktrees: { ui: 'save' } }));
   const [allow, deny] = stub.calls.filter((c) => c.method === 'proposal.decide').map((c) => c.params);
   expect(allow).toMatchObject({ proposal: 4, decision: 'approve', subject: 's1', worktrees: { ui: 'save' } });
   expect(deny).not.toHaveProperty('subject');
@@ -38,4 +39,28 @@ it('one changed since it was shown stays off; another no is said in its words', 
   });
   expect(await act(() => refused.v.get().answer('approve'))).toMatchObject({ end: 'refused', onStep: false });
   expect(refused.v.get().changed).toBe(false);
+});
+
+it('a hang whose place was taken is told apart from a changed one, and can be allowed again', async () => {
+  const [old, now] = [
+    { stand: 'easel', at: [1, 1] },
+    { stand: 'easel', at: [2, 2] },
+  ] as const;
+  const hang = (place: object) => ({ id: 4, kind: 'hang', subject: 's1', state: 'open', hang: { kind: 'link', ref: 'x', place } });
+  let taken = true;
+  const stub = stubClient((m) => {
+    if (m === 'proposal.list') return { proposals: [hang(taken ? old : now)] };
+    if (m !== 'proposal.decide' || !taken) return {};
+    taken = false;
+    throw new RpcError('refused', 'moved', { reason: 'moved', gate: 'proposal_changed', proposal: hang(now) });
+  });
+  const v = probe(() => useProposalAnswer(4));
+  await mount(openStore(stub), v.node);
+  await until(() => v.get().listed, 'the proposal');
+  expect(await act(() => v.get().answer('approve', { place: { ...old, at: [...old.at] } }))).toEqual({ end: 'moved' });
+  await until(() => v.get().listed?.hang?.place?.at?.[0] === 2, 'the new place');
+  expect(v.get()).toMatchObject({ changed: false, listed: { hang: { place: now } } });
+  expect(await act(() => v.get().answer('approve', { place: v.get().listed?.hang?.place }))).toEqual({ end: 'taken' });
+  const sent = stub.calls.filter((c) => c.method === 'proposal.decide').map((c) => c.params);
+  expect(sent).toMatchObject([{ hang_place: old }, { hang_place: now }]);
 });
