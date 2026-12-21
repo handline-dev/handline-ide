@@ -29,6 +29,8 @@ export interface TaskBox {
 export interface Hand {
   to: string | null;
   setTo: (to: string | null) => void;
+  /** Clears this selection and returns its undo while no newer selection replaces it. */
+  take: () => (() => void) | undefined;
   /** What is in the box is going out with an Approve. */
   busy: boolean;
 }
@@ -55,10 +57,17 @@ export function useBoxNote(
   const dir = useDirectory();
   const bake = useBakeMarked();
   const backing = useSendBackOpen(t?.id ?? 0);
-  const [to, setTo] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ to: string | null }>({ to: null });
+  const { to } = selection;
   const baking = useBaking(`task:${t?.id ?? 0}`);
   const busy = baking.state.on;
-  const hand = { to, setTo, busy };
+  const take = () => {
+    if (to === null) return;
+    const cleared = { to: null };
+    setSelection((current) => (current === selection ? cleared : current));
+    return () => setSelection((current) => (current === cleared ? selection : current));
+  };
+  const hand = { to, setTo: (next: string | null) => setSelection({ to: next }), take, busy };
   const taken = !!to || backing;
   const words = draft.trim();
   const marked = attach.marked.list;

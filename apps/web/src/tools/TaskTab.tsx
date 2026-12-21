@@ -154,7 +154,7 @@ function TaskPage({ id, request, back }: TaskProps) {
       task={t.id}
       open={openRow}
       turn={turn}
-      onReply={(id) => setReplyTo(t.comments.find((m) => m.id === id) ?? null)}
+      onReply={(id) => setReplyTo(structuredClone(t.comments.find((comment) => comment.id === id) ?? null))}
       items={items}
       okFrom={t.review?.ok_from}
       verdict={
@@ -174,7 +174,7 @@ function TaskPage({ id, request, back }: TaskProps) {
       reply={replyTo}
       typing={typing}
       quoted={quoted}
-      onDrop={() => setReplyTo(null)}
+      setReply={setReplyTo}
       attach={attach}
       draft={draft}
       setDraft={setDraft}

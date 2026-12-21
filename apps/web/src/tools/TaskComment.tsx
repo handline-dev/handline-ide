@@ -74,11 +74,11 @@ export function CommentBox({
   reply: asked,
   typing,
   quoted,
-  onDrop,
+  setReply,
   attach,
   draft,
   setDraft,
-  hand: { to, setTo, busy },
+  hand: { to, setTo, take, busy },
   onSent,
 }: {
   t: TaskDetail;
@@ -87,7 +87,7 @@ export function CommentBox({
   typing?: number;
   /** Counts quotes put in the draft: the box takes the keys after each. */
   quoted?: number;
-  onDrop: () => void;
+  setReply: (next: TaskReply | null | ((reply: TaskReply | null) => TaskReply | null)) => void;
   attach: Attachments;
   draft: string;
   setDraft: (next: string | ((d: string) => string)) => void;
@@ -182,6 +182,7 @@ export function CommentBox({
     // An answer to a comment that asked the founder ends the wait: the open asks are closed with it.
     const answers = reply?.text.includes(`<@${me}>`) ? openAsks(t, me).map((r) => r.id) : [];
     onSent();
+    const restoreAssignment = take();
     // A promise, not mutate's callbacks: the person may leave the task before the answer.
     add
       .mutateAsync({
@@ -197,11 +198,10 @@ export function CommentBox({
         // Refused, the box gets its words and its assignee back.
         () => {
           setDraft((d) => d || body);
-          if (to) setTo(to);
+          restoreAssignment?.();
         },
       );
-    setTo(null);
-    onDrop();
+    setReply((current) => (current === asked ? null : current));
   };
   // Answering the founder's turn, not handing the task on: the box ends the turn, and empty it gives the turn back with no words.
   const answering = !!turn && !picked && !to;
@@ -242,7 +242,7 @@ export function CommentBox({
               <span className="min-w-0 flex-1 truncate">
                 {`Replying to ${nameOf(picked.author)}: ${previewText(dir, picked.text.replaceAll(`<@${me}>`, ''))}`}
               </span>
-              <IconButton className="size-6!" label="Drop the reply" onClick={onDrop}>
+              <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
                 <X size={14} />
               </IconButton>
             </div>

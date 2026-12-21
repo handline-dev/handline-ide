@@ -22,9 +22,11 @@ import { readDropped } from '#src/ui/fileDrop.tsx';
 import { takesFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useHoldToTalk } from '#src/chat/voice/HoldToTalk.tsx';
-import { useNameOf, useTagOf } from '@handline/app-data';
+import { keptState, useNameOf, useTagOf } from '@handline/app-data';
 import { useShortcut, useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { WINDOW } from '#src/ui/windows.ts';
+
+const useBaking = keptState(() => ({ on: false }));
 
 /** The box a message is written in: grows to a cap, Enter sends, Shift+Enter breaks a line; attach and `leading` left, `trailing` and
  *  send right. While the agent works with nothing written, send is Stop (Esc too). A leading `!` is bash mode (orange border, Bash
@@ -84,7 +86,7 @@ export function Composer({
   const marked = attach.marked.list;
   const starts = markStarts(marked.map((d) => d.marks));
   const bakeMarked = useBakeMarked();
-  const [baking, setBaking] = useState(false);
+  const baking = useBaking(agent);
   const box = useRef<HTMLTextAreaElement>(null);
   const send = useRef<HTMLButtonElement>(null);
   // Height follows the text, and the box's width; the cap is max-h-60.
@@ -113,10 +115,10 @@ export function Composer({
   }, [bash]);
   const body = draft.trim();
   // A message goes once every image in it is up and nothing is held back; one with images may go without text. A command needs text only.
-  const ready =
-    !locked && !baking && (bash ? !!body.slice(1).trim() : (!!body || attach.ids.length > 0 || marked.length > 0) && attach.sendable);
-  const nothing = !body && !attach.ids.length && !marked.length;
-  const empty = !bash && !locked && nothing && attach.sendable ? onEmpty : undefined;
+  const canSend = !locked && !baking.state.on;
+  const hasMessage = Boolean(body || attach.ids.length || marked.length);
+  const ready = canSend && (bash ? !!body.slice(1).trim() : hasMessage && attach.sendable);
+  const empty = canSend && !bash && !hasMessage && attach.sendable ? onEmpty : undefined;
   const label = bash ? undefined : (empty?.label ?? sendLabel);
   const emptyKey = useShortcutButton(empty?.shortcut, { disabled: !empty });
   // R from anywhere in its window goes into the box, and Esc leaves it for the window, whose letter keys then act.
@@ -124,7 +126,7 @@ export function Composer({
     when: () => !!box.current?.closest(`[${WINDOW}]`)?.contains(document.activeElement),
   });
   const submit = () => {
-    if (suggest.command(draft)) return;
+    if (baking.get().on || suggest.command(draft)) return;
     if (empty) return send.current && empty.run(send.current);
     if (!ready) return;
     // A command goes alone: what is attached stays in the box for the next message.
@@ -140,17 +142,20 @@ export function Composer({
       attach.clear();
       return;
     }
-    // The marked pictures are drawn in and go up now, numbered in chip order; the box stays as it is until they are up.
-    setBaking(true);
+    // Take this message out while the marks are drawn, so new drafts can stay in the box.
+    const pending = { attachments: attach.ids, ...attach.takeOut() };
+    baking.set({ on: true });
+    setDraft('');
     bakeMarked(body, marked).then(
       ({ text, ids }) => {
-        setBaking(false);
-        onSend(text.trim(), [...ids, ...attach.ids]);
-        setDraft('');
-        attach.clear();
+        onSend(text.trim(), [...ids, ...pending.attachments]);
+        pending.gone();
+        baking.set({ on: false });
       },
       (e: unknown) => {
-        setBaking(false);
+        pending.back();
+        setDraft((since) => [draft, since].filter(Boolean).join('\n'));
+        baking.set({ on: false });
         toastFailed('The marked pictures did not go', e);
       },
     );
@@ -251,8 +256,6 @@ export function Composer({
       <div className="flex items-start gap-2">
         {bash && <BashChip className="mt-0.5" />}
         <textarea
-          // Held while the marked pictures go up: what is typed then would be cleared with the sent message.
-          readOnly={baking}
           onPaste={pasteFiles}
           ref={box}
           value={bash ? draft.slice(1) : draft}

@@ -139,7 +139,7 @@ export function Chat({ agent }: { agent: string }) {
       ...(task ? { task } : {}),
       ...replyTo(to),
     });
-    setReply(null);
+    setReply((current) => (current === reply ? null : current));
     stream.current?.sent();
   };
   return (
