@@ -93,7 +93,15 @@ function Notices() {
               <Line
                 key={k}
                 label={k === 'waiting' ? 'Your turn' : 'Chat replies'}
-                end={<Switch value={mine?.[k] ?? true} disabled={!mine} onValueChange={() => flip(k)} trackColor={{ true: theme.ok }} />}
+                end={
+                  <Switch
+                    value={mine?.[k] ?? true}
+                    disabled={!mine}
+                    onValueChange={() => flip(k)}
+                    trackColor={{ true: theme.ok }}
+                    style={s.switch}
+                  />
+                }
                 onPress={() => flip(k)}
                 last={k === 'replies'}
               />
@@ -166,5 +174,6 @@ const s = StyleSheet.create({
   label: { paddingLeft: 16, paddingBottom: 6 },
   group: { borderRadius: 22, overflow: 'hidden' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, marginLeft: 16, paddingRight: 16 },
+  switch: { alignSelf: 'center' }, // React Native's Switch sets flex-start on itself, over the row's alignItems
   pressed: { opacity: 0.5 },
 });
