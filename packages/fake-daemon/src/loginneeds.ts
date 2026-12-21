@@ -6,6 +6,10 @@ import { SELF_NODE } from '#src/usage.ts';
 import { identOf } from '#src/names.ts';
 import type { Session } from '#src/session.ts';
 
+export function loginNeedFor<Row extends Record<string, unknown>>(row: Row, person: string): Row {
+  return row.needs_login != null && (!person || row.owner !== person) ? { ...row, needs_login: null } : row;
+}
+
 export function workspaceMoveLoginNeeds(d: ModuleHost, p: Record<string, unknown>, person: string) {
   if (typeof p.workspace !== 'string' || !p.workspace.trim()) throw invalidParams("workspace is a workspace's key or name", 'workspace');
   if (typeof p.machine !== 'string' || !p.machine.trim()) throw invalidParams("machine is a machine's node id", 'machine');

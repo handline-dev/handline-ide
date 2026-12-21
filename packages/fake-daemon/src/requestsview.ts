@@ -58,7 +58,7 @@ export function putOffTasks(d: ModuleHost): Map<number, Later> {
   return later;
 }
 
-export function requestsView(d: ModuleHost, p: Record<string, unknown>, person = FOUNDER): unknown {
+export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: string): unknown {
   const limit = p.decided_limit ?? 10;
   if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200)
     throw invalidParams('decided_limit is a number from 1 to 200', 'decided_limit');

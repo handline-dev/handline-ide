@@ -12,7 +12,7 @@ export function setup(opts: { daemon?: FakeDaemonOptions; role?: Role; client?: 
 export function second(
   daemon: FakeDaemon,
   net: { down: boolean },
-  opts: { role?: Role; client?: string; reconnect?: ClientOptions['reconnect']; name?: string } = {},
+  opts: { role?: Role; client?: string; reconnect?: ClientOptions['reconnect']; name?: string; person?: string } = {},
 ) {
   return new DaemonClient({
     client: opts.client ?? 'web-test',
@@ -20,7 +20,7 @@ export function second(
     connect: async () => {
       if (net.down) throw new Error('refused');
       const [a, b] = memoryPair();
-      daemon.accept(b, { role: opts.role, name: opts.name });
+      daemon.accept(b, { role: opts.role, name: opts.name, person: opts.person });
       return a;
     },
   });

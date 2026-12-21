@@ -14,7 +14,7 @@ import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
 import { agentOf } from '#src/tempview.ts';
-import { detailCarried, forYouCarried } from '#src/carried.ts';
+import { carryRequests, detailCarried, eventForViewer } from '#src/carried.ts';
 import { FakeRules } from '#src/workspacerules.ts';
 import { FakeAgentContext } from '#src/agentcontext.ts';
 import { FakeSchedules } from '#src/schedules.ts';
@@ -31,7 +31,7 @@ import { scriptHost } from '#src/scripthost.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { refuseMember, wireFor } from '#src/owners.ts';
 import { Knobs } from '#src/knobs.ts';
-import { Later, UNKEPT, failBody, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
+import { Later, UNKEPT, failBody, type AcceptOptions, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
 export type { FakeDaemonOptions };
 export type { FakeProposals } from '#src/proposals.ts';
@@ -167,15 +167,12 @@ export class FakeDaemon {
   // ---- hosting ----
 
   /** Serves one connection; `dropConnections` cuts them. */
-  accept(
-    transport: Transport,
-    { role = 'owner', name = 'unknown', network = false, door = '' }: { role?: Role; name?: string; network?: boolean; door?: string } = {},
-  ): void {
+  accept(transport: Transport, { role = 'owner', name = 'unknown', person = OWNER, network = false, door = '' }: AcceptOptions = {}): void {
     const kind = role === 'agent' ? 'agent' : role === 'member' ? 'device' : 'person';
     const conn: Conn = {
       transport,
       role,
-      caller: { kind, key: kind === 'agent' ? name : OWNER, name },
+      caller: { kind, key: kind === 'agent' ? name : person, name },
       helloed: false,
       client: '',
       topics: null,
@@ -281,11 +278,12 @@ export class FakeDaemon {
       agent: f.agent ?? null,
       title: f.title ?? null,
       target: f.agent ? { screen: 'agent', id: f.agent } : null,
-      data: this.seeded && topic === 'for_you' && type !== 'for_you.notice' ? forYouCarried(this, type, f.data) : (f.data ?? {}),
+      data: f.data ?? {},
     };
     // devices is live only, as the daemon's: cursor 0 and never in the log
     const e = topic === 'devices' ? { cursor: 0, ...fields } : this.log.append(fields);
-    for (const c of this.conns) if (c.topics?.has(topic)) this.notify(c, 'event', e);
+    if (this.seeded) carryRequests(this, e);
+    for (const c of this.conns) if (c.topics?.has(topic)) this.notify(c, 'event', eventForViewer(e, c));
     if (type === 'agent.removed' && f.agent) {
       this.admin.prefs.forget(f.agent);
       this.teams.left();
@@ -364,7 +362,7 @@ export class FakeDaemon {
     if (since === undefined) return;
     const missed = this.log.after(since);
     if (!missed) this.notify(c, 'gap', { reason: 'retention', cursor: this.log.head } satisfies Notifications['gap']);
-    else for (const e of missed) if (c.topics?.has(e.topic)) this.notify(c, 'event', e);
+    else for (const e of missed) if (c.topics?.has(e.topic)) this.notify(c, 'event', eventForViewer(e, c));
   }
 
   actor(c: Conn): Actor {

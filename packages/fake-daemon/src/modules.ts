@@ -12,7 +12,7 @@ import type { FakeAdmin } from '#src/admin.ts';
 import type { FakeAttachments } from '#src/attachments.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { FakeDocs } from '#src/docs.ts';
-import type { Conn } from '#src/conn.ts';
+import { viewerOf, type Conn } from '#src/conn.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
@@ -270,7 +270,7 @@ const AREAS: Area[] = [
   },
   settingOrLook,
   ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
-  ({ d, c, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p, c.caller.key) } : null),
+  ({ d, c, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p, viewerOf(c)) } : null),
   ({ d, c, method, p }) => (method === 'workspace.move.login_needs' ? { value: workspaceMoveLoginNeeds(d, p, c.caller.key) } : null),
   ({ d, method }) => (method === 'report.day' ? { value: dayReport(d) } : null),
   ({ d, method, p }) => (method === 'report.numbers' ? { value: reportNumbers(d, p) } : null),

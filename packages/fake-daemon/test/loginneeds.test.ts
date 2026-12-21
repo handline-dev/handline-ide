@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setup } from '#src/helpers.ts';
+import type { Event, RequestsChange, Topic } from '@handline/contract';
+import { second, setup, until } from '#src/helpers.ts';
 import { applySeeds } from '#src/seeds.ts';
 import { RUNNER_NODE } from '#src/usage.ts';
 
@@ -70,3 +71,53 @@ test('move login needs intersect the effective accounts rule with an agent pin',
   await setAccounts(null, 'studio');
   assert.deepEqual(await choices(), [['codex', ['sigma']]]);
 });
+
+for (const resume of ['live', 'replay'] as const) {
+  test(`login-needed reads and ${resume} patches use the viewing person`, async (t) => {
+    const { daemon, client: owner, net } = setup();
+    applySeeds(daemon, ['login-needs']);
+    const person = daemon.people.add({ display_name: 'Member', role: 'member' });
+    const member = second(daemon, net, { role: 'member', person });
+    t.after(() => {
+      owner.close();
+      member.close();
+    });
+    await Promise.all([owner.start(), member.start()]);
+
+    const agent = 'studio.notes';
+    const topics: Topic[] = ['agents', 'for_you'];
+    const since = daemon.log.head;
+    const observe = (client: typeof owner) => {
+      const events: Event[] = [];
+      client.onEvent((event) => events.push(event));
+      return events;
+    };
+    const ownerEvents = observe(owner);
+    const memberEvents = observe(member);
+    if (resume === 'live') await Promise.all([owner.subscribe(topics), member.subscribe(topics)]);
+    const { account } = await owner.call('account.add', { vendor: 'codex', request_id: 'add' });
+    if (resume === 'replay') await Promise.all([owner.call('subscribe', { topics, since }), member.call('subscribe', { topics, since })]);
+
+    for (const { client, events, need } of [
+      { client: member, events: memberEvents, need: null },
+      { client: owner, events: ownerEvents, need: { machine: RUNNER_NODE, vendor: 'codex', accounts: [account] } },
+    ]) {
+      const { agents } = await client.call('agents.list', {});
+      assert.deepEqual(agents.find((row) => row.key === agent)?.needs_login, need);
+      assert.deepEqual((await client.call('agent.get', { agent })).needs_login, need);
+      const { turn, counts } = await client.call('requests.view', {});
+      assert.equal(turn.filter((row) => row.source === 'login').length, need ? 3 : 0);
+
+      await until(() => events.some((event) => event.type === 'for_you.changed'), 'Requests patch');
+      const changed = events.find((event) => event.type === 'agent.changed' && event.agent === agent);
+      assert.deepEqual(changed?.data.needs_login, need);
+      const carried = events.find((event) => event.type === 'for_you.changed')?.data.requests as RequestsChange;
+      assert.deepEqual(Object.keys(carried.view.rows.turn), carried.view.order.turn);
+      assert.deepEqual(
+        carried.view.order.turn.map((key) => carried.view.rows.turn[key]),
+        turn,
+      );
+      assert.deepEqual(carried.view.counts, counts);
+    }
+  });
+}

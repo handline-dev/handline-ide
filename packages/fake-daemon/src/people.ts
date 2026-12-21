@@ -36,8 +36,8 @@ export class FakePeople {
 
   list = (): { people: Person[] } => ({ people: this.people.filter((p) => !p.removed || p.display_name !== '') });
 
-  /** people.list as caller reads it: a person's own account on their own row, every one to an owner. A member connection's caller key is
-   * the owner's, which is not its own row. Every other present person's row carries the tasks that wait between them and the caller. */
+  /** people.list as caller reads it: a person's own account on their own row, every one to an owner. A restricted device using the
+   * owner's key sees no accounts. Every other present person's row carries the tasks that wait between them and the caller. */
   listFor(caller: string, role: string, waits?: (other: string) => NonNullable<Person['waits']>): { people: Person[] } {
     return {
       people: this.list().people.map((p) => {
@@ -58,7 +58,7 @@ export class FakePeople {
     return email ? createHash('sha256').update(email).digest('hex') : '';
   }
 
-  /** `c` shows `office`, or none; whether the owner's office moved. The fake has no member's connection: each is the owner's. */
+  /** `c` shows `office`, or none; whether the owner's office moved. The fake tracks only the owner's office. */
   shows(c: Conn, office: string | null): boolean {
     this.offices.delete(c);
     this.offices.set(c, office);

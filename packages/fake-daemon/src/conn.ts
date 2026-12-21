@@ -25,6 +25,10 @@ export interface Conn {
   paired: boolean; // a local connection always; a network one once hello carried a known token
 }
 
+export const viewerOf = (c: Conn): string => (c.role === 'anonymous' || c.caller.kind === 'agent' ? '' : c.caller.key);
+
+export type AcceptOptions = { role?: Role; name?: string; person?: string; network?: boolean; door?: string };
+
 export interface FakeDaemonOptions {
   retention?: number; // events kept for resume; older ones give `gap`
   now?: () => Date;

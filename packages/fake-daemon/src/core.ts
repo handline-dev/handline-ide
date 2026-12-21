@@ -6,7 +6,8 @@ import type { FakeAdmin } from '#src/admin.ts';
 import { weeksOf } from '#src/usage.ts';
 import { seatsOf } from '#src/usage-vendors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
-import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
+import { TERMINAL_CAPS, TEXT_CAPS, viewerOf, type Conn } from '#src/conn.ts';
+import { loginNeedFor } from '#src/loginneeds.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import type { EventLog } from '#src/eventlog.ts';
@@ -174,9 +175,10 @@ export function coreCall({
     case 'agents.list': {
       assignLooks(d.sessions);
       const defaults = d.admin.effortDefaults();
+      const person = viewerOf(c);
       return {
         agents: [...d.sessions.values()]
-          .map((s) => view(s, d.tasks, defaults))
+          .map((s) => loginNeedFor(view(s, d.tasks, defaults), person))
           .map((v) => ({
             ...v,
             folder: d.spaces.folderFor(v.key),
@@ -212,7 +214,8 @@ export function coreCall({
       return nodeStatus(d);
     case 'agent.get': {
       const s = agent();
-      return detail(s, d, d.spaces.modeOf(s.fx.name));
+      const mode = d.spaces.modeOf(s.fx.name);
+      return loginNeedFor(detail(s, d, mode), viewerOf(c));
     }
     case 'subscribe': {
       c.topics = new Set(subscribeTopics(p, d.unservedTopics));
