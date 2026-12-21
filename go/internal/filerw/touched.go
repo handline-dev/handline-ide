@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/kit/gitrun"
 )
 
@@ -37,18 +38,29 @@ func realPath(p string) string {
 	return filepath.Clean(p)
 }
 
-// Touched notes the file an agent's Write, Edit, MultiEdit or NotebookEdit changed, from its PostToolUse hook's own object.
+// Touched notes the files an agent's edit tool changed, from its PostToolUse hook's own object.
 func (e *Env) Touched(agent string, raw map[string]any) {
 	tool, _ := raw["tool_name"].(string)
 	input, _ := raw["tool_input"].(map[string]any)
-	path, _ := input["file_path"].(string)
-	if path == "" {
-		path, _ = input["notebook_path"].(string)
+	var paths []string
+	switch {
+	case tool == "apply_patch":
+		cwd, _ := raw["cwd"].(string)
+		paths = codex.PatchPaths(input, cwd)
+	case editTools[tool]:
+		path, _ := input["file_path"].(string)
+		if path == "" {
+			path, _ = input["notebook_path"].(string)
+		}
+		paths = []string{path}
 	}
-	if !editTools[tool] { // a relative path is kept as it is, and matches no doc's real path
+	if len(paths) == 0 {
 		return
 	}
-	real, now := realPath(path), e.now()
+	for index, path := range paths {
+		paths[index] = realPath(path)
+	}
+	now := e.now()
 	e.touches.mu.Lock()
 	defer e.touches.mu.Unlock()
 	if e.touches.all == nil {
@@ -59,7 +71,9 @@ func (e *Env) Touched(agent string, raw map[string]any) {
 			delete(e.touches.all, p)
 		}
 	}
-	e.touches.all[real] = touch{agent, now}
+	for _, path := range paths {
+		e.touches.all[path] = touch{agent, now}
+	}
 }
 
 // touchedBy is the agent whose edit tool changed the file at real path abs within touchKeep, or "". use spends it: the edit names one

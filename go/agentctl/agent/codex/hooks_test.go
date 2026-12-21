@@ -40,6 +40,9 @@ func TestInstallWritesEveryWantedHookAndMissingSeesItWhole(t *testing.T) {
 		func(s string) string { return strings.Replace(s, "1560", "600", 1) },
 		func(s string) string { return strings.Replace(s, `"PermissionRequest"`, `"Other"`, 1) },
 		func(s string) string { return strings.Replace(s, permissionMatcher, "*", 1) },
+		func(s string) string { return strings.Replace(s, `"SessionEnd"`, `"Other"`, 1) },
+		func(s string) string { return strings.Replace(s, `"SubagentStart"`, `"Other"`, 1) },
+		func(s string) string { return strings.Replace(s, `"SubagentStop"`, `"Other"`, 1) },
 	} {
 		if err := os.WriteFile(h.Target(), []byte(edit(string(b))), 0o644); err != nil {
 			t.Fatal(err)

@@ -17,6 +17,21 @@ import (
 
 type auth struct{ agent string }
 
+func TestCodexPatchAttributesEveryChangedFile(t *testing.T) {
+	const useAttribution = true
+	cwd := t.TempDir()
+	env := &Env{}
+	env.Touched("writer", map[string]any{
+		"tool_name": "apply_patch", "cwd": cwd,
+		"tool_input": map[string]any{"command": "*** Begin Patch\n*** Add File: first.md\n+text\n*** Update File: second.md\n*** End Patch"},
+	})
+	for _, name := range []string{"first.md", "second.md"} {
+		if got := env.touchedBy(realPath(filepath.Join(cwd, name)), useAttribution); got != "writer" {
+			t.Errorf("%s attributed to %q", name, got)
+		}
+	}
+}
+
 func (a auth) AgentOf(int) string       { return a.agent }
 func (auth) FounderKeyOK(k string) bool { return k == "founder" }
 func (auth) SessionsReadable() error    { return nil }

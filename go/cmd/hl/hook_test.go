@@ -383,13 +383,76 @@ func TestAStopAnswersWithTheNudgeTheDaemonReturns(t *testing.T) {
 	r := hookRig(t, false)
 	r.daemon(map[string]string{"hook.record": `{"accepted": true, "said": "", "nudge": "answer with hl say"}`})
 	want := jsontext.Spaced(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "Stop", "additionalContext": "answer with hl say"}}, true, true)
-	if out, _, code := r.runIn(stop, asAgent, "hook", "Stop"); code != 0 || strings.TrimSpace(out) != want {
+	env := append(slices.Clone(asAgent), "CODEX_HOME="+r.root)
+	if out, _, code := r.runIn(stop, env, "hook", "Stop"); code != 0 || strings.TrimSpace(out) != want {
 		t.Fatalf("exit %d, out %q, want %s", code, out, want)
 	}
 	r = hookRig(t, false)
 	r.daemon(nil)
 	if out, _, code := r.runIn(stop, asAgent, "hook", "Stop"); code != 0 || out != "{}\n" {
 		t.Fatalf("no nudge from the daemon: exit %d, out %q", code, out)
+	}
+}
+
+func TestCodexStopContinuesAndInterruptDoesNot(t *testing.T) {
+	const hooksEnabled = false
+	r := hookRig(t, hooksEnabled)
+	r.daemon(map[string]string{"hook.record": `{"nudge": "answer with hl say"}`})
+	env := append(slices.Clone(asAgent), "CODEX_HOME="+r.root)
+	for event, want := range map[string]string{
+		"Stop":      "{\"decision\": \"block\", \"reason\": \"answer with hl say\"}\n",
+		"Interrupt": "{}\n",
+	} {
+		input := fmt.Sprintf(`{"hook_event_name": %q, "session_id": "s1", "turn_id": "turn"}`, event)
+		if out, _, code := r.runIn(input, env, "hook", event); code != 0 || out != want {
+			t.Errorf("%s: exit %d, got %q, want %q", event, code, out, want)
+		}
+	}
+}
+
+func TestCodexSubagentHooksDispatchToTheDaemon(t *testing.T) {
+	const hooksEnabled = false
+	r := hookRig(t, hooksEnabled)
+	calls := r.daemon(map[string]string{"subagent.start": `{"deny":"over pace"}`})
+	env := append(slices.Clone(asAgent), "CODEX_HOME="+r.root)
+	spawn := preToolUse("collaborationspawn_agent", map[string]any{"task_name": "review", "message": "do not forward"})
+	if out, _, code := r.runIn(spawn, env, "hook", "PreToolUse"); code != 0 || !strings.Contains(out, `"permissionDecisionReason": "over pace"`) {
+		t.Fatalf("spawn: exit %d, got %q", code, out)
+	}
+	for _, input := range []string{
+		`{"hook_event_name": "SubagentStart", "session_id": "s", "turn_id": "turn", "agent_id": "child", "transcript_path": "/child-rollout"}`,
+		`{"hook_event_name": "SubagentStop", "session_id": "s", "turn_id": "turn", "agent_id": "child", "transcript_path": "/rollout", "agent_transcript_path": "/child-rollout", "last_assistant_message": "do not forward"}`,
+		`{"hook_event_name": "SessionEnd", "session_id": "s", "reason": "other"}`,
+	} {
+		if out, _, code := r.runIn(input, env, "hook"); code != 0 || out != "{}\n" {
+			t.Fatalf("%s: exit %d, got %q", input, code, out)
+		}
+	}
+	var reported []string
+	for _, call := range calls() {
+		switch call["method"] {
+		case "subagent.start":
+			params := call["params"].(map[string]any)
+			if params["description"] != "review" || params["run_in_background"] != true || params["message"] != nil {
+				t.Errorf("spawn params: %v", params)
+			}
+			reported = append(reported, "guard")
+		case "hook.record":
+			params := call["params"].(map[string]any)
+			event := params["kind"].(string)
+			data := params["data"].(map[string]any)
+			if event == "SubagentStart" && (data["agent_id"] != "child" || data["transcript_path"] != "/child-rollout") {
+				t.Errorf("%s: data %v", event, data)
+			}
+			if event == "SubagentStop" && (data["agent_id"] != "child" || data["transcript_path"] != "/rollout" ||
+				data["agent_transcript_path"] != "/child-rollout" || data["last_assistant_message"] != nil) {
+				t.Errorf("%s: data %v", event, data)
+			}
+			reported = append(reported, event)
+		}
+	}
+	if !slices.Equal(reported, []string{"guard", "SubagentStart", "SubagentStop", "SessionEnd"}) {
+		t.Errorf("reported %v", reported)
 	}
 }
 

@@ -16,23 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/session"
 )
-
-// captured are the hook events recorded as they come (not TeammateIdle, which is no longer kept). Notification is
-// installed for permission_prompt only, and the daemon raises the needs-you card from it (-notification-needs-you).
-var captured = map[string]bool{"SessionStart": true, "SessionEnd": true, "Stop": true, "StopFailure": true, "SubagentStop": true,
-	"PostCompact": true, "UserPromptSubmit": true, "PermissionRequest": true, "Notification": true}
-
-// collected are the moments the session's own status snapshot is pulled again: they fire on a turn's edges and
-// carry the cwd the transcript is found under. SessionEnd is not one: a snapshot written as a session exits would call it fresh.
-var collected = map[string]bool{"SessionStart": true, "UserPromptSubmit": true, "Stop": true, "StopFailure": true, "PostCompact": true}
 
 // hook is `hl hook <event>`, the event on stdin. PreToolUse runs the guard chain; PostToolUse and its failure take away the
 // wait a permission prompt raised and record the event, and a PostToolUse notes a memory file used and a command started in the background;
@@ -98,7 +87,7 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 		record(c, agent, event, raw)
 		tellUseCall(c, agent, tool, input, raw, callEnded)
 		if event == "PostToolUse" {
-			_ = session.NoteMemoryUse(c.Home, agent, tool, input, time.Now().Unix())
+			_ = session.NoteMemoryUse(c.Home, agent, raw, time.Now().Unix())
 		}
 		fmt.Println("{}")
 		return 0, true
@@ -173,11 +162,17 @@ func landGuard(c *hlclient.Client, agent, tool string, input any, cwd string) st
 
 // subagentStart asks the daemon whether a subagent may start and has it recorded, within 2s: the refusal's reason, or "" to let it
 // through, as it does when the daemon does not answer.
-func subagentStart(c *hlclient.Client, agent string, raw map[string]any) string {
+func subagentStart(c *hlclient.Client, agent, tool string, raw map[string]any) string {
 	sid, _ := raw["session_id"].(string)
 	quick := &hlclient.Client{Home: c.Home, Dial: hlclient.Dialer(c.Home, 2*time.Second), As: "hook", Deadline: 2 * time.Second}
 	params := map[string]any{"agent": agent, "session_id": sid, "request_id": newRequestID()}
-	if in, _ := raw["tool_input"].(map[string]any); in != nil {
+	in, _ := raw["tool_input"].(map[string]any)
+	if tool == "collaborationspawn_agent" {
+		if name, _ := in["task_name"].(string); name != "" {
+			params["description"] = name
+		}
+		params["run_in_background"] = true
+	} else if in != nil {
 		for _, k := range []string{"description", "subagent_type", "run_in_background"} {
 			if v, ok := in[k]; ok {
 				params[k] = v
@@ -413,34 +408,4 @@ func daemonBack(c *hlclient.Client, end time.Time) bool {
 			return true
 		}
 	}
-}
-
-// capture is the rest of hook: the record of an event that is kept and the status snapshot on a turn's edge. Anything else is
-// answered and left alone.
-func capture(c *hlclient.Client, agent, event string, raw map[string]any) {
-	if !captured[event] {
-		fmt.Println("{}")
-		return
-	}
-	// The agent's browser closes at its session's end, and one a dead session left at the next start.
-	if source, _ := raw["source"].(string); event == "SessionEnd" || (event == "SessionStart" && source == "startup") {
-		if browser.Close(browser.AgentDir(c.Home, agent)) {
-			_ = act(c, "close", nil)
-		}
-	}
-	// Before the record: the agent's view the daemon writes for this event reads the snapshot.
-	if collected[event] {
-		cwd, _ := raw["cwd"].(string)
-		if cwd == "" {
-			cwd, _ = os.Getwd()
-		}
-		sid, _ := raw["session_id"].(string)
-		usage.CollectSnapshot(c.Home, agent, cwd, sid, time.Now().Unix())
-	}
-	res := record(c, agent, event, raw)
-	out := "{}"
-	if nudge, _ := res["nudge"].(string); nudge != "" { // the daemon decides, before it records the Stop; no answer, no nudge
-		out = jsontext.Spaced(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "Stop", "additionalContext": nudge}}, true, true)
-	}
-	fmt.Println(out)
 }

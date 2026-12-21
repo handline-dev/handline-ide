@@ -116,7 +116,7 @@ func (h *Recorder) record(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.BadRequestError("agent is not a name this daemon keeps files for", "agent", rpc.InvalidParams)
 	}
 	nudge := ""
-	if kind == "Stop" && h.Nudge != nil { // before the record, so the last Stop recorded is the turn before
+	if kind == "Stop" && data["hook_event_name"] != "Interrupt" && h.Nudge != nil { // an interrupt cannot resume the turn
 		nudge = h.Nudge(agent, data)
 	}
 	rid, _ := params["request_id"].(string)

@@ -28,8 +28,8 @@ func preToolHook(c *hlclient.Client, agent, tool string, input any, raw map[stri
 		cwd, _ := raw["cwd"].(string)
 		why = landGuard(c, agent, tool, input, cwd)
 	}
-	if why == "" && tool == "Agent" {
-		why = subagentStart(c, agent, raw)
+	if why == "" && (tool == "Agent" || tool == "collaborationspawn_agent") {
+		why = subagentStart(c, agent, tool, raw)
 	}
 	if why == "" {
 		tellUseCall(c, agent, tool, input, raw, !callEnded)

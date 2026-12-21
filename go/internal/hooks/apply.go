@@ -22,7 +22,7 @@ import (
 
 const hookKeep = policy.HookKeep
 
-// captured are the hook events that are recorded; PostToolUse is deliberately absent.
+// captured are the hook events that are recorded. PostToolUse only notes activity, and the pre-tool guard already records subagent starts.
 var captured = set("SessionStart", "SessionEnd", "Stop", "StopFailure", "SubagentStop", "PostCompact", "UserPromptSubmit",
 	"PermissionRequest", "TeammateIdle", "Notification")
 

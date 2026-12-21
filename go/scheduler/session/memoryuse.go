@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
@@ -26,8 +27,7 @@ func memoryDir(home, agent string) string {
 }
 
 // memoryRel is the path a tool call names, relative to the agent's memory folder; ok false when it names something else.
-func memoryRel(home, agent string, input map[string]any) (string, bool) {
-	path, _ := input["file_path"].(string)
+func memoryRel(home, agent, path string) (string, bool) {
 	if path == "" {
 		return "", false
 	}
@@ -44,13 +44,25 @@ const renoteS = 24 * 3600
 // NoteMemoryUse records that the agent read or wrote one of its memory files, the index aside, in
 // agents/<name>/memory-use.json ({path relative to the folder: unix seconds}), for `hl memory status`.
 // The read-modify-write holds a lock that waits, as two PostToolUse hooks of one turn can run at once.
-func NoteMemoryUse(home, agent, tool string, toolInput any, now int64) error {
-	input, ok := toolInput.(map[string]any)
-	if !ok || (tool != "Read" && tool != "Write" && tool != "Edit" && tool != "MultiEdit") {
-		return nil
+func NoteMemoryUse(home, agent string, raw map[string]any, now int64) error {
+	tool, _ := raw["tool_name"].(string)
+	input, _ := raw["tool_input"].(map[string]any)
+	var files []string
+	switch tool {
+	case "apply_patch":
+		cwd, _ := raw["cwd"].(string)
+		files = codex.PatchPaths(input, cwd)
+	case "Read", "Write", "Edit", "MultiEdit":
+		path, _ := input["file_path"].(string)
+		files = []string{path}
 	}
-	rel, ok := memoryRel(home, agent, input)
-	if !ok || rel == memoryIndex {
+	var notes []string
+	for _, path := range files {
+		if rel, ok := memoryRel(home, agent, path); ok && rel != memoryIndex {
+			notes = append(notes, rel)
+		}
+	}
+	if len(notes) == 0 {
 		return nil
 	}
 	f := filepath.Join(paths.AgentDir(home, agent), memoryUseFile)
@@ -69,16 +81,23 @@ func NoteMemoryUse(home, agent, tool string, toolInput any, now int64) error {
 			}
 		}
 	}
-	if v, ok := used[rel]; ok {
-		then, ok := wholeSeconds(v)
-		if !ok {
-			return fmt.Errorf("%s: %v is not a time", rel, v) // the file is left as it is
+	changed := false
+	for _, rel := range notes {
+		if v, ok := used[rel]; ok {
+			then, ok := wholeSeconds(v)
+			if !ok {
+				return fmt.Errorf("%s: %v is not a time", rel, v) // the file is left as it is
+			}
+			if now-then < renoteS {
+				continue
+			}
 		}
-		if now-then < renoteS {
-			return nil
-		}
+		used[rel] = json.Number(strconv.FormatInt(now, 10))
+		changed = true
 	}
-	used[rel] = json.Number(strconv.FormatInt(now, 10))
+	if !changed {
+		return nil
+	}
 	return atomicfile.Write(f, indented(used, "")+"\n")
 }
 

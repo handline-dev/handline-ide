@@ -281,6 +281,22 @@ func TestAStopAsksForTheNudgeBeforeItIsRecordedAndAPostToolUseTellsBackground(t 
 	}
 }
 
+func TestInterruptRecordsAStopWithoutAskingForANudge(t *testing.T) {
+	h := testRecorder(t)
+	h.Nudge = func(string, map[string]any) string {
+		t.Fatal("an interrupt asked for a nudge")
+		return ""
+	}
+	_, err := h.record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "Stop", "at": json.Number(strconv.FormatInt(time.Now().Unix(), 10)),
+		"data": map[string]any{"hook_event_name": "Interrupt"}, "request_id": "interrupt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind = 'Stop'"); got != 1 {
+		t.Errorf("recorded %d stops", got)
+	}
+}
+
 func TestATurnsEndIsToldOnceApplied(t *testing.T) {
 	h := testRecorder(t)
 	var told []string

@@ -25,9 +25,9 @@ func DeniedTool(tool, rules string) bool {
 	return slices.Contains(names, tool) || tool == "apply_patch" && (slices.Contains(names, "Edit") || slices.Contains(names, "Write"))
 }
 
-// Wanted are the hook events Handline installs for codex: a session's start, a turn's edges (Interrupt is codex's Esc, which `hl hook`
-// takes as a Stop), the tool guard, and the permission questions answered by the owner.
-var Wanted = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "Interrupt"}
+// Wanted are the hook events Handline installs for codex: session and turn edges, tools, permission requests, and subagents.
+// Interrupt is codex's Esc, which `hl hook` records as a Stop.
+var Wanted = []string{"SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "SubagentStart", "SubagentStop", "Stop", "Interrupt"}
 
 // PermissionRequest waits up to an hour for the owner, and PreToolUse waits for a workspace's land_check.
 func hookTimeoutS(event string) int {
