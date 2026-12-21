@@ -10,35 +10,32 @@ export interface Release {
   x64: string;
 }
 
-interface Asset {
-  name: string;
-  browser_download_url: string;
-}
-
 const fallback: Release = { version: null, arm64: releasesPage, x64: releasesPage };
 
-/** The newest release that carries both Mac files. The links go to the files themselves, so GitHub's download count is the install count. */
-export function pickRelease(releases: { tag_name: string; assets: Asset[] }[]): Release | null {
-  for (const r of releases) {
-    const dmg = (arch: string) => r.assets.find((a) => a.name.endsWith(`-${arch}.dmg`))?.browser_download_url;
-    const arm64 = dmg('arm64');
-    const x64 = dmg('x64');
-    if (arm64 && x64) return { version: r.tag_name, arm64, x64 };
-  }
-  return null;
+/** The newest version with both Mac downloads, from the release workflow's published index. */
+export function pickRelease(index: unknown): Release | null {
+  if (!index || typeof index !== 'object' || Array.isArray(index)) return null;
+  const versions = index as Record<string, unknown>;
+  const version = ['stable', 'nightly', 'canary']
+    .map((channel) => versions[channel])
+    .filter((entry): entry is string => typeof entry === 'string' && /^\d+\.\d+\.\d+$/.test(entry))
+    .sort((left, right) => right.localeCompare(left, 'en', { numeric: true }))[0];
+  if (!version) return null;
+  const file = `${releasesPage}/download/v${version}/Handline-${version}`;
+  return { version: `v${version}`, arm64: `${file}-arm64.dmg`, x64: `${file}-x64.dmg` };
 }
 
 export function useRelease(): Release {
   const [release, setRelease] = useState(fallback);
   useEffect(() => {
     const ctl = new AbortController();
-    fetch(`https://api.github.com/repos/${repo}/releases?per_page=5`, { signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((list) => {
-        const found = Array.isArray(list) ? pickRelease(list) : null;
+    fetch(`https://raw.githubusercontent.com/${repo}/mac-release-index/channels.json`, { signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((index) => {
+        const found = pickRelease(index);
         if (found) setRelease(found);
       })
-      // Offline or rate-limited: the buttons keep pointing at the releases page.
+      // If the index is unavailable, the buttons point at the releases page.
       .catch(() => undefined);
     return () => ctl.abort();
   }, []);
