@@ -44,6 +44,7 @@ type Env struct {
 	// written (300 ms) and after a failed write tried again (5 s); and how many updates a doc keeps for doc.pull (1000).
 	WatchEvery, WriteDelay, RetryDelay time.Duration
 	KeepUpdates                        int
+	outboxCapacity                     int
 }
 
 // Register adds file.read, file.write and the doc.* methods, the founder's (which a paired device is), and files.list, a member's.

@@ -17,7 +17,7 @@ import (
 )
 
 // outboxSize is how many notices may wait for one connection; past it the connection is closed, as a slow client is.
-var outboxSize = 1000
+const outboxSize = 1000
 
 // update is one entry of a doc's log, as doc_changed and doc.pull carry it.
 type update struct {
@@ -198,7 +198,7 @@ func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	ed := e.docs.editors[c]
 	if ed == nil {
-		ed = &editor{c: c, out: make(chan []byte, outboxSize), docs: map[string]bool{}}
+		ed = &editor{c: c, out: make(chan []byte, or(e.outboxCapacity, outboxSize)), docs: map[string]bool{}}
 		e.docs.editors[c] = ed
 		go func() {
 			for b := range ed.out {

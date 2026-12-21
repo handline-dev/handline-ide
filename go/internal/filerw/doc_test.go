@@ -485,9 +485,8 @@ func TestAFileOverTheCapDoesNotOpenAndCRLFCountsToIt(t *testing.T) {
 }
 
 func TestAnEditorThatReadsNothingIsHungUp(t *testing.T) {
-	defer func(n int) { outboxSize = n }(outboxSize)
-	outboxSize = 2
 	r := newRig(t)
+	r.env.outboxCapacity = 2
 	r.put("a.md", "")
 	e := r.client()
 	id, _, _ := e.open("a.md")
@@ -506,6 +505,10 @@ func TestAnEditorThatReadsNothingIsHungUp(t *testing.T) {
 	}
 	for v := 0; v < 6; v++ { // the slow editor reads none of these notices
 		result(t, e.push("a.md", id, float64(v), cs([]any{0, "a"}, v)))
+		// The RPC reply can arrive before the notice leaves the sending editor's queue.
+		waitFor(t, "the sending editor's doc_changed notice", func() bool {
+			return len(e.told("doc_changed")) == v+1
+		})
 	}
 	cl.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var err error
