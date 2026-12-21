@@ -17,10 +17,11 @@ export type Seats = { fees?: Fees; others?: Account[]; only?: string[] };
 
 export function seatsOf(d: { list(): { accounts: Account[] }; planFee: Fees; listedOnly: boolean }): Seats {
   const all = d.list().accounts;
+  const claude = all.filter((a) => a.vendor === 'claude').map((a) => a.name);
   return {
     fees: (name) => d.planFee(name),
     others: all.filter((a) => a.vendor !== 'claude'),
-    ...(d.listedOnly && { only: all.filter((a) => a.vendor === 'claude').map((a) => a.name) }),
+    ...((d.listedOnly || claude.length === 0) && { only: claude }),
   };
 }
 
@@ -37,18 +38,13 @@ export const rowsOf = (accounts: Account[], now: number): BudgetRow[] =>
       return { account: a.name, plan, fee: FEES[plan ?? ''] ?? 0, used: a.weekly?.used_pct ?? null, readAt: at === null ? null : iso(at) };
     });
 
-/** The turns that gave a figure, oldest first: the last at its reading, four before it 7 hours apart, each a fifth of what is used. */
-function turnsOf(a: Account, now: number): { t: number; left: number }[] {
-  const last = readAt(a, now);
-  if (last === null) return [];
-  return Array.from({ length: 5 }, (_, i) => ({ t: last - (4 - i) * 7 * HOUR, left: 100 - (a.weekly!.used_pct * (i + 1)) / 5 }));
-}
-
 /** A read Codex account's by_account row: level between its turns, then PACE points a day, whole again at its reset. */
-function accountOf(a: Account, o: { now: number; from: number; times: number[]; weekUsd: number }): ByAccount {
+function accountOf(a: Account, last: number, o: { now: number; from: number; times: number[]; weekUsd: number }) {
   const { now, from, times, weekUsd } = o;
-  const turns = turnsOf(a, now);
-  const reset = a.weekly!.resets_at ? Date.parse(a.weekly!.resets_at) : now + WEEK;
+  const weekly = a.weekly!;
+  // The last turn is at its reading, with four more 7 hours apart, each using a fifth of the total.
+  const turns = Array.from({ length: 5 }, (_, i) => ({ t: last - (4 - i) * 7 * HOUR, left: 100 - (weekly.used_pct * (i + 1)) / 5 }));
+  const reset = weekly.resets_at ? Date.parse(weekly.resets_at) : now + WEEK;
   const at = (t: number) => turns.filter((x) => x.t <= t).at(-1)?.left ?? 100;
   const ahead = (t: number) => (t < reset ? Math.max(0, at(now) - (PACE * (t - now)) / DAY) : 100 - (PACE * (t - reset)) / DAY);
   const unused = ahead(reset - 1);
@@ -58,7 +54,7 @@ function accountOf(a: Account, o: { now: number; from: number; times: number[]; 
       { at: iso(x.t), left: at(x.t - 1) },
       { at: iso(x.t), left: x.left },
     ]);
-  return {
+  const row = {
     account: a.name,
     vendor: a.vendor,
     past: times.map((t) => ({ at: iso(t), five_left: null, week_left: at(t) })),
@@ -74,11 +70,11 @@ function accountOf(a: Account, o: { now: number; from: number; times: number[]; 
     week_runs_out_at: null,
     five_trace: [],
     week_trace: [{ at: iso(from), left: at(from) }, ...steps, { at: iso(now), left: at(now) }],
-  };
+  } satisfies ByAccount;
+  return { row, turns, last, at, weekUsd };
 }
 
-/** by_vendor's rows of the tools beside Claude, by name, and by_account's rows of their read accounts. The seeds read one account of a tool
- *  at most, so its line is that account's. */
+/** by_vendor's rows of the tools beside Claude, by name, and by_account's rows of their read accounts. */
 export function othersOf(
   accounts: Account[],
   o: { now: number; from: number; times: number[]; fees?: Fees },
@@ -87,19 +83,39 @@ export function othersOf(
   const vendors = [...new Set(accounts.map((a) => a.vendor))].sort().map((vendor): VendorOutlook => {
     const own = accounts.filter((a) => a.vendor === vendor);
     const plan = budget(o.fees, { only: [], more: rowsOf(own, o.now) });
-    const read = vendor === 'codex' ? own.find((a) => a.weekly) : undefined;
-    if (!read) return { vendor, past: [], future: [], trace: [], readings: [], read_at: null, budget: plan };
-    const row = accountOf(read, { ...o, weekUsd: plan.accounts.find((a) => a.account === read.name)!.week_usd });
-    rows.push(row);
+    const read = own.flatMap((a) => {
+      const money = plan.accounts.find((line) => line.account === a.name);
+      const last = readAt(a, o.now);
+      return money && last !== null ? [accountOf(a, last, { ...o, weekUsd: money.week_usd })] : [];
+    });
+    rows.push(...read.map((a) => a.row));
+
+    // Live weighs the accounts by their week budgets, or equally when none has a budget.
+    const hasBudget = plan.accounts.some((a) => a.week_usd > 0);
+    const weighted = read.map((a) => ({ ...a, weight: hasBudget ? a.weekUsd : 1 })).filter((a) => a.weight > 0);
+    const total = weighted.reduce((sum, a) => sum + a.weight, 0);
+    const read_at = read.length ? iso(Math.max(...read.map((a) => a.last))) : null;
+    if (!total) return { vendor, past: [], future: [], trace: [], readings: [], read_at, budget: plan };
+    const mean = (left: (account: (typeof weighted)[number]) => number) =>
+      Math.round((weighted.reduce((sum, a) => sum + a.weight * left(a), 0) / total) * 100) / 100;
+    const pointAt = (t: number) => ({ at: iso(t), left: mean((a) => a.at(t)) });
+    const turns = [...new Set(weighted.flatMap((a) => a.turns.map((turn) => turn.t)))].sort((a, b) => a - b);
+    const trace = turns
+      .filter((t) => t > o.from)
+      .flatMap((t) => {
+        const after = pointAt(t);
+        const before = mean((a) => a.at(t - 1));
+        return before === after.left ? [after] : [{ at: after.at, left: before }, after];
+      });
+    const series = (key: 'past' | 'future') =>
+      weighted[0].row[key].map(({ at }, i) => ({ at, left_pct: mean((a) => a.row[key][i].week_left) }));
     return {
       vendor,
-      past: row.past.map((p) => ({ at: p.at, left_pct: p.week_left })),
-      future: row.future.map((p) => ({ at: p.at, left_pct: p.week_left })),
-      trace: row.week_trace,
-      readings: turnsOf(read, o.now)
-        .filter((x) => x.t >= o.from)
-        .map((x) => ({ at: iso(x.t), left: x.left })),
-      read_at: iso(readAt(read, o.now)!),
+      past: series('past'),
+      future: series('future'),
+      trace: [pointAt(o.from), ...trace, pointAt(o.now)],
+      readings: turns.filter((t) => t >= o.from).map(pointAt),
+      read_at,
       budget: plan,
     };
   });

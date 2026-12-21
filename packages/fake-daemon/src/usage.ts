@@ -322,15 +322,19 @@ export function outlookOf({
     budget: plan,
     agent_use: AGENT_USE.map((u) => ({ ...u, fracs: { ...u.fracs } })),
     by_vendor: [
-      {
-        vendor: 'claude',
-        past: claudePast,
-        future: claudeFuture,
-        trace: claudePast.map((p) => ({ at: p.at, left: p.left_pct })),
-        readings: [],
-        read_at: at(now - 20_000),
-        budget: claude,
-      },
+      ...(only?.length === 0
+        ? []
+        : [
+            {
+              vendor: 'claude',
+              past: claude.accounts.length ? claudePast : [],
+              future: claude.accounts.length ? claudeFuture : [],
+              trace: claude.accounts.length ? claudePast.map((p) => ({ at: p.at, left: p.left_pct })) : [],
+              readings: [],
+              read_at: claude.accounts.length ? at(now - 20_000) : null,
+              budget: claude,
+            },
+          ]),
       ...beside.vendors,
     ],
     by_account: [
