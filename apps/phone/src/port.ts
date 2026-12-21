@@ -40,10 +40,14 @@ export const blobAt = (uri: string) =>
     x.send();
   });
 
+const drawn = new Directory(Paths.cache, 'drawn');
+/** Of this run of the app: expo-image keeps what it drew by address on disk, so an address is never used again for another picture. */
+const run = Date.now();
 let made = 0;
-/** `file` as a file of the cache folder, named `name` for whoever it is shared with. */
+/** `file` as a file of the cache folder, named `name` for whoever it is shared with. The first one clears the last run's. */
 export function cacheFile(file: FileData, name: string): File {
-  const folder = new Directory(Paths.cache, 'drawn', String(++made));
+  if (!made && drawn.exists) drawn.delete();
+  const folder = new Directory(drawn, `${run}-${++made}`);
   folder.create({ intermediates: true, idempotent: true });
   const out = new File(folder, name.replace(/[/\\]/g, '_'));
   const bytes = new Uint8Array(file.parts.reduce((n, p) => n + p.length, 0));

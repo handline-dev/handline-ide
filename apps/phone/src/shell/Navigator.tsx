@@ -25,12 +25,14 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
   return (
     <NavigationContainer ref={nav} linking={joined ? linking : undefined} theme={{ ...base, colors }} onReady={ready}>
       <Stack.Navigator
-        screenOptions={{
+        screenOptions={({ navigation }) => ({
           headerBackButtonDisplayMode: 'minimal',
           headerShadowVisible: false,
           headerTintColor: theme.ink,
           headerTitleAlign: 'center',
-        }}
+          // iOS asks the screen under a see-through one, not the viewer, for the status bar's look.
+          statusBarStyle: navigation.getState().routes.at(-1)?.name === 'Pictures' ? 'light' : 'auto',
+        })}
       >
         {/* getId: a link from one task, chat or file to another opens a screen of its own over it. */}
         {joined ? (
@@ -48,7 +50,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             <Stack.Screen
               name="Pictures"
               component={Viewer}
-              options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', statusBarStyle: 'light' }}
+              options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }}
             />
             <Stack.Screen name="Settings" component={Settings} options={{ headerShown: false, presentation: 'modal' }} />
           </>
