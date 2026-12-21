@@ -7,7 +7,6 @@ import UserNotifications
 // a newer one or an answer elsewhere takes down, and Allow and Deny given on the notice itself, by Go on a connection of its own.
 final class Notices: NSObject, UNUserNotificationCenterDelegate {
   static let shared = Notices()
-  static let answer = "answer"
 
   private let lock = NSLock()
   private var opened: [String: String]?
@@ -23,7 +22,10 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
     center.delegate = self
     let allow = UNNotificationAction(identifier: "allow", title: "Allow", options: [.authenticationRequired])
     let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.authenticationRequired, .destructive])
-    center.setNotificationCategories([UNNotificationCategory(identifier: Self.answer, actions: [allow, deny], intentIdentifiers: [])])
+    center.setNotificationCategories([
+      UNNotificationCategory(identifier: Sealed.answer, actions: [allow, deny], intentIdentifiers: []),
+      UNNotificationCategory(identifier: Sealed.denyOnly, actions: [deny], intentIdentifiers: []),
+    ])
     Task {
       if await center.notificationSettings().authorizationStatus == .authorized {
         await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
@@ -108,7 +110,7 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
     let sent: Bool = await withCheckedContinuation { done in
       DispatchQueue.global().async {
         do {
-          try HandlineLinkModule.client.answer(tap["cluster"], kind: tap["kind"], item: tap["id"], allow: allow)
+          try HandlineLinkModule.client.answer(tap["cluster"], kind: tap["kind"], item: tap["id"], subject: tap["subject"], allow: allow)
           done.resume(returning: true)
         } catch {
           done.resume(returning: false)

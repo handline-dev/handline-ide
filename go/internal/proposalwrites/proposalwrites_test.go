@@ -452,6 +452,19 @@ func TestApproveNeedsTheSubjectTheFounderReadAndAppliesIt(t *testing.T) {
 	}
 }
 
+func TestRejectAfterStaleApprovalCanReuseTheRequestID(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	_, id := r.propose("aaaa0001", "kind", "add", "agent", "carol/lead")
+	if reply := r.decide(id, "approve", "stale", "notice-proposal"); gate(reply) != "proposal_changed" {
+		t.Fatalf("stale approve: %v", reply)
+	}
+	reply := r.decide(id, "reject", "", "notice-proposal")
+	if reply["error"] != nil || r.state("aaaa0001") != "rejected" {
+		t.Fatalf("reject after refusal: %v", reply)
+	}
+}
+
 func TestAddRegistersTheAgentInItsWorkspace(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

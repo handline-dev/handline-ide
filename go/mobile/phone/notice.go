@@ -77,9 +77,12 @@ func (l *link) givePush(params map[string]any) {
 }
 
 // Answer gives the answer pressed on a notice of the cluster id: allow or deny an agent's permission prompt (kind prompt), approve or
-// reject a proposal (kind proposal), item being the notice's id. It has a connection of its own, so it works with the app in the
-// background and another cluster picked.
-func (c *Client) Answer(id, kind, item string, allow bool) error {
+// reject a proposal (kind proposal), item being the notice's id. An approval needs the subject from the notice. It has a connection
+// of its own, so it works with the app in the background and another cluster picked.
+func (c *Client) Answer(id, kind, item, subject string, allow bool) error {
+	if kind == "proposal" && allow && subject == "" {
+		return errors.New("the notice has no approval subject")
+	}
 	return c.session(id, answerWait, func(call caller) error {
 		var view struct {
 			Turn []requestRow `json:"turn"`
@@ -91,7 +94,7 @@ func (c *Client) Answer(id, kind, item string, allow bool) error {
 		if !ok {
 			return errGone
 		}
-		method, params, err := answerOf(row, allow, func(agent string) ([]promptRead, error) {
+		method, params, err := answerOf(row, subject, allow, func(agent string) ([]promptRead, error) {
 			var got struct {
 				Prompts []promptRead `json:"prompts"`
 			}
@@ -117,8 +120,7 @@ type requestRow struct {
 }
 
 type proposalRead struct {
-	ID      int64  `json:"id"`
-	Subject string `json:"subject"`
+	ID int64 `json:"id"`
 }
 
 type promptRead struct {
@@ -143,8 +145,8 @@ func rowOf(rows []requestRow, kind, item string) (requestRow, bool) {
 }
 
 // answerOf is the call that answers row: a permission's plain Yes or its No, never the Yes that keeps a rule; a proposal's approve,
-// with the subject it was read with, or reject.
-func answerOf(row requestRow, allow bool, prompts func(agent string) ([]promptRead, error)) (string, map[string]any, error) {
+// with the subject from the notice, or reject.
+func answerOf(row requestRow, subject string, allow bool, prompts func(agent string) ([]promptRead, error)) (string, map[string]any, error) {
 	switch row.Source {
 	case "proposal":
 		if row.Proposal == nil {
@@ -153,7 +155,7 @@ func answerOf(row requestRow, allow bool, prompts func(agent string) ([]promptRe
 		if !allow {
 			return "proposal.decide", map[string]any{"proposal": row.Proposal.ID, "decision": "reject"}, nil
 		}
-		return "proposal.decide", map[string]any{"proposal": row.Proposal.ID, "decision": "approve", "subject": row.Proposal.Subject}, nil
+		return "proposal.decide", map[string]any{"proposal": row.Proposal.ID, "decision": "approve", "subject": subject}, nil
 	case "prompt":
 		if row.Agent == nil {
 			return "", nil, errGone

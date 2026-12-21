@@ -10,12 +10,16 @@ struct Sealed: Decodable {
   var kind: String?
   var id: String?
   var ask: String?
+  var subject: String?
   var quiet: Bool?
   var withdraw: String?
   /** The cluster whose key opened it. */
   var cluster = ""
 
-  private enum CodingKeys: String, CodingKey { case title, body, kind, id, ask, quiet, withdraw }
+  private enum CodingKeys: String, CodingKey { case title, body, kind, id, ask, subject, quiet, withdraw }
+
+  static let answer = "answer"
+  static let denyOnly = "deny-only"
 
   static let service = "dev.handline.phone"
   private static let info = "handline notice v1 "
@@ -84,8 +88,19 @@ struct Sealed: Decodable {
   }
 
   /** What a tap opens, kept on the shown notice. */
-  var tap: [String: String] { ["cluster": cluster, "kind": kind ?? "", "id": id ?? ""] }
+  var tap: [String: String] {
+    var tap = ["cluster": cluster, "kind": kind ?? "", "id": id ?? ""]
+    tap["subject"] = subject
+    return tap
+  }
 
-  /** Whether the notice takes Allow and Deny: a permission prompt or a proposal. */
-  var answerable: Bool { ask == "allow" && (kind == "prompt" || kind == "proposal") }
+  /** The actions available on the notice. The daemon includes a subject when a proposal can take Allow. */
+  var category: String? {
+    guard ask == "allow" else { return nil }
+    switch kind {
+    case "prompt": return Self.answer
+    case "proposal": return subject?.isEmpty == false ? Self.answer : Self.denyOnly
+    default: return nil
+    }
+  }
 }

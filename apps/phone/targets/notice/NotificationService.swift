@@ -14,7 +14,7 @@ final class NotificationService: UNNotificationServiceExtension {
       if let body = sealed.body { content.body = body }
       if sealed.quiet == true { content.sound = nil }
       content.userInfo["tap"] = sealed.tap
-      if sealed.answerable { content.categoryIdentifier = "answer" }
+      if let category = sealed.category { content.categoryIdentifier = category }
     }
     self.handler = nil
     handler(content)

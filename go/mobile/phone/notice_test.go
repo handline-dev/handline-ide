@@ -72,8 +72,15 @@ func TestAnAnswerToWhatNoLongerWaitsSaysSo(t *testing.T) {
 	c, _ := newPhone()
 	first := join(t, c, a)
 	join(t, c, b)
-	if err := c.Answer(first, "proposal", "41", allow); !errors.Is(err, errGone) {
+	if err := c.Answer(first, "proposal", "41", "seen-subject", allow); !errors.Is(err, errGone) {
 		t.Fatalf("answer: %v", err)
+	}
+}
+
+func TestApprovalWithoutANoticeSubjectDoesNotConnect(t *testing.T) {
+	c, _ := newPhone()
+	if err := c.Answer("unjoined", "proposal", "41", "", allow); err == nil || errors.Is(err, errNotJoined) {
+		t.Fatalf("subject must be checked before opening a session: %v", err)
 	}
 }
 
@@ -86,25 +93,30 @@ func TestAnAnswerIsThePlainYesOrNo(t *testing.T) {
 	}
 	row := requestRow{Source: "prompt", ID: "p1", Agent: &agent}
 	for yes, key := range map[bool]string{allow: "allow", deny: "deny"} {
-		method, params, err := answerOf(row, yes, prompts)
+		method, params, err := answerOf(row, "", yes, prompts)
 		if want := map[string]any{"agent": agent, "prompt": "p1", "choice": key}; err != nil || method != "prompt.answer" || !reflect.DeepEqual(params, want) {
 			t.Errorf("allow %v: %s %v %v", yes, method, params, err)
 		}
 	}
-	if _, _, err := answerOf(requestRow{Source: "prompt", ID: "q1", Agent: &agent}, allow, prompts); err == nil {
+	if _, _, err := answerOf(requestRow{Source: "prompt", ID: "q1", Agent: &agent}, "", allow, prompts); err == nil {
 		t.Error("a question took Allow")
 	}
-	if _, _, err := answerOf(requestRow{Source: "prompt", ID: "gone", Agent: &agent}, allow, prompts); !errors.Is(err, errGone) {
+	if _, _, err := answerOf(requestRow{Source: "prompt", ID: "gone", Agent: &agent}, "", allow, prompts); !errors.Is(err, errGone) {
 		t.Errorf("a prompt gone: %v", err)
 	}
-	prop := requestRow{Source: "proposal", ID: "5", Proposal: &proposalRead{5, "s1"}}
-	if _, params, _ := answerOf(prop, allow, prompts); !reflect.DeepEqual(params, map[string]any{"proposal": int64(5), "decision": "approve", "subject": "s1"}) {
-		t.Errorf("approve: %v", params)
-	}
-	if _, params, _ := answerOf(prop, deny, prompts); !reflect.DeepEqual(params, map[string]any{"proposal": int64(5), "decision": "reject"}) {
-		t.Errorf("reject: %v", params)
-	}
-	if _, _, err := answerOf(requestRow{Source: "task", ID: "3"}, allow, prompts); err == nil {
+	if _, _, err := answerOf(requestRow{Source: "task", ID: "3"}, "", allow, prompts); err == nil {
 		t.Error("a task took an answer from a notice")
+	}
+}
+
+func TestAProposalAnswerUsesTheReadSubjectOnlyForApproval(t *testing.T) {
+	row := requestRow{Source: "proposal", ID: "5", Proposal: &proposalRead{ID: 5}}
+	method, params, err := answerOf(row, "notice-version", allow, nil)
+	if want := map[string]any{"proposal": int64(5), "decision": "approve", "subject": "notice-version"}; err != nil || method != "proposal.decide" || !reflect.DeepEqual(params, want) {
+		t.Errorf("approve: %s %v %v", method, params, err)
+	}
+	method, params, err = answerOf(row, "", deny, nil)
+	if want := map[string]any{"proposal": int64(5), "decision": "reject"}; err != nil || method != "proposal.decide" || !reflect.DeepEqual(params, want) {
+		t.Errorf("reject: %s %v %v", method, params, err)
 	}
 }
