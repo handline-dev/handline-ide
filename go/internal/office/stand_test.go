@@ -144,6 +144,27 @@ func TestHangSkipsFurnitureInFrontAndProtectsABoardBehind(t *testing.T) {
 	}
 }
 
+func TestHangingFilesAndALinkKeepsTheirStandSquaresSeparate(t *testing.T) {
+	for _, name := range offices {
+		t.Run(name, func(t *testing.T) {
+			l := office(t, name)
+			start := len(l.Pieces)
+			mustApply(t, l, founder, hangUp("file", "0123456789abcdef", nil), hangUp("file", "123456789abcdef0", nil), link(nil))
+			mustApply(t, l, founder, hangUp("file", "23456789abcdef01", nil))
+			floor := l.floorOf()
+			occupied := make(map[int]string)
+			for _, piece := range l.Pieces[start:] {
+				for _, square := range floor.under(piece.boundsNow()) {
+					if other := occupied[square]; other != "" {
+						t.Errorf("%s and %s share floor square %d", other, piece.ID, square)
+					}
+					occupied[square] = piece.ID
+				}
+			}
+		})
+	}
+}
+
 func TestTakingTheLastThingOffAStandTakesItAwayUnlessAHandPlacedOrLockedIt(t *testing.T) {
 	me := Who{Key: "a2", Hang: true, Now: 1}
 	file := func() Op { return hangUp("file", "0123456789abcdef", nil) }

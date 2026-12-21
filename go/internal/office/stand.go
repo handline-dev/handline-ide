@@ -81,8 +81,9 @@ func (c *change) standAt(k Kind, candidates [][2]int) ([2]int, bool) {
 			continue
 		}
 		p := Piece{Kind: k.Piece, Solid: k.Solid, Bounds: k.Bounds, Shift: l.shiftTo(k.Bounds, at[0], at[1])}
-		if l.blocked(p, -1) != "" || !l.opensOn(p.boundsNow(), f, reached) ||
-			slices.ContainsFunc(things, p.boundsNow().overlaps) {
+		bounds := p.boundsNow()
+		if l.blocked(p, -1) != "" || !l.opensOn(bounds, f, reached) ||
+			slices.ContainsFunc(things, standSquares(bounds).overlaps) {
 			continue
 		}
 		try := *l
@@ -101,16 +102,25 @@ func (c *change) standAt(k Kind, candidates [][2]int) ([2]int, bool) {
 	return fallback, haveFallback
 }
 
-// boundsOfThings is the whole footprint of each thing standing in the office. The legs of an easel or a board alone are too thin for
-// another piece to stand on.
+// boundsOfThings reserves the floor squares under each solid thing's full footprint.
 func (l *Layout) boundsOfThings() []Rect {
-	out := slices.Clone(l.FixedSolid)
+	out := make([]Rect, 0, len(l.FixedSolid)+len(l.Pieces))
+	for _, bounds := range l.FixedSolid {
+		out = append(out, standSquares(bounds))
+	}
 	for _, p := range l.Pieces {
 		if len(p.Solid) > 0 { // a rug is stood on
-			out = append(out, p.boundsNow())
+			out = append(out, standSquares(p.boundsNow()))
 		}
 	}
 	return out
+}
+
+// standSquares rounds a footprint out to whole squares so even a thin board reserves the squares it crosses.
+func standSquares(bounds Rect) Rect {
+	start := func(edge float64) float64 { return math.Floor((edge+eps)/Square) * Square }
+	end := func(edge float64) float64 { return math.Ceil((edge-eps)/Square) * Square }
+	return Rect{start(bounds.X0), start(bounds.Z0), end(bounds.X1), end(bounds.Z1)}
 }
 
 // opensOn is whether b lies on floor one walks to (reached, on f), off the door's square and those round it, with a square before it that
