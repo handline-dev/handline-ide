@@ -141,7 +141,7 @@ func TestAPersonsEventReachesOnlyTheirConnections(t *testing.T) {
 	}
 }
 
-// next is the next message on c within wait, a notice askFor held first; false when none came.
+// next is the next message on c within wait, a notice ask or askFor held first; false when none came.
 func (c *wsClient) next(wait time.Duration) (map[string]any, bool) {
 	if len(c.held) > 0 {
 		m := c.held[0]

@@ -37,8 +37,8 @@ func startNet(t *testing.T) *Daemon {
 type wsClient struct {
 	t  *testing.T
 	ws *websocket.Conn
-	// held are the notices askFor read past on its way to an answer, which next gives first: a notice the call itself caused (the
-	// output of typed keys) can come before the call's own answer.
+	// held are the notices ask and askFor read past on their way to an answer, which next gives first: a notice the call itself caused
+	// (the output of typed keys) can come before the call's own answer.
 	held []map[string]any
 }
 
@@ -57,17 +57,26 @@ func dialNet(t *testing.T, d *Daemon) *wsClient {
 	return &wsClient{t: t, ws: ws}
 }
 
+// ask sends msg and is the next message that is no notice: its answer, or the daemon's own call on a runner's link. A notice (a method
+// with no id) that comes before it, as a subscribed topic's event may at any time, is held for next.
 func (c *wsClient) ask(msg string) map[string]any {
 	c.t.Helper()
 	c.ws.WriteMessage(websocket.TextMessage, []byte(msg))
 	c.ws.SetReadDeadline(time.Now().Add(hangWait))
-	_, b, err := c.ws.ReadMessage()
-	if err != nil {
-		c.t.Fatal(err)
+	for {
+		_, b, err := c.ws.ReadMessage()
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			c.t.Fatalf("%s: %v", b, err)
+		}
+		if m["method"] == nil || m["id"] != nil {
+			return m
+		}
+		c.held = append(c.held, m)
 	}
-	var m map[string]any
-	json.Unmarshal(b, &m)
-	return m
 }
 
 // askFor sends msg and is the answer with id; the notices that come before it are held for next.

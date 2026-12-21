@@ -523,7 +523,7 @@ func untilOf(t *testing.T, v any) string {
 // and gone once it closes; each move is a people.changed.
 func TestPeopleListSaysWhoIsHereAndWhere(t *testing.T) {
 	cfg := tlsConfig(t, t.TempDir())
-	cfg.Auth, cfg.Watch = fakeAuth{key: "k", agent: "a"}, true
+	cfg.Auth = fakeAuth{key: "k", agent: "a"} // no Watch: its people.changed for Kim's new row could stand in for a missing one
 	d, err := Start(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -539,18 +539,6 @@ func TestPeopleListSaysWhoIsHereAndWhere(t *testing.T) {
 	if r := owner.ask(`{"jsonrpc":"2.0","id":20,"method":"subscribe","params":{"topics":["people"]}}`); r["result"] == nil {
 		t.Fatalf("subscribe: %v", r)
 	}
-	changed := func(why string) {
-		t.Helper()
-		for end := time.Now().Add(hangWait); ; {
-			m, ok := owner.next(time.Until(end))
-			if !ok {
-				t.Fatalf("no people.changed: %s", why)
-			}
-			if m["method"] == "event" && m["params"].(map[string]any)["type"] == "people.changed" {
-				return
-			}
-		}
-	}
 	where := func(key string) (any, any) {
 		for _, p := range rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any) {
 			if p := p.(map[string]any); p["key"] == key {
@@ -559,27 +547,36 @@ func TestPeopleListSaysWhoIsHereAndWhere(t *testing.T) {
 		}
 		return nil, nil
 	}
+	// moved waits for a people.changed after which Kim is here and in office.
+	moved := func(why string, here, office any) {
+		t.Helper()
+		var gotHere, gotOffice any
+		for end := time.Now().Add(hangWait); ; {
+			m, ok := owner.next(time.Until(end))
+			if !ok {
+				t.Fatalf("%s: no people.changed with here %v, office %v; last read %v %v", why, here, office, gotHere, gotOffice)
+			}
+			if m["method"] != "event" || m["params"].(map[string]any)["type"] != "people.changed" {
+				continue
+			}
+			if gotHere, gotOffice = where(kimKey); gotHere == here && gotOffice == office {
+				return
+			}
+		}
+	}
 	if here, office := where("p1"); here != true || office != nil {
 		t.Fatalf("the owner's Mac, no report: %v %v", here, office)
 	}
 	if here, office := where(kimKey); here != false || office != nil {
 		t.Fatalf("Kim with nothing open: %v %v", here, office)
 	}
+	const present, absent = true, false
 	kim := helloAs(t, d, kimToken)
-	changed("Kim's phone connected")
-	if here, office := where(kimKey); here != true || office != "phone" {
-		t.Fatalf("Kim on her phone: %v %v", here, office)
-	}
+	moved("Kim's phone connected", present, "phone")
 	if r := rpcAs(kim, "presence.office", `{"workspace":"w5","request_id":"o1"}`); r["result"] == nil {
 		t.Fatalf("presence.office: %v", r)
 	}
-	changed("Kim's phone reported an office")
-	if here, office := where(kimKey); here != true || office != "w5" {
-		t.Fatalf("Kim in shop: %v %v", here, office)
-	}
+	moved("Kim's phone reported an office", present, "w5")
 	kim.ws.Close()
-	changed("Kim's phone closed")
-	if here, office := where(kimKey); here != false || office != nil {
-		t.Fatalf("Kim gone: %v %v", here, office)
-	}
+	moved("Kim's phone closed", absent, nil)
 }
