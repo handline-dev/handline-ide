@@ -5,22 +5,24 @@ import { second, setup, until } from '#src/helpers.ts';
 import { applySeeds } from '#src/seeds.ts';
 import { RUNNER_NODE } from '#src/usage.ts';
 
-test('login fixtures show a remote need, a pin, and Add account on separate Requests rows', async () => {
-  const { daemon, client } = setup();
+test('login fixtures show a remote need, a pin, and Add account on separate Requests rows', async (t) => {
+  let now = Date.UTC(2026, 0, 1);
+  const { daemon, client } = setup({ daemon: { now: () => new Date(now++) } });
+  t.after(() => client.close());
   applySeeds(daemon, ['login-needs']);
   await client.start();
   const { turn } = await client.call('requests.view', {});
   const rows = turn.filter((row) => row.source === 'login');
+  // Requests sorts newest first. The fixture promises distinct rows regardless of their order.
   assert.deepEqual(
-    rows.map(({ login_need, agents }) => [login_need?.vendor, login_need?.accounts, agents]),
-    [
+    new Set(rows.map(({ login_need, agents }) => [login_need?.vendor, login_need?.accounts, agents])),
+    new Set([
       ['claude', ['alpha', 'beta'], ['studio']],
       ['claude', ['beta'], ['studio.review']],
       ['codex', [], ['studio.notes']],
-    ],
+    ]),
   );
   assert.equal((await client.call('agent.get', { agent: 'studio' })).needs_login?.machine, RUNNER_NODE);
-  client.close();
 });
 
 test('the move fixture previews logins for both tools before the workspace moves', async () => {
