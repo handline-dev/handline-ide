@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/prefs"
 )
 
@@ -89,5 +90,32 @@ func TestADismissedAccountWarningComesBackWhenTheReasonChanges(t *testing.T) {
 	}
 	if r := answerRow(t, e, "machine", "login:alpha"); r == nil {
 		t.Fatal("the worse warning stayed hidden")
+	}
+}
+
+func TestExistingBillingDismissalStillMatchesAnAccountWithNoRoom(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "worker", "")
+	run(t, e, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('alpha', 'p1', 0, 'alpha')")
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, account, terminal, stall_kind) VALUES(?, 'STALLED', 1, 'alpha', 'pane', 'login')",
+		teamtest.Key(t, e.Home, "worker"))
+	if err := db.SetNoRoom(e.DB, "alpha", db.NoRoom{Since: 110, Kind: "login", Room: "no other account"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetLoginNeed(e.DB, "alpha", db.LoginNeed{Since: 100, Unusable: "billing_error"}); err != nil {
+		t.Fatal(err)
+	}
+	const id = "login:alpha"
+	want := "Account alpha cannot be used: billing_error. Its agents are stopped: no other account has room (no other account)."
+	if row := answerRow(t, e, "machine", id); row == nil || row["title"] != want {
+		t.Fatalf("billing warning lost its capacity detail: %v", row)
+	}
+	const previous = "1970-01-01T00:01:40Z billing_error noroom:login"
+	if err := db.SetMeta(e.DB, db.DismissedPrefix+id, previous); err != nil {
+		t.Fatal(err)
+	}
+	if row := answerRow(t, e, "machine", id); row != nil {
+		t.Fatalf("previously dismissed billing warning returned: %v", row)
 	}
 }

@@ -30,10 +30,10 @@ func SeenKey(person string, tid int64) string {
 	return SeenPrefixOf(person) + strconv.FormatInt(tid, 10)
 }
 
-// LoginNeedPrefix is the meta rows holding a LoginNeed for each account that wants a login or stands stalled.
+// LoginNeedPrefix holds warnings for accounts that are unusable.
 const LoginNeedPrefix = "founder_login_need:"
 
-// LoginNeed is since when an account has wanted a login, and Unusable, when its stall is not a login's, the word for why it cannot be used.
+// LoginNeed records when an account became unusable and why.
 type LoginNeed struct {
 	Since    int64  `json:"since"`
 	Unusable string `json:"unusable,omitempty"`

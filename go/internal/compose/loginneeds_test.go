@@ -82,8 +82,8 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if rows, warnings := readRows("p1", "turn"), readRows("p1", "alerts"); len(rows) != 0 || len(warnings) != 1 || warnings[0]["id"] != "login:primary" {
-		t.Fatalf("a stale positive heartbeat should leave the fallback warning: rows %v, alerts %v", rows, warnings)
+	if rows, warnings := readRows("p1", "turn"), readRows("p1", "alerts"); len(rows) != 0 || len(warnings) != 0 {
+		t.Fatalf("a stale positive heartbeat raised a login request: rows %v, alerts %v", rows, warnings)
 	}
 	if warnings := readRows("p2", "alerts"); len(warnings) != 0 {
 		t.Fatalf("another person saw the fallback warning: %v", warnings)

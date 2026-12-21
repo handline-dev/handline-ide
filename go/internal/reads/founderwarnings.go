@@ -128,39 +128,34 @@ func (w founderWarning) about() map[string]any {
 	return map[string]any{"id": w.id, "title": w.title}
 }
 
-// keepLoginWarnings keeps a legacy login warning for a stalled account until an actionable login row covers it.
-func (e *Env) keepLoginWarnings(rooms map[string]db.NoRoom) error {
-	hasLegacyLogin := false
-	for _, room := range rooms {
-		hasLegacyLogin = hasLegacyLogin || room.Kind == "login"
+// keepAccountStallRooms keeps capacity details for an unusable account when the viewer owns a stalled agent on it.
+func (e *Env) keepAccountStallRooms(rooms map[string]db.NoRoom, needs map[string]db.LoginNeed) error {
+	hasStallRoom := false
+	for account, room := range rooms {
+		if room.Kind != "login" {
+			continue
+		}
+		if _, unusable := needs[account]; !unusable {
+			delete(rooms, account)
+			continue
+		}
+		hasStallRoom = true
 	}
-	if !hasLegacyLogin {
+	if !hasStallRoom {
 		return nil
 	}
-	stalls, err := query(e.DB, `SELECT s.agent, s.account FROM agent_state s JOIN agents a ON s.agent = 'a' || a.id
+	stalls, err := query(e.DB, `SELECT DISTINCT s.account FROM agent_state s JOIN agents a ON s.agent = 'a' || a.id
 		JOIN accounts kept ON kept.name = s.account AND kept.owner = a.owner
 		WHERE a.owner = ? AND a.enabled = 1 AND s.state = 'STALLED' AND s.stall_kind = ?`, e.person(), string(verdict.StuckLogin))
 	if err != nil {
 		return err
 	}
-	groups, err := e.requestLoginGroups()
-	if err != nil {
-		return err
-	}
-	covered := map[string]bool{}
-	for _, group := range groups {
-		for _, agent := range group.stalled {
-			covered[agent] = true
-		}
-	}
-	uncovered := map[string]bool{}
+	stalled := map[string]bool{}
 	for _, stall := range stalls {
-		if !covered[stall.str("agent")] {
-			uncovered[stall.str("account")] = true
-		}
+		stalled[stall.str("account")] = true
 	}
 	for account, room := range rooms {
-		if room.Kind == "login" && !uncovered[account] {
+		if room.Kind == "login" && !stalled[account] {
 			delete(rooms, account)
 		}
 	}
@@ -177,15 +172,15 @@ func (e *Env) loginWarnings() ([]founderWarning, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := e.keepLoginWarnings(rooms); err != nil {
-		return nil, err
-	}
 	needs := map[string]db.LoginNeed{}
 	for _, r := range rows {
 		account := strings.TrimPrefix(r.str("name"), db.LoginNeedPrefix)
-		if need, ok := db.ReadLoginNeed(r.str("value")); ok && (need.Unusable != "" || rooms[account].Kind == "login") {
+		if need, ok := db.ReadLoginNeed(r.str("value")); ok && need.Unusable != "" {
 			needs[account] = need
 		}
+	}
+	if err := e.keepAccountStallRooms(rooms, needs); err != nil {
+		return nil, err
 	}
 	accts := make([]string, 0, len(needs)+len(rooms))
 	for a := range needs {
@@ -217,10 +212,8 @@ func (e *Env) loginWarnings() ([]founderWarning, error) {
 func accountTrouble(label string, need db.LoginNeed, hasNeed bool, room db.NoRoom) string {
 	title := fmt.Sprintf("Account %s cannot be used.", label)
 	switch {
-	case hasNeed && need.Unusable != "":
+	case hasNeed:
 		title = fmt.Sprintf("Account %s cannot be used: %s.", label, need.Unusable)
-	case room.Kind == "login":
-		title = fmt.Sprintf("Account %s needs a login.", label)
 	case room.Kind == "ended":
 		title = fmt.Sprintf("Account %s's subscription has ended.", label)
 	case room.Kind == "paused":

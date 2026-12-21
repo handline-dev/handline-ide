@@ -9,7 +9,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
@@ -183,13 +182,4 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resum
 		}
 		*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (%s usable again)", agent, acct))
 	}
-}
-
-// loginWatch is the login alert's watch over this machine's logins and the runners' (team.Logins).
-func loginWatch(cfg Config) *housekeeping.LoginWatch {
-	w := &housekeeping.LoginWatch{Home: cfg.Home}
-	if cfg.Nodes != nil {
-		w.Runners = cfg.Nodes.LoggedIn
-	}
-	return w
 }

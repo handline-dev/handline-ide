@@ -20,7 +20,6 @@ type loginGroup struct {
 	team.LoginNeed
 	key       loginKey
 	agents    []string
-	stalled   []string
 	last      int64
 	current   map[string]int
 	preferred map[string]int
@@ -67,7 +66,7 @@ func (e *Env) loginGroups(person, target string, workspace int64) ([]*loginGroup
 		where = "a.workspace = ?"
 		args = append(args, workspace)
 	}
-	rows, err := query(e.DB, `SELECT a.id, s.account, s.state, COALESCE(
+	rows, err := query(e.DB, `SELECT a.id, s.account, COALESCE(
 		(SELECT MAX(r.ts) FROM requests r WHERE r.target = 'a' || a.id AND r.typed_at IS NULL), s.updated, 0) AS last
 		FROM agents a JOIN people p ON 'p' || p.id = a.owner LEFT JOIN agent_state s ON s.agent = 'a' || a.id
 		WHERE a.owner = ? AND p.removed_at IS NULL AND a.enabled = 1 AND `+where+` ORDER BY a.id`, args...)
@@ -97,9 +96,6 @@ func (e *Env) loginGroups(person, target string, workspace int64) ([]*loginGroup
 		if !slices.Contains(group.agents, display) {
 			group.agents = append(group.agents, display)
 		}
-		if row.str("state") == "STALLED" && slices.Contains(need.Accounts, row.str("account")) {
-			group.stalled = append(group.stalled, agent)
-		}
 		group.last = max(group.last, row.i("last"))
 		if current := row.str("account"); target != "" && slices.Contains(need.Accounts, current) {
 			group.current[current]++
@@ -124,19 +120,8 @@ func (e *Env) loginGroups(person, target string, workspace int64) ([]*loginGroup
 	return out, nil
 }
 
-func (e *Env) requestLoginGroups() ([]*loginGroup, error) {
-	if e.once != nil && e.once.loginsRead {
-		return e.once.logins, nil
-	}
-	groups, err := e.loginGroups(e.person(), "", 0)
-	if err == nil && e.once != nil {
-		e.once.logins, e.once.loginsRead = groups, true
-	}
-	return groups, err
-}
-
 func (e *Env) loginRequestRows() ([]map[string]any, error) {
-	groups, err := e.requestLoginGroups()
+	groups, err := e.loginGroups(e.person(), "", 0)
 	if err != nil {
 		return nil, err
 	}

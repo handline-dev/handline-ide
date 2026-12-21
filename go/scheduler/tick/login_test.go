@@ -241,7 +241,7 @@ func TestWithNoRoomAPausedAccountKeepsItsAgentsAndTheFounderIsTold(t *testing.T)
 func TestANoRoomRowLeavesOnceTheAccountWorksAgain(t *testing.T) {
 	tk, w := endedWorld(t, false)
 	stalled := true
-	tk.Login.Stalled = func(db.Q, string) (string, string, bool) { return "login expired", "authentication_failed", stalled }
+	tk.Login.Stalled = func(db.Q, string) (string, string, bool) { return "billing error", "billing_error", stalled }
 	w.movePlan = ""
 	supervise(tk, "a")
 	tk.Q.Exec("UPDATE agent_state SET account = 'acct'")
@@ -251,6 +251,27 @@ func TestANoRoomRowLeavesOnceTheAccountWorksAgain(t *testing.T) {
 	stalled = false // logged in
 	if err := tk.noRoomOver(); err != nil || len(noRooms(t, tk)) != 0 {
 		t.Fatalf("the account works again: %v %+v", err, noRooms(t, tk))
+	}
+}
+
+func TestLoginFailureStallsWithoutWritingAnAccountWarning(t *testing.T) {
+	const alreadyStalled = false
+	tk, world, _ := failureWorld(t, alreadyStalled, "authentication_failed", 1)
+	world.movePlan = ""
+	actions := supervise(tk, "a")
+	row, err := db.GetAgentState(tk.Q, "a")
+	if err != nil || row == nil || row.State != states.Stalled || !has(actions, "a: STALLED, login expired on acct") {
+		t.Fatalf("login failure = %+v, %v, %v", row, err, actions)
+	}
+	if warnings := noRooms(t, tk); len(warnings) > 0 {
+		t.Fatalf("authentication failure wrote a warning: %+v", warnings)
+	}
+	tk.Login.Stalled = func(db.Q, string) (string, string, bool) { return "login expired", "authentication_failed", true }
+	if err := db.SetNoRoom(tk.Q, "acct", db.NoRoom{Since: tk.Now(), Kind: "login", Room: "no other account"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tk.noRoomOver(); err != nil || len(noRooms(t, tk)) != 0 {
+		t.Fatalf("the legacy authentication warning stayed: %v %+v", err, noRooms(t, tk))
 	}
 }
 

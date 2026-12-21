@@ -52,37 +52,21 @@ func TestMoveLoginNeedsCountsOnlyTheCallersAgentsAndPrefersTheirCurrentAccounts(
 	}
 }
 
-func TestAStalledAccountsFallbackStaysUntilEveryStalledDeviceIsCovered(t *testing.T) {
+func TestLegacyLoginMarkersDoNotAddAnAlert(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	addAgent(t, e, "first", "")
-	addAgent(t, e, "second", "")
-	first := teamtest.Key(t, e.Home, "first")
-	second := teamtest.Key(t, e.Home, "second")
+	addAgent(t, e, "worker", "")
+	worker := teamtest.Key(t, e.Home, "worker")
 	run(t, e, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('shared', 'p1', 0, 'shared')")
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, account, terminal, stall_kind) VALUES(?, 'STALLED', 1, 'shared', 'one', 'login'), (?, 'STALLED', 1, 'shared', 'two', 'login')", first, second)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, account, terminal, stall_kind) VALUES(?, 'STALLED', 1, 'shared', 'pane', 'login')", worker)
 	if err := db.SetNoRoom(e.DB, "shared", db.NoRoom{Since: 1, Kind: "login", Room: "no other account"}); err != nil {
 		t.Fatal(err)
 	}
-	secondCovered := false
-	e.LoginNeedFor = func(agent, _, _ string) (*team.LoginNeed, string, error) {
-		switch agent {
-		case first:
-			return &team.LoginNeed{Machine: "first-device", Vendor: "claude", Accounts: []string{"shared"}}, "", nil
-		case second:
-			if secondCovered {
-				return &team.LoginNeed{Machine: "second-device", Vendor: "claude", Accounts: []string{"shared"}}, "", nil
-			}
-		}
-		return nil, "", nil
+	if err := db.SetLoginNeed(e.DB, "shared", db.LoginNeed{Since: 1}); err != nil {
+		t.Fatal(err)
 	}
 	view := requestsViewOf(t, e, nil)
-	if len(view["turn"].([]map[string]any)) != 1 || len(view["alerts"].([]map[string]any)) != 1 {
-		t.Fatalf("an uncovered device lost its fallback: %v", view)
-	}
-	secondCovered = true
-	view = requestsViewOf(t, e, nil)
-	if len(view["turn"].([]map[string]any)) != 2 || len(view["alerts"].([]map[string]any)) != 0 {
-		t.Fatalf("covered devices kept their fallback: %v", view)
+	if len(view["turn"].([]map[string]any)) != 0 || len(view["alerts"].([]map[string]any)) != 0 {
+		t.Fatalf("legacy login data raised a request: %v", view)
 	}
 }

@@ -1,8 +1,7 @@
 package team
 
 // Logins is where an account is logged in: on this machine by its own credential, and on each runner whose newest heartbeat names its
-// login good. An account logged in on any machine of the cluster is logged in: what a person is shown, the login alert, a move and a read
-// asked by hand all ask State; a start asks for the one machine it runs on.
+// login good. Account summaries and manual usage reads check the cluster through State. A start checks the machine it runs on.
 type Logins struct {
 	Home string
 	// Here is the login on this machine; nil reads its credential (Accounts.LoginState).

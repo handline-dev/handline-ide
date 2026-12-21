@@ -517,7 +517,7 @@ func TestTheLoginWatchEntryKeepsAStalledAccount(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "login_expired.json"), []byte(fmt.Sprintf(`{"why":"x","error":"authentication_failed","at":%d}`, at)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "login_expired.json"), []byte(fmt.Sprintf(`{"why":"x","error":"billing_error","at":%d}`, at)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	tk := p.Tick(cfgOf(p), TickConfig{Stop: make(chan struct{})})
@@ -529,7 +529,7 @@ func TestTheLoginWatchEntryKeepsAStalledAccount(t *testing.T) {
 		}
 	}
 	v, _, _ := dbpkg.Meta(p.db, dbpkg.LoginNeedPrefix+"stalled")
-	if n, ok := dbpkg.ReadLoginNeed(v); !ok || n.Since != at {
+	if n, ok := dbpkg.ReadLoginNeed(v); !ok || n.Since != at || n.Unusable != "billing_error" {
 		t.Fatalf("the loop's login watch kept %q", v)
 	}
 }

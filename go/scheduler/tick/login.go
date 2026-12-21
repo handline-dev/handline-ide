@@ -120,7 +120,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 			facts = map[string]string{"cause": CreditsStall, "model": refused, "account": acct, "why": noMove}
 		}
 		check(db.SetStalled(t.Q, agent, string(verdict.StuckLogin), cut(detail, 300), facts))
-		if refused == "" {
+		if refused == "" && !(&team.Stall{Error: errType}).LoginExpired() {
 			t.noRoom(acct, "login", noMove)
 		}
 		*actions = append(*actions, fmt.Sprintf("%s: STALLED, %s on %s", agent, word, name))
@@ -151,9 +151,12 @@ func (t *Tick) noRoomOver() error {
 	if err != nil {
 		return err
 	}
-	for acct := range rows {
-		_, _, stalled := l.Stalled(t.Q, acct)
+	for acct, room := range rows {
+		_, errType, stalled := l.Stalled(t.Q, acct)
 		held := stalled || (l.Ended != nil && l.Ended(acct) != "") || (l.Paused != nil && l.Paused(acct) != "")
+		if room.Kind == "login" && stalled && (&team.Stall{Error: errType}).LoginExpired() {
+			held = false
+		}
 		if held {
 			// Only an agent still waiting to move counts: a closed one keeps its account and moves nowhere.
 			if err := t.Q.QueryRow("SELECT EXISTS(SELECT 1 FROM agent_state WHERE account = ? AND COALESCE(closed_at, 0) = 0 AND state IN (?, ?, ?, ?))",
