@@ -16,7 +16,7 @@ func TestLaunchArgv(t *testing.T) {
 	stubVersions(t, nil)
 	got := Driver{}.LaunchArgv("/bin/codex", agent.LaunchArgs{Cwd: "/w/a \"b\"", Model: "gpt-5.6-luna", Effort: "max",
 		Preamble: "rules:\n\t\"be brief\" \\ done\x01", AllowWrite: []string{"/w/y"}, CacheDir: "/c", AddDirs: []string{"/w/api"}})
-	want := []string{"/bin/codex", "--no-daemon", "-C", "/w/a \"b\"", "-m", "gpt-5.6-luna", "-c", `model_reasoning_effort="max"`,
+	want := []string{"/bin/codex", "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`, "-C", "/w/a \"b\"", "-m", "gpt-5.6-luna", "-c", `model_reasoning_effort="max"`,
 		"-s", "workspace-write", "-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust",
 		"-c", "sandbox_workspace_write.network_access=true", "--add-dir", "/w/y", "--add-dir", "/w/api", "--add-dir", "/c",
 		"-c", `projects={"/w/a \"b\""={trust_level="trusted"}}`,
@@ -26,10 +26,26 @@ func TestLaunchArgv(t *testing.T) {
 	}
 	// No model: codex's own default. Sandbox off: full access, and no cache folder to allow.
 	got = Driver{}.LaunchArgv("codex", agent.LaunchArgs{Effort: "low", SandboxOff: true, CacheDir: "/c"})
-	want = []string{"codex", "--no-daemon", "-c", `model_reasoning_effort="low"`, "-s", "danger-full-access", "-a", "on-request",
+	want = []string{"codex", "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`, "-c", `model_reasoning_effort="low"`, "-s", "danger-full-access", "-a", "on-request",
 		"-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestLaunchProfilesLeaveAnExplicitProfileAlone(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stubVersions(t, map[string][3]int{exe: {0, 179, 0}})
+	for _, args := range [][]string{{"-p", "existing"}, {"-pexisting"}, {"--profile=existing"}, {"--profile", "existing"}} {
+		if HasLaunchProfiles(append([]string{exe}, args...)) {
+			t.Errorf("would add a profile to %q", args)
+		}
+	}
+	if !HasLaunchProfiles([]string{exe, "--", "-prompt starts with a dash"}) {
+		t.Fatal("prompt was treated as a CLI option")
 	}
 }
 
@@ -46,7 +62,7 @@ func TestLaunchArgvHoldsTheNetworkToTheSocketAndDomains(t *testing.T) {
 	stubVersions(t, map[string][3]int{newExe: {0, 167, 2}, oldExe: {0, 157, 1}})
 	d := Driver{Host: agent.Host{Socket: "/h/daemon.sock"}}
 	got := d.LaunchArgv(newExe, agent.LaunchArgs{AllowDomains: []string{"github.com", "*.npmjs.org"}})
-	want := []string{newExe, "--no-daemon", "-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust",
+	want := []string{newExe, "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`, "-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust",
 		"-c", `default_permissions="handline"`, "-c", "features.network_proxy=true", "-c", `permissions.handline.extends=":workspace"`,
 		"-c", "permissions.handline.network.enabled=true", "-c", `permissions.handline.network.domains={"github.com"="allow","*.npmjs.org"="allow"}`,
 		"-c", `permissions.handline.network.unix_sockets={"/h/daemon.sock"="allow"}`}

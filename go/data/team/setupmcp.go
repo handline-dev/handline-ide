@@ -1,17 +1,177 @@
 package team
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 )
+
+var codexMCPName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// CodexMCPConfig converts the same configurations that Claude loads. An agent's
+// own entry replaces the shared entry of the same name before conversion.
+func CodexMCPConfig(shared, own string) (string, int) {
+	servers := map[string]any{}
+	for _, text := range []string{shared, own} {
+		var source struct{ MCPServers map[string]any }
+		if json.Unmarshal([]byte(text), &source) == nil {
+			for name, config := range source.MCPServers {
+				servers[name] = config
+			}
+		}
+	}
+	entries := map[string]map[string]any{}
+	skipped := 0
+	for _, name := range sortedKeys(servers) {
+		raw, _ := json.Marshal(servers[name])
+		parsed, _ := decodeOrdered(string(raw))
+		config, ok := parsed.(*jobj)
+		if !codexMCPName.MatchString(name) || !ok {
+			skipped++
+			continue
+		}
+		if value := claudeToCodex(name, config); value != nil {
+			entries[name] = value
+		} else {
+			skipped++
+		}
+	}
+	if len(entries) == 0 {
+		return "", skipped
+	}
+	var profile bytes.Buffer
+	if err := toml.NewEncoder(&profile).Encode(map[string]any{"mcp_servers": entries}); err != nil {
+		return "", len(servers)
+	}
+	return profile.String(), skipped
+}
+
+// claudeToCodex converts the supported transports. A private profile holds the
+// result because transport arguments can contain sensitive values.
+func claudeToCodex(name string, config *jobj) map[string]any {
+	kind, _ := config.vals["type"].(string)
+	if kind == "sse" {
+		return nil // Codex uses Streamable HTTP.
+	}
+	before := encodeCompact(config)
+	stripKeys(name, config)
+	if before != encodeCompact(config) {
+		return nil
+	}
+	if address, _ := config.vals["url"].(string); address != "" {
+		return codexHTTP(address, config.vals["headers"])
+	}
+	return codexStdio(config)
+}
+
+func codexHTTP(address string, headers any) map[string]any {
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		strings.Contains(address, "${") {
+		return nil
+	}
+	fields := map[string]any{"url": address}
+	references, literals := map[string]string{}, map[string]string{}
+	entries, ok := headers.(*jobj)
+	if !ok {
+		return fields
+	}
+	for _, header := range entries.keys {
+		value, ok := entries.vals[header].(string)
+		if !ok {
+			return nil
+		}
+		if token, ok := strings.CutPrefix(value, "Bearer "); ok && strings.EqualFold(header, "Authorization") {
+			name := mcpEnvReference(token)
+			if name == "" || fields["bearer_token_env_var"] != nil {
+				return nil
+			}
+			fields["bearer_token_env_var"] = name
+		} else if name := mcpEnvReference(value); name != "" {
+			references[header] = name
+		} else if strings.Contains(value, "${") {
+			return nil
+		} else {
+			literals[header] = value
+		}
+	}
+	if len(references) > 0 {
+		fields["env_http_headers"] = references
+	}
+	if len(literals) > 0 {
+		fields["http_headers"] = literals
+	}
+	return fields
+}
+
+func codexStdio(config *jobj) map[string]any {
+	command, _ := config.vals["command"].(string)
+	if strings.TrimSpace(command) == "" || strings.Contains(command, "${") {
+		return nil
+	}
+	fields := map[string]any{"command": command}
+	if list, ok := config.vals["args"].([]any); ok && len(list) > 0 {
+		args := make([]string, 0, len(list))
+		for _, arg := range list {
+			value, ok := arg.(string)
+			if !ok || strings.Contains(value, "${") {
+				return nil
+			}
+			args = append(args, value)
+		}
+		fields["args"] = args
+	}
+	env, ok := config.vals["env"].(*jobj)
+	if !ok {
+		return fields
+	}
+	var names []string
+	literals := map[string]string{}
+	for _, name := range env.keys {
+		value, ok := env.vals[name].(string)
+		if !ok || name == "" {
+			return nil
+		}
+		if mcpEnvReference(value) == name {
+			names = append(names, name)
+		} else if strings.Contains(value, "${") {
+			return nil
+		} else {
+			literals[name] = value
+		}
+	}
+	if len(names) > 0 {
+		fields["env_vars"] = names
+	}
+	if len(literals) > 0 {
+		fields["env"] = literals
+	}
+	return fields
+}
+
+func mcpEnvReference(value string) string {
+	if name, ok := strings.CutPrefix(value, "${"); ok && strings.HasSuffix(name, "}") {
+		name = strings.TrimSuffix(name, "}")
+		if envVarName.MatchString(name) {
+			return name
+		}
+	}
+	return ""
+}
+
+func mcpTOMLString(value string) string {
+	encoded, _ := json.Marshal(value)
+	return strings.ReplaceAll(string(encoded), "\x7f", `\u007f`)
+}
 
 // mcpFound is one MCP server of the person's in Claude Code's shape, with its literal keys taken out, and the variables it then reads.
 type mcpFound struct {

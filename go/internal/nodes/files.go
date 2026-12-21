@@ -21,6 +21,8 @@ import (
 // Launched is a launch the master built for an agent on a runner, its paths still the master's: what hl execs there.
 type Launched struct {
 	Argv, Env, Warnings []string
+	CodexMCP            string
+	CodexSetup          bool
 	// Trust is whether the runner marks the session's folder trusted in its claude accounts' configs: the agent runs claude.
 	Trust bool
 	// Hold is a Chat session's holder, nil for a terminal one; its socket is the master's path.
@@ -404,6 +406,9 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 		"memory_dir": memRel, "protected": swap(protected.RootFor(r.Home), r.Home, home)} // its key folders, as the swaps left them: the runner names its own
 	if h := got.Hold; h != nil {
 		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": homefiles.Swap(h.Init, r.Home, home), "secret": h.Secret}
+	}
+	if got.CodexSetup {
+		out["codex_mcp"] = swap(got.CodexMCP, r.Home, home)
 	}
 	return out, nil
 }

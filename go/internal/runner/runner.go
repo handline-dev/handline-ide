@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/claudetrust"
@@ -1154,6 +1155,14 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		return homefiles.Swap(v, paths.AccountsDir(r.cfg.Home), paths.AccountsDir(r.cfg.AccountsHome))
 	}
 	out := map[string]any{"argv": logins(got["argv"]), "env": logins(got["env"]), "warnings": got["warnings"]}
+	config, codexSetup := logins(got["codex_mcp"]).(string)
+	trust, _ := got["trust"].(bool)
+	switch {
+	case codexSetup:
+		r.setupSharedLaunch(out, agent, s.Folder, "codex", config)
+	case trust:
+		r.setupSharedLaunch(out, agent, s.Folder, team.DefaultVendor, "")
+	}
 	if h, ok := got["hold"].(map[string]any); ok { // a Chat session: its holder serves under this home's chat folder
 		sock, _ := h["socket"].(string)
 		if sock != paths.ChatSocket(r.cfg.Home, agent) {
@@ -1168,10 +1177,32 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		}
 		out["hold"] = h
 	}
-	if trust, _ := got["trust"].(bool); trust {
+	if trust {
 		r.trust(agent, s.Folder)
 	}
 	return out, nil
+}
+
+func (r *Runner) setupSharedLaunch(out map[string]any, agent, cwd, vendor, config string) {
+	env := homefiles.Strings(out["env"])
+	for _, entry := range env {
+		dir, ok := strings.CutPrefix(entry, team.ConfigDirEnv(vendor)+"=")
+		if !ok {
+			continue
+		}
+		warnings := homefiles.Strings(out["warnings"])
+		if err := team.LinkSharedInstructions(r.cfg.Home, dir, vendor); err != nil {
+			warnings = append(warnings, fmt.Sprintf("warning: shared instructions could not be linked (%v)", err))
+		}
+		argv := homefiles.Strings(out["argv"])
+		if vendor == "codex" && codex.HasLaunchProfiles(argv) {
+			out["argv"] = team.WithCodexProfile(argv, r.cfg.Home, dir, cwd, agent, config, func(msg string) {
+				warnings = append(warnings, msg)
+			})
+		}
+		out["warnings"] = warnings
+		return
+	}
 }
 
 // githubDir is the gh folder (GH_CONFIG_DIR) a launch's env names, when it is one of home's GitHub folders; "" else.

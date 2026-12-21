@@ -72,7 +72,7 @@ func (lc *Lifecycle) runnerLaunch(node, agent string, params map[string]any) (*n
 	if err != nil {
 		return nil, err
 	}
-	out := &nodes.Launched{Argv: got.Argv, Env: got.Env, Warnings: warnings}
+	out := &nodes.Launched{Argv: got.Argv, Env: got.Env, Warnings: warnings, CodexMCP: got.CodexMCP, CodexSetup: got.CodexSetup}
 	out.Trust = lc.runsClaude != nil && lc.runsClaude(agent)
 	if h := got.Hold; h != nil {
 		out.Hold = &nodes.Hold{Socket: h.Socket, Init: h.Init, Secret: h.Secret}

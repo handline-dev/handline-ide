@@ -80,7 +80,7 @@ var efforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh"
 // own file, so their review is bypassed. On a codex with permission profiles the sandbox reaches the daemon's socket and AllowDomains
 // only; on an older one, or with WeakerNetwork, the whole network. Disallowed, Hide, NoWrite, ReadAllow, MCPArgs and LeanPrompt have no codex flag.
 func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
-	argv := []string{exe, "--no-daemon"}
+	argv := []string{exe, "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`}
 	if o.Cwd != "" {
 		argv = append(argv, "-C", o.Cwd)
 	}
@@ -216,6 +216,26 @@ func parseVersion(out string) (v [3]int, ok bool) {
 
 // hasProfiles is whether exe is a codex at or past profilesSince. A version that cannot be read is not kept, and is no.
 func hasProfiles(exe string) bool {
+	return versionAtLeast(exe, profilesSince)
+}
+
+// HasLaunchProfiles reports whether exe supports separate named profile files.
+func HasLaunchProfiles(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	for _, arg := range argv[1:] {
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-p") || arg == "--profile" || strings.HasPrefix(arg, "--profile=") {
+			return false
+		}
+	}
+	return versionAtLeast(argv[0], [3]int{0, 179, 0})
+}
+
+func versionAtLeast(exe string, minimum [3]int) bool {
 	fi, err := os.Stat(exe)
 	if err != nil {
 		return false
@@ -231,7 +251,7 @@ func hasProfiles(exe string) bool {
 		got = v
 	}
 	v := got.([3]int)
-	return slices.Compare(v[:], profilesSince[:]) >= 0
+	return slices.Compare(v[:], minimum[:]) >= 0
 }
 
 // tomlString is s as a TOML basic string: codex parses each -c value as TOML.

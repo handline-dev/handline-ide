@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	cli "github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -38,7 +39,9 @@ type Site struct {
 	// runner's (the session's proof, Handline's hooks, a resumed session's copy, the worktree's origin/HEAD), so it is not done here.
 	Node string
 	// Warn is told what the person at the terminal should read; nil drops it.
-	Warn func(string)
+	Warn       func(string)
+	codexMCP   string // a runner writes this in the account directory on its own machine
+	codexSetup bool
 }
 
 func (s *Site) warn(format string, a ...any) {
@@ -82,6 +85,11 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	env, err = l.launchEnv(site, m, drv, agent, acct, confined)
 	if err != nil {
 		return nil, nil, err
+	}
+	if drv.Name() == "codex" && site.Node == "" && codex.HasLaunchProfiles(argv) {
+		argv = team.WithCodexProfile(argv, l.Home, env["CODEX_HOME"], site.Cwd, agent, site.codexMCP, func(msg string) {
+			site.warn("%s", msg)
+		})
 	}
 	return argv, env, nil
 }
@@ -232,7 +240,7 @@ func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase
 
 	mcpArg, mcpErr := l.mcpConfigArg()
 	if mcpErr != "" {
-		site.warn("warning: shared mcp config %s, skipping --mcp-config", mcpErr)
+		site.warn("warning: shared mcp config %s, skipping it", mcpErr)
 	}
 	b.mcpArg = mcpArg
 
@@ -295,9 +303,26 @@ func (l *Launcher) launchArgs(site *Site, drv cli.Agent, agent string, extra []s
 	if l.held(agent).LandBy == agent {
 		landPush = gitrun.DefaultBranch(cwd) // a runner's folder is asked there
 	}
+	mcp := team.MCPConfigArgs(b.cfg)
+	if drv.Name() == "codex" {
+		site.codexSetup = true
+		var shared []byte
+		if len(b.mcpArg) > 0 {
+			shared, _ = os.ReadFile(b.mcpArg[1])
+		}
+		var own string
+		if len(mcp) > 0 {
+			own = mcp[1]
+		}
+		var skipped int
+		site.codexMCP, skipped = team.CodexMCPConfig(string(shared), own)
+		if skipped > 0 {
+			site.warn("warning: %d MCP server configuration(s) cannot be translated to Codex", skipped)
+		}
+	}
 	argv = drv.LaunchArgv(b.exe, cli.LaunchArgs{
 		Cwd: cwd, Model: modelOf(b.cfg), Effort: b.effort, Disallowed: l.disallowed(agent),
-		MCPArgs:  append(append([]string{}, b.mcpArg...), team.MCPConfigArgs(b.cfg)...),
+		MCPArgs:  append(b.mcpArg, mcp...),
 		Preamble: b.preamble, Hide: confined.Hide, AskRead: confined.AskRead,
 		NoWrite: confined.NoWrite, DenyWrite: confined.DenyWrite,
 		MemoryDir: b.memoryDir, Trusted: trusted, Chrome: team.Chrome(b.cfg),
@@ -440,8 +465,10 @@ func (l *Launcher) noteToolMoved(agent, from, to string) error {
 
 // Prepared is a launch ready to become the agent: the command line and the whole environment, as KEY=VALUE.
 type Prepared struct {
-	Argv []string
-	Env  []string
+	Argv       []string
+	Env        []string
+	CodexMCP   string
+	CodexSetup bool
 	// Hold is set for a Chat session: hl launch runs Argv under the holder instead of becoming it.
 	Hold *Hold
 }
@@ -570,7 +597,7 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	for _, k := range keys {
 		flat = append(flat, k+"="+env[k])
 	}
-	return &Prepared{Argv: argv, Env: flat, Hold: hold}, nil
+	return &Prepared{Argv: argv, Env: flat, Hold: hold, CodexMCP: site.codexMCP, CodexSetup: site.codexSetup}, nil
 }
 
 // refuseOthersPane refuses a launch from a pane the daemon opened for another agent: the pane is that agent's terminal, not ours to take.

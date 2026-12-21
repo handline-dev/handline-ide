@@ -63,3 +63,39 @@ func TestRelinkLinksACodexAccountsHooksAndSkills(t *testing.T) {
 		t.Fatalf("prompts links to %q", to)
 	}
 }
+
+func TestRelinkInstructionsFollowTheAvailableSharedFile(t *testing.T) {
+	for _, vendor := range []string{DefaultVendor, "codex"} {
+		t.Run(vendor, func(t *testing.T) {
+			home := t.TempDir()
+			dir := accountDir(t, home, "account")
+			cdir := filepath.Join(dir, ConfigDirName(vendor))
+			if err := os.MkdirAll(cdir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, "vendor"), vendor+"\n")
+			item := "CLAUDE.md"
+			if vendor == "codex" {
+				item = "AGENTS.md"
+			}
+			link := filepath.Join(cdir, item)
+			native := filepath.Join(home, "shared", ConfigDirName(vendor), item)
+			check := func(want string) {
+				t.Helper()
+				RelinkAll(home, func(msg string) { t.Error(msg) })
+				got, err := os.ReadFile(link)
+				if err != nil || string(got) != want {
+					t.Fatalf("instructions = %q (%v), want %q", got, err, want)
+				}
+			}
+			writeFile(t, sharedInstructionFallback(home, vendor, item), "fallback")
+			check("fallback")
+			writeFile(t, native, "native")
+			check("native")
+			if err := os.Remove(native); err != nil {
+				t.Fatal(err)
+			}
+			check("fallback")
+		})
+	}
+}
