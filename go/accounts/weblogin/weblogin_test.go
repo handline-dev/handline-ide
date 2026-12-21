@@ -512,9 +512,10 @@ func TestTheCapEndsTheLoginAtOnceEvenWhileAGrandchildHoldsStdout(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	mu.Lock()
-	defer mu.Unlock()
-	if killed < 1 {
-		t.Fatalf("signals sent: %d", killed)
+	signalsSent := killed
+	mu.Unlock()
+	if signalsSent < 1 {
+		t.Fatalf("signals sent: %d", signalsSent)
 	}
 	if _, err := r.m.Start("main"); err != nil {
 		t.Fatalf("a new login after the cap: %v", err)
