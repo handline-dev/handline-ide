@@ -45,6 +45,9 @@ test('takes a bare symbol with or without Shift, and refuses it under a chord', 
   assert.equal(isShortcut('town.zoomIn', press('+', { code: 'Equal', shift: true })), true);
   assert.equal(isShortcut('town.find', press('/', { code: 'Slash' })), true);
   assert.equal(isShortcut('town.find', press('/', { code: 'Slash', meta: true })), false);
+  // A German - is where / is.
+  assert.equal(isShortcut('town.zoomOut', press('-', { code: 'Slash' })), true);
+  assert.equal(isShortcut('town.find', press('-', { code: 'Slash' })), false);
 });
 
 test('shows a key as signs on a Mac and words elsewhere', () => {

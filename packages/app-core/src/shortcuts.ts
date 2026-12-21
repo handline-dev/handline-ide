@@ -108,7 +108,8 @@ export function parseKey(written: string): { mods: Set<(typeof MODS)[number]>; m
 }
 
 /** Whether `e` presses the written key: a letter or a digit by its place on the keyboard (a Korean input still types KeyM), a symbol
- *  by its key or place, a named key by name. A symbol with no modifier ignores Shift, which some layouts need to type it. */
+ *  by its key or place, a named key by name. A symbol with no modifier ignores Shift, which some layouts need to type it, and does
+ *  not go by place where the layout types another of these symbols there (a German - is where / is). */
 export function pressed(written: string, e: Key): boolean {
   const { mods, main } = parseKey(written);
   const bare = mods.size === 0 && !/^[A-Z0-9]$/.test(main) && main.length === 1;
@@ -117,7 +118,7 @@ export function pressed(written: string, e: Key): boolean {
   if (bare ? e.metaKey || e.ctrlKey || e.altKey : !exact) return false;
   if (/^[A-Z]$/.test(main)) return e.code === `Key${main}` || (!e.code && e.key.toUpperCase() === main);
   if (/^[0-9]$/.test(main)) return e.code === `Digit${main}` || e.key === main;
-  if (CODES[main] && e.code === CODES[main]) return !bare || e.key === main || !e.shiftKey;
+  if (CODES[main] && e.code === CODES[main]) return !bare || e.key === main || (!e.shiftKey && !CODES[e.key]);
   return e.key === main;
 }
 
