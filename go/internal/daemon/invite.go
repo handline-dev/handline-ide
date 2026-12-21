@@ -154,7 +154,7 @@ func (d *Daemon) logOutRemoved() {
 }
 
 // registerJoin adds person.join: the call of a device that signed in with a person invite, through the relay, which the account server
-// bound to that person. The person's first device names them; every device of theirs is paired as theirs.
+// bound to that person. The first device names them; later devices need approval from a paired device.
 func (d *Daemon) registerJoin(s *rpc.Server) {
 	s.Register("person.join", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		peer, ok := strings.CutPrefix(c.Remote, "relay:")
@@ -172,18 +172,29 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 		if err != nil {
 			return nil, err
 		}
-		d.joinMu.Lock() // one join at a time: two of one sign-in would both find no device to replace
+		d.joinMu.Lock() // only one join can find that the person has no paired device
 		defer d.joinMu.Unlock()
 		k, signed, err := d.invited(peer, c.PeerKey)
 		if err != nil {
 			return nil, err
 		}
 		person := signed.Person
-		name, look, err := d.profileToGive(person, p)
+		was, err := team.JoinedDevice(d.db, peer, person) // the device this one joined as before: replaced, so one sign-in is one device
 		if err != nil {
 			return nil, err
 		}
-		was, err := team.JoinedDevice(d.db, peer, person) // the device this one joined as before: replaced, so one sign-in is one device
+		if was == "" {
+			paired, err := d.dev.Devices()
+			if err != nil {
+				return nil, err
+			}
+			for _, device := range paired {
+				if device.Person == person {
+					return nil, rpc.Refused("This account already has a device here. Approve this one from it, or add it with a pairing code from it.", "approval", "")
+				}
+			}
+		}
+		name, look, err := d.profileToGive(person, p)
 		if err != nil {
 			return nil, err
 		}

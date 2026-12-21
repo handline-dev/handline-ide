@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func rpcAs(c *wsClient, method, params string) map[string]any {
@@ -405,8 +406,7 @@ func removeMina(t *testing.T, d *Daemon, as *accounttest.Server, owner, mina *ws
 }
 
 // The Join sheet signs in first, to fill the name from the account's email: a sign-in alone keeps the invited sign-in and joins nothing;
-// asked again it answers the same email without spending the invite twice; the join that follows uses it. A second device of the named
-// person joins with the name it brings ignored.
+// asked again it answers the same email without spending the invite twice; the join that follows uses it.
 func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	d, as := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
@@ -428,25 +428,63 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil {
 		t.Fatalf("the invited person after a sign-in alone: %v", p)
 	}
-	if _, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{}, hlclient.Joining{Name: "김민아", Look: "hood/teal/navy/jacket", DeviceName: "mina-ipad", Kind: "ios"}); err != nil || handle != "mina-k" {
+	first, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{}, hlclient.Joining{Name: "김민아", Look: "hood/teal/navy/jacket", DeviceName: "mina-ipad", Kind: "ios"})
+	if err != nil || handle != "mina-k" {
 		t.Fatalf("the join after the sign-in: %q %v", handle, err)
 	}
 	if _, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, "ios"); err == nil || !strings.Contains(err.Error(), "joined") {
 		t.Fatalf("a sign-in alone once joined: %v", err)
 	}
-	master, _ := accountsrv.Load(d.cfg.Home)
-	ticket, _, err := accountsrv.New(as.URL).Invite(master.Key, "p2")
+	before, err := d.dev.Devices()
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := hlclient.Invite{Ticket: ticket, AccountServer: as.URL}
-	if _, handle, err := hlclient.JoinInvite(t.TempDir(), second, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "Someone Else", Look: "ignored", DeviceName: "mina-phone", Kind: "ios"}); err != nil || handle != "mina-k" {
-		t.Fatalf("a second device of Mina: %q %v", handle, err)
+	peopleBefore := rpcAs(owner, "people.list", `{}`)["result"]
+	mac := newAskApplicant(t, d, as, "p2")
+	phone := newAskApplicant(t, d, as, "p2")
+	macParams := map[string]any{"name": "Someone Else", "device_name": "mina-mac", "kind": "mac", "node": "mina-node", "request_id": "mac-join"}
+	phoneParams := map[string]any{"device_name": "mina-phone", "kind": "ios", "request_id": "phone-join"}
+	for _, reply := range []map[string]any{
+		askCall(t, mac.dial(t), "person.join", macParams),
+		askCall(t, phone.dial(t), "person.join", phoneParams),
+	} {
+		failure, ok := reply["error"].(map[string]any)
+		if !ok || failure["code"] != float64(rpc.RefusedCode) || gate(reply) != "approval" ||
+			errText(reply) != "This account already has a device here. Approve this one from it, or add it with a pairing code from it." {
+			t.Fatalf("later device: %v", reply)
+		}
+	}
+	if after, err := d.dev.Devices(); err != nil || !reflect.DeepEqual(after, before) {
+		t.Fatalf("the refused joins changed the paired devices: %v", err)
+	}
+	if after := rpcAs(owner, "people.list", `{}`)["result"]; !reflect.DeepEqual(after, peopleBefore) {
+		t.Fatalf("the refused joins changed People: %v", after)
+	}
+	for _, applicant := range []askApplicant{mac, phone} {
+		if device, err := team.JoinedDevice(d.db, applicant.device.ID, "p2"); err != nil || device != "" {
+			t.Fatalf("the refused registration was bound to %q: %v", device, err)
+		}
+	}
+	if revoked, err := d.dev.Revoke(first.Device); err != nil || !revoked {
+		t.Fatalf("remove the first device: %v %v", revoked, err)
+	}
+	for range 2 { // after the first device is gone, the Mac can join and retry with the same registration
+		reply := askCall(t, mac.dial(t), "person.join", macParams)
+		result, ok := reply["result"].(map[string]any)
+		if !ok || result["accepted"] != true || result["handle"] != "mina-k" {
+			t.Fatalf("join after revocation or retry: %v", reply)
+		}
+		paired, err := d.dev.Devices()
+		if err != nil || len(paired) != len(before) || !slices.ContainsFunc(paired, func(device devices.Device) bool {
+			return device.Person == "p2" && device.ID == result["device"]
+		}) {
+			t.Fatalf("expected one paired device for Mina after the Mac joined: %v", err)
+		}
 	}
 	people = rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
 	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" ||
 		!reflect.DeepEqual(p["look"], map[string]any{"head": "hood", "top": "teal", "bottom": "navy", "kind": "jacket"}) {
-		t.Fatalf("Mina after her second device: %v", p)
+		t.Fatalf("Mina after replacing her first device: %v", p)
 	}
 }
 

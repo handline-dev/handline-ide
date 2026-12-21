@@ -13,7 +13,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
 | `person.rename` | member | yes | `name`, `request_id` | `{accepted, handle}` | `refused`, `not_found`, `bad_request` |  | decided: rename |
 | `person.set_look` | member | yes | `look`, `request_id` | `{accepted}` | `refused`, `not_found`, `bad_request` |  | decided: set look |
-| `person.join` | anonymous | yes | `name?`, `email?`, `look?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite | not from the app |
+| `person.join` | anonymous | yes | `name?`, `email?`, `look?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite, approval | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
 | `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: remove |
 | `person.leave` | member | yes | `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: leave |
@@ -73,7 +73,7 @@ Pick your own look: what you are drawn as in the Town. Sets the look of the pers
 
 ### `person.join`
 
-Join the cluster as the invited person this device signed in as. The one call besides device.redeem an unpaired caller may make, and only through the relay: the account server says which invited person the device that dials is (it signed in with their invite), and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. The person's first device names them; every device of theirs is paired as theirs, as device.redeem pairs one, and a device that joins again with the same sign-in replaces the device it joined as before. Not replayed by request_id: a retry runs again.
+Join the cluster as the invited person this device signed in as. An unpaired caller may call this through the relay: the account server says which invited person the device that dials is, and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. A device may join directly while the person has no paired devices, and the initial join names the person. A device that joins again with the same account-server device registration replaces the device it joined as before. A new registration of any device kind is refused while the person has a paired device, gate `approval`, with the reason: This account already has a device here. Approve this one from it, or add it with a pairing code from it. Not replayed by request_id: a retry runs again.
 
 ### `person.set_role`
 

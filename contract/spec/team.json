@@ -1715,9 +1715,10 @@
     }
    ],
    "x-gates": [
-    "invite"
+    "invite",
+    "approval"
    ],
-   "description": "The one call besides device.redeem an unpaired caller may make, and only through the relay: the account server says which invited person the device that dials is (it signed in with their invite), and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. The person's first device names them; every device of theirs is paired as theirs, as device.redeem pairs one, and a device that joins again with the same sign-in replaces the device it joined as before. Not replayed by request_id: a retry runs again."
+   "description": "An unpaired caller may call this through the relay: the account server says which invited person the device that dials is, and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. A device may join directly while the person has no paired devices, and the initial join names the person. A device that joins again with the same account-server device registration replaces the device it joined as before. A new registration of any device kind is refused while the person has a paired device, gate `approval`, with the reason: This account already has a device here. Approve this one from it, or add it with a pairing code from it. Not replayed by request_id: a retry runs again."
   },
   {
    "name": "person.set_role",
