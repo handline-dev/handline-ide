@@ -1,6 +1,6 @@
 // proposals and the team: proposal.list, proposal.decide, proposal.apply_now, proposal.withdraw, team.get. Tests put proposals in with `script.proposals.raise`.
 import type { Actor, HangPlace, Proposal } from '@handline/contract';
-import { badRequest, Failure, refused } from '#src/errors.ts';
+import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import { Later } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
@@ -182,6 +182,30 @@ function checkWorktrees(w: unknown, prop: Proposal) {
   }
 }
 
+function checkedHangPlace(value: unknown, decision: string, kind: Proposal['kind']): HangPlace | undefined {
+  if (value == null) return undefined;
+  if (decision === 'approve' && kind === 'hang' && typeof value === 'object' && !Array.isArray(value)) {
+    const { piece = '', generation = '', stand = '', at } = value as Record<string, unknown>;
+    const named = typeof piece === 'string' && piece !== '' && typeof generation === 'string' && generation !== '';
+    const noStand = (stand === '' || stand === null) && (at == null || (Array.isArray(at) && at.length === 0));
+    if (named && noStand) {
+      return { piece, generation };
+    }
+    const noPiece = (piece === '' || piece === null) && (generation === '' || generation === null);
+    const supportedStand = stand === 'screen' || stand === 'easel' || stand === 'board';
+    const square =
+      Array.isArray(at) &&
+      at.length === 2 &&
+      at.every(
+        (coordinate) => typeof coordinate === 'number' && Number.isInteger(coordinate) && coordinate >= -(2 ** 63) && coordinate < 2 ** 63,
+      );
+    if (noPiece && supportedStand && square) {
+      return { stand, at };
+    }
+  }
+  throw invalidParams('hang_place is a piece or a stand and square shown for this hang approval', 'hang_place');
+}
+
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
   'proposal.list': ({ script: { proposals, sessions } }) => ({
     proposals: proposals.proposals.map((p) => withKept(sessions, proposals.view(p))),
@@ -200,13 +224,14 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
       return SECRET_ASK_HANDLERS['proposal.secret_save']({ ...h, p: { proposal: p.proposal, subject: p.subject, values: {} } });
     checkWorktrees(p.worktrees, prop);
     if (p.decision === 'approve' && p.subject !== prop.subject)
-      throw gate('proposal_changed', 'the proposal changed after you read it', prop);
+      throw gate('proposal_changed', `proposal ${prop.id} changed after you read it: read it again before approving`, book.view(prop));
+    const hangPlace = checkedHangPlace(p.hang_place, p.decision, prop.kind);
     const note = typeof p.note === 'string' && p.note.trim() ? p.note : undefined;
     if (p.decision === 'reject') {
       book.settle({ p: prop, state: 'rejected', error: null, note });
       book.endRunTurn(prop);
     } else {
-      const why = book.apply(prop, p.hang_place as HangPlace | undefined);
+      const why = book.apply(prop, hangPlace);
       if (why !== null) {
         // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
         book.notApplied(prop, why);

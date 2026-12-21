@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Event, OfficeLayout, OfficeOp } from '@handline/client';
+import type { Event, OfficeLayout, OfficeOp, RpcError } from '@handline/client';
+import type { HangPlace } from '@handline/contract';
 import { second, setup, until } from '#src/helpers.ts';
 import { newSession } from '#src/session.ts';
 import { HANG_SEEDS } from '#src/seeds-hang.ts';
@@ -364,7 +365,30 @@ test('the hang preview seeds show the destination, no room and a stale square wi
       const allow = (p: (typeof shown)[number], request_id: string) =>
         client.call('proposal.decide', { proposal: p.id, decision: 'approve', subject: p.subject, hang_place: p.hang?.place, request_id });
       assert.deepEqual(shown[0].hang?.place, shown[1].hang?.place);
+      const [first, second] = shown;
+      const badPlace = (error: RpcError) => error.code === 'bad_request' && error.data?.field === 'hang_place';
+      await assert.rejects(
+        allow({ ...first, hang: { ...first.hang!, place: { stand: 'screen', at: [null, 4] } as unknown as HangPlace } }, 'malformed'),
+        badPlace,
+      );
+      await assert.rejects(
+        client.call('proposal.decide', {
+          proposal: first.id,
+          decision: 'reject',
+          hang_place: first.hang?.place,
+          request_id: 'reject-place',
+        }),
+        badPlace,
+      );
       await allow(shown[0], 'first');
+      const refreshed = (await cards()).find((p) => p.id === second.id);
+      assert.ok(refreshed?.hang?.place);
+      assert.notDeepEqual(refreshed.hang.place, second.hang?.place);
+      await assert.rejects(allow({ ...second, subject: 'stale' }, 'stale-subject'), (error: RpcError) => {
+        assert.equal(error.gate, 'proposal_changed');
+        assert.deepEqual(error.data?.proposal, refreshed);
+        return true;
+      });
       await assert.rejects(allow(shown[1], 'stale'), /place to hang this changed/);
       const now = (await cards()).find((p) => p.id === shown[1].id);
       assert.equal(now?.state, 'open');
