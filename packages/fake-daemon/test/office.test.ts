@@ -310,6 +310,62 @@ test('a hang with no piece is refused where nothing fits', async () => {
   client.close();
 });
 
+test('a local picture hangs by its kept attachment id with the filename as its title', async () => {
+  const { client, daemon, change, layoutNow, changes } = await bare(8);
+  const path = '/allowed/screenshot.png';
+  const data = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+  daemon.uploads.localFiles.set(path, { mime: 'image/png', data });
+
+  const hung = await change([{ op: 'hang', pin: { kind: 'picture', ref: path } }]);
+  const [stand] = (await layoutNow()).pieces;
+  const [pin] = stand.pins!;
+  assert.deepEqual(hung.placed, [stand.id]);
+  assert.match(pin.ref, /^[0-9a-f]{16}$/);
+  assert.equal(pin.title, 'screenshot.png');
+  assert.deepEqual((await changes())[0].ops[0].pin, { kind: 'picture', ref: pin.ref, title: pin.title });
+  const attachment = await client.call('attachment.get', { id: pin.ref });
+  assert.equal(attachment.mime, 'image/png');
+  assert.equal(attachment.data, data.toString('base64'));
+  client.close();
+});
+
+test("enabling office_hang lets a workspace's agent hang a link immediately", async () => {
+  const { client, net, daemon, workspace, change, layoutNow } = await bare(8);
+  const agent = second(daemon, net, { role: 'agent', client: 'desks' });
+  await agent.start();
+  assert.equal((await agent.call('office.get', { workspace })).may.hang, false);
+
+  await client.call('workspace.rule.set', { workspace, key: 'office_hang', value: true, request_id: 'enable-hang' });
+  const { settings, may, version } = await agent.call('office.get', { workspace });
+  assert.equal(settings.hang, true);
+  assert.deepEqual(may, { hang: true, arrange: false });
+  const hung = await agent.call('office.change', { workspace, base: version, ops: [{ op: 'hang', pin: link }], request_id: 'hang-link' });
+  const [stand] = (await layoutNow()).pieces;
+  assert.equal(typeof hung.change, 'number');
+  assert.equal(hung.proposal, undefined);
+  assert.deepEqual(hung.placed, [stand.id]);
+  assert.equal(stand.pins?.[0].by, 'desks');
+  assert.equal(stand.pins?.[0].ref, link.ref);
+
+  const ownerHang = await change([{ op: 'hang', pin: link }]);
+  const ownerStand = (await layoutNow()).pieces.find(({ id }) => id === ownerHang.placed[0])!;
+  const unhang = (piece: typeof stand) =>
+    agent.call('office.change', {
+      workspace,
+      base: ownerHang.version,
+      ops: [{ op: 'unhang', piece: piece.id, pin_id: piece.pins![0].id }],
+      request_id: `unhang-${piece.id}`,
+    });
+  await assert.rejects(unhang(ownerStand), /only they or the owner take it down/);
+  await unhang(stand);
+  assert.deepEqual(
+    (await layoutNow()).pieces.map(({ id }) => id),
+    [ownerStand.id],
+  );
+  agent.close();
+  client.close();
+});
+
 test("an agent's hang asks the owner with a card, and Allow hangs it by that agent; anything else of its is refused", async () => {
   const { client, net, daemon, workspace, layoutNow } = await bare(8);
   const agent = second(daemon, net, { role: 'agent', client: 'desks' });
@@ -340,6 +396,28 @@ test("an agent's hang asks the owner with a card, and Allow hangs it by that age
     (await layoutNow()).pieces.map((p) => [p.kind, p.pins?.[0].by]),
     [['screen', 'desks']],
   );
+  agent.close();
+  client.close();
+});
+
+test('a local file on a hang proposal can be read, and asking for the same file again is refused', async () => {
+  const { client, net, daemon, workspace } = await bare(8);
+  const agent = second(daemon, net, { role: 'agent', client: 'desks' });
+  await agent.start();
+  const path = '/allowed/notes.txt';
+  const data = Buffer.from('Notes');
+  daemon.uploads.localFiles.set(path, { mime: 'text/plain', data });
+  const { version } = await agent.call('office.get', { workspace });
+  const ask = (request_id: string) =>
+    agent.call('office.change', { workspace, base: version, ops: [{ op: 'hang', pin: { kind: 'file', ref: path } }], request_id });
+  const asked = await ask('ask-file');
+  await assert.rejects(ask('ask-file-again'), /asks the owner for this already/);
+  const card = (await client.call('proposal.list', {})).proposals.find((p) => p.id === asked.proposal)!;
+  assert.equal(card.hang?.title, 'notes.txt');
+  assert.ok(card.hang?.file);
+  assert.equal(card.hang.file.id, card.hang.ref);
+  const attachment = await client.call('attachment.get', { id: card.hang.ref });
+  assert.equal(attachment.data, data.toString('base64'));
   agent.close();
   client.close();
 });

@@ -6,9 +6,19 @@ import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, 
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import { identOf, OWNER } from '#src/names.ts';
 import { desksOf, freeSeat, reseated, sharedSeat, squares, tooFew, without } from '#src/officedesks.ts';
-import { askToHang, HANG_PLACE_CHANGED, mayAsk, nearestFirst, previewOfHang, STANDS } from '#src/officehang.ts';
+import {
+  askToHang,
+  HANG_PLACE_CHANGED,
+  needsHangApproval,
+  nearestFirst,
+  pinned,
+  previewOfHang,
+  stageHangFiles,
+  STANDS,
+} from '#src/officehang.ts';
 import type { AskHost } from '#src/officehang.ts';
 import type { Session } from '#src/session.ts';
+import type { FakeRules } from '#src/workspacerules.ts';
 
 interface Kept {
   version: number;
@@ -36,13 +46,13 @@ const unkept = (): Kept => ({
 interface Host extends AskHost {
   iso(): string;
   sessions: Map<string, Pick<Session, 'fx' | 'renamed'>>;
+  rules: Pick<FakeRules, 'officeHang'>;
   emit(topic: 'office', type: string, f?: { data?: Record<string, unknown> }): void;
 }
 type Ok = (said: string, extra?: object) => object;
 type Change = { ws: string; k: Kept; from: OfficeLayout; next: OfficeLayout; row: Pick<OfficeChange, 'by' | 'ops' | 'said'> };
 
 const METHODS = ['office.get', 'office.offer', 'office.change', 'office.undo', 'office.reset', 'office.restore', 'office.changes'];
-const SETTINGS: Office['settings'] = { arrange: 'me', hang: false };
 
 export class FakeOffices {
   private kept = new Map<string, Kept>();
@@ -61,7 +71,7 @@ export class FakeOffices {
     this.kept.set(ws, k);
     switch (method) {
       case 'office.get':
-        return this.office(ws, k, owner);
+        return this.office({ ws, k, actor, owner });
       case 'office.changes':
         return { changes: k.changes.slice(0, typeof p.limit === 'number' ? p.limit : undefined) };
       case 'office.offer':
@@ -141,33 +151,36 @@ export class FakeOffices {
     return [...sessions].flatMap(([a, s]) => (!s.fx.view?.hired_from && identOf(a).workspace === ws ? [a] : []));
   }
 
-  private office(ws: string, k: Kept, owner: boolean): Office {
+  private office({ ws, k, actor, owner }: { ws: string; k: Kept; actor: Actor; owner: boolean }): Office {
+    const hang = this.host.rules.officeHang(ws);
     return {
       workspace: ws,
       version: k.version,
       arranged: k.arranged !== null,
       layout: k.arranged ?? k.offered,
       aside: k.aside !== null,
-      settings: SETTINGS,
-      may: { arrange: owner, hang: owner },
+      settings: { arrange: 'me', hang },
+      may: { arrange: owner, hang: owner || (hang && actor.kind === 'agent' && identOf(actor.name).workspace === ws) },
     };
   }
 
   private change({ ws, k, p, actor, owner }: { ws: string; k: Kept; p: Record<string, unknown>; actor: Actor; owner: boolean }) {
-    const ops = (p.ops ?? []) as OfficeOp[];
-    if (!owner) mayAsk(ws, actor, ops);
+    const input = (p.ops ?? []) as OfficeOp[];
+    const asks = !owner && needsHangApproval({ ws, actor, ops: input, mayHang: this.host.rules.officeHang(ws) });
     if (p.base !== k.version) throw refused({ gate: 'state', reason: 'the office changed since it was read: read it again' });
     const by = owner ? OWNER : actor.name;
+    const { ops, local } = stageHangFiles(this.host.uploads, input);
     const { from, after } = this.tried({ ws, k, ops, by });
     const said = typeof p.said === 'string' ? p.said : '';
-    if (!owner) {
+    if (asks) {
       const asked = { version: k.version, change: null, placed: [], said: 'it fits; the owner is asked before it hangs' };
       if (p.dry_run === true) return asked;
-      const { id } = askToHang(this.host, { ws, agent: by, op: ops[0], said });
+      const { id } = askToHang(this.host, { ws, agent: by, op: ops[0], said, local: local[0] });
       return { ...asked, proposal: id, said: `the owner is asked: proposal ${id}. It hangs when they allow it, and you are told.` };
     }
     const placed = after.placed;
     if (p.dry_run === true) return { version: k.version, change: null, placed, said: '' };
+    for (const file of local) file.keep();
     return { ...this.keep({ ws, k, from, next: kept(after), row: { by, ops, said } }), placed, said };
   }
 
@@ -402,31 +415,6 @@ function hungOnStand(l: Working, op: OfficeOp, by: By): Working {
     return { ...held, ...pinned(held, { ...op, piece: id }, by), standAt: at };
   }
   throw refused({ gate: 'state', reason: `there is no free place for ${stand.named}: move or take something away first` });
-}
-
-/** The office's pieces and next pin with `op` done on its piece: hang, unhang, lock, unlock or share. */
-function pinned(l: Working, op: OfficeOp, by: By): Pick<OfficeLayout, 'pieces' | 'next_pin'> {
-  const p = l.pieces.find((x) => x.id === op.piece)!;
-  const pins = p.pins ?? [];
-  const holds = OFFICE_CATALOG.find((c) => c.piece === (p.kind === 'teamBoard' ? 'board' : p.kind) && 'holds' in c);
-  let next = l.next_pin ?? 0;
-  let now: OfficePiece;
-  if (op.op === 'hang') {
-    if (!holds || !op.pin) throw refused({ gate: 'state', reason: `nothing hangs on ${p.id}` });
-    const { kind, ref } = op.pin;
-    if (kind === 'link' && !/^https?:\/\//.test(ref)) throw refused({ gate: 'state', reason: 'a link is an http or https URL' });
-    if (kind === 'page' && !ref.startsWith('/')) throw refused({ gate: 'state', reason: 'a page is a path of the app, starting with /' });
-    if (pins.length >= (p.kind === 'board' || p.kind === 'teamBoard' ? 12 : 1))
-      throw refused({ gate: 'state', reason: `${p.id} is full: take something down first` });
-    next++;
-    now = { ...p, pins: [...pins, { id: `h${next}`, ...op.pin, by: by.key, at: by.at }] };
-  } else if (op.op === 'unhang') {
-    if (!pins.some((x) => x.id === op.pin_id)) throw refused({ gate: 'state', reason: `${p.id} holds no ${String(op.pin_id)}` });
-    now = { ...p, pins: pins.filter((x) => x.id !== op.pin_id) };
-  } else if (op.op === 'lock' || op.op === 'unlock') now = { ...p, lock: op.op === 'lock' };
-  else if (op.op === 'share') now = { ...p, shared: op.on === true };
-  else throw badRequest(`no op ${op.op}`, 'ops');
-  return { pieces: l.pieces.map((x) => (x.id === p.id ? now : x)), next_pin: next };
 }
 
 const overlaps = (a: OfficeRect, b: OfficeRect) => a.x0 < b.x1 - 0.1 && b.x0 < a.x1 - 0.1 && a.z0 < b.z1 - 0.1 && b.z0 < a.z1 - 0.1;

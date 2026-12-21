@@ -40,6 +40,8 @@ interface Stored extends Attachment {
 }
 
 export class FakeAttachments {
+  /** The permitted local files a test or demo makes available by absolute path. */
+  readonly localFiles = new Map<string, { mime: string; data: Buffer }>();
   private uploads = new Map<string, Upload>();
   private files = new Map<string, Stored>();
   /** A folder's files by their path in it (mime inode/directory). */
@@ -132,6 +134,19 @@ export class FakeAttachments {
     const attachment: Attachment = { id: newId(), name, mime, bytes: data.length };
     this.files.set(attachment.id, { ...attachment, data, sent: false });
     return attachment;
+  }
+
+  /** Prepare a fixture as a kept attachment without reading from the machine or saving anything until the change fits. */
+  stageLocal(path: string, picture: boolean): { attachment: Attachment; keep: () => void; matches: (id: string) => boolean } {
+    const file = this.localFiles.get(path);
+    if (!file) throw new Failure('not_found', `no local file ${path}`, { what: 'file' });
+    if (picture && !file.mime.startsWith('image/')) throw invalidParams('a picture needs an image file', 'ops');
+    const attachment = { id: newId(), name: path.split('/').pop()!, mime: file.mime, bytes: file.data.length };
+    return {
+      attachment,
+      keep: () => this.files.set(attachment.id, { ...attachment, data: file.data, sent: true }),
+      matches: (id) => this.files.get(id)?.data.equals(file.data) === true,
+    };
   }
 
   /** A folder of files the daemon already holds, as a seed needs one without an upload. */

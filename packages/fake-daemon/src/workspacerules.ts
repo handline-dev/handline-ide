@@ -81,6 +81,10 @@ export class FakeRules {
     return max && MODES.indexOf(mode) > MODES.indexOf(max) ? max : mode;
   }
 
+  officeHang(ws: string): boolean {
+    return this.inForce(ws).some((rule) => rule.key === 'office_hang' && rule.on);
+  }
+
   private inForce(ws: string): WorkspaceRule[] {
     const own = this.rows.get(ws);
     const machine = this.rows.get(MACHINE);
