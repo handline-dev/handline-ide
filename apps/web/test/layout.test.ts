@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canSplit,
   closedBy,
+  emptyPane,
   findPane,
   initial,
   neighbourOf,
@@ -66,6 +67,34 @@ describe('layout tree', () => {
     expect(forward.tabs[0].opens).toBe('tasks');
     expect(forward.tabs[0].past).toEqual([first]);
     expect(only(go(forward, 'usage')).tabs[0].ahead).toBeUndefined();
+  });
+
+  it('a row chosen in a list is a page of the same tab, which Back leaves for the list and Forward opens again', () => {
+    const p = only(run(emptyPane(), { type: 'show', opens: 'requests', title: 'Requests' }));
+    const tab = p.active;
+    const choose = (n: Node, opens: string) => only(run(n, { type: 'choose', pane: p.id, tab, opens, title: 'Requests' }));
+    const step = (n: Node, by: -1 | 1) => only(run(n, { type: 'step', pane: p.id, tab, by }));
+    const row = choose(p, 'requests/turn:task:1');
+    expect(choose(row, 'requests/turn:task:1')).toEqual(row);
+    const list = step(row, -1);
+    expect(list.tabs[0]).toMatchObject({ id: tab, opens: 'requests' });
+    expect(step(list, -1)).toEqual(list);
+    expect(step(list, 1)).toEqual(row);
+    expect(choose(list, 'requests/turn:task:2').tabs[0].ahead).toBeUndefined();
+  });
+
+  it('a tab the other mode moved to another row comes back on it, the row it was on a Back away', () => {
+    const p = only(run(emptyPane(), { type: 'show', opens: 'requests', title: 'Requests' }));
+    const show = (n: Node, opens: string) => only(run(n, { type: 'show', opens, title: 'Requests', id: p.active }));
+    const row = show(p, 'requests/turn:task:1');
+    expect(show(row, 'requests/turn:task:1')).toEqual(row);
+    expect(only(run(row, { type: 'step', pane: p.id, tab: p.active, by: -1 })).tabs[0]).toMatchObject({ id: p.active, opens: 'requests' });
+  });
+
+  it('what an Empty tab becomes has no page behind it', () => {
+    const p = emptyPane();
+    const root = only(run(p, { type: 'choose', pane: p.id, tab: p.active, opens: 'tasks', title: 'Tasks' }));
+    expect(root.tabs[0]).toEqual({ id: p.active, opens: 'tasks', title: 'Tasks' });
   });
 
   it('splits a pane with an Empty one, which + or a drop replaces', () => {

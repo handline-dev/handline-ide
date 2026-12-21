@@ -34,6 +34,7 @@ export type Action =
   /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. `id`: the tab as the other layout (the IDE,
    *  the town) has it, the one page both show: it comes up first, on what that layout has it on now, and a new one takes its id. */
   | ({ type: 'show'; title: string; id?: string } & Asked)
+  /** The tab goes to `opens` and stays the same tab, its kept state with it (a row chosen in its list): a page Back returns from. */
   | { type: 'choose'; pane: string; tab: string; opens: string; title: string }
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
   | ({ type: 'navigate'; pane: string; title: string } & Asked)
@@ -54,6 +55,13 @@ export type Action =
 const MAX_PAST = 50;
 /** A tab as a page of another's history: without the history it had. */
 const page = ({ past: _p, ahead: _a, ...t }: Tab): Tab => t;
+/** The pages behind the one `t` goes to next: its own, then `t`; an Empty tab is no page. */
+const pastFrom = (t: Tab | undefined) => (t?.opens ? [...(t.past ?? []), page(t)].slice(-MAX_PAST) : t?.past);
+/** The same tab gone to `opens`, where it was behind it. */
+const turned = (t: Tab, { opens, title, from }: Asked & { title: string }): Tab => {
+  const past = pastFrom(t);
+  return { ...page(t), opens, title, ...(from === undefined ? {} : { from }), ...(past?.length ? { past } : {}) };
+};
 /** Whether the tab has a page to go `by` one to. */
 export const canStep = (t: Tab | undefined, by: -1 | 1) => !!(by < 0 ? t?.past?.length : t?.ahead?.length);
 /** The tab gone `by` one page: the page it lands on, carrying the rest of the history; null with none there. */
@@ -265,7 +273,7 @@ function change(root: Node, action: Action): Node {
     case 'show': {
       const same = action.id && panes(root).find((p) => p.tabs.some((t) => t.id === action.id));
       if (same) {
-        const now = (t: Tab): Tab => ({ ...t, ...newTab(action, action.title, t.id) });
+        const now = (t: Tab): Tab => (t.opens === action.opens ? { ...t, ...newTab(action, action.title, t.id) } : turned(t, action));
         return onPane(root, same.id, (p) => ({ ...p, tabs: p.tabs.map((t) => (t.id === action.id ? now(t) : t)), active: action.id! }));
       }
       const at = panes(root).find((p) => p.tabs.some((t) => isTab(t, action)));
@@ -275,12 +283,15 @@ function change(root: Node, action: Action): Node {
     case 'choose':
       return onPane(root, action.pane, (p) => ({
         ...p,
-        tabs: p.tabs.map((t) => (t.id === action.tab ? { ...t, opens: action.opens, title: action.title } : t)),
+        tabs: p.tabs.map((t) => {
+          if (t.id !== action.tab || t.opens === action.opens) return t;
+          return turned(t, action);
+        }),
       }));
     case 'navigate':
       return onPane(root, action.pane, (p) => {
         const was = p.tabs.find((t) => t.id === p.active);
-        const past = was?.opens ? [...(was.past ?? []), page(was)].slice(-MAX_PAST) : was?.past;
+        const past = pastFrom(was);
         const tab = { ...newTab(action, action.title), ...(past?.length ? { past } : {}) };
         return { ...p, tabs: p.tabs.map((t) => (t.id === p.active ? tab : t)), active: tab.id };
       });
