@@ -1,9 +1,8 @@
-import { chorded } from '@handline/app-core/shared';
 // How near the office is shown and where a click on its floor would walk to: a zoom kept in this browser, shown in the steps at which a
 // picture pixel is a whole number of screen pixels, from the wheel or a pinch over the office and the zoom at its bottom (ZoomPill);
 // the square under the pointer that a click walks to.
 import { Maximize, Minus, Plus } from 'lucide-react';
-import { useEffect, useEffectEvent, useState, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useState, type MouseEvent, type RefObject } from 'react';
 import { ratioFor } from '#src/town/gl.ts';
 import type { Placed } from '#src/town/Followed.tsx';
 
@@ -12,7 +11,7 @@ const PAD_STEP = 32;
 import { usePersisted } from '#src/persist/kv.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
-import { notMine, type Ground } from '#src/town/founder.tsx';
+import type { Ground } from '#src/town/founder.tsx';
 import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
 
 /** How far out and in the office zooms, as a share of its default size (Cast.tsx OFFICE_SCALE). */
@@ -36,12 +35,15 @@ export function pressed(z: number, dir: 1 | -1, shownAt: (zoom: number) => numbe
   }
 }
 
+/** All the way out from zoom `z`, or, shown (`shownAt`) that far already, back to the default. */
+export const overview = (z: number, shownAt: (zoom: number) => number) => (shownAt(held(z)) === shownAt(ZOOM.min) ? START : ZOOM.min);
+
 /** The office's zoom: the wheel or a pinch over `pane` zooms it as far as it turns, shown at the scale `shownAt` gives; `step` is a press
- *  of + (1) or − (-1), `to` sets it, `can` says which of them still change what is shown. */
+ *  of + (1) or − (-1), `to` sets it, `toggle` goes all the way out, or from there back to the default, `can` says which presses
+ *  still change what is shown. */
 export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoom: number) => number) {
   const [zoom, setZoom] = usePersisted<number>('town-office-near', START, held);
   const step = (dir: 1 | -1) => setZoom((z) => pressed(z, dir, shownAt));
-  const press = useEffectEvent(step);
   useEffect(() => {
     const el = pane.current;
     if (!el) return;
@@ -49,23 +51,13 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoo
       e.preventDefault();
       setZoom((z) => zoomBy(z, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002))));
     };
-    // The + and − keys too, as the buttons.
-    const key = (e: KeyboardEvent) => {
-      const dir = e.key === '+' || e.key === '=' ? 1 : e.key === '-' ? -1 : 0;
-      if (!dir || chorded(e) || notMine(e.target)) return;
-      e.preventDefault();
-      press(dir);
-    };
     el.addEventListener('wheel', wheel, { passive: false });
-    window.addEventListener('keydown', key);
-    return () => {
-      el.removeEventListener('wheel', wheel);
-      window.removeEventListener('keydown', key);
-    };
+    return () => el.removeEventListener('wheel', wheel);
   }, [pane, setZoom]);
   const now = held(zoom);
   const changes = (dir: 1 | -1) => shownAt(pressed(now, dir, shownAt)) !== shownAt(now);
-  return { zoom: now, step, to: (z: number) => setZoom(held(z)), can: { in: changes(1), out: changes(-1) } };
+  const toggle = () => setZoom((z) => overview(z, shownAt));
+  return { zoom: now, step, to: (z: number) => setZoom(held(z)), toggle, can: { in: changes(1), out: changes(-1) } };
 }
 
 /** The screen's pixels to a layout pixel, heard again when the window moves to a screen with others. */

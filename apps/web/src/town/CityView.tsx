@@ -4,7 +4,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type UIEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
-import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
+import { Placed, useCamera, useTownKeys, useWheelZoom } from '#src/town/camera.tsx';
 import { SITE, type City } from '#src/town/city.ts';
 import { isPlace, usePlaces } from '#src/town/places.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
@@ -205,7 +205,7 @@ export function CityView({
   const aimed = useSyncExternalStore(camera.subscribe, () => stepOf(camera.eye(), town.room.w));
   if (aimed !== null && aimed !== eye) setEye(aimed);
   useWheelZoom(pane, camera);
-  useCityKeys(pane, { find: openPalette, toggle: () => can && camera.toggle(), step: (dir) => can && camera.step(dir) });
+  useTownKeys(pane, { find: openPalette, toggle: () => can && camera.toggle(), step: (dir) => can && camera.step(dir) });
   const swung = drawn.doors.find((d) => d.key === swing?.key);
   const near = useFounder(founder, (me) => !me || !swung || atDoor(swung, me.at));
   // Out of the doorway the founder came out of.

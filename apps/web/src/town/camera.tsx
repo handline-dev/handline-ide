@@ -173,9 +173,9 @@ export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
   }, [pane, camera]);
 }
 
-/** The city's own keys, while it is shown in `pane`: / calls `find` (search), M calls `toggle` (all the way out, or back), + and - call
- *  `step`, as in an office. None while the city is under an office it covers (Town.tsx, inert), whose keys they are. */
-export function useCityKeys(pane: HTMLElement | null, on: { find: () => void; toggle: () => void; step: (dir: 1 | -1) => void }) {
+/** The keys of the place shown in `pane`, the city or an office: / calls `find` (search), M calls `toggle` (all the way out, or back),
+ *  + and - call `step`. None while the city is over an office still loading (Town.tsx, inert), whose keys they are. */
+export function useTownKeys(pane: HTMLElement | null, on: { find: () => void; toggle: () => void; step: (dir: 1 | -1) => void }) {
   const mine = (e: KeyboardEvent) => !notMine(e.target) && !pane?.closest('[inert]');
   const once = (e: KeyboardEvent) => mine(e) && !e.repeat;
   useShortcut('town.zoomIn', () => on.step(1), { overCover: true, when: mine });

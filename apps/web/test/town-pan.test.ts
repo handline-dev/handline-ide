@@ -6,7 +6,7 @@ import { fittedRoom } from '#src/town/fit.ts';
 import { viewOf } from '#src/town/view.ts';
 import { highestOn, roomShape } from '#src/town/officeShape.ts';
 import type { Shape } from '#src/town/zoom.ts';
-import { leantOf, pressed, zoomBy } from '#src/town/officeView.tsx';
+import { leantOf, overview, pressed, zoomBy } from '#src/town/officeView.tsx';
 
 describe('followOf', () => {
   it('always puts the founder in the middle, at a room edge too, and the room in the middle before the founder is in it', () => {
@@ -98,6 +98,16 @@ describe('zoomBy', () => {
     expect(zoomBy(1.8, 2)).toBe(2);
     expect(zoomBy(0.4, 0.5)).toBe(0.3);
     expect(zoomBy(Number.NaN, 1)).toBe(1);
+  });
+});
+
+describe('overview', () => {
+  const steps = (z: number) => Math.max(1, Math.round(z * 2)) / 2;
+  it('goes all the way out, and from what is shown as that back to the default', () => {
+    expect(overview(1, steps)).toBe(0.3);
+    expect(overview(2, steps)).toBe(0.3);
+    expect(overview(0.3, steps)).toBe(1);
+    expect(overview(0.6, steps)).toBe(1);
   });
 });
 

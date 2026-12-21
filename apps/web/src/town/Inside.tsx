@@ -24,6 +24,8 @@ import { useErrands } from '#src/town/errands.ts';
 import { fitAround, litFrame, roomFit } from '#src/town/pan.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
+import { useTownKeys } from '#src/town/camera.tsx';
+import { openPalette } from '#src/palette/store.ts';
 import type { Pair } from '#src/town/zoom.ts';
 import { OfficeItems, RoomMenu, useDensity, type OfficeActions, type Offices } from '#src/town/RoomMenu.tsx';
 import type { Density } from '#src/town/fit.ts';
@@ -234,7 +236,7 @@ function InRoom({
   const screen = useScreenRatio();
   const within = (s: number) => wholePixels(s, screen, 'within');
   const shownAt = (z: number) => (room ? within(fit * z) : wholePixels(fit * z, screen, 'nearest'));
-  const { zoom, step, to, can } = useOfficeZoom(pane, shownAt);
+  const { zoom, step, to, toggle, can } = useOfficeZoom(pane, shownAt);
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, open into the room as the founder comes in, shuts once it is through; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -261,6 +263,8 @@ function InRoom({
   const lit = useSpot({ drawn, spot });
   // In an example office, what is lit is brought up close, the view kept inside the walls.
   const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD, shown: within }) : null;
+  // No zoom by a key while a lit stop is framed, as its ZoomPill is away.
+  useTownKeys(null, { find: openPalette, toggle: () => !near && toggle(), step: (dir) => !near && step(dir) });
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
   const scale = near ? near.scale : shownAt(zoom);
   // Arranged, the founder does not walk: a drag on the bare floor moves the view.
