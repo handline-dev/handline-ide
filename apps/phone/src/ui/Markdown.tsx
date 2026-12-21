@@ -232,7 +232,8 @@ const m = StyleSheet.create({
   item: { flexDirection: 'row', gap: 8 },
   bullet: { width: 14, textAlign: 'center' },
   number: { minWidth: 22 },
-  itemBody: { flex: 1, gap: 4 },
+  /** Not `flex: 1`: that counts the words as no width, and a bubble sized by its words shrinks to the numbers. */
+  itemBody: { flexGrow: 1, flexShrink: 1, gap: 4 },
   tr: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   td: { width: 150, paddingVertical: 6, paddingRight: 12 },
   th: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
