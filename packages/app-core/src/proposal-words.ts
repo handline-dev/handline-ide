@@ -104,13 +104,31 @@ export function decidedTitle(p: P & { reason?: string | null }, nameOf: (key: st
 
 const HANG = { link: 'Link', page: 'Page', picture: 'Picture', file: 'File' } as const;
 
-/** What a hang asks to put up: a link or a page by its whole address, a picture or a file by its name. */
-export function hangRow(h: { kind: keyof typeof HANG; ref: string; title?: string; file?: { name: string } }): {
-  what: string;
-  to: string;
-} {
+type Hang = { kind: keyof typeof HANG; ref: string; title?: string; file?: { name: string } };
+
+/** What a hang asks to put up: a link or a page by its whole address, a picture or a file by its name; and the agent's own title for it, null
+ *  when it says no more than that. */
+export function hangRow(h: Hang): { what: string; to: string; title: string | null } {
   const address = h.kind === 'link' || h.kind === 'page';
-  return { what: HANG[h.kind], to: address ? h.ref : (h.file?.name ?? h.title ?? h.ref) };
+  const to = address ? h.ref : (h.file?.name ?? h.title ?? h.ref);
+  return { what: HANG[h.kind], to, title: titleBeside(h, to) };
+}
+
+/** A title or an address with what says nothing more left out: case, the ends' spaces, http(s)://, www. and a last slash. */
+const bare = (t: string) =>
+  t
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/\/$/, '');
+
+/** The agent's own title for the thing, when it says more than the row `shown` does; a file's name without its extension does not. */
+function titleBeside(h: Hang, shown: string): string | null {
+  const title = h.title?.trim();
+  if (!title) return null;
+  const same = [shown, ...(h.file ? [shown.replace(/\.[^.]+$/, '')] : [])].some((x) => bare(x) === bare(title));
+  return same ? null : title;
 }
 
 /** One line of a change, read for a person: what it sets, from what (when the line says), to what. */

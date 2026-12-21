@@ -1,6 +1,6 @@
 // A change or a command an agent asks the person to allow, and its answers.
 import { Check, KeyRound, Pin, Play, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { changeRows, decidedTitle, hangRow, refusedStep, stepRows, type StepIn } from '@handline/app-core/requests';
 import { commandSteps, plainRefs, textDiff } from '@handline/app-core/shared';
@@ -66,15 +66,15 @@ export function ProposalAsk({ p, worktrees, pick }: { p: Proposal; worktrees: Wo
 }
 
 function Hang({ hang, error }: { hang: NonNullable<Proposal['hang']>; error?: string | null }) {
-  const { what, to } = hangRow(hang);
+  const { what, to, title } = hangRow(hang);
   const lost = (hang.kind === 'picture' || hang.kind === 'file') && !hang.file;
   return (
     <>
-      <Txt>
-        <Txt tone="muted">{`${what}  `}</Txt>
+      <Line what={what}>
         {to}
         {lost && <Txt tone="muted"> · Not kept</Txt>}
-      </Txt>
+      </Line>
+      {title && <Line what="Title">{title}</Line>}
       {hang.kind === 'picture' && hang.file && <Pager ids={[hang.file.id]} />}
       {error && (
         <Txt kind="sub" tone="block">
@@ -82,6 +82,17 @@ function Hang({ hang, error }: { hang: NonNullable<Proposal['hang']>; error?: st
         </Txt>
       )}
     </>
+  );
+}
+
+function Line({ what, children }: { what: string; children: ReactNode }) {
+  return (
+    <View style={s.line}>
+      <Txt tone="muted" style={s.what}>
+        {what}
+      </Txt>
+      <Txt style={s.fill}>{children}</Txt>
+    </View>
   );
 }
 
@@ -204,6 +215,8 @@ const s = StyleSheet.create({
   ask: { gap: 14 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flexShrink: 1 },
+  line: { flexDirection: 'row', gap: 12 },
+  what: { minWidth: 58 },
   step: { gap: 4 },
   command: { gap: 6 },
   code: { borderRadius: 10 },

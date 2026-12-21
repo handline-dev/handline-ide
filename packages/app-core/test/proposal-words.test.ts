@@ -198,12 +198,22 @@ test("a change in its own agent's chat names no one", () => {
 
 test('a hang is said by its whole address, or by the name of its file while that is kept', () => {
   const url = 'https://example.com/board?view=all#top';
-  assert.deepEqual(hangRow({ kind: 'link', ref: url, title: 'Board' }), { what: 'Link', to: url });
-  assert.deepEqual(hangRow({ kind: 'page', ref: '/usage', title: 'Usage' }), { what: 'Page', to: '/usage' });
+  assert.deepEqual(hangRow({ kind: 'link', ref: url, title: 'Board' }), { what: 'Link', to: url, title: 'Board' });
+  assert.deepEqual(hangRow({ kind: 'page', ref: '/usage', title: 'Usage' }), { what: 'Page', to: '/usage', title: 'Usage' });
   assert.deepEqual(hangRow({ kind: 'picture', ref: 'a1', title: 'Use', file: { name: 'usage.png' } }), {
     what: 'Picture',
     to: 'usage.png',
+    title: 'Use',
   });
-  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1', title: 'Notes' }), { what: 'File', to: 'Notes' });
-  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1' }), { what: 'File', to: 'a1' });
+  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1', title: 'Notes' }), { what: 'File', to: 'Notes', title: null });
+  assert.deepEqual(hangRow({ kind: 'file', ref: 'a1' }), { what: 'File', to: 'a1', title: null });
+});
+
+test("a hang's title is said only when it says more than its address or its file's name", () => {
+  const link = (title?: string) => hangRow({ kind: 'link', ref: 'https://www.example.com/board/', title }).title;
+  assert.equal(link(' Release board '), 'Release board');
+  for (const same of [undefined, '', '  ', 'https://www.example.com/board/', 'Example.com/board', 'http://example.com/board '])
+    assert.equal(link(same), null);
+  const picture = (title: string) => hangRow({ kind: 'picture', ref: 'a1', title, file: { name: 'usage.png' } }).title;
+  assert.deepEqual([picture('Usage.png'), picture('usage'), picture('This week')], [null, null, 'This week']);
 });
