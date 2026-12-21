@@ -49,14 +49,14 @@ func skewRelease(t *testing.T) (bin string, wire, minWire int) {
 	return bin, wire, minWire
 }
 
-// servingNoBuild is a folder holding a copy of this tree's handlined and hl, the hl executable but not readable: a master run from it
-// cannot open its build to hand its runners (nodes.OpenBuild), so a runner stays on the release it runs, while the hl it names in a
-// launch line still runs.
-func servingNoBuild(t *testing.T) string {
+// servingNoBuild holds a copy of bin's handlined with an inaccessible hl. The
+// master can neither copy its build to the runner nor supply an executable
+// path that would accidentally work on the same machine.
+func servingNoBuild(t *testing.T, bin string) string {
 	t.Helper()
 	dir := t.TempDir()
-	for name, mode := range map[string]os.FileMode{"handlined": 0o755, "hl": 0o111} {
-		b, err := os.ReadFile(filepath.Join(Build(t), name))
+	for name, mode := range map[string]os.FileMode{"handlined": 0o755, "hl": 0} {
+		b, err := os.ReadFile(filepath.Join(bin, name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,18 +77,57 @@ func servingNoBuild(t *testing.T) string {
 func TestSkewARunnerOnTheLastReleaseWorksOrIsAskedToUpdate(t *testing.T) {
 	t.Parallel()
 	release, wire, minWire := skewRelease(t)
+	root := skewRoot(t)
+	stub := writeSkewCLI(t, root, filepath.Join(release, "hl"))
+	c := Start(t, Opts{Bin: servingNoBuild(t, Build(t)), RunnerBin: release, Flags: []string{"-claude", stub},
+		Env: []string{"PATH=" + root + ":" + os.Getenv("PATH")}})
+	q, folder, node := runnerAgent(t, c, root)
+	if runner.Compatible(wire, minWire) {
+		skewWorks(t, c, q, root, folder, node)
+	} else {
+		skewAsksForTheUpdate(t, c, q, c.Runners[0], folder, node)
+	}
+}
+
+func TestSkewAMasterOnTheLastReleaseStartsAnAgentOnTheCurrentRunner(t *testing.T) {
+	t.Parallel()
+	release, wire, minWire := skewRelease(t)
+	if !runner.Compatible(wire, minWire) {
+		t.Skip("the last release and this build cannot start sessions together")
+	}
+	root := skewRoot(t)
+	stub := writeSkewCLI(t, root, filepath.Join(Build(t), "hl"))
+	c := Start(t, Opts{Bin: servingNoBuild(t, release), RunnerBin: Build(t), Flags: []string{"-claude", stub},
+		Env: []string{"PATH=" + root + ":" + os.Getenv("PATH")}})
+	q, folder, node := runnerAgent(t, c, root)
+	skewWorks(t, c, q, root, folder, node)
+}
+
+func skewRoot(t *testing.T) string {
+	t.Helper()
 	root, err := os.MkdirTemp("", "hlskew")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
-	root, _ = filepath.EvalSymlinks(root)
-	stub := filepath.Join(root, "claude")
-	if err := os.WriteFile(stub, fmt.Appendf(nil, skewCLI, root, filepath.Join(release, "hl")), 0o755); err != nil {
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
 		t.Fatal(err)
 	}
-	c := Start(t, Opts{Bin: servingNoBuild(t), RunnerBin: release, Flags: []string{"-claude", stub},
-		Env: []string{"PATH=" + root + ":" + os.Getenv("PATH")}})
+	return real
+}
+
+func writeSkewCLI(t *testing.T, root, hl string) string {
+	t.Helper()
+	stub := filepath.Join(root, "claude")
+	if err := os.WriteFile(stub, fmt.Appendf(nil, skewCLI, root, hl), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return stub
+}
+
+func runnerAgent(t *testing.T, c *cluster.Cluster, root string) (*sql.DB, string, string) {
+	t.Helper()
 	r := c.Runners[0]
 	node := joined.NodeIDOf(r.Home)
 	login := filepath.Join(paths.AccountsDir(r.Home), "main", ".claude", ".claude.json")
@@ -117,12 +156,11 @@ func TestSkewARunnerOnTheLastReleaseWorksOrIsAskedToUpdate(t *testing.T) {
 			t.Fatalf("%s: %v", s, err)
 		}
 	}
-	waitFor(t, "the runner's heartbeat", func() bool { rw := row(c.Master, node); return rw != nil && rw["online"] == true && rw["version"] != nil })
-	if runner.Compatible(wire, minWire) {
-		skewWorks(t, c, q, root, folder, node)
-	} else {
-		skewAsksForTheUpdate(t, c, q, r, folder, node)
-	}
+	waitFor(t, "the runner's heartbeat", func() bool {
+		rw := row(c.Master, node)
+		return rw != nil && rw["online"] == true && rw["version"] != nil
+	})
+	return q, folder, node
 }
 
 // skewWorks is a session on the release's runner launched, its turn run and its hl calls answered.

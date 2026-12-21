@@ -87,6 +87,11 @@ func Collect(home string, abs ...string) ([]File, error) {
 // Apply writes files under home and removes deleted (paths under home), refusing any path outside it before it touches anything. A
 // link on the way, or in a file's place, is refused: it could lead out of the home.
 func Apply(home string, files []File, deleted []string) error {
+	return ApplyWith(home, files, deleted, nil)
+}
+
+// ApplyWith transforms selected files after assembly and before publication.
+func ApplyWith(home string, files []File, deleted []string, transforms map[string]func([]byte) ([]byte, error)) error {
 	for _, f := range files {
 		if !Inside(f.Path) {
 			return fmt.Errorf("%q is not a path under the home", f.Path)
@@ -106,15 +111,16 @@ func Apply(home string, files []File, deleted []string) error {
 		if err != nil {
 			return err
 		}
+		transform := transforms[f.Path]
 		if f.Size > 0 {
-			whole, err := writePiece(home, real, path, f)
+			whole, err := writePiece(home, real, path, f, transform)
 			if err != nil {
 				return err
 			}
 			if !whole {
 				continue
 			}
-		} else if err := atomicfile.Write(path, string(f.Data)); err != nil {
+		} else if err := publish(path, f.Data, transform); err != nil {
 			return err
 		}
 		mode := f.Mode
@@ -141,8 +147,19 @@ func Apply(home string, files []File, deleted []string) error {
 	return nil
 }
 
+func publish(path string, data []byte, transform func([]byte) ([]byte, error)) error {
+	if transform != nil {
+		var err error
+		data, err = transform(data)
+		if err != nil {
+			return err
+		}
+	}
+	return atomicfile.Write(path, string(data))
+}
+
 // writePiece writes f, a piece, into path's part file, made anew by the first piece, and renames it to path once it is whole.
-func writePiece(home, real, path string, f File) (whole bool, err error) {
+func writePiece(home, real, path string, f File, transform func([]byte) ([]byte, error)) (whole bool, err error) {
 	part, err := within(home, real, partOf(f.Path), false)
 	if err != nil {
 		return false, err
@@ -164,7 +181,17 @@ func writePiece(home, real, path string, f File) (whole bool, err error) {
 	if err != nil || f.Offset+int64(len(f.Data)) < f.Size {
 		return false, err
 	}
-	return true, os.Rename(part, path)
+	if transform == nil {
+		return true, os.Rename(part, path)
+	}
+	data, err := os.ReadFile(part)
+	if err != nil {
+		return false, err
+	}
+	if err := publish(path, data, transform); err != nil {
+		return false, err
+	}
+	return true, os.Remove(part)
 }
 
 // partOf is where the pieces of the file at rel gather until it is whole: hidden beside it, under a name no tool writes.

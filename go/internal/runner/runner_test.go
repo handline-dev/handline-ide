@@ -131,7 +131,7 @@ type orderTerm struct {
 }
 
 func (o *orderTerm) Send(h, text string, enter bool) (bool, string) {
-	if text == "hl launch bob" {
+	if text == "'/runner bin/hl' launch bob --why 'task'" {
 		o.recordedAtLaunch = o.tok.kept["bob"] != 0
 	}
 	return o.fakeTerm.Send(h, text, enter)
@@ -143,16 +143,30 @@ func TestARunnersPaneIsTheAgentsBeforeItsLaunchIsTyped(t *testing.T) {
 	home := t.TempDir()
 	tok := &fakeTokens{kept: map[string]int{}}
 	tm := &orderTerm{fakeTerm: &fakeTerm{}, tok: tok}
-	r, err := Start(Config{Home: home, Term: tm, Tokens: tok, Auth: fakeAuth{}})
+	r, err := Start(Config{Home: home, HL: "/runner bin/hl", Term: tm, Tokens: tok, Auth: fakeAuth{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "hl launch bob"}); err != nil {
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": LaunchForShell("'/master launch bin/hl' launch bob --why 'task'")}); err != nil {
 		t.Fatal(err)
 	}
-	if !tm.recordedAtLaunch || strings.Join(tm.typed, ",") != "hl launch bob" {
+	if !tm.recordedAtLaunch || strings.Join(tm.typed, ",") != "'/runner bin/hl' launch bob --why 'task'" {
 		t.Fatalf("recorded when typed: %v; typed %v", tm.recordedAtLaunch, tm.typed)
+	}
+	got, err := r.serve("runner.keys", map[string]any{"handle": "%1", "keys": "'/master launch bin/hl' launch bob --why 'wake'"})
+	if err != nil || tm.typed[1] != "'/runner bin/hl' launch bob --why 'wake'" {
+		t.Fatalf("relaunch: %v (%v), typed %v", got, err, tm.typed)
+	}
+	ordinary := "echo /master/bin/hl launch bob"
+	got, err = r.serve("runner.keys", map[string]any{"handle": "%1", "keys": ordinary})
+	if err != nil || tm.typed[2] != ordinary {
+		t.Fatalf("ordinary keys: %v (%v), typed %v", got, err, tm.typed)
+	}
+	message := "'/master launch bin/hl' launch bob --why 'wake'"
+	got, err = r.serve("runner.keys", map[string]any{"handle": "%1", "keys": message, "paste": true})
+	if err != nil || len(tm.typed) != 4 || tm.typed[3] != "paste %1 "+message {
+		t.Fatalf("pasted message: %v (%v), typed %v", got, err, tm.typed)
 	}
 }
 

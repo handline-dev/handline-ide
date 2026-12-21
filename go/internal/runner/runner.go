@@ -251,7 +251,7 @@ func Start(cfg Config) (*Runner, error) {
 		}
 	}
 	if cfg.HL == "" {
-		cfg.HL = paths.HlExe()
+		cfg.HL = cmp.Or(paths.HlExe(), "hl")
 	}
 	if cfg.AccountsHome == "" {
 		cfg.AccountsHome = cfg.Home
@@ -276,6 +276,9 @@ func Start(cfg Config) (*Runner, error) {
 	cfg.Waits.Probe = cmp.Or(cfg.Waits.Probe, ProbeWait)
 	if err := writeHooks(cfg.Home, cfg.HL); err != nil {
 		return nil, fmt.Errorf("hooks: %w", err)
+	}
+	if err := installAgentHooks(cfg); err != nil {
+		return nil, fmt.Errorf("agent hooks: %w", err)
 	}
 	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
@@ -788,7 +791,9 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 	}
 	switch method {
 	case "runner.terminal.open":
-		return r.open(str("agent"), str("folder"), str("command"))
+		agent, command := str("agent"), str("command")
+		args, _ := launchArguments(command)
+		return r.open(agent, str("folder"), r.localLaunch(agent, args, command))
 	case "runner.keys":
 		enter, _ := p["enter"].(bool)
 		paste, _ := p["paste"].(bool)
@@ -798,7 +803,7 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		if paste {
 			ok, why = term.Paste(r.cfg.Term, handle, keys)
 		} else {
-			ok, why = r.cfg.Term.Send(handle, keys, enter)
+			ok, why = r.cfg.Term.Send(handle, r.localLaunchKeys(handle, keys), enter)
 		}
 		if !ok {
 			return nil, rpc.Refused("could not type into "+str("handle")+": "+why, "terminal", "")
@@ -923,7 +928,7 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		if err != nil {
 			return nil, rpc.BadRequestError(err.Error(), "files", rpc.InvalidParams)
 		}
-		if err := homefiles.Apply(r.cfg.Home, files, homefiles.Strings(p["deleted"])); err != nil {
+		if err := applyAgentFiles(r.cfg, files, homefiles.Strings(p["deleted"])); err != nil {
 			return nil, rpc.Refused(err.Error(), "path", "")
 		}
 		return map[string]any{"accepted": true}, nil
@@ -1042,16 +1047,20 @@ func (r *Runner) forgetSession(agent string, s session) error {
 	return err
 }
 
-// respawn leaves a fresh shell in a session's terminal and records that shell as the agent's session in place of the one it ended.
-func (r *Runner) respawn(handle string) (any, error) {
+func (r *Runner) sessionInPane(handle string) (string, session) {
 	r.mu.Lock()
-	agent, s := "", session{}
-	for a, v := range r.sessions {
-		if v.Handle == handle {
-			agent, s = a, v
+	defer r.mu.Unlock()
+	for agent, current := range r.sessions {
+		if current.Handle == handle {
+			return agent, current
 		}
 	}
-	r.mu.Unlock()
+	return "", session{}
+}
+
+// respawn leaves a fresh shell in a session's terminal and records that shell as the agent's session in place of the one it ended.
+func (r *Runner) respawn(handle string) (any, error) {
+	agent, s := r.sessionInPane(handle)
 	if agent == "" {
 		return nil, rpc.NotFoundError("no session " + handle + " here")
 	}
@@ -1119,7 +1128,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 			stale = append(stale, p)
 		}
 	}
-	if err := homefiles.Apply(r.cfg.Home, files, stale); err != nil {
+	if err := applyAgentFiles(r.cfg, files, stale); err != nil {
 		return nil, fmt.Errorf("the main computer's files for %s not written: %w", agent, err)
 	}
 	r.mu.Lock()
@@ -1155,14 +1164,17 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		v = homefiles.Swap(v, store, keys.Store.Root)
 		return homefiles.Swap(v, paths.AccountsDir(r.cfg.Home), paths.AccountsDir(r.cfg.AccountsHome))
 	}
-	out := map[string]any{"argv": logins(got["argv"]), "env": logins(got["env"]), "warnings": got["warnings"]}
+	env := homefiles.Strings(logins(got["env"]))
+	env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, runnerHookBin+"=") })
+	env = append(env, runnerHookBin+"="+r.cfg.HL)
+	out := map[string]any{"argv": logins(got["argv"]), "env": env, "warnings": got["warnings"]}
 	config, codexSetup := logins(got["codex_mcp"]).(string)
 	trust, _ := got["trust"].(bool)
 	switch {
 	case codexSetup:
-		r.setupSharedLaunch(out, agent, s.Folder, "codex", config)
+		r.setupSharedLaunch(out, env, agent, s.Folder, "codex", config)
 	case trust:
-		r.setupSharedLaunch(out, agent, s.Folder, team.DefaultVendor, "")
+		r.setupSharedLaunch(out, env, agent, s.Folder, team.DefaultVendor, "")
 	}
 	if h, ok := got["hold"].(map[string]any); ok { // a Chat session: its holder serves under this home's chat folder
 		sock, _ := h["socket"].(string)
@@ -1184,8 +1196,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	return out, nil
 }
 
-func (r *Runner) setupSharedLaunch(out map[string]any, agent, cwd, vendor, config string) {
-	env := homefiles.Strings(out["env"])
+func (r *Runner) setupSharedLaunch(out map[string]any, env []string, agent, cwd, vendor, config string) {
 	for _, entry := range env {
 		dir, ok := strings.CutPrefix(entry, team.ConfigDirEnv(vendor)+"=")
 		if !ok {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/term"
 )
 
 // Wanted are the hook events a launch keeps installed: the captured ones, the answers to a permission prompt, and the guard.
@@ -67,6 +68,10 @@ func (h Hooks) readObject() (*Object, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s could not be read (%v); Handline changed nothing", h.Target(), err)
 	}
+	return h.decodeSettings(b)
+}
+
+func (h Hooks) decodeSettings(b []byte) (*Object, error) {
 	v, err := Decode(string(b))
 	if err != nil {
 		return nil, fmt.Errorf("%s could not be read (%v); Handline changed nothing", h.Target(), err)
@@ -127,15 +132,23 @@ func (h Hooks) EnsureShared() error {
 	return nil
 }
 
-// isOurs is whether a hook command is ours, whatever path it was written with: `<hl|handline> ... hook <event>`.
+// isOurs is whether a hook command is ours, whatever path it was written with: `<hl|handline> hook <event>`.
 func (h Hooks) isOurs(command any, event string) bool {
 	s, ok := command.(string)
 	if !ok {
 		return false
 	}
+	if executable, ok := strings.CutSuffix(s, " hook "+event); ok {
+		if exe, ok := term.CommandWord(executable); ok {
+			return slices.Contains(h.Commands, filepath.Base(exe))
+		}
+	}
 	parts := strings.Fields(s)
-	n := len(parts)
-	return n >= 3 && parts[n-2] == "hook" && parts[n-1] == event && slices.Contains(h.Commands, filepath.Base(parts[0]))
+	if len(parts) != 3 || parts[1] != "hook" || parts[2] != event {
+		return false
+	}
+	exe, ok := term.CommandWord(parts[0])
+	return ok && slices.Contains(h.Commands, filepath.Base(exe))
 }
 
 func objects(v any) []*Object {
@@ -181,6 +194,14 @@ func (h Hooks) Install(exe string) error {
 	if err != nil {
 		return err
 	}
+	const keepExistingCommands = false
+	if err := h.install(data, exe, keepExistingCommands); err != nil {
+		return err
+	}
+	return h.write(data)
+}
+
+func (h Hooks) install(data *Object, exe string, localize bool) error {
 	block, ok := data.setDefault("hooks", NewObject()).(*Object)
 	if !ok {
 		return fmt.Errorf("%s: hooks is not an object", h.Target())
@@ -241,9 +262,13 @@ func (h Hooks) Install(exe string) error {
 			if m, ok := matchers[event]; ok {
 				o.Set("matcher", m)
 			}
-			if t, long := longHooks[event]; long {
-				for _, e := range mine {
-					e.(*Object).Set("timeout", t)
+			for _, e := range mine {
+				entry := e.(*Object)
+				if localize {
+					entry.Set("command", exe+" hook "+event)
+				}
+				if t, long := longHooks[event]; long {
+					entry.Set("timeout", t)
 				}
 			}
 			keep = append(keep, o)
@@ -265,106 +290,23 @@ func (h Hooks) Install(exe string) error {
 		}
 		block.Set(event, keep)
 	}
-	return h.write(data)
+	return nil
 }
 
-// AllowHomeSocket lets a sandboxed agent connect to the daemon's socket: its path in sandbox.network.allowUnixSockets,
-// once.
-func (h Hooks) AllowHomeSocket() error {
-	sock := h.Socket
-	data, err := h.readObject()
+// LocalSettings makes received settings usable on this machine before they are published.
+func (h Hooks) LocalSettings(settings []byte, exe string) ([]byte, error) {
+	data, err := h.decodeSettings(settings)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	network := data.block("sandbox").block("network")
-	allowed, ok := network.vals["allowUnixSockets"].([]any)
-	if !ok {
-		allowed = []any{}
+	const localizeCommands = true
+	if err := h.install(data, exe, localizeCommands); err != nil {
+		return nil, err
 	}
-	want := realpath(sock)
-	for _, e := range allowed {
-		if s, ok := e.(string); ok && realpath(expandUser(s)) == want {
-			return nil
-		}
-	}
-	network.Set("allowUnixSockets", append(allowed, sock))
-	return h.write(data)
-}
-
-// expandUser is Path.expanduser for `~` and `~/...`.
-func expandUser(p string) string {
-	if p != "~" && !strings.HasPrefix(p, "~/") {
-		return p
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return p
-	}
-	return home + p[1:]
-}
-
-// within is whether child is parent or under it.
-func within(child, parent string) bool {
-	return child == parent || strings.HasPrefix(child, strings.TrimSuffix(parent, "/")+"/")
-}
-
-// AllowHomeWrites lets a sandboxed agent write anywhere under the home: the home in
-// sandbox.filesystem.allowWrite, in place of entries under it, and a denyWrite that is exactly the home taken out. A denyWrite on a
-// parent guards more than the home: it stays, and is answered as a blocker for the founder to decide.
-func (h Hooks) AllowHomeWrites() (changed bool, blockers []string, err error) {
-	real := realpath(h.Home)
-	data, err := h.readObject()
-	if err != nil {
-		return false, nil, err
-	}
-	fs := data.block("sandbox").block("filesystem")
-	before := Dumps(data, 0, false)
-	asPath := func(e any) (string, bool) {
-		s, ok := e.(string)
-		if !ok {
-			return "", false
-		}
-		return realpath(expandUser(s)), true
-	}
-	list := func(k string) []any {
-		l, _ := fs.vals[k].([]any)
-		return l
-	}
-	var allow []any
-	have := false
-	for _, e := range list("allowWrite") {
-		p, ok := asPath(e)
-		if ok && within(p, real) && p != real {
-			continue
-		}
-		have = have || (ok && p == real)
-		allow = append(allow, e)
-	}
-	if !have {
-		allow = append(allow, h.Home)
-	}
-	fs.Set("allowWrite", allow)
-	if _, has := fs.Get("denyWrite"); has {
-		var deny []any
-		for _, e := range list("denyWrite") {
-			if p, ok := asPath(e); !ok || p != real {
-				deny = append(deny, e)
-			}
-		}
-		if deny == nil {
-			deny = []any{}
-		}
-		fs.Set("denyWrite", deny)
-	}
-	for _, e := range list("denyWrite") {
-		if p, ok := asPath(e); ok && within(real, p) {
-			blockers = append(blockers, e.(string))
-		}
-	}
-	if Dumps(data, 0, false) == before {
-		return false, blockers, nil
-	}
-	return true, blockers, h.write(data)
+	h.allowHomeWrites(data)
+	h.allowHomeSocket(data)
+	const ensureASCII = false
+	return []byte(Dumps(data, 2, ensureASCII) + "\n"), nil
 }
 
 // SafeCommands are the commands that run without asking: read-only tools in full, and hl per subcommand, never all of it. A tool is

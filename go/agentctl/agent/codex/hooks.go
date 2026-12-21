@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -94,6 +95,28 @@ func (h Hooks) Missing() bool {
 	return false
 }
 
+// Executable reads the existing generated command prefix so a shared account
+// can keep using its local CLI when no session supplies another one.
+func (h Hooks) Executable() string {
+	data, err := os.ReadFile(h.Target())
+	if err != nil {
+		return ""
+	}
+	var current file
+	if json.Unmarshal(data, &current) != nil {
+		return ""
+	}
+	groups := current.Hooks["SessionStart"]
+	if len(groups) != 1 || len(groups[0].Hooks) != 1 {
+		return ""
+	}
+	executable, ok := strings.CutSuffix(groups[0].Hooks[0].Command, " hook SessionStart")
+	if !ok {
+		return ""
+	}
+	return executable
+}
+
 // Install writes the shared file whole: `exe hook <event>` for each wanted event. The launch line bypasses codex's hook review, so the
 // file is trusted as written.
 func (h Hooks) Install(exe string) error {
@@ -112,11 +135,20 @@ func (h Hooks) Install(exe string) error {
 	if err := h.EnsureShared(); err != nil {
 		return err
 	}
-	tmp := h.Target() + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+	tmp, err := os.CreateTemp(h.shared(), ".hooks-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, h.Target())
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(append(b, '\n'))
+	closeErr := tmp.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), h.Target())
 }
 
 // AllowHomeSocket: the socket is reached through the launch line's network access, so there is nothing to write.

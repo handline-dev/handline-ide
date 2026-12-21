@@ -83,6 +83,15 @@ func (r *Runner) startLogin(m *weblogin.Manager, account string, f loginFor) (an
 	if err != nil {
 		return nil, rpc.Refused(err.Error(), "state", "")
 	}
+	if vendor == "codex" {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, rpc.Refused("the account's config folder cannot be made here", "state", "")
+		}
+		target := filepath.Join(r.cfg.AccountsHome, "shared", ".codex", "hooks.json")
+		if err := linkCodexHooks(target, dir); err != nil {
+			return nil, rpc.Refused("the account's Codex hooks could not be linked here", "state", "")
+		}
+	}
 	// The master starts one only when it has none for the account: one still running here is a login it lost (it restarted, or the
 	// answer to its start never came), which would refuse this one until it timed out.
 	cancelRunning(m, account)

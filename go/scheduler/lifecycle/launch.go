@@ -1969,7 +1969,7 @@ func CommandFor(account, why, by, agent string) string {
 	if exe == "" {
 		exe = "hl"
 	}
-	cmd := exe + " launch " + agent
+	cmd := shlexQuote(exe) + " launch " + agent
 	if account != "" {
 		cmd += " --account " + shlexQuote(account)
 	}
