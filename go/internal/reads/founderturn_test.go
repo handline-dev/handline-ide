@@ -160,30 +160,29 @@ func TestARefusedTaskIsAWarningOnItsRowUntilItMoves(t *testing.T) {
 	}
 }
 
-// A login warning names the account by the label the person gave it, not by its key.
-func TestALoginWarningNamesTheAccountByItsLabel(t *testing.T) {
+// An unusable-account warning names the account by its label.
+func TestAnUnusableAccountWarningNamesTheAccountByItsLabel(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	if _, err := e.DB.Exec(`INSERT INTO accounts(name, owner, created_at, folder, label) VALUES('alpha', 'p1', 0, 'f1', 'Work')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetLoginNeed(e.DB, "alpha", db.LoginNeed{Since: 100}); err != nil {
+	if err := db.SetLoginNeed(e.DB, "alpha", db.LoginNeed{Since: 100, Unusable: "billing_error"}); err != nil {
 		t.Fatal(err)
 	}
-	if r := answerRow(t, e, "machine", "login:alpha"); r == nil || r["title"] != "Account Work needs a login." || r["warning"].(map[string]any)["account"] != "alpha" {
+	if r := answerRow(t, e, "machine", "login:alpha"); r == nil || r["title"] != "Account Work cannot be used: billing_error." || r["warning"].(map[string]any)["account"] != "alpha" {
 		t.Fatalf("%v", r)
 	}
 }
 
-// What the login watch keeps is a warning with the time it kept, and it leaves when the watch clears it.
-func TestAnAccountThatNeedsALoginIsAWarningWhileTheWatchKeepsIt(t *testing.T) {
+func TestAnUnusedLoginIsSilentAndAnUnusableAccountStillWarns(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	if err := db.SetLoginNeed(e.DB, "alpha", db.LoginNeed{Since: 100}); err != nil {
 		t.Fatal(err)
 	}
 	r := answerRow(t, e, "machine", "login:alpha")
-	if r == nil || r["kind"] != "warning" || r["title"] != "Account alpha needs a login." || r["last_at"] != ts(int64(100)) || r["warning"].(map[string]any)["account"] != "alpha" {
+	if r != nil {
 		t.Fatalf("%v", pending(t, e)["answer"])
 	}
 	if err := db.SetLoginNeed(e.DB, "alpha", db.LoginNeed{Since: 100, Unusable: "billing_error"}); err != nil {
@@ -208,7 +207,7 @@ func TestAnAccountThatNeedsALoginIsAWarningWhileTheWatchKeepsIt(t *testing.T) {
 	}
 }
 
-func TestAnAccountWhoseAgentsHaveNoRoomIsOneWarningThatLeavesWithItsRows(t *testing.T) {
+func TestNoRoomForALoginIsSilentAndAPausedAccountStillWarns(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	if err := db.SetLoginNeed(e.DB, "alpha", db.LoginNeed{Since: 100}); err != nil {
@@ -221,7 +220,7 @@ func TestAnAccountWhoseAgentsHaveNoRoomIsOneWarningThatLeavesWithItsRows(t *test
 		t.Fatal(err)
 	}
 	r := answerRow(t, e, "machine", "login:alpha")
-	if r == nil || r["title"] != "Account alpha needs a login. Its agents are stopped: no other account has room (beta: 7d usage 100%)." || r["last_at"] != ts(int64(100)) {
+	if r != nil {
 		t.Fatalf("%v", pending(t, e)["answer"])
 	}
 	if r := answerRow(t, e, "machine", "login:gamma"); r == nil || r["title"] != "Account gamma is paused. Its agents stay on it: no other account has room (beta: 7d usage 100%)." {

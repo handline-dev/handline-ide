@@ -440,3 +440,70 @@ func TestASubscribeReplacesTheConnectionsSubscriptionsItCovers(t *testing.T) {
 		t.Fatalf("subscriptions after each subscribe: %v, want 1 1 1 2", counts)
 	}
 }
+
+type agentCaller struct{ founder }
+
+func (agentCaller) AgentOf(int) string { return "a1" }
+
+func TestAnAgentSubscriptionRendersRosterRowsInReplayAndLive(t *testing.T) {
+	hub, _ := rig(t)
+	hub.Render = func(person string, event *Event) *Event {
+		rendered := *event
+		if person == "" {
+			rendered.Data = json.RawMessage(`{"needs_login":null}`)
+		}
+		return &rendered
+	}
+	from := add(t, hub, "agents", "agent.changed", "a2")
+	add(t, hub, "agents", "agent.changed", "a2")
+	server := rpc.NewServer(agentCaller{}, "x", 0, "local", func(string, ...any) {})
+	Register(server, hub)
+	client, peer := net.Pipe()
+	t.Cleanup(func() { client.Close() })
+	go server.Serve(rpc.NewLineTransport(peer), 1)
+	if err := client.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	in := bufio.NewReader(client)
+	send := func(line string) {
+		t.Helper()
+		if _, err := client.Write([]byte(line + "\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := func() map[string]any {
+		t.Helper()
+		line, err := in.ReadBytes('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		var message map[string]any
+		if err := json.Unmarshal(line, &message); err != nil {
+			t.Fatal(err)
+		}
+		return message
+	}
+	send(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"test","protocol":1}}`)
+	if reply := next(); reply["result"] == nil {
+		t.Fatalf("hello: %v", reply)
+	}
+	send(fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["agents"],"since":%d}}`, from.Cursor))
+	if reply := next(); reply["result"] == nil {
+		t.Fatalf("subscribe: %v", reply)
+	}
+	wantRendered := func() {
+		t.Helper()
+		message := next()
+		params, _ := message["params"].(map[string]any)
+		row, _ := params["data"].(map[string]any)
+		if _, ok := row["needs_login"]; !ok || row["n"] != nil {
+			t.Fatalf("agent was sent the stored row: %v", message)
+		}
+	}
+	wantRendered()
+	add(t, hub, "agents", "agent.changed", "a2")
+	if err := hub.poll(); err != nil {
+		t.Fatal(err)
+	}
+	wantRendered()
+}

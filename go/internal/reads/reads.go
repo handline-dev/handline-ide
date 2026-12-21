@@ -82,7 +82,8 @@ type Env struct {
 	MachineBusy func() string
 	// Tools is the tools (vendors) agent may move to, each with an account it may run on (lifecycle.Launcher.UsableTools); nil offers
 	// every tool.
-	Tools func(agent string) []string
+	Tools        func(agent string) []string
+	LoginNeedFor func(agent, person, target string) (*team.LoginNeed, string, error)
 	// AgentMachine is the node id of the machine agent's sessions open on (placement.Placer.Machine); nil names none.
 	AgentMachine func(agent string) string
 	// Headless is whether agent's terminal runs its session under a Chat holder now (term.Term.Headless), for AgentView.session_mode_now;
@@ -116,10 +117,12 @@ type Env struct {
 
 // readOnce keeps the founder's warnings, the proposal snapshot and the temps' talk for one answer.
 type readOnce struct {
-	warnings  []founderWarning
-	warned    bool
-	proposals *proposalSnapshot
-	temps     *tempTalk
+	warnings   []founderWarning
+	warned     bool
+	proposals  *proposalSnapshot
+	temps      *tempTalk
+	logins     []*loginGroup
+	loginsRead bool
 }
 
 // oneAnswer is e for the reads of one answer: a part two of its pieces read is read once.
@@ -168,6 +171,7 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("agent.get", rpc.Method{Handler: e.asCaller((*Env).agentGet), Read: true})
 	s.Register("agent.strip", rpc.Method{Handler: e.agentStrip, Read: true})
 	s.Register("tasks.list", rpc.Method{Handler: e.asCaller((*Env).tasksList), Read: true})
+	s.Register("workspace.move.login_needs", rpc.Method{Handler: e.asCaller((*Env).moveLoginNeeds), Read: true})
 	s.Register("requests.view", rpc.Method{Handler: e.asCaller((*Env).requestsView), Read: true})
 	s.Register("task.get", rpc.Method{Handler: e.asCaller((*Env).taskGet), Read: true})
 	s.Register("task.board", rpc.Method{Handler: e.asCaller((*Env).taskBoard), Read: true})

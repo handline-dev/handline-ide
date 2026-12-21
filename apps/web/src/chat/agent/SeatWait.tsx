@@ -30,16 +30,16 @@ function SeatHeld({ agent, wait }: { agent: AgentView; wait: Exclude<SeatWaitWor
 }
 
 function AddSeatAccount({ agent }: { agent: AgentView }) {
-  const seat = agent.seat_login;
+  const seat = agent.needs_login;
   const vendor = seat?.vendor ?? 'claude';
   const title = addTitle(vendor);
-  const machine = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === agent.workspace)?.machine;
+  const machine = seat?.machine;
   const add = useWrite('account.add', 'new');
   const login = useWrite('account.login');
   const start = async () => {
     try {
       // One added before, its login cancelled or failed, is logged in rather than another added.
-      const account = seat?.account ?? (await add.mutateAsync({ vendor })).account;
+      const account = seat?.accounts[0] ?? (await add.mutateAsync({ vendor })).account;
       const started = await login.mutateAsync({ account, ...(machine ? { machine } : {}) });
       openAccountSteps({ account, started, adding: title, machine });
     } catch {

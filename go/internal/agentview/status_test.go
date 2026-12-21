@@ -324,14 +324,14 @@ func TestAnAgentWhoseMachineIsOfflineWaitsOnItAndShowsNothingItRanThere(t *testi
 	}
 }
 
-// A person's seat that cannot start says why in its stored view (seat_wait), with the login that would let it (seat_login); any other row
+// A person's seat that cannot start says why in its stored view (seat_wait), with the login that would let it (needs_login); any other row
 // says neither.
 func TestASeatThatCannotStartSaysWhyInItsView(t *testing.T) {
 	r := newRig(t, "harbor", "quiet")
 	for _, a := range []string{"harbor", "quiet"} {
 		r.state(t, a, states.Idle, "")
 	}
-	r.env.SeatWait = func(agent string) (string, any) {
+	r.env.LoginStatus = func(agent string, _ *db.AgentState) (string, any) {
 		if agent == "harbor" {
 			return "no_account", map[string]any{"vendor": "codex", "account": nil}
 		}
@@ -340,8 +340,8 @@ func TestASeatThatCannotStartSaysWhyInItsView(t *testing.T) {
 	for agent, want := range map[string][2]any{"harbor": {"no_account", map[string]any{"vendor": "codex", "account": nil}}, "quiet": {}} {
 		r.env.RefreshOne(agent)
 		v := r.stored(t, agent)
-		if got := [2]any{v["seat_wait"], v["seat_login"]}; !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: seat_wait and seat_login %v, want %v", agent, got, want)
+		if got := [2]any{v["seat_wait"], v["needs_login"]}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: seat_wait and needs_login %v, want %v", agent, got, want)
 		}
 	}
 }

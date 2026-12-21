@@ -93,6 +93,7 @@ export const NOT_QUERIES = [
   'lease.release',
   'lease.extend',
   // `hl` reads a workspace's rules; no screen does.
+  'workspace.move.login_needs',
   'workspace.rules',
   // `hl launch` asks the daemon for the command it becomes; not a read of state, and no screen calls it.
   'session.launch_prepare',

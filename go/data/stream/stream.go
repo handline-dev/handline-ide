@@ -513,6 +513,13 @@ func Register(srv *rpc.Server, h *Hub) {
 			if h.Shown != nil {
 				s.shown = func(agent string) string { return h.Shown(person, agent) }
 			}
+		} else if h.Render != nil && names["agents"] {
+			s.render = func(ev *Event) *Event {
+				if ev.Topic == "agents" {
+					return h.renderFor("", ev)
+				}
+				return nil
+			}
 		}
 		top, err := h.add(s, since)
 		if err != nil {

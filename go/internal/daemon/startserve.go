@@ -266,7 +266,7 @@ func (d *Daemon) firstLook() *watcher.Watcher {
 	w := &watcher.Watcher{DB: db, Emit: d.push.Tee(d.hub.Append), Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
 		Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home, AgentAway: d.agentAway}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, &watcher.AgentDetails{Reads: &reads.Env{DB: db, Home: cfg.Home}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 			&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
-			&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
+			&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home, LoginNeedFor: cfg.LoginNeedFor}}, &watcher.Prefs{}, &watcher.Office{},
 			&watcher.Chat{Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log, RunChanged: d.runChanged},
 			&watcher.ChatLines{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, AgentAway: d.agentAway}},
 			&watcher.Replies{Reads: &reads.Env{DB: db, Home: cfg.Home}, Put: d.push.Put}}}

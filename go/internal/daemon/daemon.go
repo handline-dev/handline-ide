@@ -149,7 +149,8 @@ type Config struct {
 	Held func() (proposalwrites.HeldPorts, bool)
 	// Tools is the tools (vendors) an agent may move to, each with an account it may run on; nil before the lifecycle is built, and
 	// nil serves every tool.
-	Tools func(agent string) []string
+	Tools        func(agent string) []string
+	LoginNeedFor func(agent, person, target string) (*team.LoginNeed, string, error)
 	// OnPrompts is given the prompt code once it is built, so a Chat agent's asks are raised and answered through it. Nil gives it nobody.
 	OnPrompts func(*prompts.Env)
 	// OnOpen is given the database once it is open, for the parts built before it was (the supervisor's ports, the tick), and the
@@ -344,6 +345,12 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 
 // loginMoved says account's web login moved (accountChanged), and has its person's seats follow it.
 func (d *Daemon) loginMoved(account string, login weblogin.Login) {
+	if login.State == weblogin.Done && login.Machine == "" {
+		select {
+		case d.looks.stale <- struct{}{}:
+		default:
+		}
+	}
 	d.accountChanged(account, login)
 	d.seatsFollow(account)
 }
@@ -494,7 +501,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		},
 		func(s *rpc.Server) { prompts.Register(s, d.prompts) },
 		func(s *rpc.Server) {
-			founder := &reads.Env{DB: d.db, Home: d.cfg.Home}
+			founder := &reads.Env{DB: d.db, Home: d.cfg.Home, LoginNeedFor: d.cfg.LoginNeedFor}
 			prefs.Register(s, d.cfg.Home, founder.Waiting)
 			prefs.RegisterDismiss(s, founder.WarningSinces, founder.WarningAbout)
 			teams.Register(s)
@@ -558,7 +565,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, MacApps: d.macApp, Tools: d.cfg.Tools}
+		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, MacApps: d.macApp, Tools: d.cfg.Tools, LoginNeedFor: d.cfg.LoginNeedFor}
 	if d.presence != nil {
 		renv.Presence = d.presence.Here
 	}

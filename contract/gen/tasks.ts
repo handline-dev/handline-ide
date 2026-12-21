@@ -1,5 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
+import type { LoginNeed } from './agents.ts';
 import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, Later, MacAsk, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
@@ -579,8 +580,8 @@ export type PendingRequest = {
   first_unread: number | null;
   /** When the row's newest item began to wait on the founder: the row's age and its place, newest first. */
   last_at: Timestamp;
-  /** What the row was made from, as ForYouItem.kind: with id it names the item for NavPrefs.later. A row of a task that holds several takes the one kind says. Absent from a daemon that does not send it. */
-  source?: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos";
+  /** What the row was made from. A login row follows waiting agents. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it. */
+  source?: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos" | "login";
   /** ForYouItem.id of that item. Absent from a daemon that does not send it. */
   id?: string;
   /** Who asks; null for the daemon's own warnings. Absent from a daemon that does not send it. */
@@ -598,6 +599,10 @@ export type PendingRequest = {
   };
   /** Source prompt only: the prompt the row is, as ForYouItem.prompt. title stays its command, tool or reason in one line. Absent from a daemon that does not send it. */
   prompt?: Prompt;
+  /** The login requested by a row whose source is login. */
+  login_need?: LoginNeed;
+  /** Agents with work waiting for this login, for a row whose source is login. */
+  agents?: AgentRef[];
   /** Source macos only: the windows the row is, as ForYouItem.macos. Such a row is its own, on its task or not: title the names asked for. */
   macos?: MacAsk;
 };

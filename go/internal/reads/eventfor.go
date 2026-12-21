@@ -42,11 +42,21 @@ func (e *Env) EventFor(person string, ev *stream.Event) *stream.Event {
 // read for them of the row whose talk it is (name: the agent, or the seat of person's ev stands for); the owner reads it as logged, and a
 // person whose fields cannot be read gets none rather than the owner's.
 func (e *Env) agentEventFor(person string, ev *stream.Event, name string) *stream.Event {
-	if ev.Type != "agent.changed" || ev.Agent == nil || person == e.person() {
+	if ev.Type != "agent.changed" || ev.Agent == nil {
 		return nil
 	}
 	view, ok := decoded(ev)
 	if !ok {
+		return nil
+	}
+	private := view["needs_login"] != nil && name == *ev.Agent && (person == "" || view["owner"] != person)
+	if private {
+		view["needs_login"] = nil
+	}
+	if person == "" || person == e.person() {
+		if private {
+			return withData(ev, view)
+		}
 		return nil
 	}
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, 0, 0

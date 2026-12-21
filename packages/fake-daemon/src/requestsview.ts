@@ -1,6 +1,7 @@
 // requests.view on the fake: what waits on the founder in the sections the daemon decides (turn, alerts, running, later), the founder's decisions, the counts.
 import type { Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
+import { loginRequests } from '#src/loginneeds.ts';
 import { FOUNDER } from '#src/founder.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import { identOf } from '#src/names.ts';
@@ -57,7 +58,7 @@ export function putOffTasks(d: ModuleHost): Map<number, Later> {
   return later;
 }
 
-export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown {
+export function requestsView(d: ModuleHost, p: Record<string, unknown>, person = FOUNDER): unknown {
   const limit = p.decided_limit ?? 10;
   if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200)
     throw invalidParams('decided_limit is a number from 1 to 200', 'decided_limit');
@@ -82,7 +83,9 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   };
   const pending = split(d);
   const rows = pending.answer.map((r) => row(r));
-  const turn = rows.filter((r) => r.need !== 'alert' && r.need !== 'running');
+  const turn = [...rows.filter((r) => r.need !== 'alert' && r.need !== 'running'), ...loginRequests(d.sessions.values(), person)].sort(
+    (a, b) => b.last_at.localeCompare(a.last_at),
+  );
   const alerts = rows.filter((r) => r.need === 'alert');
   const running = rows.filter((r) => r.need === 'running');
   const put = pending.later.map((r) => row(r, r.later));

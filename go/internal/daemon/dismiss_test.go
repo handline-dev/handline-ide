@@ -10,7 +10,7 @@ import (
 // warning.dismiss, served by the daemon, hides the warning from requests.view: its warnings are the reads' own.
 func TestTheDaemonDismissesAWarningItHas(t *testing.T) {
 	d, c := startDoors(t, false)
-	if err := db.SetLoginNeed(d.db, "alpha", db.LoginNeed{Since: 100}); err != nil {
+	if err := db.SetLoginNeed(d.db, "alpha", db.LoginNeed{Since: 100, Unusable: "billing_error"}); err != nil {
 		t.Fatal(err)
 	}
 	has := func() bool {

@@ -3,6 +3,15 @@
 import type { Accepted, AccountRef, AgentRef, InputHolder, Later, MacAsk, NodeRef, PersonRef, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenHolder, ScreenSource } from './screen.ts';
 
+export type LoginNeed = {
+  /** The target machine's node id. */
+  machine: NodeRef;
+  /** The tool the agent runs, as account.add takes it. */
+  vendor: string;
+  /** The reader's accounts whose login would help, best first. Empty when the reader has no account of this tool to log in. */
+  accounts: AccountRef[];
+};
+
 /** The stored per-agent view; the daemon decided every field. */
 export type AgentView = {
   /** a<n>. */
@@ -196,15 +205,10 @@ export type AgentView = {
     /** Why, as a short label: `Pro plan: no Fable` when its plan cannot run the model (it, or another account of the same plan with usage credits off, had a turn of it refused), `No Fable without usage credits` when only its own refused turn says so. */
     why: string;
   }[];
-  /** Why the reader's own seat of this agent (another person's agent, which serves them on their accounts) cannot start; their message or task waits and never runs on another person's account. machine_off: the workspace's machine is not held; no_account: they have no account of the agent's vendor logged in on that machine, one added but not logged in counting as none (seat_login is the login that ends it); not_allowed: the workspace's accounts rule leaves out every account of theirs. null when it can start, or the row is no seat. Absent from a daemon that does not send it. */
+  /** Why the reader's own seat of this agent (another person's agent, which serves them on their accounts) cannot start; their message or task waits and never runs on another person's account. machine_off: the workspace's machine is not held; no_account: they have no account of the agent's vendor logged in on that machine, one added but not logged in counting as none (needs_login is the login that ends it); not_allowed: the workspace's accounts rule leaves out every account of theirs. null when it can start, or the row is no seat. Absent from a daemon that does not send it. */
   seat_wait?: ("machine_off" | "no_account" | "not_allowed") | null;
-  /** The login that ends a seat_wait of no_account; null on any other seat_wait. Absent from a daemon that does not send it. */
-  seat_login?: {
-    /** The vendor the agent runs, as account.add takes it. */
-    vendor: string;
-    /** The account of that vendor they already added, one the workspace's accounts rule allows, that is not logged in on that machine, for account.login; null when they have none, so account.add comes first. */
-    account: AccountRef | null;
-  } | null;
+  /** The login that would let the agent start on its workspace's machine. Null when a login alone would not help or the reader does not own the agent or seat. May be absent on older daemons. */
+  needs_login?: LoginNeed | null;
   /** The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none. */
   team?: number;
 };

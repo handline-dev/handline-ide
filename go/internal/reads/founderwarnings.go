@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
@@ -127,8 +128,46 @@ func (w founderWarning) about() map[string]any {
 	return map[string]any{"id": w.id, "title": w.title}
 }
 
-// loginWarnings is one row per account the login watch says wants a login or stands stalled, or whose agents have no other account
-// to go to (db.NoRoom), from their rows alone: a read asks no keychain. Each leaves when the daemon clears its rows.
+// keepLoginWarnings keeps a legacy login warning for a stalled account until an actionable login row covers it.
+func (e *Env) keepLoginWarnings(rooms map[string]db.NoRoom) error {
+	hasLegacyLogin := false
+	for _, room := range rooms {
+		hasLegacyLogin = hasLegacyLogin || room.Kind == "login"
+	}
+	if !hasLegacyLogin {
+		return nil
+	}
+	stalls, err := query(e.DB, `SELECT s.agent, s.account FROM agent_state s JOIN agents a ON s.agent = 'a' || a.id
+		JOIN accounts kept ON kept.name = s.account AND kept.owner = a.owner
+		WHERE a.owner = ? AND a.enabled = 1 AND s.state = 'STALLED' AND s.stall_kind = ?`, e.person(), string(verdict.StuckLogin))
+	if err != nil {
+		return err
+	}
+	groups, err := e.requestLoginGroups()
+	if err != nil {
+		return err
+	}
+	covered := map[string]bool{}
+	for _, group := range groups {
+		for _, agent := range group.stalled {
+			covered[agent] = true
+		}
+	}
+	uncovered := map[string]bool{}
+	for _, stall := range stalls {
+		if !covered[stall.str("agent")] {
+			uncovered[stall.str("account")] = true
+		}
+	}
+	for account, room := range rooms {
+		if room.Kind == "login" && !uncovered[account] {
+			delete(rooms, account)
+		}
+	}
+	return nil
+}
+
+// loginWarnings reads account stalls and usage warnings. Missing logins surface through the agents waiting for them.
 func (e *Env) loginWarnings() ([]founderWarning, error) {
 	rows, err := query(e.DB, "SELECT name, value FROM meta WHERE name LIKE ? ORDER BY name", db.LoginNeedPrefix+"%")
 	if err != nil {
@@ -138,10 +177,14 @@ func (e *Env) loginWarnings() ([]founderWarning, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := e.keepLoginWarnings(rooms); err != nil {
+		return nil, err
+	}
 	needs := map[string]db.LoginNeed{}
 	for _, r := range rows {
-		if need, ok := db.ReadLoginNeed(r.str("value")); ok {
-			needs[strings.TrimPrefix(r.str("name"), db.LoginNeedPrefix)] = need
+		account := strings.TrimPrefix(r.str("name"), db.LoginNeedPrefix)
+		if need, ok := db.ReadLoginNeed(r.str("value")); ok && (need.Unusable != "" || rooms[account].Kind == "login") {
+			needs[account] = need
 		}
 	}
 	accts := make([]string, 0, len(needs)+len(rooms))
@@ -176,7 +219,7 @@ func accountTrouble(label string, need db.LoginNeed, hasNeed bool, room db.NoRoo
 	switch {
 	case hasNeed && need.Unusable != "":
 		title = fmt.Sprintf("Account %s cannot be used: %s.", label, need.Unusable)
-	case hasNeed:
+	case room.Kind == "login":
 		title = fmt.Sprintf("Account %s needs a login.", label)
 	case room.Kind == "ended":
 		title = fmt.Sprintf("Account %s's subscription has ended.", label)

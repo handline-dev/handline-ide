@@ -46,7 +46,7 @@ export interface AgentFixture {
       | 'name'
       | 'held_on'
       | 'seat_wait'
-      | 'seat_login'
+      | 'needs_login'
       | 'screens'
       | 'workspace'
     >

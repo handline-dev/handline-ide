@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { AgentLook, OperationStarted } from './agents.ts';
+import type { AgentLook, LoginNeed, OperationStarted } from './agents.ts';
 import type { Attachment } from './chat.ts';
 import type { Accepted, AgentRef, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 
@@ -535,6 +535,16 @@ export interface TeamMethods {
   worktree?: "save" | "force";
   request_id: RequestId;
 }; result: Accepted };
+  "workspace.move.login_needs": { params: {
+  workspace: WorkspaceRef;
+  machine: NodeRef;
+}; result: {
+    needs: {
+      login_need: LoginNeed;
+      /** The workspace's agents whose start on the destination needs this login. */
+      agent_count: number;
+    }[];
+  } };
   "workspace.move": { params: {
   /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
   workspace: string;
@@ -673,6 +683,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "workspace.create": { role: "member", callers: null, write: true, since: 1 },
   "workspace.set": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.delete": { role: "owner", callers: null, write: true, since: 1 },
+  "workspace.move.login_needs": { role: "owner", callers: null, write: false, since: 1 },
   "workspace.move": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.rules": { role: "agent", callers: null, write: false, since: 1 },
   "workspace.rule.set": { role: "owner", callers: null, write: true, since: 1 },
@@ -688,10 +699,11 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes" | "team.cases"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.move.login_needs" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes" | "team.cases"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "people.list": {"resource": "people", "feed": "people"},
   "github.list": {"resource": "github", "feed": "people"},
   "workspaces.list": {"resource": "workspaces", "feed": "workspaces"},
+  "workspace.move.login_needs": false,
   "workspace.rules": false,
   "team.get": {"resource": "team", "feed": null},
   "proposal.list": {"resource": "proposals", "feed": "proposals"},

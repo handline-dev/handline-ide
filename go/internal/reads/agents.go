@@ -127,6 +127,9 @@ func (e *Env) agentsList(c *rpc.Conn, params map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if v["needs_login"] != nil && (person == "" || x.ids[shown].Owner != person) {
+			v["needs_login"] = nil
+		}
 		if shown != n {
 			v = seatViewAs(v, n, x.ids)
 		}
@@ -270,6 +273,9 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	maps.Copy(out, extra)
+	if person := viewer(c); out["needs_login"] != nil && (person == "" || x.ids[shown].Owner != person) {
+		out["needs_login"] = nil
+	}
 	if shown != name {
 		out = seatViewAs(out, name, x.ids)
 	}

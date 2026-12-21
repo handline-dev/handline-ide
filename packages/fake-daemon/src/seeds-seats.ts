@@ -16,7 +16,7 @@ const seatWait = (wait: 'no_account' | 'machine_off' | 'not_allowed') => (d: Fak
   const view = {
     ...own.fx.view,
     seat_wait: wait,
-    seat_login: wait === 'no_account' ? { vendor: 'claude', account: null } : null,
+    needs_login: wait === 'no_account' ? { machine: d.spaces.machineOf(AUD), vendor: 'claude', accounts: [] } : null,
     status: undefined,
     background: [],
   };

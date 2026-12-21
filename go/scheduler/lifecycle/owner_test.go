@@ -79,32 +79,37 @@ func TestAPersonsSeatRunsOnTheirAccountsOrSaysWhyItWaits(t *testing.T) {
 	if got := r.l.placed(seat); got != "a" {
 		t.Fatalf("Kim's seat on her own account, past the agent's pin to the owner's: %q", got)
 	}
-	if got, _ := r.l.SeatWait(seat, ""); got != "" {
+	if got, _ := seatStatus(r.l, seat, ""); got != "" {
 		t.Fatalf("Kim's seat can start, yet waits for %q", got)
 	}
-	if got, _ := r.l.SeatWait(seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
+	if got, _ := seatStatus(r.l, seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
 		t.Fatalf("on an offline machine: %q", got)
 	}
 	set("shop", team.RuleAccounts, []string{"b"})
 	if got, wait := r.l.placed(seat), seatWord(r, seat); got != "" || wait != SeatNotAllowed {
 		t.Fatalf("with the rule naming only the owner's account Kim's seat went on %q and waits for %q", got, wait)
 	}
-	if got, _ := r.l.SeatWait(seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
+	if got, _ := seatStatus(r.l, seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
 		t.Fatalf("an offline machine is told first: %q", got)
 	}
 	if _, err := r.l.Q.Exec("UPDATE accounts SET owner = 'p1'"); err != nil {
 		t.Fatal(err)
 	}
-	if got, wait := r.l.placed(seat), seatWord(r, seat); got != "" || wait != SeatNoAccount {
+	if got, wait := r.l.placed(seat), seatWord(r, seat); got != "" || wait != SeatNotAllowed {
 		t.Fatalf("with no account of Kim's her seat went on %q and waits for %q", got, wait)
 	}
-	if got, _ := r.l.SeatWait(shop, ""); got != "" {
+	if got, _ := seatStatus(r.l, shop, ""); got != "" {
 		t.Fatalf("the agent's own row is no seat: %q", got)
 	}
 }
 
+func seatStatus(l *Launcher, agent, held string) (string, *team.LoginNeed) {
+	node := l.machineOf(agent).node
+	return l.LoginStatus(agent, LoginTarget{Machine: node, Local: node == ""}, held)
+}
+
 func seatWord(r *launchRig, seat string) string {
-	why, _ := r.l.SeatWait(seat, "")
+	why, _ := seatStatus(r.l, seat, "")
 	return why
 }
 
@@ -132,7 +137,7 @@ func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T)
 	r.l.Ports.Vendors = toolVendors{pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "codex"}}, "codex"}
 	waits := func(when, why, account string) {
 		t.Helper()
-		got, login := r.l.SeatWait(seat, "")
+		got, login := seatStatus(r.l, seat, "")
 		if got != why {
 			t.Fatalf("%s: waits for %q, want %q", when, got, why)
 		}
@@ -143,8 +148,8 @@ func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T)
 			return
 		}
 		named := ""
-		if login != nil && login.Account != nil {
-			named = *login.Account
+		if login != nil && len(login.Accounts) != 0 {
+			named = login.Accounts[0]
 		}
 		if login == nil || login.Vendor != "codex" || named != account {
 			t.Fatalf("%s: the login is %+v of %q, want codex's %q", when, login, named, account)
@@ -162,6 +167,11 @@ func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T)
 	waits("one of another tool", SeatNoAccount, "")
 	own("'c'")
 	waits("added, not logged in", SeatNoAccount, "c")
+	usage := r.l.Ports.Usage
+	atLimit := 100
+	r.l.Ports.Usage = fakeUsage{by: map[string]AccountStatus{"c": {ShortTrusted: &atLimit}}}
+	waits("not logged in and at the usage limit", "", "")
+	r.l.Ports.Usage = usage
 	in["c"] = true
 	waits("logged in", "", "")
 	r.l.Ports.Devices = fakeDevices{"on": {seat: "box"}, "box": {"b": "/r/b"}}

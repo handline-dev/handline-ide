@@ -31,14 +31,14 @@ func TestASeatsViewFollowsItsPersonsLogin(t *testing.T) {
 	}
 	says := func(when, want string) { t.Helper(); seatSays(t, p, seat, when, want) }
 	p.RefreshView(seat)
-	says("none added", `["no_account", {"vendor": "claude", "account": null}]`)
+	says("none added", `["no_account", {"machine": "", "vendor": "claude", "accounts": []}]`)
 
 	if _, err := (team.Accounts{Home: p.home, Owner: "p2"}).Add("kims", "claude"); err != nil {
 		t.Fatal(err)
 	}
 	follow := func(account string) { p.RefreshSeatsOn(account); p.seats.Wait() }
 	follow("kims")
-	const waiting = `["no_account", {"vendor": "claude", "account": "kims"}]`
+	const waiting = `["no_account", {"machine": "", "vendor": "claude", "accounts": ["kims"]}]`
 	says("added", waiting)
 
 	claude := filepath.Join(t.TempDir(), "claude")
@@ -81,13 +81,7 @@ func TestASeatsViewFollowsItsPersonsLogin(t *testing.T) {
 
 // A member's seat on a runner that is up waits for an account until a heartbeat names theirs logged in there, not for the machine.
 func TestASeatOnARunnerWaitsForALoginThere(t *testing.T) {
-	var reg *nodes.Registry
-	p, home := rigWith(t, func(c *Config) {
-		reg = nodes.New(c.DB, c.Home)
-		reg.Self, reg.Version = "m0", "v1"
-		reg.Placer = &placement.Placer{DB: c.DB, Reg: reg}
-		c.Nodes = reg
-	})
+	p, home, reg := runnerLoginRig(t)
 	bob := teamtest.Key(t, home, "bob")
 	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 1), ('r1', 2, 1)",
@@ -116,16 +110,16 @@ func TestASeatOnARunnerWaitsForALoginThere(t *testing.T) {
 	p.RefreshView(seat)
 	seatSays(t, p, seat, "the runner not heard from", `["machine_off", null]`)
 	hear()
-	seatSays(t, p, seat, "not logged in there", `["no_account", {"vendor": "claude", "account": "kims"}]`)
+	seatSays(t, p, seat, "not logged in there", `["no_account", {"machine": "r1", "vendor": "claude", "accounts": ["kims"]}]`)
 	hear(runner.BeatAccount{Name: "kims", Email: "kim@example.com", Dir: "accounts/kims/.claude"})
 	seatSays(t, p, seat, "logged in there", `[null, null]`)
 }
 
-// seatSays fails unless seat's stored view has want as its seat_wait and seat_login.
+// seatSays fails unless seat's stored view has want as its seat_wait and needs_login.
 func seatSays(t *testing.T, p *Parts, seat, when, want string) {
 	t.Helper()
 	var raw string
-	if err := p.db.QueryRow("SELECT json_array(json_extract(view, '$.seat_wait'), json_extract(view, '$.seat_login')) FROM agent_view WHERE agent = ?", seat).Scan(&raw); err != nil {
+	if err := p.db.QueryRow("SELECT json_array(json_extract(view, '$.seat_wait'), json_extract(view, '$.needs_login')) FROM agent_view WHERE agent = ?", seat).Scan(&raw); err != nil {
 		t.Fatalf("%s: %v", when, err)
 	}
 	var got, wanted any
@@ -133,6 +127,18 @@ func seatSays(t *testing.T, p *Parts, seat, when, want string) {
 		t.Fatalf("%s: %s", when, raw)
 	}
 	if !reflect.DeepEqual(got, wanted) {
-		t.Fatalf("%s: seat_wait and seat_login are %v, want %v", when, got, wanted)
+		t.Fatalf("%s: seat_wait and needs_login are %v, want %v", when, got, wanted)
 	}
+}
+
+func runnerLoginRig(t *testing.T) (*Parts, string, *nodes.Registry) {
+	t.Helper()
+	var reg *nodes.Registry
+	p, home := rigWith(t, func(c *Config) {
+		reg = nodes.New(c.DB, c.Home)
+		reg.Self, reg.Version = "m0", "v1"
+		reg.Placer = &placement.Placer{DB: c.DB, Reg: reg}
+		c.Nodes = reg
+	})
+	return p, home, reg
 }

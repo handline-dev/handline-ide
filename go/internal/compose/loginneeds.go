@@ -1,0 +1,137 @@
+package compose
+
+import (
+	"slices"
+
+	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/scheduler/lifecycle"
+	"github.com/handline/handline/go/scheduler/loadgate"
+	"github.com/handline/handline/go/scheduler/pause"
+)
+
+func (p *Parts) loginTarget(cfg Config, agent string) (lifecycle.LoginTarget, string) {
+	_, held := pause.StartsHeld(p.db, nowOf(cfg.Now)())
+	machine := ""
+	if cfg.Nodes != nil {
+		machine = cfg.Nodes.Self
+	}
+	if placer, ok := placerOf(cfg); ok {
+		machine = placer.Machine(agent)
+		if held == "" || held == pause.NoDeviceOn {
+			held = placer.HeldByMachine(agent)
+			if loadgate.IsBusy(held) && p.LC.Gate.Passed(agent) {
+				held = ""
+			}
+		}
+	}
+	if held == "" && cfg.Nodes != nil {
+		if why := cfg.Nodes.Takes(machine); why != "" {
+			held = pause.MachineHeld(why)
+		} else if !p.hasLoginTool(cfg, machine, agent) {
+			held = pause.MachineHeld("the tool is not installed")
+		}
+	}
+	return lifecycle.LoginTarget{Machine: machine, Local: cfg.Nodes == nil || machine == cfg.Nodes.Self}, held
+}
+
+func (p *Parts) hasLoginTool(cfg Config, machine, agent string) bool {
+	if cfg.Nodes == nil {
+		return true
+	}
+	beat, _, heard := cfg.Nodes.Heard(machine)
+	if !heard {
+		return machine == cfg.Nodes.Self
+	}
+	return slices.Contains(beat.Has.CLIs, p.LC.Launch.Ports.Vendors.AgentVendor(agent))
+}
+
+func (p *Parts) expiredLogin(cfg Config, agent, account string) bool {
+	if account == "" {
+		return false
+	}
+	if cfg.Nodes != nil {
+		if node := cfg.Nodes.DeviceOf(agent); node != "" {
+			return cfg.Nodes.AccountLoginFailed(node, account)
+		}
+	}
+	return (team.Accounts{Home: cfg.Home}).Stalled(account).LoginExpired()
+}
+
+// loginStart identifies starts and failed sessions where a login can help. A failed session can still have its terminal.
+func (p *Parts) loginStart(cfg Config, agent string, row *db.AgentState) (required string, eligible bool, err error) {
+	if row != nil {
+		switch {
+		case row.State == states.Stalled && verdict.ParseStuckKind(row.StallKind.String) == verdict.StuckLogin:
+			required = row.Account.String
+			if !p.expiredLogin(cfg, agent, required) {
+				return "", false, nil
+			}
+		case row.Terminal.String != "" || !states.Evaluated[row.State]:
+			return "", false, nil
+		}
+	}
+	handoff, err := db.InFlightFor(p.db, agent)
+	return required, err == nil && handoff == nil, err
+}
+
+func (p *Parts) loginStatus(cfg Config, agent string, row *db.AgentState) (string, *team.LoginNeed) {
+	required, eligible, err := p.loginStart(cfg, agent, row)
+	if err != nil || !eligible {
+		return "", nil
+	}
+	target, held := p.loginTarget(cfg, agent)
+	target.Required = required
+	return p.LC.Launch.LoginStatus(agent, target, held)
+}
+
+func (p *Parts) pendingLoginTarget(cfg Config, agent string) (lifecycle.LoginTarget, bool, error) {
+	row, err := db.GetAgentState(p.db, agent)
+	if err != nil {
+		return lifecycle.LoginTarget{}, false, err
+	}
+	required, eligible, err := p.loginStart(cfg, agent, row)
+	if err != nil || !eligible {
+		return lifecycle.LoginTarget{}, false, err
+	}
+	target, held := p.loginTarget(cfg, agent)
+	target.Required = required
+	if held != "" || required != "" && !target.Local {
+		return target, held == "", nil
+	}
+	waiting, err := p.LC.Manager.WaitingFor(agent)
+	if err == nil && !waiting && required != "" {
+		waiting, err = db.CurrentTaskStillAsking(p.db, agent)
+	}
+	if err != nil || !waiting {
+		return lifecycle.LoginTarget{}, false, err
+	}
+	return target, true, nil
+}
+
+// LoginNeedFor serves the account part of a prepared start or a workspace move.
+func (p *Parts) LoginNeedFor(cfg Config, agent, person, destination string) (*team.LoginNeed, string, error) {
+	if p.LC == nil {
+		return nil, "", nil
+	}
+	var target lifecycle.LoginTarget
+	if destination == "" {
+		waiting, eligible, err := p.pendingLoginTarget(cfg, agent)
+		if err != nil || !eligible {
+			return nil, "", err
+		}
+		target = waiting
+	} else {
+		if cfg.Nodes == nil || cfg.Nodes.Takes(destination) != "" || !p.hasLoginTool(cfg, destination, agent) {
+			return nil, "", nil
+		}
+		target = lifecycle.LoginTarget{Machine: destination, Local: destination == cfg.Nodes.Self}
+	}
+	need, _ := p.LC.Launch.LoginNeededOn(agent, person, target)
+	if need == nil {
+		return nil, "", nil
+	}
+	return need, p.LC.Launch.PinOf(agent), nil
+}

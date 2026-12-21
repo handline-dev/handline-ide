@@ -103,3 +103,25 @@ func TestAgentReadsCarryTheCallersOwnLastWordAndSeen(t *testing.T) {
 	}
 	check("agent.get", one.(map[string]any))
 }
+
+func TestAnAgentLoginNeedIsRedactedForOtherPeopleAndAgentSubscribers(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	logged := &stream.Event{Topic: "agents", Type: "agent.changed", Agent: &bob,
+		Data: json.RawMessage(`{"owner":"p1","needs_login":{"machine":"runner","vendor":"claude","accounts":["primary"]}}`)}
+	if e.EventFor("p1", logged) != nil {
+		t.Fatal("the owner should receive the original need")
+	}
+	for _, person := range []string{"p2", ""} {
+		mine := e.EventFor(person, logged)
+		if mine == nil {
+			t.Fatalf("viewer %q would receive the original event", person)
+		}
+		row, ok := decoded(mine)
+		if !ok || row["needs_login"] != nil {
+			t.Fatalf("viewer %q got %s", person, mine.Data)
+		}
+	}
+}

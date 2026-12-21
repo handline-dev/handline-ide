@@ -18,6 +18,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/homeinit"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/compose"
 	"github.com/handline/handline/go/internal/daemon"
 	"github.com/handline/handline/go/internal/housekeeping"
@@ -100,6 +101,9 @@ func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 	}
 	cfg.OnPrompts = parts.SetPrompts
 	cfg.Held, cfg.Tools = parts.HeldPorts, parts.UsableTools
+	cfg.LoginNeedFor = func(agent, person, target string) (*team.LoginNeed, string, error) {
+		return parts.LoginNeedFor(*ccfg, agent, person, target)
+	}
 }
 
 // shareLoad has the daemon and the agent views read one process tracker: the daemon serves its load, the views carry its servers, and

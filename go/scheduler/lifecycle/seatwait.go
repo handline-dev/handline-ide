@@ -4,68 +4,133 @@ import (
 	"slices"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
-// Why a person's seat cannot start (AgentView.seat_wait): its person's say or task waits for it, and never runs on another person's
-// account.
 const (
-	SeatMachineOff = "machine_off" // the workspace's machine is not held
-	SeatNoAccount  = "no_account"  // its person has no account of the agent's vendor logged in on its machine
-	SeatNotAllowed = "not_allowed" // the workspace's accounts rule leaves out every account of theirs
+	SeatMachineOff = "machine_off"
+	SeatNoAccount  = "no_account"
+	SeatNotAllowed = "not_allowed"
 )
 
-// SeatLogin is the login that ends a SeatNoAccount wait (AgentView.seat_login): an account of Vendor, Account when its person already added
-// one, nil when they have none to log in.
-type SeatLogin struct {
-	Vendor  string  `json:"vendor"`
-	Account *string `json:"account"`
+// LoginTarget is the machine to evaluate. Required is the account an expired session must log back into.
+type LoginTarget struct {
+	Machine  string
+	Local    bool
+	Required string
 }
 
-// SeatWait is why agent, a person's seat, cannot start: SeatMachineOff while held, why its machine cannot take it whatever is logged in
-// there (pause.MachineWhy), told first since an offline runner reports no accounts; else SeatNotAllowed, or SeatNoAccount with the login
-// that ends it, when its person's accounts cannot run it. "" when it can start, or agent is no person's seat.
-func (l *Launcher) SeatWait(agent, held string) (string, *SeatLogin) {
-	_, person, err := paths.PersonSeat(l.Q, paths.AgentKey(l.Home, agent))
-	if err != nil || person == "" {
-		return "", nil
+// LoginNeededOn reads account eligibility for a prospective launch, including when the target machine has no workspace.
+func (l *Launcher) LoginNeededOn(agent, person string, destination LoginTarget) (*team.LoginNeed, bool) {
+	node := destination.Machine
+	if destination.Local {
+		node = ""
 	}
-	if pause.MachineWhy(held) != "" {
-		return SeatMachineOff, nil
+	target := l.machineAt(node)
+	if destination.Local && l.Ports.OwnLogins != nil {
+		target.logins = l.Ports.OwnLogins()
+	}
+	if node != "" && target.dirs == nil {
+		return nil, false
 	}
 	mine, err := team.AccountsOf(l.Q, person)
 	if err != nil {
-		return "", nil
+		return nil, false
 	}
 	vendor := l.Ports.Vendors.AgentVendor(agent)
-	var named, leftOut []string // theirs, by the workspace's accounts rule
+	if _, available := team.WebLoginArgv(vendor); !available {
+		return nil, false
+	}
 	allowed, _ := l.accountsRule(agent)
-	for _, a := range paths.ListAccounts(l.Home) {
-		if !mine[a] || l.Ports.Vendors.AccountVendor(a) != vendor {
+	pin := l.PinOf(agent)
+	if destination.Required != "" && pin != "" && destination.Required != pin {
+		return nil, false
+	}
+	required := destination.Required
+	if required == "" {
+		required = pin
+	}
+	refused := l.modelRefused(agent)
+	out := &team.LoginNeed{Machine: destination.Machine, Vendor: vendor, Accounts: []string{}}
+	hasVendor, allowedVendor := false, false
+	for _, account := range paths.ListAccounts(l.Home) {
+		if !mine[account] || l.Ports.Vendors.AccountVendor(account) != vendor {
 			continue
 		}
-		if allowed == nil || slices.Contains(allowed, a) {
-			named = append(named, a)
-		} else {
-			leftOut = append(leftOut, a)
+		hasVendor = true
+		if (required != "" && required != account) || (allowed != nil && !slices.Contains(allowed, account)) {
+			continue
+		}
+		allowedVendor = true
+		if l.loggedInOn(target, account) {
+			return nil, false
+		}
+		if isRefused(refused, account) || !l.fitsAfterLogin(agent, account, vendor, pin) {
+			continue
+		}
+		out.Accounts = append(out.Accounts, account)
+	}
+	if len(out.Accounts) == 0 && (required != "" || allowed != nil || hasVendor) {
+		return nil, allowed != nil && !allowedVendor
+	}
+	if len(out.Accounts) > 1 {
+		best := l.Ports.Usage.PickAccount(out.Accounts, agent)
+		if index := slices.Index(out.Accounts, best); index > 0 {
+			copy(out.Accounts[1:index+1], out.Accounts[:index])
+			out.Accounts[0] = best
 		}
 	}
-	if len(named) == 0 && len(leftOut) > 0 { // logging one in would not start it
-		return SeatNotAllowed, nil
+	return out, false
+}
+
+// fitsAfterLogin checks the account gates that would remain after its login.
+func (l *Launcher) fitsAfterLogin(agent, account, vendor, pin string) bool {
+	if paths.Removing(l.Home, account) {
+		return false
 	}
-	m := l.machineOf(agent)
-	if m.node != "" && m.dirs == nil { // its session is on a runner not heard from yet: held_on says so
+	status := l.Ports.Usage.Read(account)
+	if status.Paused || (pin == "" || !status.Unmetered) && !l.Ports.Usage.Admit(account, agent, vendor).Fits {
+		return false
+	}
+	stall := (team.Accounts{Home: l.Home}).Stalled(account)
+	return stall == nil || stall.LoginExpired()
+}
+
+// LoginStatus is the login and seat state for the agent on its own machine.
+func (l *Launcher) LoginStatus(agent string, destination LoginTarget, held string) (string, *team.LoginNeed) {
+	key := paths.AgentKey(l.Home, agent)
+	_, person, err := paths.PersonSeat(l.Q, key)
+	if err != nil {
 		return "", nil
 	}
-	for _, a := range named {
-		if l.loggedInOn(m, a) {
+	seat := person != ""
+	if held != "" {
+		if seat && pause.MachineWhy(held) != "" {
+			return SeatMachineOff, nil
+		}
+		return "", nil
+	}
+	if !seat {
+		if actor.KindOf(key) != actor.Agent {
+			return "", nil
+		}
+		person, err = addr.OwnerOf(l.Q, key)
+		if err != nil {
 			return "", nil
 		}
 	}
-	login := &SeatLogin{Vendor: vendor}
-	if len(named) > 0 {
-		login.Account = &named[0]
+	if !actor.IsPerson(person) {
+		return "", nil
 	}
-	return SeatNoAccount, login
+	need, excluded := l.LoginNeededOn(agent, person, destination)
+	switch {
+	case seat && excluded:
+		return SeatNotAllowed, nil
+	case seat && need != nil:
+		return SeatNoAccount, need
+	}
+	return "", need
 }

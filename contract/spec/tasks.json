@@ -2364,9 +2364,10 @@
        "prompt",
        "proposal",
        "machine",
-       "macos"
+       "macos",
+       "login"
       ],
-      "description": "What the row was made from, as ForYouItem.kind: with id it names the item for NavPrefs.later. A row of a task that holds several takes the one kind says. Absent from a daemon that does not send it."
+      "description": "What the row was made from. A login row follows waiting agents. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it."
      },
      "id": {
       "type": "string",
@@ -2435,6 +2436,18 @@
        }
       ],
       "description": "Source prompt only: the prompt the row is, as ForYouItem.prompt. title stays its command, tool or reason in one line. Absent from a daemon that does not send it."
+     },
+     "login_need": {
+      "$ref": "#/components/schemas/LoginNeed",
+      "description": "The login requested by a row whose source is login."
+     },
+     "agents": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "x-ref": "agent"
+      },
+      "description": "Agents with work waiting for this login, for a row whose source is login."
      },
      "macos": {
       "allOf": [

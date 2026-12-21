@@ -2,6 +2,7 @@
 // master's), a server Off, a Mac on another build, a Mac offline since a while ago, and another Mac Off. The master's own Mac stays first,
 // with the seeded phones after.
 import type { FakeDaemon } from '#src/daemon.ts';
+import { LOGIN_SEEDS } from '#src/seeds-logins.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { holdPlaced } from '#src/heldon.ts';
 import { newSession } from '#src/session.ts';
@@ -35,7 +36,10 @@ const notInRule = () =>
 /** The ones `all` leaves out: each is a board of its own. */
 export const DEVICE_BY_NAME = ['cluster3', 'owner-update'];
 
+export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
+
 export const DEVICE_SEEDS: Record<string, Seed> = {
+  ...LOGIN_SEEDS,
   /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
   'machine-hold': (d) => {
     DEVICE_SEEDS.devices(d);

@@ -294,6 +294,20 @@ func (r *Registry) Accounts(node string) map[string]string {
 	return out
 }
 
+// AccountLoginFailed reports a refused login for a board account in the runner's newest heartbeat.
+func (r *Registry) AccountLoginFailed(node, account string) bool {
+	r.mu.Lock()
+	heartbeat := r.beats[node]
+	r.mu.Unlock()
+	accounts := heartbeat.live(r.accountKeys())
+	for _, reported := range heartbeat.beat.Accounts {
+		if reported.LoginFailed && accounts[reported.Name] == account {
+			return true
+		}
+	}
+	return false
+}
+
 // loginsMoved tells LoginMoved each board account logged in on a runner in only one of before and now (Accounts).
 func (r *Registry) loginsMoved(before, now map[string]string) {
 	if r.LoginMoved == nil {

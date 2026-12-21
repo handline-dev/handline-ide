@@ -25,6 +25,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.create` | member | yes | `name?`, `folder?`, `folders?`, `setups?`, `machine?`, `account?`, `role?`, `base?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create workspace |
 | `workspace.set` | owner | yes | `workspace`, `name?`, `add_folder?`, `remove_folder?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | authored: rename workspace |
 | `workspace.delete` | owner | yes | `workspace`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, dirty, worktree | decided: delete workspace |
+| `workspace.move.login_needs` | owner |  | `workspace`, `machine` | `{needs}` | `not_found`, `bad_request` |  | not cached |
 | `workspace.move` | owner | yes | `workspace`, `machine`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
 | `workspace.rule.set` | owner | yes | `workspace?`, `key`, `value`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: set workspace rule |
@@ -117,6 +118,10 @@ Rename a workspace, add a folder to it or take one away. Its icon, tint and sess
 ### `workspace.delete`
 
 Delete a workspace: each of its agents is retired as agent.retire retires one, its lead last, and the workspace goes with its last agent. The project folder is never touched. An agent with a session running is handled as agent.retire handles one: a session at its prompt is closed at once, and a turn running is waited for to end (a turn is never cut), up to 10 minutes; one still in a turn then refuses the call (gate state) and nothing is deleted. Nothing is done when any agent has an agent of another workspace under it (gate state), a worktree holds work with no worktree answer (gate dirty, every agent's in worktrees), or a worktree cannot go (gate worktree). While it runs, agent.create and the session methods in the workspace are refused (gate state), all but session.stop and session.interrupt, which only end a session or a turn, and it is refused while one of them is under way. Git or the disk failing part way puts back every retire before it, but not a worktree already removed; the call is refused (gate state) naming the step. Owner only.
+
+### `workspace.move.login_needs`
+
+Read the AI logins the caller's agents would need on a workspace's destination device.
 
 ### `workspace.move`
 
