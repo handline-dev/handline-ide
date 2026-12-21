@@ -261,7 +261,7 @@ export function statusReply({
   missing = [],
   vendors = [],
   health = null,
-  week,
+  weeks,
 }: {
   sessions: Map<string, Session>;
   unread: number;
@@ -273,7 +273,7 @@ export function statusReply({
   missing?: readonly { tool: string; fix: string }[];
   vendors?: readonly { vendor: string; binary: string; installed: boolean; fix: string }[];
   health?: object | null;
-  week: { weeks: NonNullable<DaemonStatus['weeks']>; left: number | null };
+  weeks: NonNullable<DaemonStatus['weeks']>;
 }) {
   const by_state: Record<string, number> = {};
   for (const s of sessions.values()) by_state[s.state] = (by_state[s.state] ?? 0) + 1;
@@ -290,9 +290,7 @@ export function statusReply({
     inbox: { unread },
     resources: fakeResources(sessions, startedAt),
     keep_awake: { mode: keepAwake, held, ...(held ? { since: startedAt } : {}) },
-    week_left_pct: week.left,
-    week_short: week.weeks.some((w) => w.short),
-    weeks: week.weeks,
+    weeks,
     ...(needs.length ? { needs_you: [...needs] } : {}),
     ...(paused ? { paused } : {}),
     starts_held: startsHeld,

@@ -79,7 +79,7 @@ describe('unusedAtResets', () => {
   const of = (...forecasts: (ReturnType<typeof f> | null)[]) => ({
     now: o.now,
     future,
-    budget: { week_usd: 60 } as Outlook['budget'],
+    budget: { week_usd: 60 },
     by_account: forecasts.map((forecast, i) => ({ ...by, account: `a${i}`, forecast })),
   });
   it('marks each loss from 10% on the line just before its reset, sized by the shared budget, and sums them by the last reset', () => {

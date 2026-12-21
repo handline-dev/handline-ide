@@ -4,7 +4,7 @@
 import type { Outlook, Timestamp, WeekBudget } from '@handline/contract';
 
 const WEEK = 12 / 52;
-type Extra = NonNullable<Outlook['budget']>['accounts'][number]['extra'];
+type Extra = WeekBudget['accounts'][number]['extra'];
 const ROWS: [account: string, plan: string, fee: number, used: number, five: boolean, extra: Extra][] = [
   ['alpha', 'Pro', 20, 62, true, { on: true, cap: 50, spent: 14.5, currency: 'USD' }],
   ['beta', 'Pro', 20, 30, true, { on: true, cap: null, spent: 0, currency: 'USD' }],

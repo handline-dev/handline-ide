@@ -88,7 +88,10 @@ test('setting.set at an account refuses a value Go refuses as bad_request, and k
   await client.call('setting.set', { account: 'alpha', key: 'plan_fee', value: 20.5, request_id: 'f1' });
   assert.equal(daemon.accounts.planFee('alpha'), 20.5);
   const outlook = await client.call('stats.outlook', { range: '7d' });
-  assert.equal(outlook.budget?.accounts.find((a) => a.account === 'alpha')?.fee_usd, 20.5);
+  assert.equal(
+    outlook.by_vendor?.find((vendor) => vendor.vendor === 'claude')?.budget.accounts.find((a) => a.account === 'alpha')?.fee_usd,
+    20.5,
+  );
   await client.call('setting.set', { account: 'alpha', key: 'plan_fee', reset: true, request_id: 'f2' });
   assert.equal(daemon.accounts.planFee('alpha'), null);
   client.close();

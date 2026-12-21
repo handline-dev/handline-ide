@@ -29,7 +29,7 @@ const iso = (t: number): Timestamp => new Date(t).toISOString();
 const readAt = (a: Account, now: number): number | null => (a.weekly ? now - (a.age_s ?? 0) * 1000 : null);
 
 /** The accounts' budget rows; none for a tool that reports no usage. */
-export const rowsOf = (accounts: Account[], now: number): BudgetRow[] =>
+const rowsOf = (accounts: Account[], now: number): BudgetRow[] =>
   accounts
     .filter((a) => a.vendor === 'codex')
     .map((a) => {

@@ -1,7 +1,5 @@
 // Usage in plan money: each account's weekly budget is its monthly fee x 12 / 52, and what is used of it is its week percent of that. Pure.
-import type { Outlook } from '@handline/client';
-
-type Budget = NonNullable<Outlook['budget']>;
+import type { WeekBudget } from '@handline/client';
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
@@ -12,14 +10,14 @@ export function budgetLeftWords(b: { week_usd: number; left_usd: number | null }
 }
 
 /** The weekly budget of each account, by name, for turning a week percent into plan money. */
-export const weekBudgets = (b: Pick<Budget, 'accounts'> | null | undefined): Map<string, number> =>
+export const weekBudgets = (b: Pick<WeekBudget, 'accounts'> | null | undefined): Map<string, number> =>
   new Map((b?.accounts ?? []).map((a) => [a.account, a.week_usd]));
 
 /** An agent's plan money on an account: its share of the week times the account's weekly budget; 0 with no share or no budget. */
 export const planUsd = (weekPct: number | null, weekUsd: number | undefined): number =>
   weekPct === null || !weekUsd ? 0 : (weekPct / 100) * weekUsd;
 
-type Extra = NonNullable<Budget['accounts'][number]['extra']>;
+type Extra = NonNullable<WeekBudget['accounts'][number]['extra']>;
 
 /** An amount in its currency: "$12.40" for dollars, "12.40 EUR" otherwise. */
 const money = (n: number, currency: string | null) => (!currency || currency === 'USD' ? usd(n) : `${n.toFixed(2)} ${currency}`);

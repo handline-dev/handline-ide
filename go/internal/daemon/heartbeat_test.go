@@ -395,10 +395,13 @@ func extraInOutlook(t *testing.T, d *Daemon, acct string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range got.(map[string]any)["budget"].(map[string]any)["accounts"].([]any) {
-		if m := a.(map[string]any); m["account"] == acct {
-			x, _ := m["extra"].(map[string]any)
-			return x
+	for _, row := range got.(map[string]any)["by_vendor"].([]any) {
+		budget := row.(map[string]any)["budget"].(map[string]any)
+		for _, a := range budget["accounts"].([]any) {
+			if m := a.(map[string]any); m["account"] == acct {
+				x, _ := m["extra"].(map[string]any)
+				return x
+			}
 		}
 	}
 	t.Fatalf("no budget row for %s", acct)

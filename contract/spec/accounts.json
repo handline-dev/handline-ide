@@ -916,7 +916,7 @@
         "left_pct"
        ]
       },
-      "description": "As Outlook `past`, over this vendor's accounts only. An account with no reading is not in it."
+      "description": "What usage samples recorded, oldest first. Only this vendor's accounts with a reading count."
      },
      "future": {
       "type": "array",
@@ -943,7 +943,7 @@
         "left_pct"
        ]
       },
-      "description": "The guess for the week ahead, over this vendor's accounts only: they go on at what they used together over the last 3 days, in plan money (in weeks when none has a budget), the one whose week resets first spent first, since only a person moves an agent to another vendor's account. Its points, its 0 and an account that cannot be used go as Outlook `future` says. The first point at 0 is when this vendor's accounts run out."
+      "description": "The guess for the week ahead for this vendor. It carries on at the pace of the last 3 days, measured in plan money (in weeks when none has a budget), spending first from the account whose week resets first. Each week is whole again at its reset. There is a point just past now, every 1 h 45 min, and where needed at run-out and a second before and at a reset. The first point at 0 marks when this vendor's accounts run out, and the line stays there until the next reset. The 5-hour limits can slow actual use. A stale reading still counts. An account with no plan budget counts only when none has one. An unusable account counts as 0 ahead. Kept apart from `past`."
      },
      "trace": {
       "type": "array",
@@ -971,7 +971,7 @@
         "left"
        ]
       },
-      "description": "As Outlook `trace`, over this vendor's accounts only. For a vendor with `readings` it is level between two of them, but for a reset or an account that cannot be used."
+      "description": "The vendor's weekly windows together, weighed as `past` is, from the span's start to now. A reset is a vertical step of the account's share. For a vendor with `readings` the line is level between readings, except at a reset or when an account cannot be used."
      },
      "readings": {
       "type": "array",
@@ -1036,64 +1036,6 @@
      },
      "now": {
       "$ref": "#/components/schemas/Timestamp"
-     },
-     "accounts": {
-      "type": "integer",
-      "description": "How many accounts have a reading."
-     },
-     "past": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "properties": {
-        "at": {
-         "$ref": "#/components/schemas/Timestamp"
-        },
-        "left_pct": {
-         "oneOf": [
-          {
-           "type": "number",
-           "description": "Percent of the week left, averaged over the accounts that have a reading at that time, each weighed by its weekly plan budget as budget.left_pct is (alike when no account has one); an account that could not be used then (its login gone or expired) counts as 0."
-          },
-          {
-           "type": "null"
-          }
-         ]
-        }
-       },
-       "required": [
-        "at",
-        "left_pct"
-       ]
-      },
-      "description": "What usage samples recorded, oldest first."
-     },
-     "future": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "properties": {
-        "at": {
-         "$ref": "#/components/schemas/Timestamp"
-        },
-        "left_pct": {
-         "oneOf": [
-          {
-           "type": "number",
-           "description": "Percent of the week left, averaged over the accounts that have a reading at that time, each weighed by its weekly plan budget as budget.left_pct is (alike when no account has one); an account that could not be used then (its login gone or expired) counts as 0."
-          },
-          {
-           "type": "null"
-          }
-         ]
-        }
-       },
-       "required": [
-        "at",
-        "left_pct"
-       ]
-      },
-      "description": "A guess for the week ahead. Each vendor's accounts go as its `by_vendor` future has them, weighed together; a week that resets is whole again. When nothing is left the line stays at 0 until the next reset. It has a point just past now, one every 1 h 45 min and, where a line between those would miss it, at each account's run-out and a second before and at each weekly reset, so the first point at 0 is when the accounts together run out. The 5-hour limits, which can slow the real use, are not in it. An account whose last reading is stale counts from that reading; one with no plan budget beside accounts with one is not in it. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it."
      },
      "runway": {
       "type": "array",
@@ -1190,14 +1132,7 @@
         "fracs"
        ]
       },
-      "description": "What each agent used on each machine over the last `range` (the span of `past`), largest cost first, ties by name then machine; plan money of a week's rise with no priced call comes last as a row of (unattributed) with no tokens. Absent from a daemon that does not send it."
-     },
-     "overlay": {
-      "type": "array",
-      "items": {
-       "type": "number"
-      },
-      "description": "Only with `agent`: the points of the combined week the pick had used by each time of `past`, one number per `past` entry in the same order: its cost share of each account times what that account had used so far, averaged over the accounts as `past` is. Empty when the pick used nothing in the span or is not an agent or group. Absent from a daemon that does not send it."
+      "description": "What each agent used on each machine over the last `range`, largest cost first, ties by name then machine; plan money of a week's rise with no priced call comes last as a row of (unattributed) with no tokens. Absent from a daemon that does not send it."
      },
      "by_account": {
       "type": "array",
@@ -1460,38 +1395,6 @@
      "plan_cost_per_day": {
       "$ref": "#/components/schemas/PlanDayCosts"
      },
-     "budget": {
-      "$ref": "#/components/schemas/WeekBudget",
-      "description": "Every vendor's accounts in one total. Absent from a daemon that does not send it."
-     },
-     "trace": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "additionalProperties": false,
-       "properties": {
-        "at": {
-         "$ref": "#/components/schemas/Timestamp"
-        },
-        "left": {
-         "oneOf": [
-          {
-           "type": "number",
-           "description": "Percent left."
-          },
-          {
-           "type": "null"
-          }
-         ]
-        }
-       },
-       "required": [
-        "at",
-        "left"
-       ]
-      },
-      "description": "The accounts' weekly windows together, weighed as `past` is, from the span's start to now as a chart line drawn as `by_account` five_trace is: one account's reset is a vertical step of its weight's share."
-     },
      "by_vendor": {
       "type": "array",
       "items": {
@@ -1503,12 +1406,8 @@
     "required": [
      "range",
      "now",
-     "accounts",
-     "past",
-     "future",
      "runway",
-     "cost_per_day",
-     "trace"
+     "cost_per_day"
     ]
    },
    "DayCosts": {
@@ -3015,7 +2914,7 @@
   },
   {
    "name": "stats.outlook",
-   "summary": "The week left of the accounts together, recorded and guessed, each account's runway, and what the agents cost per day.",
+   "summary": "The week left for each vendor, recorded and guessed, each account's runway, and what the agents cost per day.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3032,14 +2931,6 @@
        "30d"
       ],
       "description": "Headroom: that long back and as long ahead. Cost per day: the last that many days (under 1 day counts as 1)."
-     }
-    },
-    {
-     "name": "agent",
-     "required": false,
-     "schema": {
-      "$ref": "#/components/schemas/Who",
-      "description": "Also give `overlay` for this pick: an agent, the key of a row of the agents table a client draws. It rides on this call and not on a method of its own because the curve is read against `past` and must be sampled at the same moment as it; one pick costs one array, not one per agent."
      }
     }
    ],

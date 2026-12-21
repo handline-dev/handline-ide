@@ -60,7 +60,7 @@ var specMethods = []SpecMethod{
 	{Name: "spend.week", Role: "agent", Write: false, Since: 1, Callers: []string{"agent", "owner"}, Params: []SpecParam{}, Result: "SpendWeek"},
 	{Name: "report.day", Role: "agent", Write: false, Since: 1, Callers: []string{"agent", "owner"}, Params: []SpecParam{{Name: "day", Type: "string", Required: false}}, Result: "DayReport"},
 	{Name: "report.numbers", Role: "agent", Write: false, Since: 1, Callers: []string{"agent", "owner"}, Params: []SpecParam{{Name: "days", Type: "json.Number", Required: true}}, Result: "ReportNumbers"},
-	{Name: "stats.outlook", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "range", Type: "string", Required: true}, {Name: "agent", Type: "string", Required: false, Who: true}}, Result: "Outlook"},
+	{Name: "stats.outlook", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "range", Type: "string", Required: true}}, Result: "Outlook"},
 	{Name: "agents.list", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "status", Type: "bool", Required: false}}, Result: ""},
 	{Name: "agent.get", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}}, Result: ""},
 	{Name: "agent.options", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: false, Who: true}}, Result: "AgentOptions"},

@@ -223,17 +223,17 @@ export type WeekBudget = {
 export type VendorOutlook = {
   /** The tool, as Account.vendor has it. */
   vendor: string;
-  /** As Outlook `past`, over this vendor's accounts only. An account with no reading is not in it. */
+  /** What usage samples recorded, oldest first. Only this vendor's accounts with a reading count. */
   past: {
     at: Timestamp;
     left_pct: number | null;
   }[];
-  /** The guess for the week ahead, over this vendor's accounts only: they go on at what they used together over the last 3 days, in plan money (in weeks when none has a budget), the one whose week resets first spent first, since only a person moves an agent to another vendor's account. Its points, its 0 and an account that cannot be used go as Outlook `future` says. The first point at 0 is when this vendor's accounts run out. */
+  /** The guess for the week ahead for this vendor. It carries on at the pace of the last 3 days, measured in plan money (in weeks when none has a budget), spending first from the account whose week resets first. Each week is whole again at its reset. There is a point just past now, every 1 h 45 min, and where needed at run-out and a second before and at a reset. The first point at 0 marks when this vendor's accounts run out, and the line stays there until the next reset. The 5-hour limits can slow actual use. A stale reading still counts. An account with no plan budget counts only when none has one. An unusable account counts as 0 ahead. Kept apart from `past`. */
   future: {
     at: Timestamp;
     left_pct: number | null;
   }[];
-  /** As Outlook `trace`, over this vendor's accounts only. For a vendor with `readings` it is level between two of them, but for a reset or an account that cannot be used. */
+  /** The vendor's weekly windows together, weighed as `past` is, from the span's start to now. A reset is a vertical step of the account's share. For a vendor with `readings` the line is level between readings, except at a reset or when an account cannot be used. */
   trace: {
     at: Timestamp;
     left: number | null;
@@ -253,25 +253,13 @@ export type VendorOutlook = {
 export type Outlook = {
   range: "12h" | "24h" | "3d" | "7d" | "14d" | "30d";
   now: Timestamp;
-  /** How many accounts have a reading. */
-  accounts: number;
-  /** What usage samples recorded, oldest first. */
-  past: {
-    at: Timestamp;
-    left_pct: number | null;
-  }[];
-  /** A guess for the week ahead. Each vendor's accounts go as its `by_vendor` future has them, weighed together; a week that resets is whole again. When nothing is left the line stays at 0 until the next reset. It has a point just past now, one every 1 h 45 min and, where a line between those would miss it, at each account's run-out and a second before and at each weekly reset, so the first point at 0 is when the accounts together run out. The 5-hour limits, which can slow the real use, are not in it. An account whose last reading is stale counts from that reading; one with no plan budget beside accounts with one is not in it. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it. */
-  future: {
-    at: Timestamp;
-    left_pct: number | null;
-  }[];
   runway: {
     account: AccountRef;
     runs_out_in_seconds: number | null;
     week_resets_at: Timestamp | null;
   }[];
   cost_per_day: DayCosts;
-  /** What each agent used on each machine over the last `range` (the span of `past`), largest cost first, ties by name then machine; plan money of a week's rise with no priced call comes last as a row of (unattributed) with no tokens. Absent from a daemon that does not send it. */
+  /** What each agent used on each machine over the last `range`, largest cost first, ties by name then machine; plan money of a week's rise with no priced call comes last as a row of (unattributed) with no tokens. Absent from a daemon that does not send it. */
   agent_use?: {
     agent: AgentRef;
     /** The machine that spent the calls, as a node id (node.status `id`); calls kept from before machines were recorded count as this daemon's. An agent that spent on two machines has a row on each. null on the (unattributed) row of plan money with no priced call, which this daemon's own (unattributed) row takes instead when there is one. */
@@ -287,8 +275,6 @@ export type Outlook = {
     /** Its plan money in the span, US dollars: each account's week rise in the span times that account's weekly budget, split by its cost share of that account (`fracs`). Token prices only split it; they never size it. */
     plan_cost?: number;
   }[];
-  /** Only with `agent`: the points of the combined week the pick had used by each time of `past`, one number per `past` entry in the same order: its cost share of each account times what that account had used so far, averaged over the accounts as `past` is. Empty when the pick used nothing in the span or is not an agent or group. Absent from a daemon that does not send it. */
-  overlay?: number[];
   /** Each account that has a reading in the span, by name: its windows and its pace line, for a chart per account. Absent from a daemon that does not send it. */
   by_account?: {
     account: AccountRef;
@@ -340,13 +326,6 @@ export type Outlook = {
     }[];
   }[];
   plan_cost_per_day?: PlanDayCosts;
-  /** Every vendor's accounts in one total. Absent from a daemon that does not send it. */
-  budget?: WeekBudget;
-  /** The accounts' weekly windows together, weighed as `past` is, from the span's start to now as a chart line drawn as `by_account` five_trace is: one account's reset is a vertical step of its weight's share. */
-  trace: {
-    at: Timestamp;
-    left: number | null;
-  }[];
   /** The outlook of each vendor that has an account, by name, over its own accounts: a point of one vendor's week is not the work of a point of another's, so a client draws a line for each and no sum. What goes unused at a reset is the `forecast` of its accounts in `by_account` (`vendor`). A vendor whose accounts were never read is here with empty lines. Absent from a daemon that does not send it. */
   by_vendor?: VendorOutlook[];
 };
@@ -630,8 +609,6 @@ export interface AccountsMethods {
   "stats.outlook": { params: {
   /** Headroom: that long back and as long ahead. Cost per day: the last that many days (under 1 day counts as 1). */
   range: "12h" | "24h" | "3d" | "7d" | "14d" | "30d";
-  /** Also give `overlay` for this pick: an agent, the key of a row of the agents table a client draws. It rides on this call and not on a method of its own because the curve is read against `past` and must be sampled at the same moment as it; one pick costs one array, not one per agent. */
-  agent?: Who;
 }; result: Outlook };
 }
 

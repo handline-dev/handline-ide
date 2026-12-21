@@ -9,15 +9,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// WeekLeftPct is DaemonStatus.week_left_pct: stats.outlook's budget.left_pct now, at two places, or nil when no account counts.
-func (e *Env) WeekLeftPct(now int64) any {
-	bs, _ := e.weekBudgets(now)
-	if t := usage.TotalOf(bs); t.LeftPct != nil {
-		return round(*t.LeftPct, 2)
-	}
-	return nil
-}
-
 // VendorWeek is DaemonStatus.weeks' item: the week of one vendor's accounts together, as stats.outlook's by_vendor has it now.
 type VendorWeek struct {
 	Vendor  string `json:"vendor"`
@@ -36,11 +27,6 @@ func (e *Env) VendorWeeks(now int64) []VendorWeek {
 		out = append(out, w)
 	}
 	return out
-}
-
-// WeekShort is DaemonStatus.week_short: whether any of the vendors runs short.
-func WeekShort(weeks []VendorWeek) bool {
-	return slices.ContainsFunc(weeks, func(w VendorWeek) bool { return w.Short })
 }
 
 // vendorWeek is one vendor's accounts and the guess of their weeks. Only a person moves an agent to another vendor's, so what one

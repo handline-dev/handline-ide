@@ -70,24 +70,3 @@ func TestWeekWeightsWithNoBudgetCountAlike(t *testing.T) {
 		t.Fatal("nothing has no mean")
 	}
 }
-
-// The pick's overlay is read against the week line, so it weighs the accounts as the line does: all of an Ultra's 40 points counts
-// 46.15 of 50.77, a Pro's 20 points nothing for a pick that spent nothing there.
-func TestTheOverlayWeighsTheAccountsAsTheLineDoes(t *testing.T) {
-	now := int64(1_800_000_000)
-	var rows []sampleRow
-	for i, used := range []int{0, 40} {
-		rows = append(rows, outlookRow("ultra", now-3600+int64(i)*3600, 0, used, now+86400), outlookRow("pro", now-3600+int64(i)*3600, 0, used/2, now+86400))
-	}
-	uses := []AgentUse{{Agent: "x", Fracs: map[string]float64{"ultra": 1}}}
-	past := []OutlookPoint{{At: now - 3600}, {At: now}}
-	w := WeekWeights{"ultra": WeekBudget(200), "pro": WeekBudget(20)}
-	got := Overlay(rows, uses, "x", past, w)
-	want := 40 * WeekBudget(200) / (WeekBudget(200) + WeekBudget(20))
-	if len(got) != 2 || got[0] != 0 || math.Abs(got[1]-want) > 1e-9 {
-		t.Fatalf("overlay %v, want [0 %v]", got, want)
-	}
-	if got := Overlay(rows, uses, "x", past, nil); math.Abs(got[1]-20) > 1e-9 {
-		t.Fatalf("with no budgets the accounts count alike: %v", got)
-	}
-}

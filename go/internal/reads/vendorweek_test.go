@@ -46,7 +46,7 @@ func TestKnownLogoutChangesVendorWeekBeforeAnotherSample(t *testing.T) {
 		probes++
 		return account != "x" || !loggedOut, true
 	}
-	if _, err := e.outlookAt("24h", 24, clock, nil); err != nil {
+	if _, err := e.outlookAt("24h", 24, clock); err != nil {
 		t.Fatal(err)
 	}
 	if weeks := e.VendorWeeks(now); weeks[1].Short {
@@ -64,7 +64,7 @@ func TestKnownLogoutChangesVendorWeekBeforeAnotherSample(t *testing.T) {
 	if probes != before {
 		t.Errorf("VendorWeeks ran %d login probes", probes-before)
 	}
-	got, err := e.outlookAt("24h", 24, clock, nil)
+	got, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestEachVendorsWeekIsGuessedFromItsOwnAccounts(t *testing.T) {
 	now := clock.Unix()
 	said := now - 7200
 	twoVendors(t, e, now, said)
-	got, err := e.outlookAt("24h", 24, clock, nil)
+	got, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,5 +203,4 @@ func TestEachVendorsWeekIsGuessedFromItsOwnAccounts(t *testing.T) {
 	is("by_account goes as its vendor's guess", rows, "[c claude true 0 x codex false 60]")
 	weeks := e.VendorWeeks(now)
 	is("daemon.status weeks", weeks, "[{claude 20 true} {codex 84 false} {opencode <nil> false}]")
-	is("week_short", WeekShort(weeks), "true")
 }

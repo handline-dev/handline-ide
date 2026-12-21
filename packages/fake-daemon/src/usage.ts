@@ -2,7 +2,7 @@
 import type { DaemonStatus, Outlook, Stats, Timestamp } from '@handline/contract';
 import { badRequest } from '#src/errors.ts';
 import { budget, planCostPerDay } from '#src/usage-budget.ts';
-import { othersOf, rowsOf, type Seats } from '#src/usage-vendors.ts';
+import { othersOf, type Seats } from '#src/usage-vendors.ts';
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -17,11 +17,6 @@ const AGENT_USE = [
   { agent: 'grp.one', node: RUNNER_NODE, tokens: 3000, cost: 1, share: 0.2, fracs: { alpha: 0.2 } },
   { agent: 'grp.two', node: SELF_NODE, tokens: 3000, cost: 1.5, share: 0.3, fracs: { alpha: 0.3 } },
 ].sort((a, b) => b.cost - a.cost);
-const OVERLAYS: Record<string, number[]> = {
-  'grp.one': [0, 1.5, 2.9, 4, 5, 5.5, 6, 6.2, 6.4, 6.6, 6.8, 7, 7.2],
-  'grp.two': [0, 0.5, 1.2, 1.5, 1.8, 2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7],
-};
-
 const FIVE = 5 * HOUR;
 /** How long beta's 5h window lasts at its pace: less than the hour to its reset, so a page shows when its agents stop. */
 const BETA_RUNS_OUT_S = 25 * 60;
@@ -80,7 +75,7 @@ function traceOf(w: Win, from: number, now: number): { at: Timestamp; left: numb
 /** stats.outlook's by_account, each account's windows as its account row has them: alpha on pace in both, its week guessed to leave 12%
  * ($5.54 of an Ultra week) at its reset; beta's 5h window runs out in 25 minutes, before its reset an hour away, as its runway says;
  * kappa (the usage-stale seed's account with no 5h reading) an Ultra whose week reset early and runs out before its reset. */
-function byAccount({ past, now, head }: { past: Outlook['past']; now: number; head: number }): Outlook['by_account'] {
+function byAccount({ times, now, head }: { times: number[]; now: number; head: number }): Outlook['by_account'] {
   const iso = (t: number) => new Date(t).toISOString();
   const windows: Record<string, { five?: Win; week: Win }> = {
     alpha: {
@@ -108,7 +103,7 @@ function byAccount({ past, now, head }: { past: Outlook['past']; now: number; he
     return {
       account,
       vendor: 'claude',
-      past: past.map((p) => point(Date.parse(p.at))),
+      past: times.map(point),
       future: Array.from({ length: GUESSES }, (_, i) => point(now + (WEEK * (i + 1)) / GUESSES)),
       five_trace: five ? traceOf(five, from, now) : [],
       week_trace: traceOf(week, from, now),
@@ -239,22 +234,19 @@ function futureOf(now: number, guess: (t: number) => number): { at: Timestamp; l
   });
 }
 
-/** daemon.status weeks and week_left_pct: each tool's week left, and whether its guess reaches nothing left within the week, as
- *  stats.outlook's by_vendor, and the total's. */
-export function weeksOf(o: { nowIso: Timestamp } & Seats): { weeks: NonNullable<DaemonStatus['weeks']>; left: number | null } {
-  const { by_vendor = [], budget: all } = outlookOf({ ...o, range: '7d' });
-  const weeks = by_vendor.map((v) => ({
+/** Each tool's week left and whether its guess reaches nothing left within the week. */
+export function weeksOf(o: { nowIso: Timestamp } & Seats): NonNullable<DaemonStatus['weeks']> {
+  const { by_vendor = [] } = outlookOf({ ...o, range: '7d' });
+  return by_vendor.map((v) => ({
     vendor: v.vendor,
     left_pct: v.budget.left_pct,
     short: v.future.some((p) => p.left_pct !== null && p.left_pct <= 0),
   }));
-  return { weeks, left: all?.left_pct ?? null };
 }
 
 export function outlookOf({
   nowIso,
   range,
-  pick,
   fees,
   others = [],
   only,
@@ -262,7 +254,6 @@ export function outlookOf({
 }: {
   nowIso: Timestamp;
   range: Outlook['range'];
-  pick?: unknown;
   /** alpha's week reset an hour ago: its week is whole, so its guess is the whole week unused at its next reset. */
   justReset?: boolean;
 } & Seats): Outlook {
@@ -274,52 +265,27 @@ export function outlookOf({
   const step = Math.max(15 * 60_000, (head * 2) / 96);
   const at = (t: number) => new Date(t).toISOString();
   const claude = budget(fees, { only, readAt: at(now - 20_000) });
-  const plan = budget(fees, { only, readAt: at(now - 20_000), more: rowsOf(others, now) });
-  // The week line weighs each account by its budget, as the title does, so at now it is the budget's left.
-  const end = plan.left_pct ?? 50;
-  const pastTo = (left: number) =>
-    Array.from({ length: steps + 1 }, (_, i) => ({ at: at(now - head + (head * i) / steps), left_pct: 90 - (i * (90 - left)) / steps }));
-  const past = pastTo(end);
-  const claudePast = pastTo(claude.left_pct ?? 50);
-  const beside = othersOf(others, { now, from: now - head, times: past.map((p) => Date.parse(p.at)), fees });
+  const left = claude.left_pct ?? 50;
+  const times = Array.from({ length: steps + 1 }, (_, i) => now - head + (head * i) / steps);
+  const claudePast = times.map((t, i) => ({ at: at(t), left_pct: 90 - (i * (90 - left)) / steps }));
+  const beside = othersOf(others, { now, from: now - head, times, fees });
   const seeded = byAccount({
-    // An account's history at the daemon's step (its OutlookPoints, 96 over twice the range, never under 15 minutes): 30 minutes for 24h.
-    past: Array.from({ length: Math.floor(head / step) + 1 }, (_, i) => {
-      const t = now - head + i * step;
-      return { at: at(t), left_pct: 90 - ((90 - end) * (t - (now - head))) / head };
-    }),
+    // Account history samples at the daemon's step, never under 15 minutes.
+    times: Array.from({ length: Math.floor(head / step) + 1 }, (_, i) => now - head + i * step),
     now,
     head,
   });
   const claudeFuture = futureOf(now, poolGuess(now, claude));
-  // Each tool's own guess, weighed together: the others' has four points to one of these.
-  const parts = [
-    { usd: claude.week_usd, left: (i: number) => claudeFuture[i].left_pct },
-    ...beside.vendors
-      .filter((v) => v.future.length)
-      .map((v) => ({ usd: v.budget.week_usd, left: (i: number) => v.future[4 * i + 3].left_pct ?? 0 })),
-  ];
-  const all = parts.reduce((n, p) => n + p.usd, 0);
-  const future = claudeFuture.map((p, i) => ({
-    ...p,
-    left_pct: all > 0 ? parts.reduce((n, x) => n + x.usd * x.left(i), 0) / all : p.left_pct,
-  }));
-  if (pick !== undefined && typeof pick !== 'string') throw badRequest('agent is a string', 'agent');
   const cost_per_day = costPerDay(nowIso, range);
   return {
     range,
     now: at(now),
-    accounts: 2,
-    past,
-    future,
-    trace: past.map((p) => ({ at: p.at, left: p.left_pct })),
     runway: [
       { account: 'alpha', runs_out_in_seconds: null, week_resets_at: at(now + ALPHA_RESET) },
       { account: 'beta', runs_out_in_seconds: BETA_RUNS_OUT_S, week_resets_at: null },
     ],
     cost_per_day,
     plan_cost_per_day: planCostPerDay(cost_per_day),
-    budget: plan,
     agent_use: AGENT_USE.map((u) => ({ ...u, fracs: { ...u.fracs } })),
     by_vendor: [
       ...(only?.length === 0
@@ -343,8 +309,5 @@ export function outlookOf({
         .map((a) => (justReset && a.account === 'alpha' ? resetNow(a, now) : a)),
       ...beside.accounts,
     ],
-    ...(pick !== undefined && {
-      overlay: (Object.hasOwn(OVERLAYS, pick) ? OVERLAYS[pick] : []).map((v, i) => (i < past.length ? v : 0)).slice(0, past.length),
-    }),
   };
 }

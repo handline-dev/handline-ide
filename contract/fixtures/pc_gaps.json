@@ -265,19 +265,42 @@
        "$type": "timestamp"
       },
       "accounts": {
-       "$type": "integer"
+       "$absent": true
       },
       "past": {
-       "$type": "array"
+       "$absent": true
       },
       "future": {
-       "$type": "array"
+       "$absent": true
       },
       "runway": {
        "$type": "array"
       },
       "cost_per_day": {
        "$type": "array"
+      },
+      "by_vendor": {
+       "$type": "array",
+       "$each": {
+        "past": {
+         "$type": "array"
+        },
+        "future": {
+         "$type": "array"
+        },
+        "trace": {
+         "$type": "array"
+        }
+       }
+      },
+      "trace": {
+       "$absent": true
+      },
+      "budget": {
+       "$absent": true
+      },
+      "overlay": {
+       "$absent": true
       }
      }
     }

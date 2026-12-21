@@ -40,23 +40,15 @@ func TestOutlookStatesTheRunwayTheCostAndKeepsTheFutureApart(t *testing.T) {
 	e.DB.Exec(`INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking)
 		VALUES('full','s','r',?, 'claude-sonnet-5', '/nowhere', 0, 1234567, 0, 0, 0, 0)`, now-60)
 
-	got, err := e.outlookAt("24h", 24, clock, nil)
+	got, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(got)
 	var out struct {
 		Range, Now string
-		Accounts   int
-		Past       []struct {
-			At       string
-			Left_pct *float64
-		}
-		Future []struct {
-			At       string
-			Left_pct *float64
-		}
-		Runway []struct {
+		ByVendor   []vendorLine `json:"by_vendor"`
+		Runway     []struct {
 			Account        string
 			Runs_out       *int64 `json:"runs_out_in_seconds"`
 			Week_resets_at string
@@ -69,7 +61,7 @@ func TestOutlookStatesTheRunwayTheCostAndKeepsTheFutureApart(t *testing.T) {
 	if err := json.Unmarshal(b, &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Range != "24h" || out.Now != "2026-10-08T"+clock.UTC().Format("15:04:05")+"Z" || out.Accounts != 2 || len(out.Past) == 0 || len(out.Future) == 0 {
+	if out.Range != "24h" || out.Now != "2026-10-08T"+clock.UTC().Format("15:04:05")+"Z" || len(out.ByVendor) != 1 || len(out.ByVendor[0].Past) == 0 || len(out.ByVendor[0].Future) == 0 {
 		t.Fatalf("%s", b)
 	}
 	if len(out.Runway) != 2 || out.Runway[0].Account != "full" || out.Runway[0].Runs_out == nil || *out.Runway[0].Runs_out != 0 ||
@@ -84,7 +76,7 @@ func TestOutlookStatesTheRunwayTheCostAndKeepsTheFutureApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(t, e, `INSERT INTO events(ts, agent, account, kind, payload) VALUES(?, 'w', 'quiet', 'StopFailure', '{"limit":"rate_limit"}')`, now-60)
-	again, err := e.outlookAt("24h", 24, clock, nil)
+	again, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +110,7 @@ func flatWeeks(t *testing.T, e *Env, clock time.Time) []byte {
 			}
 		}
 	}
-	got, err := e.outlookAt("24h", 24, clock, nil)
+	got, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,10 +122,12 @@ func flatWeeks(t *testing.T, e *Env, clock time.Time) []byte {
 func guessOf(t *testing.T, b []byte) (line map[int64]float64, weeks []map[int64]float64) {
 	t.Helper()
 	var out struct {
-		Future []struct {
-			At       time.Time
-			Left_pct float64
-		}
+		ByVendor []struct {
+			Future []struct {
+				At       time.Time
+				Left_pct float64
+			}
+		} `json:"by_vendor"`
 		By_account []struct {
 			Future []struct {
 				At        time.Time
@@ -141,11 +135,11 @@ func guessOf(t *testing.T, b []byte) (line map[int64]float64, weeks []map[int64]
 			}
 		}
 	}
-	if err := json.Unmarshal(b, &out); err != nil || len(out.Future) == 0 {
+	if err := json.Unmarshal(b, &out); err != nil || len(out.ByVendor) != 1 || len(out.ByVendor[0].Future) == 0 {
 		t.Fatalf("%v: %.2000s", err, b)
 	}
 	line = map[int64]float64{}
-	for _, p := range out.Future {
+	for _, p := range out.ByVendor[0].Future {
 		line[p.At.Unix()] = p.Left_pct
 	}
 	for _, a := range out.By_account {
@@ -176,10 +170,10 @@ func TestOutlookFutureIsTheAccountsWeekAveraged(t *testing.T) {
 			t.Fatalf("%ds on: %v, the accounts' weeks average %v", at-now, line[at], want)
 		}
 	}
-	if _, ok := line[now+usage.GuessS]; !ok || WeekShort(e.VendorWeeks(now)) {
-		t.Fatalf("the guess goes a week past now: %v; short: %v", ok, WeekShort(e.VendorWeeks(now)))
+	if _, ok := line[now+usage.GuessS]; !ok {
+		t.Fatal("the guess must go a week past now")
 	}
-	got, err := e.outlookAt("7d", 168, clock, nil)
+	got, err := e.outlookAt("7d", 168, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,12 +257,13 @@ func TestOutlookGivesThePlanMoneyNotTheListPrice(t *testing.T) {
 	run(t, e, `UPDATE usage_samples SET extra = json_object('on', 1, 'cap', 50, 'currency', 'USD', 'spent',
 		CASE ts WHEN ? THEN 40 WHEN ? THEN 45.5 ELSE 3 END) WHERE account = 'a'`, clock.Unix()-5400, clock.Unix()-3600)
 	e.LoginState = func(string) (bool, bool) { return true, true }
-	got, err := e.outlookAt("24h", 24, clock, nil)
+	got, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res := got.(map[string]any)
-	bud := res["budget"].(map[string]any)
+	claude := res["by_vendor"].([]any)[0].(map[string]any)
+	bud := claude["budget"].(map[string]any)
 	accts := bud["accounts"].([]any)
 	want := "[map[account:a extra:map[cap:50 currency:USD on:true spent:3] fee_usd:26 five_hour:false left_usd:4.2 plan:Pro read_at:<nil> spent_usd:1.8 used_pct:30 week_usd:6] " +
 		"map[account:b extra:<nil> fee_usd:100 five_hour:true left_usd:18.46 plan:Max read_at:<nil> spent_usd:4.62 used_pct:20 week_usd:23.08]]"
@@ -278,12 +273,12 @@ func TestOutlookGivesThePlanMoneyNotTheListPrice(t *testing.T) {
 	if bud["week_usd"] != 29.08 || bud["spent_usd"] != 6.42 || bud["left_pct"] != 77.94 || fmt.Sprint(bud["extra_spent"]) != "map[USD:3]" {
 		t.Fatalf("weighted by budget, extra usage beside it: %v", bud)
 	}
-	if left := e.WeekLeftPct(clock.Unix()); left != bud["left_pct"] {
-		t.Fatalf("daemon.status week_left_pct is %v, the budget's %v", left, bud["left_pct"])
+	if weeks := e.VendorWeeks(clock.Unix()); len(weeks) != 1 || weeks[0].LeftPct != bud["left_pct"] {
+		t.Fatalf("daemon.status weeks is %v, the budget is %v", weeks, bud["left_pct"])
 	}
 	// The week line weighs each account by its budget, as the title does: at now it is the budget's left, and ahead each point is the
 	// accounts' guesses weighted $6 to $23.08.
-	past := res["past"].([]any)
+	past := claude["past"].([]any)
 	if left := past[len(past)-1].(map[string]any)["left_pct"]; left != bud["left_pct"] {
 		t.Fatalf("the line at now is %v, the title %v", left, bud["left_pct"])
 	}
@@ -330,84 +325,17 @@ func addExtra(t *testing.T, e *Env, acct, extra string) {
 func TestOutlookGivesWhatEachAgentUsed(t *testing.T) {
 	t.Parallel()
 	e, clock := outlookWithUse(t)
-	got, err := e.outlookAt("24h", 24, clock, nil)
+	got, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res := got.(map[string]any)
-	if _, has := res["overlay"]; has {
-		t.Fatal("no agent asked for, no overlay")
-	}
 	uses := res["agent_use"].([]any)
 	one, two := uses[0].(map[string]any), uses[1].(map[string]any)
 	fr := one["fracs"].(map[string]any)
 	if len(uses) != 2 || one["agent"] != "grp.one" || two["agent"] != "grp.two" || one["tokens"] != int64(4_000_000) ||
 		one["cost"] != 8.0 || one["share"] != 0.8 || two["share"] != 0.2 || fr["a"] != 0.75 || fr["b"] != 1.0 {
 		t.Fatalf("%v", uses)
-	}
-}
-
-func TestOutlookOverlayIsThePicksCurveAgainstPast(t *testing.T) {
-	t.Parallel()
-	e, clock := outlookWithUse(t)
-	for pick, nonEmpty := range map[string]bool{"grp.one": true, "grp.nobody": false, "nobody": false} {
-		got, err := e.outlookAt("24h", 24, clock, &pick)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res := got.(map[string]any)
-		overlay := res["overlay"].([]any)
-		if nonEmpty != (len(overlay) > 0) || (nonEmpty && len(overlay) != len(res["past"].([]any))) {
-			t.Fatalf("%s: %d overlay entries for %d past", pick, len(overlay), len(res["past"].([]any)))
-		}
-		for i := 1; i < len(overlay); i++ {
-			if overlay[i].(float64) < overlay[i-1].(float64) {
-				t.Fatalf("%s: the points used only grow: %v", pick, overlay)
-			}
-		}
-		if nonEmpty && overlay[len(overlay)-1].(float64) <= 0 {
-			t.Fatalf("%s: %v", pick, overlay)
-		}
-	}
-}
-
-// The overlay by number: past is 49 half-hour points; each account's last three samples fall on its 46th to 48th. A rise counts only
-// when its sample is inside past (a's 2 -> 4 before past is not counted):
-//
-//	a: 0 for the 45 points before 04:30, then 6 (4 -> 10), 16, 26, 26     b: 0 for 45, then 0, 5, 10, 10
-//
-// grp.one spent 3/4 of a's cost and all of b's, averaged over the two accounts: (3/4*a + b) / 2 = 2.25, 8.5, 14.75, 14.75
-func TestOutlookOverlayValuesByNumber(t *testing.T) {
-	t.Parallel()
-	e, clock := outlookWithUse(t)
-	now := clock.Unix()
-	for _, s := range []struct {
-		ago  int64
-		used int
-	}{{25*3600 + 1800, 2}, {25 * 3600, 4}} {
-		w := fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d}]`, s.used, now+86400)
-		run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,?)", now-s.ago, w)
-	}
-	for pick, tail := range map[string][4]float64{"grp.one": {2.25, 8.5, 14.75, 14.75}} {
-		got, err := e.outlookAt("24h", 24, clock, &pick)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res := got.(map[string]any)
-		past, overlay := res["past"].([]any), res["overlay"].([]any)
-		if len(past) != 49 || past[0].(map[string]any)["at"] != ts(now-24*3600) {
-			t.Fatalf("the grid this test counts on: %d points from %v", len(past), past[0])
-		}
-		want := make([]any, 45, 49)
-		for i := range want {
-			want[i] = 0.0
-		}
-		for _, v := range tail {
-			want = append(want, v)
-		}
-		if fmt.Sprint(overlay) != fmt.Sprint(want) {
-			t.Fatalf("%s:\n got %v\nwant %v", pick, overlay, want)
-		}
 	}
 }
 
@@ -447,7 +375,7 @@ func TestStatsUseSplitsEachAccountsRiseByCostPerAgentAndAccount(t *testing.T) {
 }
 
 // Use is split by the machine that spent it: grp.one's b call came from runner r1, its a calls from this master m1, one kept before
-// machines were recorded (no node) and one stamped m1, which are one row. The pick's overlay adds its machines together.
+// machines were recorded (no node) and one stamped m1, which are one row.
 func TestUseRowsSayTheMachineThatSpentIt(t *testing.T) {
 	t.Parallel()
 	e, clock := outlookWithUse(t)
@@ -472,8 +400,7 @@ func TestUseRowsSayTheMachineThatSpentIt(t *testing.T) {
 		tokens[key{"grp.two", "m1", "a"}] != int64(1_000_000) {
 		t.Fatalf("stats.get use: %v", stats)
 	}
-	pick := "grp.one"
-	got, err := e.outlookAt("24h", 24, clock, &pick)
+	got, err := e.outlookAt("24h", 24, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,10 +415,7 @@ func TestUseRowsSayTheMachineThatSpentIt(t *testing.T) {
 	if len(rows) != 3 || one["tokens"] != int64(4_000_000) || there["tokens"] != int64(1_000_000) {
 		t.Fatalf("agent_use: %v", res["agent_use"])
 	}
-	// 4/5 of a's 20 points and all of b's 10, over two accounts.
-	if overlay := res["overlay"].([]any); overlay[len(overlay)-1] != 13.0 {
-		t.Fatalf("overlay: %v", overlay)
-	}
+
 }
 
 // by_account looks back a day even on the 12h range: an account last sampled 18 hours ago is still one of its accounts.
@@ -507,7 +431,7 @@ func TestOutlookByAccountOfTwelveHoursReadsTheDayBefore(t *testing.T) {
 	if _, err := e.DB.Exec("INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,?)", ts, w); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.outlookAt("12h", 12, clock, nil)
+	got, err := e.outlookAt("12h", 12, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,8 +450,8 @@ func TestOutlookDrawsOnlyTheAccountsListedNow(t *testing.T) {
 	clock := time.Date(2026, 10, 8, 15, 0, 0, 0, time.Local)
 	now := clock.Unix()
 	type line struct {
-		Past, Future []struct{ Left_pct *float64 }
-		By_account   []struct{ Account string }
+		ByVendor   []vendorLine `json:"by_vendor"`
+		By_account []struct{ Account string }
 	}
 	read := func(stray bool) line {
 		e := testEnv(t)
@@ -547,7 +471,8 @@ func TestOutlookDrawsOnlyTheAccountsListedNow(t *testing.T) {
 	if len(with.By_account) != 2 || with.By_account[0].Account != "a" || with.By_account[1].Account != "b" {
 		t.Fatalf("by_account holds an account not listed: %+v", with.By_account)
 	}
-	for name, pair := range map[string][2][]struct{ Left_pct *float64 }{"past": {with.Past, without.Past}, "future": {with.Future, without.Future}} {
+	withVendor, withoutVendor := with.ByVendor[0], without.ByVendor[0]
+	for name, pair := range map[string][2][]struct{ Left_pct *float64 }{"past": {withVendor.Past, withoutVendor.Past}, "future": {withVendor.Future, withoutVendor.Future}} {
 		if len(pair[0]) != len(pair[1]) {
 			t.Fatalf("%s: %d points, want %d", name, len(pair[0]), len(pair[1]))
 		}
@@ -558,7 +483,7 @@ func TestOutlookDrawsOnlyTheAccountsListedNow(t *testing.T) {
 			}
 		}
 	}
-	if f := with.Future[0].Left_pct; f == nil || math.Abs(*f-60) > 1 {
+	if f := withVendor.Future[0].Left_pct; f == nil || math.Abs(*f-60) > 1 {
 		t.Fatalf("the guess starts at %s, want about 60, where the listed accounts stand", fmtPct(f))
 	}
 }
@@ -600,7 +525,7 @@ func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
 	}
 	run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('gone',?,?)", now,
 		fmt.Sprintf(`[{"minutes":10080,"used_percent":10,"resets_at":%d,"observed_at":%d}]`, reset, fell)) // a carried reading
-	got, err := e.outlookAt("12h", 12, clock, nil)
+	got, err := e.outlookAt("12h", 12, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,7 +548,7 @@ func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
 	if ts(first) != runsOut {
 		t.Errorf("the line reaches 0 at %v, the account runs out at %v", ts(first), runsOut)
 	}
-	got, err = e.outlookAt("3d", 72, clock, nil)
+	got, err = e.outlookAt("3d", 72, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -632,7 +557,8 @@ func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
 		t.Errorf("3d: resets %v", r)
 	}
 	acct, _ := e.Account("a")
-	if o := acct["weekly"].(map[string]any)["outlook"]; o != usage.OutlookShort || !WeekShort(e.VendorWeeks(now)) {
-		t.Errorf("its bar says %v, the accounts together short: %v", o, WeekShort(e.VendorWeeks(now)))
+	weeks := e.VendorWeeks(now)
+	if o := acct["weekly"].(map[string]any)["outlook"]; o != usage.OutlookShort || len(weeks) != 1 || !weeks[0].Short {
+		t.Errorf("its bar says %v, vendor status: %v", o, weeks)
 	}
 }

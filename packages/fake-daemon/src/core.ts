@@ -166,7 +166,7 @@ export function coreCall({
         missing: withInstall(d, missing),
         vendors: withInstall(d, d.admin.vendors),
         health: d.admin.health,
-        week: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
+        weeks: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
       });
     }
     case 'load.get':

@@ -83,7 +83,7 @@ func wallOf(st *usage.AccountStatus, now int64, ld *usage.Load) (in, reset int64
 	return int64(*five), st.Short.Reset, true
 }
 
-// statsOutlook is stats.outlook: the week left of each tool's accounts together and of them all (recorded, then guessed), each account's
+// statsOutlook is stats.outlook: the week left of each tool's accounts (recorded, then guessed), each account's
 // runway and what the agents cost per day.
 func (e *Env) statsOutlook(_ *rpc.Conn, params map[string]any) (any, error) {
 	name, _ := params["range"].(string)
@@ -91,11 +91,7 @@ func (e *Env) statsOutlook(_ *rpc.Conn, params map[string]any) (any, error) {
 	if !ok {
 		return nil, badParam("range is one of "+outlookRanges, "range")
 	}
-	pick, err := optStr(params, "agent")
-	if err != nil {
-		return nil, err
-	}
-	return e.outlookAt(name, hours, time.Now(), pick)
+	return e.outlookAt(name, hours, time.Now())
 }
 
 // agentUseOf is the spec's agent_use row.
@@ -105,15 +101,6 @@ func agentUseOf(u usage.AgentUse) map[string]any {
 		fracs[a] = round(f, 4)
 	}
 	return map[string]any{"agent": u.Agent, "node": u.Node, "tokens": u.Tokens, "cost": round(u.Cost, 4), "share": round(u.Share, 4), "fracs": fracs}
-}
-
-// overlayOf is the spec's overlay, at two places like left_pct.
-func overlayOf(rows usage.Samples, uses []usage.AgentUse, pick string, past []usage.OutlookPoint, w usage.WeekWeights) []any {
-	out := []any{}
-	for _, v := range usage.Overlay(rows, uses, pick, past, w) {
-		out = append(out, round(v, 2))
-	}
-	return out
 }
 
 // loggedOutSince is when each account whose login is gone or expired became unusable.
@@ -195,7 +182,7 @@ func (e *Env) samplesSince(since int64) (usage.Samples, error) {
 	return e.samples.Since(e.DB, since)
 }
 
-func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (any, error) {
+func (e *Env) outlookAt(name string, hours int, clock time.Time) (any, error) {
 	now := clock.Unix()
 	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }, Refused: e.limitRefused}
 	cfg := ue.CurrentConfig()
@@ -208,7 +195,6 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	listed := paths.ListAccounts(e.Home)
 	weekBack = usage.SamplesOf(weekBack, listed) // the lines read the accounts the title and the rows show
 	all := usage.SamplesFrom(weekBack, now-max(span, 86400)-usage.OutlookMaxAgeS)
-	rows := usage.SamplesFrom(all, now-span-usage.OutlookMaxAgeS)
 	ends, outSince := endsOf(cfg, listed), e.loggedOutSince(listed, now, e.loginState)
 	loads, err := ue.ReadAll(e.DB, "")
 	if err != nil {
@@ -232,15 +218,12 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 		}
 		runway = append(runway, map[string]any{"account": a, "runs_out_in_seconds": runs, "week_resets_at": resets})
 	}
-	weights := usage.WeightsOf(budgets) // the line weighs each account as the budget's total does
-	out := usage.WeeklyOutlook(rows, now, hours, ends, outSince, weights)
 	use, err := e.weekUse(now)
 	if err != nil {
 		return nil, err
 	}
 	vendors := e.vendorWeeks(listed, budgets, use, now, ends, outSince)
-	pool := poolTogether(vendors)
-	byAccount, byVendor, trace := outlookByVendor(vendors, weekBack, now, hours, ends, outSince, weekUSD, weights)
+	byAccount, byVendor := outlookByVendor(vendors, weekBack, now, hours, ends, outSince, weekUSD)
 	self := joined.NodeIDOf(e.Home)
 	c, err := usage.CallCosts(e.DB, self, firstDay(clock, hours), now-span, now, usage.InputPrices, all, weekUSD)
 	if err != nil {
@@ -265,13 +248,9 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 		agentUse = append(agentUse, map[string]any{"agent": usage.Unattributed, "node": nil, "tokens": 0, "cost": 0.0, "share": 0.0,
 			"fracs": map[string]any{}, "plan_cost": round(v, 4)})
 	}
-	res := map[string]any{"range": name, "now": ts(now), "accounts": out.Accounts, "past": points(out.Past), "future": points(pool.Guess(now, weights)),
-		"runway": runway, "by_vendor": byVendor, "by_account": byAccount, "trace": trace, "cost_per_day": perDayOf(c.Daily), "agent_use": agentUse,
-		"budget": budgetOf(budgets), "plan_cost_per_day": planPerDayOf(c.Plan.Daily, usage.ExtraDaily(all, firstDay(clock, hours), now))}
-	if pick != nil {
-		res["overlay"] = overlayOf(rows, c.Uses, *pick, out.Past, weights)
-	}
-	return res, nil
+	return map[string]any{"range": name, "now": ts(now), "runway": runway, "by_vendor": byVendor, "by_account": byAccount,
+		"cost_per_day": perDayOf(c.Daily), "agent_use": agentUse,
+		"plan_cost_per_day": planPerDayOf(c.Plan.Daily, usage.ExtraDaily(all, firstDay(clock, hours), now))}, nil
 }
 
 // accountBudget is a metered account's week in plan money, as stats.outlook's budget shows it.
@@ -311,11 +290,8 @@ func budgetOf(bs []usage.AccountBudget) map[string]any {
 		"left_usd": round(t.WeekUSD-t.SpentUSD, 2), "left_pct": leftPct, "extra_spent": rounded(usage.ExtraSpent(bs), 2)}
 }
 
-// outlookByVendor is stats.outlook's by_account, each going as usage.HeadroomKeepStale does with its own vendor's pool, a week past now
-// whatever the range; its by_vendor; and the trace of all the accounts, weighed by w. rows are the samples from at least a week back;
-// weekUSD is each account's weekly plan budget.
-func outlookByVendor(vendors []vendorWeek, rows usage.Samples, now int64, hours int, ends, outSince, weekUSD map[string]float64,
-	w usage.WeekWeights) (byAccount, byVendor, trace []any) {
+// outlookByVendor builds each vendor's weekly outlook and its accounts' window histories.
+func outlookByVendor(vendors []vendorWeek, rows usage.Samples, now int64, hours int, ends, outSince, weekUSD map[string]float64) (byAccount, byVendor []any) {
 	from := now - int64(hours)*3600
 	step := max(900, (now-from)*2/usage.OutlookPoints)
 	byAccount, byVendor = []any{}, []any{}
@@ -341,7 +317,7 @@ func outlookByVendor(vendors []vendorWeek, rows usage.Samples, now int64, hours 
 	for _, a := range all {
 		byAccount = append(byAccount, accountOutlook(a, vendorOf[a.Account], weekUSD))
 	}
-	return byAccount, byVendor, traceOf(usage.MeanTrace(all, w, from, now))
+	return byAccount, byVendor
 }
 
 // accountOutlook is a's row of stats.outlook's by_account.

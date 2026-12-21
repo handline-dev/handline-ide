@@ -65,6 +65,15 @@
         "$type": "integer"
        }
       },
+      "weeks": {
+       "$type": "array"
+      },
+      "week_left_pct": {
+       "$absent": true
+      },
+      "week_short": {
+       "$absent": true
+      },
       "keep_awake": {
        "mode": {
         "$oneOf": [

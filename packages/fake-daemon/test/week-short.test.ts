@@ -17,14 +17,18 @@ test("an account's week is short exactly when stats.outlook's by_account guesses
   client.close();
 });
 
-test("week_short is stats.outlook's future reaching nothing left: not at the seeded fees, and once alpha's reset refills nothing", async () => {
+test("Claude's week falls short once alpha's reset refills nothing", async () => {
   const { client } = setup();
   await client.start();
-  const reachesNone = async () => (await client.call('stats.outlook', { range: '24h' })).future.some((p) => p.left_pct === 0);
+  const reachesNone = async () => {
+    const { by_vendor } = await client.call('stats.outlook', { range: '24h' });
+    return by_vendor!.find((vendor) => vendor.vendor === 'claude')!.future.some((point) => point.left_pct === 0);
+  };
+  const short = async () => (await client.call('daemon.status', {})).weeks?.find((week) => week.vendor === 'claude')?.short;
   assert.equal(await reachesNone(), false);
-  assert.equal((await client.call('daemon.status', {})).week_short, false);
+  assert.equal(await short(), false);
   await client.call('setting.set', { account: 'alpha', key: 'plan_fee', value: 0, request_id: 'f1' });
   assert.equal(await reachesNone(), true);
-  assert.equal((await client.call('daemon.status', {})).week_short, true);
+  assert.equal(await short(), true);
   client.close();
 });

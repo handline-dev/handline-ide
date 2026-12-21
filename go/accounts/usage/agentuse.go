@@ -177,24 +177,6 @@ func agentUses(per tally, keys []callKey) []AgentUse {
 	return out
 }
 
-// PickUse is the use of a pick of the agents table, an agent, on every machine together. ok is false for a name that used nothing.
-func PickUse(uses []AgentUse, pick string) (AgentUse, bool) {
-	sum, found := AgentUse{Agent: pick, Fracs: map[string]float64{}}, false
-	for _, u := range uses {
-		if u.Agent != pick {
-			continue
-		}
-		found = true
-		sum.Tokens += u.Tokens
-		sum.Cost += u.Cost
-		sum.Share += u.Share
-		for a, f := range u.Fracs {
-			sum.Fracs[a] += f
-		}
-	}
-	return sum, found
-}
-
 // WeekConsumed is the points of each account's week used between lo and hi, the rises from one sample to the next
 // and after a reset what has been used since. The last sample before lo (not older than OutlookMaxAgeS) is where the first rise starts from.
 func WeekConsumed(rows []sampleRow, lo, hi int64) map[string]float64 {
@@ -234,71 +216,5 @@ func rise(prev, cur weekPoint) float64 {
 	return cur.Used
 }
 
-// ConsumedCurve is, for each account, the points of its week used from the first time to each of times.
-func ConsumedCurve(rows []sampleRow, times []int64) map[string][]float64 {
-	by := map[string][]weekPoint{}
-	for _, r := range rows {
-		if w, ok := weekOf(r); ok {
-			a, _ := r["account"].(string)
-			by[a] = append(by[a], w)
-		}
-	}
-	out := map[string][]float64{}
-	for a, series := range by {
-		cum := make([]float64, 0, len(times))
-		var run float64
-		var prev *weekPoint
-		i := 0
-		for _, t := range times {
-			for i < len(series) && series[i].TS <= t {
-				cur := series[i]
-				if prev != nil && cur.TS >= times[0] {
-					run += rise(*prev, cur)
-				}
-				prev = &series[i]
-				i++
-			}
-			cum = append(cum, run)
-		}
-		out[a] = cum
-	}
-	return out
-}
-
 // Samples are the usage_samples rows WeeklyOutlook and the use of each agent read.
 type Samples = []sampleRow
-
-// Overlay is the points of the combined week the pick had used by each time of past, its cost share of each account times
-// what that account had used so far, averaged over the accounts by w as past is. Empty when the pick used nothing or is no agent.
-func Overlay(rows Samples, uses []AgentUse, pick string, past []OutlookPoint, w WeekWeights) []float64 {
-	use, found := PickUse(uses, pick)
-	if !found || len(use.Fracs) == 0 {
-		return nil
-	}
-	times := make([]int64, len(past))
-	for i, p := range past {
-		times[i] = p.At
-	}
-	curves := ConsumedCurve(rows, times)
-	accts := make([]string, 0, len(curves))
-	for a := range curves {
-		accts = append(accts, a)
-	}
-	sort.Strings(accts)
-	var total float64
-	for _, a := range accts {
-		total += w.of(a)
-	}
-	out := make([]float64, len(times))
-	if total <= 0 {
-		return out
-	}
-	for k := range times {
-		var sum float64
-		for _, a := range accts {
-			sum += w.of(a) * use.Fracs[a] * curves[a][k]
-		}
-		out[k] = sum / total
-	}
-	return out
-}

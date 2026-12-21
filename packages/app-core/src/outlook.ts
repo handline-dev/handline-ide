@@ -1,5 +1,5 @@
 // What the Outlook page says in words and sums, the same on every app. Pure.
-import type { Outlook } from '@handline/client';
+import type { Outlook, VendorOutlook } from '@handline/client';
 import { APP_LOCALE, span } from '#src/time.ts';
 
 /** How long an account's week lasts at the pace so far. */
@@ -18,7 +18,7 @@ export function costByAgent(o: Outlook): { agents: string[]; sums: number[]; all
 }
 
 /** The points of the guess line: it starts at the last recorded point, so the two lines join, then goes on with the guessed ones after it. */
-export function guessLine(o: Pick<Outlook, 'past' | 'future'>): Outlook['future'] {
+export function guessLine(o: Pick<VendorOutlook, 'past' | 'future'>): VendorOutlook['future'] {
   const last = o.past.filter((p) => p.left_pct !== null).at(-1);
   return last ? [last, ...o.future.filter((p) => Date.parse(p.at) > Date.parse(last.at))] : o.future;
 }
@@ -40,7 +40,9 @@ type UnusedMark = { account: string; at: string; usd: number; top: number; heigh
 
 /** Each account's guessed loss at its next weekly reset (`forecast`), from UNUSED_SHOWN_PCT up, oldest first. One with no plan money, or
  *  with no budget to share it against, has none. */
-function unusedMarks(o: Pick<Outlook, 'now' | 'future' | 'by_account' | 'budget'>): UnusedMark[] {
+function unusedMarks(
+  o: Pick<Outlook, 'now' | 'by_account'> & Pick<VendorOutlook, 'future'> & { budget?: Pick<VendorOutlook['budget'], 'week_usd'> },
+): UnusedMark[] {
   const all = o.budget?.week_usd ?? 0;
   if (!(all > 0)) return [];
   return (o.by_account ?? [])
@@ -135,7 +137,7 @@ export function axisTicks(t0: number, t1: number, most = 8): { at: number; label
 }
 
 /** When a tool's accounts together run out of their week at this rate: the first guessed point at or under 0% left; null when it lasts. */
-export const poolRunsOut = (o: Pick<Outlook, 'now' | 'future'>): string | null =>
+export const poolRunsOut = (o: Pick<Outlook, 'now'> & Pick<VendorOutlook, 'future'>): string | null =>
   o.future.find((p) => p.left_pct !== null && p.left_pct <= 0 && Date.parse(p.at) > Date.parse(o.now))?.at ?? null;
 
 /** The first weekly reset after `at`, of any account; null with none in the span. */

@@ -21,7 +21,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
 | `report.day` | agent (only agent, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |
 | `report.numbers` | agent (only agent, owner) |  | `days` | `ReportNumbers` | `bad_request` |  | `report_numbers`, snapshot |
-| `stats.outlook` | member |  | `range`, `agent?` | `Outlook` | `bad_request` |  | `outlook`, snapshot |
+| `stats.outlook` | member |  | `range` | `Outlook` | `bad_request` |  | `outlook`, snapshot |
 
 ### `accounts.list`
 
@@ -89,5 +89,5 @@ The person's numbers for each of the last days: how long work waited on them and
 
 ### `stats.outlook`
 
-The week left of the accounts together, recorded and guessed, each account's runway, and what the agents cost per day.
+The week left for each vendor, recorded and guessed, each account's runway, and what the agents cost per day.
 

@@ -227,7 +227,6 @@ const AREAS: Area[] = [
         ? outlookOf({
             nowIso: d.iso(),
             range: String(p.range) as Outlook['range'],
-            pick: p.agent,
             ...seatsOf(d.accounts),
             justReset: d.knobs.usageReal,
           })
