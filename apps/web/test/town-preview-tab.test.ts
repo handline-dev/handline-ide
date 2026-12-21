@@ -56,4 +56,17 @@ describe('the nearby window as a preview tab', () => {
     expect(followed.shut).toBe(true);
     expect(first(run(w, followed.act!).right!.root).tabs.map((t) => t.opens)).toEqual(['web:x', 'tasks', 'task:7']);
   });
+
+  it('becomes a tab that stays, on what its page moved to', () => {
+    const board = previewOf({ id: 'near', opens: 'ws:x', title: 'x' }, pane);
+    const settings = tree({ type: 'choose', pane, tab: board.tab.id, opens: 'ws:x/settings', title: 'x' });
+    const moved = throughPreview(w, settings, board);
+    expect(moved.shut).toBe(true);
+    const bar = first(run(w, moved.act!).right!.root);
+    expect([bar.tabs.map((t) => t.opens), bar.active]).toEqual([['web:x', 'tasks', 'ws:x/settings'], board.tab.id]);
+    const same = tree({ type: 'choose', pane, tab: board.tab.id, opens: 'ws:x', title: 'x' });
+    expect([throughPreview(w, same, board).shut, run(w, throughPreview(w, same, board).act!)]).toEqual([false, w]);
+    const other = tree({ type: 'choose', pane, tab: was, opens: 'tasks', title: 'tasks' });
+    expect(throughPreview(w, other, board)).toEqual({ act: other, shut: false });
+  });
 });
