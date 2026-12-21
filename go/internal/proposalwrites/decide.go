@@ -427,7 +427,9 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		verdict = call
 	}
 	prop.set("verdict", verdict)
-	if note != "" {
+	if note == "" {
+		prop.pop("note")
+	} else {
 		prop.set("note", note) // the founder's own words, apart from the verdict's call word or system text
 	}
 	prop.set("decided", time.Now().Unix())

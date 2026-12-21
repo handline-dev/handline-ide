@@ -202,6 +202,27 @@ func TestACommandEditedAfterTheApproveDoesNotRun(t *testing.T) {
 	}
 }
 
+func TestDenyWithoutANoteClearsTheNoteOfAFailedAllow(t *testing.T) {
+	t.Parallel()
+	r, runs, dir := runRig(t)
+	_, pid := r.proposeRun("alice", "alice", "ls", dir)
+	id, _ := hexNum(pid)
+	subject := r.e.ProposalView(pid)["subject"].(string)
+	const note = "Use the output in the report."
+	runs.fail = errors.New("no host")
+	if reply := r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"approve","subject":%q,"note":%q,"request_id":"d1"}`,
+		id, subject, note)); reply["error"] == nil {
+		t.Fatalf("expected Allow to fail: %v", reply)
+	}
+	if view := r.e.ProposalView(pid); view["state"] != "open" || view["note"] != note {
+		t.Fatalf("expected the failed Allow to leave the proposal open with its note: %v", view)
+	}
+	accepted(t, r.decide(id, "reject", "", "d2"))
+	if view := r.e.ProposalView(pid); view["state"] != "rejected" || view["note"] != nil {
+		t.Fatalf("expected Deny to have no note: %v", view)
+	}
+}
+
 func TestARejectedRunNeverStarts(t *testing.T) {
 	t.Parallel()
 	r, f, dir := runRig(t)
