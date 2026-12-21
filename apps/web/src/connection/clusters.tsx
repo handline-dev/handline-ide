@@ -12,6 +12,7 @@ import { TabId } from '#src/persist/tabState.ts';
 import { pressedIn, scopeModals } from '#src/ui/modal.tsx';
 
 export type Joined = ShellCluster & { store: Store; queries: ReturnType<typeof makeQueryClient> };
+const daemonIdOf = (cluster: ShellCluster) => cluster.daemon || `cluster:${cluster.id}`;
 
 const JoinedContext = createContext<Joined[]>([]);
 /** Whether this Mac's own home joined the cluster whose board the page shows (the shell lists it as ''). */
@@ -47,7 +48,8 @@ export function JoinedClusters({ children }: { children: ReactNode }) {
       if (h && h.daemon === c.daemon && h.token === c.token) return [{ ...h, name: c.name, relay: c.relay, reachable: c.reachable }];
       const wait = patience(DIRECT_MS);
       const connect = async (signal: AbortSignal) => {
-        const direct = () => within((s) => webSocketTransport(c.daemon, s), wait.doorMs(), signal);
+        const direct = () =>
+          c.daemon ? within((s) => webSocketTransport(c.daemon, s), wait.doorMs(), signal) : Promise.reject(new Error('No direct door'));
         const relay = () => had.current.get(c.id)?.relay ?? null; // as the shell says it then
         return (await wait.of(orRelay({ direct, relay, open: (u) => webSocketTransport(u, signal) }))).transport;
       };
@@ -71,7 +73,7 @@ export function JoinedClusters({ children }: { children: ReactNode }) {
             <div className="contents" onPointerDownCapture={() => pressedIn('')} onKeyDownCapture={() => pressedIn('')}>
               {joined.map((j) => (
                 <DaemonProvider key={j.id} store={j.store} where={j.daemon}>
-                  <DataProvider daemonId={j.daemon} client={j.queries} />
+                  <DataProvider daemonId={daemonIdOf(j)} client={j.queries} />
                 </DaemonProvider>
               ))}
               {ready ? children : null}
@@ -106,7 +108,7 @@ export function InCluster({ id, dim, children }: { id: string; dim?: boolean; ch
   return (
     <HereContext.Provider value={id}>
       <DaemonProvider store={j.store} connect={false}>
-        <DataScope daemonId={j.daemon} client={j.queries}>
+        <DataScope daemonId={daemonIdOf(j)} client={j.queries}>
           <div className="contents" onPointerDownCapture={() => pressedIn(id)} onKeyDownCapture={() => pressedIn(id)}>
             {dim ? <Dim cluster={j}>{children}</Dim> : children}
           </div>

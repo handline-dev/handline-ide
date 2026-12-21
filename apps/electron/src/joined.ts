@@ -42,9 +42,9 @@ export function joinedOf(userHome: string, home: string): Joined | null {
   const m = readJson(path.join(dir, 'master', 'credential')) as Record<string, unknown> | null;
   if (!m || typeof m.token !== 'string' || !m.token || typeof m.device !== 'string') return null;
   const [door] = doorsOf([{ addr: m.master, fp: m.fp }]) ?? [];
-  if (!door) return null;
+  if (!door && !(m.master === '' && Array.isArray(m.keys) && m.keys.length)) return null;
   return {
-    master: { host: door.addr, fingerprint: door.fp || null, token: m.token, device: m.device },
+    master: { host: door?.addr ?? '', fingerprint: door?.fp || null, token: m.token, device: m.device },
     floor: typeof m.node === 'string' && m.node && typeof m.number === 'number' ? { node: m.node, number: m.number } : null,
     doors: othersOf(home),
   };
@@ -119,7 +119,8 @@ export async function findMaster(
     signal,
   }: { relay?: () => string | null; ask?: typeof highestMaster; signal?: AbortSignal } = {},
 ): Promise<Master | null> {
-  const direct = await askAt(j, [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors], {
+  const doors = j.master.host ? [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors] : j.doors;
+  const direct = await askAt(j, doors, {
     ask,
     askMs: relay() ? DIRECT_MS : ASK_MS - DIRECT_MS, // the look and the open after it fit in one try of the connection (TRY_MS)
     signal,
@@ -133,6 +134,7 @@ async function askAt(
   doors: Door[],
   { ask, askMs, signal }: { ask: typeof highestMaster; askMs: number; signal?: AbortSignal },
 ): Promise<Master | null> {
+  if (!doors.length) return null;
   const fps = new Map<string, string>();
   for (const d of doors) fps.set(listenerUrl(d.addr, { pinned: d.fp !== '' }), d.fp);
   const best = await ask({

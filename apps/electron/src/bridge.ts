@@ -30,6 +30,7 @@ export const CHANNELS = {
   cli: 'handline:cli',
   linkCli: 'handline:linkCli',
   clusters: 'handline:clusters',
+  account: 'handline:account',
   joinCluster: 'handline:joinCluster',
   inviteSignIn: 'handline:inviteSignIn',
   inviteDecline: 'handline:inviteDecline',

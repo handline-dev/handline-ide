@@ -29,6 +29,22 @@ test('a home that joined no master is not a runner Mac', () => {
   assert.equal(joinedOf(user, home), null);
 });
 
+test('a team joined over the relay is kept even without a direct master door', async () => {
+  const { user, home } = runnerHome({ master: '', fp: '', token: 'hld_x', device: 'dev_1', keys: ['public-key'] });
+  const joined = joinedOf(user, home)!;
+  assert.equal(joined.master.host, '');
+  assert.equal(await findMaster(joined), null);
+  const master = await findMaster(joined, {
+    relay: () => '127.0.0.1:7443',
+    ask: async ({ urls, token }) => {
+      assert.deepEqual(urls, ['ws://127.0.0.1:7443/rpc']);
+      assert.equal(token, 'hld_x');
+      return { url: urls[0], master: { node: 'main', number: 1 } };
+    },
+  });
+  assert.equal(master?.host, '127.0.0.1:7443');
+});
+
 test("a master's Mac knows its own device's token, which the daemon keeps beside a join's credential; a runner keeps none", () => {
   const { user, home } = runnerHome(null);
   assert.equal(ownOf(user, home), null);

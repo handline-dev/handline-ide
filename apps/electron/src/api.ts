@@ -107,6 +107,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     cli: () => call(CHANNELS.cli),
     linkCli: () => call(CHANNELS.linkCli),
     clusters: () => call(CHANNELS.clusters),
+    ...accountApi(call),
     joinCluster: (a) => call(CHANNELS.joinCluster, a),
     inviteSignIn: (a) => call(CHANNELS.inviteSignIn, a),
     inviteDecline: (link) => call(CHANNELS.inviteDecline, link),
@@ -139,6 +140,17 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
         if (listener === cb) listener = null;
       };
     },
+  };
+}
+
+function accountApi(
+  call: ReturnType<typeof invoker>,
+): Pick<ShellApi, 'accountSession' | 'accountSignIn' | 'accountOpenTeam' | 'accountSignOut'> {
+  return {
+    accountSession: () => call(CHANNELS.account, { action: 'session' }),
+    accountSignIn: () => call(CHANNELS.account, { action: 'signIn' }),
+    accountOpenTeam: (id) => call(CHANNELS.account, { action: 'open', id }),
+    accountSignOut: () => call(CHANNELS.account, { action: 'signOut' }),
   };
 }
 

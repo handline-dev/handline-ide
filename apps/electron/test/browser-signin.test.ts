@@ -41,6 +41,24 @@ test('the browser comes back to the loopback listener with the code; its address
   assert.ok(u.searchParams.get('state')!.length <= 128);
 });
 
+test('the app sign-in leaves the provider choice to the browser and names this Mac', async () => {
+  let to: Promise<string | null> = Promise.resolve(null);
+  const got = await browserSignIn({
+    server: 'https://accounts.test',
+    device: 'Studio Mac',
+    open: (url) => {
+      const opened = new URL(url);
+      assert.equal(opened.pathname, '/v1/signin');
+      assert.equal(opened.searchParams.get('device'), 'Studio Mac');
+      return comeBack({ code: 'c0de' }, (page) => {
+        to = page;
+      })(url);
+    },
+  });
+  got.finish(false);
+  assert.equal(await to, 'https://accounts.test/v1/signin/failed');
+});
+
 test('a sign-in not finished, not redeemed, or not come back in time, is refused and its browser shown the error page', async () => {
   let to: Promise<string | null> = Promise.resolve(null);
   await assert.rejects(

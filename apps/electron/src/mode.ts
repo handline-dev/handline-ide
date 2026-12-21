@@ -2,6 +2,7 @@
 // this Mac joined, whether it opens at login, and whether quitting asks first. Also the link a Mac joins a cluster with and what the
 // tray says about the daemon.
 import fs from 'node:fs';
+import { isAccountTeamId } from '#src/account-team.ts';
 import path from 'node:path';
 import { mismatch } from '@handline/app-core/shared';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
@@ -49,6 +50,7 @@ export interface Settings {
   skippedVersion?: string;
   /** The clusters this Mac joined (clusters.ts): each engine's home is named by its id; the name is the one its master last gave. */
   clusters?: KeptCluster[];
+  pendingAccountTeams?: string[];
 }
 
 export interface KeptCluster {
@@ -64,7 +66,7 @@ const ID = /^[0-9a-f]{8}$/;
 const clustersOf = (v: unknown): KeptCluster[] | null =>
   Array.isArray(v)
     ? v.flatMap((c: Partial<KeptCluster> | null) =>
-        c && typeof c.id === 'string' && ID.test(c.id)
+        c && typeof c.id === 'string' && (ID.test(c.id) || isAccountTeamId(c.id))
           ? [
               {
                 id: c.id,
@@ -92,6 +94,9 @@ export class SettingsFile {
     }
     const doors = doorsOf(kept.doors);
     const clusters = clustersOf(kept.clusters);
+    const pending = Array.isArray(kept.pendingAccountTeams)
+      ? [...new Set(kept.pendingAccountTeams.filter((id) => typeof id === 'string' && isAccountTeamId(id)))]
+      : [];
     return {
       openAtLogin: kept.openAtLogin !== false,
       ...(isChannel(kept.updateChannel) ? { updateChannel: kept.updateChannel } : {}),
@@ -100,6 +105,7 @@ export class SettingsFile {
       ...(typeof kept.skippedVersion === 'string' && kept.skippedVersion ? { skippedVersion: kept.skippedVersion } : {}),
       ...(doors ? { doors } : {}),
       ...(clusters?.length ? { clusters } : {}),
+      ...(pending.length ? { pendingAccountTeams: pending } : {}),
     };
   }
   write(s: Settings): void {

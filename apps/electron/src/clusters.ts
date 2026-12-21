@@ -13,7 +13,7 @@ import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
 import type { BrowserCode, BrowserSignIn, Provider } from '#src/browser-signin.ts';
-import type { AppUpdating } from '#src/app-state.ts';
+import { type AppState, writeApp } from '#src/app-state.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
 export interface Engine {
@@ -84,16 +84,6 @@ interface Live {
   promoting: boolean;
 }
 
-/** The app around the engines, as each engine's heartbeat tells its master (app.json in its home): this app's version, the newer
- * one its update channel has ready ('' for none), that channel and its build's own ('' for a build that reads no updates). */
-export interface AppState {
-  version: string;
-  ready: string;
-  channel: string;
-  own: string;
-  update?: AppUpdating;
-}
-
 export class Clusters {
   private live = new Map<string, Live>();
   private app: AppState | null = null;
@@ -136,7 +126,7 @@ export class Clusters {
     return [...this.live.values()].map((l) => ({
       id: l.id,
       name: names.get(l.id) || l.joined.master.host,
-      daemon: masterUrl(l.joined.master),
+      daemon: l.joined.master.host ? masterUrl(l.joined.master) : '',
       ...relayOf(relayDoor(l)),
       token: l.joined.master.token,
       reachable: l.link.state === 'open',
@@ -167,7 +157,7 @@ export class Clusters {
     const live = [...this.live.values()];
     return [
       ...[...(own ? [own] : []), ...live.map((l) => l.joined)].flatMap((j) => [
-        { addr: j.master.host, fp: j.master.fingerprint ?? '' },
+        ...(j.master.host ? [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }] : []),
         ...j.doors,
       ]),
       ...live.flatMap((l) => (l.port && !l.joined.led ? [{ addr: loopbackDoor(l.port), fp: '' }] : [])),
@@ -179,6 +169,22 @@ export class Clusters {
    * names it by. */
   join(i: OfferInput): Promise<ShellCluster> {
     const run = this.joining.then(() => this.joinNow(i)); // one at a time: two at once could both take the own home
+    this.joining = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Starts the engine whose account-based join kept its credential. */
+  adoptAccountTeam(id: string): Promise<ShellCluster> {
+    const run = this.joining.then(async () => {
+      const existing = this.list().find((cluster) => cluster.id === id);
+      if (existing) return existing;
+      const home = engineHome(this.d.home, id);
+      const port = await this.d.port();
+      const joined = this.d.joined(home, port);
+      if (!joined) throw new Error('the join kept no credential');
+      this.keep([...this.kept().filter((cluster) => cluster.id !== id), { id, name: '', port, invited: true }]);
+      return this.run({ id, home, port, joined });
+    });
     this.joining = run.catch(() => undefined);
     return run;
   }
@@ -486,21 +492,6 @@ export const relayOf = (door: string | null): Pick<ShellCluster, 'relay'> => (do
 
 /** The node of the master an engine obeys: its link's hello, or what its home kept of it before that answered. */
 const masterNodeOf = (l: Live): string => masterOf(l.link.hello)?.node ?? l.joined.floor?.node ?? '';
-
-/** app.json in an engine's home, replaced whole so its heartbeat never reads half of it. A write that fails leaves the master with what
- * it heard last: it never stops a join, an engine's start or the app's own update. */
-function writeApp(home: string, a: AppState): boolean {
-  const file = path.join(home, 'app.json');
-  try {
-    const { version, ready, channel, own, update } = a;
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version, ready, channel, own, update }), { mode: 0o600 });
-    fs.renameSync(`${file}.tmp`, file);
-    return true;
-  } catch (e) {
-    console.error(`clusters: ${file} not written:`, e);
-    return false;
-  }
-}
 
 /** Runs `f` until it stops throwing, two seconds apart. */
 export async function untilUp(f: () => Promise<unknown>): Promise<void> {

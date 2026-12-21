@@ -35,7 +35,7 @@ import { quitQuietly } from '#src/ask.ts';
 import { askBeforeQuit, countWorking, loginLaunch, saveOpenAtLogin, trayFollow, trayUpdate } from '#src/app-life.ts';
 import { addressesChosen, listenAddress, magicDnsName, onTailnet, TAILSCALE_CLIS, windowDaemon } from '#src/tailnet.ts';
 import { Cli, Connection, Settings, Update, CHANNELS } from '#src/bridge.ts';
-import { OpenLinks } from '#src/open-link.ts';
+import { OpenLinks, openLinkRoute } from '#src/open-link.ts';
 import { serveDir } from '#src/serve.ts';
 import { buildId, UNSENT_PROBE, Updater } from '#src/update.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
@@ -349,7 +349,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
     // The shell's own calls (an agent's worktree, the badge); before the clusters, which ask it at once on a Mac whose own home joined a master.
     const client = serveAppState(openClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
-    const { clusters, follow } = serveClusters({
+    const { clusters, follow, resumeAccount } = serveClusters({
       origin,
       home,
       listenHost: listen ? listen.slice(0, listen.lastIndexOf(':')) : '127.0.0.1',
@@ -367,7 +367,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       tellNotes: () => tellLive(live(), CHANNELS.notes),
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
-    void clusters.start();
+    void clusters.start().then(resumeAccount);
     client.onState(() => clusters.ownConnected());
     // The shell reached the board again, after a lost network too: a page still waiting out a failed try tries at once.
     client.onState((st) => st === 'open' && tellLive(live(), CHANNELS.wake));
@@ -419,7 +419,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       followGestures(win, webAct);
       await board.load(win);
     };
-    links.serve((url) => void (url ? openTo(openWindow, live, { screen: 'join', id: url, event: 'open-url' }) : openWindow()));
+    links.serve((url) => void (url ? openTo(openWindow, live, openLinkRoute(url)) : openWindow()));
     setMenu({ origin, openWindow, page: () => live()?.webContents, web: webAct });
     // The app lives in the tray: closing the last window leaves it running.
     app.on('activate', () => void openWindow());

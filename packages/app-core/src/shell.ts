@@ -126,6 +126,30 @@ export interface ShellCluster {
   master: boolean;
 }
 
+interface ShellAccount {
+  email: string;
+  provider?: string;
+  /** Memberships in newest-first order, followed by the account's own team when it has one. */
+  clusters: { id: string; owner: boolean; person: string | null }[];
+}
+
+type AccountFailure = {
+  ok: false;
+  code:
+    | 'bad_request'
+    | 'cancelled'
+    | 'signin_failed'
+    | 'signed_out'
+    | 'suspended'
+    | 'unavailable'
+    | 'no_team'
+    | 'approval_required'
+    | 'join_failed';
+};
+
+type AccountSession = { ok: true; account: ShellAccount | null } | AccountFailure;
+type AccountTeam = { ok: true; status: 'ready' | 'offline' | 'already_joined'; id: string } | AccountFailure;
+
 /** This Mac's daemon, as the tray shows it: starting (also while it restarts), running, stopped, or failed with the reason. `canStart` is
  * whether the page may offer Start. */
 export interface ShellDaemon {
@@ -301,6 +325,11 @@ export interface ShellApi {
    * there. `onClusters` is called now with the list and on every change (a join, a leave, a master that answers or stops). */
   clusters?(): Promise<{ ok: true; clusters: ShellCluster[] } | Fail<'bad_request'>>;
   onClusters?(cb: (clusters: ShellCluster[]) => void): () => void;
+  accountSession?(): Promise<AccountSession>;
+  accountSignIn?(): Promise<AccountSession>;
+  /** Opens the named team, or the account's newest membership, then its own team by default. */
+  accountOpenTeam?(id?: string): Promise<AccountTeam>;
+  accountSignOut?(): Promise<{ ok: true } | AccountFailure>;
   /** Joins the cluster whose Settings › Devices › Connect a device gave the link (or its address and the code), as `hl device join`
    * joins a machine. `cannot_join` says why not. */
   joinCluster?(a: {

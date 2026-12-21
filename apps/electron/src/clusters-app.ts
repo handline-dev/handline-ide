@@ -29,6 +29,7 @@ import { keepMachines } from '#src/preview.ts';
 import { browserSignIn, type BrowserCode } from '#src/browser-signin.ts';
 import { updatingOf } from '#src/app-state.ts';
 import { ownServer, signedInAs } from '#src/invite.ts';
+import { fakeAccount, serveAccount } from '#src/account-app.ts';
 
 /** `hl device <args>` on an engine's home (join, the one way a machine joins a master, or leave): what it printed; rejects with what hl
  * said. */
@@ -102,7 +103,7 @@ export function serveClusters(o: {
   own: OwnAround;
   /** Asks the page shown now to take the shell's notes. */
   tellNotes: () => void;
-}): { clusters: Clusters; follow: Follow } {
+}): { clusters: Clusters; follow: Follow; resumeAccount: () => void } {
   const notes = new ShellNotes(o.tellNotes);
   ipcMain.handle(CHANNELS.takeNotes, (e) =>
     fromWindow(e, o.origin) ? { ok: true, notes: notes.take() } : { ok: false, code: 'bad_request', message: 'not from the app window' },
@@ -199,6 +200,17 @@ export function serveClusters(o: {
           promote: (id) => clusters.promote(id),
         },
   );
+  bindClusterCalls(calls);
+  const addFake = (cluster: ShellCluster) => {
+    fakes = [...fakes, cluster];
+    o.send(fakes);
+  };
+  const resumeAccount = accountForClusters(o, { clusters, listed, fake: fake ? fakeAccount(() => fakes, addFake) : undefined });
+  setInterval(() => void clusters.dropRemoved(), REMOVED_MS).unref();
+  return { clusters, follow: serveAppUpdate(clusters, o.app), resumeAccount };
+}
+
+function bindClusterCalls(calls: ClusterCalls): void {
   ipcMain.handle(CHANNELS.clusters, (e) => calls.list(e));
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
   ipcMain.handle(CHANNELS.inviteSignIn, (e, arg) => calls.signIn(e, arg));
@@ -207,8 +219,22 @@ export function serveClusters(o: {
   ipcMain.handle(CHANNELS.inviteDecline, (e, arg) => calls.decline(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));
   ipcMain.handle(CHANNELS.promoteCluster, (e, arg) => calls.promote(e, arg));
-  setInterval(() => void clusters.dropRemoved(), REMOVED_MS).unref();
-  return { clusters, follow: serveAppUpdate(clusters, o.app) };
+}
+
+function accountForClusters(
+  o: { hl: string; home: string; origin: string; settings: SettingsFile },
+  { clusters, listed, fake }: { clusters: Clusters; listed: () => ShellCluster[]; fake: ReturnType<typeof fakeAccount> | undefined },
+) {
+  return serveAccount({
+    hl: o.hl,
+    home: o.home,
+    origin: o.origin,
+    server: ownServer(process.env.HANDLINE_ACCOUNT_SERVER),
+    file: o.settings,
+    listed,
+    adopt: (id) => clusters.adoptAccountTeam(id),
+    ...(fake ? { fake } : {}),
+  });
 }
 
 const keptPath = () => path.join(app.getPath('userData'), 'updating-to');

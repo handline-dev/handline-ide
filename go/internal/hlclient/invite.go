@@ -53,6 +53,9 @@ type SignIn struct {
 	Show     func(accountsrv.DeviceCode)
 }
 
+// ErrMainOffline is a join that can continue with the same sign-in when the main computer returns.
+var ErrMainOffline = errors.New("the main computer does not answer")
+
 // JoinInvite signs home in at the account server with in's ticket, which makes this device the invited person's, and joins their
 // cluster over the relay as them (person.join), naming them on their first device. What it answers is kept in home's protected store as
 // Join keeps a join; the person's handle is answered too. A home signed in with an invite already and not joined joins with that
@@ -123,7 +126,7 @@ func joinWith(home string, k accountsrv.Kept, j Joining) (joined.Master, string,
 		}
 	}
 	if len(keys) == 0 {
-		return joined.Master{}, "", errors.New("the cluster has no owner machine on the relay: its owner's Mac signs in first")
+		return joined.Master{}, "", fmt.Errorf("the cluster has no owner machine on the relay: %w", ErrMainOffline)
 	}
 	return joinAsInvited(home, server, k, keys, k.Email, j)
 }
@@ -195,7 +198,7 @@ func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email 
 	defer d.Close()
 	ws, err := dialOver(d, "/rpc", nil)
 	if err != nil {
-		return joined.Master{}, "", err
+		return joined.Master{}, "", errors.Join(ErrMainOffline, err)
 	}
 	defer ws.Close()
 	params := map[string]any{"name": j.Name, "email": email, "device_name": j.DeviceName, "kind": j.Kind, "node": j.Node,
@@ -206,7 +209,7 @@ func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email 
 	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "person.join", "params": params}
 	_ = ws.SetWriteDeadline(time.Now().Add(RelayWait))
 	if err := ws.WriteJSON(req); err != nil {
-		return joined.Master{}, "", err
+		return joined.Master{}, "", errors.Join(ErrMainOffline, err)
 	}
 	_ = ws.SetReadDeadline(time.Now().Add(RelayWait))
 	var reply struct {
@@ -225,12 +228,18 @@ func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email 
 		return joined.Master{}, "", fmt.Errorf("%w: join again", err)
 	}
 	if err := ws.ReadJSON(&reply); err != nil {
-		return lost(err)
+		return lost(errors.Join(ErrMainOffline, err))
 	}
 	if reply.Error != nil {
 		reason, _ := reply.Error.Data["reason"].(string)
 		if reason == "" {
 			reason = reply.Error.Message
+		}
+		if reply.Error.Data["gate"] == "signin" {
+			return joined.Master{}, "", fmt.Errorf("%s: %w", reason, ErrJoinAccountServer)
+		}
+		if reply.Error.Data["gate"] == "invite" {
+			return joined.Master{}, "", fmt.Errorf("%s: %w", reason, ErrNoAppTeam)
 		}
 		return joined.Master{}, "", errors.New(reason)
 	}

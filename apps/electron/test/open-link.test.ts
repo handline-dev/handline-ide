@@ -21,7 +21,7 @@ test('a pairing link on a Tailscale name the app is opened with waits for the wi
   assert.equal(isPairLink(`handline://pair?code=${'x'.repeat(2048)}`), false);
 });
 
-test('an invite link from the invite page goes on as the https invite link with its fragment; a malformed or overlong one does not reach the page', () => {
+test('a legacy invite link becomes an HTTPS invite link on the Handline site', () => {
   const l = new OpenLinks();
   const got: string[] = [];
   l.serve((u) => u && got.push(u));
@@ -32,4 +32,17 @@ test('an invite link from the invite page goes on as the https invite link with 
   l.add(`handline://join/${'x'.repeat(2048)}`);
   assert.deepEqual(got, ['https://handline.dev/join/tk1#from=Ann&cluster=Blue', 'https://handline.dev/join/tk2']);
   assert.equal(joinLinkOf('handline://join/tk?x=1'), null);
+  assert.equal(joinLinkOf('handline://join/%2e%2e'), null);
+});
+
+test('a team link waits for the window and forwards only the cluster id and display name', () => {
+  const links = new OpenLinks();
+  const id = 'ff8b6bfd-222e-4eb6-8312-4b52dc98e710';
+  const got: (string | null)[] = [];
+  links.add(`handline://team/${id}#name=Blue%20Bay&as=https://other.example`);
+  links.add(`handline://team/${id}?name=Blue`);
+  links.add('handline://team/..#name=Blue');
+  links.add(`handline://team/${id}#name=${'x'.repeat(2048)}`);
+  links.serve((link) => got.push(link));
+  assert.deepEqual(got, [`handline://team/${id}#name=Blue+Bay`]);
 });

@@ -22,6 +22,9 @@ func line(v any) string { return textsafe.Oneline(fmt.Sprint(v)) }
 // daemon picks. The daemon refuses it to an agent session. `hl device update` updates a machine of the cluster, an agent's
 // too. `hl device rename` gives a device a new name. Listing and revoking devices are the app's.
 func device(c *hlclient.Client, args []string) (int, bool) {
+	if len(args) == 1 && args[0] == "app-account" {
+		return appAccount(c.Home, os.Stdin, os.Stdout), true
+	}
 	if len(args) >= 2 && args[0] == "join" {
 		p, ok := parse(args[2:], []string{"--name", "--code", "--code-verifier"}, []string{"--sign-in-only"}, nil)
 		if !ok || len(p.pos) != 0 {

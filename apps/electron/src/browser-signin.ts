@@ -9,17 +9,19 @@ export type Provider = 'google' | 'github';
 export type BrowserCode = { code: string; verifier: string };
 /** A browser sign-in's code; `finish` tells the browser, still waiting on the listener, whether redeeming the code signed in. */
 export type BrowserSignIn = BrowserCode & { finish: (ok: boolean) => void };
+export class BrowserSignInCancelled extends Error {}
 
 /** Signs in at `server` with `provider`: resolves the one-time code and its verifier, rejects when the person did not sign in or after
  * `waitMs`. The browser is sent on to the account server's own Signed in or error page once `finish` is called, or as failed after
  * `finishMs`. */
-export function browserSignIn(o: {
-  server: string;
-  provider: Provider;
-  open: (url: string) => Promise<void> | void;
-  waitMs?: number;
-  finishMs?: number;
-}): Promise<BrowserSignIn> {
+export function browserSignIn(
+  o: {
+    server: string;
+    open: (url: string) => Promise<void> | void;
+    waitMs?: number;
+    finishMs?: number;
+  } & ({ provider: Provider } | { device: string }),
+): Promise<BrowserSignIn> {
   const route = `/${randomBytes(16).toString('hex')}`;
   const state = randomBytes(24).toString('hex');
   const verifier = randomBytes(32).toString('base64url');
@@ -58,7 +60,10 @@ export function browserSignIn(o: {
       held = res;
       if (!code) {
         answer('failed');
-        reject(new Error('Not signed in'));
+        const error = u.searchParams.get('error');
+        reject(
+          error === 'access_denied' || error === 'cancelled' ? new BrowserSignInCancelled('Not signed in') : new Error('Not signed in'),
+        );
         return;
       }
       if (codeTaken) return;
@@ -71,10 +76,10 @@ export function browserSignIn(o: {
     srv.listen(0, '127.0.0.1', () => {
       const back = `http://127.0.0.1:${(srv.address() as AddressInfo).port}${route}`;
       const q = new URLSearchParams({ redirect_uri: back, state, code_challenge: challenge, code_challenge_method: 'S256' });
+      if ('device' in o) q.set('device', o.device);
+      const path = 'provider' in o ? `/v1/signin/${o.provider}` : '/v1/signin';
       timer = setTimeout(() => fail(new Error('Sign-in timed out')), o.waitMs ?? WAIT_MS);
-      Promise.resolve(o.open(`${base}/v1/signin/${o.provider}?${q.toString()}`)).catch((e: unknown) =>
-        fail(e instanceof Error ? e : new Error(String(e))),
-      );
+      Promise.resolve(o.open(`${base}${path}?${q.toString()}`)).catch((e: unknown) => fail(e instanceof Error ? e : new Error(String(e))));
     });
   });
 }

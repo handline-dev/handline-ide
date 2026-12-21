@@ -19,14 +19,15 @@ const grantName, staticName = "grant", "static"
 
 // Kept is this home's place at the account server: the server, its cluster, and this device with its key.
 type Kept struct {
-	Server   string `json:"server"`
-	Cluster  string `json:"cluster"`
-	Device   string `json:"device"`
-	Key      string `json:"key"`
-	Owner    bool   `json:"owner"`
-	Email    string `json:"email,omitempty"`    // the account's, on the machine that signed in
-	Provider string `json:"provider,omitempty"` // google or github, which that sign-in went through, when the server said
-	Own      bool   `json:"own,omitempty"`      // this home signed in as a master: not a place a cluster it joined gave it
+	Server       string `json:"server"`
+	Cluster      string `json:"cluster"`
+	Device       string `json:"device"`
+	Key          string `json:"key"`
+	Owner        bool   `json:"owner"`
+	Email        string `json:"email,omitempty"`          // the account's, on the machine that signed in
+	Provider     string `json:"provider,omitempty"`       // google or github, which that sign-in went through, when the server said
+	Own          bool   `json:"own,omitempty"`            // this home signed in as a master: not a place a cluster it joined gave it
+	AppAccountID string `json:"app_account_id,omitempty"` // the account that registered this device through the Mac app
 }
 
 // Load is home's grant; false when it has none.

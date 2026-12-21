@@ -2,6 +2,8 @@
 // the update it is running; app.update installs the offered version once its answer is written, any other release by its version at
 // once, and with idle (Auto) only while no window is open; app.set_channel is setting.set of this Mac's channel.
 import type { DaemonClient } from '@handline/client';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { UpdateFlow, UpdateView } from '#src/update-flow.ts';
 import { askedChannel, type ChannelPick } from '#src/channel-pick.ts';
 import type { VersionInstall } from '#src/pkg-update.ts';
@@ -11,6 +13,29 @@ const FRACTION_STEPS = 20;
 
 /** An update under way, as app.state and a runner home's app.json tell it. */
 export type AppUpdating = { phase: 'preparing' | 'downloading' | 'installing'; fraction?: number };
+
+/** What an engine's heartbeat tells its master about the app, from app.json in its home. */
+export interface AppState {
+  version: string;
+  ready: string;
+  channel: string;
+  own: string;
+  update?: AppUpdating;
+}
+
+/** Replaces app.json whole so a heartbeat always reads a complete state. */
+export function writeApp(home: string, state: AppState): boolean {
+  const file = path.join(home, 'app.json');
+  try {
+    const { version, ready, channel, own, update } = state;
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version, ready, channel, own, update }), { mode: 0o600 });
+    fs.renameSync(`${file}.tmp`, file);
+    return true;
+  } catch (error) {
+    console.error(`clusters: ${file} not written:`, error);
+    return false;
+  }
+}
 
 /** The update app.state tells while one runs, from what the status bar shows; undefined when none runs. A download is downloading,
  * its check and the restart after it installing (how far is not known there), and anything else under way preparing. */
