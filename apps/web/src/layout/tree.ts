@@ -34,8 +34,9 @@ export type Action =
   /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. `id`: the tab as the other layout (the IDE,
    *  the town) has it, the one page both show: it comes up first, on what that layout has it on now, and a new one takes its id. */
   | ({ type: 'show'; title: string; id?: string } & Asked)
-  /** The tab goes to `opens` and stays the same tab, its kept state with it (a row chosen in its list): a page Back returns from. */
-  | { type: 'choose'; pane: string; tab: string; opens: string; title: string }
+  /** The tab goes to `opens` and stays the same tab, its kept state with it (a row chosen in its list): a page Back returns from,
+   *  unless `replace`: what it leaves is gone (a shell that ended). */
+  | { type: 'choose'; pane: string; tab: string; opens: string; title: string; replace?: boolean }
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
   | ({ type: 'navigate'; pane: string; title: string } & Asked)
   | { type: 'closeTab'; pane: string; tab: string }
@@ -285,7 +286,7 @@ function change(root: Node, action: Action): Node {
         ...p,
         tabs: p.tabs.map((t) => {
           if (t.id !== action.tab || t.opens === action.opens) return t;
-          return turned(t, action);
+          return action.replace ? { ...t, opens: action.opens, title: action.title } : turned(t, action);
         }),
       }));
     case 'navigate':

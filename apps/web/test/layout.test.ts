@@ -83,6 +83,14 @@ describe('layout tree', () => {
     expect(choose(list, 'requests/turn:task:2').tabs[0].ahead).toBeUndefined();
   });
 
+  it('a new shell takes the place of the one that ended: no page Back returns to, the pages behind it kept', () => {
+    const p = only(run(emptyPane(), { type: 'show', opens: 'requests', title: 'Requests' }));
+    const to = { type: 'choose', pane: p.id, tab: p.active, title: 'Terminal' } as const;
+    const ended = only(run(p, { ...to, opens: 'shell:%1' }));
+    const again = only(run(ended, { ...to, opens: 'shell:%2', replace: true }));
+    expect(again.tabs[0]).toEqual({ ...ended.tabs[0], opens: 'shell:%2' });
+  });
+
   it('a tab the other mode moved to another row comes back on it, the row it was on a Back away', () => {
     const p = only(run(emptyPane(), { type: 'show', opens: 'requests', title: 'Requests' }));
     const show = (n: Node, opens: string) => only(run(n, { type: 'show', opens, title: 'Requests', id: p.active }));

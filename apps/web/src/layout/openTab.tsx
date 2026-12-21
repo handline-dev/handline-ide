@@ -35,8 +35,8 @@ export const TabClose = createContext<(() => void) | undefined>(undefined);
 export const ShownTabs = createContext<ReadonlySet<string>>(new Set());
 /** Leaves the tab on screen: back to what it took the place of, else closed. Given only to a diff's own tab. */
 export const LeaveTab = createContext<(() => void) | null>(null);
-/** Moves the tab a view is drawn in to `opens` in place (same tab, a Back step); null outside a pane. */
-export const TabRoute = createContext<((opens: string) => void) | null>(null);
+/** Moves the tab a view is drawn in to `opens` in place (same tab, a Back step, or none with `replace`); null outside a pane. */
+export const TabRoute = createContext<((opens: string, how?: { replace?: boolean }) => void) | null>(null);
 
 // For callers outside any pane (the sidebar): the workspace on screen, set while it is mounted; a layer over it (the town) takes
 // them while it is up.

@@ -43,7 +43,7 @@ function ShellEnded({ agent }: { agent: string }) {
   const again = () =>
     void open
       .mutateAsync(agent ? { agent } : {})
-      .then((r) => route?.(agent ? withAgent(shellOf(r.terminal), agent) : shellOf(r.terminal)))
+      .then((r) => route?.(agent ? withAgent(shellOf(r.terminal), agent) : shellOf(r.terminal), { replace: true }))
       .catch((e: unknown) => toastFailed('The terminal did not open', e));
   return (
     <div className={LINE}>

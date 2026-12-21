@@ -40,7 +40,7 @@ export function TabBody({
   cluster: string;
   who: string | null;
   onOpen: Open;
-  onChoose: (opens: string, title: string) => void;
+  onChoose: (opens: string, title: string, how?: { replace?: boolean }) => void;
   onLeave: () => void;
 }) {
   const own = ownedBy(current?.opens ?? '');
@@ -48,45 +48,43 @@ export function TabBody({
   return (
     <Boundary key={`${current?.id}:${mountKey(current?.opens)}`} loading={null} failed={brokenView('This tab')}>
       <TabScope view={viewOf(current, cluster)} cluster={cluster}>
-        <PaneOpen.Provider value={onOpen}>
-          {current?.opens?.startsWith('chat:') && <Chat key={current.opens} agent={current.opens.slice(5)} />}
-          {shown === 'diff' && who && (
-            <LeaveTab.Provider value={onLeave}>
-              <Changes key={who} agent={who} />
-            </LeaveTab.Provider>
-          )}
-          {shown === 'shell' && who && <TerminalTab key={who} agent={who} />}
-          {shown === 'screen' && who && <ScreenTab key={who} agent={who} />}
-          {shellHandle(shown ?? '') && <AnyShellTab key={current!.id} agent={own ? who : null} handle={shellHandle(shown!)!} />}
-          {shown === 'markdown' && who && <MarkdownTab key={current!.id} agent={who} tab={current!.id} />}
-          {current?.opens === 'web' && <WebTab key={current.id} tab={current.id} agent={who} />}
-          {current?.opens?.startsWith('web:') && (
-            <WebTab key={current.id} tab={current.id} agent={who} start={current.opens.slice(4)} opened={current.from} />
-          )}
-          {current?.opens?.startsWith('task:') && <TaskTab key={current.opens} id={Number(current.opens.slice(5))} />}
-          {current?.opens?.startsWith('msg:') && <LocatedTab key={current.opens} request={Number(current.opens.slice(4))} />}
-          <TabRoute.Provider value={(opens) => onChoose(opens, labelOf(opens))}>
+        <TabRoute.Provider value={(opens, how) => onChoose(opens, labelOf(opens), how)}>
+          <PaneOpen.Provider value={onOpen}>
+            {current?.opens?.startsWith('chat:') && <Chat key={current.opens} agent={current.opens.slice(5)} />}
+            {shown === 'diff' && who && (
+              <LeaveTab.Provider value={onLeave}>
+                <Changes key={who} agent={who} />
+              </LeaveTab.Provider>
+            )}
+            {shown === 'shell' && who && <TerminalTab key={who} agent={who} />}
+            {shown === 'screen' && who && <ScreenTab key={who} agent={who} />}
+            {shellHandle(shown ?? '') && <AnyShellTab key={current!.id} agent={own ? who : null} handle={shellHandle(shown!)!} />}
+            {shown === 'markdown' && who && <MarkdownTab key={current!.id} agent={who} tab={current!.id} />}
+            {current?.opens === 'web' && <WebTab key={current.id} tab={current.id} agent={who} />}
+            {current?.opens?.startsWith('web:') && (
+              <WebTab key={current.id} tab={current.id} agent={who} start={current.opens.slice(4)} opened={current.from} />
+            )}
+            {current?.opens?.startsWith('task:') && <TaskTab key={current.opens} id={Number(current.opens.slice(5))} />}
+            {current?.opens?.startsWith('msg:') && <LocatedTab key={current.opens} request={Number(current.opens.slice(4))} />}
             <PageTab opens={current?.opens} />
-          </TabRoute.Provider>
-          {current?.opens?.startsWith('code:') && (
-            <LeaveTab.Provider value={onLeave}>
-              <CodeTab key={current.opens} id={Number(current.opens.slice(5))} />
-            </LeaveTab.Provider>
-          )}
-          {shown?.startsWith('file:') && <FileTab key={current!.id} agent={own ? who : null} tab={current!.id} link={shown.slice(5)} />}
-          {current?.opens?.startsWith('text:') && <TextTab key={current.opens} id={current.opens.slice(5)} />}
-          {current?.opens?.startsWith('proposal:') && <ProposalView key={current.opens} id={Number(current.opens.slice(9))} />}
-          {current?.opens?.startsWith('doc:') && <DocTab key={current.opens} at={current.opens.slice(4)} />}
-          {current?.opens?.startsWith('attached:') && <AttachedTab key={current.opens} at={current.opens.slice(9)} />}
-          {current?.opens?.startsWith('hung:') && <HungTab key={current.opens} at={current.opens.slice(5)} />}
-          {opened(current?.opens ?? '', 'agent') && <AgentPage key={current!.opens} agent={opened(current!.opens!, 'agent')!} />}
-          {opened(current?.opens ?? '', 'ws') && (
-            <TabRoute.Provider value={(opens) => onChoose(opens, labelOf(opens))}>
+            {current?.opens?.startsWith('code:') && (
+              <LeaveTab.Provider value={onLeave}>
+                <CodeTab key={current.opens} id={Number(current.opens.slice(5))} />
+              </LeaveTab.Provider>
+            )}
+            {shown?.startsWith('file:') && <FileTab key={current!.id} agent={own ? who : null} tab={current!.id} link={shown.slice(5)} />}
+            {current?.opens?.startsWith('text:') && <TextTab key={current.opens} id={current.opens.slice(5)} />}
+            {current?.opens?.startsWith('proposal:') && <ProposalView key={current.opens} id={Number(current.opens.slice(9))} />}
+            {current?.opens?.startsWith('doc:') && <DocTab key={current.opens} at={current.opens.slice(4)} />}
+            {current?.opens?.startsWith('attached:') && <AttachedTab key={current.opens} at={current.opens.slice(9)} />}
+            {current?.opens?.startsWith('hung:') && <HungTab key={current.opens} at={current.opens.slice(5)} />}
+            {opened(current?.opens ?? '', 'agent') && <AgentPage key={current!.opens} agent={opened(current!.opens!, 'agent')!} />}
+            {opened(current?.opens ?? '', 'ws') && (
               <WorkspacePage key={mountKey(current!.opens)} ws={opened(current!.opens!, 'ws')!} tab={workspaceTab(current!.opens!)} />
-            </TabRoute.Provider>
-          )}
-          {shown === 'tasks' && <TasksTab key={own ? who : undefined} agent={own ? who : null} named={!!own} />}
-        </PaneOpen.Provider>
+            )}
+            {shown === 'tasks' && <TasksTab key={own ? who : undefined} agent={own ? who : null} named={!!own} />}
+          </PaneOpen.Provider>
+        </TabRoute.Provider>
       </TabScope>
     </Boundary>
   );

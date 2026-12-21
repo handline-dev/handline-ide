@@ -260,8 +260,8 @@ function PaneView({
                 onOpen={(opens, how, made) =>
                   openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
                 }
-                onChoose={(opens, title) =>
-                  current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens: opensIn(there, opens), title })
+                onChoose={(opens, title, how) =>
+                  current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens: opensIn(there, opens), title, ...how })
                 }
                 onLeave={() =>
                   current &&
