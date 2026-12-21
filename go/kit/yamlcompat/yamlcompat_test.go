@@ -120,6 +120,26 @@ func TestDumpWritesWhatParseReadsBack(t *testing.T) {
 	}
 }
 
+func TestDumpEscapesNewlinesInSelectedScalars(t *testing.T) {
+	note := "One line with literal \\n\n\nAnother with \"quotes\""
+	text, err := Dump([]Pair{{"note", note}}, "note")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(text, "\n") != 1 {
+		t.Fatalf("expected a single YAML line, got %q", text)
+	}
+	back, err := Parse(text)
+	if err != nil || !reflect.DeepEqual(back, map[string]any{"note": note}) {
+		t.Fatalf("read back %#v, %v", back, err)
+	}
+	for _, bad := range []Pair{{"name", note}, {"note", "a\nb\x1b"}, {"note", []any{note}}} {
+		if _, err := Dump([]Pair{bad}, "note"); err == nil {
+			t.Errorf("Dump wrote %#v", bad)
+		}
+	}
+}
+
 func TestIsPlainText(t *testing.T) {
 	for name, want := range map[string]bool{"worker": true, "a.b-c": true, "on": false, "12": false, "a: b": false, "x,y": false} {
 		if IsPlainText(name) != want {

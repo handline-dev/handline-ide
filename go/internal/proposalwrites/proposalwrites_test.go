@@ -390,10 +390,14 @@ func TestTheFoundersNoteOnADecisionIsListed(t *testing.T) {
 	r := newRig(t)
 	_, noted := r.propose("aaaa0001", "kind", "schedule", "agent", "bob", "set.action", "add", "set.cron", "0 9 * * *", "set.message", "m")
 	_, bare := r.propose("aaaa0002", "kind", "schedule", "agent", "bob", "set.action", "add", "set.cron", "0 9 * * *", "set.message", "m")
-	r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"reject","note":"not before the redesign","request_id":"d1"}`, noted))
+	const note = "Wait for the redesign.\nSend the revised plan first."
+	accepted(t, r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"reject","note":%q,"request_id":"d1"}`, noted, note)))
 	r.decide(bare, "reject", "", "d2")
-	if v := r.e.ProposalView("aaaa0001"); v["note"] != "not before the redesign" {
+	if v := r.e.ProposalView("aaaa0001"); v["note"] != note {
 		t.Fatalf("%v", v)
+	}
+	if told := r.told("alice"); !slices.Contains(told, "proposal aaaa0001 was rejected: "+note) {
+		t.Fatalf("proposer received %q", told)
 	}
 	if v := r.e.ProposalView("aaaa0002"); v["state"] != "rejected" || v["note"] != nil {
 		t.Fatalf("%v", v)

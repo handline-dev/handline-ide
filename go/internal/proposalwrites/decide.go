@@ -371,7 +371,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 	if call == "approved" && subject == "" {
 		return false, "approve what was read: pass the card's `subject`", nil
 	}
-	note = textsafe.Oneline(strings.TrimSpace(note))
+	note = textsafe.Lines(strings.TrimSpace(note))
 	// heldMu for the decision and its apply, as a carry and a withdraw take it: a second Allow or a withdraw waits for this apply's end
 	// and then finds it applied, or open again.
 	heldMu.Lock()

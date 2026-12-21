@@ -9,6 +9,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -323,7 +324,8 @@ func normal(v any) any {
 // Dump writes a flat map back to YAML: scalars and one-line flow lists of text, nothing deeper. A list stays on one line
 // (`key: [a, b]`) because the desktop app reads network_addresses from config.yaml by that shape. Every line is read back
 // through Parse before it is kept, so a value the read path would refuse or change is an error here, at the write.
-func Dump(data []Pair) (string, error) {
+// Scalar values under multilineKeys may contain newlines, written as escapes within a single YAML line.
+func Dump(data []Pair, multilineKeys ...string) (string, error) {
 	var lines []string
 	for _, p := range data {
 		value := normal(p.Val)
@@ -358,8 +360,16 @@ func Dump(data []Pair) (string, error) {
 		default:
 			s := fmt.Sprint(v)
 			value = s
-			if anyUnsafe(s) {
+			check := s
+			if slices.Contains(multilineKeys, p.Key) {
+				check = strings.ReplaceAll(s, "\n", "")
+			}
+			if anyUnsafe(check) {
 				return "", fail("dump does not write control characters (key %s)", msgQuote(p.Key))
+			}
+			if check != s {
+				candidates = []string{strings.ReplaceAll(quoted(s), "\n", `\n`)}
+				break
 			}
 			low := strings.ToLower(s)
 			needs := strings.TrimFunc(s, unicode.IsSpace) != s || s == "" || yTrue[low] || yFalse[low] || low == "null" ||

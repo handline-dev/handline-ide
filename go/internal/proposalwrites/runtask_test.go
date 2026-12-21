@@ -74,7 +74,7 @@ func TestARunProposalIsItsTasksTurnUntilItsAnswer(t *testing.T) {
 			t.Fatalf("%s: the turn put on: %+v", c.decision, u)
 		}
 		n, _ := hexNum(pid)
-		note := "Decision note for " + c.decision
+		note := "Decision note for " + c.decision + "\nA second line."
 		params := fmt.Sprintf(`{"proposal":%d,"decision":%q,"subject":%q,"note":%q,"request_id":%q}`,
 			n, c.decision, r.e.ProposalView(pid)["subject"], note, "d-"+c.decision)
 		if m := r.call("proposal.decide", params); m["result"] == nil {

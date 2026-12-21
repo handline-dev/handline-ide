@@ -269,7 +269,7 @@ func (e *Env) load(pid string) (*Prop, error) {
 
 // save writes the proposal in one step.
 func (e *Env) save(p *Prop) error {
-	text, err := yamlcompat.Dump(p.pairs)
+	text, err := yamlcompat.Dump(p.pairs, "note", "verdict")
 	if err != nil {
 		return err
 	}
