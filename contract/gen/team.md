@@ -13,7 +13,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
 | `person.rename` | member | yes | `name`, `request_id` | `{accepted, handle}` | `refused`, `not_found`, `bad_request` |  | decided: rename |
 | `person.set_look` | member | yes | `look`, `request_id` | `{accepted}` | `refused`, `not_found`, `bad_request` |  | decided: set look |
-| `person.join` | anonymous | yes | `name?`, `email?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite | not from the app |
+| `person.join` | anonymous | yes | `name?`, `email?`, `look?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
 | `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: remove |
 | `person.leave` | member | yes | `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: leave |
@@ -61,7 +61,7 @@ A person's app tells the daemon the workspace whose office it has open, or none.
 
 ### `person.invite`
 
-Invite a person: a link that joins them from anywhere, with a sign-in and their own name. Adds the person with their role (member when left out) and no name, and makes their invite at the account server: the link opens the app, which signs in with it and joins with person.join, where the person gives their name. The owner names no one. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id is the same person, with a new link.
+Invite a person: a link that joins them from anywhere, with a sign-in and their own name. Adds the person with their role (member when left out) and no name, and makes their invite at the account server. The person accepts through the invite link and their first device gives their name with person.join. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.
 
 ### `person.rename`
 

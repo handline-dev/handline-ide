@@ -44,7 +44,14 @@ type Server struct {
 	devices map[string]*Device // by id
 	tickets map[string]bool
 	invites map[string]string // person invite ticket -> person key
+	members map[string]member // person key -> accepted membership
 	pushes  []map[string]any
+}
+
+type member struct {
+	Person   string `json:"person"`
+	Email    string `json:"email"`
+	Provider string `json:"provider"`
 }
 
 // Pushes is each push it was sent since the last call, refused ones too, as its body says it.
@@ -58,7 +65,8 @@ func (s *Server) Pushes() []map[string]any {
 
 // Start serves an account server until Close.
 func Start() *Server {
-	s := &Server{Relay: relaytest.New(), devices: map[string]*Device{}, tickets: map[string]bool{}, invites: map[string]string{}}
+	s := &Server{Relay: relaytest.New(), devices: map[string]*Device{}, tickets: map[string]bool{},
+		invites: map[string]string{}, members: map[string]member{}}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/relay", s.Relay)
 	mux.HandleFunc("POST /v1/signin/device", func(w http.ResponseWriter, r *http.Request) {
@@ -187,6 +195,15 @@ func Start() *Server {
 
 // people serves a cluster's people: person invites, and removing a person with their devices and invites.
 func (s *Server) people(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/members", s.auth(ownerOnly, func(w http.ResponseWriter, _ *http.Request, _ *Device) {
+		s.mu.Lock()
+		out := make([]member, 0, len(s.members))
+		for _, accepted := range s.members {
+			out = append(out, accepted)
+		}
+		s.mu.Unlock()
+		reply(w, 200, map[string]any{"members": out, "seats": len(out)})
+	}))
 	mux.HandleFunc("POST /v1/invites", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
 		var b struct {
 			Person string `json:"person"`
@@ -216,11 +233,12 @@ func (s *Server) people(mux *http.ServeMux) {
 	}))
 }
 
-// removePerson ends person's devices and open invites; false when they had no device.
+// removePerson ends person's membership, devices and open invites.
 func (s *Server) removePerson(person string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	found := false
+	_, found := s.members[person]
+	delete(s.members, person)
 	for id, d := range s.devices {
 		if d.Person == person {
 			delete(s.devices, id)
@@ -230,27 +248,48 @@ func (s *Server) removePerson(person string) bool {
 	for t, p := range s.invites {
 		if p == person {
 			delete(s.invites, t)
+			found = true
 		}
 	}
 	return found
 }
 
-// invited answers a sign-in with a person invite: a device of the invited person, no owner machine; the invite is spent either way.
+// AcceptInvite simulates accepting in the browser without registering a device.
+func (s *Server) AcceptInvite(ticket, email, provider string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.acceptInvite(ticket, email, provider)
+	return ok
+}
+
+func (s *Server) acceptInvite(ticket, email, provider string) (member, bool) {
+	person, ok := s.invites[ticket]
+	if !ok {
+		return member{}, false
+	}
+	if current, accepted := s.members[person]; accepted && current.Email != email {
+		return member{}, false
+	}
+	accepted := member{Person: person, Email: email, Provider: provider}
+	s.members[person] = accepted
+	delete(s.invites, ticket)
+	return accepted, true
+}
+
+// invited answers an older app's invite sign-in with a device of the invited person.
 func (s *Server) invited(w http.ResponseWriter, invite, kind, encPub string) {
 	s.mu.Lock()
-	person, ok := s.invites[invite]
-	delete(s.invites, invite)
-	s.mu.Unlock()
+	accepted, ok := s.acceptInvite(invite, "mina.k@example.com", "github")
 	if !ok {
+		s.mu.Unlock()
 		reply(w, 400, map[string]any{"error": "invalid_invite"})
 		return
 	}
-	d := s.add(kind, notOwner, encPub)
-	s.mu.Lock()
-	d.Person, d.Email, d.Provider = person, "mina.k@example.com", "github"
+	d := s.addLocked(kind, notOwner, encPub)
+	d.Person, d.Email, d.Provider = accepted.Person, accepted.Email, accepted.Provider
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"account": map[string]any{"id": "acct-" + person, "email": d.Email, "provider": d.Provider}, "cluster": "c1",
-		"device": map[string]any{"id": d.ID, "key": d.Key, "owner": false, "person": person}})
+	reply(w, 200, map[string]any{"account": map[string]any{"id": "acct-" + accepted.Person, "email": accepted.Email, "provider": accepted.Provider}, "cluster": "c1",
+		"device": map[string]any{"id": d.ID, "key": d.Key, "owner": false, "person": accepted.Person}})
 }
 
 // Close stops the server.
@@ -270,6 +309,10 @@ func (s *Server) Devices() []Device {
 func (s *Server) add(kind string, owner bool, encPub string) *Device {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.addLocked(kind, owner, encPub)
+}
+
+func (s *Server) addLocked(kind string, owner bool, encPub string) *Device {
 	s.next++
 	d := &Device{ID: fmt.Sprintf("d%d", s.next), Kind: kind, Owner: owner, EncPub: encPub, Key: fmt.Sprintf("hld_%d", s.next)}
 	s.devices[d.ID] = d

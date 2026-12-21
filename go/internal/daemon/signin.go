@@ -78,7 +78,7 @@ func (d *Daemon) registerSignIn(s *rpc.Server) {
 		d.signin.pending, d.signin.err = nil, ""
 		d.signin.moved()
 		d.signin.mu.Unlock()
-		d.mainAccountChanged()
+		d.peopleAccountChanged()
 		return map[string]any{"accepted": true}, nil
 	}})
 }
@@ -212,12 +212,13 @@ func (d *Daemon) keepGrant(g accountsrv.Grant) error {
 	d.signin.err = ""
 	d.signin.moved()
 	d.signin.mu.Unlock()
-	d.mainAccountChanged()
+	d.peopleAccountChanged()
+	d.wakeInvites()
 	return nil
 }
 
-// mainAccountChanged sends people.changed: the owner's own account on their People row came or went with the main computer's sign-in.
-func (d *Daemon) mainAccountChanged() {
+// peopleAccountChanged refreshes the Handline accounts shown on People.
+func (d *Daemon) peopleAccountChanged() {
 	if _, err := d.hub.Append(stream.Entry{Topic: "people", Type: "people.changed", Data: map[string]any{}}); err != nil {
 		d.cfg.Log("  stream: people.changed: %v", err)
 	}

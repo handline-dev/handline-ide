@@ -187,7 +187,7 @@ func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
 	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil || p["invited_at"] == nil || p["invited_at"] == p["invited_until"] || p["handle"] != nil ||
-		p["invite_link"] != again["link"] {
+		p["invite_link"] != again["link"] || p["join_state"] != "invited" {
 		t.Fatalf("the invited person before they joined: %v", p)
 	}
 	var kept, links int
@@ -271,7 +271,7 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
 	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" || p["invited_until"] != nil || p["invited_at"] != nil || p["invite_link"] != nil ||
-		accountsrv.InviteLink(d.cfg.Home, "p2") != "" {
+		accountsrv.InviteLink(d.cfg.Home, "p2") != "" || p["join_state"] != "joined" || p["look"] == nil {
 		t.Fatalf("Mina once joined: %v", p)
 	}
 	accounts(t, owner, map[string]string{"p1": "owner@example.com google", "p2": "mina.k@example.com github"})
@@ -428,7 +428,7 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil {
 		t.Fatalf("the invited person after a sign-in alone: %v", p)
 	}
-	if _, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{}, hlclient.Joining{Name: "김민아", DeviceName: "mina-ipad", Kind: "ios"}); err != nil || handle != "mina-k" {
+	if _, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{}, hlclient.Joining{Name: "김민아", Look: "hood/teal/navy/jacket", DeviceName: "mina-ipad", Kind: "ios"}); err != nil || handle != "mina-k" {
 		t.Fatalf("the join after the sign-in: %q %v", handle, err)
 	}
 	if _, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, "ios"); err == nil || !strings.Contains(err.Error(), "joined") {
@@ -440,11 +440,12 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := hlclient.Invite{Ticket: ticket, AccountServer: as.URL}
-	if _, handle, err := hlclient.JoinInvite(t.TempDir(), second, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "Someone Else", DeviceName: "mina-phone", Kind: "ios"}); err != nil || handle != "mina-k" {
+	if _, handle, err := hlclient.JoinInvite(t.TempDir(), second, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "Someone Else", Look: "ignored", DeviceName: "mina-phone", Kind: "ios"}); err != nil || handle != "mina-k" {
 		t.Fatalf("a second device of Mina: %q %v", handle, err)
 	}
 	people = rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
-	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" {
+	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" ||
+		!reflect.DeepEqual(p["look"], map[string]any{"head": "hood", "top": "teal", "bottom": "navy", "kind": "jacket"}) {
 		t.Fatalf("Mina after her second device: %v", p)
 	}
 }

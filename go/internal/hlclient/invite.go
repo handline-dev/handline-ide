@@ -39,10 +39,10 @@ func ReadInvite(link string) (Invite, error) {
 	return in, nil
 }
 
-// Joining is what a device that joins by an invite says: the person's name (read on their first device only), how the device is
+// Joining is what a device that joins by an invite says: the person's name and optional look (read on their first device only), how the device is
 // listed, its kind and, for a mac or a server, its node id and machine.
 type Joining struct {
-	Name, DeviceName, Kind, Node, Machine string
+	Name, Look, DeviceName, Kind, Node, Machine string
 }
 
 // SignIn is how the joining device signs in with the invite: Code, the one-time code a browser sign-in gave the app; else a device code,
@@ -198,9 +198,12 @@ func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email 
 		return joined.Master{}, "", err
 	}
 	defer ws.Close()
-	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "person.join", "params": map[string]any{
-		"name": j.Name, "email": email, "device_name": j.DeviceName, "kind": j.Kind, "node": j.Node, "machine": j.Machine,
-		"request_id": "join-" + k.Device + "-" + fmt.Sprint(time.Now().UnixNano())}}
+	params := map[string]any{"name": j.Name, "email": email, "device_name": j.DeviceName, "kind": j.Kind, "node": j.Node,
+		"machine": j.Machine, "request_id": "join-" + k.Device + "-" + fmt.Sprint(time.Now().UnixNano())}
+	if j.Look != "" {
+		params["look"] = j.Look
+	}
+	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "person.join", "params": params}
 	_ = ws.SetWriteDeadline(time.Now().Add(RelayWait))
 	if err := ws.WriteJSON(req); err != nil {
 		return joined.Master{}, "", err

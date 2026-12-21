@@ -22,9 +22,9 @@ var bg = context.Background()
 // ErrNoPerson is a person who is not on the board, or was removed.
 var ErrNoPerson = errors.New("no such person")
 
-// InvitePerson adds an invited person with role and no name, whose invite works until expires (unix seconds), and answers their id.
-func InvitePerson(q PeopleQ, role string, now, expires int64) (int64, error) {
-	r, err := q.ExecContext(bg, "INSERT INTO people(display_name, role, created_at, invite_expires_at) VALUES('', ?, ?, ?)", role, now, expires)
+// InvitePerson reserves an invitee with no name. The link has no expiry until the account server issues it.
+func InvitePerson(q PeopleQ, role string, now int64) (int64, error) {
+	r, err := q.ExecContext(bg, "INSERT INTO people(display_name, role, created_at, invite_expires_at) VALUES('', ?, ?, 0)", role, now)
 	if err != nil {
 		return 0, err
 	}
@@ -38,6 +38,24 @@ func Invited(q PeopleQ, id int64) (bool, error) {
 		return false, nil
 	}
 	return invited, err
+}
+
+// UnjoinedInvites lists invite rows that had yet to expire at since and have neither joined nor been removed.
+func UnjoinedInvites(q PeopleQ, since int64) ([]int64, error) {
+	rows, err := q.QueryContext(bg, "SELECT id FROM people WHERE invite_expires_at > 0 AND invite_expires_at >= ? AND removed_at IS NULL", since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // personIs is whether cond holds of person id's row; ErrNoPerson when there is none.

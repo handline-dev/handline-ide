@@ -641,6 +641,15 @@
       "type": "boolean",
       "description": "The owner removed them (person.remove): kept so their past words still name them, with no device and no login."
      },
+     "join_state": {
+      "type": "string",
+      "enum": [
+       "invited",
+       "accepted",
+       "joined"
+      ],
+      "description": "The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the cluster. Absent for removed people and on older daemons."
+     },
      "invited_until": {
       "oneOf": [
        {
@@ -650,7 +659,7 @@
         "type": "null"
        }
       ],
-      "description": "Set while they are invited and have not joined: until when their invite link works (person.invite). null once they joined, and for a person added before."
+      "description": "The invite's original expiry while the person is invited or accepted. The link is spent once accepted. null once joined and for a person added before."
      },
      "invited_at": {
       "oneOf": [
@@ -661,11 +670,11 @@
         "type": "null"
        }
       ],
-      "description": "Set while they are invited and have not joined: when person.invite made their invite. null otherwise."
+      "description": "When person.invite made their invite. Kept on invited and accepted rows. null otherwise."
      },
      "invite_link": {
       "type": "string",
-      "description": "The invite link person.invite gave last, while they are invited and have not joined; to an owner only."
+      "description": "The invite link person.invite gave last, before acceptance. To an owner only."
      },
      "account": {
       "type": "object",
@@ -686,11 +695,11 @@
       "required": [
        "email"
       ],
-      "description": "The person's own Handline account, as the account server named it: for the owner, the main computer's sign-in (absent while it is signed out, signin.out); for a person who joined by an invite, the account they joined with. To that person and to owners only."
+      "description": "The person's own Handline account, as the account server named it: for the owner, the main computer's sign-in (absent while it is signed out, signin.out); for an invitee, the account they accepted with. To that person and to owners only."
      },
      "look": {
       "$ref": "#/components/schemas/AgentLook",
-      "description": "What the person is drawn as in the Town, in the same form as an agent's look; they pick it themself (person.set_look). Absent until picked."
+      "description": "What the person is drawn as in the Town, in the same form as an agent's look. First set at join for an invitee. The person can change it with person.set_look."
      },
      "waits": {
       "type": "object",
@@ -1452,7 +1461,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Adds the person with their role (member when left out) and no name, and makes their invite at the account server: the link opens the app, which signs in with it and joins with person.join, where the person gives their name. The owner names no one. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id is the same person, with a new link.",
+   "description": "Adds the person with their role (member when left out) and no name, and makes their invite at the account server. The person accepts through the invite link and their first device gives their name with person.join. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.",
    "x-gates": [
     "own_name",
     "signin"
@@ -1594,6 +1603,14 @@
      "schema": {
       "type": "string",
       "description": "The sign-in's email: only its local part is read, for a handle when the name has no ASCII letter, and it is not kept."
+     }
+    },
+    {
+     "name": "look",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The look for the person's first device, in person.set_look form. An empty or omitted value gives a random look. Later devices keep the person's current look."
      }
     },
     {

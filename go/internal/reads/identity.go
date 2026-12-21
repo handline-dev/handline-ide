@@ -125,6 +125,20 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		key := actor.Key(actor.Person, id)
 		person := map[string]any{"key": key, "display_name": name, "handle": h, "role": role, "removed": removed, "invited_until": until, "invited_at": at}
+		account, hasAccount := mainAccount, key == mainOwner
+		if !removed {
+			if !hasAccount && (invited.Valid || c.Caller.Key == key || c.Caller.Allows("owner")) {
+				account, hasAccount = accountsrv.PersonAccount(e.Home, key)
+			}
+			state := "joined"
+			if invited.Valid {
+				state = "invited"
+				if hasAccount {
+					state = "accepted"
+				}
+			}
+			person["join_state"] = state
+		}
 		if l, ok := team.ParseLook(look); ok {
 			person["look"] = lookView(l)
 		}
@@ -137,20 +151,14 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 				}
 			}
 		}
-		if !removed && (c.Caller.Key == key || c.Caller.Allows("owner")) {
-			a, ok := mainAccount, key == mainOwner
-			if !ok {
-				a, ok = accountsrv.PersonAccount(e.Home, key)
+		if !removed && hasAccount && (c.Caller.Key == key || c.Caller.Allows("owner")) {
+			identity := map[string]any{"email": account.Email}
+			if account.Provider != "" {
+				identity["provider"] = account.Provider
 			}
-			if ok {
-				account := map[string]any{"email": a.Email}
-				if a.Provider != "" {
-					account["provider"] = a.Provider
-				}
-				person["account"] = account
-			}
+			person["account"] = identity
 		}
-		if until != nil && c.Caller.Allows("owner") {
+		if invited.Valid && !removed && !hasAccount && c.Caller.Allows("owner") {
 			if link := accountsrv.InviteLink(e.Home, key); link != "" {
 				person["invite_link"] = link
 			}
@@ -177,7 +185,7 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 }
 
 // mainAccount is the main computer's own sign-in and the person it is the account of, its first owner; "" while it is signed out.
-// Anyone else's account is the one kept at their join.
+// Anyone else's account is the one kept when they accepted their invite or joined.
 func (e *Env) mainAccount() (string, accountsrv.Account, error) {
 	k, ok := accountsrv.Load(e.Home)
 	if !ok || !k.Own || k.Email == "" {

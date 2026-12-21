@@ -201,6 +201,21 @@ func (c *Client) Devices(key string) ([]Device, error) {
 	return out.Devices, nil
 }
 
+// Member is a person who accepted an invite, whether or not they registered a device.
+type Member struct {
+	Person string `json:"person"`
+	Account
+}
+
+// Members lists the cluster's accepted memberships, from an owner machine.
+func (c *Client) Members(key string) ([]Member, error) {
+	var out struct {
+		Members []Member `json:"members"`
+	}
+	err := c.call("GET", "/v1/members", key, nil, &out)
+	return out.Members, err
+}
+
 // AddDevice registers a device of the cluster, from an owner machine; its key is shown once.
 func (c *Client) AddDevice(key, kind string, owner bool, encPub string) (id, devKey string, err error) {
 	var out struct {

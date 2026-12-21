@@ -26,9 +26,6 @@ var Roles = map[string]bool{"owner": true, "member": true}
 // maxName bounds a person's display name, in characters.
 const maxName = 64
 
-// inviteFor is how long an invite is kept as pending before the account server says when its link expires.
-const inviteFor = 7 * 24 * time.Hour
-
 // Env is what the people methods need: the board, the devices (nil with no network listener), and the account server through this
 // master, which the daemon gives.
 type Env struct {
@@ -38,7 +35,8 @@ type Env struct {
 	Kept  devices.Kept
 	roles sync.Mutex
 	// Invite makes a person invite at the account server for person, the inviter and the invited role named in its link: the link, and
-	// when it expires. A *rpc.Error refusal when this master is not signed in as an owner machine; nil Invite is never signed in.
+	// when it expires, which it also keeps on the board. A *rpc.Error refusal when this master is not signed in as an owner machine;
+	// nil Invite is never signed in.
 	Invite func(person, inviter, role string) (link string, expires time.Time, err error)
 	// Leave takes person out of the cluster at the account server, with their devices and open invites there, asked again until it
 	// is done; nothing while this master is not signed in.
@@ -75,8 +73,7 @@ func (e *Env) invite(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, notSignedIn()
 	}
 	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		now := time.Now()
-		id, err := team.InvitePerson(tx, role, now.Unix(), now.Add(inviteFor).Unix())
+		id, err := team.InvitePerson(tx, role, time.Now().Unix())
 		if err != nil {
 			return nil, err
 		}
@@ -97,7 +94,7 @@ func (e *Env) keepRole(person, role string) error {
 	return owners.Keep(e.Kept, person, role)
 }
 
-// inviteLink adds the link of res's person to res and keeps when it expires: after the reply is kept, as the link carries the invite's
+// inviteLink adds the link of res's person to res after the reply is kept, as the link carries the invite's
 // ticket. Refused for a person who joined or was removed since.
 func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
 	inviter, err := e.ownName(devices.PersonOf(c))
@@ -122,9 +119,6 @@ func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
 	}
 	link, expires, err := e.Invite(key, inviter, role)
 	if err != nil {
-		return err
-	}
-	if err := team.KeepInviteExpiry(e.DB, id, expires.Unix()); err != nil {
 		return err
 	}
 	res["link"], res["expires_at"] = link, expires.UTC().Format("2006-01-02T15:04:05Z")

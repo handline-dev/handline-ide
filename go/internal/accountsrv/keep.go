@@ -157,7 +157,7 @@ func KnownProvider(p string) string {
 	return ""
 }
 
-// KeepPersonAccount keeps the account a joined person signed in with, beside the grant, where no session reads it.
+// KeepPersonAccount keeps the account a person accepted an invite with, beside the grant, where no session reads it.
 func KeepPersonAccount(home, person string, a Account) error {
 	b, err := json.Marshal(a)
 	if err != nil {

@@ -76,6 +76,7 @@ func Start(cfg Config) (*Daemon, error) {
 		return nil, err
 	}
 	d := &Daemon{cfg: cfg, db: db, started: time.Now(), conns: map[net.Conn]struct{}{}, stop: make(chan struct{}), master: newMastership()}
+	d.inviteWake = make(chan struct{}, 1)
 	d.wireTurns()
 	if err := d.wireNodes(); err != nil {
 		db.Close()

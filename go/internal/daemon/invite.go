@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"net/url"
 	"strconv"
 	"strings"
@@ -19,13 +20,23 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// JoinPage is where a person invite link opens: the page offers the app, which signs in with the link's ticket and joins.
+// JoinPage is where a person invite link opens to accept the invitation.
 const JoinPage = "https://handline.dev/join/"
 
 // invitePerson makes person's invite at the account server and its link: the join page with the ticket, and in the fragment, which
 // the server never sees, who invites, the cluster's name, the role person is invited as, until when the invite works (unix seconds)
 // and the account server when it is not Handline's own.
 func (d *Daemon) invitePerson(person, inviter, role string) (string, time.Time, error) {
+	d.joinMu.Lock()
+	defer d.joinMu.Unlock()
+	_, id, _ := actor.Parse(person)
+	invited, err := team.Invited(d.db, id)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if _, accepted := accountsrv.PersonAccount(d.cfg.Home, person); !invited || accepted {
+		return "", time.Time{}, rpc.Refused("this invite has already been accepted or cancelled", "invite", "")
+	}
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
 		return "", time.Time{}, rpc.Refused("sign in first: an invite link works from anywhere through the account server", "signin", "")
@@ -48,18 +59,28 @@ func (d *Daemon) invitePerson(person, inviter, role string) (string, time.Time, 
 		d.cfg.Log("people: the invite link of %s was not kept: %v", person, err)
 		return "", time.Time{}, rpc.Refused("the invite link could not be kept: try again", "invite", "")
 	}
+	if err := team.KeepInviteExpiry(d.db, id, exp); err != nil {
+		return "", time.Time{}, err
+	}
+	d.wakeInvites()
 	return u.String(), time.Unix(exp, 0), nil
+}
+
+func (d *Daemon) forgetInviteLink(person string) {
+	if err := accountsrv.ForgetInviteLink(d.cfg.Home, person); err != nil {
+		d.cfg.Log("people: the invite link of %s was not dropped: %v", person, err)
+	}
 }
 
 // personLeaves takes person out of the cluster at the account server, asked again until it is done, the daemon stops or this master
 // leaves the cluster.
 func (d *Daemon) personLeaves(person string) {
-	if err := accountsrv.ForgetInviteLink(d.cfg.Home, person); err != nil {
-		d.cfg.Log("people: the invite link of %s was not dropped: %v", person, err)
-	}
+	d.joinMu.Lock()
+	d.forgetInviteLink(person)
 	if err := accountsrv.ForgetPersonAccount(d.cfg.Home, person); err != nil {
 		d.cfg.Log("people: the account of %s was not dropped: %v", person, err)
 	}
+	d.joinMu.Unlock()
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
 		return
@@ -155,7 +176,7 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 			return nil, err
 		}
 		person := signed.Person
-		name, err := d.nameToGive(person, p)
+		name, look, err := d.profileToGive(person, p)
 		if err != nil {
 			return nil, err
 		}
@@ -172,13 +193,15 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 			return nil, err
 		}
 		// Named once the device is theirs: a join that pairs nothing leaves the person invited, and its retry names them.
-		handle, err := d.joinName(person, name, p)
+		email, _ := p["email"].(string)
+		if email == "" {
+			email = signed.Email
+		}
+		handle, err := d.joinName(person, name, email, look)
 		if err != nil {
 			return nil, err
 		}
-		if err := accountsrv.ForgetInviteLink(d.cfg.Home, person); err != nil {
-			d.cfg.Log("people: the spent invite link of %s was not dropped: %v", person, err)
-		}
+		d.forgetInviteLink(person)
 		if signed.Email != "" {
 			if err := accountsrv.KeepPersonAccount(d.cfg.Home, person, accountsrv.Account{Email: signed.Email, Provider: accountsrv.KnownProvider(signed.Provider)}); err != nil {
 				d.cfg.Log("people: the account of %s was not kept: %v", person, err)
@@ -230,26 +253,41 @@ func (d *Daemon) invited(peer, key string) (accountsrv.Kept, accountsrv.Device, 
 	return k, accountsrv.Device{}, notInvited()
 }
 
-// nameToGive is the name the join gives person: "" for a person named before, who keeps their name; the name param for one not
-// named yet, which must be there.
-func (d *Daemon) nameToGive(person string, p map[string]any) (string, error) {
+// profileToGive takes the name and optional look from the first device. A named person keeps their profile.
+func (d *Daemon) profileToGive(person string, p map[string]any) (string, string, error) {
 	_, id, _ := actor.Parse(person)
 	_, handle, err := team.Named(d.db, id)
 	if err != nil || handle != "" {
-		return "", err
+		return "", "", err
 	}
-	return peoplewrites.Name(p)
+	name, err := peoplewrites.Name(p)
+	if err != nil {
+		return "", "", err
+	}
+	if value, present := p["look"]; present {
+		text, ok := value.(string)
+		if !ok {
+			return "", "", rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+		}
+		if text != "" {
+			look, ok := team.ParseLook(text)
+			if !ok {
+				return "", "", rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+			}
+			return name, look.Text(), nil
+		}
+	}
+	preset := rpc.LookPeople[rand.IntN(len(rpc.LookPeople))]
+	return name, (team.Look{Head: preset.Head, Top: preset.Top, Bottom: preset.Bottom}).Text(), nil
 }
 
-// joinName gives person name, when there is one to give (nameToGive), with the email param's local part for a handle, and answers
-// their handle.
-func (d *Daemon) joinName(person, name string, p map[string]any) (string, error) {
+// joinName gives a first device's profile to person, and answers their handle.
+func (d *Daemon) joinName(person, name, email, look string) (string, error) {
 	_, id, _ := actor.Parse(person)
 	if name == "" {
 		_, handle, err := team.Named(d.db, id)
 		return handle, err
 	}
-	email, _ := p["email"].(string)
 	tx, err := d.db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return "", err
@@ -257,6 +295,9 @@ func (d *Daemon) joinName(person, name string, p map[string]any) (string, error)
 	defer func() { _ = tx.Rollback() }() // after the commit it does nothing
 	h, err := team.NamePerson(tx, id, name, email)
 	if err != nil {
+		return "", err
+	}
+	if err := team.SetPersonLook(tx, id, look); err != nil {
 		return "", err
 	}
 	return h, tx.Commit()

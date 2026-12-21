@@ -182,7 +182,8 @@ type Daemon struct {
 	headless          func(agent, handle string) bool
 	tally             rpc.Tally       // the calls both servers answer, logged each minute (tallyLoop)
 	enrollMu          sync.Mutex      // one machine registers at the account server at a time (relayEnroll)
-	joinMu            sync.Mutex      // one person.join at a time
+	joinMu            sync.Mutex      // serializes joins and invite record changes
+	inviteWake        chan struct{}   // a new invite to check
 	traffic           traffic.Meter   // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views             reads.ViewCache // the agents' view fields, shared by every read of them
 	weeks             reads.WeekLog   // what the accounts' weeks used, shared by every read of them

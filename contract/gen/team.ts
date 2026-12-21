@@ -224,19 +224,21 @@ export type Person = {
   role: "owner" | "member";
   /** The owner removed them (person.remove): kept so their past words still name them, with no device and no login. */
   removed: boolean;
-  /** Set while they are invited and have not joined: until when their invite link works (person.invite). null once they joined, and for a person added before. */
+  /** The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the cluster. Absent for removed people and on older daemons. */
+  join_state?: "invited" | "accepted" | "joined";
+  /** The invite's original expiry while the person is invited or accepted. The link is spent once accepted. null once joined and for a person added before. */
   invited_until: Timestamp | null;
-  /** Set while they are invited and have not joined: when person.invite made their invite. null otherwise. */
+  /** When person.invite made their invite. Kept on invited and accepted rows. null otherwise. */
   invited_at: Timestamp | null;
-  /** The invite link person.invite gave last, while they are invited and have not joined; to an owner only. */
+  /** The invite link person.invite gave last, before acceptance. To an owner only. */
   invite_link?: string;
-  /** The person's own Handline account, as the account server named it: for the owner, the main computer's sign-in (absent while it is signed out, signin.out); for a person who joined by an invite, the account they joined with. To that person and to owners only. */
+  /** The person's own Handline account, as the account server named it: for the owner, the main computer's sign-in (absent while it is signed out, signin.out); for an invitee, the account they accepted with. To that person and to owners only. */
   account?: {
     email: string;
     /** The sign-in it went through; absent when the account server did not say. */
     provider?: "google" | "github";
   };
-  /** What the person is drawn as in the Town, in the same form as an agent's look; they pick it themself (person.set_look). Absent until picked. */
+  /** What the person is drawn as in the Town, in the same form as an agent's look. First set at join for an invitee. The person can change it with person.set_look. */
   look?: AgentLook;
   /** The tasks that wait between this person and the person reading: a task waits on someone while it is an item of their For you that is not put off (for_you), the one verdict every read takes. Absent from the reader's own row and a removed person's. people.changed follows a task coming to wait on a person or ceasing to. */
   waits?: {
@@ -412,6 +414,8 @@ export interface TeamMethods {
   name?: string;
   /** The sign-in's email: only its local part is read, for a handle when the name has no ASCII letter, and it is not kept. */
   email?: string;
+  /** The look for the person's first device, in person.set_look form. An empty or omitted value gives a random look. Later devices keep the person's current look. */
+  look?: string;
   /** How this device is listed. */
   device_name: string;
   kind?: string;
