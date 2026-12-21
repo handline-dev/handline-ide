@@ -84,3 +84,86 @@ test('an offline join is kept, retries the same team and adopts the engine once'
   assert.deepEqual(await reopened.open(TEAM), { ok: true, status: 'already_joined', id: TEAM });
   assert.deepEqual(adopted, [TEAM]);
 });
+
+test('an approval stays open across repeated opens, cancels on Back, and adopts only after approval', async () => {
+  const teams = [{ id: TEAM, owner: false, person: 'p2' }];
+  const adopted: string[] = [];
+  let attempts = 0;
+  let approve!: (result: AccountTeam) => void;
+  const { account, file } = app({
+    session: async () => ({ ok: true, account: { email: 'member@example.com', clusters: teams } }),
+    begin: ({ id, owner, show, signal }) => {
+      assert.equal(id, TEAM);
+      assert.equal(owner, false);
+      attempts++;
+      show({ code: String(attempts).padStart(6, '0'), expiresAt: '2026-01-01T00:00:00Z', approvers: [{ name: 'Desk', kind: 'mac' }] });
+      return new Promise((resolve) => {
+        approve = resolve;
+        signal.addEventListener('abort', () => resolve({ ok: false, code: 'cancelled' }), { once: true });
+      });
+    },
+    adopt: async (id) => adopted.push(id),
+  });
+  const first = await account.open(TEAM);
+  assert.equal(first.ok && first.status === 'approval' && first.code, '000001');
+  assert.deepEqual(await account.open(TEAM), first);
+  assert.deepEqual(file.read().pendingAccountTeams, []);
+  const firstWait = account.waitForApproval();
+  assert.deepEqual(await account.cancelApproval(), { ok: true });
+  assert.deepEqual(await firstWait, { ok: false, code: 'cancelled' });
+  assert.deepEqual(adopted, []);
+
+  const second = await account.open(TEAM);
+  assert.equal(second.ok && second.status === 'approval' && second.code, '000002');
+  const secondWait = account.waitForApproval();
+  approve({ ok: true, status: 'ready', id: TEAM });
+  assert.deepEqual(await secondWait, { ok: true, status: 'ready', id: TEAM });
+  assert.deepEqual(adopted, [TEAM]);
+});
+
+test('Back cancels a queued approval before account lookup completes', async () => {
+  let returnSession!: (session: AccountSession) => void;
+  const session = new Promise<AccountSession>((resolve) => (returnSession = resolve));
+  let asked = false;
+  const { account } = app({
+    session: () => session,
+    begin: async () => {
+      asked = true;
+      return { ok: false, code: 'approval_required' };
+    },
+  });
+  const opening = account.open(TEAM);
+  await Promise.resolve();
+  await account.cancelApproval();
+  returnSession(signedIn);
+  assert.deepEqual(await opening, { ok: false, code: 'cancelled' });
+  assert.equal(asked, false);
+});
+
+test('Back cannot undo an approval whose join was already kept', async () => {
+  let approved!: (value: AccountTeam) => void;
+  let finishAdopting!: () => void;
+  const joining = new Promise<AccountTeam>((resolve) => (approved = resolve));
+  const adoption = new Promise<void>((resolve) => (finishAdopting = resolve));
+  let adopted!: () => void;
+  const startedAdopting = new Promise<void>((resolve) => (adopted = resolve));
+  const { account } = app({
+    session: async () => signedIn,
+    begin: ({ show }) => {
+      show({ code: '004200', expiresAt: '2026-01-01T00:00:00Z', approvers: [{ name: 'Desk', kind: 'mac' }] });
+      return joining;
+    },
+    adopt: () => {
+      adopted();
+      return adoption;
+    },
+  });
+  await account.open(TEAM);
+  const ready = { ok: true, status: 'ready', id: TEAM } as const;
+  approved(ready);
+  await startedAdopting;
+  const cancelled = account.cancelApproval();
+  finishAdopting();
+  await cancelled;
+  assert.deepEqual(await account.waitForApproval(), ready);
+});

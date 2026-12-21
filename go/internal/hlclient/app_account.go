@@ -1,6 +1,7 @@
 package hlclient
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ var (
 
 // OpenAppTeam opens one of the signed-in account's teams, using its existing grant on retries.
 // The returned id names the engine (empty when this Mac already runs the team in its own home).
-func OpenAppTeam(home string, key accountsrv.AppKey, id string, device Joining) (string, error) {
+func OpenAppTeam(ctx context.Context, home string, key accountsrv.AppKey, id string, device Joining, useOwnHome bool, show func(AppApproval) error) (string, error) {
 	client := accountsrv.New(key.Server)
 	account, err := client.AppAccount(key.Key)
 	if err != nil {
@@ -52,7 +53,13 @@ func OpenAppTeam(home string, key accountsrv.AppKey, id string, device Joining) 
 	if existing := legacyAppEngine(engines, key.Server, clusterID, account); existing != "" {
 		return existing, nil
 	}
-	err = joinAppTeam(client, key, engine, account.Clusters[index], device, account)
+	cluster := account.Clusters[index]
+	if cluster.Owner && useOwnHome {
+		if _, kept := accountsrv.Load(home); !kept || appTeamGrantOf(home, key.Server, clusterID, account) {
+			return "", joinAppTeam(ctx, client, key, home, cluster, device, account, show)
+		}
+	}
+	err = joinAppTeam(ctx, client, key, engine, cluster, device, account, show)
 	return clusterID, err
 }
 
@@ -60,8 +67,10 @@ func runningAppTeam(home string) bool {
 	if _, ok := joined.Of(home); ok {
 		return true
 	}
-	_, ok := joined.OwnOf(home)
-	return ok
+	grant, _ := accountsrv.Load(home)
+	own, leading := joined.OwnOf(home)
+	// The local board has a device too. A promoted Mac uses the device the team gave it.
+	return leading && (grant.Own || grant.AppDeviceID != "" && own.Device == grant.AppDeviceID)
 }
 
 func appTeamGrantOf(home, server, cluster string, account accountsrv.AppAccount) bool {
@@ -90,13 +99,26 @@ func legacyAppEngine(engines, server, cluster string, account accountsrv.AppAcco
 	return ""
 }
 
-func joinAppTeam(client *accountsrv.Client, key accountsrv.AppKey, home string, cluster accountsrv.AppCluster, device Joining, account accountsrv.AppAccount) error {
+func joinAppTeam(ctx context.Context, client *accountsrv.Client, key accountsrv.AppKey, home string, cluster accountsrv.AppCluster, device Joining, account accountsrv.AppAccount, show func(AppApproval) error) error {
 	if appTeamGrantOf(home, key.Server, cluster.ID, account) {
 		kept, _ := accountsrv.Load(home)
-		err := finishAppTeam(home, kept, cluster, device)
-		if !accountsrv.Is(err, "unauthorized") {
-			return err
+		if !kept.Owner {
+			err := finishAppTeam(ctx, home, kept, cluster, device, show)
+			if !retryAppRegistration(err, cluster.Owner) {
+				return err
+			}
 		}
+	}
+	err := registerAndJoinAppTeam(ctx, client, key, home, cluster, device, account, show)
+	if cluster.Owner && retryAppRegistration(err, ownerApproval) {
+		return registerAndJoinAppTeam(ctx, client, key, home, cluster, device, account, show)
+	}
+	return err
+}
+
+func registerAndJoinAppTeam(ctx context.Context, client *accountsrv.Client, key accountsrv.AppKey, home string, cluster accountsrv.AppCluster, device Joining, account accountsrv.AppAccount, show func(AppApproval) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
@@ -122,20 +144,27 @@ func joinAppTeam(client *accountsrv.Client, key accountsrv.AppKey, home string, 
 	if err := accountsrv.Save(home, k); err != nil {
 		return err
 	}
-	return finishAppTeam(home, k, cluster, device)
+	return finishAppTeam(ctx, home, k, cluster, device, show)
 }
 
-func finishAppTeam(home string, key accountsrv.Kept, cluster accountsrv.AppCluster, device Joining) error {
-	if cluster.Person == nil || *cluster.Person == "" {
+func finishAppTeam(ctx context.Context, home string, key accountsrv.Kept, cluster accountsrv.AppCluster, device Joining, show func(AppApproval) error) error {
+	needsOwnerApproval := cluster.Person == nil || *cluster.Person == ""
+	if needsOwnerApproval && show == nil {
 		return ErrApprovalRequired
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	node, err := joined.NodeID(home, nil)
 	if err != nil {
 		return err
 	}
 	device.Node = node
+	if needsOwnerApproval {
+		return approveOwnerAppTeam(ctx, home, key, device, show)
+	}
 	device.Name = appName(key.Email)
-	_, _, err = joinWith(home, key, device)
+	_, _, err = joinWith(ctx, home, key, device, show)
 	return err
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,16 +15,32 @@ import (
 
 type appAccountRequest struct {
 	Action, Server, Code, Verifier, ID string
+	UseOwnHome                         bool
 }
 
 // appAccount is the Mac shell's local command. The sign-in code and verifier arrive on stdin.
 func appAccount(home string, in io.Reader, out io.Writer) int {
 	var req appAccountRequest
 	answer := map[string]any{"ok": false, "code": "bad_request"}
-	if !protected.InAgentSession() && json.NewDecoder(io.LimitReader(in, 8192)).Decode(&req) == nil {
-		answer = runAppAccount(home, req)
+	encoder := json.NewEncoder(out)
+	decoder := json.NewDecoder(io.LimitReader(in, 8192))
+	if !protected.InAgentSession() && decoder.Decode(&req) == nil {
+		if req.Action == "openWithApproval" {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go func() {
+				var stop any
+				_ = decoder.Decode(&stop) // the shell leaves stdin open until Back, quit or the answer
+				cancel()
+			}()
+			answer = openAppAccount(ctx, home, req, func(approval hlclient.AppApproval) error {
+				return encoder.Encode(map[string]any{"approval": approval})
+			})
+		} else {
+			answer = runAppAccount(home, req)
+		}
 	}
-	if json.NewEncoder(out).Encode(answer) != nil {
+	if encoder.Encode(answer) != nil {
 		return 1
 	}
 	return 0
@@ -55,21 +72,33 @@ func runAppAccount(home string, req appAccountRequest) map[string]any {
 		}
 		return map[string]any{"ok": true}
 	case "open":
-		if !signedIn {
-			return map[string]any{"ok": false, "code": "signed_out"}
-		}
-		id, err := hlclient.OpenAppTeam(home, key, req.ID,
-			hlclient.Joining{Kind: "mac", DeviceName: sysres.MachineName(), Machine: sysres.MachineID()})
-		if err == nil {
-			return map[string]any{"ok": true, "status": "ready", "id": id}
-		}
-		var refused *accountsrv.Error
-		if errors.Is(err, hlclient.ErrMainOffline) && !errors.As(err, &refused) {
-			return map[string]any{"ok": true, "status": "offline", "id": id}
-		}
-		return appAccountFailure(err)
+		return openAppAccount(context.Background(), home, req, nil)
 	default:
 		return map[string]any{"ok": false, "code": "bad_request"}
+	}
+}
+
+func openAppAccount(ctx context.Context, home string, req appAccountRequest, show func(hlclient.AppApproval) error) map[string]any {
+	key, signedIn := accountsrv.LoadAppKey(home)
+	if !signedIn {
+		return map[string]any{"ok": false, "code": "signed_out"}
+	}
+	id, err := hlclient.OpenAppTeam(ctx, home, key, req.ID,
+		hlclient.Joining{Kind: "mac", DeviceName: sysres.MachineName(), Machine: sysres.MachineID()}, req.UseOwnHome, show)
+	if err == nil {
+		return map[string]any{"ok": true, "status": "ready", "id": id}
+	}
+	var refused *accountsrv.Error
+	var ended hlclient.AppApprovalEnded
+	switch {
+	case ctx.Err() != nil:
+		return map[string]any{"ok": false, "code": "cancelled"}
+	case errors.As(err, &ended):
+		return map[string]any{"ok": false, "code": "approval_" + string(ended)}
+	case errors.Is(err, hlclient.ErrMainOffline) && !errors.As(err, &refused):
+		return map[string]any{"ok": true, "status": "offline", "id": id}
+	default:
+		return appAccountFailure(err)
 	}
 }
 

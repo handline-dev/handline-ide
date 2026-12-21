@@ -3,6 +3,7 @@
 // cluster as projects on this Mac. Leaving removes the credential only, and its daemon starts again on the board it set aside.
 import fs from 'node:fs';
 import { RpcError } from '@handline/client';
+import type { AccountTeam } from '#src/account.ts';
 import { nodeIdOf, type Joined, type Removed } from '#src/joined.ts';
 import { removedNote } from '#src/notes.ts';
 
@@ -59,16 +60,37 @@ export class OwnJoin {
 
   /** Joins the own home to the link's master; its workspaces are read first and added once its daemon runs as a runner. */
   async join(link: string): Promise<Joined> {
+    return this.takeHome(async () => {
+      await this.d.join(link, this.d.home);
+      const joined = this.d.joined();
+      if (!joined) throw new Error('the join kept no credential');
+      return joined;
+    });
+  }
+
+  async openAccount(open: (useOwnHome: boolean) => Promise<AccountTeam>): Promise<AccountTeam> {
+    if (!(await this.takes())) return open(false);
+    let result: AccountTeam | undefined;
+    await this.takeHome(async () => {
+      result = await open(true);
+      return result.ok && result.status === 'ready' && result.id === '' ? this.d.joined() : null;
+    });
+    return result ?? { ok: false, code: 'unavailable' };
+  }
+
+  private async takeHome<T extends Joined | null>(join: () => Promise<T>): Promise<T> {
     const list = await this.d.workspaces();
     writeJson(this.d.pending, list);
-    let j: Joined | null;
+    let j: T;
     try {
-      await this.d.join(link, this.d.home);
-      j = this.d.joined();
-      if (!j) throw new Error('the join kept no credential');
+      j = await join();
     } catch (e) {
       fs.rmSync(this.d.pending, { force: true });
       throw e;
+    }
+    if (!j) {
+      fs.rmSync(this.d.pending, { force: true });
+      return j;
     }
     this.moved(`Joined ${j.master.host}`);
     void this.d

@@ -69,6 +69,8 @@ func Start() *Server {
 		invites: map[string]string{}, members: map[string]member{}}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/relay", s.Relay)
+	mux.HandleFunc("GET /v1/account", s.appAccount)
+	mux.HandleFunc("POST /v1/clusters/{cluster}/devices", s.registerAppDevice)
 	mux.HandleFunc("POST /v1/signin/device", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"device_code": "dc", "user_code": "TESTCODE", "verification_uri": s.URL + "/device",
 			"verification_uri_complete": s.URL + "/device?code=TESTCODE", "expires_in": 900, "interval": 1})
@@ -182,15 +184,19 @@ func Start() *Server {
 		}
 		reply(w, 200, map[string]any{"token": d.ID + ":" + role, "expires_at": time.Now().Add(24 * time.Hour).Unix()})
 	}))
-	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s.srv = httptest.NewServer(s.withFailure(mux))
+	s.URL = s.srv.URL
+	return s
+}
+
+func (s *Server) withFailure(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if f := s.Fail.Load(); f != nil && (*f)(r) {
 			reply(w, 503, map[string]any{"error": "unavailable"})
 			return
 		}
-		mux.ServeHTTP(w, r)
-	}))
-	s.URL = s.srv.URL
-	return s
+		next.ServeHTTP(w, r)
+	}
 }
 
 // people serves a cluster's people: person invites, and removing a person with their devices and invites.

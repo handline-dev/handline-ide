@@ -144,11 +144,22 @@ type AccountFailure = {
     | 'unavailable'
     | 'no_team'
     | 'approval_required'
+    | 'approval_refused'
+    | 'approval_expired'
+    | 'approval_ended'
     | 'join_failed';
 };
 
 type AccountSession = { ok: true; account: ShellAccount | null } | AccountFailure;
-type AccountTeam = { ok: true; status: 'ready' | 'offline' | 'already_joined'; id: string } | AccountFailure;
+interface ShellAccountApproval {
+  code: string;
+  expiresAt: string;
+  approvers: { name: string; kind: string }[];
+}
+type AccountTeam =
+  | { ok: true; status: 'ready' | 'offline' | 'already_joined'; id: string }
+  | ({ ok: true; status: 'approval'; id: string } & ShellAccountApproval)
+  | AccountFailure;
 
 /** This Mac's daemon, as the tray shows it: starting (also while it restarts), running, stopped, or failed with the reason. `canStart` is
  * whether the page may offer Start. */
@@ -329,6 +340,8 @@ export interface ShellApi {
   accountSignIn?(): Promise<AccountSession>;
   /** Opens the named team, or the account's newest membership, then its own team by default. */
   accountOpenTeam?(id?: string): Promise<AccountTeam>;
+  accountWaitForApproval?(): Promise<AccountTeam>;
+  accountCancelApproval?(): Promise<{ ok: true } | AccountFailure>;
   accountSignOut?(): Promise<{ ok: true } | AccountFailure>;
   /** Joins the cluster whose Settings › Devices › Connect a device gave the link (or its address and the code), as `hl device join`
    * joins a machine. `cannot_join` says why not. */

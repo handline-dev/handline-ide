@@ -21,6 +21,9 @@ const FAILED: Record<Failure, string> = {
   unavailable: 'Handline unreachable',
   no_team: 'No team on this account',
   approval_required: 'Waiting for approval',
+  approval_refused: 'Approval refused',
+  approval_expired: 'Approval expired',
+  approval_ended: 'Approval ended',
   join_failed: 'The team did not open',
   bad_request: 'The team did not open',
 };

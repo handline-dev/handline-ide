@@ -28,6 +28,7 @@ type Kept struct {
 	Provider     string `json:"provider,omitempty"`       // google or github, which that sign-in went through, when the server said
 	Own          bool   `json:"own,omitempty"`            // this home signed in as a master: not a place a cluster it joined gave it
 	AppAccountID string `json:"app_account_id,omitempty"` // the account that registered this device through the Mac app
+	AppDeviceID  string `json:"app_device_id,omitempty"`  // the team's paired device, which this Mac leads as after promotion
 }
 
 // Load is home's grant; false when it has none.

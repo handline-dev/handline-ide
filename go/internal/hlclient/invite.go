@@ -1,6 +1,7 @@
 package hlclient
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -65,7 +66,7 @@ func JoinInvite(home string, in Invite, s SignIn, j Joining) (joined.Master, str
 	if err != nil {
 		return joined.Master{}, "", err
 	}
-	return joinWith(home, k, j)
+	return joinWith(context.Background(), home, k, j, nil)
 }
 
 // SignInInvite is JoinInvite's sign-in alone, for a kind of device: the account's email, which the person's name is filled from before
@@ -113,7 +114,7 @@ func signInOnce(home string, in Invite, s SignIn, kind string) (accountsrv.Kept,
 }
 
 // joinWith joins the cluster of k, an invited person's sign-in, through the relay to its owner machines.
-func joinWith(home string, k accountsrv.Kept, j Joining) (joined.Master, string, error) {
+func joinWith(ctx context.Context, home string, k accountsrv.Kept, j Joining, show func(AppApproval) error) (joined.Master, string, error) {
 	server := k.Server
 	ds, err := accountsrv.New(server).Devices(k.Key)
 	if err != nil {
@@ -128,7 +129,7 @@ func joinWith(home string, k accountsrv.Kept, j Joining) (joined.Master, string,
 	if len(keys) == 0 {
 		return joined.Master{}, "", fmt.Errorf("the cluster has no owner machine on the relay: %w", ErrMainOffline)
 	}
-	return joinAsInvited(home, server, k, keys, k.Email, j)
+	return joinAsInvited(ctx, home, k, keys, j, show)
 }
 
 // LeaveMembership ends, from this device, the membership home's invite sign-in holds at its account server, with the person's devices and
@@ -188,20 +189,22 @@ func signInInvited(c *accountsrv.Client, ticket, kind, pub string, s SignIn) (ac
 }
 
 // joinAsInvited calls person.join at the master over the relay, sealed to the owner machines' keys, and keeps the token it answers.
-func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email string, j Joining) (joined.Master, string, error) {
+func joinAsInvited(ctx context.Context, home string, k accountsrv.Kept, keys []string, j Joining, show func(AppApproval) error) (joined.Master, string, error) {
 	key, err := accountsrv.StaticKey(home)
 	if err != nil {
 		return joined.Master{}, "", err
 	}
-	tokens := &accountsrv.Tokens{C: accountsrv.New(server), Key: k.Key}
-	d := &relay.Dialer{Base: server, Token: tokens.Get, Key: key, Keys: func() [][]byte { return decodeKeys(keys) }}
+	tokens := &accountsrv.Tokens{C: accountsrv.New(k.Server), Key: k.Key}
+	d := &relay.Dialer{Base: k.Server, Token: tokens.Get, Key: key, Keys: func() [][]byte { return decodeKeys(keys) }}
 	defer d.Close()
+	stop := context.AfterFunc(ctx, d.Close)
+	defer stop()
 	ws, err := dialOver(d, "/rpc", nil)
 	if err != nil {
 		return joined.Master{}, "", errors.Join(ErrMainOffline, err)
 	}
 	defer ws.Close()
-	params := map[string]any{"name": j.Name, "email": email, "device_name": j.DeviceName, "kind": j.Kind, "node": j.Node,
+	params := map[string]any{"name": j.Name, "email": k.Email, "device_name": j.DeviceName, "kind": j.Kind, "node": j.Node,
 		"machine": j.Machine, "request_id": "join-" + k.Device + "-" + fmt.Sprint(time.Now().UnixNano())}
 	if j.Look != "" {
 		params["look"] = j.Look
@@ -240,6 +243,14 @@ func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email 
 		}
 		if reply.Error.Data["gate"] == "invite" {
 			return joined.Master{}, "", fmt.Errorf("%s: %w", reason, ErrNoAppTeam)
+		}
+		if reply.Error.Data["gate"] == "approval" {
+			if show == nil {
+				return joined.Master{}, "", ErrApprovalRequired
+			}
+			err := keepApprovalFromRelay(ws, key, home, k, j, memberApproval, show)
+			master, _ := joined.Of(home)
+			return master, "", err
 		}
 		return joined.Master{}, "", errors.New(reason)
 	}

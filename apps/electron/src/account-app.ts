@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { promisify } from 'node:util';
-import { ipcMain, shell } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { isAccountTeamId } from '#src/account-team.ts';
-import { AppAccount, type AccountCommands } from '#src/account.ts';
+import { AppAccount, type AccountCommands, type AccountTeam } from '#src/account.ts';
+import { openWithApproval } from '#src/account-approval.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { browserSignIn } from '#src/browser-signin.ts';
 import { engineEnv } from '#src/engine-cmd.ts';
@@ -18,6 +19,7 @@ export function serveAccount(o: {
   file: SettingsFile;
   listed: () => ShellCluster[];
   adopt: (id: string) => Promise<unknown>;
+  openOwner: (open: (useOwnHome: boolean) => Promise<AccountTeam>) => Promise<AccountTeam>;
   fake?: AccountCommands;
 }): () => void {
   const call = <T>(request: Record<string, string | undefined>) => callAccount<T>(o.hl, o.home, request);
@@ -28,6 +30,10 @@ export function serveAccount(o: {
       browserSignIn({ server: o.server, device: await computerName(), open: (url) => shell.openExternal(url), wait }),
     redeem: (code, verifier) => call({ action: 'signIn', server: o.server, code, verifier }),
     open: (id) => call({ action: 'open', id }),
+    begin: ({ id, owner, show, signal }) => {
+      const open = (useOwnHome: boolean) => openWithApproval(o, { id, useOwnHome }, { show, signal });
+      return owner ? o.openOwner(open) : open(false);
+    },
     signOut: () => call({ action: 'signOut' }),
     listed: o.listed,
     adopt: o.adopt,
@@ -38,9 +44,18 @@ export function serveAccount(o: {
     if (!fromWindow(event, o.origin)) return bad;
     const { action, id } = (request ?? {}) as { action?: unknown; id?: unknown };
     if (action === 'open') return id === undefined || (typeof id === 'string' && isAccountTeamId(id)) ? commands.open(id) : bad;
-    if (action === 'session' || action === 'signIn' || action === 'signOut') return commands[action]();
-    return bad;
+    switch (action) {
+      case 'session':
+      case 'signIn':
+      case 'signOut':
+      case 'waitForApproval':
+      case 'cancelApproval':
+        return commands[action]();
+      default:
+        return bad;
+    }
   });
+  app.on('before-quit', () => void commands.cancelApproval());
   return () => {
     if (!o.fake) account.resume();
   };
@@ -93,5 +108,7 @@ export function fakeAccount(listed: () => ShellCluster[], keep: (cluster: ShellC
       signedIn = false;
       return { ok: true };
     },
+    waitForApproval: async () => ({ ok: false, code: 'cancelled' }),
+    cancelApproval: async () => ({ ok: true }),
   };
 }

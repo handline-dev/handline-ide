@@ -1,6 +1,8 @@
 // A Mac lent to a master runs the master's release, never its own channel's newest nor one newer than the master's
 // (docs/several-machines.md): its app installs the version the master names when it runs an older one, never going back, by itself
 // once its engine says no agent turn runs here, and at once at a person's Update here, which updates this Mac alone.
+import fs from 'node:fs';
+import path from 'node:path';
 import type { UpdateLooked } from '@handline/app-core/shared';
 import { isNewer, type VersionInstall } from '#src/pkg-update.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
@@ -21,6 +23,20 @@ export function masterAsk(v: unknown): MasterAsk | null {
   if (typeof o?.version !== 'string' || !o.version) return null;
   const install = INSTALLS.find((i) => i === o.install) ?? '';
   return { version: o.version, install };
+}
+
+/** The first runner with a usable update request, and the link to the master that asked. */
+export function findMasterAsk<Link>(runners: readonly { home: string; link: Link }[]): { ask: MasterAsk; link: Link } | null {
+  for (const { home, link } of runners) {
+    try {
+      const text = fs.readFileSync(path.join(home, 'app-update.json'), 'utf8');
+      const ask = masterAsk(JSON.parse(text));
+      if (ask) return { ask, link };
+    } catch {
+      /* none asked through this runner */
+    }
+  }
+  return null;
 }
 
 export class Follow {

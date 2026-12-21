@@ -10,7 +10,8 @@ import { joinLink, loopbackDoor, masterUrl, type Door, type KeptCluster, type Of
 import { nodeIdOf, type Joined, type Removed } from '#src/joined.ts';
 import { removedNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
-import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
+import type { AccountTeam } from '#src/account.ts';
+import { findMasterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
 import { beginBrowserSignIn, type BrowserCode, type BrowserSignIn, type BrowserSignInWait, type Provider } from '#src/browser-signin.ts';
 import { type AppState, writeApp } from '#src/app-state.ts';
@@ -168,14 +169,18 @@ export class Clusters {
    * a new engine home. A master this Mac obeys already is refused before anything is made, whatever address or certificate the link
    * names it by. */
   join(i: OfferInput): Promise<ShellCluster> {
-    const run = this.joining.then(() => this.joinNow(i)); // one at a time: two at once could both take the own home
+    return this.withJoin(() => this.joinNow(i));
+  }
+
+  private withJoin<T>(join: () => Promise<T>): Promise<T> {
+    const run = this.joining.then(join); // one at a time: two at once could both take the own home
     this.joining = run.catch(() => undefined);
     return run;
   }
 
   /** Starts the engine whose account-based join kept its credential. */
   adoptAccountTeam(id: string): Promise<ShellCluster> {
-    const run = this.joining.then(async () => {
+    return this.withJoin(async () => {
       const existing = this.list().find((cluster) => cluster.id === id);
       if (existing) return existing;
       const home = engineHome(this.d.home, id);
@@ -185,8 +190,10 @@ export class Clusters {
       this.keep([...this.kept().filter((cluster) => cluster.id !== id), { id, name: '', port, invited: true }]);
       return this.run({ id, home, port, joined });
     });
-    this.joining = run.catch(() => undefined);
-    return run;
+  }
+
+  openAccountOwner(open: (useOwnHome: boolean) => Promise<AccountTeam>): Promise<AccountTeam> {
+    return this.withJoin(() => (this.d.own ? this.d.own.join.openAccount(open) : open(false)));
   }
 
   /** An invite's sign-in, on the engine home its ticket names: the email kept there already, else with `provider` a new browser
@@ -452,16 +459,7 @@ export class Clusters {
   /** What a master asks of this app through a runner (app-update.json, where it keeps node.heartbeat's app_update), with the shell's
    * connection to that master; null while no master asks (none reached, or one that runs no release). */
   masterAsk(): { ask: MasterAsk; link: Pick<MasterLink, 'call'> } | null {
-    for (const r of this.runners()) {
-      try {
-        const text = fs.readFileSync(path.join(r.home, 'app-update.json'), 'utf8');
-        const ask = masterAsk(JSON.parse(text));
-        if (ask) return { ask, link: r.link };
-      } catch {
-        /* none asked through this runner */
-      }
-    }
-    return null;
+    return findMasterAsk(this.runners());
   }
 
   /** The cluster's name, as its master's hello gives it, kept for when it does not answer. */

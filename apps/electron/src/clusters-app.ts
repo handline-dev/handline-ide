@@ -235,6 +235,7 @@ function accountForClusters(
     file: o.settings,
     listed,
     adopt: (id) => clusters.adoptAccountTeam(id),
+    openOwner: (open) => clusters.openAccountOwner(open),
     ...(fake ? { fake } : {}),
   });
 }

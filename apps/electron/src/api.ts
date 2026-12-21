@@ -145,11 +145,22 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
 
 function accountApi(
   call: ReturnType<typeof invoker>,
-): Pick<ShellApi, 'accountSession' | 'accountSignIn' | 'accountOpenTeam' | 'accountSignOut' | 'browserSignInCancel'> {
+): Pick<
+  ShellApi,
+  | 'accountSession'
+  | 'accountSignIn'
+  | 'accountOpenTeam'
+  | 'accountSignOut'
+  | 'browserSignInCancel'
+  | 'accountWaitForApproval'
+  | 'accountCancelApproval'
+> {
   return {
     accountSession: () => call(CHANNELS.account, { action: 'session' }),
     accountSignIn: () => call(CHANNELS.account, { action: 'signIn' }),
     accountOpenTeam: (id) => call(CHANNELS.account, { action: 'open', id }),
+    accountWaitForApproval: () => call(CHANNELS.account, { action: 'waitForApproval' }),
+    accountCancelApproval: () => call(CHANNELS.account, { action: 'cancelApproval' }),
     accountSignOut: () => call(CHANNELS.account, { action: 'signOut' }),
     browserSignInCancel: () => call(CHANNELS.browserSignInCancel),
   };
