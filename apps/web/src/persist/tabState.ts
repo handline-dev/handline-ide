@@ -4,6 +4,7 @@
 import { KeptScope, setKeptStorage, sweepKept } from '@handline/app-react';
 import { names, read, write } from '#src/persist/kv.ts';
 import { laidTrees } from '#src/persist/laid.ts';
+import { mountKey } from '#src/layout/address.ts';
 import { panes, type Node } from '#src/layout/tree.ts';
 import { dropWebPages, webPageTabs } from '#src/tools/webPages.tsx';
 import { sweep, webAgents } from '#src/tools/webAgents.ts';
@@ -14,10 +15,10 @@ export const TabId = KeptScope;
 export const CONTAINERS = ['settings', 'town'];
 setKeptStorage({ read, write });
 
-/** A tab's view: its cluster and what it shows; an Empty tab's, its id. */
+/** A tab's view: its cluster and what it shows, whichever row or part of it its address names; an Empty tab's, its id. */
 export function viewOf(tab: { id: string; opens?: string } | undefined, cluster: string): string | null {
   if (!tab) return null;
-  return tab.opens ? `${cluster}|${tab.opens}` : tab.id;
+  return tab.opens ? `${cluster}|${mountKey(tab.opens)}` : tab.id;
 }
 
 /** The names that belong to a tab not among `tabs`. */
@@ -37,7 +38,7 @@ export const tabIds = (layouts: Node[]) =>
 
 /** What every tab in `layouts` opens, with its id: the views a secret kept by useKept may stay for. */
 export const tabViews = (layouts: Node[]) =>
-  new Set(layouts.flatMap((l) => panes(l).flatMap((p) => p.tabs.flatMap((t) => (t.opens ? [t.id, t.opens] : [t.id])))));
+  new Set(layouts.flatMap((l) => panes(l).flatMap((p) => p.tabs.flatMap((t) => (t.opens ? [t.id, mountKey(t.opens)!] : [t.id])))));
 
 /** Drops what a Markdown or Web tab keeps in storage (persist/kv.ts) for tabs not among `laid`. A Web tab kept for an agent is in no
  * layout yet, and one closed while an agent holds it goes on in the background (the status bar's Background lists it); the rest the

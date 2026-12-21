@@ -100,6 +100,15 @@ describe('tab state', () => {
     expect((await draw(viewOf(back, 'other'))).text).toBe('open');
   });
 
+  it('what a list holds is the same whichever of its rows the address names, a secret too', async () => {
+    const root = run(workspace(), { type: 'show', opens: 'requests/turn:task:1', title: 'Requests' });
+    const row = tabOf(root, 'requests/turn:task:1').t;
+    const options = { secret: true } as const;
+    await (await draw(viewOf({ ...row, opens: 'requests' }, ''), { click: true, options })).gone();
+    sweep(root);
+    expect((await draw(viewOf(row, ''), { options })).text).toBe('closed');
+  });
+
   it('what is held stays bounded however many pages were opened', async () => {
     for (let i = 0; i < 600; i++) await (await draw(`|task:${i}`, { click: true })).gone();
     expect(kept.count()).toBe(500);
