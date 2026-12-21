@@ -33,11 +33,21 @@ func resetOf(w AcctWindow) *int64 {
 
 type sampleRow map[string]any
 
+const samplesSince = "SELECT * FROM usage_samples WHERE ts >= ? ORDER BY ts, id"
+
 func readSamples(q db.Q, since int64) ([]sampleRow, error) {
-	return querySamples(q, "SELECT * FROM usage_samples WHERE ts >= ? ORDER BY ts, id", since)
+	return querySamples(q, map[string]lastSample{}, samplesSince, since)
 }
 
-func querySamples(q db.Q, query string, args ...any) ([]sampleRow, error) {
+// lastSample is the last row read of an account, and its windows as written.
+type lastSample struct {
+	row     sampleRow
+	windows string
+}
+
+// querySamples decodes the rows of query. last is each account's last row read before, which it keeps up: a row that repeats that one's
+// windows or texts, as most do, shares them in place of a copy.
+func querySamples(q db.Q, last map[string]lastSample, query string, args ...any) ([]sampleRow, error) {
 	rows, err := q.Query(query, args...)
 	if err != nil {
 		return nil, err
@@ -68,9 +78,21 @@ func querySamples(q db.Q, query string, args ...any) ([]sampleRow, error) {
 				r[c] = v
 			}
 		}
-		if w, ok := r["windows"].(string); ok {
+		acct, _ := r["account"].(string)
+		prev, seen := last[acct]
+		for _, c := range []string{"account", "extra"} {
+			if s, ok := r[c].(string); ok && seen && prev.row[c] == any(s) {
+				r[c] = prev.row[c]
+			}
+		}
+		w, ok := r["windows"].(string)
+		switch {
+		case ok && seen && prev.windows == w:
+			r["windows"] = prev.row["windows"]
+		case ok:
 			r["windows"] = decodeWindows(w) // once here, not each time entries reads the row
 		}
+		last[acct] = lastSample{r, w}
 		out = append(out, r)
 	}
 	return out, rows.Err()

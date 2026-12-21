@@ -62,6 +62,7 @@ func parseTable(out string, loc *time.Location) []Raw {
 		if len(cmd) > cmdMax {
 			cmd = cmd[:cmdMax]
 		}
+		cmd = strings.Clone(cmd) // a command of one word is a slice of out, and would keep all of it (megabytes of agents' prompts) as long as the row
 		rows = append(rows, Raw{PID: pid, PPID: ppid, RSS: rss * 1024, CPUSecs: cpu, Start: start.Unix(), Cmd: cmd})
 	}
 	return rows

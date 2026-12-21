@@ -15,6 +15,7 @@ type SampleCache struct {
 	floor  int64 // every row from floor on is in rows
 	lastID int64
 	rows   Samples
+	last   map[string]lastSample // by account, of the rows read
 }
 
 // Since is SamplesSince(q, since).
@@ -22,7 +23,8 @@ func (c *SampleCache) Since(q db.Q, since int64) (Samples, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.held || since < c.floor || !c.catchUp(q) {
-		rows, err := readSamples(q, since)
+		c.held, c.last = false, map[string]lastSample{}
+		rows, err := querySamples(q, c.last, samplesSince, since)
 		if err != nil {
 			return nil, err
 		}
@@ -48,7 +50,7 @@ func (c *SampleCache) catchUp(q db.Q) bool {
 	if q.QueryRow("SELECT COUNT(*) FROM usage_samples WHERE ts >= ? AND id <= ?", c.floor, c.lastID).Scan(&n) != nil || n != len(c.rows) {
 		return false
 	}
-	fresh, err := querySamples(q, "SELECT * FROM usage_samples WHERE id > ? AND ts >= ? ORDER BY ts, id", c.lastID, c.floor)
+	fresh, err := querySamples(q, c.last, "SELECT * FROM usage_samples WHERE id > ? AND ts >= ? ORDER BY ts, id", c.lastID, c.floor)
 	if err != nil {
 		return false
 	}

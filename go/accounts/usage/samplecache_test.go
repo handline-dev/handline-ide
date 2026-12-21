@@ -81,3 +81,26 @@ func TestSampleCacheKeepsItsRowsThroughAPrune(t *testing.T) {
 		t.Fatal("the held row at 300 was read again")
 	}
 }
+
+// A row read later shares its windows with the account's row before it when they are the same, as in one read, so a cache kept for days
+// does not grow a copy for each row.
+func TestSampleCacheSharesRepeatedWindowsAcrossReads(t *testing.T) {
+	t.Parallel()
+	q := openDB(t)
+	var c SampleCache
+	var rows Samples
+	for i, used := range []int{5, 5, 6} {
+		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,json_array(json_object('minutes',10080,'used_percent',?)))`,
+			100+i, used); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if rows, err = c.Since(q, 100); err != nil || len(rows) != i+1 {
+			t.Fatalf("%d rows, %v", len(rows), err)
+		}
+	}
+	window := func(i int) uintptr { return reflect.ValueOf(entries(rows[i])[0]).Pointer() }
+	if window(0) != window(1) || window(1) == window(2) {
+		t.Fatal("the second row repeats the first's windows and shares them; the third has its own")
+	}
+}
