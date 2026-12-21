@@ -1,5 +1,5 @@
-import { ago } from '@handline/app-core/shared';
-import { useAgentDetail, useAgentStrip, useAgents, useServes } from '@handline/app-data';
+import { ago, listedModel, modelWord } from '@handline/app-core/shared';
+import { useAgentDetail, useAgentOptions, useAgentStrip, useAgents, usePending, useServes } from '@handline/app-data';
 import { FoldVertical } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { CardAction, MenuFact } from '#src/chat/agent/menuParts.tsx';
@@ -14,24 +14,27 @@ import { useSettingItem } from '#src/settings/data/settingItem.ts';
 const COMPACT_K = [100, 150, 200, 300];
 const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-/** The agent's context in the message box: a ring of how full it is toward the point where it compacts (its context_k; the model's window
- * when it has none). The ring turns colour only past that point, when this turn's end compacts it. Resting on it shows the tokens against
- * that point and the prompt cache's time left, with Compact now and the point to choose; a click keeps the card open. */
+/** The agent's context in the message box: a ring of how full it is toward the point where it compacts, the daemon's own (ctx_limit: the
+ * chosen context_k, or less where the model's window is too small for it). The ring turns colour from that point on, when this turn's end
+ * compacts it. Resting on it shows the tokens against that point and the prompt cache's time left, with Compact now and the point to choose; a click keeps the card open. */
 export function ContextRing({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
-  const strip = useAgentStrip(agent).data;
+  const read = useAgentStrip(agent);
+  const strip = read.data;
   const compactNow = useCompactNow(agent);
   const now = useNow(30_000);
   const compacting = useCompacting(agent);
   const waiting = useAgents().data?.agents.find((a) => a.key === agent)?.compact_waiting_since ?? null;
+  const chosen = (Number(detail?.settings?.context_k) || 0) * 1000 || null;
+  const current = useReadWith({ agent, chosen, at: read.dataUpdatedAt, stale: read.isStale });
   if (!detail) return null;
   const used = strip?.ctx_used ?? null;
-  const limit = strip?.ctx_limit ?? null;
-  const point = (Number(detail.settings?.context_k) || 0) * 1000 || null;
-  // Full toward the compaction point when both are known; else the share of the window the daemon reports.
-  const pct = used != null && (point ?? limit) ? (used / (point ?? limit)!) * 100 : (detail.ctx_pct ?? strip?.ctx_pct ?? null);
+  const limit = strip?.ctx_limit ?? chosen;
+  const held = current && limit != null && chosen != null && limit < chosen ? limit : null;
+  // Full toward the compaction point when both are known; else the share the daemon reports.
+  const pct = used != null && limit ? (used / limit) * 100 : (detail.ctx_pct ?? strip?.ctx_pct ?? null);
   if (pct == null) return null;
-  const over = point != null && used != null && used > point;
+  const over = limit != null && used != null && used >= limit;
   const cache = detail.cache_until ? Math.round((Date.parse(detail.cache_until) - now) / 60_000) : null;
   return (
     <HoverCard
@@ -51,11 +54,11 @@ export function ContextRing({ agent }: { agent: string }) {
         {(over || waiting) && (
           <p className="text-xs text-warning">{`Compacts when this turn ends${waiting ? ` · waited ${ago(waiting, now)}` : ''}`}</p>
         )}
-        {used != null && <ContextLine used={used} point={point} limit={limit} over={over} />}
+        {used != null && <ContextLine used={used} limit={limit} over={over} />}
       </div>
       {cache != null && cache > 0 && <MenuFact name="Prompt cache">{`${cache}m left`}</MenuFact>}
       <div className="my-1 h-px bg-border" />
-      <CompactAt agent={agent} point={point} />
+      <CompactAt agent={agent} point={chosen} held={held} model={strip?.model ?? null} />
       {compacting ? (
         <p className="flex h-7 items-center gap-2 px-2 text-sm text-muted">
           <FoldVertical size={14} className="animate-pulse" />
@@ -72,16 +75,25 @@ export function ContextRing({ agent }: { agent: string }) {
   );
 }
 
+/** Whether the strip was read with the limit chosen now: a new choice shows at once, its strip only once read again after the save. */
+function useReadWith({ agent, chosen, at, stale }: { agent: string; chosen: number | null; at: number; stale: boolean }) {
+  const saving = usePending('setting.set').some((p) => p.key === 'context_k' && p.agent === agent);
+  const [seen, setSeen] = useState<{ agent: string; chosen: number | null; at: number } | null>(null);
+  const same = seen?.agent === agent && seen.at === at;
+  if (!saving && !stale && chosen !== null && !same) setSeen({ agent, chosen, at });
+  return same && !saving && seen.chosen === chosen;
+}
+
 /** Tokens used of the compaction point as a bar that is full at that point, and the words: used of the point, and as a share of it. */
-function ContextLine({ used, point, limit, over }: { used: number; point: number | null; limit: number | null; over: boolean }) {
-  const scale = point ?? limit ?? used;
+function ContextLine({ used, limit, over }: { used: number; limit: number | null; over: boolean }) {
+  const scale = limit ?? used;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex justify-between gap-6 text-xs">
         <span className="text-muted">Context</span>
         <span className="text-fg tabular-nums">
-          {point ? `${tokens(used)} / ${tokens(point)}` : tokens(used)}
-          {point && <span className="text-muted">{` · ${Math.round((used / point) * 100)}%`}</span>}
+          {limit ? `${tokens(used)} / ${tokens(limit)}` : tokens(used)}
+          {limit && <span className="text-muted">{` · ${Math.round((used / limit) * 100)}%`}</span>}
         </span>
       </div>
       <div className="h-1.5 rounded-full bg-border">
@@ -97,7 +109,19 @@ function ContextLine({ used, point, limit, over }: { used: number; point: number
 /** Where it compacts, as a setting: the usual points within its bounds side by side, the one in force selected (another point in force
  * gets its own segment); a click sets it. Other… is always last: a click turns it into a field, set on Enter or on leaving it, Esc
  * leaves. Its name and bounds come from settings.list's context_k row. */
-function CompactAt({ agent, point }: { agent: string; point: number | null }) {
+function CompactAt({
+  agent,
+  point,
+  held,
+  model,
+}: {
+  agent: string;
+  point: number | null;
+  /** The lower limit the running `model` holds the choice to, said beside the name; null when it does not. */
+  held: number | null;
+  model: string | null;
+}) {
+  const models = useAgentOptions(agent).data?.tool_models ?? [];
   const one = useSetOne(agent);
   const served = useServes('setting.set').served;
   const { item } = useSettingItem('context_k', { agent });
@@ -126,7 +150,12 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
   return (
     // The name above its choices: side by side the last one (another point) was cut off at the card's edge.
     <div className="flex flex-col gap-1.5 px-2 py-1">
-      <span className="text-xs text-muted">{item.label}</span>
+      <div className="flex justify-between gap-6 text-xs">
+        <span className="text-muted">{item.label}</span>
+        {held != null && model && (
+          <span className="text-fg tabular-nums">{`At most ${tokens(held)} on ${modelWord(model, listedModel(models, model))}`}</span>
+        )}
+      </div>
       <div role="radiogroup" aria-label={item.label} className="flex gap-1 rounded-lg bg-surface p-1">
         {usual.map((k) => (
           <button key={k} type="button" role="radio" aria-checked={k === chosen} onClick={() => apply(k)} className={seg}>
