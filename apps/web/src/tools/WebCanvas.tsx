@@ -22,6 +22,7 @@ import { paintAct, paintCursor, paintId, subscribePaint } from '#src/tools/webPa
 import { placeCanvas, seenCanvas } from '#src/tools/webPlace.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { WebSelect } from '#src/tools/WebSelect.tsx';
+import { TYPED } from '#src/ui/windows.ts';
 
 /** The shell's cursor names that CSS spells otherwise, or has none for: its `pointer` is the arrow. */
 const CURSORS: Record<string, string> = {
@@ -145,6 +146,7 @@ export function WebCanvas({ tab, size, hidden }: { tab: string; size: WebSize | 
         />
         <textarea
           ref={field}
+          {...{ [TYPED]: '' }}
           aria-label="Page"
           tabIndex={-1}
           className="pointer-events-none absolute size-px resize-none overflow-hidden border-0 p-0 opacity-0"

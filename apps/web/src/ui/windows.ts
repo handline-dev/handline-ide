@@ -9,6 +9,11 @@ export const WINDOW = 'data-window';
 export const HOME = '0';
 /** Marks the window that has the keys while nothing in it holds the focus. */
 export const FOCUSED = 'data-window-focused';
+/** Marks the field a window is typed in, or what is drawn around it: a chat's box, a terminal, a web page (the address while it has
+ *  none), a device's screen the person holds (another's is not taken by passing). Not a terminal inside a card, nor a task's box: the
+ *  task's letter keys act once its window has the keys. */
+export const TYPED = 'data-window-typed';
+const TYPED_IN = `:is(input, textarea)[${TYPED}]:not(:disabled), [${TYPED}] textarea:not(:disabled)`;
 
 const seen = (el: HTMLElement) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
 
@@ -62,12 +67,13 @@ export function focusBack(): () => false {
   };
 }
 
-/** Gives the keys to a window: to itself when it can hold the focus (a pane, the town's picture), else to its first control (the
- *  sidebar). A pane taking the focus tells its place that it has the keys. */
-function take(el: HTMLElement | undefined) {
+/** Gives the keys to a window: to the field it is typed in, else to itself when it can hold the focus (a task, a list, the town's
+ *  picture), else to its first control (the sidebar). A pane taking the focus tells its place that it has the keys. */
+export function take(el: HTMLElement | undefined) {
   if (!el) return;
+  const field = [...el.querySelectorAll<HTMLElement>(TYPED_IN)].find(seen);
   const first = el.hasAttribute('tabindex') ? null : el.querySelector<HTMLElement>('[tabindex="0"], button, a[href]');
-  (first ?? el).focus();
+  (field ?? first ?? el).focus({ preventScroll: !!field });
 }
 
 const SIDES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as const;

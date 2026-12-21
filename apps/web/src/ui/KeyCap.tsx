@@ -10,19 +10,19 @@ const Cap = ({ text, className = '' }: { text: string; className?: string }) => 
   <kbd className={`rounded-sm bg-hover px-1 font-sans text-xs font-medium text-fg ${className}`}>{text}</kbd>
 );
 
-/** A button's Cmd key while Cmd is held in its window, over the button's bottom-right corner: put it inside the button. */
+/** A button's Cmd key while Cmd alone is held in its window, over the button's bottom-right corner: put it inside the button. */
 export function KeyCap({ id }: { id: ShortcutId }) {
   const held = useKeyHints();
   const away = useHintsHome();
   const here = useContext(PaneFocused);
   const first = keysOf(id)[0];
-  if (!held || !here || away || !first) return null;
+  if (held !== 'mod' || !here || away || !first) return null;
   return <Cap text={keyLabel(first)} className="absolute -right-1.5 -bottom-3 z-10" />;
 }
 
-/** The key that goes to a window while Cmd is held, on every window but the one with the keys. */
+/** The key that goes to a window while Cmd is held, with Option or without, on every window but the one with the keys. */
 export function WindowNumber({ className = '' }: { className?: string }) {
-  const shown = useKeyHints();
+  const shown = useKeyHints() !== null;
   const at = useRef<HTMLSpanElement>(null);
   const [n, setN] = useState(-1);
   useLayoutEffect(() => {

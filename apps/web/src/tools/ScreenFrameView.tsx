@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useSize } from '#src/ui/useSize.ts';
+import { TYPED } from '#src/ui/windows.ts';
 import { Maximize } from 'lucide-react';
 import { fitOf, keyOf, mouseOf, toFrame, viewFit } from '#src/tools/screenInput.ts';
 import { useScreenZoom } from '#src/tools/screenZoom.ts';
@@ -132,6 +133,7 @@ export function ScreenFrameView({
       >
         <textarea
           ref={field}
+          {...(holds && { [TYPED]: '' })}
           tabIndex={frame ? 0 : -1}
           aria-label="Type on the screen"
           autoComplete="off"

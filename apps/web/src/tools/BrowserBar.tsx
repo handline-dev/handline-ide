@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react';
 import { useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Input } from '#src/ui/Field.tsx';
+import { TYPED } from '#src/ui/windows.ts';
 import { addressOf } from '#src/tools/webAddress.ts';
 
 export type BarGo = 'back' | 'forward' | 'reload' | 'stop';
@@ -80,6 +81,7 @@ export function BrowserBar({
       <Input
         ref={addressRef}
         autoFocus={autoFocus}
+        {...(autoFocus && { [TYPED]: '' })}
         aria-label="Address"
         title={title}
         className="h-7 flex-1"

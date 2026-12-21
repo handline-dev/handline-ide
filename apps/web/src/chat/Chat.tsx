@@ -64,6 +64,7 @@ import { Page } from '#src/ui/Page.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
+import { TYPED } from '#src/ui/windows.ts';
 import { useNow } from '@handline/app-react';
 import { useKept } from '@handline/app-react';
 
@@ -174,42 +175,44 @@ export function Chat({ agent }: { agent: string }) {
           <>
             <AskPins agent={agent} />
             {row?.needs_login && <LoginCard need={row.needs_login} />}
-            <Composer
-              agent={agent}
-              draft={draft}
-              setDraft={setDraft}
-              attach={attach}
-              leading={
-                <>
-                  <ModelChip agent={agent} />
-                  <AgentSettingsButton agent={agent} />
-                </>
-              }
-              trailing={<ContextRing agent={agent} />}
-              running={running}
-              onStop={stop}
-              commands={commands}
-              focusOn={reply}
-              placeholder={answers ? `Answer ${tagOf(agent)}…` : undefined}
-              above={
-                alongside.length || reply || (asking && questionAway) ? (
+            <div {...{ [TYPED]: '' }} className="contents">
+              <Composer
+                agent={agent}
+                draft={draft}
+                setDraft={setDraft}
+                attach={attach}
+                leading={
                   <>
-                    {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
-                    {alongside.length > 0 && <AlongsideStrip running={alongside} />}
-                    {reply && (
-                      <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                        <CornerDownRight size={14} className="shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
-                        <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
-                          <X size={14} />
-                        </IconButton>
-                      </div>
-                    )}
+                    <ModelChip agent={agent} />
+                    <AgentSettingsButton agent={agent} />
                   </>
-                ) : null
-              }
-              onSend={sendMessage}
-            />
+                }
+                trailing={<ContextRing agent={agent} />}
+                running={running}
+                onStop={stop}
+                commands={commands}
+                focusOn={reply}
+                placeholder={answers ? `Answer ${tagOf(agent)}…` : undefined}
+                above={
+                  alongside.length || reply || (asking && questionAway) ? (
+                    <>
+                      {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
+                      {alongside.length > 0 && <AlongsideStrip running={alongside} />}
+                      {reply && (
+                        <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                          <CornerDownRight size={14} className="shrink-0" />
+                          <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
+                          <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
+                            <X size={14} />
+                          </IconButton>
+                        </div>
+                      )}
+                    </>
+                  ) : null
+                }
+                onSend={sendMessage}
+              />
+            </div>
           </>
         )}
         <StatusLine agent={agent} />

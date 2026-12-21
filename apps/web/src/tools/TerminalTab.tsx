@@ -28,6 +28,7 @@ import { traceResize } from '#src/terminal/trace.ts';
 import { useTerminalDrop } from '#src/terminal/TerminalDrop.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
+import { TYPED } from '#src/ui/windows.ts';
 
 /** How long a terminal waits after its last resize before it tells the daemon its new size. */
 const RESIZE_MS = 150;
@@ -99,6 +100,19 @@ export function InlinePane({
 // A follower taller than its box shows the host's newest rows, as a terminal scrolled to the bottom does.
 const BOTTOM = 'flex flex-col justify-end [&>div]:shrink-0';
 
+/** A terminal's rows before they come. */
+const Rows = () => (
+  <div className="term-skeleton absolute inset-0 flex flex-col gap-2 bg-term-bg px-2.5 py-3" aria-hidden="true">
+    {SKELETON_ROWS.map((w, i) => (
+      <div
+        key={i}
+        className="term-skeleton-row h-3 animate-pulse rounded-sm bg-term-ink/20 motion-reduce:animate-none"
+        style={{ width: `${w}%` }}
+      />
+    ))}
+  </div>
+);
+
 /** `shell`: a shell's handle instead of the agent's own terminal. It has no input holder, so typing needs no take. */
 function BytesTab({
   agent,
@@ -160,6 +174,7 @@ function BytesTab({
       let unwritten = 0;
       let wasLive = false;
       let holding = false,
+        asked = false, // a take is on its way
         otherHolds = false, // another person holds the input: they size the terminal and this pane only scales its font
         timer: ReturnType<typeof setTimeout> | undefined;
       /** The pane sizes the host unless another person holds the input: the one who holds, or anyone while nobody does. */
@@ -203,7 +218,8 @@ function BytesTab({
         const v = live.current?.view;
         const taken = holding || v?.holders.some((h) => h.kind !== 'daemon');
         if (shell || v?.state !== 'live' || taken) return;
-        take({ agent }); // a refusal is reported by the write
+        asked = true;
+        take({ agent }, { onError: () => (asked = false) }); // a refusal is reported by the write
       };
       /** The one key the app keeps: the terminal lets go of the keyboard and the hold is released. */
       const leave = (e: KeyboardEvent) => {
@@ -211,9 +227,11 @@ function BytesTab({
         pane.blur?.();
         if (holding && !shell) release({ agent });
       };
-      /** Focus leaving the terminal (a click elsewhere) lets go of the hold. */
+      /** Focus leaving the terminal (a click elsewhere) lets go of the hold, one still on its way too: the writes go in order. */
       const drop = (e: FocusEvent) => {
-        if (holding && !shell && !stage.contains(e.relatedTarget as Node | null)) release({ agent });
+        if (shell || stage.contains(e.relatedTarget as Node | null)) return;
+        if (holding || asked) release({ agent });
+        asked = false;
       };
       stage.addEventListener('mousedown', grab);
       stage.addEventListener('focusout', drop);
@@ -248,6 +266,7 @@ function BytesTab({
         if (now !== holding || other !== otherHolds || wentLive) {
           if (now !== holding) setRefused('');
           holding = now;
+          asked = false;
           otherHolds = other;
           setHolds(now);
           layout();
@@ -322,6 +341,7 @@ function BytesTab({
         <div
           className={`xterm-host min-h-0 min-w-0 flex-1 overflow-hidden px-2.5 py-2 ${follows ? BOTTOM : '[&>div]:h-full'}`}
           ref={host}
+          {...(!follows && { [TYPED]: '' })}
           aria-label={`Terminal of ${word}`}
         />
         {!hasTerminal && <StartTerminal agent={agent} />}
@@ -336,17 +356,7 @@ function BytesTab({
             onGiveBack={() => {}}
           />
         )}
-        {skeleton && (
-          <div className="term-skeleton absolute inset-0 flex flex-col gap-2 bg-term-bg px-2.5 py-3" aria-hidden="true">
-            {SKELETON_ROWS.map((w, i) => (
-              <div
-                key={i}
-                className="term-skeleton-row h-3 animate-pulse rounded-sm bg-term-ink/20 motion-reduce:animate-none"
-                style={{ width: `${w}%` }}
-              />
-            ))}
-          </div>
-        )}
+        {skeleton && <Rows />}
         <div className="grid-status px-2.5 pb-1.5 text-xs text-warning empty:hidden">
           {note}
           {refused || (takeInput.error ? `Could not take the input: ${reasonOf(takeInput.error)}` : '')}
