@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { memoryPair, redeemPairing, type Event, type RpcError } from '@handline/client';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { setup, until } from '#src/helpers.ts';
+import { EMAIL } from '#src/signin.ts';
+import { createHash } from 'node:crypto';
 
 test('device.pair names the address it is given, with that door scheme and fingerprint; one not listed is refused', async () => {
   const { client } = setup();
@@ -39,6 +41,46 @@ const through = (daemon: FakeDaemon, door: string) => async () => {
   daemon.acceptNetwork(b, door);
   return a;
 };
+
+test('device.redeem returns the node and its person’s login owner only for machines', async (t) => {
+  const { daemon, client } = setup();
+  t.after(() => {
+    client.close();
+    daemon.stop();
+  });
+  await client.start();
+  const redeem = async (kind: string, node?: string) => {
+    const { code } = await client.call('device.pair', { request_id: kind });
+    const raw = await through(daemon, '100.101.1.2')();
+    try {
+      return await new Promise<{ result: Record<string, unknown> }>((resolve) => {
+        raw.onmessage = (message) => resolve(JSON.parse(message));
+        raw.send(
+          JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'device.redeem', params: { code, name: kind, kind, node, request_id: kind } }),
+        );
+      });
+    } finally {
+      raw.close();
+    }
+  };
+
+  const unknown = (await redeem('server', 'n-server')).result;
+  assert.equal(unknown.node, 'n-server');
+  assert.equal(unknown.login_owner, '');
+
+  await client.call('signin.start', { code: 'fake-browser-code', request_id: 'signin' });
+  const known = (await redeem('mac', 'n-mac')).result;
+  assert.equal(known.node, 'n-mac');
+  assert.equal(known.login_owner, createHash('sha256').update(EMAIL).digest('hex'));
+
+  for (const kind of ['web', 'ios']) {
+    const ordinary = (await redeem(kind)).result;
+    assert.equal(ordinary.node, null);
+    assert.equal(Object.hasOwn(ordinary, 'login_owner'), false);
+    assert.match(String(ordinary.token), /^hld_/);
+    assert.match(String(ordinary.device), /^dev_/);
+  }
+});
 
 test('a door listens only while a live code or a device paired through it names its host, Tailscale IP and name together', async () => {
   let at = Date.parse('2026-11-01T09:00:00Z');

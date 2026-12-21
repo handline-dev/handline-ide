@@ -128,9 +128,13 @@ export class FakePairing {
 
   /** Trades a code for a token through door, the IP the caller came in on ('' for the local socket): a code that is wrong, expired or
    * made for another door is refused alike. */
-  redeem(p: Record<string, unknown>, door: string, at: Timestamp): { token: string; device: Device; pairing: string } {
+  redeem(p: Record<string, unknown>, door: string, at: Timestamp): { token: string; device: Device; pairing: string; node: string | null } {
     if (typeof p.code !== 'string') throw badRequest('code is a string', 'code');
     if (typeof p.name !== 'string' || p.name === '') throw badRequest("name is the device's name, a string", 'name');
+    const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null; // one it does not know is kept as none
+    const node = typeof p.node === 'string' ? p.node : '';
+    if ((kind === 'mac' || kind === 'server') !== Boolean(node) || node.length > 64 || /[^A-Za-z0-9_-]/.test(node))
+      throw invalidParams("node is the machine's node id, given by a mac or a server and by nothing else", 'node');
     const key = p.code.trim().toUpperCase();
     const c = this.codes.get(key);
     if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
@@ -140,7 +144,6 @@ export class FakePairing {
       id = 'dev_' + crypto.randomBytes(6).toString('hex');
     this.tokens.set(token, { id, name: p.name });
     if (c.host) this.paired.set(id, c.host);
-    const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null; // one it does not know is kept as none
     const device: Device = {
       id,
       name: p.name,
@@ -153,6 +156,6 @@ export class FakePairing {
       kind,
       notices: { waiting: true, replies: true },
     };
-    return { token, device, pairing: c.pairing };
+    return { token, device, pairing: c.pairing, node: node || null };
   }
 }

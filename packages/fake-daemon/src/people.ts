@@ -1,5 +1,6 @@
 // The fake's people: the owner first, people an owner invites by a link (listed with no name until they join), their roles, a person's own
 // name, handle and look, and removing one, as the daemon answers people.list and person.*.
+import { createHash } from 'node:crypto';
 import type { Person } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
@@ -50,6 +51,11 @@ export class FakePeople {
   private accountOf(key: string): Person['account'] {
     if (key !== OWNER) return this.accounts.get(key);
     return this.signedIn() ? { email: EMAIL, provider: 'google' } : undefined;
+  }
+
+  loginOwnerOf(key: string): string {
+    const email = this.accountOf(key)?.email.trim().toLowerCase();
+    return email ? createHash('sha256').update(email).digest('hex') : '';
   }
 
   /** `c` shows `office`, or none; whether the owner's office moved. The fake has no member's connection: each is the owner's. */

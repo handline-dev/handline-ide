@@ -116,6 +116,18 @@ function nodeStatus(d: CoreHost) {
   };
 }
 
+function redeemDevice(d: CoreHost, p: Record<string, unknown>, door: string): object {
+  const { token, device, pairing, node } = d.pairing.redeem(p, door, d.iso());
+  d.admin.join(device);
+  d.emit('devices', 'device.paired', { title: `${device.name} paired`, data: { ...device, pairing } });
+  return {
+    token,
+    device: device.id,
+    node,
+    ...(node && device.person ? { login_owner: d.people.loginOwnerOf(device.person) } : {}),
+  };
+}
+
 /** The methods that belong to no area; refused as unsupported when it is none of them. */
 export function coreCall({
   d,
@@ -220,12 +232,8 @@ export function coreCall({
     case 'signin.start':
     case 'signin.out':
       return d.pairing.signin.call(method, p, () => ok('Signed out.'));
-    case 'device.redeem': {
-      const { token, device, pairing } = d.pairing.redeem(p, c.door, d.iso());
-      d.admin.join(device);
-      d.emit('devices', 'device.paired', { title: `${device.name} paired`, data: { ...device, pairing } });
-      return ok('Paired.', { token, device: device.id });
-    }
+    case 'device.redeem':
+      return ok('Paired.', redeemDevice(d, p, c.door));
     case 'app.state':
       if (c.network || c.caller.kind !== 'person' || c.client !== 'electron')
         throw refused({ gate: 'app', reason: "app.state is the Mac app's own call, on this machine's socket" });
