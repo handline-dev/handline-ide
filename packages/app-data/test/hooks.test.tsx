@@ -48,10 +48,12 @@ describe('a read', () => {
   });
 
   it("is loading, then has the daemon's answer", async () => {
-    const { store } = await connected();
+    const { store, daemon } = await connected();
+    const answer = daemon.knobs.hold('agents.list');
     const p = probe(() => useAgents());
     await mount(store, p.node);
     expect(p.get().isPending).toBe(true);
+    answer();
     await until(() => p.get().data, 'the agents');
     expect(p.get().data!.agents.map((a) => a.key)).toContain(ARCH);
   });
@@ -155,12 +157,12 @@ describe('a read', () => {
 
   it('chat is read, paged, and its events reach the cache', async () => {
     const { store, daemon } = await connected();
-    daemon.knobs.latency(100); // the fake would otherwise answer before the first assertion
+    const answer = daemon.knobs.hold('chat.page');
     const p = probe(() => useChat(ARCH));
     await mount(store, p.node);
     expect(p.get().status).toBe('loading');
+    answer();
     await until(() => p.get().status === 'ready', 'the conversation');
-    daemon.knobs.latency(0);
     const before = p.get().items.length;
     daemon.chat.seedItem(ARCH, { kind: 'reply', text: 'late' });
     daemon.emit('chat', 'chat.line', { agent: ARCH, data: { item: { id: 99, at: 't', kind: 'reply', text: 'late' } } });
