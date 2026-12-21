@@ -117,7 +117,7 @@ export class FakeDaemon {
   readonly log: EventLog;
   readonly conns = new Set<Conn>();
   private replies = new Replies();
-  readonly uploads = new FakeAttachments();
+  readonly uploads = new FakeAttachments(() => this.now());
   private timer: ReturnType<typeof setInterval> | null = null;
   readonly now: () => Date;
   readonly pairing = new FakePairing(() => this.now());
@@ -350,11 +350,12 @@ export class FakeDaemon {
   private withReplay(c: Conn, method: string, p: Record<string, unknown>): unknown {
     const spec = METHODS[method as MethodName];
     if (!spec?.write || typeof p.request_id !== 'string' || UNKEPT.has(method)) return this.dispatch(c, method, p);
-    return this.replies.once(
-      p,
-      () => this.dispatch(c, method, p) as Record<string, unknown>,
-      (r) => this.chat.refreshed(r),
-    );
+    const apply = () => this.dispatch(c, method, p) as Record<string, unknown>;
+    const fresh = (reply: Record<string, unknown>) => this.chat.refreshed(reply);
+    if (!method.startsWith('attachment.')) return this.replies.once(p, apply, { fresh });
+    if (!c.helloed || !mayCall(c.role, spec.role)) return apply();
+    const writer = JSON.stringify([c.caller.key, c.caller.kind === 'device' ? c.caller.device : null]);
+    return this.replies.once(p, apply, { fresh, writer, method });
   }
 
   // Replayed events follow the subscribe reply, never precede it.

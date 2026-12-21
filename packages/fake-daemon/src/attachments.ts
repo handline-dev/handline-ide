@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Attachment, ImagePart, CommentFile, TextPart } from '@handline/contract';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { filePaths, pathRefs, validRel, type LocalFiles } from '#src/localfiles.ts';
+import { DiscardedDrafts, draftOf } from '#src/attachment-drafts.ts';
 
 // These mirror the contract's x-attachments limits (kept in prose there; app-data holds the client's copy).
 export const CHUNK = 512 * 1024;
@@ -55,6 +56,7 @@ export const refs = (text: string): string[] =>
   [...text.matchAll(/!\[[^\]]*\]\(attachment:(?<id>[^)]*)\)/g)].map((m) => m.groups?.id ?? '');
 
 interface Upload {
+  draft?: string;
   name: string;
   mime: Mime;
   bytes: number;
@@ -64,6 +66,7 @@ interface Upload {
   into?: { folder: string; rel: string };
 }
 interface Stored extends Attachment {
+  draft?: string;
   data: Buffer;
   sent: boolean;
 }
@@ -80,10 +83,16 @@ export class FakeAttachments {
   readonly localFiles: LocalFiles = new Map();
   private uploads = new Map<string, Upload>();
   private files = new Map<string, Stored>();
+  private readonly discardedDrafts: DiscardedDrafts;
   /** A folder's files by their path in it (mime inode/directory). */
   private folders = new Map<string, Map<string, { name: string; mime: string; data: Buffer }>>();
   /** Ids the founder removed (attachment.remove): reads say gone and removed. */
   private removed = new Set<string>();
+
+  constructor(now: () => Date) {
+    this.discardedDrafts = new DiscardedDrafts(now);
+  }
+
   /** How many attachments are kept. */
   get count(): number {
     return this.files.size;
@@ -100,12 +109,37 @@ export class FakeAttachments {
     if (this.removed.has(id)) return false;
     if (!this.files.has(id)) throw new Failure('not_found', `no image ${id}`, { what: 'attachment', name: id });
     if (!dry) {
-      this.files.delete(id);
-      this.folders.delete(id);
-      for (const [upload, up] of this.uploads) if (up.into?.folder === id) this.uploads.delete(upload);
+      this.deleteFile(id);
       this.removed.add(id);
     }
     return true;
+  }
+
+  private deleteFile(id: string): void {
+    this.files.delete(id);
+    if (!this.folders.delete(id)) return;
+    for (const [upload, up] of this.uploads) if (up.into?.folder === id) this.uploads.delete(upload);
+  }
+
+  private discard(drafts: unknown, person: string): { discarded: number; kept: number } {
+    const keys = this.discardedDrafts.remember(drafts, person);
+    let discarded = 0;
+    let kept = 0;
+    for (const [id, file] of this.files) {
+      if (file.draft === undefined || !keys.has(file.draft)) continue;
+      if (file.sent) kept++;
+      else {
+        this.deleteFile(id);
+        discarded++;
+      }
+    }
+    for (const [id, upload] of this.uploads) {
+      if (upload.draft !== undefined && keys.has(upload.draft)) {
+        this.uploads.delete(id);
+        discarded++;
+      }
+    }
+    return { discarded, kept };
   }
 
   /** An image part or comment file of a removed id, as reads give it; anything else as it is. */
@@ -153,10 +187,13 @@ export class FakeAttachments {
   }
 
   /** attachment.put. A refusal of a folder's file names it first, by its path in the folder. */
-  put(p: Record<string, unknown>): { upload: string; received: number; attachment?: Attachment } {
+  private put(p: Record<string, unknown>, person: string): { upload: string; received: number; attachment?: Attachment } {
+    const draft = 'draft' in p ? draftOf(p.draft, person, 'draft') : undefined;
+    if (draft !== undefined && ((p.offset ?? 0) !== 0 || p.upload || p.folder || p.destination === 'drop'))
+      throw invalidParams('draft goes on the first chunk of a standalone attachment', 'draft');
     const rel = p.rel_path ?? this.uploads.get(String(p.upload))?.into?.rel;
     try {
-      return this.putChunk(p);
+      return this.putChunk(p, draft);
     } catch (e) {
       if (!(e instanceof Failure) || typeof rel !== 'string' || !validRel(rel)) throw e;
       e.message = `${rel}: ${e.message}`;
@@ -165,7 +202,7 @@ export class FakeAttachments {
     }
   }
 
-  private putChunk(p: Record<string, unknown>): { upload: string; received: number; attachment?: Attachment } {
+  private putChunk(p: Record<string, unknown>, draft?: string): { upload: string; received: number; attachment?: Attachment } {
     const { name, mime, bytes, data } = p as { name: string; mime: Mime; bytes: number; data: string };
     const offset = typeof p.offset === 'number' ? p.offset : 0;
     if (typeof mime !== 'string' || mime.length > 100 || !MIME.test(mime) || mime === FOLDER)
@@ -175,16 +212,17 @@ export class FakeAttachments {
     if (!Number.isInteger(bytes) || bytes < (into ? 0 : 1)) throw invalidParams('bytes is the whole file size', 'bytes');
     const chunk = Buffer.from(data, 'base64');
     if (chunk.length > CHUNK) throw invalidParams('A chunk is at most 512 KiB of file.', 'data');
-    let id = p.upload as string | undefined;
+    let id = (p.upload === '' ? undefined : (p.upload ?? undefined)) as string | undefined;
     let up: Upload | undefined;
     if (id === undefined) {
       if (offset !== 0) throw invalidParams('The first chunk starts at 0.', 'offset');
+      this.discardedDrafts.check(draft);
       if (into) this.checkInto(into);
       else if (bytes > MAX_IMAGE) throw refused({ gate: 'limit', reason: 'A file is at most 10 MiB.' });
       this.checkOpen();
       if (this.unsent() + bytes > MAX_UNSENT) throw refused({ gate: 'limit', reason: 'Too many unsent images.' });
       id = newId();
-      up = { name: fileName(String(name)) || 'image', mime, bytes, parts: [], received: 0, ...(into && { into }) };
+      up = { name: fileName(String(name)) || 'image', mime, bytes, parts: [], received: 0, draft, ...(into && { into }) };
       this.uploads.set(id, up);
     } else {
       up = this.uploads.get(id);
@@ -204,17 +242,19 @@ export class FakeAttachments {
     if (all.length !== up.bytes || (MAGIC.some(([m]) => m === up.mime) && typeOf(all) !== up.mime))
       throw invalidParams('The file is not the type it says.', 'data');
     const attachment: Attachment = { id: newId(), name: up.name, mime: up.mime, bytes: up.bytes };
-    this.files.set(attachment.id, { ...attachment, data: all, sent: false });
+    this.files.set(attachment.id, { ...attachment, data: all, sent: false, draft: up.draft });
     return { upload: id, received: up.received, attachment };
   }
 
   /** attachment.folder: opens an empty folder, which counts as an open upload until a message names it. */
-  private openFolder(p: Record<string, unknown>): Attachment {
+  private openFolder(p: Record<string, unknown>, person: string): Attachment {
+    const draft = 'draft' in p ? draftOf(p.draft, person, 'draft') : undefined;
     const name = typeof p.name === 'string' ? fileName(p.name) : '';
     if (!name) throw invalidParams("name is the folder's name", 'name');
+    this.discardedDrafts.check(draft);
     this.checkOpen();
     const attachment: Attachment = { id: newId(), name, mime: FOLDER, bytes: 0, files: 0 };
-    this.files.set(attachment.id, { ...attachment, data: Buffer.alloc(0), sent: false });
+    this.files.set(attachment.id, { ...attachment, data: Buffer.alloc(0), sent: false, draft });
     this.folders.set(attachment.id, new Map());
     return attachment;
   }
@@ -299,7 +339,7 @@ export class FakeAttachments {
   info(id: string): Attachment | null {
     const f = this.files.get(id);
     if (!f) return null;
-    const { data: _d, sent: _s, ...a } = f;
+    const { data: _d, sent: _s, draft: _draft, ...a } = f;
     return a;
   }
 
@@ -339,10 +379,7 @@ export class FakeAttachments {
     // Last, since it claims: a refused message claims nothing.
     this.check(body, { was: '', field: 'body', agent: false, shown: () => new Set() });
     for (const id of extra) this.files.get(id)!.sent = true;
-    const image = (id: string): Attachment => {
-      const { data: _d, sent: _s, ...a } = this.files.get(id)!;
-      return a;
-    };
+    const image = (id: string): Attachment => this.info(id)!;
     const attachments = [...new Set(named)]
       .filter((id) => this.files.has(id))
       .map(image)
@@ -387,9 +424,8 @@ export class FakeAttachments {
       const f = this.files.get(m.groups?.id ?? '');
       if (!f) out.push(this.marked({ image: { id: m.groups?.id ?? '' }, caption: m.groups?.caption ?? '', gone: true }));
       else {
-        const { data: _d, sent: _s, ...image } = f;
         out.push({
-          image,
+          image: this.info(f.id)!,
           caption: m.groups?.caption ?? '',
           ...(agent ? { path: `/fake-daemon/attachments/${f.id}.${f.mime.startsWith('image/') ? f.mime.slice(6) : 'bin'}` } : {}),
         });
@@ -401,9 +437,10 @@ export class FakeAttachments {
   }
 
   /** The attachment.* methods. */
-  call(method: string, p: Record<string, unknown>, ok: (said: string, extra?: object) => object) {
-    if (method === 'attachment.put') return ok('Received.', this.put(p));
-    if (method === 'attachment.folder') return ok('Folder opened.', { attachment: this.openFolder(p) });
+  call(method: string, p: Record<string, unknown>, { person, ok }: { person: string; ok: (said: string, extra?: object) => object }) {
+    if (method === 'attachment.put') return ok('Received.', this.put(p, person));
+    if (method === 'attachment.folder') return ok('Folder opened.', { attachment: this.openFolder(p, person) });
+    if (method === 'attachment.discard') return ok('Draft uploads discarded.', this.discard(p.drafts, person));
     return method === 'attachment.files' ? this.list(p) : this.get(p);
   }
 

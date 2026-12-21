@@ -10,11 +10,12 @@ export class Replies {
   once(
     p: Record<string, unknown>,
     make: () => Record<string, unknown>,
-    fresh: (r: Record<string, unknown>) => Record<string, unknown> = (r) => r,
+    { fresh, writer, method }: { fresh: (r: Record<string, unknown>) => Record<string, unknown>; writer?: string; method?: string },
   ): Record<string, unknown> {
     const { request_id, ...rest } = p as { request_id: string };
-    const sig = JSON.stringify(keptParams(rest));
-    const kept = this.kept.get(request_id);
+    const key = JSON.stringify([writer, request_id]);
+    const sig = JSON.stringify([method, keptParams(rest)]);
+    const kept = this.kept.get(key);
     if (kept) {
       if (kept.params !== sig) throw badRequest('That request_id was used for different params.', 'request_id');
       return { ...fresh(kept.result), replayed: true };
@@ -22,7 +23,7 @@ export class Replies {
     const result = make();
     if (result instanceof Later) return result; // a held answer is not kept: the same request_id asks again
     const { device_code: _, ...keep } = result; // a codex login's one-time code is never kept
-    this.kept.set(request_id, { params: sig, result: keep });
+    this.kept.set(key, { params: sig, result: keep });
     return result;
   }
 }

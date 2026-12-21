@@ -276,7 +276,8 @@ const AREAS: Area[] = [
   ({ d, method, p }) => (method === 'report.numbers' ? { value: reportNumbers(d, p) } : null),
   ({ d, method, p, ok }) => (d.requests.owns(method) ? { value: d.requests.call(method, p, ok) } : null),
   ({ d, method, p, ok }) => (method === 'attachment.remove' ? { value: removeAttachment(d, p, ok) } : null),
-  ({ d, method, p, ok }) => (method.startsWith('attachment.') ? { value: d.uploads.call(method, p, ok) } : null),
+  ({ d, c, method, p, ok }) =>
+    method.startsWith('attachment.') ? { value: d.uploads.call(method, p, { person: c.caller.key, ok }) } : null,
   ({ d, method, p, ok }) => (method.startsWith('inbox.') ? { value: d.inbox.call({ method, p, accepted: ok }) } : null),
   ({ d, c, method, p }) => (d.tasks.serves(method) ? { value: taskOf({ d, c, method, p }) } : null),
 ];
