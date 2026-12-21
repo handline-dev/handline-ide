@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/holder"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -32,9 +33,9 @@ func chatRunning(t *testing.T, home, agent string) {
 	}
 }
 
-// What a Chat agent's running turn writes to its transcript reaches chat.page as reply and tool items; a terminal agent's, none.
-func TestARunningTurnsTranscriptFillsOnlyAChatAgentsChat(t *testing.T) {
-	for _, on := range []bool{false, true} {
+// A Chat or Codex agent's running turn reaches chat.page as reply and tool items.
+func TestARunningTurnsTranscriptFillsAChatOrCodexAgentsChat(t *testing.T) {
+	for _, mode := range []string{"terminal", "chat", "codex"} {
 		dir, err := os.MkdirTemp("", "hl")
 		if err != nil {
 			t.Fatal(err)
@@ -52,16 +53,37 @@ func TestARunningTurnsTranscriptFillsOnlyAChatAgentsChat(t *testing.T) {
 		t.Cleanup(d.Close)
 		teamtest.Seed(t, dir, "alice", "bob")
 		bob := teamtest.Key(t, dir, "bob") // the hook and the tracker see the key, as hook.record's resolved agent
-		if on {
+		if mode == "chat" {
 			chatRunning(t, dir, bob)
 		}
+		if mode == "codex" {
+			accountDir := teamtest.AccountDir(t, dir, "writer")
+			if err := os.MkdirAll(accountDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(accountDir, "vendor"), []byte("codex"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetAccount(d.db, bob, "writer", "recorded"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		path := filepath.Join(dir, "s1.jsonl")
-		os.WriteFile(path, nil, 0o644)
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
 		tracker.Hook(bob, "UserPromptSubmit", map[string]any{"transcript_path": path, "session_id": "s1"}, time.Now().Unix())
-		f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-		f.WriteString(`{"type":"assistant","message":{"content":[{"type":"text","text":"Reading it."},{"type":"tool_use","id":"tu1","name":"Read","input":{"file_path":"/a.go"}}]}}` + "\n" +
-			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"package a"}]}}` + "\n")
-		f.Close()
+		var contents string
+		if mode == "codex" {
+			contents = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"text","text":"Reading it."}]}}}` + "\n" +
+				`{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"cmd","command":["cat","a.go"],"aggregated_output":"package a","exit_code":0,"status":"completed"}}}` + "\n"
+		} else {
+			contents = `{"type":"assistant","message":{"content":[{"type":"text","text":"Reading it."},{"type":"tool_use","id":"tu1","name":"Read","input":{"file_path":"/a.go"}}]}}` + "\n" +
+				`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"package a"}]}}` + "\n"
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		c := dial(t, d)
 		c.raw(t, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"key":"k"}}`)
 		kinds := func() map[string]map[string]any {
@@ -85,10 +107,10 @@ func TestARunningTurnsTranscriptFillsOnlyAChatAgentsChat(t *testing.T) {
 			return g["reply"]["text"] == "Reading it." && g["tool"]["lines"] == float64(1)
 		}
 		got := kinds()
-		for end := time.Now().Add(5 * time.Second); on && !filled(got) && time.Now().Before(end); got = kinds() {
+		for end := time.Now().Add(5 * time.Second); mode != "terminal" && !filled(got) && time.Now().Before(end); got = kinds() {
 			time.Sleep(50 * time.Millisecond)
 		}
-		if !on {
+		if mode == "terminal" {
 			// The watcher tells a line before it reads the line's tool call, so once Doing names the call the first line was told.
 			for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 				if dg := tracker.Doing(bob); dg != nil && dg.Text == "Read /a.go" {

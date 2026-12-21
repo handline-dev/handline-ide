@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/usagepoll"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
@@ -167,9 +168,8 @@ func (d *Daemon) wireTurns() {
 		return
 	}
 	cfg.Turns.Agent = func(handle string) string { a, _ := dbpkg.AgentOfTerminal(db, handle); return a }
-	// Only a Chat agent's rows are kept: its chat is its only view.
 	rows := func(agent, session, parent string) func([]byte) {
-		if !chatterm.Running(cfg.Home, agent) {
+		if !chatterm.Running(cfg.Home, agent) && !codexSession(cfg.Home, db, agent) {
 			return nil
 		}
 		return func(line []byte) {
@@ -185,6 +185,11 @@ func (d *Daemon) wireTurns() {
 			cfg.Log("  turns: %s: %v", agent, err)
 		}
 	}
+}
+
+func codexSession(home string, db *sql.DB, agent string) bool {
+	account, err := team.CurrentAccount(db, agent)
+	return err == nil && account != "" && team.AccountVendor(home, account) == codex.Vendor
 }
 
 // wireNodes makes the registry of the runners linked to this master and the placer that picks a session's machine.
@@ -264,15 +269,14 @@ func (d *Daemon) wireNodeReports() {
 		return (&usage.Env{Home: cfg.Home}).SaveCalls(db, account, node, calls)
 	}
 	d.nodes.MacAsk = func(node string, row macask.Row) error { return dbpkg.KeepMacAsk(db, row.Kept(node)) }
-	// Only a Chat agent's rows are kept, as of the sessions here. Its launch says so: its holder is served here (package chatrelay) only a
-	// while after this daemon starts, and no longer once its session ends.
+	// A Chat holder or a Codex session keeps its steps for chat on the master.
 	d.nodes.Transcript = func(agent string, at int64, rows []transcript.Row) {
 		chat, err := dbpkg.RunsChat(db, agent)
 		if err != nil {
 			cfg.Log("  nodes: %s: transcript rows not kept, how its session runs could not be read: %v", agent, err)
 			return
 		}
-		if !chat {
+		if !chat && !codexSession(cfg.Home, db, agent) {
 			return
 		}
 		if err := transcript.Write(db, agent, at, rows); err != nil {

@@ -146,7 +146,7 @@ func (e *Env) stepsIn(agent string, from, to int64, turn bool, limit int) ([]map
 	for _, t := range texts {
 		items = append(items, replyItemOf(t, runs[t.ID]))
 	}
-	tools, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{From: from, To: to, Limit: limit})
+	tools, err := e.chatToolRows(agent, transcript.ToolWindow{From: from, To: to, Limit: limit})
 	if err != nil {
 		return nil, err
 	}

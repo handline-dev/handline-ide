@@ -51,8 +51,8 @@ export function ChatRows({
 }) {
   const { rows, bash, me } = lines;
   const joined = joinedCards(rows);
-  // A Chat agent has no terminal: its chat shows every step, not one folded line.
-  const steps = useAgentDetail(agent).data?.settings?.session_mode_in_force === 'chat';
+  const detail = useAgentDetail(agent).data;
+  const steps = detail?.settings?.session_mode_in_force === 'chat' || detail?.kind?.startsWith('codex ');
   const rowAt = (r: ChatRow) => ('events' in r ? (r.events.at(-1)?.at ?? '') : r.at);
   const slots = (cards ?? []).map((c) => ({ node: c.node, after: c.at ? rows.findIndex((r) => rowAt(r) > c.at!) : -1 }));
   const typed = new Set(rows.flatMap((r) => ('events' in r || r.kind !== 'message' || !r.message.answers ? [] : [r.message.answers])));

@@ -1,5 +1,5 @@
 // Package transcript reads an agent's stored transcript rows for chat: its replies and tool calls.
-// RecordUnder writes a Chat agent's rows from its session's transcript.
+// RecordUnder writes chat rows from a session's transcript.
 package transcript
 
 import (
@@ -135,10 +135,13 @@ type ToolWindow struct {
 // toolItemSQL is a tool_use row's item id (ItemID of its second, ItemTool and seq), as SQL.
 var toolItemSQL = "(at * 1000000 + " + strconv.Itoa(ItemTool*100000) + " + seq % 100000)"
 
+// parentLookup finds the tool call that started a subagent whose rows were read without the call.
+type parentLookup func(*sql.DB, string, string, int64) (seq, at int64, err error)
+
 // Tools are agent's tool_use and thinking events in the window, a call paired by tool_use_id with its tool_result, oldest first. A call
 // with no result yet is an item with no output. Only the results of the calls read are read. A thinking block takes the tool items'
 // numbers: its seq is its own.
-func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
+func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]Tool, error) {
 	query, args := "SELECT seq, at, kind, body FROM transcript_events WHERE agent = ? AND kind IN ('tool_use', 'thinking')", []any{agent}
 	if len(w.Seqs) > 0 {
 		query, args = query+" AND seq IN (SELECT value FROM json_each(?))", append(args, jsonList(w.Seqs))
@@ -192,7 +195,7 @@ func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	if err := parentItems(db, agent, parents, byUse, out); err != nil {
+	if err := parentItems(db, agent, parents, byUse, out, findParent); err != nil {
 		return nil, err
 	}
 	if len(ids) == 0 {
@@ -255,9 +258,9 @@ func CallSeq(db *sql.DB, agent string, seq int64, use string) (call, at int64, e
 	return call, at, err
 }
 
-// parentItems sets each subagent item's Parent: the item id of the call, by its tool_use id in parents, that started the subagent. A call
-// among the items read is taken from them; another is the one its first child came of (CallSeq).
-func parentItems(db *sql.DB, agent string, parents map[string][]child, byUse map[string]int, out []Tool) error {
+// parentItems sets each subagent item's Parent to the call that started it.
+// A Codex parent's watcher and a child's stop hook can store their rows in either order.
+func parentItems(conn *sql.DB, agent string, parents map[string][]child, byUse map[string]int, out []Tool, findParent parentLookup) error {
 	for use, children := range parents {
 		item := int64(0)
 		if i, ok := byUse[use]; ok {
@@ -267,7 +270,7 @@ func parentItems(db *sql.DB, agent string, parents map[string][]child, byUse map
 			for _, c := range children {
 				first = min(first, c.seq)
 			}
-			seq, at, err := CallSeq(db, agent, first, use)
+			seq, at, err := findParent(conn, agent, use, first)
 			if err != nil {
 				return err
 			}

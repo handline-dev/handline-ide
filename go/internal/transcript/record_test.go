@@ -30,7 +30,7 @@ func TestATranscriptsRepliesToolCallsAndResultsAreStoredAsChatReadsThem(t *testi
 	if err != nil || len(replies) != 1 || replies[0].Text != "Looking." || replies[0].At != 1793840400 || replies[0].ID != ItemID(1793840400, ItemReply, 2) {
 		t.Fatalf("only the assistant's own text is a reply: %+v %v", replies, err)
 	}
-	tools, err := Tools(r.DB, "bob", ToolWindow{Limit: 10})
+	tools, err := r.tools("bob", ToolWindow{Limit: 10})
 	if err != nil || len(tools) != 2 || tools[0].Name != "Bash" || tools[0].Text != "ls\nwc -l" || tools[0].Output == nil || *tools[0].Output != "a\nb" {
 		t.Fatalf("the call with its result: %+v %v", tools, err)
 	}
@@ -75,7 +75,7 @@ func TestAStoredToolOutputIsCutAndSaysHowManyLinesWentAndOldRowsArePruned(t *tes
 	if err := RecordUnder(r.DB, "bob", "", []byte(line)); err != nil {
 		t.Fatal(err)
 	}
-	tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
+	tools, _ := r.tools("bob", ToolWindow{Limit: 10})
 	if len(tools) != 1 || tools[0].Output == nil || len(*tools[0].Output) != ResultMax || tools[0].Dropped != int64(ResultMax/2) {
 		t.Fatalf("cut to ResultMax, the rest counted: %d %d", len(*tools[0].Output), tools[0].Dropped)
 	}
@@ -106,7 +106,7 @@ func TestASubagentsStepsNameTheItemOfTheCallThatRanIt(t *testing.T) {
 	if err := RecordUnder(r.DB, "bob", "tuTask", []byte(sub)); err != nil {
 		t.Fatal(err)
 	}
-	tools, err := Tools(r.DB, "bob", ToolWindow{Limit: 10})
+	tools, err := r.tools("bob", ToolWindow{Limit: 10})
 	if err != nil || len(tools) != 3 {
 		t.Fatalf("the call, the subagent's thinking and its call, not its text: %+v %v", tools, err)
 	}
@@ -127,7 +127,7 @@ func TestAnEditsResultCarriesItsDiff(t *testing.T) {
 	if err := RecordUnder(r.DB, "bob", "", []byte(result)); err != nil {
 		t.Fatal(err)
 	}
-	tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
+	tools, _ := r.tools("bob", ToolWindow{Limit: 10})
 	if len(tools) != 1 || tools[0].Added != 3 || tools[0].Removed != 1 {
 		t.Fatalf("counted over the whole change: %+v", tools)
 	}
@@ -141,7 +141,7 @@ func TestAnEditsResultCarriesItsDiff(t *testing.T) {
 	if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu2","content":"created"}]},"toolUseResult":{"type":"create","structuredPatch":[]}}`)); err != nil {
 		t.Fatal(err)
 	}
-	if tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10}); tools[1].Diff != nil {
+	if tools, _ := r.tools("bob", ToolWindow{Limit: 10}); tools[1].Diff != nil {
 		t.Fatalf("a new file has no diff: %+v", tools[1])
 	}
 }
@@ -158,7 +158,7 @@ func TestAResultWhoseToolUseResultIsNoObjectIsKept(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
+	tools, _ := r.tools("bob", ToolWindow{Limit: 10})
 	if len(tools) != 2 {
 		t.Fatalf("%+v", tools)
 	}
@@ -178,8 +178,8 @@ func TestASubagentStepNamesItsCallFromBeforeThePage(t *testing.T) {
 	if err := RecordUnder(r.DB, "bob", "tuTask", []byte(`{"type":"assistant","isSidechain":true,"timestamp":"2026-11-05T01:00:09Z","message":{"content":[{"type":"tool_use","id":"tu9","name":"Grep","input":{}}]}}`)); err != nil {
 		t.Fatal(err)
 	}
-	all, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
-	page, _ := Tools(r.DB, "bob", ToolWindow{Limit: 1})
+	all, _ := r.tools("bob", ToolWindow{Limit: 10})
+	page, _ := r.tools("bob", ToolWindow{Limit: 1})
 	if len(page) != 1 || page[0].Name != "Grep" || page[0].Parent != all[0].ID {
 		t.Fatalf("%+v %+v", page, all)
 	}

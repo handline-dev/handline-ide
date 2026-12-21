@@ -87,3 +87,84 @@ func TestASecondTurnTellsOnlyWhatIsNewInASubagentsTranscript(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCodexSubagentStopReadsTheChildRolloutUnderItsThread(t *testing.T) {
+	sessions := filepath.Join(t.TempDir(), "sessions")
+	main := filepath.Join(sessions, "2026", "01", "01", "rollout-parent.jsonl")
+	path := filepath.Join(sessions, "2026", "01", "02", "rollout-child.jsonl")
+	for _, dir := range []string{filepath.Dir(main), filepath.Dir(path)} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(main, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	header := `{"type":"session_meta","payload":{"id":"child","source":{"subagent":{"thread_spawn":{"parent_thread_id":"parent"}}}}}`
+	if err := os.WriteFile(path, []byte(header+"\nfirst\npartial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 3)
+	tracker := &Tracker{SubLines: func(agent, session, parent string) func([]byte) {
+		return func(line []byte) {
+			got <- agent + "|" + session + "|" + parent + "|" + string(line)
+		}
+	}}
+	want := func(line string) {
+		t.Helper()
+		select {
+		case actual := <-got:
+			if actual != "worker|parent|child|"+line {
+				t.Fatalf("got %q, want child line %q", actual, line)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("no child line %q", line)
+		}
+	}
+	tracker.Hook("worker", "UserPromptSubmit", map[string]any{"session_id": "parent", "transcript_path": main}, 1)
+	defer tracker.Hook("worker", "Stop", nil, 4)
+	raw := map[string]any{
+		"session_id": "other", "transcript_path": main, "agent_transcript_path": path,
+	}
+	tracker.Hook("worker", "SubagentStop", raw, 1)
+	raw["session_id"] = "parent"
+	tracker.Hook("worker", "SubagentStop", raw, 2)
+	tracker.Hook("worker", "SubagentStop", raw, 2)
+	want("first")
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(" line\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tracker.Hook("worker", "SubagentStop", raw, 3)
+	want("partial line")
+}
+
+func TestCodexStopKeepsTheFinalRolloutLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout-turn.jsonl")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 1)
+	tracker := &Tracker{Lines: func(_, _ string) func([]byte) {
+		return func(line []byte) { got <- string(line) }
+	}}
+	tracker.Hook("worker", "UserPromptSubmit", map[string]any{"session_id": "turn", "transcript_path": path}, 1)
+	if err := os.WriteFile(path, []byte("last reply\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tracker.Hook("worker", "Stop", nil, 2)
+	select {
+	case line := <-got:
+		if line != "last reply" {
+			t.Fatalf("got %q", line)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the last rollout line was lost at Stop")
+	}
+}

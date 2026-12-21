@@ -20,7 +20,7 @@ type Row struct {
 	Body map[string]any `json:"body"`
 }
 
-// RecordUnder stores what one line of a Claude Code session transcript holds for chat: an assistant entry's text blocks (kind text, each a
+// RecordUnder stores what one line of a session transcript holds for chat: an assistant entry's text blocks (kind text, each a
 // reply item), thinking and tool calls (tool_use), and a user entry's tool results (tool_result, their output cut to ResultMax). A
 // subagent's line is stored only from its own transcript, under parent, the tool call that started it; its text is no reply. parent ""
 // is the session's own line.
@@ -45,50 +45,23 @@ func RowsUnder(line []byte, parent string) (at int64, rows []Row) {
 		Message   struct {
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
-		Result json.RawMessage `json:"toolUseResult"` // an object for most tools; a string or a list for an error or an MCP tool
+		Result  json.RawMessage `json:"toolUseResult"` // an object for most tools; a string or a list for an error or an MCP tool
+		Payload json.RawMessage `json:"payload"`       // Codex rollout items
 	}
-	if json.Unmarshal(line, &e) != nil || e.Sidechain != (parent != "") || (e.Type != "assistant" && e.Type != "user") {
+	if json.Unmarshal(line, &e) != nil {
 		return 0, nil
 	}
-	var parts []struct {
-		Type      string          `json:"type"`
-		Text      string          `json:"text"`
-		Thinking  string          `json:"thinking"`
-		ID        string          `json:"id"`
-		Name      string          `json:"name"`
-		Input     map[string]any  `json:"input"`
-		ToolUseID string          `json:"tool_use_id"`
-		Content   json.RawMessage `json:"content"`
-		IsError   bool            `json:"is_error"`
+	switch e.Type {
+	case "event_msg":
+		rows = codexRows(e.Payload)
+	case "assistant", "user":
+		if e.Sidechain != (parent != "") {
+			return 0, nil
+		}
+		rows = claudeRows(e.Type, e.Message.Content, e.Result)
 	}
-	if json.Unmarshal(e.Message.Content, &parts) != nil { // a plain-string content is a person's prompt, which chat has already
+	if len(rows) == 0 {
 		return 0, nil
-	}
-	results := 0 // a line's file change belongs to its result only when it holds one
-	for _, p := range parts {
-		if p.Type == "tool_result" {
-			results++
-		}
-	}
-	for _, p := range parts {
-		switch {
-		case e.Type == "assistant" && p.Type == "text" && strings.TrimSpace(p.Text) != "":
-			rows = append(rows, Row{"text", map[string]any{"text": p.Text}})
-		case e.Type == "assistant" && p.Type == "thinking" && strings.TrimSpace(p.Thinking) != "":
-			rows = append(rows, Row{"thinking", map[string]any{"text": p.Thinking}})
-		case e.Type == "assistant" && p.Type == "tool_use" && p.ID != "":
-			rows = append(rows, Row{"tool_use", map[string]any{"tool_use": map[string]any{"id": p.ID, "tool": p.Name, "input": p.Input}}})
-		case e.Type == "user" && p.Type == "tool_result" && p.ToolUseID != "":
-			text, dropped := FitOutput(resultText(p.Content), ResultMax)
-			result := map[string]any{"tool_use_id": p.ToolUseID, "ok": !p.IsError, "text": text, "truncated": dropped > 0, "dropped_lines": dropped}
-			var change struct {
-				Patch []patchHunk `json:"structuredPatch"`
-			}
-			if json.Unmarshal(e.Result, &change) == nil && len(change.Patch) > 0 && results == 1 {
-				result["diff"], result["added"], result["removed"] = diffOf(change.Patch)
-			}
-			rows = append(rows, Row{"tool_result", map[string]any{"tool_result": result}})
-		}
 	}
 	if parent != "" {
 		for _, r := range rows {
@@ -100,6 +73,50 @@ func RowsUnder(line []byte, parent string) (at int64, rows []Row) {
 		at = ts.Unix()
 	}
 	return at, rows
+}
+
+func claudeRows(kind string, content, toolResult json.RawMessage) (rows []Row) {
+	var parts []struct {
+		Type      string          `json:"type"`
+		Text      string          `json:"text"`
+		Thinking  string          `json:"thinking"`
+		ID        string          `json:"id"`
+		Name      string          `json:"name"`
+		Input     map[string]any  `json:"input"`
+		ToolUseID string          `json:"tool_use_id"`
+		Content   json.RawMessage `json:"content"`
+		IsError   bool            `json:"is_error"`
+	}
+	if json.Unmarshal(content, &parts) != nil { // a plain-string content is a person's prompt, which chat has already
+		return nil
+	}
+	results := 0 // a line's file change belongs to its result only when it holds one
+	for _, p := range parts {
+		if p.Type == "tool_result" {
+			results++
+		}
+	}
+	for _, p := range parts {
+		switch {
+		case kind == "assistant" && p.Type == "text" && strings.TrimSpace(p.Text) != "":
+			rows = append(rows, Row{"text", map[string]any{"text": p.Text}})
+		case kind == "assistant" && p.Type == "thinking" && strings.TrimSpace(p.Thinking) != "":
+			rows = append(rows, Row{"thinking", map[string]any{"text": p.Thinking}})
+		case kind == "assistant" && p.Type == "tool_use" && p.ID != "":
+			rows = append(rows, Row{"tool_use", map[string]any{"tool_use": map[string]any{"id": p.ID, "tool": p.Name, "input": p.Input}}})
+		case kind == "user" && p.Type == "tool_result" && p.ToolUseID != "":
+			text, dropped := FitOutput(resultText(p.Content), ResultMax)
+			result := map[string]any{"tool_use_id": p.ToolUseID, "ok": !p.IsError, "text": text, "truncated": dropped > 0, "dropped_lines": dropped}
+			var change struct {
+				Patch []patchHunk `json:"structuredPatch"`
+			}
+			if json.Unmarshal(toolResult, &change) == nil && len(change.Patch) > 0 && results == 1 {
+				result["diff"], result["added"], result["removed"] = diffOf(change.Patch)
+			}
+			rows = append(rows, Row{"tool_result", map[string]any{"tool_result": result}})
+		}
+	}
+	return rows
 }
 
 // patchHunk is a hunk of a file change as Claude Code writes it on an Edit, MultiEdit or Write result line (toolUseResult.structuredPatch).

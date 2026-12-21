@@ -300,7 +300,7 @@ func Start(cfg Config) (*Runner, error) {
 	r.local.Register("node.promote", rpc.Method{Waits: true, Handler: r.promote})
 	r.local.Register("session.adopt", rpc.Method{Handler: jobadopt.Handler(cfg.Jobs)}) // the job's processes are this machine's
 	r.local.Fallback = r.forward
-	r.turns = &turns.Tracker{Log: cfg.Log, Lines: r.transcriptLines}
+	r.turns = &turns.Tracker{Log: cfg.Log, Lines: r.transcriptLines, SubLines: r.subagentTranscriptLines}
 	r.turns.OnEnd(r.sessionPid, nil)
 	r.turns.OnChange(r.tellTurn)
 	r.hooks = &hooks.Recorder{Home: cfg.Home, Log: cfg.Log, Turns: r.turns, Forward: r.sendHook}
@@ -1483,11 +1483,14 @@ func accountOf(home, path string) string {
 // transcriptWait bounds a transcript line's send: the tracker's watcher waits on it, and its Esc and doing reads with it.
 const transcriptWait = 3 * time.Second
 
-// transcriptLines sends what each line of agent's session transcript holds for chat to the master (node.transcript), which keeps it
-// for a Chat agent. A line read while the master is away is not kept: chat misses it, no count is wrong.
+// transcriptLines sends what each line of agent's session transcript holds for chat to the master (node.transcript).
 func (r *Runner) transcriptLines(agent, session string) func([]byte) {
+	return r.subagentTranscriptLines(agent, session, "")
+}
+
+func (r *Runner) subagentTranscriptLines(agent, session, parent string) func([]byte) {
 	return func(line []byte) {
-		at, rows := transcript.Rows(line)
+		at, rows := transcript.RowsUnder(line, parent)
 		l := r.linked()
 		if len(rows) == 0 || l == nil {
 			return

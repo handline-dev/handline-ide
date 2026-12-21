@@ -1,0 +1,5 @@
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"command-1","command":["/bin/sh","-lc","printf ready"],"status":"completed","aggregated_output":"ready","exit_code":0}},"timestamp":"2026-01-01T00:00:00Z"}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"patch-1","changes":{"example.go":{"type":"update","unified_diff":"@@ -7,2 +7,3 @@\n-old\n+new\n+extra\n same\n","move_path":null}},"status":"completed","stdout":"","stderr":""}},"timestamp":"2026-01-01T00:00:01Z"}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"message-1","content":[{"type":"text","text":"The file is ready."}],"phase":"final_answer"}},"timestamp":"2026-01-01T00:00:02Z"}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"thought-1","summary_text":[],"raw_content":[]}},"timestamp":"2026-01-01T00:00:03Z"}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"SubAgentActivity","id":"activity-1","kind":"started","agent_thread_id":"child-session"}},"timestamp":"2026-01-01T00:00:04Z"}

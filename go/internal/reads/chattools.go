@@ -7,11 +7,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/session"
 )
+
+func (e *Env) chatToolRows(agent string, window transcript.ToolWindow) ([]transcript.Tool, error) {
+	return transcript.Tools(e.DB, agent, window, db.TranscriptParent)
+}
 
 // toolItems are agent's tool calls and thinking blocks as chat items: only what a folded row shows (a call's first line, its
 // line count and the size of its file change, whether it still runs); chat.step reads the rest. A step a subagent made names the item of
@@ -148,7 +153,7 @@ func (e *Env) chatStep(c *rpc.Conn, params map[string]any) (any, error) {
 	if id == nil {
 		return nil, badParam("item is required", "item")
 	}
-	tools, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{ID: *id, Limit: 1})
+	tools, err := e.chatToolRows(agent, transcript.ToolWindow{ID: *id, Limit: 1})
 	if err != nil {
 		return nil, err
 	}

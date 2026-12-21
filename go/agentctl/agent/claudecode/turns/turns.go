@@ -6,9 +6,7 @@
 package turns
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"slices"
 	"sync"
 	"time"
@@ -31,9 +29,10 @@ type Tracker struct {
 	// SubLines is Lines for a subagent's own transcript, parent naming the tool call that started it; nil watches none.
 	SubLines func(agent, session, parent string) func(line []byte)
 
-	subMu   sync.Mutex
-	subRead map[string]int64 // how far each subagent transcript has been told, by path
-	Log     func(format string, args ...any)
+	subMu             sync.Mutex
+	subRead           map[string]int64 // how far each subagent transcript has been told, by path
+	codexChildReaders sync.Map         // path -> lock serializing reads of one child rollout
+	Log               func(format string, args ...any)
 
 	mu       sync.Mutex
 	agents   map[string]*turn
@@ -86,17 +85,18 @@ func (t *Tracker) OnEnd(pid func(agent string) int, ended func(agent string)) {
 }
 
 type turn struct {
-	state      State
-	at         int64 // when the hook that set state ran
-	background []Job
-	bgKnown    bool          // background is what the last Stop said; an interrupt, or a StopFailure (no list), leaves it unknown
-	settled    bool          // a Stop closed the turn and no prompt has been raised since
-	ended      bool          // SessionEnd or the process's exit ended the session, and no launch or SessionStart came since
-	changed    chan struct{} // closed on every change
-	unwatch    func()
-	pid        int  // the session process watched for its exit
-	live       bool // the tracker of the machine it runs on watches its process (SetView)
-	unwatchPid func()
+	state               State
+	at                  int64 // when the hook that set state ran
+	background          []Job
+	bgKnown             bool          // background is what the last Stop said; an interrupt, or a StopFailure (no list), leaves it unknown
+	settled             bool          // a Stop closed the turn and no prompt has been raised since
+	ended               bool          // SessionEnd or the process's exit ended the session, and no launch or SessionStart came since
+	changed             chan struct{} // closed on every change
+	unwatch             func()
+	session, transcript string // the hooks' own transcript, kept between this session's turns
+	pid                 int    // the session process watched for its exit
+	live                bool   // the tracker of the machine it runs on watches its process (SetView)
+	unwatchPid          func()
 	// doing is the running turn's newest tool call shown, nextDoing one seen and not shown yet (release shows it); gen counts the turns
 	// whose calls were forgotten, so a release of an earlier turn shows nothing.
 	doing, nextDoing *Doing
@@ -140,6 +140,8 @@ func (t *Tracker) Hook(agent, event string, raw map[string]any, at int64) {
 	was, jobs, changed := tr.state, len(tr.background), t.changed
 	t.hook(tr, agent, event, raw, at)
 	now, ended := tr.state, event == "SubagentStop" && len(tr.background) != jobs // told, so a runner's master hears it too
+	child := tr.codexChild(event, raw)
+	session, path := tr.session, tr.transcript
 	if event == "SessionStart" {
 		tr.stopPid()
 	}
@@ -150,6 +152,9 @@ func (t *Tracker) Hook(agent, event string, raw map[string]any, at int64) {
 	}
 	if lookup {
 		t.watchPid(agent)
+	}
+	if child != "" && t.SubLines != nil {
+		go t.readCodexSubagent(agent, session, path, child)
 	}
 }
 
@@ -226,6 +231,7 @@ func (t *Tracker) open(tr *turn, agent string, raw map[string]any, at int64) {
 	tr.set(Working)
 	if path, _ := raw["transcript_path"].(string); path != "" && tr.unwatch == nil {
 		session, _ := raw["session_id"].(string)
+		tr.session, tr.transcript = session, path
 		tr.unwatch = t.watchTranscript(agent, session, path)
 	}
 }
@@ -242,6 +248,7 @@ func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int
 	switch event {
 	case "SessionStart", "SessionEnd":
 		tr.stopWatch()
+		tr.session, tr.transcript = "", ""
 		tr.at, tr.background, tr.bgKnown = at, nil, false
 		tr.set(Unknown)
 	case "UserPromptSubmit":
@@ -301,103 +308,6 @@ func runningTasks(v any) []Job {
 		out = append(out, Job{ID: id, Name: d, Type: typ, Command: cmd})
 	}
 	return out
-}
-
-// transcriptRetry and transcriptGiveUp are how often, and for how long, a transcript that does not exist yet is looked for: the hook can
-// name the file a moment before the session creates it.
-const transcriptRetry, transcriptGiveUp = 500 * time.Millisecond, time.Minute
-
-// watchTranscript watches the session's transcript and, when SubLines is set, its subagents' own; the stop ends both.
-func (t *Tracker) watchTranscript(agent, session, path string) func() {
-	main := t.watchMain(agent, session, path)
-	if t.SubLines == nil {
-		return main
-	}
-	subs := t.watchSubagents(agent, session, path)
-	return func() {
-		if main != nil {
-			main()
-		}
-		subs()
-	}
-}
-
-func (t *Tracker) watchMain(agent, session, path string) func() {
-	var told func([]byte)
-	if t.Lines != nil {
-		told = t.Lines(agent, session)
-	}
-	watch := func() (func(), error) {
-		return watchLines(path, func(line []byte) {
-			if told != nil {
-				told(line)
-			}
-			if interruptEntry(line) {
-				t.interrupt(agent)
-			} else if d, call := toolCall(line); d != nil {
-				t.called(agent, d, call)
-			}
-		})
-	}
-	stop, err := watch()
-	if err == nil {
-		return stop
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		if t.Log != nil {
-			t.Log("  turns: %s: cannot watch the transcript, an Esc will not be seen: %v", agent, err)
-		}
-		return nil
-	}
-	every := t.retryWait
-	if every == 0 {
-		every = transcriptRetry
-	}
-	quit := make(chan struct{})
-	var once sync.Once
-	var mu sync.Mutex
-	var inner func()
-	go func() {
-		tick := time.NewTicker(every)
-		defer tick.Stop()
-		give := time.After(transcriptGiveUp)
-		for {
-			select {
-			case <-quit:
-				return
-			case <-give:
-				if t.Log != nil {
-					t.Log("  turns: %s: the transcript did not appear, an Esc will not be seen: %v", agent, err)
-				}
-				return
-			case <-tick.C:
-				mu.Lock()
-				select {
-				case <-quit: // stopped while this attempt waited for the lock
-					mu.Unlock()
-					return
-				default:
-				}
-				s, e := watch()
-				if e == nil {
-					inner = s
-				}
-				mu.Unlock()
-				if e == nil || !errors.Is(e, fs.ErrNotExist) {
-					return
-				}
-			}
-		}
-	}()
-	return func() {
-		once.Do(func() { close(quit) })
-		mu.Lock()
-		defer mu.Unlock()
-		if inner != nil {
-			inner()
-			inner = nil
-		}
-	}
 }
 
 // TurnMark is a mark of the agent's turn now, for InterruptTurn.

@@ -1,13 +1,95 @@
 package turns
 
 import (
+	"bufio"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
+
+func (tr *turn) codexChild(event string, raw map[string]any) string {
+	if event != "SubagentStop" || tr.session == "" || tr.transcript == "" ||
+		raw["session_id"] != tr.session || raw["transcript_path"] != tr.transcript {
+		return ""
+	}
+	path, _ := raw["agent_transcript_path"].(string)
+	if path == tr.transcript || !strings.HasPrefix(filepath.Base(path), "rollout-") || filepath.Ext(path) != ".jsonl" {
+		return ""
+	}
+	return path
+}
+
+// readCodexSubagent takes the completed part of a Codex child's rollout when
+// its stop hook names the file. Its metadata links the file to the parent
+// session, and its thread ID matches the parent's SubAgentActivity step.
+func (t *Tracker) readCodexSubagent(agent, parent, main, path string) {
+	main, err := filepath.EvalSymlinks(main)
+	if err != nil {
+		return
+	}
+	sessions := filepath.Join(filepath.Dir(main), "..", "..", "..") // sessions/YYYY/MM/DD/rollout-...
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil || filepath.Base(sessions) != "sessions" {
+		return
+	}
+	rel, err := filepath.Rel(sessions, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return
+	}
+	root, err := os.OpenRoot(sessions)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	info, err := root.Stat(rel)
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	file, err := root.Open(rel)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	header, err := bufio.NewReaderSize(file, 1<<20).ReadSlice('\n')
+	var meta struct {
+		Type    string `json:"type"`
+		Payload struct {
+			ID     string `json:"id"`
+			Source struct {
+				Subagent struct {
+					Spawn struct {
+						Parent string `json:"parent_thread_id"`
+					} `json:"thread_spawn"`
+				} `json:"subagent"`
+			} `json:"source"`
+		} `json:"payload"`
+	}
+	if err != nil || json.Unmarshal(header, &meta) != nil || meta.Type != "session_meta" ||
+		meta.Payload.ID == "" || meta.Payload.Source.Subagent.Spawn.Parent != parent {
+		return
+	}
+	tell := t.SubLines(agent, parent, meta.Payload.ID)
+	if tell == nil {
+		return
+	}
+	value, _ := t.codexChildReaders.LoadOrStore(path, &sync.Mutex{})
+	reader := value.(*sync.Mutex)
+	reader.Lock()
+	defer reader.Unlock()
+	offset := max(t.subOffset(path), int64(len(header)))
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return
+	}
+	child := tail{f: file}
+	child.read(tell)
+	if end, err := file.Seek(0, io.SeekCurrent); err == nil {
+		t.setSubOffset(path, end-int64(len(child.partial)))
+	}
+}
 
 // watchSubagents reads, while a turn is watched, each subagent transcript the session writes beside its own (<session>/subagents/
 // agent-<id>.jsonl, its tool call named in the .meta.json next to it) and hands its lines to SubLines: from where the last turn's watch

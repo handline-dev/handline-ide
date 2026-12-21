@@ -64,7 +64,7 @@ func (l *LiveChat) Settling(since int64) ([]int64, error) {
 
 // CallOf is the transcript row of the tool call or thinking block item id of agent's chat, 0 when it is gone.
 func (l *LiveChat) CallOf(agent string, id int64) (int64, error) {
-	tools, err := transcript.Tools(l.e.DB, agent, transcript.ToolWindow{ID: id, Limit: 1})
+	tools, err := l.e.chatToolRows(agent, transcript.ToolWindow{ID: id, Limit: 1})
 	if err != nil || len(tools) == 0 {
 		return 0, err
 	}

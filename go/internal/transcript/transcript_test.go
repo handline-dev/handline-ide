@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -15,6 +16,10 @@ type rows struct {
 	t   *testing.T
 	DB  *sql.DB
 	seq int64
+}
+
+func (r *rows) tools(agent string, window ToolWindow) ([]Tool, error) {
+	return Tools(r.DB, agent, window, db.TranscriptParent)
 }
 
 func newRows(t *testing.T) *rows {
@@ -56,7 +61,7 @@ func TestToolsPairACallWithItsResultAndReadTheLinesTheCutTook(t *testing.T) {
 	r.call("bob", "b", "Read", map[string]any{"file_path": "/x/y"})
 	r.result("bob", "b", strings.Repeat("x", 10), 3)
 	r.call("bob", "c", "Bash", map[string]any{"command": "true"})
-	tools, err := Tools(r.DB, "bob", ToolWindow{Limit: 10})
+	tools, err := r.tools("bob", ToolWindow{Limit: 10})
 	if err != nil || len(tools) != 3 {
 		t.Fatalf("%v %v", tools, err)
 	}
@@ -79,7 +84,7 @@ func TestAnOldCutRowWithNoLineCountReadsAsCut(t *testing.T) {
 	r := newRows(t)
 	r.call("bob", "b", "Bash", map[string]any{"command": "old"})
 	r.put("bob", "tool_result", map[string]any{"tool_result": map[string]any{"tool_use_id": "b", "ok": true, "text": "cut", "truncated": true}})
-	tools, err := Tools(r.DB, "bob", ToolWindow{Limit: 10})
+	tools, err := r.tools("bob", ToolWindow{Limit: 10})
 	if err != nil || len(tools) != 1 || tools[0].Output == nil || tools[0].Dropped != 1 {
 		t.Fatalf("a row from before the count was kept reads as cut: %+v %v", tools, err)
 	}
@@ -91,15 +96,15 @@ func TestToolsReadOnlyTheCallsTheWindowNeedsAndFitOutputSaysWhatItCut(t *testing
 		r.call("bob", id, "Bash", map[string]any{"command": id})
 		r.result("bob", id, "out-"+id, 0)
 	}
-	newest, _ := Tools(r.DB, "bob", ToolWindow{Limit: 2})
+	newest, _ := r.tools("bob", ToolWindow{Limit: 2})
 	if len(newest) != 2 || newest[0].Text != "c" || newest[1].Text != "d" || *newest[1].Output != "out-d" {
 		t.Fatalf("the newest two, oldest first: %+v", newest)
 	}
-	span, _ := Tools(r.DB, "bob", ToolWindow{From: newest[0].At, To: newest[1].At})
+	span, _ := r.tools("bob", ToolWindow{From: newest[0].At, To: newest[1].At})
 	if len(span) != 1 || span[0].Text != "c" {
 		t.Fatalf("from the second of c up to d's: %+v", span)
 	}
-	if last, _ := Tools(r.DB, "bob", ToolWindow{To: newest[1].At, Limit: 1}); len(last) != 1 || last[0].Text != "c" {
+	if last, _ := r.tools("bob", ToolWindow{To: newest[1].At, Limit: 1}); len(last) != 1 || last[0].Text != "c" {
 		t.Fatalf("the newest one before d: %+v", last)
 	}
 	if kept, dropped := FitOutput("1\n2\n3\n", 4); kept != "1\n2\n" || dropped != 1 {

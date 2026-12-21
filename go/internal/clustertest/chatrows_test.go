@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/holder"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
@@ -87,16 +89,19 @@ func TestAChatAgentsLinesOnARunnerAreKeptPastAMasterRestart(t *testing.T) {
 	c, q, root, folder := chatRowsCluster(t)
 	r := c.Runners[0]
 	transcript := func(agent string) string { return filepath.Join(root, agent+".jsonl") }
-	says := func(agent, text string) {
+	appendLine := func(agent, line string) {
 		t.Helper()
 		f, err := os.OpenFile(transcript(agent), os.O_APPEND|os.O_WRONLY, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer f.Close()
-		if _, err := fmt.Fprintf(f, `{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]}}`+"\n", text); err != nil {
+		if _, err := f.WriteString(line + "\n"); err != nil {
 			t.Fatal(err)
 		}
+	}
+	says := func(agent, text string) {
+		appendLine(agent, fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]}}`, text))
 	}
 	kept := func(agent, text string) bool {
 		var n int
@@ -161,6 +166,19 @@ func TestAChatAgentsLinesOnARunnerAreKeptPastAMasterRestart(t *testing.T) {
 	if kept("typist", "typed") {
 		t.Fatal("a terminal agent's line was kept")
 	}
+	// The runner's text may come from a Codex rollout while the agent still runs in a terminal.
+	accountDir := teamtest.AccountDir(t, c.Master.Home, "writer")
+	if err := os.MkdirAll(accountDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(accountDir, "vendor"), []byte("codex"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetAccount(q, "a91", "writer", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	appendLine("typist", `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"text","text":"From Codex."}]}}}`)
+	waitFor(t, "the Codex line from the runner", func() bool { return kept("typist", "From Codex.") })
 }
 
 // logPast is n's log past from.

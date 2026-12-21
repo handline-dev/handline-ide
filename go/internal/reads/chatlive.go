@@ -243,7 +243,7 @@ func (l *LiveChat) Transcript(agent string, seqs []int64) (lines []ChatLine, ope
 		}
 		lines = append(lines, l.item(agent, replyItemOf(t, runs)))
 	}
-	tools, err := transcript.Tools(l.e.DB, agent, transcript.ToolWindow{Seqs: seqs})
+	tools, err := l.e.chatToolRows(agent, transcript.ToolWindow{Seqs: seqs})
 	if err != nil || len(tools) == 0 {
 		return lines, nil, err
 	}
