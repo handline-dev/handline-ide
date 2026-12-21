@@ -174,12 +174,20 @@ test('a failed download starts again by itself once', () => {
   assert.equal(h.downloads(), 1);
 });
 
-test('the model removed ends the worker', () => {
+test('removing the model ends the worker and keeps it gone until an explicit download', async () => {
   const h = make();
   h.hearing.takesHold();
   h.hearing.remove();
   assert.equal(h.killed(), 1);
   assert.equal(h.hearing.takesHold(), false);
+  assert.equal(h.downloads(), 0);
+  assert.equal(readHearing(path.join(h.dir, 'hearing.json')).stopped, true);
+  const restarted = make({ dir: h.dir, ready: false });
+  assert.equal(restarted.hearing.takesHold(), false);
+  assert.equal(restarted.downloads(), 0);
+  await restarted.hearing.download();
+  assert.equal(restarted.downloads(), 1);
+  assert.equal(restarted.hearing.state().stopped, false);
 });
 
 const ORIGIN = 'http://127.0.0.1:5000';

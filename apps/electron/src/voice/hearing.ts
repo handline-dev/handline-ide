@@ -172,6 +172,7 @@ export class Hearing {
   remove(): void {
     this.broken = false;
     this.stopWorker();
+    this.keep({ stopped: true });
     this.d.model.remove();
   }
 
