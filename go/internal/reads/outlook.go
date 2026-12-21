@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -82,8 +83,8 @@ func wallOf(st *usage.AccountStatus, now int64, ld *usage.Load) (in, reset int64
 	return int64(*five), st.Short.Reset, true
 }
 
-// statsOutlook is stats.outlook: the week left of the accounts together (recorded, then guessed), each account's runway and what the
-// agents cost per day.
+// statsOutlook is stats.outlook: the week left of each tool's accounts together and of them all (recorded, then guessed), each account's
+// runway and what the agents cost per day.
 func (e *Env) statsOutlook(_ *rpc.Conn, params map[string]any) (any, error) {
 	name, _ := params["range"].(string)
 	hours, ok := outlookHours[name]
@@ -238,8 +239,9 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	if err != nil {
 		return nil, err
 	}
-	pool := usage.PoolOf(use, listed, now, ends, outSince, weights)
-	byAccount, trace := outlookByAccount(weekBack, now, hours, ends, outSince, weekUSD, weights, pool)
+	vendors := e.vendorWeeks(listed, budgets, use, now, ends, outSince)
+	pool := poolTogether(vendors)
+	byAccount, byVendor, trace := outlookByVendor(vendors, weekBack, now, hours, ends, outSince, weekUSD, weights)
 	self := joined.NodeIDOf(e.Home)
 	c, err := usage.CallCosts(e.DB, self, firstDay(clock, hours), now-span, now, usage.InputPrices, all, weekUSD)
 	if err != nil {
@@ -265,7 +267,7 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 			"fracs": map[string]any{}, "plan_cost": round(v, 4)})
 	}
 	res := map[string]any{"range": name, "now": ts(now), "accounts": out.Accounts, "past": points(out.Past), "future": points(pool.Guess(now, weights)),
-		"runway": runway, "by_account": byAccount, "trace": trace, "cost_per_day": perDayOf(c.Daily), "agent_use": agentUse,
+		"runway": runway, "by_vendor": byVendor, "by_account": byAccount, "trace": trace, "cost_per_day": perDayOf(c.Daily), "agent_use": agentUse,
 		"budget": budgetOf(budgets), "plan_cost_per_day": planPerDayOf(c.Plan.Daily, usage.ExtraDaily(all, firstDay(clock, hours), now))}
 	if pick != nil {
 		res["overlay"] = overlayOf(rows, c.Uses, *pick, out.Past, weights)
@@ -294,7 +296,11 @@ func budgetOf(bs []usage.AccountBudget) map[string]any {
 		if b.Plan != "" {
 			plan = b.Plan
 		}
-		accts = append(accts, map[string]any{"account": b.Account, "plan": plan, "fee_usd": round(b.FeeUSD, 2), "week_usd": round(b.WeekUSD, 2),
+		var readAt any
+		if b.ReadAt != nil {
+			readAt = ts(*b.ReadAt)
+		}
+		accts = append(accts, map[string]any{"account": b.Account, "read_at": readAt, "plan": plan, "fee_usd": round(b.FeeUSD, 2), "week_usd": round(b.WeekUSD, 2),
 			"used_pct": used, "spent_usd": spent, "left_usd": left, "five_hour": b.FiveHour, "extra": b.Extra.Map()})
 	}
 	t := usage.TotalOf(bs)
@@ -306,37 +312,62 @@ func budgetOf(bs []usage.AccountBudget) map[string]any {
 		"left_usd": round(t.WeekUSD-t.SpentUSD, 2), "left_pct": leftPct, "extra_spent": rounded(usage.ExtraSpent(bs), 2)}
 }
 
-// outlookByAccount is stats.outlook's by_account, each going as usage.HeadroomKeepStale does, a week past now whatever the range, and its
-// trace. rows are the samples from at least a week back; weekUSD is each account's weekly plan budget.
-func outlookByAccount(rows usage.Samples, now int64, hours int, ends, outSince, weekUSD map[string]float64, w usage.WeekWeights, pool usage.Pool) ([]any, []any) {
-	span := int64(hours) * 3600
-	h := usage.HeadroomKeepStale(rows, now, now-span, now+usage.GuessS, max(900, span*2/usage.OutlookPoints), usage.GuessStepS,
-		ends, outSince, pool)
-	byAccount := []any{}
-	for _, a := range h.Accounts {
-		resets := []any{}
-		for _, r := range a.Resets {
-			resets = append(resets, map[string]any{"at": ts(r.At), "window": r.Window})
+// outlookByVendor is stats.outlook's by_account, each going as usage.HeadroomKeepStale does with its own vendor's pool, a week past now
+// whatever the range; its by_vendor; and the trace of all the accounts, weighed by w. rows are the samples from at least a week back;
+// weekUSD is each account's weekly plan budget.
+func outlookByVendor(vendors []vendorWeek, rows usage.Samples, now int64, hours int, ends, outSince, weekUSD map[string]float64,
+	w usage.WeekWeights) (byAccount, byVendor, trace []any) {
+	from := now - int64(hours)*3600
+	step := max(900, (now-from)*2/usage.OutlookPoints)
+	byAccount, byVendor = []any{}, []any{}
+	var all []usage.AccountHeadroom
+	vendorOf := map[string]string{}
+	for _, v := range vendors {
+		own := usage.SamplesOf(rows, v.accounts)
+		h := usage.HeadroomKeepStale(own, now, from, now+usage.GuessS, step, usage.GuessStepS, ends, outSince, v.pool)
+		all = append(all, h.Accounts...)
+		for _, a := range h.Accounts {
+			vendorOf[a.Account] = v.vendor
 		}
-		var forecast, runsOut, weekRunsOut any
-		if f := a.Forecast; f != nil {
-			var usd any
-			if week, ok := weekUSD[a.Account]; ok {
-				usd = round(f.Unused/100*week, 2)
-			}
-			forecast = map[string]any{"at": ts(f.At), "unused_pct": round(f.Unused, 2), "unused_usd": usd}
+		line := usage.WeeklyOutlook(usage.SamplesFrom(own, from-usage.OutlookMaxAgeS), now, hours, ends, outSince, v.weights)
+		var readAt any
+		if at := v.readAt(); at != 0 {
+			readAt = ts(at)
 		}
-		if a.FiveRunsOut != nil {
-			runsOut = ts(*a.FiveRunsOut)
-		}
-		if a.WeekRunsOut != nil {
-			weekRunsOut = ts(*a.WeekRunsOut)
-		}
-		byAccount = append(byAccount, map[string]any{"account": a.Account, "past": headroomWindows(a.Past), "future": headroomWindows(a.Future),
-			"resets": resets, "five_hour": a.HasFive, "forecast": forecast, "five_runs_out_at": runsOut, "week_runs_out_at": weekRunsOut,
-			"five_trace": traceOf(a.FiveTrace), "week_trace": traceOf(a.WeekTrace)})
+		byVendor = append(byVendor, map[string]any{"vendor": v.vendor, "past": points(line.Past), "future": points(v.pool.Guess(now, v.weights)),
+			"trace":    traceOf(usage.MeanTrace(h.Accounts, v.weights, from, now)),
+			"readings": traceOf(usage.MeanReadings(h.Accounts, v.weights, from, now)), "read_at": readAt, "budget": budgetOf(v.budgets)})
 	}
-	return byAccount, traceOf(usage.MeanTrace(h.Accounts, w, now-span, now))
+	slices.SortFunc(all, func(a, b usage.AccountHeadroom) int { return strings.Compare(a.Account, b.Account) })
+	for _, a := range all {
+		byAccount = append(byAccount, accountOutlook(a, vendorOf[a.Account], weekUSD))
+	}
+	return byAccount, byVendor, traceOf(usage.MeanTrace(all, w, from, now))
+}
+
+// accountOutlook is a's row of stats.outlook's by_account.
+func accountOutlook(a usage.AccountHeadroom, vendor string, weekUSD map[string]float64) map[string]any {
+	resets := []any{}
+	for _, r := range a.Resets {
+		resets = append(resets, map[string]any{"at": ts(r.At), "window": r.Window})
+	}
+	var forecast, runsOut, weekRunsOut any
+	if f := a.Forecast; f != nil {
+		var usd any
+		if week, ok := weekUSD[a.Account]; ok {
+			usd = round(f.Unused/100*week, 2)
+		}
+		forecast = map[string]any{"at": ts(f.At), "unused_pct": round(f.Unused, 2), "unused_usd": usd}
+	}
+	if a.FiveRunsOut != nil {
+		runsOut = ts(*a.FiveRunsOut)
+	}
+	if a.WeekRunsOut != nil {
+		weekRunsOut = ts(*a.WeekRunsOut)
+	}
+	return map[string]any{"account": a.Account, "vendor": vendor, "past": headroomWindows(a.Past), "future": headroomWindows(a.Future),
+		"resets": resets, "five_hour": a.HasFive, "forecast": forecast, "five_runs_out_at": runsOut, "week_runs_out_at": weekRunsOut,
+		"five_trace": traceOf(a.FiveTrace), "week_trace": traceOf(a.WeekTrace)}
 }
 
 // traceOf is a trace as stats.outlook sends it: at and left, left null at a break.

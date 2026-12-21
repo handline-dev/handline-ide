@@ -176,8 +176,8 @@ func TestOutlookFutureIsTheAccountsWeekAveraged(t *testing.T) {
 			t.Fatalf("%ds on: %v, the accounts' weeks average %v", at-now, line[at], want)
 		}
 	}
-	if _, ok := line[now+usage.GuessS]; !ok || e.WeekShort(now) {
-		t.Fatalf("the guess goes a week past now: %v; short: %v", ok, e.WeekShort(now))
+	if _, ok := line[now+usage.GuessS]; !ok || WeekShort(e.VendorWeeks(now)) {
+		t.Fatalf("the guess goes a week past now: %v; short: %v", ok, WeekShort(e.VendorWeeks(now)))
 	}
 	got, err := e.outlookAt("7d", 168, clock, nil)
 	if err != nil {
@@ -270,8 +270,8 @@ func TestOutlookGivesThePlanMoneyNotTheListPrice(t *testing.T) {
 	res := got.(map[string]any)
 	bud := res["budget"].(map[string]any)
 	accts := bud["accounts"].([]any)
-	want := "[map[account:a extra:map[cap:50 currency:USD on:true spent:3] fee_usd:26 five_hour:false left_usd:4.2 plan:Pro spent_usd:1.8 used_pct:30 week_usd:6] " +
-		"map[account:b extra:<nil> fee_usd:100 five_hour:true left_usd:18.46 plan:Max spent_usd:4.62 used_pct:20 week_usd:23.08]]"
+	want := "[map[account:a extra:map[cap:50 currency:USD on:true spent:3] fee_usd:26 five_hour:false left_usd:4.2 plan:Pro read_at:<nil> spent_usd:1.8 used_pct:30 week_usd:6] " +
+		"map[account:b extra:<nil> fee_usd:100 five_hour:true left_usd:18.46 plan:Max read_at:<nil> spent_usd:4.62 used_pct:20 week_usd:23.08]]"
 	if got := fmt.Sprint(accts); got != want {
 		t.Fatalf("each account's week in plan money: %s", got)
 	}
@@ -632,7 +632,7 @@ func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
 		t.Errorf("3d: resets %v", r)
 	}
 	acct, _ := e.Account("a")
-	if o := acct["weekly"].(map[string]any)["outlook"]; o != usage.OutlookShort || !e.WeekShort(now) {
-		t.Errorf("its bar says %v, the accounts together short: %v", o, e.WeekShort(now))
+	if o := acct["weekly"].(map[string]any)["outlook"]; o != usage.OutlookShort || !WeekShort(e.VendorWeeks(now)) {
+		t.Errorf("its bar says %v, the accounts together short: %v", o, WeekShort(e.VendorWeeks(now)))
 	}
 }

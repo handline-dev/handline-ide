@@ -49,8 +49,8 @@ const bothTools = (d: FakeDaemon) => {
   });
 };
 
-/** Each changes the auditor for everyone, so `all` leaves them out. */
-export const SEAT_BY_NAME = ['both-tools', 'seat-no-account', 'seat-machine-off', 'seat-not-allowed'];
+/** Each changes the auditor, or the accounts, for everyone, so `all` leaves them out. */
+export const SEAT_BY_NAME = ['both-tools', 'usage-tools', 'seat-no-account', 'seat-machine-off', 'seat-not-allowed'];
 
 export const SEAT_SEEDS: Record<string, (d: FakeDaemon) => void> = {
   'both-tools': bothTools,
@@ -64,6 +64,15 @@ export const SEAT_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     d.knobs.usageReal = true;
     const at = new Date(Date.now() + 167 * 3_600_000).toISOString();
     d.accounts.usageMoved('alpha', { label: 'work', weekly: { used_pct: 0, resets_at: at, source: 'measured' } });
+  },
+  /** Usage with both tools: the Claude pair alpha and beta, omega a Codex Pro 100 with only a week, last read at its turn two hours ago, and
+   * rho a Codex account never read. */
+  'usage-tools': (d) => {
+    d.accounts.listedOnly = true;
+    const at = new Date(Date.now() + 96 * 3_600_000).toISOString();
+    const weekly = { used_pct: 22, resets_at: at, source: 'measured' };
+    d.accounts.add({ name: 'omega', vendor: 'codex', plan: 'Pro 100', age_s: 2 * 3600, weekly });
+    d.accounts.add({ name: 'rho', vendor: 'codex' });
   },
   /** The auditor rests while two of its seats (a5, a6; auditor-2, auditor-3) work on tasks of their own: its row counts them and lists them. */
   'seats-busy': (d) => {

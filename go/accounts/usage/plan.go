@@ -43,6 +43,8 @@ type AccountBudget struct {
 	WeekUSD       float64
 	// UsedPct is the week's percent used now; nil with no reading. A week whose reset has passed is 0.
 	UsedPct *float64
+	// ReadAt is when that figure was read, for a vendor whose CLI keeps it in its own files when the vendor gave it; nil with no reading.
+	ReadAt *int64
 	// FiveHour is whether its reading carries a 5-hour window: an Ultra account has none, nor a codex Pro one.
 	FiveHour bool
 	// Extra is its extra usage (extra.go), beside the plan money and never in it; nil when unknown.
@@ -66,7 +68,10 @@ func BudgetOf(st *AccountStatus, plan string, fee float64, now int64) AccountBud
 		if st.Long.Reset != 0 && st.Long.Reset <= now {
 			used = 0
 		}
-		b.UsedPct = &used
+		b.UsedPct, b.ReadAt = &used, st.Long.At
+		if said := asInt64(st.Raw["said_at"]); said != nil {
+			b.ReadAt = said
+		}
 	}
 	return b
 }

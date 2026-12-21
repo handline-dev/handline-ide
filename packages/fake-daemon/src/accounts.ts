@@ -231,6 +231,9 @@ export class FakeAccounts {
     return this.fees.get(name) ?? null;
   }
 
+  /** stats.outlook reads only the Claude accounts listed, not every one it has figures for. */
+  listedOnly = false;
+
   list(): { accounts: Account[] } {
     return { accounts: this.rows.map((r) => this.view(r)) };
   }

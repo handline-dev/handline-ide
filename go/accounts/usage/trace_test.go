@@ -2,6 +2,7 @@ package usage
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -112,5 +113,34 @@ func TestTheMeanTraceStepsWhereOneAccountsReadingsEnd(t *testing.T) {
 	want := []tp{{0, 50.0}, {90, 50.0}, {90, 90.0}, {100, 90.0}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("mean = %v, want %v", got, want)
+	}
+}
+
+// A figure is a new reading when its vendor gave it later than the last one: not at each look at it, not when a runner's word for its
+// time moves by seconds, and not the first when it was given long before the samples began.
+func TestReadingsAreTheFiguresNewlyGiven(t *testing.T) {
+	at := func(ts, said int64) windowPoint { return windowPoint{TS: ts, Said: said} }
+	old := []windowPoint{at(100_000, 10_000), at(100_100, 10_001), at(100_200, 100_150), at(100_300, 100_152), at(100_400, 100_390)}
+	if got := newReadings(old, 0, 200_000); !slices.Equal(got, []int64{100_200, 100_400}) {
+		t.Errorf("%v", got)
+	}
+	if got := newReadings([]windowPoint{at(100, 90), at(200, 90)}, 0, 1000); !slices.Equal(got, []int64{100}) {
+		t.Errorf("a figure just given counts though it is the first: %v", got)
+	}
+	if got := newReadings([]windowPoint{at(100, 0), at(200, 0)}, 0, 1000); got != nil {
+		t.Errorf("a vendor asked at each look: %v", got)
+	}
+	series := []windowPoint{{TS: 100, Said: 90, Used: 16}, {TS: 135, Said: 120, Used: 10}}
+	if got := newReadings(series, 0, 1000); !slices.Equal(got, []int64{100, 135}) {
+		t.Errorf("another figure counts however soon after: %v", got)
+	}
+	// The last point of the line, after a rise with no known reset, is where its dot sits; so is a line's only point.
+	a := AccountHeadroom{Account: "a", weekTrace: traceOf(series, 0, 135), readings: []int64{135}}
+	if got := flat(MeanReadings([]AccountHeadroom{a}, nil, 0, 135)); !reflect.DeepEqual(got, []tp{{135, 90.0}}) {
+		t.Errorf("%v", got)
+	}
+	a.weekTrace, a.readings = traceOf(series[:1], 0, 100), []int64{100}
+	if got := flat(MeanReadings([]AccountHeadroom{a}, nil, 0, 100)); !reflect.DeepEqual(got, []tp{{100, 84.0}}) {
+		t.Errorf("%v", got)
 	}
 }

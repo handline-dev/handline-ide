@@ -735,6 +735,291 @@
      "week_pct"
     ]
    },
+   "WeekBudget": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "accounts": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "account": {
+         "type": "string",
+         "x-ref": "account"
+        },
+        "plan": {
+         "oneOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "The plan as its vendor names it (Pro, Max, Ultra; Pro 100 for a Codex one); null when none is recorded."
+        },
+        "fee_usd": {
+         "type": "number",
+         "description": "Its monthly fee in US dollars: the one set on the account (setting.set plan_fee at the account), else its plan's listed one (Claude's Pro 20, Max 100, Ultra 200; Codex's Pro 100 100); 0 for a plan with none."
+        },
+        "week_usd": {
+         "type": "number",
+         "description": "Its weekly budget: fee_usd x 12 / 52."
+        },
+        "used_pct": {
+         "oneOf": [
+          {
+           "type": "number"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "Percent of its week used now; null with no reading. A week whose reset has passed is 0."
+        },
+        "spent_usd": {
+         "oneOf": [
+          {
+           "type": "number"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "used_pct of week_usd; null with no reading."
+        },
+        "left_usd": {
+         "oneOf": [
+          {
+           "type": "number"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "week_usd less spent_usd; null with no reading."
+        },
+        "five_hour": {
+         "type": "boolean",
+         "description": "Whether its reading carries a 5-hour figure: an Ultra account has no 5-hour limit, so none."
+        },
+        "extra": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/ExtraUsage"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "Its extra usage; null when its last reading named none (unknown, never zero)."
+        },
+        "read_at": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Timestamp"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "When used_pct was read. For a Codex account that is when its last turn gave it, which can be hours ago: its figures move only with a turn. null with no reading. Absent from a daemon that does not send it."
+        }
+       },
+       "required": [
+        "account",
+        "plan",
+        "fee_usd",
+        "week_usd",
+        "used_pct",
+        "spent_usd",
+        "left_usd",
+        "five_hour",
+        "extra"
+       ]
+      },
+      "description": "Each metered account, by name."
+     },
+     "week_usd": {
+      "type": "number",
+      "description": "The weekly budgets together, of the accounts with a fee and a reading."
+     },
+     "spent_usd": {
+      "type": "number",
+      "description": "What those accounts spent of them this week."
+     },
+     "left_usd": {
+      "type": "number",
+      "description": "week_usd less spent_usd."
+     },
+     "left_pct": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Percent of week_usd left: the accounts' weeks weighted by their budgets, not averaged. null when no account counts."
+     },
+     "extra_spent": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number"
+      },
+      "description": "Extra usage spent this billing month by the accounts whose reading names an amount, per currency (USD: dollars). Never part of spent_usd."
+     }
+    },
+    "required": [
+     "accounts",
+     "week_usd",
+     "spent_usd",
+     "left_usd",
+     "left_pct",
+     "extra_spent"
+    ],
+    "description": "Accounts' weeks in plan money: each account's monthly fee turned into a weekly budget, of which its week's percent used is spent."
+   },
+   "VendorOutlook": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "vendor": {
+      "type": "string",
+      "description": "The tool, as Account.vendor has it."
+     },
+     "past": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "at": {
+         "$ref": "#/components/schemas/Timestamp"
+        },
+        "left_pct": {
+         "oneOf": [
+          {
+           "type": "number",
+           "description": "Percent of the week left, averaged over the accounts that have a reading at that time, each weighed by its weekly plan budget as budget.left_pct is (alike when no account has one); an account that could not be used then (its login gone or expired) counts as 0."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "at",
+        "left_pct"
+       ]
+      },
+      "description": "As Outlook `past`, over this vendor's accounts only. An account with no reading is not in it."
+     },
+     "future": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "at": {
+         "$ref": "#/components/schemas/Timestamp"
+        },
+        "left_pct": {
+         "oneOf": [
+          {
+           "type": "number",
+           "description": "Percent of the week left, averaged over the accounts that have a reading at that time, each weighed by its weekly plan budget as budget.left_pct is (alike when no account has one); an account that could not be used then (its login gone or expired) counts as 0."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "at",
+        "left_pct"
+       ]
+      },
+      "description": "The guess for the week ahead, over this vendor's accounts only: they go on at what they used together over the last 3 days, in plan money (in weeks when none has a budget), the one whose week resets first spent first, since only a person moves an agent to another vendor's account. Its points, its 0 and an account that cannot be used go as Outlook `future` says. The first point at 0 is when this vendor's accounts run out."
+     },
+     "trace": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "at": {
+         "$ref": "#/components/schemas/Timestamp"
+        },
+        "left": {
+         "oneOf": [
+          {
+           "type": "number",
+           "description": "Percent left."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "at",
+        "left"
+       ]
+      },
+      "description": "As Outlook `trace`, over this vendor's accounts only. For a vendor with `readings` it is level between two of them, but for a reset or an account that cannot be used."
+     },
+     "readings": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "at": {
+         "$ref": "#/components/schemas/Timestamp"
+        },
+        "left": {
+         "type": "number",
+         "description": "Percent left on `trace` just after it."
+        }
+       },
+       "required": [
+        "at",
+        "left"
+       ]
+      },
+      "description": "The points of `trace` at which an account showed a figure its vendor had newly given, for a vendor that gives one only with a turn (codex): at most one for each 240th of the span, the last. Empty for a vendor asked at each look (claude), whose whole line is readings, and for samples taken before the daemon kept when a figure was given."
+     },
+     "read_at": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The newest of the accounts' budget.accounts[].read_at; null when none was read."
+     },
+     "budget": {
+      "$ref": "#/components/schemas/WeekBudget",
+      "description": "This vendor's metered accounts only, one with no reading among them; no accounts for a vendor that reports no usage (opencode)."
+     }
+    },
+    "required": [
+     "vendor",
+     "past",
+     "future",
+     "trace",
+     "readings",
+     "read_at",
+     "budget"
+    ]
+   },
    "Outlook": {
     "type": "object",
     "properties": {
@@ -808,7 +1093,7 @@
         "left_pct"
        ]
       },
-      "description": "A guess for the week ahead. The accounts go on at what all of them together used over the last 3 days, in plan money, the one whose week resets first spent first; a week that resets is whole again. When nothing is left the line stays at 0 until the next reset. It has a point just past now, one every 1 h 45 min and, where a line between those would miss it, at each account's run-out and a second before and at each weekly reset, so the first point at 0 is when the accounts together run out. The 5-hour limits, which can slow the real use, are not in it. An account whose last reading is stale counts from that reading; one with no plan budget beside accounts with one is not in it. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it."
+      "description": "A guess for the week ahead. Each vendor's accounts go as its `by_vendor` future has them, weighed together; a week that resets is whole again. When nothing is left the line stays at 0 until the next reset. It has a point just past now, one every 1 h 45 min and, where a line between those would miss it, at each account's run-out and a second before and at each weekly reset, so the first point at 0 is when the accounts together run out. The 5-hour limits, which can slow the real use, are not in it. An account whose last reading is stale counts from that reading; one with no plan budget beside accounts with one is not in it. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it."
      },
      "runway": {
       "type": "array",
@@ -924,6 +1209,10 @@
          "type": "string",
          "x-ref": "account"
         },
+        "vendor": {
+         "type": "string",
+         "description": "The tool the account is for, as Account.vendor has it: its week is guessed with the other accounts of this vendor only. Absent from a daemon that does not send it."
+        },
         "past": {
          "type": "array",
          "items": {
@@ -1002,7 +1291,7 @@
            "week_left"
           ]
          },
-         "description": "The guess for this account every 1 h 45 min of the week ahead: the week as `future` spends it, level until its turn comes, and the 5h window at its own use over the last day, starting again from nothing at each reset, so its line is a saw."
+         "description": "The guess for this account every 1 h 45 min of the week ahead: the week as its vendor's `future` spends it, level until its turn comes, and the 5h window at its own use over the last day, starting again from nothing at each reset, so its line is a saw."
         },
         "resets": {
          "type": "array",
@@ -1094,7 +1383,7 @@
            "type": "null"
           }
          ],
-         "description": "When its week runs out as `future` guesses it: now when nothing is left; null when it lasts to its reset, or the account ends or cannot be used before."
+         "description": "When its week runs out as its vendor's `future` guesses it: now when nothing is left; null when it lasts to its reset, or the account ends or cannot be used before."
         },
         "five_trace": {
          "type": "array",
@@ -1172,141 +1461,8 @@
       "$ref": "#/components/schemas/PlanDayCosts"
      },
      "budget": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-       "accounts": {
-        "type": "array",
-        "items": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "account": {
-           "type": "string",
-           "x-ref": "account"
-          },
-          "plan": {
-           "oneOf": [
-            {
-             "type": "string"
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "The plan as Anthropic names it (Pro, Max, Ultra); null when none is recorded."
-          },
-          "fee_usd": {
-           "type": "number",
-           "description": "Its monthly fee in US dollars: the one set on the account (setting.set plan_fee at the account), else its plan's listed one (Pro 20, Max 100, Ultra 200); 0 for a plan with none."
-          },
-          "week_usd": {
-           "type": "number",
-           "description": "Its weekly budget: fee_usd x 12 / 52."
-          },
-          "used_pct": {
-           "oneOf": [
-            {
-             "type": "number"
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "Percent of its week used now; null with no reading. A week whose reset has passed is 0."
-          },
-          "spent_usd": {
-           "oneOf": [
-            {
-             "type": "number"
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "used_pct of week_usd; null with no reading."
-          },
-          "left_usd": {
-           "oneOf": [
-            {
-             "type": "number"
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "week_usd less spent_usd; null with no reading."
-          },
-          "five_hour": {
-           "type": "boolean",
-           "description": "Whether its reading carries a 5-hour figure: an Ultra account has no 5-hour limit, so none."
-          },
-          "extra": {
-           "oneOf": [
-            {
-             "$ref": "#/components/schemas/ExtraUsage"
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "Its extra usage; null when its last reading named none (unknown, never zero)."
-          }
-         },
-         "required": [
-          "account",
-          "plan",
-          "fee_usd",
-          "week_usd",
-          "used_pct",
-          "spent_usd",
-          "left_usd",
-          "five_hour",
-          "extra"
-         ]
-        },
-        "description": "Each metered account, by name."
-       },
-       "week_usd": {
-        "type": "number",
-        "description": "The weekly budgets together, of the accounts with a fee and a reading."
-       },
-       "spent_usd": {
-        "type": "number",
-        "description": "What those accounts spent of them this week."
-       },
-       "left_usd": {
-        "type": "number",
-        "description": "week_usd less spent_usd."
-       },
-       "left_pct": {
-        "oneOf": [
-         {
-          "type": "number"
-         },
-         {
-          "type": "null"
-         }
-        ],
-        "description": "Percent of week_usd left: the accounts' weeks weighted by their budgets, not averaged. null when no account counts."
-       },
-       "extra_spent": {
-        "type": "object",
-        "additionalProperties": {
-         "type": "number"
-        },
-        "description": "Extra usage spent this billing month by the accounts whose reading names an amount, per currency (USD: dollars). Never part of spent_usd."
-       }
-      },
-      "required": [
-       "accounts",
-       "week_usd",
-       "spent_usd",
-       "left_usd",
-       "left_pct",
-       "extra_spent"
-      ],
-      "description": "The week in plan money: each account's monthly fee turned into a weekly budget, of which its week's percent used is spent. Absent from a daemon that does not send it."
+      "$ref": "#/components/schemas/WeekBudget",
+      "description": "Every vendor's accounts in one total. Absent from a daemon that does not send it."
      },
      "trace": {
       "type": "array",
@@ -1335,6 +1491,13 @@
        ]
       },
       "description": "The accounts' weekly windows together, weighed as `past` is, from the span's start to now as a chart line drawn as `by_account` five_trace is: one account's reset is a vertical step of its weight's share."
+     },
+     "by_vendor": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/VendorOutlook"
+      },
+      "description": "The outlook of each vendor that has an account, by name, over its own accounts: a point of one vendor's week is not the work of a point of another's, so a client draws a line for each and no sum. What goes unused at a reset is the `forecast` of its accounts in `by_account` (`vendor`). A vendor whose accounts were never read is here with empty lines. Absent from a daemon that does not send it."
      }
     },
     "required": [

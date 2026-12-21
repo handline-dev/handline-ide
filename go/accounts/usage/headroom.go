@@ -55,6 +55,8 @@ type AccountHeadroom struct {
 	// FiveTrace and WeekTrace are its readings from the span's start to now as chart lines (Trace); weekTrace is WeekTrace unthinned.
 	FiveTrace, WeekTrace []TracePoint
 	weekTrace            []TracePoint
+	// readings are the times in the span its week showed a figure the vendor had newly given (newReadings).
+	readings []int64
 }
 
 // WeekForecast is what a week is guessed to leave unused at its reset At, in percent.
@@ -72,6 +74,7 @@ type HeadroomSpan struct {
 // windowPoint is one window of a sample: when, the percent used, and when it resets (0 unknown).
 type windowPoint struct {
 	TS, Reset int64
+	Said      int64 // when the vendor gave the figure (sampleWindow.SaidAt), 0 for one asked at TS
 	Used      float64
 	Out       bool // the account could not be used then (loggedOut)
 }
@@ -98,7 +101,11 @@ func windowsOf(r sampleRow) (five, week windowPoint, hasFive, hasWeek bool) {
 		if p := asInt(e["resets_at"]); p != nil {
 			reset = toMinute(*p)
 		}
-		w := windowPoint{TS: int64(ts), Reset: reset, Used: used, Out: truthy(r["logged_out"])}
+		var said int64
+		if p := asInt64(e["said_at"]); p != nil {
+			said = *p
+		}
+		w := windowPoint{TS: int64(ts), Reset: reset, Said: said, Used: used, Out: truthy(r["logged_out"])}
 		switch {
 		case m <= 300 && !hasFive:
 			five, hasFive = w, true
@@ -188,6 +195,7 @@ func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, e
 		}
 		h.FiveTrace = trace(f, from, read)
 		h.weekTrace = traceOf(w, from, read)
+		h.readings = newReadings(w, from, read)
 		h.WeekTrace = thin(h.weekTrace, from, read, TraceBuckets)
 		lastW := w[len(w)-1]
 		var lastF windowPoint

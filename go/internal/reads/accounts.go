@@ -296,7 +296,7 @@ func (e *Env) accountView() *accountView {
 	ue := e.usageEnv()
 	names, now := paths.ListAgents(e.Home), time.Now()
 	holders, _ := team.AccountHolders(e.DB)
-	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, pool: e.weekPool(now.Unix()),
+	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, pool: poolTogether(e.weeksNow(now.Unix())),
 		holders: holders}
 }
 

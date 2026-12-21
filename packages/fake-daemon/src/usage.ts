@@ -1,7 +1,8 @@
 // The fake daemon's usage numbers: stats.get and stats.outlook, made from the clock it is given.
-import type { Outlook, Stats, Timestamp } from '@handline/contract';
+import type { DaemonStatus, Outlook, Stats, Timestamp } from '@handline/contract';
 import { badRequest } from '#src/errors.ts';
-import { budget, planCostPerDay, type Fees } from '#src/usage-budget.ts';
+import { budget, planCostPerDay } from '#src/usage-budget.ts';
+import { othersOf, rowsOf, type Seats } from '#src/usage-vendors.ts';
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -106,6 +107,7 @@ function byAccount({ past, now, head }: { past: Outlook['past']; now: number; he
     ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     return {
       account,
+      vendor: 'claude',
       past: past.map((p) => point(Date.parse(p.at))),
       future: Array.from({ length: GUESSES }, (_, i) => point(now + (WEEK * (i + 1)) / GUESSES)),
       five_trace: five ? traceOf(five, from, now) : [],
@@ -237,11 +239,16 @@ function futureOf(now: number, guess: (t: number) => number): { at: Timestamp; l
   });
 }
 
-/** daemon.status week_short: the accounts' guess reaches nothing left within the week, as stats.outlook's future does. */
-export function weekShort(nowIso: Timestamp, fees?: Fees): boolean {
-  const now = Date.parse(nowIso);
-  const guess = poolGuess(now, budget(fees));
-  return futureOf(now, guess).some((p) => p.left_pct <= 0);
+/** daemon.status weeks and week_left_pct: each tool's week left, and whether its guess reaches nothing left within the week, as
+ *  stats.outlook's by_vendor, and the total's. */
+export function weeksOf(o: { nowIso: Timestamp } & Seats): { weeks: NonNullable<DaemonStatus['weeks']>; left: number | null } {
+  const { by_vendor = [], budget: all } = outlookOf({ ...o, range: '7d' });
+  const weeks = by_vendor.map((v) => ({
+    vendor: v.vendor,
+    left_pct: v.budget.left_pct,
+    short: v.future.some((p) => p.left_pct !== null && p.left_pct <= 0),
+  }));
+  return { weeks, left: all?.left_pct ?? null };
 }
 
 export function outlookOf({
@@ -249,15 +256,16 @@ export function outlookOf({
   range,
   pick,
   fees,
+  others = [],
+  only,
   justReset = false,
 }: {
   nowIso: Timestamp;
   range: Outlook['range'];
   pick?: unknown;
-  fees?: Fees;
   /** alpha's week reset an hour ago: its week is whole, so its guess is the whole week unused at its next reset. */
   justReset?: boolean;
-}): Outlook {
+} & Seats): Outlook {
   if (!['12h', '24h', '3d', '7d', '14d', '30d'].includes(range)) throw badRequest(`no range ${range}`, 'range');
   const now = Date.parse(nowIso);
   const span = SPANS[range];
@@ -265,15 +273,37 @@ export function outlookOf({
   const steps = 12;
   const step = Math.max(15 * 60_000, (head * 2) / 96);
   const at = (t: number) => new Date(t).toISOString();
-  const plan = budget(fees);
+  const claude = budget(fees, { only, readAt: at(now - 20_000) });
+  const plan = budget(fees, { only, readAt: at(now - 20_000), more: rowsOf(others, now) });
   // The week line weighs each account by its budget, as the title does, so at now it is the budget's left.
   const end = plan.left_pct ?? 50;
-  const guess = poolGuess(now, plan);
-  const past = Array.from({ length: steps + 1 }, (_, i) => ({
-    at: at(now - head + (head * i) / steps),
-    left_pct: 90 - (i * (90 - end)) / steps,
+  const pastTo = (left: number) =>
+    Array.from({ length: steps + 1 }, (_, i) => ({ at: at(now - head + (head * i) / steps), left_pct: 90 - (i * (90 - left)) / steps }));
+  const past = pastTo(end);
+  const claudePast = pastTo(claude.left_pct ?? 50);
+  const beside = othersOf(others, { now, from: now - head, times: past.map((p) => Date.parse(p.at)), fees });
+  const seeded = byAccount({
+    // An account's history at the daemon's step (its OutlookPoints, 96 over twice the range, never under 15 minutes): 30 minutes for 24h.
+    past: Array.from({ length: Math.floor(head / step) + 1 }, (_, i) => {
+      const t = now - head + i * step;
+      return { at: at(t), left_pct: 90 - ((90 - end) * (t - (now - head))) / head };
+    }),
+    now,
+    head,
+  });
+  const claudeFuture = futureOf(now, poolGuess(now, claude));
+  // Each tool's own guess, weighed together: the others' has four points to one of these.
+  const parts = [
+    { usd: claude.week_usd, left: (i: number) => claudeFuture[i].left_pct },
+    ...beside.vendors
+      .filter((v) => v.future.length)
+      .map((v) => ({ usd: v.budget.week_usd, left: (i: number) => v.future[4 * i + 3].left_pct ?? 0 })),
+  ];
+  const all = parts.reduce((n, p) => n + p.usd, 0);
+  const future = claudeFuture.map((p, i) => ({
+    ...p,
+    left_pct: all > 0 ? parts.reduce((n, x) => n + x.usd * x.left(i), 0) / all : p.left_pct,
   }));
-  const future = futureOf(now, guess);
   if (pick !== undefined && typeof pick !== 'string') throw badRequest('agent is a string', 'agent');
   const cost_per_day = costPerDay(nowIso, range);
   return {
@@ -291,15 +321,24 @@ export function outlookOf({
     plan_cost_per_day: planCostPerDay(cost_per_day),
     budget: plan,
     agent_use: AGENT_USE.map((u) => ({ ...u, fracs: { ...u.fracs } })),
-    // An account's history at the daemon's step (its OutlookPoints, 96 over twice the range, never under 15 minutes): 30 minutes for 24h.
-    by_account: byAccount({
-      past: Array.from({ length: Math.floor(head / step) + 1 }, (_, i) => {
-        const t = now - head + i * step;
-        return { at: at(t), left_pct: 90 - ((90 - end) * (t - (now - head))) / head };
-      }),
-      now,
-      head,
-    })?.map((a) => (justReset && a.account === 'alpha' ? resetNow(a, now) : a)),
+    by_vendor: [
+      {
+        vendor: 'claude',
+        past: claudePast,
+        future: claudeFuture,
+        trace: claudePast.map((p) => ({ at: p.at, left: p.left_pct })),
+        readings: [],
+        read_at: at(now - 20_000),
+        budget: claude,
+      },
+      ...beside.vendors,
+    ],
+    by_account: [
+      ...(seeded ?? [])
+        .filter((a) => !only || only.includes(a.account))
+        .map((a) => (justReset && a.account === 'alpha' ? resetNow(a, now) : a)),
+      ...beside.accounts,
+    ],
     ...(pick !== undefined && {
       overlay: (Object.hasOwn(OVERLAYS, pick) ? OVERLAYS[pick] : []).map((v, i) => (i < past.length ? v : 0)).slice(0, past.length),
     }),

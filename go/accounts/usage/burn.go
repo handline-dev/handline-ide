@@ -90,9 +90,12 @@ type sampleWindow struct {
 	UsedPct    *int   `json:"used_percent"`
 	ResetsAt   *int64 `json:"resets_at"`
 	ObservedAt *int64 `json:"observed_at"`
-	Carried    bool   `json:"carried"`
-	Lost       bool   `json:"lost"`
-	Readable   *bool  `json:"readable,omitempty"`
+	// SaidAt is when the vendor gave the figure (Reading.Said), for a vendor whose CLI keeps it in its own files: observed_at moves with
+	// each look at the same figure, this only with a new one.
+	SaidAt   *int64 `json:"said_at,omitempty"`
+	Carried  bool   `json:"carried"`
+	Lost     bool   `json:"lost"`
+	Readable *bool  `json:"readable,omitempty"`
 }
 
 // RecordSample writes one usage_samples row of what st actually held, at ts (0 is now). Every figure is written as st has it, an
@@ -107,7 +110,7 @@ func (e *Env) RecordSample(q db.Q, acct string, st *AccountStatus, ts int64, log
 		if w.Minutes == 0 && w.Readable {
 			continue
 		}
-		sw := sampleWindow{Minutes: w.Minutes, UsedPct: w.Pct, ResetsAt: resetOf(w), ObservedAt: w.At, Carried: w.Carried, Lost: w.Lost}
+		sw := sampleWindow{Minutes: w.Minutes, UsedPct: w.Pct, ResetsAt: resetOf(w), ObservedAt: w.At, SaidAt: asInt64(st.Raw["said_at"]), Carried: w.Carried, Lost: w.Lost}
 		if !w.Readable {
 			f := false
 			sw.Readable = &f

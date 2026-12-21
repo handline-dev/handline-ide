@@ -1,7 +1,7 @@
 // stats.outlook's plan money: each account's weekly budget (its monthly fee x 12 / 52) and what its week percent used spends of it, as
 // the account rows read (alpha and beta Pro, kappa an Ultra with no 5-hour window), and the plan money per day. Beside it, every case of
 // extra usage a page draws: alpha has it on and spent some this month, beta has it on with nothing spent, kappa has it off.
-import type { Outlook } from '@handline/client';
+import type { Outlook, Timestamp, WeekBudget } from '@handline/contract';
 
 const WEEK = 12 / 52;
 type Extra = NonNullable<Outlook['budget']>['accounts'][number]['extra'];
@@ -15,11 +15,20 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 /** The monthly fee set on an account (setting.set plan_fee), null for its plan's. */
 export type Fees = (account: string) => number | null;
 
-export function budget(fees?: Fees): NonNullable<Outlook['budget']> {
-  const accounts = ROWS.map(([account, plan, listed, used, five, extra]) => {
-    const fee = fees?.(account) ?? listed;
+/** `readAt` is when the seeded accounts were read, `more` accounts beside them, `only` the seeded ones to keep. */
+type Rows = { readAt?: Timestamp | null; more?: BudgetRow[]; only?: string[] };
+/** An account's budget row before its money is worked out; `used` null was never read. */
+export type BudgetRow = { account: string; plan: string | null; fee: number; used: number | null; readAt?: Timestamp | null };
+
+export function budget(fees?: Fees, { readAt = null, more = [], only }: Rows = {}): WeekBudget {
+  const own = ROWS.filter(([account]) => !only || only.includes(account)).map(([account, plan, fee, used, five, extra]) => {
+    return { account, plan, fee, used, five, extra, readAt };
+  });
+  const accounts = [...own, ...more.map((m) => ({ five: false, extra: null, readAt: null, ...m }))].map((row) => {
+    const { account, plan, used, five, extra } = row;
+    const fee = fees?.(account) ?? row.fee;
     const week = cents(fee * WEEK);
-    const spent = cents((week * used) / 100);
+    const spent = used === null ? null : cents((week * used) / 100);
     return {
       account,
       plan,
@@ -27,20 +36,22 @@ export function budget(fees?: Fees): NonNullable<Outlook['budget']> {
       week_usd: week,
       used_pct: used,
       spent_usd: spent,
-      left_usd: cents(week - spent),
+      left_usd: spent === null ? null : cents(week - spent),
       five_hour: five,
       extra,
+      read_at: row.readAt,
     };
   });
-  const week_usd = cents(accounts.reduce((n, a) => n + a.week_usd, 0));
-  const spent_usd = cents(accounts.reduce((n, a) => n + a.spent_usd, 0));
+  const read = accounts.filter((a) => a.spent_usd !== null);
+  const week_usd = cents(read.reduce((n, a) => n + a.week_usd, 0));
+  const spent_usd = cents(read.reduce((n, a) => n + (a.spent_usd ?? 0), 0));
   return {
     accounts,
     week_usd,
     spent_usd,
     left_usd: cents(week_usd - spent_usd),
-    left_pct: Math.round(((week_usd - spent_usd) / week_usd) * 100),
-    extra_spent: { USD: 14.5 },
+    left_pct: week_usd > 0 ? Math.round(((week_usd - spent_usd) / week_usd) * 100) : null,
+    extra_spent: own.some((a) => a.account === 'alpha') ? { USD: 14.5 } : {},
   };
 }
 

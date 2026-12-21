@@ -44,6 +44,7 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 	if err != nil {
 		return nil, Health{}, err
 	}
+	weeks := e.VendorWeeks(time.Now().Unix())
 	out := map[string]any{
 		"alive": true, "version": srv.Sha, "exe": srv.Exe, "protocol": rpc.Protocol, "schema": srv.Schema,
 		"started_at": ts(e.Started.Unix()),
@@ -57,7 +58,8 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 		"machine":       e.machine(),
 		"keep_awake":    e.KeepAwakeView(),
 		"week_left_pct": e.WeekLeftPct(time.Now().Unix()),
-		"week_short":    e.WeekShort(time.Now().Unix()),
+		"week_short":    WeekShort(weeks),
+		"weeks":         weeks,
 	}
 	if e.Claude != "" { // as missing_tools: a daemon that runs no agent side has no vendor to pick
 		vendors := e.vendors()

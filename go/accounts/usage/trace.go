@@ -214,3 +214,64 @@ func MeanTrace(accounts []AccountHeadroom, w WeekWeights, from, to int64) []Trac
 	}
 	return thin(out, from, to, TraceBuckets)
 }
+
+// readingApartS is how much later than the last one the time of the same figure has to be to count as a new one: a runner tells the age
+// of its figure, so the time worked out from it moves a little with each beat.
+const readingApartS = 60
+
+// newReadings are the times from from to to at which series shows a figure the vendor had newly given (windowPoint.Said). The first of
+// the series counts only when it was given within OutlookMaxAgeS: an older one was there before the samples were.
+func newReadings(series []windowPoint, from, to int64) []int64 {
+	var out []int64
+	var last windowPoint
+	for _, p := range series {
+		same := p.Used == last.Used && p.Reset == last.Reset
+		if p.Said <= last.Said || same && p.Said <= last.Said+readingApartS {
+			continue
+		}
+		isNew := last.Said != 0 || p.TS-p.Said <= OutlookMaxAgeS
+		last = p
+		if isNew && p.TS >= from && p.TS <= to {
+			out = append(out, p.TS)
+		}
+	}
+	return out
+}
+
+// MeanReadings are the points of MeanTrace at which one of accounts showed a newly given figure, the last of each of TraceBuckets spans
+// of from..to. Accounts asked for their figures at each look have none.
+func MeanReadings(accounts []AccountHeadroom, w WeekWeights, from, to int64) []TracePoint {
+	var times []int64
+	cs := make([]cursor, len(accounts))
+	for i, a := range accounts {
+		cs[i].ps = a.weekTrace
+		times = append(times, a.readings...)
+	}
+	slices.Sort(times)
+	bucket := func(t int64) int64 { return (t - from) * TraceBuckets / max(1, to-from+1) }
+	var out []TracePoint
+	for _, t := range slices.Compact(times) {
+		var ls []accountLeft
+		for i := range cs {
+			before, after, okB, okA := cs[i].at(t)
+			ps := cs[i].ps
+			switch {
+			case okA:
+				ls = append(ls, accountLeft{accounts[i].Account, after})
+			case len(ps) > 0 && ps[len(ps)-1].At == t && ps[len(ps)-1].Left != nil: // the end of its line
+				ls = append(ls, accountLeft{accounts[i].Account, *ps[len(ps)-1].Left})
+			case okB:
+				ls = append(ls, accountLeft{accounts[i].Account, before})
+			}
+		}
+		mean, ok := w.Mean(ls)
+		if !ok {
+			continue
+		}
+		if n := len(out); n > 0 && bucket(out[n-1].At) == bucket(t) {
+			out = out[:n-1]
+		}
+		out = append(out, TracePoint{At: t, Left: leftOf(mean)})
+	}
+	return out
+}

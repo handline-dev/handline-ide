@@ -184,6 +184,72 @@ export type AgentAccountUse = {
   week_pct: number | null;
 };
 
+/** Accounts' weeks in plan money: each account's monthly fee turned into a weekly budget, of which its week's percent used is spent. */
+export type WeekBudget = {
+  /** Each metered account, by name. */
+  accounts: {
+    account: AccountRef;
+    /** The plan as its vendor names it (Pro, Max, Ultra; Pro 100 for a Codex one); null when none is recorded. */
+    plan: string | null;
+    /** Its monthly fee in US dollars: the one set on the account (setting.set plan_fee at the account), else its plan's listed one (Claude's Pro 20, Max 100, Ultra 200; Codex's Pro 100 100); 0 for a plan with none. */
+    fee_usd: number;
+    /** Its weekly budget: fee_usd x 12 / 52. */
+    week_usd: number;
+    /** Percent of its week used now; null with no reading. A week whose reset has passed is 0. */
+    used_pct: number | null;
+    /** used_pct of week_usd; null with no reading. */
+    spent_usd: number | null;
+    /** week_usd less spent_usd; null with no reading. */
+    left_usd: number | null;
+    /** Whether its reading carries a 5-hour figure: an Ultra account has no 5-hour limit, so none. */
+    five_hour: boolean;
+    /** Its extra usage; null when its last reading named none (unknown, never zero). */
+    extra: ExtraUsage | null;
+    /** When used_pct was read. For a Codex account that is when its last turn gave it, which can be hours ago: its figures move only with a turn. null with no reading. Absent from a daemon that does not send it. */
+    read_at?: Timestamp | null;
+  }[];
+  /** The weekly budgets together, of the accounts with a fee and a reading. */
+  week_usd: number;
+  /** What those accounts spent of them this week. */
+  spent_usd: number;
+  /** week_usd less spent_usd. */
+  left_usd: number;
+  /** Percent of week_usd left: the accounts' weeks weighted by their budgets, not averaged. null when no account counts. */
+  left_pct: number | null;
+  /** Extra usage spent this billing month by the accounts whose reading names an amount, per currency (USD: dollars). Never part of spent_usd. */
+  extra_spent: { [key: string]: number };
+};
+
+export type VendorOutlook = {
+  /** The tool, as Account.vendor has it. */
+  vendor: string;
+  /** As Outlook `past`, over this vendor's accounts only. An account with no reading is not in it. */
+  past: {
+    at: Timestamp;
+    left_pct: number | null;
+  }[];
+  /** The guess for the week ahead, over this vendor's accounts only: they go on at what they used together over the last 3 days, in plan money (in weeks when none has a budget), the one whose week resets first spent first, since only a person moves an agent to another vendor's account. Its points, its 0 and an account that cannot be used go as Outlook `future` says. The first point at 0 is when this vendor's accounts run out. */
+  future: {
+    at: Timestamp;
+    left_pct: number | null;
+  }[];
+  /** As Outlook `trace`, over this vendor's accounts only. For a vendor with `readings` it is level between two of them, but for a reset or an account that cannot be used. */
+  trace: {
+    at: Timestamp;
+    left: number | null;
+  }[];
+  /** The points of `trace` at which an account showed a figure its vendor had newly given, for a vendor that gives one only with a turn (codex): at most one for each 240th of the span, the last. Empty for a vendor asked at each look (claude), whose whole line is readings, and for samples taken before the daemon kept when a figure was given. */
+  readings: {
+    at: Timestamp;
+    /** Percent left on `trace` just after it. */
+    left: number;
+  }[];
+  /** The newest of the accounts' budget.accounts[].read_at; null when none was read. */
+  read_at: Timestamp | null;
+  /** This vendor's metered accounts only, one with no reading among them; no accounts for a vendor that reports no usage (opencode). */
+  budget: WeekBudget;
+};
+
 export type Outlook = {
   range: "12h" | "24h" | "3d" | "7d" | "14d" | "30d";
   now: Timestamp;
@@ -194,7 +260,7 @@ export type Outlook = {
     at: Timestamp;
     left_pct: number | null;
   }[];
-  /** A guess for the week ahead. The accounts go on at what all of them together used over the last 3 days, in plan money, the one whose week resets first spent first; a week that resets is whole again. When nothing is left the line stays at 0 until the next reset. It has a point just past now, one every 1 h 45 min and, where a line between those would miss it, at each account's run-out and a second before and at each weekly reset, so the first point at 0 is when the accounts together run out. The 5-hour limits, which can slow the real use, are not in it. An account whose last reading is stale counts from that reading; one with no plan budget beside accounts with one is not in it. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it. */
+  /** A guess for the week ahead. Each vendor's accounts go as its `by_vendor` future has them, weighed together; a week that resets is whole again. When nothing is left the line stays at 0 until the next reset. It has a point just past now, one every 1 h 45 min and, where a line between those would miss it, at each account's run-out and a second before and at each weekly reset, so the first point at 0 is when the accounts together run out. The 5-hour limits, which can slow the real use, are not in it. An account whose last reading is stale counts from that reading; one with no plan budget beside accounts with one is not in it. An account that cannot be used now (its login gone or expired) counts as 0 ahead. Kept apart from `past`, never joined to it. */
   future: {
     at: Timestamp;
     left_pct: number | null;
@@ -226,13 +292,15 @@ export type Outlook = {
   /** Each account that has a reading in the span, by name: its windows and its pace line, for a chart per account. Absent from a daemon that does not send it. */
   by_account?: {
     account: AccountRef;
+    /** The tool the account is for, as Account.vendor has it: its week is guessed with the other accounts of this vendor only. Absent from a daemon that does not send it. */
+    vendor?: string;
     /** What usage samples recorded, at the same points as `past`. */
     past: {
       at: Timestamp;
       five_left: number | null;
       week_left: number | null;
     }[];
-    /** The guess for this account every 1 h 45 min of the week ahead: the week as `future` spends it, level until its turn comes, and the 5h window at its own use over the last day, starting again from nothing at each reset, so its line is a saw. */
+    /** The guess for this account every 1 h 45 min of the week ahead: the week as its vendor's `future` spends it, level until its turn comes, and the 5h window at its own use over the last day, starting again from nothing at each reset, so its line is a saw. */
     future: {
       at: Timestamp;
       five_left: number | null;
@@ -258,7 +326,7 @@ export type Outlook = {
     } | null;
     /** When its 5-hour window runs out at its use over the last day, counted on from its last reading; null when it lasts to its reset, is not in use, its reading is stale, or it has no 5-hour window. */
     five_runs_out_at: Timestamp | null;
-    /** When its week runs out as `future` guesses it: now when nothing is left; null when it lasts to its reset, or the account ends or cannot be used before. */
+    /** When its week runs out as its vendor's `future` guesses it: now when nothing is left; null when it lasts to its reset, or the account ends or cannot be used before. */
     week_runs_out_at: Timestamp | null;
     /** Its 5h window from the span's start to now as a chart line, drawn as given with straight lines between points: its readings thinned to a chart's width without losing an edge, each reset as two points at its time (the level before, then 100) so it draws as a vertical drop; left null breaks the line where no reading came. Empty for an account with no 5-hour window. */
     five_trace: {
@@ -272,44 +340,15 @@ export type Outlook = {
     }[];
   }[];
   plan_cost_per_day?: PlanDayCosts;
-  /** The week in plan money: each account's monthly fee turned into a weekly budget, of which its week's percent used is spent. Absent from a daemon that does not send it. */
-  budget?: {
-    /** Each metered account, by name. */
-    accounts: {
-      account: AccountRef;
-      /** The plan as Anthropic names it (Pro, Max, Ultra); null when none is recorded. */
-      plan: string | null;
-      /** Its monthly fee in US dollars: the one set on the account (setting.set plan_fee at the account), else its plan's listed one (Pro 20, Max 100, Ultra 200); 0 for a plan with none. */
-      fee_usd: number;
-      /** Its weekly budget: fee_usd x 12 / 52. */
-      week_usd: number;
-      /** Percent of its week used now; null with no reading. A week whose reset has passed is 0. */
-      used_pct: number | null;
-      /** used_pct of week_usd; null with no reading. */
-      spent_usd: number | null;
-      /** week_usd less spent_usd; null with no reading. */
-      left_usd: number | null;
-      /** Whether its reading carries a 5-hour figure: an Ultra account has no 5-hour limit, so none. */
-      five_hour: boolean;
-      /** Its extra usage; null when its last reading named none (unknown, never zero). */
-      extra: ExtraUsage | null;
-    }[];
-    /** The weekly budgets together, of the accounts with a fee and a reading. */
-    week_usd: number;
-    /** What those accounts spent of them this week. */
-    spent_usd: number;
-    /** week_usd less spent_usd. */
-    left_usd: number;
-    /** Percent of week_usd left: the accounts' weeks weighted by their budgets, not averaged. null when no account counts. */
-    left_pct: number | null;
-    /** Extra usage spent this billing month by the accounts whose reading names an amount, per currency (USD: dollars). Never part of spent_usd. */
-    extra_spent: { [key: string]: number };
-  };
+  /** Every vendor's accounts in one total. Absent from a daemon that does not send it. */
+  budget?: WeekBudget;
   /** The accounts' weekly windows together, weighed as `past` is, from the span's start to now as a chart line drawn as `by_account` five_trace is: one account's reset is a vertical step of its weight's share. */
   trace: {
     at: Timestamp;
     left: number | null;
   }[];
+  /** The outlook of each vendor that has an account, by name, over its own accounts: a point of one vendor's week is not the work of a point of another's, so a client draws a line for each and no sum. What goes unused at a reset is the `forecast` of its accounts in `by_account` (`vendor`). A vendor whose accounts were never read is here with empty lines. Absent from a daemon that does not send it. */
+  by_vendor?: VendorOutlook[];
 };
 
 /** What the agents cost per local calendar day, oldest first; a day with no calls is absent. */

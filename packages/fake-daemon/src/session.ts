@@ -2,6 +2,7 @@ import { PROTOCOL } from '@handline/contract';
 import type {
   AgentDetail,
   AgentView,
+  DaemonStatus,
   InputHolder,
   MacAsk,
   MachineNeed,
@@ -22,7 +23,6 @@ import { defaultSettings, settingsOf } from '#src/settings.ts';
 import { regDefault } from '#src/settingsreg.ts';
 import { effortFor } from '#src/toolmodels.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
-import { budget } from '#src/usage-budget.ts';
 
 export const ROWS = 24,
   COLS = 80;
@@ -258,7 +258,7 @@ export function statusReply({
   missing = [],
   vendors = [],
   health = null,
-  weekShort = false,
+  week,
 }: {
   sessions: Map<string, Session>;
   unread: number;
@@ -270,7 +270,7 @@ export function statusReply({
   missing?: readonly { tool: string; fix: string }[];
   vendors?: readonly { vendor: string; binary: string; installed: boolean; fix: string }[];
   health?: object | null;
-  weekShort?: boolean;
+  week: { weeks: NonNullable<DaemonStatus['weeks']>; left: number | null };
 }) {
   const by_state: Record<string, number> = {};
   for (const s of sessions.values()) by_state[s.state] = (by_state[s.state] ?? 0) + 1;
@@ -287,8 +287,9 @@ export function statusReply({
     inbox: { unread },
     resources: fakeResources(sessions, startedAt),
     keep_awake: { mode: keepAwake, held, ...(held ? { since: startedAt } : {}) },
-    week_left_pct: budget().left_pct,
-    week_short: weekShort,
+    week_left_pct: week.left,
+    week_short: week.weeks.some((w) => w.short),
+    weeks: week.weeks,
     ...(needs.length ? { needs_you: [...needs] } : {}),
     ...(paused ? { paused } : {}),
     starts_held: startsHeld,

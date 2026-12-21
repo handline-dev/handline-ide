@@ -214,8 +214,17 @@ export type DaemonStatus = {
   health?: DaemonHealth;
   /** Percent of the accounts' week left, as stats.outlook budget.left_pct (each account weighed by its weekly plan budget, unmetered and fee-0 ones left out, a passed reset counting as unused), at two places; null when no account counts. Absent on a daemon that does not serve it. A client shows it through the one left-percent rounding every left number uses. */
   week_left_pct?: number | null;
-  /** Whether the accounts together run out within the week ahead: whether stats.outlook's `future` reaches 0. Absent on a daemon that does not serve it. */
+  /** Whether the accounts of any one tool run out together within the week ahead: whether one of `weeks` is short. Absent on a daemon that does not serve it. */
   week_short?: boolean;
+  /** The week of each vendor that has an account, by name, over its own accounts: only a person moves an agent to another vendor's. Absent on a daemon that does not serve it. */
+  weeks?: {
+    /** The tool, as Account.vendor has it. */
+    vendor: string;
+    /** As stats.outlook by_vendor[].budget.left_pct; null when no account counts. */
+    left_pct: number | null;
+    /** Whether its accounts together run out within the week ahead: whether its by_vendor[].future reaches 0. */
+    short: boolean;
+  }[];
   /** Absent on a daemon that does not serve it. */
   keep_awake?: DaemonKeepAwake;
   /** The machine this daemon runs on. Absent on a daemon that does not serve it. */

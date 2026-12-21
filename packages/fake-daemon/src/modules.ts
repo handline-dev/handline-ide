@@ -4,6 +4,7 @@ import { dayReport, requestsView } from '#src/requestsview.ts';
 import { reportNumbers } from '#src/reportnumbers.ts';
 import type { Actor, Outlook, Role, Topic } from '@handline/contract';
 import { outlookOf, statsOf } from '#src/usage.ts';
+import { seatsOf } from '#src/usage-vendors.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAgentContext } from '#src/agentcontext.ts';
 import type { FakeAdmin } from '#src/admin.ts';
@@ -227,7 +228,7 @@ const AREAS: Area[] = [
             nowIso: d.iso(),
             range: String(p.range) as Outlook['range'],
             pick: p.agent,
-            fees: (a) => d.accounts.planFee(a),
+            ...seatsOf(d.accounts),
             justReset: d.knobs.usageReal,
           })
         : method === 'stats.get'

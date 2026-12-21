@@ -3,7 +3,8 @@ import { METHODS, PROTOCOL, ROLE_ORDER, type MethodName, type Role, type Timesta
 import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
-import { weekShort } from '#src/usage.ts';
+import { weeksOf } from '#src/usage.ts';
+import { seatsOf } from '#src/usage-vendors.ts';
 import { MASTER_NODE, MASTER_VERSION } from '#src/lentnode.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
@@ -153,7 +154,7 @@ export function coreCall({
         missing: withInstall(d, missing),
         vendors: withInstall(d, d.admin.vendors),
         health: d.admin.health,
-        weekShort: weekShort(d.iso(), (a) => d.accounts.planFee(a)),
+        week: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
       });
     }
     case 'load.get':

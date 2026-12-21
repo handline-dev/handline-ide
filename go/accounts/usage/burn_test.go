@@ -36,6 +36,7 @@ func TestRecordSampleWritesWhatTheStatusHeldAndPruneKeepsTwoWeeks(t *testing.T) 
 	e, q, now := burnEnv(t)
 	st := liveStatus(clock-30, 12, 777)
 	st.Long = AcctWindow{Readable: false}
+	st.Raw = map[string]any{"said_at": json.Number("700")}
 	if err := e.RecordSample(q, "a", st, 0, false); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +56,8 @@ func TestRecordSampleWritesWhatTheStatusHeldAndPruneKeepsTwoWeeks(t *testing.T) 
 		t.Fatalf("stamped now: %v", fresh)
 	}
 	es := entries(fresh)
-	if len(es) != 2 || es[1]["used_percent"] != json.Number("12") || es[1]["resets_at"] != json.Number("777") || es[0]["readable"] != false ||
+	if len(es) != 2 || es[1]["used_percent"] != json.Number("12") || es[1]["resets_at"] != json.Number("777") ||
+		es[1]["said_at"] != json.Number("700") || es[0]["readable"] != false ||
 		es[0]["used_percent"] != nil {
 		t.Fatalf("every figure as the status has it, the unreadable window (minutes 0) sorting first: %v", es)
 	}
