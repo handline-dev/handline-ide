@@ -16,6 +16,7 @@ import type { FakePairing } from '#src/pairing.ts';
 import type { FakePeople } from '#src/people.ts';
 import { assignLooks } from '#src/looks.ts';
 import { joinPerson } from '#src/personjoin.ts';
+import { endDeviceConnections, revokeDevice } from '#src/devicecalls.ts';
 import { loadOf, newestOf } from '#src/deviceload.ts';
 import { OWNER } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
@@ -120,10 +121,17 @@ function nodeStatus(d: CoreHost) {
   };
 }
 
-function redeemDevice(d: CoreHost, p: Record<string, unknown>, door: string): object {
-  const { token, device, pairing, node } = d.pairing.redeem(p, door, { at: d.iso() });
-  d.admin.join(device);
-  d.emit('devices', 'device.paired', { title: `${device.name} paired`, data: { ...device, pairing } });
+function redeemDevice(d: CoreHost, p: Record<string, unknown>, connection: Conn): object {
+  const { token, device, pairing, node, replaced, rotated } = d.pairing.redeem(p, connection.door, { at: d.iso() });
+  if (replaced) {
+    device.notices = (d.admin.device(replaced) as { notices?: typeof device.notices }).notices ?? device.notices;
+    d.admin.revoke(replaced);
+    d.emit('devices', 'device.revoked', { data: { device: replaced } });
+    endDeviceConnections(d.conns, replaced, connection);
+  }
+  if (rotated) endDeviceConnections(d.conns, rotated, connection);
+  const paired = d.admin.join(device);
+  d.emit('devices', 'device.paired', { title: `${paired.name} paired`, data: { ...paired, pairing } });
   return {
     token,
     device: device.id,
@@ -195,8 +203,12 @@ export function coreCall({
     case 'person.remove':
     case 'person.leave': {
       const r = d.people.call(method, p, c.caller.key);
-      if (method === 'person.remove') d.accounts.removeOf(String(p.person));
-      if (method === 'person.leave') d.accounts.removeOf(c.caller.key);
+      if (method === 'person.remove' || method === 'person.leave') {
+        const person = method === 'person.remove' ? String(p.person) : c.caller.key;
+        d.pairing.forgetCodesOf(person);
+        for (const device of d.admin.deviceIdsOf(person)) revokeDevice(d, c, device);
+        d.accounts.removeOf(person);
+      }
       d.emit('people', 'people.changed', {});
       return r;
     }
@@ -225,9 +237,16 @@ export function coreCall({
     case 'tools.install':
       return installTool(d, p);
     case 'device.pair':
-      return d.pairing.pair({ accepted: ok, host: p.host, chosen: d.admin.addresses().network_addresses ?? null, ttl: p.ttl_s });
+      return d.pairing.pair({
+        accepted: ok,
+        host: p.host,
+        chosen: d.admin.addresses().network_addresses ?? null,
+        ttl: p.ttl_s,
+        person: viewerOf(c) || OWNER,
+        role: c.role === 'member' ? 'member' : undefined,
+      });
     case 'device.redeem':
-      return ok('Paired.', redeemDevice(d, p, c.door));
+      return ok('Paired.', redeemDevice(d, p, c));
     case 'app.state':
       return appState(d, c, p);
     case 'node.promote': // a runner's own method: a master has none

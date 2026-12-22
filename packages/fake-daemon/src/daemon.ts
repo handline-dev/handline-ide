@@ -304,16 +304,15 @@ export class FakeDaemon {
     const request = readCall(line);
     if ('body' in request) return this.reply(c, request.id, request.body);
     const { id, method, params } = request;
-    if (!admitPairing(c, method, this.pairing.knows(params.token))) {
-      // The listener's one reply to anyone unpaired, the same words whatever was asked.
-      return this.reply(c, id, failBody(new Failure('refused', 'refused', { gate: 'unpaired', reason: 'not paired' })));
-    }
     this.knobs.defer(method, () => this.handle({ c, id, method, params }));
   }
 
   private handle({ c, id, method, params }: { c: Conn; id: number | string; method: string; params: Record<string, unknown> }) {
     let body: Body;
     try {
+      if (!admitPairing(c, method, this.pairing.knows(params.token))) {
+        throw this.pairing.unpaired(method === 'hello' ? params.token : undefined);
+      }
       const no = c.helloed ? this.knobs.check(method) : undefined;
       if (no) throw no;
       const result = stamped(method, this.log.head, () => this.withReplay(c, method, params));

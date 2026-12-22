@@ -23,7 +23,7 @@ import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
 import { FakeLend } from '#src/lend.ts';
-import type { FakePairing } from '#src/pairing.ts';
+import type { FakePairing, RemovalActor } from '#src/pairing.ts';
 import { DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
 type Accepted = (said: string) => unknown;
@@ -230,6 +230,18 @@ export class FakeAdmin {
     return this.devices.some((device) => device.person === person);
   }
 
+  deviceIdsOf(person: string): string[] {
+    return this.devices.filter((device) => device.person === person).map(({ id }) => id);
+  }
+
+  revoke(device: unknown, remover?: RemovalActor): void {
+    const index = this.devices.findIndex((row) => row.id === device);
+    if (index < 0) throw badRequest('no such device', 'device');
+    this.pairing.forget(device, remover);
+    this.lent.delete(String(device));
+    this.devices.splice(index, 1);
+  }
+
   /** A device that joined or recovered an unused approval. */
   join(device: Device) {
     const existing = this.devices.find(({ id }) => id === device.id);
@@ -322,13 +334,12 @@ export class FakeAdmin {
     return { id, reply: accepted('Set.') };
   }
 
-  /** device.update, device.make_master, device.rename and device.revoke. */
+  /** device.update, device.make_master, device.rename and device.notices. */
   private deviceCall = (method: string, p: Record<string, unknown>, accepted: Accepted): unknown =>
     deviceCall(
       {
         devices: this.devices,
         lent: this.lent,
-        pairing: this.pairing,
         accepted,
         update: (n) => this.nodeUpdate.start(n),
         updateMaster: () => this.nodeUpdate.startMaster(() => this.lentNodes(this.now()) as unknown as Node[], this.lent),

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryPair } from '@handline/client';
 import { PROTOCOL, type TeamMethods } from '@handline/contract';
@@ -75,6 +75,7 @@ function joinConnection(daemon: FakeDaemon, options: AcceptOptions) {
   daemon.accept(server, { role: 'anonymous', network: true, door: 'relay', ...options });
   return {
     close: () => client.close(),
+    closed: new Promise<void>((resolve) => (client.onclose = resolve)),
     call: <Result>(method: string, params: Record<string, unknown>) =>
       new Promise<Result>((resolve, reject) => {
         client.onmessage = (wire) => {
@@ -86,6 +87,141 @@ function joinConnection(daemon: FakeDaemon, options: AcceptOptions) {
       }),
   };
 }
+
+async function removalFixture(t: TestContext) {
+  let now = 1_800_000_000_000;
+  const { daemon, net, client: owner } = setup({ daemon: { now: () => new Date(now) } });
+  t.after(() => owner.close());
+  await owner.start();
+  daemon.pairing.signin.signedIn = true;
+  await owner.call('person.rename', { name: 'Alex Park', request_id: 'owner-name' });
+  const { person } = await owner.call('person.invite', { request_id: 'invite' });
+  daemon.people.acceptInvite(person, { email: 'invitee@example.com', provider: 'github' });
+  const connect = (door = 'relay') => {
+    const connection = joinConnection(daemon, { person, registration: 'invited-device', door });
+    t.after(connection.close);
+    return connection;
+  };
+  const join = (node = 'invited-mac') =>
+    connect().call<TeamMethods['person.join']['result']>('person.join', {
+      name: 'Mina Park',
+      device_name: 'Invited Mac',
+      kind: 'mac',
+      node,
+      machine: node,
+      request_id: 'join',
+    });
+  const hello = (token: string, connection = connect()) => connection.call('hello', { client: 'test-device', protocol: PROTOCOL, token });
+  const member = second(daemon, net, { role: 'member', person });
+  t.after(() => member.close());
+  await member.start();
+  const pair = async (request: string, params: Record<string, unknown> = {}) => {
+    const host = '192.168.1.20';
+    const { code } = await member.call('device.pair', { host, request_id: request });
+    return connect(host).call<{ device: string; token: string; node: string | null }>('device.redeem', {
+      code,
+      name: 'Paired device',
+      request_id: request,
+      ...params,
+    });
+  };
+  return { owner, member, person, connect, join, hello, pair, advance: (ms: number) => (now += ms), seconds: () => Math.floor(now / 1000) };
+}
+
+const bareUnpaired = { code: 'refused', gate: 'unpaired', reason: 'not paired' };
+
+function expectUnpaired(hello: Promise<unknown>, fields: Record<string, unknown> = {}) {
+  return assert.rejects(hello, (error: Error) => {
+    assert.equal(error.message, 'refused');
+    assert.deepEqual({ ...error }, { ...bareUnpaired, ...fields });
+    return true;
+  });
+}
+
+test('device.revoke attributes the refused hello to the remover until the record expires', async (t) => {
+  const { owner, join, hello, advance, seconds } = await removalFixture(t);
+  const { device, token } = await join();
+  await hello(token);
+  await owner.call('device.revoke', { device, request_id: 'revoke' });
+  const at = seconds();
+  await owner.call('person.rename', { name: 'Alex Rivera', request_id: 'rename' });
+  await expectUnpaired(hello(token), { removed: true, by: 'Alex Park', at });
+  await expectUnpaired(hello('unknown'));
+  advance(30 * 24 * 60 * 60 * 1000);
+  await expectUnpaired(hello(token));
+});
+
+test('person.remove revokes every pairing and outstanding code of the removed member', async (t) => {
+  const { owner, member, person, connect, join, hello, seconds } = await removalFixture(t);
+  const first = await join();
+  const second = await join('another-mac');
+  const host = '192.168.1.20';
+  const { code } = await member.call('device.pair', { host, request_id: 'unused-code' });
+  await Promise.all([hello(first.token), hello(second.token)]);
+  await owner.call('person.remove', { person, request_id: 'remove' });
+  for (const token of [first.token, second.token]) await expectUnpaired(hello(token), { removed: true, by: 'Alex Park', at: seconds() });
+  assert.equal(
+    (await owner.call('devices.list', {})).devices.some((device) => device.person === person),
+    false,
+  );
+  await assert.rejects(connect(host).call('device.redeem', { code, name: 'Extra device', request_id: 'redeem' }), { gate: 'pairing_code' });
+});
+
+test('replacement, re-pairing and self-revocation only give a bare refusal for their old tokens', async (t) => {
+  const { owner, connect, join, hello, seconds } = await removalFixture(t);
+  const first = await join();
+  const replacement = await join();
+  await expectUnpaired(hello(first.token));
+  await owner.call('device.revoke', { device: replacement.device, request_id: 'revoke' });
+  await expectUnpaired(hello(replacement.token), { removed: true, by: 'Alex Park', at: seconds() });
+  const pairedAgain = await join();
+  await expectUnpaired(hello(replacement.token));
+  const member = connect();
+  await hello(pairedAgain.token, member);
+  await member.call('device.revoke', { device: pairedAgain.device, request_id: 'revoke-self' });
+  await expectUnpaired(hello(pairedAgain.token));
+});
+
+test('a member pairing by code clears a removed device it replaces', async (t) => {
+  const { owner, pair, hello, seconds } = await removalFixture(t);
+  const first = await pair('first-code');
+  await owner.call('device.revoke', { device: first.device, request_id: 'revoke' });
+  await expectUnpaired(hello(first.token), { removed: true, by: 'Alex Park', at: seconds() });
+  const next = await pair('next-code', { replaces: first.device });
+  await expectUnpaired(hello(first.token));
+  await hello(next.token);
+  const replacement = await pair('replacement-code', { replaces: next.device });
+  await expectUnpaired(hello(next.token));
+  await hello(replacement.token);
+});
+
+test('a code pairing clears a prior Mac removal by machine identity, even with a new node', async (t) => {
+  const { owner, pair, hello, connect, seconds } = await removalFixture(t);
+  const first = await pair('first-code', { kind: 'mac', node: 'old-node', machine: 'same-mac' });
+  await owner.call('device.revoke', { device: first.device, request_id: 'revoke' });
+  await pair('other-code', { kind: 'mac', node: 'old-node', machine: 'different-mac' });
+  await expectUnpaired(hello(first.token), { removed: true, by: 'Alex Park', at: seconds() });
+  const next = await pair('new-code', { kind: 'mac', node: 'new-node', machine: 'same-mac' });
+  await expectUnpaired(hello(first.token));
+  const previous = connect();
+  await hello(next.token, previous);
+  const rotated = await pair('rotate-code', { kind: 'mac', node: 'new-home', machine: 'same-mac' });
+  assert.equal(rotated.device, next.device);
+  assert.equal(rotated.node, next.node);
+  await previous.closed;
+  await expectUnpaired(hello(next.token));
+  await hello(rotated.token);
+});
+
+test('a code pairing retains a different Mac’s removal even when their previous relay registrations matched', async (t) => {
+  const { owner, join, pair, hello, seconds } = await removalFixture(t);
+  const removed = await join();
+  const active = await join('another-mac');
+  await owner.call('device.revoke', { device: removed.device, request_id: 'revoke' });
+  const rotated = await pair('rotate-code', { kind: 'mac', node: 'new-home', machine: 'another-mac' });
+  assert.equal(rotated.device, active.device);
+  await expectUnpaired(hello(removed.token), { removed: true, by: 'Alex Park', at: seconds() });
+});
 
 for (const { kind, providerName, name, displayName, handle } of [
   { kind: 'ios', name: '김민아', displayName: '김민아', handle: 'mina-k' },

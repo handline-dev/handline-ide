@@ -9,6 +9,8 @@ import { seatsOf } from '#src/usage-vendors.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAgentContext } from '#src/agentcontext.ts';
 import type { FakeAdmin } from '#src/admin.ts';
+import type { CoreHost } from '#src/core.ts';
+import { revokeDevice } from '#src/devicecalls.ts';
 import type { FakeAttachments } from '#src/attachments.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { FakeDocs } from '#src/docs.ts';
@@ -42,7 +44,7 @@ import type { FakeSetup } from '#src/setup.ts';
 import { FakeGithub } from '#src/github.ts';
 
 /** What the areas need of the daemon that hosts them. */
-export interface ModuleHost {
+export interface ModuleHost extends Pick<CoreHost, 'conns' | 'people'> {
   readonly sessions: Map<string, Session>;
   iso(): string;
   readonly knobs: Knobs;
@@ -220,6 +222,10 @@ const AREAS: Area[] = [
   },
   ({ d, c, method, p, ok }) => {
     if (!d.admin.owns(method)) return null;
+    if (method === 'device.revoke') {
+      revokeDevice(d, c, p.device);
+      return { value: ok('Revoked.') };
+    }
     const own = c.caller.kind === 'device' ? c.caller.device : undefined;
     // stats.outlook's budget reads each account's own fee.
     const value =
@@ -237,7 +243,6 @@ const AREAS: Area[] = [
               method === 'device.notices' ? { ...p, device: own } : method === 'devices.list' ? { ...p, asker: askerOf(c) } : p,
               ok,
             );
-    if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     if (method === 'device.rename') d.emit('devices', 'device.changed', { data: d.admin.deviceNamed(String(p.name).trim()) });
     if (method === 'device.rename') d.emit('nodes', 'nodes.changed');

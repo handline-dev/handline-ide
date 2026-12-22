@@ -1,18 +1,16 @@
 // The fake daemon's device writes: update, make master, rename, notices and revoke, on the devices and lent machines the admin surface keeps.
 import type { Device } from '@handline/contract';
+import type { Conn } from '#src/conn.ts';
+import type { CoreHost } from '#src/core.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import type { Lent } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
-import type { FakePairing } from '#src/pairing.ts';
-
 type Accepted = (said: string) => unknown;
 
-/** What the device writes change (the devices, their lent machines' nodes by device id, the pairing that forgets a revoked one) and
- * how they answer. */
+/** What the device writes change and how they answer. */
 export type DeviceHost = {
   devices: Device[];
   lent: Map<string, { node: string; row: Lent }>;
-  pairing: FakePairing;
   accepted: Accepted;
   /** device.update of the lent machine. */
   update: (n: { node: string; row: Lent }) => void;
@@ -20,7 +18,7 @@ export type DeviceHost = {
   updateMaster: () => void;
 };
 
-/** device.update, device.make_master, device.rename, device.notices (`device` is the caller's own) and device.revoke. */
+/** device.update, device.make_master, device.rename and device.notices (`device` is the caller's own). */
 export function deviceCall(host: DeviceHost, method: string, p: Record<string, unknown>): unknown {
   const { accepted } = host;
   switch (method) {
@@ -70,16 +68,31 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       dev.notices = { waiting: waiting ?? dev.notices?.waiting ?? true, replies: replies ?? dev.notices?.replies ?? true };
       return accepted('Saved.');
     }
-    case 'device.revoke':
-      if (!host.devices.some((d) => d.id === p.device)) throw badRequest('no such device', 'device');
-      host.pairing.forget(p.device);
-      host.lent.delete(String(p.device));
-      host.devices.splice(
-        host.devices.findIndex((d) => d.id === p.device),
-        1,
-      );
-      return accepted('Revoked.');
     default:
       throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
+  }
+}
+
+/** Revoke a person's active pairing and close its network connections. */
+export function revokeDevice(daemon: Pick<CoreHost, 'admin' | 'conns' | 'people' | 'emit'>, connection: Conn, device: unknown): void {
+  const person = connection.caller.key;
+  const paired = daemon.admin.device(String(device));
+  if (connection.role !== 'owner' && paired.person !== person)
+    throw refused({ gate: 'person', reason: 'a member revokes only their own devices' });
+  const name = daemon.people.list().people.find((row) => row.key === person)?.display_name ?? '';
+  daemon.admin.revoke(device, { person, name });
+  daemon.emit('devices', 'device.revoked', { data: { device } });
+  endDeviceConnections(daemon.conns, device, connection);
+}
+
+export function endDeviceConnections(connections: ReadonlySet<Conn>, device: unknown, replying?: Conn): void {
+  for (const old of connections) {
+    if (!old.network || old.caller.device !== device) continue;
+    old.paired = false;
+    old.role = 'anonymous';
+    old.topics = null;
+    if (old === replying)
+      setImmediate(() => old.transport.close()); // the reply has one more turn to go out
+    else old.transport.close();
   }
 }

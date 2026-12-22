@@ -55,7 +55,7 @@ export function joinPerson(daemon: CoreHost, connection: Conn, params: Record<st
     device.notices = (daemon.admin.device(previous.id) as { notices?: typeof device.notices }).notices ?? device.notices;
   }
   if (replaced) {
-    daemon.admin.call('device.revoke', { device: replaced }, () => ({}));
+    daemon.admin.revoke(replaced);
     daemon.emit('devices', 'device.revoked', { data: { device: replaced } });
   }
   const paired = daemon.admin.join(device);

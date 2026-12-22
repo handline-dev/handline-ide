@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import type { Device, NetworkAddress, Timestamp } from '@handline/contract';
 import { OWNER } from '#src/names.ts';
-import { badRequest, invalidParams, refused } from '#src/errors.ts';
+import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import { FakeSignIn } from '#src/signin.ts';
 
 /** The fake's self-made certificate's fingerprint. */
@@ -13,6 +13,7 @@ const LAN_IP = '192.168.1.20';
 export const TS_IP = '100.101.1.2';
 const TS_NAME = 'mac.tail1.ts.net';
 const TTL_S = 300;
+const REMOVAL_RETAIN_S = 30 * 24 * 60 * 60;
 /** What a signed-in master's link adds: its public key and a one-time relay ticket. */
 const RELAY_LINK = '&nk=' + 'k'.repeat(43) + '&tk=tk_fake';
 
@@ -29,17 +30,27 @@ const tailscale = (host: string) => host === TS_IP || host === TS_NAME;
 type Accepted = (said: string, extra: Record<string, unknown>) => unknown;
 
 /** A live code: the host its link names and the IP of its door ('' redeems through any), and the pairing device.paired names. */
-type Code = { host: string; ip: string; expires: number; pairing: string };
+type Code = { host: string; ip: string; expires: number; pairing: string; person: string; role?: Device['role'] };
 type Approval = { person: string; role: Device['role']; key?: string; recover?: string };
 type Registration = { id: string; node: string; machine: string };
 type PairedToken = {
   id: string;
+  node: string;
+  machine: string;
   name: string;
   person: string;
   role?: Device['role'];
   approval?: { key: string; node: string; used: boolean };
   registration?: Registration;
 };
+export type RemovalActor = { person: string; name: string };
+type Removal = { device: PairedToken; by: string; at: number };
+
+function sameMachine(first: Pick<PairedToken, 'node' | 'machine'>, second: Pick<PairedToken, 'node' | 'machine'>): boolean {
+  if (first.machine && first.machine === second.machine) return true;
+  const compatibleMachines = !first.machine || !second.machine;
+  return !!first.node && first.node === second.node && compatibleMachines;
+}
 
 export function pairingShape(p: Record<string, unknown>) {
   const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null;
@@ -54,6 +65,7 @@ export class FakePairing {
   here = '';
   private codes = new Map<string, Code>();
   private tokens = new Map<string, PairedToken>();
+  private removals = new Map<string, Removal>();
   /** The host each device was paired on, by device id. */
   private paired = new Map<string, string>();
 
@@ -67,19 +79,56 @@ export class FakePairing {
 
   /** A one-time code on no door, for a test or a dev link: it redeems through any. */
   issueCode(): string {
-    return this.code('', '', TTL_S).code;
+    return this.code({ host: '', ip: '', ttlS: TTL_S }).code;
   }
 
-  private code(host: string, ip: string, ttlS: number): { code: string; pairing: string; expires: number } {
+  private code({
+    host,
+    ip,
+    ttlS,
+    person = OWNER,
+    role,
+  }: {
+    host: string;
+    ip: string;
+    ttlS: number;
+    person?: string;
+    role?: Device['role'];
+  }) {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // the Go daemon's, so a code looks the same
     const code = Array.from(crypto.randomBytes(16), (b, i) => (i && i % 4 === 0 ? '-' : '') + alphabet[b % alphabet.length]).join('');
-    const c = { host, ip, expires: this.now().getTime() + ttlS * 1000, pairing: 'pair_' + crypto.randomBytes(6).toString('hex') };
+    const c = {
+      host,
+      ip,
+      expires: this.now().getTime() + ttlS * 1000,
+      pairing: 'pair_' + crypto.randomBytes(6).toString('hex'),
+      person,
+      role,
+    };
     this.codes.set(code, c);
     return { code, ...c };
   }
 
   knows(token: unknown): boolean {
     return typeof token === 'string' && this.tokens.has(token);
+  }
+
+  forgetCodesOf(person: string): void {
+    for (const [code, pairing] of this.codes) if (pairing.person === person) this.codes.delete(code);
+  }
+
+  unpaired(token: unknown) {
+    const removal = typeof token === 'string' ? this.removals.get(token) : undefined;
+    const current = removal && removal.at > this.removalCutoff();
+    return new Failure('refused', 'refused', {
+      gate: 'unpaired',
+      reason: 'not paired',
+      ...(current && { removed: true, by: removal.by, at: removal.at }),
+    });
+  }
+
+  private removalCutoff(): number {
+    return Math.floor(this.now().getTime() / 1000) - REMOVAL_RETAIN_S;
   }
 
   hello(token: unknown) {
@@ -110,10 +159,27 @@ export class FakePairing {
   }
 
   /** A revoked device names its host no more, and its token says hello no more. */
-  forget(device: unknown): void {
+  forget(device: unknown, remover?: RemovalActor): void {
     if (typeof device !== 'string') return;
     this.paired.delete(device);
-    for (const [t, d] of this.tokens) if (d.id === device) this.tokens.delete(t);
+    for (const [token, paired] of this.tokens) {
+      if (paired.id !== device) continue;
+      if (remover && remover.person !== paired.person) {
+        this.removals.set(token, { device: paired, by: remover.name, at: Math.floor(this.now().getTime() / 1000) });
+      }
+      this.tokens.delete(token);
+    }
+    const cutoff = this.removalCutoff();
+    for (const [token, removal] of this.removals) if (removal.at <= cutoff) this.removals.delete(token);
+  }
+
+  /** A new proof for the same device makes the old removal irrelevant. */
+  private clearRemoval(paired: Pick<PairedToken, 'id' | 'person' | 'node' | 'machine' | 'registration'>, replaces: unknown): void {
+    for (const [token, { device }] of this.removals) {
+      const sameAccountDevice = paired.registration && paired.registration.id === device.registration?.id;
+      const sameDevice = (paired.id === device.id || replaces === device.id) && paired.person === device.person;
+      if (sameDevice || sameAccountDevice || sameMachine(paired, device)) this.removals.delete(token);
+    }
   }
 
   /** connection.addresses' rows: with network_addresses unset (null) a host listens while a live code or a paired device names it, the
@@ -138,7 +204,21 @@ export class FakePairing {
   /** host, one of connection.addresses, names that address's door in place of the pick (the Tailscale name), which opens for it while
    * network_addresses is unset; one not listed, or with network_addresses set one not served, is refused. ttl_s, 1 to 600 seconds, is
    * the code's life, 300 when absent, as the daemon takes it. */
-  pair({ accepted, host, chosen, ttl }: { accepted: Accepted; host: unknown; chosen: string[] | null; ttl?: unknown }): unknown {
+  pair({
+    accepted,
+    host,
+    chosen,
+    ttl,
+    person,
+    role,
+  }: {
+    accepted: Accepted;
+    host: unknown;
+    chosen: string[] | null;
+    ttl?: unknown;
+    person: string;
+    role?: Device['role'];
+  }): unknown {
     let ttlS = TTL_S;
     if (ttl !== undefined) {
       if (typeof ttl !== 'number' || !Number.isInteger(ttl) || ttl < 1 || ttl > 600)
@@ -154,7 +234,8 @@ export class FakePairing {
       // a self-made certificate on Wi-Fi rides with its fingerprint; the Tailscale IP is named by its MagicDNS name, as the daemon does
       if (a.kind === 'lan' || a.kind === 'mdns') door = { host, scheme: 'https', fp: FAKE_FP };
     }
-    const c = this.code(door.host, ADDRESSES.find((x) => x.host === door.host)!.ip, ttlS);
+    const ip = ADDRESSES.find((address) => address.host === door.host)!.ip;
+    const c = this.code({ host: door.host, ip, ttlS, person, role });
     const relay = this.signin.signedIn;
     return accepted('Pairing code made.', {
       code: c.code,
@@ -176,31 +257,45 @@ export class FakePairing {
   ) {
     if (typeof p.code !== 'string') throw badRequest('code is a string', 'code');
     if (typeof p.name !== 'string' || p.name === '') throw badRequest("name is the device's name, a string", 'name');
-    const { kind, node } = pairingShape(p);
+    const { kind, node: requestedNode } = pairingShape(p);
     const key = p.code.trim().toUpperCase();
     const c = this.codes.get(key);
     if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
       throw refused({ gate: 'pairing_code', reason: 'This link is no longer valid: make a new one on the other Mac (Connect a device)' });
     this.codes.delete(key);
     const token = 'hld_' + crypto.randomBytes(32).toString('hex');
-    const id = approval?.recover ?? 'dev_' + crypto.randomBytes(6).toString('hex');
-    const previous = approval?.recover ? [...this.tokens.values()].find((device) => device.id === id) : undefined;
-    if (approval?.recover) this.forget(id);
-    const person = approval?.person ?? OWNER;
+    const person = approval?.person ?? c.person;
+    const machine = requestedNode && typeof p.machine === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(p.machine) ? p.machine : '';
+    const current = [...this.tokens.values()].filter((device) => device.person === person);
+    const previous = approval
+      ? current.find((device) => device.id === approval.recover)
+      : current.find((device) => sameMachine({ node: requestedNode, machine }, device));
+    const id = previous?.id ?? approval?.recover ?? 'dev_' + crypto.randomBytes(6).toString('hex');
+    if (previous || approval?.recover) this.forget(id);
+    const replaced = previous ? undefined : current.find((device) => device.id === p.replaces && !device.node)?.id;
+    if (replaced) this.forget(replaced);
     const name = previous?.name ?? p.name;
-    this.tokens.set(token, {
+    const node = previous?.node || requestedNode;
+    const paired: PairedToken = {
       id,
+      node,
+      machine: registration?.machine || machine || previous?.machine || '',
       name,
       person,
-      role: approval?.role,
+      role: approval?.role ?? c.role,
       approval: approval?.key ? { key: approval.key, node, used: false } : undefined,
-      registration,
-    });
+      registration: registration ?? previous?.registration,
+    };
+    this.clearRemoval(
+      { id, person, node: requestedNode, machine: registration?.machine || machine, registration },
+      previous ? undefined : p.replaces,
+    );
+    this.tokens.set(token, paired);
     if (c.host) this.paired.set(id, c.host);
     const device: Device = {
       id,
       name,
-      role: approval?.role ?? 'owner',
+      role: paired.role ?? 'owner',
       person,
       created: at,
       last_seen: null,
@@ -209,6 +304,6 @@ export class FakePairing {
       kind,
       notices: { waiting: true, replies: true },
     };
-    return { token, device, pairing: c.pairing, node: node || null };
+    return { token, device, pairing: c.pairing, node: node || null, replaced, rotated: previous?.id };
   }
 }
