@@ -108,12 +108,13 @@ function ProposalItem({ p, listed, gone }: Asked) {
   const note = useProposalNote(listed ?? p);
   // While it waits it is as the daemon has it now; once answered it stays as it was asked.
   const shown = listed?.state === 'open' ? listed : p;
-  let bar: ReactNode = <ProposalBar id={shown.id} worktrees={picked} place={shown.hang?.place} />;
+  const body = !listed && !gone && shown.kind === 'preferences' ? { ...shown, changes: undefined } : shown;
+  let bar: ReactNode = <ProposalBar id={shown.id} kind={shown.kind} worktrees={picked} place={shown.hang?.place} />;
   if (end) bar = <EndedBar icon={PROPOSAL_ICON[end.mark]} said={end.word} />;
   else if (gone && !listed) bar = <GoneBar />;
   return (
     <Whole bar={bar}>
-      <ProposalAsk p={shown} worktrees={picked} pick={end ? undefined : setPicked} note={note} />
+      <ProposalAsk p={body} worktrees={picked} pick={end ? undefined : setPicked} note={note} />
     </Whole>
   );
 }

@@ -224,9 +224,9 @@ function Step(p: {
 
 /** Deny, and Allow or Run, each held to add words; a refusal is said. `flush`: inside content that has its own margins. `place`: where the
  *  screen says a thing will hang. */
-export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boolean; place?: HangPlace }) {
-  const { id, worktrees, flush = false, place } = b;
-  const { listed, asked, changed, noPlace, unread, answer, keptNote } = useProposalAnswer(id);
+export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees: Worktrees; flush?: boolean; place?: HangPlace }) {
+  const { id, kind, worktrees, flush = false, place } = b;
+  const { listed, asked, changed, noPlace, unread, reviewUnread, answer, keptNote } = useProposalAnswer(id, kind);
   const [pressed, setPressed] = useState<'approve' | 'reject' | null>(null);
   const [held, setHeld] = useState<{ decision: 'approve' | 'reject'; subject?: string } | null>(null);
   const run = listed?.kind === 'run';
@@ -242,9 +242,10 @@ export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boole
   };
   const busy = asked ?? pressed;
   const cannotAllow = changed || noPlace || unread;
-  // An Allow is for what was on the screen as he held it: another text, or one not here, brings the buttons back.
+  // An Allow or a preferences answer is for the text shown when the button was held.
   const stale = cannotAllow || held?.subject !== listed?.subject;
-  const writing = held?.decision === 'approve' && stale ? null : held?.decision;
+  const needsSameText = held?.decision === 'approve' || (listed?.kind ?? kind) === 'preferences';
+  const writing = reviewUnread || (needsSameText && stale) ? null : held?.decision;
   if (writing) {
     const { label, icon } = writing === 'approve' ? allow : deny;
     return (
@@ -268,9 +269,9 @@ export function ProposalBar(b: { id: number; worktrees: Worktrees; flush?: boole
       <Button
         {...deny}
         busy={busy === 'reject'}
-        disabled={!!busy}
+        disabled={!!busy || reviewUnread}
         onPress={() => void press('reject')}
-        onHold={() => setHeld({ decision: 'reject' })}
+        onHold={() => setHeld({ decision: 'reject', subject: listed?.subject })}
         style={s.fill}
       />
       <Button

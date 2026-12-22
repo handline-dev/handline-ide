@@ -55,6 +55,7 @@ export class FakeProposals {
       ...p,
     };
     full.subject ||= digest(full);
+    if (full.kind === 'preferences' && !full.changes) full.changes = [{ kind: 'preferences', agent: full.agent, diff: full.diff }];
     this.proposals.push(full);
     this.emitProposal('proposal.raised', this.view(full));
     const id = String(full.id);
@@ -67,6 +68,7 @@ export class FakeProposals {
       title: full.title,
       since: full.created,
     };
+    const notice = full.state === 'open' ? proposalNotice(full) : undefined;
     this.host.emit('for_you', 'for_you.opened', {
       recipient: preferenceRecipient(full),
       title: full.title,
@@ -74,7 +76,7 @@ export class FakeProposals {
         kind: 'proposal',
         id,
         item,
-        ...(full.state === 'open' && { notice: proposalNotice(full) }),
+        ...(notice && (notice.kind !== 'review' || this.host.reviewNotices()) && { notice }),
         // After startup, carryRequests fills in the count from Requests.
         ...(seedNoticeCount !== undefined && { count: seedNoticeCount }),
       },

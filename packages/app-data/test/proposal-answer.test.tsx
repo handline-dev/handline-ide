@@ -110,6 +110,40 @@ it('a prompt change is not to be allowed until its new text is read, and a read 
   expect(v.get()).toMatchObject({ unread: false, any: false });
 });
 
+it('a preferences review takes neither answer until its listed changes are available', async () => {
+  const summary = { id: 4, kind: 'preferences', subject: 's1', state: 'open', diff: 'Replace two preferences.' };
+  let proposals: object[] = [];
+  const stub = stubClient((method) => (method === 'proposal.list' ? { proposals } : {}));
+  const v = probe(() => {
+    const answer = useProposalAnswer(4, 'preferences');
+    return { ...answer, ...useProposalText(answer.listed) };
+  });
+  await mount(openStore(stub), v.node);
+  await until(() => stub.count('proposal.list') > 0, 'the first read');
+  const answerBoth = async () => {
+    await act(() => v.get().answer('approve'));
+    await act(() => v.get().answer('reject', { note: 'Keep these' }));
+  };
+  expect(v.get().reviewUnread).toBe(true);
+  await answerBoth();
+
+  proposals = [summary];
+  await act(async () => v.get().retry());
+  await until(() => v.get().text === 'failed', 'the summary without changes');
+  expect(v.get()).toMatchObject({ unread: true, reviewUnread: true });
+  await answerBoth();
+  expect(stub.count('proposal.decide')).toBe(0);
+
+  proposals = [
+    { ...summary, changes: [{ kind: 'preferences', agent: 'p2', diff: 'Replace “Use short labels” with “Keep labels brief”.' }] },
+  ];
+  await act(async () => v.get().retry());
+  await until(() => v.get().text === 'read', 'the complete review');
+  expect(v.get()).toMatchObject({ unread: false, reviewUnread: false });
+  await answerBoth();
+  expect(stub.count('proposal.decide')).toBe(2);
+});
+
 it('the words that went with an answer show from the press, then as the daemon kept them', async () => {
   let take = (_: object) => {};
   const kept = { id: 4, kind: 'add', subject: 's1', state: 'open' };

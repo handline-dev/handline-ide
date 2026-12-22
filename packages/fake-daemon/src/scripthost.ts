@@ -1,5 +1,6 @@
 // What the scripted sessions reach of the daemon that hosts them: its clock, its events and the connections watching a terminal.
 import type { Actor, Timestamp, Topic } from '@handline/contract';
+import type { FakeAdmin } from '#src/admin.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { Conn } from '#src/conn.ts';
 import type { Host } from '#src/scriptcore.ts';
@@ -13,6 +14,7 @@ interface Hub {
   readonly tasks: Host['tasks'];
   readonly context: Host['context'];
   readonly offices: { hangAllowed: Host['hang']; hangPreview: Host['previewHang'] };
+  readonly admin: Pick<FakeAdmin, 'settings'>;
   iso(): Timestamp;
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; title?: string; data?: Record<string, unknown> }): void;
   notify(c: Conn, method: string, params: unknown): void;
@@ -25,6 +27,7 @@ export const scriptHost = (d: Hub): Host => ({
   context: d.context,
   hang: (p, place) => d.offices.hangAllowed(p, place),
   previewHang: (p) => d.offices.hangPreview(p),
+  reviewNotices: () => d.admin.settings().values.push_review !== false,
   emit: (topic, type, f) => d.emit(topic, type, f),
   sessions: () => d.sessions,
   moved: (s, from) => d.chat.stateMoved(s.fx.name, from, s.state),

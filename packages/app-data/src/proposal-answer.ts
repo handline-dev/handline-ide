@@ -23,9 +23,11 @@ type Decision = 'approve' | 'reject';
 /** An answer's words by what they answer, until it is taken. */
 const notes = new Map<string, string>();
 
-/** A prompt change whose new text is not here: its event leaves the changes out until the list is read again. A bundle may hold one. */
-const textMissing = (p: Proposal) =>
-  (p.kind === 'context' || p.kind === 'bundle') && (!p.changes || p.changes.some((c) => c.kind === 'context' && c.after == null));
+/** Proposal events omit changes until the list is read again. A bundle may hold a prompt change. */
+function textMissing(p: Proposal): boolean {
+  if (p.kind === 'preferences') return !p.changes?.some((change) => change.kind === 'preferences' && change.diff.trim());
+  return (p.kind === 'context' || p.kind === 'bundle') && (!p.changes || p.changes.some((c) => c.kind === 'context' && c.after == null));
+}
 
 /** Whether what proposal `p` changes can be read yet; `failed`: the read ended without it, and `retry` asks again. */
 export function useProposalText(p: Proposal | undefined): { text: 'read' | 'reading' | 'failed'; retry: () => void } {
@@ -58,12 +60,13 @@ export function useProposalNote(p: Proposal | undefined): string | undefined {
 /** The answers of proposal `id`. An Allow names the subject the list showed; one refused as changed since leaves `changed` set until it is
  * opened and read. `noPlace` (a thing to hang has no free place) and `unread` (what it changes is not here yet) also hold Allow back.
  * `asked` is an answer given anywhere, until the list shows it. `keptNote` gives the words of a refused answer. */
-export function useProposalAnswer(id: number) {
+export function useProposalAnswer(id: number, shownKind?: Proposal['kind']) {
   const { daemon } = useData();
   const keyOf = (decision: Decision) => `${daemon}:${id}:${decision}`;
   const decide = useWrite('proposal.decide');
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
   const unread = useProposalText(listed).text !== 'read';
+  const reviewUnread = (listed?.kind ?? shownKind) === 'preferences' && (!listed || unread);
   const [changed, setChanged] = useState(false);
   const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
   const noPlace = !!listed?.hang?.place_error;
@@ -73,6 +76,7 @@ export function useProposalAnswer(id: number) {
     decision: Decision,
     { worktrees = {}, place, note }: { worktrees?: Record<string, 'save' | 'force'>; place?: HangPlace; note?: string } = {},
   ): Promise<AnswerEnd> => {
+    if (reviewUnread) return { end: 'refused', said: null, onStep: false };
     if (note !== undefined) notes.set(keyOf(decision), note); // until it is taken: a refusal gives the words back, an emptied box none
     const allow = decision === 'approve';
     const subject = listed?.subject;
@@ -98,5 +102,5 @@ export function useProposalAnswer(id: number) {
       return { end: 'refused', said: isSettled(e) ? null : sentence(f), onStep: f.kind === 'refused' && !f.gate };
     }
   };
-  return { listed, asked, changed, noPlace, unread, answer, keptNote: (decision: Decision) => notes.get(keyOf(decision)) };
+  return { listed, asked, changed, noPlace, unread, reviewUnread, answer, keptNote: (decision: Decision) => notes.get(keyOf(decision)) };
 }
