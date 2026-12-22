@@ -99,3 +99,9 @@ describe('the lights after dark', () => {
     expect(packed[0]).toBe(-5);
   });
 });
+
+describe('a room with no blocks', () => {
+  it('has an empty geometry', () => {
+    expect(geometryOf({ blocks: [], w: 4, d: 4 }).attributes).toEqual({});
+  });
+});

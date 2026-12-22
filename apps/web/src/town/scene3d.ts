@@ -249,7 +249,8 @@ export function geometryOf(room: Pick<Room, 'blocks' | 'w' | 'd'>, doors: Hinged
     g.deleteAttribute('uv');
     return g;
   });
-  const merged = mergeGeometries(parts) ?? new THREE.BufferGeometry();
+  // None to merge (a room with nothing in it) reads parts[0] in three and throws; it is an empty geometry.
+  const merged = (parts.length ? mergeGeometries(parts) : null) ?? new THREE.BufferGeometry();
   for (const g of parts) g.dispose();
   const attributes: Geometry['attributes'] = {};
   for (const [name, a] of Object.entries(merged.attributes)) attributes[name] = { array: a.array as Float32Array, size: a.itemSize };
