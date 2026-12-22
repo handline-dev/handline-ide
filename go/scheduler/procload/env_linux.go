@@ -21,3 +21,11 @@ func envOf(pid int) (ProcEnv, bool) {
 	}
 	return ProcEnv{Agent: envFrom(buf, agentEnv), Home: envFrom(buf, homeEnv)}, true
 }
+
+func processEnvValue(pid int, name string) (string, bool) {
+	buf, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
+	if err != nil {
+		return "", false
+	}
+	return envFrom(buf, name), true
+}

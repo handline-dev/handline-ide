@@ -28,11 +28,7 @@ func (x *machine) Start(node, account, vendor string) (Login, error) {
 	if x.refuse != nil {
 		return Login{}, x.refuse
 	}
-	dir, err := team.AccountConfigDir(x.m.Home, account)
-	if err != nil {
-		return Login{}, err
-	}
-	return x.m.StartIn(account, vendor, dir)
+	return x.m.StartIn(account, vendor)
 }
 
 func (x *machine) Code(_, id, code string) error { x.note("code"); return x.m.SendCode(id, code) }
@@ -50,7 +46,11 @@ func (x *machine) State(_, id string) (Login, error) {
 	return Login{ID: id, State: l.State, Reason: l.Reason}, nil
 }
 
-func (x *machine) calls() string { x.mu.Lock(); defer x.mu.Unlock(); return strings.Join(x.asked, ", ") }
+func (x *machine) calls() string {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return strings.Join(x.asked, ", ")
+}
 
 func remoteRig(t *testing.T, script string) (*rig, *machine) {
 	r := newRig(t, script)

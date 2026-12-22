@@ -185,7 +185,7 @@ func AccountConfigDir(home, acct string) (string, error) {
 		// a login kept in one file (codex's auth.json) is not keyed by its folder's path: the run links it into the scratch home's own
 	}
 	accountDir := paths.AccountDir(home, acct)
-	if config := promotedLogin(home, accountDir); config != "" {
+	if config := loginConfig(home, accountDir); config != "" {
 		return config, nil
 	}
 	return filepath.Join(accountDir, ConfigDirName(v)), nil

@@ -63,7 +63,12 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 		if run == nil {
 			run = team.RunLogout
 		}
-		err = accts.LogOutHere(acct, run)
+		logout := func() error { return accts.LogOutHere(acct, run) }
+		if e.Logins != nil {
+			err = e.Logins.LogOutLocal(acct, logout)
+		} else {
+			err = logout()
+		}
 	} else {
 		err = e.LogOutOn(node, acct)
 	}

@@ -336,6 +336,12 @@ func Start(cfg Config) (*Runner, error) {
 	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
 	go r.heartbeats()
+	durableLogins := r.logins()
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		durableLogins.RetireLoop(r.stop, func() []string { return AccountFolders(cfg.AccountsHome) }, procload.ConfigInUse)
+	}()
 	go r.meter()
 	go r.keepLinked()
 	go r.mirror()
@@ -1175,7 +1181,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	env := homefiles.Strings(logins(got["env"]))
 	env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, runnerHookBin+"=") })
 	env = append(env, runnerHookBin+"="+r.cfg.HL)
-	argv := logins(got["argv"])
+	argv := r.useCurrentLogin(env, logins(got["argv"]))
 	if local, _ := got["binary_local"].(bool); local {
 		if translated, ok := argv.([]any); ok && len(translated) != 0 {
 			translated[0] = got["argv"].([]any)[0]
@@ -1232,6 +1238,22 @@ func launchCLIs() map[string]map[string]string {
 		clis[vendor] = cli
 	}
 	return clis
+}
+
+// useCurrentLogin updates a launch prepared from an older runner heartbeat.
+func (r *Runner) useCurrentLogin(env []string, argv any) any {
+	const codexVendor = "codex"
+	for _, vendor := range []string{team.DefaultVendor, codexVendor} {
+		key := team.ConfigDirEnv(vendor) + "="
+		for index, entry := range env {
+			if previous, ok := strings.CutPrefix(entry, key); ok {
+				current := team.CurrentLoginForLaunch(r.cfg.AccountsHome, vendor, previous)
+				env[index] = key + current
+				argv = homefiles.Swap(argv, previous, current)
+			}
+		}
+	}
+	return argv
 }
 
 func (r *Runner) setupSharedLaunch(out map[string]any, env []string, agent, cwd, vendor, config string) {

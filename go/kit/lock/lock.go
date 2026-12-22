@@ -32,6 +32,9 @@ type Hold struct{ f *os.File }
 // Release lets the hold go.
 func (h *Hold) Release() {
 	if h != nil && h.f != nil {
+		// A just-forked child can still hold a reference to the descriptor.
+		// Release the lock now even if the final close happens later.
+		_ = unix.Flock(int(h.f.Fd()), unix.LOCK_UN)
 		h.f.Close()
 		h.f = nil
 	}

@@ -23,6 +23,9 @@ func KeepPromotedLogin(home, folder, config string) error {
 	if CheckVendor(vendor) != nil || filepath.Base(config) != ConfigDirName(vendor) {
 		return nil
 	}
+	if ownsLoginConfig(dir, vendor, loginConfig(home, dir)) {
+		return nil // a reauthentication on the restored board already replaced the runner login
+	}
 	// A retry after an interrupted promotion can reuse the metadata folder.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -32,19 +35,33 @@ func KeepPromotedLogin(home, folder, config string) error {
 			return err
 		}
 	}
-	store := protected.New(home)
-	if err := store.Ensure(sessiontoken.RelayNS); err != nil {
-		return err
-	}
-	return store.Put(sessiontoken.RelayNS, promotedLoginPrefix+folder, config)
+	return keepLoginConfig(home, dir, config)
 }
 
-func promotedLogin(home, accountDir string) string {
-	if filepath.Dir(accountDir) != paths.AccountsDir(home) {
+// loginConfigName keeps the original protected entry for registered accounts.
+// Runner-created accounts live in a separate, unregistered directory.
+func loginConfigName(home, accountDir string) string {
+	root := paths.AccountsDir(home)
+	switch filepath.Dir(accountDir) {
+	case root:
+		return promotedLoginPrefix + filepath.Base(accountDir)
+	case filepath.Join(root, paths.Unregistered):
+		return promotedLoginPrefix + "." + filepath.Base(accountDir)
+	default:
 		return ""
 	}
-	folder := filepath.Base(accountDir)
-	config, _ := protected.New(home).Get(sessiontoken.RelayNS, promotedLoginPrefix+folder)
+}
+
+func keepLoginConfig(home, accountDir, config string) error {
+	return protected.New(home).Put(sessiontoken.RelayNS, loginConfigName(home, accountDir), config)
+}
+
+func loginConfig(home, accountDir string) string {
+	name := loginConfigName(home, accountDir)
+	if name == "" {
+		return ""
+	}
+	config, _ := protected.New(home).Get(sessiontoken.RelayNS, name)
 	if strings.HasPrefix(config, paths.AccountsDir(home)+string(filepath.Separator)) {
 		return config
 	}

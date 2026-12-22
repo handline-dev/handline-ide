@@ -79,23 +79,11 @@ func (r *Runner) startLogin(m *weblogin.Manager, account string, f loginFor) (an
 			return nil, rpc.Refused("the account's folder cannot be marked as the main computer's here", "state", "")
 		}
 	}
-	dir, err := team.AccountConfigDir(r.cfg.AccountsHome, account)
-	if err != nil {
-		return nil, rpc.Refused(err.Error(), "state", "")
+	// A login here the master no longer knows about must finish before another child can use its account.
+	if !cancelRunning(m, account) {
+		return nil, rpc.Refused("the previous login is still stopping", "state", "")
 	}
-	if vendor == "codex" {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return nil, rpc.Refused("the account's config folder cannot be made here", "state", "")
-		}
-		target := filepath.Join(r.cfg.AccountsHome, "shared", ".codex", "hooks.json")
-		if err := linkCodexHooks(target, dir); err != nil {
-			return nil, rpc.Refused("the account's Codex hooks could not be linked here", "state", "")
-		}
-	}
-	// The master starts one only when it has none for the account: one still running here is a login it lost (it restarted, or the
-	// answer to its start never came), which would refuse this one until it timed out.
-	cancelRunning(m, account)
-	l, err := m.StartIn(account, vendor, dir)
+	l, err := m.StartIn(account, vendor)
 	if err != nil {
 		return loginAnswer(err)
 	}
@@ -107,10 +95,15 @@ func (r *Runner) startLogin(m *weblogin.Manager, account string, f loginFor) (an
 }
 
 // cancelRunning cancels account's login here when one still runs.
-func cancelRunning(m *weblogin.Manager, account string) {
-	if old := m.Of(account); old != nil && (old.State == weblogin.Waiting || old.State == weblogin.CodeSent) {
+func cancelRunning(m *weblogin.Manager, account string) bool {
+	old := m.Of(account)
+	if old == nil {
+		return true
+	}
+	if old.State == weblogin.Waiting || old.State == weblogin.CodeSent {
 		_ = m.Cancel(old.ID)
 	}
+	return m.Settle(old.ID)
 }
 
 // logout logs out the account folder a login the master started made here, with the vendor's own logout, and deletes it; the heartbeat
@@ -119,14 +112,17 @@ func (r *Runner) logout(folder string) (any, error) {
 	if folder == "" || strings.Contains(folder, "/") || strings.HasPrefix(folder, ".") {
 		return nil, rpc.BadRequestError("account is a name", "account", rpc.InvalidParams)
 	}
-	if m := r.logins(); m != nil {
-		cancelRunning(m, folder) // it would log in again in the folder deleted
-	}
 	run := r.runLogout
 	if run == nil {
 		run = team.RunLogout
 	}
-	err := (team.Accounts{Home: r.cfg.AccountsHome}).LogOutFolder(folder, run)
+	logout := func() error { return (team.Accounts{Home: r.cfg.AccountsHome}).LogOutFolder(folder, run) }
+	var err error
+	if m := r.logins(); m != nil {
+		err = m.LogOutLocal(folder, logout)
+	} else {
+		err = logout()
+	}
 	if errors.Is(err, team.ErrNotMasterLogin) { // this machine's own login, or gone: nothing of the master's to log out
 		return map[string]any{"accepted": true, "left": true}, nil
 	}
@@ -162,7 +158,7 @@ func (r *Runner) logins() *weblogin.Manager {
 		return nil
 	}
 	if r.loginMgr == nil {
-		r.loginMgr = &weblogin.Manager{Home: r.cfg.AccountsHome, Log: r.cfg.Log, Changed: func(account string, l weblogin.Login) {
+		r.loginMgr = &weblogin.Manager{Home: r.cfg.AccountsHome, Log: r.cfg.Log, Logout: r.runLogout, Changed: func(account string, l weblogin.Login) {
 			if l.State == weblogin.Done {
 				r.meters.noteLogin(account, loginGood, time.Now())
 			}

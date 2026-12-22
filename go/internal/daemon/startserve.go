@@ -331,6 +331,11 @@ func (d *Daemon) runLoops() {
 	d.wg.Add(1)
 	go d.healthLoop()
 	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.logins.RetireLoop(d.stop, func() []string { return paths.ListAccounts(d.cfg.Home) }, procload.ConfigInUse)
+	}()
+	d.wg.Add(1)
 	go d.looksLoop()
 	d.wg.Add(1)
 	go d.promptSweepLoop()

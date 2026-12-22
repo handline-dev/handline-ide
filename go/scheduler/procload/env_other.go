@@ -6,3 +6,5 @@ package procload
 func envOf(pid int) (ProcEnv, bool) { return ProcEnv{}, false }
 
 func readExecutables(rows []Raw) {}
+
+func processEnvValue(int, string) (string, bool) { return "", false }

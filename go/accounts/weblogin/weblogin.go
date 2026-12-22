@@ -5,24 +5,19 @@
 package weblogin
 
 import (
-	"bufio"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
-	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // The login states the accounts topic reports.
@@ -80,6 +75,8 @@ type Manager struct {
 	Wait func(time.Duration) <-chan time.Time
 	// Lookup finds the login command; nil is exec.LookPath.
 	Lookup func(name string) (string, error)
+	// Logout runs the vendor's own logout while disposing of an unused candidate. Nil uses team.RunLogout.
+	Logout func([]string, map[string]string) int
 	// Changed is told the account whose login state moved, after it moved, and the login as it was left by that move (no URL): what is
 	// announced is the state the move made, not whatever the login is by the time the announcement is made; nil is none. Calls may overlap
 	// and arrive out of order: Login.Seq says which move came first.
@@ -89,30 +86,36 @@ type Manager struct {
 	// Log is told each login's end in one line, never its URL or code; nil logs nothing.
 	Log func(format string, args ...any)
 
-	mu      sync.Mutex
-	byID    map[string]*run
-	byAcct  map[string]*run
-	closing bool
-	seq     uint64          // the last move's number, taken under mu
-	unused  map[string]bool // the accounts Added with no login of theirs ended done since
+	mu         sync.Mutex
+	byID       map[string]*run
+	byAcct     map[string]*run
+	loggingOut map[string]bool
+	closing    bool
+	seq        uint64          // the last move's number, taken under mu
+	unused     map[string]bool // the accounts Added with no login of theirs ended done since
 }
 
 type run struct {
-	id, account string
-	node        string // the machine the login runs on, "" for this one
-	remoteID    string // its id there
-	state, url  string
-	givesCode   bool     // a device login: it prints a code to type at its URL and takes none back
-	opensPage   bool     // the CLI opens its own sign-in page here, which comes back to it by itself
-	deviceCode  string   // that code while waiting
-	reason      string   // why it failed, once it has
-	out, errs   lastLine // the last line the child printed on stdout, on stderr
-	cmd         *exec.Cmd
-	stdin       io.Writer     // the child's, kept open for the code and closed when the child is reaped
-	pid         int           // the child's, once started; it leads its own process group
-	reaped      bool          // the child has been waited for: its number is free and is never signalled again
-	killing     bool          // a kill asks again until the child is reaped
-	ended       chan struct{} // closed once the child is reaped
+	id, account   string
+	vendor        string
+	candidate     *team.LoginCandidate
+	releaseConfig func()
+	previous      string
+	promoted      bool   // the candidate became the active config
+	node          string // the machine the login runs on, "" for this one
+	remoteID      string // its id there
+	state, url    string
+	givesCode     bool     // a device login: it prints a code to type at its URL and takes none back
+	opensPage     bool     // the CLI opens its own sign-in page here, which comes back to it by itself
+	deviceCode    string   // that code while waiting
+	reason        string   // why it failed, once it has
+	out, errs     lastLine // the last line the child printed on stdout, on stderr
+	cmd           *exec.Cmd
+	stdin         io.Writer     // the child's, kept open for the code and closed when the child is reaped
+	pid           int           // the child's, once started; it leads its own process group
+	reaped        bool          // the child has been waited for: its number is free and is never signalled again
+	killing       bool          // a kill asks again until the child is reaped
+	ended         chan struct{} // closed once the child is reaped
 }
 
 func (m *Manager) wait(d time.Duration) <-chan time.Time {
@@ -120,15 +123,6 @@ func (m *Manager) wait(d time.Duration) <-chan time.Time {
 		return m.Wait(d)
 	}
 	return time.After(d)
-}
-
-// childEnv is the whole environment the child gets: the path, the home, the user's name (agent.UserName) and the account's config directory.
-func childEnv(vendor, configDir string) []string {
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), team.ConfigDirEnv(vendor) + "=" + configDir}
-	if u := agent.UserName(); u != "" {
-		env = append(env, "USER="+u, "LOGNAME="+u)
-	}
-	return env
 }
 
 // Start begins a login on the account on this machine and answers it once the child has printed its URL.
@@ -146,16 +140,11 @@ func (m *Manager) StartOn(account, node string) (Login, error) {
 	if node != "" && node != m.Self {
 		return m.startRemote(account, node, vendor)
 	}
-	dir, err := team.AccountConfigDir(m.Home, account)
-	if err != nil {
-		return Login{}, &Refusal{err.Error()}
-	}
-	return m.StartIn(account, vendor, dir)
+	return m.StartIn(account, vendor)
 }
 
-// StartIn begins a login on account in its config folder dir, as Start does on this machine; a runner, which keeps no account rows,
-// starts the logins its master asks for this way.
-func (m *Manager) StartIn(account, vendor, dir string) (Login, error) {
+// StartIn begins a login on this machine, also for the runner's unregistered account folders.
+func (m *Manager) StartIn(account, vendor string) (Login, error) {
 	argv, ok := team.WebLoginArgv(vendor)
 	if !ok {
 		return Login{}, &Refusal{fmt.Sprintf("a web login is not available for the %s vendor", vendor)}
@@ -168,24 +157,32 @@ func (m *Manager) StartIn(account, vendor, dir string) (Login, error) {
 	if err != nil {
 		return Login{}, &Refusal{argv[0] + " is not installed"}
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return Login{}, &Refusal{"the account's config directory cannot be made"}
+	r := &run{id: newID(), account: account, vendor: vendor, state: Waiting,
+		givesCode: team.WebLoginGivesCode(vendor), opensPage: team.WebLoginOpensBrowser(vendor), ended: make(chan struct{})}
+	if err := m.register(r); err != nil {
+		return Login{}, err
 	}
-
-	r := &run{id: newID(), account: account, state: Waiting, givesCode: team.WebLoginGivesCode(vendor), opensPage: team.WebLoginOpensBrowser(vendor), ended: make(chan struct{})}
+	launched := false
+	defer func() {
+		if !launched {
+			m.finishLocal(r)
+		}
+	}()
+	dir, err := m.prepareConfig(r)
+	if err != nil {
+		m.end(r, Failed, err.Error())
+		return Login{}, &Refusal{err.Error()}
+	}
 	r.cmd = exec.Command(bin, argv[1:]...)
 	r.cmd.Env = childEnv(vendor, dir)
 	r.cmd.Dir = dir
 	r.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := m.register(r); err != nil {
-		return Login{}, err
-	}
-
 	said, err := m.launch(r)
 	if err != nil {
 		m.end(r, Failed, "the login could not be started")
 		return Login{}, &Refusal{"the login could not be started"}
 	}
+	launched = true
 	select {
 	case p, open := <-said:
 		if open && p.url != "" {
@@ -219,13 +216,28 @@ func (m *Manager) StartIn(account, vendor, dir string) (Login, error) {
 
 // register keeps r as its account's login, refused while the daemon stops or the account is logging in already.
 func (m *Manager) register(r *run) error {
+	if previous := m.Of(r.account); previous != nil && previous.State != Waiting && previous.State != CodeSent && !m.Settle(previous.ID) {
+		return &Refusal{r.account + " is still ending its previous login"}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closing {
 		return &Refusal{"the daemon is stopping"}
 	}
-	if cur := m.byAcct[r.account]; cur != nil && cur.active() {
-		return &Refusal{r.account + " is already logging in"}
+	if m.loggingOut[r.account] {
+		return &Refusal{r.account + " is still logging out"}
+	}
+	if cur := m.byAcct[r.account]; cur != nil {
+		if cur.active() {
+			return &Refusal{r.account + " is already logging in"}
+		}
+		if cur.node == "" && cur.ended != nil {
+			select {
+			case <-cur.ended:
+			default:
+				return &Refusal{r.account + " is still ending its previous login"}
+			}
+		}
 	}
 	if m.byID == nil {
 		m.byID, m.byAcct = map[string]*run{}, map[string]*run{}
@@ -234,206 +246,15 @@ func (m *Manager) register(r *run) error {
 	return nil
 }
 
-// launch starts the child and the goroutines that read it. said gets what the login printed to answer with (printed), and is closed
-// without it when stdout ends.
-func (m *Manager) launch(r *run) (<-chan printed, error) {
-	stdin, err := r.cmd.StdinPipe() // kept open for the code; Wait closes it when the child is reaped
-	if err != nil {
-		return nil, err
-	}
-	m.mu.Lock()
-	r.stdin = stdin
-	m.mu.Unlock()
-	stdout, err := r.cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	stderr, err := r.cmd.StderrPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := r.cmd.Start(); err != nil {
-		return nil, err
-	}
-	m.mu.Lock()
-	r.pid = r.cmd.Process.Pid
-	m.mu.Unlock()
-	said := make(chan printed, 1)
-	var readers sync.WaitGroup
-	readers.Add(2)
-	go func() {
-		defer readers.Done()
-		defer close(said)
-		readPrinted(io.TeeReader(stdout, &r.out), r.givesCode, said)
-	}()
-	go func() {
-		defer readers.Done()
-		_, _ = io.Copy(&r.errs, stderr)
-	}()
-	go func() {
-		readers.Wait() // the pipes must be read out before Wait closes them
-		err := r.cmd.Wait()
-		m.mu.Lock()
-		r.reaped = true
-		m.mu.Unlock()
-		m.exited(r, err)
-		close(r.ended)
-		m.mu.Lock()
-		done := r.state == Done
-		m.mu.Unlock()
-		if done { // after the end, which a cancel or Close may make meanwhile; a CLI that has not run yet holds no model list
-			m.fetchModels(r.account)
-		}
-	}()
-	go func() {
-		select {
-		case <-r.ended:
-		case <-m.wait(MaxRun): // the login ends here, not when the reaper runs: it waits for stdout, which a grandchild may hold open
-			m.end(r, Failed, "the login was not finished within 10 minutes")
-			m.kill(r)
-		}
-	}()
-	return said, nil
-}
-
-// printed is what a login printed to answer with: its URL, and a device login's code.
-type printed struct{ url, code string }
-
-// ansi is a terminal colour or other escape sequence (CSI or OSC), which codex wraps its URL and code in.
-var ansi = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
-
-// deviceCode is a one-time code as codex prints it: groups of capitals and digits joined by dashes (AB12-CD3EF).
-var deviceCode = regexp.MustCompile(`^[A-Z0-9]{4,}(?:-[A-Z0-9]{4,})+$`)
-
-// readPrinted sends the first https:// word on r, with withCode the first code word after it, and then reads the rest out unread.
-func readPrinted(r io.Reader, withCode bool, said chan<- printed) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
-	sc.Split(bufio.ScanWords) // a word, not a line: the URL is answered without waiting for its line to end
-	var p printed
-	sent := false
-	for sc.Scan() {
-		if sent {
-			continue
-		}
-		switch w := ansi.ReplaceAllString(sc.Text(), ""); {
-		case p.url == "" && strings.HasPrefix(w, "https://") && !textsafe.HasUnsafe(w):
-			p.url = w
-		case p.url != "" && withCode && deviceCode.MatchString(w):
-			p.code = w
-		}
-		if p.url != "" && (!withCode || p.code != "") {
-			said <- p
-			sent = true
-		}
-	}
-	_, _ = io.Copy(io.Discard, r)
-}
-
-// fetchModels has the account's CLI fetch its model list when it holds none, so the model menu offers that tool's models.
-func (m *Manager) fetchModels(account string) {
-	if err := team.FetchModelList(m.Home, account); err != nil && m.Log != nil {
-		m.Log("  login: %s model list: %v", account, err)
-	}
-}
-
-// exited ends the login with what the child's exit, the credential and the logged-in account say.
-func (m *Manager) exited(r *run, werr error) {
-	accts := team.Accounts{Home: m.Home}
-	accts.CredentialChanged(r.account) // a cancelled login's process may still have written one
-	m.mu.Lock()
-	settled := !r.active()
-	m.mu.Unlock()
-	if settled { // ended already (no URL, cancelled, timed out, closed): the exit says nothing more, and reads no account files
-		return
-	}
-	if werr != nil {
-		out := r.out.String()
-		if r.givesCode { // its stdout holds the code, which is for its starter only
-			out = ""
-		}
-		m.end(r, Failed, failedWhy(r.errs.String(), out))
-		return
-	}
-	if in, known := accts.LoginState(r.account); known && !in {
-		m.end(r, Failed, "no usable credential was there after the login")
-		return
-	}
-	if why := accts.WrongLogin(r.account); why != "" {
-		m.end(r, Failed, why)
-		return
-	}
-	m.end(r, Done, "")
-}
-
-// SubscriptionURL is where a person without a Claude subscription gets one.
-const SubscriptionURL = "https://claude.ai/upgrade"
-
-// failedWhy is why a login whose command exited with an error failed, from the last line it printed on stderr, else on stdout.
-func failedWhy(errs, out string) string {
-	if strings.HasPrefix(out, "https://") { // the login link, not a reason
-		out = ""
-	}
-	said := errs
-	if said == "" {
-		said = out
-	}
-	for _, line := range []string{errs, out} {
-		if strings.Contains(strings.ToLower(line), "subscription") {
-			return "this needs a Claude Pro or Max subscription: get one at " + SubscriptionURL + ", then log in again (" + line + ")"
-		}
-	}
-	if said != "" {
-		return "the login command exited with an error: " + said
-	}
-	return "the login command exited with an error"
-}
-
-// lastLine keeps the last non-blank line written to it, printable and at most 300 characters.
-type lastLine struct {
-	mu        sync.Mutex
-	line, cur []byte
-}
-
-func (l *lastLine) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for _, b := range p {
-		if b != '\n' {
-			if len(l.cur) < 4096 {
-				l.cur = append(l.cur, b)
-			}
-			continue
-		}
-		l.keep()
-	}
-	return len(p), nil
-}
-
-func (l *lastLine) keep() {
-	if t := textsafe.Strip(textsafe.Oneline(ansi.ReplaceAllString(string(l.cur), ""))); t != "" {
-		if r := []rune(t); len(r) > 300 {
-			t = string(r[:300])
-		}
-		l.line = []byte(t)
-	}
-	l.cur = l.cur[:0]
-}
-
-// String is the last line, an unfinished one counted. Call it once the writers are done: it ends the unfinished line.
-func (l *lastLine) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.keep()
-	return string(l.line)
-}
-
 // end settles the login in its final state unless it already has one, says so and logs it. reason is why it failed.
 func (m *Manager) end(r *run, state, reason string) {
 	m.mu.Lock()
 	first := r.active()
 	var moved Login
 	if first {
+		if state == Done && r.candidate != nil {
+			state, reason = m.promote(r)
+		}
 		r.state, r.url, r.deviceCode, r.reason = state, "", "", reason
 		moved = m.moved(r)
 		if state == Done {
@@ -467,57 +288,6 @@ func (m *Manager) changed(account string, l Login) {
 	if m.Changed != nil {
 		m.Changed(account, l)
 	}
-}
-
-// Killing a login's group is asked again every killAgain until its child is reaped, at most killTries times.
-const (
-	killAgain = 25 * time.Millisecond
-	killTries = 200
-)
-
-// kill ends the child's whole process group; the CLI ignores SIGTERM for about a second. A group killed while one of it forks can miss
-// the process being made (macOS), which then holds stdout so the reaper never runs: the group is killed again until the child is reaped,
-// as a session's is (groupGone). A child already waited for is left alone: its number may be some other process group's by now.
-func (m *Manager) kill(r *run) {
-	if !m.signalGroup(r) {
-		return
-	}
-	m.mu.Lock()
-	again := !r.killing
-	r.killing = true
-	m.mu.Unlock()
-	if !again {
-		return // a kill already asks again
-	}
-	go func() {
-		tick := time.NewTicker(killAgain)
-		defer tick.Stop()
-		for range killTries {
-			select {
-			case <-r.ended:
-				return
-			case <-tick.C:
-				if !m.signalGroup(r) {
-					return
-				}
-			}
-		}
-	}()
-}
-
-// signalGroup sends SIGKILL to the child's process group unless it has been reaped, and says whether it did.
-func (m *Manager) signalGroup(r *run) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if r.pid <= 0 || r.reaped {
-		return false
-	}
-	signal := m.Signal
-	if signal == nil {
-		signal = func(pid int, sig syscall.Signal) error { return syscall.Kill(-pid, sig) }
-	}
-	_ = signal(r.pid, syscall.SIGKILL)
-	return true
 }
 
 // ErrUnknown is a login id this daemon never issued.
@@ -636,7 +406,7 @@ func (m *Manager) Forget(account string) {
 func (m *Manager) Settle(id string) bool {
 	m.mu.Lock()
 	r := m.byID[id]
-	started := r != nil && r.node == "" && r.pid > 0
+	started := r != nil && r.node == "" && r.ended != nil
 	m.mu.Unlock()
 	if !started {
 		return true
@@ -658,7 +428,7 @@ func (m *Manager) Close() {
 		if r.active() {
 			live = append(live, r)
 		}
-		if r.pid > 0 {
+		if r.node == "" && r.ended != nil {
 			started = append(started, r)
 		}
 	}

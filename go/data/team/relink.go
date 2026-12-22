@@ -1,6 +1,7 @@
 package team
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -131,4 +132,14 @@ func replaceSharedLink(target, link string) error {
 		return err
 	}
 	return os.Rename(pending, link)
+}
+
+// LinkAccountConfig adds the shared files used by a new config directory.
+func LinkAccountConfig(home, dir, vendor string) error {
+	for _, item := range sharedItems(vendor) {
+		if _, err := relinkShared(home, dir, vendor, item); err != nil {
+			return fmt.Errorf("linking %s: %w", item, err)
+		}
+	}
+	return nil
 }

@@ -1,0 +1,44 @@
+#!/bin/sh
+case "${0##*/}" in
+  claude)
+    config=$CLAUDE_CONFIG_DIR
+    credential=.credentials.json
+    ;;
+  codex)
+    config=$CODEX_HOME
+    credential=auth.json
+    ;;
+  *)
+    exit 2
+    ;;
+esac
+case "$*" in
+  *logout)
+    rm -f "$config/$credential" "$config/login-marker"
+    exit 0
+    ;;
+  "login status")
+    if [ -f "$config/status-gate" ]; then
+      touch "$HOME/checking-candidate"
+      while [ ! -f "$HOME/check-finished" ]; do sleep 0.01; done
+    fi
+    if [ -f "$config/$credential" ]; then exit 0; fi
+    echo "Not logged in"
+    exit 1
+    ;;
+esac
+rm -f "$config/$credential"
+printf 'new' > "$config/login-marker"
+echo 'https://example.com/authorize'
+if [ "$credential" = auth.json ]; then echo 'TEST-CODE'; fi
+while [ ! -f "$HOME/reauth-finish" ]; do sleep 0.01; done
+case "$(cat "$HOME/reauth-finish")" in
+  failed) exit 1 ;;
+  racing) touch "$config/status-gate" ;;
+esac
+touch "$config/$credential"
+if [ "$credential" = .credentials.json ]; then
+  identity=owner@example.com
+  if [ "$(cat "$HOME/reauth-finish")" = wrong ]; then identity=other@example.com; fi
+  printf '{"oauthAccount":{"emailAddress":"%s"}}' "$identity" > "$config/.claude.json"
+fi

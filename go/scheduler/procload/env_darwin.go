@@ -40,3 +40,11 @@ func envOf(pid int) (ProcEnv, bool) {
 	}
 	return ProcEnv{Agent: envValue(buf, agentEnv), Home: envValue(buf, homeEnv)}, true
 }
+
+func processEnvValue(pid int, name string) (string, bool) {
+	buf, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return "", false
+	}
+	return envValue(buf, name), true
+}

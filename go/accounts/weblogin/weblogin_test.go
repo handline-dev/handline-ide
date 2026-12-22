@@ -404,10 +404,36 @@ func TestALoginToAnotherAnthropicAccountFails(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := r.m.Start("main"); err != nil {
+			active, err := team.AccountConfigDir(r.home, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(active, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writeFixture(t, filepath.Join(active, ".credentials.json"), "")
+			writeFixture(t, filepath.Join(active, ".claude.json"), `{"oauthAccount":{"emailAddress":"main@example.com"}}`)
+			writeFixture(t, filepath.Join(active, "login-marker"), "prior")
+			r.m.Logout = func([]string, map[string]string) int { return 0 }
+			login, err := r.m.Start("main")
+			if err != nil {
 				t.Fatal(err)
 			}
 			r.settles("main", tc.state)
+			if !r.m.Settle(login.ID) {
+				t.Fatal("the login did not settle")
+			}
+			assertMarker(t, active, "prior")
+			if tc.state == Failed {
+				got, err := team.AccountConfigDir(r.home, "main")
+				if err != nil || got != active {
+					t.Fatalf("wrong account displaced the active login: %s %v", got, err)
+				}
+				entries, err := os.ReadDir(filepath.Join(filepath.Dir(active), "logins"))
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("wrong account's candidate stayed: %v %v", entries, err)
+				}
+			}
 			if l := r.m.Of("main"); l.Reason != tc.reason {
 				t.Fatalf("reason %q, want %q", l.Reason, tc.reason)
 			}
@@ -496,7 +522,8 @@ func TestTheCapEndsTheLoginAtOnceEvenWhileAGrandchildHoldsStdout(t *testing.T) {
 	var mu sync.Mutex
 	killed := 0
 	r.m.Signal = func(pid int, sig syscall.Signal) error { mu.Lock(); killed++; mu.Unlock(); return nil }
-	if _, err := r.m.Start("main"); err != nil {
+	login, err := r.m.Start("main")
+	if err != nil {
 		t.Fatal(err)
 	}
 	r.grandchild("main")
@@ -517,8 +544,20 @@ func TestTheCapEndsTheLoginAtOnceEvenWhileAGrandchildHoldsStdout(t *testing.T) {
 	if signalsSent < 1 {
 		t.Fatalf("signals sent: %d", signalsSent)
 	}
+	if _, err := r.m.Start("main"); err == nil {
+		t.Fatal("a second login started while the capped login could still write")
+	}
+	r.m.mu.Lock()
+	pid := r.m.byID[login.ID].pid
+	r.m.mu.Unlock()
+	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if !r.m.Settle(login.ID) {
+		t.Fatal("the capped login did not settle after its process group stopped")
+	}
 	if _, err := r.m.Start("main"); err != nil {
-		t.Fatalf("a new login after the cap: %v", err)
+		t.Fatalf("a new login after the capped child was reaped: %v", err)
 	}
 }
 

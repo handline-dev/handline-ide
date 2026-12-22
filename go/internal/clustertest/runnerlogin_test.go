@@ -77,7 +77,9 @@ const failureCLI = `#!/bin/sh
 if [ "$1 $2" = "auth login" ]; then
     echo https://claude.example/authorize
     read -r code
-    [ "$code" = test-code ]
+    [ "$code" = test-code ] || exit 1
+    touch "$CLAUDE_CONFIG_DIR/.credentials.json" || exit 1
+    printf '%%s\n' '{"oauthAccount":{"emailAddress":"a@example.com"}}' > "$CLAUDE_CONFIG_DIR/.claude.json"
     exit $?
 fi
 [ "$1" = --version ] && { echo "2.1.0 (Claude Code)"; exit 0; }
@@ -148,11 +150,12 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 	}
 	localConfig := filepath.Join(paths.AccountsDir(master.Home), localFolder, ".claude")
 	remoteConfig := filepath.Join(paths.AccountsDir(remote.Home), "main", ".claude")
-	// The fake CLI uses an empty marker for credential presence. Its web login never changes the marker's timestamp.
+	// Seed old login markers on both machines. The web CLI writes for the
+	// config directory it receives, as the real login does.
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
 	for _, config := range []string{localConfig, remoteConfig} {
 		marker := filepath.Join(config, ".credentials.json")
 		put(t, marker, "", 0o600)
-		old := time.Now().Add(-time.Hour)
 		if err := os.Chtimes(marker, old, old); err != nil {
 			t.Fatal(err)
 		}
@@ -221,6 +224,27 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 		if _, err := master.Call("account.login_code", map[string]any{"login_id": login["login_id"], "code": "test-code", "request_id": "retry-code-" + request}); err != nil {
 			t.Fatal(err)
 		}
+		waitFor(t, "accepted runner login for "+request, func() bool {
+			list, err := master.Call("accounts.list", nil)
+			if err != nil {
+				return false
+			}
+			rows, _ := list["accounts"].([]any)
+			for _, row := range rows {
+				accountRow, _ := row.(map[string]any)
+				state, _ := accountRow["login"].(map[string]any)
+				if accountRow["name"] != account || state["login_id"] != login["login_id"] {
+					continue
+				}
+				switch state["state"] {
+				case "failed", "cancelled":
+					t.Fatalf("runner login for %s ended before the terminal could resume: %v", request, state["reason"])
+				case "done":
+					return true
+				}
+			}
+			return false
+		})
 	}
 	fileAppears := func(file string) {
 		t.Helper()
@@ -241,6 +265,9 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 	fileAppears("direct-resumed")
 	if got := handle(); got != original {
 		t.Fatalf("the runner reopened the terminal: %s became %s", original, got)
+	}
+	if marker, err := os.Stat(filepath.Join(remoteConfig, ".credentials.json")); err != nil || !marker.ModTime().Equal(old) {
+		t.Fatalf("reauthentication changed the running terminal's original login marker: %v, %v", marker, err)
 	}
 
 	put(t, filepath.Join(root, "fail-billing"), "", 0o600)

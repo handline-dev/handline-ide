@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -102,29 +103,32 @@ func (a Accounts) Add(acct, vendor string, extra ...Link) (string, error) {
 		dropRow()
 		return "", err
 	}
-	if err := os.Mkdir(cdir, 0o755); err != nil {
+	if err := prepareAccountConfig(a.Home, dir, vendor, extra); err != nil {
 		return fail(err)
+	}
+	return cdir, nil
+}
+
+// prepareAccountConfig gives a fresh vendor config directory its normal shared links.
+func prepareAccountConfig(home, dir, vendor string, extra []Link) error {
+	cdir := filepath.Join(dir, ConfigDirName(vendor))
+	if err := os.Mkdir(cdir, 0o755); err != nil {
+		return err
 	}
 	if vendor != DefaultVendor {
 		if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte(vendor+"\n"), 0o644); err != nil {
-			return fail(err)
+			return err
 		}
 	}
-	for _, item := range sharedItems(vendor) {
-		target := sharedTarget(a.Home, vendor, item)
-		if _, err := os.Stat(target); err != nil {
-			continue // not made yet: the tick's relink adds it once it is
-		}
-		if err := os.Symlink(target, filepath.Join(cdir, item)); err != nil {
-			return fail(fmt.Errorf("%s failed (%w); nothing was kept", item, err))
-		}
+	if err := LinkAccountConfig(home, cdir, vendor); err != nil {
+		return err
 	}
 	for _, l := range extra {
 		if err := os.Symlink(l.Target, filepath.Join(cdir, l.Name)); err != nil {
-			return fail(fmt.Errorf("linking %s failed (%w); nothing was kept", l.Name, err))
+			return fmt.Errorf("linking %s failed (%w); nothing was kept", l.Name, err)
 		}
 	}
-	return cdir, nil
+	return nil
 }
 
 // newAccountFolder is a free random name for a new account's folder (FolderName): hex, so it says nothing of the order accounts were
@@ -354,7 +358,13 @@ func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map
 			return "", &RemoveRefused{err.Error()}
 		}
 	}
-	marker := filepath.Join(paths.AccountDir(a.Home, acct), ".removing") // nothing starts on an account about to go
+	dir := paths.AccountDir(a.Home, acct) // by its row, so before the row goes
+	hold := lock.TakeSingleton(a.Home, loginConfigName(a.Home, dir))
+	if hold == nil {
+		return "", &RemoveRefused{"another account login is being updated"}
+	}
+	defer hold.Release()
+	marker := filepath.Join(dir, ".removing") // nothing starts on an account about to go
 	if err := os.WriteFile(marker, nil, 0o644); err != nil {
 		return "", err
 	}
@@ -364,14 +374,15 @@ func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map
 	} else if !ok {
 		return "", &RemoveRefused{why}
 	}
+	if err := logOutRetiredConfigs(a.Home, dir, AccountVendor(a.Home, acct), mustConfigDir(a.Home, acct), run); err != nil {
+		return "", &RemoveRefused{err.Error()}
+	}
 	if argv, env := a.LogoutArgv(acct); len(argv) > 0 {
 		if code := run(argv, env); code != 0 || a.LoggedIn(acct) {
 			return "", &RemoveRefused{fmt.Sprintf("logout failed - '%s' is still logged in, so it stays. Run `%s` with %s=%s and try again.",
 				name, strings.Join(argv, " "), ConfigDirEnv(AccountVendor(a.Home, acct)), mustConfigDir(a.Home, acct))}
 		}
 	}
-	os.Remove(marker)
-	dir := paths.AccountDir(a.Home, acct) // by its row, so before the row goes
 	// The rows first, in one transaction: a removal stopped halfway leaves no row a new account of the name would take over.
 	if err := inTx(q, func(tx db.Q) error {
 		// The name can be added again, and a poll remembered against the old account would hold the new one in its cooldown.
@@ -398,6 +409,9 @@ func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return "", fmt.Errorf("account '%s' is off the roster, but its folder %s was not deleted: %w", name, dir, err)
+	}
+	if err := deleteLoginConfig(a.Home, dir); err != nil {
+		return "", err
 	}
 	return fmt.Sprintf("removed account '%s' (logged out, folder deleted)", name), nil
 }

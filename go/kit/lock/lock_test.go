@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestATerminalHoldDoesNotNestAndEndsWithRelease(t *testing.T) {
@@ -27,6 +29,27 @@ func TestATerminalHoldDoesNotNestAndEndsWithRelease(t *testing.T) {
 	} else {
 		again.Release()
 	}
+}
+
+func TestReleaseUnlocksWhileTheFileStillHasAnotherReference(t *testing.T) {
+	home := t.TempDir()
+	hold := TakeSingleton(home, "worker")
+	if hold == nil {
+		t.Fatal("not taken")
+	}
+	t.Cleanup(hold.Release)
+	duplicate, err := unix.Dup(int(hold.f.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(duplicate)
+
+	hold.Release()
+	next := TakeSingleton(home, "worker")
+	if next == nil {
+		t.Fatal("the duplicate descriptor kept the released lock held")
+	}
+	next.Release()
 }
 
 func TestSingletonRecordsItsHolder(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
 )
@@ -57,13 +58,30 @@ func (a Accounts) LogOutFolder(name string, run func(argv []string, env map[stri
 	if paths.AccountKey(a.Home, name) != "" || !a.MadeByMasterLogin(name) {
 		return ErrNotMasterLogin
 	}
-	if argv := facts(AccountVendor(a.Home, name)).LogoutArgv(); len(argv) > 0 {
+	folder := paths.AccountDir(a.Home, name)
+	hold := lock.TakeSingleton(a.Home, loginConfigName(a.Home, folder))
+	if hold == nil {
+		return errors.New("another account login is being updated")
+	}
+	defer hold.Release()
+	vendor := AccountVendor(a.Home, name)
+	active, err := AccountConfigDir(a.Home, name)
+	if err != nil {
+		return err
+	}
+	if err := logOutRetiredConfigs(a.Home, folder, vendor, active, run); err != nil {
+		return err
+	}
+	if argv := facts(vendor).LogoutArgv(); len(argv) > 0 {
 		run(argv, a.EnvFor(name, "")) // its exit says little: one with nothing to log out fails too; the login state after says
 		if in, known := a.LoginState(name); in || !known {
 			return fmt.Errorf("the logout of %s failed, so it is still logged in", name)
 		}
 	}
-	return os.RemoveAll(paths.AccountDir(a.Home, name))
+	if err := os.RemoveAll(folder); err != nil {
+		return err
+	}
+	return deleteLoginConfig(a.Home, folder)
 }
 
 // LogOutLocalAccounts ends logins before a stopped cluster engine's home is deleted.
@@ -93,19 +111,29 @@ func LogOutLocalAccounts(home string, run func(argv []string, env map[string]str
 		}
 		for _, folder := range folders {
 			if folder.IsDir() && !strings.HasPrefix(folder.Name(), ".") {
-				errs = append(errs, logOutLocalAccount(filepath.Join(dir, folder.Name()), run))
+				errs = append(errs, logOutLocalAccount(home, filepath.Join(dir, folder.Name()), run))
 			}
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func logOutLocalAccount(folder string, run func(argv []string, env map[string]string) int) error {
+func logOutLocalAccount(home, folder string, run func(argv []string, env map[string]string) int) error {
 	vendor := vendorOfFolder(folder)
 	if err := CheckVendor(vendor); err != nil {
 		return err
 	}
 	config := filepath.Join(folder, ConfigDirName(vendor))
+	if dir := loginConfig(home, folder); ownsLoginConfig(folder, vendor, dir) {
+		config = dir
+	}
+	if err := logOutRetiredConfigs(home, folder, vendor, config, run); err != nil {
+		return err
+	}
+	return logOutPhysicalConfig(folder, vendor, config, run)
+}
+
+func logOutPhysicalConfig(folder, vendor, config string, run func([]string, map[string]string) int) error {
 	info, err := os.Lstat(config)
 	if err == nil && !info.IsDir() {
 		return nil
@@ -142,6 +170,11 @@ var ErrNotLoggedInHere = errors.New("not logged in here")
 // LogOutHere logs account acct out of this machine with the vendor's own logout, run by run as Remove's is, whatever its login state reads
 // (a stalled login still holds its credential). The account, its folder and its logins on other machines stay.
 func (a Accounts) LogOutHere(acct string, run func(argv []string, env map[string]string) int) error {
+	hold := HoldAccountLogin(a.Home, acct)
+	if hold == nil {
+		return errors.New("another account login is being updated")
+	}
+	defer hold.Release()
 	dir, err := AccountConfigDir(a.Home, acct)
 	if err != nil {
 		return err
