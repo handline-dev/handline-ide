@@ -38,15 +38,18 @@ function perTask<T extends { keys: string[]; task: number }>(on: T[]): T[] {
 const rowsIn = (on: { keys: string[] }[]) => on.reduce((n, x) => n + x.keys.length, 0);
 
 /** What several picked rows share: the turns to give back (`mine`: the tasks whose top turn the founder holds), the rows to put off,
- * and the proposals to answer. */
-export function bulkOf(rows: Picked[], mine: ReadonlySet<number>) {
+ * and the proposals to answer (not those in `reviewed`). */
+export function bulkOf(rows: Picked[], mine: ReadonlySet<number>, reviewed: ReadonlySet<number> = new Set()) {
   return {
     giveBack: perTask(rows.flatMap((x) => (x.p?.task != null && mine.has(x.p.task) ? [{ keys: [x.key], task: x.p.task }] : []))),
     later: rows.flatMap(({ key, p }) => {
       const later = p ? laterKey(p) : null;
       return p && later ? [{ keys: [key], later, p }] : [];
     }),
-    answer: rows.flatMap((x) => (x.p && pickGroup(x) === 'proposal' ? [{ keys: [x.key], proposal: Number(x.p.id), p: x.p }] : [])),
+    // `reviewed`: proposals only their open card decides (preferences), never answered from a list.
+    answer: rows.flatMap((x) =>
+      x.p && pickGroup(x) === 'proposal' && !reviewed.has(Number(x.p.id)) ? [{ keys: [x.key], proposal: Number(x.p.id), p: x.p }] : [],
+    ),
   };
 }
 

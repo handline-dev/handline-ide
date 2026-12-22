@@ -58,4 +58,8 @@ test('proposals are picked apart from the rest and answered together', () => {
   );
   assert.equal(bulkNames(b).allow, 'Allow 2');
   assert.equal(bulkOf([task], new Set([9])).answer.length, 0);
+  assert.deepEqual(
+    bulkOf(hr, new Set(), new Set([41])).answer.map((x) => x.proposal),
+    [42],
+  );
 });

@@ -1,5 +1,5 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
-import { usePending, useProposalAnswer, useWrite } from '@handline/app-data';
+import { useCardOnlyIds, usePending, useProposalAnswer, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { HangPlace, PendingRequest } from '@handline/client';
 import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
@@ -24,7 +24,8 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   const now = useNow();
   const { until, date } = laterPress(now);
   const lost = useLost();
-  if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
+  const cardOnly = useCardOnlyIds();
+  if (p.source === 'proposal' && p.id) return cardOnly.has(Number(p.id)) ? null : <ProposalAnswers id={Number(p.id)} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
     const w = p.warning;

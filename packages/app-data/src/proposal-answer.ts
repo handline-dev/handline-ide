@@ -43,6 +43,12 @@ export function useAnyUnread(ids: readonly number[]): boolean {
   });
 }
 
+/** The ids of the proposals decided only on their open card: a preferences review is read, not answered from a list. */
+export function useCardOnlyIds(): ReadonlySet<number> {
+  const list = useProposals().data?.proposals;
+  return new Set(list?.filter((x) => x.kind === 'preferences').map((x) => x.id));
+}
+
 /** The person's words that went with their answer to `p`, from the press on; none while it waits. */
 export function useProposalNote(p: Proposal | undefined): string | undefined {
   const sent = usePending('proposal.decide').find((w) => w.proposal === p?.id)?.note;

@@ -1,6 +1,6 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
 import { bulkNames, bulkOf, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
-import { unlessSettled, useAnyUnread, useNameOf, usePending, useWrite } from '@handline/app-data';
+import { unlessSettled, useAnyUnread, useCardOnlyIds, useNameOf, usePending, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -169,7 +169,8 @@ function useBulk() {
   const pick = usePick();
   const act = useRowActions();
   const picked = [...(pick?.picked.values() ?? [])];
-  const b = bulkOf(picked, myTurns(picked));
+  const cardOnly = useCardOnlyIds();
+  const b = bulkOf(picked, myTurns(picked), cardOnly);
   const unread = useAnyUnread(b.answer.map((x) => x.proposal));
   const name = bulkNames(b);
   // Done, the picks keep only the rows that failed.
