@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,7 +25,16 @@ const (
 // Close codes the relay ends a connection with.
 const (
 	CodeExpired = 4001 // the token expired: connect again with a new one
+	codeRemoved = 4003 // the relay stopped accepting this device
 )
+
+var errDeviceBlocked = errors.New("the relay no longer accepts this device")
+
+// DeviceBlocked recognizes the relay's block notices, also used for a suspension.
+func DeviceBlocked(err error) bool {
+	var closeErr *websocket.CloseError
+	return errors.Is(err, errDeviceBlocked) || errors.As(err, &closeErr) && closeErr.Code == codeRemoved
+}
 
 // pingEvery keeps the connection seen as alive by both ends; a link that hears nothing for pongWait is dead.
 var (
@@ -84,10 +94,18 @@ func Dial(base, token string) (*Link, error) {
 	d := websocket.Dialer{HandshakeTimeout: 15 * time.Second, Proxy: http.ProxyFromEnvironment}
 	ws, resp, err := d.Dial(addr+"?token="+url.QueryEscape(token), nil)
 	if resp != nil && resp.Body != nil {
-		resp.Body.Close()
+		defer resp.Body.Close()
 	}
 	if err != nil {
 		if resp != nil {
+			if resp.StatusCode == http.StatusForbidden && resp.Body != nil {
+				var answer struct {
+					Error string `json:"error"`
+				}
+				if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&answer) == nil && answer.Error == "removed" {
+					return nil, errDeviceBlocked
+				}
+			}
 			return nil, fmt.Errorf("the relay refused the connection: %s", resp.Status)
 		}
 		return nil, fmt.Errorf("cannot reach the relay: %w", err)

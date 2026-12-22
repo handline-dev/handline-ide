@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // ErrNoRelay is a home with no place on the relay: it joined before its master signed in, or the master never did.
@@ -24,11 +26,33 @@ const RelayWait = 30 * time.Second
 
 var (
 	dialersMu sync.Mutex
-	dialers   = map[string]*relay.Dialer{} // by home and device at the account server: one link to the relay per home
+	dialers   = map[string]*DeviceRelay{} // by home and device at the account server: one link to the relay per home
 )
 
+// DeviceRelay dials the relay for a machine that has already paired.
+type DeviceRelay struct {
+	*relay.Dialer
+	tokens *accountsrv.Tokens
+}
+
+func (d *DeviceRelay) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	conn, err := d.Dialer.DialContext(ctx, network, address)
+	if relay.DeviceBlocked(err) {
+		// The relay uses the same notices for temporary suspension. Only the
+		// account server can distinguish it from a device key that no longer exists.
+		if _, refused := d.tokens.Fresh(true); refused != nil {
+			err = refused
+		}
+	}
+	var refused *accountsrv.Error
+	if errors.As(err, &refused) && refused.Status == http.StatusUnauthorized && refused.Code == "unauthorized" {
+		err = rpc.UnpairedError()
+	}
+	return conn, err
+}
+
 // RelayDialer is home's dialer to its master over the relay until LetRelayGo, trusting the owner machines' keys its join keeps.
-func RelayDialer(home string) (*relay.Dialer, error) {
+func RelayDialer(home string) (*DeviceRelay, error) {
 	k, ok := accountsrv.Load(home)
 	if !ok {
 		return nil, ErrNoRelay
@@ -47,10 +71,11 @@ func RelayDialer(home string) (*relay.Dialer, error) {
 		return nil, err
 	}
 	tokens := &accountsrv.Tokens{C: accountsrv.New(k.Server), Key: k.Key}
-	d := &relay.Dialer{Base: k.Server, Token: tokens.Get, Key: key, Keys: func() [][]byte {
+	wire := &relay.Dialer{Base: k.Server, Token: tokens.Get, Key: key, Keys: func() [][]byte {
 		m, _ := joined.Of(home)
 		return decodeKeys(m.Keys)
 	}}
+	d := &DeviceRelay{Dialer: wire, tokens: tokens}
 	dialers[id] = d
 	return d, nil
 }
@@ -59,7 +84,7 @@ func RelayDialer(home string) (*relay.Dialer, error) {
 // closes on its own time: one still being made waits on a network that may be gone.
 func LetRelayGo(home string) {
 	dialersMu.Lock()
-	var gone []*relay.Dialer
+	var gone []*DeviceRelay
 	for id, d := range dialers {
 		if strings.HasPrefix(id, home+"\x00") {
 			gone = append(gone, d)
@@ -92,7 +117,9 @@ func DialRelayDoor(home, path string, header http.Header) (*websocket.Conn, erro
 	return dialOver(d, path, header)
 }
 
-func dialOver(d *relay.Dialer, path string, header http.Header) (*websocket.Conn, error) {
+func dialOver(d interface {
+	DialContext(context.Context, string, string) (net.Conn, error)
+}, path string, header http.Header) (*websocket.Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), RelayWait)
 	defer cancel()
 	wd := websocket.Dialer{NetDialContext: d.DialContext, HandshakeTimeout: RelayWait}

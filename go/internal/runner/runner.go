@@ -135,6 +135,7 @@ type Runner struct {
 	ln     net.Listener
 	// relayLn is the relay door; nil without one.
 	relayLn net.Listener
+	removed atomic.Bool // this runner's device was refused and has no replacement join
 	// tabs is this machine's endpoint for the pages of its agents' web tabs; nil until the master gives one.
 	tabs *webtab.RunnerDoor
 	// turns watches the sessions here, from their hooks and processes, and tells the master each turn (node.turn); hooks records
@@ -155,6 +156,7 @@ type Runner struct {
 	mu          sync.Mutex
 	link        *rpc.Link                             // nil while the master is not reached
 	relayed     bool                                  // link is over the relay
+	lastRelayed bool                                  // the page door may await the outcome of a relay reconnect
 	directUntil time.Time                             // no relay is dialled before then: a direct link just ended
 	path        *holepunch.Path                       // the direct path found through the relay, nil while there is none (directpath.go)
 	onPath      *holepunch.Path                       // the path link is on, nil while it is on none
@@ -453,10 +455,18 @@ func (r *Runner) keepLinked() {
 		}
 		if up {
 			wait = time.Second
-		} else if unpaired(err) && !r.rejoined() {
+		} else if rpc.IsUnpaired(err) && !r.rejoined() {
+			r.mu.Lock()
+			r.removed.Store(true)
+			r.wakeForwarders()
+			r.mu.Unlock()
+			hlclient.LetRelayGo(r.cfg.Home)
 			r.retire(r.master().Addr)
 			return
 		} else {
+			if rpc.IsUnpaired(err) {
+				hlclient.LetRelayGo(r.cfg.Home) // dial the replacement pairing with its own grant
+			}
 			r.lookForMaster() // it may have moved
 		}
 		r.cfg.Log("runner: the link to the main computer at %s ended: %v; again in %s", r.master().Addr, err, wait)
@@ -467,13 +477,6 @@ func (r *Runner) keepLinked() {
 		}
 		wait = min(2*wait, time.Minute)
 	}
-}
-
-// unpaired is whether err is the master's refusal of this machine's device token: the device was revoked, or a second join of this
-// machine took its place.
-func unpaired(err error) bool {
-	var e *rpc.Error
-	return errors.As(err, &e) && e.Data["gate"] == "unpaired"
 }
 
 // rejoined is whether the home keeps another credential than the one the master refused (the machine joined again in place): the
@@ -682,7 +685,9 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		rws, rerr := hlclient.DialRelayDoor(r.cfg.Home, "/rpc", nil)
 		if rerr != nil {
 			if !errors.Is(rerr, hlclient.ErrNoRelay) {
-				hlclient.LetRelayGo(r.cfg.Home) // its session may be one the master no longer holds: the next dial makes a new one
+				if !rpc.IsUnpaired(rerr) {
+					hlclient.LetRelayGo(r.cfg.Home) // the next dial makes a fresh session
+				}
 				err = fmt.Errorf("%w; over the relay: %w", err, rerr)
 			}
 			return false, err
@@ -741,7 +746,7 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		<-ended
 		return true, errors.New("the runner is stopping")
 	}
-	r.link, r.relayed, r.onPath = l, relayed, onPath
+	r.link, r.relayed, r.lastRelayed, r.onPath = l, relayed, relayed, onPath
 	r.forwardCancel, _ = got[ForwardCancelCapability].(bool)
 	r.wakeForwarders()
 	agents := make([]string, 0, len(r.sessions))

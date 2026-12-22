@@ -138,6 +138,7 @@ func Start() *Server {
 			reply(w, 404, map[string]any{"error": "not_found"})
 			return
 		}
+		s.Relay.Revoke(r.PathValue("id"))
 		w.WriteHeader(204)
 	}))
 	mux.HandleFunc("POST /v1/tickets", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
@@ -234,9 +235,13 @@ func (s *Server) people(mux *http.ServeMux) {
 		reply(w, 201, map[string]any{"ticket": t, "expires_at": time.Now().Add(7 * 24 * time.Hour).Unix()})
 	}))
 	mux.HandleFunc("DELETE /v1/members/{person}", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
-		if !s.removePerson(r.PathValue("person")) {
+		found, devices := s.removePerson(r.PathValue("person"))
+		if !found {
 			reply(w, 404, map[string]any{"error": "not_found"})
 			return
+		}
+		for _, device := range devices {
+			s.Relay.Revoke(device)
 		}
 		w.WriteHeader(204)
 	}))
@@ -250,15 +255,18 @@ func (s *Server) people(mux *http.ServeMux) {
 	}))
 }
 
-// removePerson ends person's membership, devices and open invites.
-func (s *Server) removePerson(person string) bool {
+// removePerson ends person's membership, devices and open invites, and
+// returns the device IDs removed.
+func (s *Server) removePerson(person string) (bool, []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, found := s.members[person]
 	delete(s.members, person)
+	var devices []string
 	for id, d := range s.devices {
 		if d.Person == person {
 			delete(s.devices, id)
+			devices = append(devices, id)
 			found = true
 		}
 	}
@@ -268,7 +276,7 @@ func (s *Server) removePerson(person string) bool {
 			found = true
 		}
 	}
-	return found
+	return found, devices
 }
 
 // AcceptInvite simulates accepting in the browser without registering a device.

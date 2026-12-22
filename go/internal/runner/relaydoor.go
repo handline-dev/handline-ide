@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -19,6 +20,10 @@ const DirectFirst = 10 * time.Second
 
 // AskDirectEvery is how often a runner linked over the relay asks whether the master answers at a direct door.
 const AskDirectEvery = time.Minute
+
+// relayDecisionWait fits the first runner retry and its account-server check
+// inside the app's reconnect attempt.
+const relayDecisionWait = 7 * time.Second
 
 // openRelayDoor listens on loopback at the port of Listen; with no port, or one that cannot be bound, the runner has no relay door.
 func (r *Runner) openRelayDoor() {
@@ -52,41 +57,73 @@ func (r *Runner) acceptRelay(ln net.Listener) {
 			}
 			continue
 		}
-		d := r.doorNow()
-		if d == nil {
-			c.Close()
-			continue
-		}
 		r.wg.Add(1)
 		go func() {
 			defer r.wg.Done()
-			r.pipe(c, d)
+			r.serveRelayConn(c)
 		}()
 	}
 }
 
-// doorNow dials a stream to the master over what the runner's link runs on now, the relay or a direct path; nil while the link is on
-// a door of the master's or down. It is taken while the link is there, so once the link goes to a door it dials no more.
-func (r *Runner) doorNow() func(ctx context.Context) (net.Conn, error) {
+func (r *Runner) serveRelayConn(conn net.Conn) {
+	defer conn.Close()
+	dial, ready := r.doorNow()
+	if dial == nil && ready != nil {
+		select {
+		case <-ready:
+			dial, ready = r.doorNow()
+		case <-r.stop:
+			return
+		case <-time.After(relayDecisionWait):
+		}
+	}
+	if r.removed.Load() {
+		r.refuseRemovedDoor(conn)
+	} else if dial != nil {
+		r.pipe(conn, dial, ready)
+	}
+}
+
+// doorNow dials a stream over the runner's live direct path or relay route.
+// For a relayed page it gives the signal for the next link decision, including
+// while the runner reconnects.
+func (r *Runner) doorNow() (func(context.Context) (net.Conn, error), <-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.removed.Load() {
+		return nil, nil
+	}
 	if p := r.onPath; p != nil {
-		return p.Open
+		return p.Open, nil
+	}
+	if r.lastRelayed && r.linkReady == nil {
+		r.linkReady = make(chan struct{})
 	}
 	if !r.relayed {
-		return nil
+		if r.lastRelayed {
+			return nil, r.linkReady
+		}
+		return nil, nil
 	}
 	d, err := hlclient.RelayDialer(r.cfg.Home)
 	if err != nil {
 		r.cfg.Log("runner: the relay door: %v", err)
-		return nil
+		return nil, nil
 	}
-	return func(ctx context.Context) (net.Conn, error) { return d.DialContext(ctx, "tcp", "master") }
+	token := r.cfg.Master.Token
+	return func(ctx context.Context) (net.Conn, error) {
+		conn, err := d.DialContext(ctx, "tcp", "master")
+		if rpc.IsUnpaired(err) {
+			if kept, ok := joined.Of(r.cfg.Home); ok && kept.Token != token {
+				return nil, errors.New("the runner's pairing changed")
+			}
+		}
+		return conn, err
+	}, r.linkReady
 }
 
 // pipe carries c's bytes to a new stream dial makes and back until either ends or the runner stops.
-func (r *Runner) pipe(c net.Conn, dial func(ctx context.Context) (net.Conn, error)) {
-	defer c.Close()
+func (r *Runner) pipe(c net.Conn, dial func(context.Context) (net.Conn, error), ready <-chan struct{}) {
 	ctx, cancel := context.WithTimeout(context.Background(), hlclient.RelayWait)
 	go func() {
 		select {
@@ -98,19 +135,34 @@ func (r *Runner) pipe(c net.Conn, dial func(ctx context.Context) (net.Conn, erro
 	up, err := dial(ctx)
 	cancel()
 	if err != nil {
+		if r.removed.Load() || rpc.IsUnpaired(err) {
+			r.refuseRemovedDoor(c)
+			return
+		}
 		r.cfg.Log("runner: the relay door: %v", err)
 		return
 	}
 	defer up.Close()
-	ended := make(chan struct{}, 2)
-	carry := func(to, from net.Conn) {
+	pageEnded, masterEnded := make(chan struct{}), make(chan struct{})
+	carry := func(to, from net.Conn, ended chan struct{}) {
 		_, _ = io.Copy(to, from) // however it ends, both ends close
-		ended <- struct{}{}
+		close(ended)
 	}
-	go carry(up, c)
-	go carry(c, up)
+	go carry(up, c, pageEnded)
+	go carry(c, up, masterEnded)
 	select {
-	case <-ended:
+	case <-masterEnded:
+		if ready != nil {
+			// Let the runner decide whether it was removed before the page
+			// reconnects. An ordinary outage still closes the page shortly.
+			select {
+			case <-ready:
+			case <-pageEnded:
+			case <-r.stop:
+			case <-time.After(relayDecisionWait):
+			}
+		}
+	case <-pageEnded:
 	case <-r.stop:
 	}
 }

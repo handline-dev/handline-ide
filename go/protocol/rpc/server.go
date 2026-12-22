@@ -485,6 +485,13 @@ func UnpairedError() *Error {
 	return &Error{RPCCode: RefusedCode, Code: "refused", Message: "refused", Data: map[string]any{"gate": "unpaired", "reason": "not paired"}}
 }
 
+// RefuseUnpaired answers the first call on a door whose device has been removed.
+func RefuseUnpaired(tr Transport, timeout time.Duration) {
+	if raw, err := tr.ReadMessage(timeout); err == nil {
+		sendOn(tr, new(sync.Mutex), unpairedReply(raw))
+	}
+}
+
 // errUnreadDevices answers a hello whose device could not be read, and the connection is closed after it: not the unpaired refusal,
 // which a client takes as final, so it dials again; and it says nothing of the token.
 var errUnreadDevices = &Error{RPCCode: Internal, Code: "internal", Message: "the daemon could not read its devices; dial again"}

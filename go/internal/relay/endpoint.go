@@ -73,6 +73,12 @@ func (e *Endpoint) Down() bool {
 	return e.down
 }
 
+func (e *Endpoint) linkError() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.link.Err()
+}
+
 func (e *Endpoint) self() string { return "" }
 
 func (e *Endpoint) accepts() bool { return e.listen != nil }

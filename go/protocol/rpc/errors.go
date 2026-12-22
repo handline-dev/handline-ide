@@ -2,7 +2,10 @@
 // "Errors"): one object per message, many calls on one connection, hello first, every failure a typed error.
 package rpc
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 const (
 	BadRequest    = -32600
@@ -23,6 +26,12 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Code, e.Message) }
+
+// IsUnpaired reports a permanent device refusal, including through wrappers.
+func IsUnpaired(err error) bool {
+	var rpcErr *Error
+	return errors.As(err, &rpcErr) && rpcErr.Data["gate"] == "unpaired"
+}
 
 func (e *Error) wire() map[string]any {
 	data := map[string]any{"code": e.Code}

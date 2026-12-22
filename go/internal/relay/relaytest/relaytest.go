@@ -8,16 +8,18 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
 
 // Relay is the relay's state; serve it at /v1/relay with ServeHTTP.
 type Relay struct {
-	mu    sync.Mutex
-	conns map[string]*conn
-	seen  [][]byte
-	slow  bool
+	mu      sync.Mutex
+	conns   map[string]*conn
+	revoked map[string]bool
+	seen    [][]byte
+	slow    bool
 }
 
 type conn struct {
@@ -38,7 +40,7 @@ const up, down = true, false
 func mayReach(from, to string) bool { return from == "owner" || to == "owner" }
 
 // New is a relay with no one on it.
-func New() *Relay { return &Relay{conns: map[string]*conn{}} }
+func New() *Relay { return &Relay{conns: map[string]*conn{}, revoked: map[string]bool{}} }
 
 // Seen is every payload the relay passed.
 func (r *Relay) Seen() [][]byte {
@@ -71,6 +73,18 @@ func (r *Relay) Kick(device string) {
 	}
 }
 
+// Revoke closes the device's link and refuses tokens already issued for it.
+func (r *Relay) Revoke(device string) {
+	r.mu.Lock()
+	r.revoked[device] = true
+	c := r.conns[device]
+	r.mu.Unlock()
+	if c != nil {
+		_ = c.ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4003, "removed"), time.Now().Add(time.Second))
+		_ = c.ws.Close()
+	}
+}
+
 // testPeer also accepts the account server fixture's v1-shaped page token.
 func testPeer(token string) (string, string) {
 	version, body, _ := strings.Cut(token, ".")
@@ -95,13 +109,19 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 		return
 	}
+	r.mu.Lock()
+	if r.revoked[device] {
+		r.mu.Unlock()
+		http.Error(w, `{"error":"removed"}`, http.StatusForbidden)
+		return
+	}
 	upgrader := websocket.Upgrader{}
 	ws, err := upgrader.Upgrade(w, req, nil)
 	if err != nil {
+		r.mu.Unlock()
 		return
 	}
 	c := &conn{ws: ws, role: role}
-	r.mu.Lock()
 	if old := r.conns[device]; old != nil {
 		old.ws.Close()
 	}

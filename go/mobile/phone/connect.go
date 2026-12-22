@@ -45,62 +45,6 @@ type link struct {
 	ready               atomic.Bool // the master answered its hello
 }
 
-// Connect opens a connection to the master of the cluster id and answers its id and way; what the master says goes to the Receiver. It is
-// refused when id is not the picked cluster, so one no longer shown reaches no other's master. A Connect still dialling ends: the app
-// gave up on it.
-func (c *Client) Connect(id string) (*Connection, error) {
-	now, err := c.picked()
-	if err != nil {
-		return nil, errors.New("the Keychain cannot be read")
-	}
-	if now != id {
-		return nil, errors.New("another cluster is shown")
-	}
-	m, ok := joined.Of(id)
-	if !ok {
-		return nil, errors.New("the cluster's entries cannot be read")
-	}
-	stop := make(chan struct{})
-	c.mu.Lock()
-	if c.dialing != nil {
-		close(c.dialing)
-	}
-	c.dialing = stop
-	head := directHead
-	if c.back == id {
-		head = directWait
-	}
-	c.back = ""
-	c.mu.Unlock()
-	t0 := time.Now()
-	ws, way, err := dial(id, m, head, c.change, stop)
-	c.mu.Lock()
-	if c.dialing == stop {
-		c.dialing = nil
-	}
-	c.mu.Unlock()
-	if err != nil { // its text names the master's address
-		log.Printf("phone: no way to the main computer after %v", time.Since(t0).Round(time.Millisecond))
-		return nil, errors.New("the computer does not answer")
-	}
-	log.Printf("phone: to the main computer by %s in %v", way, time.Since(t0).Round(time.Millisecond))
-	l := &link{cluster: id, way: way, token: m.Token, ws: ws, ask: make(chan struct{}, 1), over: make(chan struct{})}
-	c.mu.Lock()
-	c.next++
-	conn := c.next
-	c.links[conn] = l
-	c.mu.Unlock()
-	go c.read(conn, l)
-	go l.ping()
-	if way == relayed {
-		go c.askDirect(l, m)
-	}
-	if now, err := c.picked(); err != nil || now != id { // another was picked during the dial
-		l.end()
-	}
-	return &Connection{Number: conn, Way: way}, nil
-}
-
 // Send writes one message on conn; a hello gets the device token here.
 func (c *Client) Send(conn int64, data string) error {
 	c.mu.Lock()

@@ -35,10 +35,16 @@ func (d *Dialer) DialContext(ctx context.Context, _, _ string) (net.Conn, error)
 	d.connect.Lock()
 	s, err := ep.Connect(ctx, keys)
 	d.connect.Unlock()
-	if err != nil {
-		return nil, err
+	var stream net.Conn
+	if err == nil {
+		stream, err = s.Open()
 	}
-	return s.Open()
+	if err != nil {
+		if closeErr := ep.linkError(); DeviceBlocked(closeErr) {
+			return nil, closeErr
+		}
+	}
+	return stream, err
 }
 
 func (d *Dialer) endpoint() (*Endpoint, error) {
@@ -47,8 +53,14 @@ func (d *Dialer) endpoint() (*Endpoint, error) {
 	if d.closed {
 		return nil, net.ErrClosed
 	}
-	if d.ep != nil && !d.ep.Down() {
-		return d.ep, nil
+	if d.ep != nil {
+		if closeErr := d.ep.linkError(); DeviceBlocked(closeErr) {
+			d.ep = nil
+			return nil, closeErr
+		}
+		if !d.ep.Down() {
+			return d.ep, nil
+		}
 	}
 	tok, err := d.Token()
 	if err != nil {

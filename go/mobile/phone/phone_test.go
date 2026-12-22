@@ -453,6 +453,28 @@ func TestAPhoneTheComputerRemovedForgetsThatClusterAlone(t *testing.T) {
 	}
 }
 
+func TestAPhoneRemovedOverTheRelayForgetsTheClusterOnReconnect(t *testing.T) {
+	master := startMaster(t)
+	phone, native := newPhone()
+	id := join(t, phone, master)
+	master.path.hang(true)
+	conn, said := hello(t, phone, native)
+	if phone.way(conn) != relayed || !strings.Contains(said, `"result"`) {
+		t.Fatalf("the phone did not reach the master over the relay: %s", said)
+	}
+	master.ask("device.revoke", map[string]any{"device": master.phones()[0]})
+	next(t, native.closed, "the relay connection to close")
+	if _, err := phone.Connect(id); err == nil {
+		t.Fatal("the phone reconnected after removal")
+	}
+	if got := next(t, native.removed, "the relay removal"); got != id {
+		t.Fatalf("removed %s, want %s", got, id)
+	}
+	if list := clusters(t, phone); len(list) != 0 {
+		t.Fatalf("the phone still shows the cluster: %+v", list)
+	}
+}
+
 func TestTheWayFollowsTheNetwork(t *testing.T) {
 	m := startMaster(t)
 	c, n := newPhone()
