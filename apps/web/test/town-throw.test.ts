@@ -32,9 +32,13 @@ describe('a window thrown by its grip', () => {
     const at = { x: 500, y: 300 };
     const aim = (speed: { x: number; y: number }) => aimOf({ w, side: 'right', at, drop: null, town, halfOf, speed });
     expect(aim({ x: 0.2, y: -2 })).toEqual({ fill: true });
-    expect(aim({ x: 0, y: -1 })).toBeNull();
+    expect(aim({ x: 0, y: -0.5 })).toBeNull();
     expect(aim({ x: 0, y: 2 })).toBeNull();
-    expect(aim({ x: 1.5, y: -2 })).toBeNull();
+    // A flick up drifts sideways: still up while it goes more up than across, not once it goes more across.
+    expect(aim({ x: 1.5, y: -2 })).toEqual({ fill: true });
+    expect(aim({ x: -0.9, y: -1 })).toEqual({ fill: true });
+    expect(aim({ x: 3, y: -1 })).toEqual({ hide: 'right' });
+    expect(aim({ x: 1.6, y: -1.2 })).toBeNull();
     const onPane = { pane: 'p', zone: 'center', bar: false } as const;
     expect(aimOf({ w, side: 'right', at, drop: onPane, town, halfOf, speed: { x: 0, y: -2 } })).toBeNull();
   });

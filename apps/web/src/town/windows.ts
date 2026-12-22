@@ -84,7 +84,7 @@ export const NONE: Windows = { left: null, right: null, fill: null, folded: null
 const wins = (w: Windows): Win[] => SIDES.flatMap((s) => w[s] ?? []);
 const allPanes = (w: Windows): Pane[] => wins(w).flatMap((x) => panes(x.root));
 /** Whether the window at `side` is on screen: there, neither folded nor hidden. */
-const inSight = (w: Windows, s: Side) => !!w[s] && w.folded !== s && !w[s].hidden;
+export const inSight = (w: Windows, s: Side) => !!w[s] && w.folded !== s && !w[s].hidden;
 /** The panes on screen. */
 const drawnPanes = (w: Windows): Pane[] => SIDES.flatMap((s) => (inSight(w, s) ? panes(w[s]!.root) : []));
 const opened = (n: Node) => panes(n).some((p) => p.tabs.some((t) => t.opens));
@@ -145,7 +145,7 @@ function take(w: Windows, what: Moving): [Windows, Pane] | null {
 }
 
 /** The last pane of a tree: tabs that join a window go there. */
-const last = (n: Node) => panes(n)[panes(n).length - 1];
+export const last = (n: Node) => panes(n)[panes(n).length - 1];
 
 /** `pane` into the place at `side`: a window of its own `wide` px when the place is free, else its tabs join the window there. */
 function into(w: Windows, { pane, side, wide = WIN_W }: { pane: Pane; side: Side; wide?: number }): Windows {
@@ -474,27 +474,6 @@ export function columnIn({
   const own = drawn - base - 1;
   const add = Math.min(own > 0 ? own : Math.max(WIN_W, min.w), Math.floor(room));
   return add >= min.w ? { drawn, add, min, leaving: inWindow } : null;
-}
-
-/** Where the nearby window goes: floating `width` px wide in the free place, the right first; with no room for it there, a preview tab in
- *  a tab bar (`pane`) on screen: `kept`, the one it is in already, else the last of the window without `keyed`, the one with the keys, so
- *  the window being typed in is never taken, the right first. */
-export function nearIn({ width, w, min, keyed, kept }: { width: number; w: Windows; min: Size; keyed?: Side; kept?: string | null }): {
-  side: Side;
-  width: number;
-  pane?: string;
-} {
-  const own = w.fill ? unfilled(w) : w;
-  const free = freeOf(w, 'right');
-  const room = free ? mostIn({ width, w: own, side: free, min }) : 0;
-  if (free && (!w[other(free)] || room >= Math.min(WIN_W, min.w))) return { side: free, width: Math.min(WIN_W, room) };
-  const seen = (['right', 'left'] as const).filter((s) => inSight(w, s));
-  const there = kept ? sideHolding(w, kept) : undefined;
-  if (there && seen.includes(there)) return { side: there, width: 0, pane: kept! };
-  const side = seen.find((s) => s !== keyed) ?? seen[0];
-  // Every window slid out or folded, the town is clear for it.
-  if (!side) return { side: 'right', width: Math.max(0, Math.min(WIN_W, width - 2 * GAP)) };
-  return { side, width: 0, pane: last(w[side]!.root).id };
 }
 
 /** How wide the window at `side` is once `what` is let go on that place. */

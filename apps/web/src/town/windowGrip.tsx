@@ -50,6 +50,8 @@ const HIDE_ZONE = 48;
 /** How fast, in px a millisecond, the grip let go throws its window, wherever it is let go: sideways it hides at that side, up it fills
  *  the room. */
 const THROW = 1.5;
+/** How fast, in px a millisecond, a throw up has to be: a quick flick up is slower than one aside, and it drifts sideways as the hand swings. */
+const THROW_UP = 0.8;
 /** How far below the town's top, in px, a tab bar or tab let go gives its window all the room: above the windows' own tab bars. */
 const FILL_ZONE = 8;
 /** Whether `at` is in the town's top strip, clear of the sides' hide zones: let go there, a window gets all the room. */
@@ -100,7 +102,7 @@ export function aimOf({
 function thrownTo(speed: At): Side | 'up' | null {
   const [across, down] = [Math.abs(speed.x), Math.abs(speed.y)];
   if (across >= THROW && across > 2 * down) return speed.x < 0 ? 'left' : 'right';
-  if (speed.y <= -THROW && down > 2 * across) return 'up';
+  if (speed.y <= -THROW_UP && down >= across) return 'up';
   return null;
 }
 

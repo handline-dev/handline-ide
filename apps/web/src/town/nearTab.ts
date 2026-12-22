@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import type { Size } from '#src/layout/tree.ts';
 import { previewOf, throughPreview, withPreview, type NearShown } from '#src/town/previewTab.ts';
-import { holdsOpen, nearIn, type Side, type WindowAction, type Windows } from '#src/town/windows.ts';
+import { nearIn } from '#src/town/nearPlace.ts';
+import { holdsOpen, type Side, type WindowAction, type Windows } from '#src/town/windows.ts';
 
 /** The nearby window's thing up now, and how to shut it for this stop. */
 export type NearUp = NearShown & { shut: () => void };
@@ -13,7 +14,12 @@ export function useNearTab({ w, width, min, narrow, keyed }: { w: Windows; width
   const [up, setUp] = useState<NearUp | null>(null);
   // The tab bar it is in, while it is up: it stays there as the keys move, the windows swap or a page opens beside it.
   const [kept, setKept] = useState<string | null>(null);
-  const near = nearIn({ width, w, min, keyed, kept });
+  // The side it floats at while it is up: kept as the other windows close or open, while that place is free.
+  const [floatAt, setFloatAt] = useState<Side | null>(null);
+  const near = nearIn({ width, w, min, keyed, kept, at: floatAt });
+  const floating = !!up && !narrow && !near.pane;
+  const at = floating ? near.side : null;
+  if (at !== floatAt) setFloatAt(at);
   const tabbed = !!up && !narrow && !!near.pane;
   const pane = tabbed ? near.pane! : null;
   if (pane !== kept) setKept(pane);

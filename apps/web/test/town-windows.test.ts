@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { panes, stepRatio, type Node } from '#src/layout/tree.ts';
 import { columnsOf } from '#src/town/columns.ts';
+import { nearIn } from '#src/town/nearPlace.ts';
 import {
   EDGE,
   GAP,
@@ -16,7 +17,6 @@ import {
   grownAs,
   holdsOpen,
   mostIn,
-  nearIn,
   placedWidth,
   paneShowing,
   pushedIn,
