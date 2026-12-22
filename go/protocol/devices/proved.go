@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/owners"
 )
 
@@ -141,26 +142,39 @@ func (p Proved) keep(id, hash, person string) error {
 	return nil
 }
 
+func (p Proved) pairingPerson(person string) string {
+	if person != "" {
+		return person
+	}
+	if founder, ok := owners.Founder(p.Kept); ok {
+		return founder
+	}
+	return actor.OwnerKey
+}
+
 func (p Proved) AddReplacing(d Device, tokenHash, replaces string) (bool, error) {
-	replaced, err := p.Store.AddReplacing(d, tokenHash, replaces)
-	if err != nil {
+	d.Person = p.pairingPerson(d.Person)
+	// A record with no row is inert. A committed machine with no record cannot join again.
+	if err := KeepPairing(p.Kept, d.ID, tokenHash, d.Person); err != nil {
 		return false, err
 	}
-	if replaced { // its row is gone: its record goes first, so a failed keep leaves none behind
+	replaced, err := p.Store.AddReplacing(d, tokenHash, replaces)
+	if err != nil {
+		return false, errors.Join(err, DropPairing(p.Kept, d.ID))
+	}
+	if replaced {
 		if err := DropPairing(p.Kept, replaces); err != nil {
 			return false, err
 		}
-	}
-	if err := p.keep(d.ID, tokenHash, d.Person); err != nil {
-		return false, err
 	}
 	return replaced, nil
 }
 
 // Rejoin keeps the machine's record under its new token, only when its record says it is the machine of the person whose code it redeemed
-// (an owner's, for the owner's code). The store picks the machine by its rows, so one whose record says otherwise is refused as joined
+// (the founder's, for the owner's code). The store picks the machine by its rows, so one whose record says otherwise is refused as joined
 // already: its new token is not recorded, and neither token logs in until it joins as its own person.
 func (p Proved) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
+	d.Person = p.pairingPerson(d.Person)
 	if d.RecoverDevice != "" {
 		rec, ok := pairingOf(p.Kept, d.RecoverDevice)
 		if !ok || rec.Person != d.Person {
@@ -172,7 +186,7 @@ func (p Proved) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
 		return got, found, err
 	}
 	rec, ok := pairingOf(p.Kept, got.ID)
-	if !ok || d.Person != "" && rec.Person != d.Person || d.Person == "" && !owners.Proved(p.Kept, rec.Person) {
+	if !ok || rec.Person != d.Person {
 		return Device{}, false, ErrAlreadyJoined
 	}
 	if err := KeepPairing(p.Kept, got.ID, tokenHash, rec.Person); err != nil {

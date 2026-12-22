@@ -25,6 +25,172 @@ func recorded(kept keptMap, id string) bool {
 	return ok
 }
 
+const pairingInterrupted = "daemon stopped during pairing"
+
+type pairingWriteStop struct {
+	keptMap
+	stop func(string)
+	id   string
+}
+
+func (kept *pairingWriteStop) Put(namespace, name, value string) error {
+	kept.id = name
+	kept.stop("before record")
+	err := kept.keptMap.Put(namespace, name, value)
+	kept.stop("after record")
+	return err
+}
+
+type pairingCommitStop struct {
+	devices.Store
+	stop func(string)
+}
+
+func (store pairingCommitStop) AddReplacing(device devices.Device, hash, replaces string) (bool, error) {
+	store.stop("before commit")
+	replaced, err := store.Store.AddReplacing(device, hash, replaces)
+	if err == nil {
+		store.stop("after commit")
+	}
+	return replaced, err
+}
+
+func TestAnInterruptedPairingLetsTheMacJoinAgain(t *testing.T) {
+	for _, point := range []string{"before record", "after record", "before commit", "after commit"} {
+		t.Run(point, func(t *testing.T) {
+			store := dbpkg.DeviceStore{DB: storetest.Open(t)}
+			kept := keptMap{}
+			stop := func(reached string) {
+				if reached == point {
+					panic(pairingInterrupted)
+				}
+			}
+			record := &pairingWriteStop{keptMap: kept, stop: stop}
+			first := devices.NewProved(pairingCommitStop{Store: store, stop: stop}, record)
+			request := devices.Redeeming{Name: "studio", Kind: "mac", Node: "n-studio", Machine: "studio", EncPub: "public-key", AccountDevice: "account-device"}
+			func() {
+				defer func() {
+					if stopped := recover(); stopped != pairingInterrupted {
+						t.Fatalf("pairing did not stop at %s: %v", point, stopped)
+					}
+				}()
+				_, _, _, err := first.JoinAs("p1", request)
+				t.Fatalf("pairing returned before interruption: %v", err)
+			}()
+
+			rows, err := store.List()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := point != "before record"; recorded(kept, record.id) != want {
+				t.Fatalf("pairing record present = %v, want %v", !want, want)
+			}
+			if point == "after commit" {
+				if len(rows) != 1 || rows[0].ID != record.id {
+					t.Fatalf("pairing transaction did not commit: %v", rows)
+				}
+				request.RecoverDevice = record.id
+			} else if len(rows) != 0 {
+				t.Fatalf("interruption before commit left %d device rows", len(rows))
+			}
+
+			restarted := devices.NewProved(store, kept)
+			token, joined, _, err := restarted.JoinAs("p1", request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if loggedIn, ok := restarted.ByToken(token); !ok || loggedIn.ID != joined.ID || loggedIn.Person != "p1" {
+				t.Fatal("retried device could not log in as the paired person")
+			}
+			rows, err = store.List()
+			if err != nil || len(rows) != 1 || rows[0].ID != joined.ID || !recorded(kept, joined.ID) {
+				t.Fatalf("expected one recorded device after retry, got %d rows, err %v", len(rows), err)
+			}
+		})
+	}
+}
+
+func TestAnInterruptedReplacementLeavesTheOldRecordInert(t *testing.T) {
+	store := dbpkg.DeviceStore{DB: storetest.Open(t)}
+	kept := keptMap{}
+	manager := devices.NewProved(store, kept)
+	request := devices.Redeeming{Name: "phone", Kind: "ios", AccountDevice: "account-device"}
+	oldToken, old, _, err := manager.JoinAs("p1", request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := devices.NewProved(pairingCommitStop{Store: store, stop: func(point string) {
+		if point == "after commit" {
+			panic(pairingInterrupted)
+		}
+	}}, kept)
+	request.Replaces = old.ID
+	func() {
+		defer func() {
+			if stopped := recover(); stopped != pairingInterrupted {
+				t.Fatalf("replacement did not stop after commit: %v", stopped)
+			}
+		}()
+		_, _, _, err := first.JoinAs("p1", request)
+		t.Fatalf("replacement returned before interruption: %v", err)
+	}()
+	rows, err := store.List()
+	if err != nil || len(rows) != 1 || rows[0].ID == old.ID || !recorded(kept, rows[0].ID) {
+		t.Fatalf("expected only the recorded replacement, got %d rows, err %v", len(rows), err)
+	}
+	if _, ok := manager.ByToken(oldToken); !recorded(kept, old.ID) || ok {
+		t.Fatal("the replaced device should have an inert pairing record")
+	}
+	request.Replaces = rows[0].ID
+	token, joined, replaced, err := manager.JoinAs("p1", request)
+	if err != nil || !replaced || recorded(kept, rows[0].ID) {
+		t.Fatalf("replacement retry did not clear the interrupted pairing: %v", err)
+	}
+	if loggedIn, ok := manager.ByToken(token); !ok || loggedIn.ID != joined.ID {
+		t.Fatal("replacement retry could not log in")
+	}
+}
+
+func TestOwnerPairingUsesTheKeptFounderAndDropsARefusedPairing(t *testing.T) {
+	database := storetest.Open(t)
+	if _, err := database.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	kept := keptMap{}
+	if err := owners.KeepFounder(kept, "p2"); err != nil {
+		t.Fatal(err)
+	}
+	store := dbpkg.DeviceStore{DB: database}
+	proved := devices.Proved{Store: store, Kept: kept}
+	device := devices.Device{ID: "dev_studio", Name: "studio", Node: "n-studio"}
+	if _, err := proved.AddReplacing(device, "hash-studio", ""); err != nil {
+		t.Fatal(err)
+	}
+	row, found, err := store.ByTokenHash("hash-studio")
+	if err != nil || !found || row.Person != "p2" {
+		t.Fatalf("owner pairing row: found %v, person %q, err %v", found, row.Person, err)
+	}
+	loggedIn, found, err := proved.ByTokenHash("hash-studio")
+	if err != nil || !found || loggedIn.Person != "p2" || loggedIn.Role != "owner" {
+		t.Fatalf("owner pairing record: found %v, person %q, role %q, err %v", found, loggedIn.Person, loggedIn.Role, err)
+	}
+
+	device.ID = "dev_duplicate"
+	if _, err := proved.AddReplacing(device, "hash-duplicate", ""); !errors.Is(err, devices.ErrAlreadyJoined) {
+		t.Fatalf("duplicate machine pairing: %v", err)
+	}
+	if recorded(kept, device.ID) || !recorded(kept, row.ID) {
+		t.Fatal("a refused pairing must drop only its new record")
+	}
+	rejoined, found, err := proved.Rejoin(device, "hash-rejoined", "")
+	if err != nil || !found || rejoined.ID != row.ID || rejoined.Person != "p2" {
+		t.Fatalf("owner rejoin: found %v, device %q, person %q, err %v", found, rejoined.ID, rejoined.Person, err)
+	}
+	if _, found, err := proved.ByTokenHash("hash-rejoined"); err != nil || !found {
+		t.Fatalf("the owner device could not log in again: %v", err)
+	}
+}
+
 // A row that cannot be recorded is left out, and the fill is done all the same: the next start copies nothing.
 func TestARowThatCannotBeRecordedDoesNotMakeEveryStartFill(t *testing.T) {
 	db := storetest.Open(t)
