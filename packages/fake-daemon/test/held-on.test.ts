@@ -23,18 +23,19 @@ test("held_on names the lent machine an agent's workspace is on, and since when 
 test("a lent machine's blockers name the agents whose workspace is on it", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
   await client.start();
   const blockers = async (name: string) => (await client.call('node.status', {})).nodes.find((n) => n.name === name)?.blockers ?? [];
   assert.deepEqual(
     (await blockers('Studio')).map((b) => [b.kind, b.agents, b.all]),
     [['account', [DOCS], false]],
   );
-  assert.deepEqual(await blockers('MacBook'), [], 'on another build, but no workspace is there');
-  daemon.spaces.putOn('handline', 'n-d-laptop');
-  assert.equal((await blockers('MacBook'))[0]?.agents?.length, 3);
+  assert.deepEqual(await blockers('Old MacBook'), [], 'on another build, but no workspace is there');
+  daemon.spaces.putOn('handline', 'n-d-old');
+  assert.equal((await blockers('Old MacBook'))[0]?.agents?.length, 3);
   const ws = (await client.call('workspaces.list', {})).workspaces;
   assert.deepEqual(ws.map((w) => [w.name, w.machine]).sort(), [
-    ['handline', 'n-d-laptop'],
+    ['handline', 'n-d-old'],
     ['site', 'n-d-studio'],
   ]);
   client.close();

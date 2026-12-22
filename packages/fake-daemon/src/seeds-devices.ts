@@ -1,5 +1,5 @@
 // Machines for Settings › Devices: a Mac On holding the site workspace, one of whose agents it cannot run (its app a release newer than the
-// master's), a server Off, a Mac on another build, a Mac offline since a while ago, and another Mac Off. The master's own Mac stays first,
+// master's), a server Off, a Mac on the master's build, a Mac offline since a while ago, and another Mac Off. The master's own Mac stays first,
 // with the seeded phones after.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { LOGIN_SEEDS } from '#src/seeds-logins.ts';
@@ -80,7 +80,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       kind: 'server',
       on: false,
     });
-    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.41.0', mem_pct: 94 } });
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { mem_pct: 94 } });
     d.admin.lend({
       id: 'd-mini',
       name: 'old-mini',

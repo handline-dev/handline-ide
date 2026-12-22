@@ -24,7 +24,8 @@ test('a devices event reaches a client that follows devices with other topics, a
 test("device.update has a Mac on another build take the master's: its blocker goes, nodes changes, and a second Update is refused", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
-  daemon.spaces.putOn('handline', 'n-d-laptop');
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+  daemon.spaces.putOn('handline', 'n-d-old');
   await client.start();
   const seen: Event[] = [];
   client.onEvent((e) => seen.push(e));
@@ -33,7 +34,7 @@ test("device.update has a Mac on another build take the master's: its blocker go
     const r = (await client.call('node.status', {})) as {
       nodes: { device?: string | null; version?: string; blockers: { detail?: string }[]; updating: unknown }[];
     };
-    return r.nodes.find((n) => n.device === 'd-laptop')!;
+    return r.nodes.find((n) => n.device === 'd-old')!;
   };
   assert.match(
     (await laptop()).blockers[0]?.detail ?? '',
@@ -44,14 +45,14 @@ test("device.update has a Mac on another build take the master's: its blocker go
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
   const before = changes();
   assert.equal((await laptop()).updating, null);
-  await client.call('device.update', { device: 'd-laptop', request_id: 'du-2' });
+  await client.call('device.update', { device: 'd-old', request_id: 'du-2' });
   assert.deepEqual((await laptop()).updating, { phase: 'preparing' });
-  await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
-  daemon.admin.nodeUpdate.back('n-d-laptop');
+  await assert.rejects(client.call('device.update', { device: 'd-old', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
+  daemon.admin.nodeUpdate.back('n-d-old');
   assert.deepEqual((await laptop()).blockers, []);
   assert.equal((await laptop()).updating, null);
   await until(() => changes() >= before + 1, 'nodes.changed once it runs the build');
-  await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-3' }), (e: RpcError) => e.data?.gate === 'build');
+  await assert.rejects(client.call('device.update', { device: 'd-old', request_id: 'du-3' }), (e: RpcError) => e.data?.gate === 'build');
   await assert.rejects(client.call('device.update', { device: 'd-mini', request_id: 'du-4' }), (e: RpcError) => e.data?.gate === 'build');
   client.close();
 });
@@ -73,14 +74,28 @@ test('a push GitHub refused the key for names who connects GitHub to clear it, a
   client.close();
 });
 
-test("the cluster's newest is a lent Mac app's release newer than the master's, and the master's row updates to it", async () => {
+test('the Devices demo offers the newest release to the main computer before its online followers', async (t) => {
   const { daemon, client } = setup();
+  t.after(() => client.close());
   applySeeds(daemon, 'devices');
   await client.start();
   const { newest, nodes } = await client.call('node.status', {});
   assert.equal(newest, '0.44.0');
-  assert.equal(nodes.find((n) => n.master)?.update_to, '0.44.0');
-  client.close();
+  const main = nodes.find((n) => n.master)!;
+  assert.equal(main.update_to, newest);
+  const followers = nodes.filter((node) => !node.master && node.online);
+  assert.ok(followers.some((node) => node.device === 'd-laptop'));
+  for (const follower of followers) {
+    assert.equal(follower.version, main.version, follower.name);
+    assert.equal(follower.update_to, null, follower.name);
+  }
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await client.call('device.update', { device: main.device!, request_id: 'update-main' });
+  const progress = await client.call('node.status', {});
+  assert.deepEqual(
+    progress.nodes.filter((node) => node.updating).map((node) => node.device),
+    [main.device],
+  );
 });
 
 test('an offline machine has no agents and no load on its node.status row, and keeps its version', async () => {
