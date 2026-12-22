@@ -87,8 +87,13 @@ function joinConnection(daemon: FakeDaemon, options: AcceptOptions) {
   };
 }
 
-for (const kind of ['ios', 'mac']) {
-  test(`invited relay ${kind} joins once per registration and can retry with the same request ID`, async (t) => {
+for (const { kind, providerName, name, displayName, handle } of [
+  { kind: 'ios', name: '김민아', displayName: '김민아', handle: 'mina-k' },
+  { kind: 'ios', providerName: 'Mina Park', name: 'Robin', displayName: 'Robin', handle: 'robin' },
+  { kind: 'ios', providerName: 'Mina Park', name: 'Mina-Park', displayName: 'Mina-Park', handle: 'mina-park' },
+  { kind: 'mac', providerName: 'Mina Park', name: 'Robin', displayName: 'Mina Park', handle: 'mina-park' },
+]) {
+  test(`invited relay ${kind} joins as ${displayName} and can retry with the same request ID`, async (t) => {
     const { daemon, client: owner } = setup();
     t.after(() => owner.close());
     await owner.start();
@@ -96,7 +101,6 @@ for (const kind of ['ios', 'mac']) {
     await owner.call('person.rename', { name: 'Alex Park', request_id: 'name' });
     const { person } = await owner.call('person.invite', { request_id: 'invite' });
     const account = { email: 'mina.k@example.com', provider: 'github' as const };
-    const providerName = kind === 'mac' ? 'Mina Park' : undefined;
     daemon.people.acceptInvite(person, account, providerName);
     const readPerson = async () => (await owner.call('people.list', {})).people.find(({ key }) => key === person);
     const accepted = await readPerson();
@@ -110,7 +114,7 @@ for (const kind of ['ios', 'mac']) {
       return connection;
     };
     const params = {
-      name: '김민아',
+      name,
       look: 'hood/teal/navy/jacket',
       device_name: 'First device',
       kind,
@@ -122,11 +126,15 @@ for (const kind of ['ios', 'mac']) {
     await assert.rejects(connect({ door: 'lan' }).call('person.join', params), { gate: 'unpaired' });
     await assert.rejects(connect({ registration: undefined }).call('person.join', params), { gate: 'invite' });
     await assert.rejects(initial.call('people.list', {}), { gate: 'unpaired' });
+    if (kind === 'ios' && providerName) {
+      await assert.rejects(initial.call('person.join', { ...params, name: 'Two\nLines' }), { field: 'name' });
+      assert.deepEqual(await readPerson(), accepted);
+    }
     await assert.rejects(initial.call('person.join', { ...params, look: 'invalid' }), { field: 'look' });
     const first = await initial.call<Joined>('person.join', params);
     assert.equal(first.accepted, true);
     assert.equal(first.person, person);
-    assert.equal(first.handle, providerName ? 'mina-park' : 'mina-k');
+    assert.equal(first.handle, handle);
     assert.equal(first.node, kind === 'mac' ? 'first-node' : null);
     assert.equal(first.relay.device, 'first-device');
     const later = connect({ registration: 'next-device' });
@@ -150,7 +158,7 @@ for (const kind of ['ios', 'mac']) {
     assert.equal(paired.caller.key, person);
     const row = await readPerson();
     assert.equal(row?.join_state, 'joined');
-    assert.equal(row.display_name, providerName ?? params.name);
+    assert.equal(row.display_name, displayName);
     assert.equal(row.invited_at, accepted.invited_at);
     assert.equal(row.invited_until, null);
     assert.deepEqual(row.look, { head: 'hood', top: 'teal', bottom: 'navy', kind: 'jacket' });

@@ -91,9 +91,11 @@ export class FakePeople {
   prepareJoin(person: Person, params: Record<string, unknown>): () => string {
     const current = person.handle;
     if (current && person.invited_until === null) return () => current;
-    const name = current ? person.display_name : typeof params.name === 'string' ? params.name.trim() : '';
-    if (!name || [...name].length > 64 || /[\r\n\t]/.test(name))
+    const usesSubmittedName = !current || params.kind === 'ios';
+    const submittedName = typeof params.name === 'string' ? params.name.trim() : '';
+    if (usesSubmittedName && (!submittedName || [...submittedName].length > 64 || /[\r\n\t]/.test(submittedName)))
       throw invalidParams("name is the person's name: one line of 1 to 64 characters", 'name');
+    const name = usesSubmittedName ? submittedName : person.display_name;
     const lookText = params.look;
     const look =
       lookText === undefined || lookText === ''
@@ -101,7 +103,7 @@ export class FakePeople {
         : typeof lookText === 'string' && lookIn(lookText);
     if (!look) throw invalidParams(LOOK_RULE, 'look');
     const email = (typeof params.email === 'string' && params.email) || this.accountOf(person.key)?.email || '';
-    const handle = current ?? this.joinHandle(name, email);
+    const handle = usesSubmittedName ? this.joinHandle(name, email, current) : current;
     return () => {
       Object.assign(person, { display_name: name, handle, look: person.look ?? { ...look }, invited_until: null });
       delete person.invite_link;
@@ -110,8 +112,11 @@ export class FakePeople {
     };
   }
 
-  private joinHandle(name: string, email: string): string {
+  private joinHandle(name: string, email: string, current?: string | null): string {
     const base = joinHandleBase(name) || joinHandleBase(email.split('@')[0]) || 'person';
+    if (current === base) return current;
+    const stem = current?.match(/^(?<stem>.+)-[0-9]+$/)?.groups?.stem;
+    if (current && stem && (stem === base || (current.length >= 31 && stem.length < base.length && base.startsWith(stem)))) return current;
     const handles = this.handles();
     let handle = base;
     for (let number = 2; handles.has(handle); number++) {
