@@ -1,31 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import type { VendorStatus } from '@handline/client';
-import { aiRows, leadingVendor, resumeAt, stepsDone, type AiRow, type Facts } from '#src/onboarding/data/steps.ts';
+import { aiRows, checklist, itemsDone, itemsOf, type Facts } from '#src/onboarding/data/steps.ts';
 
 const BOTH = ['claude', 'codex'];
 
-const none: Facts = { accounts: [], repos: 0, agents: 0, brought: false };
-const all = { ai: true, bring: true, project: true, agent: true };
+const none: Facts = { connected: false, repos: 0, agents: 0, look: false };
 
-describe('stepsDone', () => {
-  it('reads each step from the machine', () => {
-    expect(stepsDone(none)).toEqual({ ai: false, bring: false, project: false, agent: false });
-    const f: Facts = { ...none, accounts: [{ login_state: 'ok' }], repos: 1, agents: 1, brought: true };
-    expect(stepsDone(f)).toEqual(all);
-    expect(stepsDone({ ...f, repos: 0 }).project).toBe(true);
+describe('checklist', () => {
+  it('asks a folder only of someone on their own, first', () => {
+    expect(itemsOf('own')).toEqual(['folder', 'ai', 'look']);
+    expect(itemsOf('invite')).toEqual(['ai', 'look']);
   });
-});
-
-describe('resumeAt', () => {
-  it('opens where the person left when that step is still open', () => {
-    expect(resumeAt({ ...all, project: false }, 2)).toBe(2);
+  it('reads each item from the machine: an empty start counts its lead as the folder', () => {
+    expect(itemsDone(none)).toEqual({ folder: false, ai: false, look: false });
+    expect(itemsDone({ connected: true, repos: 1, agents: 0, look: true })).toEqual({ folder: true, ai: true, look: true });
+    expect(itemsDone({ ...none, agents: 1 }).folder).toBe(true);
   });
-  it('moves on to the next open step, wrapping round', () => {
-    expect(resumeAt({ ...all, agent: false }, 2)).toBe(3);
-    expect(resumeAt({ ...all, ai: false }, 2)).toBe(0);
-  });
-  it('clamps a kept step out of range', () => {
-    expect(resumeAt({ ...all, agent: false }, 9)).toBe(3);
+  it('counts what is done, and shows until hidden or finished', () => {
+    const half = checklist({ path: 'invite', hidden: false, facts: { ...none, connected: true } });
+    expect([half.doneCount, half.total, half.allDone, half.shown]).toEqual([1, 2, false, true]);
+    expect(checklist({ path: 'invite', hidden: true, facts: none }).shown).toBe(false);
+    const all = checklist({ path: 'own', hidden: false, facts: { connected: true, repos: 1, agents: 1, look: true } });
+    expect([all.doneCount, all.allDone, all.shown]).toEqual([3, true, false]);
   });
 });
 
@@ -92,30 +88,5 @@ describe('aiRows', () => {
   });
   it('leaves out a vendor the daemon cannot run', () => {
     expect(aiRows({ vendors: vendors.slice(0, 1), found: [], accounts: [] }).map((r) => r.vendor)).toEqual(['claude']);
-  });
-});
-
-describe('leadingVendor', () => {
-  const row = (vendor: string, over: Partial<AiRow> = {}): AiRow => ({
-    vendor,
-    state: 'none',
-    account: null,
-    email: null,
-    source: null,
-    adoptable: false,
-    installed: true,
-    fix: '',
-    ...over,
-  });
-
-  it('takes either while they are level, and none once one is connected', () => {
-    expect(leadingVendor([row('claude'), row('codex')], {})).toBe('any');
-    expect(leadingVendor([row('claude'), row('codex', { state: 'ready' })], {})).toBeNull();
-  });
-  it('takes the one furthest on: installing, installed, then logging in', () => {
-    const missing = { installed: false };
-    expect(leadingVendor([row('claude', missing), row('codex', missing)], { codex: true })).toBe('codex');
-    expect(leadingVendor([row('claude', missing), row('codex')], { claude: true })).toBe('codex');
-    expect(leadingVendor([row('claude', { state: 'logging_in' }), row('codex')], {})).toBe('claude');
   });
 });

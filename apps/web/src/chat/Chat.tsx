@@ -50,6 +50,7 @@ import { CornerDownRight, FoldVertical, Monitor, Square, SquareTerminal, X } fro
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
 import { Opening } from '#src/chat/Opening.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
+import { ConnectStrip } from '#src/chat/ConnectStrip.tsx';
 import { SeatWait } from '#src/chat/agent/SeatWait.tsx';
 import { LoginCard } from '#src/usage/LoginNeed.tsx';
 import { AlongsideStrip, useAlongside } from '#src/chat/agent/AlongsideStrip.tsx';
@@ -174,7 +175,12 @@ export function Chat({ agent }: { agent: string }) {
         ) : (
           <>
             <AskPins agent={agent} />
-            {row?.needs_login && <LoginCard need={row.needs_login} agent={tagOf(agent)} />}
+            {row?.needs_login &&
+              (row.needs_login.accounts.length ? (
+                <LoginCard need={row.needs_login} agent={tagOf(agent)} />
+              ) : (
+                <ConnectStrip agent={agent} name={row.name} need={row.needs_login} />
+              ))}
             <div {...{ [TYPED]: '' }} className="contents">
               <Composer
                 agent={agent}

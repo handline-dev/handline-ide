@@ -35,7 +35,7 @@ import { opensIn, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { TellOffice } from '#src/connection/TellOffice.tsx';
 import { Tour } from '#src/town/Tour.tsx';
 import { TourNote } from '#src/town/TourNote.tsx';
-import { SetupCard } from '#src/onboarding/SetupCard.tsx';
+import { GetStarted } from '#src/onboarding/GetStarted.tsx';
 
 const MAX_CARS = 8;
 /** The longest the city stays over an office gone into, waiting for its room to be drawn. */
@@ -287,8 +287,8 @@ export function TownTab() {
       </TownBar>
       {/* Setup not finished shows its card in the corner, but not over the tour, whose panel holds the one next step. */}
       {!touring && (
-        <div className="absolute bottom-3 left-3 z-30 w-60 empty:hidden">
-          <SetupCard />
+        <div className="absolute bottom-3 left-3 z-30 w-60 rounded-md border border-border bg-bg px-2 empty:hidden">
+          <GetStarted />
         </div>
       )}
     </div>

@@ -32,7 +32,7 @@ import { NoTeamDrop, TeamRows } from '#src/sidebar/Teams.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 import { seekInTown } from '#src/town/mode.tsx';
 import { WorkspaceMachine } from '#src/sidebar/WorkspaceMachine.tsx';
-import { SetupCard } from '#src/onboarding/SetupCard.tsx';
+import { GetStarted } from '#src/onboarding/GetStarted.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useKeptScroll } from '#src/ui/keptScroll.ts';
@@ -231,6 +231,8 @@ export function Sidebar({
   onSelectAgent: (name: string) => void;
 }) {
   const joined = useJoined();
+  const agents = useAgents();
+  const none = agents.isSuccess && !agents.data.agents.length && !joined.length;
   const unreadOnly = useNav().nav.unread_only;
   // Only the agents scroll; the pages above and the buttons below stay put.
   const scroller = useRef<HTMLDivElement>(null);
@@ -264,6 +266,7 @@ export function Sidebar({
       <div ref={scroller} style={fade} className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
         <AgentsHeading />
         {!ready && <SidebarSkeleton />}
+        {ready && none && <p className="px-2 py-1 text-sm text-muted">None yet</p>}
         {ready && unreadOnly && <UnreadList shown={onScreen} here={here} onSelect={onSelectAgent} />}
         {ready && !unreadOnly && (
           <>
@@ -287,7 +290,7 @@ export function Sidebar({
         <Plus size={14} />
         New workspace
       </button>
-      <SetupCard />
+      <GetStarted />
       <nav className="mt-auto flex gap-0.5 border-t border-border pt-2">
         {footerPages.map((p) => (
           <IconButton key={p.kind} label={p.label} onClick={() => onSelectPage(p.kind, p.label)}>

@@ -78,7 +78,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
       {item('general')}
       {item('notifications')}
       {grants.shown && item('permissions')}
-      {onboarding.loaded && !onboarding.allDone && item('onboarding')}
+      {onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) && item('onboarding')}
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Cluster</div>
       <ClusterPicker value={cluster} onChange={setCluster} />

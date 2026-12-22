@@ -4,10 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.stubGlobal('Notification', { permission: 'default', requestPermission: async () => 'granted' });
 const ok = (data: unknown) => ({ isSuccess: true, isPending: false, data });
-const machine = { accounts: [] as object[], missing: [] as object[], repos: 0, agents: 0 };
+const machine = { accounts: [] as object[], missing: [] as object[], repos: 0, agents: 0, look: false, joined: false };
+vi.mock('@handline/app-react', () => ({ useMe: () => 'me' }));
+vi.mock('#src/connection/clusters.tsx', () => ({ useJoined: () => (machine.joined ? [{}] : []), useOwnJoined: () => false }));
 vi.mock('@handline/app-data', () => ({
   useStatus: () => ok({ missing_tools: machine.missing, vendors: [] }),
   useAccounts: () => ok({ accounts: machine.accounts }),
+  useMyAccounts: () => machine.accounts,
+  useRead: () => ok({ people: [{ key: 'me', ...(machine.look && { look: {} }) }] }),
   useRepos: () => ok({ repos: Array.from({ length: machine.repos }, () => ({})) }),
   useAgents: () => ok({ agents: Array.from({ length: machine.agents }, () => ({})) }),
   useFoundLogins: () => ({ isLoading: false, data: [] }),
@@ -23,12 +27,11 @@ import {
   stepsOf,
   useFirstRunOpen,
 } from '#src/onboarding/data/firstRun.ts';
-import { openOnboarding } from '#src/onboarding/data/progress.ts';
-import { closeOnboarding, resetOnboardingForTest, useOnboarding, useOnboardingOpen } from '#src/onboarding/data/progress.ts';
+import { resetOnboardingForTest, showChecklist, useOnboarding } from '#src/onboarding/data/progress.ts';
 
-const seen = {} as { open: boolean; picking: boolean; o: ReturnType<typeof useOnboarding> };
+const seen = {} as { picking: boolean; o: ReturnType<typeof useOnboarding> };
 function Probe({ into }: { into: typeof seen }) {
-  Object.assign(into, { open: useOnboardingOpen(), picking: useFirstRunOpen(), o: useOnboarding() });
+  Object.assign(into, { picking: useFirstRunOpen(), o: useOnboarding() });
   return null;
 }
 let root: Root;
@@ -41,46 +44,51 @@ const mount = async () => {
 beforeEach(() => {
   resetOnboardingForTest();
   resetFirstRunForTest();
-  Object.assign(machine, { accounts: [], repos: 0, agents: 0 });
+  Object.assign(machine, { accounts: [], repos: 0, agents: 0, look: false, joined: false });
 });
 afterEach(() => act(() => root.unmount()));
 
 describe('useOnboarding', () => {
-  it('opens the first run by itself the first time, then the sidebar card once the steps are closed', async () => {
+  it('opens the first run by itself the first time, then shows Get started with the folder first', async () => {
     await mount();
-    expect([seen.picking, seen.open]).toEqual([true, false]);
-    await act(async () => openOnboarding(0));
-    expect(seen.open).toBe(true);
-    await act(async () => closeOnboarding());
-    expect(seen.open).toBe(false);
-    expect([seen.o.doneCount, seen.o.total, seen.o.cardVisible]).toEqual([1, 4, true]);
+    expect(seen.picking).toBe(true);
+    expect([seen.o.path, seen.o.items.map((i) => i.id), seen.o.shown]).toEqual(['own', ['folder', 'ai', 'look'], true]);
   });
-  it('does not open again after the first time, and keeps the step it was left on', async () => {
+  it('does not open again after the first time, and comes back on the step it was left on', async () => {
     await mount();
     await act(async () => goStep('view'));
-    await act(async () => openOnboarding(0));
-    await act(async () => seen.o.goTo(2));
-    await act(async () => closeOnboarding());
     act(() => root.unmount());
     await mount();
-    // The first run left in the middle comes back on its step; the steps' modal stays closed.
-    expect([seen.open, seen.picking, firstRunNow().at]).toEqual([false, true, 'view']);
-    expect(seen.o.resumeStep).toBe(2);
+    expect([seen.picking, firstRunNow().at]).toEqual([true, 'view']);
   });
   it('never opens on a machine that already has agents', async () => {
     machine.agents = 1;
     await mount();
-    expect([seen.open, seen.picking]).toEqual([false, false]);
-    expect(seen.o.cardVisible).toBe(false);
+    expect(seen.picking).toBe(false);
   });
-  it('hides the card when closed, and when everything is done', async () => {
+  it('lists only the AI tool and the look for an invited person, ticking what is true', async () => {
+    Object.assign(machine, { joined: true, accounts: [{ login_state: 'ok' }] });
     await mount();
-    await act(async () => seen.o.hideCard());
-    expect(seen.o.cardVisible).toBe(false);
-    resetOnboardingForTest();
-    Object.assign(machine, { accounts: [{ login_state: 'ok' }], repos: 1, agents: 1 });
-    await act(async () => seen.o.goTo(0));
-    expect([seen.o.allDone, seen.o.cardVisible]).toEqual([true, false]);
+    expect(seen.o.items).toEqual([
+      { id: 'ai', done: true },
+      { id: 'look', done: false },
+    ]);
+    expect([seen.o.doneCount, seen.o.total]).toEqual([1, 2]);
+  });
+  it('hides on Hide, kept over a reload, and comes back from Settings', async () => {
+    await mount();
+    await act(async () => seen.o.hide());
+    expect(seen.o.shown).toBe(false);
+    act(() => root.unmount());
+    await mount();
+    expect([seen.o.shown, seen.o.hidden]).toEqual([false, true]);
+    await act(async () => showChecklist());
+    expect(seen.o.shown).toBe(true);
+  });
+  it('goes away by itself once everything is done', async () => {
+    Object.assign(machine, { accounts: [{ login_state: 'ok' }], repos: 1, agents: 1, look: true });
+    await mount();
+    expect([seen.o.allDone, seen.o.shown]).toEqual([true, false]);
   });
 });
 

@@ -1,92 +1,59 @@
-import { count } from '@handline/app-core/shared';
-// Settings > Onboarding: the setup items, done or not by what is true on this machine, each leading to its own Settings page, and Continue,
-// which opens the setup where it was left.
-import { useAgents, useRead, useRepos } from '@handline/app-data';
-import { ArrowRight, Check } from 'lucide-react';
-import { STEPS, type StepId } from '#src/onboarding/data/steps.ts';
-import { openOnboarding, useAiTools, useOnboarding } from '#src/onboarding/data/progress.ts';
+// Settings > Onboarding: the Get started items, done or not by what is true on this machine, Show in sidebar once hidden, and Bring your
+// setup while there is something to bring.
+import { Check, Download, Eye } from 'lucide-react';
+import { openOnboarding, showChecklist, useOnboarding } from '#src/onboarding/data/progress.ts';
+import type { ItemId } from '#src/onboarding/data/steps.ts';
 import { Block } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
-import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
-const TITLE: Record<StepId, string> = {
-  ai: 'AI tool',
-  bring: 'Your setup',
-  project: 'Workspace',
-  agent: 'First agent',
+const TITLE: Record<ItemId, string> = {
+  folder: 'Pick a folder',
+  ai: 'Connect an AI tool',
+  look: 'Your name and look',
 };
-const PAGE: Partial<Record<StepId, { section: Section; word: string }>> = {
-  ai: { section: 'accounts', word: 'AI accounts' },
-};
+const PAGE: Partial<Record<ItemId, Section>> = { ai: 'accounts' };
 
 export function OnboardingTab({ go }: { go: (s: Section) => void }) {
   const o = useOnboarding();
-  const ai = useAiTools();
-  const repos = useRepos().data?.repos.length ?? 0;
-  const found = useRead('repos.recent', {}).data?.folders.length ?? 0;
-  const mac = useMasterWord();
-  const agents = useAgents().data?.agents.length ?? 0;
-  const ready = ai.rows.filter((r) => r.state === 'ready');
-  const loaded = o.loaded && !ai.loading;
-  const detail: Record<StepId, string> = {
-    ai: ready.length
-      ? ready.map((r) => `${r.vendor === 'codex' ? 'Codex' : 'Claude Code'}${r.email ? ` · ${r.email}` : ''}`).join(', ')
-      : 'None connected',
-    bring: o.done.bring ? 'Nothing left to bring' : 'From ~/.claude and ~/.codex',
-    project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on ${mac.inline}` : ''}`,
-    agent: agents ? `${count(agents, 'agent')}` : 'Not started',
-  };
-  const resumeOnboarding = () => {
+  const bring = () => {
     closeSettings();
-    openOnboarding(o.resumeStep);
+    openOnboarding();
   };
   return (
     <SettingsPage keep="settings-onboarding" title="Onboarding">
       <Block title={o.allDone ? 'All set' : `${o.doneCount} of ${o.total} done`}>
-        <div className="flex gap-1.5" aria-hidden>
-          {STEPS.map((id) => (
-            <div key={id} className={`h-1.5 flex-1 rounded-full ${o.done[id] ? 'bg-accent' : 'bg-surface'}`} />
-          ))}
-        </div>
         <ol className="flex flex-col">
-          {STEPS.map((id, i) => (
+          {o.items.map(({ id, done }) => (
             <li key={id} data-step={id} className="flex items-center gap-3 border-t border-border py-2.5 first:border-t-0">
               <span
-                className={`flex size-5 shrink-0 items-center justify-center rounded-full text-xs ${o.done[id] ? 'bg-success text-bg' : 'border border-border text-muted'}`}
+                className={`flex size-5 shrink-0 items-center justify-center rounded-full text-xs ${done ? 'bg-success text-bg' : 'border border-border'}`}
               >
-                {o.done[id] ? (
-                  <Check size={12} role="img" aria-label="Done" />
-                ) : (
-                  <>
-                    <span className="sr-only">Not done: </span>
-                    {i + 1}
-                  </>
-                )}
+                {done ? <Check size={12} role="img" aria-label="Done" /> : <span className="sr-only">Not done</span>}
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm text-fg">{TITLE[id]}</div>
-                <div className="truncate text-xs text-muted">{loaded ? detail[id] : '…'}</div>
-              </div>
-              {PAGE[id] && (
-                <button type="button" className="shrink-0 text-xs text-accent hover:underline" onClick={() => go(PAGE[id]!.section)}>
-                  Open {PAGE[id].word}
-                  <ArrowRight size={12} className="ml-1 inline" />
+              <span className={`min-w-0 flex-1 text-sm ${done ? 'text-muted line-through' : 'text-fg'}`}>{TITLE[id]}</span>
+              {!done && PAGE[id] && (
+                <button type="button" className="shrink-0 text-xs text-accent hover:underline" onClick={() => go(PAGE[id]!)}>
+                  Open
                 </button>
               )}
             </li>
           ))}
         </ol>
       </Block>
-      {!o.allDone && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" icon={<ArrowRight />} iconEnd onClick={resumeOnboarding}>
-            Continue onboarding
+      <div className="flex flex-wrap items-center gap-3">
+        {o.hidden && !o.allDone && (
+          <Button variant="primary" icon={<Eye />} onClick={showChecklist}>
+            Show in sidebar
           </Button>
-          <span className="text-xs text-muted">Opens where you left off: {TITLE[STEPS[o.resumeStep]]}.</span>
-        </div>
-      )}
+        )}
+        {o.bringShown && (
+          <Button icon={<Download />} onClick={bring}>
+            Bring your setup
+          </Button>
+        )}
+      </div>
     </SettingsPage>
   );
 }

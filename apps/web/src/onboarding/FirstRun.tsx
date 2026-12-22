@@ -1,10 +1,10 @@
-// The first run as one full window: a step at a time, centred, with the path's bars at the top and Back at the top left. Then the app.
+// The first run as one full window: a step at a time, centred, with the path's bars at the top and Back at the top left. Then the app,
+// where someone on their own picks the folder (FolderStart.tsx) and Get started lists what is left (GetStarted.tsx).
 import { ChevronLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { goPage } from '#src/layout/openTab.tsx';
 import { spaceOf } from '#src/connection/clusters.tsx';
 import { closeFirstRun, firstRunNow, goStep, nextOf, stepsOf, useFirstRun, type FirstStep } from '#src/onboarding/data/firstRun.ts';
-import { openOnboarding, useOnboarding } from '#src/onboarding/data/progress.ts';
 import { PermissionsStep } from '#src/onboarding/PermissionsStep.tsx';
 import { SignInStep } from '#src/onboarding/SignInStep.tsx';
 import { ViewStep, WelcomeStep } from '#src/onboarding/WelcomeSteps.tsx';
@@ -19,7 +19,6 @@ export function FirstRun() {
 function Frame({ at }: { at: FirstStep }) {
   useLayer({ mustAnswer: true, cover: 'drag' });
   const run = useFirstRun();
-  const ob = useOnboarding();
   const steps = stepsOf(run);
   // The bars count the steps after Welcome, which shows none.
   const barred = steps.filter((s) => s !== 'welcome');
@@ -32,7 +31,6 @@ function Frame({ at }: { at: FirstStep }) {
     const { path, team } = firstRunNow();
     closeFirstRun();
     if (path === 'invite' && team) goPage(spaceOf(team.id, 'welcome'), team.name);
-    else if (path === 'own') openOnboarding(ob.resumeStep);
   };
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-bg text-fg">

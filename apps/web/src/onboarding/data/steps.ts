@@ -1,36 +1,41 @@
-// Onboarding's four steps, each done by what is true on the machine, not by having walked through it: Settings ticks them too.
+// Get started: the sidebar's checklist after the first run, each item done by what is true on the machine, not by having walked through it.
 import type { Account, Methods, VendorStatus } from '@handline/client';
 
-export const STEPS = ['ai', 'bring', 'project', 'agent'] as const;
-export type StepId = (typeof STEPS)[number];
+/** invite: the person joined a team; own: a team on this Mac, which first needs its folder. */
+export type Path = 'invite' | 'own';
+export type ItemId = 'folder' | 'ai' | 'look';
 
 /** The tool every agent needs, whatever AI tool it runs; tmux comes with the app. */
 export const BASE_TOOLS: readonly string[] = ['git'];
 
 export type Facts = {
-  accounts: Pick<Account, 'login_state'>[];
+  /** One of the person's own AI accounts is logged in. */
+  connected: boolean;
   repos: number;
   agents: number;
-  /** Bring your setup has nothing left to bring, or the person passed it (Bring or Skip). */
-  brought: boolean;
+  /** The person keeps a look of their own. */
+  look: boolean;
 };
 
-export function stepsDone(f: Facts): Record<StepId, boolean> {
+/** The items of a path, in order: only someone on their own picks a folder. */
+export const itemsOf = (path: Path): ItemId[] => (path === 'own' ? ['folder', 'ai', 'look'] : ['ai', 'look']);
+
+export function itemsDone(f: Facts): Record<ItemId, boolean> {
   return {
-    ai: f.accounts.some((a) => a.login_state === 'ok'),
-    bring: f.brought,
     // An empty start has no folder, and the first workspace's folder may not be a repo yet: its lead is what Start leaves behind.
-    project: f.repos > 0 || f.agents > 0,
-    agent: f.agents > 0,
+    folder: f.repos > 0 || f.agents > 0,
+    ai: f.connected,
+    look: f.look,
   };
 }
 
-/** Where Continue opens: the step the person left at when it is still not done, else the first step not done after it, else the first not done. */
-export function resumeAt(done: Record<StepId, boolean>, left: number): number {
-  const at = Math.min(Math.max(left, 0), STEPS.length - 1);
-  if (!done[STEPS[at]]) return at;
-  const order = [...STEPS.keys()].slice(at + 1).concat([...STEPS.keys()].slice(0, at));
-  return order.find((i) => !done[STEPS[i]]) ?? at;
+/** The checklist of a path: its items with done-ness, the count, and whether it shows (not hidden, not finished). */
+export function checklist({ path, facts, hidden }: { path: Path; facts: Facts; hidden: boolean }) {
+  const done = itemsDone(facts);
+  const items = itemsOf(path).map((id) => ({ id, done: done[id] }));
+  const doneCount = items.filter((i) => i.done).length;
+  const allDone = doneCount === items.length;
+  return { items, doneCount, total: items.length, allDone, shown: !hidden && !allDone };
 }
 
 /** ready: logged in; logging_in: a browser tab or device code is waiting; found: a login outside Handline on this Mac; none: nothing yet. */
@@ -92,16 +97,4 @@ export function aiRows({
       },
     ];
   });
-}
-
-/** The tool whose button is the blue one: none once one is connected, else the one furthest on, and any while they are level. */
-export function leadingVendor(rows: AiRow[], installing: Record<string, boolean>): string | null {
-  if (rows.some((r) => r.state === 'ready')) return null;
-  const far = (r: AiRow) => {
-    if (r.installed) return r.state === 'logging_in' ? 3 : 2;
-    return installing[r.vendor] ? 1 : 0;
-  };
-  const top = Math.max(...rows.map(far));
-  const first = rows.filter((r) => far(r) === top);
-  return first.length === 1 ? first[0].vendor : 'any';
 }

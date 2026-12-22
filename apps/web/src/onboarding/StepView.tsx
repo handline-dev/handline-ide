@@ -5,8 +5,6 @@ import { createContext, useContext, useEffect, useRef, type ReactNode } from 're
 import { useNarrow } from '#src/ui/narrow.ts';
 import { closeOnboarding } from '#src/onboarding/data/progress.ts';
 import { Button } from '#src/ui/Button.tsx';
-import { joinWithLink } from '#src/connection/join.tsx';
-import { shell } from '#src/shell.ts';
 
 /** The primary button of a step: its words, its icon (an arrow by default), and what it does. `next`: once it turns true the button takes
  *  the focus, when the control that finished the step is gone with it (else the focus falls to Later). */
@@ -50,9 +48,7 @@ export function StepView({
   return (
     <div className={`flex min-h-0 min-w-0 flex-1 flex-col gap-3 ${narrow ? 'p-4' : 'p-6'}`}>
       <div className="flex items-center justify-between text-xs text-muted">
-        <span>
-          {nav.index + 1} of {nav.total}
-        </span>
+        <span />
         <button type="button" onClick={closeOnboarding} className="flex items-center gap-1 hover:text-fg">
           Later
           <X size={12} />
@@ -65,8 +61,6 @@ export function StepView({
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-sm">{children}</div>
       <div className="flex items-center gap-2 pt-2">
         {skip ? <Button onClick={skip}>Skip</Button> : nav.back && <Button onClick={nav.back}>Back</Button>}
-        {/* The first step also offers joining a cluster set up on another computer. */}
-        {!nav.back && !skip && shell()?.joinCluster && <Button onClick={() => void joinWithLink()}>Join with a link</Button>}
         <span className="flex-1" />
         <Button
           ref={button}

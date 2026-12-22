@@ -60,7 +60,7 @@ function Picker({ section, ws, agent, go }: MenuProps) {
             'general',
             'notifications',
             ...(grants.shown ? ['permissions'] : []),
-            ...(onboarding.loaded && !onboarding.allDone ? ['onboarding'] : []),
+            ...(onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) ? ['onboarding'] : []),
           ]}
         />
         <Group label="Cluster" sections={['devices', 'sharing', 'people', 'accounts', ...(owner ? ['agents'] : [])]} />

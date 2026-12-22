@@ -69,7 +69,7 @@ const town = unit(import.meta.dirname, {
     'palette/Palette.tsx',
     'palette/store.ts',
     'settings/open.ts',
-    'onboarding/SetupCard.tsx',
+    'onboarding/GetStarted.tsx',
     'onboarding/firstTask.ts',
     'connection/clusters.tsx',
     'connection/ClusterWord.tsx',

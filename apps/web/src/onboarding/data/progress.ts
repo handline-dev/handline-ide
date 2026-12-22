@@ -1,19 +1,30 @@
-// Onboarding's progress and the steps' modal; the full-window first run before it is firstRun.ts. Done-ness comes from the daemon
-// (steps.ts); this browser keeps only that it has opened once, the step it was closed on, that the mode was picked and a hidden card.
-import { useAccounts, useAgents, useFoundLogins, usePending, useRepos, useSetupScan, useStatus, useWrite } from '@handline/app-data';
+// Onboarding after the first run (firstRun.ts): the sidebar's Get started checklist and Bring your setup's modal. Done-ness comes from
+// the daemon (steps.ts); this browser keeps only that the first run has opened once, that the checklist is hidden and Bring was passed.
+import {
+  useAccounts,
+  useAgents,
+  useFoundLogins,
+  useMyAccounts,
+  usePending,
+  useRead,
+  useRepos,
+  useSetupScan,
+  useStatus,
+  useWrite,
+} from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
-import { aiRows, resumeAt, STEPS, stepsDone } from '#src/onboarding/data/steps.ts';
+import { aiRows, checklist, type Path } from '#src/onboarding/data/steps.ts';
 import { startFirstRun } from '#src/onboarding/data/firstRun.ts';
 
-/** bringPassed: Bring or Skip was pressed on Bring your setup, which is then done whatever is left to bring. */
-type Kept = { opened: boolean; step: number; cardHidden: boolean; bringPassed: boolean };
-// Renamed when Bring your setup became step 2, so a kept step number never points at another step.
+/** hidden: Hide was pressed on the checklist. bringPassed: Bring or Skip was pressed on Bring your setup, which is then done whatever is
+ *  left to bring. */
+type Kept = { opened: boolean; hidden: boolean; bringPassed: boolean };
 const KEY = 'onboarding-steps';
-const FRESH: Kept = { opened: false, step: 0, cardHidden: false, bringPassed: false };
-const clamp = (step: number) => Math.min(Math.max(step, 0), STEPS.length - 1);
+const FRESH: Kept = { opened: false, hidden: false, bringPassed: false };
 const permission = (): NotificationPermission | 'unsupported' =>
   typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 
@@ -38,16 +49,17 @@ void navigator.permissions
   })
   .catch(() => {});
 
-/** Opens the modal at `step`, or where the person left it. */
-export const openOnboarding = (step?: number) => {
+/** Opens Bring your setup. */
+export const openOnboarding = () => {
   open = true;
-  keep({ opened: true, ...(step !== undefined && { step: clamp(step) }) });
+  emit();
 };
-/** Closes the modal; its step is kept for Continue. */
 export const closeOnboarding = () => {
   open = false;
   emit();
 };
+/** Shows the checklist again after Hide. */
+export const showChecklist = () => keep({ hidden: false });
 export const useOnboardingOpen = () => useSyncExternalStore(subscribe, () => open);
 const useKept = () => useSyncExternalStore(subscribe, () => kept);
 const useNotify = () => useSyncExternalStore(subscribe, () => notify);
@@ -65,28 +77,32 @@ export function useOnboarding() {
   const perm = useNotify();
   const status = useStatus();
   const accounts = useAccounts();
+  const mine = useMyAccounts();
   const repos = useRepos();
   const agents = useAgents();
-  // Read until the step is passed, so Continue and the count know of it; once passed nothing scans the person's folders again.
+  const me = useMe();
+  const people = useRead('people.list', {});
+  // Read until the step is passed; once passed nothing scans the person's folders again.
   const scan = useSetupScan({ enabled: !k.bringPassed });
   // Shown while the scan finds something to bring; a daemon that does not scan, or a scan that failed, leaves it out.
   const bringShown = (scan.data?.kinds.length ?? 0) > 0;
   const loaded = status.isSuccess && accounts.isSuccess && repos.isSuccess && agents.isSuccess;
-  const done = stepsDone({
-    accounts: accounts.data?.accounts ?? [],
-    repos: repos.data?.repos.length ?? 0,
-    agents: agents.data?.agents.length ?? 0,
-    brought: k.bringPassed || !bringShown,
-  });
-  const doneCount = STEPS.filter((s) => done[s]).length;
-  const allDone = doneCount === STEPS.length;
-  const resumeStep = resumeAt(done, k.step);
-  // A Mac in a joined cluster works on that cluster's board: its own board's setup is not asked of it.
+  // A Mac in a joined cluster works on that cluster's board, so it is on the invited path.
   const others = useJoined().length > 0;
   const ownJoined = useOwnJoined();
-  const joined = others || ownJoined;
+  const path: Path = others || ownJoined ? 'invite' : 'own';
+  const list = checklist({
+    path,
+    hidden: k.hidden,
+    facts: {
+      connected: mine.some((a) => a.login_state === 'ok'),
+      repos: repos.data?.repos.length ?? 0,
+      agents: agents.data?.agents.length ?? 0,
+      look: !!people.data?.people.find((p) => p.key === me)?.look,
+    },
+  });
   // The first run opens by itself once; an install that already has agents is not walked through it.
-  const fresh = loaded && !k.opened && !allDone && !agents.data?.agents.length;
+  const fresh = loaded && !k.opened && !agents.data?.agents.length;
   useEffect(() => {
     if (!fresh) return;
     startFirstRun();
@@ -94,19 +110,13 @@ export function useOnboarding() {
   }, [fresh]);
   return {
     loaded,
-    steps: STEPS.map((id) => ({ id, done: done[id] })),
-    done,
-    doneCount,
-    total: STEPS.length,
-    allDone,
-    /** The step the modal shows. */
-    step: k.step,
-    /** The step Continue opens. */
-    resumeStep,
-    goTo: (step: number) => keep({ step: clamp(step) }),
-    cardVisible: loaded && k.opened && !allDone && !k.cardHidden && !joined, // eslint-disable-line no-restricted-syntax -- each part is one named flag
-    hideCard: () => keep({ cardHidden: true }),
-    bringShown: bringShown || scan.isLoading,
+    path,
+    ...list,
+    /** The checklist is on screen. */
+    shown: loaded && k.opened && list.shown,
+    hidden: k.hidden,
+    hide: () => keep({ hidden: true }),
+    bringShown: bringShown && !k.bringPassed,
     passBring: () => keep({ bringPassed: true }),
     notify: perm,
     askNotify: async () => {
