@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { NavigateTo } from '@handline/app-core/shared';
 import { makeApi, type Ipc } from '#src/api.ts';
-import { Cli, CHANNELS, ClusterCalls, Connection, fromWindow, Settings, Update, type Sender } from '#src/bridge.ts';
+import { Cli, CHANNELS, Connection, fromWindow, Settings, Update, type Sender } from '#src/bridge.ts';
+import { browserSignIn, BrowserSignInCancelled } from '#src/browser-signin.ts';
+import { ClusterCalls } from '#src/cluster-calls.ts';
 import { UpdateChannelCalls } from '#src/update-calls.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
@@ -42,7 +44,11 @@ test('the page API says api 1 and sends each call on its own channel', async () 
   const api = makeApi(ipc);
   assert.equal(api.api, 1);
   assert.deepEqual(await api.minSize!({ width: 1, height: 1 }), { ok: true });
-  assert.deepEqual(calls, [[CHANNELS.minSize, { width: 1, height: 1 }]]);
+  assert.deepEqual(await api.browserSignInCancel!(), { ok: true });
+  assert.deepEqual(calls, [
+    [CHANNELS.minSize, { width: 1, height: 1 }],
+    [CHANNELS.browserSignInCancel, undefined],
+  ]);
 });
 
 test('onFullScreen tells the state at once and each change, until it is stopped', () => {
@@ -128,6 +134,7 @@ test('follow and the update check only from the window', async () => {
 test('the page lists, joins, signs in with an invite, leaves and takes over clusters only from the window and with the right arguments', async () => {
   const seen: unknown[] = [];
   const finished: boolean[] = [];
+  let useBrowser = false;
   const blue = { id: 'abcd0123', name: 'Blue Harbor', daemon: 'wss://m.local:7443/rpc', token: 't', reachable: true, master: false };
   const c = new ClusterCalls(ORIGIN, {
     list: () => [blue],
@@ -137,10 +144,12 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
       return blue;
     },
     signIn: async (link, provider) => {
+      if (link.endsWith('/cancelled')) throw new BrowserSignInCancelled('Not signed in');
       if (provider === 'github') throw new Error('Not signed in');
       return provider ? 'mina.k@example.com' : '';
     },
     browserCode: async (provider) => {
+      if (useBrowser) return browserSignIn({ server: 'https://a.test', provider, open: () => undefined });
       if (provider === 'github') throw new Error('Not signed in');
       return { code: 'one-time', verifier: 'v', finish: (ok) => void finished.push(ok) };
     },
@@ -174,6 +183,11 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   });
   assert.equal((await c.signIn(top, { link: INVITE, provider: 'apple' })).ok, false);
   assert.equal((await c.signIn(top, { provider: 'google' })).ok, false);
+  assert.deepEqual(await c.signIn(top, { link: `${INVITE}/cancelled`, provider: 'google' }), {
+    ok: false,
+    code: 'cancelled',
+    message: 'Not signed in',
+  });
   assert.equal((await c.signIn(evil, { link: INVITE, provider: 'google' })).ok, false);
   assert.deepEqual(await c.browserCode(top, 'google'), { ok: true, code: 'one-time', verifier: 'v' });
   assert.deepEqual(await c.browserCode(top, 'github'), { ok: false, code: 'cannot_sign_in', message: 'Not signed in' });
@@ -183,6 +197,11 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   assert.equal(c.browserDone(top, { code: 'other', ok: true }).ok, false);
   assert.deepEqual(c.browserDone(top, { code: 'one-time', ok: true }), { ok: true });
   assert.equal(c.browserDone(top, { code: 'one-time', ok: true }).ok, false, 'told once');
+  useBrowser = true;
+  const pending = c.browserCode(top, 'github');
+  assert.equal(c.browserCancel(evil).ok, false);
+  assert.deepEqual(c.browserCancel(top), { ok: true });
+  assert.deepEqual(await pending, { ok: false, code: 'cancelled', message: 'Not signed in' });
   assert.deepEqual(finished, [true]);
   assert.deepEqual(await c.decline(top, INVITE), { ok: true });
   assert.equal((await c.decline(top, 7)).ok, false);

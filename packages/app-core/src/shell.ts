@@ -344,12 +344,14 @@ export interface ShellApi {
   inviteSignIn?(a: {
     link: string;
     provider?: 'google' | 'github';
-  }): Promise<{ ok: true; email: string } | Fail<'bad_request' | 'cannot_sign_in'>>;
+  }): Promise<{ ok: true; email: string } | Fail<'bad_request' | 'cannot_sign_in' | 'cancelled'>>;
   /** A sign-in in the system browser at the account server the own master signs in at: the one-time code and its PKCE verifier for
    * signin.start. */
   browserSignIn?(
     provider: 'google' | 'github',
-  ): Promise<{ ok: true; code: string; verifier: string } | Fail<'bad_request' | 'cannot_sign_in'>>;
+  ): Promise<{ ok: true; code: string; verifier: string } | Fail<'bad_request' | 'cannot_sign_in' | 'cancelled'>>;
+  /** Ends the shell sign-in still waiting for its browser. */
+  browserSignInCancel?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** signin.start redeemed a browserSignIn code: its browser, still waiting, is shown the Signed in page when `ok`, else the error page. */
   browserSignInDone?(a: { code: string; ok: boolean }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Drops an invite signed in for but not joined: the sign-in this Mac kept for it goes. */

@@ -24,7 +24,8 @@ export function serveAccount(o: {
   const account = new AppAccount({
     file: o.file,
     session: () => call({ action: 'session' }),
-    browser: async () => browserSignIn({ server: o.server, device: await computerName(), open: (url) => shell.openExternal(url) }),
+    browser: async (wait) =>
+      browserSignIn({ server: o.server, device: await computerName(), open: (url) => shell.openExternal(url), wait }),
     redeem: (code, verifier) => call({ action: 'signIn', server: o.server, code, verifier }),
     open: (id) => call({ action: 'open', id }),
     signOut: () => call({ action: 'signOut' }),

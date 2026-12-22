@@ -12,7 +12,7 @@ import { removedNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
-import type { BrowserCode, BrowserSignIn, Provider } from '#src/browser-signin.ts';
+import { beginBrowserSignIn, type BrowserCode, type BrowserSignIn, type BrowserSignInWait, type Provider } from '#src/browser-signin.ts';
 import { type AppState, writeApp } from '#src/app-state.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
@@ -44,7 +44,7 @@ export interface ClusterDeps {
   /** Ends this engine's own AI logins before deleting its home. */
   logoutLocalAccounts(home: string): Promise<void>;
   /** The one-time code and its verifier a browser sign-in at `server` with `provider` gives (browser-signin.ts). */
-  browserCode(server: string, provider: Provider): Promise<BrowserSignIn>;
+  browserCode(server: string, provider: Provider, wait: BrowserSignInWait): Promise<BrowserSignIn>;
   /** What the engine's home joined (joined.ts joinedOf), or, made that cluster's master, itself at its port; null for neither. */
   joined(home: string, port: number | undefined): Joined | null;
   /** The engine's protected store, removed with its home on Leave. */
@@ -191,13 +191,17 @@ export class Clusters {
 
   /** An invite's sign-in, on the engine home its ticket names: the email kept there already, else with `provider` a new browser
    * sign-in kept there; '' with no provider and none kept. A home whose sign-in fails is removed, so a home there is signed in. */
-  signInInvite(link: string, provider?: Provider): Promise<string> {
+  async signInInvite(link: string, provider?: Provider): Promise<string> {
     const i = inviteOf(link);
     if (!i) return Promise.reject(new Error('not an invite link'));
     const id = inviteId(i);
     const running = this.signingIn.get(id); // a second press, or the sheet opened again, waits on the sign-in already asked
     if (running) return running;
-    const run = this.signInNow(link, i, provider).finally(() => this.signingIn.delete(id));
+    const auth = provider ? { provider, wait: beginBrowserSignIn() } : undefined;
+    const run = this.signInNow(link, i, auth).finally(() => {
+      auth?.wait.done();
+      this.signingIn.delete(id);
+    });
     this.signingIn.set(id, run);
     return run;
   }
@@ -214,19 +218,20 @@ export class Clusters {
     if (fs.existsSync(home)) this.remove(home);
   }
 
-  private async signInNow(link: string, i: Invite, provider?: Provider): Promise<string> {
+  private async signInNow(link: string, i: Invite, auth?: { provider: Provider; wait: BrowserSignInWait }): Promise<string> {
     const home = engineHome(this.d.home, inviteId(i));
     if (this.live.has(inviteId(i))) throw new Error('This Mac is already in that cluster');
     if (fs.existsSync(home)) {
       try {
-        return await this.d.signIn(link, home);
+        return await this.d.signIn(link, home).finally(() => auth?.wait.signal.throwIfAborted());
       } catch (e) {
-        if (!provider) throw e;
+        if (!auth) throw e;
+        auth.wait.signal.throwIfAborted();
         this.remove(home); // a kept sign-in that no longer works gives way to a new one
       }
     }
-    if (!provider) return '';
-    const got = await this.d.browserCode(i.server, provider);
+    if (!auth) return '';
+    const got = await this.d.browserCode(i.server, auth.provider, auth.wait);
     try {
       fs.mkdirSync(home, { recursive: true });
       const email = await this.d.signIn(link, home, got);

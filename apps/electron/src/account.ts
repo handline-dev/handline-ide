@@ -1,5 +1,5 @@
 import type { ShellApi, ShellCluster } from '@handline/app-core/shared';
-import { BrowserSignInCancelled, type BrowserSignIn } from '#src/browser-signin.ts';
+import { beginBrowserSignIn, BrowserSignInCancelled, type BrowserSignIn, type BrowserSignInWait } from '#src/browser-signin.ts';
 import type { SettingsFile } from '#src/mode.ts';
 
 export type AccountSession = Awaited<ReturnType<NonNullable<ShellApi['accountSession']>>>;
@@ -18,7 +18,7 @@ interface AccountOptions {
   file: Pick<SettingsFile, 'read' | 'write'>;
   session: AccountCommands['session'];
   redeem: (code: string, verifier: string) => Promise<AccountSession>;
-  browser: () => Promise<BrowserSignIn>;
+  browser: (wait: BrowserSignInWait) => Promise<BrowserSignIn>;
   open: AccountCommands['open'];
   signOut: AccountCommands['signOut'];
   listed: () => ShellCluster[];
@@ -51,15 +51,27 @@ export class AppAccount implements AccountCommands {
   }
 
   signIn(): Promise<AccountSession> {
-    return (this.signingIn ??= this.serial(() => this.signInNow()).finally(() => (this.signingIn = null)));
+    return (this.signingIn ??= this.startSignIn().finally(() => (this.signingIn = null)));
   }
 
-  private async signInNow(): Promise<AccountSession> {
-    const current = await this.readSession();
+  private async startSignIn(): Promise<AccountSession> {
+    let wait: BrowserSignInWait;
+    try {
+      wait = beginBrowserSignIn();
+    } catch {
+      return { ok: false, code: 'signin_failed' };
+    }
+    return this.serial(() => this.signInNow(wait)).finally(wait.done);
+  }
+
+  private async signInNow(wait: BrowserSignInWait): Promise<AccountSession> {
+    if (wait.signal.aborted) return { ok: false, code: 'cancelled' };
+    const current = await this.readSession().catch(unavailable);
+    if (wait.signal.aborted) return { ok: false, code: 'cancelled' };
     if (!current.ok || current.account) return current;
     let browser: BrowserSignIn;
     try {
-      browser = await this.opts.browser();
+      browser = await this.opts.browser(wait);
     } catch (error) {
       return { ok: false, code: error instanceof BrowserSignInCancelled ? 'cancelled' : 'signin_failed' };
     }

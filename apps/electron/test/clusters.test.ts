@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ConnectionState } from '@handline/client';
+import { browserSignInCancel, BrowserSignInCancelled } from '#src/browser-signin.ts';
 import { Clusters, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
 import { engineCmd } from '#src/engine-cmd.ts';
 import type { Settings } from '#src/mode.ts';
@@ -552,6 +553,15 @@ test("an invite signs in on a home of its own, found again by its ticket, and jo
   assert.deepEqual(w.finished, [true], 'the browser is told the code signed in');
   assert.equal(await c.signInInvite(INVITE), 'mina.k@example.com', 'the sheet opened again finds the kept sign-in');
   assert.deepEqual(w.signIns[1], { home, code: undefined });
+  const checkKept = w.d.signIn;
+  w.d.signIn = async () => {
+    throw new Error('the kept sign-in could not be checked');
+  };
+  const waiting = c.signInInvite(INVITE, 'github');
+  browserSignInCancel();
+  await assert.rejects(waiting, BrowserSignInCancelled);
+  assert.equal(fs.existsSync(home), true);
+  w.d.signIn = checkKept;
   const got = await c.join({ link: INVITE, name: 'Mina K' });
   assert.equal(engineHome(w.d.home, got.id), home);
   assert.deepEqual(

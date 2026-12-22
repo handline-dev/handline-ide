@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { browserSignIn } from '#src/browser-signin.ts';
+import { browserSignIn, browserSignInCancel, BrowserSignInCancelled } from '#src/browser-signin.ts';
 import { inviteId, inviteOf, ownServer, signedInAs } from '#src/invite.ts';
 
 /** Opens the browser as the account server would send it back: to redirect_uri with `back`'s query and the state; `page` gets where
@@ -30,6 +30,7 @@ test('the browser comes back to the loopback listener with the code; its address
     },
   });
   assert.equal(got.code, 'c0de');
+  browserSignInCancel();
   got.finish(true);
   assert.equal(await to, 'https://accounts.test/v1/signin/done', 'the browser waits for the redeem, then sees the Signed in page');
   const u = new URL(opened);
@@ -39,6 +40,26 @@ test('the browser comes back to the loopback listener with the code; its address
   assert.equal(`${u.origin}${u.pathname}`, 'https://accounts.test/v1/signin/github');
   assert.match(u.searchParams.get('redirect_uri')!, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/);
   assert.ok(u.searchParams.get('state')!.length <= 128);
+});
+
+test('cancel closes the pending listener and frees the next sign-in', async () => {
+  const options = { server: 'https://a.test', provider: 'google' as const };
+  let pending!: Promise<unknown>;
+  const opened = await new Promise<string>((open) => {
+    pending = browserSignIn({ ...options, open });
+  });
+  const back = new URL(opened).searchParams.get('redirect_uri')!;
+  await assert.rejects(browserSignIn({ ...options, open: () => undefined }), /already waiting/);
+  const cancelled = assert.rejects(pending, BrowserSignInCancelled);
+  browserSignInCancel();
+  await cancelled;
+  await assert.rejects(fetch(back));
+
+  let openedAgain = false;
+  const next = browserSignIn({ ...options, open: () => void (openedAgain = true) });
+  browserSignInCancel();
+  await assert.rejects(next, BrowserSignInCancelled);
+  assert.equal(openedAgain, false);
 });
 
 test('the app sign-in leaves the provider choice to the browser and names this Mac', async () => {

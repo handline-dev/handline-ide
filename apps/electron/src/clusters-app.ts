@@ -8,7 +8,7 @@ import path from 'node:path';
 import { app, ipcMain, shell } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
-import { ClusterCalls, CHANNELS, fromWindow } from '#src/bridge.ts';
+import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import type { ShellCluster } from '@handline/app-core/shared';
 import type { VersionInstall } from '#src/pkg-update.ts';
 import { Clusters } from '#src/clusters.ts';
@@ -27,6 +27,7 @@ import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { ShellNotes } from '#src/notes.ts';
 import { keepMachines } from '#src/preview.ts';
 import { browserSignIn, type BrowserCode } from '#src/browser-signin.ts';
+import { ClusterCalls } from '#src/cluster-calls.ts';
 import { updatingOf } from '#src/app-state.ts';
 import { ownServer, signedInAs } from '#src/invite.ts';
 import { fakeAccount, serveAccount } from '#src/account-app.ts';
@@ -130,7 +131,7 @@ export function serveClusters(o: {
       const login = await o.loginPath();
       await hlDevice(o.hl, { home, timeout: 300_000, path: login.path }, ['logout-local-accounts']);
     },
-    browserCode: (server, provider) => browserSignIn({ server, provider, open: (url) => shell.openExternal(url) }),
+    browserCode: (server, provider, wait) => browserSignIn({ server, provider, open: (url) => shell.openExternal(url), wait }),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),
     removed: (home) => removedOf(os.homedir(), home),
@@ -215,6 +216,7 @@ function bindClusterCalls(calls: ClusterCalls): void {
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
   ipcMain.handle(CHANNELS.inviteSignIn, (e, arg) => calls.signIn(e, arg));
   ipcMain.handle(CHANNELS.browserSignIn, (e, arg) => calls.browserCode(e, arg));
+  ipcMain.handle(CHANNELS.browserSignInCancel, (e) => calls.browserCancel(e));
   ipcMain.handle(CHANNELS.browserSignInDone, (e, arg) => calls.browserDone(e, arg));
   ipcMain.handle(CHANNELS.inviteDecline, (e, arg) => calls.decline(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { AppAccount, type AccountSession, type AccountTeam } from '#src/account.ts';
-import { BrowserSignInCancelled } from '#src/browser-signin.ts';
+import { browserSignInCancel, BrowserSignInCancelled } from '#src/browser-signin.ts';
 import type { Settings } from '#src/mode.ts';
 
 const TEAM = '54d1776b-335d-426a-a9f5-55aecc0b1ed6';
@@ -44,6 +44,15 @@ test('one browser serves a repeated sign-in and receives the result of the redee
   assert.equal(opens, 1);
   const cancelled = app({ browser: async () => Promise.reject(new BrowserSignInCancelled()) });
   assert.deepEqual(await cancelled.account.signIn(), { ok: false, code: 'cancelled' });
+
+  const early = app({
+    session: async () => {
+      browserSignInCancel();
+      throw new Error('session check failed');
+    },
+    browser: async () => assert.fail('the browser should stay closed'),
+  });
+  assert.deepEqual(await early.account.signIn(), { ok: false, code: 'cancelled' });
 });
 
 test('an offline join is kept, retries the same team and adopts the engine once', async () => {
