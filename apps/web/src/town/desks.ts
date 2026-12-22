@@ -126,6 +126,7 @@ export const workDesk = piece(
     F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned, out: turned });
     if (sits) ctx.places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned });
   },
+  { w: F.DESK_W, d: F.DESK_D },
 );
 
 /** A desk nobody sits at, `tag` naming it and its chair. */
@@ -157,4 +158,5 @@ export const founderDesk = piece(
     F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP });
     F.chair({ put, x: x + 0.225, z: z + 0.3, tag: MY_CHAIR });
   },
+  { w: F.DESK_W, d: F.DESK_D },
 );

@@ -9,7 +9,8 @@ import { DESK_LAMP_LIGHT, SCREEN_LIGHT, TABLE_LAMP_LIGHT, type LightKind } from 
 type RGB = [number, number, number];
 
 export const DESK_TOP = 0.384;
-/** A desk's depth, front to back. */
+/** A desk's width, and its depth, front to back. */
+export const DESK_W = 0.734;
 export const DESK_D = 0.39;
 const DESK: RGB = [236, 236, 232];
 const STEEL: RGB = [176, 182, 192];
@@ -40,7 +41,7 @@ const BOOKS: RGB[] = [
 /** A desk 0.73 m wide and 0.39 m deep: a white top on four square steel legs, a panel across the back between them. */
 export function desk({ put, x, z, tag }: { put: Put; x: number; z: number; tag: string }) {
   const part = `desk:${x},${z}`;
-  const [x0, x1, z0, z1] = [x, x + 0.734, z - DESK_D, z];
+  const [x0, x1, z0, z1] = [x, x + DESK_W, z - DESK_D, z];
   put({ from: [x0, DESK_TOP - 0.03, z0], to: [x1, DESK_TOP, z1], kind: 'thing', part, tag, colour: DESK, solid: true });
   for (const lx of [x0 + 0.02, x1 - 0.08])
     for (const lz of [z0 + 0.02, z1 - 0.08])

@@ -54,7 +54,7 @@ export type OfficeLayout = {
   next_pin?: number;
 };
 
-/** One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown; hang: pin on piece, or with no piece on a stand placed for it in the same op (a link or page on a screen, a picture on an easel, another file on a board), at the free place nearest at, or nearest the door without at; unhang: pin_id off piece, and with the last one a stand placed so; lock, unlock and share (on) are the founder's. */
+/** One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; turn: piece a quarter clockwise as shown, a desk half round; hang: pin on piece, or with no piece on a stand placed for it in the same op (a link or page on a screen, a picture on an easel, another file on a board), at the free place nearest at, or nearest the door without at; unhang: pin_id off piece, and with the last one a stand placed so; lock, unlock and share (on) are the founder's. */
 export type OfficeOp = {
   op: "move" | "place" | "remove" | "turn" | "hang" | "unhang" | "lock" | "unlock" | "share";
   piece?: string;

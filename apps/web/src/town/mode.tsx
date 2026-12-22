@@ -6,6 +6,7 @@ export { lookKey, lookOf, looksOf } from '@handline/app-core/look';
 export { MAIL_BUBBLE } from '#src/town/sheet.ts';
 export { SWATCH } from '#src/town/palette.ts';
 export { editLook } from '#src/town/LookEditor.tsx';
+export { PieceMenuItems } from '#src/town/pieceContext.ts';
 export { useLook, useSetLook } from '#src/town/look.ts';
 export { seekInTown } from '#src/town/whereabouts.ts';
 // The town's tabs count as laid out from the start, Town shown or not (persist/tabState sweeps what no layout has).

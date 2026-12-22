@@ -36,6 +36,8 @@ export type Seat = { x: number; z: number; order?: number; facing?: Facing };
 export type Recorder = { depth: number; marks: { piece: Piece; from: number; to: number }[] };
 
 const KINDS = new Map<string, (args: Args) => void>();
+/** The kinds that turn half round by facing the other way, as drawn with `down` flipped, and how big a desk's top they stand on. */
+const BACKS = new Map<string, { w: number; d: number }>();
 
 /** What a piece is drawn with: the pen, and plain data that survives being kept as JSON. */
 export type Args = { put: Put; [k: string]: Json | Put | undefined };
@@ -45,8 +47,9 @@ const kept = ({ put: _, ...rest }: Args): Piece['args'] => structuredClone(rest)
 
 /** `draw` as a piece of kind `kind`: drawn straight onto a recording pen, it is kept with its arguments. A module loaded again (a reload
  *  while developing) puts its pieces in again, so a kind's last drawing is the one kept. */
-export function piece<A extends Args>(kind: string, draw: (args: A) => void): (args: A) => void {
+export function piece<A extends Args>(kind: string, draw: (args: A) => void, back?: { w: number; d: number }): (args: A) => void {
   KINDS.set(kind, draw as (args: Args) => void);
+  if (back) BACKS.set(kind, back);
   return (args: A) => {
     const rec = args.put.rec;
     if (!rec || rec.depth > 0) return draw(args);
@@ -122,11 +125,22 @@ export function drawPiece(put: Put, p: Piece, square: number) {
   if (!draw) throw new Error(`no piece of kind ${p.kind}`);
   const ctx = put.ctx;
   const [b0, p0, s0] = [put.blocks.length, ctx?.places.length ?? 0, ctx?.seats?.length ?? 0];
-  draw({ ...p.args, put });
   const [dc, dr] = p.shift ?? [0, 0];
-  const turn = p.pivot ? (p.turn ?? 0) % 4 : 0;
-  if (!dc && !dr && !turn) return;
-  const m: Move = { turn, pivot: p.pivot ?? [0, 0], dx: dc * square, dz: dr * square, mark: dc || dr ? `${dc},${dr}` : null };
+  const quarters = p.pivot ? (p.turn ?? 0) % 4 : 0;
+  // Half round, a desk is drawn facing the other way, its top where turning it would put it, not turned itself.
+  const back = quarters === 2 && p.pivot ? BACKS.get(p.kind) : undefined;
+  const [x, z] = [Number(p.args.x), Number(p.args.z)];
+  const over: [number, number] = back && p.pivot ? [2 * p.pivot[0] - 2 * x - back.w, 2 * p.pivot[1] - 2 * z + back.d] : [0, 0];
+  const turn = back ? 0 : quarters;
+  draw({ ...p.args, put, ...(back && { down: !p.args.down }) });
+  if (!dc && !dr && !turn && !back) return;
+  const m: Move = {
+    turn,
+    pivot: p.pivot ?? [0, 0],
+    dx: dc * square + over[0],
+    dz: dr * square + over[1],
+    mark: dc || dr ? `${dc},${dr}` : null,
+  };
   for (let i = b0; i < put.blocks.length; i++) put.blocks[i] = moved(put.blocks[i], m);
   if (!ctx) return;
   for (let i = p0; i < ctx.places.length; i++) {

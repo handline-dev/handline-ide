@@ -1,4 +1,4 @@
-// Arranging an office, on its floor: the picked piece outlined with its corners and over it a bar with its name, Rotate and Delete; where what is
+// Arranging an office, on its floor: the picked piece outlined and over it a bar with its name, Rotate and Delete; where what is
 // carried would stand, green where it fits and red with why not. The panel with what to put in is ArrangePanel.tsx.
 import { CircleAlert, RotateCwSquare, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -13,9 +13,6 @@ import type { Drawn } from '#src/town/office.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
 export type ToPixel = (x: number, y: number, z: number) => [number, number];
-
-/** How big a corner of the picked piece's outline is, in screen pixels. */
-const HANDLE = 7;
 
 type Over = { a: Arranging; layout: OfficeLayout; tall: ReadonlyMap<string, number>; toPixel: ToPixel };
 
@@ -88,9 +85,9 @@ export function ArrangeFloor({
   );
 }
 
-/** Over the floor, in page pixels `scale` to a picture pixel: the picked piece outlined with its corners, its name, Rotate (for a kind
+/** Over the floor, in page pixels `scale` to a picture pixel: the picked piece outlined, its name, Rotate (for a kind
  *  that turns) and Delete above it, or under what is carried why it does not fit. `tall`: how tall each piece is drawn, in metres. */
-export function ArrangeOver({ scale, ...over }: Over & { scale: number }) {
+export function ArrangeOver({ scale, bar = true, ...over }: Over & { scale: number; bar?: boolean }) {
   const { a, layout, toPixel } = over;
   // Where the bar stood when Rotate was pressed: it stays there while the pointer is on it, so the turned piece's new outline moves
   // neither Rotate from under the pointer nor Delete under it.
@@ -120,40 +117,29 @@ export function ArrangeOver({ scale, ...over }: Over & { scale: number }) {
     setKept({ piece: picked.id, shift, at });
     a.turn(picked.id);
   };
-  const corners = [
-    [x, y],
-    [x + w, y],
-    [x, y + h],
-    [x + w, y + h],
-  ];
   return (
     <>
       <div className="pointer-events-none absolute border border-accent" style={{ left: x, top: y, width: w, height: h }} />
-      {corners.map(([cx, cy]) => (
-        <span
-          key={`${cx},${cy}`}
-          className="pointer-events-none absolute border border-accent bg-fg"
-          style={{ left: cx - (HANDLE >> 1), top: cy - (HANDLE >> 1), width: HANDLE, height: HANDLE }}
-        />
-      ))}
-      <div
-        data-no-walk
-        className="absolute flex -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-md border border-border bg-bg py-0.5 pr-0.5 pl-2 text-xs"
-        style={{ left: at[0], top: at[1] }}
-        onPointerLeave={() => setKept(null)}
-      >
-        <span className="pr-1 font-medium whitespace-nowrap">{labelOf(picked.kind)}</span>
-        {a.turnable(picked.id) && (
-          <IconButton label="Rotate" busy={a.turning} onClick={rotate}>
-            <RotateCwSquare size={14} />
-          </IconButton>
-        )}
-        {a.removable(picked.id) && (
-          <IconButton label="Delete" className="hover:text-danger" onClick={() => a.remove(picked.id)}>
-            <Trash2 size={14} />
-          </IconButton>
-        )}
-      </div>
+      {bar && (
+        <div
+          data-no-walk
+          className="absolute flex -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-md border border-border bg-bg py-0.5 pr-0.5 pl-2 text-xs"
+          style={{ left: at[0], top: at[1] }}
+          onPointerLeave={() => setKept(null)}
+        >
+          <span className="pr-1 font-medium whitespace-nowrap">{labelOf(picked.kind)}</span>
+          {a.turnable(picked.id) && (
+            <IconButton label="Rotate" busy={a.turning} onClick={rotate}>
+              <RotateCwSquare size={14} />
+            </IconButton>
+          )}
+          {a.removable(picked.id) && (
+            <IconButton label="Delete" className="hover:text-danger" onClick={() => a.remove(picked.id)}>
+              <Trash2 size={14} />
+            </IconButton>
+          )}
+        </div>
+      )}
     </>
   );
 }

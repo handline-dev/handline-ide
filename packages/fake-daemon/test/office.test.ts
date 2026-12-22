@@ -238,7 +238,7 @@ test('a turn turns a piece a quarter clockwise as shown about its square, three 
   const { daemon, client } = setup();
   await client.start();
   const workspace = daemon.spaces.list()[0].key;
-  const desk = { id: 'p2', kind: 'desk', args: {}, shift: [2, 0], solid: [], bounds: { x0: 0, z0: 0, x1: 1, z1: 1 } };
+  const desk = { id: 'p2', kind: 'cooler', args: {}, shift: [2, 0], solid: [], bounds: { x0: 0, z0: 0, x1: 1, z1: 1 } };
   const offered = (flip: boolean) => ({ ...layout(4), flip, pieces: [...layout(4).pieces, desk], next: 2 });
   await client.call('office.offer', { workspace, layout: offered(false), request_id: 'o-1' });
   const turn = (base: number, piece: string, id: string) =>

@@ -3,7 +3,7 @@ import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@
 import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Copy, GitBranch, MessageCircle, Pencil, Pin, PinOff, Settings, Shirt, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { use, type ReactNode } from 'react';
 import { OpenInMenu, useOpenInApps } from '#src/AgentOpenIn.tsx';
 import { choose } from '#src/ui/choose.tsx';
 import { OpenItems, useOpenable } from '#src/layout/openable.tsx';
@@ -11,7 +11,7 @@ import { agentSettingsOf } from '#src/layout/kinds.tsx';
 import { ContextMenu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { editLook, lookKey, lookOf } from '#src/town/mode.tsx';
+import { editLook, lookKey, lookOf, PieceMenuItems } from '#src/town/mode.tsx';
 import { copy as copyTo } from '#src/ui/copy.ts';
 
 const copy = (text: string, what: string) => void copyTo(text, `the ${what}`, { say: true });
@@ -101,6 +101,8 @@ export function AgentMenu({
     if (!held.length || answer) toast(answer ? deleteSaid(answer, word) : `${word} deleted.`);
   };
 
+  // In Town, the piece under it is picked: its own items come first.
+  const piece = use(PieceMenuItems);
   const openIn = <OpenInMenu agent={name} apps={apps} />;
   const copyMenu = (
     <SubMenu label="Copy" icon={<Copy size={14} />}>
@@ -121,6 +123,7 @@ export function AgentMenu({
   );
   const town = (
     <>
+      {piece}
       <MenuItem icon={<MessageCircle size={14} />} onClick={onShow}>
         Chat
       </MenuItem>

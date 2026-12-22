@@ -70,9 +70,37 @@ func TestATurnIsAQuarterClockwiseAsShownAndFourComeBackToTheStart(t *testing.T) 
 	}
 }
 
+func TestADeskTurnsHalfRoundAndFacesTheOtherWay(t *testing.T) {
+	for _, flip := range []bool{false, true} {
+		l := room()
+		l.Flip = flip
+		ids, _ := mustApply(t, l, founder, place("desk", 2, 2))
+		was := l.Pieces[0].boundsNow()
+		if down(l.Pieces[0]) {
+			t.Fatalf("flip %v: a desk faces the camera before a turn", flip)
+		}
+		_, touched := mustApply(t, l, founder, turnOp(ids[0]))
+		p := l.Pieces[0]
+		if p.Turn != 2 || p.Pivot == nil || len(touched) != 1 || !down(p) {
+			t.Fatalf("flip %v: one turn kept %+v", flip, p)
+		}
+		mustApply(t, l, founder, turnOp(ids[0]))
+		if p := l.Pieces[0]; p.Turn != 0 || p.Pivot != nil || down(p) || !near(p.boundsNow(), was) {
+			t.Fatalf("flip %v: two turns kept %+v", flip, p)
+		}
+	}
+	l := room()
+	mustApply(t, l, founder, place("desk", 2, 2))
+	l.Pieces[0].Args = json.RawMessage(`{"down":true}`)
+	mustApply(t, l, founder, turnOp("p1"))
+	if down(l.Pieces[0]) {
+		t.Errorf("a desk that faced the camera, turned, still does")
+	}
+}
+
 func TestATurnIsRefusedWhereThePieceWouldNotStand(t *testing.T) {
 	l := room()
-	ids, _ := mustApply(t, l, founder, place("desk", 1, 1))
+	ids, _ := mustApply(t, l, founder, place("cooler", 1, 1))
 	refusedWith(t, l, founder, "state", ids[0]+" does not turn", turnOp(ids[0]))
 
 	l = room()

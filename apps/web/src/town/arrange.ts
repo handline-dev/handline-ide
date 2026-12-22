@@ -39,8 +39,13 @@ export function pivotOf(b: Rect): [number, number] {
   return [mid(b.x0, b.x1), mid(b.z0, b.z1)];
 }
 
-/** Whether a piece drawn as `kind` turns: a catalog kind drawn so says it does, as the daemon reads it. */
-export const turns = (kind: string) => OFFICE_CATALOG.some((k) => k.piece === kind && 'turns' in k && k.turns);
+/** How many quarters one turn of a piece drawn as `kind` takes it, as the daemon reads it: a desk, the founder's too, turns half round
+ *  (it has no side to sit at); another catalog kind drawn so says it turns a quarter; the rest do not turn. */
+export const turnStep = (kind: string) =>
+  kind === 'desk' || kind === 'founderDesk' ? 2 : OFFICE_CATALOG.some((k) => k.piece === kind && 'turns' in k && k.turns) ? 1 : 0;
+
+/** Whether a piece drawn as `kind` turns. */
+export const turns = (kind: string) => turnStep(kind) > 0;
 
 /** How many squares from `from` to `to`, floor points, each way. */
 export const squaresBetween = (from: [number, number], to: [number, number]): Square => [

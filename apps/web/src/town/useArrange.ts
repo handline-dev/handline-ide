@@ -276,22 +276,26 @@ const NUDGE: Record<string, Square> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], 
 /** The keys that walk the founder, which do nothing while the office is arranged. */
 const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
 
-/** The keys while the office is arranged: the arrows move the picked piece a square, Delete or Backspace removes it, Escape puts down
- *  what is carried or lets the picked one go; none of them walks the founder. */
-export function useArrangeKeys(a: Arranging | null) {
+/** The keys while an office is shown: R turns the picked piece, Escape lets the picked piece go. While it is arranged (`arranged`) also the
+ *  arrows move the picked piece a square, Delete or Backspace removes it, Escape puts down what is carried, and none of them walks the
+ *  founder. */
+export function useArrangeKeys(a: Arranging | null, arranged: boolean) {
   const on = useEffectEvent((e: KeyboardEvent) => {
     if (!a || notMine(e.target) || chorded(e)) return;
-    const by = NUDGE[e.key];
-    const remove = e.key === 'Delete' || e.key === 'Backspace';
+    const by = arranged ? NUDGE[e.key] : undefined;
+    const remove = arranged && (e.key === 'Delete' || e.key === 'Backspace');
+    const turn = e.code === 'KeyR' && !!a.picked && a.turnable(a.picked);
     // With nothing to put down or let go, Escape closes what is open over the office (ui/layers.tsx).
-    const escape = e.key === 'Escape' && !!(a.carried || a.picked);
-    if (!by && !remove && !escape && !WALK.has(e.code)) return;
+    const escape = e.key === 'Escape' && !!((arranged && a.carried) || a.picked);
+    const walks = arranged && WALK.has(e.code);
+    if (![by, remove, turn, escape, walks].some(Boolean)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.repeat && !by) return;
     if (escape) return a.carried ? a.cancel() : a.pick(null);
     if (a.picked && by) a.nudge(a.picked, by, { held: e.repeat });
     if (a.picked && remove) a.remove(a.picked);
+    if (a.picked && turn) a.turn(a.picked);
   });
   const live = !!a;
   useEffect(() => {

@@ -25,6 +25,19 @@ function drawn(id: string, turn: number, shift: [number, number] = [0, 0]) {
   return { blocks, seats, pivot: pivotOf(k.bounds) };
 }
 
+describe('a desk turned half round', () => {
+  it('stands where the daemon puts it turned, drawn facing the other way and seating its sitter there', () => {
+    const flat = around(drawn('desk', 0).blocks);
+    const { blocks, pivot } = drawn('desk', 2, [1, 1]);
+    const [[ax, az], [bx, bz]] = [turnedPoint([flat.x0, flat.z0], 2, pivot), turnedPoint([flat.x1, flat.z1], 2, pivot)];
+    const want = { x0: Math.min(ax, bx) + SQ, z0: Math.min(az, bz) + SQ, x1: Math.max(ax, bx) + SQ, z1: Math.max(az, bz) + SQ };
+    // The chair across the desk is drawn a little less deep than the one before it, so it stays inside what the daemon holds.
+    const got = fixed(around(blocks));
+    expect([got.x0, got.x1, got.z1]).toEqual([want.x0, want.x1, want.z1].map((v) => Number(v.toFixed(4))));
+    expect(got.z0).toBeGreaterThanOrEqual(Number(want.z0.toFixed(4)));
+  });
+});
+
 describe('a turned piece', () => {
   it('stands on its footprint turned about its pivot, then moved', () => {
     const flat = around(drawn('sofa', 0).blocks);

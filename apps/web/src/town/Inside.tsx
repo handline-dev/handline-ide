@@ -44,6 +44,7 @@ import { holdsDrawn, useArrangeAsked, useKeptOffice, useOfferOffice } from '#src
 import { offOf, type Off } from '#src/town/laid.ts';
 import { sameLayout } from '#src/town/offer.ts';
 import { ArrangeLayers } from '#src/town/Arrange.tsx';
+import { FloorMenu, heldToPick, PickedOutline } from '#src/town/PieceMenu.tsx';
 import { ArrangePanel, type OfficeShape } from '#src/town/ArrangePanel.tsx';
 import { HangArea, HangHere, HangOutlines, useHangHere, type HangingHere } from '#src/town/HangHere.tsx';
 import { useHungArt } from '#src/town/hungArt.tsx';
@@ -52,7 +53,6 @@ import { OfficeHistory } from '#src/town/OfficeHistory.tsx';
 import { Told } from '#src/town/Told.tsx';
 import { wayOut } from '#src/town/moves.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
-import { ContextMenu } from '#src/ui/Menu.tsx';
 import type { Office as KeptOffice } from '@handline/client';
 import { useHello } from '@handline/app-react';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
@@ -230,12 +230,14 @@ function InRoom({
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   // Arranged, a piece stands where it was put before the picture is laid out again; otherwise it moves with the people at it.
   const off = editing && held?.layout ? offOf(drawn.plan.stood, held.layout) : NONE_OFF;
-  const arranging = useArrange({ workspace: house.key, held: editing });
+  // Outside Arrange, a piece right-clicked is picked as it is arranged, from the layout the daemon keeps.
+  const idle = heldToPick(held, drawn.plan.offer, !!menu);
+  const arranging = useArrange({ workspace: house.key, held: editing ?? idle });
   const a = editing ? arranging : null;
   const narrow = useNarrow();
   // After a reset nothing of a change is left to take back.
   const undoes = !!held?.may.arrange && held.arranged && !narrow;
-  useArrangeKeys(a);
+  useArrangeKeys(arranging, !!editing);
   const done = () => {
     arranging.cancel();
     arranging.pick(null);
@@ -350,6 +352,7 @@ function InRoom({
     if (what === 'leave' || !at) return cursor.out();
     if (what === 'move') return cursor.over(...at);
     here.close();
+    arranging.pick(null);
     if (hanging.press(piece ?? null)) return;
     // Stopped beside someone, the founder turns to them.
     founder.go((office.shown() ?? drawn).ground.toFloor(...at), () => {
@@ -375,7 +378,7 @@ function InRoom({
           onEye={(eye) => office.go(stopOf(drawn, eye))}
         >
           {pw > 0 && (
-            <ContextMenu items={menu} disabled={!menu || open || narrow}>
+            <FloorMenu a={arranging} open={open} menu={menu} off={narrow}>
               <HangArea here={here} pane={pane} scale={scale}>
                 <KindsOf value={kinds}>
                   <div
@@ -399,6 +402,7 @@ function InRoom({
                       off={off}
                       onPoint={open ? undefined : pointAtRoom}
                       onPress={a ? press(pressOf(a, drawn.ground.toFloor)) : undefined}
+                      onSecondary={editing || idle ? arranging.pick : undefined}
                       onShown={shownFirst}
                     >
                       <Layer drawn={drawn} scale={scale}>
@@ -419,6 +423,7 @@ function InRoom({
                       {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
                     </Layer>
                     {a && editing && <ArrangeLayers a={a} layout={editing.layout} drawn={drawn} scale={scale} />}
+                    {!editing && idle && <PickedOutline held={idle} a={arranging} drawn={drawn} scale={scale} />}
                   </div>
                 </KindsOf>
                 {!demo && !open && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
@@ -435,7 +440,7 @@ function InRoom({
                 {!demo && !open && !previewed && <Globes house={house} crowd={crowd} scale={scale} />}
                 {held?.arranged && !open && <Told held={held} scale={scale} undoes={undoes} />}
               </HangArea>
-            </ContextMenu>
+            </FloorMenu>
           )}
         </Followed>
         {!near && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}

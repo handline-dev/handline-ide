@@ -45,7 +45,10 @@ describe('an office with the changes made here laid over it', () => {
     expect(withOp(layoutOf([piece('p1', 'sofa')], MIRRORED), turn, by).pieces[0].turn).toBe(3);
     const round = [1, 2, 3].reduce((l) => withOp(l, turn, by), layoutOf([turned])).pieces[0];
     expect(JSON.stringify(round)).toBe(JSON.stringify(piece('p1', 'sofa')));
-    expect(withOp(layoutOf([piece('p1', 'desk')]), turn, by).pieces[0].turn).toBeUndefined();
+    expect(withOp(layoutOf([piece('p1', 'cooler')]), turn, by).pieces[0].turn).toBeUndefined();
+    // A desk, the owner's too, turns half round, whichever way the office is mirrored.
+    expect(withOp(layoutOf([piece('p1', 'desk')]), turn, by).pieces[0].turn).toBe(2);
+    expect(withOp(layoutOf([piece('p1', 'founderDesk')], MIRRORED), turn, by).pieces[0].turn).toBe(2);
   });
 
   it('places a kind under the next id, a desk with the next seat', () => {

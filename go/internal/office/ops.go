@@ -227,13 +227,13 @@ func (c *change) apply(op Op) *Refusal {
 		p.Shift[1] += op.By[1]
 		c.moved[p.ID] = true
 	case "turn":
-		if !turns(p.Kind) {
+		if turnStep(p.Kind) == 0 {
 			return refused("state", "%s does not turn", p.ID)
 		}
 		if p.Pivot == nil {
 			p.Pivot = pivotOf(p.Bounds)
 		}
-		p.Turn = (p.Turn + c.l.mirror(1) + 4) % 4
+		p.Turn = (p.Turn + c.l.mirror(turnStep(p.Kind)) + 4) % 4
 		if p.Turn == 0 {
 			p.Pivot = nil
 		}

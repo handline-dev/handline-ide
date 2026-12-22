@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from 'react';
 import { officeGLOf, type OfficeGL } from '#src/town/officeGL.ts';
+import { PICK_AT } from '#src/town/pieceContext.ts';
 import { leantOf } from '#src/town/officeView.tsx';
 import { RoomPlacing } from '#src/town/Followed.tsx';
 import { useScreens } from '#src/town/monitors.tsx';
@@ -35,6 +36,7 @@ export function OfficePicture({
   off,
   onPoint,
   onPress,
+  onSecondary,
   onShown,
   children,
 }: {
@@ -48,6 +50,8 @@ export function OfficePicture({
   /** Instead, while the office is arranged: the pointer pressed, moved, let go or lost, at that pixel (null off the picture); pressed,
    *  with the kept layout's piece under it (null none). */
   onPress?: (what: 'down' | 'move' | 'up' | 'cancel', at: [number, number] | null, piece: string | null) => void;
+  /** A right-click, or a click with Control, is pressed: the piece under it (null none), before the context menu opens. */
+  onSecondary?: (piece: string | null) => void;
   /** The room is first drawn on the canvas. */
   onShown?: () => void;
   children: ReactNode;
@@ -104,18 +108,38 @@ export function OfficePicture({
     if (p) onPoint?.(what, p, what === 'click' ? pieceUnder(e) : null);
     else if (what === 'move') onPoint?.('leave');
   };
+  const secondary = (e: PointerEvent<HTMLCanvasElement>) => e.button === 2 || (e.button === 0 && e.ctrlKey);
   const press = (what: 'down' | 'move' | 'up' | 'cancel', e: PointerEvent<HTMLCanvasElement>) => {
+    if (what === 'down' && secondary(e)) return onSecondary?.(pieceUnder(e));
     // Pressed, the canvas keeps the pointer till it is let go, so a drag goes on past the picture's edge.
     if (what === 'down') e.currentTarget.setPointerCapture(e.pointerId);
     onPress?.(what, at(e), what === 'down' ? pieceUnder(e) : null);
   };
   /** The piece drawn under the pointer, read from the room as the canvas shows it now: unleant, at the camera's own place. */
-  const pieceUnder = (e: MouseEvent<HTMLCanvasElement>) => {
+  const pieceAtOffset = (offsetX: number, offsetY: number) => {
     const p = placing?.get();
     if (!p || !gl) return null;
     const { origin } = leantOf(p, w, h);
-    return gl.pieceAt((e.nativeEvent.offsetX + origin[0]) / scale, (e.nativeEvent.offsetY + origin[1]) / scale);
+    return gl.pieceAt((offsetX + origin[0]) / scale, (offsetY + origin[1]) / scale);
   };
+  const pieceUnder = (e: MouseEvent<HTMLCanvasElement>) => pieceAtOffset(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+  // Something laid over the picture got the press (see PieceMenu.tsx): its client point is taken back through the canvas's skew and scale.
+  const pickedFrom = useEffectEvent((e: Event) => {
+    const el = ref.current;
+    if (!el) return;
+    const { clientX, clientY } = (e as CustomEvent<{ clientX: number; clientY: number }>).detail;
+    const box = el.getBoundingClientRect();
+    const [height, skew] = [parseFloat(el.style.height), -new DOMMatrix(getComputedStyle(el).transform).c];
+    const ratio = box.height / height;
+    const y = (clientY - box.top) / ratio;
+    const x = (clientX - (box.left - ratio * Math.min(0, -skew * height))) / ratio + skew * y;
+    onSecondary?.(pieceAtOffset(x, y));
+  });
+  useEffect(() => {
+    const el = ref.current;
+    el?.addEventListener(PICK_AT, pickedFrom);
+    return () => el?.removeEventListener(PICK_AT, pickedFrom);
+  }, [life]);
   const handlers = onPress
     ? {
         onPointerDown: (e: PointerEvent<HTMLCanvasElement>) => press('down', e),
@@ -124,13 +148,14 @@ export function OfficePicture({
         onPointerCancel: (e: PointerEvent<HTMLCanvasElement>) => press('cancel', e),
       }
     : {
+        onPointerDown: onSecondary && ((e: PointerEvent<HTMLCanvasElement>) => secondary(e) && onSecondary(pieceUnder(e))),
         onPointerMove: onPoint && ((e: PointerEvent<HTMLCanvasElement>) => point('move', e)),
         onPointerLeave: onPoint && (() => onPoint('leave')),
         onClick: onPoint && ((e: MouseEvent<HTMLCanvasElement>) => point('click', e)),
       };
   return (
     <Office value={gl}>
-      <canvas key={life} ref={ref} className="absolute origin-top-left" style={PIXELATED} {...handlers} />
+      <canvas key={life} ref={ref} data-office className="absolute origin-top-left" style={PIXELATED} {...handlers} />
       {children}
     </Office>
   );

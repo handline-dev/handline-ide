@@ -91,14 +91,18 @@ func pivotOf(b Rect) *[2]float64 {
 	return &[2]float64{mid(b.X0, b.X1), mid(b.Z0, b.Z1)}
 }
 
-// turns is whether a piece the app draws as kind turns: a catalog kind drawn so says it does.
-func turns(kind string) bool {
+// turnStep is how many quarters one turn of a piece the app draws as kind takes it: none for one that does not turn, two for a desk,
+// the owner's too, which the app draws facing either way and not across (it has no side to sit at), one for a catalog kind drawn so.
+func turnStep(kind string) int {
+	if kind == "desk" || kind == "founderDesk" {
+		return 2
+	}
 	for _, k := range Kinds {
 		if k.Piece == kind && k.Turns {
-			return true
+			return 1
 		}
 	}
-	return false
+	return 0
 }
 
 // Layout is an office as kept, before any mirroring: its size, where the founder comes in, the floor pieces may stand on, the blocks no

@@ -367,10 +367,12 @@ const standing = (p: OfficePiece, r: OfficeRect): OfficeRect => shifted(turned(p
 /** `p` a quarter turn clockwise as `l` shows it, so three as kept when mirrored; the pivot is the centre of the floor square under its
  *  bounds' centre, kept from the first turn and dropped when the turns come round to none. */
 function turnedOnce(l: OfficeLayout, p: OfficePiece): OfficePiece {
-  if (!OFFICE_CATALOG.some((c) => c.piece === p.kind && 'turns' in c && c.turns))
+  // A desk turns half round, any other kind that turns a quarter.
+  const half = p.kind === 'desk' || p.kind === 'founderDesk';
+  if (!half && !OFFICE_CATALOG.some((c) => c.piece === p.kind && 'turns' in c && c.turns))
     throw refused({ gate: 'state', reason: `${p.id} does not turn` });
   const mid = (lo: number, hi: number) => (Math.floor((lo + hi) / 2 / OFFICE_SQUARE) + 0.5) * OFFICE_SQUARE;
-  const turn = ((p.turn ?? 0) + (l.flip ? 3 : 1)) % 4;
+  const turn = ((p.turn ?? 0) + (half ? 2 : l.flip ? 3 : 1)) % 4;
   const { turn: _t, pivot: _p, ...rest } = p;
   if (turn === 0) return rest;
   return { ...rest, turn, pivot: p.pivot ?? [mid(p.bounds.x0, p.bounds.x1), mid(p.bounds.z0, p.bounds.z1)] };

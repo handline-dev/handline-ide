@@ -2,7 +2,7 @@
 // them (go/internal/office ops.go), so a change shows from the press; a refused one is no longer among them and shows no more.
 import type { OfficeMade } from '@handline/app-data';
 import { OFFICE_CATALOG, OFFICE_SQUARE, type Office } from '@handline/client';
-import { pivotOf, shiftTo, turns, type Piece, type Square } from '#src/town/arrange.ts';
+import { pivotOf, shiftTo, turnStep, type Piece, type Square } from '#src/town/arrange.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
 
 type Op = OfficeMade['ops'][number];
@@ -44,9 +44,10 @@ function changeOf(piece: Piece, op: Op, { me, at, flip, pin }: By & { flip: bool
       return { shift: [(piece.shift[0] ?? 0) + (flip ? -dx : dx), (piece.shift[1] ?? 0) + dz] };
     }
     case 'turn': {
-      if (!turns(piece.kind)) return {};
+      const step = turnStep(piece.kind);
+      if (!step) return {};
       // Clockwise as shown: three quarters as kept in a mirrored office. Back where it began, it keeps no pivot.
-      const turn = ((piece.turn ?? 0) + (flip ? 3 : 1)) % 4;
+      const turn = ((piece.turn ?? 0) + (flip ? 4 - step : step)) % 4;
       return turn ? { turn, pivot: piece.pivot ?? pivotOf(piece.bounds) } : { turn: undefined, pivot: undefined };
     }
     case 'hang':

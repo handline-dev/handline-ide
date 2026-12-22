@@ -152,11 +152,11 @@ func (l *Layout) satAt() map[string]bool {
 	return out
 }
 
-// down is whether desk p faces the camera, its chair on the far side.
+// down is whether desk p faces the camera, its chair on the far side: drawn so, or turned half round from facing away.
 func down(p Piece) bool {
 	var a struct {
 		Down bool `json:"down"`
 	}
 	_ = json.Unmarshal(p.Args, &a)
-	return a.Down
+	return a.Down != (p.Turn%4 == 2)
 }
