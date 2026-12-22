@@ -25,7 +25,7 @@ class PhoneClient extends DaemonClient {
   private readonly kept: KeptAnswers;
 
   constructor(cluster: string) {
-    super({ client: 'ios', connect: () => connect(cluster), newRequestId: newId });
+    super({ client: 'ios', connect: (signal) => connect(cluster, signal), newRequestId: newId });
     this.kept = new KeptAnswers(storeOf(cluster), newId);
     this.pressed = (m, p) => this.kept.pressed(m, p);
     this.abandon = (id) => this.kept.abandon(id);

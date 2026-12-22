@@ -14,10 +14,12 @@ export interface NativeLink {
   pick(cluster: string): Promise<void>;
   /** Drops the cluster here; false when its master was not reached and still lists this phone. */
   leave(cluster: string): Promise<boolean>;
-  /** Connects to the cluster's master: the connection's id. Rejects when it is not the picked one. */
-  connect(cluster: string): Promise<number>;
+  /** Connects to the picked cluster's master and reports the route used. */
+  connect(cluster: string): Promise<{ conn: number; way: LinkWay }>;
   send(conn: number, data: string): Promise<void>;
   close(conn: number): void;
+  /** OS path availability, or null before evaluation or when a connection may activate the path. */
+  networkAvailable(): boolean | null;
   /** Asks iOS once for leave to show notices; after that it says what was decided. */
   askNotices(): Promise<NoticeLeave>;
   noticeLeave(): Promise<NoticeLeave>;
@@ -31,13 +33,14 @@ interface NativeEvents {
   closed: { conn: number; why: string };
   /** The master removed this phone; the cluster is gone from `clusters`. */
   removed: { cluster: string; name: string };
-  /** The phone's network changed, or the app came back. */
+  /** The phone's path was evaluated or changed, or the app came back. Read networkAvailable for its current value. */
   path: Record<string, never>;
   /** A notice was pressed: openedNotice has it. */
   notice: NoticeTap;
 }
 
 export type NoticeLeave = 'granted' | 'denied' | 'undecided';
+export type LinkWay = 'direct' | 'relay';
 
 /** What a pressed notice is about: the cluster it came from, its kind (task, comment, prompt, proposal, machine, chat) and id. */
 export interface NoticeTap {

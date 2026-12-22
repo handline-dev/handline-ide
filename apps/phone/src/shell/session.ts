@@ -1,5 +1,6 @@
 // The one native client of the app: the clusters it joined, and the connection to the picked one.
 import { Link } from '#link';
+import { useSyncExternalStore } from 'react';
 import { Clusters } from '#src/clusters.ts';
 import { leaveNow, phonePort } from '#src/port.ts';
 import { transportOver } from '#src/transport.ts';
@@ -11,4 +12,18 @@ export const clusters = new Clusters(Link, {
   switching: leaveNow,
   left: (id) => phonePort.kept.write(answersOf(id), undefined),
 });
-export const connect = transportOver(Link);
+const transport = transportOver(Link);
+export const { connect } = transport;
+
+const subscribePath = (listen: () => void) => {
+  const sub = Link.addListener('path', listen);
+  return () => sub.remove();
+};
+const networkAvailable = () => Link.networkAvailable();
+
+/** Raw path and route for the displayed cluster. The board's connection state says whether the Mac answered hello. */
+export function usePhoneNetwork(cluster: string) {
+  const hasNetworkPath = useSyncExternalStore(subscribePath, networkAvailable);
+  const route = useSyncExternalStore(transport.subscribe, transport.snapshot);
+  return { hasNetworkPath, way: route?.cluster === cluster ? route.way : null };
+}

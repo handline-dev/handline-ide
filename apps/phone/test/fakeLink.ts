@@ -1,5 +1,5 @@
 import type { Cluster } from '#src/clusters.ts';
-import type { NativeLink } from '#src/native.ts';
+import type { LinkWay, NativeLink } from '#src/native.ts';
 
 type Listener = (e: never) => void;
 
@@ -10,6 +10,7 @@ export function fakeLink() {
   const link = {
     list: [] as Cluster[],
     joined: [] as string[],
+    way: 'direct' as LinkWay,
     emit(event: string, e: object) {
       for (const fn of on.get(event) ?? []) fn(e as never);
     },
@@ -26,7 +27,8 @@ export function fakeLink() {
     inviteDecline: () => Promise.resolve(),
     pick: () => Promise.resolve(),
     leave: () => Promise.resolve(true),
-    connect: () => Promise.resolve(++conns),
+    connect: () => Promise.resolve({ conn: ++conns, way: link.way }),
+    networkAvailable: () => true,
     send: () => Promise.resolve(),
     close: () => undefined,
     askNotices: () => Promise.resolve('granted' as const),

@@ -84,10 +84,10 @@ public class HandlineLinkModule: Module {
       return told.boolValue
     }.runOnQueue(calls)
 
-    AsyncFunction("connect") { (cluster: String) throws -> Int64 in
-      var conn: Int64 = 0
-      do { try Self.client.connect(cluster, ret0_: &conn) } catch { throw Refused(error) }
-      return conn
+    AsyncFunction("connect") { (cluster: String) throws -> [String: Any] in
+      let connection: PhoneConnection
+      do { connection = try Self.client.connect(cluster) } catch { throw Refused(error) }
+      return ["conn": connection.number, "way": connection.way]
     }.runOnQueue(calls)
 
     AsyncFunction("send") { (conn: Int64, data: String) throws in
@@ -95,6 +95,7 @@ public class HandlineLinkModule: Module {
     }.runOnQueue(sends)
 
     Function("close") { (conn: Int64) in Self.client.close(conn) }
+    Function("networkAvailable") { () -> Bool? in Self.network.available() }
 
     AsyncFunction("askNotices") { () async -> String in await Notices.shared.ask() }
     AsyncFunction("noticeLeave") { () async -> String in await Notices.shared.leave() }
@@ -145,12 +146,26 @@ final class NetworkWatch {
       guard let self else { return }
       let was = self.path
       self.path = new
-      if let was, was != new { self.changed() } // the first is the path as it is
+      if let was {
+        if was != new { self.changed() }
+      } else {
+        self.told()
+      }
     }
     monitor.start(queue: queue)
     NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in
       guard let self else { return }
       self.queue.async { self.changed() }
+    }
+  }
+
+  func available() -> Bool? {
+    queue.sync {
+      switch path?.status {
+      case .satisfied: return true
+      case .unsatisfied: return false
+      default: return nil
+      }
     }
   }
 

@@ -38,6 +38,12 @@ type Receiver interface {
 	Removed(cluster, name string)
 }
 
+// Connection identifies a link and how it reached the master.
+type Connection struct {
+	Number int64
+	Way    string
+}
+
 // Client is the clusters this phone joined and its connection to the one it shows.
 type Client struct {
 	keys Keychain

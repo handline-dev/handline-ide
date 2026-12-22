@@ -278,10 +278,13 @@ func hello(t *testing.T, c *Client, n *native) (int64, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Send(conn, `{"jsonrpc":"2.0","id":7,"method":"hello","params":{"client":"phone","protocol":1}}`); err != nil {
+	if want := c.way(conn.Number); want == "" || conn.Way != want {
+		t.Fatalf("connection reports %q, want %q", conn.Way, want)
+	}
+	if err := c.Send(conn.Number, `{"jsonrpc":"2.0","id":7,"method":"hello","params":{"client":"phone","protocol":1}}`); err != nil {
 		t.Fatal(err)
 	}
-	return conn, next(t, n.messages, "the hello's reply")
+	return conn.Number, next(t, n.messages, "the hello's reply")
 }
 
 func (c *Client) way(conn int64) string {
