@@ -39,13 +39,14 @@ function Whole({ t }: { t: TaskDetail }) {
   const { asked, run, earlier, since } = threadOf(t, { me, nameOf, pending });
   const [open, setOpen] = useState(false);
   useHeader(t, asked);
-  const list = useOwnLineShown(since, me);
+  const { list, grown } = useOwnLineShown(since, me);
   const ended = t.state === 'done' || t.state === 'discarded';
   return (
     <Screen bar={!ended && <TaskBar t={t} />}>
       <FilesOf.Provider value={files}>
         <FlatList
           ref={list}
+          onContentSizeChange={grown}
           data={open ? [...earlier, ...since] : since}
           // Counted from the first row after the ask, so opening Earlier keeps the rows under it as they are.
           keyExtractor={(i, at) => `${i.kind}${i.comment ?? ''}${i.at}${at - (open ? earlier.length : 0)}`}
@@ -67,11 +68,18 @@ function useOwnLineShown(since: ThreadItem[], me: string) {
   const list = useRef<FlatList<ThreadItem>>(null);
   const own = since.filter((i) => i.kind === 'comment' && isPerson(i.who, me)).length;
   const was = useRef(own);
+  const owed = useRef(false);
   useEffect(() => {
-    if (own > was.current) requestAnimationFrame(() => list.current?.scrollToEnd());
+    if (own > was.current) owed.current = true;
     was.current = own;
   }, [own]);
-  return list;
+  // The new line is laid out after the count changes, so the end is only the end once the list has grown.
+  const grown = () => {
+    if (!owed.current) return;
+    owed.current = false;
+    list.current?.scrollToEnd();
+  };
+  return { list, grown };
 }
 
 /** The agent it is with, or the one who asks, with their team and when. */
