@@ -2,7 +2,7 @@
 // with its agent count, its agents under the one open.
 import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
-import { ArrowLeft, ArrowRightLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, Server, ShieldCheck, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, ShieldCheck, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
@@ -16,9 +16,8 @@ const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   notifications: { word: 'Notifications', icon: <Bell size={14} /> },
   permissions: { word: 'Permissions', icon: <ShieldCheck size={14} /> },
   onboarding: { word: 'Onboarding', icon: <ListChecks size={14} /> },
-  devices: { word: 'Devices', icon: <Server size={14} /> },
+  devices: { word: 'People and devices', icon: <UsersRound size={14} /> },
   sharing: { word: 'Sharing', icon: <ArrowRightLeft size={14} /> },
-  people: { word: 'People', icon: <UsersRound size={14} /> },
   accounts: { word: 'AI accounts', icon: <KeyRound size={14} /> },
   agents: { word: 'Agent defaults', icon: <Bot size={14} /> },
 };
@@ -84,7 +83,6 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
       <ClusterPicker value={cluster} onChange={setCluster} />
       {item('devices')}
       {item('sharing')}
-      {item('people')}
       {item('accounts')}
       {owner && item('agents')}
       <div className="mt-3 border-t border-border pt-3" />

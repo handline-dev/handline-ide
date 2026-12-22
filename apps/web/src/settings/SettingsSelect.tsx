@@ -63,7 +63,7 @@ function Picker({ section, ws, agent, go }: MenuProps) {
             ...(onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) ? ['onboarding'] : []),
           ]}
         />
-        <Group label="Cluster" sections={['devices', 'sharing', 'people', 'accounts', ...(owner ? ['agents'] : [])]} />
+        <Group label="Cluster" sections={['devices', 'sharing', 'accounts', ...(owner ? ['agents'] : [])]} />
         <optgroup label="Workspaces">
           {workspaces.map((w) => (
             <option key={w.key} value={`ws:${w.key}`}>

@@ -11,8 +11,12 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
+import { Check, ChevronRight, Download, LogOut, Pencil, Plus, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import { PeopleDevicesList } from '#src/settings/PeopleDevicesList.tsx';
+import { openAddPerson } from '#src/settings/AddPerson.tsx';
+import { usePeople } from '#src/settings/data/people.ts';
+import { YourGithub } from '#src/usage/GithubAccount.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
@@ -113,6 +117,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name ?? '';
   const owner = useHello()?.role === 'owner';
+  const { mine } = usePeople();
   const step = useClusterUpdate();
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={close} />;
@@ -122,12 +127,11 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   const old = q.rows.filter((r) => r.stale);
   const removable = old.filter((r) => r.may.includes('remove'));
   const behind = q.rows.some((r) => r.online && hasUpdate(r));
+  const row = (r: DeviceRow) => <Row key={r.id} r={r} q={q} open={() => setOpen(r.id)} />;
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">
       <ClusterHead />
-      {items.map((r) => (
-        <Row key={r.id} r={r} q={q} open={() => setOpen(r.id)} />
-      ))}
+      {items.map(row)}
     </div>
   );
   return (
@@ -137,8 +141,13 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       action={
         <div className="flex items-center gap-2">
           <Button icon={<Plus />} onClick={() => void openPairSheet()}>
-            Connect a device
+            Add my device
           </Button>
+          {owner && (
+            <Button variant="primary" icon={<UserPlus />} onClick={() => void openAddPerson({ named: !!mine?.handle })}>
+              Invite person
+            </Button>
+          )}
           {joinedId !== null && (
             <Button icon={<LogOut />} onClick={(e) => void leaveCluster(e.currentTarget, joinedId, clusterName)}>
               Leave
@@ -148,7 +157,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       }
     >
       <div className="flex min-h-8 items-center gap-2">
-        <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
+        <h2 className="flex-1 text-xs font-medium text-muted">People and devices</h2>
         {(q.updatable.length > 0 || step) && owner ? (
           <UpdateAll q={q} step={step} />
         ) : (
@@ -164,7 +173,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
       {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}
-      {recent.length > 0 && list(recent)}
+      <PeopleDevicesList devices={recent} row={row} />
       {old.length > 0 && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-3 text-sm">
@@ -190,6 +199,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
           <Unfold open={showOld}>{list(old)}</Unfold>
         </div>
       )}
+      <YourGithub />
     </SettingsPage>
   );
 }

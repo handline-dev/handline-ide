@@ -1,23 +1,19 @@
-// Settings > People: each person with their @handle, where they are now, role, devices and what waits between you, the invite links still open, and Add person.
-import { Check, Copy, Ellipsis, Link2, Trash2, UserPlus, X } from 'lucide-react';
+// Settings > People and devices, the person rows: each person with their @handle, where they are now, role, devices and what waits between you, the invite links still open, and Add person.
+import { Check, Copy, Ellipsis, Link2, Trash2, X } from 'lucide-react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { ListLoading } from '#src/ui/Loading.tsx';
-import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { useCopy } from '#src/ui/copy.ts';
-import { SettingsPage } from '#src/settings/SettingsPage.tsx';
-import { openAddPerson } from '#src/settings/AddPerson.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
 import { PersonPlace, RowWaits } from '#src/settings/PersonWaits.tsx';
 import { OwnPersonLine } from '#src/settings/OwnPersonLine.tsx';
 import { useNow } from '@handline/app-react';
 import { clockTime, day } from '@handline/app-core/shared';
 import { useClusterName } from '#src/connection/clusters.tsx';
-import { usePeople, usePeopleWrites, inviteState, type PersonRow } from '#src/settings/data/people.ts';
+import type { usePeopleWrites } from '#src/settings/data/people.ts';
+import { inviteState, type PersonRow } from '#src/settings/data/people.ts';
 import type { Person } from '@handline/client';
-import { YourGithub } from '#src/usage/GithubAccount.tsx';
 
 const ROW = 'flex items-center gap-3 border-b border-border py-2.5 text-sm';
 const NAME = 'flex min-w-0 flex-1 items-center gap-2';
@@ -33,7 +29,7 @@ const made = (iso: string, now: number) =>
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`);
 const macsWord = (n: number) => (n === 1 ? 'Their 1 Mac leaves' : n ? `Their ${n} Macs leave` : 'Their Macs leave');
 
-function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
+export function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
   const other: Person['role'] = p.role === 'owner' ? 'member' : 'owner';
   const cluster = useClusterName()?.name || 'the cluster';
   const askRemove = () =>
@@ -97,9 +93,11 @@ function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnTy
   );
 }
 
-function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
+export function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
   const now = useNow();
-  const { link, left } = inviteState(p, now);
+  const accepted = p.join_state === 'accepted';
+  const { link, left: expiry } = inviteState(p, now);
+  const left = accepted ? 'Accepted' : expiry;
   const { copied, copy } = useCopy();
   const cancel = useAction();
   return (
@@ -108,14 +106,14 @@ function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<
         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-border text-muted">
           <Link2 size={14} />
         </span>
-        <span className="shrink-0">Invite link</span>
-        {p.invited_at && <span className={HANDLE}>{made(p.invited_at, now)}</span>}
+        <span className="shrink-0">{accepted ? (p.account?.email ?? 'Invite') : 'Invite link'}</span>
+        {!accepted && p.invited_at && <span className={HANDLE}>{made(p.invited_at, now)}</span>}
         <span className="truncate text-muted @2xl:hidden">{left}</span>
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
       <span className={INFO_COL}>{left}</span>
       <span className={ACTIONS}>
-        {link && (
+        {!accepted && link && (
           <Button size="sm" variant="ghost" icon={copied ? <Check /> : <Copy />} onClick={() => copy(link, 'Invite link')}>
             Copy
           </Button>
@@ -127,39 +125,5 @@ function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<
         )}
       </span>
     </li>
-  );
-}
-
-export function PeopleTab() {
-  const { q, rows, invites, mine, owner } = usePeople();
-  const w = usePeopleWrites();
-  return (
-    <SettingsPage
-      keep="people"
-      title="People"
-      action={
-        owner && (
-          <Button variant="primary" icon={<UserPlus />} onClick={() => void openAddPerson({ named: !!mine?.handle })}>
-            Add person
-          </Button>
-        )
-      }
-    >
-      {q.isPending ? (
-        <ListLoading rows={3} />
-      ) : q.isError ? (
-        <LoadFailed what="people" error={q.error} retry={() => void q.refetch()} busy={q.isFetching} />
-      ) : (
-        <ul className="@container border-t border-border">
-          {rows.map((p) => (
-            <PersonLine key={p.key} p={p} owner={owner} w={w} />
-          ))}
-          {invites.map((p) => (
-            <InviteLine key={p.key} p={p} owner={owner} w={w} />
-          ))}
-        </ul>
-      )}
-      <YourGithub />
-    </SettingsPage>
   );
 }

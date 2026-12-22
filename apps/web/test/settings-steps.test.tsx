@@ -76,7 +76,7 @@ describe('Back and Forward in Settings', () => {
 
   it('stay in front of a screen that comes up under Settings later', async () => {
     await draw({});
-    await act(async () => go({ section: 'people' }));
+    await act(async () => go({ section: 'sharing' }));
     const later = nav.walk(behind);
     await press('back');
     later();
@@ -87,9 +87,9 @@ describe('Back and Forward in Settings', () => {
   it('leave a device only while its page shows, so a removal that ends late moves nothing', async () => {
     await draw({ to: { section: 'devices', device: 'd1' } });
     const { closeDevice } = seen.at!;
-    await act(async () => go({ section: 'people' }));
+    await act(async () => go({ section: 'sharing' }));
     await act(async () => closeDevice('d1'));
-    expect(place().section).toBe('people');
+    expect(place().section).toBe('sharing');
     await press('back');
     await act(async () => closeDevice('d1'));
     expect(place()).toMatchObject({ section: 'devices', device: '' });
@@ -97,7 +97,7 @@ describe('Back and Forward in Settings', () => {
 
   it('in a town window are offered to the town only while the window has the keys', async () => {
     await draw({ inWindow: true, focused: true });
-    await act(async () => go({ section: 'people' }));
+    await act(async () => go({ section: 'sharing' }));
     expect(nav.page()?.can(-1)).toBe(true);
     await draw({ inWindow: true });
     expect(nav.page()).toBeNull();

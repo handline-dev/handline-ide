@@ -7,7 +7,6 @@ import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
 import { SharingTab } from '#src/settings/SharingTab.tsx';
 import { AccountsTab } from '#src/usage/AccountsTab.tsx';
-import { PeopleTab } from '#src/settings/PeopleTab.tsx';
 import { PermissionsTab } from '#src/settings/PermissionsTab.tsx';
 import { NotificationsTab } from '#src/settings/NotificationsTab.tsx';
 import { OnboardingTab } from '#src/settings/OnboardingTab.tsx';
@@ -63,7 +62,6 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
               <DevicesTab open={place.device} setOpen={(device) => goTo({ device })} close={() => closeDevice(place.device)} />
             )}
             {section === 'sharing' && <SharingTab />}
-            {section === 'people' && <PeopleTab />}
             {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
             {section === 'agent' && !!agent && <AgentInSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
           </InCluster>
