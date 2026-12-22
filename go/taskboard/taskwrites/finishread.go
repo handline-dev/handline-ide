@@ -121,6 +121,20 @@ func (f finishRead) fromRecord(q db.Q, tid int64) finishRead {
 	return finishRead{repo: f.repo, dir: f.dir, branch: rec.Branch, change: c, names: f.names, branchNamed: f.branchNamed}
 }
 
+// movedRecordedTip checks a fallback to a recorded change: it has a tip but no commits to record.
+func (f finishRead) movedRecordedTip() string {
+	if len(f.commits) != 0 || f.change.Tip == "" || f.branch == "" {
+		return ""
+	}
+	ref := "refs/heads/" + f.branch + "^{commit}"
+	resolved := gitrun.Run(f.dir, "rev-parse", "--verify", "--quiet", ref)
+	tip := strings.TrimSpace(resolved.Stdout)
+	if resolved.RC != 0 || tip == f.change.Tip {
+		return ""
+	}
+	return tip
+}
+
 // ownOf is whether a commit is task tid's to record: not one recorded for another task. What cannot be read counts as its own.
 func ownOf(q db.Q, tid int64) func(gitrun.AuthoredCommit) bool {
 	return func(c gitrun.AuthoredCommit) bool {
@@ -186,6 +200,13 @@ func finishScreen(q db.Q, home, by string, tid int64, to string, p map[string]an
 	case s.read && !s.unread && s.change.Tip == "" && gated(q, tid):
 		return s, refusal(fmt.Sprintf("the daemon read %s: it holds no commits of T%d off the default branch, and none is recorded for it, so no "+
 			"OK could be bound to its work: hand it off with the work's branch checked out, or name it with --branch", s.found.what(), tid))
+	}
+	if tip := s.found.movedRecordedTip(); tip != "" {
+		if branch != "" {
+			return s, refusal(fmt.Sprintf("branch %s has none of this task's commits", branch))
+		}
+		return s, refusal(fmt.Sprintf("your worktree has none of this task's commits; branch %s is now at %s: hand off with --branch %s",
+			s.found.branch, tip, s.found.branch))
 	}
 	if why := foldRefusal(q, tid, s); why != "" {
 		return s, refusal(why)

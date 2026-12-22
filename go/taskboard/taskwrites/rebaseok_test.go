@@ -2,6 +2,7 @@ package taskwrites
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,6 +37,48 @@ func (e *screenEnv) verdicts(id int) int {
 
 // rebasedHeld is the line a finish whose change is the OK'd one rebased is told by.
 const rebasedHeld = "T1's change already has the owner's OK (content "
+
+func TestHandoffFromAnotherWorktreeMustNameTheMovedBranch(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 10, 12, "badge")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
+		t.Fatalf("first handoff: %q", got)
+	}
+	e.okd(1)
+	oldTip := e.git("rev-parse", "t1")
+	e.rebaseOnto(1, "apps/web/src/a.tsx", 13, 14)
+	tip := e.git("rev-parse", "t1")
+	other := filepath.Join(t.TempDir(), "other")
+	e.git("worktree", "add", "-q", "-b", "other", other, "main")
+	exec(t, e.d, fmt.Sprintf("UPDATE agent_state SET worktree = %q WHERE agent = %q", "r1::"+other, e.worker))
+
+	want := "your worktree has none of this task's commits; branch t1 is now at " + tip + ": hand off with --branch t1"
+	if got := e.finish(1, noRecord); !strings.Contains(got, want) || e.holder(1) != e.worker {
+		t.Fatalf("handoff from the other worktree: %q, holder %q", got, e.holder(1))
+	}
+	if kept, err := db.TaskChangeOf(e.d, 1); err != nil || kept == nil || kept.Tip != oldTip {
+		t.Fatalf("refused handoff's record: %+v, %v", kept, err)
+	}
+	e.git("checkout", "-q", "main")
+	e.git("branch", "-f", "t1", "main")
+	params := fmt.Sprintf(`"task":1,"to":%q,"branch":"t1",`, e.lander)
+	if got := errText(e.as(e.worker, "task.handoff", params)); !strings.Contains(got, "branch t1 has none of this task's commits") || e.holder(1) != e.worker {
+		t.Fatalf("handoff naming a branch with no task commits: %q, holder %q", got, e.holder(1))
+	}
+	e.git("branch", "-f", "t1", tip)
+	result := e.as(e.worker, "task.handoff", params+fmt.Sprintf(`"note":%q,`, "rebased at "+tip))
+	if got := errText(result); got != "" || e.holder(1) != e.lander || e.verdicts(1) != 1 {
+		t.Fatalf("handoff naming the moved branch: %q, holder %q, %d verdicts", got, e.holder(1), e.verdicts(1))
+	}
+	if kept, err := db.TaskChangeOf(e.d, 1); err != nil || kept == nil || kept.Tip != tip {
+		t.Fatalf("retried handoff's record: %+v, %v", kept, err)
+	}
+	if unapproved, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), tip); err != nil || len(unapproved) != 0 {
+		t.Fatalf("land check for the new tip: %+v, %v", unapproved, err)
+	}
+}
 
 // An OK'd screen change rebased onto a main that edited a line beside its hunk has a new content id but the same own lines: the OK
 // holds, so it goes on with no record, no Ready and no new verdict, and the land check passes it. An edit of its own screen lines after
