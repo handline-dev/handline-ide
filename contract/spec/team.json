@@ -1424,7 +1424,7 @@
       },
       "person": {
        "type": "string",
-       "description": "The invited person's key: listed in people.list with no name until they join (invited_until).",
+       "description": "The invited person's key in people.list. Once they accept, the row can show their account profile name before a device joins.",
        "x-ref": "person"
       },
       "link": {
@@ -1461,7 +1461,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Adds the person with their role (member when left out) and no name, and makes their invite at the account server. The person accepts through the invite link and their first device gives their name with person.join. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.",
+   "description": "Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the cluster can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.",
    "x-gates": [
     "own_name",
     "signin"
@@ -1594,7 +1594,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The person's name, one line of 1 to 64 characters: their first device gives it, and a later one's is not read."
+      "description": "The person's name, one line of 1 to 64 characters. Required on a first iPhone joining through an invite, where it replaces any starting profile name. Another first device supplies it if the cluster has no profile name for the person. Rejoining after the invite is complete keeps the existing cluster name."
      }
     },
     {
@@ -1718,7 +1718,7 @@
     "invite",
     "approval"
    ],
-   "description": "An unpaired caller may call this through the relay: the account server says which invited person the device that dials is, and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. A device may join directly while the person has no paired devices, and the initial join names the person. A device that joins again with the same account-server device registration replaces the device it joined as before. A new registration of any device kind is refused while the person has a paired device, gate `approval`, with the reason: This account already has a device here. Approve this one from it, or add it with a pairing code from it. Not replayed by request_id: a retry runs again."
+   "description": "An unpaired caller may call this through the relay: the account server says which invited person the device that dials is, and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. A device may join directly while the person has no paired devices. The first successful join completes the invite. A device that joins again with the same account-server device registration replaces the device it joined as before. A new registration of any device kind is refused while the person has a paired device, gate `approval`, with the reason: This account already has a device here. Approve this one from it, or add it with a pairing code from it. Not replayed by request_id: a retry runs again."
   },
   {
    "name": "person.set_role",

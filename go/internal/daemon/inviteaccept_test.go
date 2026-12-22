@@ -117,6 +117,59 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 	cancelAcceptedInvite(t, d, server, owner, person)
 }
 
+func TestPhoneInviteUsesSubmittedNameBeforeAndAfterMembershipRead(t *testing.T) {
+	for _, order := range []string{"join first", "membership first"} {
+		t.Run(order, func(t *testing.T) {
+			daemon, server := startSignedIn(t)
+			owner := askOwner(t, daemon)
+			invite, err := hlclient.ReadInvite(inviteLink(t, daemon, owner))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var blockMembership atomic.Bool
+			blockMembership.Store(true)
+			refuseMembership := func(r *http.Request) bool {
+				return r.URL.Path == "/v1/members" && blockMembership.Load()
+			}
+			server.Fail.Store(&refuseMembership)
+			if !server.AcceptInvite(invite.Ticket, "mina@example.com", "google", "Mina Park") {
+				t.Fatal("could not accept invite")
+			}
+			if order == "membership first" {
+				blockMembership.Store(false)
+				if _, _, err := daemon.checkInvites(0); err != nil {
+					t.Fatal(err)
+				}
+				if name, _, err := team.Named(daemon.db, 2); err != nil || name != "Mina Park" {
+					t.Fatalf("seeded profile before joining: %q, %v", name, err)
+				}
+			}
+			phone := newAskApplicant(t, daemon, server, "p2")
+			params := map[string]any{"name": "Robin\nPark", "device_name": "Phone", "kind": "ios", "request_id": "invalid-name"}
+			reply := askCall(t, phone.dial(t), "person.join", params)
+			failure, _ := reply["error"].(map[string]any)
+			data, _ := failure["data"].(map[string]any)
+			if data["field"] != "name" {
+				t.Fatalf("invalid first-device name was accepted: %v", reply)
+			}
+			if device, err := team.JoinedDevice(daemon.db, phone.device.ID, "p2"); err != nil || device != "" {
+				t.Fatalf("invalid name paired a device: %q, %v", device, err)
+			}
+			for _, submitted := range []string{"Robin", "Retry Name"} {
+				params["name"], params["request_id"] = submitted, submitted
+				reply := askCall(t, phone.dial(t), "person.join", params)
+				result, ok := reply["result"].(map[string]any)
+				if !ok || result["handle"] != "robin" {
+					t.Fatalf("joining with %q: %v", submitted, reply)
+				}
+				if name, handle, err := team.Named(daemon.db, 2); err != nil || name != "Robin" || handle != "robin" {
+					t.Fatalf("joined profile: %q, %q, %v", name, handle, err)
+				}
+			}
+		})
+	}
+}
+
 func waitForInviteAcceptance(t *testing.T, owner *wsClient, row func(*wsClient) map[string]any) {
 	t.Helper()
 	for deadline := time.Now().Add(hangWait); ; {

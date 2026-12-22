@@ -61,7 +61,7 @@ A person's app tells the daemon the workspace whose office it has open, or none.
 
 ### `person.invite`
 
-Invite a person: a link that joins them from anywhere, with a sign-in and their own name. Adds the person with their role (member when left out) and no name, and makes their invite at the account server. The person accepts through the invite link and their first device gives their name with person.join. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.
+Invite a person: a link that joins them from anywhere, with a sign-in and their own name. Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the cluster can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.
 
 ### `person.rename`
 
@@ -73,7 +73,7 @@ Pick your own look: what you are drawn as in the Town. Sets the look of the pers
 
 ### `person.join`
 
-Join the cluster as the invited person this device signed in as. An unpaired caller may call this through the relay: the account server says which invited person the device that dials is, and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. A device may join directly while the person has no paired devices, and the initial join names the person. A device that joins again with the same account-server device registration replaces the device it joined as before. A new registration of any device kind is refused while the person has a paired device, gate `approval`, with the reason: This account already has a device here. Approve this one from it, or add it with a pairing code from it. Not replayed by request_id: a retry runs again.
+Join the cluster as the invited person this device signed in as. An unpaired caller may call this through the relay: the account server says which invited person the device that dials is, and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. A device may join directly while the person has no paired devices. The first successful join completes the invite. A device that joins again with the same account-server device registration replaces the device it joined as before. A new registration of any device kind is refused while the person has a paired device, gate `approval`, with the reason: This account already has a device here. Approve this one from it, or add it with a pairing code from it. Not replayed by request_id: a retry runs again.
 
 ### `person.set_role`
 

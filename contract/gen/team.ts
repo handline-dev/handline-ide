@@ -387,7 +387,7 @@ export interface TeamMethods {
   request_id: RequestId;
 }; result: {
     accepted: true;
-    /** The invited person's key: listed in people.list with no name until they join (invited_until). */
+    /** The invited person's key in people.list. Once they accept, the row can show their account profile name before a device joins. */
     person: PersonRef;
     /** The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the cluster's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at. */
     link: string;
@@ -410,7 +410,7 @@ export interface TeamMethods {
     accepted: true;
   } };
   "person.join": { params: {
-  /** The person's name, one line of 1 to 64 characters: their first device gives it, and a later one's is not read. */
+  /** The person's name, one line of 1 to 64 characters. Required on a first iPhone joining through an invite, where it replaces any starting profile name. Another first device supplies it if the cluster has no profile name for the person. Rejoining after the invite is complete keeps the existing cluster name. */
   name?: string;
   /** The sign-in's email: only its local part is read, for a handle when the name has no ASCII letter, and it is not kept. */
   email?: string;

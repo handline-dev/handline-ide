@@ -160,7 +160,7 @@ func (d *Daemon) logOutRemoved() {
 }
 
 // registerJoin adds person.join: the call of a device that signed in with a person invite, through the relay, which the account server
-// bound to that person. The first device names them; later devices need approval from a paired device.
+// bound to that person. The first iPhone supplies its chosen name; later devices need approval from a paired device.
 func (d *Daemon) registerJoin(s *rpc.Server) {
 	s.Register("person.join", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		peer, ok := strings.CutPrefix(c.Remote, "relay:")
@@ -200,7 +200,7 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 				}
 			}
 		}
-		name, look, err := d.profileToGive(person, p)
+		name, look, err := d.profileToGive(person, kind, p)
 		if err != nil {
 			return nil, err
 		}
@@ -209,7 +209,7 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 		if err != nil {
 			return nil, err
 		}
-		// Named once the device is theirs: a join that pairs nothing leaves the person invited, and its retry names them.
+		// Finish the profile once the device is theirs. A join that pairs nothing leaves the invite open.
 		email, _ := p["email"].(string)
 		if email == "" {
 			email = signed.Email
@@ -270,22 +270,23 @@ func (d *Daemon) invited(peer, key string) (accountsrv.Kept, accountsrv.Device, 
 	return k, accountsrv.Device{}, notInvited()
 }
 
-// profileToGive takes the name and optional look from the first device. A browser-accepted person already has a name.
-func (d *Daemon) profileToGive(person string, p map[string]any) (string, string, error) {
+// profileToGive takes the first device's look and, for an iPhone or an unnamed invitee, its name.
+func (d *Daemon) profileToGive(person, kind string, p map[string]any) (string, string, error) {
 	_, id, _ := actor.Parse(person)
 	_, handle, err := team.Named(d.db, id)
 	if err != nil {
 		return "", "", err
 	}
-	var name string
-	if handle == "" {
-		name, err = peoplewrites.Name(p)
-		if err != nil {
-			return "", "", err
-		}
-	} else {
+	if handle != "" {
 		invited, err := team.Invited(d.db, id)
 		if err != nil || !invited {
+			return "", "", err
+		}
+	}
+	var name string
+	if handle == "" || kind == "ios" {
+		name, err = peoplewrites.Name(p)
+		if err != nil {
 			return "", "", err
 		}
 	}
@@ -322,7 +323,7 @@ func (d *Daemon) joinName(person, name, email, look string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if handle == "" {
+	if name != "" {
 		handle, err = team.NamePerson(tx, id, name, email)
 	} else {
 		err = team.EndInvite(tx, id)
