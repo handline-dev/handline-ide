@@ -3,9 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
 import { useShortcut } from '#src/ui/shortcut.ts';
-import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
+import { keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
 import { aimOf, type Middle } from '#src/town/aim.ts';
-import { cancelFrame, requestFrame } from '#src/town/frames.ts';
+import { glideOf } from '#src/town/glide.ts';
 import { leanBy } from '#src/town/pan.ts';
 import type { Look } from '#src/town/lookAround.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
@@ -16,9 +16,6 @@ export type Aim = { middle: Middle; span: Pair; at: (eye: number) => { spot: Pai
 
 /** What the view is of: the picture's size, the pane's, the camera's aim, and the close-up's scale. */
 type Scene = { size: Pair; pane: Pair; aim: Aim; close: number };
-
-/** How long a step by a button or a key takes to ease to its level. */
-const EASE_MS = 150;
 
 function cameraOf() {
   const all = new Set<() => void>();
@@ -54,29 +51,9 @@ function cameraOf() {
     rest(true);
   };
   const range = () => (s.scene ? rangeOf(s.scene.size, s.scene.pane, s.scene.close) : { min: 1, max: 1 });
-  // A step by a button or a key eases to its level over a few frames; `goal` is where it is going, null when it is there.
-  const glide = { goal: null as number | null, frame: 0 };
-  /** Ends an easing where it is going (`settled`) or where it has got to. */
-  const still = (settled: boolean) => {
-    cancelFrame(glide.frame);
-    if (settled && glide.goal !== null) to(glide.goal);
-    glide.goal = null;
-  };
-  const ease = (level: number) => {
-    still(false);
-    if (!s.scene || level === s.level) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return to(level);
-    const [from, start] = [s.level, performance.now()];
-    glide.goal = level;
-    const tick = (now: number) => {
-      const k = Math.min(1, (now - start) / EASE_MS);
-      to(eased(from, level, k));
-      if (k < 1) glide.frame = requestFrame(tick);
-      else glide.goal = null;
-    };
-    glide.frame = requestFrame(tick);
-  };
-  const aim = () => glide.goal ?? s.level;
+  // A step by a button or a key eases to its level over a few frames (glide.ts).
+  const glide = glideOf({ get: () => s.level, set: to, ready: () => !!s.scene });
+  const { ease, still, aim } = glide;
   return {
     subscribe: (l: () => void) => {
       all.add(l);

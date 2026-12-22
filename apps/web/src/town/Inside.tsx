@@ -251,7 +251,7 @@ function InRoom({
   const screen = useScreenRatio();
   const within = (s: number) => wholePixels(s, screen, 'within');
   const shownAt = (z: number) => (room ? within(fit * z) : wholePixels(fit * z, screen, 'nearest'));
-  const { zoom, step, to, toggle, can } = useOfficeZoom(pane, shownAt);
+  const { shown, step, to, toggle, can } = useOfficeZoom(pane, shownAt);
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, open into the room as the founder comes in, shuts once it is through; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -279,7 +279,7 @@ function InRoom({
   // No zoom by a key while a lit stop is framed, as its ZoomPill is away.
   useTownKeys(null, { find: openPalette, toggle: () => !near && toggle(), step: (dir) => !near && step(dir) });
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
-  const scale = near ? near.scale : shownAt(zoom);
+  const scale = near ? near.scale : shown;
   // Arranged, the founder does not walk: a drag on the bare floor moves the view.
   const { hold, press } = usePan({
     pane,

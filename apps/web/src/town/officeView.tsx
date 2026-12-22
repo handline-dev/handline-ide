@@ -2,8 +2,9 @@
 // picture pixel is a whole number of screen pixels, from the wheel or a pinch over the office and the zoom at its bottom (ZoomPill);
 // the square under the pointer that a click walks to.
 import { Maximize, Minus, Plus } from 'lucide-react';
-import { useEffect, useState, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type RefObject } from 'react';
 import { ratioFor } from '#src/town/gl.ts';
+import { glideOf } from '#src/town/glide.ts';
 import type { Placed } from '#src/town/Followed.tsx';
 
 /** How much more room a picture's canvas takes at a time for its rows leaning out, in layout pixels. */
@@ -38,26 +39,57 @@ export function pressed(z: number, dir: 1 | -1, shownAt: (zoom: number) => numbe
 /** All the way out from zoom `z`, or, shown (`shownAt`) that far already, back to the default. */
 export const overview = (z: number, shownAt: (zoom: number) => number) => (shownAt(held(z)) === shownAt(ZOOM.min) ? START : ZOOM.min);
 
-/** The office's zoom: the wheel or a pinch over `pane` zooms it as far as it turns, shown at the scale `shownAt` gives; `step` is a press
+/** The office's zoom: the wheel or a pinch over `pane` zooms it as far as it turns, shown at the scale `shownAt` gives; `shown` is the scale drawn, `step` is a press
  *  of + (1) or − (-1), `to` sets it, `toggle` goes all the way out, or from there back to the default, `can` says which presses
  *  still change what is shown. */
 export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoom: number) => number) {
   const [zoom, setZoom] = usePersisted<number>('town-office-near', START, held);
-  const step = (dir: 1 | -1) => setZoom((z) => pressed(z, dir, shownAt));
+  // A press of + or − sets its zoom at once and eases the scale shown to it as the city's does (glide.ts), through scales that are not
+  // whole pixels; the wheel and Fit end an ease. `from` is the scale it left, `k` how far it is.
+  const [move, setMove] = useState<{ from: number; k: number } | null>(null);
+  const glide = useMemo(() => glideOf({ get: () => 0, set: (k) => setMove((m) => (m && k < 1 ? { ...m, k } : null)) }), []);
+  const cut = () => {
+    glide.still(false);
+    setMove(null);
+  };
+  const now = held(zoom);
+  const shown = move ? move.from + (shownAt(now) - move.from) * move.k : shownAt(now);
+  const step = (dir: 1 | -1) => {
+    const goal = pressed(now, dir, shownAt);
+    if (goal === now) return;
+    setMove({ from: shown, k: 0 });
+    setZoom(goal);
+    glide.ease(1);
+  };
   useEffect(() => {
     const el = pane.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      glide.still(false);
+      setMove(null);
       setZoom((z) => zoomBy(z, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002))));
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, [pane, setZoom]);
-  const now = held(zoom);
+  }, [pane, setZoom, glide]);
+  useEffect(() => () => glide.still(false), [glide]);
   const changes = (dir: 1 | -1) => shownAt(pressed(now, dir, shownAt)) !== shownAt(now);
-  const toggle = () => setZoom((z) => overview(z, shownAt));
-  return { zoom: now, step, to: (z: number) => setZoom(held(z)), toggle, can: { in: changes(1), out: changes(-1) } };
+  const toggle = () => {
+    cut();
+    setZoom((z) => overview(z, shownAt));
+  };
+  return {
+    zoom: now,
+    shown,
+    step,
+    to: (z: number) => {
+      cut();
+      setZoom(held(z));
+    },
+    toggle,
+    can: { in: changes(1), out: changes(-1) },
+  };
 }
 
 /** The screen's pixels to a layout pixel, heard again when the window moves to a screen with others. */
