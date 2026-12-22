@@ -1,0 +1,166 @@
+// Settings > AI ACCOUNTS: each account with how much of its week is left, its Log in when logged out, and Add account.
+import { useNavigation } from '@react-navigation/native';
+import { ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { loginRunning } from '@handline/app-core/usage';
+import { useAccounts, useRead } from '@handline/app-data';
+import type { Account } from '@handline/client';
+import { CancelLogin } from '#src/login/LoginCard.tsx';
+import { needOf, leftOf, toneOf, TOOL_TITLE, useAccountDevices, useAccountRead, useMay } from '#src/settings/accounts.ts';
+import { Group, Label, Line } from '#src/settings/Group.tsx';
+import type { SettingsNav as Nav } from '#src/settings/SettingsStack.tsx';
+import { TextButton } from '#src/ui/Button.tsx';
+import { useTheme } from '#src/ui/theme.ts';
+import { ToolMark } from '#src/ui/ToolMark.tsx';
+import { Txt } from '#src/ui/Txt.tsx';
+
+export function AiAccounts() {
+  const accounts = useAccounts().data?.accounts;
+  const [adding, setAdding] = useState(false);
+  if (!accounts) return null;
+  return (
+    <View>
+      <Label text="AI ACCOUNTS" />
+      <Group>
+        {accounts.map((a) => (
+          <AccountLine key={a.name} account={a} />
+        ))}
+        <Line label="Add account" tone="link" onPress={() => setAdding(true)} last />
+      </Group>
+      {accounts.length > 0 && <Label text="% left this week" foot />}
+      <AddSheet open={adding} close={() => setAdding(false)} />
+    </View>
+  );
+}
+
+function AccountLine({ account: a }: { account: Account }) {
+  const nav = useNavigation<Nav>();
+  const { names, target } = useAccountDevices(a);
+  const { plan } = useAccountRead(a);
+  const may = useMay(a);
+  const out = a.login_state === 'needs_login';
+  const running = loginRunning(a);
+  const sub = running ? 'Logging in…' : `${out ? 'Logged out' : (plan ?? 'Logged in')}${names ? ` · on ${names}` : ''}`;
+  const end = running ? (
+    may.login && <CancelLogin account={a} />
+  ) : out ? (
+    may.login && target && <TextButton label="Log in" onPress={() => nav.navigate('Login', { need: needOf(a.vendor, target, a.name) })} />
+  ) : (
+    <WeekLeft account={a} />
+  );
+  return (
+    <Line
+      label={a.label}
+      sub={capital(sub)}
+      subTone={out && !running ? 'wait' : 'muted'}
+      start={<Mark tool={a.vendor} />}
+      end={end}
+      onPress={() => nav.navigate('Account', { account: a.name })}
+      last={false}
+    />
+  );
+}
+
+/** The week's bar, the percent left and the way into the account. */
+function WeekLeft({ account: a }: { account: Account }) {
+  const theme = useTheme();
+  const { long } = useAccountRead(a);
+  const left = leftOf(long.w);
+  return (
+    <View style={s.week}>
+      {left !== null && (
+        <>
+          <View style={[s.track, { backgroundColor: theme.line }]}>
+            <View style={[s.fill, { width: `${left}%`, backgroundColor: theme[toneOf(long.w)] }]} />
+          </View>
+          <Txt kind="meta" tone="muted" style={s.pct}>
+            {`${left}%`}
+          </Txt>
+        </>
+      )}
+      <ChevronRight size={16} color={theme.hint} />
+    </View>
+  );
+}
+
+/** A tool's mark on a rounded tile, as the drawn rows have it. */
+export function Mark({ tool, size = 30 }: { tool: string; size?: number }) {
+  const theme = useTheme();
+  return (
+    <View style={[s.tile, { width: size, height: size, backgroundColor: theme.raised, borderColor: theme.line }]}>
+      <ToolMark tool={tool} size={size * 0.6} />
+    </View>
+  );
+}
+
+/** Which tool a new account is for; then the login sheet adds it on the daemon's own device. */
+function AddSheet({ open, close }: { open: boolean; close: () => void }) {
+  const nav = useNavigation<Nav>();
+  const theme = useTheme();
+  const self = useRead('node.status', {}).data?.nodes.find((n) => n.self);
+  const pick = (vendor: string) => {
+    close();
+    nav.navigate('Login', { need: needOf(vendor, self) });
+  };
+  const ground = theme.dark ? theme.raised : theme.bg;
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+      <Pressable style={s.dim} accessibilityLabel="Close" onPress={close} />
+      <View style={s.sheet}>
+        <View style={[s.choices, { backgroundColor: ground }]}>
+          <Txt kind="meta" tone="muted" style={s.title}>
+            {`Add an account on ${self?.name ?? 'this device'}`}
+          </Txt>
+          {(['claude', 'codex'] as const).map((v) => (
+            <Pressable
+              key={v}
+              accessibilityRole="button"
+              onPress={() => pick(v)}
+              style={({ pressed }) => [s.choice, { borderColor: theme.line }, pressed && s.pressed]}
+            >
+              <Mark tool={v} size={26} />
+              <Txt tone="link" style={s.big}>
+                {TOOL_TITLE[v]}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={close}
+          style={({ pressed }) => [s.cancel, { backgroundColor: ground }, pressed && s.pressed]}
+        >
+          <Txt tone="link" bold style={s.big}>
+            Cancel
+          </Txt>
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}
+
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+const s = StyleSheet.create({
+  week: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  track: { width: 52, height: 4, borderRadius: 2, overflow: 'hidden' },
+  fill: { height: 4, borderRadius: 2 },
+  pct: { minWidth: 34, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  tile: { borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  dim: { flex: 1, backgroundColor: '#0006' },
+  sheet: { position: 'absolute', left: 8, right: 8, bottom: 34, gap: 8 },
+  choices: { borderRadius: 14, overflow: 'hidden' },
+  title: { textAlign: 'center', paddingVertical: 14 },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    height: 57,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  big: { fontSize: 20 },
+  cancel: { height: 57, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.5 },
+});

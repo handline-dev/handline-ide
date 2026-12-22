@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { Check } from 'lucide-react-native';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useRead, useWrite } from '@handline/app-data';
 import { Link } from '#link';
 import type { NoticeLeave } from '#src/native.ts';
@@ -9,9 +9,10 @@ import { clusters } from '#src/shell/session.ts';
 import { saidBy, type Cluster } from '#src/clusters.ts';
 import { withCamera } from '#src/join/joining.ts';
 import { LEAVING } from '#src/join/words.ts';
+import { AiAccounts } from '#src/settings/AiAccounts.tsx';
+import { Group, Label, Line } from '#src/settings/Group.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
-import { Txt } from '#src/ui/Txt.tsx';
 
 /** The clusters this phone joined: which one it shows, another to join, and the way out. */
 export function Settings() {
@@ -43,9 +44,7 @@ export function Settings() {
       <SheetHead title="Settings" close={() => nav.goBack()} ground={theme.dark ? theme.raised : theme.bg} />
       <ScrollView contentContainerStyle={s.groups}>
         <View>
-          <Txt kind="meta" tone="muted" style={s.label}>
-            CLUSTER
-          </Txt>
+          <Label text="CLUSTER" />
           <Group>
             {list?.map((c) => (
               <Line
@@ -60,6 +59,7 @@ export function Settings() {
             <Line label="Join a cluster" tone="link" onPress={join} last />
           </Group>
         </View>
+        {picked && <AiAccounts />}
         {picked && <Notices />}
         {picked && (
           <Group>
@@ -86,9 +86,7 @@ function Notices() {
   const flip = (k: 'waiting' | 'replies') => mine && save.mutate({ [k]: !mine[k] });
   return (
     <View>
-      <Txt kind="meta" tone="muted" style={s.label}>
-        NOTIFICATIONS
-      </Txt>
+      <Label text="NOTIFICATIONS" />
       <Group>
         {leave === 'denied' ? (
           <Line label="Off in iOS Settings" tone="link" onPress={() => void Linking.openSettings()} last />
@@ -137,48 +135,8 @@ async function leaveIt(c: Cluster): Promise<void> {
   Alert.alert(`Left ${nameOf(c)}`, 'Mac not reached · still listed there');
 }
 
-function Group({ children }: { children: ReactNode }) {
-  const theme = useTheme();
-  return <View style={[s.group, { backgroundColor: theme.dark ? theme.raised : theme.bg }]}>{children}</View>;
-}
-
-interface LineProps {
-  label: string;
-  tone?: 'ink' | 'link' | 'block';
-  checked?: boolean;
-  end?: ReactNode;
-  onPress: () => void;
-  last: boolean;
-}
-
-function Line({ label, tone = 'ink', checked, end, onPress, last }: LineProps) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={checked === undefined ? {} : { selected: checked }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        s.line,
-        !last && { borderColor: theme.line, borderBottomWidth: StyleSheet.hairlineWidth },
-        pressed && s.pressed,
-      ]}
-    >
-      <Txt tone={tone} numberOfLines={1} style={s.fill}>
-        {label}
-      </Txt>
-      {end}
-    </Pressable>
-  );
-}
-
 const s = StyleSheet.create({
-  fill: { flex: 1 },
   sheet: { flex: 1, paddingHorizontal: SIDE },
   groups: { gap: 28, paddingTop: 12, paddingBottom: 32 },
-  label: { paddingLeft: 16, paddingBottom: 6 },
-  group: { borderRadius: 22, overflow: 'hidden' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, marginLeft: 16, paddingRight: 16 },
   switch: { alignSelf: 'center' }, // React Native's Switch sets flex-start on itself, over the row's alignItems
-  pressed: { opacity: 0.5 },
 });

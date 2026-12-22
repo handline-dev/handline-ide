@@ -10,7 +10,7 @@ import { Paste } from '#src/join/Paste.tsx';
 import { Scan } from '#src/join/Scan.tsx';
 import { Login } from '#src/login/Login.tsx';
 import { Item } from '#src/requests/Item.tsx';
-import { Settings } from '#src/settings/Settings.tsx';
+import { SettingsStack } from '#src/settings/SettingsStack.tsx';
 import { FileScreen } from '#src/task/FileScreen.tsx';
 import { Task } from '#src/task/Task.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -63,7 +63,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
               options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }}
             />
             <Stack.Screen name="Login" component={Login} options={SHEET} />
-            <Stack.Screen name="Settings" component={Settings} options={{ headerShown: false, presentation: 'modal' }} />
+            <Stack.Screen name="Settings" component={SettingsStack} options={{ headerShown: false, presentation: 'modal' }} />
           </>
         ) : (
           <Stack.Screen name="First" component={First} options={{ headerShown: false, statusBarStyle: 'dark' }} />
