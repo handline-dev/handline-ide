@@ -187,19 +187,14 @@ const commands = {
     try {
       // HOME is the daemon's stand-in user home, where its founder key is kept: the app reads the key there to pair itself.
       const env = { ...s.env, HOME: s.env.HANDLINE_TEST_ROOT };
+      const appArgs = [];
       if (flag('--fake')) {
+        const seeds = process.env.HANDLINE_FAKE_SEEDS ?? 'all';
+        const ownerAway = seeds.split(',').some((seed) => seed.trim() === 'owner-update');
         const wsPort = await freePort();
         const fake = spawn(
           'node',
-          [
-            'packages/fake-daemon/src/serve.ts',
-            '--seed',
-            process.env.HANDLINE_FAKE_SEEDS ?? 'all',
-            '--ws',
-            String(wsPort),
-            '--socket',
-            path.join(s.root, 'fake.sock'),
-          ],
+          ['packages/fake-daemon/src/serve.ts', '--seed', seeds, '--ws', String(wsPort), '--socket', path.join(s.root, 'fake.sock')],
           {
             cwd: top,
             stdio: 'ignore',
@@ -208,12 +203,14 @@ const commands = {
         );
         fake.unref();
         state.pids.push(String(fake.pid));
-        env.HANDLINE_WS = `ws://127.0.0.1:${wsPort}`;
+        const host = ownerAway ? 'fake-main.ts.net' : '127.0.0.1';
+        // Give the renderer a remote address while keeping the fake daemon on loopback.
+        if (ownerAway) appArgs.push(`--host-resolver-rules=MAP ${host} 127.0.0.1`);
+        env.HANDLINE_WS = `ws://${host}:${wsPort}`;
         env.HANDLINE_SOCKET = path.join(s.root, 'fake.sock'); // the shell's own calls (web tabs) reach the fake too
         delete env.HANDLINE_LISTEN;
-        // The fake's master (node.status m-fake) is this Mac, so a web tab's localhost loads here, not over a machine's forwarder.
         fs.mkdirSync(env.HANDLINE_HOME, { recursive: true });
-        fs.writeFileSync(path.join(env.HANDLINE_HOME, 'node_id'), 'm-fake');
+        fs.writeFileSync(path.join(env.HANDLINE_HOME, 'node_id'), ownerAway ? 'n-d-pro' : 'm-fake');
         // --cluster: a second fake daemon (seed second-cluster) the shell lists as a joined cluster; --cluster=offline lists it not
         // answering, with no daemon behind it.
         const cluster = rest.find((r) => r.startsWith('--cluster'));
@@ -256,7 +253,7 @@ const commands = {
         const user = path.join(path.dirname(attach), 'user');
         Object.assign(env, { HANDLINE_HOME: attach, HANDLINE_ATTACH: '1', HANDLINE_LISTEN: listen, HANDLINE_TEST_ROOT: user, HOME: user });
       }
-      startApp(path.join(top, 'apps', 'electron'), env, s.log);
+      startApp(path.join(top, 'apps', 'electron'), env, s.log, appArgs);
       await until('the app window', 120_000, async () => {
         const pages = await (await fetch(`http://127.0.0.1:${s.debugPort}/json`)).json();
         return pages.some((p) => p.type === 'page' && p.url.startsWith(`http://127.0.0.1:${s.webPort}/`));

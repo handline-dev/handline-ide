@@ -150,6 +150,11 @@ test("the main computer's update goes in steps, then the owner's Macs with no ag
   await client.start();
   const nodes = async () => ((await client.call('node.status', {})) as { nodes: Node[] }).nodes;
   const at = async (device: string) => (await nodes()).find((n) => n.device === device)!;
+  assert.equal(client.hello?.role, 'owner');
+  assert.equal(client.hello?.caller.device, 'd-pro');
+  assert.equal((await at('d-pro')).name, 'MacBook Pro');
+  assert.equal((await at('d-pro')).master, false);
+  assert.equal((await at('d-studio')).online, false);
   assert.equal((await at('d-master')).update_to, '0.44.0');
   await client.call('device.update', { device: 'd-master', request_id: 'ou-1' });
   assert.equal((await at('d-master')).updating?.phase, 'downloading');
