@@ -4,7 +4,8 @@ import { toolName, useNameOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { motion } from 'framer-motion';
-import { ListChecks } from 'lucide-react';
+import { ListChecks, Server } from 'lucide-react';
+import { pageServersOf } from '#src/tools/pageServers.ts';
 import { useState, type ComponentProps, type DragEvent, type ReactNode } from 'react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
@@ -180,6 +181,7 @@ export function AgentRows({
                       </span>
                     )}
                     {!!agent.beside?.length && <BesideCount n={agent.beside.length} />}
+                    {pageServersOf(agent).length > 0 && <Server size={12} className="text-muted" aria-label="runs a server" />}
                     <ScreenMark agent={agent} />
                   </span>
                 }
