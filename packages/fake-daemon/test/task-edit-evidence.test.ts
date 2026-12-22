@@ -23,3 +23,38 @@ test('a done task keeps its brief and result editable, and an open one has no re
   agent.close();
   s.client.close();
 });
+
+test('reopen keeps the last wording of each past result at its finish', async () => {
+  const { client } = setup({ client: 'boss' });
+  await client.start();
+  const { task } = await client.call('task.new', { owner: 'handline.architect', title: 'a task', body: 'build it', request_id: 'n1' }); // local-ref-ok
+  const results = async () => {
+    const detail = await client.call('task.get', { task });
+    return [detail.evidence, detail.timeline.filter((row) => row.kind === 'state').map((row) => [row.text, row.note])];
+  };
+  await client.call('task.done', { task, evidence: 'first result', request_id: 'd1' });
+  await client.call('task.edit', { task, evidence: 'edited result', request_id: 'e1' });
+  assert.deepEqual(await results(), ['edited result', [['queued -> done', undefined]]]);
+
+  await client.call('task.reopen', { task, request_id: 'r1' });
+  assert.deepEqual(await results(), [null, [['queued -> done', 'edited result']]]);
+
+  await client.call('task.done', { task, evidence: 'second result', request_id: 'd2' });
+  assert.deepEqual(await results(), [
+    'second result',
+    [
+      ['queued -> done', 'edited result'],
+      ['queued -> done', undefined],
+    ],
+  ]);
+
+  await client.call('task.reopen', { task, request_id: 'r2' });
+  assert.deepEqual(await results(), [
+    null,
+    [
+      ['queued -> done', 'edited result'],
+      ['queued -> done', 'second result'],
+    ],
+  ]);
+  client.close();
+});

@@ -23,10 +23,24 @@ test('a batch discard closes every task under its own reason, or none', async ()
   client.close();
 });
 
-test('a discarded task is reopened as a draft', async () => {
+test('a discarded task reopens as a draft and keeps its reason in the timeline', async () => {
   const { client, one } = await twoTasks();
   await client.call('task.discard', { task: one, reason: 'x', request_id: 'd3' });
+  const discarded = await client.call('task.get', { task: one });
+  assert.equal(discarded.discarded?.reason, 'x');
+  assert.equal(
+    discarded.timeline.some((row) => row.kind === 'state'),
+    false,
+  );
+
   await client.call('task.reopen', { task: one, request_id: 'r1' });
-  assert.equal((await client.call('task.get', { task: one })).state, 'draft');
+  const reopened = await client.call('task.get', { task: one });
+  assert.equal(reopened.state, 'draft');
+  assert.equal(reopened.discarded, null);
+  assert.equal(reopened.hold_reason, null);
+  assert.deepEqual(
+    reopened.timeline.filter((row) => row.kind === 'state').map(({ at, text, note }) => [at, text, note]),
+    [[discarded.done, ' -> discarded', 'x']],
+  );
   client.close();
 });

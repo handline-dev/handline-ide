@@ -17,6 +17,8 @@ import { lineFields } from '#src/tasklines.ts';
 
 export type { Row } from '#src/taskrow.ts';
 
+type TimelineRow = TaskDetail['timeline'][number];
+
 export class TaskFailure extends Error {
   code: 'not_found' | 'refused' | 'bad_request';
   constructor(code: 'not_found' | 'refused' | 'bad_request', message: string) {
@@ -53,6 +55,7 @@ export class TaskStore {
   readonly lessons = new Map<string, Lesson[]>();
   /** Lessons removed since: still rows of their task's timeline, as the daemon's add events are. */
   protected removedLessons: Lesson[] = [];
+  private pastResults = new WeakMap<Row, TimelineRow[]>();
   /** Who the write now being answered is from, so the history can say who changed what. */
   by = 'founder';
 
@@ -303,6 +306,30 @@ export class TaskStore {
     return { task: t.id, rows: [...(t.history ?? [])].sort((a, b) => b.at.localeCompare(a.at)) };
   }
 
+  private closingRow(t: Row, note?: string | null): TimelineRow[] {
+    if (t.state !== 'done' && t.state !== 'discarded') return [];
+    const end = t.history?.filter((entry) => entry.field === 'state' && entry.now === t.state).at(-1);
+    // The daemon's discard event has no source state, so it appears only when it has a past reason to show.
+    const from = t.state === 'done' ? (end?.was ?? '') : '';
+    if (!from && !note) return [];
+    return [
+      {
+        at: end?.at ?? t.done ?? t.created,
+        who: end?.by ?? t.from,
+        kind: 'state',
+        text: `${from} -> ${t.state}`,
+        comment: null,
+        edited_at: null,
+        ...(note ? { note } : {}),
+      },
+    ];
+  }
+
+  protected archiveResult(t: Row): void {
+    const note = t.state === 'done' ? t.evidence : t.hold_reason;
+    this.pastResults.set(t, [...(this.pastResults.get(t) ?? []), ...this.closingRow(t, note)]);
+  }
+
   get(p: Record<string, unknown>, { agent = false }: { agent?: boolean } = {}): TaskDetail {
     const t = this.find(p.task);
     const parts = (text: string) => this.host.uploads.parts(text, { agent });
@@ -355,6 +382,8 @@ export class TaskStore {
           .map((r) => ({ id: r.id, title: r.title, owner: r.to, review: r.review ?? null, ...this.look(r.id) })),
       ),
       timeline: [
+        ...(this.pastResults.get(t) ?? []),
+        ...this.closingRow(t),
         ...(t.comments ?? [])
           .filter(shown)
           .map((m) =>

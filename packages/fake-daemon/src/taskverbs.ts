@@ -232,7 +232,8 @@ export class TaskVerbs extends TaskComments {
   reopen(p: Record<string, unknown>): void {
     const t = this.find(p.task);
     if (t.state !== 'done' && t.state !== 'discarded') throw new TaskFailure('refused', `task T${t.id} is not done - nothing to reopen`);
-    this.change(t, { state: t.state === 'done' ? 'queued' : 'draft', done: null });
+    this.archiveResult(t);
+    this.change(t, { state: t.state === 'done' ? 'queued' : 'draft', done: null, evidence: null, hold_reason: null });
   }
   /** Queue or draft a list: the whole call is refused if any of them is in the wrong state. */
   move(p: Record<string, unknown>, from: readonly string[], to: 'draft' | 'queued'): void {
