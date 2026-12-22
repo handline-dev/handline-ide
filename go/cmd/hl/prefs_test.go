@@ -14,7 +14,7 @@ func TestPrefsPrintsTheRulesAndAnAgentsLessons(t *testing.T) {
 	if out, _, code := r.run(asAgent, "prefs"); code != 0 || out != "- no hints under titles\n- tests in the same commit\n" {
 		t.Fatalf("rules: %d %q", code, out)
 	}
-	if p := calls()[0]["params"].(map[string]any); p["agent"] != "human" {
+	if p := calls()[0]["params"].(map[string]any); p["agent"] != "human" || p["owner_rules"] != nil {
 		t.Fatalf("asked %v", p)
 	}
 	out, _, code := r.run(asAgent, "prefs", "ui")
@@ -22,7 +22,10 @@ func TestPrefsPrintsTheRulesAndAnAgentsLessons(t *testing.T) {
 	if code != 0 || out != want {
 		t.Fatalf("with an agent: %d %q", code, out)
 	}
-	if p := calls()[2]["params"].(map[string]any); p["agent"] != "ui" {
+	if p := calls()[1]["params"].(map[string]any); p["agent"] != "ui" || p["owner_rules"] != true {
+		t.Fatalf("asked %v", p)
+	}
+	if p := calls()[2]["params"].(map[string]any); p["agent"] != "ui" || p["owner_rules"] != nil {
 		t.Fatalf("asked %v", p)
 	}
 	if _, _, code := r.run(asAgent, "prefs", "--area", "screen"); code == 0 {

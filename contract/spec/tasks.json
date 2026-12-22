@@ -6096,7 +6096,7 @@
   },
   {
    "name": "lesson.add",
-   "summary": "An agent keeps one thing it learned (from a Send back, on task): its next sessions start with it in their launch prompt; with about founder, a preference of the founder's that every agent's next session starts with. Writes a `lesson` event on the task.",
+   "summary": "An agent keeps one thing it learned (from a Send back, on task): its next sessions start with it in their launch prompt. With about founder, it adds a preference to the owner's rules, which agents receive according to rule scope. Writes a `lesson` event on the task.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6125,7 +6125,7 @@
       "enum": [
        "founder"
       ],
-      "description": "founder: a lesson about the caller's owner (their preferences, kept under their key), which the launch prompt of every agent they own carries; absent: the caller's own."
+      "description": "founder: a lesson about the caller's owner, kept under their key and included in launch prompts according to rule scope; absent: the caller's own."
      }
     },
     {
@@ -6226,7 +6226,7 @@
       "enum": [
        "founder"
       ],
-      "description": "founder: a lesson about the caller's owner (their preferences, kept under their key), which the launch prompt of every agent they own carries; absent: the caller's own."
+      "description": "founder: a lesson about the caller's owner, kept under their key and included in launch prompts according to rule scope; absent: the caller's own."
      }
     },
     {
@@ -6292,7 +6292,7 @@
   },
   {
    "name": "lessons.list",
-   "summary": "An agent's live lessons (or the founder's preferences), oldest first, as the launch prompt carries them, and how many of the limit's bytes they take.",
+   "summary": "An agent's live lessons or a person's preferences, oldest first, and how many of the limit's bytes they take.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6301,6 +6301,14 @@
      "schema": {
       "$ref": "#/components/schemas/Who",
       "description": "Whose; human (the caller's owner) for the founder's preferences; the caller when absent."
+     }
+    },
+    {
+     "name": "owner_rules",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "List the named agent's owner's preferences in scope at launch, using the parent agent's scope for a temp."
      }
     }
    ],

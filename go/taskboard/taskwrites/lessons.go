@@ -150,7 +150,7 @@ func lessonAdd(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		next := "your next session starts with it"
 		if founder {
-			next = "every agent's next session starts with it"
+			next = "added to the owner's preferences"
 		}
 		return accepted(fmt.Sprintf("Lesson %d kept: %s", id, next), map[string]any{"id": id}), nil
 	})
@@ -233,11 +233,8 @@ func lessonsList(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		agent = c.Caller.Actor()
 	}
-	agent, err := paths.LearnsAs(c.Server().DB, agent)
-	if err != nil {
-		return nil, err
-	}
-	live, err := lessons.LiveLessons(c.Server().DB, agent)
+	ownerRules, _ := p["owner_rules"].(bool)
+	agent, live, err := readLessonList(c.Server().DB, agent, ownerRules)
 	if err != nil {
 		return nil, err
 	}
@@ -258,6 +255,27 @@ func lessonsList(c *rpc.Conn, p map[string]any) (any, error) {
 		limit = lessons.PersonCap
 	}
 	return map[string]any{"agent": agent, "items": items, "bytes": len(lessons.Section(agent, live)), "cap": limit}, nil
+}
+
+// readLessonList returns the lesson holder and the rows to show. For an owner rule review, scope follows the agent a temp learned from.
+func readLessonList(q *sql.DB, agent string, ownerRules bool) (string, []lessons.Lesson, error) {
+	learns, err := paths.LearnsAs(q, agent)
+	if err != nil {
+		return "", nil, err
+	}
+	if !ownerRules {
+		live, err := lessons.LiveLessons(q, learns)
+		return learns, live, err
+	}
+	if actor.KindOf(agent) != actor.Agent {
+		return "", nil, badParam("name an agent to review its owner's rules", "agent")
+	}
+	owner, err := addr.OwnerOf(q, agent)
+	if err != nil {
+		return "", nil, err
+	}
+	live, err := lessons.RulesForLaunch(q, owner, learns)
+	return owner, live, err
 }
 
 // ruleView puts a person's rule into its lesson's row: the rule alone as text, how often it was said, and the one quote kept,

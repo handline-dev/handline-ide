@@ -1240,7 +1240,7 @@ export interface TasksMethods {
   text: string;
   /** The task it was learned on, one the caller or its temp owns or holds; left out only with about founder and said, by an agent that has no task to name. */
   task?: number;
-  /** founder: a lesson about the caller's owner (their preferences, kept under their key), which the launch prompt of every agent they own carries; absent: the caller's own. */
+  /** founder: a lesson about the caller's owner, kept under their key and included in launch prompts according to rule scope; absent: the caller's own. */
   about?: "founder";
   /** With about: the founder's own words it comes from, one of their comments (its number) or messages (msg_<hash>); named after the text as `(the founder, comment N)`. Required with about. */
   said?: number | string;
@@ -1252,7 +1252,7 @@ export interface TasksMethods {
   ids: number[];
   /** The lesson: one line of plain text, at most 500 bytes. */
   text: string;
-  /** founder: a lesson about the caller's owner (their preferences, kept under their key), which the launch prompt of every agent they own carries; absent: the caller's own. */
+  /** founder: a lesson about the caller's owner, kept under their key and included in launch prompts according to rule scope; absent: the caller's own. */
   about?: "founder";
   /** With about: the founder's own words it comes from, one of their comments (its number) or messages (msg_<hash>); named after the text as `(the founder, comment N)`. Required with about. */
   said?: number | string;
@@ -1263,6 +1263,8 @@ export interface TasksMethods {
   "lessons.list": { params: {
   /** Whose; human (the caller's owner) for the founder's preferences; the caller when absent. */
   agent?: Who;
+  /** List the named agent's owner's preferences in scope at launch, using the parent agent's scope for a temp. */
+  owner_rules?: boolean;
 }; result: {
     /** The agent's key. */
     agent: AgentRef;

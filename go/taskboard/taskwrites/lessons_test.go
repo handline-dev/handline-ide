@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,6 +161,55 @@ func lessonCaller(t *testing.T, d *sql.DB) func(agent, method, params string) ma
 		s.DB = d
 		RegisterLessons(s)
 		return call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":%q,"params":{%s"request_id":"r%d"}}`, method, params, n))[0]
+	}
+}
+
+func TestNamedOwnerRuleReviewUsesAgentScope(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/other")
+	worker, other := teamtest.Key(t, home, "gp/worker"), teamtest.Key(t, home, "gp/other")
+	founder, err := addr.OwnerOf(d, worker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp, err := team.NewSeat(d, other, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const specific, shared = "Show both themes.", "Run the tests."
+	if err := lessons.ReviseLessons(d, founder, []lessons.Revision{
+		{Text: specific, For: []string{worker}}, {Text: shared, For: []string{"all"}},
+	}, founder); err != nil {
+		t.Fatal(err)
+	}
+	if err := lessons.SetRuleRoster(d, founder, []lessons.RuleAgent{{Key: worker}, {Key: other}}); err != nil {
+		t.Fatal(err)
+	}
+	as := lessonCaller(t, d)
+	for _, view := range []struct {
+		name, agent string
+		scoped      bool
+		want        []string
+	}{
+		{"inventory", founder, false, []string{specific, shared}},
+		{"matching agent", worker, true, []string{specific, shared}},
+		{"other agent", other, true, []string{shared}},
+		{"other agent's temp", temp, true, []string{shared}},
+	} {
+		t.Run(view.name, func(t *testing.T) {
+			reply := as(worker, "lessons.list", fmt.Sprintf(`"agent":%q,"owner_rules":%t,`, view.agent, view.scoped))
+			result, ok := reply["result"].(map[string]any)
+			if !ok || result["agent"] != founder {
+				t.Fatalf("owner rule reply: %v", reply)
+			}
+			var texts []string
+			for _, item := range result["items"].([]any) {
+				texts = append(texts, item.(map[string]any)["text"].(string))
+			}
+			if !slices.Equal(texts, view.want) {
+				t.Fatalf("got %q, want %q", texts, view.want)
+			}
+		})
 	}
 }
 
