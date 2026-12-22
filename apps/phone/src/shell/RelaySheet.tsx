@@ -1,23 +1,26 @@
 // What the relay allows, and how to connect directly: opened from the bar that says the phone is on the relay.
 import { useNavigation } from '@react-navigation/native';
 import { ExternalLink } from 'lucide-react-native';
+import { useStatus } from '@handline/app-data';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-const SECTIONS: { title: string; items: string[] }[] = [
-  { title: 'Works', items: ['Chat', 'Requests', 'Tasks'] },
-  { title: 'Same network only', items: ['Agent pages', 'Live screens', 'Ports'] },
+/** A paid cluster's relay carries agent pages and ports too; live screens need a direct connection either way. */
+const sections = (pages: boolean) => [
+  { title: 'Works', items: pages ? ['Chat', 'Requests', 'Tasks', 'Agent pages', 'Ports'] : ['Chat', 'Requests', 'Tasks'] },
+  { title: 'Same network only', items: pages ? ['Live screens'] : ['Agent pages', 'Live screens', 'Ports'] },
 ];
 
 export function RelaySheet() {
   const nav = useNavigation();
   const theme = useTheme();
+  const pages = useStatus().data?.relay_pages === true;
   return (
     <View style={[s.sheet, { backgroundColor: theme.bg }]}>
       <SheetHead title="Relay" close={() => nav.goBack()} />
-      {SECTIONS.map((section) => (
+      {sections(pages).map((section) => (
         <View key={section.title} style={s.section}>
           <Txt kind="meta" tone="muted" bold>
             {section.title}
