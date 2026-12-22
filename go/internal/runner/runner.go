@@ -154,6 +154,7 @@ type Runner struct {
 	linkReady     chan struct{} // closed when a new link is published (under mu)
 
 	mu          sync.Mutex
+	removal     *doorRemoval                          // the master refused this pairing with removal facts
 	link        *rpc.Link                             // nil while the master is not reached
 	relayed     bool                                  // link is over the relay
 	lastRelayed bool                                  // the page door may await the outcome of a relay reconnect
@@ -447,7 +448,8 @@ func (r *Runner) keepLinked() {
 	defer r.wg.Done()
 	wait := time.Second
 	for {
-		up, err := r.linkOnce()
+		master := r.master()
+		up, err := r.linkOnce(master)
 		select {
 		case <-r.stop:
 			return
@@ -457,6 +459,7 @@ func (r *Runner) keepLinked() {
 			wait = time.Second
 		} else if rpc.IsUnpaired(err) && !r.rejoined() {
 			r.mu.Lock()
+			r.removal = removalForDoor(master.Token, err)
 			r.removed.Store(true)
 			r.wakeForwarders()
 			r.mu.Unlock()
@@ -523,12 +526,8 @@ func (r *Runner) retire(addr string, refusal error) {
 			}
 		}
 	}
-	var refused *rpc.Error
-	if errors.As(refusal, &refused) && refused.Data["removed"] == true {
-		if at, ok := rpc.AsInt(refused.Data["at"]); ok && at > 0 {
-			mark.At = at
-			mark.By, _ = refused.Data["by"].(string)
-		}
+	if by, at := removalFacts(refusal); at > 0 {
+		mark.At, mark.By = at, by
 	}
 	if err := joined.MarkRemoved(r.cfg.Home, mark); err != nil {
 		r.cfg.Log("runner: the home is not marked removed: %v", err)
@@ -675,8 +674,7 @@ const linkIdle = rpc.IdleTimeout + time.Minute
 
 // linkOnce dials the master, says hello with the device token and serves the master's calls until the link ends; up is whether hello
 // was answered.
-func (r *Runner) linkOnce() (up bool, err error) {
-	m := r.master()
+func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	ws, err := hlclient.DialMaster(m.Addr, m.Fingerprint)
 	relayed := false
 	var onPath *holepunch.Path

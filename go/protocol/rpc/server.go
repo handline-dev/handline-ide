@@ -3,6 +3,7 @@ package rpc
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -503,9 +504,21 @@ func UnpairedError() *Error {
 }
 
 // RefuseUnpaired answers the first call on a door whose device has been removed.
-func RefuseUnpaired(tr Transport, timeout time.Duration) {
+// The attributed refusal expires at until and is sent only to a hello carrying token.
+func RefuseUnpaired(tr Transport, timeout time.Duration, token string, until time.Time, refusal *Error) {
 	if raw, err := tr.ReadMessage(timeout); err == nil {
-		sendOn(tr, new(sync.Mutex), unpairedReply(raw, UnpairedError()))
+		reply := UnpairedError()
+		if refusal != nil && token != "" {
+			msg, _ := decode(raw)
+			obj, _ := msg.(map[string]any)
+			params, _ := obj["params"].(map[string]any)
+			supplied, _ := params["token"].(string)
+			if obj["jsonrpc"] == "2.0" && obj["method"] == "hello" &&
+				subtle.ConstantTimeCompare([]byte(supplied), []byte(token)) == 1 && time.Now().Before(until) {
+				reply = refusal
+			}
+		}
+		sendOn(tr, new(sync.Mutex), unpairedReply(raw, reply))
 	}
 }
 
