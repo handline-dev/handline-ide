@@ -106,7 +106,7 @@ export function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: Retu
         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-border text-muted">
           <Link2 size={14} />
         </span>
-        <span className="shrink-0">{accepted ? (p.account?.email ?? 'Invite') : 'Invite link'}</span>
+        <span className="shrink-0">{accepted ? p.display_name || p.account?.email || 'Invite' : 'Invite link'}</span>
         {!accepted && p.invited_at && <span className={HANDLE}>{made(p.invited_at, now)}</span>}
         <span className="truncate text-muted @2xl:hidden">{left}</span>
       </span>
