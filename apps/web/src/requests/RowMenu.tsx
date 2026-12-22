@@ -1,6 +1,6 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
 import { bulkNames, bulkOf, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
-import { unlessSettled, useAnyUnread, useCardOnlyIds, useNameOf, usePending, useWrite } from '@handline/app-data';
+import { unlessSettled, useAnyUnread, useCardOnlyIds, useNameOf, usePending, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -172,6 +172,7 @@ function useBulk() {
   const cardOnly = useCardOnlyIds();
   const b = bulkOf(picked, myTurns(picked), cardOnly);
   const unread = useAnyUnread(b.answer.map((x) => x.proposal));
+  const kindsUnknown = !useProposals().data; // a preferences review is not known to be one until the list arrives
   const name = bulkNames(b);
   // Done, the picks keep only the rows that failed.
   const then = (run: Promise<string[]>) => void run.then((failed) => pick?.keep(new Set(failed)));
@@ -182,7 +183,9 @@ function useBulk() {
     allow: b.answer.length
       ? { label: name.allow, keys: keys(b.answer), off: unread, run: () => then(act.answer(b.answer, 'approve')) }
       : null,
-    deny: b.answer.length ? { label: name.deny, keys: keys(b.answer), run: () => then(act.answer(b.answer, 'reject')) } : null,
+    deny: b.answer.length
+      ? { label: name.deny, keys: keys(b.answer), off: kindsUnknown, run: () => then(act.answer(b.answer, 'reject')) }
+      : null,
   };
 }
 
@@ -245,7 +248,7 @@ export function BulkButtons() {
         </Button>
       )}
       {b.deny && (
-        <Button variant="ghost" disabled={lost} {...hint('deny')} onClick={b.deny.run}>
+        <Button variant="ghost" disabled={lost || b.deny.off} {...hint('deny')} onClick={b.deny.run}>
           <X size={14} />
           {b.deny.label}
         </Button>

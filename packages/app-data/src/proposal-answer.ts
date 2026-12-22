@@ -67,6 +67,7 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind']) {
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
   const unread = useProposalText(listed).text !== 'read';
   const reviewUnread = (listed?.kind ?? shownKind) === 'preferences' && (!listed || unread);
+  const kindUnknown = !(listed?.kind ?? shownKind); // no answer before the list or the view says what it is
   const [changed, setChanged] = useState(false);
   const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
   const noPlace = !!listed?.hang?.place_error;
@@ -76,7 +77,7 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind']) {
     decision: Decision,
     { worktrees = {}, place, note }: { worktrees?: Record<string, 'save' | 'force'>; place?: HangPlace; note?: string } = {},
   ): Promise<AnswerEnd> => {
-    if (reviewUnread) return { end: 'refused', said: null, onStep: false };
+    if (reviewUnread || kindUnknown) return { end: 'refused', said: null, onStep: false };
     if (note !== undefined) notes.set(keyOf(decision), note); // until it is taken: a refusal gives the words back, an emptied box none
     const allow = decision === 'approve';
     const subject = listed?.subject;
@@ -102,5 +103,15 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind']) {
       return { end: 'refused', said: isSettled(e) ? null : sentence(f), onStep: f.kind === 'refused' && !f.gate };
     }
   };
-  return { listed, asked, changed, noPlace, unread, reviewUnread, answer, keptNote: (decision: Decision) => notes.get(keyOf(decision)) };
+  return {
+    listed,
+    asked,
+    changed,
+    noPlace,
+    unread,
+    reviewUnread,
+    kindUnknown,
+    answer,
+    keptNote: (decision: Decision) => notes.get(keyOf(decision)),
+  };
 }

@@ -165,7 +165,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
               {group.length > 1 ? (
                 <GroupAnswers group={group} left={left} />
               ) : p.kind === 'secret' ? null : (
-                <ProposalAnswers id={p.id} worktrees={worktreesOf(p, answers)} refusalOnRow place={p.hang?.place} />
+                <ProposalAnswers id={p.id} kind={p.kind} worktrees={worktreesOf(p, answers)} refusalOnRow place={p.hang?.place} />
               )}
             </div>
           </Grow>

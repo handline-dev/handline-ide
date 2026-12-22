@@ -1,7 +1,7 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
 import { useCardOnlyIds, usePending, useProposalAnswer, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import type { HangPlace, PendingRequest } from '@handline/client';
+import type { HangPlace, PendingRequest, Proposal } from '@handline/client';
 import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
 import { Check, Clock, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
@@ -65,6 +65,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
 export function ProposalAnswers({
   id,
   runFirst,
+  kind,
   worktrees,
   refusalOnRow,
   place,
@@ -72,13 +73,14 @@ export function ProposalAnswers({
 }: {
   id: number;
   runFirst?: boolean;
+  kind?: Proposal['kind'];
   worktrees?: Record<string, 'save' | 'force'>;
   refusalOnRow?: boolean;
   place?: HangPlace;
   note?: { words: string; taken: () => void };
 }) {
-  const { listed, asked, changed, noPlace, unread, answer: press } = useProposalAnswer(id);
-  const off = useLost() || !!asked;
+  const { listed, asked, changed, noPlace, unread, reviewUnread, kindUnknown, answer: press } = useProposalAnswer(id, kind);
+  const off = useLost() || !!asked || reviewUnread || kindUnknown;
   const cannotAllow = changed || noPlace || unread;
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);

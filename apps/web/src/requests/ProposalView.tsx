@@ -66,6 +66,7 @@ export function ProposalView({ id }: { id: number }) {
                 <div className="flex justify-end gap-2">
                   <ProposalAnswers
                     id={id}
+                    kind={p.kind}
                     worktrees={worktreesOf(p, answers)}
                     refusalOnRow
                     place={p.hang?.place}
