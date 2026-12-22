@@ -4,7 +4,6 @@
 package reads
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -55,8 +54,6 @@ type Env struct {
 	LoginState func(account string) (loggedIn, known bool)
 	// LoginObservations is shared by the daemon's account reads and status watcher.
 	LoginObservations *LoginObservations
-	// Issues is the two newest open issues of the GitHub repo of a git folder, as {number, title}, and how many are open; nil asks gh.
-	Issues func(ctx context.Context, dir string) (newest []any, open int, err error)
 	// Resources is the latest measure of what the machine and each agent use (procload.Tracker.Resources); nil serves none.
 	Resources func() map[string]any
 	// Load is the latest sample of every process and whose it is (procload.Tracker.View); LoadSeries is each agent's minutes since a time.
@@ -194,7 +191,6 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("team.cases", rpc.Method{Handler: e.teamCases, Read: true})
 	s.Register("repos.list", rpc.Method{Handler: e.reposList, Read: true})
 	s.Register("repos.recent", rpc.Method{Handler: e.reposRecent, Read: true})
-	s.Register("repo.facts", rpc.Method{Handler: e.repoFacts, Read: true})
 	s.Register("worktrees.list", rpc.Method{Handler: e.worktreesList, Read: true})
 	s.Register("worktree.diff", rpc.Method{Verbatim: true, Handler: e.worktreeDiff, Read: true})
 	s.Register("agent.options", rpc.Method{Handler: e.agentOptions, Read: true})

@@ -45,7 +45,6 @@ export const reads = {
   "office.changes": { resource: "office-changes", id: "workspace", feed: "office" },
   "repos.list": { resource: "repos" },
   "repos.recent": { resource: "recent_repos" },
-  "repo.facts": { resource: "repo_facts" },
   "worktrees.list": { resource: "worktrees" },
   "worktree.diff": { resource: "worktree-diff" },
   "files.list": { resource: "files" },

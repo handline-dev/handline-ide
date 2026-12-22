@@ -11,7 +11,7 @@ import { badCopy, badScript, type SetupIn } from '#src/wsfolders.ts';
 
 /** The methods this answers. */
 const WORKTREES =
-  /^(repos\.list|repos\.recent|repo\.facts|repo\.set|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
+  /^(repos\.list|repos\.recent|repo\.set|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
 
 const REPOS: Repo[] = [
   {
@@ -287,18 +287,6 @@ export class FakeWorktrees {
         return { repos: structuredClone(this.known()) };
       case 'repos.recent':
         return { folders: this.recent.map((f) => ({ ...f })) };
-      case 'repo.facts': {
-        if (typeof p.path !== 'string' || !p.path) throw invalidParams('path is a git folder', 'path');
-        if (![...this.repos, ...this.recent].some((r) => r.path === p.path))
-          throw new Failure('not_found', `${p.path} is not a git folder`, { what: 'path', path: p.path });
-        return {
-          test_command: 'pnpm test',
-          issues: [{ number: 42, title: 'Dark mode flickers on load' }],
-          open_issues: 1,
-          todos: 7,
-          uncommitted: 2,
-        };
-      }
       case 'repo.set': {
         const repo = this.known().find((r) => r.path === p.path);
         if (!repo)

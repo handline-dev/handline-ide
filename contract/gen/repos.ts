@@ -64,22 +64,6 @@ export type RecentFolder = {
   setup: ProposedSetup;
 };
 
-export type RepoFacts = {
-  /** What runs its tests, by the files at its top: a package.json test script (pnpm, yarn or bun test by lockfile, bun.lock or bun.lockb for bun, else npm test), go.mod (go test ./...), a pytest or Python project file (pytest), a Makefile test target (make test), in that order; null for none. */
-  test_command: string | null;
-  /** The two newest open issues of its GitHub repo, by gh within 3 s; null when gh cannot tell. */
-  issues: {
-    number: number;
-    title: string;
-  }[] | null;
-  /** How many issues of its GitHub repo are open, from the same gh answer as issues; null when gh cannot tell. */
-  open_issues: number | null;
-  /** Lines of tracked text files holding the word TODO or FIXME, at most 999. */
-  todos: number;
-  /** Files git status lists, untracked ones included. */
-  uncommitted: number;
-};
-
 /** The worktree setup to offer for a folder (RepoSetup's script and copy). Proposed from the repo's own files when it has none: the install command of each lockfile at its top (pnpm-lock.yaml pnpm install, package-lock.json npm ci, yarn.lock yarn install, uv.lock uv sync, Gemfile.lock bundle install; joined by &&) and the .env files at its top git ignores, to copy. Nothing is saved: repo.set saves it once the person keeps the folder. */
 export type ProposedSetup = {
   /** "" when no lockfile asks for one. */
@@ -96,9 +80,6 @@ export interface ReposMethods {
   "repos.recent": { params: { [key: string]: unknown }; result: {
     folders: RecentFolder[];
   } };
-  "repo.facts": { params: {
-  path: string;
-}; result: RepoFacts };
   "repo.set": { params: {
   path: string;
   script?: string | null;
@@ -295,7 +276,6 @@ export interface ReposMethods {
 export const REPOS_METHODS: { [K in keyof ReposMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "repos.list": { role: "member", callers: null, write: false, since: 1 },
   "repos.recent": { role: "member", callers: null, write: false, since: 1 },
-  "repo.facts": { role: "member", callers: null, write: false, since: 1 },
   "repo.set": { role: "owner", callers: null, write: true, since: 1 },
   "folder.clone": { role: "owner", callers: null, write: true, since: 1 },
   "worktrees.list": { role: "member", callers: null, write: false, since: 1 },
@@ -313,10 +293,9 @@ export const REPOS_METHODS: { [K in keyof ReposMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "repo.facts" | "worktrees.list" | "worktree.diff" | "desks.list" | "files.list" | "file.read" | "file.get" | "doc.open" | "doc.pull" | "doc.close"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "worktrees.list" | "worktree.diff" | "desks.list" | "files.list" | "file.read" | "file.get" | "doc.open" | "doc.pull" | "doc.close"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "repos.list": {"resource": "repos", "feed": null},
   "repos.recent": {"resource": "recent_repos", "feed": null},
-  "repo.facts": {"resource": "repo_facts", "feed": null},
   "worktrees.list": {"resource": "worktrees", "feed": null},
   "worktree.diff": {"resource": "worktree-diff", "feed": null},
   "desks.list": false,

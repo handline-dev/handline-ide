@@ -7,7 +7,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `repos.list` | member |  | none | `{repos}` |  |  | `repos`, snapshot |
 | `repos.recent` | member |  | none | `{folders}` |  |  | `recent_repos`, snapshot |
-| `repo.facts` | member |  | `path` | `RepoFacts` | `not_found` |  | `repo_facts`, snapshot |
 | `repo.set` | owner | yes | `path`, `script?`, `copy?`, `request_id` | `Accepted` | `not_found`, `bad_request`, `refused` | state | decided: save project setup |
 | `folder.clone` | owner | yes | `url`, `path?`, `machine?`, `request_id` | `Accepted & {path}` | `refused`, `bad_request` | state | decided: clone |
 | `worktrees.list` | member |  | `repo?`, `owner?` | `{worktrees, prs_unavailable}` |  |  | `worktrees`, snapshot |
@@ -30,10 +29,6 @@ Repos.
 ### `repos.recent`
 
 Git folders not in repos.list, for the first-run repo pick. First the ones the person ran Claude Code or Codex sessions in over the last 30 days, most sessions first, at most 12: read from ~/.claude/projects and ~/.codex/sessions, only each session's folder and its file's time, never what was said; a linked worktree counts as its main checkout. Then, from a scan of the home folder, at most 12 more, newest first: found by folder stats alone, up to three levels below home, within about 300 ms; no symlink, other volume, dot folder, app bundle, media library, ~/Documents, ~/Desktop, ~/Downloads, ~/Library, ~/Pictures, ~/Music, ~/Movies or ~/Applications is entered.
-
-### `repo.facts`
-
-Facts of a git folder for the first-run cards, within 4 s: a part not done by then is null or 0.
 
 ### `repo.set`
 
