@@ -8,7 +8,7 @@ import { DaemonProvider } from '@handline/app-react';
 import { DaemonClient, masterOf, RECONNECT, webSocketTransport, type Node } from '@handline/client';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { browserStorage, daemonUrl } from '#src/connection/daemon.ts';
-import { forgetToken, loadToken, needsToken, rememberCluster, tokenRefused } from '#src/connection/pairing.ts';
+import { forgetToken, loadToken, needsToken, rememberCluster, tokenRefusal } from '#src/connection/pairing.ts';
 import { Pair } from '#src/connection/Pair.tsx';
 import { Stopped, useShellDaemon } from '#src/connection/Stopped.tsx';
 import { doorUrl, Machines, masterConnect } from '#src/connection/cluster.ts';
@@ -33,6 +33,9 @@ function useLasting(on: boolean, ms: number): boolean {
   return on && held;
 }
 
+/** The day of a Unix-seconds time, as "Dec 22"; none for none. */
+const dayOf = (at?: number) => (at ? new Date(at * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : undefined);
+
 export function Connect({ children }: { children: ReactNode }) {
   const [storage] = useState(browserStorage);
   // What the desktop shell left for the page (apps/electron preload.ts): this machine's own address, and why its daemon did not start.
@@ -54,7 +57,7 @@ export function Connect({ children }: { children: ReactNode }) {
       }),
     [],
   );
-  const [removed, setRemoved] = useState(false);
+  const [removal, setRemoval] = useState<{ cluster?: string; by?: string; at?: number } | null>(null);
   // The desktop app pairs again; the frame waits meanwhile, and a failure says why.
   const pairAgain = useCallback((was: string | null) => {
     setShellSaidNone(false);
@@ -63,7 +66,7 @@ export function Connect({ children }: { children: ReactNode }) {
       .then((r) => {
         if (r.ok && r.token) return setToken(r.token);
         setPairFailure(r.ok ? r.failure : r.message);
-        setRemoved(r.ok && !!r.removed);
+        setRemoval(r.ok && r.removed ? (r.removal ?? {}) : null);
         setShellSaidNone(true);
       });
   }, []);
@@ -81,8 +84,11 @@ export function Connect({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!token || !needsToken(url)) return;
     let live = true;
-    void tokenRefused(url, token, webSocketTransport).then((no) => {
-      if (live && no) refused(token);
+    void tokenRefusal(url, token, webSocketTransport).then((no) => {
+      if (!live || !no) return;
+      refused(token);
+      // A browser board told it was removed says so, once, before it asks to pair again.
+      if (no.removed && !shell()) setRemoval({ by: no.by, at: no.at });
     });
     return () => {
       live = false;
@@ -166,13 +172,19 @@ export function Connect({ children }: { children: ReactNode }) {
       // Try again names no token, so the one refused is tried once more: its cluster may know it again.
       framed(
         <Stopped
-          removed={removed}
-          cluster={name}
+          removed={!!removal}
+          cluster={removal?.cluster ?? name}
+          who={removal?.by}
+          when={dayOf(removal?.at)}
           text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
           daemon={daemon}
           onRetry={() => pairAgain(null)}
         />,
       )
+    );
+  if (view === 'pair' && removal && !shell())
+    return (
+      <Stopped text="" daemon={null} removed cluster={name} who={removal.by} when={dayOf(removal.at)} onJoin={() => setRemoval(null)} />
     );
   if (view === 'pair') return <Pair url={url} storage={storage} lost={lost} onPaired={setToken} />;
   return (

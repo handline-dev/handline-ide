@@ -38,6 +38,7 @@ export function Stopped({
   cluster = '',
   who,
   when,
+  onJoin,
   onRetry,
 }: {
   text: string;
@@ -49,6 +50,8 @@ export function Stopped({
   cluster?: string;
   who?: string;
   when?: string;
+  /** A browser board has no cluster of its own to go back to: its one action is to pair again, by a link. */
+  onJoin?: () => void;
   onRetry?: () => void;
 }) {
   const [looked, setLooked] = useState<Looked>(null);
@@ -63,7 +66,7 @@ export function Stopped({
         {text}
       </p>
     );
-  if (removed && !failed) return <Removed cluster={cluster} who={who} when={when} />;
+  if (removed && !failed) return <Removed cluster={cluster} who={who} when={when} onJoin={onJoin} />;
   const said = failed
     ? failureOf(daemon.reason)
     : stopped
@@ -97,7 +100,7 @@ export function Stopped({
 
 /** The cluster this Mac joined removed it, for good: back to its own board, by leaving that cluster (nothing is left to lose, so it does
  * not ask), or on to another cluster by a link. There is no Try again. */
-function Removed({ cluster, who, when }: { cluster: string; who?: string; when?: string }) {
+function Removed({ cluster, who, when, onJoin }: { cluster: string; who?: string; when?: string; onJoin?: () => void }) {
   const leaving = useAction();
   const leaveIt = async () => {
     const r = await shell()?.leaveCluster?.('');
@@ -105,28 +108,38 @@ function Removed({ cluster, who, when }: { cluster: string; who?: string; when?:
   };
   const by = [who && `${who} removed you`, when].filter(Boolean).join(' · ');
   return (
-    <StandingModal>
-      <ModalFrame
-        title={
-          <span className="flex items-center gap-2">
-            <UserX size={18} className="shrink-0" />
-            {cluster ? `Removed from ${cluster}` : 'Removed from the cluster'}
-          </span>
-        }
-        description={by || undefined}
-        size="md"
-        footer={
-          <>
-            <Button icon={<Link />} disabled={leaving.busy} onClick={() => void joinWithLink()}>
+    <main className="flex h-full min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex w-full max-w-xl flex-col items-center gap-8 rounded-xl border border-border bg-bg px-12 py-20 text-center">
+        <UserX size={56} className="text-muted" />
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold text-fg">{cluster ? `Removed from ${cluster}` : 'Removed from the cluster'}</h1>
+          {by && <p className="text-sm text-muted">{by}</p>}
+        </div>
+        <div className="flex w-full max-w-sm flex-col gap-3">
+          {onJoin ? (
+            <Button variant="primary" icon={<Link />} autoFocus onClick={onJoin} className="w-full justify-center">
               Join with a link
             </Button>
-            <Button variant="primary" icon={<House />} autoFocus busy={leaving.busy} onClick={() => void leaving.go(leaveIt)}>
-              Open this Mac's own board
-            </Button>
-          </>
-        }
-      />
-    </StandingModal>
+          ) : (
+            <>
+              <Button
+                variant="primary"
+                icon={<House />}
+                autoFocus
+                busy={leaving.busy}
+                onClick={() => void leaving.go(leaveIt)}
+                className="w-full justify-center"
+              >
+                Use this Mac on its own
+              </Button>
+              <Button icon={<Link />} disabled={leaving.busy} onClick={() => void joinWithLink()} className="w-full justify-center">
+                Join another cluster
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </main>
   );
 }
 

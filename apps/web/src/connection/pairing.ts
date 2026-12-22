@@ -143,14 +143,21 @@ export function forgetToken(store: KV | null, url: string): void {
   if (held?.device && !read(store, deviceKey(url))) write(store, deviceKey(url), held.device);
 }
 
-/** Whether the listener still knows this token: only its fixed `unpaired` refusal says no; a listener that cannot be reached says nothing. */
-export async function tokenRefused(url: string, token: string, open: Open): Promise<boolean> {
+/** What the listener says of this token when it no longer knows it: only its fixed `unpaired` refusal counts, with who removed the device and
+ * when (Unix seconds) if it says; null while it knows the token or cannot be reached. */
+export async function tokenRefusal(url: string, token: string, open: Open): Promise<{ removed: boolean; by?: string; at?: number } | null> {
   const c = new DaemonClient({ client: 'web-pc', token, connect: (s) => open(url, s) });
   try {
     await c.start();
-    return false;
+    return null;
   } catch (e) {
-    return e instanceof RpcError && e.gate === 'unpaired';
+    if (!(e instanceof RpcError) || e.gate !== 'unpaired') return null;
+    const { removed, by, at } = e.data ?? {};
+    return {
+      removed: removed === true,
+      by: typeof by === 'string' && by ? by : undefined,
+      at: typeof at === 'number' && at > 0 ? at : undefined,
+    };
   } finally {
     c.close();
   }
