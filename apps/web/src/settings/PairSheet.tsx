@@ -2,13 +2,16 @@ import { countdown } from '@handline/app-core/shared';
 // Connect a device: one link (the code is in it) on the address the daemon picks (Tailscale first), its QR and expiry. A Wi-Fi link gets
 // no QR: only another Mac's app, which pins the certificate, can open it. Once the device appears the sheet closes, says so and lights its row.
 import qrcode from 'qrcode-generator';
-import { Check, RotateCw } from 'lucide-react';
+import { Check, Copy, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { usePair, type Pairing } from '#src/settings/data/pair.ts';
 import { PairSignIn, PairSignInFooter } from '#src/settings/PairSignIn.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
+import { useCopy } from '#src/ui/copy.ts';
+import { usePeople } from '#src/settings/data/people.ts';
 import { lightDevice } from '#src/settings/data/litDevice.ts';
 import { Secret } from '#src/ui/Secret.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
@@ -66,8 +69,49 @@ function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew:
   );
 }
 
+const DOWNLOAD = 'https://handline.dev/download';
+/** What a device with no screen runs to sign in and ask for approval. */
+const COMMAND = 'hl device app-account';
+
+/** The three steps of adding one's own device, and that the sheet waits for it. */
+function Steps({ email }: { email: string | undefined }) {
+  const { copied, copy } = useCopy();
+  const row = 'flex items-center gap-3 border-b border-border py-2.5 text-sm';
+  return (
+    <div className="flex flex-col">
+      <div className={row}>
+        <span className="text-muted tabular-nums">1</span>
+        <span className="flex-1">Get Handline on it</span>
+        <a className="text-accent hover:underline" href={DOWNLOAD} target="_blank" rel="noreferrer">
+          {'handline.dev/download' /* local-ref-ok: the product's own address */}
+        </a>
+      </div>
+      <div className={row}>
+        <span className="text-muted tabular-nums">2</span>
+        <span className="flex-1">Sign in there</span>
+        {email && <span className="text-muted">{email}</span>}
+      </div>
+      <div className={row}>
+        <span className="text-muted tabular-nums">3</span>
+        <span className="flex-1">Approve here or on iPhone</span>
+      </div>
+      <div className="flex items-center gap-2 pt-3 text-sm text-muted" role="status">
+        <Spinner size={14} />
+        Waiting for the device
+      </div>
+      <div className="flex items-center gap-2 pt-1 text-xs text-muted">
+        No screen on it?
+        <Button size="sm" variant="ghost" icon={copied ? <Check /> : <Copy />} onClick={() => copy(COMMAND, 'Command')}>
+          Copy a command
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Sheet({ close }: { close: () => void }) {
   const pair = usePair();
+  const email = usePeople().mine?.account?.email;
   const devices = useDevices();
   const [known] = useState(() => new Set(devices.rows.filter((d) => !d.master).map((d) => d.id)));
   const [invite, setInvite] = useState<Pairing | null>(null);
@@ -127,14 +171,21 @@ function Sheet({ close }: { close: () => void }) {
   );
   const shown =
     invite && !pair.error ? (
-      <Invite invite={invite} left={left} renew={expired && !pair.pending ? make : null} />
+      <div className="flex flex-col gap-4">
+        <Steps email={email} />
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <span className="text-xs font-medium text-muted">iPhone</span>
+          <Invite invite={invite} left={left} renew={expired && !pair.pending ? make : null} />
+        </div>
+      </div>
     ) : (
-      <div className="flex min-h-40 flex-col justify-center gap-2 text-sm">
-        {pair.error ? <p className="text-muted">No code</p> : <p className="text-muted">Making a code…</p>}
+      <div className="flex flex-col gap-4">
+        <Steps email={email} />
+        <div className="flex min-h-10 items-center text-sm text-muted">{pair.error ? 'No code for the iPhone' : 'Making a code…'}</div>
       </div>
     );
   return (
-    <ModalFrame title="Connect a device" size="lg" footer={asking ? <PairSignInFooter skip={() => setLocal(true)} /> : footer}>
+    <ModalFrame title="Add my device" size="lg" footer={asking ? <PairSignInFooter skip={() => setLocal(true)} /> : footer}>
       {asking ? (
         <PairSignIn
           code={signin.code}

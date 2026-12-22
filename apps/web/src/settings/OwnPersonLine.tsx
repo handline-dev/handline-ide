@@ -1,11 +1,14 @@
 // Settings > People, your own row: the You badge and ring, the Handline account you signed in with under your name, and Sign out
 // (an owner) or Leave (a member); signed out, Sign in with Google or GitHub, the same sign-in as Connect a device.
-import { Check, LogOut, Pencil, X } from 'lucide-react';
+import { Ellipsis, LogOut, Plus, Shirt, X } from 'lucide-react';
 import { useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { confirm, prompt } from '#src/ui/modal.tsx';
+import { confirm } from '#src/ui/modal.tsx';
+import { Menu, MenuItem } from '#src/ui/Menu.tsx';
+import { openPairSheet } from '#src/settings/PairSheet.tsx';
+import { editLook, useLook, useSetLook } from '#src/town/mode.tsx';
 import { PersonFace, YouBadge } from '#src/settings/PersonFace.tsx';
 import { GitHubMark, GoogleMark } from '#src/settings/SignInButtons.tsx';
 import { useMasterSignIn } from '#src/settings/data/signIn.ts';
@@ -28,9 +31,9 @@ function AccountLine({ p }: { p: PersonRow }) {
   );
 }
 
-function SignOut({ email }: { email: string }) {
+function useSignOut(email: string) {
   const out = useWrite('signin.out');
-  const ask = () =>
+  return () =>
     void confirm({
       title: `Sign out ${email}?`,
       message: (
@@ -46,17 +49,12 @@ function SignOut({ email }: { email: string }) {
       icon: <LogOut />,
       run: () => out.mutateAsync({ request_id: uuid() }),
     });
-  return (
-    <Button size="sm" variant="ghost" icon={<LogOut />} onClick={ask}>
-      Sign out
-    </Button>
-  );
 }
 
-function Leave() {
+function useLeave() {
   const leave = useWrite('person.leave');
   const cluster = useClusterName()?.name || 'the cluster';
-  const ask = () =>
+  return () =>
     void confirm({
       title: `Leave ${cluster}?`,
       confirmText: 'Leave',
@@ -64,11 +62,6 @@ function Leave() {
       icon: <LogOut />,
       run: () => leave.mutateAsync({ request_id: uuid() }),
     });
-  return (
-    <Button size="sm" variant="ghost" icon={<LogOut />} onClick={ask}>
-      Leave
-    </Button>
-  );
 }
 
 function SignIn() {
@@ -114,7 +107,12 @@ export function OwnPersonLine({
   info: string;
   w: ReturnType<typeof usePeopleWrites>;
 }) {
-  const rename = () => void prompt({ title: 'Your name', initial: p.display_name, submitText: 'Save', icon: <Check />, run: w.rename });
+  const look = useLook();
+  const setLook = useSetLook();
+  const nameAndLook = () =>
+    void editLook({ title: 'Name and look', look, founder: true, save: setLook, name: { value: p.display_name, save: w.rename } });
+  const signOut = useSignOut(p.account?.email ?? '');
+  const leave = useLeave();
   const owner = p.role === 'owner';
   return (
     <li className={row}>
@@ -133,10 +131,27 @@ export function OwnPersonLine({
       {/* Signed out, the two Sign in buttons take the devices column too. */}
       {owner && !p.account ? null : <span className={cols.info}>{info}</span>}
       <span className={owner && !p.account ? WIDE : cols.actions}>
-        {!owner ? <Leave /> : p.account ? <SignOut email={p.account.email} /> : <SignIn />}
-        <IconButton label="Rename" onClick={rename}>
-          <Pencil size={14} />
-        </IconButton>
+        {owner && !p.account && <SignIn />}
+        <Button size="sm" variant="ghost" icon={<Plus />} onClick={() => void openPairSheet()}>
+          Add my device
+        </Button>
+        <Menu
+          align="end"
+          trigger={
+            <IconButton label="More for you">
+              <Ellipsis size={16} />
+            </IconButton>
+          }
+        >
+          <MenuItem icon={<Shirt size={14} />} onClick={nameAndLook}>
+            Name and look
+          </MenuItem>
+          {(!owner || p.account) && (
+            <MenuItem icon={<LogOut size={14} />} onClick={owner ? signOut : leave}>
+              {owner ? 'Sign out' : 'Leave'}
+            </MenuItem>
+          )}
+        </Menu>
       </span>
     </li>
   );

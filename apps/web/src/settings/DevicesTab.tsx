@@ -11,7 +11,7 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { Check, ChevronRight, Download, LogOut, Pencil, Plus, UserPlus } from 'lucide-react';
+import { Check, ChevronRight, Download, LogOut, Pencil, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { PeopleDevicesList } from '#src/settings/PeopleDevicesList.tsx';
 import { openAddPerson } from '#src/settings/AddPerson.tsx';
@@ -20,7 +20,6 @@ import { YourGithub } from '#src/usage/GithubAccount.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
-import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
@@ -140,9 +139,6 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       title={<ClusterName />}
       action={
         <div className="flex items-center gap-2">
-          <Button icon={<Plus />} onClick={() => void openPairSheet()}>
-            Add my device
-          </Button>
           {owner && (
             <Button variant="primary" icon={<UserPlus />} onClick={() => void openAddPerson({ named: !!mine?.handle })}>
               Invite person

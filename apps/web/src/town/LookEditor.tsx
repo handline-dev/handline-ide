@@ -1,6 +1,7 @@
 // The look editor: one window to put a person's look together from its parts, a head and its skin, the kind of top and its colour, and
 // the colour of its trousers, beside the person as Town draws it. Nothing is kept until Done. An agent's opens from its person's right-click menu (AgentMenu.tsx), the founder's from its own (MyLook.tsx).
 import type { AgentLook } from '@handline/client';
+import { useKept } from '@handline/app-react';
 import { Check, Dices } from 'lucide-react';
 import { useState } from 'react';
 import { BOTTOMS, KINDS, OWN, PEOPLE, SKINS, TOPS, lookKey } from '@handline/app-core/look';
@@ -11,6 +12,7 @@ import type { Facing } from '#src/town/poses.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { guarded } from '#src/ui/guard.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
+import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 
@@ -44,15 +46,18 @@ export function editLook({
   look,
   founder = false,
   save,
+  name,
 }: {
   title: string;
   look: AgentLook;
   founder?: boolean;
   save: (look: AgentLook) => Promise<unknown>;
+  /** A name to change in the same window: Done keeps it with the look. */
+  name?: { value: string; save: (name: string) => Promise<unknown> };
 }) {
   const g = guarded(save);
   const heads = [...(founder ? [OWN.head] : []), ...PEOPLE.map((p) => p.head)];
-  return openModal<void>((close) => <LookEditor {...{ title, heads }} was={look} save={g.run!} close={close} />, g.options);
+  return openModal<void>((close) => <LookEditor {...{ title, heads, name }} was={look} save={g.run!} close={close} />, g.options);
 }
 
 const anyOf = <T,>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)];
@@ -62,15 +67,18 @@ function LookEditor({
   heads,
   was,
   save,
+  name,
   close,
 }: {
   title: string;
   heads: readonly string[];
+  name?: { value: string; save: (name: string) => Promise<unknown> };
   was: AgentLook;
   save: (look: AgentLook) => Promise<unknown>;
   close: () => void;
 }) {
   const [look, setLook] = useState(was);
+  const [typed, setTyped] = useKept(`look-editor:name:${name?.value ?? ''}`, name?.value ?? '');
   const [part, setPart] = useState<Part>('head');
   const [side, setSide] = useState<Side>('front');
   const call = useAction();
@@ -82,7 +90,16 @@ function LookEditor({
   const pick = (value: string) => setLook(dressedIn({ ...look, [part]: value }, look));
   const wear = (kind: string) => setLook(dressedIn(look, { kind, skin: look.skin }));
   const paint = (skin: string) => setLook(dressedIn(look, { kind: look.kind, skin: skin === OWN_SKIN ? undefined : skin }));
-  const done = () => (lookKey(look) === lookKey(was) ? close() : void call.go(() => save(look)).then((ok) => ok && close()));
+  const renamed = !!name && typed.trim() !== '' && typed.trim() !== name.value;
+  const done = () =>
+    !renamed && lookKey(look) === lookKey(was)
+      ? close()
+      : void call
+          .go(async () => {
+            if (renamed) await name.save(typed.trim());
+            if (lookKey(look) !== lookKey(was)) await save(look);
+          })
+          .then((ok) => ok && close());
   return (
     <ModalFrame
       title={title}
@@ -97,6 +114,7 @@ function LookEditor({
       <div className="@container">
         <div className="flex flex-wrap gap-4" inert={call.busy}>
           <div className="flex w-full flex-col items-center gap-3 @lg:w-56 @4xl:w-80">
+            {name && <Input aria-label="Name" value={typed} maxLength={64} onChange={(e) => setTyped(e.target.value)} />}
             <div className="flex w-full flex-1 items-center justify-center rounded-md py-4" style={{ background: LOOK_BACK }}>
               <Preview look={look} facing={FACING[side]} />
             </div>
