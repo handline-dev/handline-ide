@@ -111,8 +111,10 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 	err = tx.QueryRowContext(ctx, `SELECT n.id, n.device FROM nodes n JOIN devices d ON d.id = n.device
 		WHERE d.person = ? AND n.id <> ?
 		AND (? = '' OR (d.id = ? AND n.id = ? AND d.last_seen IS NULL AND d.enc_pub = ?))
+		AND (? = '' OR ? <> '' OR d.account_device = ?)
 		AND (n.id = ? AND (n.machine IS NULL OR ? = '' OR n.machine = ?) OR n.machine = NULLIF(?, '')) ORDER BY n.id = ? DESC LIMIT 1`,
-		person, self, d.RecoverDevice, d.RecoverDevice, d.Node, d.EncPub, d.Node, d.Machine, d.Machine, d.Machine, d.Node).Scan(&node, &device)
+		person, self, d.RecoverDevice, d.RecoverDevice, d.Node, d.EncPub, d.AccountDevice, d.RecoverDevice, d.AccountDevice,
+		d.Node, d.Machine, d.Machine, d.Machine, d.Node).Scan(&node, &device)
 	if errors.Is(err, sql.ErrNoRows) {
 		return devices.Device{}, false, nil
 	} else if err != nil {

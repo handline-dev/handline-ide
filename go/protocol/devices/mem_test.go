@@ -48,6 +48,13 @@ func (s *MemStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, old := range s.byID {
+		if d.RecoverDevice != "" {
+			if old.ID != d.RecoverDevice || old.Node != d.Node || old.LastSeen != nil || old.EncPub != d.EncPub {
+				continue
+			}
+		} else if d.AccountDevice != "" && old.AccountDevice != d.AccountDevice {
+			continue
+		}
 		if old.Node != "" && old.Node != self && old.Person == d.Person && (old.Node == d.Node || d.Machine != "" && old.Machine == d.Machine) {
 			for h, i := range s.byHash {
 				if i == old.ID {
@@ -55,6 +62,9 @@ func (s *MemStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error
 				}
 			}
 			old.Kind, old.Address, old.On = d.Kind, d.Address, true
+			if d.AccountDevice != "" {
+				old.AccountDevice, old.EncPub = d.AccountDevice, d.EncPub
+			}
 			s.byID[old.ID], s.byHash[tokenHash] = old, old.ID
 			return old, true, nil
 		}

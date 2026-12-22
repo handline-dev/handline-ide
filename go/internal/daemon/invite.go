@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
@@ -199,11 +198,8 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 			return nil, err
 		}
 		token, dv, replaced, err := d.dev.JoinAs(person, devices.Redeeming{Name: device, Kind: kind, Node: node, Machine: machine,
-			Remote: c.Remote, Replaces: was, EncPub: c.PeerKey})
+			Remote: c.Remote, Replaces: was, EncPub: c.PeerKey, AccountDevice: peer})
 		if err != nil {
-			return nil, err
-		}
-		if err := dbpkg.SetAccountDevice(d.db, dv.ID, peer); err != nil {
 			return nil, err
 		}
 		// Named once the device is theirs: a join that pairs nothing leaves the person invited, and its retry names them.

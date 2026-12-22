@@ -488,6 +488,72 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	}
 }
 
+func TestFirstDeviceJoinCanRetryAfterPairingCommits(t *testing.T) {
+	for _, kind := range []string{"ios", "mac"} {
+		t.Run(kind, func(t *testing.T) {
+			daemon, accountServer := startSignedIn(t)
+			if _, err := daemon.startSignIn("browser-code", "verifier"); err != nil {
+				t.Fatal(err)
+			}
+			code, _ := pairCode(daemon.dev)
+			owner := helloAs(t, daemon, joinAs(t, daemon, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+			invite, err := hlclient.ReadInvite(inviteLink(t, daemon, owner))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hlclient.SignInInvite(t.TempDir(), invite, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, kind); err != nil {
+				t.Fatal(err)
+			}
+			applicant := newAskApplicant(t, daemon, accountServer, "p2")
+			params := map[string]any{"name": "Mina", "device_name": "Mina's device", "kind": kind, "request_id": "first-join"}
+			if kind == "mac" {
+				params["node"] = "mina-node"
+				params["machine"] = "mina-machine"
+			}
+
+			// No separate write can bind a registration after pairing. Stop the first join
+			// before it names the person or delivers a token, with the pairing committed.
+			if _, err := daemon.db.Exec(`
+				CREATE TRIGGER no_late_registration BEFORE UPDATE OF account_device ON devices
+					WHEN OLD.account_device IS NULL
+					BEGIN SELECT RAISE(ABORT, 'registration must be inserted with the device'); END;
+				CREATE TRIGGER interrupt_join BEFORE UPDATE OF display_name ON people
+					WHEN OLD.id = 2
+					BEGIN SELECT RAISE(ABORT, 'interrupted join'); END;`); err != nil {
+				t.Fatal(err)
+			}
+			if reply := askCall(t, applicant.dial(t), "person.join", params); reply["error"] == nil {
+				t.Fatalf("interrupted join returned a token: %v", reply)
+			}
+			first, err := team.JoinedDevice(daemon.db, applicant.device.ID, "p2")
+			if err != nil || first == "" {
+				t.Fatalf("pairing committed without a registration: %q %v", first, err)
+			}
+			if _, err := daemon.db.Exec("DROP TRIGGER interrupt_join"); err != nil {
+				t.Fatal(err)
+			}
+			reply := askCall(t, applicant.dial(t), "person.join", params)
+			result, ok := reply["result"].(map[string]any)
+			if !ok || result["accepted"] != true || result["handle"] != "mina" {
+				t.Fatalf("retry after pairing committed: %v", reply)
+			}
+			device := result["device"].(string)
+			if (device == first) != (kind == "mac") {
+				t.Fatalf("%s retry returned device %q after pairing %q", kind, device, first)
+			}
+			paired, err := daemon.dev.Devices()
+			if err != nil || len(paired) != 2 {
+				t.Fatalf("expected just the owner and the retried device: %v %v", paired, err)
+			}
+			helloAs(t, daemon, result["token"].(string))
+			later := newAskApplicant(t, daemon, accountServer, "p2")
+			if reply := askCall(t, later.dial(t), "person.join", params); gate(reply) != "approval" {
+				t.Fatalf("later registration was not gated: %v", reply)
+			}
+		})
+	}
+}
+
 // Kim picks her own look: the founder's device that follows people hears of it and reads it in people.list; a look that is none is
 // refused with what a look is, a person param picks no one else's, and an empty look clears hers.
 func TestAPersonPicksTheirOwnLook(t *testing.T) {

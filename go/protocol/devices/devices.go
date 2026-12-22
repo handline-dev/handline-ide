@@ -90,6 +90,7 @@ type Push struct {
 type Store interface {
 	AddReplacing(d Device, tokenHash, replaces string) (replaced bool, err error)
 	// Rejoin gives d.Person's machine with d.Node's id, else d.Machine's, tokenHash; found is false when there is none.
+	// With an account registration it can rejoin only that registration's machine or the approved recovery device.
 	Rejoin(d Device, tokenHash, self string) (got Device, found bool, err error) // never self, the master's own node
 	ByTokenHash(hash string) (Device, bool, error)
 	Delete(id string) (bool, error)
@@ -426,7 +427,7 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 	if r.RecoverDevice != "" && len(m.conns[r.RecoverDevice]) != 0 {
 		return "", Device{}, "", false, alreadyJoined(r.Name)
 	}
-	if r.Node != "" && (r.AccountDevice == "" || r.RecoverDevice != "") {
+	if r.Node != "" && (r.AccountDevice == "" || r.RecoverDevice != "" || r.Replaces != "") {
 		again, found, err := m.store.Rejoin(d, hashOf(token), m.Self)
 		if errors.Is(err, ErrNoPerson) {
 			delete(m.codes, h)
