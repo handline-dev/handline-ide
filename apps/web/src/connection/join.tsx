@@ -1,22 +1,17 @@
-// Join with a link: the link and Join; an invite (opened from its page, or pasted) shows its cluster, who invites and the role, then Sign in,
-// the name and Join, or Not now (the invite stays) or Decline invite. Joined, it lands on that cluster's own page.
+// Join with a link: the link and Join. A pairing link joins and lands on that cluster's own page; an invite link opens its page in the browser.
 
 import { useKept } from '@handline/app-react';
-import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
-import { KeyRound, LogOut } from 'lucide-react';
+import { ChevronRight, CircleAlert, ExternalLink, Laptop, Link2, LogOut, Mail } from 'lucide-react';
 import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { spaceOf } from '#src/connection/clusters.tsx';
 import { goPage } from '#src/layout/openTab.tsx';
-import { Button } from '#src/ui/Button.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { Refused, toastFailed } from '#src/ui/toastFailed.ts';
+import { Refused } from '#src/ui/toastFailed.ts';
 import { useAction } from '#src/ui/Button.tsx';
-import { Field, Input } from '#src/ui/Field.tsx';
-import { PersonPreview } from '#src/settings/PersonFace.tsx';
-import { SignInButtons, type Provider } from '#src/settings/SignInButtons.tsx';
-import { handlePreview, nameFromEmail } from '@handline/app-core/devices';
+import { Input } from '#src/ui/Field.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { openModal } from '#src/ui/modal.tsx';
 import { StepModal } from '#src/ui/StepModal.tsx';
@@ -26,28 +21,64 @@ export function joinWithLink(link?: string): Promise<void> {
   return openModal<boolean>((close) => <JoinFlow link={link ?? ''} close={() => close(true)} />).then(() => undefined);
 }
 
-/** A person invite (https://handline.dev/join/<ticket>), which signs in and names its person before the join; a pairing link does not. */
+/** A person invite (https://handline.dev/join/<ticket>): accepted in the browser, never in the app; a pairing link joins from here. */
 const isInvite = (link: string) => /^https?:\/\/[^/]+\/join\/[^/?#]+(?:#.*)?$/.test(link.trim());
 
-/** What an invite link says of itself, from its fragment (display only: the ticket decides the cluster). */
-const inviteFacts = (link: string) => {
+/** The cluster and role an invite link names in its fragment (display only: the ticket decides the cluster). */
+const inviteOf = (link: string) => {
   const q = new URLSearchParams(link.trim().split('#')[1] ?? '');
   const role = q.get('role');
-  return {
-    cluster: q.get('cluster'),
-    from: q.get('from'),
-    line: [
-      q.get('from') && `Invited by ${q.get('from')}`,
-      (role === 'owner' || role === 'member') && (role === 'owner' ? 'Owner' : 'Member'),
-    ]
-      .filter(Boolean)
-      .join(' · '),
-  };
+  return { cluster: q.get('cluster'), role: role === 'owner' ? 'Owner' : role === 'member' ? 'Member' : null };
 };
 
-/** What the join does: a person invite joins its cluster; a pairing link, which does not carry its cluster's name, adds this Mac. */
-const titleOf = (link: string, step: number, cluster: string | null) =>
-  step > 0 && cluster ? `Join ${cluster}` : link.trim() && !isInvite(link) ? 'Add this Mac to a cluster' : 'Join with a link';
+/** One muted line under the field saying what the link does. */
+function LinkKind({ link }: { link: string }) {
+  if (!link.trim()) return null;
+  if (!isInvite(link))
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-muted">
+        <Laptop size={12} />
+        Adds this Mac to a cluster
+      </span>
+    );
+  const { cluster, role } = inviteOf(link);
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-muted">
+      <Mail size={12} />
+      <span>
+        Invite
+        {cluster && (
+          <>
+            {' '}
+            to <b className="font-semibold text-fg">{cluster}</b>
+          </>
+        )}
+        {role && ` · ${role}`}
+      </span>
+    </span>
+  );
+}
+
+const FAILED_LINE = "Couldn't add this Mac. The link may have expired."; // copy-ok: the agreed design's error line
+
+/** A join that failed: a soft red card above the buttons; Details shows the raw message. */
+function JoinError({ line, details }: { line: string; details: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    // eslint-disable-next-line actions/alert -- the agreed design's in-sheet error card, which keeps what was typed
+    <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+      <span className="flex items-center gap-2">
+        <CircleAlert size={14} className="shrink-0" />
+        <span className="flex-1">{line}</span>
+        <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-0.5 text-xs text-muted hover:text-fg">
+          Details
+          <ChevronRight size={12} className={open ? 'rotate-90' : ''} />
+        </button>
+      </span>
+      {open && <span className="break-words pl-6 text-xs text-muted">{details}</span>}
+    </div>
+  );
+}
 
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
@@ -62,148 +93,73 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     goPage(spaceOf(c.id, 'welcome'), c.name);
   };
   const [link, setLink] = useKept('join:link', given);
-  const [step, setStep] = useKept('join:step', isInvite(given) ? 1 : 0);
-  useClipboardInvite(!given, (v) => setLink((l) => l || v));
-  const [name, setName] = useKept('join:name', '');
+  const [failure, setFailure] = useState<string | null>(null);
   const call = useAction();
-  const signin = useInviteSignIn(link, step === 1, (email) => {
-    setName(nameFromEmail(email));
-    setStep(2);
-  });
-  const typed = name.trim();
+  const invite = isInvite(link);
   const join = () => {
-    if (!link.trim() || (step === 2 && !typed)) return;
-    if (step === 0 && isInvite(link)) return setStep(1);
+    const typed = link.trim();
+    if (!typed) return;
+    if (isInvite(typed)) {
+      window.open(typed, '_blank');
+      close();
+      toast('Opened the invite in your browser');
+      return;
+    }
+    setFailure(null);
     void call.go(async () => {
-      const r = await shell()?.joinCluster?.({ link: link.trim(), ...(step === 2 ? { name: typed } : {}) });
+      const r = await shell()?.joinCluster?.({ link: typed });
       if (!r) throw new Error('only the desktop app joins with a link');
-      if (!r.ok) throw new Refused(r.message);
+      if (!r.ok) {
+        setFailure(r.message);
+        return;
+      }
       landOn(r);
     });
+  };
+  const edit = (e: ChangeEvent<HTMLInputElement>) => {
+    setLink(e.target.value);
+    setFailure(null);
   };
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     join();
   };
-  const facts = inviteFacts(link);
-  // A pasted invite turns into the invite itself at once.
-  const paste = (v: string) => {
-    setLink(v);
-    if (isInvite(v)) setStep(1);
-  };
-  // Declining after the sign-in also drops the sign-in this Mac kept for the invite.
-  const decline = () => {
-    if (step > 0) void shell()?.inviteDecline?.(link.trim());
-    close();
-  };
   return (
     <StepModal
-      title={titleOf(link, step, facts.cluster)}
-      description={step > 0 && facts.line ? facts.line : undefined}
+      title="Join with a link"
       size="md"
       onClose={close}
-      step={step}
+      step={0}
       steps={[
         {
           body: (
             <form onSubmit={submit} className="flex flex-col gap-3 pb-1">
-              <Field label="Invite link">
-                <Input autoFocus value={link} onChange={(e) => paste(e.target.value)} />
-              </Field>
-            </form>
-          ),
-          next: { label: 'Join', onClick: join, disabled: !link.trim(), busy: call.busy },
-        },
-        {
-          body: (
-            <div className="flex flex-col gap-3 pb-1">
-              {facts.from && (
-                <span className="flex items-center gap-1.5 text-xs text-muted">
-                  <KeyRound size={12} />
-                  {facts.from} sees the name and email you sign in with {/* copy-ok: the approved join design's words */}
-                </span>
-              )}
-              <SignInButtons code={null} url={null} signIn={signin.go} waiting={signin.waiting} onCancel={signin.cancel} />
-              <span className="flex items-center justify-between pt-2">
-                <Button variant="ghost" onClick={close}>
-                  Not now
-                </Button>
-                <button type="button" onClick={decline} className="text-xs text-muted hover:text-fg">
-                  Decline invite
-                </button>
+              <span className="relative flex items-center">
+                <Link2 size={14} className="pointer-events-none absolute left-2 text-muted" />
+                <Input
+                  autoFocus
+                  aria-label="Link"
+                  placeholder="Paste an invite or device link"
+                  className="pl-7"
+                  value={link}
+                  onChange={edit}
+                />
               </span>
-            </div>
-          ),
-        },
-        {
-          body: (
-            <form onSubmit={submit} className="flex flex-col gap-3 pb-1">
-              <Field label="Your name">
-                <Input autoFocus value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              {typed && <PersonPreview name={typed} handle={handlePreview(typed)} />}
+              <LinkKind link={link} />
+              {failure !== null && <JoinError line={FAILED_LINE} details={failure} />}
             </form>
           ),
-          back: { label: 'Decline', onClick: decline, disabled: call.busy },
-          next: { label: 'Join', onClick: join, disabled: !typed, busy: call.busy },
+          next: {
+            label: invite ? 'Open in browser' : failure !== null ? 'Try again' : 'Join',
+            icon: invite ? <ExternalLink /> : undefined,
+            onClick: join,
+            disabled: !link.trim(),
+            busy: call.busy,
+          },
         },
       ]}
     />
   );
-}
-
-/** On opening with no link, an invite link already copied fills the field. */
-function useClipboardInvite(on: boolean, found: (link: string) => void) {
-  const fill = useRef(found);
-  useEffect(() => void (fill.current = found));
-  useEffect(() => {
-    if (!on) return;
-    void navigator.clipboard
-      ?.readText()
-      .then((t) => isInvite(t) && fill.current(t.trim()))
-      .catch(() => {}); // the clipboard refused (no permission or focus): the field stays empty to paste in
-  }, [on]);
-}
-
-/** An invite's sign-in: on showing, the one this Mac kept for the link already (the sheet closed after it), else the provider pressed. */
-function useInviteSignIn(link: string, showing: boolean, signedIn: (email: string) => void) {
-  const [waiting, setWaiting] = useState<Provider | null>(null);
-  const done = useRef(signedIn);
-  useEffect(() => void (done.current = signedIn));
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
-    return () => void (live.current = false);
-  }, []);
-  useEffect(() => {
-    if (!showing) return;
-    void shell()
-      ?.inviteSignIn?.({ link: link.trim() })
-      .then((r) => {
-        if (!live.current) return;
-        if (r.ok && r.email) done.current(r.email);
-        else if (!r.ok) toast(new Refused(r.message).message, { tone: 'warning' });
-      })
-      .catch((e: unknown) => toastFailed('Not signed in', e));
-  }, [showing, link]);
-  const go = (provider: Provider) => {
-    setWaiting(provider);
-    void (async () => {
-      const r = await shell()
-        ?.inviteSignIn?.({ link: link.trim(), provider })
-        .catch((e: unknown) => void toastFailed('Not signed in', e));
-      if (!live.current) return;
-      setWaiting(null);
-      if (r && !r.ok) {
-        if (r.code !== 'cancelled') toast(new Refused(r.message).message, { tone: 'warning' });
-      } else if (r) done.current(r.email);
-    })();
-  };
-  const cancel = () =>
-    void shell()
-      ?.browserSignInCancel?.()
-      .catch(() => {}); // the wait ends by itself when the browser page does
-  return { waiting, go, cancel };
 }
 
 /** Asks, then has this Mac leave cluster `id` ('' for the one its own home joined). */

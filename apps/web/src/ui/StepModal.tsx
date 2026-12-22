@@ -7,7 +7,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { LeavesWhole } from '#src/ui/Grow.tsx';
 import { ModalFrame } from '#src/ui/modal.tsx';
 
-export type StepAction = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean };
+export type StepAction = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean; icon?: ReactNode };
 export type Step = {
   body: ReactNode;
   /** The last page: a large icon over what came of it, no buttons, and the modal closes by itself a moment later. */
@@ -72,7 +72,14 @@ export function StepModal({
               <span />
             )}
             {next && (
-              <Button variant="primary" icon={<ArrowRight />} iconEnd onClick={next.onClick} disabled={next.disabled} busy={next.busy}>
+              <Button
+                variant="primary"
+                icon={next.icon ?? <ArrowRight />}
+                iconEnd
+                onClick={next.onClick}
+                disabled={next.disabled}
+                busy={next.busy}
+              >
                 {next.label}
               </Button>
             )}
