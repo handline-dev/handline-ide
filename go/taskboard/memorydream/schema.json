@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "required": ["plans"],
+  "additionalProperties": false,
+  "properties": {
+    "plans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["agent", "index", "actions"],
+        "additionalProperties": false,
+        "properties": {
+          "agent": { "type": "string" },
+          "index": { "type": "string" },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["file", "operation", "target", "body", "reason", "evidence"],
+              "additionalProperties": false,
+              "properties": {
+                "file": { "type": "string" },
+                "operation": { "enum": ["keep", "rewrite", "merge-into", "archive"] },
+                "target": { "type": "string" },
+                "body": { "type": "string" },
+                "reason": { "type": "string" },
+                "evidence": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

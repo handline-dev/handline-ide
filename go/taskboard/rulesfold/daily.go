@@ -26,6 +26,8 @@ type Daily struct {
 	Model func(person string) (Model, bool)
 	Log   func(format string, args ...any)
 	Now   func() time.Time
+	// Dream compacts the person's agents' memories after their rules fold.
+	Dream func(context.Context, string)
 
 	running  atomic.Bool
 	lastLook time.Time
@@ -48,6 +50,9 @@ func (d *Daily) Check(ctx context.Context) {
 		}
 		for _, p := range people {
 			d.run(ctx, p)
+			if d.Dream != nil && ctx.Err() == nil {
+				d.Dream(ctx, p)
+			}
 		}
 	}()
 }

@@ -58,9 +58,10 @@ type Lifecycle struct {
 	// Active is how many agents are mid-turn now.
 	Active func() int
 
-	usage  *usage.Env
-	roster *team.Roster
-	term   *term.Term
+	usage      *usage.Env
+	roster     *team.Roster
+	term       *term.Term
+	holdMemory func(agent string) (func(), error)
 	// runsClaude is whether agent runs claude, whose folder a runner marks trusted at its launch there.
 	runsClaude func(agent string) bool
 }
@@ -247,7 +248,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		LoadHeld: gate.Held, PassLoad: gate.Pass, LoadPassed: gate.Passed, UnpassLoad: gate.Unpass, FreshOwed: tick.FreshOwed,
 		OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged, ToolMoved: launcher.ToolMoved,
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() }}
-	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, Active: active, usage: uenv, roster: roster, term: tm,
+	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, Active: active, usage: uenv, roster: roster, term: tm, holdMemory: p.holdMemory,
 		runsClaude: func(agent string) bool {
 			return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor
 		}}
@@ -266,6 +267,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	p.LC.Mover = p.newMover(m, uenv, lc.Env)
 	if cfg.Nodes != nil { // an agent on a runner is launched from here, on an account logged in there, and its note brought here before it is read
+		cfg.Nodes.HoldMemory = p.holdMemory
 		cfg.Nodes.Launch = func(node, agent string, params map[string]any) (*nodes.Launched, error) {
 			return p.LC.runnerLaunch(node, cfg.Nodes.NodeName(node), agent, params)
 		}

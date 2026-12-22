@@ -187,6 +187,16 @@ func (t *Tokens) running(s session) bool {
 	return ok && p.Start == s.start // a reused pid has another start time
 }
 
+// Live reports whether any recorded session or job of agent still runs.
+func (t *Tokens) Live(agent string) bool {
+	for _, session := range t.sessions(agent) {
+		if t.running(session) {
+			return true
+		}
+	}
+	return false
+}
+
 // Verify is whether process pid is, or descends from, a session or job recorded for agent.
 func (t *Tokens) Verify(agent string, pid int) bool {
 	if agent == "" || pid <= 0 {

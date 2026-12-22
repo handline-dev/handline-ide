@@ -150,6 +150,7 @@ var layer = map[string]int{
 	"scheduler/dangling":      3,
 	"taskboard/handoff":       3,
 	"taskboard/landok":        3,
+	"taskboard/memorydream":   3,
 	"heal":                    3,
 	"housekeeping":            3,
 	"scheduler/keepawake":     3,

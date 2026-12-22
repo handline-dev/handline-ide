@@ -331,6 +331,13 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	if r.Launch == nil {
 		return nil, rpc.Refused("this main computer starts no agents", "launch", "")
 	}
+	if r.HoldMemory != nil {
+		release, err := r.HoldMemory(agent)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	home, err := r.runnerHome(node)
 	if err != nil {
 		return nil, err

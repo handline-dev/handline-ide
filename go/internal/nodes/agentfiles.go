@@ -14,6 +14,13 @@ import (
 // agentFiles is node.agent_files: the agent's memory and handoff note as its session on the runner wrote them.
 func (r *Registry) agentFiles(c *rpc.Conn, p map[string]any) (any, error) {
 	agent, _ := p["agent"].(string)
+	if r.HoldMemory != nil && agent != "" {
+		release, err := r.HoldMemory(agent)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	if _, err := r.linkNode(c, agent); err != nil {
 		return nil, err
 	}

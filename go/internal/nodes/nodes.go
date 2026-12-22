@@ -41,6 +41,8 @@ type Registry struct {
 	Home   string
 	Launch LaunchFunc
 	Log    func(format string, a ...any)
+	// HoldMemory serializes the runner's memory exchange with maintenance on the master.
+	HoldMemory func(agent string) (func(), error)
 	// Turns, when set, holds the turn of each agent whose session is on a runner, as that runner's tracker tells it (node.turn); the
 	// turns of a runner's agents are forgotten when its link ends.
 	Turns *turns.Tracker
@@ -317,6 +319,18 @@ func (r *Registry) onNode(agent, node string) error {
 		return rpc.Refused(addr.Ref(agent)+" has no session on this runner", "not_on_node", "")
 	}
 	return nil
+}
+
+// SessionOpening reports whether the runner has been asked to open an agent's terminal.
+func (r *Registry) SessionOpening(agent string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, opening := range r.opening {
+		if opening[agent] {
+			return true
+		}
+	}
+	return false
 }
 
 // Stream calls method on node with params and a new stream id, which the runner's runner.output notices for it name: each goes to on,

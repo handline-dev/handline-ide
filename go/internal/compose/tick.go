@@ -172,6 +172,12 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	dev.Baseline()
 	fds := &housekeeping.FDs{Log: logLine}
 	folds := rulesFold(cfg, q, uenv)
+	dream := p.memoryDream(cfg, folds)
+	folds.Dream = func(ctx context.Context, person string) {
+		if err := dream.Run(ctx, person); err != nil {
+			cfg.Log("memory dream %s: %v", person, err)
+		}
+	}
 	loop := &tick.Loop{Tick: t, Log: logLine, Stop: tc.Stop, Why: tc.Why, Dev: dev, Wake: wake, Act: p.acts, Housekeeping: []tick.NamedSweep{
 		{Name: "agent looks", Run: func(q db.Q, _ int64) error { return team.AssignLooks(q) }},
 		{Name: "office desks", Run: func(_ db.Q, now int64) error { return office.FillDesks(q, now) }},

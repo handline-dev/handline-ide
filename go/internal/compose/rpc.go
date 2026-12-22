@@ -34,6 +34,13 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 
 // prepareLaunch is session.launch_prepare: lifecycle.Launcher.Prepare for the terminal that asked.
 func (lc *Lifecycle) prepareLaunch(r sessionrpc.LaunchRequest) (sessionrpc.LaunchResult, error) {
+	if lc.holdMemory != nil {
+		release, err := lc.holdMemory(r.Agent)
+		if err != nil {
+			return sessionrpc.LaunchResult{}, err
+		}
+		defer release()
+	}
 	var warnings []string
 	site := &lifecycle.Site{Cwd: r.Cwd, Env: r.Env, Binary: r.Binary, HlExe: r.HlExe, Handle: r.Handle, WorktreeID: r.WorktreeID, PID: r.PID,
 		Warn: func(s string) { warnings = append(warnings, s) }}
