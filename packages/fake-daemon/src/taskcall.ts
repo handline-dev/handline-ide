@@ -68,8 +68,7 @@ export function taskCall({
         return agent ? { ...t, unread: 0, first_unread: null } : t;
       }
       case 'lessons.list':
-        // human is the founder, whose preferences are kept under their key (p1, as names.list has it)
-        return tasks.lessonsOf(p.agent === 'human' ? 'p1' : typeof p.agent === 'string' && p.agent ? p.agent : person);
+        return tasks.lessonsOf(typeof p.agent === 'string' && p.agent ? p.agent : person, p.owner_rules === true);
       case 'lesson.remove':
         if (!Number.isInteger(p.id)) throw invalidParams('id is a lesson number', 'id');
         if (!tasks.removeLesson(Number(p.id))) throw new Failure('not_found', `no lesson ${String(p.id)}`, { what: 'lesson' });

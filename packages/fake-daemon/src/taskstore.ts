@@ -2,6 +2,7 @@
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Script } from '#src/script.ts';
 import type { FakeRequests } from '#src/requests.ts';
+import type { Session } from '#src/session.ts';
 import { TASK_STATE_GROUPS } from '@handline/contract';
 import type { HistoryRow, Lesson, Task, TaskDetail, TaskLook } from '@handline/contract';
 import { seedTasks } from '#src/seedtasks.ts';
@@ -27,7 +28,7 @@ export class TaskFailure extends Error {
 /** What the tasks need of the daemon that hosts them: to emit on a topic, and to know the agents. */
 export interface Host {
   emit(topic: 'tasks' | 'for_you' | 'people', type: string, f: { title?: string; data: Record<string, unknown> }): void;
-  sessions: Map<string, unknown>;
+  sessions: Map<string, Session>;
   uploads: FakeAttachments;
   inbox: FakeInbox;
   requests: FakeRequests;

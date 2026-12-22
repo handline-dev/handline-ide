@@ -45,7 +45,12 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
           : message
             ? { text: said, message }
             : { text: said, task: RULES_TASK, comment: d.tasks.comment({ p: { task: RULES_TASK, text: said }, op: 'add', person: ME }) };
-        return { id: 101 + i, agent: FOUNDER, text, count, quote, created_at: at(5 - i), created_by: 'rules_fold' };
+        const id = 101 + i;
+        const source = quote?.message ?? `comment ${quote?.comment}`;
+        const repeated = count === 1 ? 'once' : `${count} times`;
+        const citation = quote ? `; "${quote.text}", ${source}` : '';
+        d.tasks.storedRuleText.set(id, `${text} (said ${repeated}${citation})`);
+        return { id, agent: FOUNDER, text, count, quote, task: quote?.task, created_at: at(5 - i), created_by: 'rules_fold' };
       }),
     );
   },

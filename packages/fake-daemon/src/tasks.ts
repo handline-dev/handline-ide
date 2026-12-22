@@ -5,17 +5,26 @@ import { invalidParams } from '#src/errors.ts';
 import { fieldsOf } from '#src/history.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskReviews } from '#src/taskreviews.ts';
+import { hiredFrom } from '#src/tempview.ts';
 
 import type { Lesson } from '@handline/contract';
 
 export { TaskFailure };
 /** The headings the daemon's launch prompt puts over an agent's lessons and a person's (db.Section), counted in their bytes. */
 const LESSONS_HEADING =
-  "# What you learned (your lessons)\nFrom the founder's notes when they sent your work back. Apply them to every task.";
+  "# What you learned (your lessons)\nFrom the owner's notes when they sent your work back. Apply them to every task.";
 const FOUNDER_HEADING =
-  "# The founder's preferences\nWhat the founder said they want, kept by the agents who work for them. Follow them on every task.";
+  "# The owner's preferences\nWhat the owner said they want, kept by the agents who work for them. Follow them on every task.";
+const OWNER_KEY = 'p1'; // the fake's lesson holder for its default person alias
+const isPerson = (key: string) => /^p\d+$/.test(key);
 
 export class FakeTasks extends TaskReviews {
+  /** Rule scopes by lesson id and the last scoped roster by owner. */
+  readonly ruleScopes = new Map<number, readonly string[]>();
+  readonly ruleRosters = new Map<string, ReadonlySet<string>>();
+  /** Stored rule text when it differs from the reply's text, for the section byte count. */
+  readonly storedRuleText = new Map<number, string>();
+
   /** The task methods this fake answers. */
   serves(method: string): boolean {
     return SERVED.has(method);
@@ -25,12 +34,32 @@ export class FakeTasks extends TaskReviews {
     return !/^tasks?\./.test(method) || this.serves(method) || /^task\.(request|none|send_now)$/.test(method); // served by the requests and admin modules
   }
   /** lessons.list: an agent's live lessons and the bytes the launch prompt's section takes. */
-  lessonsOf(agent: string): { agent: string; items: Lesson[]; bytes: number; cap: number } {
-    const items = this.lessons.get(agent) ?? [];
-    const lines = items.map((l) => `\n- ${l.text}${l.task ? ` (T${l.task})` : ''}`).join('');
-    const head = /^p\d+$/.test(agent) ? FOUNDER_HEADING : LESSONS_HEADING;
+  lessonsOf(target: string, ownerRules: boolean): { agent: string; items: Lesson[]; bytes: number; cap: number } {
+    const sessions = this.host.sessions;
+    const from = hiredFrom(sessions, target);
+    const ownerOf = (key: string) => {
+      const owner = sessions.get(key)?.fx.view?.owner ?? OWNER;
+      return owner === OWNER ? OWNER_KEY : owner;
+    };
+    const owner = ownerOf(target);
+    const learns = from && owner === ownerOf(from) ? from : target;
+    if (ownerRules && !sessions.has(target)) {
+      throw invalidParams("name an agent to review its owner's rules", 'agent');
+    }
+    const agent = ownerRules ? owner : learns === OWNER ? OWNER_KEY : learns;
+    const inventory = this.lessons.get(agent) ?? [];
+    const items =
+      ownerRules && this.ruleRosters.get(owner)?.has(learns)
+        ? inventory.filter(({ id }) => {
+            const scope = this.ruleScopes.get(id);
+            return !scope?.length || scope.includes('all') || scope.includes(learns);
+          })
+        : inventory;
+    const person = isPerson(agent);
+    const lines = items.map((l) => `\n- ${this.storedRuleText.get(l.id) ?? l.text}${l.task ? ` (T${l.task})` : ''}`).join('');
+    const head = person ? FOUNDER_HEADING : LESSONS_HEADING;
     const bytes = items.length ? new TextEncoder().encode(head + lines).length : 0;
-    return { agent, items, bytes, cap: 3072 };
+    return { agent, items, bytes, cap: person ? 24 * 1024 : 3072 };
   }
 
   /** The exact commands the founder always allows each agent (access.list): the architect has two. */

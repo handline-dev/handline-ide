@@ -49,6 +49,7 @@ export interface AgentFixture {
       | 'needs_login'
       | 'screens'
       | 'workspace'
+      | 'owner'
     >
   >;
 }
