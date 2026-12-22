@@ -1,6 +1,6 @@
 // The sign-in step of Connect a device, Add person and Join: Continue with Google or GitHub opens the account server's page; while it waits,
 // its code shows here to check against the page.
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 
@@ -32,12 +32,30 @@ export function SignInButtons({
   url,
   signIn,
   waiting = null,
+  onCancel,
 }: {
   code: string | null;
   url: string | null;
   signIn: (p: Provider) => void;
   waiting?: Provider | null;
+  /** Ends the wait for the browser; the buttons come back. */
+  onCancel?: () => void;
 }) {
+  const cancel = onCancel && (
+    <Button size="sm" icon={<X />} onClick={onCancel}>
+      Cancel
+    </Button>
+  );
+  if (waiting && !code)
+    return (
+      <div className="flex items-center gap-2" role="status">
+        <span className="mr-auto flex items-center gap-2 text-sm text-muted">
+          <Spinner size={12} />
+          Waiting for your browser
+        </span>
+        {cancel}
+      </div>
+    );
   if (code && url)
     return (
       <div className="flex flex-col gap-2" role="status">
@@ -50,6 +68,7 @@ export function SignInButtons({
             <ExternalLink className="size-3" />
             Open page
           </a>
+          {cancel}
         </span>
       </div>
     );

@@ -103,7 +103,13 @@ function Sheet({ named, close }: { named: boolean; close: () => void }) {
             {'So the link works on any Mac' /* copy-ok: the approved join design's words */}
           </span>
         )}
-        <SignInButtons code={signin.code} url={signin.url} signIn={(p) => void signin.signIn(p)} waiting={signin.waiting} />
+        <SignInButtons
+          code={signin.code}
+          url={signin.url}
+          signIn={(p) => void signin.signIn(p)}
+          waiting={signin.waiting}
+          onCancel={() => void signin.cancel()}
+        />
       </div>
     ) : !hasName ? (
       <NameStep next={() => setHasName(true)} />

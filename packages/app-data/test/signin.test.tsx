@@ -80,3 +80,43 @@ it("with no browser sign-in of the app's own, the code's page opens outside the 
   expect(opened).toEqual([verify_url]);
   expect(v.get().state).toBe('in');
 });
+
+it('Cancel on a browser sign-in ends the shell wait and leaves no error behind', async () => {
+  const c = stubClient((m) => (m === 'signin.status' ? status(false) : {}));
+  let release: (() => void) | undefined;
+  let cancelled = 0;
+  const v = probe(() =>
+    useSignIn({
+      browserCode: () =>
+        new Promise((_, reject) => {
+          release = () => reject(new Error('Not signed in'));
+        }),
+      cancelBrowser: async () => {
+        cancelled += 1;
+        release?.();
+      },
+    }),
+  );
+  await mount(openStore(c), v.node);
+  await until(() => v.get().state === 'out', 'signed out');
+  let asking: Promise<void> | undefined;
+  await act(async () => {
+    asking = v.get().signIn('google');
+  });
+  await until(() => v.get().waiting === 'google', 'waiting for the browser');
+  await act(() => v.get().cancel());
+  await asking;
+  await until(() => v.get().waiting === null, 'back to the buttons');
+  expect(cancelled).toBe(1);
+  expect(v.get().waiting).toBeNull();
+  expect(v.get().error).toBeNull();
+});
+
+it('Cancel on a device code asks the master to drop it', async () => {
+  const c = stubClient((m) => (m === 'signin.status' ? status(false) : {}));
+  const v = probe(() => useSignIn());
+  await mount(openStore(c), v.node);
+  await until(() => v.get().state === 'out', 'signed out');
+  await act(() => v.get().cancel());
+  expect(c.calls.some((x) => x.method === 'signin.cancel')).toBe(true);
+});

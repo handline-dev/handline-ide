@@ -9,18 +9,20 @@ export function PairSignIn({
   url,
   signIn,
   waiting,
+  onCancel,
 }: {
   code: string | null;
   url: string | null;
   signIn: (p: Provider) => void;
   waiting: Provider | null;
+  onCancel?: () => void;
 }) {
   return (
     <div className="flex flex-col gap-3">
       <span className="text-sm text-muted">
         {'Sign in to reach this cluster from any network' /* copy-ok: the approved design's words */}
       </span>
-      <SignInButtons code={code} url={url} signIn={signIn} waiting={waiting} />
+      <SignInButtons code={code} url={url} signIn={signIn} waiting={waiting} onCancel={onCancel} />
     </div>
   );
 }

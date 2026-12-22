@@ -1,8 +1,9 @@
 // Settings > People, your own row: the You badge and ring, the Handline account you signed in with under your name, and Sign out
 // (an owner) or Leave (a member); signed out, Sign in with Google or GitHub, the same sign-in as Connect a device.
-import { Check, LogOut, Pencil } from 'lucide-react';
+import { Check, LogOut, Pencil, X } from 'lucide-react';
 import { useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { PersonFace, YouBadge } from '#src/settings/PersonFace.tsx';
@@ -72,25 +73,25 @@ function Leave() {
 
 function SignIn() {
   const signin = useMasterSignIn();
+  if (signin.waiting || signin.code)
+    return (
+      <span className="flex items-center gap-1" role="status">
+        {signin.code && <code className="text-xs text-muted tabular-nums">{signin.code}</code>}
+        <span className="flex items-center gap-1.5 text-xs text-muted">
+          <Spinner size={12} />
+          Waiting for your browser
+        </span>
+        <Button size="sm" icon={<X />} onClick={() => void signin.cancel()}>
+          Cancel
+        </Button>
+      </span>
+    );
   return (
     <span className="flex items-center gap-1">
-      {signin.code && <code className="text-xs text-muted tabular-nums">{signin.code}</code>}
-      <Button
-        size="sm"
-        icon={<GoogleMark />}
-        busy={signin.waiting === 'google'}
-        disabled={!!signin.waiting}
-        onClick={() => void signin.signIn('google')}
-      >
+      <Button size="sm" icon={<GoogleMark />} onClick={() => void signin.signIn('google')}>
         Sign in
       </Button>
-      <Button
-        size="sm"
-        icon={<GitHubMark />}
-        busy={signin.waiting === 'github'}
-        disabled={!!signin.waiting}
-        onClick={() => void signin.signIn('github')}
-      >
+      <Button size="sm" icon={<GitHubMark />} onClick={() => void signin.signIn('github')}>
         Sign in
       </Button>
     </span>

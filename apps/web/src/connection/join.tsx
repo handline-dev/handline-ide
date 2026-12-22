@@ -123,7 +123,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
                   {facts.from} sees the name and email you sign in with {/* copy-ok: the approved join design's words */}
                 </span>
               )}
-              <SignInButtons code={null} url={null} signIn={signin.go} waiting={signin.waiting} />
+              <SignInButtons code={null} url={null} signIn={signin.go} waiting={signin.waiting} onCancel={signin.cancel} />
               <span className="flex items-center justify-between pt-2">
                 <Button variant="ghost" onClick={close}>
                   Not now
@@ -194,11 +194,16 @@ function useInviteSignIn(link: string, showing: boolean, signedIn: (email: strin
         .catch((e: unknown) => void toastFailed('Not signed in', e));
       if (!live.current) return;
       setWaiting(null);
-      if (r && !r.ok) toast(new Refused(r.message).message, { tone: 'warning' });
-      else if (r) done.current(r.email);
+      if (r && !r.ok) {
+        if (r.code !== 'cancelled') toast(new Refused(r.message).message, { tone: 'warning' });
+      } else if (r) done.current(r.email);
     })();
   };
-  return { waiting, go };
+  const cancel = () =>
+    void shell()
+      ?.browserSignInCancel?.()
+      .catch(() => {}); // the wait ends by itself when the browser page does
+  return { waiting, go, cancel };
 }
 
 /** Asks, then has this Mac leave cluster `id` ('' for the one its own home joined). */

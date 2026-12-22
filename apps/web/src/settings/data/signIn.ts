@@ -18,5 +18,5 @@ const browserCode = async (p: Provider): Promise<BrowserCode> => {
 };
 
 export function useMasterSignIn() {
-  return useSignIn(shell()?.browserSignIn ? { browserCode } : {});
+  return useSignIn(shell()?.browserSignIn ? { browserCode, cancelBrowser: async () => void (await shell()?.browserSignInCancel?.()) } : {});
 }

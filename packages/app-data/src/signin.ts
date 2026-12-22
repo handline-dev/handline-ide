@@ -30,9 +30,11 @@ export type Provider = 'google' | 'github';
 export type BrowserCode = { code: string; verifier: string; finish?: (ok: boolean) => void };
 
 /** `browserCode` signs in with a provider in the system browser and resolves its one-time code; without it, a device code. */
-export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCode> } = {}) {
+export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCode>; cancelBrowser?: () => Promise<unknown> } = {}) {
   const store = useStore();
   const start = useWrite('signin.start');
+  const cancelCode = useWrite('signin.cancel');
+  const cancelled = useRef(false);
   const qc = useQueryClient();
   const { daemon } = useData();
   const read = useRead('signin.status', {});
@@ -56,16 +58,17 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
       if (!alive.current) return;
       setStatus(s);
       if (!s.pending) {
-        if (!s.signed_in) setError(s.error ?? 'Sign-in did not finish');
+        if (!s.signed_in && !cancelled.current) setError(s.error ?? 'Sign-in did not finish');
         return;
       }
     }
-    if (alive.current) setError('The sign-in code expired');
+    if (alive.current && !cancelled.current) setError('The sign-in code expired');
   };
 
   const withCode = async (p: Provider, browserCode: (p: Provider) => Promise<BrowserCode>) => {
     setWaiting(p);
     const got = await browserCode(p);
+    if (cancelled.current) return got.finish?.(false); // cancelled before the shell had its code to give back
     let signedIn = false;
     try {
       const s = statusOf(await start.mutateAsync({ code: got.code, code_verifier: got.verifier }));
@@ -81,6 +84,7 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
   const signIn = async (p: Provider = 'google') => {
     if (busy.current) return;
     busy.current = true;
+    cancelled.current = false;
     setError(null);
     try {
       if (o.browserCode) return await withCode(p, o.browserCode);
@@ -92,14 +96,32 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
         await follow(Date.parse(s.pending.expires_at) || Date.now() + 15 * 60_000);
       }
     } catch (e) {
-      if (alive.current) setError(why(e));
+      if (alive.current && !cancelled.current) setError(why(e));
     } finally {
       busy.current = false;
       if (alive.current) setWaiting(null);
     }
   };
 
+  /** Ends the wait for the browser: the shell's own sign-in, or the daemon's pending device code; the screen goes back to its buttons. */
+  const cancel = async () => {
+    if (o.browserCode && !o.cancelBrowser) return;
+    cancelled.current = true;
+    setWaiting(null);
+    try {
+      if (o.browserCode) await o.cancelBrowser?.();
+      else {
+        await cancelCode.mutateAsync({});
+        if (status) setStatus({ ...status, pending: null });
+      }
+    } catch (e) {
+      cancelled.current = false;
+      if (alive.current) setError(why(e));
+    }
+  };
+
   return {
+    cancel,
     state: stateOf(status),
     code: status?.pending?.user_code ?? null,
     url: status?.pending?.verify_url ?? null,
