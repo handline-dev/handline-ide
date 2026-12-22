@@ -1,5 +1,6 @@
 import { agoOrDate, count } from '@handline/app-core/shared';
 // A folder's worktrees: each worktree, its agent, its size and its pin.
+import { Linked } from '#src/ui/Markdown.tsx';
 import { bytesText } from '@handline/app-core/devices';
 import { useDesks, useNameOf, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -29,7 +30,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
   const removed = all.filter((d) => agentName(d) == null).sort((a, b) => b.last_used - a.last_used);
   const total = all.reduce((n, d) => n + (d.size_bytes ?? 0), 0);
   const state = (d: Desk) => {
-    if (d.holder) return <span className="text-fg">{d.task != null ? `T${d.task}` : ''}</span>;
+    if (d.holder) return <span className="text-fg">{d.task != null ? <Linked text={`T${d.task}`} /> : ''}</span>;
     if (d.pinned_to === 'removing') return <span className="text-muted">Removing</span>;
     if (d.pinned_to) return <span className="text-muted">Kept for {d.pinned_to === 'founder' ? 'you' : nameOf(d.pinned_to)}</span>;
     return <span className="text-muted">{agoOrDate(new Date(d.last_used * 1000).toISOString())}</span>;

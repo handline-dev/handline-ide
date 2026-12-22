@@ -1,4 +1,5 @@
 // Settings > Captures: the windows agents captured with hl screen, newest first; a row with its picture opens it.
+import { Linked } from '#src/ui/Markdown.tsx';
 import { useNow } from '@handline/app-react';
 import { useNameOf, useRead, useReadScreenPicture, type ReadResult } from '@handline/app-data';
 import { Camera, ImageOff } from 'lucide-react';
@@ -66,7 +67,12 @@ export function CapturesTab() {
               </div>
               <div className="truncate text-xs text-muted">
                 {nameOf(r.agent)}
-                {r.task > 0 && ` · T${r.task}`}
+                {r.task > 0 && (
+                  <>
+                    {' · '}
+                    <Linked text={`T${r.task}`} />
+                  </>
+                )}
                 {!r.ok && ` · ${r.status}${r.reason ? `: ${r.reason}` : ''}`}
                 {r.ok && !r.has_picture && ' · file gone'}
               </div>

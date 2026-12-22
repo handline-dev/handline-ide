@@ -1,6 +1,7 @@
 import type { Methods } from '@handline/client';
 // Settings: the shared runs of This Mac or of one workspace. A shared run is a set of commands only N agents run at once; the others
 // wait their turn (hl use). Agents set them; the founder sees them here and may add, change or remove any.
+import { Linked } from '#src/ui/Markdown.tsx';
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import { Check, Clock, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -206,7 +207,16 @@ function RunForm({
         {run?.waiting.map((w) => (
           <p key={w.agent} className="flex items-center gap-1.5 text-xs text-muted">
             <Clock size={12} />
-            {nameOf(w.agent)} waits, {w.position} in line{w.task ? ` (T${w.task})` : ''}
+            {nameOf(w.agent)} waits, {w.position} in line
+            {w.task ? (
+              <>
+                {' ('}
+                <Linked text={`T${w.task}`} />
+                {')'}
+              </>
+            ) : (
+              ''
+            )}
           </p>
         ))}
       </div>

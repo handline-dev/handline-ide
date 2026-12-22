@@ -1,5 +1,6 @@
 // One agent's settings, the same page from its tab and from Settings: its spend and own values, what it learned (each lesson removable),
 // its schedules, what its sandbox allows and what it reaches.
+import { Linked } from '#src/ui/Markdown.tsx';
 import { count, day } from '@handline/app-core/shared';
 import type { ReactNode } from 'react';
 import { useLessons, useWrite } from '@handline/app-data';
@@ -56,9 +57,9 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-sm text-fg">{l.text}</span>
                   <span className="text-xs text-muted">
-                    {[l.task != null && (founder ? `T${l.task}` : `Sent back on T${l.task}`), day(l.created_at)]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {l.task != null && <Linked text={founder ? `T${l.task}` : `Sent back on T${l.task}`} />}
+                    {l.task != null && ' · '}
+                    {day(l.created_at)}
                   </span>
                 </span>
                 <IconButton

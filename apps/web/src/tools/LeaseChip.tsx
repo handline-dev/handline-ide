@@ -1,4 +1,5 @@
 import { useNow } from '@handline/app-react';
+import { Linked } from '#src/ui/Markdown.tsx';
 import type { KeyboardEvent } from 'react';
 import { Hourglass, Play, Plug } from 'lucide-react';
 import { agoOrDate } from '@handline/app-core/shared';
@@ -50,7 +51,7 @@ export function LeaseChip({ wait, task }: { wait: LeaseWait; task: number }) {
         {wait.waiting.map((w) => (
           <span key={`${w.key}:${w.position}`} className={`flex items-center gap-2 ${w.task === task ? 'font-semibold' : ''}`}>
             <span className="w-4 shrink-0 text-center text-muted">{w.position}</span>
-            {w.task === task ? `T${task}` : w.name}
+            {w.task === task ? <Linked text={`T${task}`} /> : w.name}
             {w.task === task && <span className="ml-auto pl-4 text-muted">This task</span>}
           </span>
         ))}
