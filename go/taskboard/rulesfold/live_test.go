@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/accounts/livetest"
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 )
 
 // TestLiveFoldStep runs one step against a real CLI on a scratch board: a person's rule, a screen task with a correction, chat with a
@@ -20,7 +20,7 @@ func TestLiveFoldStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := board(t)
-	hand, _ := db.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
+	hand, _ := lessons.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
 	tid := task(t, d, "Settings tab")
 	comment(t, d, tid, "a1", "Here is the settings tab, with a hint under each field.", 100)
 	comment(t, d, tid, person, "힌트나 부제는 빼자. 문구가 필요하다면 UX가 문제야.", 110)

@@ -3,7 +3,7 @@ package rulesfold
 import (
 	"testing"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 )
 
 // A rule's lesson text reads back as the rule; a lesson written another way is a rule said once with its whole text.
@@ -13,13 +13,18 @@ func TestARuleRoundTripsThroughItsLessonText(t *testing.T) {
 		{Text: "Fix the cause.", Count: 1, Quote: "근본수정", QuoteRef: "msg_1e3b758"},
 		{Text: "Write in Korean.", Count: 2},
 	} {
-		got := FromLesson(db.Lesson{Text: r.Line()})
+		got := FromLesson(lessons.Lesson{Text: r.Line()})
 		if got.Text != r.Text || got.Count != r.Count || got.Quote != r.Quote || got.QuoteRef != r.QuoteRef {
 			t.Errorf("%q read back as %+v", r.Line(), got)
 		}
 	}
-	text := "Lists are flat rows (the founder, comment 7208)"
-	if got := FromLesson(db.Lesson{ID: 4, Text: text}); got.Text != text || got.Count != 1 || got.QuoteRef != "" || got.ID != 4 {
-		t.Errorf("%q: %+v", text, got)
+	const reference = "comment 7208"
+	for _, lesson := range []lessons.Lesson{
+		{ID: 4, Text: "Lists are flat rows (the founder, " + reference + ")"},
+		{ID: 4, Text: "Lists are flat rows", Said: reference},
+	} {
+		if got := FromLesson(lesson); got.Text != "Lists are flat rows" || got.Count != 1 || got.QuoteRef != reference || got.ID != 4 {
+			t.Errorf("%+v: %+v", lesson, got)
+		}
 	}
 }

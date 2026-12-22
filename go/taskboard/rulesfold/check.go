@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 )
 
 // check validates the model's rule set against the rules kept before and the items it read, and gives the rules to write and the kept
@@ -15,7 +15,7 @@ import (
 // names an item read or the quote it had. A rule that comes back as it was kept is not checked again, so a person's long rule stands as
 // they wrote it. Past the cap the fold's own rules go, the least said first and new ones before kept ones, until they fit; a person's
 // never go, and a set that cannot fit is refused.
-func check(person string, before []kept, out []outRule, items []Item) (rules, dropped []Rule, err error) {
+func check(person string, before []kept, out []outRule, items []Item, rescope bool) (rules, dropped []Rule, err error) {
 	old := map[int64]kept{}
 	for _, k := range before {
 		old[k.ID] = k
@@ -69,24 +69,8 @@ func check(person string, before []kept, out []outRule, items []Item) (rules, dr
 			}
 		}
 		r.Count = max(prior+len(said), 1) // what it had, and one for each item read that says it: no count of the model's
-		if was != nil && same(was.Rule, r) {
-			r.Task, r.stored = was.Task, was.Text
-		} else {
-			if r.QuoteRef == "" && was != nil { // a rule said again keeps the quote it had
-				r.Quote, r.QuoteRef = was.Quote, was.QuoteRef
-			}
-			// a person's own rule keeps its words however long; only the model's are held to the limits
-			if err := checkText(r, was == nil || !was.keep || r.Text != was.Rule.Text); err != nil {
-				return nil, nil, err
-			}
-			if it, ok := byRef[r.QuoteRef]; ok {
-				r.Task = it.task
-			} else if r.QuoteRef != "" && !quotes[r.QuoteRef] { // no quote is a rule kept without one
-				return nil, nil, fmt.Errorf("rule %q quotes %q, which is neither an item read nor its own quote", r.Text, r.QuoteRef)
-			}
-			if r.QuoteRef == "" {
-				r.Quote = ""
-			}
+		if err := checkRule(&r, was, byRef, quotes); err != nil {
+			return nil, nil, err
 		}
 		r.from = ids
 		if protected {
@@ -98,6 +82,9 @@ func check(person string, before []kept, out []outRule, items []Item) (rules, dr
 		if claimed[k.ID] {
 			continue
 		}
+		if rescope {
+			return nil, nil, fmt.Errorf("rule %d is missing from the scope pass", k.ID)
+		}
 		r := k.Rule
 		r.stored, r.from = k.Text, []int64{k.ID}
 		if k.keep {
@@ -108,12 +95,36 @@ func check(person string, before []kept, out []outRule, items []Item) (rules, dr
 	return fit(person, rules, keep, dropped)
 }
 
+// checkRule keeps the source of an unchanged rule and validates any new text or citation.
+func checkRule(rule *Rule, was *kept, byRef map[string]Item, quotes map[string]bool) error {
+	if was != nil && (rule.QuoteRef == "" || (rule.QuoteRef == was.QuoteRef && rule.Quote == "")) {
+		rule.Quote, rule.QuoteRef = was.Quote, was.QuoteRef
+	}
+	if was != nil && same(was.Rule, *rule) {
+		rule.Task, rule.stored = was.Task, was.Text
+		return nil
+	}
+	checkWording := was == nil || !was.keep || rule.Text != was.Rule.Text
+	if err := checkText(*rule, checkWording, quotes[rule.QuoteRef]); err != nil {
+		return err
+	}
+	if item, ok := byRef[rule.QuoteRef]; ok {
+		rule.Task = item.task
+	} else if rule.QuoteRef != "" && !quotes[rule.QuoteRef] {
+		return fmt.Errorf("rule %q quotes %q, which is neither an item read nor its own quote", rule.Text, rule.QuoteRef)
+	}
+	if rule.QuoteRef == "" {
+		rule.Quote = ""
+	}
+	return nil
+}
+
 // checkText checks the quote of r, and its text when text.
-func checkText(r Rule, text bool) error {
+func checkText(r Rule, text, knownSource bool) error {
 	switch {
 	case text && (r.Text == "" || utf8.RuneCountInString(r.Text) > maxText || strings.ContainsAny(r.Text, "\n\r")):
 		return fmt.Errorf("rule text %q is empty, over %d characters or more than a line", r.Text, maxText)
-	case r.QuoteRef != "" && (r.Quote == "" || utf8.RuneCountInString(r.Quote) > maxQuote || strings.ContainsAny(r.Quote, "\n\r")):
+	case r.QuoteRef != "" && ((!knownSource && r.Quote == "") || utf8.RuneCountInString(r.Quote) > maxQuote || strings.ContainsAny(r.Quote, "\n\r")):
 		return fmt.Errorf("rule %q has a quote that is empty, over %d characters or more than a line", r.Text, maxQuote)
 	}
 	return nil
@@ -122,10 +133,10 @@ func checkText(r Rule, text bool) error {
 // fit drops the fold's own rules, the least said first and new ones before kept ones, until they fit the cap and number at most
 // MaxRules. A dropped rule that replaces kept ones takes them with it.
 func fit(person string, rules []Rule, keep map[int]bool, dropped []Rule) ([]Rule, []Rule, error) {
-	lessons := func(rs []Rule) []db.Lesson {
-		out := make([]db.Lesson, 0, len(rs))
+	asLessons := func(rs []Rule) []lessons.Lesson {
+		out := make([]lessons.Lesson, 0, len(rs))
 		for _, r := range rs {
-			out = append(out, db.Lesson{Text: r.Line(), Task: r.Task})
+			out = append(out, lessons.Lesson{Text: r.Line(), Task: r.Task})
 		}
 		return out
 	}
@@ -152,7 +163,7 @@ func fit(person string, rules []Rule, keep map[int]bool, dropped []Rule) ([]Rule
 		return rs
 	}
 	for _, i := range order {
-		if rs := kept(); len(rs) <= MaxRules && db.Fits(person, lessons(rs)) {
+		if rs := kept(); len(rs) <= MaxRules && lessons.Fits(person, asLessons(rs)) {
 			break
 		}
 		gone[i] = true
@@ -160,7 +171,7 @@ func fit(person string, rules []Rule, keep map[int]bool, dropped []Rule) ([]Rule
 			dropped = append(dropped, rules[i])
 		}
 	}
-	if !db.Fits(person, lessons(kept())) {
+	if !lessons.Fits(person, asLessons(kept())) {
 		return nil, nil, fmt.Errorf("a person's own rules alone are past the cap")
 	}
 	return kept(), dropped, nil

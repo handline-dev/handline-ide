@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
@@ -45,9 +46,9 @@ func lessonText(p map[string]any) (string, error) {
 
 // fullRefusal is the add or merge past the cap, saying how to make room.
 func fullRefusal(founder bool) error {
-	whose, limit, merge, list := "your lessons are", db.LessonsCap, `hl lesson merge <ids> "<text>"`, "hl lesson list"
+	whose, limit, merge, list := "your lessons are", lessons.LessonsCap, `hl lesson merge <ids> "<text>"`, "hl lesson list"
 	if founder {
-		whose, limit = "the owner's preferences are", db.PersonCap
+		whose, limit = "the owner's preferences are", lessons.PersonCap
 		merge, list = `hl lesson merge <ids> "<text>" --about founder --said <comment|msg>`, "hl lesson list founder"
 	}
 	return refusal(fmt.Sprintf("%s at their %d-byte limit: merge similar ones with `%s` (`%s` shows their ids), then add this one",
@@ -74,9 +75,9 @@ func whose(tx *sql.Tx, me string, founder bool) (string, error) {
 	return addr.OwnerOf(tx, me)
 }
 
-// cited is text with the founder's words it comes from named after it: said is one of their comments (its number) or messages (msg_<hash>).
+// cited returns the reference to the founder's words: one of their comments or messages.
 // Without said, or with one the founder did not write, a lesson about them is refused: who said it must be kept.
-func cited(tx *sql.Tx, p map[string]any, text, me, founder string) (string, error) {
+func cited(tx *sql.Tx, p map[string]any, me, founder string) (string, error) {
 	v, ok := p["said"]
 	if !ok || v == nil {
 		return "", badParam("said names the owner's own words this comes from: a comment number or a msg_<hash>", "said")
@@ -89,7 +90,7 @@ func cited(tx *sql.Tx, p map[string]any, text, me, founder string) (string, erro
 		if m == nil || m.Author != founder {
 			return "", refusal(fmt.Sprintf("comment %d is not the owner's: cite a comment or message the owner wrote", n))
 		}
-		return fmt.Sprintf("%s (the owner, comment %d)", text, n), nil
+		return fmt.Sprintf("comment %d", n), nil
 	}
 	rid, err := requestref.Resolve(tx, v, me, "said")
 	if err != nil {
@@ -102,7 +103,7 @@ func cited(tx *sql.Tx, p map[string]any, text, me, founder string) (string, erro
 	if requester != founder {
 		return "", refusal(fmt.Sprintf("%v is not the owner's: cite a comment or message the owner wrote", v))
 	}
-	return fmt.Sprintf("%s (the owner, %s)", text, db.MsgName(tx, rid)), nil
+	return db.MsgName(tx, rid), nil
 }
 
 func lessonAdd(c *rpc.Conn, p map[string]any) (any, error) {
@@ -134,13 +135,14 @@ func lessonAdd(c *rpc.Conn, p map[string]any) (any, error) {
 				return nil, err
 			}
 		}
+		var said string
 		if founder {
-			if s, err = cited(tx, p, s, me, agent); err != nil {
+			if said, err = cited(tx, p, me, agent); err != nil {
 				return nil, err
 			}
 		}
-		id, err := db.AddLesson(tx, agent, s, tid, me)
-		if errors.Is(err, db.ErrLessonsFull) {
+		id, err := lessons.AddCitedLesson(tx, agent, s, tid, me, said)
+		if errors.Is(err, lessons.ErrLessonsFull) {
 			return nil, fullRefusal(founder)
 		}
 		if err != nil {
@@ -203,15 +205,16 @@ func lessonMerge(c *rpc.Conn, p map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		var said string
 		if founder {
-			if s, err = cited(tx, p, s, me, agent); err != nil {
+			if said, err = cited(tx, p, me, agent); err != nil {
 				return nil, err
 			}
 		}
-		id, err := db.MergeLessons(tx, agent, ids, s, me)
-		var notLive db.NotLiveLesson
+		id, err := lessons.MergeLessons(tx, agent, ids, s, me, said)
+		var notLive lessons.NotLiveLesson
 		switch {
-		case errors.Is(err, db.ErrLessonsFull):
+		case errors.Is(err, lessons.ErrLessonsFull):
 			return nil, fullRefusal(founder)
 		case errors.As(err, &notLive):
 			return nil, refusal(err.Error())
@@ -234,7 +237,7 @@ func lessonsList(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	live, err := db.LiveLessons(c.Server().DB, agent)
+	live, err := lessons.LiveLessons(c.Server().DB, agent)
 	if err != nil {
 		return nil, err
 	}
@@ -250,11 +253,11 @@ func lessonsList(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		items = append(items, it)
 	}
-	limit := db.LessonsCap
+	limit := lessons.LessonsCap
 	if actor.IsPerson(agent) {
-		limit = db.PersonCap
+		limit = lessons.PersonCap
 	}
-	return map[string]any{"agent": agent, "items": items, "bytes": len(db.Section(agent, live)), "cap": limit}, nil
+	return map[string]any{"agent": agent, "items": items, "bytes": len(lessons.Section(agent, live)), "cap": limit}, nil
 }
 
 // ruleView puts a person's rule into its lesson's row: the rule alone as text, how often it was said, and the one quote kept,
@@ -285,7 +288,7 @@ func lessonRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	me := c.Caller.Actor()
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		if gone, err := db.RemoveLesson(tx, id, me); err != nil {
+		if gone, err := lessons.RemoveLesson(tx, id, me); err != nil {
 			return nil, err
 		} else if !gone {
 			e := rpc.NotFoundError(fmt.Sprintf("no lesson %d", id))

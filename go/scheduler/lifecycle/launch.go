@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
@@ -1246,7 +1247,8 @@ func (l *Launcher) ContextFor(agent string) (string, error) {
 	}
 	parts := append([]string{static}, l.Ports.TeamRules(agent)...)
 	// Lessons are not in the static preamble: an add mid-session must not read as a changed start; the next session carries it.
-	owner, err := addr.OwnerOf(l.Q, agent)
+	key := paths.AgentKey(l.Home, agent)
+	owner, err := addr.OwnerOf(l.Q, key)
 	if err != nil && !errors.Is(err, actor.ErrNoOwner) {
 		return "", err
 	}
@@ -1254,16 +1256,18 @@ func (l *Launcher) ContextFor(agent string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, whose := range []string{owner, learns} {
-		if whose == "" { // no owner yet
-			continue
-		}
-		lessons, err := db.LiveLessons(l.Q, whose)
+	if owner != "" {
+		rules, err := lessons.RulesForLaunch(l.Q, owner, paths.AgentKey(l.Home, learns))
 		if err != nil {
 			return "", err
 		}
-		parts = append(parts, db.PromptSection(whose, lessons))
+		parts = append(parts, lessons.PromptSection(owner, rules))
 	}
+	learned, err := lessons.LiveLessons(l.Q, learns)
+	if err != nil {
+		return "", err
+	}
+	parts = append(parts, lessons.LessonsSection(learned))
 	text, err := db.GetHandoff(l.Q, agent)
 	if err != nil {
 		return "", err

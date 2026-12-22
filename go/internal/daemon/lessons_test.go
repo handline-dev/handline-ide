@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 )
 
 // The daemon serves lessons: the founder reads an agent's and removes one.
 func TestTheDaemonServesLessons(t *testing.T) {
 	d, c := startDoors(t, false)
-	id, err := db.AddLesson(d.db, "a1", "show the screen in both themes", 0, "a1")
+	id, err := lessons.AddLesson(d.db, "a1", "show the screen in both themes", 0, "a1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestTheDaemonServesLessons(t *testing.T) {
 	if r := call(t, c, "lesson.remove", fmt.Sprintf(`{"id":%d}`, id)); r["result"] == nil {
 		t.Fatal(fmt.Sprint(r))
 	}
-	if live, _ := db.LiveLessons(d.db, "a1"); len(live) != 0 {
+	if live, _ := lessons.LiveLessons(d.db, "a1"); len(live) != 0 {
 		t.Fatalf("still live: %v", live)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -32,14 +33,14 @@ type outLesson struct {
 }
 
 // agentLessons are the live lessons of each agent the items name.
-func agentLessons(q db.Q, items []Item) (map[string][]db.Lesson, error) {
-	out := map[string][]db.Lesson{}
+func agentLessons(q db.Q, items []Item) (map[string][]lessons.Lesson, error) {
+	out := map[string][]lessons.Lesson{}
 	for _, it := range items {
 		for _, a := range it.Agents {
 			if _, ok := out[a]; ok {
 				continue
 			}
-			ls, err := db.LiveLessons(q, a)
+			ls, err := lessons.LiveLessons(q, a)
 			if err != nil {
 				return nil, err
 			}
@@ -52,7 +53,7 @@ func agentLessons(q db.Q, items []Item) (map[string][]db.Lesson, error) {
 // checkLessons validates the model's agent lessons and gives those to write and those left out: each comes from items read that name its
 // agent, is one plain line of at most maxLesson bytes, and merges only that agent's live lessons, each into one lesson at most. Its task
 // is its first such item's.
-func checkLessons(out []outLesson, items []Item, have map[string][]db.Lesson) (ok, skipped []Lesson) {
+func checkLessons(out []outLesson, items []Item, have map[string][]lessons.Lesson) (ok, skipped []Lesson) {
 	byRef := map[string]Item{}
 	for _, it := range items {
 		byRef[it.Ref] = it
@@ -81,7 +82,7 @@ func checkLessons(out []outLesson, items []Item, have map[string][]db.Lesson) (o
 }
 
 // lessonFault is why l cannot be written, "" when it can.
-func lessonFault(l Lesson, merges []int64, have []db.Lesson, claimed map[int64]bool) string {
+func lessonFault(l Lesson, merges []int64, have []lessons.Lesson, claimed map[int64]bool) string {
 	switch {
 	case l.Text == "" || len(l.Text) > maxLesson || textsafe.HasUnsafe(l.Text):
 		return fmt.Sprintf("empty, over %d bytes or not one plain line", maxLesson)
@@ -89,7 +90,7 @@ func lessonFault(l Lesson, merges []int64, have []db.Lesson, claimed map[int64]b
 		return "no item read is about that agent's work"
 	}
 	for i, id := range merges {
-		if !slices.ContainsFunc(have, func(x db.Lesson) bool { return x.ID == id }) {
+		if !slices.ContainsFunc(have, func(x lessons.Lesson) bool { return x.ID == id }) {
 			return fmt.Sprintf("merges %d, not a live lesson of that agent", id)
 		}
 		if claimed[id] || slices.Contains(merges[:i], id) {
@@ -101,14 +102,14 @@ func lessonFault(l Lesson, merges []int64, have []db.Lesson, claimed map[int64]b
 
 // applyLessons writes each lesson to its agent, and gives those written and those left out: past the agent's lesson cap, or merging a
 // lesson no longer live.
-func applyLessons(q db.Q, lessons []Lesson) (written, skipped []Lesson, err error) {
-	for _, l := range lessons {
-		err := db.ReviseLessons(q, l.Agent, []db.Revision{{IDs: l.From, Text: l.Text, Task: l.Task}}, By)
-		_, gone := err.(db.NotLiveLesson) // as returned before any write; joined with another error it fails the step
+func applyLessons(q db.Q, revisions []Lesson) (written, skipped []Lesson, err error) {
+	for _, l := range revisions {
+		err := lessons.ReviseLessons(q, l.Agent, []lessons.Revision{{IDs: l.From, Text: l.Text, Task: l.Task}}, By)
+		var gone lessons.NotLiveLesson // only returned before a write
 		switch {
-		case errors.Is(err, db.ErrLessonsFull):
+		case errors.Is(err, lessons.ErrLessonsFull):
 			l.Why = "past the agent's lesson cap"
-		case gone:
+		case errors.As(err, &gone):
 			l.Why = err.Error()
 		case err != nil:
 			return nil, nil, err

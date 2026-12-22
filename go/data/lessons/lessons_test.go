@@ -1,16 +1,22 @@
-package db
+package lessons
 
 import (
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // Lessons keep who and when: an add, a merge and a removal each leave the rows, and only live ones reach the prompt.
 func TestLessonsAreAddedMergedAndRemovedKeepingEveryRow(t *testing.T) {
-	q := open(t)
-	tid := seedTask(t, q, "a1", "p1")
+	q := storetest.Open(t)
+	tid, err := db.NewTask(q, "A task", "a1", "p1", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	one, err := AddLesson(q, "a1", "say what is left out", tid, "a1")
 	if err != nil {
 		t.Fatal(err)
@@ -21,15 +27,15 @@ func TestLessonsAreAddedMergedAndRemovedKeepingEveryRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	var events int
-	_ = q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = ?", LessonKind).Scan(&events)
+	_ = q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = ?", db.LessonKind).Scan(&events)
 	if events != 1 {
 		t.Fatalf("%d lesson events, want 1 (only a lesson with a task writes one)", events)
 	}
-	merged, err := MergeLessons(q, "a1", []int64{one, two}, "say what is left out, and why", "a1")
+	merged, err := MergeLessons(q, "a1", []int64{one, two}, "say what is left out, and why", "a1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MergeLessons(q, "a1", []int64{one, three}, "again", "a1"); err == nil {
+	if _, err := MergeLessons(q, "a1", []int64{one, three}, "again", "a1", ""); err == nil {
 		t.Fatal("merged a lesson merged already")
 	}
 	if ok, _ := RemoveLesson(q, three, "p1"); !ok {
@@ -53,7 +59,7 @@ func TestLessonsAreAddedMergedAndRemovedKeepingEveryRow(t *testing.T) {
 
 // An add past the cap is refused; a merge at the cap goes through, since it makes room.
 func TestLessonsStopAtTheCapAndAMergeMakesRoom(t *testing.T) {
-	q := open(t)
+	q := storetest.Open(t)
 	long := strings.Repeat("x", 490)
 	var ids []int64
 	for {
@@ -70,7 +76,7 @@ func TestLessonsStopAtTheCapAndAMergeMakesRoom(t *testing.T) {
 	if n := len(LessonsSection(live)); n > LessonsCap || n+len(long)+3 <= LessonsCap {
 		t.Fatalf("refused at %d bytes, cap %d", n, LessonsCap)
 	}
-	if _, err := MergeLessons(q, "a1", ids[:2], long, "a1"); err != nil {
+	if _, err := MergeLessons(q, "a1", ids[:2], long, "a1", ""); err != nil {
 		t.Fatalf("a merge at the cap: %v", err)
 	}
 	if _, err := AddLesson(q, "a1", long, 0, "a1"); err != nil {
@@ -80,7 +86,7 @@ func TestLessonsStopAtTheCapAndAMergeMakesRoom(t *testing.T) {
 
 // A person's rules have one cap, and a set of revisions is checked once, on what it leaves.
 func TestAPersonsRulesAreCappedAndRevisedAtOnce(t *testing.T) {
-	q := open(t)
+	q := storetest.Open(t)
 	long := strings.Repeat("x", 5000)
 	for range 4 {
 		if _, err := AddLesson(q, "p1", long, 0, "p1"); err != nil {
@@ -105,7 +111,7 @@ func TestAPersonsRulesAreCappedAndRevisedAtOnce(t *testing.T) {
 
 // A launch prompt shows a person's rules up to one cap, the most said first, in the order they were kept, as one list.
 func TestALaunchShowsAPersonsMostSaidRules(t *testing.T) {
-	q := open(t)
+	q := storetest.Open(t)
 	long := strings.Repeat("y", 150)
 	for i := range 90 {
 		_, _ = AddLesson(q, "p1", fmt.Sprintf("%s%d (said %d times)", long, i, i+2), 0, "p1")

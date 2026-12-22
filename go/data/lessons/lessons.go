@@ -1,7 +1,8 @@
-package db
+package lessons
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -29,9 +31,6 @@ func Fits(agent string, lessons []Lesson) bool {
 	return len(Section(agent, lessons)) <= limit
 }
 
-// LessonKind is the task event a lesson's add writes, for the task's chat to show what was learned on it (the app's part comes later).
-const LessonKind = "lesson"
-
 // Lesson is one thing an agent learned, from task Task when it names one (0 for none).
 type Lesson struct {
 	ID        int64
@@ -40,6 +39,8 @@ type Lesson struct {
 	Task      int64
 	CreatedAt int64
 	CreatedBy string
+	For       []string // a person's rule scope, empty before it has been scoped
+	Said      string   // a reference cited when adding or merging a person's rules
 }
 
 // ErrLessonsFull is an add or merge that would take the lessons past LessonsCap.
@@ -53,11 +54,23 @@ func (n NotLiveLesson) Error() string {
 }
 
 // LiveLessons are agent's lessons not removed or merged, oldest first.
-func LiveLessons(q Q, agent string) ([]Lesson, error) {
-	return Collect[Lesson](q.Query("SELECT id, agent, text, COALESCE(task, 0), created_at, created_by FROM lessons WHERE agent = ? AND removed_at IS NULL ORDER BY id", agent))(
-		func(rows *sql.Rows) (l Lesson, err error) {
-			return l, rows.Scan(&l.ID, &l.Agent, &l.Text, &l.Task, &l.CreatedAt, &l.CreatedBy)
-		})
+func LiveLessons(q db.Q, agent string) ([]Lesson, error) {
+	return readLessons(q, "", agent)
+}
+
+func readLessons(q db.Q, filter string, args ...any) ([]Lesson, error) {
+	return db.Collect[Lesson](q.Query("SELECT id, agent, text, COALESCE(task, 0), created_at, created_by, rule_scope, said "+
+		"FROM lessons WHERE agent = ? AND removed_at IS NULL "+filter+" ORDER BY id", args...))(scanLesson)
+}
+
+func scanLesson(rows *sql.Rows) (Lesson, error) {
+	var lesson Lesson
+	var scope string
+	err := rows.Scan(&lesson.ID, &lesson.Agent, &lesson.Text, &lesson.Task, &lesson.CreatedAt, &lesson.CreatedBy, &scope, &lesson.Said)
+	if err == nil && scope != "" {
+		err = json.Unmarshal([]byte(scope), &lesson.For)
+	}
+	return lesson, err
 }
 
 // LessonsSection is the launch prompt's part that carries an agent's own lessons, "" for none.
@@ -86,7 +99,17 @@ const showCap = 11 << 10
 var (
 	saidTimes = regexp.MustCompile(` \(said (\d+) times`)
 	saidTail  = regexp.MustCompile(` \(said (?:once|\d+ times)(?:; .*)?\)$`)
+	citedTail = regexp.MustCompile(` \(the (?:owner|founder), (comment [0-9]+|msg_[0-9a-f]+)\)$`)
 )
+
+// SplitRuleCitation reads the citation appended to a rule by older lesson add and merge commands.
+func SplitRuleCitation(text string) (string, string) {
+	match := citedTail.FindStringSubmatchIndex(text)
+	if match == nil {
+		return text, ""
+	}
+	return text[:match[0]], text[match[2]:match[3]]
+}
 
 // saidCount is how many times a person's rule says it was said, 1 when it does not say.
 func saidCount(text string) int {
@@ -98,8 +121,7 @@ func saidCount(text string) int {
 }
 
 // PromptSection is the launch prompt's section of agent's lessons: all of an agent's own; of a person's, the most said rules up to
-// showCap, in the order they were kept, each only its rule: how often it was said and where are for ranking, not for agents. Every agent
-// reads the same list.
+// showCap, in the order they were kept, each only its rule. Callers select the rules in scope before applying the cap.
 func PromptSection(agent string, lessons []Lesson) string {
 	if !actor.IsPerson(agent) {
 		return LessonsSection(lessons)
@@ -117,7 +139,7 @@ func PromptSection(agent string, lessons []Lesson) string {
 	})
 	used, shown := 0, map[int64]bool{}
 	for _, l := range byCount {
-		n := len(section("", []Lesson{{Text: saidTail.ReplaceAllString(l.Text, "")}}))
+		n := len(ruleText(l.Text)) + len("\n- ")
 		if used+n > showCap {
 			continue
 		}
@@ -127,10 +149,15 @@ func PromptSection(agent string, lessons []Lesson) string {
 	var rules []Lesson
 	for _, l := range lessons {
 		if shown[l.ID] {
-			rules = append(rules, Lesson{Text: saidTail.ReplaceAllString(l.Text, "")})
+			rules = append(rules, Lesson{Text: ruleText(l.Text)})
 		}
 	}
 	return section(founderHead, rules)
+}
+
+func ruleText(text string) string {
+	text, _ = SplitRuleCitation(text)
+	return saidTail.ReplaceAllString(text, "")
 }
 
 func section(head string, lessons []Lesson) string {
@@ -149,7 +176,12 @@ func section(head string, lessons []Lesson) string {
 }
 
 // AddLesson adds a lesson of agent's (a person's: the founder's), by `by`, refused with ErrLessonsFull when the section would pass LessonsCap.
-func AddLesson(q Q, agent, text string, task int64, by string) (int64, error) {
+func AddLesson(q db.Q, agent, text string, task int64, by string) (int64, error) {
+	return AddCitedLesson(q, agent, text, task, by, "")
+}
+
+// AddCitedLesson adds a lesson with its source reference stored separately from the text.
+func AddCitedLesson(q db.Q, agent, text string, task int64, by, said string) (int64, error) {
 	live, err := LiveLessons(q, agent)
 	if err != nil {
 		return 0, err
@@ -157,26 +189,29 @@ func AddLesson(q Q, agent, text string, task int64, by string) (int64, error) {
 	if !Fits(agent, append(live, Lesson{Text: text, Task: task})) {
 		return 0, ErrLessonsFull
 	}
-	return addLesson(q, agent, text, task, by)
+	return addLesson(q, Lesson{Agent: agent, Text: text, Task: task, CreatedBy: by, Said: said})
 }
 
 // addLesson is AddLesson past the cap check, for a caller that checked the whole set it writes.
-func addLesson(q Q, agent, text string, task int64, by string) (int64, error) {
-	id, err := insertLesson(q, agent, text, task, by)
-	if err == nil && task != 0 {
-		_, err = AddEvent(q, by, LessonKind, KV{"task_id", task}, KV{"lesson", id}, KV{"text", text})
+func addLesson(q db.Q, lesson Lesson) (int64, error) {
+	id, err := insertLesson(q, lesson)
+	if err == nil && lesson.Task != 0 {
+		_, err = db.AddEvent(q, lesson.CreatedBy, db.LessonKind,
+			db.KV{K: "task_id", V: lesson.Task}, db.KV{K: "lesson", V: id}, db.KV{K: "text", V: lesson.Text})
 	}
 	return id, err
 }
 
+const checkMergeCap = true
+
 // MergeLessons replaces lessons ids, each a live one of agent's, with one of text: they are kept, marked merged into it. Its task is the
 // newest source's that names one. Refused with ErrLessonsFull when even the merge leaves the section past LessonsCap.
-func MergeLessons(q Q, agent string, ids []int64, text, by string) (int64, error) {
+func MergeLessons(q db.Q, agent string, ids []int64, text, by, said string) (int64, error) {
 	live, err := LiveLessons(q, agent)
 	if err != nil {
 		return 0, err
 	}
-	return mergeLessons(q, agent, live, ids, text, 0, by, true)
+	return mergeLessons(q, live, ids, Lesson{Agent: agent, Text: text, CreatedBy: by, Said: said}, checkMergeCap)
 }
 
 // Revision is one change to a set of lessons: text replaces the live lessons IDs (none for a new one), on task Task (0: a merge keeps its
@@ -185,11 +220,13 @@ type Revision struct {
 	IDs  []int64
 	Text string
 	Task int64
+	For  []string
+	Said string
 }
 
 // ReviseLessons makes revs to agent's lessons at once, each id in at most one of them: refused with ErrLessonsFull when the lessons they
 // leave are past the cap, whatever order they are written in.
-func ReviseLessons(q Q, agent string, revs []Revision, by string) error {
+func ReviseLessons(q db.Q, agent string, revs []Revision, by string) error {
 	live, err := LiveLessons(q, agent)
 	if err != nil {
 		return err
@@ -214,10 +251,11 @@ func ReviseLessons(q Q, agent string, revs []Revision, by string) error {
 		return ErrLessonsFull
 	}
 	for _, r := range revs {
+		lesson := Lesson{Agent: agent, Text: r.Text, Task: r.Task, CreatedBy: by, For: r.For, Said: r.Said}
 		if len(r.IDs) == 0 {
-			_, err = addLesson(q, agent, r.Text, r.Task, by)
+			_, err = addLesson(q, lesson)
 		} else {
-			_, err = mergeLessons(q, agent, live, r.IDs, r.Text, r.Task, by, false)
+			_, err = mergeLessons(q, live, r.IDs, lesson, !checkMergeCap)
 		}
 		if err != nil {
 			return err
@@ -226,18 +264,18 @@ func ReviseLessons(q Q, agent string, revs []Revision, by string) error {
 	return nil
 }
 
-func mergeLessons(q Q, agent string, live []Lesson, ids []int64, text string, task int64, by string, capped bool) (int64, error) {
+func mergeLessons(q db.Q, live []Lesson, ids []int64, lesson Lesson, capped bool) (int64, error) {
 	gone := map[int64]bool{}
 	for _, id := range ids {
 		gone[id] = true
 	}
 	var kept []Lesson
-	given := task
+	given := lesson.Task
 	for _, l := range live {
 		if gone[l.ID] {
 			delete(gone, l.ID)
 			if l.Task != 0 && given == 0 {
-				task = l.Task
+				lesson.Task = l.Task
 			}
 		} else {
 			kept = append(kept, l)
@@ -248,29 +286,33 @@ func mergeLessons(q Q, agent string, live []Lesson, ids []int64, text string, ta
 			return 0, NotLiveLesson(id)
 		}
 	}
-	if capped && !Fits(agent, append(kept, Lesson{Text: text, Task: task})) {
+	if capped && !Fits(lesson.Agent, append(kept, lesson)) {
 		return 0, ErrLessonsFull
 	}
-	id, err := insertLesson(q, agent, text, task, by)
+	id, err := insertLesson(q, lesson)
 	if err != nil {
 		return 0, err
 	}
 	for _, old := range ids {
 		res, err := q.Exec("UPDATE lessons SET removed_at = ?, removed_by = ?, merged_into = ? WHERE id = ? AND agent = ? AND removed_at IS NULL",
-			Now(), by, id, old, agent)
+			db.Now(), lesson.CreatedBy, id, old, lesson.Agent)
 		if err != nil {
 			return 0, err
 		}
-		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return 0, errors.Join(err, NotLiveLesson(old))
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("marking lesson %d merged: %w", old, err)
+		}
+		if n != 1 {
+			return 0, fmt.Errorf("lesson %d changed while merging it", old)
 		}
 	}
 	return id, nil
 }
 
 // RemoveLesson marks lesson id removed by `by`; false when there is no such live lesson.
-func RemoveLesson(q Q, id int64, by string) (bool, error) {
-	res, err := q.Exec("UPDATE lessons SET removed_at = ?, removed_by = ? WHERE id = ? AND removed_at IS NULL", Now(), by, id)
+func RemoveLesson(q db.Q, id int64, by string) (bool, error) {
+	res, err := q.Exec("UPDATE lessons SET removed_at = ?, removed_by = ? WHERE id = ? AND removed_at IS NULL", db.Now(), by, id)
 	if err != nil {
 		return false, err
 	}
@@ -278,12 +320,13 @@ func RemoveLesson(q Q, id int64, by string) (bool, error) {
 	return n == 1, err
 }
 
-func insertLesson(q Q, agent, text string, task int64, by string) (int64, error) {
+func insertLesson(q db.Q, lesson Lesson) (int64, error) {
 	var t any
-	if task != 0 {
-		t = task
+	if lesson.Task != 0 {
+		t = lesson.Task
 	}
-	res, err := q.Exec("INSERT INTO lessons(agent, text, task, created_at, created_by) VALUES(?, ?, ?, ?, ?)", agent, text, t, Now(), by)
+	res, err := q.Exec("INSERT INTO lessons(agent, text, task, created_at, created_by, rule_scope, said) VALUES(?, ?, ?, ?, ?, ?, ?)",
+		lesson.Agent, lesson.Text, t, db.Now(), lesson.CreatedBy, ruleScopeJSON(lesson.For), lesson.Said)
 	if err != nil {
 		return 0, err
 	}

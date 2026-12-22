@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -1459,11 +1460,11 @@ func TestALaunchPromptCarriesTheAgentsLessons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann"); err != nil {
+	if _, err := lessons.AddLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann"); err != nil {
 		t.Fatal(err)
 	}
-	gone, _ := db.AddLesson(r.l.Q, "ann", "a removed one", 0, "ann")
-	_, _ = db.RemoveLesson(r.l.Q, gone, "p1")
+	gone, _ := lessons.AddLesson(r.l.Q, "ann", "a removed one", 0, "ann")
+	_, _ = lessons.RemoveLesson(r.l.Q, gone, "p1")
 	_ = db.SetHandoff(r.l.Q, "ann", "left off here")
 	text, err := r.l.ContextFor("ann")
 	if err != nil {
@@ -1489,10 +1490,10 @@ func TestEveryAgentsLaunchPromptCarriesItsFoundersPreferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddLesson(r.l.Q, founder, "write to the owner in Korean (the owner, comment 7)", 0, "ann"); err != nil {
+	if _, err := lessons.AddLesson(r.l.Q, founder, "write to the owner in Korean (the owner, comment 7)", 0, "ann"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann"); err != nil {
+	if _, err := lessons.AddLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann"); err != nil {
 		t.Fatal(err)
 	}
 	for _, agent := range []string{"ann", "bo"} {
@@ -1501,7 +1502,7 @@ func TestEveryAgentsLaunchPromptCarriesItsFoundersPreferences(t *testing.T) {
 			t.Fatal(err)
 		}
 		at := strings.Index(text, "# The owner's preferences\n")
-		if at < 0 || !strings.Contains(text[at:], "- write to the owner in Korean (the owner, comment 7)") {
+		if at < 0 || !strings.Contains(text[at:], "- write to the owner in Korean") || strings.Contains(text, "(the owner, comment 7)") {
 			t.Fatalf("%s: no founder's preferences\n%s", agent, text)
 		}
 		if own := strings.Index(text, "# What you learned"); agent == "ann" && own < at {
@@ -1510,32 +1511,37 @@ func TestEveryAgentsLaunchPromptCarriesItsFoundersPreferences(t *testing.T) {
 	}
 }
 
-// Every agent reads all of a person's rules, as one list under one heading, whatever its work.
-func TestEveryAgentReadsAllOfAPersonsRules(t *testing.T) {
+func TestOwnerRulesFollowTheLaunchAgentsScope(t *testing.T) {
 	r := newLaunchRig(t)
 	teamtest.Set(t, r.l.Home, "bo", "vendor", "claude", "model", "m1", "effort", "high")
-	if _, err := r.l.Q.Exec("INSERT INTO people(display_name, role, created_at) SELECT 'Ron', 'owner', 0 WHERE NOT EXISTS (SELECT 1 FROM people WHERE role = 'owner')"); err != nil {
-		t.Fatal(err)
-	}
-	founder, err := addr.OwnerOf(r.l.Q, "ann")
+	ann, bo := teamtest.Key(t, r.l.Home, "ann"), teamtest.Key(t, r.l.Home, "bo")
+	founder, err := addr.OwnerOf(r.l.Q, ann)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"no hints under titles (said 3 times)", "tests in the same commit"} {
-		if _, err := db.AddLesson(r.l.Q, founder, text, 0, "ann"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := r.l.Q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", r.l.now().Unix(), paths.AgentKey(r.l.Home, "bo"),
-		db.ReadyKind, `{"task_id": 1, "works": ["daemon"]}`); err != nil {
+	if err := lessons.ReviseLessons(r.l.Q, founder, []lessons.Revision{
+		{Text: "no hints under titles (said 3 times)", For: []string{bo}},
+		{Text: "tests in the same commit", For: []string{"all"}},
+		{Text: "an unscoped rule (the founder, msg_abcdef1)"}, // local-ref-ok
+	}, founder); err != nil {
 		t.Fatal(err)
 	}
-	for _, agent := range []string{"ann", "bo"} {
+	if err := lessons.SetRuleRoster(r.l.Q, founder, []lessons.RuleAgent{{Key: ann}, {Key: bo}}); err != nil {
+		t.Fatal(err)
+	}
+	temp, err := team.NewSeat(r.l.Q, ann, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	teamtest.Set(t, r.l.Home, "newbie", "vendor", "claude", "model", "m1", "effort", "high")
+	for agent, specific := range map[string]bool{"ann": false, "bo": true, temp: false, "newbie": true} {
 		text, err := r.l.ContextFor(agent)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(text, "Follow them on every task.\n- no hints under titles\n- tests in the same commit") || strings.Contains(text, "##") {
+		if strings.Contains(text, "- no hints under titles\n") != specific ||
+			!strings.Contains(text, "- tests in the same commit\n- an unscoped rule") ||
+			strings.Contains(text, "(said ") || strings.Contains(text, "(the founder, ") {
 			t.Fatalf("%s:\n%s", agent, text)
 		}
 	}

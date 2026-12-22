@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 )
 
 // A step reads the person's comments and chat past the cursors, skips acks, writes the rules the model returns as lessons, and moves the
@@ -68,8 +69,8 @@ func TestADryRunWritesNothing(t *testing.T) {
 // is a new rule.
 func TestAnAnswerThatLosesARuleIsRefusedAndTheCursorsStay(t *testing.T) {
 	d := board(t)
-	hand, _ := db.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
-	twice, _ := db.AddLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By)
+	hand, _ := lessons.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
+	twice, _ := lessons.AddLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By)
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Do not use cards for small things", 100)
 	keepBoth := []map[string]any{rule(hand, "Write to the reviewer in Korean.", 1, "", ""),
@@ -88,7 +89,7 @@ func TestAnAnswerThatLosesARuleIsRefusedAndTheCursorsStay(t *testing.T) {
 	}
 	again := rule(twice, "Fix the cause.", 1, "근본수정", "comment 5")
 	again["refs"] = []string{"comment " + itoa(c), "comment " + itoa(c)}
-	a := &answer{rules: []map[string]any{rule(99, "No cards for small things.", 1, "Do not use cards", "comment "+itoa(c), 98), again}}
+	a := &answer{rules: []map[string]any{rule(99, "No cards for small things.", 1, "Do not use cards", "comment "+itoa(c), 98), again, keepBoth[0]}}
 	if res, err := Step(context.Background(), d, person, a.model, true); err != nil || !res.Written || len(live(t, d)) != 3 {
 		t.Fatal(res, err)
 	}
@@ -103,11 +104,19 @@ func TestAnAnswerThatLosesARuleIsRefusedAndTheCursorsStay(t *testing.T) {
 // was; a rule merged from a person's keeps that protection.
 func TestRulesCountUpMergeAndOneLeftOutStays(t *testing.T) {
 	d := board(t)
-	hand, _ := db.AddLesson(d, person, "Lists are flat rows.", 0, person)
-	once, _ := db.AddLesson(d, person, `No cards. (said once; "카드 쓰지 말자", comment 3)`, 0, By)
-	stays, _ := db.AddLesson(d, person, `Merge quietly. (said once; "조용히", comment 4)`, 0, By)
+	hand, _ := lessons.AddLesson(d, person, "Lists are flat rows.", 0, person)
+	once, _ := lessons.AddLesson(d, person, `No cards. (said once; "카드 쓰지 말자", comment 3)`, 0, By)
+	stays, _ := lessons.AddLesson(d, person, `Merge quietly. (said once; "조용히", comment 4)`, 0, By)
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Again cards everywhere, use flat rows", 100)
+	for _, id := range []int64{hand, once, stays} {
+		if err := lessons.SetRuleScope(d, id, []string{"all"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := lessons.SetRuleRoster(d, person, nil); err != nil {
+		t.Fatal(err)
+	}
 	a := &answer{rules: []map[string]any{rule(hand, "Lists are flat rows, never cards.", 3, "use flat rows", "comment "+itoa(c), once)}}
 	res, err := Step(context.Background(), d, person, a.model, true)
 	if err != nil || len(res.Dropped) != 0 {
@@ -135,7 +144,7 @@ func TestARuleAddedWhileTheModelAnsweredLeavesTheStepUnwritten(t *testing.T) {
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Show before and after pictures", 100)
 	a := &answer{rules: []map[string]any{rule(0, "Show pictures.", 1, "Show before and after", "comment "+itoa(c))},
-		during: func() { _, _ = db.AddLesson(d, person, "from a Redo", 0, person) }}
+		during: func() { _, _ = lessons.AddLesson(d, person, "from a Redo", 0, person) }}
 	if _, err := Step(context.Background(), d, person, a.model, true); !errors.Is(err, ErrMoved) {
 		t.Fatal(err)
 	}
@@ -164,7 +173,7 @@ func TestPastTheCapTheLeastSaidDroppableRulesGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	ls := live(t, d)
-	if len(ls) < 2 || len(ls) >= 202 || !db.Fits(person, ls) {
+	if len(ls) < 2 || len(ls) >= 202 || !lessons.Fits(person, ls) {
 		t.Fatalf("%d rules kept", len(ls))
 	}
 	var found bool
@@ -236,7 +245,7 @@ func TestTheDailyRunnerReadsABacklogThenWaitsADay(t *testing.T) {
 		asked++
 		for _, r := range refs {
 			if strings.Contains(prompt, `"ref":"`+r+`"`) {
-				return []byte(`{"rules":[{"id":0,"text":"Keep the standard.","count":1,"quote":"a lasting standard","quote_ref":"` + r + `","refs":[]}]}`), nil
+				return []byte(`{"rules":[{"id":0,"text":"Keep the standard.","count":1,"quote":"a lasting standard","quote_ref":"` + r + `","refs":[],"for":["all"]}]}`), nil
 			}
 		}
 		return nil, errors.New("no item")
@@ -261,7 +270,7 @@ func TestTheDailyRunnerReadsABacklogThenWaitsADay(t *testing.T) {
 func TestAPersonsLongRuleStandsAsWritten(t *testing.T) {
 	d := board(t)
 	text := strings.Repeat("Ask one item at a time. ", 12) + "\nAnd no hints."
-	hand, _ := db.AddLesson(d, person, text, 0, person)
+	hand, _ := lessons.AddLesson(d, person, text, 0, person)
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Show before and after pictures", 100)
 	a := &answer{rules: []map[string]any{rule(hand, text, 1, "", ""), rule(0, "Show pictures.", 1, "Show before and after", "comment "+itoa(c))}}
@@ -287,7 +296,13 @@ func TestAPersonsLongRuleStandsAsWritten(t *testing.T) {
 // A batch of only acks moves the cursors and leaves every rule as it was: no copies.
 func TestABatchOfOnlyAcksLeavesTheRulesAsTheyWere(t *testing.T) {
 	d := board(t)
-	hand, _ := db.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
+	hand, _ := lessons.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
+	if err := lessons.SetRuleScope(d, hand, []string{"all"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := lessons.SetRuleRoster(d, person, nil); err != nil {
+		t.Fatal(err)
+	}
 	tid := task(t, d, "x")
 	a := &answer{}
 	for i := range 2 {
@@ -368,11 +383,11 @@ func TestACorrectionOfAnAgentsWorkBecomesItsLesson(t *testing.T) {
 	if ls := live(t, d); len(ls) != 1 || !strings.HasPrefix(ls[0].Text, "Every screen works by keyboard.") {
 		t.Fatalf("person: %+v", ls)
 	}
-	own, _ := db.LiveLessons(d, "a2")
+	own, _ := lessons.LiveLessons(d, "a2")
 	if len(own) != 1 || own[0].Text != "Check a screen in the running app before asking the reviewer." || own[0].Task != tid || own[0].CreatedBy != By {
 		t.Fatalf("a2: %+v", own)
 	}
-	if other, _ := db.LiveLessons(d, "a3"); len(other) != 0 {
+	if other, _ := lessons.LiveLessons(d, "a3"); len(other) != 0 {
 		t.Fatal("an agent the task went to after must learn nothing from it")
 	}
 }
@@ -382,8 +397,8 @@ func TestACorrectionOfAnAgentsWorkBecomesItsLesson(t *testing.T) {
 func TestAnAgentLessonMustBeAboutThatAgentsWork(t *testing.T) {
 	d := board(t)
 	tid := task(t, d, "x")
-	other, _ := db.AddLesson(d, "a2", "Run the tests.", 0, "a2")
-	mine, _ := db.AddLesson(d, "a1", "Run the linter.", 0, "a1")
+	other, _ := lessons.AddLesson(d, "a2", "Run the tests.", 0, "a2")
+	mine, _ := lessons.AddLesson(d, "a1", "Run the linter.", 0, "a1")
 	for i, l := range []map[string]any{
 		{"agent": "a2", "text": "Run the tests."},                                  // an agent the item does not name
 		{"agent": "a1", "text": "Run the tests.", "refs": []string{"comment 999"}}, // an item not read
@@ -400,7 +415,7 @@ func TestAnAgentLessonMustBeAboutThatAgentsWork(t *testing.T) {
 		if err != nil || !res.Written || len(res.Lessons) != 0 || len(res.Skipped) != 1 || res.Skipped[0].Why == "" {
 			t.Fatalf("%d: %+v %v", i, res, err)
 		}
-		if ls := lessonsOf(t, d, "a1"); len(ls) != 1 || ls[0].ID != mine {
+		if ls := firstAgentLessons(t, d); len(ls) != 1 || ls[0].ID != mine {
 			t.Fatalf("%d: %+v", i, ls)
 		}
 		_, _ = d.Exec("DELETE FROM lessons WHERE agent = ?", person)
@@ -413,8 +428,8 @@ func TestAnAgentLessonStaysWithinItsCap(t *testing.T) {
 	d := board(t)
 	long := strings.Repeat("z", 280)
 	var ids []int64
-	for i := 0; db.Fits("a1", append(lessonsOf(t, d, "a1"), db.Lesson{Text: long + "x"})); i++ {
-		id, err := db.AddLesson(d, "a1", long+itoa(int64(i)), 0, "a1")
+	for i := 0; lessons.Fits("a1", append(firstAgentLessons(t, d), lessons.Lesson{Text: long + "x"})); i++ {
+		id, err := lessons.AddLesson(d, "a1", long+itoa(int64(i)), 0, "a1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -425,7 +440,7 @@ func TestAnAgentLessonStaysWithinItsCap(t *testing.T) {
 	text := "Run the checks before you merge: " + strings.Repeat("y", 240)
 	a := &answer{lessons: []map[string]any{{"agent": "a1", "text": text, "refs": []string{"comment " + itoa(c)}}}}
 	res, err := Step(context.Background(), d, person, a.model, true)
-	if err != nil || !res.Written || len(res.Skipped) != 1 || len(lessonsOf(t, d, "a1")) != len(ids) {
+	if err != nil || !res.Written || len(res.Skipped) != 1 || len(firstAgentLessons(t, d)) != len(ids) {
 		t.Fatal("a lesson past the cap must be left out, the step written", res, err)
 	}
 	c2 := comment(t, d, tid, person, "Again you merged without the checks", 120)
@@ -433,15 +448,15 @@ func TestAnAgentLessonStaysWithinItsCap(t *testing.T) {
 	if res, err := Step(context.Background(), d, person, a.model, true); err != nil || len(res.Skipped) != 0 {
 		t.Fatal(res, err)
 	}
-	ls := lessonsOf(t, d, "a1")
-	if len(ls) != len(ids)-1 || ls[len(ls)-1].Text != text || ls[len(ls)-1].Task != tid || !db.Fits("a1", ls) {
+	ls := firstAgentLessons(t, d)
+	if len(ls) != len(ids)-1 || ls[len(ls)-1].Text != text || ls[len(ls)-1].Task != tid || !lessons.Fits("a1", ls) {
 		t.Fatalf("%+v", ls)
 	}
 }
 
-func lessonsOf(t *testing.T, q db.Q, agent string) []db.Lesson {
+func firstAgentLessons(t *testing.T, q db.Q) []lessons.Lesson {
 	t.Helper()
-	ls, err := db.LiveLessons(q, agent)
+	ls, err := lessons.LiveLessons(q, "a1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,13 +466,14 @@ func lessonsOf(t *testing.T, q db.Q, agent string) []db.Lesson {
 // Past MaxRules the fold's least said rules go, though the bytes would fit; a person's never.
 func TestPastMaxRulesTheLeastSaidGo(t *testing.T) {
 	d := board(t)
-	hand, _ := db.AddLesson(d, person, "by hand", 0, person)
+	hand, _ := lessons.AddLesson(d, person, "by hand", 0, person)
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "This is a rule", 100)
 	var rules []map[string]any
 	for i := range MaxRules + 5 {
 		rules = append(rules, rule(0, "rule "+itoa(int64(i)), 1, "This is a rule", "comment "+itoa(c)))
 	}
+	rules = append(rules, rule(hand, "by hand", 1, "", ""))
 	a := &answer{rules: rules}
 	if _, err := Step(context.Background(), d, person, a.model, true); err != nil {
 		t.Fatal(err)
@@ -470,10 +486,10 @@ func TestPastMaxRulesTheLeastSaidGo(t *testing.T) {
 // A kept rule said again but returned with no id, in its own words, is that rule: it counts up and keeps its quote, no copy.
 func TestAKeptRuleReturnedWithoutItsIDIsThatRule(t *testing.T) {
 	d := board(t)
-	twice, _ := db.AddLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By)
+	twice, _ := lessons.AddLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By)
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Fix the cause, again", 100)
-	r := rule(0, "Fix the cause.", 1, "", "")
+	r := rule(0, "Fix the cause.", 1, "", "comment 5")
 	r["refs"] = []string{"comment " + itoa(c)}
 	a := &answer{rules: []map[string]any{r}}
 	if _, err := Step(context.Background(), d, person, a.model, true); err != nil {

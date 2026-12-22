@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
@@ -22,7 +23,7 @@ func TestATempKnowsWhatItsAgentKnows(t *testing.T) {
 	if _, err := db.SetInstruction(r.l.Q, ann, db.PartRole, "# ann\n\nBuilds the settings screens.", "p1", "", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddLesson(r.l.Q, ann, "show the screen in both themes", 0, ann); err != nil {
+	if _, err := lessons.AddLesson(r.l.Q, ann, "show the screen in both themes", 0, ann); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.SetHandoff(r.l.Q, ann, "ann was half way through the dark theme"); err != nil {
@@ -104,7 +105,7 @@ func TestAPersonsSeatLearnsForItsPersonAlone(t *testing.T) {
 	if _, err := db.SetInstruction(r.l.Q, ann, db.PartRole, "# ann\n\nBuilds the settings screens.", "p1", "", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddLesson(r.l.Q, ann, "show the screen in both themes", 0, ann); err != nil {
+	if _, err := lessons.AddLesson(r.l.Q, ann, "show the screen in both themes", 0, ann); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.SetHandoff(r.l.Q, ann, "ann was half way through the dark theme"); err != nil {
@@ -117,7 +118,7 @@ func TestAPersonsSeatLearnsForItsPersonAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddLesson(r.l.Q, kims, "name the file in each reply", 0, kims); err != nil {
+	if _, err := lessons.AddLesson(r.l.Q, kims, "name the file in each reply", 0, kims); err != nil {
 		t.Fatal(err)
 	}
 	text, err := r.l.ContextFor(kims)

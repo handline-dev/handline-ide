@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
@@ -31,7 +32,7 @@ func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
 	} {
 		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ev.ts, ev.who, ev.kind, `{"task_id": 1, `+ev.at+`}`)
 	}
-	if _, err := db.AddLesson(e.DB, "bob", "say what is left out", 1, "bob"); err != nil { // its event is the row
+	if _, err := lessons.AddLesson(e.DB, "bob", "say what is left out", 1, "bob"); err != nil { // its event is the row
 		t.Fatal(err)
 	}
 	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})

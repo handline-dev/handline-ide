@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -90,15 +91,23 @@ func People(q db.Q) ([]string, error) {
 	})
 }
 
-// Due is whether person's fold should run now: there is something to read, and either more than a batch waits or a day has passed since
-// the last fold. A fold that failed waits a day from its try, backlog or not.
+// Due is whether a backlog waits or new words or changed scope are ready for the daily fold.
+// A fold that failed waits a day from its try.
 func Due(q db.Q, person string, now time.Time) (bool, error) {
 	cur, err := ReadCursors(q, person)
 	if err != nil {
 		return false, err
 	}
 	b, err := ReadBatch(q, person, cur, Budget)
-	if err != nil || b.Next == cur {
+	if err != nil {
+		return false, err
+	}
+	agents, err := ruleAgents(q, person)
+	if err != nil {
+		return false, err
+	}
+	rescope, err := lessons.RulesNeedScope(q, person, agents)
+	if err != nil || (!rescope && b.Next == cur) {
 		return false, err
 	}
 	var written, failed int64

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/addr"
@@ -109,9 +109,14 @@ func TestALessonAboutTheFounderCitesTheirWordsAndHasItsOwnCap(t *testing.T) {
 		return as(worker, "lessons.list", fmt.Sprintf(`"agent":%q,`, whose))["result"].(map[string]any)["items"].([]any)
 	}
 	items := list(founder)
-	if len(items) != 2 || items[0].(map[string]any)["text"] != "write in Korean (the owner, comment 7)" ||
-		items[1].(map[string]any)["text"] != "write in Korean (the owner, msg_abcdef1)" || items[0].(map[string]any)["created_by"] != worker { // local-ref-ok
+	if len(items) != 2 || items[0].(map[string]any)["text"] != "write in Korean" ||
+		items[1].(map[string]any)["text"] != "write in Korean" || items[0].(map[string]any)["created_by"] != worker {
 		t.Fatalf("the founder's lessons: %v", items)
+	}
+	stored, err := lessons.LiveLessons(d, founder)
+	if err != nil || len(stored) != 2 || stored[0].Text != "write in Korean" || stored[0].Said != "comment 7" ||
+		stored[1].Text != "write in Korean" || stored[1].Said != "msg_abcdef1" { // local-ref-ok
+		t.Fatalf("the text and citations in storage: %+v, %v", stored, err)
 	}
 	if len(list(worker)) != 0 {
 		t.Error("a lesson about the founder is kept as the agent's own")
@@ -122,6 +127,10 @@ func TestALessonAboutTheFounderCitesTheirWordsAndHasItsOwnCap(t *testing.T) {
 	}
 	if items := list(founder); len(items) != 1 || items[0].(map[string]any)["created_by"] != other {
 		t.Fatalf("after the merge: %v", items)
+	}
+	stored, err = lessons.LiveLessons(d, founder)
+	if err != nil || len(stored) != 1 || stored[0].Text != "write in Korean" || stored[0].Said != "comment 7" {
+		t.Fatalf("the merged text and citation in storage: %+v, %v", stored, err)
 	}
 	long := strings.Repeat("y", 460)
 	for i := 0; ; i++ {
@@ -166,11 +175,11 @@ func TestAPersonsRuleListsItsCountAndQuote(t *testing.T) {
 	}
 	for _, text := range []string{`Use flat rows. (said 18 times; "No cards.", comment 7)`, `Subtract. (said 3 times; "Keep it simple.", msg_abcdef1)`,
 		"by hand"} {
-		if _, err := db.AddLesson(d, founder, text, 4, "rules_fold"); err != nil {
+		if _, err := lessons.AddLesson(d, founder, text, 4, "rules_fold"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.AddLesson(d, worker, "Run the tests first.", 0, worker); err != nil {
+	if _, err := lessons.AddLesson(d, worker, "Run the tests first.", 0, worker); err != nil {
 		t.Fatal(err)
 	}
 	as := lessonCaller(t, d)

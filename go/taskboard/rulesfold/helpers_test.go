@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -67,12 +68,12 @@ func (a *answer) model(_ context.Context, prompt, _ string) ([]byte, error) {
 
 func rule(id int64, text string, count int, quote, ref string, merges ...int64) map[string]any {
 	return map[string]any{"id": id, "text": text, "count": count, "quote": quote, "quote_ref": ref, "refs": []string{ref},
-		"merges": merges}
+		"merges": merges, "for": []string{"all"}}
 }
 
-func live(t *testing.T, q db.Q) []db.Lesson {
+func live(t *testing.T, q db.Q) []lessons.Lesson {
 	t.Helper()
-	ls, err := db.LiveLessons(q, person)
+	ls, err := lessons.LiveLessons(q, person)
 	if err != nil {
 		t.Fatal(err)
 	}

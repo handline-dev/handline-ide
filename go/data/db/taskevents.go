@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 )
 
+// LessonKind is the task event a lesson add writes when it names a task.
+const LessonKind = "lesson"
+
 const (
 	eventCols    = "id, ts, agent, COALESCE(payload, '')"
 	taskEventSQL = "SELECT " + eventCols + " FROM events WHERE kind = ? AND " + eventTask + " = ? ORDER BY id"
