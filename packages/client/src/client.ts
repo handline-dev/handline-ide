@@ -10,11 +10,11 @@ import {
 } from '#src/protocol.ts';
 import { written, type Resumed, type Transport } from '#src/transport.ts';
 import { RpcError } from '#src/errors.ts';
-import { BytesChannel } from '#src/bytes-channel.ts';
-import { applyNotice, TerminalView } from '#src/terminal-view.ts';
+import { BytesChannel, paneKey } from '#src/bytes-channel.ts';
+import type { TerminalView } from '#src/terminal-view.ts';
+import { TextChannel } from '#src/text-channel.ts';
 import { Listeners, Served } from '#src/listeners.ts';
 import { emitKinded } from '#src/kinded.ts';
-import { attachLater, prependRows, snapshotOf } from '#src/text-attach.ts';
 import { belowFloor } from '#src/master.ts';
 import { SessionControl } from '#src/session-control.ts';
 import { RECONNECT, Tries, tryMsOf, type Backoff } from '#src/tries.ts';
@@ -57,14 +57,20 @@ export class DaemonClient extends SessionControl {
   private retryHandlers = new Listeners<string>();
   /** Why the newest reconnect try failed; null once a connection opens. */
   retryReason: string | null = null;
-  private views = new Map<string, TerminalView>();
+  private readonly text: TextChannel = new TextChannel({
+    call: (method, params) => this.call(method, params),
+    callNow: (method, params) => this.callNow(method, params),
+    connected: () => !this.closing && this.transport !== null,
+    open: () => !this.closing && this.state === 'open',
+    styled: () => !!this.hello?.capabilities.terminal_format?.includes('styled'),
+    reattachBytes: (key) => this.bytes.reattach(key),
+  });
   /** The terminal channel in format `bytes`, for a pane that renders the host's own escape codes. */
   readonly bytes = new BytesChannel(
     (m, p) => this.call(m, p),
     (m, p) => this.callNow(m, p),
-    (agent) => this.reattachText(agent),
+    (key) => this.text.reattach(key),
   );
-  private holders = new Map<string, number>(); // how many screens hold each agent's view
   private requestCounter = 0;
   private closing = false;
   private tries = 0; // each open counts one
@@ -163,7 +169,8 @@ export class DaemonClient extends SessionControl {
     this.retryReason = null;
     this.setState('open');
     for (const w of this.waitingForOpen.splice(0)) w.ok();
-    this.reattachViews();
+    this.text.reattachAll();
+    void this.bytes.reattachAll();
   }
 
   /** Ends the try in flight: its transport closed and its handshake calls failed. */
@@ -221,21 +228,6 @@ export class DaemonClient extends SessionControl {
     if (back) this.resumeHandlers.emit({ from, replayed: Boolean(r) && from !== undefined && !behind });
   }
 
-  /** Each held view attaches again on its own once the connection is open: one slow or refused (its agent's session is not up yet
-   *  after a restart) neither holds the connection's state nor takes it down, and is tried again by itself. */
-  private reattachViews(): void {
-    for (const v of this.views.values())
-      void this.attach(v, { connecting: true }).catch((e) => {
-        if (e instanceof RpcError && e.code === 'transport') return; // the connection itself went: the next open attaches again
-        attachLater(
-          () => this.attach(v),
-          () => !this.closing && this.views.get(v.agent) === v && this.state === 'open',
-          1000,
-        );
-      });
-    void this.bytes.reattachAll();
-  }
-
   private lost(t: Transport): void {
     if (t !== this.transport || this.closing) return;
     this.transport = null;
@@ -284,13 +276,17 @@ export class DaemonClient extends SessionControl {
     if (this.state !== 'open') await new Promise<void>((ok, fail) => this.waitingForOpen.push({ ok, fail }));
     let p: Record<string, unknown> = params;
     if (METHODS[method].write && p.request_id === undefined) {
-      p = { ...p, request_id: this.opts.newRequestId?.() ?? `${this.opts.client}-${Date.now().toString(36)}-${++this.requestCounter}` };
+      p = { ...p, request_id: this.newRequestId() };
     }
     return new Promise((resolve, reject) => {
       const entry: Pending = { id: this.nextId++, method, params: p, resolve: resolve as Pending['resolve'], reject };
       this.pending.set(entry.id, entry);
       this.transmit(entry);
     });
+  }
+
+  private newRequestId(): string {
+    return this.opts.newRequestId?.() ?? `${this.opts.client}-${Date.now().toString(36)}-${++this.requestCounter}`;
   }
 
   private callNow<M extends MethodName>(method: M, params: CallParams<M>): Promise<Methods[M]['result']> {
@@ -410,10 +406,7 @@ export class DaemonClient extends SessionControl {
       case 'holder':
       case 'marker': {
         if ((method === 'marker' || method === 'holder') && this.bytes.notice(method, params)) return; // the bytes attach owns this terminal, not the text one
-        const n = params as { terminal: string; seq: number };
-        const v = [...this.views.values()].find((x) => x.terminal === n.terminal);
-        if (v?.fits(n.seq)) applyNotice(v, method, params);
-        else if (v) void this.attach(v).catch(() => {}); // missed one: take a fresh frame
+        this.text.notice(method, params);
         break;
       }
       default: // a bytes attach's notices (output, snapshot, run, closed) go to its view
@@ -425,52 +418,30 @@ export class DaemonClient extends SessionControl {
   // ---- terminal channel ----
 
   /** Attaches a view that stays current, through reconnects, until every holder has detached. Holders share one view per agent. */
-  async attachTerminal(agent: string): Promise<TerminalView> {
-    const v = this.views.get(agent) ?? new TerminalView(agent);
-    this.views.set(agent, v);
-    this.holders.set(agent, (this.holders.get(agent) ?? 0) + 1);
-    try {
-      await this.attach(v);
-    } catch (e) {
-      this.release(agent);
-      throw e;
-    }
-    return v;
-  }
-  /** Lets go of one hold; the daemon is told to stop only when the last holder does. */
-  async detachTerminal(agent: string): Promise<void> {
-    const v = this.views.get(agent);
-    if (!v || !this.release(agent)) return;
-    await this.call('terminal.detach', { terminal: v.terminal });
-    await this.bytes.reattach(agent); // the daemon's detach drops every attach of the terminal, the bytes one too
-  }
-  /** After a bytes detach: the text view, if one is still held, attaches again. */
-  private async reattachText(agent: string): Promise<void> {
-    const v = this.views.get(agent);
-    if (v) await this.attach(v).catch(() => {});
-  }
-  /** Drops one hold; true when it was the last, and the view is gone. */
-  private release(agent: string): boolean {
-    const n = (this.holders.get(agent) ?? 1) - 1;
-    if (n > 0) {
-      this.holders.set(agent, n);
-      return false;
-    }
-    this.holders.delete(agent);
-    this.views.delete(agent);
-    return true;
-  }
-  /** `connecting`: the attach belongs to this connection and fails with it, instead of waiting to be resent on the next. */
-  private async attach(v: TerminalView, { connecting = this.state !== 'open' } = {}): Promise<void> {
-    const ask = (format: 'text' | 'styled') => {
-      const params = { agent: v.agent, format, history: 100 };
-      return connecting ? this.callNow('terminal.attach', params) : this.call('terminal.attach', params);
-    };
-    v.setSnapshot(await snapshotOf(ask, !!this.hello?.capabilities.terminal_format?.includes('styled')));
+  attachTerminal(agent: string): Promise<TerminalView> {
+    return this.text.open(agent);
   }
 
+  /** Watches a run or other pane by its terminal handle, with styled rows where supported. */
+  attachTerminalPane(handle: string): Promise<TerminalView> {
+    return this.text.open(paneKey(handle), handle);
+  }
+
+  /** Lets go of one hold; the daemon is told to stop only when the last holder does. */
+  detachTerminal(agent: string): Promise<void> {
+    return this.text.close(agent);
+  }
+  detachTerminalPane(handle: string): Promise<void> {
+    return this.text.close(paneKey(handle));
+  }
+
+  /** Sends input on the current connection only. A lost connection must never replay the person's keystrokes. */
+  async sendTerminalInput(terminal: string, text: string): Promise<Methods['terminal.input']['result']> {
+    if (this.state !== 'open' || !this.transport) throw new RpcError('transport', 'connection lost');
+    return this.callNow('terminal.input', { ...this.typedBytes(terminal, text, { enter: false }), request_id: this.newRequestId() });
+  }
   /** Fetches older scrollback into the view. Lines that scrolled off while attached arrive on a fresh attach. */
   async loadOlder(v: TerminalView, limit = 100): Promise<void> {
-    prependRows(v, await this.call('terminal.history', { terminal: v.terminal, before: v.historyFirst, limit, format: v.format }));
+    await this.text.loadOlder(v, limit);
   }
 }

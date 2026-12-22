@@ -27,6 +27,59 @@ test('the seeded run windows attach in bytes with their run: running, done, fail
   client.close();
 });
 
+test('a run pane streams styled rows to its holders, also after reconnect, and detaches when the last leaves', async (t) => {
+  const { daemon, client, net } = setup({ client: 'ios' });
+  t.after(() => client.close());
+  applySeeds(daemon, 'proposals');
+  await client.start();
+  const handle = daemon.script.proposals.find(914).run!.terminal!;
+  const [first, second] = await Promise.all([client.attachTerminalPane(handle), client.attachTerminalPane(handle)]);
+  assert.equal(first, second);
+  assert.equal(second.terminal, handle);
+  assert.equal(second.format, 'styled');
+  await client.detachTerminalPane(handle);
+  await client.sendTerminalInput(handle, '한글\r');
+  await until(() => second.lines().some((row) => row.text.includes('한글')), 'live frame');
+
+  net.down = true;
+  daemon.dropConnections();
+  await until(() => client.state === 'reconnecting');
+  await assert.rejects(client.sendTerminalInput(handle, 'not queued'), { code: 'transport' });
+  net.down = false;
+  await until(() => client.state === 'open');
+  await client.sendTerminalInput(handle, 'again\r');
+  await until(() => second.text().some((line) => line.includes('again')), 'frame after reconnect');
+  assert.ok(!second.text().some((line) => line.includes('not queued')));
+
+  await client.detachTerminalPane(handle);
+  await client.sendTerminalInput(handle, 'detached\r');
+  assert.ok(!second.text().some((line) => line.includes('detached')));
+});
+
+test('closing a run pane offline leaves its replacement attached after reconnect', async (t) => {
+  const { daemon, client, net } = setup({ client: 'ios' });
+  t.after(() => client.close());
+  applySeeds(daemon, 'proposals');
+  await client.start();
+  const handle = daemon.script.proposals.find(914).run!.terminal!;
+  await client.attachTerminalPane(handle);
+  net.down = true;
+  daemon.dropConnections();
+  await until(() => client.state === 'reconnecting');
+  const closed = client.detachTerminalPane(handle);
+  const opened = new Promise<Awaited<ReturnType<typeof client.attachTerminalPane>>>((resolve, reject) => {
+    const off = client.onState((state) => {
+      if (state !== 'open') return;
+      off();
+      void client.attachTerminalPane(handle).then(resolve, reject);
+    });
+  });
+  net.down = false;
+  const [, view] = await Promise.all([closed, opened]);
+  await client.sendTerminalInput(handle, 'replacement\r');
+  await until(() => view.text().some((line) => line.includes('replacement')), 'replacement remains attached');
+});
+
 test("a ! command's window is sent a run notice when its command ends, and an agent's terminal carries no run", async () => {
   const { daemon, client } = setup();
   await client.start();

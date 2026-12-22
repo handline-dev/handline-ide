@@ -22,9 +22,11 @@ export class TerminalView {
   holders: InputHolder[] = [];
   markers: Notifications['marker'][] = [];
   agent: string;
+  readonly pane?: string;
   private listeners = new Set<() => void>();
-  constructor(agent: string) {
+  constructor(agent: string, pane?: string) {
     this.agent = agent;
+    this.pane = pane;
   }
 
   subscribe(fn: () => void): () => void {
