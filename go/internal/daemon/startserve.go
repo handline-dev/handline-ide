@@ -179,7 +179,7 @@ func (d *Daemon) wireDevices() {
 	if cfg.Listen == "" {
 		return
 	}
-	d.dev = devices.NewProved(dbpkg.DeviceStore{DB: db}, protected.New(cfg.Home))
+	d.dev = devices.NewProved(dbpkg.DeviceStore{DB: db, ReplacedRegistration: d.unenrollRegistration}, protected.New(cfg.Home))
 	d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
 	d.dev.BeforeRevoke = func(device string) {
 		if node, err := d.nodeOfDevice(device); err == nil {

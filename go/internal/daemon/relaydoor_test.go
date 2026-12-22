@@ -133,6 +133,70 @@ func TestARevokedMachineIsRemovedOnceTheAccountServerAnswers(t *testing.T) {
 	}
 }
 
+func TestPairingAgainRemovesTheOldRelayRegistration(t *testing.T) {
+	for _, name := range []string{"registered", "unregistered"} {
+		t.Run(name, func(t *testing.T) {
+			daemon, accountServer := startSignedIn(t)
+			if _, err := daemon.startSignIn("browser-code", "verifier"); err != nil {
+				t.Fatal(err)
+			}
+			code, _ := pairCode(daemon.dev)
+			_, phone, err := redeem(daemon.dev, code, "phone", "ios", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var oldRegistration string
+			if name == "registered" {
+				key, err := accountsrv.StaticKey(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				const keepKey = false
+				registration, err := daemon.relayEnroll(phone, relay.EncodeKey(key.Public), keepKey)
+				if err != nil {
+					t.Fatal(err)
+				}
+				oldRegistration = registration["device"].(string)
+			}
+
+			deleted := make(chan struct{}, 1)
+			failCalls(accountServer, "DELETE /v1/devices/", func() bool {
+				// A removal call can be observed even if the account server rejects it.
+				select {
+				case deleted <- struct{}{}:
+				default:
+				}
+				return false
+			})
+			code, _ = pairCode(daemon.dev)
+			reply := askCall(t, dialNet(t, daemon), "device.redeem", map[string]any{
+				"code": code, "name": "phone", "kind": "ios", "replaces": phone.ID, "request_id": "pair-again",
+			})
+			if result, ok := reply["result"].(map[string]any); !ok || result["accepted"] != true || result["device"] == phone.ID {
+				t.Fatalf("pair again: %v", reply)
+			}
+			if paired, err := daemon.dev.Devices(); err != nil || slices.ContainsFunc(paired, func(device devices.Device) bool {
+				return device.ID == phone.ID
+			}) {
+				t.Fatalf("old local pairing survived: %v %v", paired, err)
+			}
+			if oldRegistration != "" {
+				waitTrue(t, "the old registration is still at the account server", hangWait, func() bool {
+					return !slices.ContainsFunc(accountServer.Devices(), func(device accounttest.Device) bool {
+						return device.ID == oldRegistration
+					})
+				})
+				return
+			}
+			select {
+			case <-deleted:
+				t.Fatal("the account server received a removal for an unregistered pairing")
+			case <-time.After(100 * time.Millisecond):
+			}
+		})
+	}
+}
+
 func TestADeviceCodeSignInOpensTheRelayDoor(t *testing.T) {
 	d, as := startSignedIn(t)
 	st, err := d.startSignIn("", "")

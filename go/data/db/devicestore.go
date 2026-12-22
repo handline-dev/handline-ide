@@ -12,7 +12,11 @@ import (
 
 // DeviceStore is devices.Store in the daemon's database: the devices table and, with it, the nodes rows of the machines they lend.
 // Revoking a device deletes its row, and its push token with it.
-type DeviceStore struct{ DB *sql.DB }
+type DeviceStore struct {
+	DB *sql.DB
+	// ReplacedRegistration is called after the write commits if it removed an account registration from the pairing.
+	ReplacedRegistration func(device, accountDevice string)
+}
 
 var (
 	_ devices.Store    = DeviceStore{}
@@ -56,22 +60,29 @@ func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) 
 			return false, err
 		}
 	}
-	// Only another plain device of the same person goes: a machine's (a nodes row, the master's own among them) never does, so this needs
-	// neither Manager.Revoke's own-machine guard nor its BeforeRevoke, which are about machines.
+	// Only another plain device of the same person goes: a machine's (a nodes row, the master's own among them) never does.
+	var accountDevice string
 	if replaces != "" && replaces != d.ID {
 		if _, err := tx.ExecContext(context.Background(), `UPDATE devices SET (notice_waiting, notice_replies) = (SELECT notice_waiting, notice_replies FROM devices WHERE id = ?)
 			WHERE id = ? AND EXISTS (SELECT 1 FROM devices WHERE id = ? AND person = ?)`, replaces, d.ID, replaces, person); err != nil {
 			return false, err
 		}
-		r, err := tx.Exec("DELETE FROM devices WHERE id = ? AND person = ? AND NOT EXISTS (SELECT 1 FROM nodes WHERE nodes.device = devices.id)",
-			replaces, person)
-		if err != nil {
+		err := tx.QueryRowContext(context.Background(), `DELETE FROM devices WHERE id = ? AND person = ?
+			AND NOT EXISTS (SELECT 1 FROM nodes WHERE nodes.device = devices.id)
+			RETURNING COALESCE(account_device, '')`, replaces, person).Scan(&accountDevice)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return false, err
 		}
-		n, _ := r.RowsAffected()
-		replaced = n > 0
+		replaced = err == nil
 	}
-	return replaced, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	// An invite rejoin can keep the same account registration under its new local pairing.
+	if accountDevice != "" && accountDevice != d.AccountDevice && s.ReplacedRegistration != nil {
+		s.ReplacedRegistration(replaces, accountDevice)
+	}
+	return replaced, nil
 }
 
 // devicePerson is the person key a device redeemed with that person's code is stored under: the owner's for "", devices.ErrNoPerson for a person

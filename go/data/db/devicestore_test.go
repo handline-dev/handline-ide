@@ -99,6 +99,23 @@ func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
 	}
 }
 
+func TestReplacementKeepsTheAccountRegistrationWhenReused(t *testing.T) {
+	store := DeviceStore{DB: storetest.Open(t), ReplacedRegistration: func(device, registration string) {
+		t.Errorf("registration %q of %q was sent for removal", registration, device)
+	}}
+	old := devices.Device{ID: "dev_old", Name: "phone", AccountDevice: "account-phone"}
+	if _, err := store.AddReplacing(old, "old-hash", ""); err != nil {
+		t.Fatal(err)
+	}
+	replacement := devices.Device{ID: "dev_new", Name: "phone", AccountDevice: old.AccountDevice}
+	if replaced, err := store.AddReplacing(replacement, "new-hash", old.ID); err != nil || !replaced {
+		t.Fatalf("replacement: %v %v", replaced, err)
+	}
+	if registration, err := AccountDevice(store.DB, replacement.ID); err != nil || registration != old.AccountDevice {
+		t.Fatalf("replacement registration: %q %v", registration, err)
+	}
+}
+
 // A token Apple no longer takes is dropped, but only while it is still the device's: one the device gave since stays.
 func TestDroppingAPushTokenSparesANewerOne(t *testing.T) {
 	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))

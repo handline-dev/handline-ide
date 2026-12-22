@@ -238,9 +238,15 @@ func (d *Daemon) relayKeys() []string {
 // unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires. It
 // tries until the device is removed, the daemon stops or this master leaves the cluster.
 func (d *Daemon) unenroll(device string) {
-	acct := d.accountDevice(device)
+	d.unenrollRegistration(device, d.accountDevice(device))
+}
+
+func (d *Daemon) unenrollRegistration(device, acct string) {
+	if acct == "" {
+		return
+	}
 	k, ok := accountsrv.Load(d.cfg.Home)
-	if acct == "" || !ok || !k.Owner {
+	if !ok || !k.Owner {
 		return
 	}
 	d.removeRelayRegistration(k, acct, device)
