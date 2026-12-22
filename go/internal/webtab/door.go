@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // DefaultBackWait is how long the page's door waits for the app on another machine to dial back.
@@ -242,6 +244,9 @@ func (t *Tabs) servePage(w http.ResponseWriter, r *http.Request) {
 		return
 	case tab.away:
 		reply(w, http.StatusServiceUnavailable, map[string]any{"error": tab.Machine + " does not answer"})
+		return
+	case !t.appDoorCanServe(tab.conn):
+		reply(w, http.StatusForbidden, map[string]any{"error": rpc.SameNetworkOnly})
 		return
 	}
 	base := fmt.Sprintf("127.0.0.1:%d/%s", port, m[1])

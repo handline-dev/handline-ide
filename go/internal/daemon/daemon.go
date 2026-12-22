@@ -565,7 +565,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 
 // readsEnv is the env of the reads every server serves, and of the status the daemon tells the status topic.
 func (d *Daemon) readsEnv() reads.Env {
-	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
+	renv := reads.Env{RelayPages: d.relayPagesAvailable, DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
 		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, MacApps: d.macApp, Tools: d.cfg.Tools, LoginNeedFor: d.cfg.LoginNeedFor}
 	if d.presence != nil {
@@ -651,7 +651,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	runs.Register(s, d.runs, d.leases.View)
 	schedules.Register(s, d.cfg.Home)
 	s.Register("connection.addresses", rpc.Method{Handler: d.connectionAddresses, Read: true})
-	s.SameNetworkOnly = sameNetworkOnly
+	s.SameNetworkOnly = d.sameNetworkOnly
 	d.registerSignIn(s)
 	stream.StampCursor(s, d.hub.Log)
 	return s

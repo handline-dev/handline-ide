@@ -52,7 +52,9 @@ func (t *Tabs) alive() time.Duration {
 func (t *Tabs) candidatesLocked() []*rpc.Conn {
 	out := make([]*rpc.Conn, 0, len(t.hosts))
 	for c := range t.hosts {
-		out = append(out, c)
+		if t.appDoorCanServe(c) {
+			out = append(out, c)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := t.hosts[out[i]], t.hosts[out[j]]
@@ -136,15 +138,15 @@ func (t *Tabs) retellLocked(id string) {
 	if t.taken[id] && t.holders[id] != "" {
 		t.tellTabLocked(id, "webtab_holder", map[string]any{"tab": id, "name": t.holders[id]})
 	}
-	if w := t.watches[a]; w != nil && w.tab == id {
+	if w := t.watches[a]; w != nil && w.tab == id && t.screenServedLocked(id) {
 		t.tellTabLocked(id, "webtab_watch", map[string]any{"tab": id, "on": true})
 	}
 }
 
-// servedLocked says whether tab id is on an app that serves now and has not gone away; under mu.
-func (t *Tabs) servedLocked(id string) bool {
+// screenServedLocked reports whether the tab's app can serve a live screen. The caller holds mu.
+func (t *Tabs) screenServedLocked(id string) bool {
 	tab, ok := t.tabs[id]
-	return ok && !tab.away && t.hosts[tab.conn] != nil
+	return ok && !tab.away && t.hosts[tab.conn] != nil && tab.conn.Door != rpc.RelayDoor
 }
 
 func (t *Tabs) serve(c *rpc.Conn, p map[string]any) (any, error) {

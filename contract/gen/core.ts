@@ -221,6 +221,8 @@ export type DaemonStatus = {
     /** Whether its accounts together run out within the week ahead: whether its by_vendor[].future reaches 0. */
     short: boolean;
   }[];
+  /** The master can currently carry agent pages and ports over the relay. Absent or false means they require a direct connection. */
+  relay_pages?: boolean;
   /** Absent on a daemon that does not serve it. */
   keep_awake?: DaemonKeepAwake;
   /** The machine this daemon runs on. Absent on a daemon that does not serve it. */

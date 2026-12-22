@@ -23,6 +23,7 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,6 +34,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent"
@@ -580,8 +583,8 @@ func Leave(home, next string) error {
 	return joined.Forget(home)
 }
 
-// sameNetworkOnly is what a runner linked over the relay refuses its master: a live screen and an agent's web page, which never cross it.
-var sameNetworkOnly = map[string]bool{"runner.screen.attach": true, "runner.screen.input": true, "runner.port.open": true}
+// sameNetworkOnly is what a runner linked over the relay refuses its master: a live screen.
+var sameNetworkOnly = map[string]bool{"runner.screen.attach": true, "runner.screen.input": true}
 
 // AskPlaceEvery is how often a runner with no place on the relay asks its master for one.
 const AskPlaceEvery = time.Minute
@@ -698,6 +701,10 @@ func (r *Runner) linkOnce() (up bool, err error) {
 			return r.attach(p, l.Notify)
 		case "runner.chat.read":
 			return r.chatRead(p, l.Notify)
+		case "runner.port.open":
+			return r.portOpen(p, func(path string, header http.Header) (*websocket.Conn, error) {
+				return r.dialDoorOn(onPath, relayed, path, header)
+			})
 		case "runner.lent.run":
 			return r.lentRun(p, l.Notify, l)
 		}
@@ -955,8 +962,6 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.promoteAsked()
 	case "runner.set_aside":
 		return r.setAside(p)
-	case "runner.port.open":
-		return r.portOpen(p)
 	case "runner.lent.have":
 		return r.lentHave(p)
 	case "runner.lent.put":

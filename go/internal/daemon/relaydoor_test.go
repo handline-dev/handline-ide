@@ -261,7 +261,7 @@ func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 	if r := c.ask(`{"jsonrpc":"2.0","id":3,"method":"devices.list","params":{}}`); r["result"] == nil {
 		t.Fatalf("text over the relay: %v", r)
 	}
-	if _, err := hlclient.DialRelayDoor(home, "/port?node=n&port=1", nil); err == nil || !strings.Contains(err.Error(), "bad handshake") {
+	if _, err := hlclient.DialRelayDoor(home, "/port?node=n&port=1", nil); err == nil || err.Error() != "cannot reach the main computer over the relay: same network only" {
 		t.Fatalf("an agent's web page over the relay: %v", err)
 	}
 	for _, p := range as.Relay.Seen() {

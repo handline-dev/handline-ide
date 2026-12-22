@@ -160,8 +160,11 @@ func (t *Tabs) master() string {
 	return "the main computer"
 }
 
-// app refuses anyone but an app of the owner's: the one on this machine, or one on another of the owner's devices over a direct door. An
-// agent must not end its own pause, another person's device serves no page to this cluster, and a page's messages never cross the relay.
+func (t *Tabs) appDoorCanServe(c *rpc.Conn) bool {
+	return c.Door != rpc.RelayDoor || t.Hooks.RelayPages != nil && t.Hooks.RelayPages()
+}
+
+// app admits the local app or an app on another of the owner's devices over a door that can carry pages.
 func (t *Tabs) app(c *rpc.Conn) error {
 	if c.Caller.Kind == "agent" {
 		return rpc.Refused("only the app's window calls this", "role", "")
@@ -169,7 +172,7 @@ func (t *Tabs) app(c *rpc.Conn) error {
 	if c.Server().Transport == "local" {
 		return nil
 	}
-	if c.Door == rpc.RelayDoor {
+	if !t.appDoorCanServe(c) {
 		return rpc.Refused(rpc.SameNetworkOnly, "relay", "")
 	}
 	owner := ""

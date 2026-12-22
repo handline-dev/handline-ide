@@ -49,9 +49,13 @@ func envelope(raw []byte) (method, id string) {
 
 // liveScreen is the screen methods of a live screen: its frames, input and hold. The others (a shot, a picture, the list) cross the relay.
 var liveScreen = map[string]bool{"screen.attach": true, "screen.detach": true, "screen.input": true, "screen.take": true,
-	"screen.release": true, "screen.close": true, "screen.act": true, "screen.status": true, "screen_frame": true}
+	"screen.release": true, "screen.close": true, "screen.act": true, "screen.status": true, "screen_frame": true,
+	"webtab.frame": true, "webtab.passkey": true}
 
-// ScreenMethod is whether a method is a live screen's (liveScreen) or the desktop app's web tabs' (webtab.*): what never crosses the relay.
+// LiveScreenMethod reports whether a method carries a live screen or controls it.
+func LiveScreenMethod(method string) bool { return liveScreen[method] }
+
+// ScreenMethod reports whether a method belongs to live screens or web tabs.
 func ScreenMethod(m string) bool {
 	return liveScreen[m] || strings.HasPrefix(m, "webtab.")
 }

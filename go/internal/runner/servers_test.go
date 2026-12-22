@@ -92,15 +92,15 @@ func TestPortOpenRefusesAPortNoAgentServes(t *testing.T) {
 			}
 		}
 	}()
-	_, err = r.serve("runner.port.open", map[string]any{"id": "x", "port": json.Number("3001"), "machine": "Studio"})
+	_, err = r.portOpen(map[string]any{"id": "x", "port": json.Number("3001"), "machine": "Studio"}, r.dialDoor)
 	var e *rpc.Error
 	if !errors.As(err, &e) || e.Code != "not_found" || !strings.Contains(e.Message, "port 3001 on Studio") {
 		t.Fatalf("another home's port: %v", err)
 	}
-	if _, err := r.serve("runner.port.open", map[string]any{"port": json.Number("3001")}); err == nil {
+	if _, err := r.portOpen(map[string]any{"port": json.Number("3001")}, r.dialDoor); err == nil {
 		t.Fatal("no id was taken")
 	}
-	if _, err := r.serve("runner.port.open", map[string]any{"id": "x", "port": json.Number("3001")}); err == nil ||
+	if _, err := r.portOpen(map[string]any{"id": "x", "port": json.Number("3001")}, r.dialDoor); err == nil ||
 		!strings.Contains(err.Error(), "machine is the runner's own name") {
 		t.Fatalf("a call naming no machine was served: %v", err)
 	}

@@ -50,7 +50,7 @@ func keypair(t *testing.T) Keypair {
 func master(t *testing.T, r *fakeRelay, device string, key Keypair) (stop func()) {
 	ln := NewListener()
 	quit := make(chan struct{})
-	go Keep(r.srv.URL, renewing(device+":owner"), key, ln, quit, t.Logf)
+	go Keep(r.srv.URL, renewing(device+":owner"), key, ln, quit, t.Logf, nil)
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -173,7 +173,7 @@ func TestAMastersDroppedFrameLeavesAStreamItHasNotAnswered(t *testing.T) {
 	ln := NewListener()
 	quit := make(chan struct{})
 	t.Cleanup(func() { close(quit); ln.Close() })
-	go Keep(r.srv.URL, renewing("m1:owner"), mk, ln, quit, t.Logf)
+	go Keep(r.srv.URL, renewing("m1:owner"), mk, ln, quit, t.Logf, nil)
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -215,7 +215,7 @@ func TestHTTPAndAWebSocketRunOverTheRelay(t *testing.T) {
 	ln := NewListener()
 	quit := make(chan struct{})
 	t.Cleanup(func() { close(quit); ln.Close() })
-	go Keep(r.srv.URL, renewing("m1:owner"), mk, ln, quit, t.Logf)
+	go Keep(r.srv.URL, renewing("m1:owner"), mk, ln, quit, t.Logf, nil)
 	up := websocket.Upgrader{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/hi", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "hello over the relay") })

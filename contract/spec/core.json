@@ -1949,6 +1949,10 @@
        ]
       }
      },
+     "relay_pages": {
+      "type": "boolean",
+      "description": "The master can currently carry agent pages and ports over the relay. Absent or false means they require a direct connection."
+     },
      "keep_awake": {
       "$ref": "#/components/schemas/DaemonKeepAwake",
       "description": "Absent on a daemon that does not serve it."

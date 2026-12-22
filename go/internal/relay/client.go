@@ -122,22 +122,33 @@ func (l *Listener) Addr() net.Addr { return Addr{Device: "relay"} }
 
 // Keep holds this owner machine on the relay for ln until stop closes: it connects with a token from token, answers the devices that
 // dial it, and connects again when the link ends, after a wait that grows while it keeps failing. token(true) is asked once the relay
-// said the last token expired, so one kept by a skewed clock is not given again. log says why a link ended or could not be made.
-func Keep(base string, token func(expired bool) (string, error), key Keypair, ln *Listener, stop <-chan struct{}, log func(string, ...any)) {
+// said the last token expired, so one kept by a skewed clock is not given again. connected, when set, sees the accepted token before
+// serving and returns the cleanup for that link. log says why a link ended or could not be made.
+func Keep(base string, token func(expired bool) (string, error), key Keypair, ln *Listener, stop <-chan struct{}, log func(string, ...any), connected func(string) func()) {
 	wait, renew := time.Second, false
 	for {
-		l, err := connect(base, func() (string, error) { return token(renew) })
+		tok, err := token(renew)
+		var l *Link
+		if err == nil {
+			l, err = Dial(base, tok)
+		}
 		renew = false
 		if err == nil {
+			disconnect := func() {}
+			if connected != nil {
+				disconnect = connected(tok)
+			}
 			ep := NewEndpoint(key, ln.take)
 			ep.Serve(l)
 			up := time.Now()
 			select {
 			case <-stop:
+				disconnect()
 				l.Close()
 				return
 			case <-l.Done():
 			}
+			disconnect()
 			err = l.Err()
 			if time.Since(up) > time.Minute {
 				wait = time.Second
@@ -154,12 +165,4 @@ func Keep(base string, token func(expired bool) (string, error), key Keypair, ln
 		}
 		wait = min(wait*2, time.Minute)
 	}
-}
-
-func connect(base string, token func() (string, error)) (*Link, error) {
-	tok, err := token()
-	if err != nil {
-		return nil, err
-	}
-	return Dial(base, tok)
 }

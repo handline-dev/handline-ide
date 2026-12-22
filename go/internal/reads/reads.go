@@ -34,6 +34,7 @@ const (
 
 // Env is what the methods read: the open database, the handline home, when this daemon started.
 type Env struct {
+	RelayPages func() bool
 	// AgentAway is why agent's work cannot go on while its machine cannot run it, in words of that machine ("MacBook Air is offline
 	// since 00:54"), "" when nothing does; nil is never.
 	AgentAway func(agent string) string

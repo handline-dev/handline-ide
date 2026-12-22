@@ -26,7 +26,7 @@ type PageRefused struct {
 func (e *PageRefused) Error() string { return e.Msg }
 
 // ForRunner is the endpoint on this machine of the page whose endpoint token is token, for the runner node: only a tab whose user runs on
-// that node, over a direct door, and is given it in full (not still being given, nor its app away).
+// that node, over a link that can carry pages, and is given it in full (not still being given, nor its app away).
 func (t *Tabs) ForRunner(token, node string) (string, error) {
 	if node == "" || !tokenPath.MatchString("/"+token) {
 		return "", &PageRefused{http.StatusNotFound, "no such page"}

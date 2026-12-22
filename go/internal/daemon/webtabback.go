@@ -43,7 +43,7 @@ func (n *netDoors) backWebTab(l *networkListener, up *websocket.Upgrader, w http
 		return
 	}
 	closeWS := portpipe.Closer(ws)
-	leave, ok := n.holdPort(l, ws, token, closeWS)
+	leave, ok := n.holdPort(l, r.Context(), ws, token, closeWS)
 	if !ok {
 		closeWS()
 		back.Deliver(nil)
@@ -76,7 +76,7 @@ func (n *netDoors) runnerWebTab(l *networkListener, up *websocket.Upgrader, w ht
 		return
 	}
 	closeBoth := portpipe.Closer(ws, page)
-	leave, ok := n.holdPort(l, ws, token, closeBoth)
+	leave, ok := n.holdPort(l, r.Context(), ws, token, closeBoth)
 	if !ok {
 		closeBoth()
 		return

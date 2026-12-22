@@ -3,6 +3,7 @@
 package relaytest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -70,8 +71,26 @@ func (r *Relay) Kick(device string) {
 	}
 }
 
+// testPeer also accepts the account server fixture's v1-shaped page token.
+func testPeer(token string) (string, string) {
+	version, body, _ := strings.Cut(token, ".")
+	if version == "v1" {
+		payload, _, _ := strings.Cut(body, ".")
+		raw, err := base64.RawURLEncoding.DecodeString(payload)
+		var peer struct {
+			Device string `json:"device"`
+			Role   string `json:"role"`
+		}
+		if err == nil && json.Unmarshal(raw, &peer) == nil {
+			return peer.Device, peer.Role
+		}
+	}
+	device, role, _ := strings.Cut(token, ":")
+	return device, role
+}
+
 func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	device, role, _ := strings.Cut(req.URL.Query().Get("token"), ":")
+	device, role := testPeer(req.URL.Query().Get("token"))
 	if device == "" || role == "" {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 		return

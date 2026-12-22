@@ -29,10 +29,11 @@ import (
 // networkListener is one network door: the same JSON-RPC over a WebSocket on one IP, TLS or plain (a Tailscale address), closed to
 // every caller a device token has not opened (see rpc.NetGate), and /port to the agents' servers (port.go).
 type networkListener struct {
-	ln   net.Listener
-	srv  *http.Server
-	src  *certSource // the daemon's own certificate; nil on a plain door
-	spec doorSpec
+	ln    net.Listener
+	srv   *http.Server
+	src   *certSource // the daemon's own certificate; nil on a plain door
+	spec  doorSpec
+	pages *relayPages // the paid page grant on the relay door only
 
 	mu    sync.Mutex
 	conns map[net.Conn]struct{} // the WebSockets open through this door, which closing it ends

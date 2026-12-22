@@ -28,7 +28,7 @@ func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func(), p
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tab := t.mineLocked(agent)
-	if tab == "" || !t.servedLocked(tab) {
+	if tab == "" || !t.screenServedLocked(tab) {
 		return nil, screenpipe.ErrNotOpen
 	}
 	if old := t.watches[agent]; old != nil {
@@ -50,7 +50,7 @@ func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func(), p
 // endWatchesLocked ends each watch whose tab is no longer its agent's or whose app is gone; under mu, the ends told off it.
 func (t *Tabs) endWatchesLocked() {
 	for agent, w := range t.watches {
-		if t.servedLocked(w.tab) && t.users[w.tab] == agent {
+		if t.screenServedLocked(w.tab) && t.users[w.tab] == agent {
 			continue
 		}
 		delete(t.watches, agent)
@@ -77,7 +77,7 @@ func (t *Tabs) Input(agent string, ev screenpipe.Input) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tab := t.mineLocked(agent)
-	if tab == "" || !t.servedLocked(tab) {
+	if tab == "" || !t.screenServedLocked(tab) {
 		return screenpipe.ErrNotOpen
 	}
 	if err := canMove(t.tabs[tab], ev); err != nil {

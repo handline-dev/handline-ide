@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/handline/handline/go/internal/portpipe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -14,7 +16,7 @@ import (
 // portOpen is runner.port.open {id, port, machine}: the master's /port asks for port on this machine, by the name it knows it by. Only a server one of this home's agents
 // listens on opens; it is dialled before the answer, and then the master's door is dialled back at /port?back=<id> with this machine's
 // device token, which carries the connection until either end closes or the runner stops.
-func (r *Runner) portOpen(p map[string]any) (any, error) {
+func (r *Runner) portOpen(p map[string]any, dial func(string, http.Header) (*websocket.Conn, error)) (any, error) {
 	id, _ := p["id"].(string)
 	port, ok := rpc.AsInt(p["port"])
 	if id == "" || !ok || port < 1 || port > 65535 {
@@ -37,7 +39,7 @@ func (r *Runner) portOpen(p map[string]any) (any, error) {
 	}
 	m := r.master()
 	go func() {
-		ws, err := r.dialDoor("/port?back="+url.QueryEscape(id), http.Header{"Authorization": {"Bearer " + m.Token}})
+		ws, err := dial("/port?back="+url.QueryEscape(id), http.Header{"Authorization": {"Bearer " + m.Token}})
 		if err != nil {
 			tcp.Close()
 			r.cfg.Log("runner: port %d: the back-dial failed: %v", port, err)

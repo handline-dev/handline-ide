@@ -100,6 +100,10 @@ func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.
 		http.Error(w, name+" is offline", http.StatusServiceUnavailable)
 		return
 	}
+	if !n.d.nodes.Direct(node) && !n.d.relayPagesAvailable() {
+		http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
+		return
+	}
 	backs := &n.d.backs
 	id, wait := backs.add(node)
 	if _, err := n.d.nodes.Call(node, "runner.port.open", map[string]any{"id": id, "port": port, "machine": name}); err != nil {
@@ -134,7 +138,7 @@ func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.
 	}
 	closeBoth := portpipe.Closer(ws, back)
 	defer closeBoth()
-	if leave, ok := n.holdPort(l, ws, token, closeBoth); ok {
+	if leave, ok := n.holdPort(l, r.Context(), ws, token, closeBoth); ok {
 		defer leave()
 		portpipe.Join(ws, back, closeBoth, n.d.traffic.Pipe(n.d.portDevice(token)), n.d.traffic.Pipe(traffic.Computer))
 	}
@@ -158,7 +162,7 @@ func (n *netDoors) backPort(l *networkListener, up *websocket.Upgrader, w http.R
 		return
 	}
 	closeWS := portpipe.Closer(ws)
-	leave, ok := n.holdPort(l, ws, token, closeWS)
+	leave, ok := n.holdPort(l, r.Context(), ws, token, closeWS)
 	if !ok {
 		closeWS()
 		wait.got <- nil

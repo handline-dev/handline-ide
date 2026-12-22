@@ -336,7 +336,7 @@ func TestPortRefusedAfterTheUpgradeClosesNormally(t *testing.T) {
 			}
 			closeWS := portpipe.Closer(ws)
 			defer closeWS()
-			_, ok := d.net.holdPort(c.l, ws, c.token, closeWS)
+			_, ok := d.net.holdPort(c.l, r.Context(), ws, c.token, closeWS)
 			held <- ok
 		}))
 		ws, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), nil)

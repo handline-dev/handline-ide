@@ -59,6 +59,9 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 		"keep_awake":    e.KeepAwakeView(),
 		"weeks":         weeks,
 	}
+	if e.RelayPages != nil {
+		out["relay_pages"] = e.RelayPages()
+	}
 	if e.Claude != "" { // as missing_tools: a daemon that runs no agent side has no vendor to pick
 		vendors := e.vendors()
 		missing := e.missingTools(vendors)

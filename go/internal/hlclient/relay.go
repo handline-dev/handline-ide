@@ -97,10 +97,7 @@ func dialOver(d *relay.Dialer, path string, header http.Header) (*websocket.Conn
 	defer cancel()
 	wd := websocket.Dialer{NetDialContext: d.DialContext, HandshakeTimeout: RelayWait}
 	ws, resp, err := wd.DialContext(ctx, "ws://master"+path, header)
-	if resp != nil && resp.Body != nil {
-		resp.Body.Close()
-	}
-	if err != nil {
+	if err = refusedBy(resp, err); err != nil {
 		return nil, fmt.Errorf("cannot reach the main computer over the relay: %w", err)
 	}
 	return ws, nil

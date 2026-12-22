@@ -10,17 +10,17 @@ import (
 	"github.com/handline/handline/go/internal/reads"
 )
 
-// healthEvery is how often the daemon looks at DaemonStatus.health, keep_awake and weeks, so status.changed is told within 10 s
-// of a change of any: the load, the account waits, the usage, config.yaml and the sleep lock change with no write the daemon makes.
+// healthEvery is the cadence for status fields that may change between daemon writes.
 const healthEvery = 5 * time.Second
 
-// healthWatch is the health and keep_awake the status topic was last told. mu is held from the read to the append, so two tellers
+// healthWatch keeps the values the status topic was last told. mu is held from the read to the append, so two tellers
 // cannot leave an older status last.
 type healthWatch struct {
-	mu    sync.Mutex
-	told  reads.Health
-	awake map[string]any
-	weeks []reads.VendorWeek
+	mu         sync.Mutex
+	told       reads.Health
+	awake      map[string]any
+	weeks      []reads.VendorWeek
+	relayPages bool
 }
 
 // healthLoop looks at health every healthEvery (Config.HealthEvery) until the daemon closes.
@@ -42,26 +42,26 @@ func (d *Daemon) healthLoop() {
 	}
 }
 
-// checkHealth tells status.changed when health's level or text, keep_awake or weeks is not what the topic was last told; it says whether it
-// told. Only those are read until there is something to tell.
+// checkHealth tells status.changed when a watched field changes. It reports whether it told.
 func (d *Daemon) checkHealth() bool { return d.tell(false) }
 
 // statusChanged tells the status topic daemon.status as it stands.
 func (d *Daemon) statusChanged() { d.tell(true) }
 
-// seedHealth keeps the health, keep_awake and weeks a client reads at the start as told, so the first check tells only a change.
+// seedHealth keeps the starting values as told, so the first check tells only a change.
 func (d *Daemon) seedHealth() {
 	renv := d.readsEnv()
 	d.health.mu.Lock()
 	defer d.health.mu.Unlock()
 	d.health.awake = renv.KeepAwakeView()
+	d.health.relayPages = d.relayPagesAvailable()
 	d.health.weeks = renv.VendorWeeks(time.Now().Unix())
 	if h, err := renv.Health(); err == nil {
 		d.health.told = h
 	}
 }
 
-// tell tells status.changed, always or only when health's level or text, keep_awake or weeks moved, and keeps what it told once it is appended.
+// tell publishes the current status if forced or a watched field changed, and keeps the published values.
 func (d *Daemon) tell(always bool) bool {
 	d.health.mu.Lock()
 	defer d.health.mu.Unlock()
@@ -69,7 +69,7 @@ func (d *Daemon) tell(always bool) bool {
 	if !always {
 		h, err := renv.Health()
 		if err != nil || h.Level == d.health.told.Level && h.Text == d.health.told.Text && maps.Equal(renv.KeepAwakeView(), d.health.awake) &&
-			slices.Equal(renv.VendorWeeks(time.Now().Unix()), d.health.weeks) {
+			slices.Equal(renv.VendorWeeks(time.Now().Unix()), d.health.weeks) && d.relayPagesAvailable() == d.health.relayPages {
 			return false
 		}
 	}
@@ -83,6 +83,7 @@ func (d *Daemon) tell(always bool) bool {
 		return false
 	}
 	d.health.told = h
+	d.health.relayPages, _ = st["relay_pages"].(bool)
 	d.health.awake, _ = st["keep_awake"].(map[string]any)
 	d.health.weeks, _ = st["weeks"].([]reads.VendorWeek)
 	return true

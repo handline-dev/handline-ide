@@ -112,13 +112,14 @@ func (d *Daemon) wireTerminals() {
 	d.presence.Phone = d.phoneDevice
 	d.screens = d.screenHub()
 	d.webtabs.Hooks = webtab.Hooks{
-		Log: d.cfg.Log,
+		RelayPages: d.relayPagesAvailable,
+		Log:        d.cfg.Log,
 		Runner: func(agent string) (string, bool) {
 			if d.screens.Node == nil {
 				return "", false
 			}
 			node := d.screens.Node(agent)
-			return node, node != "" && d.nodes.Direct(node)
+			return node, node != "" && (d.nodes.Direct(node) || d.nodes.IsLinked(node) && d.relayPagesAvailable())
 		},
 		Hold: func(agent, name string) { d.screens.HoldTab(agent, name) },
 		Continue: func(agent, endpoint string) error {

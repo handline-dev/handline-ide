@@ -14,9 +14,11 @@ import (
 
 // Hooks are what the tabs need of the rest of the daemon; a nil one does nothing.
 type Hooks struct {
-	// Runner is the node an agent runs on, "" for this machine, and whether that runner's link reaches this one over a direct door. A
-	// page never crosses the relay: an agent on a runner linked only over it is given no web tab, and uses its own browser.
-	Runner func(agent string) (node string, direct bool)
+	// RelayPages is whether this master can currently serve web tabs over the relay.
+	RelayPages func() bool
+	// Runner is the node an agent runs on, "" for this machine, and whether its link can carry a page. A runner
+	// with a link that cannot carry pages uses its own browser.
+	Runner func(agent string) (node string, pages bool)
 	// Hold pauses the agent's page for the person named. Continue gives it back once the password fields they typed into on the page
 	// at endpoint are emptied; Unhold gives it back with nothing to empty, the agent having left the tab.
 	// These three are the hold of the web tab alone: a hold of the agent's own browser is another, which none of them ends.
@@ -53,13 +55,13 @@ func notFound(tab string) error {
 	return nf
 }
 
-// runsOn is the node agent runs on, "" for this machine; relayed says that runner reaches this one over the relay only.
+// runsOn is the node agent runs on, "" for this machine; relayed says that runner cannot carry pages.
 func (t *Tabs) runsOn(agent string) (node string, relayed bool) {
 	if t.Hooks.Runner == nil {
 		return "", false
 	}
-	node, direct := t.Hooks.Runner(agent)
-	return node, node != "" && !direct
+	node, pages := t.Hooks.Runner(agent)
+	return node, node != "" && !pages
 }
 
 // own is the calling agent, refused for anyone else: these are an agent's own calls. A person's seat is refused as when no app serves tabs.
@@ -375,7 +377,7 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 	t.mu.Lock()
 	cur, here := t.tabs[old], t.hereLocked()
 	host := t.hosts[cur.conn]
-	if has && !cur.away && (here == nil || here == cur.conn) { // where the person is, or nobody has said where that is
+	if has && !cur.away && t.appDoorCanServe(cur.conn) && (here == nil || here == cur.conn) { // where the person is, or nobody has said where that is
 		t.mu.Unlock()
 		if address == blank || host == nil || !host.readies {
 			return t.given(agent, old, endpoint)
@@ -560,7 +562,7 @@ func (t *Tabs) opened(c, conn *rpc.Conn, got chan string, wait time.Duration) (s
 	deadline := time.After(wait)
 	for {
 		t.mu.Lock()
-		ch, served := t.changed, t.hosts[conn] != nil
+		ch, served := t.changed, t.hosts[conn] != nil && t.appDoorCanServe(conn)
 		t.mu.Unlock()
 		if !served {
 			return "", refusedState("the app stopped serving web tabs")

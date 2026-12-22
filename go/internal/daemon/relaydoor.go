@@ -18,8 +18,8 @@ import (
 )
 
 // relayDoor is the master's door on the relay: the devices that cannot reach a door of it directly dial it there, end to end
-// encrypted (docs/relay.md, Between devices). It serves /rpc as every door does, its connections marked rpc.RelayDoor, so only text
-// crosses it: live screens are refused (rpc.Server.SameNetworkOnly) and so are the agents' web pages.
+// encrypted (docs/relay.md, Between devices). It serves /rpc as every door does, its connections marked rpc.RelayDoor.
+// Pages use the same connection while the owner token permits them. Live screens are refused.
 type relayDoor struct {
 	l      *networkListener
 	direct *directDoor // the direct paths found through it
@@ -46,16 +46,12 @@ func (n *netDoors) startRelay() {
 		return
 	}
 	ln := relay.NewListener()
-	l := &networkListener{ln: ln, conns: map[net.Conn]struct{}{}}
+	l := &networkListener{ln: ln, conns: map[net.Conn]struct{}{}, pages: &relayPages{}}
 	up := websocket.Upgrader{CheckOrigin: n.pageOrigin}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, rpc.RelayDoor))
-	for _, path := range []string{"/port", "/webtab"} {
-		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
-			n.cfg.Log("relay: a dial of %s was refused: the relay carries no web page or port", path)
-			http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
-		})
-	}
+	mux.HandleFunc("/port", l.pages.serve(func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) }))
+	mux.HandleFunc("/webtab", l.pages.serve(func(w http.ResponseWriter, r *http.Request) { n.backWebTab(l, &up, w, r) }))
 	direct := n.openDirect()
 	mux.HandleFunc("/direct", n.serveDirect(direct))
 	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
@@ -64,7 +60,7 @@ func (n *netDoors) startRelay() {
 	kept := make(chan struct{})
 	go func() {
 		defer close(kept)
-		relay.Keep(k.Server, tokens.Fresh, key, ln, stop, n.cfg.Log)
+		relay.Keep(k.Server, tokens.Fresh, key, ln, stop, n.cfg.Log, l.pages.connected)
 	}()
 	go func() { _ = l.srv.Serve(ln) }()
 	n.relay = &relayDoor{l: l, direct: direct, stop: stop, kept: kept}
@@ -84,6 +80,7 @@ func (n *netDoors) stopRelayLocked() {
 	}
 	r := n.relay
 	n.relay = nil
+	r.l.pages.stop()
 	close(r.stop)
 	r.direct.close()
 	// Its connections close once the link is gone, so none waits on a relay that does not take a write; and not under n.mu.
@@ -93,8 +90,19 @@ func (n *netDoors) stopRelayLocked() {
 	}()
 }
 
-// sameNetworkOnly is what a connection through the relay is refused: the live screens and the web tabs.
-func sameNetworkOnly(method string) bool { return traffic.ScreenMethod(method) }
+// sameNetworkOnly keeps live screens off the relay and web tab RPC on the same gate as its streams.
+func (d *Daemon) sameNetworkOnly(method string) bool {
+	return traffic.LiveScreenMethod(method) || traffic.ScreenMethod(method) && !d.relayPagesAvailable()
+}
+
+func (d *Daemon) relayPagesAvailable() bool {
+	if d.net == nil {
+		return false
+	}
+	d.net.mu.Lock()
+	defer d.net.mu.Unlock()
+	return d.net.relay != nil && d.net.relay.l.pages.current() != nil
+}
 
 // wireRelay has pairing and joining carry the relay while this master is signed in.
 func (d *Daemon) wireRelay() {

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -56,7 +57,7 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 	}
 	closeBoth := portpipe.Closer(ws, tcp)
 	defer closeBoth()
-	if leave, ok := n.holdPort(l, ws, token, closeBoth); ok {
+	if leave, ok := n.holdPort(l, r.Context(), ws, token, closeBoth); ok {
 		defer leave()
 		portpipe.Splice(ws, tcp, closeBoth, n.d.traffic.Pipe(n.d.portDevice(token)))
 	}
@@ -87,7 +88,27 @@ func (n *netDoors) deviceToken(w http.ResponseWriter, r *http.Request) (string, 
 // holdPort counts ws among the door's connections and binds it to token's device, whose revocation then calls closeBoth; leave undoes
 // it. false when the daemon is closing or the device was revoked since the check, ws then closed with a normal close frame first:
 // untrack closes the bare connection, which would cut that frame off.
-func (n *netDoors) holdPort(l *networkListener, ws *websocket.Conn, token string, closeBoth func()) (leave func(), ok bool) {
+func (n *netDoors) holdPort(l *networkListener, ctx context.Context, ws *websocket.Conn, token string, closeBoth func()) (leave func(), ok bool) {
+	stop := func() bool { return false }
+	if grant, ok := ctx.Value(relayPagesKey{}).(context.Context); ok {
+		if grant.Err() != nil {
+			closeBoth()
+			return nil, false
+		}
+		stop = context.AfterFunc(grant, closeBoth)
+	}
+	release, ok := n.bindPort(l, ws, token, closeBoth)
+	if !ok {
+		stop()
+		return nil, false
+	}
+	return func() {
+		stop()
+		release()
+	}, true
+}
+
+func (n *netDoors) bindPort(l *networkListener, ws *websocket.Conn, token string, closeBoth func()) (func(), bool) {
 	c := ws.UnderlyingConn()
 	if !n.d.trackWS(c) {
 		return nil, false

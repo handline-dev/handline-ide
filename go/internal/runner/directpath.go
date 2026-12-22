@@ -111,13 +111,21 @@ func (r *Runner) dropPath(p *holepunch.Path) {
 	}
 }
 
-// dialDoor opens path on the master's door with header: on the direct path while the link is on one, else at the master's address.
+// dialDoor opens path on the master's door with header: on the direct path while the link is on one, then the relay or the master's address.
+// The back-dial follows the current runner link.
 func (r *Runner) dialDoor(path string, header http.Header) (*websocket.Conn, error) {
 	r.mu.Lock()
-	p := r.onPath
+	p, relayed := r.onPath, r.relayed
 	r.mu.Unlock()
+	return r.dialDoorOn(p, relayed, path, header)
+}
+
+func (r *Runner) dialDoorOn(p *holepunch.Path, relayed bool, path string, header http.Header) (*websocket.Conn, error) {
 	if p != nil {
 		return hlclient.DialPath(p, path, header)
+	}
+	if relayed {
+		return hlclient.DialRelayDoor(r.cfg.Home, path, header)
 	}
 	m := r.master()
 	return hlclient.DialDoor(m.Addr, m.Fingerprint, path, header)

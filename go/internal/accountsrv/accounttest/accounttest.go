@@ -3,6 +3,7 @@
 package accounttest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -33,6 +34,8 @@ type Device struct {
 type Server struct {
 	URL   string
 	Relay *relaytest.Relay
+	// OwnerPagesUntil issues owner tokens with a page grant until this Unix second, when nonzero.
+	OwnerPagesUntil atomic.Int64
 	// Fail, when it holds a func, is asked of each call: one it says true of is answered 503.
 	Fail atomic.Pointer[func(*http.Request) bool]
 	// RefusePush, when it holds a func, is asked of each push: the status and error code it is refused with, 0 for none.
@@ -177,16 +180,24 @@ func Start() *Server {
 		}
 		reply(w, 200, map[string]any{"cluster": "c1", "token": fmt.Sprintf("guest-%d:guest", n), "expires_at": time.Now().Add(time.Hour).Unix()})
 	})
-	mux.HandleFunc("POST /v1/relay-token", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, d *Device) {
-		role := "device"
-		if d.Owner {
-			role = "owner"
-		}
-		reply(w, 200, map[string]any{"token": d.ID + ":" + role, "expires_at": time.Now().Add(24 * time.Hour).Unix()})
-	}))
+	mux.HandleFunc("POST /v1/relay-token", s.auth(anyDevice, s.relayToken))
 	s.srv = httptest.NewServer(s.withFailure(mux))
 	s.URL = s.srv.URL
 	return s
+}
+
+func (s *Server) relayToken(w http.ResponseWriter, r *http.Request, d *Device) {
+	role := "device"
+	if d.Owner {
+		role = "owner"
+	}
+	token := d.ID + ":" + role
+	expires := time.Now().Add(24 * time.Hour).Unix()
+	if until := s.OwnerPagesUntil.Load(); d.Owner && until != 0 {
+		payload, _ := json.Marshal(map[string]any{"device": d.ID, "role": role, "pages": true, "exp": until})
+		token, expires = "v1."+base64.RawURLEncoding.EncodeToString(payload)+".test", until
+	}
+	reply(w, 200, map[string]any{"token": token, "expires_at": expires})
 }
 
 func (s *Server) withFailure(next http.Handler) http.HandlerFunc {
