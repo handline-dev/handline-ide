@@ -2,6 +2,7 @@ package procload
 
 import (
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,18 +17,21 @@ type Raw struct {
 	Rusage    bool    // CPUSecs and Reaped are the kernel's rusage; false leaves CPUSecs ps's and Reaped 0 (another user's process)
 	Start     int64   // epoch seconds the process began
 	Cmd       string
+	Exe       string // executable path, separate from the display command
+	Invoked   string // name used to invoke the executable, before Cmd is shortened
 }
 
 // cmdMax is how many characters of a command a process keeps.
 const cmdMax = 120
 
-// psTable reads every process of this machine in one ps call.
+// psTable reads every process of this machine.
 func psTable() ([]Raw, error) {
 	out, err := exec.Command("ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,command=").Output()
 	if err != nil {
 		return nil, err
 	}
 	rows := parseTable(string(out), time.Local)
+	readExecutables(rows)
 	kept := rows[:0]
 	for _, r := range rows {
 		own, reaped, ok, gone := cpuTimes(r.PID)
@@ -59,11 +63,12 @@ func parseTable(out string, loc *time.Location) []Raw {
 			continue
 		}
 		cmd := strings.Join(f[9:], " ")
+		invoked := strings.Clone(filepath.Base(f[9]))
 		if len(cmd) > cmdMax {
 			cmd = cmd[:cmdMax]
 		}
 		cmd = strings.Clone(cmd) // a command of one word is a slice of out, and would keep all of it (megabytes of agents' prompts) as long as the row
-		rows = append(rows, Raw{PID: pid, PPID: ppid, RSS: rss * 1024, CPUSecs: cpu, Start: start.Unix(), Cmd: cmd})
+		rows = append(rows, Raw{PID: pid, PPID: ppid, RSS: rss * 1024, CPUSecs: cpu, Start: start.Unix(), Cmd: cmd, Invoked: invoked})
 	}
 	return rows
 }

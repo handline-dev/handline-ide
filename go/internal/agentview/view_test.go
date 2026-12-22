@@ -764,13 +764,13 @@ func TestAnAgentsViewListsTheServersItsProcessesListenOn(t *testing.T) {
 		if agent != "web" {
 			return nil
 		}
-		return []procload.Server{{PID: 7, Port: 5173, Addr: "127.0.0.1", Command: "node vite", Since: 4000}}
+		return []procload.Server{{PID: 7, Port: 5173, Addr: "127.0.0.1", Command: "node vite", Since: 4000, Page: true}}
 	}
 	if err := r.env.Refresh(); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := json.Marshal(r.stored(t, "web")["servers"])
-	if string(got) != `[{"address":"127.0.0.1","command":"node vite","pid":7,"port":5173,"since":"1970-01-01T01:06:40Z"}]` {
+	if string(got) != `[{"address":"127.0.0.1","command":"node vite","page":true,"pid":7,"port":5173,"since":"1970-01-01T01:06:40Z"}]` {
 		t.Fatalf("servers %s", got)
 	}
 	if b, _ := json.Marshal(r.stored(t, "none")["servers"]); string(b) != "[]" {

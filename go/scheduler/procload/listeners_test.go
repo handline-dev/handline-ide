@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os/exec"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -18,14 +19,14 @@ func TestParseLsof(t *testing.T) {
 
 func TestServers(t *testing.T) {
 	rows := []Raw{
-		{PID: 100, PPID: 1, Start: 1, Cmd: "-zsh"},                  // alice's pane shell
-		{PID: 101, PPID: 100, Start: 2, Cmd: "/usr/bin/claude --x"}, // her session
-		{PID: 102, PPID: 101, Start: 3, Cmd: "node mcp-server.js"},  // an MCP server it spawned
-		{PID: 103, PPID: 101, Start: 4, Cmd: "/bin/zsh -c eval"},    // the Bash tool's shell
-		{PID: 104, PPID: 103, Start: 5, Cmd: "node dev-server.js"},  // a server she started
-		{PID: 105, PPID: 104, Start: 6, Cmd: "node worker.js"},      // its child
-		{PID: 200, PPID: 1, Start: 1, Cmd: "unrelated"},             // nobody's
-		{PID: 300, PPID: 100, Start: 7, Cmd: "node proxy.js"},       // another process under her pane
+		{PID: 100, PPID: 1, Start: 1, Cmd: "-zsh"}, // alice's pane shell
+		{PID: 101, PPID: 100, Start: 2, Cmd: "/" + strings.Repeat("a", 115) + "/cod", Exe: "/" + strings.Repeat("a", 115) + "/codex"},
+		{PID: 102, PPID: 101, Start: 3, Cmd: "node mcp-server.js"}, // an MCP server it spawned
+		{PID: 103, PPID: 101, Start: 4, Cmd: "/bin/zsh -c eval"},   // the Bash tool's shell
+		{PID: 104, PPID: 103, Start: 5, Cmd: "node dev-server.js"}, // a server she started
+		{PID: 105, PPID: 104, Start: 6, Cmd: "node worker.js"},     // its child
+		{PID: 200, PPID: 1, Start: 1, Cmd: "unrelated"},            // nobody's
+		{PID: 300, PPID: 100, Start: 7, Cmd: "node proxy.js"},      // another process under her pane
 	}
 	listen := []Listener{{101, "127.0.0.1", 7000}, {102, "127.0.0.1", 7001}, {104, "::1", 5173}, {104, "127.0.0.1", 5173}, {104, "::", 5174},
 		{105, "0.0.0.0", 9000}, {200, "0.0.0.0", 80}, {999, "0.0.0.0", 81}, {100, "0.0.0.0", 22}, {300, "0.0.0.0", 1234}}
@@ -35,8 +36,8 @@ func TestServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := tr.ServersOf("alice")
-	want := []Server{{300, 1234, "0.0.0.0", "node proxy.js", 7}, {104, 5173, "127.0.0.1", "node dev-server.js", 5},
-		{104, 5174, "::", "node dev-server.js", 5}, {105, 9000, "0.0.0.0", "node worker.js", 6}}
+	want := []Server{{300, 1234, "0.0.0.0", "node proxy.js", 7, false}, {104, 5173, "127.0.0.1", "node dev-server.js", 5, false},
+		{104, 5174, "::", "node dev-server.js", 5, false}, {105, 9000, "0.0.0.0", "node worker.js", 6, false}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
@@ -112,13 +113,13 @@ func TestAnEndedProcessIsNotAServerWhateverTheCachedSocketsSay(t *testing.T) {
 
 func TestTheSessionRuleIsPerAgentAndLeavesShellsAlone(t *testing.T) {
 	procs := []Proc{
-		{PID: 1, Agent: "alice", Cmd: "/bin/claude", Start: 1, Mine: true},
+		{PID: 1, Agent: "alice", Cmd: "/bin/claude", exe: "/versions/2.1.353", invoked: "claude", Start: 1, Mine: true},
 		{PID: 2, PPID: 1, Agent: "bob", Cmd: "node bob-server", Start: 1, Mine: true}, // bob's, though its parent is alice's claude
 		{PID: 3, PPID: 1, Agent: "alice", Cmd: "/bin/zsh -c eval", Start: 1, Mine: true},
 		{PID: 4, PPID: 1, Agent: "alice", Cmd: "node mcp", Start: 1, Mine: true},
 		{PID: 5, Agent: "", Cmd: "stranger", Start: 1},
 	}
-	ls := []Listener{{2, "127.0.0.1", 12}, {3, "127.0.0.1", 13}, {4, "127.0.0.1", 14}, {5, "127.0.0.1", 15}}
+	ls := []Listener{{1, "127.0.0.1", 11}, {2, "127.0.0.1", 12}, {3, "127.0.0.1", 13}, {4, "127.0.0.1", 14}, {5, "127.0.0.1", 15}}
 	got := serversOf(ls, procs, nil, 0)
 	if len(got["bob"]) != 1 || len(got["alice"]) != 1 || got["alice"][0].PID != 3 || len(got) != 2 {
 		t.Fatalf("%+v", got)

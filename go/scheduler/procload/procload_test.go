@@ -21,11 +21,12 @@ func fakeEnv(m map[int]string) func(int) (ProcEnv, bool) {
 
 func tracker(rows *[]Raw, env map[int]string, panes map[string]int) *Tracker {
 	return &Tracker{
-		Table:   func() ([]Raw, error) { return *rows, nil },
-		EnvOf:   fakeEnv(env),
-		Panes:   func() map[string]int { return panes },
-		Machine: func() (sysres.Machine, error) { return sysres.Machine{}, nil },
-		Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
+		Table:     func() ([]Raw, error) { return *rows, nil },
+		EnvOf:     fakeEnv(env),
+		Panes:     func() map[string]int { return panes },
+		Machine:   func() (sysres.Machine, error) { return sysres.Machine{}, nil },
+		Disk:      func(string) (int64, int64, error) { return 0, 0, nil },
+		PageProbe: func(Server) bool { return false },
 	}
 }
 

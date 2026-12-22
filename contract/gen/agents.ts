@@ -362,6 +362,8 @@ export type AgentServer = {
   pid: number;
   /** When that process began. */
   since: Timestamp;
+  /** The listener answered GET / over loopback with a 2xx or 3xx status and text/html when it appeared. */
+  page: boolean;
 };
 
 /** One piece of work behind the agent's prompt, as its view lists it (AgentView.background). */

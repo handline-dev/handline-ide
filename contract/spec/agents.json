@@ -1333,6 +1333,10 @@
      "since": {
       "$ref": "#/components/schemas/Timestamp",
       "description": "When that process began."
+     },
+     "page": {
+      "type": "boolean",
+      "description": "The listener answered GET / over loopback with a 2xx or 3xx status and text/html when it appeared."
      }
     },
     "required": [
@@ -1340,7 +1344,8 @@
      "address",
      "command",
      "pid",
-     "since"
+     "since",
+     "page"
     ],
     "additionalProperties": false
    },

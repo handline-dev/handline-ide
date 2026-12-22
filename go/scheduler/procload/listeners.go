@@ -29,6 +29,7 @@ type Server struct {
 	Addr    string `json:"address"`
 	Command string `json:"command"`
 	Since   int64  `json:"since"` // epoch seconds the process began
+	Page    bool   `json:"page"`
 }
 
 // sessionRoots are the executables of an agent's own session, whose own sockets and those of its direct children that are not a shell (the
@@ -119,11 +120,11 @@ func serversOf(listeners []Listener, procs []Proc, panes map[string]int, self in
 		paneRoot[pid] = true
 	}
 	sessionOf := func(p Proc) bool { // the agent's session process, or a direct child of it that is not a shell
-		if base := exeName(p.Cmd); sessionRoots[base] {
+		if matchesProgram(p, sessionRoots) {
 			return true
 		}
 		up, ok := byPID[p.PPID]
-		return ok && up.Agent == p.Agent && sessionRoots[exeName(up.Cmd)] && !shells[exeName(p.Cmd)]
+		return ok && up.Agent == p.Agent && matchesProgram(up, sessionRoots) && !matchesProgram(p, shells)
 	}
 	best := map[[2]int]Listener{}
 	for _, l := range listeners {
@@ -147,10 +148,20 @@ func serversOf(listeners []Listener, procs []Proc, panes map[string]int, self in
 	return out
 }
 
-// exeName is the executable's file name in a command line (the first word; a path with spaces is not told apart).
-func exeName(cmd string) string {
-	first, _, _ := strings.Cut(cmd, " ")
-	return filepath.Base(first)
+// matchesProgram also recognizes launchers such as a Claude symlink to a versioned binary.
+func matchesProgram(proc Proc, names map[string]bool) bool {
+	if proc.invoked != "" || proc.exe != "" {
+		return names[proc.invoked] || names[filepath.Base(proc.exe)]
+	}
+	first, _, _ := strings.Cut(proc.Cmd, " ")
+	return names[filepath.Base(first)]
+}
+
+func executableOrCommand(exe, cmd string) string {
+	if exe != "" {
+		return exe
+	}
+	return cmd
 }
 
 // ServersOf is the servers the agent's processes listen on as of the last read of the sockets, lowest port first.

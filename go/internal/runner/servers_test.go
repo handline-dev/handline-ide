@@ -32,10 +32,11 @@ func TestAHeartbeatCarriesItsAgentsServers(t *testing.T) {
 	}
 	env := map[int]procload.ProcEnv{8: {Agent: "bob", Home: home}, 9: {Agent: "bob", Home: t.TempDir()}}
 	r.procs = &procload.Tracker{Home: home, Panes: r.panes,
-		Table:   func() ([]procload.Raw, error) { return rows, nil },
-		EnvOf:   func(pid int) (procload.ProcEnv, bool) { e, ok := env[pid]; return e, ok },
-		Machine: func() (sysres.Machine, error) { return sysres.Machine{}, nil },
-		Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
+		PageProbe: func(procload.Server) bool { return true },
+		Table:     func() ([]procload.Raw, error) { return rows, nil },
+		EnvOf:     func(pid int) (procload.ProcEnv, bool) { e, ok := env[pid]; return e, ok },
+		Machine:   func() (sysres.Machine, error) { return sysres.Machine{}, nil },
+		Disk:      func(string) (int64, int64, error) { return 0, 0, nil },
 		Listen: func() ([]procload.Listener, error) {
 			return []procload.Listener{{PID: 8, Addr: "127.0.0.1", Port: 5173}, {PID: 9, Addr: "127.0.0.1", Port: 3001}}, nil
 		}}
@@ -51,7 +52,7 @@ func TestAHeartbeatCarriesItsAgentsServers(t *testing.T) {
 	for _, s := range b.Sessions {
 		got[s.Agent] = s.Servers
 	}
-	want := procload.Server{PID: 8, Port: 5173, Addr: "127.0.0.1", Command: "node vite", Since: 2}
+	want := procload.Server{PID: 8, Port: 5173, Addr: "127.0.0.1", Command: "node vite", Since: 2, Page: true}
 	if len(got["bob"]) != 1 || got["bob"][0] != want {
 		t.Fatalf("bob: %+v", got["bob"])
 	}

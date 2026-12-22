@@ -3,7 +3,15 @@ package procload
 import (
 	"fmt"
 	"os"
+	"strings"
 )
+
+func readExecutables(rows []Raw) {
+	for index := range rows {
+		exe, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", rows[index].PID))
+		rows[index].Exe = strings.TrimSuffix(exe, " (deleted)")
+	}
+}
 
 // envOf is the HANDLINE_AGENT and HANDLINE_HOME in a process's environment, read from /proc/<pid>/environ.
 func envOf(pid int) (ProcEnv, bool) {

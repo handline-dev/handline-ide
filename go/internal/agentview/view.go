@@ -144,7 +144,7 @@ func (e *Env) jobs(agent string, now int64) []Job {
 func serversView(servers []procload.Server) []any {
 	out := []any{}
 	for _, s := range servers {
-		out = append(out, map[string]any{"port": s.Port, "address": s.Addr, "command": s.Command, "pid": s.PID, "since": stamp(s.Since)})
+		out = append(out, map[string]any{"port": s.Port, "address": s.Addr, "command": s.Command, "pid": s.PID, "since": stamp(s.Since), "page": s.Page})
 	}
 	return out
 }

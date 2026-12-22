@@ -108,6 +108,7 @@ func TestTheViewsAndTheDaemonShareOneLoadTracker(t *testing.T) {
 	cfg.Load.Listen = func() ([]procload.Listener, error) {
 		return []procload.Listener{{PID: 7, Addr: "127.0.0.1", Port: 80}}, nil
 	}
+	cfg.Load.PageProbe = func(procload.Server) bool { return false }
 	cfg.Load.Machine = func() (sysres.Machine, error) { return sysres.Machine{}, nil }
 	cfg.Load.Disk = func(string) (int64, int64, error) { return 0, 0, nil }
 	if err := cfg.Load.Sample(1000); err != nil {

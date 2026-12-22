@@ -55,6 +55,7 @@ func startPort(t *testing.T, set ...func(*Config)) (*Daemon, *machine) {
 	}
 	m := &machine{env: map[int]procload.ProcEnv{}}
 	cfg.Load = &procload.Tracker{
+		PageProbe: func(procload.Server) bool { return false },
 		Table: func() ([]procload.Raw, error) {
 			m.mu.Lock()
 			defer m.mu.Unlock()

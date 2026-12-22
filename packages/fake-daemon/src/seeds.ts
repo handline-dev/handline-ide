@@ -116,8 +116,8 @@ export const SEEDS: Record<string, Seed> = {
         { kind: 'subagent', label: 'Explore', since: ago(0), foreground: true },
       ],
       servers: [
-        { port: 5173, address: '127.0.0.1', command: 'node node_modules/.bin/vite', pid: 4101, since: ago(40) },
-        { port: 8080, address: '0.0.0.0', command: 'python3 -m http.server 8080', pid: 4177, since: ago(6) },
+        { port: 5173, address: '127.0.0.1', command: 'node node_modules/.bin/vite', pid: 4101, since: ago(40), page: true },
+        { port: 8080, address: '0.0.0.0', command: 'python3 -m http.server 8080', pid: 4177, since: ago(6), page: true },
       ],
     };
   },

@@ -48,6 +48,8 @@ type Proc struct {
 	Via       string // ViaEnv or ViaTree; "" when unowned
 	Own       bool   // no agent's, and Handline's own: the daemon, the app, or a descendant of either
 	Cmd       string
+	exe       string
+	invoked   string
 	Start     int64   // epoch seconds
 	CPU       float64 // percent of one core over the time since the last sample
 	RSS       int64   // resident bytes
@@ -119,6 +121,8 @@ type Tracker struct {
 	SimulatorOf func(start int64) string
 	// Listen reads the machine's listening TCP sockets; nil runs lsof.
 	Listen func() ([]Listener, error)
+	// PageProbe checks a new server's HTTP response. Nil uses the local HTTP probe.
+	PageProbe func(Server) bool
 	// Disk is the free and total bytes of the volume holding a path; nil is statfs.
 	Disk func(path string) (free, total int64, err error)
 	// Self is the daemon's process; 0 is this one.
@@ -136,6 +140,7 @@ type Tracker struct {
 	// under the Tracker's lock.
 	Measured func(at int64, pct float64, cores int)
 
+	sampleMu  sync.Mutex // serializes sample publication while listener probes run outside mu
 	mu        sync.Mutex
 	marks     map[key]cpuMark
 	owners    map[key]owner // the environment's answer, kept per process: "" is read and has none
@@ -206,6 +211,12 @@ func (t *Tracker) descends(agent string, pid int) bool {
 
 // Sample measures every process once; now is epoch seconds.
 func (t *Tracker) Sample(now int64) error {
+	var endings []Ending
+	defer func() {
+		for _, e := range endings {
+			t.Ended(e)
+		}
+	}()
 	began := time.Now()
 	table := t.Table
 	if table == nil {
@@ -243,12 +254,8 @@ func (t *Tracker) Sample(now int64) error {
 	}
 	m.DiskFree, m.DiskTotal, _ = disk(t.Home)
 
-	var endings []Ending
-	defer func() { // after the unlock below, deferred later
-		for _, e := range endings {
-			t.Ended(e)
-		}
-	}()
+	t.sampleMu.Lock()
+	defer t.sampleMu.Unlock()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.Ended != nil {
@@ -260,6 +267,20 @@ func (t *Tracker) Sample(now int64) error {
 	}
 	procs := t.attribute(rows, panes, now)
 	t.markOwn(procs, panes)
+	sockets := t.listeners
+	if read { // a failed read (nil) keeps the last one, and the next waits ListenEvery too
+		if t.relisten == nil { // a Relisten since this read began wants another
+			t.listenAt = now
+		}
+		if listeners != nil {
+			sockets = listeners
+		}
+	}
+	servers := serversOf(sockets, procs, panes, os.Getpid())
+	previous := t.servers
+	t.mu.Unlock()
+	t.markPages(servers, previous, sockets)
+	t.mu.Lock()
 	seen := make(map[key]bool, len(procs))
 	for _, p := range procs {
 		seen[key{p.PID, p.Start}] = true
@@ -282,15 +303,8 @@ func (t *Tracker) Sample(now int64) error {
 		}
 	}
 	t.cur, t.machine, t.at = procs, m, now
-	if read { // a failed read (nil) keeps the last one, and the next waits ListenEvery too
-		if t.relisten == nil { // a Relisten since this read began wants another
-			t.listenAt = now
-		}
-		if listeners != nil {
-			t.listeners = listeners
-		}
-	}
-	t.servers = serversOf(t.listeners, t.cur, panes, os.Getpid())
+	t.listeners = sockets
+	t.servers = servers
 	if woken != nil {
 		close(woken)
 	}
@@ -373,7 +387,7 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 			known[r.PID] = o
 		} else if s := t.sticky[k]; s.agent != "" {
 			known[r.PID] = s
-		} else if t.SimulatorOf != nil && !t.simAsked[k] && simulator(r.Cmd) {
+		} else if t.SimulatorOf != nil && !t.simAsked[k] && simulator(r.Exe, r.Cmd) {
 			t.simAsked[k] = true
 			if a := t.SimulatorOf(r.Start); a != "" {
 				known[r.PID] = owner{a, ViaTree, true}
@@ -406,7 +420,8 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		if o.agent != "" {
 			t.sticky[k] = owner{o.agent, ViaTree, o.mine}
 		}
-		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Mine: o.mine, Cmd: r.Cmd, Start: r.Start, RSS: r.RSS, At: now})
+		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Mine: o.mine, Cmd: r.Cmd, exe: r.Exe,
+			invoked: r.Invoked, Start: r.Start, RSS: r.RSS, At: now})
 	}
 	t.cpu(rows, out, live, now)
 	for k := range t.owners {
@@ -505,7 +520,7 @@ func (t *Tracker) markOwn(procs []Proc, panes map[string]int) {
 	}
 	if i, ok := byPID[self]; app == "" && ok { // a daemon built outside the app, started by it
 		if j, ok := byPID[procs[i].PPID]; ok {
-			app = bundleOf(procs[j].Cmd)
+			app = bundleOf(executableOrCommand(procs[j].exe, procs[j].Cmd))
 		}
 	}
 	roots := map[int]bool{self: true}
@@ -536,7 +551,7 @@ func (t *Tracker) markOwn(procs []Proc, panes map[string]int) {
 			return false
 		}
 		p := procs[i]
-		o := roots[pid] || (app != "" && strings.HasPrefix(p.Cmd, app+"/"))
+		o := roots[pid] || (app != "" && strings.HasPrefix(executableOrCommand(p.exe, p.Cmd), app+"/"))
 		if !o && depth < 64 && p.PPID > 1 && p.PPID != pid {
 			o = mine(p.PPID, depth+1)
 		}
@@ -742,7 +757,9 @@ func part(procs []Proc) AgentUse {
 
 // simulator is whether a command is the root of a booted simulator (its launchd_sim) or the Simulator app: what is under the first is
 // its descendant.
-func simulator(cmd string) bool {
-	prog, _, _ := strings.Cut(cmd, " ")
+func simulator(prog, cmd string) bool {
+	if prog == "" {
+		prog, _, _ = strings.Cut(cmd, " ")
+	}
 	return path.Base(prog) == "launchd_sim" || strings.Contains(prog, "/Simulator.app/")
 }

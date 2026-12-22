@@ -4,3 +4,5 @@ package procload
 
 // envOf cannot read another process's environment here: every process falls back to the pane's tree.
 func envOf(pid int) (ProcEnv, bool) { return ProcEnv{}, false }
+
+func readExecutables(rows []Raw) {}
