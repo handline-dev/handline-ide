@@ -1,4 +1,4 @@
-import { ChevronRight, Download, House, Play, RotateCw } from 'lucide-react';
+import { ChevronRight, Download, House, Link, Play, RotateCw, UserX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
@@ -10,6 +10,7 @@ import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { failureOf, updateStep } from '#src/connection/failure.ts';
 import { useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 import { ModalFrame, StandingModal } from '#src/ui/modal.tsx';
+import { joinWithLink } from '#src/connection/join.tsx';
 
 /** The desktop app's daemon, as its shell says it; null outside the shell. While `reloadWhenUp`, the page loads again once the daemon
  * turns running, so a window left on a failure or a start comes up by itself; with `staleWhenRunning` (a failure the page was handed
@@ -34,6 +35,9 @@ export function Stopped({
   daemon,
   waiting = false,
   removed = false,
+  cluster = '',
+  who,
+  when,
   onRetry,
 }: {
   text: string;
@@ -41,6 +45,10 @@ export function Stopped({
   waiting?: boolean;
   /** The cluster this Mac joined removed it. */
   removed?: boolean;
+  /** The removed cluster's name, and, only when the refusal carries them, who removed this Mac and when. */
+  cluster?: string;
+  who?: string;
+  when?: string;
   onRetry?: () => void;
 }) {
   const [looked, setLooked] = useState<Looked>(null);
@@ -55,7 +63,7 @@ export function Stopped({
         {text}
       </p>
     );
-  if (removed && !failed) return <Removed onRetry={onRetry} />;
+  if (removed && !failed) return <Removed cluster={cluster} who={who} when={when} />;
   const said = failed
     ? failureOf(daemon.reason)
     : stopped
@@ -87,22 +95,30 @@ export function Stopped({
   );
 }
 
-/** The cluster this Mac joined removed it: back to its own board, by leaving that cluster. Nothing is left to lose, so it does not ask. */
-function Removed({ onRetry }: { onRetry?: () => void }) {
+/** The cluster this Mac joined removed it, for good: back to its own board, by leaving that cluster (nothing is left to lose, so it does
+ * not ask), or on to another cluster by a link. There is no Try again. */
+function Removed({ cluster, who, when }: { cluster: string; who?: string; when?: string }) {
   const leaving = useAction();
   const leaveIt = async () => {
     const r = await shell()?.leaveCluster?.('');
     if (r && !r.ok) throw new Refused(r.message);
   };
+  const by = [who && `${who} removed you`, when].filter(Boolean).join(' · ');
   return (
     <StandingModal>
       <ModalFrame
-        title="Removed from the cluster"
-        size="sm"
+        title={
+          <span className="flex items-center gap-2">
+            <UserX size={18} className="shrink-0" />
+            {cluster ? `Removed from ${cluster}` : 'Removed from the cluster'}
+          </span>
+        }
+        description={by || undefined}
+        size="md"
         footer={
           <>
-            <Button icon={<RotateCw />} disabled={leaving.busy} onClick={onRetry}>
-              Try again
+            <Button icon={<Link />} disabled={leaving.busy} onClick={() => void joinWithLink()}>
+              Join with a link
             </Button>
             <Button variant="primary" icon={<House />} autoFocus busy={leaving.busy} onClick={() => void leaving.go(leaveIt)}>
               Open this Mac's own board

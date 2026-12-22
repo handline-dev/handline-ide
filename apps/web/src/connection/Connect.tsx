@@ -167,6 +167,7 @@ export function Connect({ children }: { children: ReactNode }) {
       framed(
         <Stopped
           removed={removed}
+          cluster={name}
           text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
           daemon={daemon}
           onRetry={() => pairAgain(null)}
