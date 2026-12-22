@@ -15,6 +15,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, login_owner, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `signin.status` | owner |  | `wait_s?` | `{signed_in, email, owner, pending, error}` |  |  | `signin`, snapshot |
 | `signin.start` | owner | yes | `code?`, `code_verifier?`, `request_id` | `{signed_in, email, owner, pending, error}` | `refused` | signin | decided: sign in |
+| `signin.cancel` | owner | yes | `request_id` | `{accepted, replayed}` |  |  | decided: cancel sign-in |
 | `signin.out` | owner | yes | `request_id` | `Accepted` |  |  | decided: sign out |
 | `device.relay` | member | yes | `enc_pub`, `renew?`, `request_id` | `{relay}` | `refused`, `not_found` | device | not from the app |
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: revoke |
@@ -73,11 +74,15 @@ Trade a pairing code for a device token. An unpaired network caller may redeem a
 
 ### `signin.status`
 
-Whether this master is signed in at the account server, which a device on another network needs, and a sign-in in progress. Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, signed out) or the wait ends, so the app follows a sign-in without polling.
+Whether this master is signed in at the account server, which a device on another network needs, and a sign-in in progress. Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, cancelled, signed out) or the wait ends, so the app follows a sign-in without polling.
 
 ### `signin.start`
 
 Sign this master in at the account server: Connect a device, the first time a device elsewhere is connected. With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its cluster's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`.
+
+### `signin.cancel`
+
+Cancel this master's pending account device-code sign-in. Clears the pending device-code sign-in started by signin.start without code and wakes signin.status waiters. A poll still in flight cannot keep its grant after cancellation. If the attempt already finished or there was no pending attempt, accepted is false. Any signed-in session is preserved.
 
 ### `signin.out`
 

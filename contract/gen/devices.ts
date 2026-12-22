@@ -293,6 +293,14 @@ export interface DevicesMethods {
     /** Why the last sign-in did not finish. */
     error: unknown;
   } };
+  "signin.cancel": { params: {
+  request_id: RequestId;
+}; result: {
+    /** Whether a pending attempt was cancelled. */
+    accepted: boolean;
+    /** True when repeating a request_id returns its earlier reply. */
+    replayed?: boolean;
+  } };
   "signin.out": { params: {
   request_id: RequestId;
 }; result: Accepted };
@@ -543,6 +551,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.redeem": { role: "anonymous", callers: null, write: true, since: 1 },
   "signin.status": { role: "owner", callers: null, write: false, since: 1 },
   "signin.start": { role: "owner", callers: null, write: true, since: 1 },
+  "signin.cancel": { role: "owner", callers: null, write: true, since: 1 },
   "signin.out": { role: "owner", callers: null, write: true, since: 1 },
   "device.relay": { role: "member", callers: null, write: true, since: 1 },
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
@@ -592,13 +601,14 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
   "device.ask": false,
   "device.ask_reveal": false,
   "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "signin.start": {"kind": "decided", "label": "sign in"},
+  "signin.cancel": {"kind": "decided", "label": "cancel sign-in"},
   "signin.out": {"kind": "decided", "label": "sign out"},
   "device.relay": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},

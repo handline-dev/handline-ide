@@ -15,10 +15,23 @@ import (
 // signIn is a sign-in at the account server in progress on this master: a device code the person approves on any screen, polled here.
 type signIn struct {
 	mu      sync.Mutex
-	pending *accountsrv.DeviceCode
-	expires time.Time
+	pending *pendingSignIn
 	err     string
 	changed chan struct{} // closed and made again whenever the state moves
+}
+
+type pendingSignIn struct {
+	code    accountsrv.DeviceCode
+	expires time.Time
+	done    chan struct{}
+}
+
+// clearPending stops the current poller. The caller holds mu.
+func (s *signIn) clearPending() {
+	if s.pending != nil {
+		close(s.pending.done)
+		s.pending = nil
+	}
 }
 
 func (s *signIn) moved() {
@@ -31,8 +44,7 @@ func (s *signIn) moved() {
 // maxSignInWait bounds signin.status's wait_s.
 const maxSignInWait = 120
 
-// registerSignIn adds the owner's sign-in at the account server, which the first device elsewhere needs: signin.status, signin.start
-// and signin.out.
+// registerSignIn adds the owner's sign-in at the account server, which the first device elsewhere needs.
 func (d *Daemon) registerSignIn(s *rpc.Server) {
 	s.Register("signin.status", rpc.Method{Waits: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		wait := int64(0)
@@ -62,6 +74,17 @@ func (d *Daemon) registerSignIn(s *rpc.Server) {
 		verifier, _ := p["code_verifier"].(string)
 		return d.startSignIn(code, verifier)
 	}})
+	s.Register("signin.cancel", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		d.signin.mu.Lock()
+		defer d.signin.mu.Unlock()
+		cancelled := d.signin.pending != nil
+		if cancelled {
+			d.signin.clearPending()
+			d.signin.err = ""
+			d.signin.moved()
+		}
+		return map[string]any{"accepted": cancelled}, nil
+	}})
 	s.Register("signin.out", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		if k, ok := accountsrv.Load(d.cfg.Home); ok {
 			if err := accountsrv.New(k.Server).RemoveDevice(k.Key, k.Device); err != nil {
@@ -75,7 +98,8 @@ func (d *Daemon) registerSignIn(s *rpc.Server) {
 			d.net.stopRelay()
 		}
 		d.signin.mu.Lock()
-		d.signin.pending, d.signin.err = nil, ""
+		d.signin.clearPending()
+		d.signin.err = ""
 		d.signin.moved()
 		d.signin.mu.Unlock()
 		d.peopleAccountChanged()
@@ -97,9 +121,9 @@ func (d *Daemon) signInStatus() (map[string]any, <-chan struct{}) {
 			st["email"] = k.Email
 		}
 	}
-	if p := d.signin.pending; p != nil && time.Now().Before(d.signin.expires) {
-		st["pending"] = map[string]any{"user_code": p.UserCode, "verify_url": cmp.Or(p.VerifyURL, p.VerifyURI),
-			"expires_at": d.signin.expires.UTC().Format("2006-01-02T15:04:05Z")}
+	if p := d.signin.pending; p != nil && time.Now().Before(p.expires) {
+		st["pending"] = map[string]any{"user_code": p.code.UserCode, "verify_url": cmp.Or(p.code.VerifyURL, p.code.VerifyURI),
+			"expires_at": p.expires.UTC().Format("2006-01-02T15:04:05Z")}
 	}
 	if d.signin.err != "" {
 		st["error"] = d.signin.err
@@ -127,14 +151,23 @@ func (d *Daemon) startSignIn(code, verifier string) (any, error) {
 		if err != nil {
 			return nil, rpc.Refused("the sign-in did not finish: "+err.Error(), "signin", "")
 		}
-		if err := d.keepGrant(g); err != nil {
+		d.signin.mu.Lock()
+		err = d.keepGrant(g)
+		if err == nil {
+			d.signin.err = ""
+			d.signin.moved()
+		}
+		d.signin.mu.Unlock()
+		if err != nil {
 			return nil, err
 		}
+		d.peopleAccountChanged()
+		d.wakeInvites()
 		st, _ := d.signInStatus()
 		return st, nil
 	}
 	d.signin.mu.Lock()
-	if d.signin.pending != nil && time.Now().Before(d.signin.expires) {
+	if pending := d.signin.pending; pending != nil && time.Now().Before(pending.expires) {
 		d.signin.mu.Unlock()
 		st, _ := d.signInStatus()
 		return st, nil
@@ -145,58 +178,72 @@ func (d *Daemon) startSignIn(code, verifier string) (any, error) {
 		return nil, rpc.Refused("the account server did not start a sign-in: "+err.Error(), "signin", "")
 	}
 	d.signin.mu.Lock()
-	d.signin.pending, d.signin.err = &dc, ""
-	d.signin.expires = time.Now().Add(time.Duration(cmp.Or(dc.ExpiresIn, 900)) * time.Second)
-	d.signin.moved()
+	if pending := d.signin.pending; pending == nil || !time.Now().Before(pending.expires) {
+		d.signin.clearPending()
+		pending = &pendingSignIn{
+			code:    dc,
+			expires: time.Now().Add(time.Duration(cmp.Or(dc.ExpiresIn, 900)) * time.Second),
+			done:    make(chan struct{}),
+		}
+		d.signin.pending, d.signin.err = pending, ""
+		d.signin.moved()
+		go d.pollSignIn(c, pending, pub)
+	}
 	d.signin.mu.Unlock()
-	go d.pollSignIn(c, dc, pub)
 	st, _ := d.signInStatus()
 	return st, nil
 }
 
 // pollSignIn asks the account server every interval whether the person approved dc, and keeps the grant once they did. A poll the
 // server did not answer is asked again until dc expires.
-func (d *Daemon) pollSignIn(c *accountsrv.Client, dc accountsrv.DeviceCode, pub string) {
-	every := time.Duration(cmp.Or(dc.Interval, 5)) * time.Second
-	d.signin.mu.Lock()
-	expires := d.signin.expires
-	d.signin.mu.Unlock()
+func (d *Daemon) pollSignIn(c *accountsrv.Client, pending *pendingSignIn, pub string) {
+	every := time.Duration(cmp.Or(pending.code.Interval, 5)) * time.Second
+	timer := time.NewTimer(every)
+	defer timer.Stop()
 	for {
-		time.Sleep(every)
-		d.signin.mu.Lock()
-		current := d.signin.pending == &dc || d.signin.pending != nil && d.signin.pending.DeviceCode == dc.DeviceCode
-		d.signin.mu.Unlock()
-		if !current {
-			return // signed out, or another sign-in took its place
+		select {
+		case <-pending.done:
+			return
+		case <-timer.C:
 		}
-		g, err := c.PollSignIn(dc.DeviceCode, "desktop", pub, "")
-		switch {
-		case accountsrv.Is(err, "authorization_pending"):
-			continue
-		case accountsrv.Is(err, "slow_down"):
+		select {
+		case <-pending.done:
+			return
+		default:
+		}
+		g, err := c.PollSignIn(pending.code.DeviceCode, "desktop", pub, "")
+		slowDown := accountsrv.Is(err, "slow_down")
+		if slowDown {
 			every += 5 * time.Second
-			continue
-		case err == nil:
-			err = d.keepGrant(g)
-		case !accountsrv.Refused(err) && time.Now().Before(expires):
+		}
+		if err != nil && (slowDown || accountsrv.Is(err, "authorization_pending") || !accountsrv.Refused(err) && time.Now().Before(pending.expires)) {
+			timer.Reset(every)
 			continue
 		}
+		// Make checking the attempt and keeping its grant atomic with cancellation.
 		d.signin.mu.Lock()
-		if p := d.signin.pending; err != nil && (p == nil || p.DeviceCode != dc.DeviceCode) {
+		if d.signin.pending != pending {
 			d.signin.mu.Unlock()
-			return // another sign-in took its place while this one was asked
+			return // the attempt ended while its poll was in flight
 		}
-		d.signin.pending = nil
+		if err == nil {
+			err = d.keepGrant(g)
+		}
+		d.signin.clearPending()
 		if err != nil {
 			d.signin.err = err.Error()
 		}
 		d.signin.moved()
 		d.signin.mu.Unlock()
+		if err == nil {
+			d.peopleAccountChanged()
+			d.wakeInvites()
+		}
 		return
 	}
 }
 
-// keepGrant keeps a finished sign-in and opens the relay door.
+// keepGrant keeps a finished sign-in and opens the relay door. The caller holds signin.mu.
 func (d *Daemon) keepGrant(g accountsrv.Grant) error {
 	k := accountsrv.Kept{Server: d.accountServer(), Cluster: g.Cluster, Device: g.Device.ID, Key: g.Device.Key, Owner: g.Device.Owner,
 		Email: g.Account.Email, Provider: accountsrv.KnownProvider(g.Account.Provider), Own: true}
@@ -208,12 +255,6 @@ func (d *Daemon) keepGrant(g accountsrv.Grant) error {
 		d.net.stopRelay() // a door of an earlier grant
 		d.net.startRelay()
 	}
-	d.signin.mu.Lock()
-	d.signin.err = ""
-	d.signin.moved()
-	d.signin.mu.Unlock()
-	d.peopleAccountChanged()
-	d.wakeInvites()
 	return nil
 }
 
