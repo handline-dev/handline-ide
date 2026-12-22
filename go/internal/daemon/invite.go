@@ -23,9 +23,9 @@ import (
 const JoinPage = "https://handline.dev/join/"
 
 // invitePerson makes person's invite at the account server and its link: the join page with the ticket, and in the fragment, which
-// the server never sees, who invites, the cluster's name, the role person is invited as, until when the invite works (unix seconds)
-// and the account server when it is not Handline's own.
-func (d *Daemon) invitePerson(person, inviter, role string) (string, time.Time, error) {
+// the server never sees, who invites, their Town appearance (look), the cluster's name, the role person is invited as, until when
+// the invite works (unix seconds) and the account server when it is not Handline's own.
+func (d *Daemon) invitePerson(person, inviter, role string, inviterID int64) (string, time.Time, error) {
 	d.joinMu.Lock()
 	defer d.joinMu.Unlock()
 	_, id, _ := actor.Parse(person)
@@ -40,11 +40,18 @@ func (d *Daemon) invitePerson(person, inviter, role string) (string, time.Time, 
 	if !ok || !k.Owner {
 		return "", time.Time{}, rpc.Refused("sign in first: an invite link works from anywhere through the account server", "signin", "")
 	}
+	look, err := team.PersonLook(d.db, inviterID)
+	if err != nil {
+		return "", time.Time{}, err
+	}
 	ticket, exp, err := accountsrv.New(k.Server).Invite(k.Key, person)
 	if err != nil {
 		return "", time.Time{}, rpc.Refused("the account server made no invite: "+err.Error(), "signin", "")
 	}
 	q := url.Values{"from": {inviter}, "cluster": {settingsreg.ClusterName(d.db)}, "role": {role}, "until": {strconv.FormatInt(exp, 10)}}
+	if look != nil {
+		q.Set("look", look.Text())
+	}
 	if k.Server != accountsrv.Production {
 		q.Set("as", k.Server)
 	}
@@ -263,16 +270,24 @@ func (d *Daemon) invited(peer, key string) (accountsrv.Kept, accountsrv.Device, 
 	return k, accountsrv.Device{}, notInvited()
 }
 
-// profileToGive takes the name and optional look from the first device. A named person keeps their profile.
+// profileToGive takes the name and optional look from the first device. A browser-accepted person already has a name.
 func (d *Daemon) profileToGive(person string, p map[string]any) (string, string, error) {
 	_, id, _ := actor.Parse(person)
 	_, handle, err := team.Named(d.db, id)
-	if err != nil || handle != "" {
-		return "", "", err
-	}
-	name, err := peoplewrites.Name(p)
 	if err != nil {
 		return "", "", err
+	}
+	var name string
+	if handle == "" {
+		name, err = peoplewrites.Name(p)
+		if err != nil {
+			return "", "", err
+		}
+	} else {
+		invited, err := team.Invited(d.db, id)
+		if err != nil || !invited {
+			return "", "", err
+		}
 	}
 	if value, present := p["look"]; present {
 		text, ok := value.(string)
@@ -294,7 +309,7 @@ func (d *Daemon) profileToGive(person string, p map[string]any) (string, string,
 // joinName gives a first device's profile to person, and answers their handle.
 func (d *Daemon) joinName(person, name, email, look string) (string, error) {
 	_, id, _ := actor.Parse(person)
-	if name == "" {
+	if name == "" && look == "" {
 		_, handle, err := team.Named(d.db, id)
 		return handle, err
 	}
@@ -303,12 +318,24 @@ func (d *Daemon) joinName(person, name, email, look string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = tx.Rollback() }() // after the commit it does nothing
-	h, err := team.NamePerson(tx, id, name, email)
+	_, handle, err := team.Named(tx, id)
 	if err != nil {
 		return "", err
 	}
-	if err := team.SetPersonLook(tx, id, look); err != nil {
+	if handle == "" {
+		handle, err = team.NamePerson(tx, id, name, email)
+	} else {
+		err = team.EndInvite(tx, id)
+	}
+	if err != nil {
 		return "", err
 	}
-	return h, tx.Commit()
+	if current, err := team.PersonLook(tx, id); err != nil {
+		return "", err
+	} else if current == nil {
+		if err := team.SetPersonLook(tx, id, look); err != nil {
+			return "", err
+		}
+	}
+	return handle, tx.Commit()
 }

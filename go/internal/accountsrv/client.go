@@ -205,6 +205,7 @@ func (c *Client) Devices(key string) ([]Device, error) {
 type Member struct {
 	Person string `json:"person"`
 	Account
+	Name string `json:"name,omitempty"`
 }
 
 // Members lists the cluster's accepted memberships, from an owner machine.

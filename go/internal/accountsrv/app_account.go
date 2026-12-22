@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"sort"
+	"strings"
 
 	"github.com/handline/handline/go/kit/protected"
 )
@@ -20,8 +21,16 @@ type AppAccount struct {
 	Account struct {
 		ID string `json:"id"`
 		Account
+		Name string `json:"name,omitempty"`
 	} `json:"account"`
 	Clusters []AppCluster `json:"clusters"`
+}
+
+// ProfileName fits a provider's profile name into the cluster's single-line display name.
+func ProfileName(name string) string {
+	parts := strings.FieldsFunc(name, func(char rune) bool { return char == '\r' || char == '\n' || char == '\t' })
+	letters := []rune(strings.TrimSpace(strings.Join(parts, " ")))
+	return strings.TrimSpace(string(letters[:min(len(letters), 64)]))
 }
 
 const appKeyName = "app-account"

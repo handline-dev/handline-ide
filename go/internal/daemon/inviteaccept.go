@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"time"
 
 	"github.com/handline/handline/go/data/team"
@@ -84,8 +85,21 @@ func (d *Daemon) checkInvites(since int64) (int64, bool, error) {
 
 // acceptInvite runs under joinMu, which orders the protected record with link reissue, join and removal.
 func (d *Daemon) acceptInvite(id int64, member accountsrv.Member) error {
-	invited, err := team.Invited(d.db, id)
+	tx, err := d.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	invited, err := team.Invited(tx, id)
 	if err != nil || !invited {
+		return err
+	}
+	if name := accountsrv.ProfileName(member.Name); name != "" {
+		if err := team.NameInvitee(tx, id, name, member.Email); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	member.Provider = accountsrv.KnownProvider(member.Provider)

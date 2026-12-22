@@ -617,7 +617,7 @@
      },
      "display_name": {
       "type": "string",
-      "description": "What the app shows for the person; empty while they are invited and have not joined."
+      "description": "The person's display name. Starts with the account profile name when an invite is accepted, if available. Empty until named."
      },
      "handle": {
       "oneOf": [
@@ -628,7 +628,7 @@
         "type": "null"
        }
       ],
-      "description": "The word other people address them by (@handle), made from their name when they name themself (person.rename, person.join); null before."
+      "description": "The word other people address them by (@handle), made from their display name. Null until named."
      },
      "role": {
       "type": "string",

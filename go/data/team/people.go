@@ -134,6 +134,18 @@ func SetPersonLook(q PeopleQ, id int64, look string) error {
 	return err
 }
 
+// PersonLook reads the person's current look. An unset or obsolete look is nil.
+func PersonLook(q PeopleQ, id int64) (*Look, error) {
+	var text string
+	if err := q.QueryRowContext(bg, "SELECT COALESCE(look, '') FROM people WHERE id = ?", id).Scan(&text); err != nil {
+		return nil, err
+	}
+	if look, ok := ParseLook(text); ok {
+		return &look, nil
+	}
+	return nil, nil
+}
+
 // RemovePerson marks person id removed at now, which ends their invite; the row stays, so their past words still name them.
 func RemovePerson(q PeopleQ, id, now int64) error {
 	_, err := q.ExecContext(bg, "UPDATE people SET removed_at = ?, invite_expires_at = NULL WHERE id = ?", now, id)
@@ -155,6 +167,30 @@ func RemovedPeople(q PeopleQ) ([]int64, error) {
 // of email (the sign-in's, read for this and not kept), else "person"; unique among people, agents, workspaces and the reserved words,
 // with a number on a clash. A handle that is still the one name makes is kept. It ends the person's invite.
 func NamePerson(tx *sql.Tx, id int64, name, email string) (string, error) {
+	handle, err := namePerson(tx, id, name, email)
+	if err != nil {
+		return "", err
+	}
+	return handle, EndInvite(tx, id)
+}
+
+// NameInvitee gives an invitee a profile while they wait to join on their first device.
+func NameInvitee(tx *sql.Tx, id int64, name, email string) error {
+	_, handle, err := Named(tx, id)
+	if err != nil || handle != "" {
+		return err
+	}
+	_, err = namePerson(tx, id, name, email)
+	return err
+}
+
+// EndInvite marks the end of a person's invitation on the board.
+func EndInvite(tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(bg, "UPDATE people SET invite_expires_at = NULL WHERE id = ?", id)
+	return err
+}
+
+func namePerson(tx *sql.Tx, id int64, name, email string) (string, error) {
 	base := names.From(name)
 	if base == "" {
 		local, _, _ := strings.Cut(email, "@")
@@ -176,7 +212,7 @@ func NamePerson(tx *sql.Tx, id int64, name, email string) (string, error) {
 			return "", err
 		}
 	}
-	if _, err := tx.ExecContext(bg, "UPDATE people SET display_name = ?, handle = ?, invite_expires_at = NULL WHERE id = ?", name, handle, id); err != nil {
+	if _, err := tx.ExecContext(bg, "UPDATE people SET display_name = ?, handle = ? WHERE id = ?", name, handle, id); err != nil {
 		return "", err
 	}
 	return handle, nil

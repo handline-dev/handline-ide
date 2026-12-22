@@ -37,8 +37,12 @@ func (s *Server) appAccount(w http.ResponseWriter, r *http.Request) {
 	if !owner {
 		person = account.Person
 	}
+	profile := map[string]any{"id": "account-" + account.Person, "email": account.Email, "provider": account.Provider}
+	if account.Name != "" {
+		profile["name"] = account.Name
+	}
 	reply(w, 200, map[string]any{
-		"account":  map[string]any{"id": "account-" + account.Person, "email": account.Email, "provider": account.Provider},
+		"account":  profile,
 		"clusters": []map[string]any{{"id": AppCluster, "owner": owner, "person": person}},
 	})
 }

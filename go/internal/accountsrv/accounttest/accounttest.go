@@ -55,6 +55,7 @@ type member struct {
 	Person   string `json:"person"`
 	Email    string `json:"email"`
 	Provider string `json:"provider"`
+	Name     string `json:"name,omitempty"`
 }
 
 // Pushes is each push it was sent since the last call, refused ones too, as its body says it.
@@ -280,10 +281,10 @@ func (s *Server) removePerson(person string) (bool, []string) {
 }
 
 // AcceptInvite simulates accepting in the browser without registering a device.
-func (s *Server) AcceptInvite(ticket, email, provider string) bool {
+func (s *Server) AcceptInvite(ticket, email, provider, name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.acceptInvite(ticket, email, provider)
+	_, ok := s.acceptInvite(ticket, email, provider, name)
 	return ok
 }
 
@@ -300,7 +301,7 @@ func (s *Server) AppDevice(person, encPub string) (Device, bool) {
 	return *device, true
 }
 
-func (s *Server) acceptInvite(ticket, email, provider string) (member, bool) {
+func (s *Server) acceptInvite(ticket, email, provider, name string) (member, bool) {
 	person, ok := s.invites[ticket]
 	if !ok {
 		return member{}, false
@@ -308,7 +309,7 @@ func (s *Server) acceptInvite(ticket, email, provider string) (member, bool) {
 	if current, accepted := s.members[person]; accepted && current.Email != email {
 		return member{}, false
 	}
-	accepted := member{Person: person, Email: email, Provider: provider}
+	accepted := member{Person: person, Email: email, Provider: provider, Name: name}
 	s.members[person] = accepted
 	delete(s.invites, ticket)
 	return accepted, true
@@ -317,7 +318,7 @@ func (s *Server) acceptInvite(ticket, email, provider string) (member, bool) {
 // invited answers an older app's invite sign-in with a device of the invited person.
 func (s *Server) invited(w http.ResponseWriter, invite, kind, encPub string) {
 	s.mu.Lock()
-	accepted, ok := s.acceptInvite(invite, "mina.k@example.com", "github")
+	accepted, ok := s.acceptInvite(invite, "mina.k@example.com", "github", "")
 	if !ok {
 		s.mu.Unlock()
 		reply(w, 400, map[string]any{"error": "invalid_invite"})

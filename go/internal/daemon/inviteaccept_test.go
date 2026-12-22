@@ -2,14 +2,17 @@ package daemon
 
 import (
 	"net/http"
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
@@ -49,7 +52,20 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 		t.Fatalf("checking with no issued invites: again %t, member reads %d, error %v", again, reads.Load(), err)
 	}
 	refuseInvite.Store(false)
+	preset := rpc.LookPeople[0]
+	look := (team.Look{Head: preset.Head, Top: preset.Top, Bottom: preset.Bottom}).Text()
+	if r := rpcAs(owner, "person.set_look", `{"look":"`+look+`","request_id":"look"}`); r["result"] == nil {
+		t.Fatalf("setting inviter's look: %v", r)
+	}
 	invite := rpcAs(owner, "person.invite", `{"request_id":"invite"}`)["result"].(map[string]any)
+	inviteURL, err := url.Parse(invite["link"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragment, err := url.ParseQuery(inviteURL.Fragment)
+	if err != nil || fragment.Get("look") != look || inviteURL.Query().Has("look") {
+		t.Fatalf("inviter's look in fragment: %v, %v", fragment, err)
+	}
 	link, err := hlclient.ReadInvite(invite["link"].(string))
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +92,7 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 	if r := rpcAs(owner, "subscribe", `{"topics":["people"]}`); r["result"] == nil {
 		t.Fatalf("subscribe: %v", r)
 	}
-	if !server.AcceptInvite(link.Ticket, "mina@example.com", "google") {
+	if !server.AcceptInvite(link.Ticket, "mina@example.com", "google", "Mina Park") {
 		t.Fatal("browser did not accept the invite")
 	}
 	d.wakeInvites()
@@ -84,7 +100,8 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 	accepted := row(owner)
 	account, _ := accepted["account"].(map[string]any)
 	if account["email"] != "mina@example.com" || account["provider"] != "google" || accepted["invite_link"] != nil ||
-		accepted["handle"] != nil || accepted["display_name"] != "" || accountsrv.InviteLink(d.cfg.Home, person) != "" {
+		accepted["handle"] != "mina-park" || accepted["display_name"] != "Mina Park" || accepted["look"] != nil ||
+		accountsrv.InviteLink(d.cfg.Home, person) != "" {
 		t.Fatalf("owner's accepted row: %v", accepted)
 	}
 	if other := row(kim); other["join_state"] != "accepted" || other["account"] != nil || other["invite_link"] != nil {

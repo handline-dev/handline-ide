@@ -37,7 +37,7 @@ type Env struct {
 	// Invite makes a person invite at the account server for person, the inviter and the invited role named in its link: the link, and
 	// when it expires, which it also keeps on the board. A *rpc.Error refusal when this master is not signed in as an owner machine;
 	// nil Invite is never signed in.
-	Invite func(person, inviter, role string) (link string, expires time.Time, err error)
+	Invite func(person, inviter, role string, inviterID int64) (link string, expires time.Time, err error)
 	// Leave takes person out of the cluster at the account server, with their devices and open invites there, asked again until it
 	// is done; nothing while this master is not signed in.
 	Leave func(person string)
@@ -97,7 +97,8 @@ func (e *Env) keepRole(person, role string) error {
 // inviteLink adds the link of res's person to res after the reply is kept, as the link carries the invite's
 // ticket. Refused for a person who joined or was removed since.
 func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
-	inviter, err := e.ownName(devices.PersonOf(c))
+	caller := devices.PersonOf(c)
+	inviter, err := e.ownName(caller)
 	if err != nil {
 		return err
 	}
@@ -117,7 +118,8 @@ func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
 	if err != nil {
 		return err
 	}
-	link, expires, err := e.Invite(key, inviter, role)
+	_, inviterID, _ := actor.Parse(caller)
+	link, expires, err := e.Invite(key, inviter, role, inviterID)
 	if err != nil {
 		return err
 	}

@@ -3,12 +3,14 @@ package daemon
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -55,8 +57,18 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !server.AcceptInvite(strings.TrimPrefix(link.Path, "/join/"), "member@example.com", "github") {
+	fragment, err := url.ParseQuery(link.Fragment)
+	if err != nil || fragment.Has("look") {
+		t.Fatalf("invite from a person without a look: %v, err=%v", fragment, err)
+	}
+	if !server.AcceptInvite(strings.TrimPrefix(link.Path, "/join/"), "member@example.com", "github", "") {
 		t.Fatal("could not accept member invite")
+	}
+	if _, _, err := daemon.checkInvites(0); err != nil {
+		t.Fatal(err)
+	}
+	if name, handle, err := team.Named(daemon.db, 2); err != nil || name != "" || handle != "" {
+		t.Fatalf("accepted without a provider name: name=%q, handle=%q, err=%v", name, handle, err)
 	}
 	firstHome := t.TempDir()
 	key := accountsrv.AppKey{Server: server.URL, Key: accounttest.AppKey("p2")}
@@ -64,6 +76,9 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 	id, err := hlclient.OpenAppTeam(t.Context(), firstHome, key, "", name, engineHome, nil)
 	if err != nil || id != accounttest.AppCluster {
 		t.Fatalf("first member device: id=%q, err=%v", id, err)
+	}
+	if name, handle, err := team.Named(daemon.db, 2); err != nil || name != "Member" || handle != "member" {
+		t.Fatalf("member without a provider name: name=%q, handle=%q, err=%v", name, handle, err)
 	}
 	firstEngine := filepath.Join(firstHome+"-clusters", id)
 	first, ok := joined.Of(firstEngine)
@@ -88,6 +103,52 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 	}
 	decideAppAccount(t, nextHome, key, engineHome, approver, approveAsk)
 	checkApprovedAppHome(t, daemon, filepath.Join(nextHome+"-clusters", id), memberGrant)
+}
+
+func TestAppAccountNamesTheFirstDeviceJoinWithOrWithoutAMembershipRead(t *testing.T) {
+	for _, readMembership := range []bool{false, true} {
+		testName := "join first"
+		if readMembership {
+			testName = "membership first"
+		}
+		t.Run(testName, func(t *testing.T) {
+			daemon, server := startSignedIn(t)
+			owner := askOwner(t, daemon)
+			invite, err := hlclient.ReadInvite(inviteLink(t, daemon, owner))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !readMembership {
+				refuseMembership := func(r *http.Request) bool { return r.URL.Path == "/v1/members" }
+				server.Fail.Store(&refuseMembership)
+			}
+			if !server.AcceptInvite(invite.Ticket, "member@example.com", "github", "Mina Park") {
+				t.Fatal("could not accept member invite")
+			}
+			if readMembership {
+				if _, _, err := daemon.checkInvites(0); err != nil {
+					t.Fatal(err)
+				}
+				if look, err := team.PersonLook(daemon.db, 2); err != nil || look != nil {
+					t.Fatalf("look before device joins: %v, err=%v", look, err)
+				}
+			}
+			device := hlclient.Joining{Kind: "mac", DeviceName: "First Mac"}
+			key := accountsrv.AppKey{Server: server.URL, Key: accounttest.AppKey("p2")}
+			if _, err := hlclient.OpenAppTeam(t.Context(), t.TempDir(), key, "", device, engineHome, nil); err != nil {
+				t.Fatal(err)
+			}
+			if name, handle, err := team.Named(daemon.db, 2); err != nil || name != "Mina Park" || handle != "mina-park" {
+				t.Fatalf("name after device joins: name=%q, handle=%q, err=%v", name, handle, err)
+			}
+			if look, err := team.PersonLook(daemon.db, 2); err != nil || look == nil {
+				t.Fatalf("look after device joins: %v, err=%v", look, err)
+			}
+			if invited, err := team.Invited(daemon.db, 2); err != nil || invited {
+				t.Fatalf("invite after device joins: %t, err=%v", invited, err)
+			}
+		})
+	}
 }
 
 func TestAppAccountLaterMacOpensThroughMemberPhoneApproval(t *testing.T) {

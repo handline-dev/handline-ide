@@ -217,9 +217,9 @@ export type ProposalArgs = {
 export type Person = {
   /** p<n>. */
   key: PersonRef;
-  /** What the app shows for the person; empty while they are invited and have not joined. */
+  /** The person's display name. Starts with the account profile name when an invite is accepted, if available. Empty until named. */
   display_name: string;
-  /** The word other people address them by (@handle), made from their name when they name themself (person.rename, person.join); null before. */
+  /** The word other people address them by (@handle), made from their display name. Null until named. */
   handle: string | null;
   role: "owner" | "member";
   /** The owner removed them (person.remove): kept so their past words still name them, with no device and no login. */

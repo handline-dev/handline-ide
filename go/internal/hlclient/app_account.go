@@ -103,7 +103,7 @@ func joinAppTeam(ctx context.Context, client *accountsrv.Client, key accountsrv.
 	if appTeamGrantOf(home, key.Server, cluster.ID, account) {
 		kept, _ := accountsrv.Load(home)
 		if !kept.Owner {
-			err := finishAppTeam(ctx, home, kept, cluster, device, show)
+			err := finishAppTeam(ctx, home, kept, cluster, device, account.Account.Name, show)
 			if !retryAppRegistration(err, cluster.Owner) {
 				return err
 			}
@@ -144,10 +144,10 @@ func registerAndJoinAppTeam(ctx context.Context, client *accountsrv.Client, key 
 	if err := accountsrv.Save(home, k); err != nil {
 		return err
 	}
-	return finishAppTeam(ctx, home, k, cluster, device, show)
+	return finishAppTeam(ctx, home, k, cluster, device, account.Account.Name, show)
 }
 
-func finishAppTeam(ctx context.Context, home string, key accountsrv.Kept, cluster accountsrv.AppCluster, device Joining, show func(AppApproval) error) error {
+func finishAppTeam(ctx context.Context, home string, key accountsrv.Kept, cluster accountsrv.AppCluster, device Joining, name string, show func(AppApproval) error) error {
 	needsOwnerApproval := cluster.Person == nil || *cluster.Person == ""
 	if needsOwnerApproval && show == nil {
 		return ErrApprovalRequired
@@ -163,7 +163,10 @@ func finishAppTeam(ctx context.Context, home string, key accountsrv.Kept, cluste
 	if needsOwnerApproval {
 		return approveOwnerAppTeam(ctx, home, key, device, show)
 	}
-	device.Name = appName(key.Email)
+	device.Name = accountsrv.ProfileName(name)
+	if device.Name == "" {
+		device.Name = appName(key.Email)
+	}
 	_, _, err = joinWith(ctx, home, key, device, show)
 	return err
 }
