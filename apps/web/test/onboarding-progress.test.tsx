@@ -14,19 +14,21 @@ vi.mock('@handline/app-data', () => ({
   useSetupScan: () => ({ isLoading: false, data: undefined }),
   useWrite: () => ({ mutateAsync: vi.fn() }),
 }));
-import { appMode } from '#src/layout/appMode.ts';
 import {
-  closeOnboarding,
-  pickMode,
-  resetOnboardingForTest,
-  useModePickOpen,
-  useOnboarding,
-  useOnboardingOpen,
-} from '#src/onboarding/data/progress.ts';
+  firstRunNow,
+  goStep,
+  openTeamLink,
+  pickPath,
+  resetFirstRunForTest,
+  stepsOf,
+  useFirstRunOpen,
+} from '#src/onboarding/data/firstRun.ts';
+import { openOnboarding } from '#src/onboarding/data/progress.ts';
+import { closeOnboarding, resetOnboardingForTest, useOnboarding, useOnboardingOpen } from '#src/onboarding/data/progress.ts';
 
 const seen = {} as { open: boolean; picking: boolean; o: ReturnType<typeof useOnboarding> };
 function Probe({ into }: { into: typeof seen }) {
-  Object.assign(into, { open: useOnboardingOpen(), picking: useModePickOpen(), o: useOnboarding() });
+  Object.assign(into, { open: useOnboardingOpen(), picking: useFirstRunOpen(), o: useOnboarding() });
   return null;
 }
 let root: Root;
@@ -38,28 +40,31 @@ const mount = async () => {
 };
 beforeEach(() => {
   resetOnboardingForTest();
+  resetFirstRunForTest();
   Object.assign(machine, { accounts: [], repos: 0, agents: 0 });
 });
 afterEach(() => act(() => root.unmount()));
 
 describe('useOnboarding', () => {
-  it('opens the mode pick by itself the first time, the steps after the pick, then the sidebar card once closed', async () => {
+  it('opens the first run by itself the first time, then the sidebar card once the steps are closed', async () => {
     await mount();
     expect([seen.picking, seen.open]).toEqual([true, false]);
-    await act(async () => pickMode('town', 0));
-    expect([seen.picking, seen.open, appMode()]).toEqual([false, true, 'town']);
+    await act(async () => openOnboarding(0));
+    expect(seen.open).toBe(true);
     await act(async () => closeOnboarding());
     expect(seen.open).toBe(false);
     expect([seen.o.doneCount, seen.o.total, seen.o.cardVisible]).toEqual([1, 4, true]);
   });
   it('does not open again after the first time, and keeps the step it was left on', async () => {
     await mount();
-    await act(async () => pickMode('ide', 0));
+    await act(async () => goStep('view'));
+    await act(async () => openOnboarding(0));
     await act(async () => seen.o.goTo(2));
     await act(async () => closeOnboarding());
     act(() => root.unmount());
     await mount();
-    expect([seen.open, seen.picking]).toEqual([false, false]);
+    // The first run left in the middle comes back on its step; the steps' modal stays closed.
+    expect([seen.open, seen.picking, firstRunNow().at]).toEqual([false, true, 'view']);
     expect(seen.o.resumeStep).toBe(2);
   });
   it('never opens on a machine that already has agents', async () => {
@@ -76,5 +81,18 @@ describe('useOnboarding', () => {
     Object.assign(machine, { accounts: [{ login_state: 'ok' }], repos: 1, agents: 1 });
     await act(async () => seen.o.goTo(0));
     expect([seen.o.allDone, seen.o.cardVisible]).toEqual([true, false]);
+  });
+});
+
+describe('first run', () => {
+  it('asks the sign-in only of an invited person and the permissions only when some were off', () => {
+    pickPath('own', { permissions: false });
+    expect([firstRunNow().at, stepsOf(firstRunNow())]).toEqual(['view', ['welcome', 'view']]);
+    pickPath('invite', { permissions: true });
+    expect([firstRunNow().at, stepsOf(firstRunNow())]).toEqual(['signin', ['welcome', 'signin', 'view', 'permissions']]);
+  });
+  it('opens an invite link over a finished app as the sign-in alone', () => {
+    openTeamLink({ id: 't', name: 'Solar Meadow' });
+    expect([firstRunNow().at, stepsOf(firstRunNow())]).toEqual(['signin', ['signin']]);
   });
 });

@@ -1,4 +1,4 @@
-// The setup: the first screen picks the mode (ModePick.tsx), then the steps in a modal over it, each with Later; Continue on the setup
+// The setup: the first run's full window (FirstRun.tsx), then the steps in a modal over the app, each with Later; Continue on the setup
 // card and in Settings reopens it where it stopped.
 import { DialogPopup, Scrim } from '#src/ui/Scrim.tsx';
 import { Dialog } from '@base-ui/react/dialog';
@@ -6,7 +6,7 @@ import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { closeOnboarding, useOnboarding, useOnboardingOpen } from '#src/onboarding/data/progress.ts';
 import { STEPS } from '#src/onboarding/data/steps.ts';
 import { AgentStep, FirstStart } from '#src/onboarding/AgentStep.tsx';
-import { ModePick } from '#src/onboarding/ModePick.tsx';
+import { FirstRun } from '#src/onboarding/FirstRun.tsx';
 import { ProjectStep } from '#src/onboarding/ProjectStep.tsx';
 import { AiStep } from '#src/onboarding/Steps.tsx';
 import { BringStep } from '#src/onboarding/BringStep.tsx';
@@ -22,7 +22,7 @@ export function Onboarding() {
   const root = useRef<HTMLDivElement>(null);
   return (
     <>
-      <ModePick resumeStep={ob.done.ai ? 1 : 0} />
+      <FirstRun />
       <FirstStart />
       <Dialog.Root open={open} onOpenChange={dismissesBy(() => void closeOnboarding())}>
         <Dialog.Portal>

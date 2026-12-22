@@ -8,7 +8,7 @@ import { routeOf, type Route } from '#src/layout/navigate.ts';
 import { goAgent, goAgents, goPage } from '#src/layout/openTab.tsx';
 import { bridge } from '#src/layout/historyBridge.ts';
 import { nav } from '#src/layout/nav.ts';
-import { useModeUnpicked } from '#src/onboarding/data/progress.ts';
+import { openTeamLink, useFirstRunOpen } from '#src/onboarding/data/firstRun.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { shell } from '#src/shell.ts';
 
@@ -18,13 +18,14 @@ let waiting: Route[] = [];
 
 function take(r: Route) {
   if (r.to === 'join') void joinWithLink(r.link);
+  else if (r.to === 'team') openTeamLink({ id: r.id, name: r.name });
   else if (r.to === 'mode') setAppMode(r.mode);
   else if (!up) waiting.push(r);
   else if (r.to === 'settings') openSettings(r.section ? { section: r.section } : {});
   else go(r);
 }
 
-function go(r: Exclude<Route, { to: 'join' | 'mode' | 'settings' }>) {
+function go(r: Exclude<Route, { to: 'join' | 'team' | 'mode' | 'settings' }>) {
   if (r.to === 'agent') goAgent(r.key);
   else if (r.to === 'agents') goAgents();
   else goPage(r.opens, r.label);
@@ -33,7 +34,7 @@ function go(r: Exclude<Route, { to: 'join' | 'mode' | 'settings' }>) {
 /** Mounted once at the root, outside the app, so a join link works before the app is up. */
 export function Navigations() {
   const mode = useAppMode();
-  const unpicked = useModeUnpicked();
+  const unpicked = useFirstRunOpen();
   useEffect(() => void shell()?.appMode?.(unpicked ? null : mode), [mode, unpicked]);
   useEffect(
     () =>

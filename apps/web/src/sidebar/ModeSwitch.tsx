@@ -2,7 +2,7 @@
 import { Building2, CodeXml } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { setAppMode, useAppMode, type AppMode } from '#src/layout/appMode.ts';
-import { useModeUnpicked } from '#src/onboarding/data/progress.ts';
+import { useFirstRunOpen } from '#src/onboarding/data/firstRun.ts';
 
 const MODES: { mode: AppMode; label: string; icon: ReactNode }[] = [
   { mode: 'ide', label: 'IDE', icon: <CodeXml size={14} /> },
@@ -11,7 +11,7 @@ const MODES: { mode: AppMode; label: string; icon: ReactNode }[] = [
 
 export function ModeSwitch() {
   const now = useAppMode();
-  if (useModeUnpicked()) return null;
+  if (useFirstRunOpen()) return null;
   return (
     <div role="group" aria-label="Mode" className="flex shrink-0 items-center">
       {MODES.map((m) => (

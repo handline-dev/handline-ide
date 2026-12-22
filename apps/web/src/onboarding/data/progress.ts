@@ -1,12 +1,12 @@
-// Onboarding's progress and what of it is open: the first screen that picks the mode, or the steps' modal. Done-ness comes from the daemon
+// Onboarding's progress and the steps' modal; the full-window first run before it is firstRun.ts. Done-ness comes from the daemon
 // (steps.ts); this browser keeps only that it has opened once, the step it was closed on, that the mode was picked and a hidden card.
 import { useAccounts, useAgents, useFoundLogins, usePending, useRepos, useSetupScan, useStatus, useWrite } from '@handline/app-data';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
-import { setAppMode, type AppMode } from '#src/layout/appMode.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
 import { aiRows, resumeAt, STEPS, stepsDone } from '#src/onboarding/data/steps.ts';
+import { startFirstRun } from '#src/onboarding/data/firstRun.ts';
 
 /** bringPassed: Bring or Skip was pressed on Bring your setup, which is then done whatever is left to bring. */
 type Kept = { opened: boolean; step: number; cardHidden: boolean; bringPassed: boolean };
@@ -19,8 +19,6 @@ const permission = (): NotificationPermission | 'unsupported' =>
 
 let kept: Kept = { ...FRESH, ...read<Partial<Kept>>(KEY, {}) };
 let open = false;
-let picking = false;
-let inviting = false;
 let notify = permission();
 const { emit, subscribe } = listeners();
 const keep = (patch: Partial<Kept>) => {
@@ -50,30 +48,13 @@ export const closeOnboarding = () => {
   open = false;
   emit();
 };
-/** The first screen's pick: the app turns to that mode and the steps open over it. */
-export const pickMode = (mode: AppMode, step: number) => {
-  setAppMode(mode);
-  picking = false;
-  openOnboarding(step);
-};
 export const useOnboardingOpen = () => useSyncExternalStore(subscribe, () => open);
-/** While Join with a link is open the first screen waits behind it; a join made ends it, as the cluster joined is the board then. */
-export const joining = ({ open: on, joined = false }: { open: boolean; joined?: boolean }) => {
-  inviting = on;
-  if (joined) picking = false;
-  emit();
-};
-export const useModePickOpen = () => useSyncExternalStore(subscribe, () => picking && !inviting);
-/** Till the first screen's pick, Join with a link open or not: the bar shows no mode yet. */
-export const useModeUnpicked = () => useSyncExternalStore(subscribe, () => picking);
 const useKept = () => useSyncExternalStore(subscribe, () => kept);
 const useNotify = () => useSyncExternalStore(subscribe, () => notify);
 
 export const resetOnboardingForTest = () => {
   kept = { ...FRESH };
   open = false;
-  picking = false;
-  inviting = false;
   notify = permission();
   write(KEY, undefined);
   emit();
@@ -104,11 +85,11 @@ export function useOnboarding() {
   const others = useJoined().length > 0;
   const ownJoined = useOwnJoined();
   const joined = others || ownJoined;
-  // The first screen opens by itself once; an install that already has agents is not walked through it.
+  // The first run opens by itself once; an install that already has agents is not walked through it.
   const fresh = loaded && !k.opened && !allDone && !agents.data?.agents.length;
   useEffect(() => {
     if (!fresh) return;
-    picking = true;
+    startFirstRun();
     keep({ opened: true });
   }, [fresh]);
   return {

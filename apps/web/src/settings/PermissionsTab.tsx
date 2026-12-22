@@ -4,53 +4,16 @@ import { Check, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
-import { type Grant, isOnNow, nextFocus, openPane, readScreen, refusal, useMacGrants } from '#src/settings/data/macGrants.ts';
+import { askGrant, GRANT_WORDS, type Grant, useGrantWalk, useMacGrants } from '#src/settings/data/macGrants.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-
-const ROWS: Record<Grant, { word: string; for: string; button: string }> = {
-  screen: { word: 'Screen Recording', for: 'Agents capture app windows', button: 'Open' },
-  notifications: { word: 'Notifications', for: 'You hear when agents need you', button: 'Allow' },
-};
 
 type Grants = ReturnType<typeof useMacGrants>;
 
-/** Asks for one grant: in the app where it still can, else its System Settings pane, then waits for the window to come back. */
-async function ask(g: Grant, grants: Grants, { wait }: { wait: boolean }) {
-  if (grants.asksInApp(g)) return grants.askNotify();
-  const answer = await openPane(g);
-  const refused = refusal(answer);
-  if (!answer) return; // no shell to open it: nothing to wait for
-  if (refused) {
-    toast(`Not opened: ${refused}`, { tone: 'warning' });
-    return;
-  }
-  if (wait) {
-    await nextFocus();
-    await readScreen();
-  }
-}
-
 export function PermissionsTab() {
   const grants = useMacGrants();
-  // Allow all's walk: the grant whose ask is open now, and where it is in the walk.
-  const [walk, setWalk] = useState<{ at: Grant; n: number; of: number } | null>(null);
-  const allowAll = async () => {
-    const list = grants.missing;
-    try {
-      for (const [i, g] of list.entries()) {
-        if (isOnNow(g)) continue;
-        setWalk({ at: g, n: i + 1, of: list.length });
-        await ask(g, grants, { wait: true });
-      }
-    } catch (e) {
-      toastFailed('Not opened', e);
-    } finally {
-      setWalk(null);
-    }
-  };
+  const { walk, allowAll } = useGrantWalk(grants);
   const action = walk ? (
     <Button variant="primary" icon={<Spinner />} progress={(walk.n - 1) / walk.of}>
       {walk.n} of {walk.of}
@@ -79,13 +42,13 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
   const on = grants.on[grant];
   const press = () => {
     setBusy(true);
-    void ask(grant, grants, { wait: false })
+    void askGrant(grant, grants, { wait: false })
       .catch((e: unknown) => toastFailed('Not opened', e))
       .finally(() => setBusy(false));
   };
   return (
     <Row
-      label={ROWS[grant].word}
+      label={GRANT_WORDS[grant].word}
       end={
         on ? (
           <span className="flex items-center gap-1 text-success">
@@ -103,13 +66,13 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
               </span>
             )}
             <Button busy={busy} disabled={walking} onClick={press}>
-              {ROWS[grant].button}
+              {grant === 'screen' ? 'Open' : 'Allow'}
             </Button>
           </span>
         )
       }
     >
-      <span className="text-muted">{pending ? 'Turn Handline on in System Settings' : ROWS[grant].for}</span>
+      <span className="text-muted">{pending ? 'Turn Handline on in System Settings' : GRANT_WORDS[grant].for}</span>
     </Row>
   );
 }

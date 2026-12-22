@@ -9,7 +9,6 @@ import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { spaceOf } from '#src/connection/clusters.tsx';
 import { goPage } from '#src/layout/openTab.tsx';
-import { joining } from '#src/onboarding/data/progress.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { Refused, toastFailed } from '#src/ui/toastFailed.ts';
@@ -24,9 +23,7 @@ import { StepModal } from '#src/ui/StepModal.tsx';
 
 /** Join with a link; `link` given (a link the app was opened with) is filled in, and joins only once the person presses Join. */
 export function joinWithLink(link?: string): Promise<void> {
-  // The first screen waits behind the invite: one opened from a link goes straight to it, with no own-board setup first.
-  joining({ open: true });
-  return openModal<boolean>((close) => <JoinFlow link={link ?? ''} close={() => close(true)} />).then(() => joining({ open: false }));
+  return openModal<boolean>((close) => <JoinFlow link={link ?? ''} close={() => close(true)} />).then(() => undefined);
 }
 
 /** A person invite (https://handline.dev/join/<ticket>), which signs in and names its person before the join; a pairing link does not. */
@@ -55,7 +52,6 @@ const titleOf = (link: string, step: number, cluster: string | null) =>
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
     close();
-    joining({ open: false, joined: true });
     if (!c.id) {
       // The own home's join loads the page again, and the shell says it on the new one.
       openSettings({ section: 'devices', cluster: c.id });

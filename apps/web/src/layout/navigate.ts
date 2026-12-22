@@ -10,10 +10,17 @@ export type Route =
   | { to: 'agent'; key: string }
   | { to: 'agents' }
   | { to: 'join'; link: string }
+  | { to: 'team'; id: string; name: string }
   | { to: 'mode'; mode: AppMode };
 
 const page = (opens: string): Route => ({ to: 'page', opens, label: labelOf(opens) });
 const num = (id: string) => (/^\d+$/.test(id) ? Number(id) : null);
+
+/** An invite page's Open Handline, as the shell passes it: handline://team/<id>#name=<team>. */
+function teamOf(link: string): Route | null {
+  const m = /^handline:\/\/team\/(?<id>[^/?#]+)(?:#(?<hash>.*))?$/.exec(link)?.groups;
+  return m?.id ? { to: 'team', id: m.id, name: new URLSearchParams(m.hash ?? '').get('name') ?? '' } : null;
+}
 
 /** Where a navigate goes; null for a screen the page does not know or one missing the id it needs. */
 export function routeOf({ screen, id }: NavigateTo): Route | null {
@@ -21,6 +28,8 @@ export function routeOf({ screen, id }: NavigateTo): Route | null {
   switch (screen) {
     case 'join':
       return id ? { to: 'join', link: id } : null;
+    case 'account-team':
+      return teamOf(id);
     case 'mode':
       return id === 'ide' || id === 'town' ? { to: 'mode', mode: id } : null;
     case 'settings':
