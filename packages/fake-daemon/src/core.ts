@@ -15,6 +15,7 @@ import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
 import type { FakePeople } from '#src/people.ts';
 import { assignLooks } from '#src/looks.ts';
+import { joinPerson } from '#src/personjoin.ts';
 import { loadOf, newestOf } from '#src/deviceload.ts';
 import { OWNER } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
@@ -36,6 +37,7 @@ export interface CoreHost {
   };
   readonly rules: FakeRules;
   readonly pairing: FakePairing;
+  readonly conns: ReadonlySet<Conn>;
   readonly people: FakePeople;
   readonly log: EventLog;
   readonly unservedTopics: Set<Topic>;
@@ -210,6 +212,8 @@ export function coreCall({
       d.emit('people', 'people.changed', {});
       return r;
     }
+    case 'person.join':
+      return joinPerson(d, c, p);
     case 'node.status':
       return nodeStatus(d);
     case 'agent.get': {

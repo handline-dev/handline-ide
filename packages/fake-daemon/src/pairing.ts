@@ -31,13 +31,23 @@ type Accepted = (said: string, extra: Record<string, unknown>) => unknown;
 /** A live code: the host its link names and the IP of its door ('' redeems through any), and the pairing device.paired names. */
 type Code = { host: string; ip: string; expires: number; pairing: string };
 type Approval = { person: string; role: Device['role']; key?: string; recover?: string };
+type Registration = { id: string; node: string; machine: string };
 type PairedToken = {
   id: string;
   name: string;
   person: string;
   role?: Device['role'];
   approval?: { key: string; node: string; used: boolean };
+  registration?: Registration;
 };
+
+export function pairingShape(p: Record<string, unknown>) {
+  const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null;
+  const node = typeof p.node === 'string' ? p.node : '';
+  if ((kind === 'mac' || kind === 'server') !== Boolean(node) || node.length > 64 || /[^A-Za-z0-9_-]/.test(node))
+    throw invalidParams("node is the machine's node id, given by a mac or a server and by nothing else", 'node');
+  return { kind, node };
+}
 
 export class FakePairing {
   /** The paired device a page on this machine is, for a page away from the master; '' for the master's own. */
@@ -87,6 +97,12 @@ export class FakePairing {
 
   hasDevice(id: string): boolean {
     return [...this.tokens.values()].some((device) => device.id === id);
+  }
+
+  registeredDevices() {
+    return [...this.tokens.values()]
+      .reverse()
+      .flatMap((device) => (device.registration ? [{ ...device, registration: device.registration }] : []));
   }
 
   hasApprovedNode(node: string): boolean {
@@ -153,13 +169,14 @@ export class FakePairing {
 
   /** Trades a code for a token through door, the IP the caller came in on ('' for the local socket): a code that is wrong, expired or
    * made for another door is refused alike. */
-  redeem(p: Record<string, unknown>, door: string, { at, approval }: { at: Timestamp; approval?: Approval }) {
+  redeem(
+    p: Record<string, unknown>,
+    door: string,
+    { at, approval, registration }: { at: Timestamp; approval?: Approval; registration?: Registration },
+  ) {
     if (typeof p.code !== 'string') throw badRequest('code is a string', 'code');
     if (typeof p.name !== 'string' || p.name === '') throw badRequest("name is the device's name, a string", 'name');
-    const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null; // one it does not know is kept as none
-    const node = typeof p.node === 'string' ? p.node : '';
-    if ((kind === 'mac' || kind === 'server') !== Boolean(node) || node.length > 64 || /[^A-Za-z0-9_-]/.test(node))
-      throw invalidParams("node is the machine's node id, given by a mac or a server and by nothing else", 'node');
+    const { kind, node } = pairingShape(p);
     const key = p.code.trim().toUpperCase();
     const c = this.codes.get(key);
     if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
@@ -177,6 +194,7 @@ export class FakePairing {
       person,
       role: approval?.role,
       approval: approval?.key ? { key: approval.key, node, used: false } : undefined,
+      registration,
     });
     if (c.host) this.paired.set(id, c.host);
     const device: Device = {

@@ -11,14 +11,21 @@ const LIMIT = 5;
 const HISTORY_TTL = 24 * 60 * 60_000;
 const HISTORY_LIMIT = 5;
 const joiningMethods = new Set(['device.ask', 'device.ask_reveal', 'device.ask_wait']);
-const sampleMainKey = Buffer.alloc(32, 1);
+export const sampleMainKey = Buffer.alloc(32, 1);
 const sampleNewKey = Buffer.alloc(32, 2);
 
-export const isJoiningAsk = (c: Conn, method: string) => c.network && !c.paired && c.door === 'relay' && joiningMethods.has(method);
+const isJoiningAsk = (c: Conn, method: string) => c.network && !c.paired && c.door === 'relay' && joiningMethods.has(method);
+export const mayCallBeforeHello = (c: Conn, method: string) =>
+  method === 'device.redeem' || method === 'person.join' || isJoiningAsk(c, method);
 export const isDeviceAsk = (method: string) => joiningMethods.has(method) || method === 'device.asks' || method === 'device.ask_decide';
 export function admitPairing(connection: Conn, method: string, knownToken: boolean): boolean {
   if (!connection.network || connection.paired) return true;
-  return method === 'device.redeem' || (method === 'hello' && knownToken) || isJoiningAsk(connection, method);
+  return (
+    method === 'device.redeem' ||
+    (method === 'hello' && knownToken) ||
+    (method === 'person.join' && connection.door === 'relay') ||
+    isJoiningAsk(connection, method)
+  );
 }
 
 type Outcome = { state: 'approved'; grant: DeviceApprovalGrant } | { state: 'refused' | 'expired' | 'ended' };

@@ -13,6 +13,7 @@ export const TEXT_CAPS = { terminal_format: ['text'], terminal_hosts: { fake: ['
 export const UNKEPT = new Set([
   'device.pair',
   'device.redeem',
+  'person.join',
   'device.ask',
   'device.ask_reveal',
   'device.ask_decide',
@@ -34,11 +35,20 @@ export interface Conn {
   door: string; // the IP of the network door it came in on; '' for the local socket
   paired: boolean; // a local connection always; a network one once hello carried a known token
   approvalKey?: string; // the applicant's public key supplied by the fake relay fixture
+  registration?: { id: string; person: string }; // identity verified by the fake relay, independent of hello
 }
 
 export const viewerOf = (c: Conn): string => (c.role === 'anonymous' || c.caller.kind === 'agent' ? '' : c.caller.key);
 
-export type AcceptOptions = { role?: Role; name?: string; person?: string; network?: boolean; door?: string; approvalKey?: string };
+export type AcceptOptions = {
+  role?: Role;
+  name?: string;
+  person?: string;
+  network?: boolean;
+  door?: string;
+  approvalKey?: string;
+  registration?: string;
+};
 
 export interface FakeDaemonOptions {
   retention?: number; // events kept for resume; older ones give `gap`

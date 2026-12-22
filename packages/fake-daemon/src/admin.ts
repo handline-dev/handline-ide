@@ -226,6 +226,10 @@ export class FakeAdmin {
     return devices.flatMap(({ id, name, kind }) => (kind || this.pairing.hasDevice(id) ? [{ name, kind: kind ?? '' }] : []));
   }
 
+  hasPairedDevice(person: string): boolean {
+    return this.devices.some((device) => device.person === person);
+  }
+
   /** A device that joined or recovered an unused approval. */
   join(device: Device) {
     const existing = this.devices.find(({ id }) => id === device.id);

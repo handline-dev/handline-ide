@@ -48,7 +48,7 @@ import { FakeScreens } from '#src/screens.ts';
 import { FakeCaptures } from '#src/screen.ts';
 import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
-import { admitPairing, FakeDeviceAsks, isDeviceAsk, isJoiningAsk } from '#src/deviceasks.ts';
+import { admitPairing, FakeDeviceAsks, isDeviceAsk, mayCallBeforeHello } from '#src/deviceasks.ts';
 import { FakeOffices } from '#src/office.ts';
 import { FakeTeams } from '#src/teams.ts';
 import { FakeSetup } from '#src/setup.ts';
@@ -172,7 +172,7 @@ export class FakeDaemon {
   /** Serves one connection; `dropConnections` cuts them. */
   accept(
     transport: Transport,
-    { role = 'owner', name = 'unknown', person = OWNER, network = false, door = '', approvalKey }: AcceptOptions = {},
+    { role = 'owner', name = 'unknown', person = OWNER, network = false, door = '', approvalKey, registration }: AcceptOptions = {},
   ): void {
     const kind = role === 'agent' ? 'agent' : role === 'member' ? 'device' : 'person';
     const conn: Conn = {
@@ -186,6 +186,7 @@ export class FakeDaemon {
       network,
       door,
       approvalKey,
+      registration: registration ? { id: registration, person } : undefined,
       paired: !network,
     };
     this.conns.add(conn);
@@ -375,7 +376,7 @@ export class FakeDaemon {
   private dispatch(c: Conn, method: string, p: Record<string, unknown>): unknown {
     const spec = METHODS[method as MethodName];
     if (method === 'hello') return hello(this, c, p);
-    if (!c.helloed && method !== 'device.redeem' && !isJoiningAsk(c, method)) throw badRequest('say hello first');
+    if (!c.helloed && !mayCallBeforeHello(c, method)) throw badRequest('say hello first');
     if (!spec) throw new Failure('not_found', `unknown method ${method}`);
     if (!mayCall(c.role, spec.role)) throw refused({ gate: 'role', reason: `the ${c.role} role may not call ${method}` });
     refuseMember(c.role, method);
