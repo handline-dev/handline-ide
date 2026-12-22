@@ -2,10 +2,9 @@
 import { isPerson } from '@handline/app-core/shared';
 import { SEND_BACK, lineCommentsText, redoLabel, verdictOf, verdictWord } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import type { BoxNote } from '#src/tools/boxNote.ts';
-import { useNameOf, usePendingVerdicts, useVerdictPress } from '@handline/app-data';
+import { openApproveNote, openSendBack, useNameOf, usePendingVerdicts, useVerdictPress } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Check, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, Undo2 } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { useLost } from '#src/connection/lost.ts';
 import { note } from '#src/tools/Review.tsx';
@@ -21,29 +20,21 @@ export const useAnswer = (t: Pick<TaskDetail, 'id' | 'title' | 'review'>) =>
   useVerdictPress(t, { pressed: () => toBottom(t.id), refused: sayRefusal });
 
 /** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
- * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. `onSendBack`
- * takes Send back somewhere to write it (the comment box) in place of the note window. */
+ * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. Send back and
+ * the chevron beside Approve put the task's comment box in that mode, where the words are written; Approve itself goes at once. */
 export function Verdict({
   t,
   bare,
-  onSendBack,
   approveLook = 'primary',
   oneLine,
-  boxNote,
-  boxTaken = false,
 }: {
   t: TaskDetail;
   /** No "Finish this task?": the card it ends asks it. */ bare?: boolean;
-  onSendBack?: () => void;
   /** 'secondary' where another Approve on the page is the blue one. */
   approveLook?: 'primary' | 'secondary';
   /** Beside a title: never wraps, the title does. */ oneLine?: boolean;
-  /** The comment box has something in it: Approve takes it along. */ boxNote?: BoxNote | null;
-  /** The comment box is for something else (a Send back, a handover): Cmd+Enter sends that, and never approves. */ boxTaken?: boolean;
 }) {
-  const { keptNote, sendBack, approve: approveAlone } = useAnswer(t);
-  const approve = boxNote?.approve ?? approveAlone;
-  const held = boxNote?.waits;
+  const { keptNote, sendBack, approve } = useAnswer(t);
   const drafts = useLineDrafts(taskPlace(t.id));
   const pending = usePendingVerdicts().get(t.id);
   const n = drafts.list.length;
@@ -51,17 +42,16 @@ export function Verdict({
   const lost = useLost();
   const open = !!t.review?.ready && !answered && !pending;
   const main = approveLook === 'primary' && open && !lost;
-  // Cmd+Enter is the blue Approve's, from the comment box too, which would send with it.
-  // Not while a syllable is being composed: the input method would write it into the emptied box.
+  // Cmd+Enter is the blue Approve's, but not from a text box, where it sends what is written there.
   // A held key approves nothing: its press may have been for what closed over this page.
   const approveOnKey = (e: KeyboardEvent) => {
-    if (!e.repeat && !boxTaken) approve();
+    if (!e.repeat) approve();
   };
   useShortcut('task.approveMain', approveOnKey, {
-    on: main && !held && !boxNote?.busy,
+    on: main,
     capture: true,
     stop: true,
-    when: (e) => !e.isComposing && !(boxTaken && typing(e.target)) && !(e.target instanceof Element && e.target.closest(`[${OWN_SEND}]`)),
+    when: (e) => !e.isComposing && !typing(e.target) && !(e.target instanceof Element && e.target.closest(`[${OWN_SEND}]`)),
   });
   if (pending) return <Given ok={pending.ok} at={pending.at} />;
   if (answered) return <Given {...answered} />;
@@ -89,15 +79,6 @@ export function Verdict({
         () => drafts.drop(last.map((c) => c.id)),
       );
     });
-  const sendBackWithNote = () =>
-    void note({
-      title: SEND_BACK.label,
-      hint: SEND_BACK.hint,
-      go: SEND_BACK.label,
-      icon: <Undo2 />,
-      required: true,
-      initial: keptNote('back'),
-    }).then((words) => words && sendBack(words));
   // In a title line, small, so the title keeps its room.
   const size = bare ? 'sm' : 'md';
   return (
@@ -110,22 +91,33 @@ export function Verdict({
           {redoLabel(n)}
         </Button>
       )}
-      <Button size={size} icon={<Undo2 />} disabled={lost} onClick={onSendBack ?? sendBackWithNote} shortcut="task.sendBack">
+      <Button size={size} icon={<Undo2 />} disabled={lost} onClick={() => openSendBack(t.id)} shortcut="task.sendBack">
         {SEND_BACK.label}
       </Button>
-      <Button
-        size={size}
-        variant={approveLook}
-        icon={<Check />}
-        disabled={lost || !!held}
-        busy={boxNote?.busy}
-        title={held}
-        onClick={approve}
-        shortcut="task.approve"
-      >
-        {boxNote ? 'Approve with note' : 'Approve'}
-        {main && !boxTaken && <KeyCap id="task.approveMain" />}
-      </Button>
+      <span className="flex items-center">
+        <Button
+          size={size}
+          variant={approveLook}
+          icon={<Check />}
+          disabled={lost}
+          onClick={approve}
+          shortcut="task.approve"
+          className="rounded-r-none"
+        >
+          Approve
+          {main && <KeyCap id="task.approveMain" />}
+        </Button>
+        <Button
+          size={size}
+          variant={approveLook}
+          icon={<ChevronDown />}
+          disabled={lost}
+          onClick={() => openApproveNote(t.id)}
+          aria-label="Approve with a note"
+          title="Approve with a note"
+          className="-ml-px rounded-l-none"
+        />
+      </span>
     </span>
   );
 }

@@ -1,4 +1,4 @@
-import { useBoxNote } from '#src/tools/boxNote.ts';
+import { useBoxHand } from '#src/tools/boxNote.ts';
 import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { ResultCommit } from '#src/tools/ResultCommit.tsx';
@@ -101,7 +101,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   // Files dropped anywhere on the task go with the next comment, as in the chat.
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);
-  const { note: boxNote, hand, taken } = useBoxNote(q.data, { draft, setDraft, attach, reply: replyTo, setReply: setReplyTo });
+  const { hand } = useBoxHand(q.data);
   const { quote, quoted } = useTaskQuote(setDraft);
   // Opens at the top; only a reference that names the turn (a request-list click's mark) goes there, and a GO_TURN to an open tab again.
   const loaded = !!q.data;
@@ -161,7 +161,7 @@ function TaskPage({ id, request, back }: TaskProps) {
         askRow && t.review
           ? {
               row: askRow,
-              node: <ReadyCard t={t} review={t.review} pictures={askRow.kind !== 'comment'} boxNote={boxNote} />,
+              node: <ReadyCard t={t} review={t.review} pictures={askRow.kind !== 'comment'} />,
               summary: t.review.summary,
             }
           : undefined
@@ -216,7 +216,7 @@ function TaskPage({ id, request, back }: TaskProps) {
               <span className={`flex-1 ${stack ? '' : '@[40rem]:hidden'}`} />
               {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
               {/* In the title line, so the answer is in view however long the result is. */}
-              {t.review && <Verdict t={t} bare oneLine boxNote={boxNote} boxTaken={taken} />}
+              {t.review && <Verdict t={t} bare oneLine />}
               <Verbs id={t.id} open={open} state={t.state} later={later} />
             </Page>
           </div>

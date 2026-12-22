@@ -9,6 +9,7 @@ import {
   useDirectory,
   useGiveBack,
   useNameOf,
+  useApproveNoteOpen,
   useRead,
   useSendBackOpen,
   useServes,
@@ -66,6 +67,9 @@ const parties = (t: TaskDetail): string[] => [
   ]),
 ];
 
+/** An Approve with words, written in the box: the mode's row, its empty box's ask, and its button. */
+const APPROVE_NOTE = { label: 'Approve', row: 'Approve with note', hint: 'Note' } as const;
+
 /** The commands that end a task. */
 const SETTLES = new Set(['done', 'discard']);
 
@@ -78,7 +82,7 @@ export function CommentBox({
   attach,
   draft,
   setDraft,
-  hand: { to, setTo, take, busy },
+  hand: { to, setTo, take },
   onSent,
 }: {
   t: TaskDetail;
@@ -108,7 +112,10 @@ export function CommentBox({
   // An answer pressed now would go out whenever the connection is back; a comment waits for it, as a message does.
   const lost = useLost();
   const verdict = useAnswer(t);
-  const backing = useSendBackOpen(t.id) && !!t.review?.ready;
+  const ready = !!t.review?.ready;
+  const backing = useSendBackOpen(t.id) && ready;
+  const approving = useApproveNoteOpen(t.id) && ready;
+  const moded = backing || approving;
   const giveBack = (button: HTMLElement) =>
     confirmAt(button, {
       title: other ? `Give back ${nameOf(other)}'s turn?` : 'Give back with no answer?',
@@ -178,6 +185,13 @@ export function CommentBox({
       closeSendBack();
       return;
     }
+    if (approving) {
+      const note = withImages(toRefs(dir, body), namedUploads(ids));
+      if (note.trim()) verdict.approveWith(note);
+      else verdict.approve();
+      closeSendBack();
+      return;
+    }
     // One write: with a new assignee the daemon moves the task and tells the comment to it, never to the one it leaves.
     // An answer to a comment that asked the founder ends the wait: the open asks are closed with it.
     const answers = reply?.text.includes(`<@${me}>`) ? openAsks(t, me).map((r) => r.id) : [];
@@ -207,11 +221,11 @@ export function CommentBox({
   const answering = !!turn && !picked && !to;
   const passable = answering || (!!other && !picked && !to);
   const assignKey = useShortcutButton('task.assign', {});
-  const backingRow = (
+  const modeRow = (
     <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-      <Undo2 size={14} className="shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{SEND_BACK.to(nameOf(t.to ?? ''))}</span>
-      <IconButton className="size-6!" label="Cancel send back" onClick={closeSendBack}>
+      {backing ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">{backing ? SEND_BACK.to(nameOf(t.to ?? '')) : APPROVE_NOTE.row}</span>
+      <IconButton className="size-6!" label={backing ? 'Cancel send back' : 'Cancel approve'} onClick={closeSendBack}>
         <X size={14} />
       </IconButton>
     </div>
@@ -223,17 +237,19 @@ export function CommentBox({
         commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
         mentionPeople
-        sendLabel={backing ? SEND_BACK.label : answering ? 'Answer' : undefined}
+        sendLabel={backing ? SEND_BACK.label : approving ? APPROVE_NOTE.label : answering ? 'Answer' : undefined}
         onEmpty={
-          passable && !backing && !lost
-            ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button), shortcut: 'task.giveBack' }
-            : undefined
+          approving && !lost
+            ? { label: APPROVE_NOTE.label, icon: Check, run: () => void send('') }
+            : passable && !backing && !lost
+              ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button), shortcut: 'task.giveBack' }
+              : undefined
         }
-        locked={busy || back.pending || (backing && lost)}
-        focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
+        locked={back.pending || ((backing || approving) && lost)}
+        focusOn={picked || typing || quoted || moded ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${moded}` : undefined}
         above={
-          backing ? (
-            backingRow
+          moded ? (
+            modeRow
           ) : answering ? null : !picked ? (
             t.to && <WakeLine agent={t.to} />
           ) : (
@@ -251,13 +267,15 @@ export function CommentBox({
         placeholder={
           backing
             ? SEND_BACK.hint
-            : to
-              ? `Comment and assign to ${nameOf(to)}`
-              : answering
-                ? `Your answer to ${nameOf(turn.by)}`
-                : reach.length
-                  ? `Reply to ${reach.map(nameOf).join(', ')} on T${t.id}`
-                  : `Comment on T${t.id}`
+            : approving
+              ? APPROVE_NOTE.hint
+              : to
+                ? `Comment and assign to ${nameOf(to)}`
+                : answering
+                  ? `Your answer to ${nameOf(turn.by)}`
+                  : reach.length
+                    ? `Reply to ${reach.map(nameOf).join(', ')} on T${t.id}`
+                    : `Comment on T${t.id}`
         }
         draft={draft}
         setDraft={setDraft}
