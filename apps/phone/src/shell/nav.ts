@@ -24,6 +24,8 @@ export type Screens = {
   Invite: { link: string };
   /** A run's whole terminal, by its proposal. */
   Run: { proposal: number };
+  /** What the relay allows, and how to connect directly. */
+  Relay: undefined;
   /** The login a device misses. */
   Login: { need: LoginNeed };
 };
