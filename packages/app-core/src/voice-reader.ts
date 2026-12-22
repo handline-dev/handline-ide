@@ -5,7 +5,7 @@ import { languageOf, localeOf, pickVoice, sentences, speakable, type VoiceInfo }
 /** The platform's voices. `say` calls `done` once the text is spoken, never after `stop`. */
 export interface Speaker {
   voices(): Promise<VoiceInfo[]>;
-  say(text: string, o: { voice: string | null; lang: string }, done: (error?: string) => void): void;
+  say(text: string, o: { voice: string | null; lang: string; nextText?: string }, done: (error?: string) => void): void;
   pause(): void;
   resume(): void;
   stop(): void;
@@ -109,7 +109,7 @@ export function createReader(speaker: Speaker, deps: ReaderDeps): Reader {
     since = s.status === 'paused' ? null : now();
     s = { ...s, sentence: parts[i], index: i };
     tell();
-    speaker.say(parts[i], voice, (error) => {
+    speaker.say(parts[i], { ...voice, nextText: parts[i + 1] }, (error) => {
       if (mine !== run) return;
       if (error) return end(error);
       // A pause that came while this sentence was ending found the speaker idle: the next waits for resume.

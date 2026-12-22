@@ -78,10 +78,15 @@ export function readPrefs(file: string): Kept {
 
 export const isSpeed = (v: unknown): v is number => typeof v === 'number' && v >= SPEED.min && v <= SPEED.max;
 
+interface Prepared {
+  request: Ask;
+  answer: Answer | null;
+}
+
 interface Saying {
-  id: number;
+  prepared: Prepared;
+  nextText?: string;
   done: (error?: string) => void;
-  file: string;
   player: Player | null;
 }
 
@@ -89,6 +94,7 @@ export class NaturalVoice {
   private prefs: Kept;
   private worker: Worker | null = null;
   private now: Saying | null = null;
+  private next: Prepared | null = null;
   private paused = false;
   /** Each sentence's own id: the reader's numbers start over with each page. */
   private asked = 0;
@@ -107,6 +113,7 @@ export class NaturalVoice {
 
   set(p: Partial<Kept>): void {
     const voiceChanged = p.voice !== undefined && p.voice !== this.prefs.voice;
+    if (voiceChanged || (p.speed !== undefined && p.speed !== this.prefs.speed)) this.dropNext();
     this.prefs = { ...this.prefs, ...p };
     fs.mkdirSync(path.dirname(this.d.prefsFile), { recursive: true });
     fs.writeFileSync(this.d.prefsFile, JSON.stringify(this.prefs));
@@ -138,17 +145,32 @@ export class NaturalVoice {
     return ready && this.prefs.voice !== 'system' && NATURAL_LANGS.has(lang.slice(0, 2).toLowerCase());
   }
 
-  /** Speaks one sentence; `done` once it is heard, with an error when it could not be. A new one stops the one before. */
-  say({ text, lang }: { text: string; lang: string }, done: (error?: string) => void): void {
-    this.hush();
+  /** Speaks one sentence, preparing the next as it plays. Only a later say can play the prepared sentence. */
+  say({ text, lang, nextText }: { text: string; lang: string; nextText?: string }, done: (error?: string) => void): void {
+    if (this.now) this.hush();
+    this.paused = false;
+    const language = lang.slice(0, 2).toLowerCase();
+    const prepared = this.next;
+    if (prepared?.request.text === text && prepared.request.lang === language) {
+      this.next = null;
+      this.now = { prepared, nextText, done, player: null };
+      this.playReady(this.now);
+      return;
+    }
+    this.dropNext();
     const worker = this.started();
     if (!worker) return done('natural voice not downloaded');
     fs.mkdirSync(this.d.tmp, { recursive: true });
+    const fresh = this.prepare(text, language);
+    this.now = { prepared: fresh, nextText, done, player: null };
+    worker.ask(fresh.request);
+  }
+
+  private prepare(text: string, lang: string): Prepared {
     const id = ++this.asked;
-    const s: Saying = { id, done, file: path.join(this.d.tmp, `say-${id}.wav`), player: null };
-    this.now = s;
-    const voice = this.prefs.voice as Preset;
-    worker.ask({ id, text, sid: PRESETS.indexOf(voice), speed: this.prefs.speed, lang: lang.slice(0, 2).toLowerCase(), out: s.file });
+    const sid = PRESETS.indexOf(this.prefs.voice as Preset);
+    const out = path.join(this.d.tmp, `say-${id}.wav`);
+    return { request: { id, text, sid, speed: this.prefs.speed, lang, out }, answer: null };
   }
 
   pause(): void {
@@ -166,9 +188,19 @@ export class NaturalVoice {
     const s = this.now;
     this.now = null;
     this.paused = false;
+    this.dropNext();
     if (!s) return;
     s.player?.stop();
-    fs.rm(s.file, { force: true }, () => undefined);
+    this.dropFile(s.prepared.request.id);
+  }
+
+  private dropNext(): void {
+    if (this.next) this.dropFile(this.next.request.id);
+    this.next = null;
+  }
+
+  private dropFile(id: number): void {
+    fs.rm(path.join(this.d.tmp, `say-${id}.wav`), { force: true }, () => undefined);
   }
 
   /** The worker ends with the app or a removed model; a sentence still spoken is told it stopped. */
@@ -177,9 +209,8 @@ export class NaturalVoice {
     this.worker = null;
     w?.kill();
     const s = this.now;
-    if (!s) return;
     this.hush();
-    s.done('the natural voice stopped');
+    s?.done('the natural voice stopped');
   }
 
   private started(): Worker | null {
@@ -190,37 +221,52 @@ export class NaturalVoice {
     this.worker = w;
     w.onAnswer((a) => {
       if (this.worker === w) this.answered(a);
+      else this.dropFile(a.id);
     });
     w.onExit(() => {
       if (this.worker !== w) return;
       this.worker = null;
       const s = this.now;
-      this.now = null;
+      if (s?.player) return this.dropNext();
+      this.hush();
       s?.done('the natural voice stopped');
     });
     return w;
   }
 
   private answered(a: Answer): void {
-    const s = this.now;
-    if (!s || s.id !== a.id) return void fs.rm(path.join(this.d.tmp, `say-${a.id}.wav`), { force: true }, () => undefined);
-    if (!a.ok) {
-      this.now = null;
-      return s.done(a.error);
+    if (this.next?.request.id === a.id) {
+      this.next.answer = a;
+      return;
     }
-    const player = this.d.play(s.file);
+    const s = this.now;
+    if (!s || s.prepared.request.id !== a.id) return this.dropFile(a.id);
+    s.prepared.answer = a;
+    this.playReady(s);
+  }
+
+  private playReady(s: Saying): void {
+    const { request, answer } = s.prepared;
+    if (!answer) return;
+    if (!answer.ok) return this.ended(s, answer.error);
+    const player = this.d.play(request.out);
     s.player = player;
     if (this.paused) player.pause();
     player.done.then(
       () => this.ended(s),
       (err: unknown) => this.ended(s, err instanceof Error ? err.message : String(err)),
     );
+    if (s.nextText && this.worker) {
+      this.next = this.prepare(s.nextText, request.lang);
+      this.worker.ask(this.next.request);
+    }
   }
 
   private ended(s: Saying, error?: string): void {
-    fs.rm(s.file, { force: true }, () => undefined);
+    this.dropFile(s.prepared.request.id);
     if (this.now !== s) return;
     this.now = null;
+    if (error !== undefined) this.dropNext();
     s.done(error);
   }
 

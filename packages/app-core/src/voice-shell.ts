@@ -52,8 +52,8 @@ export interface ShellVoice {
   /** stop keeps the words heard (their last finals come, then ended); cancel drops them. */
   end(how: 'stop' | 'cancel'): Done;
   voices(): Promise<{ ok: true; voices: VoiceInfo[] } | Fail<'bad_request' | 'unavailable'>>;
-  /** Speaks one text; `said` with the same `n` tells when it is spoken. */
-  say(a: { n: number; text: string; voice: string | null; lang: string }): Done;
+  /** Speaks one text and may prepare the next; `said` with the same `n` tells when the current text is spoken. */
+  say(a: { n: number; text: string; voice: string | null; lang: string; nextText?: string }): Done;
   speech(what: 'pause' | 'resume' | 'hush'): Done;
   openSettings(what: Refused): Done;
   natural(): Promise<{ ok: true; natural: NaturalVoiceState } | Fail<'bad_request' | 'unavailable'>>;
@@ -87,10 +87,10 @@ export function shellSpeaker(v: ShellVoice): Speaker {
       const r = await v.voices();
       return r.ok ? r.voices : [];
     },
-    say(text, o, done) {
+    say(text, { nextText, ...o }, done) {
       const mine = ++n;
       waiting.set(mine, done);
-      void v.say({ n: mine, text, ...o }).then((r) => {
+      void v.say({ n: mine, text, ...o, ...(nextText === undefined ? {} : { nextText }) }).then((r) => {
         if (!r.ok && waiting.delete(mine)) done(r.message);
       });
     },

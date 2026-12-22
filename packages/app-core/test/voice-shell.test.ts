@@ -79,7 +79,8 @@ test('the listener passes the shell events on, and a refused call is told', asyn
 test('voiceOfShell listens in the system language, and a hold stops the reading', async () => {
   const s = fakeShell();
   const { reader, dictation } = await voiceOfShell(s.v);
-  await reader.speak('m1', '안녕하세요.');
+  await reader.speak('m1', '안녕하세요. 다음 문장입니다.');
+  assert.deepEqual(s.calls[0], ['say', { n: 1, text: '안녕하세요.', voice: 'y', lang: 'ko-KR', nextText: '다음 문장입니다.' }]);
   dictation.start();
   assert.equal(reader.state().status, 'idle');
   assert.deepEqual(s.calls.slice(-2), ['hush', ['listen', 'ko-KR']]);

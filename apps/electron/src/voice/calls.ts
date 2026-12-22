@@ -46,15 +46,18 @@ interface Say {
   text: string;
   voice: string | null;
   lang: string;
+  nextText?: string;
 }
 
 function isSay(arg: unknown): arg is Say {
   const a = (arg ?? {}) as Record<string, unknown>;
-  const exact = Object.keys(a).sort().join(',') === 'lang,n,text,voice' && Number.isSafeInteger(a.n);
-  const text = typeof a.text === 'string' && a.text.length <= MAX_TEXT;
+  const keys = Object.keys(a).sort().join(',');
+  const exact = (keys === 'lang,n,text,voice' || keys === 'lang,n,nextText,text,voice') && Number.isSafeInteger(a.n);
+  const text = (value: unknown) => typeof value === 'string' && value.length <= MAX_TEXT;
+  const texts = text(a.text) && (a.nextText === undefined || text(a.nextText));
   const voice = a.voice === null || (typeof a.voice === 'string' && a.voice.length <= MAX_VOICE);
   const lang = isLanguageTag(a.lang);
-  return exact && text && voice && lang;
+  return exact && texts && voice && lang;
 }
 
 function isPrefs(arg: unknown): Partial<Prefs> | null {
@@ -124,7 +127,7 @@ export class ShellVoiceCalls {
   say(e: Sender, arg: unknown): Done {
     const no = this.refuse(e);
     if (no) return no;
-    if (!isSay(arg)) return bad(`say takes { n, text (at most ${MAX_TEXT}), voice (an id or null), lang }`);
+    if (!isSay(arg)) return bad(`say takes { n, text, voice (an id or null), lang, nextText? } (at most ${MAX_TEXT} characters per text)`);
     const natural = this.d.natural;
     if (natural?.handles(arg.lang)) {
       if (this.child) this.op({ op: 'hush' });
@@ -132,7 +135,8 @@ export class ShellVoiceCalls {
       return { ok: true };
     }
     natural?.hush();
-    const r = this.op({ op: 'say', ...arg, speed: natural?.state().speed ?? 1 });
+    const { n, text, voice, lang } = arg;
+    const r = this.op({ op: 'say', n, text, voice, lang, speed: natural?.state().speed ?? 1 });
     if (r.ok) this.saying.add(arg.n);
     return r;
   }

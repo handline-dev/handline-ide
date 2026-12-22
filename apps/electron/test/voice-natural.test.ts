@@ -160,6 +160,92 @@ test('pause holds a sentence still being made; hush drops it with nothing told; 
   assert.deepEqual(heard, ['the natural voice stopped']);
 });
 
+test('one sentence is prepared during playback and plays only when requested, in order', async () => {
+  const v = make();
+  v.voice.set({ voice: 'F1' });
+  const heard: string[] = [];
+  const say = (text: string, nextText?: string) => v.voice.say({ text, lang: 'en', nextText }, (error) => heard.push(error ?? text));
+
+  say('One.', 'Two.');
+  assert.deepEqual(
+    v.asked.map(({ text }) => text),
+    ['One.'],
+  );
+  v.answer({ id: 1, ok: true });
+  assert.deepEqual(
+    v.asked.map(({ text }) => text),
+    ['One.', 'Two.'],
+  );
+  v.answer({ id: 2, ok: true });
+  assert.deepEqual(
+    v.played.map(({ file }) => file),
+    [v.asked[0].out],
+  );
+  v.played[0].end();
+  await tick();
+  assert.equal(v.played.length, 1);
+
+  say('Two.', 'Three.');
+  assert.deepEqual(
+    v.asked.map(({ text }) => text),
+    ['One.', 'Two.', 'Three.'],
+  );
+  v.played[1].end();
+  await tick();
+  say('Three.');
+  assert.equal(v.asked.length, 3);
+  assert.equal(v.played.length, 2);
+  v.answer({ id: 3, ok: true });
+  assert.deepEqual(
+    v.played.map(({ file }) => file),
+    v.asked.map(({ out }) => out),
+  );
+  v.played[2].end();
+  await tick();
+  assert.deepEqual(heard, ['One.', 'Two.', 'Three.']);
+});
+
+test('hush drops the prepared sentence even if its answer arrives during a new reading of the same text', async () => {
+  const v = make();
+  v.voice.set({ voice: 'F1' });
+  const heard: string[] = [];
+  v.voice.say({ text: 'One.', lang: 'en', nextText: 'Two.' }, () => heard.push('old'));
+  v.answer({ id: 1, ok: true });
+  v.voice.hush();
+  assert.equal(v.played[0].stopped, true);
+  v.voice.say({ text: 'Two.', lang: 'en' }, () => heard.push('new'));
+  assert.deepEqual(
+    v.asked.map(({ text }) => text),
+    ['One.', 'Two.', 'Two.'],
+  );
+  v.answer({ id: 2, ok: true });
+  assert.equal(v.played.length, 1);
+  v.answer({ id: 3, ok: true });
+  assert.equal(v.played[1].file, v.asked[2].out);
+  v.played[1].end();
+  await tick();
+  assert.deepEqual(heard, ['new']);
+});
+
+test('a worker lost during lookahead leaves the current audio playing and the next say starts a fresh worker', async () => {
+  const v = make();
+  v.voice.set({ voice: 'F1' });
+  const heard: string[] = [];
+  v.voice.say({ text: 'One.', lang: 'en', nextText: 'Two.' }, (error) => heard.push(error ?? 'One.'));
+  v.answer({ id: 1, ok: true });
+  v.exit();
+  assert.equal(v.played[0].stopped, false);
+  v.played[0].end();
+  await tick();
+  assert.deepEqual(heard, ['One.']);
+  v.voice.say({ text: 'Two.', lang: 'en' }, () => {});
+  assert.equal(v.workers(), 2);
+  assert.deepEqual(
+    v.asked.map(({ text }) => text),
+    ['One.', 'Two.', 'Two.'],
+  );
+});
+
 test('the system voice picked, or the model gone, ends the worker and tells the sentence it held', () => {
   const v = make();
   v.voice.set({ voice: 'F1' });
@@ -174,7 +260,7 @@ test('the system voice picked, or the model gone, ends the worker and tells the 
   assert.equal(v.killed(), 2);
 });
 
-test('the shell sends what the natural voice handles to it, the rest to the helper, and checks its calls', () => {
+test('the shell sends what the natural voice handles to it, the rest to the helper, and checks its calls', async () => {
   const ORIGIN = 'http://127.0.0.1:5000';
   const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
   const v = make();
@@ -195,11 +281,20 @@ test('the shell sends what the natural voice handles to it, the rest to the help
   assert.equal(calls.setNatural(top, { asked: false }).ok, false);
   assert.equal(calls.setNatural(top, { loud: true }).ok, false);
   assert.equal(calls.naturalModel(top, 'format').ok, false);
-  assert.deepEqual(calls.say(top, { n: 1, text: '안녕.', voice: null, lang: 'ko-KR' }), { ok: true });
+  assert.equal(calls.say(top, { n: 1, text: '안녕.', voice: null, lang: 'ko-KR', nextText: 'x'.repeat(4001) }).ok, false);
+  assert.deepEqual(calls.say(top, { n: 1, text: '안녕.', voice: null, lang: 'ko-KR', nextText: '다음.' }), { ok: true });
   assert.deepEqual(written, []);
-  v.answer({ id: 1, ok: false, error: 'boom' });
-  assert.deepEqual(sent, [{ ev: 'said', n: 1, error: 'boom' }]);
-  calls.say(top, { n: 2, text: '你好.', voice: null, lang: 'zh-CN' });
-  assert.deepEqual(written, [{ op: 'say', n: 2, text: '你好.', voice: null, lang: 'zh-CN', speed: 0.8 }]);
+  v.answer({ id: 1, ok: true });
+  assert.equal(v.asked[1].text, '다음.');
+  v.answer({ id: 2, ok: false, error: 'boom' });
+  v.played[0].end();
+  await tick();
+  calls.say(top, { n: 2, text: '다음.', voice: null, lang: 'ko-KR' });
+  assert.deepEqual(sent, [
+    { ev: 'said', n: 1 },
+    { ev: 'said', n: 2, error: 'boom' },
+  ]);
+  calls.say(top, { n: 3, text: '你好.', voice: null, lang: 'zh-CN', nextText: '下一个.' });
+  assert.deepEqual(written, [{ op: 'say', n: 3, text: '你好.', voice: null, lang: 'zh-CN', speed: 0.8 }]);
   assert.deepEqual((calls.natural(top) as { natural: NaturalState }).natural.voice, 'F4');
 });
