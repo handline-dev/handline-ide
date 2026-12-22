@@ -69,6 +69,7 @@ const removedName = "removed"
 // worktrees whose work could not be pushed, which the app that keeps the home leaves on disk.
 type Removed struct {
 	At      int64    `json:"at"`
+	By      string   `json:"by,omitempty"`
 	Master  string   `json:"master"`
 	Cluster string   `json:"cluster,omitempty"`
 	Kept    []string `json:"kept,omitempty"`

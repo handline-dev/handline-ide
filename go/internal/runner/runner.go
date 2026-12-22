@@ -461,7 +461,7 @@ func (r *Runner) keepLinked() {
 			r.wakeForwarders()
 			r.mu.Unlock()
 			hlclient.LetRelayGo(r.cfg.Home)
-			r.retire(r.master().Addr)
+			r.retire(r.master().Addr, err)
 			return
 		} else {
 			if rpc.IsUnpaired(err) {
@@ -494,7 +494,7 @@ func (r *Runner) rejoined() bool {
 
 // retire ends this runner's part in the cluster once its master no longer knows its device: it dials no more, each session's work goes
 // to a rescue branch and the session stops, as the master took its tasks back, and the home is marked removed for the app that keeps it.
-func (r *Runner) retire(addr string) {
+func (r *Runner) retire(addr string, refusal error) {
 	r.cfg.Log("runner: the main computer at %s no longer knows this machine's device (removed, or joined again): this runner stops dialling it", addr)
 	r.mu.Lock()
 	agents := make([]string, 0, len(r.sessions))
@@ -515,12 +515,19 @@ func (r *Runner) retire(addr string) {
 	}
 	mark := joined.Removed{At: time.Now().Unix(), Master: addr, Cluster: r.master().Cluster, Kept: kept}
 	if was, ok := joined.RemovedOf(r.cfg.Home); ok { // marked at an earlier start, whose sessions are gone now
-		mark.At = min(mark.At, was.At)
+		mark.At, mark.By = was.At, was.By
 		mark.Cluster = cmp.Or(mark.Cluster, was.Cluster)
 		for _, f := range was.Kept {
 			if !slices.Contains(mark.Kept, f) {
 				mark.Kept = append(mark.Kept, f)
 			}
+		}
+	}
+	var refused *rpc.Error
+	if errors.As(refusal, &refused) && refused.Data["removed"] == true {
+		if at, ok := rpc.AsInt(refused.Data["at"]); ok && at > 0 {
+			mark.At = at
+			mark.By, _ = refused.Data["by"].(string)
 		}
 	}
 	if err := joined.MarkRemoved(r.cfg.Home, mark); err != nil {

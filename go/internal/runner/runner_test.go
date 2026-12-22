@@ -231,13 +231,16 @@ func TestARemovedRunnerEndsItsSessions(t *testing.T) {
 	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": repo, "command": "claude"}); err != nil {
 		t.Fatal(err)
 	}
-	r.retire("master.test:7443")
+	refusal := rpc.UnpairedError()
+	refusal.Data["removed"], refusal.Data["by"], refusal.Data["at"] = true, "Alex", json.Number("1700000000")
+	r.retire("master.test:7443", refusal)
 	if r.holds("bob") || len(tm.closed) != 1 {
 		t.Fatalf("the session stays: closed %v", tm.closed)
 	}
 	raw, ok := protected.New(home).Get("master", "removed")
 	var m joined.Removed
-	if !ok || json.Unmarshal([]byte(raw), &m) != nil || m.Master != "master.test:7443" || len(m.Kept) != 1 || m.Kept[0] != repo {
+	if !ok || json.Unmarshal([]byte(raw), &m) != nil || m.Master != "master.test:7443" || m.At != 1700000000 || m.By != "Alex" ||
+		len(m.Kept) != 1 || m.Kept[0] != repo {
 		t.Fatalf("removed mark: %q", raw)
 	}
 }
@@ -360,7 +363,7 @@ func TestARemovedHomeWithItsOwnBoardLeavesTheCluster(t *testing.T) {
 	if err := accountsrv.Save(home, accountsrv.Kept{Server: "https://accounts.test", Device: "dev_1", Key: "k"}); err != nil {
 		t.Fatal(err)
 	}
-	r.retire("master.test:7443")
+	r.retire("master.test:7443", nil)
 	if !left(r) {
 		t.Fatal("the runner did not leave")
 	}
@@ -394,7 +397,7 @@ func TestARemovedHomeWithItsOwnBoardLeavesTheCluster(t *testing.T) {
 // its credential and never leaves, and no board was ever made there.
 func TestARemovedHomeWithNoBoardOfItsOwnOnlyStops(t *testing.T) {
 	home, r, repo := removedHome(t, "")
-	r.retire("master.test:7443")
+	r.retire("master.test:7443", nil)
 	if left(r) {
 		t.Fatal("a home with no board of its own left")
 	}
@@ -414,13 +417,13 @@ func TestARemovedHomeWithNoBoardOfItsOwnOnlyStops(t *testing.T) {
 func TestASecondRetireKeepsTheFirstMarksWorktreesAndAnOpenSessionHoldsTheHome(t *testing.T) {
 	home, r, repo := removedHome(t, "db.set-aside-100.sqlite")
 	r.cfg.Term.(*fakeTerm).failClose = true
-	r.retire("master.test:7443")
+	r.retire("master.test:7443", nil)
 	if left(r) {
 		t.Fatal("left with a session still open")
 	}
 	r.cfg.Term.(*fakeTerm).failClose = false
-	r.retire("master.test:7443")
-	r.retire("master.test:7443")
+	r.retire("master.test:7443", nil)
+	r.retire("master.test:7443", nil)
 	if m := removedMark(t, home); !left(r) || len(m.Kept) != 1 || m.Kept[0] != repo || m.Cluster != "Blue Harbor" {
 		t.Fatalf("left %v, mark %+v", left(r), m)
 	}

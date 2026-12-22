@@ -94,6 +94,10 @@ func (s *MemStore) Delete(id string) (bool, error) {
 	return true, nil
 }
 
+func (*MemStore) Removal(string, int64) (string, int64, error) { return "", 0, nil }
+
+func (*MemStore) RecordRemoval(string, string, string, string, int64) error { return nil }
+
 func (s *MemStore) List() ([]Device, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -94,6 +94,8 @@ type Store interface {
 	Rejoin(d Device, tokenHash, self string) (got Device, found bool, err error) // never self, the master's own node
 	ByTokenHash(hash string) (Device, bool, error)
 	Delete(id string) (bool, error)
+	RecordRemoval(id, hash, person, remover string, at int64) error
+	Removal(hash string, after int64) (by string, at int64, err error)
 	List() ([]Device, error)
 	Touch(id string, ts int64) error
 	SetClient(id, client string) error
@@ -485,6 +487,10 @@ func (m *Manager) wrongTry(remote string, now time.Time) {
 
 // Revoke cancels a device and closes its connections. false when it is not paired.
 func (m *Manager) Revoke(id string) (bool, error) {
+	return m.revoke(id, "")
+}
+
+func (m *Manager) revoke(id, removedBy string) (bool, error) {
 	if m.own(id) {
 		return false, rpc.Refused("this is the main computer's own machine, which is not revoked", "device", "")
 	}
@@ -492,6 +498,15 @@ func (m *Manager) Revoke(id string) (bool, error) {
 		m.BeforeRevoke(id)
 	}
 	m.mu.Lock()
+	if removedBy != "" && m.kept != nil {
+		if rec, ok := pairingOf(m.kept, id); ok && rec.Person != removedBy {
+			// Save the facts before dropping the pairing proof.
+			if err := m.store.RecordRemoval(id, rec.Hash, rec.Person, removedBy, m.now().Unix()); err != nil {
+				m.mu.Unlock()
+				return false, err
+			}
+		}
+	}
 	found, err := m.store.Delete(id)
 	closers := m.openLocked(id)
 	delete(m.conns, id)
@@ -751,6 +766,29 @@ func (m *Manager) Know(token string) (bool, error) {
 		return false, err
 	}
 	return ok, nil
+}
+
+// RemovalRetention is how long a revoked token can receive the facts of its removal.
+const RemovalRetention = 30 * 24 * time.Hour
+
+// UnpairedToken adds removal details only for the token that was revoked.
+func (m *Manager) UnpairedToken(token string) (*rpc.Error, error) {
+	refusal := rpc.UnpairedError()
+	if token == "" {
+		return refusal, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	by, at, err := m.store.Removal(hashOf(token), m.now().Add(-RemovalRetention).Unix())
+	if err != nil {
+		return nil, err
+	}
+	if at > 0 {
+		refusal.Data["removed"] = true
+		refusal.Data["by"] = by
+		refusal.Data["at"] = at
+	}
+	return refusal, nil
 }
 
 // ByToken is the paired device token belongs to.

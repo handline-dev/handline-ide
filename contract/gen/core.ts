@@ -52,6 +52,12 @@ export type RefusalData = {
   reason: string;
   /** Stable id of the gate that refused; see x-gates. */
   gate?: string;
+  /** With gate unpaired, the presented token belongs to a device removed by another person. */
+  removed?: true;
+  /** With removed, the remover's display name when the removal was recorded. */
+  by?: string;
+  /** With removed, the removal time in Unix seconds. */
+  at?: number;
   /** The command or step that fixes it, when there is one. */
   hint?: string;
   /** With gates proposal_changed and proposal_settled: the proposal as it is now. */

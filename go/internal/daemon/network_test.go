@@ -105,6 +105,62 @@ func (c *wsClient) closed() bool {
 var unpaired = map[string]any{"code": float64(-32002), "message": "refused",
 	"data": map[string]any{"code": "refused", "gate": "unpaired", "reason": "not paired"}}
 
+func TestRemovedDeviceHelloCarriesTheRemoval(t *testing.T) {
+	for _, method := range []string{"device.revoke", "person.remove"} {
+		t.Run(method, func(t *testing.T) {
+			d := startNet(t)
+			owner := helloAs(t, d, mustPair(t, d))
+			if r := rpcAs(owner, "person.rename", `{"name":"Alex","request_id":"name"}`); r["result"] == nil {
+				t.Fatal(r)
+			}
+			person, code := member(t, d, "Casey")
+			device := joinAs(t, d, code, "box", "mac", "n-box")["result"].(map[string]any)
+			token := device["token"].(string)
+			params := `{"device":"` + device["device"].(string) + `","request_id":"remove"}`
+			if method == "person.remove" {
+				params = `{"person":"` + person + `","request_id":"remove"}`
+			}
+			before := time.Now().Unix()
+			if reply := rpcAs(owner, method, params); reply["result"] == nil {
+				t.Fatal(reply)
+			}
+			after := time.Now().Unix()
+			if r := rpcAs(owner, "person.rename", `{"name":"Jordan","request_id":"rename"}`); r["result"] == nil {
+				t.Fatal(r)
+			}
+			hello := func(token string) any {
+				return dialNet(t, d).ask(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"token":"` + token + `"}}`)["error"]
+			}
+			refusal := hello(token).(map[string]any)
+			data := refusal["data"].(map[string]any)
+			at, ok := data["at"].(float64)
+			if refusal["code"] != float64(-32002) || data["gate"] != "unpaired" || data["removed"] != true ||
+				data["by"] != "Alex" || !ok || int64(at) < before || int64(at) > after {
+				t.Fatalf("removed token: %v", refusal)
+			}
+			if got := hello("unknown"); !reflect.DeepEqual(got, unpaired) {
+				t.Fatalf("unknown token: %v", got)
+			}
+			code, _ = pairCode(d.dev)
+			paired := joinAs(t, d, code, "box-again", "mac", "n-box")["result"].(map[string]any)
+			if got := hello(token); !reflect.DeepEqual(got, unpaired) {
+				t.Fatalf("removed token after pairing again: %v", got)
+			}
+			code, _ = pairCode(d.dev)
+			replacement := joinAs(t, d, code, "box-replacement", "mac", "n-box")["result"].(map[string]any)
+			if got := hello(paired["token"].(string)); !reflect.DeepEqual(got, unpaired) {
+				t.Fatalf("replaced token: %v", got)
+			}
+			if r := rpcAs(owner, "device.revoke", `{"device":"`+replacement["device"].(string)+`","request_id":"revoke-own"}`); r["result"] == nil {
+				t.Fatal(r)
+			}
+			if got := hello(replacement["token"].(string)); !reflect.DeepEqual(got, unpaired) {
+				t.Fatalf("self-revoked token: %v", got)
+			}
+		})
+	}
+}
+
 // pair makes a code as the founder would and trades it for a token on a connection of its own.
 func pair(t *testing.T, d *Daemon, name string) (token, id string) {
 	t.Helper()

@@ -150,7 +150,11 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if err != nil {
 			return nil, err
 		}
-		found, err := m.Revoke(d.ID)
+		remover := PersonOf(c)
+		if remover == m.whose(d) {
+			remover = ""
+		}
+		found, err := m.revoke(d.ID, remover)
 		if err != nil {
 			return nil, err
 		}

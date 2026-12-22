@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
@@ -293,7 +294,11 @@ func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 				return nil, err
 			}
 		}
-		if err := team.RemovePerson(tx, id, time.Now().Unix()); err != nil {
+		now := time.Now().Unix()
+		if err := team.RemovePerson(tx, id, now); err != nil {
+			return nil, err
+		}
+		if err := db.RecordPersonDeviceRemovals(tx, e.Kept, key, devices.PersonOf(c), now); err != nil {
 			return nil, err
 		}
 		if turnsTo != "" && turnsTo != key {

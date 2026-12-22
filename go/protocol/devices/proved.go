@@ -81,6 +81,12 @@ func pairingOf(k Kept, id string) (pairing, bool) {
 	return p, true
 }
 
+// PairingBelongsTo checks the board's device and token hash against the protected pairing.
+func PairingBelongsTo(k Kept, id, hash, person string) bool {
+	rec, ok := pairingOf(k, id)
+	return ok && rec.Hash == hash && rec.Person == person
+}
+
 // Proved is a Store whose devices a token finds only through their pairing record in Kept: a row of the database with no record, or
 // with another token's hash, is not paired, and the record, not the row, says whose the device is. Pairing, joining again and revoking
 // keep the record with the row.

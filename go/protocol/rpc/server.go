@@ -406,14 +406,15 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 			continue
 		}
 		if s.Net != nil {
-			switch c.admit(raw) {
+			admitted, refusal := c.admit(raw)
+			switch admitted {
 			case refuse:
-				if !c.send(unpairedReply(raw)) {
+				if !c.send(unpairedReply(raw, refusal)) {
 					return
 				}
 				continue
 			case drop:
-				c.send(unpairedReply(raw))
+				c.send(unpairedReply(raw, refusal))
 				return
 			case hangUp:
 				return
@@ -437,21 +438,21 @@ const (
 // admit is the network gate, before the message is even parsed into a call: a connection no device token opened
 // may redeem a pairing code, begin or finish a relay join, or say hello with a paired token.
 // A paired connection stays only while its device does.
-func (c *Conn) admit(raw []byte) admission {
+func (c *Conn) admit(raw []byte) (admission, *Error) {
 	if c.device != "" {
 		if c.srv.Net.Live(c.device) {
-			return let
+			return let, nil
 		}
-		return drop
+		return drop, UnpairedError()
 	}
 	if msg, err := decode(raw); err == nil {
 		if obj, ok := msg.(map[string]any); ok && obj["jsonrpc"] == "2.0" {
 			switch obj["method"] {
 			case "device.redeem":
-				return let
+				return let, nil
 			case "person.join", "device.ask", "device.ask_reveal", "device.ask_wait":
 				if c.Door == RelayDoor {
-					return let
+					return let, nil
 				}
 			case "hello":
 				p, _ := obj["params"].(map[string]any)
@@ -459,28 +460,44 @@ func (c *Conn) admit(raw []byte) admission {
 			}
 		}
 	}
-	return refuse
+	return refuse, UnpairedError()
 }
 
 // admitHello lets a hello whose token is a paired device's.
-func (c *Conn) admitHello(p map[string]any) admission {
+func (c *Conn) admitHello(p map[string]any) (admission, *Error) {
 	tok, ok := p["token"].(string)
 	if !ok {
-		return refuse
+		return refuse, UnpairedError()
 	}
 	known, err := c.srv.Net.Know(tok)
 	if err != nil {
 		c.srv.Log("  a hello's token could not be checked, so its connection is closed: %v", err)
-		return hangUp
+		return hangUp, nil
 	}
 	if known {
-		return let
+		return let, nil
 	}
-	return refuse
+	refusal := c.unpairedToken(tok)
+	if refusal == errUnreadDevices {
+		return drop, refusal
+	}
+	return refuse, refusal
 }
 
-// UnpairedError is the one refusal an unpaired network caller gets: the same words every time, so a reply
-// says nothing about why.
+// unpairedToken is the refusal a device gets when its exact token proves a recent removal.
+func (c *Conn) unpairedToken(token string) *Error {
+	if gate, ok := c.srv.Net.(interface{ UnpairedToken(string) (*Error, error) }); ok {
+		refusal, err := gate.UnpairedToken(token)
+		if err != nil {
+			c.srv.Log("  a removed device could not be checked: %v", err)
+			return errUnreadDevices
+		}
+		return refusal
+	}
+	return UnpairedError()
+}
+
+// UnpairedError is the bare refusal an unpaired network caller gets.
 func UnpairedError() *Error {
 	return &Error{RPCCode: RefusedCode, Code: "refused", Message: "refused", Data: map[string]any{"gate": "unpaired", "reason": "not paired"}}
 }
@@ -488,7 +505,7 @@ func UnpairedError() *Error {
 // RefuseUnpaired answers the first call on a door whose device has been removed.
 func RefuseUnpaired(tr Transport, timeout time.Duration) {
 	if raw, err := tr.ReadMessage(timeout); err == nil {
-		sendOn(tr, new(sync.Mutex), unpairedReply(raw))
+		sendOn(tr, new(sync.Mutex), unpairedReply(raw, UnpairedError()))
 	}
 }
 
@@ -496,7 +513,7 @@ func RefuseUnpaired(tr Transport, timeout time.Duration) {
 // which a client takes as final, so it dials again; and it says nothing of the token.
 var errUnreadDevices = &Error{RPCCode: Internal, Code: "internal", Message: "the daemon could not read its devices; dial again"}
 
-func unpairedReply(raw []byte) map[string]any {
+func unpairedReply(raw []byte, refusal *Error) map[string]any {
 	var rid any
 	if msg, err := decode(raw); err == nil {
 		if obj, ok := msg.(map[string]any); ok {
@@ -506,7 +523,7 @@ func unpairedReply(raw []byte) map[string]any {
 			}
 		}
 	}
-	return map[string]any{"jsonrpc": "2.0", "id": rid, "error": UnpairedError().wire()}
+	return map[string]any{"jsonrpc": "2.0", "id": rid, "error": refusal.wire()}
 }
 
 func (c *Conn) send(obj map[string]any) bool { return sendOn(c.tr, &c.wmu, obj) }
@@ -1076,13 +1093,16 @@ func hello(c *Conn, params map[string]any) (any, error) {
 			return nil, errUnreadDevices
 		}
 		if !ok {
-			return nil, UnpairedError()
+			return nil, c.unpairedToken(tok)
 		}
 		c.device, c.deviceName, c.release = id, name, release
 		caller, err := c.srv.deviceCaller(id, name, person)
 		if err != nil {
 			release()
 			c.device, c.deviceName, c.release = "", "", nil
+			if IsUnpaired(err) {
+				return nil, c.unpairedToken(tok)
+			}
 			return nil, err
 		}
 		c.Caller = caller

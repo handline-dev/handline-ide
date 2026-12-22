@@ -75,6 +75,9 @@ func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) 
 		}
 		replaced = err == nil
 	}
+	if err := clearDeviceRemovals(tx, d, person, replaces); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
@@ -146,6 +149,9 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 	}
 	got, err := scanDevice(tx.QueryRowContext(ctx, "SELECT "+deviceColumns+deviceFrom+" WHERE d.id = ?", device))
 	if err != nil {
+		return devices.Device{}, false, err
+	}
+	if err := clearDeviceRemovals(tx, d, person, device); err != nil {
 		return devices.Device{}, false, err
 	}
 	return got, true, tx.Commit()

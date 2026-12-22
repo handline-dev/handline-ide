@@ -7,8 +7,10 @@ import (
 	"slices"
 	"time"
 
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
+	"github.com/handline/handline/go/protocol/devices"
 )
 
 // A session's end keeps the simulators and emulators its agent booted, as a restart's next session takes them up. devicesGraceS is how
@@ -30,6 +32,11 @@ func (d *Daemon) devicesLoop() {
 		}
 		sweepDevices(d.db, &sim.Env{Home: d.cfg.Home}, d.screens, time.Now().Unix(), d.stop)
 		sweepWindows(d.db, d.screens)
+		if d.dev != nil {
+			if err := (dbpkg.DeviceStore{DB: d.db}).PruneRemovals(time.Now().Add(-devices.RemovalRetention).Unix()); err != nil {
+				d.cfg.Log("devices: could not prune removals: %v", err)
+			}
+		}
 	}
 }
 

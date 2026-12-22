@@ -15,7 +15,7 @@
   "lines": "UTF-8 JSON, terminated by \\n, at most 1 MiB. No batches (bad_request). A connection may carry many calls; a one-shot call works.",
   "ids": "Request id is the client's integer or string; replies may arrive in any order. Notifications (no id) flow from the daemon after subscribe or terminal.attach, interleaved with replies.",
   "concurrency": "Calls on one connection are served concurrently: a call that waits (inbox.list or request.read with wait_s, up to 600 s) does not hold up the calls after it, and replies come in the order they finish, matched by id. Calls on one connection that touch the same thing are not ordered by the connection: a client that needs the order waits for the first reply. Stream notifications are never held behind a waiting call.",
-  "network": "The network listener is the only way in for a phone, a browser or another machine, and only a paired device may use it. A connection on it is unpaired until its hello carries a valid device `token`. An unpaired connection may call device.redeem and nothing else: every other call, hello and an unknown method name included, is refused before any handler runs with the one reply `{code: -32002, message: \"refused\", data: {code: \"refused\", gate: \"unpaired\", reason: \"not paired\"}}`, the same words every time: no method list, no state, no version, no hint, nothing that says why. A token that is revoked or was never issued is the same refusal, so a reply does not say which. A daemon that cannot read its devices does not give this refusal, which a client takes as final: it closes the connection, with no reply or after an internal error to the hello, and the client dials again. The Unix socket is not the network: its roles are proven as below. Conformance: the network transport is the WebSocket over TLS the listener speaks, and a client pins the certificate fingerprint from the pairing uri; fixtures with `as: unpaired` or `as: member` over the network are run against it with `--as unpaired=...` and `--as member=...` sockets that are already past TLS and the pinned check (a socket the harness is given, or a connector function); contract/README.md says what that does and does not show.",
+  "network": "The network listener is the only way in for a phone, a browser or another machine, and only a paired device may use it. A connection on it is unpaired until its hello carries a valid device `token`. An unpaired connection may call device.redeem and nothing else: every other call, hello and an unknown method name included, is refused before any handler runs with the one reply `{code: -32002, message: \"refused\", data: {code: \"refused\", gate: \"unpaired\", reason: \"not paired\"}}`, with no method list, state, version or hint. During the 30 days after another person removed the device or its person, a hello presenting the removed device token also receives removed=true, by (the remover’s display name at removal) and at (Unix seconds) in data. Pairing the machine again drops these details. A daemon that cannot read its devices does not give this refusal, which a client takes as final: it closes the connection, with no reply or after an internal error to the hello, and the client dials again. The Unix socket is not the network: its roles are proven as below. Conformance: the network transport is the WebSocket over TLS the listener speaks, and a client pins the certificate fingerprint from the pairing uri; fixtures with `as: unpaired` or `as: member` over the network are run against it with `--as unpaired=...` and `--as member=...` sockets that are already past TLS and the pinned check (a socket the harness is given, or a connector function); contract/README.md says what that does and does not show.",
   "params": "By name only.",
   "request_id": "Every write takes request_id. The daemon keeps each successful reply for 24 hours; a retry with the same id and the same params returns it with replayed:true and repeats nothing. The same id with other params is bad_request. Refusals and errors are not stored: a retry is judged again. Exceptions: chat.send to a structured agent returns the receipt as it is now (see x-delivery); doc.push, account.remove, account.login_code, team.seal, attachment.remove, device.pair and device.redeem keep no reply, so a retry is judged again; account.login keeps its reply without device_code.",
   "unknown_method": "A method the daemon does not know is JSON-RPC error -32601 with data.code `bad_request` and data.method; a method it knows but the caller's role may not call is `refused`, gate `role`.",
@@ -42,7 +42,7 @@
   "not_self": "The agent named is not the caller's own session.",
   "owner": "A person acted in or watched the session of another person's seat (the seat that serves that person on another person's agent): its terminal, its transcript in a located message, or a copy of the board on a runner. A person works with another person's agent through a seat of their own; anyone else reaches it by a task or a comment. node.copy.pull: the runner is another person's machine; only the owner's machines keep a copy of the board.",
   "attempt_limit": "Too many wrong pairing codes: five wrong tries kill a code, and five wrong codes in ten minutes from one address refuse device.redeem from it for fifteen minutes.",
-  "unpaired": "A network connection with no valid device token called anything but device.redeem or person.join. The reply is always message \"refused\" and reason \"not paired\": no data, no method list, no version, no hint. A revoked token is refused the same way, and its connections are closed.",
+  "unpaired": "A network connection with no valid device token called anything but device.redeem or person.join. The reply has message \"refused\" and reason \"not paired\", with no method list, version or hint. A revoked token’s connections are closed. A hello presenting the exact token for a recent removal by another person receives removed, by and at in data while the removal record is kept.",
   "device": "device.push_token: the connection is no paired device (the local socket, an agent), so it has no row to keep a push token on.",
   "pairing_code": "device.redeem: the code is wrong, expired or already used. The reply does not say which.",
   "proposal_changed": "proposal.decide: the proposal changed after the caller read it (its `subject` is no longer the one handed in). Checked after the settled check. Nothing was done; the refusal's `proposal` is the proposal as it is now, to be read and decided again.",
@@ -1316,6 +1316,18 @@
      "gate": {
       "type": "string",
       "description": "Stable id of the gate that refused; see x-gates."
+     },
+     "removed": {
+      "const": true,
+      "description": "With gate unpaired, the presented token belongs to a device removed by another person."
+     },
+     "by": {
+      "type": "string",
+      "description": "With removed, the remover's display name when the removal was recorded."
+     },
+     "at": {
+      "type": "integer",
+      "description": "With removed, the removal time in Unix seconds."
      },
      "hint": {
       "type": "string",
@@ -4400,7 +4412,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "A client whose protocol is below min_client gets `refused` (gate `protocol`) with hint `Open the Handline app.`. A newer client gets a normal reply and decides itself whether to run. Any other call before hello is bad_request. Role by proof: a matching `key` gives founder; with no key, a peer pid that verifies against a recorded session gives agent; a device token (network listener) gives member; anything else is anonymous and every method but hello is refused until a later hello proves more. On the network listener a hello without a valid `token` is refused, gate `unpaired`, with no data; with one it is member."
+   "description": "A client whose protocol is below min_client gets `refused` (gate `protocol`) with hint `Open the Handline app.`. A newer client gets a normal reply and decides itself whether to run. Any other call before hello is bad_request. Role by proof: a matching `key` gives founder; with no key, a peer pid that verifies against a recorded session gives agent; a device token (network listener) gives member; anything else is anonymous and every method but hello is refused until a later hello proves more. On the network listener a hello without a valid `token` is refused, gate `unpaired` (see Framing, network); with one it is member."
   },
   {
    "name": "whoami",
