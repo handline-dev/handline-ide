@@ -25,6 +25,7 @@ type eligibleAsk struct {
 type askApprover struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
+	id   string
 }
 
 func (d *Daemon) askEligible(peer, publicKey, node string) (eligibleAsk, error) {
@@ -124,7 +125,7 @@ func (d *Daemon) askApprovers(person, owner string) ([]askApprover, error) {
 			return nil, err
 		}
 		if proved && (bound == person || bound == "" && person == owner) {
-			approvers = append(approvers, askApprover{Name: device.Name, Kind: device.Kind})
+			approvers = append(approvers, askApprover{Name: device.Name, Kind: device.Kind, id: device.ID})
 		}
 	}
 	return approvers, nil

@@ -23,11 +23,39 @@ type Note struct {
 	ID          string            // the notice's id: a later note with the same id takes this one's place
 	Withdraw    string            // the id of the notice a silent note takes down
 	Badge       int
+	KeepBadge   bool
 	Silent      bool
 	Quiet       bool         // shown with no sound
 	Person      string       // whose devices it goes to: the person the item waits on; "" is every device
 	Reply       bool         // of an agent's chat message, under the phone's own switch for those and not in the icon's number
+	Delivery    *Delivery    // limits delivery and scopes a withdrawal to phones that received the notice
 	Sent        func() error // called once n has gone to every phone it is for, or cannot; nil is nothing to do
+}
+
+// Delivery links a notice addressed to specific devices to its later withdrawal.
+type Delivery struct {
+	eligible  map[string]bool
+	delivered sync.Map
+}
+
+// NewDelivery restricts a notice to deviceIDs and records successful sends for its withdrawal.
+func NewDelivery(deviceIDs []string) *Delivery {
+	delivery := &Delivery{eligible: make(map[string]bool, len(deviceIDs))}
+	for _, id := range deviceIDs {
+		delivery.eligible[id] = true
+	}
+	return delivery
+}
+
+func (n Note) targets(id string) bool {
+	if n.Delivery == nil {
+		return true
+	}
+	if n.Withdraw != "" {
+		_, sent := n.Delivery.delivered.Load(id)
+		return sent
+	}
+	return n.Delivery.eligible[id]
 }
 
 // Sender sends notes to the phones while this master is signed in at the account server.
@@ -98,6 +126,9 @@ func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 		if d.Push == nil || d.EncPub == "" || n.Person != "" && personOf(d, owner) != n.Person {
 			continue
 		}
+		if !n.targets(d.ID) {
+			continue
+		}
 		toPhone, send := n.under(d.Notices)
 		if !send {
 			continue
@@ -121,6 +152,8 @@ func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 			s.log("push: %s's token is no longer valid, dropped", d.Name)
 		case err != nil:
 			s.log("push: to %s: %v", d.Name, err)
+		case n.Delivery != nil && n.Withdraw == "":
+			n.Delivery.delivered.Store(d.ID, true)
 		}
 	}
 	if n.Sent != nil {
@@ -160,6 +193,8 @@ func (n Note) under(on devices.Notices) (Note, bool) {
 		return n, true
 	case n.Reply:
 		return n, on.Replies
+	case n.KeepBadge:
+		return n, on.Waiting
 	case !on.Waiting:
 		return Note{Badge: n.Badge, Silent: true}, true
 	}

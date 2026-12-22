@@ -31,7 +31,7 @@ type content struct {
 // sealedFor is n for d's phone as the account server takes it.
 func (n Note) sealedFor(d devices.Device) (accountsrv.Push, error) {
 	p := accountsrv.Push{Token: d.Push.Token, Sandbox: d.Push.Sandbox, Silent: n.Silent}
-	if !n.Reply {
+	if !n.Reply && !n.KeepBadge {
 		p.Badge = &n.Badge
 	}
 	c := content{Title: n.Title, Body: n.Body, Kind: n.Data["kind"], ID: n.Data["id"], Ask: n.Data["ask"],

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -70,6 +71,11 @@ func (d *Daemon) deviceAsk(connection *rpc.Conn, params map[string]any) (any, er
 		pairing: devices.Redeeming{Name: name, Kind: kind, Node: node, Machine: machine, Remote: connection.Remote,
 			EncPub: connection.PeerKey, RecoverDevice: eligible.recoverDevice},
 	}
+	for _, approver := range eligible.approvers {
+		if approver.Kind == "ios" && approver.id != "" {
+			ask.phones = append(ask.phones, approver.id)
+		}
+	}
 	_, _ = rand.Read(ask.challenge[:])
 	if err := d.deviceAsks.start(ask); err != nil {
 		return nil, err
@@ -119,6 +125,14 @@ func (d *Daemon) revealDeviceAsk(connection *rpc.Conn, params map[string]any) (a
 		return nil, askRefused()
 	}
 	ask.code = devices.ApprovalCode(ask.mainKey, ask.newKey, nonce, challenge)
+	if len(ask.phones) != 0 {
+		ask.delivery = push.NewDelivery(ask.phones)
+		asks.notify(push.Note{
+			Title: "Is this your new Mac?", Body: ask.pairing.Name + ", signed in as " + ask.email,
+			ID: ask.noticeID(), Data: map[string]string{"kind": "device_ask", "id": ask.id},
+			Person: ask.person, KeepBadge: true, Delivery: ask.delivery,
+		})
+	}
 	asks.changed(ask.person)
 	return map[string]any{"accepted": true}, nil
 }

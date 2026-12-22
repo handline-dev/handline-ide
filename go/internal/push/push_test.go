@@ -178,6 +178,50 @@ func TestEachPhoneGetsWhatItsSwitchesSay(t *testing.T) {
 	}
 }
 
+func TestDeviceAskNoticePreservesBadgeAndWithdrawsOnlyFromRecipients(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.store.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	r.phone(t, "a", "")
+	r.phone(t, "waiting-off", "")
+	r.phone(t, "ineligible", "")
+	r.phone(t, "other-person", "p2")
+	if ok, err := r.store.SetNotices("waiting-off", devices.Notices{}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	delivery := NewDelivery([]string{"a", "waiting-off", "other-person"})
+	shown := Note{
+		Title: "Is this your new Mac?", Body: "Work Mac, signed in as user@example.com",
+		ID: "device_ask:sample", Data: map[string]string{"kind": "device_ask", "id": "sample"},
+		Person: "p1", KeepBadge: true, Delivery: delivery,
+	}
+	got := r.notify(t, shown)
+	if len(got) != 1 || got[0]["token"] != "token-a" || got[0]["silent"] != false {
+		t.Fatalf("shown: %v", got)
+	}
+	if _, present := got[0]["badge"]; present {
+		t.Fatal("shown notice included a badge")
+	}
+	want := map[string]any{"title": shown.Title, "body": shown.Body, "kind": "device_ask", "id": "sample"}
+	if content, err := r.open(t, sealInfo+"hash-a", got[0]); err != nil || !reflect.DeepEqual(content, want) {
+		t.Fatalf("opened: %v, error: %v", content, err)
+	}
+	if ok, err := r.store.SetNotices("a", devices.Notices{}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	withdraw := r.notify(t, Note{Withdraw: shown.ID, Person: shown.Person, Silent: true, KeepBadge: true, Delivery: delivery})
+	if len(withdraw) != 1 || withdraw[0]["token"] != "token-a" || withdraw[0]["silent"] != true {
+		t.Fatalf("withdraw: %v", withdraw)
+	}
+	if _, present := withdraw[0]["badge"]; present {
+		t.Fatal("withdraw included a badge")
+	}
+	if content, err := r.open(t, sealInfo+"hash-a", withdraw[0]); err != nil || !reflect.DeepEqual(content, map[string]any{"withdraw": got[0]["collapse"]}) {
+		t.Fatalf("opened withdrawal: %v, error: %v", content, err)
+	}
+}
+
 // A token Apple calls dead is dropped; another refusal is logged with no token in it and keeps the token, and the other phones are
 // still sent to. A phone that gave no key, or a bad one, is sent nothing.
 func TestADeadTokenIsDroppedAndTheRestAreSent(t *testing.T) {

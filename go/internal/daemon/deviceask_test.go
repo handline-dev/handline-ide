@@ -1,16 +1,22 @@
 package daemon
 
 import (
+	"crypto/ecdh"
+	"crypto/hpke"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/devices"
@@ -156,6 +162,7 @@ func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testin
 		t.Fatal(err)
 	}
 	member := helloAs(t, daemon, joined.Token)
+	phoneKey, phoneHash := pairAskNoticePhones(t, daemon)
 	if reply := rpcAs(member, "subscribe", `{"topics":["device_asks"]}`); reply["result"] == nil {
 		t.Fatalf("subscribe: %v", reply)
 	}
@@ -177,6 +184,22 @@ func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testin
 	if reply := revealDeviceAsk(t, connection, started, nonce); reply["result"] == nil {
 		t.Fatalf("reveal: %v", reply)
 	}
+	if reply := revealDeviceAsk(t, connection, started, nonce); gate(reply) != "device_ask" {
+		t.Fatalf("duplicate reveal: %v", reply)
+	}
+	flushAskNotices(t, daemon)
+	notices := server.Pushes()
+	if len(notices) != 1 || notices[0]["token"] != "token-member" || notices[0]["silent"] != false ||
+		notices[0]["badge"] != nil || notices[0]["sealed"] == nil {
+		t.Fatalf("shown notices: %v", notices)
+	}
+	wantNotice := map[string]any{
+		"title": "Is this your new Mac?", "body": "new laptop, signed in as " + app.device.Email,
+		"kind": "device_ask", "id": started["ask"],
+	}
+	if got := openAskNotice(t, phoneKey, phoneHash, notices[0]); !reflect.DeepEqual(got, wantNotice) {
+		t.Fatalf("shown content: %v", got)
+	}
 	checkMemberAskNumber(t, member, app, started, nonce)
 	waiting := askRows(t, member)[0].(map[string]any)
 	expires, err := time.Parse(time.RFC3339, started["expires_at"].(string))
@@ -193,6 +216,15 @@ func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testin
 	}
 	if reply := decideAsk(t, member, started["ask"], approveAsk); reply["result"] == nil {
 		t.Fatalf("approve: %v", reply)
+	}
+	flushAskNotices(t, daemon)
+	withdrawals := server.Pushes()
+	if len(withdrawals) != 1 || withdrawals[0]["token"] != "token-member" ||
+		withdrawals[0]["silent"] != true || withdrawals[0]["badge"] != nil || withdrawals[0]["sealed"] == nil {
+		t.Fatalf("settled notices: %v", withdrawals)
+	}
+	if got := openAskNotice(t, phoneKey, phoneHash, withdrawals[0]); !reflect.DeepEqual(got, map[string]any{"withdraw": notices[0]["collapse"]}) {
+		t.Fatalf("withdrawal content: %v", got)
 	}
 	approved := askRows(t, member)[0].(map[string]any)
 	settledAt, err := time.Parse(time.RFC3339Nano, approved["at"].(string))
@@ -216,6 +248,70 @@ func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testin
 	helloAs(t, daemon, grant["token"].(string))
 	if duplicate := askCall(t, connection, "device.ask_wait", map[string]any{"ask": recoveredID}); gate(duplicate) != "device_ask" {
 		t.Fatalf("read pairing twice: %v", duplicate)
+	}
+}
+
+func pairAskNoticePhones(t *testing.T, daemon *Daemon) (*ecdh.PrivateKey, string) {
+	t.Helper()
+	paired, err := daemon.dev.Devices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := dbpkg.DeviceStore{DB: daemon.db}
+	var memberHash string
+	for _, device := range paired {
+		token := "token-owner"
+		if device.Person == "p2" {
+			token = "token-member"
+			memberHash = device.TokenHash
+		}
+		if err := store.SetEncPub(device.ID, relay.EncodeKey(key.PublicKey().Bytes())); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := daemon.dev.SetPush(device.ID, devices.Push{Platform: push.APNs, Token: token}); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	return key, memberHash
+}
+
+func openAskNotice(t *testing.T, phoneKey *ecdh.PrivateKey, tokenHash string, notice map[string]any) map[string]any {
+	t.Helper()
+	sealed, err := base64.RawURLEncoding.DecodeString(notice["sealed"].(string))
+	if err != nil || len(sealed) <= 32 {
+		t.Fatalf("invalid sealed notice: %v", err)
+	}
+	key, err := hpke.NewDHKEMPrivateKey(phoneKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipient, err := hpke.NewRecipient(sealed[:32], key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("handline notice v1 "+tokenHash))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := recipient.Open(nil, sealed[32:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var content map[string]any
+	if err := json.Unmarshal(body, &content); err != nil {
+		t.Fatal(err)
+	}
+	return content
+}
+
+func flushAskNotices(t *testing.T, daemon *Daemon) {
+	t.Helper()
+	done := make(chan struct{})
+	daemon.push.Put(push.Note{Person: "no recipients", Sent: func() error { close(done); return nil }})
+	select {
+	case <-done:
+	case <-time.After(hangWait):
+		t.Fatal("push queue did not drain")
 	}
 }
 

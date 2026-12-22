@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -25,11 +26,15 @@ type deviceAsk struct {
 	expires                                             time.Time
 	timer                                               *time.Timer
 	code                                                string
+	phones                                              []string
+	delivery                                            *push.Delivery
 	busy, waiting                                       bool
 	retire                                              []string
 	done                                                chan struct{}
 	result                                              map[string]any
 }
+
+func (ask *deviceAsk) noticeID() string { return "device_ask:" + ask.id }
 
 type deviceAskRow struct {
 	ID    string    `json:"id"`
@@ -47,6 +52,7 @@ type deviceAsks struct {
 	settled     map[string][]deviceAskRow
 	kept        devices.Kept
 	changed     func(string)
+	notify      func(push.Note)
 	now         func() time.Time
 }
 
@@ -135,6 +141,9 @@ func (asks *deviceAsks) finish(ask *deviceAsk, state string, grant map[string]an
 		ask.result["grant"] = grant
 	}
 	close(ask.done)
+	if ask.delivery != nil {
+		asks.notify(push.Note{Withdraw: ask.noticeID(), Silent: true, Person: ask.person, KeepBadge: true, Delivery: ask.delivery})
+	}
 	if ask.code != "" {
 		at := asks.now()
 		rowState := state

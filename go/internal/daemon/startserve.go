@@ -223,6 +223,7 @@ func (d *Daemon) wireStream() {
 	d.hub = stream.NewHub()
 	d.hub.Log = &stream.Log{DB: db}
 	d.deviceAsks = newDeviceAsks(protected.New(cfg.Home), d.hub.DeviceAskChanged)
+	d.deviceAsks.notify = d.push.Put
 	views := &reads.Env{DB: db, Home: cfg.Home}
 	d.hub.Render, d.hub.Hides, d.hub.Shown = views.EventFor, views.EventHidden, views.ShownAs
 	if d.logins != nil { // a login's state moving is an account.changed on the accounts topic
@@ -374,14 +375,14 @@ func (d *Daemon) runLoops() {
 	}
 }
 
-// runWatch starts the watcher and its push notes, the process tracker, and the check that frees the leases of gone processes.
+// runWatch starts push delivery, the optional watcher, the process tracker, and the check that frees the leases of gone processes.
 func (d *Daemon) runWatch(w *watcher.Watcher) {
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.push.Run(d.stop)
+	}()
 	if w != nil {
-		d.wg.Add(1)
-		go func() {
-			defer d.wg.Done()
-			d.push.Run(d.stop)
-		}()
 		d.wg.Add(1)
 		go func() {
 			defer d.wg.Done()
