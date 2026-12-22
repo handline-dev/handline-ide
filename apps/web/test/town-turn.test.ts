@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/client';
 import '#src/town/kit.ts';
 import '#src/town/furnish.ts';
+import '#src/town/desks.ts';
 import { pivotOf } from '#src/town/arrange.ts';
-import { drawPiece, turnedPoint, type Piece, type Seat } from '#src/town/pieces.ts';
+import { drawPiece, turnedPoint, turnedRect, type Piece, type Seat } from '#src/town/pieces.ts';
 import { mirrored } from '#src/town/layout.ts';
 import { pen, standsOn, type Block, type Room } from '#src/town/room.ts';
 
@@ -35,6 +36,26 @@ describe('a desk turned half round', () => {
     const got = fixed(around(blocks));
     expect([got.x0, got.x1, got.z1]).toEqual([want.x0, want.x1, want.z1].map((v) => Number(v.toFixed(4))));
     expect(got.z0).toBeGreaterThanOrEqual(Number(want.z0.toFixed(4)));
+  });
+});
+
+describe('a desk offered either way and turned half round', () => {
+  it.each([
+    ['desk', { x: 1, z: 2, seat: 0 }],
+    ['founderDesk', { x: 1, z: 2 }],
+  ])('keeps the %s floor the daemon turns, the chair included', (kindName, args) => {
+    const floor = (down: boolean, turn: number, pivot?: [number, number]) => {
+      const { blocks, put } = pen({ people: [], dark: new Set(), places: [], decisions: 0, seats: [] });
+      const p: Piece = { kind: kindName, args: { ...args, down }, shift: [0, 0], turn, ...(pivot && { pivot }) };
+      drawPiece(put, p, SQ);
+      return { all: around(blocks), solid: blocks.filter((b) => b.solid).map(standsOn) };
+    };
+    for (const down of [false, true]) {
+      const flat = floor(down, 0);
+      const pivot = pivotOf(flat.all);
+      const want = flat.solid.map((r) => turnedRect(r, 2, pivot));
+      expect(floor(down, 2, pivot).solid.map(fixed)).toEqual(want.map(fixed));
+    }
   });
 });
 

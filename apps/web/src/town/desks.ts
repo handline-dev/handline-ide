@@ -24,6 +24,9 @@ import { placeOf } from '#src/town/steady.ts';
 
 const SHEET_T = 0.022; // one paper of a stack
 const MOST_SHEETS = 14; // a stack stops growing here, however long the queue
+// How far past the desk's far edge the chair across it stands, so its seat is the one before the desk turned half round about the desk's
+// middle (the daemon turns a desk's floor so).
+const ACROSS_CHAIR = 0.01; // and, for the same reason, a thousandth left of the chair before it
 const REST_BACK = 0.5; // how many squares one resting across its desk pulls its chair back
 
 /** A desk at (x, z) with a stack of `n` papers on its back right corner, each a little askew. */
@@ -104,7 +107,7 @@ export const workDesk = piece(
       F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP, lit, ...(working && { beat: p.key }) });
       if (sits) F.deskLamp({ put, x: x + 0.03, z: far + 0.03, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
-      F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true, pulled });
+      F.chair({ put, x: x + 0.224, z: far - ACROSS_CHAIR, tag: chair, turned: true, pulled });
       if (sits)
         ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - ACROSS_SEAT, how: 'desk', chair, turned: true, down: true, pulled });
       return;
@@ -134,7 +137,7 @@ function emptyDesk({ put, x, z, down, tag }: { put: Put; x: number; z: number; d
   paperDesk({ put, x, z, tag, n: 0 });
   if (down) {
     F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP });
-    F.chair({ put, x: x + 0.225, z: z - F.DESK_D, tag, turned: true });
+    F.chair({ put, x: x + 0.224, z: z - F.DESK_D - ACROSS_CHAIR, tag, turned: true });
     return;
   }
   F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit: false });
@@ -151,7 +154,7 @@ export const founderDesk = piece(
       const far = z - F.DESK_D;
       F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
-      F.chair({ put, x: x + 0.225, z: far, tag: MY_CHAIR, turned: true });
+      F.chair({ put, x: x + 0.224, z: far - ACROSS_CHAIR, tag: MY_CHAIR, turned: true });
       return;
     }
     F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit: false });
