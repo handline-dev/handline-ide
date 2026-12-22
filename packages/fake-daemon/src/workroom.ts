@@ -26,6 +26,7 @@ interface Host {
   offices: { joined(workspace: string): void };
 }
 type Accepted = (said: string, extra?: object) => unknown;
+type Launch = { kind: Operation['kind']; fx: AgentFixture; base: string; repo: Repo; fails?: string; retry?: Session };
 
 const MODELS = ['fable', 'mythos', 'opus', 'sonnet', 'haiku'];
 const ROLE_NOTES: Record<string, string> = {
@@ -42,6 +43,8 @@ const METHODS = /^(agent\.create|agent\.options|operation\.get)$/;
 const madeName = (key: string) => `${segment(key)}/${identOf(key).name}`;
 
 export class FakeWork {
+  /** A fixture can refuse a start after its lead and worktree have been registered. */
+  readonly failStart = new Map<string, string>();
   /** How long each step of agent.create takes; a test that wants to see a step sets it. */
   stepMs = 0;
   /** Makes each step of agent.create wait until the test calls the returned function: one call lets one step finish. */
@@ -111,6 +114,11 @@ export class FakeWork {
     return { ...op };
   }
 
+  workspaceStartFailed(agent: string): boolean {
+    const last = [...this.ops.values()].reverse().find((op) => op.kind === 'workspace.create' && op.agent === agent);
+    return last?.state === 'failed' && last.result?.registered === true;
+  }
+
   private create(p: Record<string, unknown>, accepted: Accepted) {
     const { base } = p;
     const blank = (v: unknown) => v === undefined || (typeof v === 'string' && !v.trim());
@@ -145,8 +153,9 @@ export class FakeWork {
     return accepted(`Creating ${name}.`, { operation: id });
   }
 
-  /** Starts the operation that registers the agent, makes its worktree and starts it; `fails` ends it at the first step, unregistered. */
-  launch({ kind, fx, base, repo, fails }: { kind: Operation['kind']; fx: AgentFixture; base: string; repo: Repo; fails?: string }): string {
+  /** Starts the operation that registers the agent, makes its worktree and starts it. A failed retry keeps the registered lead. */
+  launch(input: Launch): string {
+    const { kind, fx } = input;
     const id = `op-${++this.count}`;
     const op: Operation = {
       id,
@@ -160,35 +169,25 @@ export class FakeWork {
       agent: fx.name,
     };
     this.ops.set(id, op);
-    setImmediate(() => void this.run({ op, fx, base, repo, fails }));
+    setImmediate(() => void this.run({ ...input, op }));
     return id;
   }
 
-  private async run({
-    op,
-    fx,
-    base,
-    repo,
-    fails,
-  }: {
-    op: Operation;
-    fx: AgentFixture;
-    base: string;
-    repo: Repo;
-    fails?: string;
-  }): Promise<void> {
+  private async run({ op, fx, base, repo, fails, retry }: Launch & { op: Operation }): Promise<void> {
     const report = (o: Partial<Operation>) => {
       Object.assign(op, o);
       this.host.emit('operations', 'operation.progress', { agent: fx.name, title: `Creating <@${fx.name}>`, data: { ...op } });
     };
     report({ step: STEPS[0] });
     await this.wait();
-    if (fails) return report({ state: 'failed', message: fails, result: { agent: madeName(fx.name), registered: false } });
-    const s = newSession(fx, this.now());
-    this.host.sessions.set(fx.name, s);
-    assignLooks(this.host.sessions);
-    this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) });
-    this.host.offices.joined(identOf(fx.name).workspace);
+    if (fails) return report({ state: 'failed', message: fails, result: { agent: madeName(fx.name), registered: retry !== undefined } });
+    const s = retry ?? newSession(fx, this.now());
+    if (!retry) {
+      this.host.sessions.set(fx.name, s);
+      assignLooks(this.host.sessions);
+      this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) });
+      this.host.offices.joined(identOf(fx.name).workspace);
+    }
     report({ steps_done: 1, step: STEPS[1] });
     await this.wait();
     if (base !== repo.default_branch)
@@ -197,11 +196,13 @@ export class FakeWork {
         message: `no branch ${base} in ${repo.name}`,
         result: { agent: madeName(fx.name), registered: true },
       });
-    if (fx.branch) this.addRow(fx, repo);
+    if (fx.branch && (!retry || !this.host.admin.worktrees.rows.some((row) => row.path === fx.worktree))) this.addRow(fx, repo);
     report({ steps_done: 2, step: STEPS[2] });
     await this.wait();
-    const up = newSession({ ...fx, state: 'idle', session: `s-${fx.name}` }, this.now());
-    up.settings.look = s.settings.look;
+    const failure = this.failStart.get(fx.name);
+    if (failure) return report({ state: 'failed', message: failure, result: { agent: madeName(fx.name), registered: true } });
+    const up = newSession({ ...s.fx, state: 'idle', session: `s-${fx.name}` }, this.now());
+    up.settings = retry ? s.settings : { ...up.settings, look: s.settings.look };
     this.host.sessions.set(fx.name, up);
     this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(up, this.host.tasks) });
     report({ state: 'done', steps_done: 3, step: null, message: null, result: { agent: madeName(fx.name), registered: true } });

@@ -23,6 +23,35 @@ export const PEOPLE: Person[] = [
 
 export const segment = (key: string) => key.split('.')[0];
 
+/** The names a new agent gets when none is typed, as the daemon's names.Plain. */
+export const PLAIN_NAMES = [
+  'ada',
+  'bea',
+  'cal',
+  'dot',
+  'eli',
+  'fay',
+  'gus',
+  'ivy',
+  'jo',
+  'kit',
+  'lou',
+  'mia',
+  'ned',
+  'ola',
+  'pip',
+  'quin',
+  'rex',
+  'sam',
+  'tess',
+  'uma',
+  'val',
+  'wes',
+  'xia',
+  'yan',
+  'zoe',
+];
+
 /** Workspace keys by segment, given out in the order the segments are first seen, so a key never changes within a run. */
 const workspaceKeys = new Map<string, string>();
 const workspaceKey = (seg: string) => {

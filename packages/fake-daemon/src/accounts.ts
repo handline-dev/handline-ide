@@ -9,7 +9,7 @@ import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
 
 /** The code a test daemon's login takes as right; any other ends the login failed. */
 export const GOOD_LOGIN_CODE = 'good-code';
-const VENDORS = ['claude', 'opencode', 'codex'];
+export const VENDORS = ['claude', 'opencode', 'codex'];
 
 /** A name account.add and account.adopt take: absent, or one plain line with no slash, not starting with a dot. */
 function checkName(name: unknown): void {

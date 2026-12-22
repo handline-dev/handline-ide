@@ -2,32 +2,32 @@
 // first segment of its agents' keys (names.ts); a rename or a folder is kept here by segment, so keys never change.
 import type { Actor, Repo, Topic, Workspace } from '@handline/contract';
 import { textRefusal } from '#src/agentcontext.ts';
-import { AGENTS } from '#src/fixtures.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
-import { identOf, PEOPLE, segment, workspacesOf } from '#src/names.ts';
+import { identOf, PEOPLE, PLAIN_NAMES, segment, workspacesOf } from '#src/names.ts';
 import type { Session } from '#src/session.ts';
 import type { FakeWork } from '#src/workroom.ts';
-import type { FakeWorktrees } from '#src/worktrees.ts';
+import type { FakeAdmin } from '#src/admin.ts';
+import type { FakeAccounts } from '#src/accounts.ts';
+import type { FakeTasks } from '#src/tasks.ts';
 import type { FakeProposals } from '#src/proposals.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTeams } from '#src/teams.ts';
-import type { MoveSide } from '#src/reach.ts';
 import { movedSaid, moveSides } from '#src/wsmove.ts';
 import { createFolders, folderTop, gitFoldersOf, holdsHome, HOME, nested } from '#src/wsfolders.ts';
+import { newWorkspaceLead, optionalLeadAccount } from '#src/workspace-lead.ts';
+
+export { PLAIN_NAMES } from '#src/names.ts';
 
 interface Host {
   sessions: Map<string, Session>;
   work: FakeWork;
+  accounts: Pick<FakeAccounts, 'list'>;
+  tasks: Pick<FakeTasks, 'all'>;
   held: Map<string, unknown[]>;
   proposals: Pick<FakeProposals, 'hold'>;
   teams: Pick<FakeTeams, 'of'>;
-  admin: {
-    worktrees: FakeWorktrees;
-    projectsFolder(): string;
-    reach(machine: unknown): string | null;
-    moveSide(node: string): MoveSide | undefined;
-  };
+  admin: Pick<FakeAdmin, 'worktrees' | 'projectsFolder' | 'reach' | 'moveSide' | 'settings'>;
   context: { keep(agent: string, texts: Record<string, string>, by: string): unknown; texts: Map<string, unknown> };
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; data?: Record<string, unknown> }): void;
 }
@@ -39,35 +39,6 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`, `${HOME}/Documents/notes`];
 /** The seeded handline workspace holds a second repo and a plain folder beside its own. */
 const SEEDED_ADDED: [string, string[]][] = [['handline', ['/work/docs-site', PLAIN_FOLDERS[0]]]];
-
-/** The names a new agent gets when none is typed, as the daemon's names.Plain. */
-export const PLAIN_NAMES = [
-  'ada',
-  'bea',
-  'cal',
-  'dot',
-  'eli',
-  'fay',
-  'gus',
-  'ivy',
-  'jo',
-  'kit',
-  'lou',
-  'mia',
-  'ned',
-  'ola',
-  'pip',
-  'quin',
-  'rex',
-  'sam',
-  'tess',
-  'uma',
-  'val',
-  'wes',
-  'xia',
-  'yan',
-  'zoe',
-];
 
 /** A folder's name as a workspace name: lowercase, other runs as -, starting with a letter, at most 32. */
 const nameFrom = (w: string) =>
@@ -221,12 +192,12 @@ export class FakeWorkspaces {
 
   private segments = () => new Set([...this.host.sessions.keys()].map(segment).concat(...this.unborn()));
 
-  call({ method, p, ok, actor }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor }): unknown {
+  call({ method, p, ok, actor, person }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor; person: string }): unknown {
     switch (method) {
       case 'workspaces.list':
         return { workspaces: this.list() };
       case 'workspace.create':
-        return this.create(p, ok, actor);
+        return this.create(p, ok, { actor, person });
       case 'workspace.set':
         return this.set(p, ok);
       case 'workspace.move':
@@ -277,10 +248,21 @@ export class FakeWorkspaces {
   private segOf = (key: string) => segment(hiredFrom(this.host.sessions, key) || key);
   private agentsOf = (seg: string) => [...this.host.sessions.keys()].filter((k) => this.segOf(k) === seg);
 
+  private retryLead(name: unknown, folder: string | undefined) {
+    const ws = this.list().find((workspace) => workspace.name === name);
+    if (!ws?.folder || (folder && ws.folder !== folder)) return undefined;
+    const { seg } = this.find(ws.key);
+    const lead = this.host.sessions.get(seg);
+    if (!lead || !this.host.work.workspaceStartFailed(seg) || this.agentsOf(seg).length !== 1) return undefined;
+    const owners = new Set([seg, ws.key]);
+    if (this.host.tasks.all().some((task) => owners.has(task.to) || owners.has(task.from))) return undefined;
+    return { lead, folder: ws.folder, workspace: ws.key };
+  }
+
   /** workspace.create: the checkout the folder is in, then agent.create's operation for its lead. Another workspace's folder fails it.
    * No name: the folder's, else "workspace", the first free; no folder: a new one <projects_folder>/<name>. A role and base given are the
    * lead's first versions, by the caller. */
-  private create(p: Record<string, unknown>, ok: Ok, actor: Actor) {
+  private create(p: Record<string, unknown>, ok: Ok, { actor, person }: { actor: Actor; person: string }) {
     const blank = (v: unknown) => v === undefined || (typeof v === 'string' && !v.trim());
     if (!blank(p.folder) && typeof p.folder !== 'string') throw invalidParams('folder is an absolute path', 'folder');
     const machine = this.host.admin.reach(p.machine);
@@ -295,7 +277,12 @@ export class FakeWorkspaces {
     const given = blank(p.folder) ? undefined : (p.folder as string);
     let at = given && this.topOf(given);
     const { extra, setups } = createFolders(p, { topOf: (f) => this.topOf(f), folder: given, top: at });
-    const name = blank(p.name) ? this.freeName(nameFrom(at?.split('/').pop() ?? '') || 'workspace') : this.createName(p.name, at);
+    const retry = this.retryLead(p.name, at);
+    const name =
+      retry?.lead.fx.name ??
+      (blank(p.name) ? this.freeName(nameFrom(at?.split('/').pop() ?? '') || 'workspace') : this.createName(p.name, at));
+    const pin = optionalLeadAccount(p.account);
+    at ??= retry?.folder;
     if (at && holdsHome(at))
       throw refused({
         gate: 'state',
@@ -304,34 +291,39 @@ export class FakeWorkspaces {
     const fresh = !at || this.plain.has(at); // a plain folder, or a new one: made a git checkout, as its lead starts only in one
     at ??= `${this.host.admin.projectsFolder()}/${name}`;
     const repo = this.repoAt(at);
+    const fx =
+      retry?.lead.fx ??
+      newWorkspaceLead({
+        name,
+        owner: person,
+        repo,
+        node: machine ?? SELF_NODE,
+        pin,
+        accounts: this.host.accounts.list().accounts,
+        settings: this.host.admin.settings().values,
+      });
     // As the daemon's roster: a folder that is, is in or holds any folder of another workspace fails the operation.
-    const theirs = (path: string) => this.list().find((w) => w.folders.some((f) => nested(f.path, path)))?.name;
+    const theirs = (path: string) =>
+      this.list().find((w) => w.key !== retry?.workspace && w.folders.some((f) => nested(f.path, path)))?.name;
     const clash = [repo.path, ...extra].find(theirs);
     const other = clash && theirs(clash);
-    this.names.delete(name);
-    if (!other && fresh) {
-      this.plain.delete(at);
-      this.made.add(at);
+    if (!other) {
+      if (!retry) {
+        this.names.delete(name);
+        if (fresh) {
+          this.plain.delete(at);
+          this.made.add(at);
+        }
+        this.starting.add(name);
+        this.folders.set(name, repo.path);
+        if (machine) this.machines.set(name, machine);
+      }
+      this.added.set(name, [...new Set([...(retry ? (this.added.get(name) ?? []) : []), ...extra])]);
+      for (const [path, s] of setups) this.host.admin.worktrees.keepSetup(path, s);
+      this.host.context.keep(name, texts, actor.name);
     }
-    if (!other) this.starting.add(name);
-    if (!other) this.folders.set(name, repo.path);
-    if (!other) this.added.set(name, extra);
-    if (!other) for (const [path, s] of setups) this.host.admin.worktrees.keepSetup(path, s);
-    if (!other && machine) this.machines.set(name, machine);
-    if (!other) this.host.context.keep(name, texts, actor.name);
-    const fx = {
-      ...AGENTS[0],
-      name,
-      role: 'lead',
-      state: 'parked' as const,
-      account: null,
-      task: null,
-      worktree: `${repo.path}.${name}`,
-      branch: `agent/${name}`,
-      session: null,
-    };
     const fails = other && `${clash} is the folder of workspace ${other}`;
-    const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails });
+    const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails, retry: retry?.lead });
     // The daemon's workspaces table has the new row at once, and its watcher says so.
     if (!other) this.changed();
     return ok(`Creating workspace ${name}.`, { operation: id });

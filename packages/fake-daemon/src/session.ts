@@ -132,7 +132,7 @@ export function newSession(fx: AgentFixture, since: Timestamp): Session {
     prompt: null,
     queue: [],
     counter: 0,
-    settings: defaultSettings(fx.model, fx.effort),
+    settings: { ...defaultSettings(fx.model, fx.effort), ...(fx.vendor && { vendor: fx.vendor }) },
     received: [],
   };
 }

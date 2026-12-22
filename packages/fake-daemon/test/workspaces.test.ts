@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Event, type RpcError } from '@handline/client';
-import { setup, until } from '#src/helpers.ts';
+import { second, setup, until } from '#src/helpers.ts';
 import { ALL, applySeeds } from '#src/seeds.ts';
+import { RUNNER_NODE } from '#src/usage.ts';
 
 const refusedWith = (code: string, gate?: string) => (e: RpcError) => e.code === code && (gate === undefined || e.gate === gate);
 type Client = ReturnType<typeof setup>['client'];
@@ -106,6 +107,95 @@ test('workspace.create refuses a bad name, a taken one and a missing folder, bef
   await assert.rejects(make('handline'), refusedWith('refused', 'state'));
   await assert.rejects(make('nothing', '/nowhere'), refusedWith('not_found'));
   client.close();
+});
+
+test('workspace.create refuses unknown and foreign account pins before registering a lead', async (t) => {
+  const { client, daemon, net } = setup();
+  const person = daemon.people.add({ display_name: 'Another Person', role: 'member' });
+  const member = second(daemon, net, { role: 'member', person });
+  t.after(() => {
+    client.close();
+    member.close();
+  });
+  await Promise.all([client.start(), member.start()]);
+  await member.call('account.add', { account: 'member-codex', vendor: 'codex', request_id: 'add-member-codex' });
+  const initial = await names(client);
+  await assert.rejects(client.call('workspace.create', { name: 'garden', account: 'unknown' }), {
+    code: 'not_found',
+    data: { code: 'not_found', what: 'account', name: 'unknown' },
+  });
+  await assert.rejects(client.call('workspace.create', { name: 'garden', account: 'member-codex' }), refusedWith('refused', 'role'));
+  assert.deepEqual(await names(client), initial);
+  assert.equal(daemon.sessions.has('garden'), false);
+});
+
+test('workspace.create prefers Claude on the target machine, then the first signed-in Codex account by name', async (t) => {
+  const { client, daemon } = setup();
+  t.after(() => client.close());
+  await client.start();
+  daemon.accounts.usageMoved('alpha', { login_state: 'needs_login' });
+  daemon.accounts.usageMoved('beta', { login_state: 'needs_login', machines: [] });
+  daemon.accounts.add({ name: 'later-codex', vendor: 'codex' });
+  daemon.accounts.add({ name: 'first-codex', vendor: 'codex' });
+  daemon.accounts.add({ name: 'blocked-codex', vendor: 'codex' });
+  daemon.accounts.stall('blocked-codex', { reason: 'no credits' });
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
+  daemon.accounts.add({ name: 'runner-codex', vendor: 'codex', login_state: 'needs_login', machines: [RUNNER_NODE] });
+  const make = async (name: string, machine?: string) => {
+    await client.call('workspace.create', { name, machine });
+    await until(() => daemon.sessions.get(name)?.state === 'idle', 'lead started');
+    return client.call('agent.get', { agent: name });
+  };
+  const codex = await make('garden');
+  assert.equal(codex.account, 'first-codex');
+  assert.equal(codex.settings?.model, '');
+  assert.equal(daemon.sessions.get('garden')?.settings.vendor, 'codex');
+
+  daemon.accounts.usageMoved('alpha', { login_state: 'ok' });
+  await client.call('setting.set', { key: 'default_model_codex', value: 'gpt-5.4' });
+  const claude = await make('orchard');
+  assert.equal(claude.account, null);
+  assert.equal(claude.settings?.model, 'sonnet');
+  assert.equal(daemon.sessions.get('orchard')?.settings.vendor, 'claude');
+
+  const runner = await make('runner', RUNNER_NODE);
+  assert.equal(runner.account, 'runner-codex');
+  assert.equal(runner.settings?.model, 'gpt-5.4');
+});
+
+test('workspace.create retries a registered lead without replacing its signed-out pin or settings', async (t) => {
+  const { client, daemon } = setup();
+  t.after(() => client.close());
+  await client.start();
+  daemon.accounts.add({ name: 'signed-out-codex', vendor: 'codex', login_state: 'needs_login' });
+  await client.call('setting.set', { key: 'default_model_codex', value: 'gpt-5.4' });
+  await client.call('setting.set', { key: 'default_effort_codex', value: 'high' });
+  daemon.work.failStart.set('garden', 'could not start the lead');
+  const failed = await client.call('workspace.create', { name: 'garden', account: 'signed-out-codex', folders: ['~/Documents/notes'] });
+  await until(() => daemon.work.workspaceStartFailed('garden'), 'registered lead start failure');
+  assert.equal((await client.call('operation.get', { operation: failed.operation })).state, 'failed');
+  const original = await named(client, 'garden');
+  const lead = await client.call('agent.get', { agent: 'garden' });
+  assert.equal(lead.account, 'signed-out-codex');
+  assert.equal(lead.settings?.model, 'gpt-5.4');
+  assert.equal(lead.settings?.effort, 'high');
+
+  daemon.work.failStart.delete('garden');
+  const clash = await client.call('workspace.create', { name: 'garden', folders: ['/work/docs-site'] });
+  await until(() => daemon.work.workspaceStartFailed('garden'), 'registered lead retained after folder clash');
+  assert.equal((await client.call('operation.get', { operation: clash.operation })).result?.registered, true);
+  await client.call('setting.set', { key: 'default_model_codex', value: 'gpt-5.5' });
+  await client.call('setting.set', { key: 'default_effort_codex', value: 'medium' });
+  const retried = await client.call('workspace.create', { name: 'garden', account: 'unregistered' });
+  await until(() => daemon.sessions.get('garden')?.state === 'idle', 'retried lead started');
+  assert.equal((await client.call('operation.get', { operation: retried.operation })).state, 'done');
+  const after = await client.call('agent.get', { agent: 'garden' });
+  assert.equal(after.account, lead.account);
+  assert.deepEqual(after.settings, lead.settings);
+  const workspace = await named(client, 'garden');
+  assert.equal(workspace.key, original.key);
+  assert.deepEqual(workspace.folders, original.folders);
+  assert.equal(daemon.admin.worktrees.rows.filter((row) => row.owner === 'garden').length, 1);
 });
 
 test('workspace.create keeps a role and base as the lead’s first versions, and refuses an empty one or a control character', async () => {

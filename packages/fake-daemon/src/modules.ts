@@ -249,7 +249,8 @@ const AREAS: Area[] = [
     return { value };
   },
   ({ d, method, p, ok }) => (d.work.owns(method) ? { value: d.work.call(method, p, ok) } : null),
-  ({ d, c, method, p, ok }) => (d.spaces.owns(method) ? { value: d.spaces.call({ method, p, ok, actor: d.actor(c) }) } : null),
+  ({ d, c, method, p, ok }) =>
+    d.spaces.owns(method) ? { value: d.spaces.call({ method, p, ok, actor: d.actor(c), person: viewerOf(c) }) } : null,
   ({ d, c, method, p, ok }) => (d.rules.owns(method) ? { value: d.rules.call({ method, p, ok, actor: d.actor(c) }) } : null),
   ({ d, c, method, p, ok }) =>
     d.offices.owns(method) ? { value: d.offices.call({ method, p, ok, actor: d.actor(c), owner: c.role === 'owner' }) } : null,

@@ -6,6 +6,7 @@ export interface AgentFixture {
   name: string;
   role: string;
   model: string;
+  vendor?: string;
   effort: string;
   state: string;
   account: string | null;
