@@ -147,6 +147,7 @@ export function coreCall({
   ok: (said: string, extra?: object) => object;
   agent: () => Session;
 }): unknown {
+  if (method.startsWith('signin.')) return d.pairing.signin.call(method, p, () => ok('Signed out.'));
   switch (method as MethodName) {
     case 'whoami':
       return {
@@ -238,10 +239,6 @@ export function coreCall({
       return installTool(d, p);
     case 'device.pair':
       return d.pairing.pair({ accepted: ok, host: p.host, chosen: d.admin.addresses().network_addresses ?? null, ttl: p.ttl_s });
-    case 'signin.status':
-    case 'signin.start':
-    case 'signin.out':
-      return d.pairing.signin.call(method, p, () => ok('Signed out.'));
     case 'device.redeem':
       return ok('Paired.', redeemDevice(d, p, c.door));
     case 'app.state':

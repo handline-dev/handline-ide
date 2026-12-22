@@ -34,6 +34,10 @@ export class FakeSignIn {
         return this.wait(p.wait_s);
       case 'signin.start':
         return this.start(p.code);
+      case 'signin.cancel':
+        if (!this.pending) return { accepted: false };
+        this.set(this.signedIn);
+        return { accepted: true };
       case 'signin.out':
         this.set(false);
         return accepted();
