@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { useAgents, useNameOf, useTagOf } from '@handline/app-data';
-import { dotColour, useActivity } from '#src/chat/Agents.tsx';
+import { useActivity } from '#src/chat/Agents.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -30,7 +30,6 @@ export function HeaderAgent({ who, line }: { who: string | null; line?: string }
           </Txt>
         </View>
         <View style={s.line}>
-          {line === undefined && <View style={[s.dot, { backgroundColor: dotColour(act, theme) }]} />}
           <Txt kind="meta" tone="muted" numberOfLines={1}>
             {line ?? ACTIVITY_WORD[act]}
           </Txt>
@@ -44,6 +43,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { maxWidth: 170, lineHeight: 20 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
   helper: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, paddingHorizontal: 4 },
 });

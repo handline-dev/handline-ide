@@ -1,19 +1,88 @@
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, StyleSheet, Text, View } from 'react-native';
 import { lookKey, looksOf } from '@handline/app-core/look';
+import { ACTIVITY_WORD, activityOf, restOf, type Activity } from '@handline/app-core/shared';
 import { useAgents, useNameOf, useOwnerOf } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
+import { useMe, useNow } from '@handline/app-react';
 import type { AgentLook } from '@handline/client';
 import { faceOf, faceReady } from '#src/ui/faces.ts';
-import { useTheme } from '#src/ui/theme.ts';
+import { useTheme, type Theme } from '#src/ui/theme.ts';
 
-/** Someone's face: an agent's head as Town draws it, a person's initial in a circle. `who` is their key; a helper draws as its agent. */
+/** A state's dot colour; its word always stands beside it. */
+export const dotColour = (act: Activity, t: Theme): string =>
+  act === 'working' || act === 'waking' ? t.ok : act === 'you' ? t.wait : act === 'error' ? t.block : t.idle;
+
+/** Someone's face: an agent's head as Town draws it, a person's initial in a circle. `who` is their key; a helper draws as its agent.
+ *  An agent's face carries its state as a dot at the bottom right; a person's has none. */
 export function Face({ who, size = 40 }: { who: string; size?: number }) {
   const key = useOwnerOf()(who);
   const agents = useAgents().data?.agents;
   const look = useMemo(() => looksOf(agents ?? []).get(key), [agents, key]);
-  return look ? <Head key={lookKey(look)} look={look} size={size} /> : <Initial who={key} size={size} />;
+  const agent = agents?.find((a) => a.key === key);
+  const now = useNow();
+  const act = agent ? restOf(activityOf(agent), { warm: !!agent.cache_until && Date.parse(agent.cache_until) > now }) : null;
+  return (
+    <View style={{ width: size, height: size }}>
+      {look ? <Head key={lookKey(look)} look={look} size={size} /> : <Initial who={key} size={size} />}
+      {act && <StateDot act={act} size={size} />}
+    </View>
+  );
+}
+
+/** The dot sits on the circle's edge at about 45°, half over the face, with a ring in the background colour cutting into it. */
+function StateDot({ act, size }: { act: Activity; size: number }) {
+  const theme = useTheme();
+  const d = Math.round(size * 0.35);
+  const ring = Math.max(2, Math.round(size * 0.06));
+  const at = size * (0.5 + Math.SQRT1_2 / 2) - d / 2;
+  const [blink] = useState(() => new Animated.Value(1));
+  const [still, setStill] = useState(true);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then((on) => setStill(on));
+  }, []);
+  useEffect(() => {
+    if (act !== 'waking' || still) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(blink, { toValue: 0.25, duration: 700, useNativeDriver: true }),
+        Animated.timing(blink, { toValue: 1, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [act, still, blink]);
+  const hollow = act === 'asleep';
+  return (
+    <Animated.View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={ACTIVITY_WORD[act]}
+      style={{
+        position: 'absolute',
+        left: at - ring,
+        top: at - ring,
+        width: d + ring * 2,
+        height: d + ring * 2,
+        borderRadius: 999,
+        backgroundColor: theme.bg,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: act === 'waking' ? blink : 1,
+      }}
+    >
+      <View
+        style={{
+          width: d,
+          height: d,
+          borderRadius: 999,
+          backgroundColor: hollow ? theme.bg : dotColour(act, theme),
+          borderWidth: hollow ? 2 : 0,
+          borderColor: theme.idle,
+        }}
+      />
+    </Animated.View>
+  );
 }
 
 function Head({ look, size }: { look: AgentLook; size: number }) {

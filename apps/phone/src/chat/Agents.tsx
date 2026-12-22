@@ -7,7 +7,7 @@ import { useNow } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { Face } from '#src/ui/Face.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
-import { SIDE, useTheme, type Theme } from '#src/ui/theme.ts';
+import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** Every agent, by workspace; a search narrows them by name. */
@@ -64,10 +64,6 @@ export function Agents() {
   );
 }
 
-/** A state's dot colour; its word always stands beside it. */
-export const dotColour = (act: Activity, t: Theme): string =>
-  act === 'working' || act === 'waking' ? t.ok : act === 'you' ? t.wait : act === 'error' ? t.block : t.idle;
-
 /** What an agent does, as its list row and its chat's header say it. */
 export function useActivity(a: AgentView | undefined): Activity {
   const now = useNow();
@@ -100,7 +96,6 @@ function Row({ a }: { a: AgentView }) {
           {a.name}
         </Txt>
         <View style={s.line}>
-          {!(resting && said) && <View style={[s.dot, { backgroundColor: dotColour(act, theme) }]} />}
           <Txt kind="sub" tone={unread ? 'ink' : 'muted'} numberOfLines={1} style={s.shrink}>
             {line}
           </Txt>
@@ -136,7 +131,6 @@ const s = StyleSheet.create({
   words: { flex: 1, gap: 1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   end: { alignItems: 'flex-end', gap: 4 },
   unread: { minWidth: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   count: { lineHeight: 20 },
