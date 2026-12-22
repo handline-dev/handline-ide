@@ -190,6 +190,11 @@ test('only the recipient can review a preferences proposal, including on stream 
 
   const card = (await recipient.call('proposal.list', {})).proposals.find((proposal) => proposal.id === review.id)!;
   assert.equal(card.diff, review.diff);
+  const findReview = async (caller: typeof recipient, state: string) =>
+    (await caller.call('proposal.list', { state })).proposals.find((proposal) => proposal.id === review.id);
+  assert.equal((await findReview(recipient, 'open'))?.state, 'open');
+  assert.equal(await findReview(recipient, 'approved'), undefined);
+  assert.equal(await findReview(other, 'open'), undefined);
   assert.ok((await recipient.call('requests.view', {})).turn.some((row) => row.proposal?.id === review.id));
   for (const caller of [other, agent]) {
     assert.ok(!(await caller.call('proposal.list', {})).proposals.some((proposal) => proposal.id === review.id));
@@ -211,6 +216,9 @@ test('only the recipient can review a preferences proposal, including on stream 
   assert.equal(outside.length, 0);
   daemon.proposals.failApply.delete(card.id);
   await recipient.call('proposal.decide', approval);
+  assert.equal((await findReview(recipient, 'approved'))?.state, 'approved');
+  assert.equal(await findReview(recipient, 'open'), undefined);
+  assert.equal(await findReview(other, 'approved'), undefined);
   await assert.rejects(other.call('proposal.decide', approval), { code: 'not_found' });
   assert.ok((await recipient.call('requests.view', {})).decided.some((row) => row.proposal?.id === review.id));
   assert.ok(!(await other.call('requests.view', {})).decided.some((row) => row.proposal?.id === review.id));

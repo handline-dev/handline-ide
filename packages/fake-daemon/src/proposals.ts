@@ -298,9 +298,15 @@ function checkedHangPlace(value: unknown, decision: string, kind: Proposal['kind
 }
 
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
-  'proposal.list': ({ c, script: { proposals, sessions } }) => ({
-    proposals: proposals.visibleTo(viewerOf(c)).map((p) => withKept(sessions, proposals.view(p))),
-  }),
+  'proposal.list': ({ c, p: { state }, script: { proposals, sessions } }) => {
+    if (state !== undefined && typeof state !== 'string') throw invalidParams('state is text', 'state');
+    return {
+      proposals: proposals
+        .visibleTo(viewerOf(c))
+        .filter((proposal) => !state || proposal.state === state)
+        .map((proposal) => withKept(sessions, proposals.view(proposal))),
+    };
+  },
   'proposal.decide': (h) => {
     const { c, p, script } = h;
     const book = script.proposals;
