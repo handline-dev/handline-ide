@@ -37,7 +37,7 @@ export function AgentPage({ agent, bar }: { agent: string; bar?: ReactNode }) {
   );
 }
 
-/** An agent's lessons, or the founder's preferences (`founder`, kept by the agents and read by every one), each removable. */
+/** An agent's lessons, or the founder's preferences (`founder`, kept by the agents), each removable. */
 export function Lessons({ agent, founder = false }: { agent: string; founder?: boolean }) {
   const lessons = useLessons(agent);
   const remove = useWrite('lesson.remove');
@@ -45,10 +45,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
   const items = lessons.data?.items ?? [];
   const shown = all ? items : items.slice(0, SHOWN);
   return (
-    <Block
-      title={founder ? `Your preferences · ${items.length}` : `What it learned · ${count(items.length, 'lesson')}`}
-      note={founder ? 'Every agent follows these' : undefined}
-    >
+    <Block title={founder ? `Your preferences · ${items.length}` : `What it learned · ${count(items.length, 'lesson')}`}>
       {lessons.data && !items.length && <p className="text-sm text-muted">{founder ? 'None yet' : 'None yet · one per Send back'}</p>}
       {!!shown.length && (
         <ul className="-mx-2 flex flex-col">
